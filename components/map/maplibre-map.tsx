@@ -15,6 +15,8 @@ export interface MapPin {
   lat: number;
   lng: number;
   label: string;
+  /** Canonical source name passed to itinerary mutations when label is localized for display. */
+  sourceLabel?: string;
   sublabel?: string;
   href?: string;
   imageUrl?: string | null;
@@ -587,7 +589,7 @@ export function MaplibreMap({
             {onAddStop && (
               <button
                 type="button"
-                onClick={() => onAddStop(selectedPin)}
+                onClick={() => onAddStop(selectedPin.sourceLabel ? { ...selectedPin, label: selectedPin.sourceLabel } : selectedPin)}
                 style={{
                   fontSize: 11,
                   fontWeight: 700,

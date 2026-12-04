@@ -7,6 +7,7 @@ import { validatePassword } from "@/lib/auth/password-policy";
 import { createClient } from "@/lib/supabase/client";
 import { HumanVerification, useHumanVerification } from "@/components/shared/human-verification";
 import { Button } from "@/components/ui/button";
+import { PasswordStrengthMeter } from "@/components/shared/password-strength-meter";
 import { useTranslation } from "react-i18next";
 import { BRAND_NAME } from "@/lib/i18n/invariant-tokens";
 
@@ -151,6 +152,7 @@ export default function OutletManagerInvitationPage() {
               {mode === "register" && <input required value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder={t("fields.fullName")} aria-label={t("fields.fullName")} className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-primary" />}
               <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3"><Mail size={15} className="text-slate-400" /><input readOnly value={invitation?.email || ""} aria-label={t("outletInvitation.emailLabel")} className="h-11 min-w-0 flex-1 bg-transparent text-sm text-slate-700 outline-none" /></div>
               <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3"><LockKeyhole size={15} className="text-slate-400" /><input required type="password" minLength={mode === "register" ? 10 : undefined} value={password} onChange={(event) => setPassword(event.target.value)} placeholder={t("outletInvitation.passwordHint")} aria-label={t("fields.password")} className="h-11 min-w-0 flex-1 bg-transparent text-sm text-slate-700 outline-none" /></div>
+              {mode === "register" && <PasswordStrengthMeter password={password} labels={{ label: t("passwordStrength.label"), empty: t("passwordStrength.empty"), weak: t("passwordStrength.weak"), medium: t("passwordStrength.medium"), strong: t("passwordStrength.strong") }} />}
               <Button type="submit" disabled={busy} className="w-full">{busy ? t("outletInvitation.waiting") : mode === "sign_in" ? t("outletInvitation.signInAndAccept") : t("outletInvitation.createAndAccept")}</Button>
               <Button type="button" variant="outline" onClick={resendVerification} disabled={busy} className="w-full">{t("verification.resendCode")}</Button>
             </form>

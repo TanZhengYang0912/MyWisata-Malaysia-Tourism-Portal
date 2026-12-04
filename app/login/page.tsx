@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { LanguageSwitcher } from "@/components/shared/language-switcher";
 import { MyLawatanLogo, MyLawatanMark } from "@/components/shared/mylawatan-logo";
+import { PasswordStrengthMeter } from "@/components/shared/password-strength-meter";
 import { CustomerSiteFooter } from "@/components/customer/customer-site-footer";
 import { HumanVerification, useHumanVerification } from "@/components/shared/human-verification";
 import type { Role, User } from "@/backend/core/types";
@@ -660,6 +661,18 @@ function LoginContent() {
                         {showPassword ? <EyeOff className="h-4.5 w-4.5" /> : <Eye className="h-4.5 w-4.5" />}
                       </button>
                     </div>
+                    {mode === "signup" && (
+                      <PasswordStrengthMeter
+                        password={password}
+                        labels={{
+                          label: tAuth("passwordStrength.label"),
+                          empty: tAuth("passwordStrength.empty"),
+                          weak: tAuth("passwordStrength.weak"),
+                          medium: tAuth("passwordStrength.medium"),
+                          strong: tAuth("passwordStrength.strong"),
+                        }}
+                      />
+                    )}
                   </div>
 
                   {/* Confirm Password with Eye Toggle in Sign-Up mode */}

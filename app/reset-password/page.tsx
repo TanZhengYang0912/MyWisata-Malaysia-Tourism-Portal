@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import { validatePassword } from "@/lib/auth/password-policy";
 import { Button } from "@/components/ui/button";
 import { MyLawatanLogo } from "@/components/shared/mylawatan-logo";
+import { PasswordStrengthMeter } from "@/components/shared/password-strength-meter";
 import { useTranslation } from "react-i18next";
 
 export default function ResetPasswordPage() {
@@ -66,6 +67,16 @@ export default function ResetPasswordPage() {
             {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
           </button>
         </div>
+        <PasswordStrengthMeter
+          password={password}
+          labels={{
+            label: t("passwordStrength.label"),
+            empty: t("passwordStrength.empty"),
+            weak: t("passwordStrength.weak"),
+            medium: t("passwordStrength.medium"),
+            strong: t("passwordStrength.strong"),
+          }}
+        />
         <div className="relative">
           <input
             aria-label={t("fields.confirmPassword")}

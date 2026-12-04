@@ -1732,7 +1732,30 @@
       "document_mismatch": "Butiran dokumen tidak sepadan",
       "document_suspected_tampering": "Dokumen disyaki diusik",
       "document_unreadable": "Dokumen tidak boleh dibaca",
+      "liveness_challenge_failed": "Tindakan cabaran langsung tidak sepadan dengan arahan",
+      "liveness_face_mismatch": "Individu dalam video tidak sepadan dengan foto ID",
+      "liveness_video_unusable": "Video pengesahan langsung tidak boleh digunakan",
       "other": "Lain-lain (tambah butiran)"
+    },
+    "liveness": {
+      "title": "Video pengesahan langsung",
+      "challengeLabel": "Arahan cabaran ditetapkan",
+      "stepTurnHead": {
+        "left": "Palingkan kepala ke kiri",
+        "right": "Palingkan kepala ke kanan"
+      },
+      "stepShowFingers": "Angkat {{count}} jari",
+      "recordedAt": "Dirakam {{date}}",
+      "purgedAt": "Dipadam {{date}}",
+      "purgedStatus": "Video dipadam",
+      "viewedStatus": "Video ditonton",
+      "pendingViewStatus": "Belum ditonton",
+      "openVideo": "Buka video pengesahan",
+      "closeVideo": "Tutup video",
+      "loadFailed": "Video pengesahan langsung tidak dapat dimuatkan.",
+      "confirmCheckbox": "Saya telah menonton video langsung, mengesahkan kedua-dua tindakan cabaran, dan memastikan wajah sepadan dengan foto ID.",
+      "watchFirstHint": "Buka dan tonton video pengesahan langsung sebelum mengesahkan.",
+      "confirmRequired": "Tonton video pengesahan langsung dan sahkan keaktifan sebelum menghantar."
     },
     "status": {
       "approved": "Diluluskan",

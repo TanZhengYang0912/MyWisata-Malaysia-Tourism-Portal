@@ -36,14 +36,47 @@ type TranslationDependencies = {
 };
 
 const BLOCKED_OR_CREATED_PII = /(?:\[PHONE\]|\[EMAIL\]|\[IC\]|\[PASSPORT\]|\[CARD\]|\[URL\])/g;
+const MAX_TRANSLATION_CHUNK_LENGTH = 900;
+const MAX_TRANSLATION_OUTPUT_LENGTH = 10_000;
+const TRANSLATION_COMPLETION_MARKER = '[[TRANSLATION_COMPLETE]]';
+const MAX_JOB_RUNTIME_MS = 45_000;
 
 function safeTranslationOutput(sourceText: string, output: string) {
   const trimmed = output.trim();
-  if (!trimmed || trimmed.length > 5000 || /<[^>]+>/.test(trimmed) || redactPII(trimmed).found) return null;
+  if (!trimmed || trimmed.length > MAX_TRANSLATION_OUTPUT_LENGTH || /<[^>]+>/.test(trimmed) || redactPII(trimmed).found) return null;
   const requiredTokens = sourceText.match(BLOCKED_OR_CREATED_PII) ?? [];
   const outputTokens = new Set(trimmed.match(BLOCKED_OR_CREATED_PII) ?? []);
   if (requiredTokens.some((token) => !outputTokens.has(token))) return null;
   return trimmed;
+}
+
+export function splitTranslationText(sourceText: string, maxLength = MAX_TRANSLATION_CHUNK_LENGTH): string[] {
+  if (sourceText.length <= maxLength) return [sourceText];
+  const parts = sourceText.match(/[^.!?。！？\n]+(?:[.!?。！？]+|\n+|$)/gu) ?? [sourceText];
+  const chunks: string[] = [];
+  let current = '';
+  for (const part of parts) {
+    if (part.length > maxLength) {
+      if (current) chunks.push(current);
+      current = '';
+      let remainder = part;
+      while (remainder.length > maxLength) {
+        const points = [...remainder];
+        chunks.push(points.slice(0, maxLength).join(''));
+        remainder = points.slice(maxLength).join('');
+      }
+      current = remainder;
+      continue;
+    }
+    if (current.length + part.length > maxLength) {
+      chunks.push(current);
+      current = part;
+    } else {
+      current += part;
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks.filter((chunk) => chunk.length > 0);
 }
 
 export async function processClaimedTranslationJob(job: TranslationJob, deps: TranslationDependencies) {
@@ -65,39 +98,73 @@ export async function processClaimedTranslationJob(job: TranslationJob, deps: Tr
     return 'sensitive_input' as const;
   }
 
-  if (!await deps.reserveGlobalBudget()) {
-    await deps.releaseForBudget(job);
-    return 'budget_deferred' as const;
-  }
-
-  const prompt = buildTranslationPrompt({ field: job.field, sourceText: source.sourceText, locale: job.locale });
-  let result: AiTextResult;
-  try {
-    const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 10_000);
-    try {
-      result = await deps.generate({
-        field: job.field,
-        sourceText: preparedSource.clean,
-        locale: job.locale,
-        prompt,
-      }, controller.signal);
-    } finally {
-      clearTimeout(timeout);
+  const sourceForTranslation = preparedSource.clean.replace(/\b(?:https?:\/\/|www\.)[^\s<>"']+/gi, '[URL]');
+  const chunks = splitTranslationText(sourceForTranslation);
+  const translatedChunks: string[] = [];
+  let outputProvider = '';
+  let outputModel = '';
+  const jobStartedAt = Date.now();
+  for (const chunk of chunks) {
+    const remainingMs = MAX_JOB_RUNTIME_MS - (Date.now() - jobStartedAt);
+    if (remainingMs <= 0) {
+      await deps.defer(job, 'translation_runtime_exhausted');
+      return 'deferred' as const;
     }
-  } catch {
-    await deps.defer(job, 'provider_unavailable');
-    return 'deferred' as const;
-  }
+    if (!await deps.reserveGlobalBudget()) {
+      if (translatedChunks.length) {
+        await deps.defer(job, 'provider_budget_exhausted');
+        return 'deferred' as const;
+      }
+      await deps.releaseForBudget(job);
+      return 'budget_deferred' as const;
+    }
 
-  if (!result.available && result.reason === 'sensitive_input') {
-    await deps.supersede(job);
-    return 'sensitive_input' as const;
-  }
+    const prompt = buildTranslationPrompt({
+      field: job.field,
+      sourceText: chunk,
+      locale: job.locale,
+      completionMarker: TRANSLATION_COMPLETION_MARKER,
+    });
+    let result: AiTextResult;
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), Math.min(10_000, remainingMs));
+      try {
+        result = await deps.generate({ field: job.field, sourceText: chunk, locale: job.locale, prompt }, controller.signal);
+      } finally {
+        clearTimeout(timeout);
+      }
+    } catch {
+      await deps.defer(job, 'provider_unavailable');
+      return 'deferred' as const;
+    }
 
-  if (!result.available) {
-    await deps.defer(job, result.reason === 'not_configured' ? 'provider_not_configured' : 'provider_unavailable');
-    return 'deferred' as const;
+    if (!result.available && result.reason === 'sensitive_input') {
+      await deps.supersede(job);
+      return 'sensitive_input' as const;
+    }
+    if (!result.available) {
+      await deps.defer(job, result.reason === 'not_configured' ? 'provider_not_configured' : 'provider_unavailable');
+      return 'deferred' as const;
+    }
+    if (result.finishReason && ['length', 'max_tokens', 'MAX_TOKENS'].includes(result.finishReason)) {
+      await deps.defer(job, 'translation_truncated');
+      return 'deferred' as const;
+    }
+    let output = result.content.trim();
+    if (!output.endsWith(TRANSLATION_COMPLETION_MARKER)) {
+      await deps.defer(job, 'translation_incomplete');
+      return 'deferred' as const;
+    }
+    output = output.slice(0, -TRANSLATION_COMPLETION_MARKER.length).trimEnd();
+    const safeChunk = safeTranslationOutput(chunk, output);
+    if (!safeChunk) {
+      await deps.defer(job, 'invalid_translation_output');
+      return 'deferred' as const;
+    }
+    translatedChunks.push(safeChunk);
+    outputProvider = result.provider;
+    outputModel = result.model;
   }
 
   // Re-fetch immediately before cache persistence. A source edit or visibility
@@ -109,14 +176,14 @@ export async function processClaimedTranslationJob(job: TranslationJob, deps: Tr
     return 'superseded' as const;
   }
 
-  const translated = safeTranslationOutput(preparedSource.clean.replace(/\b(?:https?:\/\/|www\.)[^\s<>"']+/gi, '[URL]'), result.content);
+  const translated = safeTranslationOutput(sourceForTranslation, translatedChunks.join(job.locale === 'zh-CN' ? '' : ' '));
   if (!translated) {
     await deps.defer(job, 'invalid_translation_output');
     return 'deferred' as const;
   }
 
   try {
-    await deps.complete(job, translated, result.provider, result.model);
+    await deps.complete(job, translated, outputProvider, outputModel);
     return 'completed' as const;
   } catch {
     await deps.defer(job, 'cache_write_failed');
@@ -141,7 +208,7 @@ function databaseDependencies(db: SupabaseClient, sources: Map<string, PublicSou
     generate: ({ prompt }, signal) => generateAiText(prompt.system, prompt.user, { maxTokens: 1200, maxProviderAttempts: 1, signal }),
     reserveGlobalBudget: () => reserveGuestRateLimit('public-content-translation:provider', 12, 600),
     complete: async (job, text, provider, model) => {
-      const { error } = await db.rpc('complete_content_translation_job', {
+      const { data, error } = await db.rpc('complete_content_translation_job', {
         p_job_id: job.id,
         p_lease_token: job.lease_token,
         p_current_source_hash: job.source_hash,
@@ -150,6 +217,7 @@ function databaseDependencies(db: SupabaseClient, sources: Map<string, PublicSou
         p_model: model,
       });
       if (error) throw error;
+      if (data !== true) throw new Error('translation_job_completion_rejected');
     },
     defer: async (job, errorCode) => {
       const { error } = await db.rpc('defer_content_translation_job', {
@@ -176,30 +244,35 @@ function databaseDependencies(db: SupabaseClient, sources: Map<string, PublicSou
 
 export async function processContentTranslationJobs(batchSize = 10) {
   const db = createServiceClient();
+  const maintenanceErrors: string[] = [];
+  const { error: repairError } = await db.rpc('repair_legacy_product_description_translations', { p_limit: 50 });
+  if (repairError) maintenanceErrors.push('legacy_product_repair');
   const { error: backfillError } = await db.rpc('backfill_public_content_translation_jobs', { p_limit: 50 });
-  if (backfillError) throw new Error('translation_backfill_unavailable');
+  if (backfillError) maintenanceErrors.push('translation_backfill');
   const { data, error } = await db.rpc('claim_content_translation_jobs', { p_limit: Math.min(4, Math.max(1, batchSize)) });
   if (error) throw new Error('translation_job_claim_failed');
   const jobs = (data ?? []) as TranslationJob[];
   const retentionCutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   await db.from('content_translation_jobs').delete()
     .in('status', ['completed', 'failed', 'superseded']).lt('updated_at', retentionCutoff);
-  if (jobs.length === 0) return { claimed: 0, completed: 0, deferred: 0, superseded: 0 };
+  if (jobs.length === 0) return { claimed: 0, completed: 0, deferred: 0, superseded: 0, maintenanceErrors };
 
   const items = jobs.map((job) => ({ entityType: job.entity_type, entityId: job.entity_key, fields: [job.field] }));
   const sources = await loadPublicContentSources(db, items);
   const totals = { claimed: jobs.length, completed: 0, deferred: 0, superseded: 0 };
   const dependencies = databaseDependencies(db, sources);
-  for (const job of jobs) {
+  const outcomes = await Promise.all(jobs.map(async (job) => {
     try {
-      const outcome = await processClaimedTranslationJob(job, dependencies);
-      if (outcome === 'completed') totals.completed += 1;
-      else if (outcome === 'deferred' || outcome === 'budget_deferred') totals.deferred += 1;
-      else totals.superseded += 1;
+      return await processClaimedTranslationJob(job, dependencies);
     } catch {
-      totals.deferred += 1;
       await dependencies.defer(job, 'worker_unavailable').catch(() => undefined);
+      return 'deferred' as const;
     }
+  }));
+  for (const outcome of outcomes) {
+    if (outcome === 'completed') totals.completed += 1;
+    else if (outcome === 'deferred' || outcome === 'budget_deferred') totals.deferred += 1;
+    else totals.superseded += 1;
   }
-  return totals;
+  return { ...totals, maintenanceErrors };
 }

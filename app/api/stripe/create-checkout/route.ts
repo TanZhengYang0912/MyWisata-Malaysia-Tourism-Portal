@@ -8,6 +8,8 @@ import { STRIPE_TOP_UP_MAXIMUM_RM, STRIPE_TOP_UP_MAXIMUM_SEN, STRIPE_TOP_UP_MINI
 import { formatMYR } from '@/lib/i18n/format';
 import { databaseUuidSchema, parseBody } from '@/lib/validation/schemas';
 import { getActiveWalletTopUp, startOrResumeWalletTopUp } from '@/lib/wallet/topup-operations';
+import { getRequestId } from '@/lib/request-id';
+import { log } from '@/lib/log';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,6 +26,7 @@ function privateJson(body: unknown, status = 200) {
 }
 
 export async function POST(req: Request) {
+  const requestId = getRequestId(req);
   const db = await createClient();
   const { data: { user }, error: authError } = await db.auth.getUser();
   if (authError || !user || user.is_anonymous) {
@@ -77,6 +80,7 @@ export async function POST(req: Request) {
       fullName: profile.full_name ?? null,
       amountSen,
       operationId: parsed.data.operation_id ?? randomUUID(),
+      requestId,
     });
     return privateJson(result, result.state === 'checking' || result.state === 'paid_pending_credit' ? 202 : 200);
   } catch (error) {
@@ -85,6 +89,14 @@ export async function POST(req: Request) {
       try { activeOperation = await getActiveWalletTopUp(user.id); } catch { /* Keep the actionable conflict response safe. */ }
       return privateJson({ error: 'A top-up is already in progress. Check its status before starting another.', activeOperation }, 409);
     }
-    return privateJson({ error: 'Unable to start this top-up. Check its status before retrying.' }, 503);
+    const code = error instanceof Error && error.message.startsWith('wallet_topup_')
+      ? error.message : 'wallet_topup_start_unavailable';
+    log('error', '[wallet-topup] checkout route failed', { requestId, code });
+    const response = privateJson({
+      code: 'WALLET_TOPUP_UNAVAILABLE',
+      error: 'Top-up service is temporarily unavailable. Your request is saved.',
+    }, 503);
+    response.headers.set('X-Request-Id', requestId);
+    return response;
   }
 }

@@ -46,4 +46,19 @@ describe('recommendation content localization', () => {
     expect(prompt.user).toContain('this body into English');
     expect(prompt.system).toContain('plain text');
   });
+
+  it('keeps the full supported source length and can require a completion marker', () => {
+    const suffix = ' Final restriction applies.';
+    const sourceText = `${'Family-friendly visit with local guides. '.repeat(Math.ceil((5000 - suffix.length) / 39)).slice(0, 5000 - suffix.length)}${suffix}`;
+    const prompt = buildTranslationPrompt({
+      field: 'description',
+      sourceText,
+      locale: 'zh-CN',
+      completionMarker: '[[TRANSLATION_COMPLETE]]',
+    });
+
+    expect(prompt.user).toContain(sourceText);
+    expect(prompt.system).toContain('[[TRANSLATION_COMPLETE]]');
+    expect(prompt.user).toContain('Final restriction');
+  });
 });

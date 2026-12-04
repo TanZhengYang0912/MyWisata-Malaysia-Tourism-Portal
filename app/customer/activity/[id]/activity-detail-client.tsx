@@ -34,6 +34,10 @@ import { getDetailBody } from "./bodies";
 import { ReferencePrice } from "@/components/shared/reference-price";
 import { useCustomerCapabilityGate } from "@/components/customer/use-customer-capability-gate";
 import { CUSTOMER_CAPABILITY } from "@/lib/auth/customer-capabilities";
+import type { AppLocale } from "@/lib/i18n/locale";
+import type { PublicTranslationResult } from "@/lib/content-translations/contract";
+import { requestContentTranslation } from "@/lib/content-translations/client-batcher";
+import { isAppLocale } from "@/lib/i18n/locale";
 import { ProductChatButton } from "@/components/customer/product-chat-button";
 import { LocalizedContent } from "@/components/customer/localized-content";
 import { OperatingHoursSummary } from "@/components/customer/operating-hours-summary";
@@ -54,6 +58,8 @@ export function ActivityDetailClient({
   outletChoices = [],
   relatedProducts = [],
   relatedScope = "outlet",
+  initialContentLocale = "en",
+  initialProductTranslations = [],
 }: {
   initialActivity: ComputedActivity | null;
   initialSlots: BookingSlot[];
@@ -63,8 +69,10 @@ export function ActivityDetailClient({
   relatedProducts?: ComputedActivity[];
   /** "vendor" when the visitor arrived from a vendor page; "outlet" otherwise. */
   relatedScope?: "vendor" | "outlet";
+  initialContentLocale?: AppLocale;
+  initialProductTranslations?: PublicTranslationResult[];
 }) {
-  const { t } = useTranslation("customer");
+  const { t, i18n } = useTranslation("customer");
   const outletStatus = useOutletOpenStatus();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -80,7 +88,24 @@ export function ActivityDetailClient({
     : initialActivity?.outletId ?? "";
 
   const [activity] = useState<ComputedActivity | null>(initialActivity);
+  const initialNameTranslation = initialProductTranslations.find((item) => item.field === "name");
+  const initialDescriptionTranslation = initialProductTranslations.find((item) => item.field === "description");
   const [reviews] = useState<ProductReview[]>(initialReviews);
+  const locale = isAppLocale(i18n?.resolvedLanguage) ? i18n.resolvedLanguage : initialContentLocale;
+  const [translatedName, setTranslatedName] = useState<{ locale: AppLocale; text: string } | null>(() => (
+    initialNameTranslation?.translatedText
+      ? { locale: initialContentLocale, text: initialNameTranslation.translatedText }
+      : null
+  ));
+  useEffect(() => {
+    if (!activity) return;
+    let active = true;
+    void requestContentTranslation("product", activity.id, "name", locale).then((result) => {
+      if (active) setTranslatedName(result.translatedText ? { locale, text: result.translatedText } : null);
+    });
+    return () => { active = false; };
+  }, [activity, locale]);
+  const productDisplayName = translatedName?.locale === locale ? translatedName.text : activity?.name ?? "";
   const [variantId, setVariantId] = useState<string>(initialActivity?.variants[0]?.id ?? "");
   const [slotId, setSlotId] = useState<string>("");
   const [qty, setQty] = useState(1);
@@ -205,7 +230,7 @@ export function ActivityDetailClient({
       <Breadcrumbs className="mb-3" label={t("ui.place.breadcrumb")} items={[
         { label: t("navigation.home"), href: "/customer" },
         ...getProductBreadcrumbAncestors({ vendorId: selectedOutlet?.vendorId ?? "", vendorName: selectedOutlet?.vendorName ?? t("ui.labels.localVendor"), outletId: selectedOutlet?.outletId ?? "", outletName: selectedOutlet?.outletName ?? "" }, publicPlace).map((item, index) => ({ ...item, label: index === 0 ? t(publicPlace ? "navigation.explore" : "navigation.search") : item.label })),
-        { label: <LocalizedContent entityType="product" entityId={activity.id} field="name" sourceText={activity.name} /> },
+        { label: <LocalizedContent entityType="product" entityId={activity.id} field="name" sourceText={activity.name} initialLocale={initialContentLocale} initialResult={initialNameTranslation} /> },
       ]} />
       <div className="mb-4">
         <BackLink fallbackHref={returnTo} className="inline-flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-semibold text-primary transition hover:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-primary/30">
@@ -218,14 +243,14 @@ export function ActivityDetailClient({
       <div className="relative mb-4 h-44 shrink-0 overflow-hidden rounded-2xl sm:h-52 lg:h-64">
         {placeBound || activity.image ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={placeBound ? getPlaceActivityImage(activity) : activity.image!} alt={activity.name} className="w-full h-full object-cover" />
+          <img src={placeBound ? getPlaceActivityImage(activity) : activity.image!} alt={productDisplayName} className="w-full h-full object-cover" />
         ) : (
           <div className="flex h-full w-full items-center justify-center bg-secondary text-muted-foreground">
             <ImageOff size={32} strokeWidth={1.5} aria-hidden="true" />
           </div>
         )}
         <div className="absolute inset-0" style={{ background: "linear-gradient(to top, rgba(36,49,58,0.65) 0%, transparent 50%)" }} />
-        <ProductSaveButton productId={activity.id} productName={activity.name} className="absolute right-3 top-3 z-10" />
+        <ProductSaveButton productId={activity.id} productName={productDisplayName} className="absolute right-3 top-3 z-10" />
         {selectedOutlet?.badgeSlugs.includes("hidden_gem") && (
           <div className="absolute top-4 left-5 flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-semibold text-white" style={{ backgroundColor: "var(--highlight-yellow, #D97706)" }}>
             <Sparkles size={13} /> {t("ui.labels.hiddenGem")}
@@ -246,7 +271,7 @@ export function ActivityDetailClient({
       <section className="min-w-0">
           <div className="flex items-start justify-between gap-4 mb-4 flex-wrap shrink-0">
             <div>
-              <h1 className="text-2xl sm:text-3xl font-bold leading-tight mb-2 text-foreground font-[family-name:var(--font-display)]"><LocalizedContent entityType="product" entityId={activity.id} field="name" sourceText={activity.name} /></h1>
+              <h1 className="text-2xl sm:text-3xl font-bold leading-tight mb-2 text-foreground font-[family-name:var(--font-display)]"><LocalizedContent entityType="product" entityId={activity.id} field="name" sourceText={activity.name} initialLocale={initialContentLocale} initialResult={initialNameTranslation} /></h1>
               {placeBound ? (
                 <p className="mb-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm font-semibold text-primary">
                   <MapPin size={14} /> {publicPlace ? t("ui.labels.publicPlace") : t("ui.labels.placeBasedExperience")} · {[selectedOutlet!.city, selectedOutlet!.state].filter(Boolean).join(", ") || t("ui.labels.malaysia")}
@@ -291,7 +316,7 @@ export function ActivityDetailClient({
         <div className="shrink-0">
           {activity.aiTag && <div className="mb-4"><AiTag text={activity.aiTag} /></div>}
 
-          <p className="text-sm leading-relaxed mb-6 text-foreground/80"><LocalizedContent entityType="product" entityId={activity.id} field="description" sourceText={activity.description} /></p>
+              <p className="text-sm leading-relaxed mb-6 text-foreground/80"><LocalizedContent entityType="product" entityId={activity.id} field="description" sourceText={activity.description} initialLocale={initialContentLocale} initialResult={initialDescriptionTranslation} requireTranslation pollPending /></p>
         </div>
 
         <div>
@@ -433,12 +458,12 @@ export function ActivityDetailClient({
               <ShareButton
                 shareType="product"
                 contentId={activity.id}
-                title={activity.name}
+                title={productDisplayName}
                 leading={
                   vendorBacked ? (
                     <ProductChatButton
                       outletId={selectedOutlet!.outletId}
-                      product={{ id: activity.id, name: activity.name, priceLabel: formatMYR(activity.price), imageUrl: activity.image ?? null }}
+                      product={{ id: activity.id, name: productDisplayName, priceLabel: formatMYR(activity.price), imageUrl: activity.image ?? null }}
                       className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-border text-foreground transition hover:bg-secondary"
                     >
                       <MessageCircle size={18} />

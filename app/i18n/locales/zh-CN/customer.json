@@ -195,7 +195,9 @@
       "machineTranslated": "机器翻译",
       "showOriginal": "显示原文",
       "showTranslation": "显示译文",
-      "pending": "正在准备翻译"
+      "pending": "正在准备翻译",
+      "unavailable": "暂无此语言的介绍",
+      "check": "检查翻译"
     },
     "accessibility": {
       "carousel": "轮播图",
@@ -1491,8 +1493,46 @@
         "document_mismatch": "证件资料无法匹配，请确认该证件属于你本人。",
         "document_expired": "你的证件似乎已过期，请提交当前有效的证件。",
         "document_suspected_tampering": "我们无法通过此次提交完成验证。如需帮助，请联系支持团队。",
+        "liveness_challenge_failed": "活体视频动作与提示不符，请按两个步骤重新录制短视频。",
+        "liveness_face_mismatch": "我们无法通过此次活体身份验证。如需帮助，请联系支持团队。",
+        "liveness_video_unusable": "你的验证视频过暗、模糊或画面不完整，请在光线充足处重新录制。",
         "other": "我们需要更多资料才能完成验证，请查看下方审核备注。",
         "default": "我们无法通过此次提交完成验证，请检查证件并重新提交。"
+      },
+      "liveness": {
+        "sectionTitle": "活体视频验证",
+        "sectionHint": "按屏幕提示录制 5–7 秒前置摄像头短视频。",
+        "requiredBadge": "必填",
+        "optionalBadge": "建议完成",
+        "recordedBadge": "已录制",
+        "recordedMeta": "视频已就绪（{{seconds}} 秒 · {{size}} MB）",
+        "recordButton": "录制视频",
+        "retakeButton": "重新录制",
+        "dialogTitle": "活体视频验证",
+        "dialogGuide": "保持人脸居中，在录制期间依次完成以下两个动作。",
+        "stepsLabel": "验证动作",
+        "stepTurnHead": {
+          "left": "向左转头",
+          "right": "向右转头"
+        },
+        "stepShowFingers": "举起 {{count}} 根手指",
+        "newChallenge": "换一组提示",
+        "startRecording": "开始录制",
+        "stopRecording": "停止",
+        "retake": "重录",
+        "useVideo": "使用视频",
+        "uploading": "上传中...",
+        "errors": {
+          "unsupported": "当前浏览器不支持活体视频录制，请改用手机或现代浏览器。",
+          "permission_denied": "摄像头权限被拒绝，请允许使用前置摄像头后重试。",
+          "not_found": "此设备未检测到前置摄像头。",
+          "startup_failed": "无法启动摄像头，请关闭其他占用摄像头的应用后重试。",
+          "challenge_failed": "无法获取验证动作提示，请重试。",
+          "recording_failed": "视频录制失败，请重试。",
+          "too_short": "视频时长过短，请至少录制 2 秒。",
+          "too_large": "视频超过 4 MB 限制，请录制 4–5 秒的短视频。",
+          "upload_failed": "活体视频上传失败，请重试。"
+        }
       },
       "previewAlt": "已选择的{{side}}照片",
       "previewGuidance": "请确认照片只有一张证件、四角完整，姓名和号码清楚可读。避免反光、手指遮字及拼图。此预览不会验证身份。",
@@ -1857,6 +1897,7 @@
       "topupSuccess": "充值已发起！支付完成后余额会更新（通常在一分钟内）。",
       "walletTopUpChecking": "正在确认充值状态。确认完成前请勿再次付款。",
       "walletTopUpCheckError": "暂时无法查询这笔充值；请求已保留，请稍后重新查询。",
+      "walletTopUpUnavailable": "充值服务暂时无法连接，你的充值请求已保留。",
       "walletTopUpOpen": "充值付款尚未完成，可以继续付款。",
       "walletTopUpResume": "继续付款",
       "walletTopUpCheck": "查询状态",

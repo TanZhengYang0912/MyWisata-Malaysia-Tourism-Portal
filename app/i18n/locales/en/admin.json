@@ -1732,7 +1732,30 @@
       "document_mismatch": "Document details do not match",
       "document_suspected_tampering": "Document is suspected of tampering",
       "document_unreadable": "Document is unreadable",
+      "liveness_challenge_failed": "Live challenge actions did not match prompt",
+      "liveness_face_mismatch": "Person in video does not match ID photo",
+      "liveness_video_unusable": "Live verification video is unusable",
       "other": "Other (add details)"
+    },
+    "liveness": {
+      "title": "Live verification video",
+      "challengeLabel": "Assigned challenge actions",
+      "stepTurnHead": {
+        "left": "Turn head left",
+        "right": "Turn head right"
+      },
+      "stepShowFingers": "Hold up {{count}} fingers",
+      "recordedAt": "Recorded {{date}}",
+      "purgedAt": "Purged {{date}}",
+      "purgedStatus": "Video purged",
+      "viewedStatus": "Video viewed",
+      "pendingViewStatus": "Not viewed yet",
+      "openVideo": "Open verification video",
+      "closeVideo": "Close video",
+      "loadFailed": "Could not load the live verification video.",
+      "confirmCheckbox": "I watched the live video, verified both challenge actions, and confirmed the person matches the ID photo.",
+      "watchFirstHint": "Open and watch the live verification video before confirming.",
+      "confirmRequired": "Watch the live verification video and confirm liveness before submitting."
     },
     "status": {
       "approved": "Approved",

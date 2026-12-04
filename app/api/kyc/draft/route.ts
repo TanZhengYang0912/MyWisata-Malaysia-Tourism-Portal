@@ -47,7 +47,7 @@ export async function GET() {
 export async function POST(request:Request) {
   const auth=await createClient(); const {data:{user}}=await auth.auth.getUser();
   if(!user)return privateResponse(apiFail('UNAUTHORIZED','Sign in required',401));
-  if(!await reserveGuestRateLimit(`kyc-draft:${user.id}`,3,600))return privateResponse(apiFail('RATE_LIMITED','Too many draft saves; please try again later',429));
+  if(!await reserveGuestRateLimit(`kyc-draft-requests:${user.id}`,20,600))return privateResponse(apiFail('RATE_LIMITED','Too many draft requests; please try again later',429));
   const idle=integerEnv('KYC_DRAFT_IDLE_TTL_SECONDS'),absolute=integerEnv('KYC_DRAFT_ABSOLUTE_TTL_SECONDS');
   if(!idle||!absolute||idle>absolute)return privateResponse(apiFail('DRAFT_DISABLED','Saved drafts are not configured',503));
   let form:FormData;
@@ -55,6 +55,7 @@ export async function POST(request:Request) {
   catch(error){return privateResponse(apiFail('INVALID_FORM','Could not read draft images',error instanceof RequestBodyError&&error.code==='too_large'?413:400))}
   const documentType=form.get('documentType'),holderName=form.get('holderName'),draftIdText=form.get('draftId'),versionText=form.get('version');
   const intentEntry=form.get('intent'),intent=intentEntry==='save_and_recognize'?'save_and_recognize':'save';
+  if(intent==='save'&&!await reserveGuestRateLimit(`kyc-draft:${user.id}`,10,600))return privateResponse(apiFail('RATE_LIMITED','Too many draft saves; please try again later',429));
   const operationIdEntry=form.get('operationId');
   const frontEntry=form.get('frontFile'),backEntry=form.get('backFile');
   const frontFile=frontEntry instanceof File?frontEntry:null,backFile=backEntry instanceof File?backEntry:null;

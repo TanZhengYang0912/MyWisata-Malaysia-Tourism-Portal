@@ -20,6 +20,7 @@ export type PublicSourceRecord = {
 
 const MAX_SOURCE_LENGTH = 5000;
 const MAX_QUEUE_BACKLOG = 5000;
+type ResolveOptions = { enqueue?: boolean; missingJobIsPending?: boolean };
 
 function addRecord(
   records: Map<string, PublicSourceRecord>,
@@ -50,10 +51,24 @@ export async function loadPublicContentSources(
 
   const tasks: Promise<void>[] = [];
   if (productIds.length) tasks.push((async () => {
-    const { data, error } = await db.from('products').select('id,name,description')
+    const { data, error } = await db.from('products').select('id,name,description,outlet_id,outlet_offers(outlet_id,status)')
       .in('id', productIds).eq('status', 'active').eq('review_status', 'approved');
     if (error) throw error;
+    const outletIds = [...new Set((data ?? []).flatMap((row) => [
+      row.outlet_id,
+      ...((row.outlet_offers ?? []) as Array<{ outlet_id?: string; status?: string }>)
+        .filter((offer) => offer.status === 'active').map((offer) => offer.outlet_id),
+    ]).filter((id): id is string => typeof id === 'string' && id.length > 0))];
+    const { data: visibleOutlets, error: outletError } = outletIds.length
+      ? await db.from('outlets').select('id').in('id', outletIds).eq('status', 'active').eq('review_status', 'approved')
+      : { data: [], error: null };
+    if (outletError) throw outletError;
+    const visibleOutletIds = new Set((visibleOutlets ?? []).map((outlet) => outlet.id));
     for (const row of data ?? []) {
+      const hasVisibleOutlet = (typeof row.outlet_id === 'string' && visibleOutletIds.has(row.outlet_id))
+        || ((row.outlet_offers ?? []) as Array<{ outlet_id?: string; status?: string }>)
+          .some((offer) => offer.status === 'active' && typeof offer.outlet_id === 'string' && visibleOutletIds.has(offer.outlet_id));
+      if (!hasVisibleOutlet) continue;
       addRecord(records, 'product', row.id, 'name', row.name);
       addRecord(records, 'product', row.id, 'description', row.description);
     }
@@ -71,8 +86,9 @@ export async function loadPublicContentSources(
   })());
 
   if (informationalIds.length) tasks.push((async () => {
-    const { data, error } = await db.from('place_informational_activities').select('id,title,description')
-      .in('id', informationalIds).eq('status', 'active');
+    const { data, error } = await db.from('place_informational_activities')
+      .select('id,title,description,places!inner(status)')
+      .in('id', informationalIds).eq('status', 'active').eq('places.status', 'active');
     if (error) throw error;
     for (const row of data ?? []) {
       addRecord(records, 'place_informational_activity', row.id, 'title', row.title);
@@ -89,15 +105,28 @@ export async function loadPublicContentSources(
     const publicVendorIds = [...new Set((reviews ?? []).map((row) => row.vendor_id).filter(Boolean))];
     const [productsResult, vendorsResult] = publicProductIds.length && publicVendorIds.length
       ? await Promise.all([
-        db.from('products').select('id,vendor_id').in('id', publicProductIds).eq('status', 'active').eq('review_status', 'approved'),
+        db.from('products').select('id,vendor_id,outlet_id,outlet_offers(outlet_id,status)').in('id', publicProductIds).eq('status', 'active').eq('review_status', 'approved'),
         db.from('vendors').select('id').in('id', publicVendorIds).eq('status', 'approved'),
       ])
       : [{ data: [], error: null }, { data: [], error: null }];
     if (productsResult.error) throw productsResult.error;
     if (vendorsResult.error) throw vendorsResult.error;
+    const outletIds = [...new Set((productsResult.data ?? []).flatMap((product) => [
+      product.outlet_id,
+      ...((product.outlet_offers ?? []) as Array<{ outlet_id?: string; status?: string }>)
+        .filter((offer) => offer.status === 'active').map((offer) => offer.outlet_id),
+    ]).filter((id): id is string => typeof id === 'string' && id.length > 0))];
+    const { data: activeOutlets, error: outletError } = outletIds.length
+      ? await db.from('outlets').select('id').in('id', outletIds).eq('status', 'active').eq('review_status', 'approved')
+      : { data: [], error: null };
+    if (outletError) throw outletError;
+    const activeOutletIds = new Set((activeOutlets ?? []).map((outlet) => outlet.id));
     const approvedVendorIds = new Set((vendorsResult.data ?? []).map((row) => row.id));
     const visibleProductIds = new Set((productsResult.data ?? [])
-      .filter((row) => approvedVendorIds.has(row.vendor_id))
+      .filter((row) => approvedVendorIds.has(row.vendor_id)
+        && ((typeof row.outlet_id === 'string' && activeOutletIds.has(row.outlet_id))
+        || ((row.outlet_offers ?? []) as Array<{ outlet_id?: string; status?: string }>)
+          .some((offer) => offer.status === 'active' && typeof offer.outlet_id === 'string' && activeOutletIds.has(offer.outlet_id))))
       .map((row) => row.id));
     for (const row of reviews ?? []) {
       if (!row.product_id || !visibleProductIds.has(row.product_id)) continue;
@@ -144,6 +173,7 @@ export async function resolvePublicContentTranslations(
   locale: SupportedTranslationLocale,
   items: PublicTranslationRequestItem[],
   reserveEnqueue: () => Promise<boolean> = async () => true,
+  options: ResolveOptions = {},
 ): Promise<PublicTranslationResult[]> {
   const sources = await loadPublicContentSources(db, items);
   const sourceRows = items.flatMap((item) => item.fields.flatMap((field) => {
@@ -161,17 +191,23 @@ export async function resolvePublicContentTranslations(
   const cachedByKey = new Map<string, string>();
   if (entityTypes.length && entityKeys.length) {
     const { data, error } = await db.from('public_content_translations')
-      .select('entity_type,entity_key,field,source_hash,translated_text')
+      .select('entity_type,entity_key,field,source_hash,translated_text,generation_version,needs_regeneration')
       .in('entity_type', entityTypes).in('entity_key', entityKeys).eq('locale', locale);
     if (error) throw error;
     for (const row of data ?? []) {
       const key = translationResultKey(row.entity_type, row.entity_key, row.field);
-      if (sourceHashes.get(key) === row.source_hash) cachedByKey.set(key, row.translated_text);
+      const source = sources.get(key);
+      const requiresCompleteVersion = source?.entityType === 'product' && source.field === 'description' && source.sourceText.length > 2000;
+      if (sourceHashes.get(key) === row.source_hash && !row.needs_regeneration
+          && (!requiresCompleteVersion || row.generation_version >= 2)) {
+        cachedByKey.set(key, row.translated_text);
+      }
     }
   }
 
   const missing = eligible.filter((source) => !cachedByKey.has(translationResultKey(source.entityType, source.entityId, source.field)));
-  if (missing.length && await reserveEnqueue()) {
+  let enqueueSucceeded = false;
+  if (options.enqueue !== false && missing.length && await reserveEnqueue()) {
     const jobs = missing.map((source) => ({
       entity_type: source.entityType,
       entity_key: source.entityId,
@@ -180,38 +216,56 @@ export async function resolvePublicContentTranslations(
       source_hash: sourceHash(source.sourceText),
     }));
     // Cache hits remain usable if the durable queue is temporarily unavailable.
-    await db.rpc('enqueue_content_translation_jobs', {
+    const { error: enqueueError } = await db.rpc('enqueue_content_translation_jobs', {
       p_jobs: jobs,
       p_max_backlog: MAX_QUEUE_BACKLOG,
     });
+    enqueueSucceeded = !enqueueError;
   }
 
   const pendingByKey = new Set<string>();
+  const unavailableByKey = new Set<string>();
   if (missing.length) {
     const entityTypeSet = [...new Set(missing.map((source) => source.entityType))];
     const entityKeySet = [...new Set(missing.map((source) => source.entityId))];
     const { data, error } = await db.from('content_translation_jobs')
       .select('entity_type,entity_key,field,source_hash,status')
       .in('entity_type', entityTypeSet).in('entity_key', entityKeySet).eq('locale', locale)
-      .in('status', ['queued', 'processing']);
+      .in('status', ['queued', 'processing', 'failed', 'superseded']);
     // Pending status is only a localized hint; a status-read outage must not
     // hide translations that were already found in the cache.
     if (!error) {
       for (const row of data ?? []) {
         const key = translationResultKey(row.entity_type, row.entity_key, row.field);
-        if (sourceHashes.get(key) === row.source_hash) pendingByKey.add(key);
+        if (sourceHashes.get(key) !== row.source_hash) continue;
+        if (row.status === 'queued' || row.status === 'processing') pendingByKey.add(key);
+        else unavailableByKey.add(key);
       }
     }
   }
 
   return items.flatMap((item) => item.fields.map((field) => {
     const key = translationResultKey(item.entityType, item.entityId, field);
+    const translatedText = cachedByKey.get(key) ?? null;
+    const source = sources.get(key);
+    const isSourceMatch = Boolean(source && sourceAlreadyMatchesLocale(source.sourceText, locale));
+    const status = translatedText
+      ? 'translated'
+      : !source
+        ? 'no_content'
+        : isSourceMatch
+          ? 'source_matches'
+          : pendingByKey.has(key) || (options.missingJobIsPending && (enqueueSucceeded || options.enqueue === false) && !unavailableByKey.has(key))
+            ? 'pending'
+            : 'unavailable';
     return {
       entityType: item.entityType,
       entityId: item.entityId,
       field,
-      translatedText: cachedByKey.get(key) ?? null,
-      pending: pendingByKey.has(key),
+      translatedText,
+      sourceHash: source ? sourceHash(source.sourceText) : null,
+      pending: status === 'pending',
+      status,
     };
   }));
 }

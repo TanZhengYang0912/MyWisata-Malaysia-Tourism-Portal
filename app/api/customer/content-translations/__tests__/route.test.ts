@@ -27,14 +27,14 @@ describe('POST /api/customer/content-translations', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getUser.mockResolvedValue({ data: { user: null } });
-    mocks.resolve.mockResolvedValue([{ entityType: 'product', entityId: '08f1967f-8d56-42e6-8135-82786d824e2f', field: 'name', translatedText: null, pending: true }]);
+    mocks.resolve.mockResolvedValue([{ entityType: 'product', entityId: '08f1967f-8d56-42e6-8135-82786d824e2f', field: 'name', translatedText: null, pending: true, status: 'pending' }]);
     mocks.reserveQuota.mockResolvedValue(true);
   });
 
   it('accepts guest cache reads and queues misses without calling the provider', async () => {
     mocks.resolve.mockImplementation(async (_db, _locale, _items, reserveEnqueue) => {
       await reserveEnqueue();
-      return [{ entityType: 'product', entityId: '08f1967f-8d56-42e6-8135-82786d824e2f', field: 'name', translatedText: null, pending: true }];
+      return [{ entityType: 'product', entityId: '08f1967f-8d56-42e6-8135-82786d824e2f', field: 'name', translatedText: null, pending: true, status: 'pending' }];
     });
     const response = await POST(post({
       locale: 'zh-CN',
@@ -53,7 +53,7 @@ describe('POST /api/customer/content-translations', () => {
   });
 
   it('does not spend enqueue quota on a cache-only read', async () => {
-    mocks.resolve.mockResolvedValue([{ entityType: 'product', entityId: '08f1967f-8d56-42e6-8135-82786d824e2f', field: 'name', translatedText: '升旗山', pending: false }]);
+    mocks.resolve.mockResolvedValue([{ entityType: 'product', entityId: '08f1967f-8d56-42e6-8135-82786d824e2f', field: 'name', translatedText: '升旗山', pending: false, status: 'translated' }]);
     const response = await POST(post({
       locale: 'zh-CN',
       items: [{ entityType: 'product', entityId: '08f1967f-8d56-42e6-8135-82786d824e2f', fields: ['name'] }],
@@ -62,6 +62,20 @@ describe('POST /api/customer/content-translations', () => {
     expect(response.status).toBe(200);
     expect((await response.json()).data.translations[0].translatedText).toBe('升旗山');
     expect(mocks.reserveQuota).not.toHaveBeenCalled();
+  });
+
+  it('supports bounded read-only status refreshes without queue quota', async () => {
+    const response = await POST(post({
+      locale: 'en',
+      enqueue: false,
+      items: [{ entityType: 'product', entityId: '08f1967f-8d56-42e6-8135-82786d824e2f', fields: ['name'] }],
+    }));
+
+    expect(response.status).toBe(200);
+    expect(mocks.reserveQuota).not.toHaveBeenCalled();
+    expect(mocks.resolve).toHaveBeenCalledWith(
+      expect.anything(), 'en', expect.anything(), expect.any(Function), { enqueue: false, missingJobIsPending: false },
+    );
   });
 
   it('rejects caller-supplied source text and unsupported fields', async () => {

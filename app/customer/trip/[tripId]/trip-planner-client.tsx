@@ -38,6 +38,8 @@ import { useCart } from "@/components/providers/cart";
 import { countTripPurchasableItems, resolveTripCheckoutLines, tripItemOutletId } from "@/lib/customer/trip-checkout";
 import { getTripTimeChoices, getTripTimeProblem, getDaySlots, slotClockTime, normalizeTripTime, type TripTimeChoices } from "@/lib/customer/trip-time-options";
 import { getOptionalDiscoveryCategoryLabelKey } from "@/lib/customer/discovery-categories";
+import { requestContentTranslation } from "@/lib/content-translations/client-batcher";
+import { DEFAULT_LOCALE, isAppLocale, type AppLocale } from "@/lib/i18n/locale";
 
 export interface TripStop {
   id: string; // e.g., experience_id or custom id
@@ -518,8 +520,14 @@ export function MapClient({
   const safePlacesPage = Math.min(placesPage, placesTotalPages);
   const placesPageStart = (safePlacesPage - 1) * PLACES_PAGE_SIZE;
   // Places already in the trip drop to the end (still removable from here); Array#sort is stable.
-  const placesInOrder = [...filteredActivities].sort((left, right) => Number(trip.has(left.id)) - Number(trip.has(right.id)));
-  const visibleActivitiesPage = placesInOrder.slice(placesPageStart, placesPageStart + PLACES_PAGE_SIZE);
+  const placesInOrder = useMemo(
+    () => [...filteredActivities].sort((left, right) => Number(trip.items.some((item) => (item.experience_id ?? item.id) === left.id)) - Number(trip.items.some((item) => (item.experience_id ?? item.id) === right.id))),
+    [filteredActivities, trip.items],
+  );
+  const visibleActivitiesPage = useMemo(
+    () => placesInOrder.slice(placesPageStart, placesPageStart + PLACES_PAGE_SIZE),
+    [placesInOrder, placesPageStart],
+  );
   useEffect(() => {
     for (const activity of visibleActivitiesPage) {
       const placementId = activity.sponsorship?.placementId;
@@ -536,6 +544,38 @@ export function MapClient({
     () => new Map([...initialActivities, ...(activities ?? [])].map((activity) => [activity.id, activity])),
     [activities, initialActivities],
   );
+  const [translatedProductNames, setTranslatedProductNames] = useState<Map<string, { locale: AppLocale; sourceName: string; text: string }>>(() => new Map());
+  const contentLocale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
+  const productTranslationInputs = useMemo(() => {
+    const products = new Map<string, string>();
+    for (const activity of visibleActivitiesPage) products.set(activity.id, activity.name);
+    for (const item of trip.items) {
+      const productId = item.experience_id ?? item.id;
+      const activity = activitiesById.get(productId);
+      if (activity) products.set(activity.id, activity.name);
+    }
+    return [...products.entries()].sort(([left], [right]) => left.localeCompare(right));
+  }, [activitiesById, trip.items, visibleActivitiesPage]);
+  useEffect(() => {
+    let active = true;
+    void Promise.all(productTranslationInputs.map(async ([id, sourceName]) => {
+      const result = await requestContentTranslation('product', id, 'name', contentLocale);
+      return [id, { locale: contentLocale, sourceName, text: result.translatedText }] as const;
+    })).then((entries) => {
+      if (active) setTranslatedProductNames((current) => {
+        const next = new Map(current);
+        for (const [id, translated] of entries) {
+          if (translated.text) next.set(id, { ...translated, text: translated.text });
+        }
+        return next;
+      });
+    });
+    return () => { active = false; };
+  }, [productTranslationInputs, contentLocale]);
+  const productDisplayName = (id: string, sourceName: string) => {
+    const translated = translatedProductNames.get(id);
+    return translated?.locale === contentLocale && translated.sourceName === sourceName ? translated.text : sourceName;
+  };
   // Real slots and opening hours behind each stop's time choices
   // (lib/customer/trip-time-options.ts). A failed load stays "loading" rather
   // than claiming the stop is unavailable.
@@ -708,10 +748,10 @@ export function MapClient({
   const stopIdSet = new Set(trip.items.map((item) => item.experience_id ?? item.id));
   const stopPins: MapPin[] = selectedRouteStops.map((s, index) => {
     const activity = activitiesById.get(s.id) ?? (s.source === "vendor" ? activitiesById.get(trip.items.find((item) => item.id === s.id)?.experience_id ?? "") : undefined);
-    return { id: s.id, lat: s.lat, lng: s.lng, label: s.label, sublabel: activity ? getTripActivitySublabel(activity, s.sublabel, formatMYR, tCustomer("ui.map.addPlace")) : s.sublabel, imageUrl: activity?.image, order: index + 1 };
+    return { id: s.id, lat: s.lat, lng: s.lng, label: activity ? productDisplayName(activity.id, s.label) : s.label, sourceLabel: activity?.name, sublabel: activity ? getTripActivitySublabel(activity, s.sublabel, formatMYR, tCustomer("ui.map.addPlace")) : s.sublabel, imageUrl: activity?.image, order: index + 1 };
   });
   const vendorPins: MapPin[] = showAllVendors
-    ? filteredActivities.filter((a) => !stopIdSet.has(a.id)).map((a) => ({ id: a.id, lat: a.outlet.lat, lng: a.outlet.lng, label: a.name, sublabel: `${formatMYR(Number(a.price))} · ${a.outlet.city}`, href: `/customer/products/${a.id}`, imageUrl: a.image }))
+    ? filteredActivities.filter((a) => !stopIdSet.has(a.id)).map((a) => ({ id: a.id, lat: a.outlet.lat, lng: a.outlet.lng, label: productDisplayName(a.id, a.name), sourceLabel: a.name, sublabel: `${formatMYR(Number(a.price))} · ${a.outlet.city}`, href: `/customer/products/${a.id}`, imageUrl: a.image }))
     : [];
   const pins: MapPin[] = [...stopPins, ...vendorPins, ...suggestedPins.filter((p) => !stopIdSet.has(p.id) && !vendorPins.some((v) => v.id === p.id))];
 
@@ -957,6 +997,7 @@ export function MapClient({
       && dayWeather?.target.longitude === Number(item.lng.toFixed(4)) ? dayWeather : undefined
     );
     const activity = activitiesById.get(item.experience_id ?? item.id);
+    const displayLabel = activity ? productDisplayName(activity.id, item.label) : item.label;
     const timeBounds = getTripItemTimeBounds(trip.items, item.id);
     const categoryKey = activity ? getOptionalDiscoveryCategoryLabelKey(activity.categorySlug) : null;
     const activitySublabel = getTripActivitySublabel(activity, item.sublabel, formatMYR, tCustomer("ui.map.addPlace"));
@@ -1026,7 +1067,7 @@ export function MapClient({
               <GripVertical size={14} className="mt-1 shrink-0 cursor-grab text-muted-foreground" />
               {activity?.image ? <span data-itinerary-image={item.id} className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl bg-secondary"><Image src={activity.image} alt="" width={40} height={40} unoptimized className="h-full w-full object-cover" /><b className="absolute bottom-0.5 left-0.5 grid h-4 min-w-4 place-items-center rounded-full border border-white bg-primary px-0.5 text-[8px] text-white">{stopNumber > 0 ? stopNumber : "–"}</b></span> : <span className={"grid h-7 w-7 shrink-0 place-items-center rounded-lg text-[11px] font-bold text-white " + (isLocation ? "bg-[#16A34A]" : "bg-primary")}>{stopNumber > 0 ? stopNumber : "–"}</span>}
               <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)]">
-                <span className="min-w-0 break-words whitespace-normal text-left text-xs font-bold text-foreground [overflow-wrap:anywhere]">{item.label}</span>
+                <span className="min-w-0 break-words whitespace-normal text-left text-xs font-bold text-foreground [overflow-wrap:anywhere]">{displayLabel}</span>
                 <span className="mt-0.5 min-w-0 break-words whitespace-normal text-[11px] text-muted-foreground [overflow-wrap:anywhere]">{sublabel}</span>
                 <TripWeatherItemMarker result={weatherResult} hourlyForecast={showHourlyFallback ? pointWeather?.forecast : undefined} forecastHour={overlayHour} />
               </span>
@@ -1035,10 +1076,10 @@ export function MapClient({
                   type="button"
                   onClick={() => item.id === origin?.id ? openStartEditor() : openStopEditor({ id: item.id, lat: item.lat, lng: item.lng, label: item.label, sublabel: item.sublabel, source: item.source, locationKind: item.kind })}
                   className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-primary max-md:h-10 max-md:w-10"
-                  aria-label={tCustomer("strictMigration.tripPlanner.editItem", { item: item.label })}
+                  aria-label={tCustomer("strictMigration.tripPlanner.editItem", { item: displayLabel })}
                 ><Pencil size={13} /></button>
               )}
-              <button type="button" onClick={() => trip.remove(item.id)} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive max-md:h-10 max-md:w-10" aria-label={tCustomer("strictMigration.tripPlanner.removeItem", { item: item.label })}>
+              <button type="button" onClick={() => trip.remove(item.id)} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive max-md:h-10 max-md:w-10" aria-label={tCustomer("strictMigration.tripPlanner.removeItem", { item: displayLabel })}>
                 <X size={14} />
               </button>
             </div>
@@ -1054,7 +1095,7 @@ export function MapClient({
                   disabled={timeBounds.disabled}
                   onChange={(event) => trip.schedule(item.id, item.scheduled_date, event.target.value || null)}
                   onBlur={() => setTimeEditingId(null)}
-                  aria-label={tCustomer("strictMigration.tripPlanner.timeFor", { item: item.label })}
+                  aria-label={tCustomer("strictMigration.tripPlanner.timeFor", { item: displayLabel })}
                   className="w-[86px] rounded-lg border border-border bg-background px-1.5 py-1 text-[11px] text-foreground"
                 />
               ) : (
@@ -1062,7 +1103,7 @@ export function MapClient({
                   type="button"
                   onClick={() => setTimeEditingId(item.id)}
                   disabled={timeBounds.disabled}
-                  aria-label={tCustomer("strictMigration.tripPlanner.timeFor", { item: item.label })}
+                  aria-label={tCustomer("strictMigration.tripPlanner.timeFor", { item: displayLabel })}
                   className="inline-flex min-h-10 items-center gap-1 rounded-lg px-1.5 py-1 text-[11px] font-semibold text-muted-foreground hover:bg-muted hover:text-primary disabled:opacity-40 md:min-h-0"
                 >
                   <Clock size={12} />{tCustomer("strictMigration.tripPlanner.addTime")}
@@ -1071,14 +1112,14 @@ export function MapClient({
             ) : renderTimeChoice(item, timeChoices, showTimeInput)}
               {item.scheduled_date && <span className="sr-only">{tCustomer("strictMigration.tripPlanner.scheduledFor", { date: item.scheduled_date })}</span>}
               <span className="flex shrink-0 items-center gap-1">
-              <button type="button" onClick={() => trip.move(itemIndex, earlierIndex)} disabled={earlierIndex < 0 || trip.pending} className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-primary disabled:cursor-not-allowed disabled:opacity-30 max-md:h-10 max-md:w-10" aria-label={tCustomer("strictMigration.tripPlanner.moveEarlier", { item: item.label })}>
+              <button type="button" onClick={() => trip.move(itemIndex, earlierIndex)} disabled={earlierIndex < 0 || trip.pending} className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-primary disabled:cursor-not-allowed disabled:opacity-30 max-md:h-10 max-md:w-10" aria-label={tCustomer("strictMigration.tripPlanner.moveEarlier", { item: displayLabel })}>
                 <ArrowUp size={13} />
               </button>
-              <button type="button" onClick={() => trip.move(itemIndex, laterIndex)} disabled={laterIndex < 0 || trip.pending} className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-primary disabled:cursor-not-allowed disabled:opacity-30 max-md:h-10 max-md:w-10" aria-label={tCustomer("strictMigration.tripPlanner.moveLater", { item: item.label })}>
+              <button type="button" onClick={() => trip.move(itemIndex, laterIndex)} disabled={laterIndex < 0 || trip.pending} className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-primary disabled:cursor-not-allowed disabled:opacity-30 max-md:h-10 max-md:w-10" aria-label={tCustomer("strictMigration.tripPlanner.moveLater", { item: displayLabel })}>
                 <ArrowDown size={13} />
               </button>
               </span>
-              <select value={item.scheduled_date ?? "__unscheduled"} disabled={trip.pending} onChange={(event) => trip.schedule(item.id, event.target.value === "__unscheduled" ? null : event.target.value, item.scheduled_time)} aria-label={tCustomer("strictMigration.tripPlanner.moveToDay", { item: item.label })} className="h-8 min-w-28 max-w-full rounded-lg border border-border bg-background px-2 py-1 text-[11px] font-semibold text-muted-foreground max-md:h-10">
+              <select value={item.scheduled_date ?? "__unscheduled"} disabled={trip.pending} onChange={(event) => trip.schedule(item.id, event.target.value === "__unscheduled" ? null : event.target.value, item.scheduled_time)} aria-label={tCustomer("strictMigration.tripPlanner.moveToDay", { item: displayLabel })} className="h-8 min-w-28 max-w-full rounded-lg border border-border bg-background px-2 py-1 text-[11px] font-semibold text-muted-foreground max-md:h-10">
               <option value="__unscheduled">{tCustomer("strictMigration.tripPlanner.unscheduled")}</option>
               {groupedItems.days.map((day, index) => <option key={day.date} value={day.date}>{tCustomer("strictMigration.tripPlanner.dayNumber", { number: index + 1 })} · {formatTripDay(day.date)}</option>)}
             </select>
@@ -1098,7 +1139,8 @@ export function MapClient({
   // Fixed choices for vendor stops: a bookable activity's real slots, or the
   // outlet's opening hours in 30-minute steps. Accommodation has no time.
   function renderTimeChoice(item: TripItem, choices: TripTimeChoices, showTimeInput: boolean) {
-    const ariaLabel = tCustomer("strictMigration.tripPlanner.timeFor", { item: item.label });
+    const activity = activitiesById.get(item.experience_id ?? item.id);
+    const ariaLabel = tCustomer("strictMigration.tripPlanner.timeFor", { item: activity ? productDisplayName(activity.id, item.label) : item.label });
     if (choices.kind === "none") return null;
     if (choices.kind === "slots" || choices.kind === "hours") {
       const current = normalizeTripTime(item.scheduled_time) ?? "";
@@ -1370,7 +1412,7 @@ export function MapClient({
                       <li key={day.date} className="w-full">
                         <button type="button" onClick={() => setSelectedDate(day.date)} aria-current={selected ? "true" : undefined} className={"flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left text-[11px] transition " + (selected ? "bg-secondary text-foreground" : "text-muted-foreground hover:bg-muted")}>
                           <span className="mt-px shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold text-white" style={{ backgroundColor: DAY_COLORS[index % DAY_COLORS.length] }}>{tCustomer("strictMigration.tripPlanner.dayNumber", { number: index + 1 })}</span>
-                          <span className="min-w-0 flex-1 break-words whitespace-normal">{day.items.map((item) => item.label).join(" → ")}</span>
+                          <span className="min-w-0 flex-1 break-words whitespace-normal">{day.items.map((item) => { const activity = activitiesById.get(item.experience_id ?? item.id); return activity ? productDisplayName(activity.id, item.label) : item.label; }).join(" → ")}</span>
                         </button>
                       </li>
                     );
@@ -1501,15 +1543,15 @@ export function MapClient({
                     <div className="grid grid-cols-[3.5rem_minmax(0,1fr)] gap-x-2.5 gap-y-2 md:gap-y-0">
                       <button
                         type="button"
-                        onClick={() => { sponsoredClick(); focusPin({ id: activity.id, lat: activity.outlet.lat, lng: activity.outlet.lng, label: activity.name, sublabel: formatMYR(Number(activity.price)) + " · " + activity.outlet.city, href: "/customer/products/" + activity.id, imageUrl: activity.image }); }}
+                        onClick={() => { sponsoredClick(); focusPin({ id: activity.id, lat: activity.outlet.lat, lng: activity.outlet.lng, label: productDisplayName(activity.id, activity.name), sourceLabel: activity.name, sublabel: formatMYR(Number(activity.price)) + " · " + activity.outlet.city, href: "/customer/products/" + activity.id, imageUrl: activity.image }); }}
                         className="row-span-2 h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-secondary"
-                        aria-label={tCustomer("strictMigration.tripPlanner.showOnMap", { item: activity.name })}
+                        aria-label={tCustomer("strictMigration.tripPlanner.showOnMap", { item: productDisplayName(activity.id, activity.name) })}
                       >
                         {activity.image ? <Image src={activity.image} alt="" width={56} height={56} unoptimized className="h-full w-full object-cover" /> : <span className="flex h-full items-center justify-center text-muted-foreground"><ImageOff size={17} /></span>}
                       </button>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <h3 className="min-w-0 flex-1 break-words whitespace-normal text-xs font-bold text-foreground">{activity.name}</h3>
+                          <h3 className="min-w-0 flex-1 break-words whitespace-normal text-xs font-bold text-foreground">{productDisplayName(activity.id, activity.name)}</h3>
                           {activity.sponsorship && <span className="shrink-0 rounded-full bg-highlight-yellow/20 px-1.5 py-0.5 text-[9px] font-bold text-foreground">{tCustomer("strictMigration.tripPlanner.filters.promoted")}</span>}
                         </div>
                         <p className="mt-1 flex items-center gap-1 text-[11px] text-muted-foreground"><Star size={10} fill="var(--highlight-yellow)" stroke="none" /> {activity.rating} · {discoveryNear && activity.distanceKm !== undefined ? tCustomer("ui.map.distanceKm", { distance: activity.distanceKm.toFixed(1) }) : activity.outlet.city} · {formatMYR(Number(activity.price))}</p>
@@ -1522,7 +1564,7 @@ export function MapClient({
                         >
                           {added ? tCustomer("ui.map.removeFromTrip") : tCustomer("ui.actions.addToTrip")}
                         </button>
-                        {!added && groupedItems.days.length > 0 && <select aria-label={tCustomer("strictMigration.tripPlanner.chooseDay", { item: activity.name })} defaultValue="" onChange={(event) => { if (event.target.value) { sponsoredClick(); chooseDayForActivity(activity, event.target.value); } event.currentTarget.value = ""; }} className="min-h-10 min-w-0 max-w-full rounded-lg border border-border bg-background px-2 py-2 text-xs font-bold text-primary md:min-h-0 md:max-w-[96px] md:px-1.5 md:py-1 md:text-[10px]"><option value="" disabled>{tCustomer("strictMigration.tripPlanner.chooseDayShort")}</option>{groupedItems.days.map((day, index) => <option key={day.date} value={day.date}>{tCustomer("strictMigration.tripPlanner.dayNumber", { number: index + 1 })}</option>)}</select>}
+                        {!added && groupedItems.days.length > 0 && <select aria-label={tCustomer("strictMigration.tripPlanner.chooseDay", { item: productDisplayName(activity.id, activity.name) })} defaultValue="" onChange={(event) => { if (event.target.value) { sponsoredClick(); chooseDayForActivity(activity, event.target.value); } event.currentTarget.value = ""; }} className="min-h-10 min-w-0 max-w-full rounded-lg border border-border bg-background px-2 py-2 text-xs font-bold text-primary md:min-h-0 md:max-w-[96px] md:px-1.5 md:py-1 md:text-[10px]"><option value="" disabled>{tCustomer("strictMigration.tripPlanner.chooseDayShort")}</option>{groupedItems.days.map((day, index) => <option key={day.date} value={day.date}>{tCustomer("strictMigration.tripPlanner.dayNumber", { number: index + 1 })}</option>)}</select>}
                         <a href={"/customer/products/" + activity.id} onClick={sponsoredClick} className="col-span-2 inline-flex min-h-10 items-center justify-center rounded-lg px-2 text-xs font-semibold text-muted-foreground hover:text-primary md:col-span-1 md:min-h-0 md:justify-start md:px-0 md:text-[11px]">{tCustomer("ui.actions.viewDetails")}</a>
                       </div>
                     </div>

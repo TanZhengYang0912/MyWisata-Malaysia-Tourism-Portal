@@ -384,3 +384,30 @@ it('rejects oversized, over-pixel and MIME-mismatched evidence before model init
       .toMatchObject({ ok: false, failureCode: 'evidence_invalid', retryable: false });
   }
 }, 5000);
+
+it('upscales and reads a small split-cropped MyKad image instead of returning unreadable', async () => {
+  const frontSvg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300">
+    <rect width="100%" height="100%" fill="#ffffff"/>
+    <text x="24" y="55" font-family="sans-serif" font-size="16" font-weight="bold" fill="#111111">KAD PENGENALAN MALAYSIA</text>
+    <text x="24" y="115" font-family="monospace" font-size="22" font-weight="bold" fill="#111111">900101-14-5678</text>
+    <text x="24" y="175" font-family="sans-serif" font-size="16" font-weight="bold" fill="#111111">NAMA</text>
+    <text x="24" y="215" font-family="sans-serif" font-size="18" font-weight="bold" fill="#111111">TAN ZHENG YANG</text>
+  </svg>`);
+  const backSvg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300">
+    <rect width="100%" height="100%" fill="#ffffff"/>
+    <text x="24" y="120" font-family="monospace" font-size="20" font-weight="bold" fill="#111111">900101-14-5678</text>
+  </svg>`);
+  const front = new Uint8Array(await sharp(frontSvg).png().toBuffer());
+  const back = new Uint8Array(await sharp(backSvg).png().toBuffer());
+  const result = await extractKycFieldsInNode({
+    documentType: 'national_id',
+    front: { mimeType: 'image/png', bytes: front },
+    back: { mimeType: 'image/png', bytes: back },
+  }, 15000);
+  expect(result.ok).toBe(true);
+  if (result.ok) {
+    expect(result.fields.unreadable).toBe(false);
+    expect(result.fields.documentNumber).toBe('900101145678');
+    expect(result.fields.holderName).toBe('TAN ZHENG YANG');
+  }
+}, 20000);

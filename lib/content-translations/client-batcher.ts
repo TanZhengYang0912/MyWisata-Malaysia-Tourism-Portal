@@ -6,7 +6,7 @@ import {
   type SupportedTranslationLocale,
 } from './contract';
 
-type LookupResult = Pick<PublicTranslationResult, 'translatedText' | 'pending'>;
+type LookupResult = Pick<PublicTranslationResult, 'translatedText' | 'pending' | 'status'>;
 type TranslationFetcher = (input: string, init: RequestInit) => Promise<{
   ok: boolean;
   json(): Promise<unknown>;
@@ -16,6 +16,7 @@ type PendingLookup = {
   entityId: string;
   field: PublicTranslationField;
   locale: SupportedTranslationLocale;
+  enqueue: boolean;
   resolve: (result: LookupResult) => void;
 };
 type GroupedLookup = {
@@ -37,19 +38,20 @@ export function createContentTranslationBatcher(fetcher: TranslationFetcher = fe
     flushScheduled = false;
     const batch = pending;
     pending = [];
-    const byLocale = new Map<SupportedTranslationLocale, PendingLookup[]>();
+    const byLocale = new Map<string, PendingLookup[]>();
     for (const lookup of batch) {
-      const group = byLocale.get(lookup.locale) ?? [];
+      const groupKey = `${lookup.locale}:${lookup.enqueue}`;
+      const group = byLocale.get(groupKey) ?? [];
       group.push(lookup);
-      byLocale.set(lookup.locale, group);
+      byLocale.set(groupKey, group);
     }
 
-    for (const [locale, lookups] of byLocale) {
-      void sendBatch(locale, lookups);
+    for (const lookups of byLocale.values()) {
+      void sendBatch(lookups[0].locale, lookups[0].enqueue, lookups);
     }
   }
 
-  async function sendBatch(locale: SupportedTranslationLocale, lookups: PendingLookup[]) {
+  async function sendBatch(locale: SupportedTranslationLocale, enqueue: boolean, lookups: PendingLookup[]) {
     const groupedItems = new Map<string, GroupedLookup>();
     for (const lookup of lookups) {
       const itemKey = `${lookup.entityType}:${lookup.entityId}`;
@@ -86,6 +88,7 @@ export function createContentTranslationBatcher(fetcher: TranslationFetcher = fe
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             locale,
+            enqueue,
             items: itemGroups.map((item) => ({
               entityType: item.entityType,
               entityId: item.entityId,
@@ -100,17 +103,18 @@ export function createContentTranslationBatcher(fetcher: TranslationFetcher = fe
           : [];
         const byKey = new Map(translations.map((translation) => [
           translationResultKey(translation.entityType, translation.entityId, translation.field),
-          { translatedText: translation.translatedText, pending: Boolean(translation.pending) },
+          { translatedText: translation.translatedText, pending: Boolean(translation.pending), status: translation.status },
         ]));
 
         for (const lookup of chunkLookups) {
           lookup.resolve(byKey.get(translationResultKey(lookup.entityType, lookup.entityId, lookup.field)) ?? {
             translatedText: null,
             pending: false,
+            status: 'unavailable' as const,
           });
         }
       } catch {
-        for (const lookup of chunkLookups) lookup.resolve({ translatedText: null, pending: false });
+        for (const lookup of chunkLookups) lookup.resolve({ translatedText: null, pending: false, status: 'unavailable' });
       }
     }));
   }
@@ -121,9 +125,10 @@ export function createContentTranslationBatcher(fetcher: TranslationFetcher = fe
       entityId: string,
       field: PublicTranslationField,
       locale: SupportedTranslationLocale,
+      options: { enqueue?: boolean } = {},
     ): Promise<LookupResult> {
       return new Promise((resolve) => {
-        pending.push({ entityType, entityId, field, locale, resolve });
+        pending.push({ entityType, entityId, field, locale, enqueue: options.enqueue !== false, resolve });
         if (!flushScheduled) {
           flushScheduled = true;
           queueMicrotask(flush);
@@ -140,6 +145,7 @@ export function requestContentTranslation(
   entityId: string,
   field: PublicTranslationField,
   locale: SupportedTranslationLocale,
+  options: { enqueue?: boolean } = {},
 ) {
-  return contentTranslationBatcher.lookup(entityType, entityId, field, locale);
+  return contentTranslationBatcher.lookup(entityType, entityId, field, locale, options);
 }

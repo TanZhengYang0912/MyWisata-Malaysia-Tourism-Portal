@@ -195,7 +195,9 @@
       "machineTranslated": "Terjemahan mesin",
       "showOriginal": "Tunjukkan teks asal",
       "showTranslation": "Tunjukkan terjemahan",
-      "pending": "Terjemahan sedang disediakan"
+      "pending": "Terjemahan sedang disediakan",
+      "unavailable": "Penerangan dalam bahasa ini tidak tersedia",
+      "check": "Semak terjemahan"
     },
     "accessibility": {
       "carousel": "karusel",
@@ -1491,8 +1493,46 @@
         "document_mismatch": "Butiran dokumen tidak dapat dipadankan. Pastikan dokumen itu milik anda.",
         "document_expired": "Dokumen anda kelihatan telah tamat tempoh. Hantar dokumen semasa yang sah.",
         "document_suspected_tampering": "Kami tidak dapat melengkapkan pengesahan dengan penghantaran ini. Hubungi sokongan jika anda memerlukan bantuan.",
+        "liveness_challenge_failed": "Tindakan pengesahan langsung tidak sepadan dengan arahan. Rakam video pendek baharu mengikut kedua-dua langkah.",
+        "liveness_face_mismatch": "Kami tidak dapat melengkapkan pengesahan identiti langsung dengan penghantaran ini. Hubungi sokongan jika anda memerlukan bantuan.",
+        "liveness_video_unusable": "Video pengesahan anda terlalu gelap, kabur atau terpotong. Rakam semula dalam pencahayaan yang baik.",
         "other": "Kami memerlukan maklumat lanjut untuk melengkapkan pengesahan. Semak nota penyemak di bawah.",
         "default": "Kami tidak dapat melengkapkan pengesahan dengan penghantaran ini. Semak dokumen anda dan hantar yang baharu."
+      },
+      "liveness": {
+        "sectionTitle": "Pengesahan video langsung",
+        "sectionHint": "Rakam video 5–7 saat mengikut dua arahan pada skrin.",
+        "requiredBadge": "Wajib",
+        "optionalBadge": "Disyorkan",
+        "recordedBadge": "Dirakam",
+        "recordedMeta": "Video sedia ({{seconds}}s · {{size}} MB)",
+        "recordButton": "Rakam video",
+        "retakeButton": "Rakam semula",
+        "dialogTitle": "Video pengesahan langsung",
+        "dialogGuide": "Pastikan wajah di tengah dan lakukan kedua-dua langkah semasa rakaman.",
+        "stepsLabel": "Langkah pengesahan",
+        "stepTurnHead": {
+          "left": "Palingkan kepala ke kiri",
+          "right": "Palingkan kepala ke kanan"
+        },
+        "stepShowFingers": "Angkat {{count}} jari",
+        "newChallenge": "Arahan baharu",
+        "startRecording": "Mula rakam",
+        "stopRecording": "Henti",
+        "retake": "Rakam semula",
+        "useVideo": "Guna video",
+        "uploading": "Memuat naik...",
+        "errors": {
+          "unsupported": "Rakaman video langsung tidak disokong pada pelayar ini. Guna pelayar telefon atau pelayar moden.",
+          "permission_denied": "Kebenaran kamera ditolak. Benarkan akses kamera hadapan dan cuba lagi.",
+          "not_found": "Tiada kamera hadapan ditemui pada peranti ini.",
+          "startup_failed": "Kamera gagal dimulakan. Tutup aplikasi lain yang menggunakan kamera dan cuba lagi.",
+          "challenge_failed": "Arahan pengesahan tidak dapat dimuatkan. Cuba lagi.",
+          "recording_failed": "Rakaman video gagal. Sila cuba lagi.",
+          "too_short": "Video terlalu pendek. Rakam sekurang-kurangnya 2 saat.",
+          "too_large": "Video melebihi had 4 MB. Rakam klip lebih pendek 4–5 saat.",
+          "upload_failed": "Video pengesahan gagal dimuat naik. Sila cuba lagi."
+        }
       },
       "previewAlt": "Foto {{side}} yang dipilih",
       "previewGuidance": "Pastikan foto menunjukkan satu dokumen, keempat-empat penjuru serta nama dan nombor yang jelas. Elakkan silau, jari menutup teks dan kolaj. Pratonton ini tidak mengesahkan identiti anda.",
@@ -1857,6 +1897,7 @@
       "topupSuccess": "Tambah nilai dimulakan! Baki anda akan dikemas kini selepas bayaran selesai (biasanya dalam seminit).",
       "walletTopUpChecking": "Status tambah nilai sedang disemak. Jangan mulakan bayaran lain sementara kami mengesahkannya.",
       "walletTopUpCheckError": "Status tambah nilai belum dapat disemak. Permintaan anda disimpan; cuba semak semula.",
+      "walletTopUpUnavailable": "Perkhidmatan tambah nilai tidak tersedia buat sementara waktu. Permintaan anda telah disimpan.",
       "walletTopUpOpen": "Tambah nilai anda sedia untuk diteruskan.",
       "walletTopUpResume": "Teruskan bayaran",
       "walletTopUpCheck": "Semak status",

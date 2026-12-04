@@ -5,7 +5,7 @@ import type { TFunction } from "i18next";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ShieldCheck, Upload, CheckCircle2, Clock, FileCheck2,
-  Info, AlertTriangle, ArrowLeft,
+  Info, AlertTriangle, ArrowLeft, Video,
 } from "lucide-react";
 import Link from "next/link";
 import { BackLink } from "@/components/shared/back-link";
@@ -16,6 +16,10 @@ import { CustomerPageShell, CustomerPageTitle } from "@/components/customer/cust
 import { validateKycFile, KYC_ACCEPTED_TYPES } from "@/backend/domains/identity";
 import { KycPhotoPreview } from "@/components/customer/kyc-photo-preview";
 import { KycDocumentCameraDialog } from "@/components/customer/kyc-document-camera-dialog";
+import {
+  KycLivenessRecorderDialog,
+  type VerifiedLivenessChallenge,
+} from "@/components/customer/kyc-liveness-recorder-dialog";
 import { Button } from "@/components/ui/button";
 import type { CustomerKycSubmission } from "@/backend/core/types";
 import { useSearchParams } from "next/navigation";
@@ -94,6 +98,7 @@ function KycPageContent() {
   const [submitError,       setSubmitError]       = useState<string | null>(null);
   const [frontFile,         setFrontFile]         = useState<File | null>(null);
   const [backFile,          setBackFile]          = useState<File | null>(null);
+  const [combinedSourceFile, setCombinedSourceFile] = useState<File | null>(null);
   const [duplicateDocumentSidesResult, setDuplicateDocumentSidesResult] = useState<{ generation: number; isDuplicate: boolean } | null>(null);
   const [frontFramingConfirmed, setFrontFramingConfirmed] = useState(false);
   const [backFramingConfirmed, setBackFramingConfirmed] = useState(false);
@@ -101,6 +106,9 @@ function KycPageContent() {
   const [backOriginal,      setBackOriginal]      = useState(false);
   const [ocrConsent,        setOcrConsent]        = useState(false);
   const [cameraSide,        setCameraSide]        = useState<"front" | "back" | null>(null);
+  const [livenessDialogOpen, setLivenessDialogOpen] = useState(false);
+  const [livenessRequired,  setLivenessRequired]  = useState(false);
+  const [livenessVerified,  setLivenessVerified]  = useState<VerifiedLivenessChallenge | null>(null);
   const [withdrawing,       setWithdrawing]       = useState(false);
   const [confirmWithdrawal, setConfirmWithdrawal] = useState(false);
   const [statusChecking,    setStatusChecking]    = useState(false);
@@ -169,6 +177,9 @@ function KycPageContent() {
           chinesePassportOcr: capabilities.chinesePassportOcr === true,
         });
         setActiveSubmission(response.ok ? (body.data?.submission ?? null) : null);
+        if (response.ok && typeof body.data?.livenessRequiredForNewSubmission === "boolean") {
+          setLivenessRequired(body.data.livenessRequiredForNewSubmission);
+        }
         if (savedOperationId && /^[0-9a-f-]{36}$/i.test(savedOperationId)) {
           const operationResponse = await fetch(`/api/kyc/operation/${savedOperationId}`, { cache: "no-store" });
           const operationBody = await operationResponse.json().catch(() => ({}));
@@ -213,6 +224,7 @@ function KycPageContent() {
   }, [currentUser?.id, refreshSubmissionStatus, tCustomer]);
 
   function handleFileChange(side: "front" | "back", file: File | null) {
+    setCombinedSourceFile(null);
     evidenceGenerationRef.current += 1;
     setEvidenceGeneration(evidenceGenerationRef.current);
     recognitionOperationRef.current = null;
@@ -239,6 +251,7 @@ function KycPageContent() {
     const frontError = localizedKycFileError(result.front, tCustomer);
     const backError = localizedKycFileError(result.back, tCustomer);
     if (frontError || backError) { setOcrNotice(tCustomer("ui.kyc.combinedPhotoFailed")); return; }
+    setCombinedSourceFile(file);
     evidenceGenerationRef.current += 1;
     setEvidenceGeneration(evidenceGenerationRef.current);
     recognitionOperationRef.current = null;
@@ -258,6 +271,7 @@ function KycPageContent() {
 
   function handleDocumentTypeChange(documentType: typeof form.docType) {
     if (documentType === form.docType) return;
+    setCombinedSourceFile(null);
     evidenceGenerationRef.current += 1;
     setEvidenceGeneration(evidenceGenerationRef.current);
     recognitionOperationRef.current = null;
@@ -344,7 +358,13 @@ function KycPageContent() {
       if (!preview) throw new Error(tCustomer("ui.kyc.previewUnavailable"));
       recognitionOperationRef.current = null;
       if (operationKey) window.sessionStorage.removeItem(operationKey);
-      ocrResultCacheRef.current = { generation: snapshot.generation, preview };
+      // Only suppress repeat OCR clicks for the same photos when extraction succeeded cleanly;
+      // unreadable or incomplete results stay retryable without locking the customer out.
+      if (preview.status === "extracted" && (snapshot.documentType !== "passport" || preview.visualComparisonStatus === "consistent")) {
+        ocrResultCacheRef.current = { generation: snapshot.generation, preview };
+      } else {
+        ocrResultCacheRef.current = null;
+      }
       setOcrFields({ holderName: preview.holderName ?? null, documentNumber: preview.documentNumber ?? null,
         expiryDate: preview.expiryDate ?? null, mrzStatus: preview.mrzStatus, visualComparisonStatus: preview.visualComparisonStatus,
         passportFieldEvidence: preview.passportFieldEvidence, status: preview.status, generation: snapshot.generation });
@@ -447,6 +467,7 @@ function KycPageContent() {
       fd.append("draftId", savedDraft.id);
       fd.append("draftVersion", String(savedDraft.version));
       fd.append("ocrConsent", "true");
+      if (livenessVerified) fd.append("livenessChallengeId", livenessVerified.challengeId);
       const res = await fetch("/api/kyc/upload", { method: "POST", headers: { "Idempotency-Key": operationId }, body: fd });
       if (!isMountedRef.current) return;
       if (!res.ok) {
@@ -481,12 +502,14 @@ function KycPageContent() {
       if (!isMountedRef.current) return;
       setFrontFile(null);
       setBackFile(null);
+      setCombinedSourceFile(null);
       evidenceGenerationRef.current += 1;
       setEvidenceGeneration(evidenceGenerationRef.current);
       ocrResultCacheRef.current = null;
       setFrontFramingConfirmed(false);
       setBackFramingConfirmed(false);
       setOcrConsent(false);
+      setLivenessVerified(null);
       setForm({ icNumber: "", docType: "national_id" });
       setHolderName(""); setOcrFields(null); setDraftId(null); setDraftVersion(null); setFrontOriginal(false); setBackOriginal(false);
       showFeedback("success", tCustomer("ui.kyc.submitted"));
@@ -507,7 +530,7 @@ function KycPageContent() {
   const framingConfirmed = hasRequiredKycFramingConfirmation(form.docType, frontFramingConfirmed, backFramingConfirmed);
   const duplicateDocumentSides = duplicateDocumentSidesResult?.generation === evidenceGeneration && duplicateDocumentSidesResult.isDuplicate;
   const evidenceControlsDisabled = submitting || savingDraft || previewing;
-  const submitDisabled = submitting || savingDraft || previewing || duplicateDocumentSides || !frontFile || (form.docType !== "passport" && !backFile) || !framingConfirmed || !holderName.trim() || Boolean(fileErrors.front || (form.docType !== "passport" && fileErrors.back));
+  const submitDisabled = submitting || savingDraft || previewing || duplicateDocumentSides || !frontFile || (form.docType !== "passport" && !backFile) || !framingConfirmed || !holderName.trim() || Boolean(fileErrors.front || (form.docType !== "passport" && fileErrors.back)) || (livenessRequired && !livenessVerified);
 
   useEffect(() => {
     let active = true;
@@ -780,8 +803,10 @@ function KycPageContent() {
             <input ref={combinedFileInputRef} type="file" accept={KYC_ACCEPTED_TYPES.join(",")} className="sr-only"
               onChange={(event) => { void splitCombinedMyKadPhoto(event.target.files?.[0] ?? null); event.target.value = ""; }} />
             <Button type="button" variant="outline" disabled={evidenceControlsDisabled}
-              onClick={() => frontFile && frontOriginal ? void splitCombinedMyKadPhoto(frontFile) : combinedFileInputRef.current?.click()}>
-              {frontFile && frontOriginal ? tCustomer("ui.kyc.splitCurrentMyKadPhoto") : tCustomer("ui.kyc.useCombinedMyKadPhoto")}
+              onClick={() => (combinedSourceFile || (frontFile && frontOriginal))
+                ? void splitCombinedMyKadPhoto(combinedSourceFile ?? frontFile)
+                : combinedFileInputRef.current?.click()}>
+              {(combinedSourceFile || (frontFile && frontOriginal)) ? tCustomer("ui.kyc.splitCurrentMyKadPhoto") : tCustomer("ui.kyc.useCombinedMyKadPhoto")}
             </Button>
           </div>}
 
@@ -818,6 +843,39 @@ function KycPageContent() {
           })}
           {duplicateDocumentSides && <p className="text-xs text-amber-700 dark:text-amber-200" role="alert">{tCustomer("ui.kyc.duplicateDocumentSides")}</p>}
 
+          <div className="rounded-xl border border-border bg-secondary/20 p-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wide text-foreground">
+                {tCustomer("ui.kyc.liveness.sectionTitle")}
+              </span>
+              <span className={`text-xs font-semibold ${livenessVerified ? "text-primary" : "text-muted-foreground"}`}>
+                {livenessVerified
+                  ? tCustomer("ui.kyc.liveness.recordedBadge")
+                  : tCustomer(livenessRequired ? "ui.kyc.liveness.requiredBadge" : "ui.kyc.liveness.optionalBadge")}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs text-muted-foreground">
+                {livenessVerified
+                  ? tCustomer("ui.kyc.liveness.recordedMeta", {
+                    seconds: Math.max(2, Math.round(livenessVerified.durationMs / 1000)),
+                    size: (livenessVerified.byteSize / (1024 * 1024)).toFixed(2),
+                  })
+                  : tCustomer("ui.kyc.liveness.sectionHint")}
+              </span>
+              <Button
+                type="button"
+                variant={livenessVerified ? "outline" : "default"}
+                size="sm"
+                disabled={evidenceControlsDisabled}
+                onClick={() => setLivenessDialogOpen(true)}
+              >
+                <Video size={14} />
+                {tCustomer(livenessVerified ? "ui.kyc.liveness.retakeButton" : "ui.kyc.liveness.recordButton")}
+              </Button>
+            </div>
+          </div>
+
           <label className="flex items-start gap-3 rounded-xl border border-border p-3 text-xs text-muted-foreground">
             <input type="checkbox" checked={ocrConsent} disabled={evidenceControlsDisabled} onChange={(e) => setOcrConsent(e.target.checked)} className="mt-0.5 h-4 w-4 accent-primary" />
             <span>{tCustomer("ui.kyc.consent")}</span>
@@ -849,6 +907,14 @@ function KycPageContent() {
       <KycDocumentCameraDialog open={cameraSide !== null} documentType={form.docType} qualityMode={draftCapabilities.qualityMode}
         onOpenChange={(open) => { if (!open) setCameraSide(null); }}
         onAccept={(file) => { if (cameraSide) handleFileChange(cameraSide, file); }} />
+      <KycLivenessRecorderDialog
+        open={livenessDialogOpen}
+        onOpenChange={setLivenessDialogOpen}
+        onVerified={(result) => {
+          setLivenessVerified(result);
+          setSubmitError(null);
+        }}
+      />
       {cropDialog}
     </>
   );

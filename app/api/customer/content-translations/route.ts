@@ -10,6 +10,7 @@ import { resolvePublicContentTranslations } from '@/lib/content-translations/ser
 const entityTypes = Object.keys(PUBLIC_TRANSLATION_FIELDS) as [keyof typeof PUBLIC_TRANSLATION_FIELDS, ...(keyof typeof PUBLIC_TRANSLATION_FIELDS)[]];
 const requestSchema = z.object({
   locale: z.string().refine(isSupportedTranslationLocale),
+  enqueue: z.boolean().optional().default(true),
   items: z.array(z.object({
     entityType: z.enum(entityTypes),
     entityId: z.string().uuid(),
@@ -44,7 +45,8 @@ export async function POST(request: Request) {
       createServiceClient(),
       locale,
       items as PublicTranslationRequestItem[],
-      () => reserveAiQuota(request, 'content-translation-enqueue', user?.id ?? null, 20),
+      parsed.data.enqueue ? () => reserveAiQuota(request, 'content-translation-enqueue', user?.id ?? null, 20) : async () => false,
+      { enqueue: parsed.data.enqueue, missingJobIsPending: parsed.data.enqueue },
     );
     return guestPrivateResponse({ translations });
   } catch {

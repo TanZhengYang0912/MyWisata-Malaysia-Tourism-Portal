@@ -16,6 +16,11 @@ import { getOutletShopHref } from "@/lib/customer/shop-navigation";
 import { getBookingSlots, getComputedActivity, getOutletChoices, getProductReviews, getOutletActivities, getVendorActivities } from "@/backend/domains/catalogue";
 import { buildActivityMetadata } from "@/lib/affiliate/activity-metadata";
 import { getCachedDiscoveryActivityData } from "@/lib/cache/catalogue-cache";
+import { getRequestLocale } from "@/lib/i18n/server";
+import { createServiceClient } from "@/lib/supabase/service";
+import { resolvePublicContentTranslations } from "@/lib/content-translations/server";
+import type { PublicTranslationResult } from "@/lib/content-translations/contract";
+import { sourceHash } from "@/lib/recommendations/content-localization";
 import { ActivityDetailClient } from "./activity-detail-client";
 
 interface Props {
@@ -63,6 +68,26 @@ export default async function ActivityDetailPage({ params, searchParams }: Props
         : []
   ).filter((related) => related.categorySlug !== "accommodation");
   const relatedScope: "vendor" | "outlet" = isVendorSource && vendorId ? "vendor" : "outlet";
+  const locale = await getRequestLocale();
+  let initialProductTranslations: PublicTranslationResult[] = [];
+  if (activity) {
+    try {
+      const translations = await resolvePublicContentTranslations(
+        createServiceClient(),
+        locale,
+        [{ entityType: "product", entityId: activity.id, fields: ["name", "description"] }],
+        async () => false,
+        { enqueue: false, missingJobIsPending: true },
+      );
+      initialProductTranslations = translations.map((translation) => {
+        const sourceText = translation.field === "name" ? activity.name : activity.description;
+        if (translation.sourceHash === sourceHash(sourceText)) return translation;
+        return { ...translation, translatedText: null, pending: false, status: "unavailable" };
+      });
+    } catch {
+      // The catalogue remains available when the translation cache is not.
+    }
+  }
 
   return (
     <ActivityDetailClient
@@ -73,6 +98,8 @@ export default async function ActivityDetailPage({ params, searchParams }: Props
       outletChoices={outletChoices}
       relatedProducts={relatedProducts}
       relatedScope={relatedScope}
+      initialContentLocale={locale}
+      initialProductTranslations={initialProductTranslations}
     />
   );
 }

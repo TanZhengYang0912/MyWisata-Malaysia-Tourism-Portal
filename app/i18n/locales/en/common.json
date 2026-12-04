@@ -489,6 +489,7 @@
     "editFront": "Adjust front",
     "editBack": "Adjust back",
     "swapSides": "Swap front and back",
-    "twoSidesFailed": "The two crops overlap, exceed the photo, or could not be prepared. Adjust them or choose two separate photos."
+    "twoSidesFailed": "The two crops overlap, exceed the photo, or could not be prepared. Adjust them or choose two separate photos.",
+    "twoSidesLowResolution": "One of the cropped sides is small and may be hard for automatic recognition to read. Zoom in tighter, upload a clearer photo, or continue and enter details manually."
   }
 }

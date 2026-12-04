@@ -1732,7 +1732,30 @@
       "document_mismatch": "文件详细信息不匹配",
       "document_suspected_tampering": "文件疑似被篡改",
       "document_unreadable": "文件无法读取",
+      "liveness_challenge_failed": "活体动作与系统提示不符",
+      "liveness_face_mismatch": "视频中的人与证件照不一致",
+      "liveness_video_unusable": "活体视频模糊或不可用",
       "other": "其他（请补充详情）"
+    },
+    "liveness": {
+      "title": "活体验证视频",
+      "challengeLabel": "系统下发的动作提示",
+      "stepTurnHead": {
+        "left": "向左转头",
+        "right": "向右转头"
+      },
+      "stepShowFingers": "举起 {{count}} 根手指",
+      "recordedAt": "录制于 {{date}}",
+      "purgedAt": "清理于 {{date}}",
+      "purgedStatus": "视频已清理",
+      "viewedStatus": "已观看视频",
+      "pendingViewStatus": "尚未观看",
+      "openVideo": "播放活体视频",
+      "closeVideo": "关闭视频",
+      "loadFailed": "无法加载活体验证视频。",
+      "confirmCheckbox": "我已观看活体视频，确认申请人完成了两个指定动作，且本人与证件照片一致。",
+      "watchFirstHint": "请先打开并观看活体验证视频，再勾选确认。",
+      "confirmRequired": "提交确认前必须先观看活体视频并勾选活体核验确认。"
     },
     "status": {
       "approved": "已批准",

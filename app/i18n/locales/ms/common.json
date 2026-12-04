@@ -489,6 +489,7 @@
     "editFront": "Laraskan hadapan",
     "editBack": "Laraskan belakang",
     "swapSides": "Tukar hadapan dan belakang",
-    "twoSidesFailed": "Potongan bertindih, melebihi foto atau tidak dapat disediakan. Laraskan potongan atau pilih dua foto berasingan."
+    "twoSidesFailed": "Potongan bertindih, melebihi foto atau tidak dapat disediakan. Laraskan potongan atau pilih dua foto berasingan.",
+    "twoSidesLowResolution": "Salah satu bahagian yang dipotong agak kecil dan mungkin sukar dibaca oleh pengecaman automatik. Zum lebih rapat, muat naik foto lebih jelas, atau teruskan dan isi butiran secara manual."
   }
 }
