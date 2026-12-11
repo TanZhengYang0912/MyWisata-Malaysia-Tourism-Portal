@@ -27,6 +27,8 @@ export const CUSTOMER_I18N_FILES = [
   "app/customer/events/[slug]/[vendorId]/page.tsx",
   "app/customer/events/[slug]/[vendorId]/stall-product-card.tsx",
   "app/customer/events/[slug]/page.tsx",
+  "app/customer/events/[slug]/event-date-strip.tsx",
+  "app/customer/events/[slug]/event-reminders.tsx",
   "app/customer/events/[slug]/promotion-campaign-detail-client.tsx",
   "app/customer/events/events-date-header.tsx",
   "app/customer/events/events-map.tsx",

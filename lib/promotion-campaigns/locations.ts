@@ -55,6 +55,60 @@ export function getEventSessionOn(locations: PromotionCampaignPublicLocation[], 
   return { location: running.find((location) => time < location.closesAt.slice(0, 5)) ?? running[0], openNow: false };
 }
 
+type LocationHours = Pick<PromotionCampaignPublicLocation, "startsOn" | "endsOn" | "opensAt" | "closesAt">;
+
+function malaysiaDayAndTime(now: Date) {
+  const local = getMalaysiaDateTimeLocalValue(now);
+  return { today: local.slice(0, 10), time: local.slice(11, 16) };
+}
+
+/** Locations that run on `day` (YYYY-MM-DD, Malaysia date), in the given order. Stops may overlap, so this can be many. */
+export function getLocationsOnDate<T extends LocationHours>(locations: T[], day: string): T[] {
+  return locations.filter((location) => location.startsOn <= day && day <= location.endsOn);
+}
+
+export type LocationDayState = "open" | "later" | "closed";
+
+/** One location on one day it runs: closed once that day has passed or closed, open during today's hours, otherwise later. */
+export function getLocationDayState(location: LocationHours, day: string, now = new Date()): LocationDayState {
+  const { today, time } = malaysiaDayAndTime(now);
+  if (day < today || (day === today && time >= location.closesAt.slice(0, 5))) return "closed";
+  if (day > today || time < location.opensAt.slice(0, 5)) return "later";
+  return "open";
+}
+
+/** First day on or after `fromDay` with a session a visitor can still go to (today counts until that location closes). */
+export function getNextSessionDate(locations: LocationHours[], fromDay: string, now = new Date()): string | null {
+  const { today, time } = malaysiaDayAndTime(now);
+  let next: string | null = null;
+  for (const location of locations) {
+    let day = [fromDay, today, location.startsOn].reduce((a, b) => (a > b ? a : b));
+    if (day === today && time >= location.closesAt.slice(0, 5)) day = addMalaysiaCalendarDays(day, 1);
+    if (day <= location.endsOn && (!next || day < next)) next = day;
+  }
+  return next;
+}
+
+export type TodaySessions<T> =
+  | { kind: "open"; locations: T[] }
+  | { kind: "later"; location: T; count: number }
+  | { kind: "next"; date: string; locations: T[] }
+  | { kind: "over" };
+
+/** Summary for the event header: every location open now (stops overlap), else today's next opening, else the next session day. */
+export function getTodaySessions<T extends LocationHours>(locations: T[], now = new Date()): TodaySessions<T> {
+  const { today } = malaysiaDayAndTime(now);
+  const todays = getLocationsOnDate(locations, today).filter((location) => getLocationDayState(location, today, now) !== "closed");
+  const openNow = todays.filter((location) => getLocationDayState(location, today, now) === "open");
+  if (openNow.length) return { kind: "open", locations: openNow };
+  if (todays.length) {
+    const first = todays.reduce((a, b) => (b.opensAt.slice(0, 5) < a.opensAt.slice(0, 5) ? b : a));
+    return { kind: "later", location: first, count: todays.length };
+  }
+  const date = getNextSessionDate(locations, today, now);
+  return date ? { kind: "next", date, locations: getLocationsOnDate(locations, date) } : { kind: "over" };
+}
+
 /** Approved stalls at one location (each vendor stall whose locationId matches). */
 export function countLocationStalls(campaign: Pick<PromotionCampaignPublic, "vendors">, locationId: string): number {
   return campaign.vendors.reduce((count, vendor) => count + vendor.stalls.filter((stall) => stall.locationId === locationId).length, 0);
@@ -85,7 +139,8 @@ export function getDefaultStopId(locations: Pick<PromotionCampaignPublicLocation
 }
 
 export function getEventOperationalLabelKey(campaign: Pick<PromotionCampaignPublic, "visibility" | "operationalStatus">): string {
-  if (campaign.operationalStatus === "between_sessions") return "ui.promotionCampaigns.betweenSessions";
+  // Customers never see "between sessions"; the event is simply on (the detail page shows today's hours).
+  if (campaign.operationalStatus === "between_sessions") return "ui.promotionCampaigns.ongoing";
   if (campaign.operationalStatus === "operating") return "ui.promotionCampaigns.operating";
   if (campaign.operationalStatus === "upcoming") return "ui.promotionCampaigns.upcoming";
   return campaign.visibility === "live" ? "ui.promotionCampaigns.live" : "ui.promotionCampaigns.upcoming";

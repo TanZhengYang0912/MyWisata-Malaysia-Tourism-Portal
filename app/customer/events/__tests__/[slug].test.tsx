@@ -13,7 +13,9 @@ vi.mock("@/components/customer/use-customer-capability-gate", () => ({
   useCustomerCapabilityGate: () => Object.assign(() => true, { handleResponse: vi.fn(async () => false) }),
 }));
 vi.mock("@/lib/promotion-campaigns/public", () => ({ getPublicPromotionCampaigns: mocks.getPublicPromotionCampaigns }));
-vi.mock("next/navigation", () => ({ notFound: mocks.notFound, useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ notFound: mocks.notFound, useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("@/components/providers/auth", () => ({ useAuth: () => ({ currentUser: null, loading: false }) }));
+vi.mock("@/components/providers/action-feedback", () => ({ useActionFeedback: () => ({ showFeedback: vi.fn() }) }));
 
 import CustomerEventDetailPage from "@/app/customer/events/[slug]/page";
 
@@ -79,6 +81,27 @@ describe("customer promotion campaign detail", () => {
     expect(markup).toContain("Oct 1, 2026");
     expect(markup).toContain("Oct 8, 2026");
     expect(markup).not.toContain("11:59 PM");
+  });
+
+  it("titles a single-location event with the location name only once, with one reservation note", async () => {
+    const markup = renderToStaticMarkup(await CustomerEventDetailPage({ params: Promise.resolve({ slug: campaign.slug }) }));
+    expect(markup.match(/Petaling Street/g)).toHaveLength(1);
+    expect(markup).not.toContain("ui.promotionCampaigns.locationsSection");
+    expect(markup.match(/ui.promotionCampaigns.howTo/g)).toHaveLength(1);
+    expect(markup).not.toContain("Between opening sessions");
+  });
+
+  it("links to the full menu only when a stall has more than the two preview items", async () => {
+    const product = (id: string, name: string) => ({ id, name, kind: "product" as const, price: 10, imageUrl: null });
+    const stall = vendor.stalls[0];
+    const many: PromotionCampaignPublicVendor = { ...vendor, stalls: [{ ...stall, products: [product("p1", "Cake"), product("p2", "Tart"), product("p3", "Kuih")] }] };
+    const markupTwoOrFewer = renderToStaticMarkup(await CustomerEventDetailPage({ params: Promise.resolve({ slug: campaign.slug }) }));
+    expect(markupTwoOrFewer).not.toContain("ui.promotionCampaigns.viewAllItems");
+
+    mocks.getPublicPromotionCampaigns.mockResolvedValueOnce({ campaigns: [{ ...campaign, vendors: [many] }], error: false });
+    const markup = renderToStaticMarkup(await CustomerEventDetailPage({ params: Promise.resolve({ slug: campaign.slug }) }));
+    expect(markup).toContain("ui.promotionCampaigns.viewAllItems");
+    expect(markup).not.toContain("Kuih");
   });
 
   it("shows a not-found state for a valid but unpublished campaign slug", async () => {
