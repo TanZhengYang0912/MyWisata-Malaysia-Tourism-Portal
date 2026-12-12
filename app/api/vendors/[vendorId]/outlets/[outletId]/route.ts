@@ -5,8 +5,30 @@ import { hotelProfileSchema, outletUpdateSchema } from '@/lib/validation/vendor-
 import { authorizeOutlet, authorizeVendor } from '@/lib/vendor-authorization';
 import { isHotelOutlet } from '@/lib/customer/hotel-outlet';
 import { getPendingHotelProfile, loadLiveHotelProfile, upsertPendingHotelProfile } from '@/lib/vendor/hotel-profile';
+import { recordAudit } from '@/lib/audit';
 
 interface Props { params: Promise<{ vendorId: string; outletId: string }> }
+
+const CORE_OUTLET_COLUMNS = [
+  'name',
+  'address',
+  'city',
+  'state',
+  'postcode',
+  'country',
+  'lat',
+  'lng',
+] as const;
+
+function valuesDiffer(currentValue: unknown, nextValue: unknown): boolean {
+  if (currentValue === undefined) return true;
+  if (currentValue === nextValue) return false;
+  if ((currentValue === null || currentValue === '') && (nextValue === null || nextValue === '')) return false;
+  if (typeof currentValue === 'object' || typeof nextValue === 'object') {
+    return JSON.stringify(currentValue) !== JSON.stringify(nextValue);
+  }
+  return true;
+}
 
 export async function GET(_request: Request, { params }: Props) {
   const { vendorId, outletId } = await params;
@@ -77,33 +99,51 @@ export async function PATCH(request: Request, { params }: Props) {
     return apiOk({ pendingReview: true }, { status: 202 });
   }
 
-  const updateData: Record<string, unknown> = {};
-  if (body.name !== undefined) updateData.name = body.name;
-  if (body.address !== undefined) updateData.address = body.address;
-  if (body.city !== undefined) updateData.city = body.city;
-  if (body.state !== undefined) updateData.state = body.state;
-  if (body.postcode !== undefined) updateData.postcode = body.postcode;
-  if (body.country !== undefined) updateData.country = body.country;
-  if (body.lat !== undefined) updateData.lat = body.lat;
-  if (body.lng !== undefined) updateData.lng = body.lng;
-  if (body.phone !== undefined) updateData.phone = body.phone;
-  if (body.email !== undefined) updateData.email = body.email || null;
-  if (body.operatingHours !== undefined) updateData.operating_hours = body.operatingHours;
-  if (body.welcomeMessage !== undefined) updateData.welcome_message = body.welcomeMessage || null;
-  if (body.welcomeEnabled !== undefined) updateData.welcome_enabled = body.welcomeEnabled;
-  if (body.wheelchairAccessible !== undefined) updateData.wheelchair_accessible = body.wheelchairAccessible;
-  if (body.petFriendly !== undefined) updateData.pet_friendly = body.petFriendly;
-  if (body.foodServiceModes !== undefined) updateData.food_service_modes = body.foodServiceModes;
-  if (body.badgeSlugs !== undefined) updateData.badge_slugs = body.badgeSlugs;
-  if (body.accommodationTypeSlugs !== undefined) updateData.accommodation_type_slugs = body.accommodationTypeSlugs;
+  const { data: existingOutlet, error: existingError } = await supabase
+    .from('outlets')
+    .select('id,name,address,city,state,postcode,country,lat,lng,phone,email,operating_hours,welcome_message,welcome_enabled,wheelchair_accessible,pet_friendly,food_service_modes,badge_slugs,accommodation_type_slugs,status,review_status')
+    .eq('id', outletId)
+    .eq('vendor_id', vendorId)
+    .single();
 
-  if (contentChanged && !access.access.isOutletManager) {
-    updateData.review_status = 'pending_review';
-    updateData.review_note = null;
-    updateData.reviewed_by = null;
-    updateData.reviewed_at = null;
-    updateData.status = 'inactive';
+  if (existingError || !existingOutlet) return apiFail('NOT_FOUND', 'Outlet not found', 404);
+  const currentRow = existingOutlet as Record<string, unknown>;
+
+  const candidateUpdates: Record<string, unknown> = {};
+  if (body.name !== undefined) candidateUpdates.name = body.name;
+  if (body.address !== undefined) candidateUpdates.address = body.address;
+  if (body.city !== undefined) candidateUpdates.city = body.city;
+  if (body.state !== undefined) candidateUpdates.state = body.state;
+  if (body.postcode !== undefined) candidateUpdates.postcode = body.postcode;
+  if (body.country !== undefined) candidateUpdates.country = body.country;
+  if (body.lat !== undefined) candidateUpdates.lat = body.lat;
+  if (body.lng !== undefined) candidateUpdates.lng = body.lng;
+  if (body.phone !== undefined) candidateUpdates.phone = body.phone;
+  if (body.email !== undefined) candidateUpdates.email = body.email || null;
+  if (body.operatingHours !== undefined) candidateUpdates.operating_hours = body.operatingHours;
+  if (body.welcomeMessage !== undefined) candidateUpdates.welcome_message = body.welcomeMessage || null;
+  if (body.welcomeEnabled !== undefined) candidateUpdates.welcome_enabled = body.welcomeEnabled;
+  if (body.wheelchairAccessible !== undefined) candidateUpdates.wheelchair_accessible = body.wheelchairAccessible;
+  if (body.petFriendly !== undefined) candidateUpdates.pet_friendly = body.petFriendly;
+  if (body.foodServiceModes !== undefined) candidateUpdates.food_service_modes = body.foodServiceModes;
+  if (body.badgeSlugs !== undefined) candidateUpdates.badge_slugs = body.badgeSlugs;
+  if (body.accommodationTypeSlugs !== undefined) candidateUpdates.accommodation_type_slugs = body.accommodationTypeSlugs;
+
+  // Skip unchanged values so submitting identical fields performs a zero-write no-op.
+  const updateData: Record<string, unknown> = {};
+  for (const [column, value] of Object.entries(candidateUpdates)) {
+    if (valuesDiffer(currentRow[column], value)) {
+      updateData[column] = value;
+    }
   }
+
+  if (Object.keys(updateData).length === 0) {
+    return apiOk(existingOutlet);
+  }
+
+  // Task 4.2: Approved non-hotel outlets stay live on edit (zero downtime).
+  // Core identity/location changes are audited for post-moderation visibility instead of taking the outlet offline.
+  const changedCoreColumns = CORE_OUTLET_COLUMNS.filter((column) => column in updateData);
 
   const { data, error } = await supabase
     .from('outlets')
@@ -114,6 +154,23 @@ export async function PATCH(request: Request, { params }: Props) {
     .single();
 
   if (error) return apiFail('DB_ERROR', error.message, 500);
+
+  if (
+    changedCoreColumns.length > 0 &&
+    !access.access.isOutletManager &&
+    currentRow.review_status === 'approved'
+  ) {
+    const beforeData = Object.fromEntries(changedCoreColumns.map((column) => [column, currentRow[column] ?? null]));
+    const afterData = Object.fromEntries(changedCoreColumns.map((column) => [column, updateData[column] ?? null]));
+    void recordAudit({
+      action: 'outlet.core_details_updated',
+      entityType: 'outlet',
+      entityId: outletId,
+      beforeData,
+      afterData,
+    }).catch((auditError) => console.error('[outlets] core detail audit failed', auditError));
+  }
+
   return apiOk(data);
 }
 

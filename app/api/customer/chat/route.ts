@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
+import { isUserAffiliatedWithVendorOrOutlet } from '@/lib/auth/vendor-self-interaction';
 import { apiFail, apiOk } from '@/lib/validation/schemas';
 import { toChatThreadSummaries } from '@/lib/chat/thread-summaries';
 
@@ -41,12 +42,21 @@ export async function POST(request: Request) {
   const service = createServiceClient();
   const { data: outlet, error: outletError } = await service
     .from('outlets')
-    .select('id')
+    .select('id,vendor_id')
     .eq('id', body.outletId)
     .eq('status', 'active')
     .maybeSingle();
   if (outletError) return apiFail('DB_ERROR', outletError.message, 500);
   if (!outlet) return apiFail('NOT_FOUND', 'Outlet not found', 404);
+
+  try {
+    const isOwnOutlet = await isUserAffiliatedWithVendorOrOutlet(service, user.id, outlet.vendor_id, outlet.id);
+    if (isOwnOutlet) {
+      return apiFail('SELF_CHAT_FORBIDDEN', 'You cannot start a customer chat with your own outlet', 403);
+    }
+  } catch (error) {
+    return apiFail('DB_ERROR', error instanceof Error ? error.message : 'Could not verify outlet access', 500);
+  }
 
   const { error: insertError } = await service
     .from('chat_threads')

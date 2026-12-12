@@ -54,11 +54,22 @@ vi.mock('react-i18next', () => ({
       'navigation.Promotions': 'Promote Event',
       'navigation.Events': 'Events',
       'navigation.Reservations': 'Reservations',
+      'navigationSections.overview': 'Overview',
       'navigationSections.communication': 'Communication',
       'navigationSections.workspace': 'Workspace',
+      'navigationSections.brandManagement': 'Brand management',
+      'navigationSections.brandStorefronts': 'Brand & storefronts',
       'navigationSections.operations': 'Operations',
+      'navigationSections.counterFulfilment': 'Counter & fulfilment',
+      'navigationSections.catalogOffers': 'Catalog & offers',
+      'navigationSections.storefrontInsights': 'Storefront & insights',
+      'navigationSections.eventsPromotions': 'Events & promotions',
+      'navigationSections.eventsCheckIn': 'Events & check-in',
+      'navigationSections.financeUpdates': 'Finance & updates',
+      'navigationSections.outletOversight': 'Outlet oversight',
       'navigationSections.finance': 'Finance',
       'navigationSections.insights': 'Insights',
+      'navigationSections.financeInsights': 'Finance & insights',
       'navigationSections.promotion': 'Promotion',
       'ui.products.addProduct': '+ Add New Product',
       'ui.bookings.addSlot': '+ Add Booking Slot',
@@ -134,21 +145,21 @@ describe('GlobalCommandPalette contract', () => {
     }));
 
     const destinations = [
-      ['Announcements', 'Communication', '/vendor/announcements'],
-      ['Inbox', 'Communication', '/vendor/inbox'],
-      ['Dashboard', 'Workspace', '/vendor/dashboard'],
-      ['Outlets', 'Workspace', '/vendor/outlets'],
-      ['Profile', 'Workspace', '/vendor/profile'],
-      ['Products', 'Operations', '/vendor/products'],
+      ['Dashboard', 'Overview', '/vendor/dashboard'],
+      ['Inbox', 'Overview', '/vendor/inbox'],
+      ['Announcements', 'Overview', '/vendor/announcements'],
+      ['Orders', 'Operations', '/vendor/orders'],
       ['Bookings', 'Operations', '/vendor/bookings'],
       ['Redemptions', 'Operations', '/vendor/redemptions'],
+      ['Products', 'Operations', '/vendor/products'],
       ['Vouchers', 'Operations', '/vendor/vouchers'],
-      ['Orders', 'Operations', '/vendor/orders'],
-      ['Wallet', 'Finance', '/vendor/wallet'],
-      ['Analytics', 'Insights', '/vendor/analytics'],
-      ['Promote Event', 'Promotion', '/vendor/event-promotions'],
-      ['Events', 'Promotion', '/vendor/events'],
-      ['Reservations', 'Promotion', '/vendor/event-orders'],
+      ['Events', 'Events & promotions', '/vendor/events'],
+      ['Reservations', 'Events & promotions', '/vendor/event-orders'],
+      ['Promote Event', 'Events & promotions', '/vendor/event-promotions'],
+      ['Wallet', 'Finance & insights', '/vendor/wallet'],
+      ['Analytics', 'Finance & insights', '/vendor/analytics'],
+      ['Outlets', 'Brand & storefronts', '/vendor/outlets'],
+      ['Profile', 'Brand & storefronts', '/vendor/profile'],
       ['+ Add Booking Slot', 'Quick Actions', '/vendor/bookings?create=1'],
       ['Create voucher', 'Quick Actions', '/vendor/vouchers?create=1'],
     ];
@@ -185,16 +196,16 @@ describe('GlobalCommandPalette contract', () => {
     }));
 
     const destinations = [
-      ['Announcements', 'Communication', '/vendor/announcements'],
-      ['Inbox', 'Communication', '/vendor/inbox'],
-      ['Operations', 'Workspace', '/vendor/dashboard'],
-      ['Shop page', 'Workspace', '/vendor/outlets?mode=shop'],
-      ['Products', 'Operations', '/vendor/products'],
-      ['Bookings', 'Operations', '/vendor/bookings'],
-      ['Scanner', 'Operations', '/vendor/scanner'],
-      ['Vouchers', 'Operations', '/vendor/vouchers'],
-      ['Orders', 'Operations', '/vendor/orders'],
-      ['Analytics', 'Insights', '/vendor/analytics'],
+      ['Dashboard', 'Overview', '/vendor/dashboard'],
+      ['Inbox', 'Overview', '/vendor/inbox'],
+      ['Announcements', 'Overview', '/vendor/announcements'],
+      ['Scanner', 'Counter & fulfilment', '/vendor/scanner'],
+      ['Orders', 'Counter & fulfilment', '/vendor/orders'],
+      ['Bookings', 'Counter & fulfilment', '/vendor/bookings'],
+      ['Products', 'Catalog & offers', '/vendor/products'],
+      ['Vouchers', 'Catalog & offers', '/vendor/vouchers'],
+      ['Shop page', 'Storefront & insights', '/vendor/outlets?mode=shop'],
+      ['Analytics', 'Storefront & insights', '/vendor/analytics'],
       ['+ Add New Product', 'Quick Actions', '/vendor/products?create=1'],
       ['+ Add Booking Slot', 'Quick Actions', '/vendor/bookings?create=1'],
       ['Create voucher', 'Quick Actions', '/vendor/vouchers?create=1'],
@@ -224,11 +235,11 @@ describe('GlobalCommandPalette contract', () => {
     }));
 
     const destinations = [
-      ['Announcements', 'Communication', '/vendor/announcements'],
-      ['Events', 'Workspace', '/vendor/events'],
-      ['Reservations', 'Operations', '/vendor/event-orders'],
-      ['Scanner', 'Operations', '/vendor/scanner'],
-      ['Wallet', 'Finance', '/vendor/wallet'],
+      ['Events', 'Events & check-in', '/vendor/events'],
+      ['Reservations', 'Events & check-in', '/vendor/event-orders'],
+      ['Scanner', 'Events & check-in', '/vendor/scanner'],
+      ['Wallet', 'Finance & updates', '/vendor/wallet'],
+      ['Announcements', 'Finance & updates', '/vendor/announcements'],
     ];
     expect(findElements(container, (element) => element.tagName === 'BUTTON')).toHaveLength(destinations.length + 1);
     for (const [title, category] of destinations) {
@@ -280,14 +291,15 @@ describe('GlobalCommandPalette contract', () => {
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
   });
 
-  it('reserves space for the dialog close control beside the escape hint', async () => {
+  it('renders a single escape keycap control in the search header', async () => {
     await render(React.createElement(GlobalCommandPalette, { scope: 'vendor', triggerOpen: true, onOpenChange: vi.fn() }));
 
     const input = findOne(container, (element) => element.tagName === 'INPUT');
     const inputHeader = input.parentNode as TestElement;
     const escapeHint = findOne(inputHeader, (element) => element.tagName === 'KBD');
 
-    expect(inputHeader.className).toContain('pr-20');
+    expect(inputHeader.className).not.toContain('pr-20');
     expect(escapeHint.className).toContain('shrink-0');
+    expect(escapeHint.textContent).toBe('ESC');
   });
 });

@@ -7,6 +7,14 @@ import { useTranslation } from "react-i18next";
 import { clearCurrentUser, setCurrentUser as setStoredCurrentUser } from "@/backend/domains/current-user";
 import { createClient } from "@/lib/supabase/client";
 import { pickDemoRole } from "@/lib/auth/demo-user-role";
+import {
+  canAccessCustomerPortal,
+  getRoleHomePath,
+  getVendorPortalDestination,
+  hasAnyRole,
+  isInternalStaff as hasInternalStaffRole,
+  normalizeRoles,
+} from "@/lib/auth/role-helpers";
 import { DEMO_SIGN_IN_CAPTCHA_FAILED_CODE, DemoSignInCaptchaError } from "@/lib/auth/demo-signin-error";
 import { accountGate, canSuspendedAccessPath } from "@/lib/account/lifecycle";
 import { resolveCustomerCapabilities, type CustomerCapabilitySnapshot } from "@/lib/auth/customer-capabilities";
@@ -15,13 +23,23 @@ import type { VerificationFacts } from "@/lib/entitlements/types";
 import type { Role, User } from "@/backend/core/types";
 import type { StaffModule, StaffPermissionKey } from "@/lib/staff-permissions/types";
 
+export type AuthRevalidationSnapshot = {
+  user: User | null;
+  roles: Role[];
+  vendorKind?: "shop" | "event";
+};
+
 interface AuthContextValue {
   staffVerified: boolean;
   staffPasskeyRequired: boolean;
   staffMfaRequired: boolean;
   currentUser: User | null;
   roles: Role[];
+  isCustomer: boolean;
+  isInternalStaff: boolean;
+  vendorHomeHref: "/vendor/dashboard" | "/vendor/events" | null;
   activeVendorId?: string;
+  activeVendorKind?: "shop" | "event";
   activeOutletIds?: string[];
   activeOutletName?: string;
   capabilities: CustomerCapabilitySnapshot;
@@ -34,6 +52,7 @@ interface AuthContextValue {
   loading: boolean;
   switchUser: (id: string, user?: User, captchaToken?: string) => Promise<StaffSessionUser | null>;
   refreshUser: () => Promise<void>;
+  revalidateUser: () => Promise<AuthRevalidationSnapshot>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -43,6 +62,11 @@ type StaffSessionUser = User & {
   staffPasskeyRequired: boolean;
   staffMfaRequired: boolean;
   staffPermissionExpiresAt: string | null;
+};
+
+type AuthIdentityState = {
+  user: User | null;
+  roles: Role[];
 };
 
 type AuthMeUser = {
@@ -57,6 +81,7 @@ type AuthMeUser = {
   roles: Role[];
   activeVendorId: string | null;
   activeVendorName: string | null;
+  activeVendorKind?: "shop" | "event" | null;
   activeOutletIds: string[];
   activeOutletName: string | null;
   city: string | null;
@@ -76,7 +101,9 @@ type AuthRequest = { generation: number; controller: AbortController };
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const { t: tAuth } = useTranslation("auth");
-  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [identity, setIdentity] = useState<AuthIdentityState>({ user: null, roles: [] });
+  const currentUser = identity.user;
+  const userRoles = identity.roles;
   const [capabilities, setCapabilities] = useState<CustomerCapabilitySnapshot>(GUEST_CAPABILITIES);
   const [verificationFacts, setVerificationFacts] = useState<VerificationFacts | null>(null);
   const [entitlementGeneration, setEntitlementGeneration] = useState(0);
@@ -94,6 +121,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const requestGeneration = useRef(0);
   const activeRequest = useRef<AbortController | null>(null);
+  const inFlightRevalidation = useRef<{ userId: string | null; generation: number; promise: Promise<AuthRevalidationSnapshot> } | null>(null);
   const currentUserId = useRef<string | null>(currentUser?.id ?? null);
   useLayoutEffect(() => {
     currentUserId.current = currentUser?.id ?? null;
@@ -111,11 +139,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     requestGeneration.current += 1;
     activeRequest.current?.abort();
     activeRequest.current = null;
+    inFlightRevalidation.current = null;
   }, []);
 
   const isCurrentRequest = useCallback((request: AuthRequest) => (
     !request.controller.signal.aborted && request.generation === requestGeneration.current
   ), []);
+
+  const setCurrentUser = useCallback((user: User | null, roles?: Role[]) => {
+    setIdentity(user ? { user, roles: roles ?? [user.role] } : { user: null, roles: [] });
+  }, []);
 
   const clearIdentityState = useCallback(() => {
     clearCurrentUser();
@@ -131,9 +164,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setStaffPermissionKeys([]);
     setStaffModules([]);
     setStaffPermissionExpiresAt(null);
-  }, []);
+  }, [setCurrentUser]);
 
-  const loadSupabaseUser = useCallback(async (authUserId: string, request = beginRequest()): Promise<StaffSessionUser | null> => {
+  const loadSupabaseUser = useCallback(async (authUserId: string, request = beginRequest()): Promise<{ user: StaffSessionUser; roles: Role[] } | null> => {
     if (!isCurrentRequest(request)) return null;
     try {
       const response = await fetch("/api/auth/me", { cache: "no-store", signal: request.controller.signal });
@@ -145,35 +178,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!row || row.id !== authUserId) throw new Error(tAuth("errors.generic"));
 
       const role = pickDemoRole(row.roles.map((name) => ({ roles: { name } })));
+      const normalizedRoles = normalizeRoles(row.roles, role);
       const name = row.fullName ?? row.email ?? tAuth("userFallback");
       const user: StaffSessionUser = {
-      staffVerified: row.staffVerified === true,
-      staffPasskeyRequired: row.staffPasskeyRequired !== false,
-      staffMfaRequired: row.staffMfaRequired !== false,
-      id: row.id,
-      name,
-      email: row.email,
-      role,
-      avatarInitial: name[0]?.toUpperCase() ?? "?",
-      avatarUrl: row.avatarUrl ?? null,
-      city: row.city ?? undefined,
-      country: row.country ?? undefined,
-      phone: row.phone ?? undefined,
-      status: (row.status ?? "active") as User["status"],
-      verificationTier: (row.tier ?? "email_unverified") as User["verificationTier"],
-      verificationFacts: row.verificationFacts,
-      entitlementGeneration: row.entitlementGeneration,
-      staffRoleNames: row.staffRoleNames,
-      staffPermissionKeys: row.staffPermissionKeys,
-      staffModules: row.staffModules ?? [],
-      staffPermissionExpiresAt: row.staffPermissionExpiresAt ?? null,
-      vendorId: row.activeVendorId ?? undefined,
-      vendorName: row.activeVendorName ?? undefined,
-      outletId: row.activeOutletIds[0] ?? undefined,
+        staffVerified: row.staffVerified === true,
+        staffPasskeyRequired: row.staffPasskeyRequired !== false,
+        staffMfaRequired: row.staffMfaRequired !== false,
+        id: row.id,
+        name,
+        email: row.email,
+        role,
+        avatarInitial: name[0]?.toUpperCase() ?? "?",
+        avatarUrl: row.avatarUrl ?? null,
+        city: row.city ?? undefined,
+        country: row.country ?? undefined,
+        phone: row.phone ?? undefined,
+        status: (row.status ?? "active") as User["status"],
+        verificationTier: (row.tier ?? "email_unverified") as User["verificationTier"],
+        verificationFacts: row.verificationFacts,
+        entitlementGeneration: row.entitlementGeneration,
+        staffRoleNames: row.staffRoleNames,
+        staffPermissionKeys: row.staffPermissionKeys,
+        staffModules: row.staffModules ?? [],
+        staffPermissionExpiresAt: row.staffPermissionExpiresAt ?? null,
+        vendorId: row.activeVendorId ?? undefined,
+        vendorName: row.activeVendorName ?? undefined,
+        vendorKind: row.activeVendorKind ?? undefined,
+        outletId: row.activeOutletIds[0] ?? undefined,
       };
       if (!isCurrentRequest(request)) return null;
       setStoredCurrentUser(user);
-      setCurrentUser(user);
+      setCurrentUser(user, normalizedRoles);
       setCapabilities(row.capabilities);
       setVerificationFacts(row.verificationFacts);
       setEntitlementGeneration(row.entitlementGeneration);
@@ -185,14 +220,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setStaffVerified(row.staffVerified === true);
       setStaffPasskeyRequired(row.staffPasskeyRequired !== false);
       setStaffMfaRequired(row.staffMfaRequired !== false);
-      return user;
+      return { user, roles: normalizedRoles };
     } catch (error) {
       if (!isCurrentRequest(request)) return null;
       throw error;
     } finally {
       if (isCurrentRequest(request)) activeRequest.current = null;
     }
-  }, [beginRequest, isCurrentRequest, tAuth]);
+  }, [beginRequest, isCurrentRequest, setCurrentUser, tAuth]);
 
   useEffect(() => {
     let active = true;
@@ -227,6 +262,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // emits INITIAL_SESSION when this listener subscribes; handling it here
       // would issue a duplicate /api/auth/me request on every app boot.
       if (_event === "INITIAL_SESSION") return;
+      inFlightRevalidation.current = null;
       const authRequest = beginRequest();
       if (!session?.user) {
         clearIdentityState();
@@ -266,6 +302,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const switchUser = useCallback(async (id: string, selectedUser?: User, captchaToken?: string) => {
     const user = selectedUser;
     if (!user || user.id !== id) throw new Error(tAuth('errors.demoLoad'));
+    inFlightRevalidation.current = null;
     const request = beginRequest();
     setLoading(true);
     clearIdentityState();
@@ -286,10 +323,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (isCaptchaFailure) throw new DemoSignInCaptchaError();
       if (!response.ok) throw new Error(tAuth('signIn.error'));
 
-      const loadedUser = await loadSupabaseUser(id, request);
-      if (!loadedUser || !isCurrentRequest(request)) return null;
+      const loaded = await loadSupabaseUser(id, request);
+      if (!loaded || !isCurrentRequest(request)) return null;
       setLoading(false);
-      return loadedUser;
+      return loaded.user;
     } catch (error) {
       if (!isCurrentRequest(request)) return null;
       invalidateRequests();
@@ -301,35 +338,64 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [beginRequest, clearIdentityState, invalidateRequests, isCurrentRequest, loadSupabaseUser, supabase, tAuth]);
 
-  const refreshUser = useCallback(async () => {
+  const revalidateUser = useCallback(async (): Promise<AuthRevalidationSnapshot> => {
+    const activeUserId = currentUserId.current;
+    if (inFlightRevalidation.current && inFlightRevalidation.current.userId === activeUserId) {
+      return inFlightRevalidation.current.promise;
+    }
+
     const request = beginRequest();
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!isCurrentRequest(request)) return;
-      if (!user) {
+    const promise: Promise<AuthRevalidationSnapshot> = (async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!isCurrentRequest(request)) return { user: null, roles: [] };
+        if (!user) {
+          clearIdentityState();
+          setLoading(false);
+          return { user: null, roles: [] };
+        }
+        const identityChanged = currentUserId.current !== user.id;
+        if (identityChanged) clearIdentityState();
+        setLoading(identityChanged);
+        const loaded = await loadSupabaseUser(user.id, request);
+        if (isCurrentRequest(request)) setLoading(false);
+        if (!loaded) return { user: null, roles: [] };
+        return { user: loaded.user, roles: loaded.roles, vendorKind: loaded.user.vendorKind };
+      } catch {
+        if (!isCurrentRequest(request)) return { user: null, roles: [] };
         clearIdentityState();
         setLoading(false);
-        return;
+        return { user: null, roles: [] };
+      } finally {
+        if (inFlightRevalidation.current?.generation === request.generation) {
+          inFlightRevalidation.current = null;
+        }
       }
-      const identityChanged = currentUserId.current !== user.id;
-      if (identityChanged) clearIdentityState();
-      setLoading(identityChanged);
-      await loadSupabaseUser(user.id, request);
-      if (isCurrentRequest(request)) setLoading(false);
-    } catch {
-      if (!isCurrentRequest(request)) return;
-      clearIdentityState();
-      setLoading(false);
-    }
+    })();
+
+    inFlightRevalidation.current = { userId: activeUserId, generation: request.generation, promise };
+    return promise;
   }, [beginRequest, clearIdentityState, isCurrentRequest, loadSupabaseUser, supabase]);
+
+  const refreshUser = useCallback(async () => {
+    await revalidateUser();
+  }, [revalidateUser]);
+
+  const isInternalStaff = hasInternalStaffRole(userRoles);
+  const isCustomer = canAccessCustomerPortal(userRoles);
+  const vendorHomeHref = getVendorPortalDestination(userRoles, currentUser?.vendorKind);
 
   const value: AuthContextValue = {
     staffVerified,
     staffPasskeyRequired,
     staffMfaRequired,
     currentUser,
-    roles: currentUser ? [currentUser.role] : [],
+    roles: userRoles,
+    isCustomer,
+    isInternalStaff,
+    vendorHomeHref,
     activeVendorId: currentUser?.vendorId,
+    activeVendorKind: currentUser?.vendorKind,
     activeOutletIds: currentUser?.outletId ? [currentUser.outletId] : undefined,
     activeOutletName: activeOutletName ?? undefined,
     capabilities,
@@ -342,6 +408,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     loading,
     switchUser,
     refreshUser,
+    revalidateUser,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
@@ -353,7 +420,7 @@ export function useAuth(): AuthContextValue {
   return ctx;
 }
 
-/** Guards a route group: redirects to /login if the current user's role isn't allowed. */
+/** Guards a route group: redirects unauthenticated users to /login and unauthorized users away. */
 export function useRequireRole(
   allowed: Role[],
   options?: { allowUnauthenticated?: boolean | ((pathname: string) => boolean) },
@@ -368,14 +435,29 @@ export function useRequireRole(
   useEffect(() => {
     if (auth.loading) return;
     if (!auth.currentUser && allowUnauthenticated) return;
-    if (!auth.currentUser || !allowed.includes(auth.currentUser.role)) {
+    if (!auth.currentUser) {
       router.replace(`/login?next=${encodeURIComponent(pathname + window.location.search)}`);
+      return;
+    }
+
+    const effectiveRoles = auth.roles.length > 0 ? auth.roles : [auth.currentUser.role];
+    const isCustomerOnlyGate = allowed.length === 1 && allowed[0] === "customer";
+    const isAuthorized = isCustomerOnlyGate
+      ? canAccessCustomerPortal(effectiveRoles)
+      : hasAnyRole(effectiveRoles, allowed);
+
+    if (!isAuthorized) {
+      const home = getRoleHomePath(effectiveRoles);
+      const destination = home && home !== pathname && !pathname.startsWith(`${home}/`)
+        ? home
+        : `/login?next=${encodeURIComponent(pathname + window.location.search)}`;
+      router.replace(destination);
     } else if (pathname === '/staff' || pathname === '/admin' || pathname.startsWith('/admin/')) {
       if (auth.staffMfaRequired) router.replace(staffMfaDestination(pathname + window.location.search));
       else if (auth.staffPasskeyRequired && !auth.staffVerified) router.replace(staffVerificationDestination(pathname + window.location.search));
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allowUnauthenticated, auth.loading, auth.currentUser?.role, auth.staffVerified, auth.staffPasskeyRequired, auth.staffMfaRequired, pathname]);
+  }, [allowUnauthenticated, auth.loading, auth.currentUser?.id, auth.currentUser?.role, auth.roles, auth.staffVerified, auth.staffPasskeyRequired, auth.staffMfaRequired, pathname]);
 
   return auth;
 }

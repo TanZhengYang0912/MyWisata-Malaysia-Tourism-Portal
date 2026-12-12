@@ -3,7 +3,9 @@
 const labels = {
   greeting: 'Hi', there: 'there', amount: 'Amount', reference: 'Reference', time: 'Time', reason: 'Reason',
   summary: 'Review summary', vendor: 'Vendor', recommendation: 'Recommendation', event: 'Event', venue: 'Venue', dates: 'Dates',
-  viewOrder: 'View your order', viewVendor: 'View in Vendor Portal', viewEvent: 'View event arrangements', arrangements: 'View your latest arrangements',
+  viewOrder: 'View your order', viewVendor: 'View in Vendor Portal', viewApplication: 'View your vendor application', viewEvent: 'View event arrangements', arrangements: 'View your latest arrangements',
+  vendorApprovedLoginHint: 'Sign in with your existing MYLawatan email and password. No separate account is needed, and your customer account stays active.',
+  vendorApplicationCustomerActive: 'Your MYLawatan customer account remains active while you update your application.',
   privateLink: 'private link, valid for 7 days and usable once.', malaysiaTime: 'Malaysia time',
   automated: 'This is an automated message. Never reply with passwords or identity documents.',
   support: 'For questions, please contact support. Never reply with passwords or identity documents.',

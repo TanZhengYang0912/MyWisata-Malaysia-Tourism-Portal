@@ -41,7 +41,7 @@ Supabase directly.
   each is converted at its next staff sign-in.
 - `app/api/auth/staff-step-up/route.ts`: pass the keyed password to
   `staff_password_matches`.
-- Migration `20261212003000_staff_password_key.sql`:
+- Migration `20261212006000_staff_password_key.sql`:
   `public.staff_password_upgrade(p_email text, p_password text, p_new_password text) returns boolean`,
   security definer, `search_path=''`, service_role only, active staff only,
   bcrypt cost 10. Undo: `DROP FUNCTION public.staff_password_upgrade(text,text,text);`
@@ -99,7 +99,7 @@ per staff request; one tiny request per active minute per staff tab; no DB.
 
 - Gap 5: `staffPasswordKey` in `lib/auth/staff-login-gate.ts`; sign-in route signs in
   with the key and converts on `invalid_credentials`; step-up passes the key;
-  migration `20261212003000_staff_password_key.sql` (applied by the user 2026-12-12, verified).
+  migration `20261212006000_staff_password_key.sql` (applied by the user 2026-12-12, verified).
 - Gap 6: `lib/auth/staff-idle.ts`, proxy rule in `lib/supabase/proxy.ts`,
   `POST /api/admin/activity` (inside the existing staff gate, so it is under
   `/api/admin`, not `/api/staff`), `components/providers/staff-idle-guard.tsx`

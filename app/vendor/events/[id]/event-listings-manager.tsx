@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
 import { useActionFeedback } from '@/components/providers/action-feedback';
 import { formatMYR } from '@/lib/i18n/format';
 
@@ -25,7 +26,7 @@ interface Props {
 }
 
 /**
- * Daily quantity and on/off for listings on a pending or approved stall.
+ * Daily quantity and on/off controls for listings on a pending or approved stall.
  * Price is fixed once submitted; changing it needs a resubmission.
  */
 export function EventListingsManager({ vendorId, listings, onSaved }: Props) {
@@ -65,41 +66,87 @@ export function EventListingsManager({ vendorId, listings, onSaved }: Props) {
     }
   }
 
+  if (listings.length === 0) {
+    return (
+      <p className="py-6 text-center text-sm text-muted-foreground">
+        {t('ui.events.listing.empty')}
+      </p>
+    );
+  }
+
   return (
     <div className="space-y-2">
-      <h3 className="text-xs font-semibold text-muted-foreground">{t('ui.events.listing.manageTitle')}</h3>
-      <ul className="space-y-2">
+      <div className="flex items-center justify-between gap-2 pb-1">
+        <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+          {t('ui.events.listing.manageTitle')}
+        </h3>
+      </div>
+
+      <ul className="divide-y divide-[#F1F3F7] dark:divide-border">
         {listings.map((listing) => {
           const draft = quantities[listing.id];
+          const hasDraftChange = draft !== undefined && draft.trim() !== String(listing.dailyQuantity);
           const busy = savingId === listing.id;
           return (
-            <li key={listing.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-background p-2 text-sm">
-              <span className="min-w-0 flex-1 truncate">
-                <span className={listing.active ? 'text-foreground' : 'text-muted-foreground line-through'}>{listing.name}</span>
-                {' '}— {listing.price === 0 ? t('ui.events.listing.free') : formatMYR(listing.price)}
-                {' '}<span className="text-xs text-muted-foreground">({t(`ui.events.listing.kinds.${listing.itemKind}`)})</span>
-              </span>
-              <label className="flex items-center gap-1 text-xs text-muted-foreground">
-                {t('ui.events.listing.perDay')}
-                <Input
-                  type="number"
-                  min={0}
-                  max={10000}
-                  step={1}
-                  value={draft ?? String(listing.dailyQuantity)}
-                  onChange={(e) => setQuantities((prev) => ({ ...prev, [listing.id]: e.target.value }))}
-                  className="h-8 w-20"
-                  aria-label={t('ui.events.listing.perDayFor', { name: listing.name })}
-                />
-              </label>
-              {draft !== undefined && (
-                <Button type="button" size="sm" disabled={busy} onClick={() => void save(listing, { dailyQuantity: draft.trim() === '' ? Number.NaN : Number(draft) })}>
-                  {t('ui.events.listing.save')}
-                </Button>
-              )}
-              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void save(listing, { active: !listing.active })}>
-                {listing.active ? t('ui.events.listing.turnOff') : t('ui.events.listing.turnOn')}
-              </Button>
+            <li
+              key={listing.id}
+              className="flex flex-col gap-3 py-3.5 first:pt-1 last:pb-1 sm:flex-row sm:items-center sm:justify-between sm:gap-5"
+            >
+              <div className="min-w-0 flex-1">
+                <p
+                  className={
+                    listing.active
+                      ? 'truncate text-sm font-semibold text-foreground'
+                      : 'truncate text-sm font-medium text-muted-foreground line-through'
+                  }
+                >
+                  {listing.name}
+                </p>
+                <p className="mt-0.5 text-xs font-medium tabular-nums text-muted-foreground">
+                  {listing.price === 0 ? t('ui.events.listing.free') : formatMYR(listing.price)}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-4 sm:shrink-0 sm:justify-end">
+                <div className="flex items-center gap-2">
+                  <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                    <span className="whitespace-nowrap">{t('ui.events.listing.perDay')}</span>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={10000}
+                      step={1}
+                      value={draft ?? String(listing.dailyQuantity)}
+                      onChange={(e) => setQuantities((prev) => ({ ...prev, [listing.id]: e.target.value }))}
+                      className="h-9 w-24 rounded-lg border-[#D1D5DB] bg-card px-2.5 text-right text-sm font-medium tabular-nums text-foreground shadow-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 dark:border-border dark:bg-card"
+                      aria-label={t('ui.events.listing.perDayFor', { name: listing.name })}
+                    />
+                  </label>
+                  {hasDraftChange && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={busy}
+                      className="h-9 px-3.5"
+                      onClick={() => void save(listing, { dailyQuantity: draft.trim() === '' ? Number.NaN : Number(draft) })}
+                    >
+                      {t('ui.events.listing.save')}
+                    </Button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2.5 pl-1">
+                  <span className="w-12 text-right text-xs font-medium text-muted-foreground">
+                    {listing.active ? t('ui.events.listing.activeLabel') : t('ui.events.listing.pausedLabel')}
+                  </span>
+                  <Switch
+                    checked={listing.active}
+                    disabled={busy}
+                    onCheckedChange={(checked) => void save(listing, { active: checked })}
+                    aria-label={t('ui.events.listing.toggleAria', { name: listing.name })}
+                  />
+                </div>
+              </div>
             </li>
           );
         })}

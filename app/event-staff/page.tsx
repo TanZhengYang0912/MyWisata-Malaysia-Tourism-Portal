@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
-import { Loader2 } from 'lucide-react';
+import { Calendar, Loader2, MapPin, QrCode, Store } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/badge';
@@ -60,43 +60,87 @@ export default function EventStaffHomePage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-2xl space-y-4 px-4 py-8">
-      <h1 className="text-xl font-bold text-foreground">{t('ui.eventStaff.home.title')}</h1>
-      {failed ? (
-        <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{t('errors.generic', { ns: 'common' })}</p>
-      ) : !assignments ? (
-        <Loader2 size={20} className="animate-spin text-muted-foreground" aria-label={t('ui.events.loading')} />
-      ) : assignments.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t('ui.eventStaff.home.empty')}</p>
-      ) : [...groups.entries()].map(([key, stalls]) => (
-        <div key={key} className="space-y-3 rounded-xl border border-border bg-card p-5">
-          <div className="min-w-0">
-            <p className="font-semibold text-foreground">{stalls[0].vendorName}</p>
-            <p className="text-xs text-muted-foreground">{stalls[0].campaignTitle}</p>
+    <div className="min-h-screen bg-slate-50/80 dark:bg-background">
+      <header className="border-b border-border bg-card/90 backdrop-blur-sm">
+        <div className="mx-auto flex w-full max-w-4xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
+          <div className="flex items-center gap-2.5">
+            <span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <QrCode size={17} aria-hidden="true" />
+            </span>
+            <h1 className="text-lg font-bold tracking-tight text-foreground">{t('ui.eventStaff.home.title')}</h1>
           </div>
-          <ul className="space-y-2">
-            {stalls.map((assignment) => {
-              const { location } = assignment;
-              const isToday = location.startsOn <= today && today <= location.endsOn;
-              return (
-                <li key={location.id} className="flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-foreground">{location.name}</p>
-                    <p className="text-xs text-muted-foreground">{formatEventDateRange(location.startsOn, location.endsOn, locale)}</p>
-                  </div>
-                  {assignment.status === 'pending' ? (
-                    <StatusBadge status="pending" label={t('ui.eventStaff.home.pending')} />
-                  ) : isToday ? (
-                    <Button asChild size="sm"><Link href={scanHref(assignment)}>{t('ui.eventStaff.home.scan')}</Link></Button>
-                  ) : (
-                    <Button size="sm" variant="outline" disabled>{t('ui.eventStaff.home.notToday')}</Button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          {user?.email && (
+            <span className="hidden max-w-[260px] truncate rounded-full border border-border bg-muted/40 px-3 py-1 text-xs font-medium text-muted-foreground sm:inline-flex">
+              {user.email}
+            </span>
+          )}
         </div>
-      ))}
-    </main>
+      </header>
+
+      <main className="mx-auto w-full max-w-4xl space-y-5 px-4 py-6 sm:px-6 sm:py-8">
+        {failed ? (
+          <p role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">{t('errors.generic', { ns: 'common' })}</p>
+        ) : !assignments ? (
+          <div className="flex justify-center py-14">
+            <Loader2 size={22} className="animate-spin text-muted-foreground" aria-label={t('ui.events.loading')} />
+          </div>
+        ) : assignments.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-2.5 rounded-2xl border border-dashed border-border bg-card px-6 py-14 text-center">
+            <span className="flex size-11 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+              <QrCode size={20} aria-hidden="true" />
+            </span>
+            <p className="text-sm font-medium text-muted-foreground">{t('ui.eventStaff.home.empty')}</p>
+          </div>
+        ) : [...groups.entries()].map(([key, stalls]) => (
+          <section key={key} className="overflow-hidden rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:shadow-none">
+            <div className="flex items-center gap-3 border-b border-border/70 bg-muted/25 px-5 py-3.5">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <Store size={15} aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold text-foreground">{stalls[0].vendorName}</p>
+                <p className="truncate text-xs text-muted-foreground">{stalls[0].campaignTitle}</p>
+              </div>
+            </div>
+            <ul className="divide-y divide-border/60">
+              {stalls.map((assignment) => {
+                const { location } = assignment;
+                const isToday = location.startsOn <= today && today <= location.endsOn;
+                return (
+                  <li key={location.id} className="flex flex-col gap-3 px-5 py-4 transition-colors hover:bg-muted/20 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex min-w-0 items-start gap-3">
+                      <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted/70 text-muted-foreground">
+                        <MapPin size={16} aria-hidden="true" />
+                      </span>
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="truncate text-sm font-semibold text-foreground">{location.name}</p>
+                        <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                          <Calendar size={12} aria-hidden="true" />
+                          <span>{formatEventDateRange(location.startsOn, location.endsOn, locale)}</span>
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center pl-12 sm:pl-0">
+                      {assignment.status === 'pending' ? (
+                        <StatusBadge status="pending" label={t('ui.eventStaff.home.pending')} />
+                      ) : isToday ? (
+                        <Button asChild size="sm" className="rounded-xl px-4 font-semibold">
+                          <Link href={scanHref(assignment)} className="inline-flex items-center gap-1.5">
+                            <QrCode size={14} aria-hidden="true" />
+                            <span>{t('ui.eventStaff.home.scan')}</span>
+                          </Link>
+                        </Button>
+                      ) : (
+                        <Button size="sm" variant="outline" disabled className="rounded-xl">{t('ui.eventStaff.home.notToday')}</Button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+      </main>
+    </div>
   );
 }

@@ -6,6 +6,12 @@ const migrationsDirectory = resolve(process.cwd(), "supabase/migrations");
 const baselinePath = resolve(process.cwd(), "supabase/canonical-migration-baseline.json");
 // Keep post-baseline migrations explicit; this is separate from the canonical baseline.
 const approvedForwardMigrations = [
+  "20261212090000_concurrency_hardening.sql",
+  "20261212040000_promotion_campaign_reminders.sql",
+  "20261212003000_vendor_document_upload_idempotency.sql",
+  "20261212002000_auto_approve_default_outlet_on_vendor_approval.sql",
+  "20261212001000_vendor_business_types_array.sql",
+  "20261211235000_catalogue_published_voucher_review.sql",
   "20261114030000_restore_definer_support_unread_count.sql",
   "20261105095628_admin_support_ticket_atomic_transition.sql",
   "20261105094626_admin_campaign_noop_save.sql",
@@ -396,9 +402,9 @@ const approvedForwardMigrations = [
   "20261117134300_customer_trip_batch_add.sql",
   "20261117160000_support_chat_ticket_idempotency.sql",
   "20261117173500_update_customer_trip_dates.sql",
-  "20261212001000_staff_password_code_step_up.sql",
-  "20261212002000_staff_sign_in_audit.sql",
-  "20261212003000_staff_password_key.sql",
+  "20261212004000_staff_password_code_step_up.sql",
+  "20261212005000_staff_sign_in_audit.sql",
+  "20261212006000_staff_password_key.sql",
 ];
 
 function migrationFiles() {

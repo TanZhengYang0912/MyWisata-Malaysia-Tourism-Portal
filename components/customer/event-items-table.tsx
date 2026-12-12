@@ -74,7 +74,7 @@ export async function EventItemsTable({ items, vendorId }: { items: VendorEventI
                       <Link href={`/customer/events/${encodeURIComponent(item.campaignSlug)}`} className="relative z-10 font-semibold text-primary transition-colors hover:text-accent">
                         {item.campaignTitle}
                       </Link>
-                      {item.stallNumber && <> · {t("ui.vendor.eventItems.stall", { stall: item.stallNumber })}</>}
+                      {item.stallNumber && <> <span aria-hidden="true">·</span> {t("ui.vendor.eventItems.stall", { stall: item.stallNumber })}</>}
                     </p>
                   </div>
                   <p className="col-start-1 text-[13px] text-muted-foreground lg:contents lg:text-sm">

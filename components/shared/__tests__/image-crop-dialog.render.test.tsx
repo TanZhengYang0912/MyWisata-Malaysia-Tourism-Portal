@@ -8,7 +8,9 @@ const size = vi.hoisted(() => ({ width: 1600, height: 1200 }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("react-easy-crop", () => ({ default: () => null }));
 vi.mock("@/components/ui/dialog", () => {
-  const Pass = ({ children, ...props }: { children?: ReactNode } & Record<string, unknown>) => <div {...props}>{children}</div>;
+  const Pass = ({ children, overlayClassName, ...props }: { children?: ReactNode; overlayClassName?: string } & Record<string, unknown>) => (
+    <div data-overlay-class={overlayClassName} {...props}>{children}</div>
+  );
   return { Dialog: Pass, DialogContent: Pass, DialogDescription: Pass, DialogFooter: Pass, DialogHeader: Pass, DialogTitle: Pass };
 });
 
@@ -84,7 +86,10 @@ describe("useImageCrop", () => {
     size.width = 3024; size.height = 4032;
     const { result } = await pick("photo");
     expect(container.textContent).toContain("imageCrop.title");
-    expect(findOne(container, (element) => element.getAttribute("data-image-crop-dialog") === "photo")).toBeTruthy();
+    const dialog = findOne(container, (element) => element.getAttribute("data-image-crop-dialog") === "photo");
+    expect(dialog).toBeTruthy();
+    expect(dialog.getAttribute("class")).toContain("z-[90]");
+    expect(dialog.getAttribute("data-overlay-class")).toContain("z-[90]");
 
     const cancel = findOne(container, (element) => element.tagName === "BUTTON" && element.textContent === "actions.cancel");
     await act(async () => { cancel.dispatchEvent(new TestEvent("click", { bubbles: true })); });

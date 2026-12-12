@@ -1,5 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import { Bookmark, CalendarDays, Compass, FileText, Gift, Home, Inbox, Map, ReceiptText, ShieldCheck, SlidersHorizontal, Star, Store, Tag, WalletCards } from "lucide-react";
+import type { Role } from "@/backend/core/types";
+import { canAccessVendorPortal, getVendorPortalDestination } from "@/lib/auth/role-helpers";
 
 export type CustomerNavigationItem = {
   href: string;
@@ -64,6 +66,39 @@ export const PARTNER_MENU_ITEMS: CustomerAccountItem[] = [
   { href: "/customer/profile/register-vendor", label: "Become a Vendor", labelKey: "accountItems.becomeVendor", description: "Apply to list your business", icon: Store },
   { href: "/customer/recommendations", label: "Recommend a Vendor", labelKey: "accountItems.recommendVendor", description: "Share local discoveries", icon: Star },
 ];
+
+const VENDOR_PORTAL_MENU_ITEM: CustomerAccountItem = {
+  href: "/vendor/dashboard",
+  label: "Vendor Portal",
+  labelKey: "accountItems.vendorPortal",
+  description: "Manage your business and outlets",
+  icon: Store,
+};
+
+const EVENT_VENDOR_PORTAL_MENU_ITEM: CustomerAccountItem = {
+  href: "/vendor/events",
+  label: "Event Vendor Portal",
+  labelKey: "accountItems.eventVendorPortal",
+  description: "Manage your event stalls and bookings",
+  icon: Store,
+};
+
+/**
+ * Returns Store dropdown items tailored to the signed-in user's roles.
+ * Dual-role vendors see a direct portal link instead of "Become a Vendor",
+ * while pure customers, guests, and internal staff do not see vendor portal links.
+ */
+export function getPartnerMenuItems(
+  roles: readonly Role[] = [],
+  vendorKind?: "shop" | "event" | null,
+): CustomerAccountItem[] {
+  if (!canAccessVendorPortal(roles)) return PARTNER_MENU_ITEMS;
+  const destination = getVendorPortalDestination(roles, vendorKind);
+  const portalItem = destination === "/vendor/events" ? EVENT_VENDOR_PORTAL_MENU_ITEM : VENDOR_PORTAL_MENU_ITEM;
+  return PARTNER_MENU_ITEMS.map((item) => (
+    item.href === "/customer/profile/register-vendor" ? portalItem : item
+  ));
+}
 
 export function getAllAccountRoutes(): string[] {
   return [...ACCOUNT_MENU_GROUPS.flatMap((group) => group.items.map((item) => item.href)), ...PARTNER_MENU_ITEMS.map((item) => item.href)];

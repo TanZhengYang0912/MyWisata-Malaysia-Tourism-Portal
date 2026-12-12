@@ -26,9 +26,23 @@ interface Props {
   requiresBooking: boolean;
   selectedOutletId?: string;
   readOnly?: boolean;
+  /** Render the title as a section-level H2 so embedded detail pages avoid duplicate headings. */
+  asSectionHeader?: boolean;
 }
 
-export default function VariantManager({ vendorId, productId, variants, onUpdate, requiresBooking, selectedOutletId, readOnly = false }: Props) {
+const INPUT_CLASS =
+  'h-10 rounded-xl border border-border bg-background px-3.5 text-sm text-foreground shadow-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15';
+
+export default function VariantManager({
+  vendorId,
+  productId,
+  variants,
+  onUpdate,
+  requiresBooking,
+  selectedOutletId,
+  readOnly = false,
+  asSectionHeader = false,
+}: Props) {
   const { t } = useTranslation('vendor');
   const { t: tCommon } = useTranslation('common');
   const { showFeedback } = useActionFeedback();
@@ -36,6 +50,7 @@ export default function VariantManager({ vendorId, productId, variants, onUpdate
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState('');
   const [newPriceOffset, setNewPriceOffset] = useState('');
+
   function inventoryFor(variant: VariantData) {
     if (selectedOutletId) {
       return variant.inventory?.find((inventory) => inventory.outlet_id === selectedOutletId)
@@ -87,62 +102,85 @@ export default function VariantManager({ vendorId, productId, variants, onUpdate
   }
 
   return (
-    <div className="mt-5 space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h3 className="text-sm font-semibold text-gray-900 dark:text-foreground">{t('variants.title')}</h3>
-        {!readOnly && !adding && <Button variant="outline" size="sm" onClick={() => setAdding(true)}><span aria-hidden="true">+</span>{t('variants.add')}</Button>}
+    <div className={asSectionHeader ? 'space-y-4' : 'mt-5 space-y-4'}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-baseline gap-2.5">
+          {asSectionHeader ? (
+            <h2 className="text-base font-semibold tracking-[-0.01em] text-foreground">{t('productDetails.variantsInventory')}</h2>
+          ) : (
+            <h3 className="text-sm font-semibold text-foreground">{t('variants.title')}</h3>
+          )}
+          <span className="text-xs font-medium tabular-nums text-muted-foreground">{variants.length}</span>
+        </div>
+        {!readOnly && !adding && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setAdding(true)}
+            className="h-9 rounded-full border-border bg-background px-3.5 text-xs font-semibold text-foreground hover:bg-secondary hover:text-primary"
+          >
+            <span aria-hidden="true">+</span> {t('variants.add')}
+          </Button>
+        )}
       </div>
 
       {!readOnly && adding && (
-        <div className="grid gap-3 rounded-xl border border-gray-200 dark:border-border bg-gray-50 dark:bg-muted/50 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto] sm:items-end">
-          <label htmlFor="variant-name" className="grid gap-1 text-xs font-medium text-gray-600 dark:text-muted-foreground">
+        <div className="grid gap-3 rounded-xl bg-muted/40 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto] sm:items-end">
+          <label htmlFor="variant-name" className="grid gap-1.5 text-xs font-medium text-foreground">
             {t('variants.name')}
-            <Input id="variant-name" placeholder={t('variants.namePlaceholder')} value={newName} onChange={e => setNewName(e.target.value)} className="h-9 bg-card text-sm" />
+            <Input id="variant-name" placeholder={t('variants.namePlaceholder')} value={newName} onChange={e => setNewName(e.target.value)} className={INPUT_CLASS} />
           </label>
-          <label htmlFor="variant-price-offset" className="grid gap-1 text-xs font-medium text-gray-600 dark:text-muted-foreground">
+          <label htmlFor="variant-price-offset" className="grid gap-1.5 text-xs font-medium text-foreground">
             {t('variants.priceOffset')}
-            <Input id="variant-price-offset" placeholder={t('variants.priceOffsetPlaceholder')} type="number" step="0.01" value={newPriceOffset} onChange={e => setNewPriceOffset(e.target.value)} className="h-9 bg-card text-sm" />
+            <Input id="variant-price-offset" placeholder={t('variants.priceOffsetPlaceholder')} type="number" step="0.01" value={newPriceOffset} onChange={e => setNewPriceOffset(e.target.value)} className={INPUT_CLASS} />
           </label>
-          <Button size="sm" onClick={handleAdd}>{tCommon('actions.save')}</Button>
-          <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>{tCommon('actions.cancel')}</Button>
+          <Button type="button" size="sm" onClick={handleAdd} className="h-10 rounded-full px-4">{tCommon('actions.save')}</Button>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setAdding(false)} className="h-10 rounded-full px-3.5 text-muted-foreground">{tCommon('actions.cancel')}</Button>
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-border">
-        <table className="min-w-[620px] w-full text-left text-sm" aria-label={t('variants.title')}>
-          <thead className="bg-gray-50 dark:bg-muted/50 text-gray-500 dark:text-muted-foreground">
-            <tr>
-              <th className="px-4 py-3 font-medium">{t('variants.name')}</th>
-              <th className="px-4 py-3 text-right font-medium">{t('variants.priceOffset')}</th>
-              {!requiresBooking && <th className="px-4 py-3 text-right font-medium">{t('variants.inventory')}</th>}
-              <th className="px-4 py-3 font-medium"><span className="sr-only">{t('variants.title')}</span></th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-100 dark:divide-border">
-            {variants.map(v => (
-              <tr key={v.id} className="hover:bg-gray-50/50 dark:hover:bg-muted/50">
-                <td className="px-4 py-3">
-                  <div className="flex items-center gap-2">
-                    <span className="font-medium text-gray-900 dark:text-foreground">{v.name}</span>
-                    {v.is_default && <span className="rounded bg-secondary px-1.5 py-0.5 text-[10px] font-medium text-primary">{t('variants.default')}</span>}
-                  </div>
-                </td>
-                <td className="px-4 py-3 text-right text-gray-700 dark:text-foreground">{formatMYR(Math.abs(v.price_offset))}</td>
-                {!requiresBooking && (
-                  <td className="px-4 py-3 text-right">
-                    {readOnly ? <span className="font-medium text-gray-900 dark:text-foreground">{inventoryFor(v)?.quantity ?? 0}</span> : <button type="button" onClick={() => handleInventoryUpdate(v.id, inventoryFor(v)?.quantity ?? 0)} className="font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/10">{inventoryFor(v)?.quantity ?? 0}</button>}
-                    <span className="ml-1 text-xs text-gray-400 dark:text-muted-foreground">({inventoryFor(v)?.reserved ?? 0} {t('variants.reservedShort')})</span>
-                  </td>
-                )}
-                <td className="space-x-2 px-4 py-3 text-right">
-                  {!readOnly && !v.is_default && <button type="button" onClick={() => handleSetDefault(v.id)} className="text-xs text-primary hover:underline focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/10">{t('variants.setDefault')}</button>}
-                  {!readOnly && variants.length > 1 && <button type="button" onClick={() => handleDelete(v.id)} className="text-xs text-red-500 hover:underline focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-500/20">{t('variants.archive')}</button>}
-                </td>
+      {variants.length > 0 ? (
+        <div className="overflow-x-auto border-t border-[#F1F3F7] dark:border-border">
+          <table className="min-w-[540px] w-full text-left text-sm" aria-label={t('variants.title')}>
+            <thead className="border-b border-[#F1F3F7] text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground dark:border-border">
+              <tr>
+                <th className="py-3 pr-4 font-semibold">{t('variants.name')}</th>
+                <th className="px-4 py-3 text-right font-semibold">{t('variants.priceOffset')}</th>
+                {!requiresBooking && <th className="px-4 py-3 text-right font-semibold">{t('variants.inventory')}</th>}
+                <th className="py-3 pl-4 font-semibold"><span className="sr-only">{t('variants.title')}</span></th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody className="divide-y divide-[#F1F3F7] dark:divide-border/70">
+              {variants.map(v => (
+                <tr key={v.id} className="transition-colors hover:bg-[#F8FAFC] dark:hover:bg-secondary/35">
+                  <td className="py-3.5 pr-4">
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium text-foreground">{v.name}</span>
+                      {v.is_default && <span className="rounded-full bg-primary/[0.08] px-2 py-0.5 text-[10px] font-semibold text-primary dark:bg-primary/20">{t('variants.default')}</span>}
+                    </div>
+                  </td>
+                  <td className="px-4 py-3.5 text-right tabular-nums text-foreground">{formatMYR(Math.abs(v.price_offset))}</td>
+                  {!requiresBooking && (
+                    <td className="px-4 py-3.5 text-right tabular-nums">
+                      {readOnly ? <span className="font-medium text-foreground">{inventoryFor(v)?.quantity ?? 0}</span> : <button type="button" onClick={() => handleInventoryUpdate(v.id, inventoryFor(v)?.quantity ?? 0)} className="inline-flex cursor-pointer items-center rounded-full px-2 py-0.5 font-semibold text-primary transition-[background-color,scale] duration-150 hover:bg-primary/10 active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 motion-reduce:active:scale-100">{inventoryFor(v)?.quantity ?? 0}</button>}
+                      <span className="ml-1.5 text-xs text-muted-foreground">{t('variants.reservedQuantity', { quantity: inventoryFor(v)?.reserved ?? 0 })}</span>
+                    </td>
+                  )}
+                  <td className="space-x-1.5 py-3.5 pl-4 text-right">
+                    {!readOnly && !v.is_default && <button type="button" onClick={() => handleSetDefault(v.id)} className="inline-flex cursor-pointer items-center rounded-full px-2.5 py-1 text-xs font-medium text-primary transition-[background-color,scale] duration-150 hover:bg-primary/10 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 motion-reduce:active:scale-100">{t('variants.setDefault')}</button>}
+                    {!readOnly && variants.length > 1 && <button type="button" onClick={() => handleDelete(v.id)} className="inline-flex cursor-pointer items-center rounded-full px-2.5 py-1 text-xs font-medium text-rose-600 transition-[background-color,scale] duration-150 hover:bg-rose-50 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/20 motion-reduce:active:scale-100 dark:text-rose-400 dark:hover:bg-rose-500/15">{t('variants.archive')}</button>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="border-t border-[#F1F3F7] pt-4 text-sm text-muted-foreground dark:border-border">
+          {t('productDetails.unitsAvailable', { count: '0' })}
+        </div>
+      )}
     </div>
   );
 }

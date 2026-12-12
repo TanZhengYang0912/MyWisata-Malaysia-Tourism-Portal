@@ -4,7 +4,21 @@ import { useAuth as useProviderAuth } from '@/components/providers/auth';
 import type { AuthUser } from '@/types';
 
 export function useAuth() {
-  const { currentUser, roles, activeVendorId, activeOutletIds, activeOutletName, verificationFacts, loading } = useProviderAuth();
+  const {
+    currentUser,
+    roles,
+    isCustomer,
+    isInternalStaff,
+    vendorHomeHref,
+    activeVendorId,
+    activeVendorKind,
+    activeOutletIds,
+    activeOutletName,
+    verificationFacts,
+    loading,
+    refreshUser,
+    revalidateUser,
+  } = useProviderAuth();
   const user: AuthUser | null = currentUser ? {
     id: currentUser.id,
     email: currentUser.email,
@@ -17,19 +31,36 @@ export function useAuth() {
     roles: roles as AuthUser['roles'],
     activeVendorId: activeVendorId ?? null,
     vendorName: currentUser.vendorName ?? null,
+    vendorKind: activeVendorKind ?? currentUser.vendorKind ?? null,
     activeOutletIds: activeOutletIds ?? [],
     activeOutletName,
   } : null;
 
   const isAdmin = user?.roles.includes('super_admin') ?? false;
   const isApprover = user?.roles.includes('approver') ?? false;
-  const isVendorOwner = user?.roles.includes('vendor_owner') ?? false;
-  const isOutletManager = user?.roles.includes('outlet_manager') ?? false;
+  const isVendorOwner = !isInternalStaff && (user?.roles.includes('vendor_owner') ?? false);
+  const isOutletManager = !isInternalStaff && (user?.roles.includes('outlet_manager') ?? false);
   // Event vendors sell only at events: their own portal, never shop pages.
-  const isEventVendor = user?.roles.includes('event_vendor') ?? false;
+  const isEventVendor = !isInternalStaff && ((user?.roles.includes('event_vendor') ?? false) || activeVendorKind === 'event');
   const isVendor = isVendorOwner || isOutletManager || isEventVendor;
   const isKyc = user?.kycStatus === 'approved';
   const canEarn = isKyc && !!user?.profileComplete;
 
-  return { user, loading, isAdmin, isApprover, isVendor, isVendorOwner, isOutletManager, isEventVendor, isKyc, canEarn };
+  return {
+    user,
+    loading,
+    isAdmin,
+    isApprover,
+    isInternalStaff,
+    isCustomer,
+    isVendor,
+    isVendorOwner,
+    isOutletManager,
+    isEventVendor,
+    vendorHomeHref,
+    isKyc,
+    canEarn,
+    refreshUser,
+    revalidateUser,
+  };
 }

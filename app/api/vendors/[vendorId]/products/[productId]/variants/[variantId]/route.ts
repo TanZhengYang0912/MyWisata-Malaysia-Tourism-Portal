@@ -69,8 +69,61 @@ export async function PATCH(request: Request, { params }: Props) {
   }
 
   if (body.quantity !== undefined) {
-    const { error } = await serviceDb.from('inventory').upsert({ variant_id: variantId, outlet_id: productOutlet.id, quantity: body.quantity }, { onConflict: 'variant_id,outlet_id' });
-    if (error) return apiFail('DB_ERROR', error.message, 500);
+    // Atomically enforce reserved <= new quantity and optional inventory version / reservation checks
+    // in the same UPDATE statement so concurrent checkout holds cannot be invalidated.
+    let invUpdateQuery = serviceDb
+      .from('inventory')
+      .update({ quantity: body.quantity, updated_at: new Date().toISOString() })
+      .eq('variant_id', variantId)
+      .eq('outlet_id', productOutlet.id)
+      .lte('reserved', body.quantity);
+
+    if (body.expectedUpdatedAt) {
+      invUpdateQuery = invUpdateQuery.eq('updated_at', body.expectedUpdatedAt);
+    }
+    if (body.expectedReserved !== undefined) {
+      invUpdateQuery = invUpdateQuery.eq('reserved', body.expectedReserved);
+    }
+
+    const { data: updatedInventory, error: invUpdateError } = await invUpdateQuery
+      .select('variant_id,outlet_id,quantity,reserved,updated_at')
+      .maybeSingle();
+    if (invUpdateError) return apiFail('DB_ERROR', invUpdateError.message, 500);
+
+    if (!updatedInventory) {
+      const { data: currentInventory, error: currentReadError } = await serviceDb
+        .from('inventory')
+        .select('quantity,reserved,updated_at')
+        .eq('variant_id', variantId)
+        .eq('outlet_id', productOutlet.id)
+        .maybeSingle();
+      if (currentReadError) return apiFail('DB_ERROR', currentReadError.message, 500);
+
+      if (currentInventory) {
+        const currentReserved = Number(currentInventory.reserved || 0);
+        const message = currentReserved > body.quantity
+          ? `Cannot set stock to ${body.quantity} while ${currentReserved} unit(s) are reserved for active checkouts.`
+          : 'Stock changed while you were editing. Refresh and try again.';
+        return apiFail('INVENTORY_CONFLICT', message, 409, {
+          currentQuantity: Number(currentInventory.quantity || 0),
+          currentReserved,
+          currentUpdatedAt: currentInventory.updated_at ?? null,
+        });
+      }
+
+      if (body.expectedUpdatedAt || (body.expectedReserved !== undefined && body.expectedReserved > 0)) {
+        return apiFail('INVENTORY_CONFLICT', 'Stock changed while you were editing. Refresh and try again.', 409);
+      }
+
+      const { error: insertError } = await serviceDb
+        .from('inventory')
+        .insert({ variant_id: variantId, outlet_id: productOutlet.id, quantity: body.quantity, reserved: 0 });
+      if (insertError?.code === '23505') {
+        return apiFail('INVENTORY_CONFLICT', 'Stock was initialized concurrently. Refresh and try again.', 409);
+      }
+      if (insertError) return apiFail('DB_ERROR', insertError.message, 500);
+    }
+
     await refreshStockStatus(serviceDb, vendorId, productId);
   }
 

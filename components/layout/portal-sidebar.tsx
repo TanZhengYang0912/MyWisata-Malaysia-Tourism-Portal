@@ -3,19 +3,26 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Menu, type LucideIcon } from "lucide-react";
+import { Menu } from "lucide-react";
+import { AltArrowRightIcon } from "@solar-icons/react/linear/alt-arrow-right";
+import { HamburgerMenuIcon } from "@solar-icons/react/linear/hamburger-menu";
+import { TransferHorizontalIcon } from "@solar-icons/react/linear/transfer-horizontal";
+import type { NavIcon } from "@/components/shared/nav-icon";
 import type { ReactNode } from "react";
 
 import { cn } from "@/components/utils";
 import { MyLawatanMark } from "@/components/shared/mylawatan-logo";
 import { HEADER_ICON_BUTTON_CLASS } from "@/components/shared/header-icon-button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { useVerticalSlider } from "@/components/vendor/use-sliding-indicator";
 
 export type PortalSidebarItem = {
   href: string;
   activeHref?: string;
   label: ReactNode;
-  icon: LucideIcon;
+  icon: NavIcon;
+  /** Calm variant only: solid glyph shown while the item is the current page. */
+  activeIcon?: NavIcon;
   count?: number;
   countLabel?: string;
 };
@@ -33,12 +40,16 @@ export type PortalSidebarProps = {
   contextLabel: ReactNode;
   contextDetail?: ReactNode;
   sections: PortalSidebarSection[];
+  /** Optional cross-portal shortcut pill rendered above the footer in calm mode (e.g. Customer View). */
+  portalSwitchLink?: { href: string; label: ReactNode; icon?: NavIcon };
   /** Small links under the menu (e.g. privacy and terms); open in a new tab so the portal stays put. */
   footerLinks?: { href: string; label: ReactNode }[];
   /** Fixed desktop sidebar; below the lg breakpoint it becomes a menu button that opens the same content as a drawer. */
   fixed?: boolean;
   /** Accessible name of the phone menu button. */
   menuLabel?: string;
+  /** "calm": softer rail with the workspace shown as an account card at the bottom (Vendor Portal). */
+  variant?: "default" | "calm";
   className?: string;
 };
 
@@ -51,6 +62,11 @@ function isActive(pathname: string, item: PortalSidebarItem) {
   return pathname === path || pathname.startsWith(`${path}/`);
 }
 
+function workspaceInitials(label: ReactNode) {
+  if (typeof label !== "string") return "";
+  return label.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]).join("").toUpperCase();
+}
+
 function SidebarBody({
   portalName,
   brandName,
@@ -58,16 +74,26 @@ function SidebarBody({
   contextLabel,
   contextDetail,
   sections,
+  portalSwitchLink,
   footerLinks,
+  variant = "default",
   inDrawer = false,
   onNavigate,
 }: Omit<PortalSidebarProps, "fixed" | "menuLabel" | "className"> & { inDrawer?: boolean; onNavigate?: () => void }) {
+  const isCalm = variant === "calm";
+  const isCalmDesktop = isCalm && !inDrawer;
   const pathname = usePathname();
+  const navRef = useRef<HTMLElement>(null);
   const activeLinkRef = useRef<HTMLAnchorElement>(null);
   const visibleSections = sections.filter((section) => section.items.length > 0);
   // Session data arrives after the first paint and can swap the menu or grow the context block above it,
   // so the "keep the current page in view" pass also reruns when either changes, not only on navigation.
   const menuShapeKey = `${visibleSections.map((section) => section.items.map((item) => item.href).join(",")).join("|")}#${contextDetail ? 1 : 0}`;
+  const slider = useVerticalSlider(
+    navRef,
+    isCalm ? '[aria-current="page"]' : '[data-never-match]',
+    [pathname, menuShapeKey, isCalm],
+  );
 
   // Long menus (admin) can push the current page below the fold; keep it in view so the rail answers "where am I".
   useEffect(() => {
@@ -78,37 +104,88 @@ function SidebarBody({
   return (
     <>
       {/* The drawer's close button sits top-right, so leave room for it beside the brand. */}
-      <div className={cn("flex items-center gap-2.5 px-5 pb-4 pt-5", inDrawer && "pr-14")}>
+      <div
+        className={cn(
+          "flex items-center gap-2.5 px-5 pb-4 pt-5",
+          isCalm && "px-4 py-3.5",
+          isCalmDesktop && "h-14 py-2",
+          inDrawer && "pr-14",
+        )}
+      >
         {/* The navy mark disappears on the dark card, so it gets a white backing in dark mode only. */}
-        <span className="flex shrink-0 items-center justify-center dark:rounded-md dark:bg-white dark:p-1">
-          <MyLawatanMark size={26} />
+        <span
+          className={cn(
+            "flex shrink-0 items-center justify-center dark:rounded-md dark:bg-white dark:p-1",
+            isCalm &&
+              "size-8.5 rounded-xl bg-card shadow-[0_1px_2px_rgba(15,23,42,0.05)] ring-1 ring-black/[0.05] dark:rounded-xl dark:bg-white dark:ring-white/10 dark:shadow-none",
+            isCalmDesktop && "size-8",
+          )}
+        >
+          <MyLawatanMark size={isCalmDesktop ? 21 : 25} />
         </span>
         <div className="min-w-0 leading-tight">
-          <p className="truncate text-[0.9375rem] font-bold tracking-tight text-foreground">{brandName}</p>
-          <p className="truncate text-xs text-muted-foreground">{portalName}</p>
+          <p className={cn("truncate text-[0.9375rem] font-bold tracking-tight text-foreground", isCalm && "font-semibold tracking-[-0.015em]")}>{brandName}</p>
+          <p className={cn("truncate text-xs text-muted-foreground", isCalm && "font-medium text-muted-foreground", isCalmDesktop && "leading-tight")}>{portalName}</p>
         </div>
       </div>
 
-      <div data-portal-sidebar-context className="mx-3 rounded-lg bg-muted px-3 py-2.5">
-        <p className="whitespace-normal break-words text-sm font-semibold leading-snug text-foreground">{contextLabel}</p>
-        {contextDetail && <p className="mt-0.5 whitespace-normal break-words text-xs text-foreground/70">{contextDetail}</p>}
-      </div>
+      {!isCalm && (
+        <div data-portal-sidebar-context className="mx-3 rounded-lg bg-muted px-3 py-2.5">
+          <p className="whitespace-normal break-words text-sm font-semibold leading-snug text-foreground">{contextLabel}</p>
+          {contextDetail && <p className="mt-0.5 whitespace-normal break-words text-xs text-foreground/70">{contextDetail}</p>}
+        </div>
+      )}
 
       <nav
+        ref={navRef}
         aria-label={navigationLabel}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-py-3 px-3 pb-6 pt-4 [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin]"
+        className={cn(
+          "relative min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-py-3 px-3 pb-6 pt-4 [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin]",
+          isCalm && "px-3 pb-4 pt-3",
+          isCalmDesktop && "pb-2 pt-2",
+        )}
       >
+        {isCalm && slider.ready && (
+          <span
+            aria-hidden="true"
+            className={cn(
+              "pointer-events-none absolute left-0 top-0 z-0 rounded-xl bg-card shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-black/[0.045] dark:bg-[#1a1f2d] dark:ring-white/[0.08] dark:shadow-none",
+              slider.animate && "transition-[transform,width,height] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+            )}
+            style={{
+              transform: `translate3d(${slider.left}px, ${slider.top}px, 0)`,
+              width: `${slider.width}px`,
+              height: `${slider.height}px`,
+            }}
+          />
+        )}
         {visibleSections.map((section, sectionIndex) => (
-          <div key={sectionIndex} data-sidebar-section={sectionIndex === 0 ? "first" : "group"} className={cn(sectionIndex > 0 && "mt-5")}>
+          <div
+            key={sectionIndex}
+            data-sidebar-section={sectionIndex === 0 ? "first" : "group"}
+            className={cn(
+              sectionIndex > 0 &&
+                (isCalmDesktop
+                  ? "mt-3.5"
+                  : isCalm
+                    ? "mt-4"
+                    : "mt-5"),
+            )}
+          >
             <h2
               data-sidebar-category-heading="true"
-              className="px-3 pb-1.5 text-xs font-medium text-muted-foreground"
+              className={cn(
+                "px-3 pb-1.5 text-xs font-medium text-muted-foreground",
+                isCalm && "px-3 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-muted-foreground/75 dark:text-muted-foreground",
+                isCalmDesktop && "pb-1 leading-4",
+              )}
             >
               {section.label}
             </h2>
-            <div className="space-y-0.5">
+            <div className={cn("space-y-0.5", isCalmDesktop && "space-y-0.5")}>
               {section.items.map((item) => {
                 const active = isActive(pathname, item);
+                const CalmIcon = active && item.activeIcon ? item.activeIcon : item.icon;
                 return (
                   <Link
                     key={item.href}
@@ -117,25 +194,63 @@ function SidebarBody({
                     onClick={onNavigate}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "group flex min-h-9 items-center gap-3 rounded-lg px-3 py-1.5 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card",
+                      "group relative z-10 flex min-h-9 items-center gap-3 rounded-lg px-3 py-1.5 text-sm transition-colors duration-150 outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card",
+                      isCalm &&
+                        "gap-2.5 rounded-xl px-3 transition-[background-color,color,box-shadow,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] focus-visible:ring-primary/30 focus-visible:ring-offset-1 focus-visible:ring-offset-sidebar motion-reduce:transform-none",
+                      isCalmDesktop && "min-h-8.5 py-1.5",
                       inDrawer && "min-h-11",
                       active
-                        ? "bg-secondary font-semibold text-secondary-foreground"
-                        : "font-medium text-foreground/80 hover:bg-muted hover:text-foreground",
+                        ? isCalm
+                          ? slider.ready
+                            ? "font-semibold text-primary dark:text-secondary-foreground"
+                            : "bg-card font-semibold text-primary shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-black/[0.045] dark:bg-[#1a1f2d] dark:text-secondary-foreground dark:ring-white/[0.08] dark:shadow-none"
+                          : "bg-secondary font-semibold text-secondary-foreground"
+                        : isCalm
+                          ? "font-medium text-foreground/75 hover:bg-black/[0.04] hover:text-foreground active:bg-black/[0.07] dark:text-foreground/80 dark:hover:bg-white/[0.05] dark:hover:text-foreground"
+                          : "font-medium text-foreground/80 hover:bg-muted hover:text-foreground",
                     )}
                   >
-                    <item.icon
-                      size={17}
+                    {isCalm ? (
+                      <CalmIcon
+                        size={18}
+                        className={cn(
+                          "shrink-0 transition-[color,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transform-none",
+                          active
+                            ? "text-primary dark:text-secondary-foreground"
+                            : "text-muted-foreground group-hover:translate-x-[1px] group-hover:text-primary dark:group-hover:text-secondary-foreground",
+                        )}
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <item.icon
+                        size={17}
+                        className={cn(
+                          "shrink-0 transition-colors duration-150",
+                          active ? "text-primary" : "text-muted-foreground group-hover:text-foreground",
+                        )}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span
                       className={cn(
-                        "shrink-0 transition-colors duration-150",
-                        active ? "text-primary" : "text-muted-foreground group-hover:text-foreground",
+                        "min-w-0 flex-1 truncate",
+                        isCalm && "transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-[2px] motion-reduce:transform-none",
                       )}
-                      aria-hidden="true"
-                    />
-                    <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                    >
+                      {item.label}
+                    </span>
                     {item.count != null && item.count > 0 && (
                       <span
-                        className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-[0.6875rem] font-semibold tabular-nums text-primary-foreground"
+                        className={cn(
+                          isCalm
+                            ? cn(
+                                "inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-xs font-semibold leading-none tabular-nums transition-[background-color,color,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-110 motion-reduce:transform-none",
+                                active
+                                  ? "bg-primary text-primary-foreground shadow-none"
+                                  : "bg-black/[0.06] text-foreground/75 dark:bg-primary/25 dark:text-secondary-foreground",
+                              )
+                            : "inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-[0.6875rem] font-semibold tabular-nums text-primary-foreground",
+                        )}
                         aria-label={item.countLabel ?? String(item.count)}
                       >
                         {item.count}
@@ -149,15 +264,69 @@ function SidebarBody({
         ))}
       </nav>
 
+      {isCalm && (
+        <div
+          className={cn(
+            "shrink-0 px-3 py-2",
+            isCalmDesktop && "pb-1.5 pt-2",
+          )}
+        >
+          <div
+            data-portal-sidebar-context
+            className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 transition-colors duration-200 hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
+          >
+            <span
+              aria-hidden="true"
+              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground"
+            >
+              {workspaceInitials(contextLabel)}
+            </span>
+            <div className="min-w-0">
+              <p className="line-clamp-2 break-words text-[13px] font-semibold leading-snug text-foreground" title={typeof contextLabel === "string" ? contextLabel : undefined}>{contextLabel}</p>
+              {contextDetail && <p className="mt-0.5 truncate text-xs font-medium text-muted-foreground">{contextDetail}</p>}
+            </div>
+          </div>
+          {portalSwitchLink && (() => {
+            const SwitchIcon = portalSwitchLink.icon ?? TransferHorizontalIcon;
+            return (
+              <Link
+                href={portalSwitchLink.href}
+                onClick={onNavigate}
+                data-portal-sidebar-switch="true"
+                className="group mt-1.5 flex min-h-9 w-full items-center gap-2 rounded-xl bg-primary/[0.07] px-3 py-1.5 text-xs font-semibold text-primary transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-primary/[0.12] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:ring-offset-1 focus-visible:ring-offset-sidebar motion-reduce:transform-none dark:bg-white/[0.06] dark:text-secondary-foreground dark:hover:bg-white/[0.1]"
+              >
+                <SwitchIcon size={15} className="shrink-0" aria-hidden="true" />
+                <span className="min-w-0 flex-1 truncate">{portalSwitchLink.label}</span>
+                <AltArrowRightIcon
+                  size={14}
+                  className="shrink-0 opacity-70 transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5 group-hover:opacity-100 motion-reduce:transform-none"
+                  aria-hidden="true"
+                />
+              </Link>
+            );
+          })()}
+        </div>
+      )}
+
       {footerLinks && footerLinks.length > 0 && (
-        <div data-portal-sidebar-footer className="flex flex-wrap gap-x-4 gap-y-1.5 border-t border-border px-5 py-3.5 text-xs">
+        <div
+          data-portal-sidebar-footer
+          className={cn(
+            "flex flex-wrap gap-x-4 gap-y-1.5 border-t border-border px-5 py-3.5 text-xs",
+            isCalm && "border-t-0 px-4 py-2.5",
+            isCalmDesktop && "gap-x-3 gap-y-1 pb-3 pt-1.5",
+          )}
+        >
           {footerLinks.map((link) => (
             <Link
               key={link.href}
               href={link.href}
               target="_blank"
               rel="noopener"
-              className="rounded text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className={cn(
+                "rounded text-muted-foreground transition-colors duration-150 hover:text-foreground outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                isCalm && "whitespace-nowrap rounded-full text-[11px] text-muted-foreground/80 hover:text-primary dark:hover:text-secondary-foreground",
+              )}
             >
               {link.label}
             </Link>
@@ -169,14 +338,19 @@ function SidebarBody({
 }
 
 export function PortalSidebar({ fixed = false, menuLabel = "Menu", className, ...body }: PortalSidebarProps) {
+  const isCalm = body.variant === "calm";
   const [open, setOpen] = useState(false);
 
   return (
     <>
+      {isCalm && (
+        <style>{`@keyframes ps-drawer-in{from{opacity:0;transform:translate3d(-16px,0,0)}to{opacity:1;transform:translate3d(0,0,0)}}`}</style>
+      )}
       <aside
         data-portal-sidebar="true"
         className={cn(
           "flex h-screen w-60 shrink-0 flex-col border-r border-border bg-card text-foreground",
+          isCalm && "border-r-0 bg-sidebar shadow-none",
           fixed && "fixed inset-y-0 left-0 z-40 max-lg:hidden",
           className,
         )}
@@ -193,15 +367,24 @@ export function PortalSidebar({ fixed = false, menuLabel = "Menu", className, ..
             aria-label={menuLabel}
             aria-expanded={open}
             onClick={() => setOpen(true)}
-            className={cn(HEADER_ICON_BUTTON_CLASS, "fixed left-4 top-3.5 z-50 border border-border bg-card shadow-sm lg:hidden")}
+            className={cn(
+              HEADER_ICON_BUTTON_CLASS,
+              "fixed left-4 top-3.5 z-50 border border-border bg-card shadow-sm lg:hidden",
+              isCalm &&
+                "rounded-full border-0 bg-card text-primary shadow-[0_1px_2px_rgba(1,0,102,0.06),0_4px_14px_-4px_rgba(1,0,102,0.16)] ring-1 ring-primary/[0.08] transition-[background-color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:bg-secondary active:scale-[0.95] motion-reduce:transform-none dark:bg-secondary dark:text-secondary-foreground dark:ring-border dark:shadow-none",
+            )}
           >
-            <Menu size={18} aria-hidden="true" />
+            {isCalm ? <HamburgerMenuIcon size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}
           </button>
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogContent
               data-portal-drawer
               aria-describedby={undefined}
-              className="left-0 top-0 flex h-dvh w-72 max-w-[85vw] translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-0 border-r border-border bg-card p-0 text-foreground sm:max-w-[85vw] lg:hidden"
+              className={cn(
+                "left-0 top-0 flex h-dvh w-72 max-w-[85vw] translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-0 border-r border-border bg-card p-0 text-foreground sm:max-w-[85vw] lg:hidden",
+                isCalm &&
+                  "vendor-portal rounded-r-2xl border-r-0 bg-sidebar shadow-[0_16px_40px_-12px_rgba(15,23,42,0.18)] ring-1 ring-black/[0.06] animate-[ps-drawer-in_200ms_cubic-bezier(0.2,0,0,1)] motion-reduce:animate-none dark:ring-white/[0.08] dark:shadow-none",
+              )}
             >
               <DialogTitle className="sr-only">{body.navigationLabel}</DialogTitle>
               <SidebarBody {...body} inDrawer onNavigate={() => setOpen(false)} />

@@ -88,4 +88,27 @@ describe("PortalSidebar on phones", () => {
     await render(false);
     expect(findElements(container, (element) => element.getAttribute("data-portal-menu-button") !== null)).toHaveLength(0);
   });
+
+  it("carries vendor-portal scope onto the portaled calm drawer so sidebar tokens stay light and legible", async () => {
+    await act(async () => {
+      root.render(
+        <PortalSidebar
+          portalName="Vendor Portal"
+          brandName="Malaysia Tourism"
+          navigationLabel="Portal navigation"
+          contextLabel="Alibaba"
+          menuLabel="Open navigation menu"
+          variant="calm"
+          sections={[
+            { label: "Overview", items: [{ href: "/vendor/products", label: "Products", icon: Package }] },
+          ]}
+          fixed
+        />,
+      );
+    });
+    await click(menuButton());
+    const drawer = findOne(container, (element) => element.getAttribute("data-portal-drawer") !== null);
+    expect(drawer.className).toContain("vendor-portal");
+    expect(drawer.className).toContain("bg-sidebar");
+  });
 });

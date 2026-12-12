@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import { CalendarCheck, Loader2 } from "lucide-react";
@@ -12,6 +12,12 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useCustomerCapabilityGate } from "@/components/customer/use-customer-capability-gate";
 import { PAYMENT_CHOICES } from "@/lib/checkout/payment-choices";
+import {
+  clearClientIdempotencyKey,
+  EVENT_RESERVE_IDEMPOTENCY_STORAGE_KEY,
+  getOrCreateClientIdempotencyKey,
+  rotateClientIdempotencyKey,
+} from "@/lib/checkout/client-idempotency";
 import { getMalaysiaDateInputValue } from "@/lib/datetime/date-input";
 import { formatMYR } from "@/lib/i18n/format";
 import { DEFAULT_LOCALE, isAppLocale } from "@/lib/i18n/locale";
@@ -53,8 +59,49 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
   const [quantity, setQuantity] = useState(1);
   const [methodId, setMethodId] = useState(PAYMENT_CHOICES[0]?.id ?? "");
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const awaitingNavRef = useRef(false);
+  const navTimerRef = useRef<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const releaseNavLock = () => {
+      if (navTimerRef.current !== null) {
+        window.clearTimeout(navTimerRef.current);
+        navTimerRef.current = null;
+      }
+      awaitingNavRef.current = false;
+      submittingRef.current = false;
+      setSubmitting(false);
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted || awaitingNavRef.current) releaseNavLock();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible" && awaitingNavRef.current) releaseNavLock();
+    };
+    window.addEventListener("pageshow", onPageShow);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("pageshow", onPageShow);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      if (navTimerRef.current !== null) {
+        window.clearTimeout(navTimerRef.current);
+        navTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (open) return;
+    if (navTimerRef.current !== null) {
+      window.clearTimeout(navTimerRef.current);
+      navTimerRef.current = null;
+    }
+    awaitingNavRef.current = false;
+    submittingRef.current = false;
+  }, [open]);
 
   const [contactEmail, setContactEmail] = useState("");
   const [contactName, setContactName] = useState("");
@@ -87,6 +134,7 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
 
   function openDialog(next: boolean) {
     setOpen(next);
+    if (!next) setSubmitting(false);
     if (next && !ended) void loadAvailability(date);
   }
 
@@ -96,35 +144,66 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
   }
 
   async function reserve() {
+    if (submittingRef.current || submitting) return;
     if (!gate(CUSTOMER_CAPABILITY.CHECKOUT, pathname)) return;
     if (!slot || quantity < 1 || quantity > maxQuantity) return;
     const choice = choices.find((entry) => entry.id === methodId) ?? choices[0];
+    submittingRef.current = true;
     setSubmitting(true);
     setError(null);
+    let redirecting = false;
+    const armNavigationLock = () => {
+      redirecting = true;
+      awaitingNavRef.current = true;
+      if (navTimerRef.current !== null) window.clearTimeout(navTimerRef.current);
+      navTimerRef.current = window.setTimeout(() => {
+        if (document.visibilityState === "visible" && awaitingNavRef.current) {
+          awaitingNavRef.current = false;
+          submittingRef.current = false;
+          setSubmitting(false);
+        }
+      }, 8_000);
+    };
     try {
       if (!currentUser) {
         const ready = await fetch("/api/guest/session", { method: "POST" });
         if (!ready.ok) throw new Error(t("guestCheckout.unavailable"));
       }
-      const response = await fetch("/api/customer/event-reservations", {
+      const payload = {
+        contact: currentUser ? (contactPhone ? { email: currentUser.email, phone: contactPhone } : undefined) : { email: contactEmail, name: contactName || null, phone: contactPhone || null },
+        listingId,
+        pickupDate: date,
+        slotId: slot.id,
+        quantity,
+        paymentMethod: isFree ? "free_reservation" : choice.paymentMethod,
+        paymentProvider: isFree ? null : choice.paymentProvider,
+      };
+      const fingerprint = JSON.stringify({ subjectId: currentUser?.id ?? "guest", ...payload });
+      let idempotencyKey = getOrCreateClientIdempotencyKey(
+        EVENT_RESERVE_IDEMPOTENCY_STORAGE_KEY,
+        fingerprint,
+      );
+      const submitReserve = (key: string) => fetch("/api/customer/event-reservations", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Idempotency-Key": key },
         body: JSON.stringify({
-          contact: currentUser ? (contactPhone ? { email: currentUser.email, phone: contactPhone } : undefined) : { email: contactEmail, name: contactName || null, phone: contactPhone || null },
-          listingId,
-          pickupDate: date,
-          slotId: slot.id,
-          quantity,
-          paymentMethod: isFree ? "free_reservation" : choice.paymentMethod,
-          paymentProvider: isFree ? null : choice.paymentProvider,
-          idempotencyKey: crypto.randomUUID(),
+          ...payload,
+          idempotencyKey: key,
         }),
       });
+      let response = await submitReserve(idempotencyKey);
       if (await gate.handleResponse(response, pathname)) return;
-      const body = await response.json() as {
+      type ReserveBody = {
         data?: { checkout_session_id?: string; order_id?: string; status?: string; stripeUrl?: string; toyyibpayUrl?: string; simulatorUrl?: string; externalAmountSen?: number };
         error?: { code?: string; activeOrderId?: string };
       };
+      let body = await response.json() as ReserveBody;
+      if (!response.ok && response.status === 409 && body.error?.code === "CHECKOUT_CLOSED") {
+        idempotencyKey = rotateClientIdempotencyKey(EVENT_RESERVE_IDEMPOTENCY_STORAGE_KEY, fingerprint);
+        response = await submitReserve(idempotencyKey);
+        if (await gate.handleResponse(response, pathname)) return;
+        body = await response.json() as ReserveBody;
+      }
       if (!response.ok || !body.data?.order_id) {
         const code = body.error?.code ?? "";
         if (code === 'ACTIVE_CHECKOUT_EXISTS') {
@@ -132,10 +211,14 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
           setActiveOrderId(id && /^[0-9a-f-]{36}$/i.test(id) ? id : null);
           throw new Error(t('checkoutSafety.activeCheckout'));
         }
+        if (response.status >= 400 && response.status < 500 && response.status !== 429) {
+          clearClientIdempotencyKey(EVENT_RESERVE_IDEMPOTENCY_STORAGE_KEY);
+        }
         throw new Error(KNOWN_ERRORS.includes(code) ? t(`ui.reserve.errors.${code}`) : t("ui.reserve.errors.generic"));
       }
       const redirect = body.data.stripeUrl ?? body.data.toyyibpayUrl ?? body.data.simulatorUrl;
       if (redirect) {
+        armNavigationLock();
         window.location.assign(redirect);
         return;
       }
@@ -148,11 +231,16 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
         });
         if (!finalized.ok) throw new Error(t("ui.reserve.errors.generic"));
       }
+      clearClientIdempotencyKey(EVENT_RESERVE_IDEMPOTENCY_STORAGE_KEY);
+      armNavigationLock();
       router.push(`/customer/orders/${body.data.order_id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("ui.reserve.errors.generic"));
     } finally {
-      setSubmitting(false);
+      if (!redirecting) {
+        submittingRef.current = false;
+        setSubmitting(false);
+      }
     }
   }
 
@@ -219,6 +307,11 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
               </>}
               {!isFree && choices.find(choice => choice.id === methodId)?.paymentProvider === "toyyibpay" && <label className="block">{t("guestCheckout.phone")}<InternationalPhoneInput id="checkout-contact-phone" value={contactPhone} onChange={setContactPhone} /></label>}
               <p className="text-xs text-muted-foreground">{t("ui.reserve.qrNote")}</p>
+              {!isFree && (
+                <p className="text-xs text-muted-foreground">
+                  {t("ui.checkout.holdDurationNotice", "Items are held for 15 minutes once payment starts, then automatically released if unpaid.")}
+                </p>
+              )}
               {error && <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-destructive">{error}</p>}
               {activeOrderId && <Button type="button" variant="outline" onClick={() => router.push(`/customer/orders/${activeOrderId}`)}>{t('checkoutSafety.reviewExisting')}</Button>}
 

@@ -23,6 +23,7 @@ export const VENDOR_I18N_FILES = [
   'app/vendor/listings/page.tsx',
   'app/vendor/orders/page.tsx',
   'app/vendor/outlets/page.tsx',
+  'app/vendor/outlets/studio/page.tsx',
   'app/vendor/products/page.tsx',
   'app/vendor/profile/page.tsx',
   'app/vendor/register/page.tsx',
@@ -36,6 +37,9 @@ export const VENDOR_I18N_FILES = [
   'components/vendor/batch-action-bar.tsx',
   'components/vendor/compact-thumbnail.tsx',
   'components/vendor/dashboard-filter.tsx',
+  'components/vendor/dashboard-products-card.tsx',
+  'components/vendor/dashboard-quick-fulfil.tsx',
+  'components/vendor/dashboard-quick-restock.tsx',
   'components/vendor/dashboard-charts.tsx',
   'components/vendor/dashboard-realtime.tsx',
   'components/vendor/event-promotion-availability-calendar.tsx',
@@ -65,6 +69,7 @@ export const VENDOR_I18N_FILES = [
   'components/vendor/variant-manager.tsx',
   'components/vendor/vendor-list-filters.tsx',
   'components/vendor/vendor-claim-form.tsx',
+  'components/vendor/vendor-onboarding-documents-panel.tsx',
   'components/vendor/vendor-share-analytics.tsx',
   'components/vendor/vendor-analytics-workspace.tsx',
   'components/vendor/voucher-csv-builder.tsx',
@@ -79,6 +84,7 @@ export const VENDOR_I18N_FILES = [
 const priorTaskFiles = new Set([
   'components/vendor/voucher-metric-card.tsx',
   'components/vendor/vendor-metric-card.tsx',
+  'components/vendor/vendor-primitives.tsx',
   'components/vendor/vendor-profile-gallery-manager.tsx',
   'components/vendor/vendor-registration-gallery-field.tsx',
   'components/vendor/vendor-registration-image-field.tsx',
@@ -88,6 +94,7 @@ const priorTaskFiles = new Set([
   'app/vendor/redemptions/page.tsx',
   'app/vendor/scanner/page.tsx',
   'components/layout/portal-sidebar.tsx',
+  'components/layout/vendor-portal-shell.tsx',
   'components/layout/vendor-sidebar.tsx',
   'components/vendor/compact-filter-bar.tsx',
   'components/shared/pagination.tsx',
@@ -125,6 +132,12 @@ const priorTaskFiles = new Set([
   'components/shared/use-viewport-clamped-popover-position.ts',
   'components/vendor/mobile-record-card.tsx',
   'components/vendor/data-freshness.tsx',
+  // Class-name constants for the dashboard panels; no visible copy.
+  'components/vendor/dashboard-styles.ts',
+  // Sliding indicator geometry hooks for tabs and sidebar; no visible copy.
+  'components/vendor/use-sliding-indicator.ts',
+  // Shared icon component type for navigation; no visible copy.
+  'components/shared/nav-icon.ts',
   // Receives its translated label and summary from each record page.
   'components/vendor/select-page-bar.tsx',
   'components/shared/image-crop-dialog.tsx',
@@ -245,9 +258,9 @@ describe('vendor and outlet sitewide i18n contract', () => {
     } as const;
     const expected = {
       en: {
-        'ui.dashboard.title': 'Vendor dashboard',
+        'ui.dashboard.title': 'Vendor Dashboard',
         'ui.outlets.empty': 'No outlets found',
-        'ui.wallet.availableBalance': 'Available balance',
+        'ui.wallet.availableBalance': 'Available Balance',
         'ui.actions.save': 'Save',
       },
       'zh-CN': {

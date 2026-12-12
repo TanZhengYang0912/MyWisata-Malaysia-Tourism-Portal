@@ -210,7 +210,7 @@ counted. Over the limit returns `RATE_LIMITED` (429) with the existing
 
 ## Added 2026-12-12: staff sign-in audit log
 
-Migration `20261212002000_staff_sign_in_audit.sql` (applied by the user 2026-12-12) adds the
+Migration `20261212005000_staff_sign_in_audit.sql` (applied by the user 2026-12-12) adds the
 service-only `record_staff_sign_in(email, outcome)`. `/api/auth/staff-sign-in`
 records `staff.login`, `staff.login_setup`, `staff.login_failed` and
 `staff.login_rate_limited` (at most one per account per 15 minutes) in the

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatMYRNumber } from "@/lib/i18n/format";
 import Link from "next/link";
@@ -78,7 +78,7 @@ function VoucherCard({
     : tCustomer("ui.voucherHub.noExpiry");
   const remainingLabel = voucher.maxUses === null
     ? tCustomer("ui.voucherHub.limitedTime")
-    : tCustomer("ui.voucherHub.remaining", { count: Math.max(0, voucher.maxUses - voucher.usesCount) });
+    : tCustomer("ui.voucherHub.remaining", { count: Math.max(0, voucher.maxUses - voucher.usesCount - (voucher.reservedUses ?? 0)) });
   const redemptionLabel = tCustomer(`ui.voucherHub.redemption.${voucher.redemptionMode}`);
   return (
     <VoucherTicket
@@ -188,6 +188,7 @@ export default function VoucherHubClient() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [claimingId, setClaimingId] = useState<string | null>(null);
+  const claimingRef = useRef<string | null>(null);
   const [redeemVoucher, setRedeemVoucher] = useState<CustomerVoucher | null>(null);
 
   useEffect(() => {
@@ -213,6 +214,8 @@ export default function VoucherHubClient() {
   }, [tCustomer, tab]);
 
   async function claim(voucher: CustomerVoucher) {
+    if (claimingRef.current) return;
+    claimingRef.current = voucher.id;
     setClaimingId(voucher.id);
     try {
       const response = await fetch("/api/customer/vouchers/claim", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voucherId: voucher.id }) });
@@ -225,6 +228,7 @@ export default function VoucherHubClient() {
     } catch (claimError) {
       showFeedback("error", claimError instanceof Error ? claimError.message : tCustomer("ui.voucherHub.claimFailed"));
     } finally {
+      claimingRef.current = null;
       setClaimingId(null);
     }
   }

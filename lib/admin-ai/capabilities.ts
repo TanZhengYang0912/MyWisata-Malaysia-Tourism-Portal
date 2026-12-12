@@ -818,7 +818,7 @@ export const CAPABILITY_REGISTRY: AdminCapability[] = [
       'Lost the authenticator app: its factor is removed in the Supabase dashboard (Authentication, Users, MFA) and set up again from the staff sign-in page.',
     ],
     keywords: ['staff login', 'staff sign-in', 'authenticator app', 'authenticator code', 'two factor', 'staff verification', 'first attempt fails'],
-    source: 'app/staff-login/page.tsx, app/api/auth/staff-sign-in/route.ts, app/api/auth/staff-step-up/route.ts, components/admin/staff-step-up.tsx, app/auth/staff-mfa/page.tsx, lib/supabase/proxy.ts, supabase/migrations/20261212001000_staff_password_code_step_up.sql',
+    source: 'app/staff-login/page.tsx, app/api/auth/staff-sign-in/route.ts, app/api/auth/staff-step-up/route.ts, components/admin/staff-step-up.tsx, app/auth/staff-mfa/page.tsx, lib/supabase/proxy.ts, supabase/migrations/20261212004000_staff_password_code_step_up.sql',
   },
 ];
 

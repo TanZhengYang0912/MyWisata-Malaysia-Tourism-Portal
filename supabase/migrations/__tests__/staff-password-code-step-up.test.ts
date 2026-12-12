@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const sql = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261212001000_staff_password_code_step_up.sql'), 'utf8');
+const sql = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261212004000_staff_password_code_step_up.sql'), 'utf8');
 const fn = (name: string) => {
   const start = sql.indexOf(`FUNCTION ${name}(`);
   expect(start, name).toBeGreaterThan(-1);
@@ -58,7 +58,7 @@ describe('staff password + code verification migration', () => {
 });
 
 describe('staff sign-in audit migration', () => {
-  const audit = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261212002000_staff_sign_in_audit.sql'), 'utf8');
+  const audit = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261212005000_staff_sign_in_audit.sql'), 'utf8');
 
   it('is service-only and logs only active staff accounts', () => {
     expect(audit).toContain('PERFORM app_private.staff_passkey_service();');
@@ -75,7 +75,7 @@ describe('staff sign-in audit migration', () => {
 });
 
 describe('staff password key migration', () => {
-  const sql = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261212003000_staff_password_key.sql'), 'utf8');
+  const sql = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261212006000_staff_password_key.sql'), 'utf8');
 
   it('is service-only and converts only active staff whose typed password matches', () => {
     expect(sql).toContain('PERFORM app_private.staff_passkey_service();');

@@ -139,7 +139,7 @@ export function ExperienceBookingSidebar({
                   const available = s.capacity - s.booked;
                   return (
                     <option key={s.id} value={s.id} disabled={available <= 0}>
-                      {formatDateTime(s.startsAt, locale, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "UTC" })} ({t("ui.experience.slotsLeft", { count: available })})
+                      {formatDateTime(s.startsAt, locale, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "UTC" })} {t("common:format.aside", { text: t("ui.experience.slotsLeft", { count: available }) })}
                     </option>
                   );
                 })}

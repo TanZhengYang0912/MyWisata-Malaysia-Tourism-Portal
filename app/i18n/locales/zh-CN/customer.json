@@ -119,6 +119,14 @@
     "privacyTerms": {
       "label": "隐私与条款",
       "description": "隐私政策、服务条款与您的数据"
+    },
+    "vendorPortal": {
+      "label": "商家门户",
+      "description": "管理您的业务和门店"
+    },
+    "eventVendorPortal": {
+      "label": "活动商家门户",
+      "description": "管理您的活动摊位和预订"
     }
   },
   "categories": {
@@ -186,7 +194,21 @@
     }
   },
   "ui": {
-    "breadcrumbs": { "calendar": "日历", "phone": "手机", "kyc": "身份验证", "forYou": "为你推荐", "orderAccess": "访问订单", "orderDetails": "订单详情", "bookingDetails": "预订详情", "withdrawalDetails": "提现详情", "supportDetails": "支持详情", "recommendationDetails": "推荐详情", "earnings": "收益", "publicProfile": "公开资料", "eventPromotion": "活动推广" },
+    "breadcrumbs": {
+      "calendar": "日历",
+      "phone": "手机",
+      "kyc": "身份验证",
+      "forYou": "为你推荐",
+      "orderAccess": "访问订单",
+      "orderDetails": "订单详情",
+      "bookingDetails": "预订详情",
+      "withdrawalDetails": "提现详情",
+      "supportDetails": "支持详情",
+      "recommendationDetails": "推荐详情",
+      "earnings": "收益",
+      "publicProfile": "公开资料",
+      "eventPromotion": "活动推广"
+    },
     "backgroundRefresh": {
       "staleData": "暂时无法更新，当前显示上次的数据。"
     },
@@ -328,7 +350,8 @@
       "bookNow": "立即预订",
       "buyNow": "立即购买",
       "viewDetails": "查看详情",
-      "viewAll": "查看全部",      "seeMore": "查看更多",
+      "viewAll": "查看全部",
+      "seeMore": "查看更多",
       "viewBooking": "查看预订",
       "openBooking": "打开预订",
       "retry": "重试",
@@ -557,7 +580,8 @@
       "foodModes": {
         "dine_in": "堂食",
         "takeaway": "打包"
-      }
+      },
+      "holdDurationNotice": "开始付款后商品将保留 15 分钟，超时未付款将自动释放。"
     },
     "booking": {
       "notFound": "找不到预订",
@@ -886,7 +910,11 @@
         "approved": "已批准",
         "rejected": "已拒绝",
         "suspended": "已暂停"
-      }
+      },
+      "openEventVendorPortal": "打开活动商家后台",
+      "singleAccountNote": "您将继续使用同一个 MYLawatan 账号进行日常消费和商家管理，无需另行注册独立登录账号。",
+      "singleAccountPendingNote": "在商家申请审核期间，您的 MYLawatan 顾客账号仍可正常使用。",
+      "singleAccountApprovedNote": "您原有的顾客账号依然保持可用，使用同一账号即可随时在顾客端与商家门户之间自由切换。"
     },
     "wishlist": {
       "shortlist": "你的旅行收藏",
@@ -1109,7 +1137,23 @@
         "socialProof": "口碑证明",
         "hero": "主视觉横幅",
         "custom": "{{type}}"
-      }
+      },
+      "spacerLabel": "间距 · {{height}}px",
+      "unknownBlock": "区块类型 <blockType>{{type}}</blockType> 已安全保留，不会影响您的页面布局。",
+      "writeDetailsPlaceholder": "为旅客撰写简洁的介绍内容...",
+      "replacePhoto": "更换照片",
+      "chooseOrDropImage": "从店铺图库选择或拖放图片",
+      "imageFormatsShort": "PNG、JPG 或 WebP",
+      "previousPhoto": "上一张照片",
+      "nextPhoto": "下一张照片",
+      "watchShortVideo": "观看短视频",
+      "pasteVideoLinkHint": "请在右侧属性栏粘贴 YouTube、TikTok 或 Instagram Reels 链接",
+      "checkIn": "入住时间",
+      "checkOut": "退房时间",
+      "amenitiesSyncedHint": "保存店铺基本信息后，设施将自动同步至此。",
+      "amenitiesAutoHint": "店铺基本信息中配置的设施将自动显示在此处。",
+      "reviewsCount_one": "({{count}} 条评价)",
+      "reviewsCount_other": "({{count}} 条评价)"
     },
     "feedback": {
       "openReview": "查看 {{author}} 的完整评价",
@@ -1437,7 +1481,7 @@
       "passportDataPage": "护照资料页",
       "previewing": "正在识别…",
       "previewOriginalRequired": "已保存的照片受到保护。若要使用 OCR，请重新选择原始照片；也可以继续手动填写。",
-      "previewUnavailable": "暂时无法识别证件。您可以手动填写资料。",
+      "previewUnavailable": "浏览器无法显示此照片。你可以更换照片；提交时服务器仍会进行校验。",
       "previewManualEntry": "无法清晰识别证件，请手动填写资料。",
       "ocrEditableNotice": "提交前请检查并修正识别出的姓名和号码。",
       "ocrFieldMatched": "与证件文字一致。",
@@ -1498,8 +1542,7 @@
       "previewGuidance": "请确认照片只有一张证件、四角完整，姓名和号码清楚可读。避免反光、手指遮字及拼图。此预览不会验证身份。",
       "confirmDocumentFrame": "我已确认整张证件边缘和所有文字均完整可见。",
       "confirmPassportFrame": "我已确认护照资料页完整，底部两行机读区（MRZ）清晰可见。",
-      "framingConfirmationRequired": "请检查照片，并确认所需证件面均完整可见。",
-      "previewUnavailable": "浏览器无法显示此照片。你可以更换照片；提交时服务器仍会进行校验。"
+      "framingConfirmationRequired": "请检查照片，并确认所需证件面均完整可见。"
     },
     "recommendations": {
       "vendorNameMin": "请输入至少 3 个字符的商家或企业名称。",
@@ -1683,7 +1726,11 @@
         "bio": "关于您",
         "city": "居住城市",
         "country": "居住国家"
-      }
+      },
+      "vendorPortalPrompt": "管理您的业务",
+      "vendorPortalDescription": "进入商家门户，管理门店、商品与订单",
+      "eventVendorPortalPrompt": "管理您的活动参展",
+      "eventVendorPortalDescription": "进入活动商家门户，管理摊位与活动预订"
     },
     "profileLocation": {
       "countrySearchPlaceholder": "搜索国家或地区",
@@ -2175,7 +2222,9 @@
       "moreItems_one": "，另有 {{count}} 项",
       "moreItems_other": "，另有 {{count}} 项",
       "askSupport": "咨询此订单",
-      "details": "订单详情"
+      "details": "订单详情",
+      "holdExpired": "保留已过期 · 商品已释放",
+      "holdRemaining": "为您保留 {{time}}"
     },
     "outletMenu": {
       "moreFromOutlet": "门店更多商品",
@@ -2916,7 +2965,7 @@
       "moreLocations_other": "另有 {{count}} 处",
       "viewAllStalls": "查看全部",
       "operating": "营业中",
-      "betweenSessions": "非营业时段",
+      "ongoing": "进行中",
       "eyebrow": "限时活动",
       "homeEyebrow": "精选活动",
       "live": "正在进行",
@@ -2975,6 +3024,44 @@
       "locationEnded": "已结束",
       "noStallsAtStop": "这一站还没有摊位。",
       "stallPages": "摊位分页",
+      "detailEyebrow": "快闪市集",
+      "todayOpen": "今天开放中",
+      "todayOpenMany_one": "今天 {{count}} 个地点开放中",
+      "todayOpenMany_other": "今天 {{count}} 个地点开放中",
+      "todayOpensAt": "今天 {{time}} 开门",
+      "todayNext": "下一场 {{date}}",
+      "todayNextTomorrow": "下一场 {{date}}（明天）",
+      "eventOver": "活动已结束",
+      "untilTime": "到 {{time}}",
+      "whichDay": "哪天去？",
+      "jumpToday": "今天",
+      "jumpNext": "下一个有场次的日子",
+      "earlierDates": "往前看",
+      "laterDates": "往后看",
+      "dayLabel_one": "{{date}}，{{count}} 个地点",
+      "dayLabel_other": "{{date}}，{{count}} 个地点",
+      "dayLabelNone": "{{date}}，没有场次",
+      "tomorrow": "明天",
+      "locationsOpenOnDay_one": "{{count}} 个地点开放",
+      "locationsOpenOnDay_other": "{{count}} 个地点开放",
+      "thisDayOnly": "只开这一天",
+      "opensAtTime": "{{time}} 开门",
+      "reserveAhead": "可预订",
+      "howToReserve": "提前付款预订 · 到场出示 QR 取货",
+      "howToEnded": "这一站已结束，下面是当时的摊位",
+      "reservableCount_one": "{{count}} 件可预订",
+      "reservableCount_other": "{{count}} 件可预订",
+      "viewAllItems_one": "查看全部 {{count}} 件",
+      "viewAllItems_other": "查看全部 {{count}} 件",
+      "remindAll": "新地点开始前提醒我",
+      "remindAllOn": "已订阅：每个地点开始前提醒",
+      "remindOne": "开始前提醒我",
+      "remindOneOn": "已提醒",
+      "remindAllSaved": "已订阅：每个新地点开始前一天提醒你",
+      "remindOneSaved": "已设置：{{name}} 开始前一天提醒你",
+      "remindRemoved": "已取消提醒",
+      "remindCovered": "你已订阅整个活动，这个地点会自动提醒",
+      "remindFailed": "提醒没能保存，请再试一次",
       "map": {
         "mapRegion": "马来西亚活动地图",
         "loadingMap": "正在加载马来西亚地图…",
@@ -3197,7 +3284,16 @@
       "emergencyRelationship": "与紧急联系人的关系（选填）",
       "legacyRelationship": "原有关系：{{value}}",
       "saved": "已保存",
-      "relationships": { "spouse": "配偶", "parent": "父母", "child": "子女", "sibling": "兄弟姐妹", "relative": "其他亲属", "friend": "朋友", "colleague": "同事", "other": "其他" },
+      "relationships": {
+        "spouse": "配偶",
+        "parent": "父母",
+        "child": "子女",
+        "sibling": "兄弟姐妹",
+        "relative": "其他亲属",
+        "friend": "朋友",
+        "colleague": "同事",
+        "other": "其他"
+      },
       "noPersonalDetails": "暂未保存补充资料。",
       "noTravellers": "暂未保存常用旅客。",
       "loading": "正在加载资料…",
@@ -4122,6 +4218,10 @@
       "contact": {
         "heading": "获取帮助",
         "body": "如有咨询、协助或合作需求，请访问我们的帮助中心，或通过 MYLawatan 平台联系我们的支持团队。\n我们欢迎活动主办方、商家、企业和潜在合作伙伴加入 MYLawatan 生态系统。"
+      },
+      "credits": {
+        "heading": "致谢",
+        "body": "界面图标：Solar Icons，由 480 Design 设计，采用 CC BY 4.0 许可（creativecommons.org/licenses/by/4.0）。"
       },
       "helpCta": "访问帮助中心",
       "supportCta": "联系客服"

@@ -47,60 +47,138 @@ export { Badge, badgeVariants };
 
 const COLOURS: Record<string, string> = {
   active:
-    "bg-green-100 text-green-700 border-transparent dark:bg-green-900/30 dark:text-green-400",
+    "bg-emerald-50 text-emerald-700 border-transparent dark:bg-emerald-500/15 dark:text-emerald-300",
   approved:
-    "bg-green-100 text-green-700 border-transparent dark:bg-green-900/30 dark:text-green-400",
+    "bg-emerald-50 text-emerald-700 border-transparent dark:bg-emerald-500/15 dark:text-emerald-300",
   completed:
-    "bg-green-100 text-green-700 border-transparent dark:bg-green-900/30 dark:text-green-400",
+    "bg-emerald-50 text-emerald-700 border-transparent dark:bg-emerald-500/15 dark:text-emerald-300",
+  fulfilled:
+    "bg-emerald-50 text-emerald-700 border-transparent dark:bg-emerald-500/15 dark:text-emerald-300",
   confirmed:
-    "bg-green-100 text-green-700 border-transparent dark:bg-green-900/30 dark:text-green-400",
+    "bg-emerald-50 text-emerald-700 border-transparent dark:bg-emerald-500/15 dark:text-emerald-300",
+  checked_in:
+    "bg-emerald-50 text-emerald-700 border-transparent dark:bg-emerald-500/15 dark:text-emerald-300",
+  redeemed:
+    "bg-emerald-50 text-emerald-700 border-transparent dark:bg-emerald-500/15 dark:text-emerald-300",
   resolved:
-    "bg-green-100 text-green-700 border-transparent dark:bg-green-900/30 dark:text-green-400",
+    "bg-emerald-50 text-emerald-700 border-transparent dark:bg-emerald-500/15 dark:text-emerald-300",
   available:
-    "bg-green-100 text-green-700 border-transparent dark:bg-green-900/30 dark:text-green-400",
-  paid: "bg-blue-100 text-blue-700 border-transparent dark:bg-blue-900/30 dark:text-blue-400",
-  pending:
-    "bg-yellow-100 text-yellow-700 border-transparent dark:bg-yellow-900/30 dark:text-yellow-400",
-  pending_payment:
-    "bg-yellow-100 text-yellow-700 border-transparent dark:bg-yellow-900/30 dark:text-yellow-400",
-  pending_approval:
-    "bg-yellow-100 text-yellow-700 border-transparent dark:bg-yellow-900/30 dark:text-yellow-400",
-  pending_review:
-    "bg-yellow-100 text-yellow-700 border-transparent dark:bg-yellow-900/30 dark:text-yellow-400",
-  processing:
-    "bg-yellow-100 text-yellow-700 border-transparent dark:bg-yellow-900/30 dark:text-yellow-400",
-  open: "bg-yellow-100 text-yellow-700 border-transparent dark:bg-yellow-900/30 dark:text-yellow-400",
+    "bg-emerald-50 text-emerald-700 border-transparent dark:bg-emerald-500/15 dark:text-emerald-300",
+  live:
+    "bg-emerald-50 text-emerald-700 border-transparent dark:bg-emerald-500/15 dark:text-emerald-300",
+  paid: "bg-primary/10 text-primary border-transparent dark:bg-primary/20 dark:text-primary",
+  ready: "bg-primary/10 text-primary border-transparent dark:bg-primary/20 dark:text-primary",
+  scheduled: "bg-primary/10 text-primary border-transparent dark:bg-primary/20 dark:text-primary",
   in_progress:
-    "bg-blue-100 text-blue-700 border-transparent dark:bg-blue-900/30 dark:text-blue-400",
+    "bg-primary/10 text-primary border-transparent dark:bg-primary/20 dark:text-primary",
+  pending:
+    "bg-amber-50 text-amber-800 border-transparent dark:bg-amber-500/15 dark:text-amber-300",
+  pending_payment:
+    "bg-amber-50 text-amber-800 border-transparent dark:bg-amber-500/15 dark:text-amber-300",
+  pending_approval:
+    "bg-amber-50 text-amber-800 border-transparent dark:bg-amber-500/15 dark:text-amber-300",
+  pending_review:
+    "bg-amber-50 text-amber-800 border-transparent dark:bg-amber-500/15 dark:text-amber-300",
+  processing:
+    "bg-amber-50 text-amber-800 border-transparent dark:bg-amber-500/15 dark:text-amber-300",
+  upcoming:
+    "bg-amber-50 text-amber-800 border-transparent dark:bg-amber-500/15 dark:text-amber-300",
+  open: "bg-amber-50 text-amber-800 border-transparent dark:bg-amber-500/15 dark:text-amber-300",
   draft:
-    "bg-gray-100 text-gray-700 border-transparent dark:bg-gray-800 dark:text-gray-400",
+    "bg-muted text-muted-foreground border-transparent",
   unverified:
-    "bg-gray-100 text-gray-700 border-transparent dark:bg-gray-800 dark:text-gray-400",
+    "bg-muted text-muted-foreground border-transparent",
   inactive:
-    "bg-gray-100 text-gray-700 border-transparent dark:bg-gray-800 dark:text-gray-400",
+    "bg-muted text-muted-foreground border-transparent",
   archived:
-    "bg-gray-100 text-gray-700 border-transparent dark:bg-gray-800 dark:text-gray-400",
+    "bg-muted text-muted-foreground border-transparent",
   closed:
-    "bg-gray-100 text-gray-700 border-transparent dark:bg-gray-800 dark:text-gray-400",
+    "bg-muted text-muted-foreground border-transparent",
+  ended:
+    "bg-muted text-muted-foreground border-transparent",
   expired:
-    "bg-gray-100 text-gray-700 border-transparent dark:bg-gray-800 dark:text-gray-400",
+    "bg-muted text-muted-foreground border-transparent",
+  refunded:
+    "bg-muted text-muted-foreground border-transparent",
+  withdrawn:
+    "bg-muted text-muted-foreground border-transparent",
   rejected:
-    "bg-red-100 text-red-700 border-transparent dark:bg-red-900/30 dark:text-red-400",
+    "bg-rose-50 text-rose-700 border-transparent dark:bg-rose-500/15 dark:text-rose-300",
   change_requested:
-    "bg-orange-100 text-orange-700 border-transparent dark:bg-orange-900/30 dark:text-orange-400",
+    "bg-amber-50 text-amber-800 border-transparent dark:bg-amber-500/15 dark:text-amber-300",
+  changes_requested:
+    "bg-amber-50 text-amber-800 border-transparent dark:bg-amber-500/15 dark:text-amber-300",
   cancelled:
-    "bg-red-100 text-red-700 border-transparent dark:bg-red-900/30 dark:text-red-400",
+    "bg-rose-50 text-rose-700 border-transparent dark:bg-rose-500/15 dark:text-rose-300",
   failed:
-    "bg-red-100 text-red-700 border-transparent dark:bg-red-900/30 dark:text-red-400",
-  full: "bg-red-100 text-red-700 border-transparent dark:bg-red-900/30 dark:text-red-400",
+    "bg-rose-50 text-rose-700 border-transparent dark:bg-rose-500/15 dark:text-rose-300",
+  full: "bg-rose-50 text-rose-700 border-transparent dark:bg-rose-500/15 dark:text-rose-300",
   suspended:
-    "bg-red-100 text-red-700 border-transparent dark:bg-red-900/30 dark:text-red-400",
+    "bg-rose-50 text-rose-700 border-transparent dark:bg-rose-500/15 dark:text-rose-300",
 };
 
-export function StatusBadge({ status, label: translatedLabel }: { status: string; label?: string }) {
-  const label = translatedLabel ?? status.replace(/_/g, " ");
+type StatusTone = "emerald" | "primary" | "amber" | "rose" | "neutral";
+
+const TONES: Record<string, StatusTone> = {
+  active: "emerald",
+  approved: "emerald",
+  completed: "emerald",
+  fulfilled: "emerald",
+  confirmed: "emerald",
+  checked_in: "emerald",
+  redeemed: "emerald",
+  resolved: "emerald",
+  available: "emerald",
+  live: "emerald",
+  paid: "primary",
+  ready: "primary",
+  scheduled: "primary",
+  in_progress: "primary",
+  pending: "amber",
+  pending_payment: "amber",
+  pending_approval: "amber",
+  pending_review: "amber",
+  processing: "amber",
+  upcoming: "amber",
+  open: "amber",
+  change_requested: "amber",
+  changes_requested: "amber",
+  rejected: "rose",
+  cancelled: "rose",
+  failed: "rose",
+  full: "rose",
+  suspended: "rose",
+};
+
+function formatHumanStatus(status: string): string {
+  const cleaned = status.trim().replace(/[_-]+/g, " ");
+  if (!cleaned) return "";
+  return cleaned
+    .split(/\s+/)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(" ");
+}
+
+export function StatusBadge({ status, label: translatedLabel, className }: { status: string; label?: string; className?: string }) {
+  const normalizedKey = status.trim().toLowerCase();
+  const label = translatedLabel ?? formatHumanStatus(status);
   const colorClass =
     COLOURS[status] ??
-    "bg-gray-100 text-gray-700 border-transparent dark:bg-gray-800 dark:text-gray-400";
-  return <Badge className={colorClass}>{label}</Badge>;
+    COLOURS[normalizedKey] ??
+    "bg-muted text-muted-foreground border-transparent";
+  const tone: StatusTone = TONES[status] ?? TONES[normalizedKey] ?? "neutral";
+  return (
+    <Badge
+      data-status-badge="true"
+      data-status-tone={tone}
+      className={cn(colorClass, className)}
+    >
+      <span
+        data-status-dot="true"
+        aria-hidden="true"
+        className="hidden size-1.5 shrink-0 rounded-full bg-current [.vendor-portal_&]:inline-block"
+      />
+      <span>{label}</span>
+    </Badge>
+  );
 }

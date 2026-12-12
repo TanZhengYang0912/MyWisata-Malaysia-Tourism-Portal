@@ -1,5 +1,7 @@
 import { privateCheckoutJson } from '@/lib/checkout/guest-session';
-import { resolveCheckoutSubject, resolveCheckoutContact } from '@/lib/checkout/subject';
+import { enforceAuthenticatedCheckoutRateLimit, resolveCheckoutSubject, resolveCheckoutContact } from '@/lib/checkout/subject';
+import { verifyTurnstileChallenge } from '@/lib/security/turnstile';
+import { createServiceClient } from '@/lib/supabase/service';
 import { parseBody, checkoutPrepareSchema } from '@/lib/validation/schemas';
 import { buildCheckoutRequestHash, normalizeCheckoutRequest } from '@/lib/checkout/idempotency';
 import { getCachedActivities } from '@/lib/cache/catalogue-cache';
@@ -292,6 +294,18 @@ export async function POST(request: Request) {
     }
   }
 
+  const turnstile = await verifyTurnstileChallenge(request);
+  if (!turnstile.ok) {
+    return privateCheckoutJson(
+      { data: null, error: { code: turnstile.code, message: turnstile.message } },
+      { status: turnstile.status },
+    );
+  }
+  if (subject.kind === 'account') {
+    const rateLimited = await enforceAuthenticatedCheckoutRateLimit(request, subject.userId);
+    if (rateLimited) return rateLimited;
+  }
+
   const checkoutArgs = {
     p_cart_id: cart.id,
     p_selected_item_ids: selectedRows.map((row) => row.id),
@@ -309,9 +323,36 @@ export async function POST(request: Request) {
   const rpcArgs = selectedFoodOutlets.length > 0
     ? { ...checkoutArgs, p_claim_id: normalized.claimId, p_food_service_modes: selectedModes.map(({ outletId, mode }) => ({ outlet_id: outletId, mode })) }
     : checkoutArgs;
-  const { data: prepared, error: prepareError } = await db.rpc(subject.kind === 'guest' ? `guest_${checkoutFunction}` : `account_${checkoutFunction}`, { ...rpcArgs, ...(subject.kind === 'guest' ? { p_guest_subject_id: subject.guestSubjectId, p_contact: contact } : { p_contact: contact }) });
+  const rpcName = subject.kind === 'guest' ? `guest_${checkoutFunction}` : `account_${checkoutFunction}`;
+  const fullRpcArgs = {
+    ...rpcArgs,
+    ...(subject.kind === 'guest' ? { p_guest_subject_id: subject.guestSubjectId, p_contact: contact } : { p_contact: contact }),
+  };
+  let { data: prepared, error: prepareError } = await db.rpc(rpcName, fullRpcArgs);
   if (prepareError) {
-    const rawMessage = prepareError.message ?? "checkout_failed";
+    const initialCode = getCheckoutErrorCode(prepareError.message ?? 'checkout_failed');
+    if (['INVENTORY_UNAVAILABLE', 'BOOKING_CAPACITY_UNAVAILABLE', 'STAY_NIGHT_UNAVAILABLE'].includes(initialCode)) {
+      // Reclaim expired holds in an independent service_role transaction so a buyer rollback
+      // never un-expires other users' holds and auth.uid() never trips checkout_not_owned.
+      try {
+        const variantIds = [...new Set(lines.flatMap((line) => (line.variant_id ? [line.variant_id] : [])))];
+        const slotIds = [...new Set(lines.flatMap((line) => (line.slot_id ? [line.slot_id] : [])))];
+        const { data: reclaimed } = await createServiceClient().rpc('reclaim_expired_holds_for_checkout', {
+          p_variant_ids: variantIds,
+          p_slot_ids: slotIds,
+        });
+        if (Number(reclaimed ?? 0) > 0) {
+          const retry = await db.rpc(rpcName, fullRpcArgs);
+          prepared = retry.data;
+          prepareError = retry.error;
+        }
+      } catch {
+        // Keep the original prepareError if lazy reclaim is unavailable.
+      }
+    }
+  }
+  if (prepareError) {
+    const rawMessage = prepareError.message ?? 'checkout_failed';
     const code = getCheckoutErrorCode(rawMessage);
     return privateCheckoutJson(
       { error: { code, message: getCheckoutErrorMessage(code), ...(code === 'ACTIVE_CHECKOUT_EXISTS' ? { activeOrderId: activeCheckoutOrderId(prepareError.details) } : {}) } },

@@ -3,10 +3,10 @@ import { canVendorOwnerReviewVoucher, getSuperAdminReviewUpdate, getVendorReview
 
 describe("vendor voucher approval", () => {
   it("allows the HQ owner to approve a manager-created pending voucher", () => {
-    expect(canVendorOwnerReviewVoucher({ actorId: "owner-1", vendorOwnerId: "owner-1", createdBy: "manager-1", reviewStatus: "pending_review", vendorReviewStatus: "pending" })).toBe(true);
-    expect(canVendorOwnerReviewVoucher({ actorId: "owner-1", vendorOwnerId: "owner-1", createdBy: "owner-1", reviewStatus: "pending_review", vendorReviewStatus: "pending" })).toBe(false);
-    expect(canVendorOwnerReviewVoucher({ actorId: "owner-1", vendorOwnerId: "owner-1", reviewStatus: "approved", vendorReviewStatus: "pending" })).toBe(false);
-    expect(canVendorOwnerReviewVoucher({ actorId: "owner-1", vendorOwnerId: "owner-1", createdBy: "manager-1", reviewStatus: "pending_review", vendorReviewStatus: "approved" })).toBe(false);
+    expect(canVendorOwnerReviewVoucher({ actorId: "owner-1", vendorOwnerId: "owner-1", reviewStatus: "pending_review", vendorReviewStatus: "pending" })).toBe(true);
+    expect(canVendorOwnerReviewVoucher({ actorId: "manager-1", vendorOwnerId: "owner-1", reviewStatus: "approved", vendorReviewStatus: "pending" })).toBe(false);
+    expect(canVendorOwnerReviewVoucher({ actorId: "owner-1", vendorOwnerId: "owner-1", reviewStatus: "approved", vendorReviewStatus: "pending" })).toBe(true);
+    expect(canVendorOwnerReviewVoucher({ actorId: "owner-1", vendorOwnerId: "owner-1", reviewStatus: "pending_review", vendorReviewStatus: "approved" })).toBe(false);
   });
 
   it("keeps a Vendor-approved voucher pending for Super Admin", () => {
@@ -16,6 +16,11 @@ describe("vendor voucher approval", () => {
       vendor_reviewed_by: "owner-1",
       is_active: false,
     });
+  });
+
+  it("publishes an Admin-approved voucher once the owner approves it", () => {
+    expect(getVendorReviewUpdate({ action: "approve", reviewerId: "owner-1", reviewStatus: "approved" }))
+      .toMatchObject({ vendor_review_status: "approved", is_active: true });
   });
 
   it("keeps a Vendor-rejected voucher inactive", () => {

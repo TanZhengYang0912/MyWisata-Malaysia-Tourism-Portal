@@ -163,7 +163,7 @@ export function TripWeatherHint({ date, anchorLabel, result, loading, onSelectRi
         <p className="font-semibold text-foreground">{simulationLabel ?? t(`${key}.basedOnForecast`)}</p>
         <p className="flex items-center gap-1"><MapPin size={11} aria-hidden="true" /> {t(`${key}.location`, { location: anchorLabel })}</p>
         <p className="flex items-center gap-1"><Clock size={11} aria-hidden="true" /> {date}</p>
-        {riskWindow && <p className="font-semibold text-primary">{t(`${key}.viewOnMap`)} · {startTime}–{endTime}</p>}
+        {riskWindow && <p className="font-semibold text-primary">{t(`${key}.viewOnMap`)} <span aria-hidden="true">·</span> {startTime}–{endTime}</p>}
         {result.risk.reasons.map((reason) => (
           <p key={reason} className="flex items-center gap-1 font-medium text-foreground">
             <WeatherReasonIcon reason={reason} />

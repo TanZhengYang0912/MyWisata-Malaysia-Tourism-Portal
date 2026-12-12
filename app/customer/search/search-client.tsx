@@ -199,7 +199,7 @@ export function SearchClient({ initialQuery, initialVendors, recommendedVendors,
           {hasActiveFilters && (
             <div data-testid="active-filter-summary" className="mt-3 flex flex-wrap items-center gap-2">
               <span className="text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground">{t("ui.search.activeFilters")}</span>
-              {categoryLabel && <span className="rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold text-primary">{t("ui.search.category")}: {categoryLabel}</span>}
+              {categoryLabel && <span className="rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold text-primary">{t("common:format.label", { text: t("ui.search.category") })} {categoryLabel}</span>}
             </div>
           )}
         </section>

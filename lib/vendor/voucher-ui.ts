@@ -16,30 +16,12 @@ export function voucherDiscountLabel(input: VoucherDisplayInput): string {
   return 'Voucher offer';
 }
 
-export type VoucherConfirmationAction = 'create' | 'upload' | 'activate' | 'deactivate';
+export type VoucherConfirmationAction = 'activate' | 'deactivate';
 
 export function voucherConfirmationCopy(input: {
   action: VoucherConfirmationAction;
-  count?: number;
   code?: string;
 }): { title: string; description: string; confirmLabel: string; tone: 'primary' | 'danger' } {
-  if (input.action === 'create') {
-    return {
-      title: 'Submit this voucher for review?',
-      description: 'It will stay inactive until an administrator approves it.',
-      confirmLabel: 'Submit for review',
-      tone: 'primary',
-    };
-  }
-  if (input.action === 'upload') {
-    const count = input.count ? `${input.count} voucher${input.count === 1 ? '' : 's'}` : 'these vouchers';
-    return {
-      title: `Upload ${count}?`,
-      description: `${count} will be submitted for admin review. Rows with existing codes keep them. Blank code cells will use the selected prefix only when automatic generation is enabled.`,
-      confirmLabel: 'Upload CSV',
-      tone: 'primary',
-    };
-  }
   const code = input.code || 'this voucher';
   const activating = input.action === 'activate';
   return {

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Pagination } from '@/components/shared/pagination';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Check, ChevronLeft, ChevronRight, ClipboardCheck, Eye, MessageSquare, RefreshCw, X } from 'lucide-react';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { HotelProfileDiff } from '@/components/admin/hotel-profile-diff';
@@ -55,6 +56,9 @@ export default function CatalogueReviewPage() {
   const [active, setActive] = useState<ReviewItem | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [draftNotes, setDraftNotes] = useState<Record<string, string>>({});
+  const [voucherCode, setVoucherCode] = useState('');
+  const [approvedVoucher, setApprovedVoucher] = useState<ReviewItem | null>(null);
+  const [lookingUpVoucher, setLookingUpVoucher] = useState(false);
   const [batchDraftNote, setBatchDraftNote] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<10 | 25 | 50>(10);
@@ -103,6 +107,25 @@ export default function CatalogueReviewPage() {
   useEffect(() => { void load(); }, [load]);
   const reviewRefresh = useVisibleReviewRefresh({ enabled: true, onRefresh: load });
 
+  async function lookupApprovedVoucher() {
+    setLookingUpVoucher(true);
+    setApprovedVoucher(null);
+    try {
+      const query = new URLSearchParams({ voucherCode: voucherCode.trim() });
+      const response = await fetch(`/api/admin/catalogue/reviews?${query}`, { cache: 'no-store' });
+      if (!response.ok) {
+        showFeedback('error', response.status === 404 ? t('catalogue.voucherLookup.notFound') : t('catalogue.voucherLookup.failed'));
+        return;
+      }
+      const { data: voucher } = await response.json();
+      setApprovedVoucher({ ...voucher, entityType: 'voucher', entityLabel: `${voucher.code} · ${voucher.name}`, context: '' });
+    } catch {
+      showFeedback('error', t('catalogue.voucherLookup.failed'));
+    } finally {
+      setLookingUpVoucher(false);
+    }
+  }
+
   async function performReview(item: ReviewItem, action: 'approve' | 'change_requested' | 'reject', note?: string) {
     const trimmedNote = note?.trim();
     if (action !== 'approve' && (!trimmedNote || trimmedNote.length < 10)) {
@@ -120,6 +143,7 @@ export default function CatalogueReviewPage() {
       });
       const payload = await response.json();
       if (response.status === 409) {
+        if (approvedVoucher?.id === item.id && item.entityType === 'voucher') setApprovedVoucher(null);
         const refreshed = await load();
         const current = refreshed?.find((candidate) => candidate.id === item.id && candidate.entityType === item.entityType);
         setActive(current ?? null);
@@ -129,6 +153,7 @@ export default function CatalogueReviewPage() {
         return;
       }
       if (!response.ok) throw new Error(payload.error?.message || t('catalogue.errors.actionFailed'));
+      if (approvedVoucher?.id === item.id && item.entityType === 'voucher') setApprovedVoucher(null);
       showFeedback('success', t(`catalogue.success.${action}`, { entity: t(labelKeys[item.entityType]) }));
       setDraftNotes((current) => {
         const next = { ...current };
@@ -204,13 +229,11 @@ export default function CatalogueReviewPage() {
     }
   }
 
-  /* eslint-disable react-hooks/preserve-manual-memoization */
   const visible = items;
   const selectedVisibleCount = useMemo(
     () => visible.filter((item) => selectedIds.has(`${item.entityType}:${item.id}`)).length,
     [visible, selectedIds]
   );
-  /* eslint-enable react-hooks/preserve-manual-memoization */
   const activeIndex = active ? visible.findIndex((item) => item.id === active.id && item.entityType === active.entityType) : -1;
   const isActiveStale = active !== null && !items.some((item) => item.id === active.id && item.entityType === active.entityType && item.updated_at === active.updated_at);
   const hasPrevious = activeIndex > 0;
@@ -260,6 +283,23 @@ export default function CatalogueReviewPage() {
           <select aria-label={t('catalogue.pagination.pageSize')} value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value) as 10 | 25 | 50); setPage(1); setSelectedIds(new Set()); }} className="h-10 rounded-lg border border-border bg-background px-3 text-sm">
             {[10, 25, 50].map((size) => <option key={size} value={size}>{t('catalogue.pagination.perPage', { count: size })}</option>)}
           </select>
+        </AdminFilterBar>
+
+        <AdminFilterBar>
+          <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); void lookupApprovedVoucher(); }}>
+            <label className="grid gap-1 text-sm font-medium">
+              {t('catalogue.voucherLookup.code')}
+              <Input value={voucherCode} minLength={3} maxLength={50} required disabled={lookingUpVoucher || !!busy} onChange={(event) => { setVoucherCode(event.target.value); setApprovedVoucher(null); }} />
+            </label>
+            <Button type="submit" variant="outline" disabled={voucherCode.trim().length < 3 || lookingUpVoucher || !!busy}>
+              {lookingUpVoucher ? t('catalogue.voucherLookup.searching') : t('catalogue.voucherLookup.search')}
+            </Button>
+          </form>
+          {approvedVoucher && <div className="flex flex-wrap items-center gap-2" aria-live="polite">
+            <span className="break-all text-sm font-medium">{approvedVoucher.entityLabel}</span>
+            <Button type="button" size="sm" variant="outline" disabled={!!busy} onClick={() => void review(approvedVoucher, 'change_requested')}>{t('batchActions.request_changes')}</Button>
+            <Button type="button" size="sm" variant="destructive" disabled={!!busy} onClick={() => void review(approvedVoucher, 'reject')}>{t('batchActions.reject')}</Button>
+          </div>}
         </AdminFilterBar>
 
         {error && <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div>}

@@ -75,7 +75,7 @@ export function AppearanceControl({ variant = "light" }: { variant?: "light" | "
   const triggerClass =
     variant === "sidebar-dark"
       ? "flex w-full items-center gap-3 rounded-xl px-4 py-2.5 text-left text-sm text-white/55 transition-colors hover:bg-gray-800 hover:text-white"
-      : "relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
+      : "relative inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-foreground transition-colors hover:bg-[#F1F5F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 dark:hover:bg-secondary";
 
   return (
     <div ref={ref} className={variant === "sidebar-dark" ? "relative" : "relative shrink-0"}>
@@ -97,12 +97,12 @@ export function AppearanceControl({ variant = "light" }: { variant?: "light" | "
           ref={panelRef}
           role="menu"
           aria-label={t("appearance.settings")}
-          className={`z-50 w-72 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-2xl border border-border bg-card p-3 text-foreground shadow-[0_18px_45px_rgba(1,0,102,0.16)] ${variant === "sidebar-dark" ? "absolute" : "fixed"}`}
+          className={`z-50 w-72 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-[#EAECF0] bg-white p-3.5 text-foreground shadow-[0_12px_32px_-8px_rgba(15,23,42,0.12),0_2px_6px_rgba(15,23,42,0.04)] dark:border-border dark:bg-popover dark:shadow-xl ${variant === "sidebar-dark" ? "absolute" : "fixed"}`}
           style={variant === "sidebar-dark"
             ? { bottom: "calc(100% + 0.5rem)", left: 0 }
             : popoverPosition ?? { visibility: "hidden" }}
         >
-          <p className="px-1 pb-2 text-[0.625rem] font-bold uppercase tracking-[0.14em] text-muted-foreground">{t("appearance.theme")}</p>
+          <p className="px-1 pb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{t("appearance.theme")}</p>
           <div className="grid grid-cols-3 gap-1.5">
             {THEME_OPTIONS.map((opt) => (
               <button
@@ -110,8 +110,10 @@ export function AppearanceControl({ variant = "light" }: { variant?: "light" | "
                 type="button"
                 onClick={() => setTheme(opt.value)}
                 aria-pressed={activeTheme === opt.value}
-                className={`flex flex-col items-center gap-1 rounded-xl border px-2 py-2 text-xs font-semibold transition ${
-                  activeTheme === opt.value ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:bg-secondary"
+                className={`flex cursor-pointer flex-col items-center gap-1 rounded-lg border px-2 py-2 text-xs font-medium transition-colors ${
+                  activeTheme === opt.value
+                    ? "border-[#0F1B4C]/20 bg-[#EEF2FA] font-semibold text-[#0F1B4C] dark:border-primary/40 dark:bg-primary/15 dark:text-primary"
+                    : "border-[#EAECF0] bg-white text-muted-foreground hover:border-[#D5DBE5] hover:bg-[#F8FAFC] hover:text-foreground dark:border-border dark:bg-transparent dark:hover:bg-secondary"
                 }`}
               >
                 <opt.icon size={16} /> {t(`appearance.themes.${opt.value}`)}
@@ -119,7 +121,7 @@ export function AppearanceControl({ variant = "light" }: { variant?: "light" | "
             ))}
           </div>
 
-          <p className="mt-3 px-1 pb-2 text-[0.625rem] font-bold uppercase tracking-[0.14em] text-muted-foreground">{t("appearance.textSize")}</p>
+          <p className="mt-3.5 px-1 pb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{t("appearance.textSize")}</p>
           <div className="grid grid-cols-3 gap-1.5">
             {FONT_SIZE_OPTIONS.map((opt) => (
               <button
@@ -127,8 +129,10 @@ export function AppearanceControl({ variant = "light" }: { variant?: "light" | "
                 type="button"
                 onClick={() => setFontSize(opt.value)}
                 aria-pressed={fontSize === opt.value}
-                className={`flex items-center justify-center rounded-xl border px-2 py-2 text-xs font-semibold transition ${
-                  fontSize === opt.value ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:bg-secondary"
+                className={`flex cursor-pointer items-center justify-center rounded-lg border px-2 py-2 text-xs font-medium transition-colors ${
+                  fontSize === opt.value
+                    ? "border-[#0F1B4C]/20 bg-[#EEF2FA] font-semibold text-[#0F1B4C] dark:border-primary/40 dark:bg-primary/15 dark:text-primary"
+                    : "border-[#EAECF0] bg-white text-muted-foreground hover:border-[#D5DBE5] hover:bg-[#F8FAFC] hover:text-foreground dark:border-border dark:bg-transparent dark:hover:bg-secondary"
                 }`}
               >
                 {t(`appearance.fontSizes.${opt.value}`)}

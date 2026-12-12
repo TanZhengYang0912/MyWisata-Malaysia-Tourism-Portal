@@ -1,10 +1,11 @@
+import vendor from "@/app/i18n/locales/en/vendor.json";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string, options?: Record<string, unknown>) => (options?.note ? `${key}:${options.note}` : key), i18n: { language: "en", resolvedLanguage: "en" } }),
+  useTranslation: () => ({ t: (key: string, options?: Record<string, unknown>) => key === "hotelProfile.openOutletStudio" ? vendor.hotelProfile.openOutletStudio : (options?.note ? `${key}:${options.note}` : key), i18n: { language: "en", resolvedLanguage: "en" } }),
 }));
 vi.mock("@/components/providers/action-feedback", () => ({
   useActionFeedback: () => ({ showFeedback: vi.fn() }),
@@ -44,17 +45,21 @@ describe("hotel profile editor", () => {
     expect(render({ lastRejection: { note: "Please add real photos", reviewedAt: "2026-10-18" } })).toContain("hotelProfile.status.rejected:Please add real photos");
   });
 
-  it("groups profile fields and keeps the review action reachable on a phone", () => {
+  it("groups profile fields in the unified Shop layout and keeps the review action reachable on a phone", () => {
     const markup = render({});
 
-    // About, amenities, check-in/out, policies and photos each get one section card.
-    expect(markup.match(/scroll-mt-24 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm dark:border-border dark:bg-card/g)).toHaveLength(5);
+    // About, amenities, check-in/out, policies and photos each get a section anchor.
+    expect(markup).toContain('id="hotel-about"');
+    expect(markup).toContain('id="hotel-amenities"');
+    expect(markup).toContain('id="hotel-stay"');
+    expect(markup).toContain('id="hotel-policies"');
+    expect(markup).toContain('id="hotel-photos"');
     expect(markup).toContain('href="#hotel-amenities"');
-    expect(markup).toContain("grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3");
+    expect(markup).toContain("UTC+8");
+    expect(markup).toContain("lg:grid-cols-[5fr_7fr]");
+    expect(markup).toContain("xl:grid-cols-[minmax(0,1fr)_280px]");
     expect(markup).toContain("sticky bottom-20");
-    expect(markup).toContain("sm:static");
     expect(markup).toContain("safe-area-inset-bottom");
-    expect(markup).toContain("min-h-11 w-full sm:w-auto");
     expect(markup).not.toContain("hotelProfile.description");
   });
 
@@ -66,7 +71,7 @@ describe("hotel profile editor", () => {
     expect(submitButtons.every((button) => button.includes('disabled=""'))).toBe(true);
   });
 
-  it("uses the full-width Vendor workspace header for the hotel profile", () => {
+  it("uses the 1160px Shop container header with direct Outlet Studio entry", () => {
     const markup = renderToStaticMarkup(
       <HotelProfileEditor
         vendorId="vendor-1"
@@ -78,10 +83,11 @@ describe("hotel profile editor", () => {
       </HotelProfileEditor>,
     );
 
-    expect(markup).toContain('class="w-full space-y-6"');
+    expect(markup).toContain("max-w-[1160px]");
     expect(markup).toContain("hotelProfile.eyebrow");
     expect(markup).toContain("Baba House");
-    expect(markup).not.toContain("max-w-4xl");
+    expect(markup).toContain("/vendor/outlets/studio?outletId=outlet-1");
+    expect(markup).toContain("Open Outlet Studio");
   });
 
   it("replaces the page builder with the hotel editor for hotels", () => {

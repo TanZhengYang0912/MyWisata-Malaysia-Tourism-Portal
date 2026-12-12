@@ -1,4 +1,9 @@
 import { emailCopy, emailSubject, emailTime, eventFieldLabel, securityDescription } from './copy';
+import {
+  isAllowedVendorEmailActionPath,
+  resolveAllowedVendorEmailActionUrl,
+  type VendorEmailActionPath,
+} from './vendor-action-paths';
 import { formatMYR } from '@/lib/i18n/format';
 import { KYC_SECURITY_KINDS, type KycSecurityKind } from '@/lib/kyc/types';
 import { resolvePaymentAppUrl } from '@/lib/payments/app-url';
@@ -97,6 +102,8 @@ export type AccountEmailInput = {
   occurredAt: string;
 };
 
+export type VendorAccountEmailStatus = 'approved' | 'rejected' | 'needs_information';
+
 export type VendorEmailInput = {
   eventType: VendorEmailType;
   recipientName?: string | null;
@@ -105,7 +112,9 @@ export type VendorEmailInput = {
   reference?: string | null;
   occurredAt: string;
   eventChange?: EventVendorChange;
+  actionPath?: VendorEmailActionPath | null;
   actionUrl?: string;
+  accountStatus?: VendorAccountEmailStatus | null;
 };
 
 export type RecommendationEmailInput = {
@@ -219,20 +228,57 @@ export function renderVendorEmail(input: VendorEmailInput): RenderedEmail {
   const vendorName = sanitizeVendorText(input.vendorName.trim());
   const reason = sanitizeVendorText(input.reason.trim());
   const reference = input.reference ? sanitizeVendorText(input.reference.trim()) : '';
-  // Only server-owned Vendor Portal paths may become actionable email links.
+  // Only server-owned, allowlisted same-origin paths may become actionable email links.
   let actionUrl = '';
-  if (input.actionUrl) {
+  let actionLabel = copy.viewVendor;
+  const rawAction = input.actionPath ?? input.actionUrl;
+  if (rawAction) {
+    let appBaseUrl: string | null = null;
     try {
-      const url = new URL(input.actionUrl);
-      if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password
-        && ['/vendor/orders', '/vendor/wallet'].includes(url.pathname) && !url.search && !url.hash) actionUrl = url.href;
-    } catch { /* Invalid links remain non-actionable. */ }
+      appBaseUrl = resolvePaymentAppUrl();
+    } catch {
+      appBaseUrl = null;
+    }
+    if (appBaseUrl) {
+      const resolved = resolveAllowedVendorEmailActionUrl(rawAction, appBaseUrl);
+      if (resolved) actionUrl = resolved;
+    } else if (!input.actionPath && input.actionUrl) {
+      const trimmed = input.actionUrl.trim();
+      if (trimmed && !trimmed.startsWith('//')) {
+        try {
+          const parsed = new URL(trimmed);
+          if (
+            ['https:', 'http:'].includes(parsed.protocol)
+            && !parsed.username
+            && !parsed.password
+            && isAllowedVendorEmailActionPath(parsed.pathname)
+            && !parsed.search
+            && !parsed.hash
+          ) {
+            actionUrl = parsed.href;
+          }
+        } catch {
+          actionUrl = '';
+        }
+      }
+    }
+    if (actionUrl && new URL(actionUrl).pathname === '/customer/profile/register-vendor') {
+      actionLabel = copy.viewApplication;
+    }
   }
+  // Static English single-account guidance bypasses sanitizeVendorText() so trusted copy is never mangled.
+  const accountGuidance = input.eventType === 'vendor_account_update'
+    ? input.accountStatus === 'approved'
+      ? copy.vendorApprovedLoginHint
+      : input.accountStatus === 'rejected' || input.accountStatus === 'needs_information'
+        ? copy.vendorApplicationCustomerActive
+        : ''
+    : '';
   return renderSystemEmail(emailSubject(input.eventType), [
     greeting(input), `${copy.vendorUpdate} ${vendorName}.`, `${copy.vendor}: ${vendorName}`,
     `${copy.reason}: ${reason}`, reference ? `${copy.reference}: ${reference}` : '',
-    `${copy.time}: ${emailTime(input.occurredAt)} (${copy.malaysiaTime})`, copy.automated,
-  ], actionUrl ? { label: copy.viewVendor, url: actionUrl } : undefined);
+    `${copy.time}: ${emailTime(input.occurredAt)} (${copy.malaysiaTime})`, accountGuidance, copy.automated,
+  ], actionUrl ? { label: actionLabel, url: actionUrl } : undefined);
 }
 
 function renderEventVendorEmail(input: VendorEmailInput): RenderedEmail {

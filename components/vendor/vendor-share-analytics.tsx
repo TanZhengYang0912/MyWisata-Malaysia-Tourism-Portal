@@ -15,9 +15,11 @@
 // affiliate identity, per the spec's own acceptance criterion.
 
 import { useEffect, useState } from 'react';
-import { Share2, MousePointerClick, ShoppingBag, ChevronDown, ChevronRight } from 'lucide-react';
+import { AltArrowDownIcon } from '@solar-icons/react/linear/alt-arrow-down';
+import { AltArrowRightIcon } from '@solar-icons/react/linear/alt-arrow-right';
 import { useTranslation } from 'react-i18next';
 import type { VendorShareStats, ListingShareStat } from '@/lib/affiliate/vendor-share-stats';
+import { UnderlineTabs } from '@/components/vendor/vendor-primitives';
 
 type SortKey = 'shares' | 'clicks' | 'orders';
 
@@ -64,7 +66,7 @@ export function VendorShareAnalytics({ vendorId }: VendorShareAnalyticsProps) {
         }
         setStats(body.data);
       } catch {
-      setError(t('share.loadFailed'));
+        setError(t('share.loadFailed'));
       } finally {
         setLoading(false);
       }
@@ -73,15 +75,15 @@ export function VendorShareAnalytics({ vendorId }: VendorShareAnalyticsProps) {
 
   if (loading) {
     return (
-      <div className="rounded-2xl border border-gray-100 dark:border-border bg-card p-6 shadow-sm">
-        <p className="text-sm text-gray-400 dark:text-muted-foreground">{t('share.loading')}</p>
+      <div className="px-6 py-8">
+        <p className="text-sm text-muted-foreground">{t('share.loading')}</p>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="rounded-2xl border border-gray-100 dark:border-border bg-card p-6 shadow-sm">
+      <div className="px-6 py-8">
         <p className="text-sm text-rose-600 dark:text-rose-300">{error}</p>
       </div>
     );
@@ -90,87 +92,83 @@ export function VendorShareAnalytics({ vendorId }: VendorShareAnalyticsProps) {
   if (!stats) return null;
 
   const listings = [...stats.listings].sort((a, b) => b[sortKey] - a[sortKey]);
+  const hasAnyData = listings.length > 0 || stats.totals.shares > 0 || stats.totals.clicks > 0 || stats.totals.orders > 0;
+
+  if (!hasAnyData) {
+    return (
+      <div className="px-6 py-10 text-center">
+        <p className="text-sm text-muted-foreground">{t('share.empty')}</p>
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatCard icon={Share2} label={t('share.totalShares')} value={stats.totals.shares} tone="teal" />
-        <StatCard icon={MousePointerClick} label={t('share.clicksFromShares')} value={stats.totals.clicks} tone="blue" />
-        <StatCard icon={ShoppingBag} label={t('share.ordersFromShares')} value={stats.totals.orders} tone="amber" />
-      </div>
-
-      <div className="rounded-2xl border border-gray-100 dark:border-border bg-card shadow-sm">
-        <div className="flex items-center justify-between border-b border-gray-100 dark:border-border px-6 py-4">
-          <div>
-            <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-primary">
-              <Share2 size={14} /> {t('share.performance')}
-            </div>
-            <h3 className="text-lg font-bold text-gray-950 dark:text-foreground">{t('share.byListing')}</h3>
-          </div>
-          <div className="flex gap-1 rounded-lg bg-gray-50 dark:bg-muted/50 p-1 text-xs font-semibold">
-            {(['shares', 'clicks', 'orders'] as SortKey[]).map((key) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setSortKey(key)}
-                className={`rounded-md px-3 py-1.5 capitalize ${sortKey === key ? 'bg-card text-primary shadow-sm' : 'text-gray-500 dark:text-muted-foreground'}`}
-              >
-                {t(`share.sort.${key}`)}
-              </button>
-            ))}
-          </div>
+    <div>
+      {/* Flat hairline-divided metric strip aligned with Dashboard KPI strip */}
+      <div className="grid grid-cols-1 border-b border-[#F1F3F7] dark:border-border sm:grid-cols-3">
+        <div className="px-5 py-4 sm:px-6 sm:py-5">
+          <p className="text-xs font-medium text-muted-foreground">{t('share.totalShares')}</p>
+          <p className="mt-1.5 text-2xl font-bold leading-none tracking-[-0.025em] tabular-nums text-foreground sm:text-[1.625rem]">{stats.totals.shares.toLocaleString()}</p>
         </div>
-
-        {listings.length === 0 ? (
-          <p className="px-6 py-14 text-center text-sm text-gray-400 dark:text-muted-foreground">{t('share.empty')}</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-sm">
-              <thead className="border-b border-gray-100 dark:border-border">
-                <tr className="text-gray-500 dark:text-muted-foreground">
-                  <th className="px-6 py-4 font-medium">{t('share.listing')}</th>
-                  <th className="px-6 py-4 text-right font-medium">{t('share.shares')}</th>
-                  <th className="px-6 py-4 font-medium">{t('share.topPlatform')}</th>
-                  <th className="px-6 py-4 text-right font-medium">{t('share.clicks')}</th>
-                  <th className="px-6 py-4 text-right font-medium">{t('share.orders')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-50">
-                {listings.map((listing) => (
-                  <ListingRow
-                    key={`${listing.listingType}-${listing.listingId}`}
-                    listing={listing}
-                    expanded={expanded === listing.listingId}
-                    onToggle={() => setExpanded(expanded === listing.listingId ? null : listing.listingId)}
-                    translate={t}
-                  />
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {!stats.sourceTrackingActive && listings.length > 0 && (
-          <p className="border-t border-gray-100 dark:border-border bg-gray-50 dark:bg-muted/50 px-6 py-3 text-xs text-gray-500 dark:text-muted-foreground">
-            {t('share.trackingNotice')}
-          </p>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function StatCard({ icon: Icon, label, value, tone }: { icon: typeof Share2; label: string; value: number; tone: 'teal' | 'blue' | 'amber' }) {
-  const toneClass = { teal: 'bg-secondary text-primary', blue: 'bg-secondary text-primary', amber: 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-200' }[tone];
-  return (
-    <div className="rounded-2xl border border-gray-100 dark:border-border bg-card p-6 shadow-sm">
-      <div className="mb-4 flex items-center gap-3">
-        <div className={`flex h-10 w-10 items-center justify-center rounded-full ${toneClass}`}>
-          <Icon size={18} />
+        <div className="relative border-t border-[#F1F3F7] px-5 py-4 dark:border-border sm:border-t-0 sm:px-6 sm:py-5 sm:before:pointer-events-none sm:before:absolute sm:before:inset-y-4 sm:before:left-0 sm:before:w-px sm:before:bg-[#F1F3F7] sm:before:content-[''] dark:sm:before:bg-border">
+          <p className="text-xs font-medium text-muted-foreground">{t('share.clicksFromShares')}</p>
+          <p className="mt-1.5 text-2xl font-bold leading-none tracking-[-0.025em] tabular-nums text-primary sm:text-[1.625rem]">{stats.totals.clicks.toLocaleString()}</p>
         </div>
-        <p className="font-medium text-gray-600 dark:text-muted-foreground">{label}</p>
+        <div className="relative border-t border-[#F1F3F7] px-5 py-4 dark:border-border sm:border-t-0 sm:px-6 sm:py-5 sm:before:pointer-events-none sm:before:absolute sm:before:inset-y-4 sm:before:left-0 sm:before:w-px sm:before:bg-[#F1F3F7] sm:before:content-[''] dark:sm:before:bg-border">
+          <p className="text-xs font-medium text-muted-foreground">{t('share.ordersFromShares')}</p>
+          <p className="mt-1.5 text-2xl font-bold leading-none tracking-[-0.025em] tabular-nums text-foreground sm:text-[1.625rem]">{stats.totals.orders.toLocaleString()}</p>
+        </div>
       </div>
-      <p className="text-2xl font-bold tracking-tight text-gray-950 dark:text-foreground">{value.toLocaleString()}</p>
+
+      {/* Header + UnderlineTabs sort */}
+      <div className="flex flex-col gap-3 border-b border-[#F1F3F7] px-5 pt-3.5 dark:border-border sm:flex-row sm:items-end sm:justify-between sm:px-6">
+        <h3 className="pb-2.5 text-sm font-semibold text-foreground">{t('share.byListing')}</h3>
+        <UnderlineTabs<SortKey>
+          ariaLabel={t('share.byListing')}
+          className="border-b-0"
+          value={sortKey}
+          onChange={setSortKey}
+          options={(['shares', 'clicks', 'orders'] as SortKey[]).map((key) => ({
+            value: key,
+            label: t(`share.sort.${key}`),
+          }))}
+        />
+      </div>
+
+      {listings.length === 0 ? (
+        <p className="px-6 py-10 text-center text-sm text-muted-foreground">{t('share.empty')}</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] text-left text-sm">
+            <thead className="border-b border-[#F1F3F7] bg-[#F9FAFC] dark:border-border dark:bg-muted/50">
+              <tr className="text-xs font-medium text-muted-foreground">
+                <th className="px-6 py-3">{t('share.listing')}</th>
+                <th className="px-6 py-3 text-right">{t('share.shares')}</th>
+                <th className="px-6 py-3">{t('share.topPlatform')}</th>
+                <th className="px-6 py-3 text-right">{t('share.clicks')}</th>
+                <th className="px-6 py-3 text-right">{t('share.orders')}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#F1F3F7] dark:divide-border">
+              {listings.map((listing) => (
+                <ListingRow
+                  key={`${listing.listingType}-${listing.listingId}`}
+                  listing={listing}
+                  expanded={expanded === listing.listingId}
+                  onToggle={() => setExpanded(expanded === listing.listingId ? null : listing.listingId)}
+                  translate={t}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {!stats.sourceTrackingActive && listings.length > 0 && (
+        <p className="border-t border-[#F1F3F7] px-6 py-3 text-xs text-muted-foreground dark:border-border">
+          {t('share.trackingNotice')}
+        </p>
+      )}
     </div>
   );
 }
@@ -179,42 +177,42 @@ function ListingRow({ listing, expanded, onToggle, translate }: { listing: Listi
   const hasBreakdown = listing.platformBreakdown.length > 0;
   return (
     <>
-      <tr className="hover:bg-gray-50/60 dark:hover:bg-muted/60">
-        <td className="px-6 py-4">
+      <tr className="transition-colors duration-150 hover:bg-primary/[0.02]">
+        <td className="px-6 py-3.5">
           <button
             type="button"
             onClick={hasBreakdown ? onToggle : undefined}
             disabled={!hasBreakdown}
-            className="flex items-center gap-2 text-left font-medium text-gray-900 dark:text-foreground disabled:cursor-default"
+            className="flex items-center gap-2 rounded-lg px-1.5 py-0.5 -mx-1.5 text-left font-medium text-foreground transition-[background-color,color,scale] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-muted/60 hover:text-primary active:scale-[0.98] motion-reduce:active:scale-100 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-foreground disabled:active:scale-100"
           >
             {hasBreakdown ? (
-              expanded ? <ChevronDown size={14} className="shrink-0 text-gray-400 dark:text-muted-foreground" /> : <ChevronRight size={14} className="shrink-0 text-gray-400 dark:text-muted-foreground" />
+              expanded ? <AltArrowDownIcon size={14} className="shrink-0 text-muted-foreground transition-transform duration-150" /> : <AltArrowRightIcon size={14} className="shrink-0 text-muted-foreground transition-transform duration-150" />
             ) : (
               <span className="w-[14px] shrink-0" />
             )}
             {listing.listingName}
           </button>
-          <p className="mt-0.5 pl-[22px] text-xs text-gray-400 dark:text-muted-foreground capitalize">{listing.listingType}</p>
+          <p className="mt-0.5 pl-[22px] text-xs text-muted-foreground capitalize">{listing.listingType}</p>
         </td>
-        <td className="px-6 py-4 text-right font-mono text-gray-900 dark:text-foreground">{listing.shares}</td>
-        <td className="px-6 py-4 text-gray-700 dark:text-foreground">{listing.topPlatform ? platformLabel(listing.topPlatform, translate) : '—'}</td>
-        <td className="px-6 py-4 text-right font-mono text-gray-900 dark:text-foreground">{listing.clicks}</td>
-        <td className="px-6 py-4 text-right font-mono text-gray-900 dark:text-foreground">{listing.orders}</td>
+        <td className="px-6 py-3.5 text-right font-mono tabular-nums text-foreground">{listing.shares}</td>
+        <td className="px-6 py-3.5 text-foreground">{listing.topPlatform ? platformLabel(listing.topPlatform, translate) : '—'}</td>
+        <td className="px-6 py-3.5 text-right font-mono tabular-nums text-foreground">{listing.clicks}</td>
+        <td className="px-6 py-3.5 text-right font-mono tabular-nums text-foreground">{listing.orders}</td>
       </tr>
       {expanded && hasBreakdown && (
-        <tr className="bg-gray-50/60 dark:bg-muted/60">
+        <tr className="bg-muted/40">
           <td colSpan={5} className="px-6 py-4 pl-[52px]">
             <ul className="space-y-1.5">
               {listing.platformBreakdown.map((p) => (
                 <li key={p.platform} className="flex items-center gap-3 text-xs">
-                  <span className="w-28 shrink-0 text-gray-500 dark:text-muted-foreground">{platformLabel(p.platform, translate)}</span>
-                  <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-100 dark:bg-muted">
+                  <span className="w-28 shrink-0 text-muted-foreground">{platformLabel(p.platform, translate)}</span>
+                  <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
                     <span
                       className="block h-full rounded-full bg-primary"
                       style={{ width: `${Math.max(6, (p.count / listing.platformBreakdown[0].count) * 100)}%` }}
                     />
                   </span>
-                  <span className="w-6 shrink-0 text-right font-mono text-gray-700 dark:text-foreground">{p.count}</span>
+                  <span className="w-6 shrink-0 text-right font-mono tabular-nums text-foreground">{p.count}</span>
                 </li>
               ))}
             </ul>

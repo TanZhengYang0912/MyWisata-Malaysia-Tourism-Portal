@@ -35,7 +35,7 @@ export default function ActionConfirmationDialog({
   const { t } = useTranslation('vendor');
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => { if (!nextOpen && !busy) onCancel(); }}>
-      <DialogContent className="rounded-2xl border-amber-100 dark:border-amber-500/30 p-6 sm:max-w-md">
+      <DialogContent overlayClassName="z-[80]" className="z-[80] rounded-2xl border-amber-100 dark:border-amber-500/30 p-6 sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="text-xl text-gray-950 dark:text-foreground">{title}</DialogTitle>
           <DialogDescription className="leading-6 text-gray-600 dark:text-muted-foreground">{description}</DialogDescription>

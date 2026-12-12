@@ -29,6 +29,12 @@ import {getSelectedOutletStock} from "@/lib/customer/outlet-shop";
 import {getCartLineAvailability,resolveBookingSlotLookupStatus,type BookingSlotLookupState} from "@/lib/customer/cart-availability";
 import { PAYMENT_CHOICES as METHODS, TOYYIBPAY_SANDBOX } from "@/lib/checkout/payment-choices";
 import { NAV_FORWARD } from "@/lib/customer/page-transitions";
+import {
+  CHECKOUT_IDEMPOTENCY_STORAGE_KEY,
+  clearClientIdempotencyKey,
+  getOrCreateClientIdempotencyKey,
+  rotateClientIdempotencyKey,
+} from "@/lib/checkout/client-idempotency";
 
 type WalletSummary = {
   topupSen: number;
@@ -48,10 +54,12 @@ export default function CheckoutPage() {
   const [voucher, setVoucher] = useState<Voucher | undefined>(undefined);
   const [methodId, setMethodId] = useState("stripe_card");
   const [paying, setPaying] = useState(false);
+  const payingRef = useRef(false);
+  const awaitingNavRef = useRef(false);
+  const navTimerRef = useRef<number | null>(null);
   const [checkoutError, setCheckoutError] = useState<CheckoutErrorCode | null>(null);
   const emailInputRef = useRef<HTMLInputElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
-  const checkoutAttemptRef = useRef<{ fingerprint: string; idempotencyKey: string } | null>(null);
   const checkoutRecovery = checkoutError ? getCheckoutErrorRecovery(checkoutError) : null;
   const checkoutErrorText = checkoutError ? tCustomer(getCheckoutErrorTranslationKey(checkoutError)) : null;
   const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
@@ -97,6 +105,9 @@ export default function CheckoutPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    if (params.get("stripe_cancelled") === "1") {
+      clearClientIdempotencyKey(CHECKOUT_IDEMPOTENCY_STORAGE_KEY);
+    }
     // The query string initializes checkout state after the client can read the current URL.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setVoucherCode(params.get("voucher"));
@@ -124,6 +135,34 @@ export default function CheckoutPage() {
       });
     return () => { cancelled = true; };
   }, [checkoutAllowed, currentUser]);
+
+  useEffect(() => {
+    const releaseNavLock = () => {
+      if (navTimerRef.current !== null) {
+        window.clearTimeout(navTimerRef.current);
+        navTimerRef.current = null;
+      }
+      awaitingNavRef.current = false;
+      payingRef.current = false;
+      setPaying(false);
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted || awaitingNavRef.current) releaseNavLock();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible" && awaitingNavRef.current) releaseNavLock();
+    };
+    window.addEventListener("pageshow", onPageShow);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("pageshow", onPageShow);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      if (navTimerRef.current !== null) {
+        window.clearTimeout(navTimerRef.current);
+        navTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     // Stripe sessions created before the success route was added still return
@@ -223,7 +262,7 @@ export default function CheckoutPage() {
   }
 
   async function handlePay() {
-    if (paying || !pricingReady || !gate(CUSTOMER_CAPABILITY.CHECKOUT, "/customer/checkout")) return;
+    if (payingRef.current || paying || !pricingReady || !gate(CUSTOMER_CAPABILITY.CHECKOUT, "/customer/checkout")) return;
     const contactInput = { email: contactEmail.trim(), name: contactName.trim() || null, phone: contactPhone.trim() || null };
     const contactValidation = checkoutContactSchema.safeParse(contactInput);
     if (!contactValidation.success) {
@@ -238,8 +277,22 @@ export default function CheckoutPage() {
       reportCheckoutError('FOOD_SERVICE_MODE_REQUIRED');
       return;
     }
+    const armNavigationLock = () => {
+      redirecting = true;
+      awaitingNavRef.current = true;
+      if (navTimerRef.current !== null) window.clearTimeout(navTimerRef.current);
+      navTimerRef.current = window.setTimeout(() => {
+        if (document.visibilityState === "visible" && awaitingNavRef.current) {
+          awaitingNavRef.current = false;
+          payingRef.current = false;
+          setPaying(false);
+        }
+      }, 8_000);
+    };
+    payingRef.current = true;
     setPaying(true);
     setCheckoutError(null);
+    let redirecting = false;
     try {
       const paymentMethod = isFreeReservation ? "free_reservation" : selectedMethod.paymentMethod;
       const paymentProvider = isFreeReservation ? null : selectedMethod.paymentProvider;
@@ -252,11 +305,8 @@ export default function CheckoutPage() {
         paymentMethod,
         paymentProvider,
       };
-      const fingerprint = JSON.stringify(checkoutRequest);
-      if (checkoutAttemptRef.current?.fingerprint !== fingerprint) {
-        checkoutAttemptRef.current = { fingerprint, idempotencyKey: crypto.randomUUID() };
-      }
-      const idempotencyKey = checkoutAttemptRef.current.idempotencyKey;
+      const fingerprint = JSON.stringify({ subjectId: currentUser?.id ?? "guest", ...checkoutRequest });
+      let idempotencyKey = getOrCreateClientIdempotencyKey(CHECKOUT_IDEMPOTENCY_STORAGE_KEY, fingerprint);
 
       if (!currentUser) {
         const ready = await fetch("/api/guest/session", { method: "POST" });
@@ -265,38 +315,56 @@ export default function CheckoutPage() {
           return;
         }
       }
-      const prepareResponse = await fetch("/api/checkout/prepare", {
+      const submitPrepare = (key: string) => fetch("/api/checkout/prepare", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
-        body: JSON.stringify({ ...checkoutRequest, idempotencyKey }),
+        headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+        body: JSON.stringify({ ...checkoutRequest, idempotencyKey: key }),
       });
+      let prepareResponse = await submitPrepare(idempotencyKey);
       if (await gate.handleResponse(prepareResponse, "/customer/checkout")) {
-        setPaying(false);
         return;
       }
-      const prepared = await prepareResponse.json() as { data?: { checkout_session_id?: string; order_id?: string; stripeUrl?: string; simulatorUrl?: string; toyyibpayUrl?: string; externalAmountSen?: number }; error?: CheckoutErrorPayload };
+      type PreparedBody = { data?: { checkout_session_id?: string; order_id?: string; stripeUrl?: string; simulatorUrl?: string; toyyibpayUrl?: string; externalAmountSen?: number }; error?: CheckoutErrorPayload };
+      let prepared = await prepareResponse.json() as PreparedBody;
+      // If the stored idempotency key belongs to a cancelled/expired session, rotate once and retry cleanly.
+      if (!prepareResponse.ok && prepareResponse.status === 409 && getCheckoutErrorCode(prepared.error) === 'CHECKOUT_CLOSED') {
+        idempotencyKey = rotateClientIdempotencyKey(CHECKOUT_IDEMPOTENCY_STORAGE_KEY, fingerprint);
+        prepareResponse = await submitPrepare(idempotencyKey);
+        if (await gate.handleResponse(prepareResponse, "/customer/checkout")) {
+          return;
+        }
+        prepared = await prepareResponse.json() as PreparedBody;
+      }
       if (!prepareResponse.ok || !prepared.data?.checkout_session_id) {
         const pendingId = typeof prepared.error === 'object' && prepared.error?.code === 'ACTIVE_CHECKOUT_EXISTS' ? prepared.error.activeOrderId : null;
         setActiveOrderId(pendingId && /^[0-9a-f-]{36}$/i.test(pendingId) ? pendingId : null);
         const code = getCheckoutErrorCode(prepared.error);
+        if (prepareResponse.status >= 400 && prepareResponse.status < 500 && prepareResponse.status !== 429 && code !== 'ACTIVE_CHECKOUT_EXISTS') {
+          clearClientIdempotencyKey(CHECKOUT_IDEMPOTENCY_STORAGE_KEY);
+        }
         reportCheckoutError(prepareResponse.status === 429 ? 'CHECKOUT_RATE_LIMITED' : code === 'CHECKOUT_FAILED' && prepareResponse.status >= 500 ? 'CHECKOUT_SERVICE_UNAVAILABLE' : code);
         return;
       }
       if (isFreeReservation) {
         if (!prepared.data.order_id) { reportCheckoutError('CHECKOUT_FAILED'); return; }
+        clearClientIdempotencyKey(CHECKOUT_IDEMPOTENCY_STORAGE_KEY);
         if (currentUser) attributeCheckout(prepared.data.order_id);
+        armNavigationLock();
         router.push(`/customer/orders/${prepared.data.order_id}`, { transitionTypes: [NAV_FORWARD] });
         return;
       }
       if (prepared.data.stripeUrl) {
+        armNavigationLock();
         window.location.assign(prepared.data.stripeUrl);
         return;
       }
       if (prepared.data.toyyibpayUrl) {
+        armNavigationLock();
         window.location.assign(prepared.data.toyyibpayUrl);
         return;
       }
       if (prepared.data.simulatorUrl) {
+        armNavigationLock();
         window.location.assign(prepared.data.simulatorUrl);
         return;
       }
@@ -313,7 +381,6 @@ export default function CheckoutPage() {
         body: JSON.stringify({ checkoutSessionId: prepared.data.checkout_session_id, outcome: "succeeded" }),
       });
       if (await gate.handleResponse(finalizeResponse, "/customer/checkout")) {
-        setPaying(false);
         return;
       }
       const finalized = await finalizeResponse.json() as { data?: { order_id?: string }; error?: CheckoutErrorPayload };
@@ -321,13 +388,18 @@ export default function CheckoutPage() {
         reportCheckoutError(finalized.error);
         return;
       }
+      clearClientIdempotencyKey(CHECKOUT_IDEMPOTENCY_STORAGE_KEY);
       attributeCheckout(finalized.data.order_id);
+      armNavigationLock();
       router.push(`/customer/orders/${finalized.data.order_id}`, { transitionTypes: [NAV_FORWARD] });
     } catch (err) {
       reportCheckoutError(err instanceof TypeError ? 'CHECKOUT_CONNECTION_FAILED' : 'CHECKOUT_FAILED');
       await findCurrentGuestOrder();
     } finally {
-      setPaying(false);
+      if (!redirecting) {
+        payingRef.current = false;
+        setPaying(false);
+      }
     }
   }
 
@@ -591,6 +663,12 @@ export default function CheckoutPage() {
             </Button>
 
             <div className="pt-2 border-t border-border/60 text-xs text-muted-foreground space-y-2">
+              {!isFreeReservation && (
+                <div className="flex items-center gap-2">
+                  <CalendarClock size={14} className="text-primary shrink-0" aria-hidden="true" />
+                  <span>{tCustomer("ui.checkout.holdDurationNotice", "Items are held for 15 minutes once payment starts, then automatically released if unpaid.")}</span>
+                </div>
+              )}
               <div className="flex items-center gap-2">
                 <ShieldCheck size={14} className="text-emerald-600 dark:text-emerald-300 shrink-0" />
                 <span>{isFreeReservation ? tCustomer("ui.checkout.instantAllocation", "Instant slot reservation · No payment required") : "Secure encryption and fraud protection"}</span>

@@ -54,6 +54,10 @@
     "verify:i18n": "node scripts/verify-i18n-coverage.mjs && node scripts/verify-i18n-default-values.mjs && i18next-cli -c i18next-cli.config.ts lint && i18next-cli -c i18next-cli.config.ts status"
   },
   "dependencies": {
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
+    "@floating-ui/react": "^0.27.20",
     "@fullcalendar/core": "^6.1.21",
     "@fullcalendar/daygrid": "^6.1.21",
     "@fullcalendar/interaction": "^6.1.21",
@@ -72,6 +76,7 @@
     "@radix-ui/react-separator": "^1.1.11",
     "@radix-ui/react-slot": "^1.3.0",
     "@radix-ui/react-tabs": "^1.1.17",
+    "@solar-icons/react": "^2.8.0",
     "@supabase/ssr": "^0.12.0",
     "@supabase/supabase-js": "^2.110.2",
     "@tesseract.js-data/chi_sim": "1.0.0",

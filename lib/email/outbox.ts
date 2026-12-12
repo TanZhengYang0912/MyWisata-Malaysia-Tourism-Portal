@@ -1,4 +1,9 @@
 import { emailCopy } from './copy';
+import {
+  isAllowedVendorEmailActionPath,
+  resolveAllowedVendorEmailActionUrl,
+  type VendorEmailActionPath,
+} from './vendor-action-paths';
 import { EmailDeliveryError, type EmailDelivery } from '@/lib/email/delivery';
 import { sendOrderReceiptEmail } from '@/lib/email/order-receipt';
 import { isPlatformOperationEnabled, PLATFORM_OPERATION_KEYS } from '@/lib/platform/operations-settings';
@@ -18,6 +23,7 @@ import type {
   RecommendationEmailType,
   TransactionEmailInput,
   TransactionEmailType,
+  VendorAccountEmailStatus,
   VendorEmailInput,
   VendorEmailType,
   EventVendorChange,
@@ -60,7 +66,8 @@ type OutboxRow = {
     eventChange?: EventVendorChange;
     kind?: KycSecurityEmailInput['kind'];
     count?: number;
-    actionPath?: '/vendor/orders' | '/vendor/wallet';
+    actionPath?: VendorEmailActionPath;
+    accountStatus?: VendorAccountEmailStatus;
   };
   status: 'pending' | 'sending' | 'sent' | 'failed' | 'cancelled';
   attempts: number;
@@ -85,6 +92,12 @@ export async function enqueueEmail(input: EmailOutboxInput, db = createServiceCl
   if ('eventChange' in input) payload.eventChange = input.eventChange;
   if ('kind' in input) payload.kind = input.kind;
   if ('count' in input) payload.count = input.count;
+  if ('actionPath' in input && isAllowedVendorEmailActionPath(input.actionPath)) {
+    payload.actionPath = input.actionPath;
+  }
+  if ('accountStatus' in input && input.accountStatus) {
+    payload.accountStatus = input.accountStatus;
+  }
 
   const { data, error } = await db
     .from('email_outbox')
@@ -199,6 +212,14 @@ export async function processEmailOutbox(limit = 2): Promise<{ sent: number; fai
           to: row.to_email,
         });
       } else if (row.event_type.startsWith('vendor_')) {
+        const actionPath = isAllowedVendorEmailActionPath(row.payload?.actionPath)
+          ? row.payload.actionPath
+          : undefined;
+        const actionUrl = row.event_type === 'vendor_event_update'
+          ? `${resolvePaymentAppUrl()}/vendor/events`
+          : actionPath
+            ? resolveAllowedVendorEmailActionUrl(actionPath, resolvePaymentAppUrl())
+            : undefined;
         accepted = await sendVendorEmail({
           delivery,
           eventType: row.event_type as VendorEmailType,
@@ -208,8 +229,9 @@ export async function processEmailOutbox(limit = 2): Promise<{ sent: number; fai
           reference: row.payload?.reference ?? null,
           occurredAt: String(row.payload?.occurredAt ?? new Date().toISOString()),
           eventChange: row.payload?.eventChange,
-          actionUrl: row.event_type === 'vendor_event_update' ? `${resolvePaymentAppUrl()}/vendor/events`
-            : ['/vendor/orders', '/vendor/wallet'].includes(row.payload?.actionPath ?? '') ? `${resolvePaymentAppUrl()}${row.payload.actionPath}` : undefined,
+          actionPath,
+          actionUrl,
+          accountStatus: row.payload?.accountStatus ?? null,
           to: row.to_email,
         });
       } else if (row.event_type.startsWith('account_') || row.event_type === 'staff_withdrawal_approval') {
