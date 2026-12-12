@@ -5,6 +5,7 @@ import { Megaphone } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { AdminPageHeader, AdminPageShell } from "@/components/admin/admin-page-shell";
+import { AdminHubTabs } from "@/components/admin/hub-tabs";
 import { AdminDateTimeRangeField } from "@/components/admin/date-time-range-field";
 import { adminFilterControlClassName } from "@/components/admin/filter-bar";
 import { AdminSegmentedFilter } from "@/components/admin/segmented-filter";
@@ -294,6 +295,7 @@ export default function SponsoredPlacementsPage() {
         eyebrow={<><Megaphone size={15} /> {t("sponsoredPlacements.eyebrow")}</>}
         title={t("sponsoredPlacements.title")}
       />
+      <AdminHubTabs />
 
       {loading ? (
         <p className="text-sm text-muted-foreground">{t("sponsoredPlacements.states.loading")}</p>

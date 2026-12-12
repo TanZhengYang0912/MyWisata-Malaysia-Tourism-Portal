@@ -12,6 +12,7 @@ import { AdminBatchActionBar } from "@/components/admin/batch-action-bar";
 import { AdminMobileRecordCard } from "@/components/admin/admin-mobile-record-card";
 import { AdminFilterBar, adminFilterControlClassName } from "@/components/admin/filter-bar";
 import { AdminMetricGrid, AdminPageHeader, AdminPageShell } from "@/components/admin/admin-page-shell";
+import { AdminHubTabs } from "@/components/admin/hub-tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AdminSegmentedFilter } from "@/components/admin/segmented-filter";
 import { Textarea } from "@/components/ui/textarea";
@@ -296,6 +297,7 @@ export default function AdminChatReportsPage() {
   return (
     <AdminPageShell>
       <AdminPageHeader eyebrow={<span className="flex items-center gap-2"><Flag size={14} /> {t("chatReports.eyebrow")}</span>} title={t("chatReports.title")} />
+      <AdminHubTabs />
 
       <AdminMetricGrid items={[
         { label: t("chatReports.tabs.pending"), value: openCount },

@@ -11,6 +11,7 @@ import { formatDate } from "@/lib/i18n/format";
 import { DEFAULT_LOCALE, isAppLocale } from "@/lib/i18n/locale";
 import { AdminFilterBar, adminFilterControlClassName } from "@/components/admin/filter-bar";
 import { AdminPageHeader, AdminPageShell } from "@/components/admin/admin-page-shell";
+import { AdminHubTabs } from "@/components/admin/hub-tabs";
 import { AdminMobileRecordCard } from "@/components/admin/admin-mobile-record-card";
 
 type ReportDetail = { user_id: string; user_email: string; date: string; source: string; request_count: number; amount_rm: number; payout_fees_rm: number };
@@ -76,6 +77,7 @@ export default function PayoutReportsPage() {
 
   return <AdminPageShell>
     <AdminPageHeader eyebrow={<span className="flex items-center gap-2"><FileBarChart2 size={14} /> {t("payouts.eyebrow")}</span>} title={t("payouts.title")} />
+    <AdminHubTabs />
     <section className="rounded-2xl border border-border bg-card p-4 sm:p-5"><div className="flex flex-wrap items-end justify-between gap-4"><label className="w-full text-sm sm:w-auto"><span className="mb-1.5 block font-medium text-foreground">{t("payouts.reportMonth")}</span><input type="month" value={period} onChange={(event) => setPeriod(event.target.value)} className={`${adminFilterControlClassName} w-full sm:w-auto`} /></label><div className="flex w-full flex-wrap gap-2 sm:w-auto"><Button onClick={() => void load()} disabled={loading || !period}><RefreshCw size={15} /> {loading ? t("payouts.generating") : t("payouts.generate")}</Button>{report && <><Button variant="outline" onClick={downloadCsv}><Download size={15} /> {t("payouts.exportCsv")}</Button><Button variant="outline" onClick={downloadReadableCsv}><Download size={15} /> {t("payouts.exportReadableCsv")}</Button></>}</div></div></section>
     {error && <p role="alert" className="mt-4 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
     {report && <section className="mt-5 space-y-5"><div className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-border bg-card p-5"><div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">{t("payouts.snapshot")}</p><h2 className="mt-2 text-xl font-bold text-foreground">{monthLabel(period, displayLocale)}</h2><p className="mt-1 text-sm text-muted-foreground">{dateLabel(report.period_start, displayLocale)} – {dateLabel(report.period_end, displayLocale)} <span aria-hidden="true">·</span> {t("payouts.malaysiaTime")}</p></div><button type="button" onClick={() => { void navigator.clipboard.writeText(report.report_id); showFeedback("success", t("payouts.success.reportIdCopied")); }} className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground hover:bg-secondary"><Clipboard size={14} /> {t("payouts.copyReportId")}</button></div>

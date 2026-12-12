@@ -7,6 +7,7 @@ import { CalendarClock, ImagePlus, Loader2, MapPin, Megaphone, RefreshCw, Save, 
 import { useTranslation } from "react-i18next";
 import { AdminMobileRecordCard } from "@/components/admin/admin-mobile-record-card";
 import { AdminPageHeader, AdminPageShell } from "@/components/admin/admin-page-shell";
+import { AdminHubTabs } from "@/components/admin/hub-tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -424,6 +425,7 @@ export default function PromotionCampaignsPage() {
         title={t("promotionCampaigns.title")}
         actions={<Button type="button" variant="outline" onClick={() => void reload()} disabled={loading || refreshing || busy || childEditing}><RefreshCw size={15} /> {t("promotionCampaigns.refresh")}</Button>}
       />
+      <AdminHubTabs />
 
       {loading ? <p role="status" className="text-sm text-muted-foreground">{t("promotionCampaigns.states.loading")}</p> : forbidden ? (
         <div role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/10 p-5 text-sm text-destructive">{t("promotionCampaigns.errors.forbidden")}</div>

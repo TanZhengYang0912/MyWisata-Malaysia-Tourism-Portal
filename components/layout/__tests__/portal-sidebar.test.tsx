@@ -1,10 +1,18 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { Package } from "lucide-react";
-import { PortalSidebar, type PortalSidebarSection } from "@/components/layout/portal-sidebar";
+import {
+  collapsedSectionBadgeCount,
+  isSectionCollapsed,
+  PortalSidebar,
+  sectionStorageKey,
+  type PortalSidebarSection,
+} from "@/components/layout/portal-sidebar";
+
+const mockNav = vi.hoisted(() => ({ pathname: "/vendor/products" }));
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/vendor/products",
+  usePathname: () => mockNav.pathname,
 }));
 
 vi.mock("next/link", () => ({
@@ -85,5 +93,115 @@ describe("PortalSidebar", () => {
     );
 
     expect(markup).toContain('class="mt-0.5 whitespace-normal break-words text-xs text-foreground/70">Heritage Hotel Cameron Highlands</p>');
+  });
+
+  it("renders collapsed sections with aggregated pending counts and auto-expands the section owning the active route", () => {
+    mockNav.pathname = "/admin/dashboard";
+    const sections: PortalSidebarSection[] = [
+      {
+        key: "workspace",
+        label: "Workspace",
+        items: [{ href: "/admin/dashboard", label: "Overview", icon: Package }],
+      },
+      {
+        key: "reviews",
+        label: "Reviews & Trust",
+        collapsible: true,
+        defaultCollapsed: true,
+        items: [
+          { href: "/admin/catalogue", label: "Catalogue", icon: Package, count: 27 },
+          { href: "/admin/kyc", label: "KYC", icon: Package, count: 1 },
+        ],
+      },
+      {
+        key: "campaigns",
+        label: "Campaigns & Ads",
+        collapsible: true,
+        defaultCollapsed: true,
+        items: [
+          {
+            href: "/admin/promotion-campaigns",
+            activePaths: ["/admin/promotion-campaigns", "/admin/event-registrations"],
+            label: "Events Hub",
+            icon: Package,
+          },
+        ],
+      },
+    ];
+
+    const collapsedMarkup = renderToStaticMarkup(
+      <PortalSidebar
+        portalName="Vendor Portal"
+        brandName="Malaysia Tourism"
+        navigationLabel="Portal navigation"
+        contextLabel="Super Admin"
+        sections={sections}
+      />,
+    );
+    expect(collapsedMarkup).toMatch(/data-sidebar-section-badge="reviews"[^>]*>28</);
+    expect(collapsedMarkup).not.toContain("/admin/catalogue");
+
+    mockNav.pathname = "/admin/event-registrations/reg-99";
+    const expandedMarkup = renderToStaticMarkup(
+      <PortalSidebar
+        portalName="Vendor Portal"
+        brandName="Malaysia Tourism"
+        navigationLabel="Portal navigation"
+        contextLabel="Super Admin"
+        sections={sections}
+      />,
+    );
+    expect(expandedMarkup).toContain("/admin/promotion-campaigns");
+    expect(expandedMarkup).toContain('aria-current="page"');
+    mockNav.pathname = "/vendor/products";
+  });
+
+  it("property: collapsible sections never hide an active route and aggregated badges always equal the positive item sum", () => {
+    let seed = 918273;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    const edgeCounts = [0, 1, 5, -3, Number.NaN, Number.POSITIVE_INFINITY, 2.7, undefined];
+    const unsafeKeys = ["__proto__", "constructor", "prototype", "reviews", "system"];
+
+    for (let trial = 0; trial < 150; trial += 1) {
+      const chosenKey = unsafeKeys[Math.floor(rand() * unsafeKeys.length)];
+      const section: PortalSidebarSection = {
+        key: chosenKey,
+        label: `Section ${trial}`,
+        collapsible: rand() > 0.25,
+        defaultCollapsed: rand() > 0.5,
+        items: Array.from({ length: 1 + Math.floor(rand() * 4) }, (_, idx) => ({
+          href: `/admin/mod-${idx}`,
+          activePaths: [`/admin/mod-${idx}`, `/admin/mod-${idx}-sub`],
+          label: `Item ${idx}`,
+          icon: Package,
+          count: edgeCounts[Math.floor(rand() * edgeCounts.length)],
+        })),
+      };
+      const key = sectionStorageKey(section, 0);
+      expect(["__proto__", "constructor", "prototype"]).not.toContain(key);
+
+      const persisted: Record<string, boolean> = rand() > 0.5 ? { [key]: rand() > 0.5 } : {};
+      const activeIdx = Math.floor(rand() * section.items.length);
+      const activeSuffix = rand() > 0.5 ? "/detail/" : "?tab=2";
+      const activePath = rand() > 0.4 ? `${section.items[activeIdx].activePaths![1]}${activeSuffix}` : "/admin/unrelated";
+
+      const collapsed = isSectionCollapsed(section, 0, persisted, activePath);
+      if (activePath !== "/admin/unrelated" || !section.collapsible) {
+        expect(collapsed).toBe(false);
+      }
+
+      const badgeCount = collapsedSectionBadgeCount(section);
+      expect(Number.isInteger(badgeCount)).toBe(true);
+      expect(badgeCount).toBeGreaterThanOrEqual(0);
+      const expectedBadge = section.items.reduce(
+        (sum, item) => sum + (typeof item.count === "number" && Number.isFinite(item.count) && item.count > 0 ? Math.trunc(item.count) : 0),
+        0,
+      );
+      expect(badgeCount).toBe(expectedBadge);
+    }
   });
 });
