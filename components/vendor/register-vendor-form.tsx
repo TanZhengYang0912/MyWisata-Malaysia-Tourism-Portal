@@ -3,7 +3,17 @@
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, Building2, CalendarDays, CircleHelp, FileText, Image as ImageIcon, Loader2, RefreshCw, Store, Upload, X } from 'lucide-react';
+import { ArrowRightIcon } from '@solar-icons/react/linear/arrow-right';
+import { Buildings2Icon } from '@solar-icons/react/linear/buildings-2';
+import { CalendarIcon } from '@solar-icons/react/linear/calendar';
+import { CloseIcon } from '@solar-icons/react/linear/close';
+import { DocumentTextIcon } from '@solar-icons/react/linear/document-text';
+import { GalleryIcon } from '@solar-icons/react/linear/gallery';
+import { QuestionCircleIcon } from '@solar-icons/react/linear/question-circle';
+import { RefreshIcon } from '@solar-icons/react/linear/refresh';
+import { RestartIcon } from '@solar-icons/react/linear/restart';
+import { Shop2Icon } from '@solar-icons/react/linear/shop-2';
+import { UploadMinimalisticIcon } from '@solar-icons/react/linear/upload-minimalistic';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { useActionFeedback } from '@/components/providers/action-feedback';
 import { Button } from '@/components/ui/button';
@@ -49,7 +59,7 @@ function SectionHelp({ label, children }: { label: string; children: string }) {
         aria-label={label}
         className="flex size-8 cursor-pointer list-none items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 [&::-webkit-details-marker]:hidden"
       >
-        <CircleHelp size={17} aria-hidden="true" />
+        <QuestionCircleIcon size={17} aria-hidden="true" />
       </summary>
       <div role="note" className="absolute left-0 top-full z-30 mt-2 w-[min(18rem,calc(100vw-3rem))] rounded-xl border border-border bg-popover p-3.5 text-xs leading-5 text-popover-foreground shadow-lg sm:left-auto sm:right-0">
         {children}
@@ -327,7 +337,7 @@ export default function RegisterVendorForm({ onClose }: Props) {
                 disabled={retryingDocumentUpload}
                 onClick={() => void retryDocumentUpload()}
               >
-                {retryingDocumentUpload ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={14} aria-hidden="true" />}
+                {retryingDocumentUpload ? <RestartIcon size={14} className="animate-spin" aria-hidden="true" /> : <RefreshIcon size={14} aria-hidden="true" />}
                 {retryingDocumentUpload ? t('registration.documents.uploading') : t('registration.documents.retryUpload')}
               </Button>
             </div>
@@ -338,7 +348,7 @@ export default function RegisterVendorForm({ onClose }: Props) {
       <section aria-labelledby="business-profile-heading" className="space-y-5">
         <div className="flex items-start justify-between gap-3.5">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent/25 text-primary">
-            <Store size={19} aria-hidden="true" />
+            <Shop2Icon size={19} aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1">
             <h2 id="business-profile-heading" className="text-base font-bold tracking-tight text-foreground">
@@ -390,7 +400,7 @@ export default function RegisterVendorForm({ onClose }: Props) {
                 {vendorKind === 'shop' && <span className="size-2 rounded-full bg-primary" />}
               </span>
               <span className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg ${vendorKind === 'shop' ? 'bg-primary text-primary-foreground' : 'bg-secondary text-primary'}`}>
-                <Store size={17} aria-hidden="true" />
+                <Shop2Icon size={17} aria-hidden="true" />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-semibold text-foreground">{t('registration.options.shopVendor')}</span>
@@ -422,7 +432,7 @@ export default function RegisterVendorForm({ onClose }: Props) {
                 {vendorKind === 'event' && <span className="size-2 rounded-full bg-primary" />}
               </span>
               <span className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg ${vendorKind === 'event' ? 'bg-primary text-primary-foreground' : 'bg-secondary text-primary'}`}>
-                <CalendarDays size={17} aria-hidden="true" />
+                <CalendarIcon size={17} aria-hidden="true" />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-semibold text-foreground">{t('registration.options.eventVendor')}</span>
@@ -546,7 +556,7 @@ export default function RegisterVendorForm({ onClose }: Props) {
       <section aria-labelledby="legal-contact-heading" className="space-y-5">
         <div className="flex items-start justify-between gap-3.5">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary">
-            <Building2 size={19} aria-hidden="true" />
+            <Buildings2Icon size={19} aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1">
             <h2 id="legal-contact-heading" className="text-base font-bold tracking-tight text-foreground">
@@ -709,7 +719,7 @@ export default function RegisterVendorForm({ onClose }: Props) {
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-border bg-muted/30 px-4 py-3.5">
               <div className="flex min-w-0 items-center gap-3">
                 <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-primary">
-                  <FileText size={17} aria-hidden="true" />
+                  <DocumentTextIcon size={17} aria-hidden="true" />
                 </span>
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-foreground">
@@ -726,7 +736,7 @@ export default function RegisterVendorForm({ onClose }: Props) {
                   disabled={busy}
                   onClick={() => documentInputRef.current?.click()}
                 >
-                  <Upload size={14} aria-hidden="true" />
+                  <UploadMinimalisticIcon size={14} aria-hidden="true" />
                   {businessDocument ? t('registration.documents.replace') : t('registration.documents.choose')}
                 </Button>
                 {businessDocument && (
@@ -743,7 +753,7 @@ export default function RegisterVendorForm({ onClose }: Props) {
                       if (documentInputRef.current) documentInputRef.current.value = '';
                     }}
                   >
-                    <X size={14} aria-hidden="true" />
+                    <CloseIcon size={14} aria-hidden="true" />
                   </Button>
                 )}
               </div>
@@ -758,7 +768,7 @@ export default function RegisterVendorForm({ onClose }: Props) {
       <section aria-labelledby="brand-assets-heading" className="space-y-5">
         <div className="flex items-start justify-between gap-3.5">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary">
-            <ImageIcon size={19} aria-hidden="true" />
+            <GalleryIcon size={19} aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1">
             <h2 id="brand-assets-heading" className="text-base font-bold tracking-tight text-foreground">
@@ -823,13 +833,13 @@ export default function RegisterVendorForm({ onClose }: Props) {
 
       <div className="flex flex-col gap-3 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-end">
         <Button type="submit" size="lg" disabled={busy} className="h-12 w-full rounded-xl font-semibold shadow-sm sm:w-auto sm:min-w-60">
-          {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
+          {busy ? <RestartIcon className="animate-spin" aria-hidden="true" /> : null}
           {pendingVendorId
             ? (retryingDocumentUpload ? t('registration.documents.uploading') : t('registration.documents.retryUpload'))
             : isSubmitting
               ? logoFile || coverFile || galleryFiles.length || businessDocument ? t('registration.uploadAndSubmitting') : t('registration.submitting')
               : t('registration.submit')}
-          {!busy ? <ArrowRight aria-hidden="true" /> : null}
+          {!busy ? <ArrowRightIcon aria-hidden="true" /> : null}
         </Button>
         {onClose && (
           <Button type="button" variant="outline" size="lg" onClick={onClose} className="h-12 w-full rounded-xl sm:w-auto">

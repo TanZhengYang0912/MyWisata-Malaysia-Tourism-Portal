@@ -162,7 +162,7 @@ function HeroAiDraftReview({
       draft={
         draft &&
         (rows.length === 0 ? (
-          <p className="text-xs text-[#4B5563]">
+          <p className="text-xs text-[#4B5563] dark:text-muted-foreground">
             {t("builder.inspector.aiNoChanges")}
           </p>
         ) : (
@@ -184,7 +184,7 @@ function HeroAiDraftReview({
                     }
                   />
                   <span className="min-w-0 flex-1">
-                    <span className="block text-xs font-semibold text-[#6B7280]">
+                    <span className="block text-xs font-semibold text-[#6B7280] dark:text-muted-foreground">
                       {labels[row.field]}
                     </span>
                     {row.before && (
@@ -192,7 +192,7 @@ function HeroAiDraftReview({
                         {row.before}
                       </span>
                     )}
-                    <span className="block break-words text-xs text-[#111827]">
+                    <span className="block break-words text-xs text-[#111827] dark:text-foreground">
                       {row.after}
                     </span>
                   </span>
@@ -237,7 +237,7 @@ function FocalPointPicker({
 
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center justify-between text-[11px] font-medium text-[#6B7280]">
+      <div className="flex items-center justify-between text-[11px] font-medium text-[#6B7280] dark:text-muted-foreground">
         <span>{t("studio.inspector.focalPoint")}</span>
         <span className="font-mono tabular-nums">
           {t("studio.inspector.focalPointMeta", { x: focalX, y: focalY })}
@@ -266,7 +266,7 @@ function FocalPointPicker({
           draggingRef.current = false;
           onChangeEnd?.();
         }}
-        className="relative aspect-[16/9] w-full cursor-crosshair overflow-hidden rounded-lg border border-[#D1D5DB] bg-[#F3F5F8]"
+        className="relative aspect-[16/9] w-full cursor-crosshair overflow-hidden rounded-lg border border-[#D1D5DB] dark:border-border bg-[#F3F5F8] dark:bg-secondary"
       >
         <NextImage unoptimized width={800} height={800}
           src={imageUrl}
@@ -375,7 +375,7 @@ export default function OutletBuilderInspector({
   });
 
   const panelClassName =
-    "flex h-full min-h-0 flex-col bg-[#FFFFFF] text-[#111827]";
+    "flex h-full min-h-0 flex-col bg-[#FFFFFF] dark:bg-card text-[#111827] dark:text-foreground";
 
   // ---------------------------------------------------------------------------
   // 1. UNSELECTED STATE: Page Overview & Quick Theme Controls
@@ -386,33 +386,33 @@ export default function OutletBuilderInspector({
         className={panelClassName}
         aria-label={t("builder.inspector.editSelected")}
       >
-        <div className="border-b border-[#EEF0F4] px-4 py-3">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6B7280]">
+        <div className="border-b border-[#EEF0F4] dark:border-border px-4 py-3">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6B7280] dark:text-muted-foreground">
             {t("studio.inspector.pageOverview")}
           </p>
-          <p className="mt-0.5 text-sm font-semibold text-[#111827]">{outlet.name}</p>
+          <p className="mt-0.5 text-sm font-semibold text-[#111827] dark:text-foreground">{outlet.name}</p>
         </div>
 
         <div className="min-h-0 flex-1 divide-y divide-[#EEF0F4] overflow-y-auto px-4 py-3">
           <section className="space-y-2 pb-4">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6B7280]">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6B7280] dark:text-muted-foreground">
               {t("studio.inspector.layersCount", { count: blocks.length + 1 })}
             </p>
             <div className="space-y-1">
               <button
                 type="button"
                 onClick={() => onSelectBlock?.("hero")}
-                className="flex h-8 w-full items-center justify-between rounded-lg px-2 text-left text-xs font-medium text-[#111827] hover:bg-[#F3F5F8]"
+                className="flex h-8 w-full items-center justify-between rounded-lg px-2 text-left text-xs font-medium text-[#111827] dark:text-foreground hover:bg-[#F3F5F8] dark:hover:bg-secondary"
               >
                 <span className="truncate">{t("studio.inspector.heroBanner")}</span>
-                <span className="text-[10px] text-[#6B7280]">{t("studio.inspector.topBadge")}</span>
+                <span className="text-[10px] text-[#6B7280] dark:text-muted-foreground">{t("studio.inspector.topBadge")}</span>
               </button>
               {blocks.map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => onSelectBlock?.(item.id)}
-                  className="flex h-8 w-full items-center justify-between rounded-lg px-2 text-left text-xs text-[#374151] hover:bg-[#F3F5F8]"
+                  className="flex h-8 w-full items-center justify-between rounded-lg px-2 text-left text-xs text-[#374151] dark:text-foreground hover:bg-[#F3F5F8] dark:hover:bg-secondary"
                 >
                   <span className="truncate">
                     {item.title?.trim() || getBuilderBlockLabel(item.type)}
@@ -427,11 +427,11 @@ export default function OutletBuilderInspector({
 
           {onUpdateTheme && (
             <section className="space-y-3 py-4">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6B7280]">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6B7280] dark:text-muted-foreground">
                 {t("studio.inspector.quickTheme")}
               </p>
               <div className="space-y-1.5">
-                <span className="block text-xs font-medium text-[#374151]">{t("studio.inspector.canvasSurface")}</span>
+                <span className="block text-xs font-medium text-[#374151] dark:text-foreground">{t("studio.inspector.canvasSurface")}</span>
                 <ColorPickerPopover
                   label={t("studio.inspector.canvasBackground")}
                   value={theme.canvasBackground}
@@ -440,8 +440,8 @@ export default function OutletBuilderInspector({
                 />
               </div>
               <div>
-                <span className="mb-1.5 block text-xs font-medium text-[#374151]">{t("studio.inspector.cardCorners")}</span>
-                <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F3F5F8] p-1">
+                <span className="mb-1.5 block text-xs font-medium text-[#374151] dark:text-foreground">{t("studio.inspector.cardCorners")}</span>
+                <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F3F5F8] dark:bg-secondary p-1">
                   {([8, 16, 24] as const).map((radius) => (
                     <button
                       key={radius}
@@ -449,8 +449,8 @@ export default function OutletBuilderInspector({
                       onClick={() => onUpdateTheme({ borderRadius: radius })}
                       className={`h-7 rounded-md text-[11px] font-semibold tabular-nums transition ${
                         theme.borderRadius === radius
-                          ? "bg-white text-[#0F1B4C] shadow-sm"
-                          : "text-[#6B7280]"
+                          ? "bg-white dark:bg-card text-[#0F1B4C] shadow-sm"
+                          : "text-[#6B7280] dark:text-muted-foreground"
                       }`}
                     >
                       {radius}{t("studio.inspector.pxUnit")}
@@ -461,7 +461,7 @@ export default function OutletBuilderInspector({
             </section>
           )}
 
-          <p className="pt-4 text-xs leading-5 text-[#6B7280]">
+          <p className="pt-4 text-xs leading-5 text-[#6B7280] dark:text-muted-foreground">
             {t("studio.inspector.emptyHint")}
           </p>
         </div>
@@ -478,11 +478,11 @@ export default function OutletBuilderInspector({
         className={panelClassName}
         aria-label={t("builder.inspector.editSelected")}
       >
-        <div className="border-b border-[#EEF0F4] px-4 pt-3">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#6B7280]">
+        <div className="border-b border-[#EEF0F4] dark:border-border px-4 pt-3">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#6B7280] dark:text-muted-foreground">
             {t("studio.inspector.selected")}
           </p>
-          <p className="mt-0.5 text-sm font-semibold text-[#111827]">{t("studio.inspector.heroBanner")}</p>
+          <p className="mt-0.5 text-sm font-semibold text-[#111827] dark:text-foreground">{t("studio.inspector.heroBanner")}</p>
           <div className="mt-2 grid grid-cols-2 gap-2">
             {(["content", "style"] as const).map((tab) => (
               <button
@@ -490,7 +490,7 @@ export default function OutletBuilderInspector({
                 type="button"
                 onClick={() => setInspectorTab(tab)}
                 className={`relative pb-2 text-xs font-semibold capitalize transition ${
-                  inspectorTab === tab ? "text-[#0F1B4C]" : "text-[#6B7280] hover:text-[#111827]"
+                  inspectorTab === tab ? "text-[#0F1B4C]" : "text-[#6B7280] dark:text-muted-foreground hover:text-[#111827] dark:hover:text-foreground"
                 }`}
               >
                 {tab}
@@ -522,7 +522,7 @@ export default function OutletBuilderInspector({
                 />
               )}
 
-              <label className="flex items-center justify-between gap-2 text-xs font-medium text-[#374151]">
+              <label className="flex items-center justify-between gap-2 text-xs font-medium text-[#374151] dark:text-foreground">
                 <span>{t("studio.inspector.showEyebrowBadge")}</span>
                 <input
                   type="checkbox"
@@ -533,7 +533,7 @@ export default function OutletBuilderInspector({
               </label>
 
               {hero.showEyebrow && (
-                <label className="block space-y-1 text-xs font-medium text-[#374151]">
+                <label className="block space-y-1 text-xs font-medium text-[#374151] dark:text-foreground">
                   <span>{t("studio.inspector.eyebrowBadge")}</span>
                   <input
                     value={hero.eyebrow || ""}
@@ -545,7 +545,7 @@ export default function OutletBuilderInspector({
                 </label>
               )}
 
-              <label className="block space-y-1 text-xs font-medium text-[#374151]">
+              <label className="block space-y-1 text-xs font-medium text-[#374151] dark:text-foreground">
                 <span>{t("builder.inspector.title")}</span>
                 <input
                   value={hero.title}
@@ -555,7 +555,7 @@ export default function OutletBuilderInspector({
                 />
               </label>
 
-              <label className="block space-y-1 text-xs font-medium text-[#374151]">
+              <label className="block space-y-1 text-xs font-medium text-[#374151] dark:text-foreground">
                 <span>{t("builder.inspector.supportingCopy")}</span>
                 <textarea
                   value={hero.body}
@@ -566,19 +566,19 @@ export default function OutletBuilderInspector({
                 />
               </label>
 
-              <div className="space-y-2 border-t border-[#EEF0F4] pt-4">
-                <span className="block text-xs font-medium text-[#374151]">
+              <div className="space-y-2 border-t border-[#EEF0F4] dark:border-border pt-4">
+                <span className="block text-xs font-medium text-[#374151] dark:text-foreground">
                   {t("builder.inspector.heroImage")}
                 </span>
                 <button
                   type="button"
                   onClick={() => onOpenMediaPicker?.({ kind: "hero" })}
-                  className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-[#D1D5DB] bg-white px-3 text-xs font-semibold text-[#0F1B4C] transition hover:border-[#0F1B4C] hover:bg-[#F3F5F8]"
+                  className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-[#D1D5DB] dark:border-border bg-white dark:bg-card px-3 text-xs font-semibold text-[#0F1B4C] transition hover:border-[#0F1B4C] hover:bg-[#F3F5F8] dark:hover:bg-secondary"
                 >
                   <GalleryAddIcon size={15} aria-hidden="true" />
                   {hero.imageUrl ? "Change photo (Shop library)" : "Choose from Shop library"}
                 </button>
-                <label className="block space-y-1 text-[11px] font-medium text-[#6B7280]">
+                <label className="block space-y-1 text-[11px] font-medium text-[#6B7280] dark:text-muted-foreground">
                   <span>{t("builder.inspector.imageUrl")}</span>
                   <input
                     value={hero.imageUrl || ""}
@@ -590,8 +590,8 @@ export default function OutletBuilderInspector({
                 </label>
               </div>
 
-              <div className="space-y-3 border-t border-[#EEF0F4] pt-4">
-                <label className="block space-y-1 text-xs font-medium text-[#374151]">
+              <div className="space-y-3 border-t border-[#EEF0F4] dark:border-border pt-4">
+                <label className="block space-y-1 text-xs font-medium text-[#374151] dark:text-foreground">
                   <span>{t("builder.inspector.buttonLabel")}</span>
                   <input
                     value={hero.cta || ""}
@@ -601,7 +601,7 @@ export default function OutletBuilderInspector({
                     className="studio-input"
                   />
                 </label>
-                <label className="block space-y-1 text-xs font-medium text-[#374151]">
+                <label className="block space-y-1 text-xs font-medium text-[#374151] dark:text-foreground">
                   <span>{t("builder.inspector.buttonLink")}</span>
                   <input
                     value={hero.buttonLink || ""}
@@ -616,10 +616,10 @@ export default function OutletBuilderInspector({
           ) : (
             <>
               <div className="space-y-1.5">
-                <span className="block text-xs font-medium text-[#374151]">
+                <span className="block text-xs font-medium text-[#374151] dark:text-foreground">
                   {t("builder.inspector.textAlignment")}
                 </span>
-                <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F3F5F8] p-1">
+                <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F3F5F8] dark:bg-secondary p-1">
                   {(["left", "center", "right"] as const).map((align) => (
                     <button
                       key={align}
@@ -627,8 +627,8 @@ export default function OutletBuilderInspector({
                       onClick={() => onUpdateHero({ textAlign: align })}
                       className={`h-7 rounded-md text-xs font-semibold capitalize transition ${
                         (hero.textAlign || "left") === align
-                          ? "bg-white text-[#0F1B4C] shadow-sm"
-                          : "text-[#6B7280]"
+                          ? "bg-white dark:bg-card text-[#0F1B4C] shadow-sm"
+                          : "text-[#6B7280] dark:text-muted-foreground"
                       }`}
                     >
                       {align}
@@ -637,10 +637,10 @@ export default function OutletBuilderInspector({
                 </div>
               </div>
 
-              <label className="block space-y-1 text-xs font-medium text-[#374151]">
+              <label className="block space-y-1 text-xs font-medium text-[#374151] dark:text-foreground">
                 <span className="flex items-center justify-between">
                   <span>{t("studio.inspector.heroHeight")}</span>
-                  <span className="font-mono tabular-nums text-[#6B7280]">
+                  <span className="font-mono tabular-nums text-[#6B7280] dark:text-muted-foreground">
                     {hero.minHeightPx ?? 320}{t("studio.inspector.pxUnit")}
                   </span>
                 </span>
@@ -668,10 +668,10 @@ export default function OutletBuilderInspector({
                 />
               )}
 
-              <label className="block space-y-1 text-xs font-medium text-[#374151]">
+              <label className="block space-y-1 text-xs font-medium text-[#374151] dark:text-foreground">
                 <span className="flex items-center justify-between">
                   <span>{t("studio.inspector.overlayScrim")}</span>
-                  <span className="font-mono tabular-nums text-[#6B7280]">
+                  <span className="font-mono tabular-nums text-[#6B7280] dark:text-muted-foreground">
                     {Math.round((hero.overlayOpacity ?? 0.4) * 100)}%
                   </span>
                 </span>
@@ -743,11 +743,11 @@ export default function OutletBuilderInspector({
       aria-label={t("builder.inspector.editSelected")}
     >
       {/* Header + Content / Style 2-Tab Switcher */}
-      <div className="border-b border-[#EEF0F4] px-4 pt-3">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#6B7280]">
+      <div className="border-b border-[#EEF0F4] dark:border-border px-4 pt-3">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#6B7280] dark:text-muted-foreground">
           {t("studio.inspector.selectedBlock")}
         </p>
-        <p className="mt-0.5 text-sm font-semibold text-[#111827]">
+        <p className="mt-0.5 text-sm font-semibold text-[#111827] dark:text-foreground">
           {getBuilderBlockLabel(block.type)}
         </p>
         <div className="mt-2 grid grid-cols-2 gap-2">
@@ -759,7 +759,7 @@ export default function OutletBuilderInspector({
               className={`relative pb-2 text-xs font-semibold capitalize transition ${
                 inspectorTab === tab
                   ? "text-[#0F1B4C]"
-                  : "text-[#6B7280] hover:text-[#111827]"
+                  : "text-[#6B7280] dark:text-muted-foreground hover:text-[#111827] dark:hover:text-foreground"
               }`}
             >
               {tab}
@@ -776,8 +776,8 @@ export default function OutletBuilderInspector({
           <div className="space-y-4">
             {/* Opt-in Eyebrow Badge (off by default) */}
             {!["spacer", "divider", "announcement_pill"].includes(block.type) && (
-              <div className="space-y-2 border-b border-[#EEF0F4] pb-3.5">
-                <label className="flex items-center justify-between gap-2 text-xs font-medium text-[#374151]">
+              <div className="space-y-2 border-b border-[#EEF0F4] dark:border-border pb-3.5">
+                <label className="flex items-center justify-between gap-2 text-xs font-medium text-[#374151] dark:text-foreground">
                   <span>{t("studio.inspector.eyebrowBadge")}</span>
                   <input
                     type="checkbox"
@@ -802,7 +802,7 @@ export default function OutletBuilderInspector({
 
             {/* Photo layout mode */}
             {isPhoto && (
-              <label className="block space-y-1 text-xs font-medium text-[#374151]">
+              <label className="block space-y-1 text-xs font-medium text-[#374151] dark:text-foreground">
                 <span>{t("builder.inspector.photoLayout")}</span>
                 <select
                   aria-label={t("builder.inspector.photoLayout")}
@@ -823,7 +823,7 @@ export default function OutletBuilderInspector({
             {/* Title & Copy */}
             {(!isPhoto || isPhotoStory) &&
               !["spacer", "divider"].includes(block.type) && (
-                <label className="block space-y-1 text-xs font-medium text-[#374151]">
+                <label className="block space-y-1 text-xs font-medium text-[#374151] dark:text-foreground">
                   <span>{t("builder.inspector.title")}</span>
                   <input
                     value={block.title || ""}
@@ -838,7 +838,7 @@ export default function OutletBuilderInspector({
               !["spacer", "divider", "announcement_pill", "quick_actions", "faq"].includes(
                 block.type,
               ) && (
-                <label className="block space-y-1 text-xs font-medium text-[#374151]">
+                <label className="block space-y-1 text-xs font-medium text-[#374151] dark:text-foreground">
                   <span>{t("builder.inspector.supportingCopy")}</span>
                   <textarea
                     value={block.body || ""}
@@ -852,20 +852,20 @@ export default function OutletBuilderInspector({
 
             {/* Photo Media Picker */}
             {isPhoto && (
-              <div className="space-y-2.5 border-t border-[#EEF0F4] pt-3.5">
+              <div className="space-y-2.5 border-t border-[#EEF0F4] dark:border-border pt-3.5">
                 <button
                   type="button"
                   onClick={() =>
                     onOpenMediaPicker?.({ kind: "block", blockId: block.id })
                   }
-                  className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-[#D1D5DB] bg-white px-3 text-xs font-semibold text-[#0F1B4C] transition hover:border-[#0F1B4C] hover:bg-[#F3F5F8]"
+                  className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-[#D1D5DB] dark:border-border bg-white dark:bg-card px-3 text-xs font-semibold text-[#0F1B4C] transition hover:border-[#0F1B4C] hover:bg-[#F3F5F8] dark:hover:bg-secondary"
                 >
                   <GalleryAddIcon size={15} aria-hidden="true" />
                   {block.imageUrl || block.image
                     ? "Change photo (Shop library)"
                     : "Choose from Shop library"}
                 </button>
-                <label className="block space-y-1 text-[11px] font-medium text-[#6B7280]">
+                <label className="block space-y-1 text-[11px] font-medium text-[#6B7280] dark:text-muted-foreground">
                   <span>{t("builder.inspector.imageUrl")}</span>
                   <input
                     value={block.imageUrl || block.image || ""}
@@ -885,7 +885,7 @@ export default function OutletBuilderInspector({
 
             {/* Short Video Embed */}
             {block.type === "video_embed" && (
-              <label className="block space-y-1 text-xs font-medium text-[#374151]">
+              <label className="block space-y-1 text-xs font-medium text-[#374151] dark:text-foreground">
                 <span>{t("studio.inspector.videoUrlLabel")}</span>
                 <input
                   value={block.videoUrl || ""}
@@ -899,8 +899,8 @@ export default function OutletBuilderInspector({
 
             {/* Voucher Banner Fields */}
             {block.type === "voucher_banner" && (
-              <div className="space-y-3 border-t border-[#EEF0F4] pt-3.5">
-                <label className="block space-y-1 text-xs font-medium text-[#374151]">
+              <div className="space-y-3 border-t border-[#EEF0F4] dark:border-border pt-3.5">
+                <label className="block space-y-1 text-xs font-medium text-[#374151] dark:text-foreground">
                   <span>{t("studio.inspector.voucherCodeOverride")}</span>
                   <input
                     value={block.voucherCode || ""}
@@ -910,7 +910,7 @@ export default function OutletBuilderInspector({
                     className="studio-input font-mono"
                   />
                 </label>
-                <label className="block space-y-1 text-xs font-medium text-[#374151]">
+                <label className="block space-y-1 text-xs font-medium text-[#374151] dark:text-foreground">
                   <span>{t("studio.inspector.discountLabel")}</span>
                   <input
                     value={block.voucherDiscount || ""}
@@ -925,9 +925,9 @@ export default function OutletBuilderInspector({
 
             {/* CTA & Link Fields */}
             {["cta", "voucher_banner", "announcement_pill"].includes(block.type) && (
-              <div className="space-y-3 border-t border-[#EEF0F4] pt-3.5">
+              <div className="space-y-3 border-t border-[#EEF0F4] dark:border-border pt-3.5">
                 {block.type !== "announcement_pill" && (
-                  <label className="block space-y-1 text-xs font-medium text-[#374151]">
+                  <label className="block space-y-1 text-xs font-medium text-[#374151] dark:text-foreground">
                     <span>{t("builder.inspector.buttonLabel")}</span>
                     <input
                       value={block.cta || ""}
@@ -938,7 +938,7 @@ export default function OutletBuilderInspector({
                     />
                   </label>
                 )}
-                <label className="block space-y-1 text-xs font-medium text-[#374151]">
+                <label className="block space-y-1 text-xs font-medium text-[#374151] dark:text-foreground">
                   <span>{t("builder.inspector.buttonLink")}</span>
                   <input
                     value={block.buttonLink || ""}
@@ -953,8 +953,8 @@ export default function OutletBuilderInspector({
 
             {/* Quick Action Bar */}
             {block.type === "quick_actions" && (
-              <div className="space-y-3 border-t border-[#EEF0F4] pt-3.5">
-                <label className="block space-y-1 text-xs font-medium text-[#374151]">
+              <div className="space-y-3 border-t border-[#EEF0F4] dark:border-border pt-3.5">
+                <label className="block space-y-1 text-xs font-medium text-[#374151] dark:text-foreground">
                   <span>{t("studio.inspector.whatsappLabel")}</span>
                   <input
                     value={block.quickActions?.whatsapp || ""}
@@ -971,7 +971,7 @@ export default function OutletBuilderInspector({
                     className="studio-input"
                   />
                 </label>
-                <label className="block space-y-1 text-xs font-medium text-[#374151]">
+                <label className="block space-y-1 text-xs font-medium text-[#374151] dark:text-foreground">
                   <span>{t("studio.inspector.wazeLabel")}</span>
                   <input
                     value={block.quickActions?.waze || ""}
@@ -988,7 +988,7 @@ export default function OutletBuilderInspector({
                     className="studio-input"
                   />
                 </label>
-                <label className="block space-y-1 text-xs font-medium text-[#374151]">
+                <label className="block space-y-1 text-xs font-medium text-[#374151] dark:text-foreground">
                   <span>{t("studio.inspector.googleMapsLabel")}</span>
                   <input
                     value={block.quickActions?.googleMaps || ""}
@@ -1005,7 +1005,7 @@ export default function OutletBuilderInspector({
                     className="studio-input"
                   />
                 </label>
-                <label className="block space-y-1 text-xs font-medium text-[#374151]">
+                <label className="block space-y-1 text-xs font-medium text-[#374151] dark:text-foreground">
                   <span>{t("studio.inspector.phoneNumber")}</span>
                   <input
                     value={block.quickActions?.phone || ""}
@@ -1027,12 +1027,12 @@ export default function OutletBuilderInspector({
 
             {/* Product Showcase Controls */}
             {block.type === "product_grid" && (
-              <div className="space-y-3 border-t border-[#EEF0F4] pt-3.5">
+              <div className="space-y-3 border-t border-[#EEF0F4] dark:border-border pt-3.5">
                 <div>
-                  <span className="mb-1.5 block text-xs font-medium text-[#374151]">
+                  <span className="mb-1.5 block text-xs font-medium text-[#374151] dark:text-foreground">
                     {t("studio.inspector.sourceMode")}
                   </span>
-                  <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#F3F5F8] p-1">
+                  <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#F3F5F8] dark:bg-secondary p-1">
                     {([
                       { id: "auto_top", label: "Auto top" },
                       { id: "manual", label: "Manual pick" },
@@ -1043,8 +1043,8 @@ export default function OutletBuilderInspector({
                         onClick={() => onUpdateBlock({ productMode: mode.id })}
                         className={`h-7 rounded-md text-xs font-semibold transition ${
                           (block.productMode ?? "auto_top") === mode.id
-                            ? "bg-white text-[#0F1B4C] shadow-sm"
-                            : "text-[#6B7280]"
+                            ? "bg-white dark:bg-card text-[#0F1B4C] shadow-sm"
+                            : "text-[#6B7280] dark:text-muted-foreground"
                         }`}
                       >
                         {mode.label}
@@ -1054,10 +1054,10 @@ export default function OutletBuilderInspector({
                 </div>
 
                 <div>
-                  <span className="mb-1.5 block text-xs font-medium text-[#374151]">
+                  <span className="mb-1.5 block text-xs font-medium text-[#374151] dark:text-foreground">
                     {t("studio.inspector.columns")}
                   </span>
-                  <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F3F5F8] p-1">
+                  <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F3F5F8] dark:bg-secondary p-1">
                     {([2, 3, 4] as const).map((cols) => (
                       <button
                         key={cols}
@@ -1065,8 +1065,8 @@ export default function OutletBuilderInspector({
                         onClick={() => onUpdateBlock({ productColumns: cols })}
                         className={`h-7 rounded-md text-xs font-semibold tabular-nums transition ${
                           (block.productColumns ?? 4) === cols
-                            ? "bg-white text-[#0F1B4C] shadow-sm"
-                            : "text-[#6B7280]"
+                            ? "bg-white dark:bg-card text-[#0F1B4C] shadow-sm"
+                            : "text-[#6B7280] dark:text-muted-foreground"
                         }`}
                       >
                         {t("studio.inspector.colsCount", { count: cols })}
@@ -1076,10 +1076,10 @@ export default function OutletBuilderInspector({
                 </div>
 
                 <div className="space-y-2">
-                  <span className="block text-xs font-medium text-[#374151]">
+                  <span className="block text-xs font-medium text-[#374151] dark:text-foreground">
                     {t("studio.inspector.visibleFields")}
                   </span>
-                  <label className="flex items-center justify-between text-xs text-[#374151]">
+                  <label className="flex items-center justify-between text-xs text-[#374151] dark:text-foreground">
                     <span>{t("studio.inspector.showPrice")}</span>
                     <input
                       type="checkbox"
@@ -1090,7 +1090,7 @@ export default function OutletBuilderInspector({
                       className="accent-[#0F1B4C]"
                     />
                   </label>
-                  <label className="flex items-center justify-between text-xs text-[#374151]">
+                  <label className="flex items-center justify-between text-xs text-[#374151] dark:text-foreground">
                     <span>{t("studio.inspector.showDescription")}</span>
                     <input
                       type="checkbox"
@@ -1103,7 +1103,7 @@ export default function OutletBuilderInspector({
                       className="accent-[#0F1B4C]"
                     />
                   </label>
-                  <label className="flex items-center justify-between text-xs text-[#374151]">
+                  <label className="flex items-center justify-between text-xs text-[#374151] dark:text-foreground">
                     <span>{t("studio.inspector.showBookingTag")}</span>
                     <input
                       type="checkbox"
@@ -1121,13 +1121,13 @@ export default function OutletBuilderInspector({
                 {(block.productMode === "manual" ||
                   (block.productIds && block.productIds.length > 0)) && (
                   <div>
-                    <p className="text-xs font-medium text-[#374151]">
+                    <p className="text-xs font-medium text-[#374151] dark:text-foreground">
                       {t("builder.inspector.productsFromOutlet")}
                     </p>
-                    <div className="mt-2 max-h-56 space-y-2.5 overflow-y-auto rounded-lg border border-[#E5E7EB] p-2">
+                    <div className="mt-2 max-h-56 space-y-2.5 overflow-y-auto rounded-lg border border-[#E5E7EB] dark:border-border p-2">
                       {productGroups.map(([categoryKey, group]) => (
                         <section key={categoryKey}>
-                          <h4 className="sticky top-0 z-[1] flex items-center justify-between bg-white px-1 py-1 text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">
+                          <h4 className="sticky top-0 z-[1] flex items-center justify-between bg-white dark:bg-card px-1 py-1 text-[10px] font-semibold uppercase tracking-wide text-[#6B7280] dark:text-muted-foreground">
                             <span className="truncate">{group.label}</span>
                             <span className="font-mono tabular-nums">
                               {group.products.length}
@@ -1137,7 +1137,7 @@ export default function OutletBuilderInspector({
                             {group.products.map((product) => (
                               <label
                                 key={product.id}
-                                className="flex items-start gap-2 rounded-md px-1.5 py-1.5 text-xs hover:bg-[#F3F5F8]"
+                                className="flex items-start gap-2 rounded-md px-1.5 py-1.5 text-xs hover:bg-[#F3F5F8] dark:hover:bg-secondary"
                               >
                                 <input
                                   type="checkbox"
@@ -1155,10 +1155,10 @@ export default function OutletBuilderInspector({
                                     });
                                   }}
                                 />
-                                <span className="min-w-0 flex-1 break-words text-[#111827]">
+                                <span className="min-w-0 flex-1 break-words text-[#111827] dark:text-foreground">
                                   {product.name}
                                 </span>
-                                <span className="shrink-0 font-mono text-[10px] tabular-nums text-[#6B7280]">
+                                <span className="shrink-0 font-mono text-[10px] tabular-nums text-[#6B7280] dark:text-muted-foreground">
                                   {formatMYR(Number(product.base_price))}
                                 </span>
                               </label>
@@ -1174,12 +1174,12 @@ export default function OutletBuilderInspector({
 
             {/* Gallery Controls */}
             {block.type === "gallery" && (
-              <div className="space-y-3 border-t border-[#EEF0F4] pt-3.5">
+              <div className="space-y-3 border-t border-[#EEF0F4] dark:border-border pt-3.5">
                 <div>
-                  <span className="mb-1.5 block text-xs font-medium text-[#374151]">
+                  <span className="mb-1.5 block text-xs font-medium text-[#374151] dark:text-foreground">
                     {t("studio.inspector.galleryDisplay")}
                   </span>
-                  <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F3F5F8] p-1">
+                  <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F3F5F8] dark:bg-secondary p-1">
                     {(["collage", "swipe", "carousel"] as GalleryLayoutMode[]).map(
                       (mode) => (
                         <button
@@ -1188,8 +1188,8 @@ export default function OutletBuilderInspector({
                           onClick={() => onUpdateBlock({ galleryLayout: mode })}
                           className={`h-7 rounded-md text-xs font-semibold capitalize transition ${
                             (block.galleryLayout ?? "collage") === mode
-                              ? "bg-white text-[#0F1B4C] shadow-sm"
-                              : "text-[#6B7280]"
+                              ? "bg-white dark:bg-card text-[#0F1B4C] shadow-sm"
+                              : "text-[#6B7280] dark:text-muted-foreground"
                           }`}
                         >
                           {mode}
@@ -1201,7 +1201,7 @@ export default function OutletBuilderInspector({
 
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-[#374151]">
+                    <span className="text-xs font-medium text-[#374151] dark:text-foreground">
                       {t("common:format.total", { text: t("builder.inspector.galleryImages"), total: gallery.length })}
                     </span>
                     {gallery.length < 50 && (
@@ -1219,7 +1219,7 @@ export default function OutletBuilderInspector({
                     {gallery.map((item, index) => (
                       <div
                         key={`${item.url}-${index}`}
-                        className="group relative aspect-[4/3] overflow-hidden rounded-lg border border-[#E5E7EB] bg-[#F3F5F8]"
+                        className="group relative aspect-[4/3] overflow-hidden rounded-lg border border-[#E5E7EB] dark:border-border bg-[#F3F5F8] dark:bg-secondary"
                       >
                         <NextImage unoptimized width={800} height={600}
                           src={item.url}
@@ -1247,9 +1247,9 @@ export default function OutletBuilderInspector({
 
             {/* FAQ Accordion Editor */}
             {block.type === "faq" && (
-              <div className="space-y-3 border-t border-[#EEF0F4] pt-3.5">
+              <div className="space-y-3 border-t border-[#EEF0F4] dark:border-border pt-3.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-[#374151]">
+                  <span className="text-xs font-medium text-[#374151] dark:text-foreground">
                     {t("studio.inspector.questionsCount", { count: block.faqItems?.length ?? 0 })}
                   </span>
                   <button
@@ -1275,7 +1275,7 @@ export default function OutletBuilderInspector({
                   {(block.faqItems ?? []).map((item, index) => (
                     <div key={item.id} className="space-y-2 py-3 first:pt-0">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-semibold text-[#6B7280]">
+                        <span className="text-[11px] font-semibold text-[#6B7280] dark:text-muted-foreground">
                           Q{index + 1}
                         </span>
                         <button
@@ -1329,10 +1329,10 @@ export default function OutletBuilderInspector({
 
             {/* Spacer Height */}
             {block.type === "spacer" && (
-              <label className="block space-y-1 text-xs font-medium text-[#374151]">
+              <label className="block space-y-1 text-xs font-medium text-[#374151] dark:text-foreground">
                 <span className="flex items-center justify-between">
                   <span>{t("studio.inspector.spacerHeight")}</span>
-                  <span className="font-mono tabular-nums text-[#6B7280]">
+                  <span className="font-mono tabular-nums text-[#6B7280] dark:text-muted-foreground">
                     {block.minHeightPx ?? 48}{t("studio.inspector.pxUnit")}
                   </span>
                 </span>
@@ -1362,8 +1362,8 @@ export default function OutletBuilderInspector({
               })[key];
               const custom = Boolean(block.overrides?.[key]);
               return (
-                <div key={key} className="space-y-1 border-t border-[#EEF0F4] pt-3.5">
-                  <label className="block space-y-1 text-xs font-medium text-[#374151]">
+                <div key={key} className="space-y-1 border-t border-[#EEF0F4] dark:border-border pt-3.5">
+                  <label className="block space-y-1 text-xs font-medium text-[#374151] dark:text-foreground">
                     <span>{t("studio.inspector.customizeDisplayCopy")} {label}</span>
                     <input
                       value={block.overrides?.[key] || ""}
@@ -1381,7 +1381,7 @@ export default function OutletBuilderInspector({
                       className="studio-input"
                     />
                   </label>
-                  <p className="flex items-center gap-2 text-[11px] text-[#6B7280]">
+                  <p className="flex items-center gap-2 text-[11px] text-[#6B7280] dark:text-muted-foreground">
                     {custom
                       ? t("builder.inspector.custom")
                       : t("builder.inspector.usingOutletData")}
@@ -1410,19 +1410,19 @@ export default function OutletBuilderInspector({
           <div className="divide-y divide-[#EEF0F4]">
             {/* 1. Layout Controls */}
             <section className="space-y-3 pb-4">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#6B7280]">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#6B7280] dark:text-muted-foreground">
                 {t("studio.inspector.layoutAndSpacing")}
               </p>
 
               {/* Semantic Width Presets (1/4 · 1/3 · 1/2 · 2/3 · Full) */}
               <div>
-                <div className="mb-1.5 flex items-center justify-between text-xs font-medium text-[#374151]">
+                <div className="mb-1.5 flex items-center justify-between text-xs font-medium text-[#374151] dark:text-foreground">
                   <span>{t("studio.inspector.width")}</span>
-                  <span className="font-mono text-[11px] tabular-nums text-[#6B7280]">
+                  <span className="font-mono text-[11px] tabular-nums text-[#6B7280] dark:text-muted-foreground">
                     {effectiveColSpan} / 12 cols
                   </span>
                 </div>
-                <div className="grid grid-cols-5 gap-1 rounded-lg bg-[#F3F5F8] p-1">
+                <div className="grid grid-cols-5 gap-1 rounded-lg bg-[#F3F5F8] dark:bg-secondary p-1">
                   {SEMANTIC_WIDTH_PRESETS.map((preset) => {
                     const disabled = preset.cols < minCol;
                     const active = effectiveColSpan === preset.cols;
@@ -1436,10 +1436,10 @@ export default function OutletBuilderInspector({
                         }
                         className={`h-7 rounded-md text-[11px] font-semibold tabular-nums transition ${
                           active
-                            ? "bg-white text-[#0F1B4C] shadow-sm"
+                            ? "bg-white dark:bg-card text-[#0F1B4C] shadow-sm"
                             : disabled
                               ? "cursor-not-allowed text-[#9CA3AF]/60"
-                              : "text-[#4B5563] hover:text-[#111827]"
+                              : "text-[#4B5563] dark:text-muted-foreground hover:text-[#111827] dark:hover:text-foreground"
                         }`}
                       >
                         {preset.shortLabel}
@@ -1453,10 +1453,10 @@ export default function OutletBuilderInspector({
               {isVisual && block.type !== "spacer" ? (
                 <>
                   <div>
-                    <span className="mb-1.5 block text-xs font-medium text-[#374151]">
+                    <span className="mb-1.5 block text-xs font-medium text-[#374151] dark:text-foreground">
                       {t("studio.inspector.aspectRatio")}
                     </span>
-                    <div className="grid grid-cols-5 gap-1 rounded-lg bg-[#F3F5F8] p-1">
+                    <div className="grid grid-cols-5 gap-1 rounded-lg bg-[#F3F5F8] dark:bg-secondary p-1">
                       {ASPECT_RATIO_PRESETS.map((ratio: AspectRatioPreset) => (
                         <button
                           key={ratio}
@@ -1464,8 +1464,8 @@ export default function OutletBuilderInspector({
                           onClick={() => onUpdateBlock({ aspectRatio: ratio })}
                           className={`h-7 rounded-md text-[11px] font-semibold tabular-nums transition ${
                             (block.aspectRatio ?? "auto") === ratio
-                              ? "bg-white text-[#0F1B4C] shadow-sm"
-                              : "text-[#4B5563]"
+                              ? "bg-white dark:bg-card text-[#0F1B4C] shadow-sm"
+                              : "text-[#4B5563] dark:text-muted-foreground"
                           }`}
                         >
                           {ratio === "auto" ? "Auto" : ratio}
@@ -1473,10 +1473,10 @@ export default function OutletBuilderInspector({
                       ))}
                     </div>
                   </div>
-                  <label className="block space-y-1 text-xs font-medium text-[#374151]">
+                  <label className="block space-y-1 text-xs font-medium text-[#374151] dark:text-foreground">
                     <span className="flex items-center justify-between">
                       <span>{t("studio.inspector.minHeight")}</span>
-                      <span className="font-mono tabular-nums text-[#6B7280]">
+                      <span className="font-mono tabular-nums text-[#6B7280] dark:text-muted-foreground">
                         {block.minHeightPx ?? 240}{t("studio.inspector.pxUnit")}
                       </span>
                     </span>
@@ -1498,10 +1498,10 @@ export default function OutletBuilderInspector({
                 block.type !== "spacer" &&
                 block.type !== "divider" && (
                   <div>
-                    <span className="mb-1.5 block text-xs font-medium text-[#374151]">
+                    <span className="mb-1.5 block text-xs font-medium text-[#374151] dark:text-foreground">
                       {t("studio.inspector.heightDensity")}
                     </span>
-                    <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F3F5F8] p-1">
+                    <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F3F5F8] dark:bg-secondary p-1">
                       {(["auto", "compact", "tall"] as BlockHeightMode[]).map(
                         (mode) => (
                           <button
@@ -1510,8 +1510,8 @@ export default function OutletBuilderInspector({
                             onClick={() => onUpdateBlock({ heightMode: mode })}
                             className={`h-7 rounded-md text-xs font-semibold capitalize transition ${
                               (block.heightMode ?? "auto") === mode
-                                ? "bg-white text-[#0F1B4C] shadow-sm"
-                                : "text-[#6B7280]"
+                                ? "bg-white dark:bg-card text-[#0F1B4C] shadow-sm"
+                                : "text-[#6B7280] dark:text-muted-foreground"
                             }`}
                           >
                             {mode}
@@ -1527,10 +1527,10 @@ export default function OutletBuilderInspector({
               {block.type !== "spacer" && block.type !== "divider" && (
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <span className="mb-1.5 block text-xs font-medium text-[#374151]">
+                    <span className="mb-1.5 block text-xs font-medium text-[#374151] dark:text-foreground">
                       {t("studio.inspector.align")}
                     </span>
-                    <div className="grid grid-cols-3 gap-0.5 rounded-lg bg-[#F3F5F8] p-0.5">
+                    <div className="grid grid-cols-3 gap-0.5 rounded-lg bg-[#F3F5F8] dark:bg-secondary p-0.5">
                       {(["left", "center", "right"] as const).map((align) => (
                         <button
                           key={align}
@@ -1542,8 +1542,8 @@ export default function OutletBuilderInspector({
                           }
                           className={`h-7 rounded-md text-[11px] font-semibold uppercase transition ${
                             (block.style?.textAlign ?? "left") === align
-                              ? "bg-white text-[#0F1B4C] shadow-sm"
-                              : "text-[#6B7280]"
+                              ? "bg-white dark:bg-card text-[#0F1B4C] shadow-sm"
+                              : "text-[#6B7280] dark:text-muted-foreground"
                           }`}
                         >
                           {align[0]}
@@ -1553,10 +1553,10 @@ export default function OutletBuilderInspector({
                   </div>
 
                   <div>
-                    <span className="mb-1.5 block text-xs font-medium text-[#374151]">
+                    <span className="mb-1.5 block text-xs font-medium text-[#374151] dark:text-foreground">
                       {t("studio.inspector.padding")}
                     </span>
-                    <div className="grid grid-cols-3 gap-0.5 rounded-lg bg-[#F3F5F8] p-0.5">
+                    <div className="grid grid-cols-3 gap-0.5 rounded-lg bg-[#F3F5F8] dark:bg-secondary p-0.5">
                       {([
                         { id: "sm", label: "S" },
                         { id: "md", label: "M" },
@@ -1569,8 +1569,8 @@ export default function OutletBuilderInspector({
                             onClick={() => onUpdateBlock({ padding: pad.id })}
                             className={`h-7 rounded-md text-[11px] font-semibold transition ${
                               (block.padding ?? "md") === pad.id
-                                ? "bg-white text-[#0F1B4C] shadow-sm"
-                                : "text-[#6B7280]"
+                                ? "bg-white dark:bg-card text-[#0F1B4C] shadow-sm"
+                                : "text-[#6B7280] dark:text-muted-foreground"
                             }`}
                           >
                             {pad.label}
@@ -1587,14 +1587,14 @@ export default function OutletBuilderInspector({
             {block.type !== "spacer" && block.type !== "divider" && (
               <section className="space-y-3 py-4">
                 <div className="flex items-center justify-between">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#6B7280]">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#6B7280] dark:text-muted-foreground">
                     {t("studio.inspector.surfaceAndBackground")}
                   </p>
                   <span
                     className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
                       contrastSurface === "dark"
                         ? "bg-[#0F1B4C] text-white"
-                        : "bg-[#F3F5F8] text-[#374151]"
+                        : "bg-[#F3F5F8] dark:bg-secondary text-[#374151] dark:text-foreground"
                     }`}
                   >
                     {contrastSurface === "dark" ? "Dark surface · White text" : "Light surface"}
@@ -1602,7 +1602,7 @@ export default function OutletBuilderInspector({
                 </div>
 
                 {/* Mode selector: Solid | Gradient | Photo */}
-                <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F3F5F8] p-1">
+                <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F3F5F8] dark:bg-secondary p-1">
                   {(["solid", "gradient", "photo"] as SurfaceMode[]).map(
                     (mode) => (
                       <button
@@ -1611,8 +1611,8 @@ export default function OutletBuilderInspector({
                         onClick={() => patchSurface({ mode })}
                         className={`h-7 rounded-md text-xs font-semibold capitalize transition ${
                           surface.mode === mode
-                            ? "bg-white text-[#0F1B4C] shadow-sm"
-                            : "text-[#6B7280]"
+                            ? "bg-white dark:bg-card text-[#0F1B4C] shadow-sm"
+                            : "text-[#6B7280] dark:text-muted-foreground"
                         }`}
                       >
                         {mode}
@@ -1661,13 +1661,13 @@ export default function OutletBuilderInspector({
                             className={`flex h-9 items-end rounded-lg border p-1.5 text-left transition ${
                               active
                                 ? "border-[#0F1B4C] ring-2 ring-[#0F1B4C]/25"
-                                : "border-[#E5E7EB]"
+                                : "border-[#E5E7EB] dark:border-border"
                             }`}
                             style={{
                               backgroundImage: `linear-gradient(${preset.angle}deg, ${preset.from}, ${preset.to})`,
                             }}
                           >
-                            <span className="truncate rounded bg-white/80 px-1 text-[9px] font-semibold text-[#111827]">
+                            <span className="truncate rounded bg-white/80 px-1 text-[9px] font-semibold text-[#111827] dark:text-foreground">
                               {preset.label}
                             </span>
                           </button>
@@ -1676,7 +1676,7 @@ export default function OutletBuilderInspector({
                     </div>
 
                     <div className="space-y-2">
-                      <span className="block text-[11px] font-medium text-[#6B7280]">
+                      <span className="block text-[11px] font-medium text-[#6B7280] dark:text-muted-foreground">
                         {t("studio.inspector.startColor")}
                       </span>
                       <ColorPickerPopover
@@ -1691,7 +1691,7 @@ export default function OutletBuilderInspector({
                         }
                         onChangeEnd={onCommitEnd}
                       />
-                      <span className="block pt-1 text-[11px] font-medium text-[#6B7280]">
+                      <span className="block pt-1 text-[11px] font-medium text-[#6B7280] dark:text-muted-foreground">
                         {t("studio.inspector.endColor")}
                       </span>
                       <ColorPickerPopover
@@ -1708,10 +1708,10 @@ export default function OutletBuilderInspector({
                       />
                     </div>
 
-                    <label className="block space-y-1 text-xs font-medium text-[#374151]">
+                    <label className="block space-y-1 text-xs font-medium text-[#374151] dark:text-foreground">
                       <span className="flex items-center justify-between">
                         <span>{t("studio.inspector.angle")}</span>
-                        <span className="font-mono tabular-nums text-[#6B7280]">
+                        <span className="font-mono tabular-nums text-[#6B7280] dark:text-muted-foreground">
                           {surface.gradientAngle ?? 135}°
                         </span>
                       </span>
@@ -1745,7 +1745,7 @@ export default function OutletBuilderInspector({
                           blockId: block.id,
                         })
                       }
-                      className="flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-[#D1D5DB] bg-white px-3 text-xs font-semibold text-[#0F1B4C] transition hover:border-[#0F1B4C]"
+                      className="flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-[#D1D5DB] dark:border-border bg-white dark:bg-card px-3 text-xs font-semibold text-[#0F1B4C] transition hover:border-[#0F1B4C]"
                     >
                       <GalleryAddIcon size={14} aria-hidden="true" />
                       {surface.photoUrl
@@ -1753,7 +1753,7 @@ export default function OutletBuilderInspector({
                         : "Choose background photo"}
                     </button>
 
-                    <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#F3F5F8] p-1">
+                    <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#F3F5F8] dark:bg-secondary p-1">
                       {([
                         { id: "cover", label: "Fill (Cover)" },
                         { id: "contain", label: "Fit (Contain)" },
@@ -1766,8 +1766,8 @@ export default function OutletBuilderInspector({
                           }
                           className={`h-7 rounded-md text-[11px] font-semibold transition ${
                             (surface.photoFit ?? "cover") === fit.id
-                              ? "bg-white text-[#0F1B4C] shadow-sm"
-                              : "text-[#6B7280]"
+                              ? "bg-white dark:bg-card text-[#0F1B4C] shadow-sm"
+                              : "text-[#6B7280] dark:text-muted-foreground"
                           }`}
                         >
                           {fit.label}
@@ -1788,10 +1788,10 @@ export default function OutletBuilderInspector({
                     )}
 
                     <div>
-                      <span className="mb-1.5 block text-xs font-medium text-[#374151]">
+                      <span className="mb-1.5 block text-xs font-medium text-[#374151] dark:text-foreground">
                         {t("studio.inspector.overlayScrim")}
                       </span>
-                      <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F3F5F8] p-1">
+                      <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F3F5F8] dark:bg-secondary p-1">
                         {(["none", "dark", "light"] as PhotoOverlayMode[]).map(
                           (overlay) => (
                             <button
@@ -1805,8 +1805,8 @@ export default function OutletBuilderInspector({
                               }
                               className={`h-7 rounded-md text-xs font-semibold capitalize transition ${
                                 (surface.overlayMode ?? "dark") === overlay
-                                  ? "bg-white text-[#0F1B4C] shadow-sm"
-                                  : "text-[#6B7280]"
+                                  ? "bg-white dark:bg-card text-[#0F1B4C] shadow-sm"
+                                  : "text-[#6B7280] dark:text-muted-foreground"
                               }`}
                             >
                               {overlay}
@@ -1817,10 +1817,10 @@ export default function OutletBuilderInspector({
                     </div>
 
                     {(surface.overlayMode ?? "dark") !== "none" && (
-                      <label className="block space-y-1 text-xs font-medium text-[#374151]">
+                      <label className="block space-y-1 text-xs font-medium text-[#374151] dark:text-foreground">
                         <span className="flex items-center justify-between">
                           <span>{t("studio.inspector.scrimStrength")}</span>
-                          <span className="font-mono tabular-nums text-[#6B7280]">
+                          <span className="font-mono tabular-nums text-[#6B7280] dark:text-muted-foreground">
                             {Math.round((surface.overlayOpacity ?? 0.45) * 100)}%
                           </span>
                         </span>
@@ -1847,10 +1847,10 @@ export default function OutletBuilderInspector({
                 {/* Framing & Button Style */}
                 <div className="space-y-3 pt-1">
                   <div>
-                    <span className="mb-1.5 block text-xs font-medium text-[#374151]">
+                    <span className="mb-1.5 block text-xs font-medium text-[#374151] dark:text-foreground">
                       {t("studio.inspector.cardFraming")}
                     </span>
-                    <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F3F5F8] p-1">
+                    <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F3F5F8] dark:bg-secondary p-1">
                       {(["bordered", "borderless", "elevated"] as CardFraming[]).map(
                         (framing) => (
                           <button
@@ -1859,8 +1859,8 @@ export default function OutletBuilderInspector({
                             onClick={() => patchSurface({ framing })}
                             className={`h-7 rounded-md text-[11px] font-semibold capitalize transition ${
                               (surface.framing ?? theme.cardStyle) === framing
-                                ? "bg-white text-[#0F1B4C] shadow-sm"
-                                : "text-[#6B7280]"
+                                ? "bg-white dark:bg-card text-[#0F1B4C] shadow-sm"
+                                : "text-[#6B7280] dark:text-muted-foreground"
                             }`}
                           >
                             {framing}
@@ -1872,10 +1872,10 @@ export default function OutletBuilderInspector({
 
                   {["cta", "voucher_banner"].includes(block.type) && (
                     <div>
-                      <span className="mb-1.5 block text-xs font-medium text-[#374151]">
+                      <span className="mb-1.5 block text-xs font-medium text-[#374151] dark:text-foreground">
                         {t("studio.inspector.buttonStyle")}
                       </span>
-                      <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F3F5F8] p-1">
+                      <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F3F5F8] dark:bg-secondary p-1">
                         {(["solid", "outline", "link"] as ButtonVisualStyle[]).map(
                           (style) => (
                             <button
@@ -1884,8 +1884,8 @@ export default function OutletBuilderInspector({
                               onClick={() => patchSurface({ buttonStyle: style })}
                               className={`h-7 rounded-md text-[11px] font-semibold capitalize transition ${
                                 (surface.buttonStyle ?? "solid") === style
-                                  ? "bg-white text-[#0F1B4C] shadow-sm"
-                                  : "text-[#6B7280]"
+                                  ? "bg-white dark:bg-card text-[#0F1B4C] shadow-sm"
+                                  : "text-[#6B7280] dark:text-muted-foreground"
                               }`}
                             >
                               {style}
@@ -1901,14 +1901,14 @@ export default function OutletBuilderInspector({
 
             {/* 3. Mobile Responsive Override */}
             <section className="space-y-3 pt-4">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#6B7280]">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#6B7280] dark:text-muted-foreground">
                 {t("studio.inspector.mobileOverride")}
               </p>
               <div>
-                <span className="mb-1.5 block text-xs font-medium text-[#374151]">
+                <span className="mb-1.5 block text-xs font-medium text-[#374151] dark:text-foreground">
                   {t("studio.inspector.mobileWidth")}
                 </span>
-                <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F3F5F8] p-1">
+                <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F3F5F8] dark:bg-secondary p-1">
                   {([
                     { id: undefined, label: "Auto" },
                     { id: "half" as const, label: "1/2" },
@@ -1924,8 +1924,8 @@ export default function OutletBuilderInspector({
                       }
                       className={`h-7 rounded-md text-xs font-semibold transition ${
                         block.mobile?.span === opt.id
-                          ? "bg-white text-[#0F1B4C] shadow-sm"
-                          : "text-[#6B7280]"
+                          ? "bg-white dark:bg-card text-[#0F1B4C] shadow-sm"
+                          : "text-[#6B7280] dark:text-muted-foreground"
                       }`}
                     >
                       {opt.label}
@@ -1933,7 +1933,7 @@ export default function OutletBuilderInspector({
                   ))}
                 </div>
               </div>
-              <label className="flex items-center justify-between text-xs font-medium text-[#374151]">
+              <label className="flex items-center justify-between text-xs font-medium text-[#374151] dark:text-foreground">
                 <span>{t("studio.inspector.hideOnMobile")}</span>
                 <input
                   type="checkbox"

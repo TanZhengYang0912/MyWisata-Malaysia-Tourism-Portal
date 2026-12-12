@@ -3,7 +3,9 @@
 import Image from 'next/image';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { MapPin, RefreshCw, ShieldCheck } from 'lucide-react';
+import { MapPointIcon } from '@solar-icons/react/linear/map-point';
+import { RefreshIcon } from '@solar-icons/react/linear/refresh';
+import { ShieldCheckIcon } from '@solar-icons/react/linear/shield-check';
 import { VendorInviteWizard } from '@/components/vendor/vendor-invite-wizard';
 import { buildVendorInviteSupportMailto } from '@/components/vendor/vendor-invite-wizard-state';
 import type { VendorInvitePreview } from '@/lib/recommendations/vendor-invite-preview';
@@ -73,7 +75,7 @@ export default function VendorInviteClient({ token }: { token: string }) {
           <p className="mt-3 text-sm text-muted-foreground">{state.message}</p>
           {state.retryable && (
             <button type="button" onClick={loadPreview} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white">
-              <RefreshCw size={15} /> {t('invite.actions.retry')}
+              <RefreshIcon size={15} /> {t('invite.actions.retry')}
             </button>
           )}
           <div className="mt-5 flex flex-wrap justify-center gap-x-4 gap-y-2 text-sm font-semibold text-primary">
@@ -105,7 +107,7 @@ export default function VendorInviteClient({ token }: { token: string }) {
               <li>{t('invite.event.stepEvents')}</li>
             </ol>
             <p className="flex items-start gap-2 rounded-xl bg-secondary/50 px-4 py-3 text-xs">
-              <ShieldCheck size={15} className="mt-0.5 shrink-0 text-primary" /> {t('invite.event.kycNotice')}
+              <ShieldCheckIcon size={15} className="mt-0.5 shrink-0 text-primary" /> {t('invite.event.kycNotice')}
             </p>
           </section>
           <VendorInviteWizard token={token} preview={preview} onReload={loadPreview} />
@@ -151,7 +153,7 @@ export default function VendorInviteClient({ token }: { token: string }) {
             </div>
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('invite.fields.googleLocation')}</p>
-              <p className="mt-1 flex items-start gap-2 text-sm text-foreground"><MapPin size={15} className="mt-0.5 shrink-0 text-primary" /> {preview.recommendation.formattedAddress ?? preview.recommendation.locationName ?? t('invite.notProvided')}</p>
+              <p className="mt-1 flex items-start gap-2 text-sm text-foreground"><MapPointIcon size={15} className="mt-0.5 shrink-0 text-primary" /> {preview.recommendation.formattedAddress ?? preview.recommendation.locationName ?? t('invite.notProvided')}</p>
             </div>
             {preview.recommendation.images.length > 0 && (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -164,7 +166,7 @@ export default function VendorInviteClient({ token }: { token: string }) {
             )}
           </div>
           <p className="mt-5 flex items-start gap-2 rounded-xl bg-secondary/50 px-4 py-3 text-xs leading-5 text-muted-foreground">
-            <ShieldCheck size={15} className="mt-0.5 shrink-0 text-primary" /> {t('invite.recommendation.photoNotice')}
+            <ShieldCheckIcon size={15} className="mt-0.5 shrink-0 text-primary" /> {t('invite.recommendation.photoNotice')}
           </p>
         </section>
 

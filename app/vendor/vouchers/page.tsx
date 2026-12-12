@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'next/navigation';
@@ -18,7 +19,19 @@ import { Pagination as SharedPagination } from '@/components/shared/pagination';
 import BatchActionBar from '@/components/vendor/batch-action-bar';
 import { useActionFeedback } from '@/components/providers/action-feedback';
 import ActionConfirmationDialog from '@/components/vendor/action-confirmation-dialog';
-import VoucherCsvBuilder, { type VoucherCsvDraftRecord } from '@/components/vendor/voucher-csv-builder';
+import type { VoucherCsvDraftRecord } from '@/components/vendor/voucher-csv-builder';
+
+const VoucherCsvBuilder = dynamic(
+  () => import('@/components/vendor/voucher-csv-builder'),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/35 backdrop-blur-[2px] dark:bg-black/60">
+        <span className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+      </div>
+    ),
+  },
+);
 import { VoucherTicket } from '@/components/vouchers/voucher-ticket';
 import { voucherConfirmationCopy } from '@/lib/vendor/voucher-ui';
 import { buildVoucherCsv } from '@/lib/vendor/voucher-csv-builder';
@@ -27,6 +40,7 @@ import type { VoucherCsvDraftDocument } from '@/lib/vendor/voucher-csv-draft';
 import { DEMO_VOUCHER_PREFIX } from "@/lib/i18n/invariant-tokens";
 import { formatMYR, formatMYRNumber } from "@/lib/i18n/format";
 import { getMalaysiaDateRangeDefaults } from "@/lib/datetime/date-input";
+import { getMalaysiaTodayDate, shiftMalaysiaDate } from "@/lib/datetime/malaysia";
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import CenteredDetailModal from '@/components/ui/centered-detail-modal';
@@ -145,7 +159,7 @@ export default function VendorVouchersPage() {
     if (!vendorId) return;
     Promise.all([
       fetch(`/api/vendors/${vendorId}/outlets?page=1&pageSize=100&sort=name`, { cache: 'no-store' }),
-      fetch(`/api/vendors/${vendorId}/products?page=1&pageSize=24&sort=name`, { cache: 'no-store' }),
+      fetch(`/api/vendors/${vendorId}/products?view=listing_metadata&page=1&pageSize=100&sort=name`, { cache: 'no-store' }),
     ])
       .then(async ([outletResponse, productResponse]) => {
         const [outletPayload, productPayload] = await Promise.all([outletResponse.json(), productResponse.json()]);
@@ -161,9 +175,9 @@ export default function VendorVouchersPage() {
     const params = new URLSearchParams();
     if (analyticsOutlet) params.set('outletId', analyticsOutlet);
     if (analyticsRange !== 'all') {
-      const now = new Date();
-      const end = analyticsRange === 'custom' ? analyticsTo : now.toISOString().slice(0, 10);
-      const start = analyticsRange === 'custom' ? analyticsFrom : new Date(now.getTime() - (analyticsRange === '7d' ? 6 : analyticsRange === '12m' ? 364 : 29) * 86400000).toISOString().slice(0, 10);
+      const today = getMalaysiaTodayDate();
+      const end = analyticsRange === 'custom' ? analyticsTo : today;
+      const start = analyticsRange === 'custom' ? analyticsFrom : shiftMalaysiaDate(-(analyticsRange === '7d' ? 6 : analyticsRange === '12m' ? 364 : 29));
       if (start) params.set('from', start);
       if (end) params.set('to', end);
     }
@@ -456,7 +470,7 @@ export default function VendorVouchersPage() {
     : [];
 
   return (
-    <div className="space-y-6 text-foreground">
+    <div className="min-w-0 space-y-6 overflow-x-clip text-foreground">
       <VendorPageHeader
         title={t('ui.vouchers.title')}
         actions={(
@@ -964,7 +978,7 @@ export default function VendorVouchersPage() {
           </div>
         </div>
       )}
-      {vendorId && <VoucherCsvBuilder key={`${csvBuilderOpen ? 'open' : 'closed'}:${csvDraft?.id || 'new'}`} open={csvBuilderOpen} outlets={outlets} products={products} isOutletManager={isOutletManager} assignedOutletId={isOutletManager ? user?.activeOutletIds?.[0] : undefined} drafts={csvDrafts} initialDraft={csvDraft} onLoadDraft={loadCsvDraft} onSaveDraft={saveCsvDraft} onDeleteDraft={deleteCsvDraft} onBack={returnToUpload} onUseCsv={useBuiltCsv} />}
+      {vendorId && csvBuilderOpen && <VoucherCsvBuilder key={`open:${csvDraft?.id || 'new'}`} open={csvBuilderOpen} outlets={outlets} products={products} isOutletManager={isOutletManager} assignedOutletId={isOutletManager ? user?.activeOutletIds?.[0] : undefined} drafts={csvDrafts} initialDraft={csvDraft} onLoadDraft={loadCsvDraft} onSaveDraft={saveCsvDraft} onDeleteDraft={deleteCsvDraft} onBack={returnToUpload} onUseCsv={useBuiltCsv} />}
       <ActionConfirmationDialog open={Boolean(pendingAction)} title={confirmationCopy?.title || ''} description={confirmationCopy?.description || ''} confirmLabel={confirmationCopy?.confirmLabel || t('ui.vouchers.confirm')} tone={confirmationCopy?.tone} busy={actionBusy} onCancel={() => { if (!actionBusy) setPendingAction(null); }} onConfirm={() => void confirmPendingAction()} />
       {selectedVoucher && isVendorOwner && selectedVoucher.status === 'pending_review' && selectedVoucher.vendor_review_status === 'pending' && <div className="vp-sheet-up-in fixed inset-x-0 bottom-5 z-[70] mx-auto flex max-w-md gap-2 rounded-full border border-border bg-card p-2.5 shadow-[0_18px_42px_-12px_rgba(15,23,42,0.22)]"><button type="button" onClick={() => { void reviewVoucher(selectedVoucher, 'approve'); setSelectedVoucher(null); }} className="inline-flex flex-1 cursor-pointer items-center justify-center rounded-full bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-emerald-50 transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-emerald-700 active:scale-[0.97] motion-reduce:transform-none">{t('ui.vouchers.approve')}</button><button type="button" onClick={() => { void reviewVoucher(selectedVoucher, 'reject'); setSelectedVoucher(null); }} className="inline-flex flex-1 cursor-pointer items-center justify-center rounded-full bg-destructive/10 px-4 py-2.5 text-sm font-semibold text-destructive transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-destructive/15 active:scale-[0.97] motion-reduce:transform-none">{t('ui.vouchers.reject')}</button></div>}
     </div>

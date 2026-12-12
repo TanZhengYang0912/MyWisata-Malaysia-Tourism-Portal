@@ -80,7 +80,8 @@ export async function POST(request: Request, { params }: Props) {
       .eq('client_upload_id', uploadId)
       .maybeSingle();
     if (lookupError && lookupError.code !== '42703') {
-      return apiFail('DB_ERROR', lookupError.message, 500);
+      console.error('[onboarding/documents] lookup failed:', lookupError.message);
+      return apiFail('DB_ERROR', 'Unable to check existing document upload.', 500);
     }
     if (existing) {
       const resubmitted = await applyOnboardingResubmissionTransition(serviceDb, vendorId, existing.id);
@@ -119,13 +120,18 @@ export async function POST(request: Request, { params }: Props) {
   if (error?.code === '23505' && uploadId) {
     const { data: existing } = await serviceDb
       .from('vendor_documents')
-      .select('id,document_type,original_name,status,created_at')
+      .select('id,document_type,original_name,status,created_at,storage_path')
       .eq('vendor_id', vendorId)
       .eq('client_upload_id', uploadId)
       .maybeSingle();
     if (existing) {
+      if (existing.storage_path && existing.storage_path !== path) {
+        await storage.remove([path]).catch(() => {});
+      }
       const resubmitted = await applyOnboardingResubmissionTransition(serviceDb, vendorId, existing.id);
-      return apiOk({ ...existing, deduplicated: true, vendorStatus: resubmitted ? 'pending' : undefined }, { status: 200 });
+      const { storage_path: _ignoredPath, ...publicExisting } = existing;
+      void _ignoredPath;
+      return apiOk({ ...publicExisting, deduplicated: true, vendorStatus: resubmitted ? 'pending' : undefined }, { status: 200 });
     }
   }
 
@@ -142,8 +148,9 @@ export async function POST(request: Request, { params }: Props) {
   }
 
   if (error || !data) {
-    await storage.remove([path]);
-    return apiFail('DB_ERROR', error?.message || 'Unable to save document metadata', 500);
+    await storage.remove([path]).catch(() => {});
+    if (error) console.error('[onboarding/documents] insert failed:', error.message);
+    return apiFail('DB_ERROR', 'Unable to save document metadata.', 500);
   }
 
   const resubmitted = await applyOnboardingResubmissionTransition(serviceDb, vendorId, data.id);
@@ -157,7 +164,10 @@ export async function GET(_request: Request, { params }: Props) {
   const { data, error } = await access.access.serviceDb.from('vendor_documents')
     .select('id,document_type,original_name,mime_type,file_size,status,review_note,created_at,storage_path')
     .eq('vendor_id', vendorId).order('created_at', { ascending: false });
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) {
+    console.error('[onboarding/documents] list failed:', error.message);
+    return apiFail('DB_ERROR', 'Unable to load uploaded documents.', 500);
+  }
   const items = await Promise.all((data ?? []).map(async (document) => {
     const signed = await access.access.serviceDb.storage.from('vendor-documents').createSignedUrl(document.storage_path, 300);
     return { ...document, storage_path: undefined, url: signed.data?.signedUrl ?? null };

@@ -49,7 +49,7 @@ export async function POST(request: Request, { params }: Props) {
       .eq('id', outletId)
       .eq('vendor_id', vendorId)
       .maybeSingle();
-    if (outletError) return apiFail('DB_ERROR', outletError.message, 500);
+    if (outletError) return apiFail('DB_ERROR', 'Unable to verify outlet.', 500);
     if (!outlet) return apiFail('NOT_FOUND', 'Outlet not found in your assigned scope', 404);
     const row = outlet as OutletContextRow;
     outletName = row.name?.trim() || undefined;
@@ -63,7 +63,7 @@ export async function POST(request: Request, { params }: Props) {
     .eq('is_active', true)
     .order('sort_order')
     .limit(60);
-  if (categoryError) return apiFail('DB_ERROR', categoryError.message, 500);
+  if (categoryError) return apiFail('DB_ERROR', 'Unable to load categories.', 500);
   const allowedCategories = ((categoryRows ?? []) as CategoryRow[])
     .map((row) => row.name?.trim())
     .filter((name): name is string => Boolean(name));

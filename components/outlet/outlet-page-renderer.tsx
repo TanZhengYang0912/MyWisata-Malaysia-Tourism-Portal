@@ -69,9 +69,15 @@ function VisitSummary({
           <Phone size={18} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
           <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">{t('ui.outlet.contact')}</p>
-            <a href={`tel:${outlet.phone || ''}`} className="mt-1 block break-words font-semibold text-foreground hover:text-primary">
-              {outlet.phone || t('ui.labels.contactViaChat')}
-            </a>
+            {outlet.phone ? (
+              <a href={`tel:${outlet.phone}`} className="mt-1 block break-words font-semibold text-foreground hover:text-primary">
+                {outlet.phone}
+              </a>
+            ) : (
+              <p className="mt-1 break-words font-semibold text-foreground">
+                {t('ui.labels.contactViaChat')}
+              </p>
+            )}
             {outlet.email && (
               <a href={`mailto:${outlet.email}`} className="mt-1 block break-words whitespace-normal text-xs hover:text-primary">
                 {outlet.email}

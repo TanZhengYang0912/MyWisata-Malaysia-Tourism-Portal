@@ -18,10 +18,15 @@ function safeName(name: string) {
 
 export async function POST(request: Request, { params }: Props) {
   const { vendorId } = await params;
-  const access = await authorizeVendor(vendorId, undefined, { allowEventVendor: true });
+  const access = await authorizeVendor(vendorId, ['vendor_owner'], { allowEventVendor: true });
   if (!access.ok) return access.response;
 
-  const formData = await request.formData();
+  let formData: FormData;
+  try {
+    formData = await request.formData();
+  } catch {
+    return apiFail('INVALID_FORM_DATA', 'Expected a multipart form upload.', 400);
+  }
   const file = formData.get('file');
   if (!(file instanceof File)) return apiFail('INVALID_FILE', 'Choose a poster image to upload.', 422);
   if (!IMAGE_TYPES.has(file.type)) return apiFail('INVALID_FILE_TYPE', 'Upload a JPG, PNG, or WebP image.', 422);
@@ -38,7 +43,10 @@ export async function POST(request: Request, { params }: Props) {
     cacheControl: '3600',
     upsert: false,
   });
-  if (error) return apiFail('UPLOAD_FAILED', error.message, 500);
+  if (error) {
+    console.error('[event-promotions/upload] storage upload failed:', error.message);
+    return apiFail('UPLOAD_FAILED', 'Unable to upload poster image.', 500);
+  }
   await markVendorMediaObjectStored(access.access.serviceDb, reserved.objectId);
 
   const { data: publicUrl } = access.access.serviceDb.storage.from(BUCKET).getPublicUrl(path);

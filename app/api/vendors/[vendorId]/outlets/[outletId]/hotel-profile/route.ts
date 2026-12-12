@@ -3,6 +3,7 @@ import { hotelProfileSchema } from '@/lib/validation/vendor-schemas';
 import { authorizeOutlet, type VendorAccess } from '@/lib/vendor-authorization';
 import { isHotelOutlet } from '@/lib/customer/hotel-outlet';
 import { getPendingHotelProfile, isManagedHotelPhoto, loadLiveHotelProfile, upsertPendingHotelProfile } from '@/lib/vendor/hotel-profile';
+import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ vendorId: string; outletId: string }> }
 
@@ -59,5 +60,6 @@ export async function POST(request: Request, { params }: Props) {
   }
 
   const submission = await upsertPendingHotelProfile(db, { outletId, vendorId, userId: auth.access.userId, profile });
+  revalidatePublicCatalogue({ outlets: true, vendorMedia: true, activities: true });
   return apiOk({ submissionId: submission.id, pendingReview: true });
 }

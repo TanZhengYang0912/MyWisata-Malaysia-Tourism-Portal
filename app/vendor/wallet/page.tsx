@@ -13,29 +13,47 @@ import { RoundArrowDownIcon } from "@solar-icons/react/linear/round-arrow-down";
 import { WalletMoneyIcon } from "@solar-icons/react/linear/wallet-money";
 import { useAuth } from "@/components/providers/auth";
 import { useAuth as useVendorRoleAuth } from "@/hooks/use-auth";
-import { getWalletBuckets, getMyWithdrawals, getWalletTransactions, requestWithdrawal } from "@/backend/domains/commerce";
+import { getWalletBuckets, getMyWithdrawals, getWalletTransactions } from "@/backend/domains/commerce";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/shared/status-badge";
 import type { WalletTransaction, WithdrawalRequest } from "@/backend/core/types";
 import { filterTransactions, transactionTone, type TransactionFilter } from "@/lib/wallet/transaction-display";
 import { getWithdrawalDisplayGroups } from "@/lib/wallet/withdrawal-display";
-import { DEMO_PAYOUT_ACCOUNT } from "@/lib/i18n/invariant-tokens";
 import { formatMYR, formatMYRNumber } from "@/lib/i18n/format";
 import { VendorSettlementPanel } from "@/components/vendor/vendor-settlement-panel";
 import { VendorPageHeader } from "@/components/vendor/vendor-page-header";
 import { UnderlineTabs, VendorSlideOver } from "@/components/vendor/vendor-primitives";
 
 const MIN_WITHDRAWAL = 50;
-const DESTINATIONS = [
-  "Maybank **** 1234",
-  "CIMB **** 5678",
-  "Public Bank **** 9012",
-  "Touch 'n Go eWallet",
-  "GrabPay",
-  "Boost",
-];
-
 const FILTERS: TransactionFilter[] = ["all", "earnings", "withdrawals"];
+
+interface PayoutDestinationItem {
+  id: string;
+  type: "bank_account" | "e_wallet";
+  provider: string;
+  displayLabel: string;
+  status: "verified" | "pending" | "disabled" | "failed";
+  isDefault: boolean;
+  cooldownUntil: string | null;
+}
+
+function createRequestId() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
 
 function formatDate(value: string, locale: string) {
   return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" }).format(new Date(value));
@@ -65,8 +83,10 @@ export default function VendorWalletPage() {
   const [wallet, setWallet] = useState({ topup: 0, earnings: 0, pendingEarnings: 0 });
   const [withdrawals, setWithdrawals] = useState<WithdrawalRequest[]>([]);
   const [transactions, setTransactions] = useState<WalletTransaction[]>([]);
+  const [destinations, setDestinations] = useState<PayoutDestinationItem[]>([]);
   const [showModal, setShowModal] = useState(false);
-  const [form, setForm] = useState({ amount: "", destination: DESTINATIONS[0] });
+  const [form, setForm] = useState({ amount: "", destinationId: "" });
+  const [withdrawalRequestId, setWithdrawalRequestId] = useState<string>(() => createRequestId());
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
@@ -78,11 +98,19 @@ export default function VendorWalletPage() {
     if (!currentUser) return;
     let cancelled = false;
 
+    const loadDestinations = async () => {
+      const response = await fetch("/api/wallet/destinations", { cache: "no-store" });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error?.message || "Failed to load payout destinations");
+      return (payload.data?.destinations ?? []) as PayoutDestinationItem[];
+    };
+
     Promise.allSettled([
       getWalletBuckets(currentUser.id),
       getMyWithdrawals(currentUser.id),
       getWalletTransactions(currentUser.id),
-    ]).then(([walletResult, withdrawalsResult, transactionsResult]) => {
+      loadDestinations(),
+    ]).then(([walletResult, withdrawalsResult, transactionsResult, destinationsResult]) => {
       if (cancelled) return;
       const failures: string[] = [];
       if (walletResult.status === "fulfilled") setWallet(walletResult.value);
@@ -91,6 +119,20 @@ export default function VendorWalletPage() {
       else failures.push(t('ui.wallet.withdrawals'));
       if (transactionsResult.status === "fulfilled") setTransactions(transactionsResult.value);
       else failures.push(t('ui.wallet.transactionHistory').toLowerCase());
+      if (destinationsResult.status === "fulfilled") {
+        const list = destinationsResult.value;
+        setDestinations(list);
+        const verified = list.filter((item) => item.status === "verified");
+        const preferred = verified.find((item) => item.isDefault) ?? verified[0];
+        setForm((current) => ({
+          ...current,
+          destinationId: current.destinationId && verified.some((item) => item.id === current.destinationId)
+            ? current.destinationId
+            : (preferred?.id ?? ""),
+        }));
+      } else {
+        failures.push(t('ui.wallet.payoutDestination').toLowerCase());
+      }
       if (failures.length > 0) setLoadError(t('ui.wallet.loadFailed', { items: failures.join(t('ui.wallet.listJoiner')) }));
     }).finally(() => {
       if (!cancelled) setLoading(false);
@@ -99,11 +141,21 @@ export default function VendorWalletPage() {
     return () => { cancelled = true; };
   }, [currentUser, refreshKey, t]);
 
+  const verifiedDestinations = useMemo(
+    () => destinations.filter((item) => item.status === "verified"),
+    [destinations],
+  );
   const displayGroups = getWithdrawalDisplayGroups(withdrawals, wallet.earnings);
   const { pending, pendingTotal: pendingWithdrawalAmount, availableEarnings: available } = displayGroups;
   const totalEarnings = available + wallet.pendingEarnings + pendingWithdrawalAmount;
   const canRequestWithdrawal = available >= MIN_WITHDRAWAL && pending.length === 0;
   const filteredTransactions = useMemo(() => filterTransactions(transactions, activeFilter), [transactions, activeFilter]);
+
+  function openWithdrawModal() {
+    setError("");
+    setWithdrawalRequestId(createRequestId());
+    setShowModal(true);
+  }
 
   async function handleWithdraw(e: React.FormEvent) {
     e.preventDefault();
@@ -118,12 +170,32 @@ export default function VendorWalletPage() {
       setError(t('ui.wallet.insufficientBalance'));
       return;
     }
+    if (!form.destinationId) {
+      setError(t('ui.wallet.payoutDestination'));
+      return;
+    }
     setSubmitting(true);
     try {
-      const withdrawal = await requestWithdrawal(currentUser.id, amount);
-      setWithdrawals((prev) => [withdrawal, ...prev]);
+      const response = await fetch("/api/wallet/withdrawals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          requestId: withdrawalRequestId,
+          amountRm: amount.toFixed(2),
+          destinationId: form.destinationId,
+        }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        if (response.status >= 400 && response.status < 500) {
+          setWithdrawalRequestId(createRequestId());
+        }
+        setError(payload.error?.message || t('ui.wallet.submissionFailed'));
+        return;
+      }
       setShowModal(false);
-      setForm({ amount: "", destination: DESTINATIONS[0] });
+      setForm((current) => ({ ...current, amount: "" }));
+      setWithdrawalRequestId(createRequestId());
       setRefreshKey((value) => value + 1);
     } catch (err) {
       setError(err instanceof Error ? err.message : t('ui.wallet.submissionFailed'));
@@ -145,7 +217,7 @@ export default function VendorWalletPage() {
       <VendorPageHeader
         title={t('ui.wallet.title')}
         actions={<div className="flex flex-col items-end gap-1.5">
-          <Button onClick={() => { setError(""); setShowModal(true); }} disabled={!canRequestWithdrawal || loading} className="h-9 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-semibold sm:min-h-10 sm:gap-2 sm:px-4 sm:text-sm">
+          <Button onClick={openWithdrawModal} disabled={!canRequestWithdrawal || loading} className="h-9 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-semibold sm:min-h-10 sm:gap-2 sm:px-4 sm:text-sm">
             <RoundArrowDownIcon size={15} /> {t('ui.wallet.withdrawFunds')}
           </Button>
           <p className="hidden text-right text-xs text-muted-foreground sm:block">{withdrawalHelp}</p>
@@ -350,27 +422,44 @@ export default function VendorWalletPage() {
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <label htmlFor="withdrawal-amount" className="text-xs font-semibold text-muted-foreground">{t('ui.wallet.amountRm')}</label>
-              <button type="button" onClick={() => setForm((current) => ({ ...current, amount: available.toFixed(2) }))} className="vp-btn-secondary cursor-pointer px-2.5 py-1 text-[11px] font-semibold outline-none">
+              <button type="button" onClick={() => { setWithdrawalRequestId(createRequestId()); setForm((current) => ({ ...current, amount: available.toFixed(2) })); }} className="vp-btn-secondary cursor-pointer px-2.5 py-1 text-[11px] font-semibold outline-none">
                 {t('ui.wallet.withdrawAll')}
               </button>
             </div>
-            <input id="withdrawal-amount" type="number" min={MIN_WITHDRAWAL} step="0.01" required value={form.amount} onChange={(event) => setForm((current) => ({ ...current, amount: event.target.value }))} placeholder={t('ui.wallet.minimumPlaceholder', { amount: formatMYRNumber(MIN_WITHDRAWAL) })} className="w-full rounded-xl border border-input bg-card px-3.5 py-2.5 text-sm text-foreground outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10 dark:border-border dark:bg-background" />
+            <input id="withdrawal-amount" type="number" min={MIN_WITHDRAWAL} step="0.01" required value={form.amount} onChange={(event) => { setWithdrawalRequestId(createRequestId()); setForm((current) => ({ ...current, amount: event.target.value })); }} placeholder={t('ui.wallet.minimumPlaceholder', { amount: formatMYRNumber(MIN_WITHDRAWAL) })} className="w-full rounded-xl border border-input bg-card px-3.5 py-2.5 text-sm text-foreground outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10 dark:border-border dark:bg-background" />
             {amountExceedsBalance && <p className="text-xs text-destructive">{t('ui.wallet.insufficientBalance')}</p>}
             {amountBelowMin && <p className="text-xs text-destructive">{t('ui.wallet.minimumError', { amount: formatMYRNumber(MIN_WITHDRAWAL) })}</p>}
           </div>
           <div className="space-y-1.5">
             <label htmlFor="payout-destination" className="text-xs font-semibold text-muted-foreground">{t('ui.wallet.payoutDestination')}</label>
-            <select id="payout-destination" value={form.destination} onChange={(event) => setForm((current) => ({ ...current, destination: event.target.value }))} className="w-full rounded-xl border border-input bg-card px-3.5 py-2.5 text-sm text-foreground outline-none focus:border-primary dark:border-border dark:bg-background">
-              <option value={DEMO_PAYOUT_ACCOUNT}>{DEMO_PAYOUT_ACCOUNT}</option>
-              {DESTINATIONS.slice(1).map((destination) => <option key={destination}>{destination}</option>)}
-            </select>
+            {verifiedDestinations.length > 0 ? (
+              <select
+                id="payout-destination"
+                value={form.destinationId}
+                onChange={(event) => { setWithdrawalRequestId(createRequestId()); setForm((current) => ({ ...current, destinationId: event.target.value })); }}
+                className="w-full rounded-xl border border-input bg-card px-3.5 py-2.5 text-sm text-foreground outline-none focus:border-primary dark:border-border dark:bg-background"
+              >
+                {verifiedDestinations.map((destination) => (
+                  <option key={destination.id} value={destination.id}>
+                    {destination.displayLabel}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-3 text-xs text-amber-800 dark:text-amber-200">
+                <p>{t('ui.wallet.reserveNotice')}</p>
+                <a href="/customer/wallet" className="mt-2 inline-flex font-semibold underline underline-offset-2">
+                  {t('ui.wallet.payoutDestination')}
+                </a>
+              </div>
+            )}
           </div>
           {parseFloat(form.amount) >= 500 && (
             <div className="rounded-2xl bg-amber-500/10 px-3.5 py-3 text-xs text-amber-800 ring-1 ring-amber-500/20 dark:text-amber-200">{t('ui.wallet.largeWithdrawalNotice')}</div>
           )}
           {error && <p className="text-xs text-destructive">{error}</p>}
           <div className="flex gap-2 pt-2">
-            <Button type="submit" disabled={submitting || amountExceedsBalance || amountBelowMin} className="flex-1 rounded-full">
+            <Button type="submit" disabled={submitting || amountExceedsBalance || amountBelowMin || verifiedDestinations.length === 0 || !form.destinationId} className="flex-1 rounded-full">
               {submitting ? t('ui.wallet.submitting') : t('ui.wallet.submitRequest')}
             </Button>
             <Button type="button" variant="outline" onClick={() => { setShowModal(false); setError(""); }} className="rounded-full">

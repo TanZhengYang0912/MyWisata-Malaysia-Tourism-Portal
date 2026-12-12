@@ -12,6 +12,7 @@ export const VENDOR_I18N_FILES = [
   'app/vendor/announcements/[id]/page.tsx',
   'app/vendor/bookings/page.tsx',
   'app/vendor/dashboard/page.tsx',
+  'app/vendor/error.tsx',
   'app/vendor/event-promotions/page.tsx',
   'app/vendor/event-orders/page.tsx',
   'app/vendor/events/page.tsx',

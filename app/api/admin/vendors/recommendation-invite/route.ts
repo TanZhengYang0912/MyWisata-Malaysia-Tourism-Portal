@@ -34,7 +34,7 @@ export async function POST(request: Request) {
     .select('id,vendor_name,status')
     .eq('id', parsed.data.recommendationId)
     .maybeSingle();
-  if (recommendationError) return apiFail('DB_ERROR', recommendationError.message, 500);
+  if (recommendationError) return apiFail('DB_ERROR', 'Unable to load recommendation.', 500);
   if (!recommendation) return apiFail('NOT_FOUND', 'Recommendation not found', 404);
   if (!['approved', 'invited'].includes(recommendation.status)) {
     return apiFail('RECOMMENDATION_NOT_READY', 'Only approved recommendations can invite a vendor', 409);
@@ -66,7 +66,7 @@ export async function POST(request: Request) {
     })
     .select('id,expires_at')
     .single();
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) return apiFail('DB_ERROR', 'Failed to create recommendation invite', 500);
 
   try {
     // Send synchronously so the raw one-time token exists only in memory and

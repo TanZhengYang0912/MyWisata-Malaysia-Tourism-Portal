@@ -94,6 +94,19 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   const isDocumentNavigation = isPageRead && !isPrefetch && fetchDestination === 'document';
   const gate = adminAssuranceGate(request.nextUrl.pathname, claims);
   const isRootEntry = !gate && request.nextUrl.pathname === '/' && (request.method === 'GET' || request.method === 'HEAD');
+  const isLegacyVendorRegister = !gate
+    && request.nextUrl.pathname.replace(/\/+$/, '') === '/vendor/register'
+    && (request.method === 'GET' || request.method === 'HEAD');
+  if (isLegacyVendorRegister) {
+    const inviteUrl = new URL(`/vendor-invite${request.nextUrl.search}`, request.url);
+    const redirectResponse = NextResponse.redirect(inviteUrl);
+    redirectResponse.headers.set('Cache-Control', 'private, no-store');
+    responseHeaders.forEach((value, key) => redirectResponse.headers.set(key, value));
+    pendingCookies.forEach(({ name, value, options }) =>
+      redirectResponse.cookies.set(name, value, options as Parameters<typeof redirectResponse.cookies.set>[2]),
+    );
+    return redirectResponse;
+  }
   const cookieLocale = request.cookies.get(LOCALE_COOKIE)?.value;
   let accountLocale: unknown;
   // The account language is read once per full page load, which also writes it to

@@ -56,6 +56,7 @@ import {
   getMalaysiaDateShortcutDates,
   type MalaysiaDateShortcut,
 } from "@/lib/datetime/date-input";
+import { getMalaysiaTodayDate } from "@/lib/datetime/malaysia";
 
 type Tab = "reservations" | "operating-hours";
 type DayKey = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
@@ -472,7 +473,7 @@ export default function VendorBookingsPage() {
       },
     ];
     exportToCsv(
-      `bookings-${new Date().toISOString().split("T")[0]}`,
+      `bookings-${getMalaysiaTodayDate()}`,
       columns,
       bookings,
     );
@@ -490,7 +491,7 @@ export default function VendorBookingsPage() {
       { header: t("ui.bookings.csv.status"), accessor: (b) => i18n.exists(`ui.status.${b.status}`) ? t(`ui.status.${b.status}`) : b.status },
       { header: t("ui.bookings.csv.checkInTime"), accessor: (b) => b.check_in_at ? formatDateTime(b.check_in_at, locale, { timeZone: "Asia/Kuala_Lumpur" }) : "" },
     ];
-    downloadCsvFile(`bookings-${new Date().toISOString().slice(0, 10)}-${locale}`, generateCsvContent(columns, bookings));
+    downloadCsvFile(`bookings-${getMalaysiaTodayDate()}-${locale}`, generateCsvContent(columns, bookings));
   }
 
   async function checkIn(bookingId: string) {

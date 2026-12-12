@@ -15,7 +15,10 @@ export async function DELETE(request: Request, { params }: Props) {
   const requestedUserId = new URL(request.url).searchParams.get('userId');
 
   const { data: assignments, error: assignmentLookupError } = await db.from('outlet_managers').select('user_id').eq('outlet_id', outletId);
-  if (assignmentLookupError) return apiFail('DB_ERROR', assignmentLookupError.message, 500);
+  if (assignmentLookupError) {
+    console.error('[outlet-managers] lookup failed:', assignmentLookupError.message);
+    return apiFail('DB_ERROR', 'Unable to load outlet manager assignment', 500);
+  }
   const assignedUserIds = ((assignments || []) as Array<{ user_id: string }>).map((row) => row.user_id);
   if (!assignedUserIds.length) return apiFail('NOT_FOUND', 'No manager is assigned to this outlet', 404);
   // An outlet can hold several managers; never revoke more than the one named.
@@ -28,10 +31,16 @@ export async function DELETE(request: Request, { params }: Props) {
   // Only this outlet's assignment and outlet-scoped role go; the user account,
   // history and assignments at other outlets are preserved.
   const { error: deleteAssignmentError } = await db.from('outlet_managers').delete().eq('outlet_id', outletId).eq('user_id', targetUserId);
-  if (deleteAssignmentError) return apiFail('DB_ERROR', deleteAssignmentError.message, 500);
+  if (deleteAssignmentError) {
+    console.error('[outlet-managers] delete assignment failed:', deleteAssignmentError.message);
+    return apiFail('DB_ERROR', 'Unable to remove outlet manager', 500);
+  }
   if (role) {
     const { error: deleteRoleError } = await db.from('user_roles').delete().eq('user_id', targetUserId).eq('role_id', role.id).eq('outlet_id', outletId);
-    if (deleteRoleError) return apiFail('DB_ERROR', deleteRoleError.message, 500);
+    if (deleteRoleError) {
+      console.error('[outlet-managers] delete role failed:', deleteRoleError.message);
+      return apiFail('DB_ERROR', 'Unable to remove outlet manager role', 500);
+    }
   }
   // Emit only after both mutations succeed. The explicit override preserves
   // the affected manager as a recipient after the assignment row is gone.
@@ -44,7 +53,7 @@ export async function DELETE(request: Request, { params }: Props) {
     type: 'vendor_manager_permission_revoked',
     title: 'Outlet Manager access removed',
     body: 'Your Outlet Manager access for this outlet was removed.',
-    link: `/vendor/${vendorId}/settings/managers`,
+    link: '/vendor/outlets',
     email: true,
     reference: outletId,
     metadata: { action: 'revoke' },

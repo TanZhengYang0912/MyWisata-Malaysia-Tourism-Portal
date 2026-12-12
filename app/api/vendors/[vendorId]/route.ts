@@ -2,6 +2,7 @@ import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
 import { normalizeVendorBusinessTypes, vendorUpdateSchema } from '@/lib/validation/vendor-schemas';
 import { authorizeVendor } from '@/lib/vendor-authorization';
 import { auditAndNotify } from '@/lib/audit';
+import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ vendorId: string }> }
 
@@ -101,7 +102,7 @@ export async function PATCH(request: Request, { params }: Props) {
   }
 
   const { data, error } = await updateQuery.select('*').maybeSingle();
-  if (error) return apiFail('DB_ERROR', error.message, 400);
+  if (error) return apiFail('DB_ERROR', 'Failed to update vendor profile', 400);
   if (!data) {
     return apiFail(
       'PROFILE_CONFLICT',
@@ -120,5 +121,6 @@ export async function PATCH(request: Request, { params }: Props) {
     cover_url: before.cover_url,
   };
   await auditAndNotify({ action: 'vendor.profile_updated', entityType: 'vendor', entityId: vendorId, beforeData: beforeSnapshot, afterData: effectiveUpdate });
+  revalidatePublicCatalogue({ vendors: true, vendorMedia: true });
   return apiOk(data);
 }

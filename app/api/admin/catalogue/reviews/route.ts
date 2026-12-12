@@ -76,9 +76,13 @@ export async function POST(request: Request) {
 
   const receipt = data as { reviewId: string; entityId: string; entityType: string; status: string; reviewedBy: string; reviewedAt: string; vendorId: string | null };
   if (!receipt?.reviewId) return apiFail('DB_ERROR', 'Review transaction returned no receipt', 500);
-  if (entityType === 'hotel_profile' || entityType === 'product') {
+  if (entityType === 'hotel_profile' || entityType === 'product' || entityType === 'outlet') {
     try { revalidateTag('activities', { expire: 0 }); }
     catch { console.warn('[catalogue-review] committed decision requires cache refresh'); }
+  }
+  if (entityType === 'outlet' || entityType === 'hotel_profile') {
+    try { revalidateTag('outlets', { expire: 0 }); revalidateTag('vendors', { expire: 0 }); }
+    catch { console.warn('[catalogue-review] committed decision requires outlet cache refresh'); }
   }
   // The review transaction already persisted the owner notification and email.
   if (receipt.vendorId) scheduleEmailDelivery();

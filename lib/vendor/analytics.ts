@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { isRatingEligibleProduct, isVisibleActiveProduct, resolveProductOutlet } from '@/lib/vendor/product-scope';
-import { allocateDashboardRevenue, classifyDashboardSale, matchesDashboardSalesMode, type DashboardPayment, type DashboardSaleClass } from '@/lib/vendor/dashboard-metrics';
+import { allocateDashboardRevenue, classifyDashboardSale, matchesDashboardSalesMode, type DashboardPayment, type DashboardSaleClass, type DashboardSalesMode } from '@/lib/vendor/dashboard-metrics';
 
 export type AnalyticsFilter = '7d' | '30d' | '12m';
 
@@ -149,10 +149,10 @@ function localParts(value: string | Date): LocalParts {
   };
 }
 
-function isRevenueItem(item: AnalyticsItem) {
-  // Same scope as the Dashboard's default "all" view: verified and demo/test
-  // sales count; paid orders without a succeeded payment record do not.
-  if (item.sale_class) return matchesDashboardSalesMode(item.sale_class, 'all');
+function isRevenueItem(item: AnalyticsItem, salesMode: DashboardSalesMode = 'live') {
+  // Matches the Dashboard default "live" sales scope so test/demo payments
+  // never inflate production revenue unless explicitly requested.
+  if (item.sale_class) return matchesDashboardSalesMode(item.sale_class, salesMode);
   return REVENUE_STATUSES.has(item.order_status);
 }
 
@@ -189,18 +189,28 @@ function average(total: number, count: number) {
   return count ? money(total / count) : 0;
 }
 
-export function buildAnalyticsSnapshot(input: AnalyticsInput, filter: AnalyticsFilter = '30d', selectedOutletId: string | null = null): VendorAnalyticsSnapshot {
+export function buildAnalyticsSnapshot(
+  input: AnalyticsInput,
+  filter: AnalyticsFilter = '30d',
+  selectedOutletId: string | null = null,
+  salesMode: DashboardSalesMode = 'live',
+): VendorAnalyticsSnapshot {
   const viewOutlets = selectedOutletId ? input.outlets.filter((outlet) => outlet.id === selectedOutletId) : input.outlets;
   const viewOutletIds = viewOutlets.map((outlet) => outlet.id);
-  const scopedItems = input.items.filter((item) => isRevenueItem(item));
+  const scopedItems = input.items.filter((item) => isRevenueItem(item, salesMode));
   const orderMap = new Map<string, AnalyticsItem[]>();
   for (const item of scopedItems) orderMap.set(item.order_id, [...(orderMap.get(item.order_id) || []), item]);
 
   const revenue = scopedItems.reduce((sum, item) => sum + number(item.line_total), 0);
   const orders = orderMap.size;
-  const reviewRows = input.reviews.filter((review) => review.rating > 0);
-  const reviewTotal = reviewRows.reduce((sum, review) => sum + number(review.rating), 0);
   const productById = new Map(input.products.map((product) => [product.id, product]));
+  const reviewRows = input.reviews.filter((review) => {
+    if (review.rating <= 0) return false;
+    if (!selectedOutletId) return true;
+    const product = productById.get(review.product_id);
+    return product ? isRatingEligibleProduct(product, viewOutletIds) : false;
+  });
+  const reviewTotal = reviewRows.reduce((sum, review) => sum + number(review.rating), 0);
   const outletById = new Map(input.outlets.map((outlet) => [outlet.id, outlet]));
   const outletNames = new Map(input.outlets.map((outlet) => [outlet.id, outlet.name]));
   const reviewMap = new Map<string, { total: number; count: number }>();
@@ -349,7 +359,7 @@ function normalizeFilter(value: string | undefined): AnalyticsFilter {
   return value === '7d' || value === '12m' ? value : '30d';
 }
 
-export async function getVendorAnalyticsData(filterValue: AnalyticsFilter = '30d', outletId?: string) {
+export async function getVendorAnalyticsData(filterValue: AnalyticsFilter = '30d', outletId?: string, salesMode: DashboardSalesMode = 'live') {
   const authDb = await createClient();
   const { data: { user } } = await authDb.auth.getUser();
   if (!user) return null;
@@ -423,8 +433,8 @@ export async function getVendorAnalyticsData(filterValue: AnalyticsFilter = '30d
   }).filter((item) => !item.product_id || productIds.has(item.product_id));
   const reviews = ((reviewsResult.data || []) as AnalyticsReview[]).filter((review) => {
     const product = products.find((candidate) => candidate.id === review.product_id);
-    return product ? isRatingEligibleProduct(product, outletIds) : false;
+    return product ? isRatingEligibleProduct(product, queryOutletIds) : false;
   });
 
-  return { ...buildAnalyticsSnapshot({ range, items, products, reviews, outlets }, filter, selectedOutletId), vendorId: vendor.id };
+  return { ...buildAnalyticsSnapshot({ range, items, products, reviews, outlets }, filter, selectedOutletId, salesMode), vendorId: vendor.id };
 }

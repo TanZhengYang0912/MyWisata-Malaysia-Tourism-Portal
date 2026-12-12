@@ -31,6 +31,7 @@ import {
 import type { Activity, ComputedActivity, Outlet } from '@/backend/core/types';
 import type { DiscoveryActivityData } from '@/backend/domains/catalogue';
 import { getReviewRatingSummary, getScopeRatingSummaries, getScopedReviewPage, getVendorRatingSummaries } from '@/backend/domains/vendor-reviews';
+export { PUBLIC_CATALOGUE_TAGS, revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 /**
  * Cached getActivities — revalidates every 60 seconds.
@@ -109,55 +110,74 @@ export const getCachedOutlets: () => Promise<Outlet[]> = unstable_cache(
 function cachedPublicRead<Args extends unknown[], Data>(
   key: string,
   read: (db: SupabaseClient, ...args: Args) => PromiseLike<{ data: Data | null; error: unknown }>,
+  tags: string[],
 ) {
   return unstable_cache(async (...args: Args) => {
     const { data, error } = await read(createServiceClient(), ...args);
     if (error) throw error;
     return data;
-  }, [key], { revalidate: 60 });
+  }, [key], { revalidate: 60, tags });
 }
 
-export const getCachedPublicPromotionCampaigns = cachedPublicRead('home-promotion-campaigns',
-  (db) => db.rpc('get_public_promotion_campaigns', { p_slug: null }));
+export const getCachedPublicPromotionCampaigns = cachedPublicRead(
+  'home-promotion-campaigns',
+  (db) => db.rpc('get_public_promotion_campaigns', { p_slug: null }),
+  ['promotions'],
+);
 
-export const getCachedSponsoredPlacements = cachedPublicRead('home-sponsored-placements',
-  (db) => db.rpc('list_active_sponsored_discovery_placements'));
+export const getCachedSponsoredPlacements = cachedPublicRead(
+  'home-sponsored-placements',
+  (db) => db.rpc('list_active_sponsored_discovery_placements'),
+  ['promotions'],
+);
 
-export const getCachedHomeVendors = cachedPublicRead('home-vendors', (db) => db
-  .from('vendors')
-  .select('id,name,description,logo_url,cover_url,business_type,outlets!outlets_vendor_id_fkey(id,name,city,state,status,review_status,operating_hours)')
-  .eq('status', 'approved')
-  .eq('kind', 'shop')
-  .order('name')
-  .limit(24));
+export const getCachedHomeVendors = cachedPublicRead(
+  'home-vendors',
+  (db) => db
+    .from('vendors')
+    .select('id,name,description,logo_url,cover_url,business_type,outlets!outlets_vendor_id_fkey(id,name,city,state,status,review_status,operating_hours)')
+    .eq('status', 'approved')
+    .eq('kind', 'shop')
+    .order('name')
+    .limit(24),
+  ['vendors', 'outlets'],
+);
 
 /** Vendor-level media for the given vendor IDs; pass them sorted so equal sets share one entry. */
-export const getCachedVendorMedia = cachedPublicRead('home-vendor-media', (db, vendorIds: string[]) => db
-  .from('media_assets')
-  .select('vendor_id,url,alt_text,media_type,sort_order')
-  .in('vendor_id', vendorIds)
-  .is('outlet_id', null)
-  .is('product_id', null)
-  .order('sort_order'));
+export const getCachedVendorMedia = cachedPublicRead(
+  'home-vendor-media',
+  (db, vendorIds: string[]) => db
+    .from('media_assets')
+    .select('vendor_id,url,alt_text,media_type,sort_order')
+    .in('vendor_id', vendorIds)
+    .is('outlet_id', null)
+    .is('product_id', null)
+    .order('sort_order'),
+  ['vendors', 'vendor-media'],
+);
 
-export const getCachedEventPartnerVendors = cachedPublicRead('home-event-partner-vendors', (db, vendorIds: string[]) => db
-  .from('vendors')
-  .select('id,name,description,logo_url,cover_url')
-  .eq('status', 'approved')
-  .in('id', vendorIds));
+export const getCachedEventPartnerVendors = cachedPublicRead(
+  'home-event-partner-vendors',
+  (db, vendorIds: string[]) => db
+    .from('vendors')
+    .select('id,name,description,logo_url,cover_url')
+    .eq('status', 'approved')
+    .in('id', vendorIds),
+  ['vendors'],
+);
 
 /** Ratings as [vendorId, summary] entries: a Map would not survive cache serialisation. */
 export const getCachedVendorRatings = unstable_cache(
   async (vendorIds: string[]) => [...await getVendorRatingSummaries(vendorIds, createServiceClient())],
   ['home-vendor-ratings'],
-  { revalidate: 60 },
+  { revalidate: 60, tags: ['vendors'] },
 );
 
 /** Outlet ratings as [outletId, summary] entries; pass the ids sorted so equal sets share one entry. */
 export const getCachedOutletRatings = unstable_cache(
   async (outletIds: string[]) => [...await getScopeRatingSummaries('outlet', outletIds, createServiceClient())],
   ['public-outlet-ratings'],
-  { revalidate: 60 },
+  { revalidate: 60, tags: ['outlets'] },
 );
 
 /*
@@ -265,7 +285,7 @@ async function readPublicVendorPage(db: SupabaseClient, vendorId: string) {
 }
 
 /** The vendor page's public rows, or null for an unknown or unapproved vendor. */
-export const getCachedPublicVendorPage = cachedPublicEntity('public-vendor-page', readPublicVendorPage, ['activities', 'outlets']);
+export const getCachedPublicVendorPage = cachedPublicEntity('public-vendor-page', readPublicVendorPage, ['vendors', 'activities', 'outlets']);
 
 /**
  * A product page's public data for one of the product's own outlets (undefined = the default outlet), or null when

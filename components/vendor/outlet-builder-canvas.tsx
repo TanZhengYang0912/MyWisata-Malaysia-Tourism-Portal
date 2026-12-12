@@ -447,8 +447,8 @@ function SectionDropZone({
         onClick={(event) => event.stopPropagation()}
         className="pointer-events-none absolute right-6 top-1.5 z-30 flex items-center gap-1.5 opacity-0 transition-opacity duration-150 group-hover/section:pointer-events-auto group-hover/section:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100"
       >
-        <div className="inline-flex items-center gap-0.5 rounded-lg border border-[#E5E7EB] bg-white/95 p-0.5 text-[10px] font-semibold text-[#6B7280] shadow-sm backdrop-blur-sm">
-          <span className="px-1.5 text-[#9CA3AF]">S{sectionIndex + 1}</span>
+        <div className="inline-flex items-center gap-0.5 rounded-lg border border-[#E5E7EB] bg-white/95 p-0.5 text-[10px] font-semibold text-[#6B7280] shadow-sm backdrop-blur-sm dark:border-border dark:bg-card/95 dark:text-muted-foreground">
+          <span className="px-1.5 text-[#9CA3AF] dark:text-muted-foreground">S{sectionIndex + 1}</span>
           {(['bento', 'split', 'full-bleed'] as const).map((layout) => (
             <button
               key={layout}
@@ -456,8 +456,8 @@ function SectionDropZone({
               onClick={() => onUpdateLayout(layout)}
               className={`rounded-md px-2 py-0.5 transition ${
                 section.layout === layout
-                  ? 'bg-[#0F1B4C] text-white'
-                  : 'hover:bg-[#F3F5F8] hover:text-[#111827]'
+                  ? 'bg-[#0F1B4C] text-white dark:bg-primary dark:text-primary-foreground'
+                  : 'hover:bg-[#F3F5F8] hover:text-[#111827] dark:hover:bg-secondary dark:hover:text-foreground'
               }`}
             >
               {layout === 'bento' ? 'Bento' : layout === 'split' ? 'Split' : 'Full'}
@@ -470,7 +470,7 @@ function SectionDropZone({
             onClick={onDeleteSection}
             title={t('studio.canvas.removeSection')}
             aria-label={t('studio.canvas.removeSection')}
-            className="inline-flex h-6 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white/95 px-2 text-[10px] font-medium text-[#DC2626] shadow-sm hover:bg-[#FEF2F2]"
+            className="inline-flex h-6 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white/95 px-2 text-[10px] font-medium text-[#DC2626] shadow-sm hover:bg-[#FEF2F2] dark:border-border dark:bg-card/95 dark:text-red-400 dark:hover:bg-red-950/40"
           >
             <TrashBinTrashIcon size={12} aria-hidden="true" />
             {t('studio.canvas.remove')}
@@ -847,22 +847,22 @@ export default function OutletBuilderCanvas({
         setNativeDragActive(false);
         setMagneticHint(null);
       }}
-      className="min-h-full bg-[#F1F3F6] px-4 py-6 sm:px-8 sm:py-8"
+      className="min-h-full bg-[#F1F3F6] px-4 py-6 sm:px-8 sm:py-8 dark:bg-muted/30"
     >
       {/* Mobile override indicator bar */}
       {view === 'mobile' && (
         <div
           onClick={(event) => event.stopPropagation()}
-          className="mx-auto mb-4 flex max-w-[390px] items-center justify-between gap-2 rounded-xl border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs shadow-xs"
+          className="mx-auto mb-4 flex max-w-[390px] items-center justify-between gap-2 rounded-xl border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs shadow-xs dark:border-border dark:bg-card"
         >
-          <span className="font-medium text-[#374151]">
+          <span className="font-medium text-[#374151] dark:text-foreground">
             {hasMobileOverrides ? t('studio.canvas.mobileLayoutCustom') : t('studio.canvas.mobileLayoutAuto')}
           </span>
           {hasMobileOverrides && (
             <button
               type="button"
               onClick={onSyncMobileWithDesktop}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-[#0F1B4C] hover:bg-[#F3F5F8]"
+              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-[#0F1B4C] hover:bg-[#F3F5F8] dark:text-primary dark:hover:bg-secondary"
             >
               <RestartIcon size={13} aria-hidden="true" />
               {t('studio.canvas.syncWithDesktop')}
@@ -1061,7 +1061,7 @@ export default function OutletBuilderCanvas({
               <div
                 role="menu"
                 aria-label={t('studio.canvas.quickInsertBlock')}
-                className="absolute bottom-16 left-1/2 z-50 grid w-[340px] max-w-[92vw] -translate-x-1/2 grid-cols-2 gap-1 rounded-xl border border-[#E5E7EB] bg-white p-2 shadow-2xl"
+                className="absolute bottom-16 left-1/2 z-50 grid w-[340px] max-w-[92vw] -translate-x-1/2 grid-cols-2 gap-1 rounded-xl border border-[#E5E7EB] bg-white p-2 shadow-2xl dark:border-border dark:bg-popover"
               >
                 {BUILDER_PALETTE.filter((item) => item.type !== 'hero').map((item) => {
                   const Icon = item.icon;
@@ -1074,9 +1074,9 @@ export default function OutletBuilderCanvas({
                         onInsert(item.type as OutletPageBlockType);
                         onQuickInsertOpenChange(false);
                       }}
-                      className="flex h-8 items-center gap-2 rounded-lg px-2 text-left text-xs font-medium text-[#111827] transition hover:bg-[#F3F5F8] hover:text-[#0F1B4C]"
+                      className="flex h-8 items-center gap-2 rounded-lg px-2 text-left text-xs font-medium text-[#111827] transition hover:bg-[#F3F5F8] hover:text-[#0F1B4C] dark:text-foreground dark:hover:bg-secondary dark:hover:text-foreground"
                     >
-                      <Icon size={14} className="shrink-0 text-[#6B7280]" aria-hidden="true" />
+                      <Icon size={14} className="shrink-0 text-[#6B7280] dark:text-muted-foreground" aria-hidden="true" />
                       <span className="truncate">{item.label}</span>
                     </button>
                   );

@@ -16,7 +16,7 @@ export async function POST(_request: Request, { params }: Props) {
   for (let attempt = 0; attempt < 8; attempt += 1) {
     const code = candidate();
     const { data, error } = await access.access.serviceDb.from('vouchers').select('id').eq('code', code).maybeSingle();
-    if (error) return apiFail('DB_ERROR', error.message, 500);
+    if (error) return apiFail('DB_ERROR', 'Failed to generate voucher code', 500);
     if (!data) return apiOk({ code });
   }
   return apiFail('CODE_GENERATION_FAILED', 'Could not find an unused voucher code. Try again.', 503);

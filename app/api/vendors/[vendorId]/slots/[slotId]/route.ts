@@ -19,20 +19,51 @@ export async function PATCH(request: Request, { params }: Props) {
     return apiFail('FORBIDDEN', 'Outlet managers cannot change slot pricing', 403);
   }
 
+  if (!access.access.outletIds.length) return apiFail('NOT_FOUND', 'Slot not found', 404);
+
+  const { data: existing, error: lookupError } = await supabase
+    .from('booking_slots')
+    .select('id, booked, capacity, status')
+    .eq('id', slotId)
+    .in('outlet_id', access.access.outletIds)
+    .maybeSingle();
+
+  if (lookupError) {
+    console.error('[slots] lookup failed:', lookupError.message);
+    return apiFail('DB_ERROR', 'Unable to load booking slot', 500);
+  }
+  if (!existing) return apiFail('NOT_FOUND', 'Slot not found', 404);
+
+  if (body.capacity !== undefined && body.capacity < Number(existing.booked ?? 0)) {
+    return apiFail('INVALID_CAPACITY', `Capacity cannot be less than current bookings (${existing.booked})`, 409);
+  }
+  if (body.status === 'cancelled' && Number(existing.booked ?? 0) > 0) {
+    return apiFail('HAS_BOOKINGS', `Cannot cancel: ${existing.booked} booking(s) exist`, 409);
+  }
+
   const updateData: Record<string, unknown> = {};
   if (body.capacity !== undefined) updateData.capacity = body.capacity;
   if (body.priceOverride !== undefined) updateData.price_override = body.priceOverride;
   if (body.status !== undefined) updateData.status = body.status;
+  if (Object.keys(updateData).length === 0) return apiOk(existing);
 
-  const { data, error } = await supabase
+  // Apply atomic database-level guards against concurrent bookings during PATCH.
+  let updateQuery = supabase
     .from('booking_slots')
     .update(updateData)
     .eq('id', slotId)
-    .in('outlet_id', access.access.outletIds)
-    .select()
-    .single();
+    .in('outlet_id', access.access.outletIds);
+  if (body.capacity !== undefined) updateQuery = updateQuery.lte('booked', body.capacity);
+  if (body.status === 'cancelled') updateQuery = updateQuery.eq('booked', 0);
 
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  const { data, error } = await updateQuery.select().maybeSingle();
+  if (error) {
+    console.error('[slots] update failed:', error.message);
+    return apiFail('DB_ERROR', 'Unable to update booking slot', 500);
+  }
+  if (!data) {
+    return apiFail('CONFLICT', 'Slot bookings changed concurrently. Refresh and try again.', 409);
+  }
   return apiOk(data);
 }
 
@@ -42,25 +73,34 @@ export async function DELETE(_request: Request, { params }: Props) {
   if (!access.ok) return access.response;
   const supabase = access.access.serviceDb;
 
-  // Only allow cancel if no bookings
-  const { data: slot } = await supabase
+  if (!access.access.outletIds.length) return apiFail('NOT_FOUND', 'Slot not found', 404);
+
+  // Atomic conditional cancel eliminates TOCTOU race with concurrent checkouts.
+  const { data: cancelled, error: cancelError } = await supabase
+    .from('booking_slots')
+    .update({ status: 'cancelled' })
+    .eq('id', slotId)
+    .in('outlet_id', access.access.outletIds)
+    .eq('booked', 0)
+    .select('id')
+    .maybeSingle();
+
+  if (cancelError) {
+    console.error('[slots] cancel failed:', cancelError.message);
+    return apiFail('DB_ERROR', 'Unable to cancel booking slot', 500);
+  }
+  if (cancelled) return apiOk({ id: slotId, status: 'cancelled' });
+
+  const { data: slot, error: lookupError } = await supabase
     .from('booking_slots')
     .select('booked')
     .eq('id', slotId)
     .in('outlet_id', access.access.outletIds)
-    .single();
-
-  if (!slot) return apiFail('NOT_FOUND', 'Slot not found', 404);
-  if (slot.booked > 0) {
-    return apiFail('HAS_BOOKINGS', `Cannot cancel: ${slot.booked} booking(s) exist`, 400);
+    .maybeSingle();
+  if (lookupError) {
+    console.error('[slots] cancel lookup failed:', lookupError.message);
+    return apiFail('DB_ERROR', 'Unable to verify booking slot', 500);
   }
-
-  const { error } = await supabase
-    .from('booking_slots')
-    .update({ status: 'cancelled' })
-    .eq('id', slotId)
-    .in('outlet_id', access.access.outletIds);
-
-  if (error) return apiFail('DB_ERROR', error.message, 500);
-  return apiOk({ id: slotId, status: 'cancelled' });
+  if (!slot) return apiFail('NOT_FOUND', 'Slot not found', 404);
+  return apiFail('HAS_BOOKINGS', `Cannot cancel: ${slot.booked} booking(s) exist`, 409);
 }

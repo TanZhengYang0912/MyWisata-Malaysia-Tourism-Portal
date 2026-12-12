@@ -12,7 +12,7 @@ interface Props { params: Promise<{ vendorId: string; id: string }> }
 // even if called directly.
 export async function PATCH(request: Request, { params }: Props) {
   const { vendorId, id } = await params;
-  const access = await authorizeVendor(vendorId);
+  const access = await authorizeVendor(vendorId, ['vendor_owner'], { requireApproved: true });
   if (!access.ok) return access.response;
 
   const parsed = await parseBody(request, eventPromotionResubmitSchema);

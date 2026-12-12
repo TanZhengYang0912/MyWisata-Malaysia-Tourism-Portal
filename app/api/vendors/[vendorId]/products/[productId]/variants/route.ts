@@ -4,6 +4,7 @@ import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
 import { variantCreateSchema } from '@/lib/validation/vendor-schemas';
 import { authorizeVendor, authorizeVendorProductWrite } from '@/lib/vendor-authorization';
 import { getScopedProduct, scopeVariantInventory } from '@/lib/vendor/product-scope';
+import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ vendorId: string; productId: string }> }
 
@@ -22,7 +23,10 @@ export async function GET(_request: Request, { params }: Props) {
     .eq('product_id', productId)
     .order('sort_order');
 
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) {
+    console.error('[variants] list failed:', error.message);
+    return apiFail('DB_ERROR', 'Unable to load variants.', 500);
+  }
   return apiOk((data ?? []).map((variant) => scopeVariantInventory(variant, access.access.outletIds)));
 }
 
@@ -62,7 +66,10 @@ export async function POST(request: Request, { params }: Props) {
     sku: body.sku ?? null,
   }).select().single();
 
-  if (error) return apiFail('DB_ERROR', error.message, 400);
+  if (error) {
+    console.error('[variants] create failed:', error.message);
+    return apiFail('DB_ERROR', 'Unable to create variant.', 400);
+  }
 
   // Create inventory for non-booking products
   if (!product.requires_booking && variant) {
@@ -74,5 +81,6 @@ export async function POST(request: Request, { params }: Props) {
     });
   }
 
+  revalidatePublicCatalogue({ activities: true, outlets: true });
   return apiOk(variant, { status: 201 });
 }

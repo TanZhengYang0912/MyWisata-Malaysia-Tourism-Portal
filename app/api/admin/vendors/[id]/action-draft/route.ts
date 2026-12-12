@@ -29,7 +29,7 @@ export async function POST(request: Request, { params }: Props) {
     .select('id, name, description, business_type, users!vendors_owner_id_fkey(full_name), vendor_onboarding_profiles(contact_name)')
     .eq('id', vendorId)
     .maybeSingle();
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) return apiFail('DB_ERROR', 'Failed to load vendor action draft', 500);
   if (!vendor) return apiFail('NOT_FOUND', 'Vendor not found', 404);
 
   const owner = Array.isArray(vendor.users) ? vendor.users[0] : vendor.users;

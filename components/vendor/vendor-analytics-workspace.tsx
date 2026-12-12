@@ -18,6 +18,7 @@ import { useTranslation } from 'react-i18next';
 import { formatAxisMYR, formatMYR, formatNumber } from '@/lib/i18n/format';
 import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
 import type { VendorAnalyticsSnapshot } from '@/lib/vendor/analytics';
+import { localizeVendorFallback } from '@/lib/vendor/localize-fallback';
 import { formatAnalyticsTrendBucket } from '@/lib/vendor/performance-ranking';
 import { VendorShareAnalytics } from '@/components/vendor/vendor-share-analytics';
 import { useAuth } from '@/hooks/use-auth';
@@ -70,7 +71,16 @@ export function VendorAnalyticsWorkspace({ data, generatedAt }: { data: VendorAn
   const maxDemand = Math.max(1, ...data.demand.map((cell) => cell.orders));
   const heatmapHours = Array.from({ length: 15 }, (_, index) => index + 8);
   const demandAt = (weekday: number, hour: number) => data.demand.find((cell) => cell.weekday === weekday && cell.hour === hour)?.orders || 0;
-  const productScatter = data.products.map((product) => ({ ...product, x: product.units, y: product.revenue, z: Math.max(40, product.reviews * 30) }));
+  const localizedProducts = data.products.map((product) => ({
+    ...product,
+    name: localizeVendorFallback(product.name, t),
+    outletName: localizeVendorFallback(product.outletName, t),
+  }));
+  const localizedOutlets = data.outlets.map((outlet) => ({
+    ...outlet,
+    name: localizeVendorFallback(outlet.name, t),
+  }));
+  const productScatter = localizedProducts.map((product) => ({ ...product, x: product.units, y: product.revenue, z: Math.max(40, product.reviews * 30) }));
   const weekdayLabels = [
     t('ui.analytics.weekdays.mon'), t('ui.analytics.weekdays.tue'), t('ui.analytics.weekdays.wed'),
     t('ui.analytics.weekdays.thu'), t('ui.analytics.weekdays.fri'), t('ui.analytics.weekdays.sat'), t('ui.analytics.weekdays.sun'),
@@ -98,7 +108,10 @@ export function VendorAnalyticsWorkspace({ data, generatedAt }: { data: VendorAn
   const currentPeriod = (data.filter as PeriodFilter) || '30d';
   const currentPeriodLabel = periodOptions.find((option) => option.value === currentPeriod)?.label ?? periodOptions[1].label;
   const currentOutletName = data.selectedOutletId
-    ? data.outletsAvailable.find((outlet) => outlet.id === data.selectedOutletId)?.name
+    ? localizeVendorFallback(
+        data.outletsAvailable.find((outlet) => outlet.id === data.selectedOutletId)?.name,
+        t,
+      )
     : undefined;
 
   return (
@@ -396,9 +409,9 @@ export function VendorAnalyticsWorkspace({ data, generatedAt }: { data: VendorAn
               <ChartEmptyState text={t('ui.analytics.empty.products')} icon={BoxIcon} />
             )}
           </div>
-          {data.products.length > 0 && (
+          {localizedProducts.length > 0 && (
             <div className="mt-4 divide-y divide-border border-t border-border">
-              {data.products.slice(0, 5).map((product, index) => (
+              {localizedProducts.slice(0, 5).map((product, index) => (
                 <div key={product.id} className="flex items-center gap-3 py-2.5 text-sm">
                   <span className={`w-5 text-xs font-semibold tabular-nums ${index === 0 ? 'text-primary' : 'text-muted-foreground'}`}>0{index + 1}</span>
                   <div className="min-w-0 flex-1">
@@ -413,10 +426,10 @@ export function VendorAnalyticsWorkspace({ data, generatedAt }: { data: VendorAn
         </Panel>
 
         <Panel title={t('ui.analytics.outletPerformance.title')}>
-          <div className={data.outlets.length ? 'h-[240px]' : ''}>
-            {data.outlets.length ? (
+          <div className={localizedOutlets.length ? 'h-[240px]' : ''}>
+            {localizedOutlets.length ? (
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={data.outlets.slice(0, 6)} layout="vertical" margin={{ top: 6, right: 20, left: 8, bottom: 0 }}>
+                <BarChart data={localizedOutlets.slice(0, 6)} layout="vertical" margin={{ top: 6, right: 20, left: 8, bottom: 0 }}>
                   <CartesianGrid stroke="var(--border)" strokeOpacity={0.65} strokeDasharray="3 5" horizontal={false} />
                   <XAxis type="number" axisLine={false} tickLine={false} tickMargin={6} tick={{ fill: MUTED, fontSize: 11 }} tickFormatter={(value) => formatAxisMYR(Number(value))} />
                   <YAxis type="category" dataKey="name" width={94} axisLine={false} tickLine={false} tick={{ fill: '#475569', fontSize: 11 }} />
@@ -428,9 +441,9 @@ export function VendorAnalyticsWorkspace({ data, generatedAt }: { data: VendorAn
               <ChartEmptyState text={t('ui.analytics.empty.outlets')} icon={Shop2Icon} />
             )}
           </div>
-          {data.outlets.length > 0 && (
+          {localizedOutlets.length > 0 && (
             <div className="mt-4 divide-y divide-border border-t border-border">
-              {data.outlets.slice(0, 4).map((outlet) => (
+              {localizedOutlets.slice(0, 4).map((outlet) => (
                 <div key={outlet.id} className="flex items-center gap-3 py-2.5 text-xs">
                   <span className="min-w-0 flex-1 truncate font-semibold text-foreground">{outlet.name}</span>
                   <span className="tabular-nums text-muted-foreground">{outlet.orders} {t('ui.analytics.outletPerformance.orders')}</span>
@@ -477,8 +490,8 @@ export function VendorAnalyticsWorkspace({ data, generatedAt }: { data: VendorAn
           {data.insights.length > 0 ? (
             <div className="flex h-full flex-col justify-between divide-y divide-border">
               {data.insights.map((insight) => {
-                const peakProduct = data.products[0];
-                const peakOutlet = data.outlets[0];
+                const peakProduct = localizedProducts[0];
+                const peakOutlet = localizedOutlets[0];
                 const peakCell = [...data.demand].sort((a, b) => b.orders - a.orders || a.weekday - b.weekday || a.hour - b.hour)[0];
 
                 let Icon = ArrowRightUpIcon;
