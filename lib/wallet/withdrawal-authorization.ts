@@ -13,11 +13,11 @@ export async function withdrawalSessionId(db: SupabaseClient): Promise<string | 
 }
 
 export function withdrawalProofFailure(message: string): Response | null {
-  if (/staff_passkey_required|proof_required|actor_override_forbidden/.test(message)) {
-    return apiFail('WITHDRAWAL_PASSKEY_REQUIRED', 'Verify your Passkey again for this withdrawal', 403);
+  if (/staff_passkey_required|staff_verification_required|proof_required|actor_override_forbidden/.test(message)) {
+    return apiFail('WITHDRAWAL_PASSKEY_REQUIRED', 'Enter your password and authenticator code again for this withdrawal', 403);
   }
   if (/withdrawal_changed/.test(message)) {
-    return apiFail('WITHDRAWAL_CHANGED', 'Withdrawal details changed; reload and verify again', 409);
+    return apiFail('WITHDRAWAL_CHANGED', 'Withdrawal details changed; reload and confirm again', 409);
   }
   return null;
 }

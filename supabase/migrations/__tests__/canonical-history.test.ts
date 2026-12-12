@@ -24,6 +24,9 @@ const approvedForwardMigrations = [
   "20261212001000_vendor_business_types_array.sql",
   "20261212002000_auto_approve_default_outlet_on_vendor_approval.sql",
   "20261212003000_vendor_document_upload_idempotency.sql",
+  "20261212004000_staff_password_code_step_up.sql",
+  "20261212005000_staff_sign_in_audit.sql",
+  "20261212006000_staff_password_key.sql",
   "20261212040000_promotion_campaign_reminders.sql",
   "20261212090000_concurrency_hardening.sql",
 ];

@@ -7,6 +7,8 @@ export const chatbotAskSchema = z.object({
   sessionKey: z.string().min(1).max(64).optional(),
   orderId: z.string().uuid().optional(),
   question: z.string().trim().min(1).max(500),
+  /** An earlier message in this chat (the assistant's or the customer's own) being replied to. */
+  replyToMessageId: z.string().uuid().optional(),
 }).strict();
 
 export type ChatbotAskInput = z.infer<typeof chatbotAskSchema>;

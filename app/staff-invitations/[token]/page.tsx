@@ -11,6 +11,7 @@ import { LanguageSwitcher } from "@/components/shared/language-switcher";
 import { HumanVerification, useHumanVerification } from "@/components/shared/human-verification";
 import { PasswordStrengthMeter } from "@/components/shared/password-strength-meter";
 import { Button } from "@/components/ui/button";
+import { startGoogleSignIn } from "@/lib/auth/google-sign-in";
 import { validatePassword } from "@/lib/auth/password-policy";
 import { BRAND_NAME } from "@/lib/i18n/invariant-tokens";
 import { createClient } from "@/lib/supabase/client";
@@ -102,12 +103,11 @@ export default function StaffInvitationPage() {
   }
 
   async function continueWithGoogle() {
+    const captchaToken = human.takeToken();
+    if (!captchaToken) { setError(t("humanVerification.required")); return; }
     setBusy(true); setError("");
-    const { error: oauthError } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(invitationPath)}` },
-    });
-    if (oauthError) { setBusy(false); setError(oauthError.message); }
+    const result = await startGoogleSignIn({ captchaToken, action: "invitation_auth", next: invitationPath });
+    if (result !== "started") { setBusy(false); setError(t(result === "captcha" ? "humanVerification.invalid" : "errors.generic")); }
   }
 
   async function resendVerification() {

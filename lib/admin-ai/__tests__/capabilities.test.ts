@@ -103,7 +103,7 @@ describe('admin capability registry', () => {
     expect(matchCapabilityByKeywords('how do I approve a refund')?.name).toBe('refund_review');
     expect(matchCapabilityByKeywords('what do I do with a pickup overdue case')?.name).toBe('event_exceptions');
     expect(matchCapabilityByKeywords('how do I pause new orders')?.name).toBe('system_settings');
-    expect(matchCapabilityByKeywords('I lost my passkey')?.name).toBe('staff_sign_in_security');
+    expect(matchCapabilityByKeywords('how does staff sign-in with the authenticator code work')?.name).toBe('staff_sign_in_security');
   });
 
   it('gates the super-admin event and money sections', () => {

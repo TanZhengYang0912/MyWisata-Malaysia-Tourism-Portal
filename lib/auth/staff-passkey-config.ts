@@ -1,10 +1,11 @@
 import 'server-only';
 import { isDemoToolRuntimeEnabled } from '@/lib/demo/runtime';
-import { BRAND_NAME } from '@/lib/i18n/invariant-tokens';
 
-export type StaffPasskeyConfig = { rpID: string; origin: string; rpName: string };
-
-/** Explicit pre-rollout compatibility for a localhost development app only. */
+/**
+ * Whether staff must have a verified (password + authenticator code) session.
+ * Off only in the explicit localhost legacy development mode. The name is kept
+ * from the passkey era to avoid churn across its callers.
+ */
 export function staffPasskeyEnforcementEnabled(env: Record<string, string | undefined> = process.env): boolean {
   if (env.NODE_ENV !== 'development' || env.MYWISATA_LOCAL_LEGACY_STAFF_AUTH !== 'true'
     || (env.MYWISATA_ENV && !['development', 'local'].includes(env.MYWISATA_ENV))
@@ -16,18 +17,4 @@ export function staffPasskeyEnforcementEnabled(env: Record<string, string | unde
       && ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password
       && url.pathname === '/' && !url.search && !url.hash);
   } catch { return true; }
-}
-
-export function staffPasskeyConfig(env: Record<string, string | undefined> = process.env): StaffPasskeyConfig {
-  const configured = env.STAFF_PASSKEY_ORIGIN
-    ?? (env.NODE_ENV === 'development'
-      ? env.NEXT_PUBLIC_APP_URL ?? env.NEXT_PUBLIC_SITE_URL
-      : env.NEXT_PUBLIC_SITE_URL ?? env.NEXT_PUBLIC_APP_URL);
-  if (!configured) throw new Error('Staff Passkey origin is not configured');
-  const url = new URL(configured);
-  const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
-  if (url.username || url.password || url.pathname !== '/' || url.search || url.hash
-    || (url.protocol !== 'https:' && !(local && env.NODE_ENV !== 'production' && url.protocol === 'http:'))
-    || (env.NODE_ENV === 'production' && local)) throw new Error('Invalid staff Passkey origin');
-  return { rpID: url.hostname, origin: url.origin, rpName: BRAND_NAME };
 }

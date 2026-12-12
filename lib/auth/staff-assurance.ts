@@ -33,7 +33,7 @@ export async function requireStaffAssurance(db: SupabaseClient): Promise<Respons
     const { data, error } = await db.auth.getClaims();
     if (error || !data?.claims) return apiFail('AUTHORIZATION_UNAVAILABLE', 'Unable to verify staff authentication', 503);
     const status = await staffAssurance(db);
-    if (!status.required || !status.verified || !passwordSessionClaims(data.claims)) return apiFail('STAFF_PASSKEY_REQUIRED', 'Password and Passkey verification required', 403);
+    if (!status.required || !status.verified || !passwordSessionClaims(data.claims)) return apiFail('STAFF_PASSKEY_REQUIRED', 'Password and authenticator code required', 403);
     return null;
   } catch { return apiFail('AUTHORIZATION_UNAVAILABLE', 'Unable to verify staff authentication', 503); }
 }

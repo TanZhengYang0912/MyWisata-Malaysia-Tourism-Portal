@@ -96,7 +96,7 @@ const ADMIN_ROUTE_TRANSLATION_DELEGATES: Record<string, string> = {
 export const ADMIN_I18N_FILES = [
   "components/admin/admin-mobile-actions.tsx",
   "components/admin/kyc-mfa.tsx",
-  "components/admin/staff-passkey.tsx",
+  "components/admin/staff-step-up.tsx",
   "components/admin/hotel-profile-diff.tsx",
   "components/admin/platform-funds-panel.tsx",
   "components/admin/access-control/access-control-tabs.tsx",
@@ -214,7 +214,7 @@ describe("admin component sitewide i18n contract", () => {
     for (const file of ADMIN_ROUTE_I18N_FILES) {
       const source = read(file);
       if (file === "app/admin/security/page.tsx") {
-        expect(source).toContain("redirect(staffMfaDestination(");
+        expect(source).toContain("redirect(staffAuthenticatorSetupDestination(");
       } else if (file === "app/admin/notifications/page.tsx") {
         expect(source).toContain('useTranslation("common")');
         expect(source).toContain('<NotificationCenter scope="staff"');

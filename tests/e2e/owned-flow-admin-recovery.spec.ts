@@ -31,6 +31,5 @@ test('authorized temporary Super Admin sees the overdue queue and synthetic revi
     await page.setViewportSize({width:390,height:844});
     await page.screenshot({path:join(output,'admin-overdue-history-mobile.png'),fullPage:true});
     writeFileSync(join(output,'admin-acceptance.json'),JSON.stringify({authentication:auth.evidence,queueAndHistory:'browser-mocked synthetic records',financialWrites:0,permissionProbe:'real authorized API returned 200',audit:'requeue audit independently asserted in isolated PostgreSQL replay'},null,2));
-    await auth.removeVirtualDevice();
   } finally {await fixture.cleanup();}
 });

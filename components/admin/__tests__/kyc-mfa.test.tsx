@@ -42,7 +42,7 @@ describe('KYC MFA entry', () => {
         expect(container.textContent).toContain('kyc.mfa.switchAccountError');
         expect(container.textContent).not.toContain('private auth error');
       } else {
-        expect(navigation.push).toHaveBeenCalledWith(`/login?next=${encodeURIComponent(destination)}`);
+        expect(navigation.push).toHaveBeenCalledWith(`/staff-login?next=${encodeURIComponent(destination)}`);
       }
     } finally { await act(async () => root.unmount()); }
   });

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { adminSiteOrigin } from "@/lib/auth/site-address";
 import { createHash, randomBytes } from "node:crypto";
 
 type StaffInvitationEnvironment = Readonly<Record<string, string | undefined>>;
@@ -17,6 +18,9 @@ export function hashStaffInvitationToken(token: string): string {
 }
 
 export function staffInvitationOrigin(env: StaffInvitationEnvironment = process.env): string {
+  // Staff invitations open on the separate admin address when one is set.
+  const admin = adminSiteOrigin(env);
+  if (admin) return admin;
   const configured = env.NEXT_PUBLIC_SITE_URL?.trim() || env.NEXT_PUBLIC_APP_URL?.trim();
   if (!configured) {
     throw new Error("NEXT_PUBLIC_SITE_URL or NEXT_PUBLIC_APP_URL is required for staff invitations");

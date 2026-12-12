@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/components/providers/auth";
-import { runStaffPasskey } from "@/lib/auth/staff-passkey-browser";
+import { useStaffStepUp } from "@/components/admin/staff-step-up";
 
 type JitRequest = {
   id: string;
@@ -43,6 +43,7 @@ function writePendingRequestKey(actorId: string, requestKey: string | null) {
 
 export function StaffJitPanel() {
   const { t } = useTranslation("auth");
+  const { requestStepUp, stepUpDialog } = useStaffStepUp();
   const { refreshUser } = useAuth();
   const [items, setItems] = useState<JitRequest[]>([]);
   const [durationMinutes, setDurationMinutes] = useState<30 | 60>(30);
@@ -135,11 +136,12 @@ export function StaffJitPanel() {
     try {
       let body: Record<string, unknown>;
       if (action === "activate") {
-        const proof = await runStaffPasskey({
+        const proof = await requestStepUp({
           operation: "jit-activate",
           payload: { requestId: item.id, requestVersion: item.version },
         });
-        if (!proof.proofId) throw new Error("STAFF_PASSKEY_FAILED");
+        if (!proof) return;
+        if (!proof.proofId) throw new Error("STAFF_STEP_UP_FAILED");
         body = { action, proofId: proof.proofId };
       } else {
         body = { action, reason: reason.trim() || t("staffHome.jit.defaultEndReason") };
@@ -163,6 +165,7 @@ export function StaffJitPanel() {
   }
 
   return <section className="mt-7 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
+    {stepUpDialog}
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h2 className="text-lg font-bold text-foreground">{t("staffHome.jit.title")}</h2><p className="mt-1 text-sm text-muted-foreground">{t("staffHome.jit.description")}</p></div>
       <Button type="button" variant="outline" size="sm" onClick={() => void refresh()} disabled={loading}>{t("staffHome.jit.refresh")}</Button>

@@ -21,6 +21,7 @@ import { MyLawatanLogo, MyLawatanMark } from "@/components/shared/mylawatan-logo
 import { PasswordStrengthMeter } from "@/components/shared/password-strength-meter";
 import { CustomerSiteFooter } from "@/components/customer/customer-site-footer";
 import { HumanVerification, useHumanVerification } from "@/components/shared/human-verification";
+import { startGoogleSignIn } from "@/lib/auth/google-sign-in";
 import type { Role, User } from "@/backend/core/types";
 
 type DemoUser = User & { vendorName?: string; outletName?: string };
@@ -72,13 +73,15 @@ function LoginContent() {
 
   useEffect(() => {
     const queryError = new URLSearchParams(window.location.search).get("error");
-    if (queryError === "oauth") {
+    if (queryError === "staff") {
       // eslint-disable-next-line react-hooks/set-state-in-effect
+      setError(tAuth("signIn.staffAccount"));
+    } else if (queryError === "oauth") {
       setError("Google sign-in could not be completed. Try email/password or a demo account.");
     } else if (queryError) {
       setError(GENERIC_ERROR);
     }
-  }, [GENERIC_ERROR]);
+  }, [GENERIC_ERROR, tAuth]);
 
   useEffect(() => {
     if (process.env.NODE_ENV === "production" || !human.hasVerifiedOnce) return;
@@ -319,17 +322,13 @@ function LoginContent() {
 
   async function continueWithGoogle() {
     resetFeedback();
+    const captchaToken = human.takeToken();
+    if (!captchaToken) { setError(tAuth("humanVerification.required")); return; }
     setBusy(true);
-    const next = requestedNext() ?? "/customer/explore";
-    const { error: oauthError } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: {
-        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`,
-      },
-    });
-    if (oauthError) {
+    const result = await startGoogleSignIn({ captchaToken, action: "login", next: requestedNext() ?? "/customer/explore" });
+    if (result !== "started") {
       setBusy(false);
-      setError(GENERIC_ERROR);
+      setError(result === "captcha" ? tAuth("humanVerification.invalid") : GENERIC_ERROR);
     }
   }
 
@@ -393,8 +392,9 @@ function LoginContent() {
               <Loader2 size={34} strokeWidth={2.5} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
             </div>
           </div>
+          {/* Visible on every attempt: each sign-in, sign-up or Google start consumes the token and re-runs the check. */}
           <div
-            hidden={mode === "recover" || (human.hasVerifiedOnce && !human.needsRefresh && !human.isRechecking)}
+            hidden={mode === "recover"}
             className={human.hasVerifiedOnce ? "mt-2" : "mt-4"}
           >
             <HumanVerification
@@ -405,7 +405,6 @@ function LoginContent() {
               needsRefresh={human.needsRefresh}
               reset={human.reset}
               showDescription={false}
-              appearance="interaction-only"
             />
           </div>
         </section>

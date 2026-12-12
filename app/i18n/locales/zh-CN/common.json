@@ -312,6 +312,14 @@
     "loadingAttachment": "加载中…"
   },
   "chatbot": {
+    "reply": {
+      "action": "回复",
+      "replyingToBot": "回复助手",
+      "replyingToYou": "回复你的消息",
+      "quotedBot": "助手",
+      "quotedYou": "你",
+      "cancel": "取消回复"
+    },
     "title": "聊天",
     "myTickets": "我的工单",
     "closeChat": "关闭聊天",
