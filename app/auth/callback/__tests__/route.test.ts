@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   exchangeCodeForSession: vi.fn(),
   getUser: vi.fn(),
   getClaims: vi.fn(),
+  signOut: vi.fn(),
   from: vi.fn(),
   rpc: vi.fn(),
 }));
@@ -14,6 +15,7 @@ vi.mock("@/lib/supabase/server", () => ({
       exchangeCodeForSession: mocks.exchangeCodeForSession,
       getUser: mocks.getUser,
       getClaims: mocks.getClaims,
+      signOut: mocks.signOut,
     },
     from: mocks.from,
     rpc: mocks.rpc,
@@ -76,21 +78,31 @@ describe("GET /auth/callback", () => {
     expect(mocks.exchangeCodeForSession).not.toHaveBeenCalled();
   });
 
-  it("redirects authenticated admin to their fixed admin home page", async () => {
+  it.each(['admin', 'super_admin', 'approver', 'staff'])("signs %s straight out of the user sign-in", async (role) => {
     mocks.getUser.mockResolvedValue({ data: { user: { id: "admin-1" } }, error: null });
-    mocks.rpc.mockResolvedValue({ data: [{ role_name: "admin" }], error: null });
+    mocks.rpc.mockResolvedValue({ data: [{ role_name: role }], error: null });
 
     const response = await GET(new Request("http://localhost/auth/callback?code=oauth-code&next=%2Fadmin%2Fvendors"));
 
-    expect(response.headers.get("location")).toBe("http://localhost/auth/staff-verification?next=%2Fadmin%2Fdashboard");
+    expect(response.headers.get("location")).toBe("http://localhost/login?error=staff");
+    expect(mocks.signOut).toHaveBeenCalledWith({ scope: "local" });
   });
 
-  it('sends AAL1 staff to native MFA before the admin dashboard', async () => {
-    mocks.getUser.mockResolvedValue({ data: { user: { id: 'admin-1' } }, error: null });
-    mocks.rpc.mockResolvedValue({ data: [{ role_name: 'admin' }], error: null });
-    mocks.getClaims.mockResolvedValue({ data: { claims: { sub: 'admin-1', aal: 'aal1' } }, error: null });
-    const response = await GET(new Request('http://localhost/auth/callback'));
-    expect(response.headers.get('location')).toBe('http://localhost/auth/staff-mfa?next=%2Fadmin%2Fdashboard');
+  it("lets staff finish invitation and password-reset links", async () => {
+    mocks.rpc.mockResolvedValue({ data: [{ role_name: "admin" }], error: null });
+    for (const next of ["%2Fstaff-invitations%2Ftoken", "%2Freset-password"]) {
+      const response = await GET(new Request(`http://localhost/auth/callback?next=${next}`));
+      expect(response.headers.get("location")).not.toContain("error=staff");
+    }
+    expect(mocks.signOut).not.toHaveBeenCalled();
+  });
+
+  it("keeps staff signed in when the callback runs on the admin address", async () => {
+    vi.stubEnv("ADMIN_SITE_URL", "https://ops.mylawatan.example");
+    mocks.rpc.mockResolvedValue({ data: [{ role_name: "admin" }], error: null });
+    const response = await GET(new Request("https://ops.mylawatan.example/auth/callback", { headers: { host: "ops.mylawatan.example" } }));
+    expect(response.headers.get("location")).toBe("https://ops.mylawatan.example/staff-login?next=%2Fadmin%2Fdashboard");
+    expect(mocks.signOut).not.toHaveBeenCalled();
   });
 
   it.each([

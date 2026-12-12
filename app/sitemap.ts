@@ -1,6 +1,7 @@
 import type { MetadataRoute } from 'next';
 import { createServiceClient } from '@/lib/supabase/service';
 import { getHelpArticles } from '@/lib/help/kb.server';
+import { ABOUT_PAGE_VISIBLE } from '@/components/legal/legal-nav';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,7 +10,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const service = createServiceClient();
   const { data } = await service.from('outlets').select('id,updated_at').eq('status', 'active').eq('review_status', 'approved').limit(5000);
   const helpArticles = await getHelpArticles();
-  const legalPaths = ['privacy', 'terms', 'data', 'about'];
+  const legalPaths = ['privacy', 'terms', 'data', ...(ABOUT_PAGE_VISIBLE ? ['about'] : [])];
   return [
     { url: base, changeFrequency: 'daily', priority: 1 },
     { url: `${base}/help`, changeFrequency: 'weekly', priority: 0.6 },

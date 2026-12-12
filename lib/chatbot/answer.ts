@@ -163,8 +163,8 @@ export async function answerQuestion(question: string, useAi = true, agent?: Age
   if (intent === 'chitchat') {
     return { answer: strings.chitchat, kbMatched: true, canEscalate: false, usedKb: [], mode: 'intent', piiDetected, language };
   }
-  // A short follow-up ("yes", "that one") is clear to the agent, which sees the earlier messages.
-  const agentFollowUp = Boolean(useAi && agent?.history.length && process.env.LLM_API_KEY);
+  // A short follow-up ("yes", "that one") is clear to the agent, which sees the earlier messages or the quoted one.
+  const agentFollowUp = Boolean(useAi && (agent?.history.length || agent?.quote) && process.env.LLM_API_KEY);
   if (intent === 'unclear' && !agentFollowUp) {
     return { answer: strings.unclear, kbMatched: true, canEscalate: false, usedKb: [], mode: 'intent', piiDetected, language };
   }

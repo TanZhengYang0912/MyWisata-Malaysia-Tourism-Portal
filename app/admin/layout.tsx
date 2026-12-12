@@ -6,7 +6,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { LifeBuoy, LogOut, Search } from "lucide-react";
 import { useRequireRole } from "@/components/providers/auth";
 import { createClient } from "@/lib/supabase/client";
-import { staffVerificationDestination } from "@/lib/auth/staff-route-boundaries";
 import { AppearanceControl } from "@/components/shared/appearance-control";
 import { useTranslation } from "react-i18next";
 import { LanguageSwitcher } from "@/components/shared/language-switcher";
@@ -18,6 +17,7 @@ import { NotificationBell } from "@/components/shared/notification-bell";
 import { AdminQueueSummaryProvider } from "@/app/admin/admin-queue-summary-context";
 import type { AdminDashboardSummary } from "@/lib/admin/queue-summary";
 import { AdminMobileActions } from "@/components/admin/admin-mobile-actions";
+import { StaffIdleGuard } from "@/components/providers/staff-idle-guard";
 
 const UNREAD_POLL_MS = 30_000;
 
@@ -311,6 +311,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   return (
     <AdminQueueSummaryProvider value={dashboardContext}>
+    <StaffIdleGuard />
     <div className="flex h-screen overflow-hidden">
       <PortalSidebar
         portalName={tAdmin("shell.portal")}
@@ -347,7 +348,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </Link>
             <LanguageSwitcher compact className="w-28" />
             <AppearanceControl />
-            {staffPasskeyRequired && <Link href={staffVerificationDestination(pathname)} className="rounded-full border border-border px-3 py-2 text-xs font-semibold text-foreground">{tAdmin("passkey.manage")}</Link>}
             <button
               type="button"
               onClick={() => void signOut()}
@@ -361,7 +361,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           <div className="lg:hidden">
             <AdminMobileActions
               displayName={currentUser.name}
-              manageDevicesHref={staffPasskeyRequired ? staffVerificationDestination(pathname) : ""}
+              manageDevicesHref=""
               onSignOut={() => void signOut()}
             />
           </div>

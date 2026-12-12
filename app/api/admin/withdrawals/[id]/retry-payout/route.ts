@@ -71,7 +71,7 @@ export async function POST(
   }
 
   const sessionId = await withdrawalSessionId(authDb);
-  if (!sessionId) return apiFail('WITHDRAWAL_PASSKEY_REQUIRED', 'Verify your Passkey again for this withdrawal', 403);
+  if (!sessionId) return apiFail('WITHDRAWAL_PASSKEY_REQUIRED', 'Enter your password and authenticator code again for this withdrawal', 403);
   const { error: retryError } = await db.rpc('authorize_staff_withdrawal_action', {
     p_withdrawal_id: withdrawalId,
     p_action: 'retry-payout',

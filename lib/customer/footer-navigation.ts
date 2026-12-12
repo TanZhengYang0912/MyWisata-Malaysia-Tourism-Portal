@@ -3,6 +3,8 @@
 // Labels are customer-namespace keys, reusing the header/menu keys wherever the
 // destination is the same, so header and footer always read alike.
 
+import { ABOUT_PAGE_VISIBLE } from "@/components/legal/legal-nav";
+
 export type CustomerFooterLink = { href: string; labelKey: string };
 export type CustomerFooterGroup = { id: string; titleKey: string; links: CustomerFooterLink[] };
 export type CustomerFooterVariant = "full" | "slim" | "none";
@@ -47,11 +49,9 @@ export const CUSTOMER_FOOTER_GROUPS: CustomerFooterGroup[] = [
       { href: "/legal/data", labelKey: "legal.nav.data" },
     ],
   },
-  {
-    id: "about",
-    titleKey: "footer.groups.about",
-    links: [{ href: "/legal/about", labelKey: "footer.links.aboutUs" }],
-  },
+  ...(ABOUT_PAGE_VISIBLE
+    ? [{ id: "about", titleKey: "footer.groups.about", links: [{ href: "/legal/about", labelKey: "footer.links.aboutUs" }] }]
+    : []),
 ];
 
 /**

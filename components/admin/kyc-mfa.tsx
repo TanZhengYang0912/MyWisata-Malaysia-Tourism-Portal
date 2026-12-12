@@ -115,7 +115,7 @@ export function KycMfa({ next, available = true, scope = 'kyc', unavailableReaso
       if (signOutError) throw new Error();
       const destination = scope === 'staff' ? safeStaffVerificationNext(next) : safeKycReviewNext(next);
       // The sign-out event clears the shared identity before navigating.
-      router.push(`/login?next=${encodeURIComponent(destination)}`);
+      router.push(`${scope === 'staff' ? '/staff-login' : '/login'}?next=${encodeURIComponent(destination)}`);
     } catch {
       setError(t('kyc.mfa.switchAccountError'));
       setBusy(false);

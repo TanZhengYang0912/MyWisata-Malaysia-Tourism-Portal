@@ -27,7 +27,7 @@ import { StaffModulesPanel } from "@/components/admin/access-control/staff-modul
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/i18n/format";
 import { isAppLocale } from "@/lib/i18n/locale";
-import { runStaffPasskey } from "@/lib/auth/staff-passkey-browser";
+import { useStaffStepUp } from "@/components/admin/staff-step-up";
 
 type RolesPayload = {
   roles: StaffRoleRecord[];
@@ -73,6 +73,7 @@ const PERMISSION_LABEL_KEYS: Partial<Record<string, string>> = {
 
 export function StaffRolesTab({ onMutation = () => undefined }: { onViewAudit?: (focus: AuditFocus) => void; onMutation?: (receipt: MutationReceipt, message: string) => void }) {
   const { t, i18n } = useTranslation("admin");
+  const { requestStepUp, stepUpDialog } = useStaffStepUp();
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : "en";
   const { prompt } = useAppDialog();
   const [roles, setRoles] = useState<StaffRoleRecord[]>([]);
@@ -248,7 +249,7 @@ export function StaffRolesTab({ onMutation = () => undefined }: { onViewAudit?: 
     setError("");
     try {
       const editing = Boolean(form.id);
-      if (editing) await runStaffPasskey({ operation: "manage" });
+      if (editing && !(await requestStepUp({ operation: "manage" }))) return;
       const response = await fetch(
         editing ? `/api/admin/access-control/staff-roles/${form.id}` : "/api/admin/access-control/staff-roles",
         {
@@ -409,6 +410,7 @@ export function StaffRolesTab({ onMutation = () => undefined }: { onViewAudit?: 
     || saving;
 
   return <div className="space-y-5">
+    {stepUpDialog}
     {error && <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div>}
 
     <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(360px,0.8fr)]">

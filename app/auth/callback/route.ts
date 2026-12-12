@@ -6,6 +6,7 @@ import { postLoginDestination } from "@/lib/auth/post-login-destination";
 import { staffAssurance } from '@/lib/auth/staff-assurance';
 import { staffPasskeyEnforcementEnabled } from '@/lib/auth/staff-passkey-config';
 import { staffMfaRequiredForSession } from '@/lib/auth/staff-mfa';
+import { adminSiteOriginFor } from '@/lib/auth/site-address';
 
 function resolveRedirectOrigin(requestUrl: URL): string {
   const configured = process.env.NEXT_PUBLIC_SITE_URL?.trim();
@@ -36,7 +37,8 @@ function resolveRedirectOrigin(requestUrl: URL): string {
 
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
-  const redirectOrigin = resolveRedirectOrigin(requestUrl);
+  // Staff sign-ins (e.g. invitations) finish on the admin address, where their session cookie lives.
+  const redirectOrigin = adminSiteOriginFor(request) ?? resolveRedirectOrigin(requestUrl);
   const code = requestUrl.searchParams.get("code");
   const next = safeNext(requestUrl.searchParams.get("next"));
   const supabase = await createClient();
@@ -69,6 +71,15 @@ export async function GET(request: Request) {
     return NextResponse.redirect(new URL(invitationDestination, redirectOrigin));
   }
   const role = pickDemoRole((assignments ?? []) as DemoRoleAssignment[]);
+  // Staff sign in only on /staff-login (on the admin address when one is set).
+  // /login, Google and email-code sign-ins all finish here, so staff are signed
+  // straight out; invitation and password-reset links still complete.
+  const nextPath = next ? new URL(next, "https://mylawatan.invalid").pathname : "";
+  if (['admin', 'approver', 'staff', 'super_admin'].includes(role) && !adminSiteOriginFor(request)
+    && !nextPath.startsWith("/staff-invitations/") && nextPath !== "/reset-password") {
+    await supabase.auth.signOut({ scope: "local" });
+    return NextResponse.redirect(new URL("/login?error=staff", redirectOrigin));
+  }
   let staffVerified = false;
   let staffMfaRequired = false;
   if (['admin', 'approver', 'staff', 'super_admin'].includes(role)) {

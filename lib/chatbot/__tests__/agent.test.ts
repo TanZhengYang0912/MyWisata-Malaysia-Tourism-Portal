@@ -10,7 +10,7 @@ vi.mock('@/lib/cache/catalogue-cache', () => ({ getCachedComputedActivities: asy
 vi.mock('@/backend/domains/catalogue', () => ({ filterComputedActivities: (_filters: unknown, list: unknown[]) => list }));
 vi.mock('../retrieve', () => ({ retrieve: vi.fn(async () => []) }));
 
-import { runCustomerAgent } from '../agent';
+import { runCustomerAgent, withQuote } from '../agent';
 
 const ORDER = '5f2c1a7e-2026-4123-8123-0123456789ab';
 
@@ -126,5 +126,23 @@ describe('customer chatbot agent', () => {
     expect(systemPrompt).toContain('You help ONLY with MYLawatan');
     expect(systemPrompt).toContain('Sorry, I can only help with MYLawatan');
     expect((contents as { role: string }[]).map((c) => c.role)).toEqual(['user', 'model', 'user']);
+  });
+
+  it('sends a quoted message in front of the customer\'s reply, saying whose it was', async () => {
+    scriptModel([], 'Yes, Durian Corner opens at 10am on Sunday.');
+    await runCustomerAgent(service(null), 'is this one open on Sunday?', {
+      userDb: null, userId: null, history: [], quote: { role: 'bot', text: 'Durian Corner has the best rating.' },
+    });
+    const contents = mocks.callGeminiAgent.mock.calls[0][1] as { parts: { text?: string }[] }[];
+    expect(contents.at(-1)!.parts[0].text).toBe('[Replying to your earlier reply: "Durian Corner has the best rating."]\nis this one open on Sunday?');
+  });
+});
+
+describe('withQuote', () => {
+  it('labels the customer\'s own message, shortens long quotes, and drops one that fails the privacy check', () => {
+    expect(withQuote('cancel it', { role: 'user', text: 'I ordered two durians' })).toBe('[Replying to my earlier message: "I ordered two durians"]\ncancel it');
+    expect(withQuote('ok', { role: 'bot', text: 'x'.repeat(1200) })).toContain(`"${'x'.repeat(1000)}…"`);
+    expect(withQuote('call me', { role: 'user', text: 'my number is 012-3456789' })).toBe('call me');
+    expect(withQuote('hello', null)).toBe('hello');
   });
 });

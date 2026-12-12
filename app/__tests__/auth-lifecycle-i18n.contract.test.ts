@@ -138,7 +138,7 @@ describe("authentication, invitation, lifecycle, and development i18n contract",
 
   it("preserves auth, invitation, and development flow contracts while copy moves to resources", () => {
     const login = source("app/login/page.tsx");
-    expect(login).toContain('provider: "google"');
+    expect(login).toContain('startGoogleSignIn({ captchaToken, action: "login"');
     expect(login).toContain("/auth/callback?next=");
     expect(login).toContain("verifyOtp");
 

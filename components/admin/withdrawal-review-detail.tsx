@@ -5,7 +5,7 @@ import { useVisibleReviewRefresh } from "@/hooks/use-visible-review-refresh";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { StaffPasskey } from "@/components/admin/staff-passkey";
+import { StaffStepUp } from "@/components/admin/staff-step-up";
 import { AdminConfirmDialog } from "@/components/admin/confirm-dialog";
 import { useActionFeedback } from "@/components/providers/action-feedback";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -295,6 +295,6 @@ export function WithdrawalReviewDetail({ withdrawalId }: { withdrawalId: string 
       <p className="text-xs text-muted-foreground">{t("withdrawals.timeline.auditNote")}</p>
     </aside>
 
-    <AdminConfirmDialog open={pendingConfirmation != null && detail.availableActions.includes(pendingConfirmation.action)} title={t("withdrawals.confirmation.title")} description={t(selectedDecision ? DECISION_COPY[selectedDecision].consequenceKey : "withdrawals.decision.description")} confirmLabel={t("withdrawals.confirmation.confirm")} confirmVariant={selectedDecision === "reject" ? "destructive" : "default"} busy={loading || passkeyBusy} onCancel={() => setPendingConfirmation(null)} onConfirm={() => void confirmAction()} confirmControl={pendingConfirmation && (pendingConfirmation.action === "approve" || pendingConfirmation.action === "fraud-override") ? <StaffPasskey operation={pendingConfirmation.action} withdrawalId={withdrawalId} expectedVersion={detail.authorizationVersion} payload={pendingConfirmation.action === "approve" ? { note: pendingConfirmation.reason, reasonCategory: pendingConfirmation.reasonCategory } : { reason: pendingConfirmation.reason, reasonCategory: pendingConfirmation.reasonCategory }} disabled={loading} onBusyChange={setPasskeyBusy} onVerified={proofId => confirmAction(proofId)} /> : undefined} />
+    <AdminConfirmDialog open={pendingConfirmation != null && detail.availableActions.includes(pendingConfirmation.action)} title={t("withdrawals.confirmation.title")} description={t(selectedDecision ? DECISION_COPY[selectedDecision].consequenceKey : "withdrawals.decision.description")} confirmLabel={t("withdrawals.confirmation.confirm")} confirmVariant={selectedDecision === "reject" ? "destructive" : "default"} busy={loading || passkeyBusy} onCancel={() => setPendingConfirmation(null)} onConfirm={() => void confirmAction()} confirmControl={pendingConfirmation && (pendingConfirmation.action === "approve" || pendingConfirmation.action === "fraud-override") ? <StaffStepUp request={{ operation: pendingConfirmation.action, withdrawalId, expectedVersion: detail.authorizationVersion, payload: pendingConfirmation.action === "approve" ? { note: pendingConfirmation.reason, reasonCategory: pendingConfirmation.reasonCategory } : { reason: pendingConfirmation.reason, reasonCategory: pendingConfirmation.reasonCategory } }} disabled={loading} onBusyChange={setPasskeyBusy} onVerified={proofId => confirmAction(proofId)} /> : undefined} />
   </div>;
 }

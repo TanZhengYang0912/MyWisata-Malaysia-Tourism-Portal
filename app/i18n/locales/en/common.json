@@ -306,6 +306,14 @@
     "loadingAttachment": "Loading…"
   },
   "chatbot": {
+    "reply": {
+      "action": "Reply",
+      "replyingToBot": "Replying to the assistant",
+      "replyingToYou": "Replying to your message",
+      "quotedBot": "Assistant",
+      "quotedYou": "You",
+      "cancel": "Cancel reply"
+    },
     "title": "Chats",
     "myTickets": "My Tickets",
     "closeChat": "Close chat",

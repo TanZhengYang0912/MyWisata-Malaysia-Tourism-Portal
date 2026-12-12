@@ -2,6 +2,10 @@ import { emailCopy, emailSubject, emailTime, eventFieldLabel, securityDescriptio
 import { formatMYR } from '@/lib/i18n/format';
 import { KYC_SECURITY_KINDS, type KycSecurityKind } from '@/lib/kyc/types';
 import { resolvePaymentAppUrl } from '@/lib/payments/app-url';
+import { adminSiteOrigin } from '@/lib/auth/site-address';
+
+/** Staff links open on the separate admin address when one is set. */
+const staffAppUrl = () => adminSiteOrigin() ?? resolvePaymentAppUrl();
 
 export type KycSecurityEmailInput = {
   eventType: 'kyc_security_alert';
@@ -20,7 +24,7 @@ export function renderKycSecurityEmail(input: KycSecurityEmailInput): RenderedEm
   return renderSystemEmail(copy.security, [
     securityDescription(input.kind), `${copy.count}: ${input.count}`,
     `${copy.time}: ${emailTime(input.occurredAt)} (${copy.malaysiaTime})`, copy.securityGuidance,
-  ], { label: copy.reviewSecurity, url: `${resolvePaymentAppUrl()}/admin/kyc` });
+  ], { label: copy.reviewSecurity, url: `${staffAppUrl()}/admin/kyc` });
 }
 
 export type TransactionEmailType =
@@ -193,7 +197,7 @@ export function renderAccountEmail(input: AccountEmailInput): RenderedEmail {
     return renderSystemEmail(emailSubject(input.eventType), [
       greeting(input), copy.withdrawalReviewNotice,
       `${copy.time}: ${emailTime(input.occurredAt)} (${copy.malaysiaTime})`, copy.automated,
-    ], { label: copy.reviewWithdrawals, url: `${resolvePaymentAppUrl()}/admin/withdrawals` });
+    ], { label: copy.reviewWithdrawals, url: `${staffAppUrl()}/admin/withdrawals` });
   }
   return renderSystemEmail(emailSubject(input.eventType), [
     greeting(input), copy.account, `${copy.reason}: ${input.reason.trim()}`,
