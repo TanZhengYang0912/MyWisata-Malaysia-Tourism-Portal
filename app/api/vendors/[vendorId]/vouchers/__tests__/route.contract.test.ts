@@ -25,10 +25,8 @@ describe("vendor voucher catalogue linkage", () => {
     const createSource = read("app/api/vendors/[vendorId]/vouchers/route.ts");
     const reviewSource = read("app/api/vendors/[vendorId]/vouchers/[voucherId]/review/route.ts");
     expect(createSource).toContain("created_by: access.access.userId");
-    expect(createSource).toContain("vendor_review_status");
-    expect(createSource).toContain("vendor_review_status: access.access.isOutletManager ? 'pending' : 'approved'");
-    expect(createSource).toContain("pending_review");
-    expect(reviewSource).toContain("authorizeVendor(vendorId, ['vendor_owner'])");
+    expect(createSource).toContain("resolveVoucherModerationState({ isOutletManager: access.access.isOutletManager");
+    expect(reviewSource).toContain("authorizeVendor(vendorId, ['vendor_owner'], { requireApproved: true })");
     expect(reviewSource).toContain("getVendorReviewUpdate");
     expect(reviewSource).toContain("content_reviews");
   });
@@ -36,7 +34,7 @@ describe("vendor voucher catalogue linkage", () => {
   it("resets the intermediate review stage when voucher content changes", () => {
     const updateSource = read("app/api/vendors/[vendorId]/vouchers/[voucherId]/route.ts");
     expect(updateSource).toContain("vendor_review_status");
-    expect(updateSource).toContain("updateData.vendor_review_status = access.access.isOutletManager ? 'pending' : 'approved'");
+    expect(updateSource).toContain("Object.assign(updateData, resolveVoucherModerationState");
   });
 
   it("binds single-create vouchers to the manager's only assigned outlet", () => {

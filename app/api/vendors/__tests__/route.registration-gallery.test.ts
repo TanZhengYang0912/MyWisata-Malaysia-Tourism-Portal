@@ -12,10 +12,20 @@ import { POST } from '../route';
 
 const pngBytes = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
-function galleryForm(count: number, vendorKind?: string) {
+function galleryForm(count: number, vendorKind?: string, includeRequiredShopFields = true) {
   const form = new FormData();
   form.set('name', 'Gallery Test Vendor');
   if (vendorKind) form.set('vendorKind', vendorKind);
+  if (vendorKind !== 'event' && includeRequiredShopFields) {
+    form.append('businessTypes', 'restaurant');
+    form.append('businessTypes', 'adventure');
+    form.set('legalBusinessName', 'Gallery Test Vendor Sdn Bhd');
+    form.set('registrationNumber', '202401012345');
+    form.set('contactName', 'Amina Rahman');
+    form.set('contactEmail', 'owner@example.com');
+    form.set('contactPhone', '+60177143951');
+    form.set('businessAddress', '12 Jalan Tun Razak, 50400 Kuala Lumpur');
+  }
   for (let index = 0; index < count; index += 1) {
     form.append('galleryFiles', new Blob([pngBytes], { type: 'image/png' }), `gallery-${index + 1}.png`);
   }
@@ -47,13 +57,17 @@ describe('POST /api/vendors registration gallery', () => {
     mocks.createClient.mockResolvedValue({
       auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'user-1', email: 'owner@example.com' } } }) },
       rpc,
-      from: vi.fn((table: string) => ({
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        single: vi.fn().mockResolvedValue(table === 'users'
+      from: vi.fn((table: string) => {
+        const result = table === 'users'
           ? { data: { phone_verified_at: phoneVerifiedAt }, error: null }
-          : { data: { id: 'vendor-1', name: 'Gallery Test Vendor' }, error: null }),
-      })),
+          : { data: { id: 'vendor-1', name: 'Gallery Test Vendor', business_type: 'restaurant', business_types: ['restaurant', 'adventure'] }, error: null };
+        return {
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          single: vi.fn().mockResolvedValue(result),
+          maybeSingle: vi.fn().mockResolvedValue(result),
+        };
+      }),
     });
     mocks.createServiceClient.mockReturnValue({ storage: { from: vi.fn(() => bucket) } });
   });
@@ -81,13 +95,26 @@ describe('POST /api/vendors registration gallery', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
-  it('uploads exactly three photos and passes their URLs into the atomic registration RPC', async () => {
+  it('rejects incomplete shop vendor registrations before uploading any files', async () => {
+    const response = await POST(galleryForm(3, undefined, false));
+    const payload = await response.json();
+
+    expect(response.status).toBe(422);
+    expect(payload.error.code).toBe('VALIDATION_FAILED');
+    expect(upload).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('uploads exactly three photos and passes multi-select business types into the atomic registration RPC', async () => {
     const response = await POST(galleryForm(3));
     const payload = await response.json();
 
     expect(response.status).toBe(201);
     expect(upload).toHaveBeenCalledTimes(3);
-    expect(rpc).toHaveBeenCalledWith('register_vendor_with_outlet', expect.any(Object));
+    expect(rpc).toHaveBeenCalledWith('register_vendor_with_outlet', expect.objectContaining({
+      p_business_type: 'restaurant',
+      p_business_types: ['restaurant', 'adventure'],
+    }));
     expect(rpcArgs?.p_gallery).toHaveLength(3);
     expect(rpcArgs?.p_gallery).toEqual(expect.arrayContaining([
       expect.stringMatching(/^https:\/\/storage\.example\/vendor-products\/user-1\/registrations\//),
@@ -124,5 +151,34 @@ describe('POST /api/vendors registration gallery', () => {
     expect(response.status).toBe(503);
     expect(payload.error.code).toBe('REGISTRATION_STATUS_UNCONFIRMED');
     expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('returns the committed RPC vendor ID even when the follow-up vendor read returns null', async () => {
+    mocks.createClient.mockResolvedValueOnce({
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'user-1', email: 'owner@example.com' } } }) },
+      rpc,
+      from: vi.fn((table: string) => ({
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        single: vi.fn().mockResolvedValue(table === 'users'
+          ? { data: { phone_verified_at: phoneVerifiedAt }, error: null }
+          : { data: null, error: { message: 'transient read failure' } }),
+        maybeSingle: vi.fn().mockResolvedValue(table === 'users'
+          ? { data: { phone_verified_at: phoneVerifiedAt }, error: null }
+          : { data: null, error: { message: 'transient read failure' } }),
+      })),
+    });
+
+    const response = await POST(galleryForm(3));
+    const payload = await response.json();
+
+    expect(response.status).toBe(201);
+    expect(payload.data).toMatchObject({
+      id: 'vendor-1',
+      slug: 'gallery-test-vendor',
+      name: 'Gallery Test Vendor',
+      business_type: 'restaurant',
+      business_types: ['restaurant', 'adventure'],
+    });
   });
 });

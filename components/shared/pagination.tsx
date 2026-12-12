@@ -98,15 +98,24 @@ export function Pagination({
     }
   };
 
-  const arrow = (Icon: LucideIcon, target: number, label: string, atEdge: boolean) => (
+  const arrow = (Icon: LucideIcon, target: number, label: string, atEdge: boolean, direction: "prev" | "next") => (
     <button
       type="button"
       onClick={() => go(target)}
       disabled={disabled || atEdge}
       aria-label={label}
-      className="inline-flex h-10 w-7 items-center justify-center text-primary transition-[color,transform] duration-150 hover:text-accent focus-visible:text-accent focus-visible:outline-none active:scale-[0.85] active:text-accent disabled:cursor-not-allowed disabled:text-primary/20 disabled:active:scale-100 sm:h-8"
+      data-no-press="true"
+      className="group inline-flex h-10 w-8 cursor-pointer items-center justify-center rounded-full text-primary transition-[background-color,color,transform] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-secondary/80 hover:text-primary focus-visible:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 active:scale-[0.9] disabled:cursor-not-allowed disabled:bg-transparent disabled:text-primary/20 disabled:active:scale-100 motion-reduce:transform-none sm:h-8"
     >
-      <Icon size={16} aria-hidden="true" />
+      <Icon
+        size={16}
+        aria-hidden="true"
+        className={cn(
+          "transition-transform duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transform-none",
+          direction === "prev" ? "group-hover:-translate-x-0.5" : "group-hover:translate-x-0.5",
+          "group-disabled:translate-x-0",
+        )}
+      />
     </button>
   );
 
@@ -128,10 +137,10 @@ export function Pagination({
         </p>
       ) : <span aria-hidden="true" />}
       {safeTotalPages > 1 && (
-        <div className="inline-flex items-center">
-          {!stepOnly && arrow(ChevronsLeft, 1, t("accessibility.firstPage"), page <= 1)}
-          {arrow(ChevronLeft, page - 1, t("accessibility.previousPage"), page <= 1)}
-          <div className="flex min-h-8 items-center gap-1 px-1 leading-none">
+        <div className="inline-flex items-center gap-0.5">
+          {!stepOnly && arrow(ChevronsLeft, 1, t("accessibility.firstPage"), page <= 1, "prev")}
+          {arrow(ChevronLeft, page - 1, t("accessibility.previousPage"), page <= 1, "prev")}
+          <div className="flex min-h-8 items-center gap-1 px-1.5 leading-none">
             <span
               className={`relative mr-0.5 whitespace-pre text-[26px] font-extrabold leading-none tabular-nums focus-within:underline focus-within:decoration-primary focus-within:decoration-2 focus-within:underline-offset-4 ${invalid ? "text-destructive" : "text-accent"}`}
             >
@@ -158,8 +167,8 @@ export function Pagination({
               <span className="sr-only">{t("pagination.ofTotal", { total: safeTotalPages })}</span>
             </span>
           </div>
-          {arrow(ChevronRight, page + 1, t("accessibility.nextPage"), page >= safeTotalPages)}
-          {!stepOnly && arrow(ChevronsRight, safeTotalPages, t("accessibility.lastPage"), page >= safeTotalPages)}
+          {arrow(ChevronRight, page + 1, t("accessibility.nextPage"), page >= safeTotalPages, "next")}
+          {!stepOnly && arrow(ChevronsRight, safeTotalPages, t("accessibility.lastPage"), page >= safeTotalPages, "next")}
         </div>
       )}
     </nav>

@@ -1,3 +1,4 @@
+import { translateCommon } from "@/tests/stubs/common-translation";
 import React, { act } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DiscoveryResult } from "@/backend/core/types";
@@ -24,7 +25,7 @@ vi.stubGlobal("fetch", mocks.fetch);
 vi.mock("next/link", () => ({ default: (props: React.AnchorHTMLAttributes<HTMLAnchorElement>) => <a {...props} /> }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string, options?: Record<string, unknown>) => ({
+    t: (key: string, options?: Record<string, unknown>) => key.startsWith("common:") ? translateCommon(key, options) : ({
       "ui.search.featuredRecommendations": "Featured recommendations",
       "ui.search.featuredDescription": "A stable starting point while you build your travel preferences.",
       "ui.search.featuredCarousel": "Featured recommendations carousel",

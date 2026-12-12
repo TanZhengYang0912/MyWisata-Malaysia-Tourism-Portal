@@ -327,14 +327,20 @@ export function buildAnalyticsSnapshot(input: AnalyticsInput, filter: AnalyticsF
   };
 }
 
+function malaysiaMidnight(date: Date) {
+  const local = localParts(date);
+  return new Date(Date.UTC(local.year, local.month - 1, local.day) - 8 * 60 * 60 * 1000);
+}
+
 function analyticsRange(filter: AnalyticsFilter) {
   const end = new Date();
-  const start = new Date(end);
-  if (filter === '7d') start.setDate(start.getDate() - 6);
-  if (filter === '30d') start.setDate(start.getDate() - 29);
+  const today = malaysiaMidnight(end);
+  let start = today;
+  if (filter === '7d') start = new Date(today.getTime() - 6 * 86400000);
+  if (filter === '30d') start = new Date(today.getTime() - 29 * 86400000);
   if (filter === '12m') {
-    start.setMonth(start.getMonth() - 11, 1);
-    start.setHours(0, 0, 0, 0);
+    const local = localParts(end);
+    start = new Date(Date.UTC(local.year, local.month - 11, 1) - 8 * 60 * 60 * 1000);
   }
   return { start: start.toISOString(), end: end.toISOString() };
 }

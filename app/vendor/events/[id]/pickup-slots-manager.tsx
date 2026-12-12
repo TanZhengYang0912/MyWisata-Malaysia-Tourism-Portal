@@ -2,7 +2,9 @@
 
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Clock, Trash2 } from 'lucide-react';
+import { AddCircleIcon } from '@solar-icons/react/linear/add-circle';
+import { ClockCircleIcon } from '@solar-icons/react/linear/clock-circle';
+import { TrashBinTrashIcon } from '@solar-icons/react/linear/trash-bin-trash';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useActionFeedback } from '@/components/providers/action-feedback';
@@ -34,12 +36,16 @@ const ERROR_KEYS: Record<string, string> = {
   IN_USE: 'ui.events.pickup.errors.inUse',
 };
 
+const FIELD_CLASS =
+  'mt-1.5 h-10 w-full rounded-lg border border-[#D1D5DB] bg-card px-3 text-sm text-foreground shadow-none outline-none transition-[border-color,box-shadow] focus:outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 dark:border-border dark:bg-card';
+
 /** Pickup windows customers choose from: the same every day, plus extras on chosen dates. */
 export function PickupSlotsManager({ vendorId, registrationId, slots, location, onSaved }: Props) {
   const { t, i18n } = useTranslation('vendor');
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
   const { showFeedback } = useActionFeedback();
   const { confirm } = useAppDialog();
+  const [showAddForm, setShowAddForm] = useState(slots.length === 0);
   const [scope, setScope] = useState<'daily' | 'date'>('daily');
   const [slotDate, setSlotDate] = useState(location.startsOn);
   const [startsAt, setStartsAt] = useState(location.opensAt);
@@ -69,6 +75,7 @@ export function PickupSlotsManager({ vendorId, registrationId, slots, location, 
       });
       if (!response.ok) throw new Error(await failureMessage(response, t('ui.events.pickup.errors.saveFailed')));
       showFeedback('success', t('ui.events.pickup.saved'));
+      setShowAddForm(false);
       await onSaved();
     } catch (err) {
       showFeedback('error', err instanceof Error ? err.message : t('ui.events.pickup.errors.saveFailed'));
@@ -92,75 +99,165 @@ export function PickupSlotsManager({ vendorId, registrationId, slots, location, 
     }
   }
 
-  const daily = slots.filter((slot) => !slot.slotDate);
-  const extras = slots.filter((slot) => slot.slotDate);
-
-  function slotRow(slot: PickupSlot) {
-    return (
-      <li key={slot.id} className="flex items-center justify-between gap-2 rounded-lg bg-background p-2 text-sm">
-        <span className="flex min-w-0 items-center gap-2">
-          <Clock size={14} className="shrink-0 text-primary" aria-hidden="true" />
-          {slot.slotDate && <span className="font-semibold">{formatEventDate(slot.slotDate, locale)}</span>}
-          <span>{formatEventHours(slot.startsAt, slot.endsAt, locale)}</span>
-          <span className="text-xs text-muted-foreground">{t('ui.events.pickup.capacity', { count: slot.capacity })}</span>
-        </span>
-        <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void remove(slot)} aria-label={t('ui.events.pickup.remove')}>
-          <Trash2 size={14} aria-hidden="true" />
-        </Button>
-      </li>
-    );
-  }
+  const orderedSlots = [
+    ...slots.filter((slot) => !slot.slotDate),
+    ...slots.filter((slot) => slot.slotDate),
+  ];
 
   return (
-    <div className="space-y-3">
-      <div>
-        <h3 className="text-xs font-semibold text-muted-foreground">{t('ui.events.pickup.title')}</h3>
-        <p className="text-xs text-muted-foreground">{t('ui.events.pickup.hint')}</p>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+            {t('ui.events.pickup.title')}
+          </h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">{t('ui.events.pickup.hint')}</p>
+        </div>
+        {!showAddForm && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setShowAddForm(true)}
+            className="h-9 shrink-0 px-3.5 text-xs font-semibold"
+          >
+            <AddCircleIcon size={15} aria-hidden="true" />
+            {t('ui.events.pickup.addSlot')}
+          </Button>
+        )}
       </div>
-      {slots.length === 0 && <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-900/20 dark:text-amber-300">{t('ui.events.pickup.none')}</p>}
-      {daily.length > 0 && (
-        <div>
-          <p className="mb-1 text-xs font-semibold text-foreground">{t('ui.events.pickup.everyDay')}</p>
-          <ul className="space-y-1.5">{daily.map(slotRow)}</ul>
-        </div>
-      )}
-      {extras.length > 0 && (
-        <div>
-          <p className="mb-1 text-xs font-semibold text-foreground">{t('ui.events.pickup.extraDates')}</p>
-          <ul className="space-y-1.5">{extras.map(slotRow)}</ul>
-        </div>
+
+      {orderedSlots.length === 0 ? (
+        <p className="rounded-lg bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-900 dark:bg-amber-900/20 dark:text-amber-300">
+          {t('ui.events.pickup.none')}
+        </p>
+      ) : (
+        <ul className="divide-y divide-[#F1F3F7] dark:divide-border">
+          {orderedSlots.map((slot) => (
+            <li key={slot.id} className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1 text-sm">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                  <ClockCircleIcon size={15} className="shrink-0 text-primary" aria-hidden="true" />
+                  <span className="text-xs font-semibold text-muted-foreground">
+                    {slot.slotDate ? formatEventDate(slot.slotDate, locale) : t('ui.events.pickup.everyDay')}
+                  </span>
+                </span>
+                <span className="font-semibold tabular-nums text-foreground">
+                  {formatEventHours(slot.startsAt, slot.endsAt, locale)}
+                </span>
+                <span className="text-xs tabular-nums text-muted-foreground">
+                  {t('ui.events.pickup.capacity', { count: slot.capacity })}
+                </span>
+              </div>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void remove(slot)}
+                aria-label={t('ui.events.pickup.remove')}
+                className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground outline-none transition-colors duration-150 hover:bg-destructive/10 hover:text-destructive focus:outline-none focus-visible:ring-2 focus-visible:ring-destructive/30 disabled:pointer-events-none disabled:opacity-50"
+              >
+                <TrashBinTrashIcon size={15} aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
 
-      <form onSubmit={(event) => void add(event)} className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-2 lg:grid-cols-5">
-        <label className="text-xs text-muted-foreground">
-          {t('ui.events.pickup.when')}
-          <select value={scope} onChange={(e) => setScope(e.target.value as 'daily' | 'date')} className="mt-1 h-9 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground">
-            <option value="daily">{t('ui.events.pickup.everyDay')}</option>
-            <option value="date">{t('ui.events.pickup.onDate')}</option>
-          </select>
-        </label>
-        {scope === 'date' && (
-          <label className="text-xs text-muted-foreground">
-            {t('ui.events.pickup.date')}
-            <Input type="date" min={location.startsOn} max={location.endsOn} value={slotDate} onChange={(e) => setSlotDate(e.target.value)} className="mt-1 h-9" required />
-          </label>
-        )}
-        <label className="text-xs text-muted-foreground">
-          {t('ui.events.pickup.from')}
-          <Input type="time" min={location.opensAt} max={location.closesAt} step={900} value={startsAt} onChange={(e) => setStartsAt(e.target.value)} className="mt-1 h-9" required />
-        </label>
-        <label className="text-xs text-muted-foreground">
-          {t('ui.events.pickup.to')}
-          <Input type="time" min={location.opensAt} max={location.closesAt} step={900} value={endsAt} onChange={(e) => setEndsAt(e.target.value)} className="mt-1 h-9" required />
-        </label>
-        <label className="text-xs text-muted-foreground">
-          {t('ui.events.pickup.max')}
-          <Input type="number" min={1} max={10000} step={1} value={capacity} onChange={(e) => setCapacity(e.target.value)} className="mt-1 h-9" required />
-        </label>
-        <div className="flex items-end">
-          <Button type="submit" size="sm" disabled={busy} className="w-full">{t('ui.events.pickup.add')}</Button>
-        </div>
-      </form>
+      {showAddForm && (
+        <form
+          onSubmit={(event) => void add(event)}
+          className="vp-panel-enter space-y-4 border-t border-[#F1F3F7] pt-4 dark:border-border"
+        >
+          <div className={`grid gap-3 ${scope === 'date' ? 'sm:grid-cols-2 lg:grid-cols-5' : 'sm:grid-cols-2 lg:grid-cols-4'}`}>
+            <label className="block text-xs font-medium text-muted-foreground">
+              {t('ui.events.pickup.when')}
+              <select
+                value={scope}
+                onChange={(e) => setScope(e.target.value as 'daily' | 'date')}
+                className={FIELD_CLASS}
+              >
+                <option value="daily">{t('ui.events.pickup.everyDay')}</option>
+                <option value="date">{t('ui.events.pickup.onDate')}</option>
+              </select>
+            </label>
+
+            {scope === 'date' && (
+              <label className="block text-xs font-medium text-muted-foreground">
+                {t('ui.events.pickup.date')}
+                <Input
+                  type="date"
+                  min={location.startsOn}
+                  max={location.endsOn}
+                  value={slotDate}
+                  onChange={(e) => setSlotDate(e.target.value)}
+                  className={`${FIELD_CLASS} tabular-nums`}
+                  required
+                />
+              </label>
+            )}
+
+            <label className="block text-xs font-medium text-muted-foreground">
+              {t('ui.events.pickup.from')}
+              <Input
+                type="time"
+                min={location.opensAt}
+                max={location.closesAt}
+                step={900}
+                value={startsAt}
+                onChange={(e) => setStartsAt(e.target.value)}
+                className={`${FIELD_CLASS} tabular-nums`}
+                required
+              />
+            </label>
+
+            <label className="block text-xs font-medium text-muted-foreground">
+              {t('ui.events.pickup.to')}
+              <Input
+                type="time"
+                min={location.opensAt}
+                max={location.closesAt}
+                step={900}
+                value={endsAt}
+                onChange={(e) => setEndsAt(e.target.value)}
+                className={`${FIELD_CLASS} tabular-nums`}
+                required
+              />
+            </label>
+
+            <label className="block text-xs font-medium text-muted-foreground">
+              {t('ui.events.pickup.max')}
+              <Input
+                type="number"
+                min={1}
+                max={10000}
+                step={1}
+                value={capacity}
+                onChange={(e) => setCapacity(e.target.value)}
+                className={`${FIELD_CLASS} tabular-nums`}
+                required
+              />
+            </label>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {orderedSlots.length > 0 && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => setShowAddForm(false)}
+                className="h-9 px-3.5 text-muted-foreground"
+              >
+                {t('ui.events.pickup.cancelAdd')}
+              </Button>
+            )}
+            <Button type="submit" size="sm" disabled={busy} className="h-9 px-4">
+              {t('ui.events.pickup.add')}
+            </Button>
+          </div>
+        </form>
+      )}
     </div>
   );
 }

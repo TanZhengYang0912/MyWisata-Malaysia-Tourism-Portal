@@ -269,9 +269,9 @@ export function EventLocationsEditor({ campaignId, locations, defaults, onLocalC
                   pending: location.pendingReviewCount ?? 0, corrections: location.changesRequestedCount ?? 0 })}</p>
                 <p className="mt-1 pl-5 text-xs text-muted-foreground">{t(location.applicationsOpen && location.applicationsCloseAt && Date.parse(location.applicationsCloseAt) > clock
                   ? "promotionCampaigns.locations.intakeOpen" : "promotionCampaigns.locations.intakeClosed")}</p>
-                {location.applicationsCloseAt && <p className="mt-1 pl-5 text-xs text-muted-foreground">{t("promotionCampaigns.locations.applicationsCloseAt")}: {formatDateTime(location.applicationsCloseAt, locale)}</p>}
-                {location.approvalsCloseAt && <p className="mt-1 pl-5 text-xs text-muted-foreground">{t("promotionCampaigns.locations.approvalsCloseAt")}: {formatDateTime(location.approvalsCloseAt, locale)}</p>}
-                {location.setupStartsAt && <p className="mt-1 pl-5 text-xs text-muted-foreground">{t("promotionCampaigns.locations.setupStartsAt")}: {formatDateTime(location.setupStartsAt, locale)}</p>}
+                {location.applicationsCloseAt && <p className="mt-1 pl-5 text-xs text-muted-foreground">{t("common:format.label", { text: t("promotionCampaigns.locations.applicationsCloseAt") })} {formatDateTime(location.applicationsCloseAt, locale)}</p>}
+                {location.approvalsCloseAt && <p className="mt-1 pl-5 text-xs text-muted-foreground">{t("common:format.label", { text: t("promotionCampaigns.locations.approvalsCloseAt") })} {formatDateTime(location.approvalsCloseAt, locale)}</p>}
+                {location.setupStartsAt && <p className="mt-1 pl-5 text-xs text-muted-foreground">{t("common:format.label", { text: t("promotionCampaigns.locations.setupStartsAt") })} {formatDateTime(location.setupStartsAt, locale)}</p>}
               </div>
               {!disabled && location.status !== "cancelled" && (
                 <div className="flex flex-wrap gap-2">

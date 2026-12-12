@@ -114,7 +114,7 @@ export function AppDialogProvider({ children }: { children: ReactNode }) {
       {children}
       <Dialog open={Boolean(current)} onOpenChange={(open) => { if (!open) settleCurrent(); }}>
         {current && (
-          <DialogContent className="rounded-2xl border-border bg-card p-6 shadow-2xl sm:max-w-md">
+          <DialogContent overlayClassName="z-[95]" className="z-[95] rounded-2xl border-border bg-card p-6 shadow-2xl sm:max-w-md">
             <DialogHeader>
               <DialogTitle>{current.message}</DialogTitle>
               <DialogDescription className="sr-only">{t("actions.confirm")}</DialogDescription>

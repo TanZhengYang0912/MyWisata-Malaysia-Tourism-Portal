@@ -6,6 +6,7 @@ import { selectPublicDocument } from "@/lib/vendor/outlet-page-persistence";
 import { getOutletProductIds } from "@/backend/domains/catalogue";
 import { addDays, buildPublicOutletProfile, resolveStaySearch, stayNightStartsAt, getActiveDefaultOutletVariant, getOutletAvailableStock, getOutletNavigationModel, getOutletVariantPrice, relationOne, selectFullOutletMenu } from "@/lib/customer/outlet-shop";
 import { OutletPageRenderer } from "@/components/outlet/outlet-page-renderer";
+import type { OutletRendererVoucher } from "@/components/outlet/outlet-block-types";
 import { ShareButton } from "@/components/shared/share-button";
 import { Breadcrumbs } from "@/components/shared/breadcrumbs";
 import { SeeMoreLink } from "@/components/customer/see-more-link";
@@ -193,10 +194,41 @@ export async function renderPublicOutletPage({ params, searchParams }: PublicOut
   for (const slot of slots || []) if (!firstSlotByProduct.has(slot.product_id)) firstSlotByProduct.set(slot.product_id, slot.id);
   const STAY_SLUG = "accommodation";
   const stayIds = (products || []).filter((p) => relationOne(p.categories)?.slug === STAY_SLUG).map((p) => p.id);
-  const [hotelReviewPage, hotelReviewSummary] = await Promise.all([
+  const [hotelReviewPage, hotelReviewSummary, voucherQuery] = await Promise.all([
     getScopedReviewPage("outlet", outletId, { page: 1, pageSize: 6, productCategorySlug: STAY_SLUG }, db),
     getReviewRatingSummary("outlet_accommodation", outletId, createServiceClient()),
+    db
+      .from("vouchers")
+      .select("id,outlet_id,code,name,voucher_type,discount_value,min_spend,valid_from,valid_until,max_uses,uses_count,is_active,review_status,vendor_review_status")
+      .eq("vendor_id", vendorId)
+      .eq("is_active", true)
+      .eq("review_status", "approved")
+      .order("created_at", { ascending: false }),
   ]);
+  const nowMs = Date.now();
+  const publicVouchers: OutletRendererVoucher[] = (voucherQuery.data || [])
+    .filter((row) => {
+      if (row.outlet_id && row.outlet_id !== outletId) return false;
+      if (row.vendor_review_status === "pending" || row.vendor_review_status === "rejected") return false;
+      if (row.valid_from && new Date(row.valid_from).getTime() > nowMs) return false;
+      if (row.valid_until && new Date(row.valid_until).getTime() < nowMs) return false;
+      if (row.max_uses && Number(row.uses_count || 0) >= Number(row.max_uses)) return false;
+      return true;
+    })
+    .slice(0, 6)
+    .map((row): OutletRendererVoucher => {
+      const discountVal = Number(row.discount_value);
+      const minSpendVal = Number(row.min_spend);
+      return {
+        id: row.id,
+        code: row.code ?? "",
+        name: row.name ?? row.code ?? "",
+        voucher_type: row.voucher_type ?? null,
+        discount_value: Number.isFinite(discountVal) ? discountVal : null,
+        min_spend: Number.isFinite(minSpendVal) ? minSpendVal : null,
+        valid_until: row.valid_until ?? null,
+      };
+    });
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kuala_Lumpur" });
   const stay = resolveStaySearch(search, today);
   const nightDays = Array.from({ length: stay.nights }, (_, k) => addDays(stay.checkIn, k));
@@ -329,6 +361,7 @@ export async function renderPublicOutletPage({ params, searchParams }: PublicOut
         document={publicDocument}
         outlet={stayOutlet}
         products={menuProducts}
+        vouchers={publicVouchers}
         reviews={hotelReviewPage.items}
         reviewRatingBuckets={hotelReviewSummary.buckets}
         reviewTotal={hotelReviewSummary.total}

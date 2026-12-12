@@ -1,25 +1,28 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
-import { ClipboardList, Loader2, ScanLine, X } from 'lucide-react';
+import { CloseIcon } from '@solar-icons/react/linear/close';
+import { MagnifierIcon } from '@solar-icons/react/linear/magnifier';
+import { QrCodeIcon } from '@solar-icons/react/linear/qr-code';
+import { RefreshIcon } from '@solar-icons/react/linear/refresh';
 import { useAuth } from '@/hooks/use-auth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { StatusBadge } from '@/components/ui/badge';
+import { VendorPageHeader } from '@/components/vendor/vendor-page-header';
+import { UnderlineTabs, VendorSlideOver } from '@/components/vendor/vendor-primitives';
 import { formatMYR } from '@/lib/i18n/format';
 import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
 import { formatEventDate } from '@/lib/promotion-campaigns/locations';
-import { VendorPageHeader } from '@/components/vendor/vendor-page-header';
-import { VendorMobileRecordCard } from '@/components/vendor/mobile-record-card';
-import { StatusBadge } from '@/components/ui/badge';
-import { FilterSegmented } from '@/components/vendor/compact-filter-bar';
 
 type Reservation = {
   id: string;
   orderId: string;
   displayId: string;
+  customerName?: string | null;
   locationId: string;
   locationName: string;
   pickupDate: string;
@@ -29,6 +32,47 @@ type Reservation = {
   lineTotal: number;
   status: string;
 };
+
+type ReservationTab = 'all' | 'to_collect' | 'collected';
+
+function escapeRegex(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Strip duplicate location names and test/demo prefixes so the Pickup Window column
+ * displays only the concise pickup time window (e.g. "17:00 – 19:00").
+ */
+function formatPickupWindow(item: Reservation): string {
+  const raw = item.pickupLabel?.trim();
+  if (!raw) return '—';
+
+  let cleaned = raw;
+  const testPrefix = /^(?:\[(?:test|demo)\]|(?:test|demo))\s*[:\-–—|·]*\s*/i;
+  cleaned = cleaned.replace(testPrefix, '').trim();
+
+  const location = item.locationName.trim();
+  if (location) {
+    const locationPrefix = new RegExp(`^${escapeRegex(location)}\\s*[·,:|–—\\-]\\s*`, 'i');
+    cleaned = cleaned.replace(locationPrefix, '').trim();
+  }
+
+  cleaned = cleaned.replace(testPrefix, '').trim();
+
+  // If a secondary segment still embeds a time window after a separator (e.g. "Venue · 17:00 – 19:00"), extract the window.
+  const segments = cleaned.split(/\s*[·|]\s*/).map((part) => part.trim()).filter(Boolean);
+  if (segments.length > 1) {
+    const timeSegment = segments.find((part) => /\d{1,2}:\d{2}/.test(part));
+    if (timeSegment) cleaned = timeSegment;
+  }
+
+  return cleaned || '—';
+}
+
+function buildScanHref(group?: { locationId: string; pickupDate: string; locationName: string } | null) {
+  if (!group) return '/vendor/scanner?mode=event-pickup';
+  return `/vendor/scanner?mode=event-pickup&locationId=${encodeURIComponent(group.locationId)}&date=${encodeURIComponent(group.pickupDate)}&locationName=${encodeURIComponent(group.locationName)}`;
+}
 
 /** Paid event reservations to hand over, by pickup date and window. */
 export default function VendorEventOrdersPage() {
@@ -41,11 +85,14 @@ export default function VendorEventOrdersPage() {
   // Set by the Event Detail shortcut: narrow the queue to one event.
   const eventId = searchParams.get('event');
   const eventName = searchParams.get('eventName');
+
   const [date, setDate] = useState('');
+  const [selectedLocationId, setSelectedLocationId] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [view, setView] = useState<ReservationTab>('all');
   const [items, setItems] = useState<Reservation[] | null>(null);
   const [error, setError] = useState(false);
-  // On-site view: hide handed-over reservations without another request.
-  const [view, setView] = useState<'all' | 'to_collect'>('all');
+  const [activeItem, setActiveItem] = useState<Reservation | null>(null);
 
   const load = useCallback(async () => {
     if (!vendorId) return;
@@ -67,164 +114,483 @@ export default function VendorEventOrdersPage() {
 
   useEffect(() => { (async () => { await load(); })(); }, [load]);
 
-  const groupsByContext = new Map<string, {
-    locationId: string;
-    locationName: string;
-    pickupDate: string;
-    items: Reservation[];
-  }>();
-  const visibleItems = (items ?? []).filter((item) => view === 'all' || item.status !== 'fulfilled');
-  const collectedCount = (items ?? []).filter((item) => item.status === 'fulfilled').length;
-  for (const item of visibleItems) {
-    const key = `${item.locationId}:${item.pickupDate}`;
-    const group = groupsByContext.get(key) ?? {
-      locationId: item.locationId,
-      locationName: item.locationName,
-      pickupDate: item.pickupDate,
-      items: [],
-    };
-    group.items.push(item);
-    groupsByContext.set(key, group);
-  }
-  const reservationGroups = [...groupsByContext.values()];
+  const locationOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of items ?? []) {
+      if (!map.has(item.locationId)) map.set(item.locationId, item.locationName);
+    }
+    return [...map.entries()].map(([id, name]) => ({ id, name }));
+  }, [items]);
 
-  // The group header already names the location; show only the pickup window in each row.
-  function pickupWindow(item: Reservation) {
-    const label = item.pickupLabel?.trim();
-    if (!label) return '—';
-    const prefix = `${item.locationName} · `;
-    return label.startsWith(prefix) ? label.slice(prefix.length) : label;
-  }
+  const activeLocationFilter = locationOptions.some((opt) => opt.id === selectedLocationId) ? selectedLocationId : '';
+
+  const filteredBaseItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return (items ?? []).filter((item) => {
+      if (activeLocationFilter && item.locationId !== activeLocationFilter) return false;
+      if (!q) return true;
+      return (
+        item.displayId.toLowerCase().includes(q)
+        || item.itemName.toLowerCase().includes(q)
+        || (item.customerName ?? '').toLowerCase().includes(q)
+        || formatPickupWindow(item).toLowerCase().includes(q)
+      );
+    });
+  }, [items, activeLocationFilter, searchQuery]);
+
+  const collectedCount = useMemo(
+    () => filteredBaseItems.filter((item) => item.status === 'fulfilled').length,
+    [filteredBaseItems],
+  );
+  const toCollectCount = filteredBaseItems.length - collectedCount;
+
+  const visibleItems = useMemo(() => {
+    if (view === 'to_collect') return filteredBaseItems.filter((item) => item.status !== 'fulfilled');
+    if (view === 'collected') return filteredBaseItems.filter((item) => item.status === 'fulfilled');
+    return filteredBaseItems;
+  }, [filteredBaseItems, view]);
+
+  const reservationGroups = useMemo(() => {
+    const groupsByContext = new Map<string, {
+      locationId: string;
+      locationName: string;
+      pickupDate: string;
+      items: Reservation[];
+    }>();
+    for (const item of visibleItems) {
+      const key = `${item.locationId}:${item.pickupDate}`;
+      const group = groupsByContext.get(key) ?? {
+        locationId: item.locationId,
+        locationName: item.locationName,
+        pickupDate: item.pickupDate,
+        items: [],
+      };
+      group.items.push(item);
+      groupsByContext.set(key, group);
+    }
+    return [...groupsByContext.values()];
+  }, [visibleItems]);
+
+  const primaryScanHref = buildScanHref(reservationGroups.length === 1 ? reservationGroups[0] : null);
+  const hasFiltersActive = Boolean(activeLocationFilter || searchQuery.trim() || date);
 
   return (
-    <div className="w-full space-y-5 pb-0 lg:pb-24">
+    <div className="w-full space-y-5 pb-8">
       <VendorPageHeader
-        eyebrow={<><ClipboardList size={15} aria-hidden="true" /> {t('navigationSections.promotion')}</>}
         title={t('ui.eventOrders.title')}
+        actions={
+          <Button asChild size="sm" className="h-9 gap-1.5 rounded-full px-3 text-xs sm:h-10 sm:px-4 sm:text-sm">
+            <Link href={primaryScanHref}>
+              <QrCodeIcon size={16} aria-hidden="true" />
+              <span>{t('ui.eventOrders.scan')}</span>
+            </Link>
+          </Button>
+        }
       />
 
       {eventId && (
         <div className="flex">
-          <Button type="button" variant="outline" size="sm" className="max-w-full" onClick={() => router.replace('/vendor/event-orders')} aria-label={t('ui.eventOrders.clearEvent', { name: eventName || t('ui.eventOrders.thisEvent') })}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="max-w-full"
+            onClick={() => router.replace('/vendor/event-orders')}
+            aria-label={t('ui.eventOrders.clearEvent', { name: eventName || t('ui.eventOrders.thisEvent') })}
+          >
             <span className="truncate">{eventName || t('ui.eventOrders.thisEvent')}</span>
-            <X size={14} aria-hidden="true" />
+            <CloseIcon size={14} aria-hidden="true" />
           </Button>
         </div>
       )}
 
-      {/* One toolbar: what to show (status view) on the left, which day on the right. */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-3 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-        {items && items.length > 0 ? (
-          <FilterSegmented
+      {/* Open-canvas table: single-baseline tabs + filters toolbar on top, grouped rows below */}
+      <section className="min-w-0">
+        <div className="flex flex-col gap-3 border-b border-border lg:flex-row lg:items-end lg:justify-between">
+          <UnderlineTabs<ReservationTab>
             ariaLabel={t('ui.eventOrders.viewFilter')}
+            borderless
+            className="lg:min-w-0"
             options={[
-              { value: 'all', label: <span className="tabular-nums">{t('ui.eventOrders.showAll')} · {items.length}</span> },
-              { value: 'to_collect', label: <span className="tabular-nums">{t('ui.eventOrders.showToCollect')} · {items.length - collectedCount}</span> },
+              { value: 'all', label: t('ui.eventOrders.showAll'), count: filteredBaseItems.length },
+              { value: 'to_collect', label: t('ui.eventOrders.toCollect'), count: toCollectCount },
+              { value: 'collected', label: t('ui.eventOrders.collected'), count: collectedCount },
             ]}
             value={view}
-            onChange={(value) => setView(value as 'all' | 'to_collect')}
+            onChange={(value) => setView(value)}
           />
-        ) : <span />}
-        <div className="flex items-end gap-2">
-          <label className="min-w-0 flex-1 text-xs font-semibold text-muted-foreground sm:flex-none">
-            {t('ui.eventOrders.date')}
-            <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="mt-1 h-10 tabular-nums" />
-          </label>
-          {date && <Button type="button" variant="outline" size="sm" onClick={() => setDate('')} className="h-10">{t('ui.eventOrders.upcoming')}</Button>}
-        </div>
-      </div>
-      {items === null ? (
-        <p role="status" aria-live="polite" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 size={16} className="animate-spin" aria-hidden="true" /> {t('ui.eventOrders.loading')}</p>
-      ) : error ? (
-        <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">{t('ui.eventOrders.loadError')} <Button type="button" variant="outline" size="sm" onClick={() => void load()}>{t('ui.eventOrders.retry')}</Button></p>
-      ) : items.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-border bg-card p-10 text-center text-sm text-muted-foreground">{t('ui.eventOrders.empty')}</p>
-      ) : reservationGroups.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-border bg-card p-10 text-center text-sm text-muted-foreground">{t('ui.eventOrders.allCollected')}</p>
-      ) : reservationGroups.map((group) => {
-        const scanHref = `/vendor/scanner?mode=event-pickup&locationId=${encodeURIComponent(group.locationId)}&date=${encodeURIComponent(group.pickupDate)}&locationName=${encodeURIComponent(group.locationName)}`;
-        const groupItems = (items ?? []).filter((item) => item.locationId === group.locationId && item.pickupDate === group.pickupDate);
-        const groupCollected = groupItems.filter((item) => item.status === 'fulfilled').length;
-        const groupProgress = groupItems.length ? Math.round((groupCollected / groupItems.length) * 100) : 0;
-        return (
-        <section key={`${group.locationId}:${group.pickupDate}`} aria-labelledby={`event-group-${group.locationId}-${group.pickupDate}`} className="space-y-3 md:space-y-0 md:overflow-hidden md:rounded-2xl md:border md:border-border md:bg-card md:shadow-sm">
-          {/* Context first (where + which day + how far along), then the one on-site action. */}
-          <header className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 md:rounded-none md:border-0 md:border-b md:px-5">
-            <div className="min-w-0 flex-1">
-              <h2 id={`event-group-${group.locationId}-${group.pickupDate}`} className="flex flex-wrap items-baseline gap-x-2 text-sm font-semibold text-foreground">
-                <span className="break-words">{group.locationName}</span>
-                <span className="text-xs font-medium text-muted-foreground tabular-nums">{formatEventDate(group.pickupDate, locale)}</span>
-              </h2>
-              <div className="mt-2 flex items-center gap-3">
-                <div className="h-1.5 w-full max-w-48 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={groupItems.length} aria-valuenow={groupCollected} aria-label={t('ui.eventOrders.progress', { collected: groupCollected, total: groupItems.length })}>
-                  <div className="h-full rounded-full bg-emerald-600 transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${groupProgress}%` }} />
-                </div>
-                <p className="shrink-0 text-xs tabular-nums text-muted-foreground">{t('ui.eventOrders.progress', { collected: groupCollected, total: groupItems.length })}</p>
-              </div>
-            </div>
-            <Button asChild size="sm" className="min-h-11"><Link href={scanHref}><ScanLine size={15} aria-hidden="true" /> {t('ui.eventOrders.scan')}</Link></Button>
-          </header>
-          <div className="space-y-3 md:hidden">
-            <div data-mobile-event-order-list className="space-y-3">
-              {group.items.map((item) => (
-                <VendorMobileRecordCard
-                  key={item.id}
-                  header={
-                    <>
-                      <p className="break-all font-mono text-xs font-semibold text-muted-foreground">
-                        {item.displayId}
-                      </p>
-                      <StatusBadge status={item.status === 'fulfilled' ? 'completed' : 'pending'} label={item.status === 'fulfilled' ? t('ui.eventOrders.collected') : t('ui.eventOrders.toCollect')} />
-                    </>
-                  }
+
+          <div className="flex flex-wrap items-center gap-2 pb-2 lg:shrink-0">
+            <label className="relative min-w-[180px] flex-1 sm:w-52 sm:flex-none">
+              <span className="sr-only">{t('ui.eventOrders.searchPlaceholder')}</span>
+              <MagnifierIcon
+                size={15}
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t('ui.eventOrders.searchPlaceholder')}
+                className="vp-search-pill h-9 pl-9.5 pr-8 text-sm outline-none [&::-webkit-search-cancel-button]:hidden"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label={t('ui.eventOrders.clearDate')}
+                  className="absolute right-2.5 top-1/2 inline-flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-primary/[0.06] hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
                 >
-                  <p className="break-words text-sm font-semibold text-foreground">
-                    {item.quantity} × {item.itemName}
-                  </p>
-                  <dl className="grid grid-cols-2 gap-3 border-t border-border pt-3 text-xs">
-                    <div className="min-w-0">
-                      <dt className="font-semibold text-muted-foreground">{t('ui.eventOrders.pickup')}</dt>
-                      <dd className="mt-1 break-words text-foreground">{pickupWindow(item)}</dd>
-                    </div>
-                    <div className="min-w-0 text-right">
-                      <dt className="font-semibold text-muted-foreground">{t('ui.eventOrders.total')}</dt>
-                      <dd className="mt-1 font-semibold text-foreground">{item.lineTotal === 0 ? t('ui.eventOrders.free') : formatMYR(item.lineTotal)}</dd>
-                    </div>
-                  </dl>
-                </VendorMobileRecordCard>
-              ))}
+                  <CloseIcon size={13} aria-hidden="true" />
+                </button>
+              )}
+            </label>
+
+            <label className="min-w-[155px] flex-1 sm:flex-none">
+              <span className="sr-only">{t('ui.eventOrders.locationFilter')}</span>
+              <select
+                value={activeLocationFilter}
+                onChange={(e) => setSelectedLocationId(e.target.value)}
+                aria-label={t('ui.eventOrders.locationFilter')}
+                className="vp-select-pill h-9 w-full pl-3.5 text-sm outline-none sm:w-44"
+              >
+                <option value="">{t('ui.eventOrders.allLocations')}</option>
+                {locationOptions.map((loc) => (
+                  <option key={loc.id} value={loc.id}>
+                    {loc.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <div className="flex items-center gap-1.5">
+              <label className="min-w-0">
+                <span className="sr-only">{t('ui.eventOrders.date')}</span>
+                <Input
+                  type="date"
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  aria-label={t('ui.eventOrders.date')}
+                  title={t('ui.eventOrders.date')}
+                  className="vp-date-pill h-9 w-[160px] px-3.5 text-sm tabular-nums outline-none"
+                />
+              </label>
+              {date && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setDate('')}
+                  className="h-9 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+                >
+                  {t('ui.eventOrders.upcoming')}
+                </Button>
+              )}
             </div>
           </div>
-          <div className="hidden md:block">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] text-left text-sm">
-                <thead className="border-b border-border bg-muted/40 text-xs font-medium text-muted-foreground">
-                  <tr>
-                    <th scope="col" className="px-5 py-2">{t('ui.eventOrders.order')}</th>
-                    <th scope="col" className="px-4 py-2">{t('ui.eventOrders.pickup')}</th>
-                    <th scope="col" className="px-4 py-2">{t('ui.eventOrders.item')}</th>
-                    <th scope="col" className="px-4 py-2 text-right">{t('ui.eventOrders.total')}</th>
-                    <th scope="col" className="px-4 py-2">{t('ui.eventOrders.status')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {group.items.map((item) => (
-                    <tr key={item.id}>
-                      <td className="px-5 py-2.5 font-mono text-xs">{item.displayId}</td>
-                      <td className="px-4 py-2.5 tabular-nums text-muted-foreground">{pickupWindow(item)}</td>
-                      <td className="px-4 py-2.5 text-foreground">{item.quantity} × {item.itemName}</td>
-                      <td className="px-4 py-2.5 text-right tabular-nums">{item.lineTotal === 0 ? t('ui.eventOrders.free') : formatMYR(item.lineTotal)}</td>
-                      <td className="px-4 py-2.5">
-                        <StatusBadge status={item.status === 'fulfilled' ? 'completed' : 'pending'} label={item.status === 'fulfilled' ? t('ui.eventOrders.collected') : t('ui.eventOrders.toCollect')} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+        </div>
+
+        {items === null ? (
+          <div role="status" aria-live="polite" className="flex items-center justify-center gap-2 px-6 py-14 text-sm text-muted-foreground">
+            <RefreshIcon size={16} className="animate-spin" aria-hidden="true" />
+            <span>{t('ui.eventOrders.loading')}</span>
           </div>
-        </section>
-      ); })}
+        ) : error ? (
+          <div role="alert" className="flex flex-wrap items-center justify-center gap-3 px-6 py-12 text-sm text-destructive">
+            <span>{t('ui.eventOrders.loadError')}</span>
+            <Button type="button" variant="outline" size="sm" onClick={() => void load()}>
+              {t('ui.eventOrders.retry')}
+            </Button>
+          </div>
+        ) : items.length === 0 ? (
+          <p className="px-6 py-14 text-center text-sm text-muted-foreground">{t('ui.eventOrders.empty')}</p>
+        ) : reservationGroups.length === 0 ? (
+          <p className="px-6 py-14 text-center text-sm text-muted-foreground">
+            {hasFiltersActive && filteredBaseItems.length === 0
+              ? t('ui.eventOrders.noMatches')
+              : view === 'to_collect'
+                ? t('ui.eventOrders.allCollected')
+                : view === 'collected'
+                  ? t('ui.eventOrders.noCollected')
+                  : t('ui.eventOrders.noMatches')}
+          </p>
+        ) : (
+          <div key={`${view}:${activeLocationFilter}:${date}`} className="vp-panel-enter divide-y divide-border">
+            {reservationGroups.map((group) => {
+              const groupScanHref = buildScanHref(group);
+              const allGroupItems = filteredBaseItems.filter(
+                (item) => item.locationId === group.locationId && item.pickupDate === group.pickupDate,
+              );
+              const groupCollected = allGroupItems.filter((item) => item.status === 'fulfilled').length;
+              const groupTotal = allGroupItems.length;
+              const groupProgress = groupTotal ? Math.round((groupCollected / groupTotal) * 100) : 0;
+              const allDone = groupTotal > 0 && groupCollected === groupTotal;
+
+              return (
+                <div key={`${group.locationId}:${group.pickupDate}`}>
+                  <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/45 px-2.5 py-2.5 sm:px-3 dark:bg-secondary/25">
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                      <h2 className="break-words text-sm font-semibold text-foreground">
+                        {group.locationName}
+                      </h2>
+                      <span className="text-muted-foreground/50" aria-hidden="true">·</span>
+                      <span className="text-xs font-medium tabular-nums text-muted-foreground">
+                        {formatEventDate(group.pickupDate, locale)}
+                      </span>
+                    </div>
+
+                    <div className="flex shrink-0 flex-wrap items-center gap-3">
+                      <div className="flex items-center gap-2.5">
+                        <div
+                          className="h-2 w-24 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700"
+                          role="progressbar"
+                          aria-valuemin={0}
+                          aria-valuemax={groupTotal}
+                          aria-valuenow={groupCollected}
+                          aria-label={t('ui.eventOrders.progressShort', { collected: groupCollected, total: groupTotal })}
+                        >
+                          <div
+                            className="h-full rounded-full bg-emerald-600 transition-[width] duration-300 motion-reduce:transition-none"
+                            style={{ width: `${groupProgress}%` }}
+                          />
+                        </div>
+                        <span
+                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums ${
+                            allDone
+                              ? 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/15 dark:bg-emerald-500/15 dark:text-emerald-300'
+                              : 'bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-200 dark:bg-secondary dark:text-foreground dark:ring-border'
+                          }`}
+                        >
+                          {t('ui.eventOrders.progressShort', { collected: groupCollected, total: groupTotal })}
+                        </span>
+                      </div>
+
+                      {reservationGroups.length > 1 && (
+                        <Button asChild size="sm" variant="outline" className="h-8 px-3 text-xs">
+                          <Link href={groupScanHref}>
+                            <QrCodeIcon size={14} aria-hidden="true" />
+                            <span>{t('ui.eventOrders.scan')}</span>
+                          </Link>
+                        </Button>
+                      )}
+                    </div>
+                  </header>
+
+                  {/* Mobile list */}
+                  <ul data-mobile-event-order-list className="divide-y divide-border md:hidden">
+                    {group.items.map((item) => {
+                      const isCollected = item.status === 'fulfilled';
+                      return (
+                        <li key={item.id}>
+                          <button
+                            type="button"
+                            onClick={() => setActiveItem(item)}
+                            className="flex w-full cursor-pointer flex-col gap-2.5 px-2 py-3.5 text-left outline-none transition-colors hover:bg-muted/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/35 dark:hover:bg-secondary/35"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="whitespace-nowrap font-mono text-xs font-semibold tabular-nums text-foreground">
+                                  {item.displayId}
+                                </p>
+                                <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                                  {item.customerName || t('ui.eventOrders.guestCustomer')}
+                                </p>
+                              </div>
+                              <StatusBadge
+                                status={isCollected ? 'completed' : 'pending'}
+                                label={isCollected ? t('ui.eventOrders.collected') : t('ui.eventOrders.toCollect')}
+                              />
+                            </div>
+
+                            <p className="break-words text-sm font-semibold text-foreground">
+                              {item.itemName}
+                              <span className="ml-1.5 text-xs font-normal tabular-nums text-muted-foreground">
+                                × {item.quantity}
+                              </span>
+                            </p>
+
+                            <div className="flex items-center justify-between gap-3 text-xs">
+                              <span className="tabular-nums text-muted-foreground">{formatPickupWindow(item)}</span>
+                              <span className="font-semibold tabular-nums text-foreground">
+                                {item.lineTotal === 0 ? t('ui.eventOrders.free') : formatMYR(item.lineTotal)}
+                              </span>
+                            </div>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+
+                  {/* Desktop table */}
+                  <div className="hidden md:block">
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[720px] text-left text-sm">
+                        <thead className="border-b border-border bg-transparent text-[11px] font-semibold uppercase tracking-[0.09em] text-muted-foreground">
+                          <tr>
+                            <th scope="col" className="py-2.5 pl-2.5 pr-4">{t('ui.eventOrders.order')}</th>
+                            <th scope="col" className="px-4 py-2.5">{t('ui.eventOrders.pickupWindow')}</th>
+                            <th scope="col" className="px-4 py-2.5">{t('ui.eventOrders.item')}</th>
+                            <th scope="col" className="px-4 py-2.5 text-right">{t('ui.eventOrders.total')}</th>
+                            <th scope="col" className="px-4 py-2.5">{t('ui.eventOrders.status')}</th>
+                            <th scope="col" className="py-2.5 pl-4 pr-2.5 text-right">{t('ui.eventOrders.action')}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border">
+                          {group.items.map((item) => {
+                            const isCollected = item.status === 'fulfilled';
+                            return (
+                              <tr
+                                key={item.id}
+                                tabIndex={0}
+                                onClick={() => setActiveItem(item)}
+                                onKeyDown={(event) => {
+                                  if (event.key === 'Enter' || event.key === ' ') {
+                                    event.preventDefault();
+                                    setActiveItem(item);
+                                  }
+                                }}
+                                className="cursor-pointer outline-none transition-colors duration-150 hover:bg-muted/60 focus:outline-none focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/35 dark:hover:bg-secondary/35"
+                              >
+                                <td className="px-5 py-3.5 align-middle">
+                                  <div className="whitespace-nowrap font-mono text-xs font-semibold tabular-nums text-foreground">
+                                    {item.displayId}
+                                  </div>
+                                  <div className="mt-0.5 truncate text-xs text-muted-foreground">
+                                    {item.customerName || t('ui.eventOrders.guestCustomer')}
+                                  </div>
+                                </td>
+                                <td className="whitespace-nowrap px-4 py-3.5 align-middle font-medium tabular-nums text-foreground/85">
+                                  {formatPickupWindow(item)}
+                                </td>
+                                <td className="px-4 py-3.5 align-middle">
+                                  <div className="font-medium text-foreground">{item.itemName}</div>
+                                  <div className="mt-0.5 text-xs tabular-nums text-muted-foreground">
+                                    × {item.quantity}
+                                  </div>
+                                </td>
+                                <td className="whitespace-nowrap px-4 py-3.5 text-right align-middle font-semibold tabular-nums text-foreground">
+                                  {item.lineTotal === 0 ? t('ui.eventOrders.free') : formatMYR(item.lineTotal)}
+                                </td>
+                                <td className="whitespace-nowrap px-4 py-3.5 align-middle">
+                                  <StatusBadge
+                                    status={isCollected ? 'completed' : 'pending'}
+                                    label={isCollected ? t('ui.eventOrders.collected') : t('ui.eventOrders.toCollect')}
+                                  />
+                                </td>
+                                <td
+                                  className="whitespace-nowrap px-5 py-3.5 text-right align-middle"
+                                  onClick={(event) => event.stopPropagation()}
+                                >
+                                  {isCollected ? (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="ghost"
+                                      onClick={() => setActiveItem(item)}
+                                      className="h-8 px-2.5 text-xs font-medium text-muted-foreground hover:text-primary"
+                                    >
+                                      {t('ui.eventOrders.viewDetails')}
+                                    </Button>
+                                  ) : (
+                                    <Button
+                                      asChild
+                                      size="sm"
+                                      variant="outline"
+                                      className="h-8 px-3 text-xs font-semibold"
+                                    >
+                                      <Link href={groupScanHref}>
+                                        <QrCodeIcon size={13} aria-hidden="true" />
+                                        <span>{t('ui.eventOrders.scanToCollect')}</span>
+                                      </Link>
+                                    </Button>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <VendorSlideOver
+        open={Boolean(activeItem)}
+        onClose={() => setActiveItem(null)}
+        title={activeItem?.displayId ?? t('ui.eventOrders.detailTitle')}
+        subtitle={activeItem ? `${activeItem.locationName} · ${formatEventDate(activeItem.pickupDate, locale)}` : undefined}
+        closeLabel={t('ui.eventOrders.closeDetails')}
+        headerExtra={
+          activeItem ? (
+            <div className="mb-2">
+              <StatusBadge
+                status={activeItem.status === 'fulfilled' ? 'completed' : 'pending'}
+                label={activeItem.status === 'fulfilled' ? t('ui.eventOrders.collected') : t('ui.eventOrders.toCollect')}
+              />
+            </div>
+          ) : undefined
+        }
+        footer={
+          activeItem && activeItem.status !== 'fulfilled' ? (
+            <div className="flex items-center justify-end gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setActiveItem(null)}>
+                {t('ui.eventOrders.closeDetails')}
+              </Button>
+              <Button asChild size="sm">
+                <Link href={buildScanHref(activeItem)}>
+                  <QrCodeIcon size={15} aria-hidden="true" />
+                  <span>{t('ui.eventOrders.scanToCollect')}</span>
+                </Link>
+              </Button>
+            </div>
+          ) : undefined
+        }
+      >
+        {activeItem && (
+          <dl className="divide-y divide-border text-sm">
+            <div className="flex items-baseline justify-between gap-4 py-3 first:pt-0">
+              <dt className="text-xs font-medium text-muted-foreground">{t('ui.eventOrders.customer')}</dt>
+              <dd className="text-right font-medium text-foreground">
+                {activeItem.customerName || t('ui.eventOrders.guestCustomer')}
+              </dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-4 py-3">
+              <dt className="text-xs font-medium text-muted-foreground">{t('ui.eventOrders.location')}</dt>
+              <dd className="text-right font-medium text-foreground">{activeItem.locationName}</dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-4 py-3">
+              <dt className="text-xs font-medium text-muted-foreground">{t('ui.eventOrders.date')}</dt>
+              <dd className="text-right font-medium tabular-nums text-foreground">
+                {formatEventDate(activeItem.pickupDate, locale)}
+              </dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-4 py-3">
+              <dt className="text-xs font-medium text-muted-foreground">{t('ui.eventOrders.pickupWindow')}</dt>
+              <dd className="text-right font-medium tabular-nums text-foreground">{formatPickupWindow(activeItem)}</dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-4 py-3">
+              <dt className="text-xs font-medium text-muted-foreground">{t('ui.eventOrders.item')}</dt>
+              <dd className="text-right font-medium text-foreground">{activeItem.itemName}</dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-4 py-3">
+              <dt className="text-xs font-medium text-muted-foreground">{t('ui.eventOrders.quantity')}</dt>
+              <dd className="text-right font-medium tabular-nums text-foreground">× {activeItem.quantity}</dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-4 py-3 last:pb-0">
+              <dt className="text-xs font-medium text-muted-foreground">{t('ui.eventOrders.total')}</dt>
+              <dd className="text-right text-base font-bold tabular-nums text-foreground">
+                {activeItem.lineTotal === 0 ? t('ui.eventOrders.free') : formatMYR(activeItem.lineTotal)}
+              </dd>
+            </div>
+          </dl>
+        )}
+      </VendorSlideOver>
     </div>
   );
 }

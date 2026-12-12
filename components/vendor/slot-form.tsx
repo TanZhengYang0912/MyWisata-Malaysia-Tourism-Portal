@@ -64,7 +64,16 @@ export default function SlotForm({ vendorId, outlets, products, onSuccess, onClo
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
       <div className="flex justify-between items-center mb-4">
         <h2 className="text-xl font-semibold">{t('slotForm.title')}</h2>
-        {onClose && <button type="button" onClick={onClose} className="text-gray-400 dark:text-muted-foreground hover:text-gray-600 dark:hover:text-muted-foreground">✕</button>}
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={tCommon('actions.close')}
+            className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-[background-color,color,scale] duration-150 hover:bg-muted hover:text-foreground active:scale-[0.92] motion-reduce:active:scale-100"
+          >
+            ✕
+          </button>
+        )}
       </div>
 
       {serverError && (

@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { RefreshIcon } from "@solar-icons/react/linear/refresh";
 import { useTranslation } from "react-i18next";
 import { RedemptionScanner } from "@/components/vendor/redemption-scanner";
 import { useAuth } from "@/hooks/use-auth";
+import type { ScannerCapabilities } from "@/lib/vendor/scanner-capabilities";
 
 type Outlet = { id: string; name: string };
 
@@ -14,6 +15,7 @@ export default function VendorScannerPage() {
   const vendorId = user?.activeVendorId;
   const activeOutletIdsKey = user?.activeOutletIds?.join("|") ?? "";
   const [outlets, setOutlets] = useState<Outlet[]>([]);
+  const [capabilities, setCapabilities] = useState<ScannerCapabilities | undefined>(undefined);
   const [outletsLoading, setOutletsLoading] = useState(true);
   const [outletsError, setOutletsError] = useState(false);
 
@@ -32,21 +34,23 @@ export default function VendorScannerPage() {
       .map((id) => ({ id, name: user?.activeOutletName ?? id }));
     setOutletsLoading(true);
     setOutletsError(false);
-    fetch(`/api/vendors/${vendorId}/outlets?view=booking_metadata&sort=name`, { cache: "no-store" })
+    fetch(`/api/vendors/${vendorId}/outlets?view=booking_metadata&sort=name&includeCapabilities=1`, { cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) throw new Error("outlet_load_failed");
-        return response.json() as Promise<{ data?: { items?: Outlet[] } }>;
+        return response.json() as Promise<{ data?: { items?: Outlet[]; scannerCapabilities?: ScannerCapabilities } }>;
       })
       .then((payload) => {
         if (!active) return;
         const loadedOutlets = (payload.data?.items ?? []).map((outlet) => ({ id: outlet.id, name: outlet.name }));
         const availableOutlets = loadedOutlets.length ? loadedOutlets : assignedOutlets;
         setOutlets(availableOutlets);
+        setCapabilities(payload.data?.scannerCapabilities);
         setOutletsError(availableOutlets.length === 0);
       })
       .catch(() => {
         if (!active) return;
         setOutlets(assignedOutlets);
+        setCapabilities(undefined);
         setOutletsError(assignedOutlets.length === 0);
       })
       .finally(() => { if (active) setOutletsLoading(false); });
@@ -56,7 +60,7 @@ export default function VendorScannerPage() {
   if (authLoading) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center gap-2 text-sm text-muted-foreground" role="status" aria-live="polite">
-        <Loader2 size={18} className="animate-spin" aria-hidden="true" />
+        <RefreshIcon size={18} className="animate-spin" aria-hidden="true" />
         {t("builder.loading")}
       </div>
     );
@@ -71,7 +75,7 @@ export default function VendorScannerPage() {
   if (outletsLoading) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center gap-2 text-sm text-muted-foreground" role="status" aria-live="polite">
-        <Loader2 size={18} className="animate-spin" aria-hidden="true" />
+        <RefreshIcon size={18} className="animate-spin" aria-hidden="true" />
         {t("ui.scanner.loadingOutlets")}
       </div>
     );
@@ -81,5 +85,5 @@ export default function VendorScannerPage() {
     return <p className="mx-auto max-w-xl px-4 py-16 text-center text-sm text-muted-foreground" role="alert">{t("ui.scanner.outletsUnavailable")}</p>;
   }
 
-  return <RedemptionScanner vendorId={vendorId} outlets={outlets} />;
+  return <RedemptionScanner vendorId={vendorId} outlets={outlets} capabilities={capabilities} />;
 }

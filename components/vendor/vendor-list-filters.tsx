@@ -2,12 +2,15 @@
 
 import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { X } from "lucide-react";
-import { DiscoveryToolbar } from "@/components/customer/discovery-filters";
+import { CloseIcon } from "@solar-icons/react/linear/close";
+import { MagnifierIcon } from "@solar-icons/react/linear/magnifier";
+import { Tuning2Icon } from "@solar-icons/react/linear/tuning-2";
+import { UnderlineTabs, type UnderlineTabOption } from "@/components/vendor/vendor-primitives";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { cn } from "@/components/utils";
 
-interface VendorListFiltersProps {
+interface VendorListFiltersProps<TTab extends string = string> {
   query: string;
   onQueryChange: (query: string) => void;
   placeholder: string;
@@ -19,7 +22,7 @@ interface VendorListFiltersProps {
   onClearAll: () => void;
   drawerTitle: string;
   drawerDescription?: string;
-  children: ReactNode;
+  children?: ReactNode;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   onApply?: () => void;
@@ -27,13 +30,40 @@ interface VendorListFiltersProps {
   /** Blocks Apply while the draft filters are invalid (for example an inverted date range). */
   applyDisabled?: boolean;
   trailing?: ReactNode;
+  /** Optional status/category UnderlineTabs integrated cleanly above the search row. */
+  tabs?: {
+    options: ReadonlyArray<UnderlineTabOption<TTab>>;
+    value: TTab;
+    onChange: (value: TTab) => void;
+    ariaLabel: string;
+  };
+  /** When true, styles as the top toolbar inside a table card with a bottom divider. */
+  embedded?: boolean;
+  className?: string;
 }
 
-export function VendorListFilters({
-  query, onQueryChange, placeholder, sort, defaultSort, sortOptions, onSortChange,
-  chips, onClearAll, drawerTitle, drawerDescription, children, open, onOpenChange,
-  onApply, resultCountLabel, applyDisabled = false, trailing,
-}: VendorListFiltersProps) {
+export function VendorListFilters<TTab extends string = string>({
+  query,
+  onQueryChange,
+  placeholder,
+  sort,
+  sortOptions,
+  onSortChange,
+  chips,
+  onClearAll,
+  drawerTitle,
+  drawerDescription,
+  children,
+  open,
+  onOpenChange,
+  onApply,
+  resultCountLabel,
+  applyDisabled = false,
+  trailing,
+  tabs,
+  embedded = false,
+  className,
+}: VendorListFiltersProps<TTab>) {
   const { t } = useTranslation("vendor");
   const [internalOpen, setInternalOpen] = useState(false);
   const isOpen = open ?? internalOpen;
@@ -44,64 +74,178 @@ export function VendorListFilters({
     onOpenChange?.(nextOpen);
   };
 
+  const hasSort = Boolean(sortOptions && sortOptions.length > 0 && onSortChange);
+  const hasDrawer = children !== undefined && children !== null;
+  const hasUtilityActions = hasDrawer || hasSort || Boolean(trailing);
+  const singleBaseline = Boolean(embedded && tabs);
+
   return (
     <Dialog open={isOpen} onOpenChange={changeOpen}>
-      <div className="min-w-0">
-        <DiscoveryToolbar
-          query={query}
-          onQueryChange={onQueryChange}
-          placeholder={placeholder}
-          searchLabel={placeholder}
-          filterCount={chips.length}
-          sort={sort}
-          defaultSort={defaultSort}
-          sortOptions={sortOptions}
-          onSortChange={onSortChange}
-          labels={{ filters: t("ui.listFilters.filters"), sortBy: t("ui.listFilters.sortBy") }}
-          trailing={trailing}
-        />
+      <div
+        className={cn(
+          "min-w-0",
+          embedded && "border-b border-border",
+          embedded && !singleBaseline && "pb-3",
+          className,
+        )}
+      >
+        <div
+          className={cn(
+            singleBaseline
+              ? "flex flex-col gap-2.5 sm:gap-3 xl:flex-row xl:items-end xl:justify-between xl:gap-6"
+              : "space-y-3",
+          )}
+        >
+          {tabs && (
+            <div className={cn("min-w-0", singleBaseline && "xl:flex-1")}>
+              <UnderlineTabs
+                options={tabs.options}
+                value={tabs.value}
+                onChange={tabs.onChange}
+                ariaLabel={tabs.ariaLabel}
+                borderless={singleBaseline}
+                tabClassName={singleBaseline ? "xl:py-3" : undefined}
+              />
+            </div>
+          )}
+
+          <div
+            className={cn(
+              "flex flex-wrap items-center gap-2 sm:flex-nowrap",
+              singleBaseline && "pb-2.5 sm:pb-3 xl:shrink-0 xl:pb-1.5",
+            )}
+          >
+            <div
+              className={cn(
+                "relative min-w-0 w-full basis-full sm:basis-auto sm:min-w-[180px] sm:flex-1",
+                singleBaseline
+                  ? trailing
+                    ? "sm:max-w-[260px] xl:w-[276px] xl:flex-none 2xl:w-[296px]"
+                    : "sm:max-w-[280px] xl:w-[292px] xl:flex-none"
+                  : "sm:max-w-sm lg:max-w-[340px]",
+              )}
+            >
+              <MagnifierIcon
+                size={14}
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground/80"
+              />
+              <input
+                type="search"
+                enterKeyHint="search"
+                value={query}
+                onChange={(event) => onQueryChange(event.target.value)}
+                placeholder={placeholder}
+                aria-label={placeholder}
+                className={cn(
+                  "vp-toolbar-search h-9 w-full pl-9 text-sm outline-none placeholder:text-muted-foreground/80 [&::-webkit-search-cancel-button]:hidden",
+                  query ? "pr-8" : "pr-3.5",
+                )}
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => onQueryChange("")}
+                  aria-label={t("ui.listFilters.clear")}
+                  className="absolute right-2 top-1/2 inline-flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/35"
+                >
+                  <CloseIcon size={13} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+
+            {hasUtilityActions && (
+              <>
+                <span aria-hidden="true" className="hidden h-4 w-px shrink-0 bg-border sm:block" />
+                <div className={cn("flex shrink-0 flex-wrap items-center gap-1 sm:flex-nowrap", !singleBaseline && "sm:ml-auto")}>
+                  {hasDrawer && (
+                    <DialogTrigger asChild>
+                      <button
+                        type="button"
+                        className={cn(
+                          "inline-flex h-8.5 shrink-0 cursor-pointer items-center gap-1.5 px-2.5 text-xs font-medium outline-none sm:h-9 sm:px-3 sm:text-sm",
+                          chips.length > 0 ? "vp-toolbar-trigger-active" : "vp-toolbar-trigger",
+                        )}
+                      >
+                        <Tuning2Icon size={14} aria-hidden="true" />
+                        <span>{t("ui.listFilters.filters")}</span>
+                        {chips.length > 0 && (
+                          <span className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold tabular-nums text-primary-foreground">
+                            {chips.length}
+                          </span>
+                        )}
+                      </button>
+                    </DialogTrigger>
+                  )}
+
+                  {hasSort && (
+                    <select
+                      value={sort ?? sortOptions![0]?.value ?? ""}
+                      onChange={(event) => onSortChange!(event.target.value)}
+                      aria-label={t("ui.listFilters.sortBy")}
+                      className="vp-toolbar-select h-8.5 shrink-0 cursor-pointer pl-2.5 text-xs font-medium outline-none sm:h-9 sm:pl-3 sm:text-sm"
+                    >
+                      {sortOptions!.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+
+                  {trailing}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+
         {chips.length > 0 && (
-          <div className="mt-4 flex flex-wrap items-center gap-2.5">
+          <div className={cn("flex flex-wrap items-center gap-2", singleBaseline ? "pb-3" : "mt-3")}>
             {chips.map((chip) => (
               <button
                 key={chip.key}
                 type="button"
                 aria-label={t("ui.listFilters.removeFilter", { label: chip.label })}
                 onClick={chip.onRemove}
-                className="inline-flex h-[34px] items-center gap-2 rounded-full border-[1.5px] border-primary pl-3 pr-2.5 text-[13px] font-bold text-primary transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                className="group inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border border-primary/20 bg-primary/[0.05] pl-3 pr-2 text-xs font-semibold text-primary transition-colors hover:bg-primary/[0.09] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
               >
-                {chip.label}
-                <X size={15} aria-hidden="true" />
+                <span>{chip.label}</span>
+                <CloseIcon size={13} aria-hidden="true" />
               </button>
             ))}
-            <button type="button" onClick={onClearAll} className="px-0.5 py-1.5 text-[13px] font-bold text-primary underline underline-offset-4 hover:text-primary/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
+            <button
+              type="button"
+              onClick={onClearAll}
+              className="cursor-pointer px-1 py-1 text-xs font-semibold text-muted-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+            >
               {t("ui.listFilters.clear")}
             </button>
           </div>
         )}
       </div>
-      <DialogContent
-        aria-labelledby={titleId}
-        aria-describedby={drawerDescription ? descriptionId : undefined}
-        // Phones get a full-height sheet; from sm up the panel sizes to its
-        // content and floats beside the list, so Apply sits right under the
-        // last control instead of below a tall empty drawer.
-        className="fixed inset-y-0 right-0 left-auto top-0 z-50 flex h-dvh max-h-dvh w-full max-w-[430px] translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-y-0 border-r-0 p-0 shadow-xl duration-200 data-[state=open]:slide-in-from-right data-[state=closed]:slide-out-to-right sm:bottom-auto sm:right-4 sm:top-4 sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:max-w-[400px] sm:rounded-2xl sm:border"
-      >
-        <DialogHeader className="shrink-0 border-b border-border px-5 py-5 pr-14">
-          <DialogTitle id={titleId} className="text-primary">{drawerTitle}</DialogTitle>
-          {drawerDescription && <DialogDescription id={descriptionId} className="text-sm text-muted-foreground">{drawerDescription}</DialogDescription>}
-        </DialogHeader>
-        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">{children}</div>
-        <div className="flex shrink-0 items-center gap-4 border-t border-border bg-background px-5 py-4">
-          <button type="button" onClick={onClearAll} className="px-0.5 py-1.5 text-[13px] font-bold text-primary underline underline-offset-4 hover:text-primary/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
-            {t("ui.listFilters.clear")}
-          </button>
-          <Button type="button" className="h-11 flex-1 rounded-xl font-bold" disabled={applyDisabled} onClick={() => onApply ? onApply() : changeOpen(false)}>
-            {resultCountLabel ?? t("ui.listFilters.showResults")}
-          </Button>
-        </div>
-      </DialogContent>
+
+      {hasDrawer && (
+        <DialogContent
+          aria-labelledby={titleId}
+          aria-describedby={drawerDescription ? descriptionId : undefined}
+          className="fixed inset-y-0 right-0 left-auto top-0 z-50 flex h-dvh max-h-dvh w-full max-w-[430px] translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-y-0 border-r-0 p-0 shadow-xl duration-200 data-[state=open]:slide-in-from-right data-[state=closed]:slide-out-to-right sm:bottom-auto sm:right-4 sm:top-4 sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:max-w-[400px] sm:rounded-2xl sm:border"
+        >
+          <DialogHeader className="shrink-0 border-b border-border px-5 py-5 pr-14">
+            <DialogTitle id={titleId} className="text-primary">{drawerTitle}</DialogTitle>
+            {drawerDescription && <DialogDescription id={descriptionId} className="text-sm text-muted-foreground">{drawerDescription}</DialogDescription>}
+          </DialogHeader>
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">{children}</div>
+          <div className="flex shrink-0 items-center gap-4 border-t border-border bg-background px-5 py-4">
+            <button type="button" onClick={onClearAll} className="cursor-pointer px-0.5 py-1.5 text-[13px] font-bold text-primary underline underline-offset-4 hover:text-primary/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
+              {t("ui.listFilters.clear")}
+            </button>
+            <Button type="button" className="h-11 flex-1 font-bold" disabled={applyDisabled} onClick={() => (onApply ? onApply() : changeOpen(false))}>
+              {resultCountLabel ?? t("ui.listFilters.showResults")}
+            </Button>
+          </div>
+        </DialogContent>
+      )}
     </Dialog>
   );
 }

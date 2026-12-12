@@ -7,7 +7,7 @@ import interactionPlugin from "@fullcalendar/interaction";
 import type { DateClickArg } from "@fullcalendar/interaction";
 import type { DatesSetArg, DayCellContentArg } from "@fullcalendar/core";
 import { useTranslation } from "react-i18next";
-import { AlertCircle } from "lucide-react";
+import { DangerCircleIcon } from "@solar-icons/react/linear/danger-circle";
 import { formatDate } from "@/lib/i18n/format";
 import { DEFAULT_LOCALE, isAppLocale } from "@/lib/i18n/locale";
 
@@ -157,7 +157,7 @@ export function EventPromotionAvailabilityCalendar({ vendorId, startDate, endDat
       </div>
       {blockedDay && (
         <p role="alert" className="mt-3 flex items-start gap-2 rounded-xl bg-destructive/10 px-3 py-2.5 text-sm text-destructive">
-          <AlertCircle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <DangerCircleIcon size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
           {t("ui.eventPromotions.calendar.blockedRange", { date: formatDate(`${blockedDay}T00:00:00Z`, locale, { timeZone: "UTC", day: "numeric", month: "short" }) })}
         </p>
       )}

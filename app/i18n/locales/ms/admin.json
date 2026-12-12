@@ -1114,6 +1114,13 @@
     }
   },
   "catalogue": {
+    "voucherLookup": {
+      "code": "Kod baucar yang diluluskan",
+      "search": "Cari baucar",
+      "searching": "Sedang mencari…",
+      "notFound": "Tiada baucar yang diluluskan sepadan dengan kod ini.",
+      "failed": "Baucar tidak dapat dicari."
+    },
     "accessibility": {
       "itemType": "Jenis item katalog",
       "selectAll": "Pilih semua item katalog yang kelihatan",
@@ -1553,16 +1560,16 @@
       "numberMismatch": "Nombor berbeza daripada OCR",
       "ocrUnavailable": "OCR tidak tersedia",
       "ocrUnreadable": "OCR tidak dapat dibaca",
-        "ocrSourceUnavailable": "Sumber foto OCR tiada",
-        "ocrVisibleFieldsIncomplete": "Medan terlihat tidak lengkap",
-        "ocrTranscriptionError": "Ralat transkripsi MRZ",
-        "transcriptionCorrection": "Apakah yang dibetulkan daripada hasil OCR?",
-        "nationality": "Kewarganegaraan",
-        "birthDate": "Tarikh lahir",
-        "expiryDate": "Tarikh luput",
-        "sex": "Jantina",
-        "mrzLine1": "Baris MRZ 1",
-        "mrzLine2": "Baris MRZ 2",
+      "ocrSourceUnavailable": "Sumber foto OCR tiada",
+      "ocrVisibleFieldsIncomplete": "Medan terlihat tidak lengkap",
+      "ocrTranscriptionError": "Ralat transkripsi MRZ",
+      "transcriptionCorrection": "Apakah yang dibetulkan daripada hasil OCR?",
+      "nationality": "Kewarganegaraan",
+      "birthDate": "Tarikh lahir",
+      "expiryDate": "Tarikh luput",
+      "sex": "Jantina",
+      "mrzLine1": "Baris MRZ 1",
+      "mrzLine2": "Baris MRZ 2",
       "openBothDocuments": "Buka imej depan dan belakang sebelum mengesahkan.",
       "secondaryReviewer": "Penyemak kedua bebas",
       "secondaryReviewerRequired": "Pilih penyemak kedua yang layak terlebih dahulu.",
@@ -2418,7 +2425,8 @@
       },
       "confirm": {
         "approve": "Luluskan {{name}}?",
-        "reactivate": "Aktifkan semula {{name}}?"
+        "reactivate": "Aktifkan semula {{name}}?",
+        "overrideMissingDocumentsPrompt": "{{name}} belum memuat naik dokumen perniagaan. Masukkan sebab (sekurang-kurangnya 5 aksara) untuk meluluskan dengan pengecualian dokumen:"
       },
       "details": {
         "approvedOn": "Diluluskan pada",
@@ -2449,7 +2457,9 @@
       "errors": {
         "action": "Tindakan gagal",
         "load": "Tidak dapat memuatkan vendor",
-        "ownerKycRequired": "Pemilik mesti lulus pengesahan identiti (KYC) sebelum vendor acara boleh diluluskan."
+        "ownerKycRequired": "Pemilik mesti lulus pengesahan identiti (KYC) sebelum vendor acara boleh diluluskan.",
+        "businessDocumentRequired": "Vendor kedai ini mesti memuat naik sekurang-kurangnya satu dokumen bukti perniagaan sebelum diluluskan.",
+        "overrideReasonRequired": "Masukkan sebab sekurang-kurangnya 5 aksara untuk meluluskan tanpa dokumen perniagaan."
       },
       "export": "Eksport paparan",
       "eyebrow": "Rangkaian vendor Malaysia",
@@ -2546,6 +2556,15 @@
         "ownerHasVendor": "E-mel ini sudah memiliki vendor. Vendor acara memerlukan log masuk sendiri.",
         "emailFailed": "E-mel jemputan tidak dapat dihantar. Sila cuba lagi.",
         "error": "Tidak dapat mencipta jemputan vendor acara."
+      },
+      "documents": {
+        "title": "Dokumen sokongan",
+        "loading": "Memuatkan dokumen...",
+        "empty": "Tiada dokumen sokongan dimuat naik.",
+        "loadError": "Tidak dapat memuatkan dokumen sokongan.",
+        "view": "Lihat",
+        "unavailable": "Tidak tersedia",
+        "refreshError": "Tidak dapat memuat semula pautan dokumen. Sila cuba lagi."
       }
     },
     "walletApprovers": {

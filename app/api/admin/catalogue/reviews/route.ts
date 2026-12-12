@@ -11,6 +11,7 @@ const queueQuerySchema = z.object({
   page: z.coerce.number().int().min(1).max(100000).default(1),
   pageSize: z.coerce.number().int().refine((value) => value === 10 || value === 25 || value === 50).default(10),
   entityType: z.enum(['outlet', 'product', 'voucher', 'hotel_profile']).optional(),
+  voucherCode: z.string().trim().min(3).max(50).toUpperCase().optional(),
 });
 
 async function requireCatalogueReview(): Promise<{ error: Response } | { db: SupabaseClient; serviceDb: ReturnType<typeof createServiceClient> }> {
@@ -26,7 +27,17 @@ export async function GET(request: Request) {
   const { serviceDb: db } = auth;
   const parsed = queueQuerySchema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
   if (!parsed.success) return apiFail('VALIDATION_FAILED', 'Invalid catalogue queue filters', 422, parsed.error.flatten());
-  const { page, pageSize, entityType } = parsed.data;
+  const { page, pageSize, entityType, voucherCode } = parsed.data;
+  if (voucherCode) {
+    const { data: voucher, error: voucherError } = await db.from('vouchers')
+      .select('id,code,name,vendor_id,created_at,updated_at')
+      .eq('code', voucherCode)
+      .eq('review_status', 'approved')
+      .maybeSingle();
+    if (voucherError) return apiFail('DB_ERROR', 'Unable to look up the voucher', 500);
+    if (!voucher) return apiFail('NOT_FOUND', 'Approved voucher not found', 404);
+    return apiOk(voucher);
+  }
   const { data, error } = await db.rpc('list_catalogue_review_queue', {
     p_page: page,
     p_page_size: pageSize,

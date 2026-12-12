@@ -1,3 +1,4 @@
+import { resolveVoucherModerationState } from '@/lib/vendor/moderation-policy';
 // P2 — Member 2: Voucher CRUD (B3)
 
 import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
@@ -29,8 +30,10 @@ export async function GET(request: Request, { params }: Props) {
   const now = Date.now();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const withStatus = (data ?? []).map((voucher: any) => {
-    if (voucher.review_status && voucher.review_status !== 'approved') {
-      const status = voucher.vendor_review_status === 'rejected' ? 'rejected' : voucher.review_status;
+    if (voucher.vendor_review_status === 'pending' || voucher.vendor_review_status === 'rejected' || (voucher.review_status && voucher.review_status !== 'approved')) {
+      const status = voucher.vendor_review_status === 'rejected' ? 'rejected'
+        : voucher.vendor_review_status === 'pending' && voucher.review_status === 'approved' ? 'pending_review'
+        : voucher.review_status;
       return { ...voucher, outlets: voucher.outlets ? { ...voucher.outlets, full_name: voucher.outlets.name, name: outletShortName(voucher.outlets.name) } : voucher.outlets, status };
     }
     const validFrom = voucher.valid_from ? new Date(voucher.valid_from).getTime() : null;
@@ -115,9 +118,7 @@ export async function POST(request: Request, { params }: Props) {
     product_id: body.productId ?? null,
     buy_quantity: body.buyQuantity ?? null,
     free_quantity: body.freeQuantity ?? null,
-    is_active: false,
-    review_status: 'pending_review',
-    vendor_review_status: access.access.isOutletManager ? 'pending' : 'approved',
+    ...resolveVoucherModerationState({ isOutletManager: access.access.isOutletManager, requestedIsActive: body.isActive }),
   }).select().single();
 
   if (error) {

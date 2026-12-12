@@ -3,6 +3,7 @@ import {
   campaignListingUpdateSchema,
   campaignRegistrationProductSchema,
   contentReviewSchema,
+  normalizeVendorBusinessTypes,
   pickupSlotSchema,
   productCreateSchema,
   productTaxonomyUpdateSchema,
@@ -108,15 +109,57 @@ describe('contentReviewSchema', () => {
 });
 
 describe('vendorRegisterSchema', () => {
-  it('defaults legacy applications to shop and accepts event vendor applications', () => {
-    expect(vendorRegisterSchema.parse({ name: 'Valid Vendor' }).vendorKind).toBe('shop');
+  const validShopVendor = {
+    name: 'Valid Vendor',
+    businessTypes: ['restaurant', 'adventure'] as const,
+    legalBusinessName: 'Valid Vendor Sdn Bhd',
+    registrationNumber: '202401012345',
+    contactName: 'Amina Rahman',
+    contactEmail: 'owner@validvendor.my',
+    contactPhone: '+60177143951',
+    businessAddress: '12 Jalan Tun Razak, 50400 Kuala Lumpur',
+  };
+
+  it('defaults shop applications, enforces required anti-fraud fields, and keeps event applications flexible', () => {
+    expect(vendorRegisterSchema.parse(validShopVendor).vendorKind).toBe('shop');
     expect(vendorRegisterSchema.parse({ name: 'Event Vendor', vendorKind: 'event' }).vendorKind).toBe('event');
     expect(vendorRegisterSchema.safeParse({ name: 'Invalid Vendor', vendorKind: 'staff' }).success).toBe(false);
+
+    const incompleteShop = vendorRegisterSchema.safeParse({ name: 'Only Name Vendor' });
+    expect(incompleteShop.success).toBe(false);
+    if (!incompleteShop.success) {
+      const paths = new Set(incompleteShop.error.issues.map((issue) => issue.path[0]));
+      expect(paths).toEqual(new Set([
+        'businessTypes',
+        'legalBusinessName',
+        'registrationNumber',
+        'contactName',
+        'contactEmail',
+        'contactPhone',
+        'businessAddress',
+      ]));
+    }
+  });
+
+  it('accepts up to 3 unique business categories and rejects duplicates, unknown values, or more than 3', () => {
+    expect(vendorRegisterSchema.safeParse(validShopVendor).success).toBe(true);
+    expect(vendorRegisterSchema.safeParse({ ...validShopVendor, businessTypes: ['restaurant', 'adventure', 'wellness'] }).success).toBe(true);
+    expect(vendorRegisterSchema.safeParse({ ...validShopVendor, businessTypes: ['restaurant', 'restaurant'] }).success).toBe(false);
+    expect(vendorRegisterSchema.safeParse({ ...validShopVendor, businessTypes: ['unknown_category'] }).success).toBe(false);
+
+    const tooMany = vendorRegisterSchema.safeParse({
+      ...validShopVendor,
+      businessTypes: ['restaurant', 'adventure', 'wellness', 'retail'],
+    });
+    expect(tooMany.success).toBe(false);
+    if (!tooMany.success) {
+      expect(tooMany.error.issues.find((issue) => issue.path[0] === 'businessTypes')?.message).toBe('registration.validation.businessTypes.max');
+    }
   });
 
   it('accepts an international contact number for the selected country', () => {
     const results = ['+12025550142', '+60177143951', '+601123456789', '0177143951'].map((contactPhone) => (
-      vendorRegisterSchema.safeParse({ name: 'Valid Vendor', contactPhone })
+      vendorRegisterSchema.safeParse({ ...validShopVendor, contactPhone })
     ));
 
     expect(results.every((result) => result.success)).toBe(true);
@@ -130,7 +173,7 @@ describe('vendorRegisterSchema', () => {
     }
 
     const invalidFormats = vendorRegisterSchema.safeParse({
-      name: 'Valid Vendor',
+      ...validShopVendor,
       contactEmail: 'not-an-email',
       logoUrl: 'not-a-url',
       coverUrl: 'also-not-a-url',
@@ -147,6 +190,17 @@ describe('vendorRegisterSchema', () => {
 describe('vendorUpdateSchema', () => {
   it('does not allow an existing vendor to change its immutable kind', () => {
     expect(vendorUpdateSchema.safeParse({ vendorKind: 'event' }).success).toBe(false);
+  });
+
+  it('enforces a maximum of 3 business categories on vendor updates', () => {
+    expect(vendorUpdateSchema.safeParse({ businessTypes: ['restaurant', 'retail', 'wellness'] }).success).toBe(true);
+    const tooMany = vendorUpdateSchema.safeParse({
+      businessTypes: ['restaurant', 'retail', 'wellness', 'adventure'],
+    });
+    expect(tooMany.success).toBe(false);
+    if (!tooMany.success) {
+      expect(tooMany.error.issues.find((issue) => issue.path[0] === 'businessTypes')?.message).toBe('registration.validation.businessTypes.max');
+    }
   });
 });
 
@@ -226,5 +280,15 @@ describe('pickupSlotSchema', () => {
     expect(pickupSlotSchema.safeParse({ ...slot, slotDate: '2026-02-31' }).success).toBe(false);
     expect(pickupSlotSchema.safeParse({ ...slot, slotDate: '2026-13-01' }).success).toBe(false);
     expect(pickupSlotSchema.safeParse({ ...slot, slotDate: '2024-02-29' }).success).toBe(true);
+  });
+});
+
+describe('normalizeVendorBusinessTypes', () => {
+  it('maps recommendation claim slugs cleanly instead of dropping them', () => {
+    expect(normalizeVendorBusinessTypes({ businessType: 'food' })).toEqual(['restaurant']);
+    expect(normalizeVendorBusinessTypes({ businessType: 'activity' })).toEqual(['tour_operator']);
+    expect(normalizeVendorBusinessTypes({ businessTypes: ['food', 'activity', 'shopping'] })).toEqual(['restaurant', 'tour_operator', 'retail']);
+    expect(normalizeVendorBusinessTypes({ businessTypes: ['cultural', 'stay', 'shopping'] })).toEqual(['tour_operator', 'accommodation', 'retail']);
+    expect(normalizeVendorBusinessTypes({ businessTypes: ['nature', 'nightlife', 'family'] })).toEqual(['tour_operator']);
   });
 });

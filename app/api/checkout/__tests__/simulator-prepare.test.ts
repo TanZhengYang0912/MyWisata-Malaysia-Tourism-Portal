@@ -126,9 +126,35 @@ describe('POST /api/checkout/prepare simulator provider', () => {
       capability, allowed: true, blockerCode: null, qualificationPaths: [],
       entitlementGeneration: 7, source: 'policy',
     }));
-    mocks.rpc.mockImplementation(async (name: string) => {
+    mocks.rpc.mockImplementation(async (name: string, args?: Record<string, unknown>) => {
+      if (name === 'reserve_guest_rate_limit') {
+        return { data: true, error: null };
+      }
       if (name === 'account_prepare_checkout') {
         return { data: { checkout_session_id: CHECKOUT_ID, order_id: ORDER_ID, status: 'pending_payment' }, error: null };
+      }
+      if (name === 'begin_stripe_checkout') {
+        return {
+          data: {
+            state: 'ready',
+            checkout_session_id: CHECKOUT_ID,
+            order_id: ORDER_ID,
+            currency: 'MYR',
+            amount_sen: 5000,
+            provider_payment_id: null,
+          },
+          error: null,
+        };
+      }
+      if (name === 'complete_stripe_checkout') {
+        if (serviceWriteError) return { data: null, error: serviceWriteError };
+        return {
+          data: {
+            state: 'created',
+            provider_payment_id: args?.p_provider_payment_id ?? 'cs_test_1',
+          },
+          error: null,
+        };
       }
       return { data: null, error: null };
     });
@@ -178,6 +204,7 @@ describe('POST /api/checkout/prepare simulator provider', () => {
 
   it('reserves the full wallet balance before ordinary wallet checkout can be finalized', async () => {
     mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === 'reserve_guest_rate_limit') return { data: true, error: null };
       if (name === 'account_prepare_checkout') return { data: { checkout_session_id: CHECKOUT_ID, order_id: ORDER_ID, status: 'pending_payment' }, error: null };
       if (name === 'reserve_wallet_split_checkout') return { data: { wallet_amount_sen: 5000, external_amount_sen: 0, status: 'reserved' }, error: null };
       return { data: null, error: null };
@@ -193,6 +220,7 @@ describe('POST /api/checkout/prepare simulator provider', () => {
 
   it('does not create an underfunded ordinary wallet order and releases its reservation', async () => {
     mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === 'reserve_guest_rate_limit') return { data: true, error: null };
       if (name === 'account_prepare_checkout') return { data: { checkout_session_id: CHECKOUT_ID, order_id: ORDER_ID, status: 'pending_payment' }, error: null };
       if (name === 'reserve_wallet_split_checkout') return { data: { wallet_amount_sen: 1000, external_amount_sen: 4000, status: 'reserved' }, error: null };
       return { data: { status: 'failed' }, error: null };
@@ -222,12 +250,13 @@ describe('POST /api/checkout/prepare simulator provider', () => {
     expect(response.status).toBe(200);
     expect(body.data).toMatchObject({ checkout_session_id: CHECKOUT_ID, order_id: ORDER_ID, stripeUrl: 'https://checkout.stripe.test/cs_test_1' });
     expect(mocks.stripeCreate).toHaveBeenCalledWith(expect.objectContaining({
+      expires_at: expect.any(Number),
       line_items: [expect.objectContaining({ price_data: expect.objectContaining({ currency: 'myr', unit_amount: 5000 }) })],
       metadata: expect.objectContaining({ checkout_session_id: CHECKOUT_ID, order_id: ORDER_ID, payment_kind: 'order' }),
       success_url: 'http://localhost:3000/customer/checkout/success?stripe_session_id={CHECKOUT_SESSION_ID}',
-    }));
-    expect(mocks.serviceFrom).toHaveBeenCalledWith('payments');
-    expect(mocks.serviceFrom).toHaveBeenCalledWith('checkout_sessions');
+    }), { idempotencyKey: `stripe-checkout:${CHECKOUT_ID}` });
+    expect(mocks.rpc).toHaveBeenCalledWith('begin_stripe_checkout', { p_checkout_session_id: CHECKOUT_ID });
+    expect(mocks.rpc).toHaveBeenCalledWith('complete_stripe_checkout', { p_checkout_session_id: CHECKOUT_ID, p_provider_payment_id: 'cs_test_1' });
   });
 
   it('does not expose a Stripe URL when the payment reference cannot be persisted', async () => {
@@ -249,9 +278,19 @@ describe('POST /api/checkout/prepare simulator provider', () => {
 
   it('charges only the external remainder to Stripe for a wallet split', async () => {
     mocks.stripeCreate.mockResolvedValue({ id: 'cs_test_2', url: 'https://checkout.stripe.test/cs_test_2' });
-    mocks.rpc.mockImplementation(async (name: string) => {
+    mocks.rpc.mockImplementation(async (name: string, args?: Record<string, unknown>) => {
+      if (name === 'reserve_guest_rate_limit') return { data: true, error: null };
       if (name === 'account_prepare_checkout') return { data: { checkout_session_id: CHECKOUT_ID, order_id: ORDER_ID, status: 'pending_payment' }, error: null };
       if (name === 'reserve_wallet_split_checkout') return { data: { wallet_amount_sen: 2000, external_amount_sen: 3000, status: 'reserved' }, error: null };
+      if (name === 'begin_stripe_checkout') {
+        return {
+          data: { state: 'ready', checkout_session_id: CHECKOUT_ID, order_id: ORDER_ID, currency: 'MYR', amount_sen: 3000, provider_payment_id: null },
+          error: null,
+        };
+      }
+      if (name === 'complete_stripe_checkout') {
+        return { data: { state: 'created', provider_payment_id: args?.p_provider_payment_id ?? 'cs_test_2' }, error: null };
+      }
       return { data: null, error: null };
     });
 
@@ -265,8 +304,9 @@ describe('POST /api/checkout/prepare simulator provider', () => {
     expect(response.status).toBe(200);
     expect(mocks.rpc).toHaveBeenCalledWith('account_prepare_checkout', expect.objectContaining({ p_payment_method: 'stripe_card' }));
     expect(mocks.stripeCreate).toHaveBeenCalledWith(expect.objectContaining({
+      expires_at: expect.any(Number),
       line_items: [expect.objectContaining({ price_data: expect.objectContaining({ unit_amount: 3000 }) })],
-    }));
+    }), { idempotencyKey: `stripe-checkout:${CHECKOUT_ID}` });
     expect(body.data).toMatchObject({ walletAmountSen: 2000, externalAmountSen: 3000, stripeUrl: 'https://checkout.stripe.test/cs_test_2' });
   });
 

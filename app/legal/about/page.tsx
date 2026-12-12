@@ -28,6 +28,8 @@ export default async function AboutPage() {
           { heading: t('legal.about.company.heading'), body: t('legal.about.company.body') },
           { heading: t('legal.about.vision.heading'), body: t('legal.about.vision.body') },
           { heading: t('legal.about.contact.heading'), body: t('legal.about.contact.body') },
+          // Solar Icons are CC BY 4.0, which requires visible attribution.
+          { heading: t('legal.about.credits.heading'), body: t('legal.about.credits.body') },
         ]}
       />
       <div className="mx-auto -mt-4 max-w-2xl px-4 pb-10 sm:px-6">

@@ -17,6 +17,7 @@ export interface AuthUser {
   roles: RoleName[];
   activeVendorId: string | null;
   vendorName?: string | null;
+  vendorKind?: 'shop' | 'event' | null;
   activeOutletIds: string[];
   activeOutletName?: string | null;
 }

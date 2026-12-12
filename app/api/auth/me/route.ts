@@ -112,13 +112,21 @@ export async function GET() {
   ].filter((id): id is string => Boolean(id)))];
   const activeVendorId = vendorIds[0] || null;
   let activeVendorName: string | null = null;
-  if (activeVendorId && roles.some((role) => role === 'vendor_owner' || role === 'event_vendor')) {
-    const { data: activeVendor } = await supabase
+  let activeVendorKind: 'shop' | 'event' | null = null;
+  if (activeVendorId) {
+    const { data: activeVendor, error: activeVendorError } = await supabase
       .from('vendors')
-      .select('name')
+      .select('name, kind')
       .eq('id', activeVendorId)
       .maybeSingle();
-    activeVendorName = activeVendor?.name || null;
+    if (activeVendorError) {
+      console.error('[auth/me] active vendor lookup failed', { vendorId: activeVendorId });
+      return NextResponse.json({ error: 'Unable to load account details right now. Please retry.' }, { status: 503 });
+    }
+    if (roles.some((role) => role === 'vendor_owner' || role === 'event_vendor')) {
+      activeVendorName = activeVendor?.name || null;
+    }
+    activeVendorKind = activeVendor?.kind === 'event' ? 'event' : activeVendor?.kind === 'shop' ? 'shop' : null;
   }
   const outletIds = [...new Set(managerAssignments.map((row) => row.outlet_id))];
   const assignedOutletRelation = managerAssignments[0] ? (Array.isArray(managerAssignments[0].outlets) ? managerAssignments[0].outlets[0] : managerAssignments[0].outlets) : null;
@@ -163,6 +171,7 @@ export async function GET() {
       roles,
       activeVendorId,
       activeVendorName,
+      activeVendorKind,
       activeOutletIds: outletIds,
       activeOutletName: assignedOutletRelation?.name || null,
       city: profileRow?.city || null,

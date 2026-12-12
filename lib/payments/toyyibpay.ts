@@ -118,6 +118,20 @@ async function postForm(
   }
 }
 
+export function formatToyyibPayExpiry(date: Date): string {
+  // Malaysia Time (MYT) is permanently UTC+8 with no DST. Fixed-offset arithmetic
+  // avoids Intl hour12:false emitting "24:xx:xx" during the midnight hour.
+  const myt = new Date(date.getTime() + 8 * 60 * 60 * 1000);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  const day = pad(myt.getUTCDate());
+  const month = pad(myt.getUTCMonth() + 1);
+  const year = String(myt.getUTCFullYear()).padStart(4, '0');
+  const hour = pad(myt.getUTCHours());
+  const minute = pad(myt.getUTCMinutes());
+  const second = pad(myt.getUTCSeconds());
+  return `${day}-${month}-${year} ${hour}:${minute}:${second}`;
+}
+
 export class ToyyibPayProvider implements CheckoutPaymentProvider {
   readonly name = 'toyyibpay' as const;
 
@@ -138,6 +152,11 @@ export class ToyyibPayProvider implements CheckoutPaymentProvider {
     if (!config) throw new Error('toyyibpay_not_configured');
     if (!isValidPaymentRequest(input)) throw new Error('toyyibpay_invalid_request');
 
+    const parsedExpiry = input.expiresAt ? new Date(input.expiresAt) : null;
+    const expiryDate = parsedExpiry && !Number.isNaN(parsedExpiry.getTime()) && parsedExpiry.getTime() > Date.now()
+      ? parsedExpiry
+      : new Date(Date.now() + 15 * 60 * 1000);
+    const billExpiryDate = formatToyyibPayExpiry(expiryDate);
     const form = new URLSearchParams({
       userSecretKey: config.userSecretKey,
       categoryCode: config.categoryCode,
@@ -154,6 +173,7 @@ export class ToyyibPayProvider implements CheckoutPaymentProvider {
       billPhone: input.customer.phone,
       billSplitPayment: '0',
       billPaymentChannel: '2',
+      billExpiryDate,
     });
     const payload = await postForm(
       this.fetchImplementation,

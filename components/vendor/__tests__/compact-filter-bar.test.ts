@@ -11,7 +11,7 @@ describe("compact vendor filter bar accessibility", () => {
   });
 
   it("marks filter icons as decorative", () => {
-    expect(source).toContain('<Search size={16} aria-hidden="true"');
-    expect(source).toContain('<SlidersHorizontal size={16} aria-hidden="true"');
+    expect(source).toContain('<MagnifierIcon size={16} aria-hidden="true"');
+    expect(source).toContain('<Tuning2Icon size={16} aria-hidden="true"');
   });
 });

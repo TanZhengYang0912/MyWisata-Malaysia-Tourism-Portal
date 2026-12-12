@@ -69,6 +69,28 @@ export function formatMYR(value: number, locale: AppLocale = "en", options: Intl
   return `RM${formatMYRNumber(value, locale, options)}`;
 }
 
+/**
+ * Formats Ringgit chart axis ticks without trailing `.00` clutter on whole
+ * amounts and with compact `k`/`M` suffixes at large scales so Y-axis labels
+ * never clip the `RM` prefix. Tooltips and summary figures keep `formatMYR`.
+ */
+export function formatAxisMYR(value: number): string {
+  const abs = Math.abs(value);
+  if (abs === 0) return "RM0";
+  if (abs >= 1_000_000) {
+    const scaled = abs / 1_000_000;
+    return `RM${Number.isInteger(scaled) ? scaled : scaled.toFixed(1)}M`;
+  }
+  if (abs >= 10_000) {
+    const scaled = abs / 1_000;
+    return `RM${Number.isInteger(scaled) ? scaled : scaled.toFixed(1)}k`;
+  }
+  if (Number.isInteger(abs)) {
+    return `RM${new Intl.NumberFormat(MYR_DISPLAY_LOCALE, { maximumFractionDigits: 0 }).format(abs)}`;
+  }
+  return `RM${new Intl.NumberFormat(MYR_DISPLAY_LOCALE, { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(abs)}`;
+}
+
 /** Formats an integer sen amount using the same RM display contract. */
 export function formatMYRFromSen(valueSen: number, locale: AppLocale = "en", options: Intl.NumberFormatOptions = {}): string {
   return formatMYR(valueSen / 100, locale, options);

@@ -34,6 +34,7 @@ export interface CustomerVoucher {
   validUntil: string | null;
   maxUses: number | null;
   usesCount: number;
+  reservedUses?: number;
   redemptionMode: "online" | "in_store" | "both";
   claim: CustomerVoucherClaim | null;
 }

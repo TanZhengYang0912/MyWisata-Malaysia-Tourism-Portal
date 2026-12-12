@@ -1,3 +1,4 @@
+import { resolveVoucherModerationState } from '@/lib/vendor/moderation-policy';
 import { apiFail, apiOk } from '@/lib/validation/schemas';
 import { voucherCreateSchema } from '@/lib/validation/vendor-schemas';
 import { authorizeVendor } from '@/lib/vendor-authorization';
@@ -14,7 +15,7 @@ function csvDate(value: string | undefined) {
 
 export async function POST(request: Request, { params }: Props) {
   const { vendorId } = await params;
-  const access = await authorizeVendor(vendorId);
+  const access = await authorizeVendor(vendorId, undefined, { requireApproved: true });
   if (!access.ok) return access.response;
   const managerOutletId = access.access.isOutletManager && access.access.outletIds.length === 1 ? access.access.outletIds[0] : null;
   if (access.access.isOutletManager && !managerOutletId) return apiFail('FORBIDDEN', 'Outlet managers must have exactly one assigned outlet to import vouchers.', 403);
@@ -75,7 +76,7 @@ export async function POST(request: Request, { params }: Props) {
       rowNumber: rowIndex + 2,
       errors,
       generated: !code && Boolean(codePrefix),
-      record: { vendor_id: vendorId, created_by: access.access.userId, code, name, voucher_type: voucherType, discount_value: discountValue, min_spend: minSpend, max_uses: maxUses, per_customer_limit: perCustomerLimit ? Number(perCustomerLimit) : null, valid_from: validFrom, valid_until: validUntil, redemption_mode: redemptionMode, is_claimable: true, outlet_id: outletId, product_id: productId, buy_quantity: buyQuantity, free_quantity: freeQuantity, is_active: false, review_status: 'pending_review', vendor_review_status: access.access.isOutletManager ? 'pending' : 'approved' },
+      record: { vendor_id: vendorId, created_by: access.access.userId, code, name, voucher_type: voucherType, discount_value: discountValue, min_spend: minSpend, max_uses: maxUses, per_customer_limit: perCustomerLimit ? Number(perCustomerLimit) : null, valid_from: validFrom, valid_until: validUntil, redemption_mode: redemptionMode, is_claimable: true, outlet_id: outletId, product_id: productId, buy_quantity: buyQuantity, free_quantity: freeQuantity, ...resolveVoucherModerationState({ isOutletManager: access.access.isOutletManager }) },
     };
   });
 

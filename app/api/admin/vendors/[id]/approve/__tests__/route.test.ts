@@ -40,11 +40,11 @@ const VENDOR_ID = '11111111-1111-4111-8111-111111111111';
 const RECOMMENDATION_ID = '22222222-2222-4222-8222-222222222222';
 const CONVERSION_ID = '33333333-3333-4333-8333-333333333333';
 
-function request(action = 'approve') {
+function request(action = 'approve', extra: Record<string, unknown> = {}) {
   return new Request(`http://localhost/api/admin/vendors/${VENDOR_ID}/approve`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ action }),
+    body: JSON.stringify({ action, ...extra }),
   });
 }
 
@@ -147,6 +147,7 @@ describe('POST /api/admin/vendors/:id/approve', () => {
       p_vendor_id: VENDOR_ID,
       p_action: 'approve',
       p_reason: null,
+      p_override_missing_documents: false,
     });
     expect(mocks.vendorUpdate).not.toHaveBeenCalled();
     expect(mocks.onboardingUpsert).not.toHaveBeenCalled();
@@ -220,6 +221,241 @@ describe('POST /api/admin/vendors/:id/approve', () => {
       p_vendor_id: VENDOR_ID,
       p_action: 'approve',
       p_reason: null,
+      p_override_missing_documents: false,
     });
+  });
+
+  it('blocks approving a shop vendor with no supporting documents and no recommendation claim', async () => {
+    mocks.from.mockImplementation((table: string) => {
+      if (table === 'vendors') {
+        return {
+          select: () => ({
+            eq: () => ({
+              single: vi.fn().mockResolvedValue({
+                data: { id: VENDOR_ID, owner_id: 'owner-1', name: 'Shop Vendor', status: 'pending', kind: 'shop' },
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      throw new Error(`Unexpected table ${table}`);
+    });
+    mocks.createServiceClient.mockReturnValue({
+      from: vi.fn(() => ({
+        select: () => ({
+          eq: vi.fn().mockResolvedValue({
+            count: 0,
+            error: null,
+          }),
+        }),
+      })),
+    });
+
+    const response = await POST(request(), context);
+    const payload = await response.json();
+
+    expect(response.status).toBe(422);
+    expect(payload.error.code).toBe('BUSINESS_DOCUMENT_REQUIRED');
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it('approves a shop vendor with supporting documents and returns approvedOutletId', async () => {
+    const approvedOutletId = '44444444-4444-4444-8444-444444444444';
+    mocks.from.mockImplementation((table: string) => {
+      if (table === 'vendors') {
+        return {
+          select: () => ({
+            eq: () => ({
+              single: vi.fn().mockResolvedValue({
+                data: { id: VENDOR_ID, owner_id: 'owner-1', name: 'Shop Vendor', status: 'pending', kind: 'shop' },
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      throw new Error(`Unexpected table ${table}`);
+    });
+    mocks.createServiceClient.mockReturnValue({
+      from: vi.fn((table: string) => ({
+        select: () => ({
+          eq: vi.fn().mockResolvedValue({
+            count: table === 'vendor_documents' ? 1 : 0,
+            error: null,
+          }),
+        }),
+      })),
+    });
+    mocks.rpc.mockResolvedValueOnce({
+      data: {
+        vendor_id: VENDOR_ID,
+        status: 'approved',
+        converted: false,
+        recommendation_id: null,
+        conversion_id: null,
+        approved_outlet_id: approvedOutletId,
+      },
+      error: null,
+    });
+
+    const response = await POST(request(), context);
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      data: {
+        id: VENDOR_ID,
+        status: 'approved',
+        approvedOutletId,
+      },
+    });
+  });
+
+  it('allows approving a claimed-recommendation shop vendor without separate uploaded documents', async () => {
+    mocks.from.mockImplementation((table: string) => {
+      if (table === 'vendors') {
+        return {
+          select: () => ({
+            eq: () => ({
+              single: vi.fn().mockResolvedValue({
+                data: { id: VENDOR_ID, owner_id: 'owner-1', name: 'Claimed Vendor', status: 'pending', kind: 'shop' },
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      throw new Error(`Unexpected table ${table}`);
+    });
+    mocks.createServiceClient.mockReturnValue({
+      from: vi.fn((table: string) => ({
+        select: () => ({
+          eq: vi.fn().mockResolvedValue({
+            count: table === 'vendor_recommendation_claims' ? 1 : 0,
+            error: null,
+          }),
+        }),
+      })),
+    });
+
+    const response = await POST(request(), context);
+    expect(response.status).toBe(200);
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects malformed vendor IDs with 400 before querying the database', async () => {
+    const response = await POST(request(), { params: Promise.resolve({ id: 'not-a-uuid' }) });
+
+    expect(response.status).toBe(400);
+    expect(mocks.from).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it('sends event-specific notification link and copy when approving an event vendor', async () => {
+    mocks.from.mockImplementation((table: string) => {
+      if (table === 'vendors') {
+        return {
+          select: () => ({
+            eq: () => ({
+              single: vi.fn().mockResolvedValue({
+                data: { id: VENDOR_ID, owner_id: 'owner-1', name: 'Night Market Co', status: 'pending', kind: 'event' },
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      throw new Error(`Unexpected table ${table}`);
+    });
+
+    const response = await POST(request(), context);
+
+    expect(response.status).toBe(200);
+    expect(mocks.sendNotification).toHaveBeenCalledWith(expect.objectContaining({
+      userId: 'owner-1',
+      type: 'vendor_approved',
+      link: '/vendor/events',
+      body: 'You can now join events and manage your stall reservations.',
+    }));
+  });
+
+  it('rejects overrideMissingDocuments without a reason before calling the RPC', async () => {
+    mocks.from.mockImplementation((table: string) => {
+      if (table === 'vendors') {
+        return {
+          select: () => ({
+            eq: () => ({
+              single: vi.fn().mockResolvedValue({
+                data: { id: VENDOR_ID, owner_id: 'owner-1', name: 'Shop Vendor', status: 'pending', kind: 'shop' },
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      throw new Error(`Unexpected table ${table}`);
+    });
+    mocks.createServiceClient.mockReturnValue({
+      from: vi.fn(() => ({
+        select: () => ({
+          eq: vi.fn().mockResolvedValue({ count: 0, error: null }),
+        }),
+      })),
+    });
+
+    const response = await POST(request('approve', { overrideMissingDocuments: true, reason: 'ok' }), context);
+    const payload = await response.json();
+
+    expect(response.status).toBe(422);
+    expect(payload.error.code).toBe('VALIDATION_FAILED');
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it('passes override flag and reason to staff_review_vendor when authorized with a reason', async () => {
+    mocks.from.mockImplementation((table: string) => {
+      if (table === 'vendors') {
+        return {
+          select: () => ({
+            eq: () => ({
+              single: vi.fn().mockResolvedValue({
+                data: { id: VENDOR_ID, owner_id: 'owner-1', name: 'Shop Vendor', status: 'pending', kind: 'shop' },
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      throw new Error(`Unexpected table ${table}`);
+    });
+    mocks.createServiceClient.mockReturnValue({
+      from: vi.fn(() => ({
+        select: () => ({
+          eq: vi.fn().mockResolvedValue({ count: 0, error: null }),
+        }),
+      })),
+    });
+
+    const response = await POST(request('approve', {
+      overrideMissingDocuments: true,
+      reason: 'Verified physical SSM certificate during site visit',
+    }), context);
+
+    expect(response.status).toBe(200);
+    expect(mocks.rpc).toHaveBeenCalledWith('staff_review_vendor', {
+      p_vendor_id: VENDOR_ID,
+      p_action: 'approve',
+      p_reason: 'Verified physical SSM certificate during site visit',
+      p_override_missing_documents: true,
+    });
+  });
+
+  it('maps DB-enforced business_document_required errors to 422 BUSINESS_DOCUMENT_REQUIRED', async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { message: 'business_document_required' } });
+
+    const response = await POST(request('approve'), context);
+    const payload = await response.json();
+
+    expect(response.status).toBe(422);
+    expect(payload.error.code).toBe('BUSINESS_DOCUMENT_REQUIRED');
   });
 });

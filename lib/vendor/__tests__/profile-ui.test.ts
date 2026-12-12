@@ -3,7 +3,7 @@ import { BUSINESS_TYPE_OPTIONS, businessTypeLabel, statusDescription, statusLabe
 
 describe('vendor profile presentation helpers', () => {
   it('provides friendly business type options for the profile form', () => {
-    expect(BUSINESS_TYPE_OPTIONS).toContainEqual({ value: 'food_and_tourism', label: 'Food & tourism' });
+    expect(BUSINESS_TYPE_OPTIONS).toContainEqual({ value: 'restaurant', label: 'Restaurant / Food & Beverage' });
     expect(BUSINESS_TYPE_OPTIONS).toContainEqual({ value: 'accommodation', label: 'Accommodation' });
   });
 

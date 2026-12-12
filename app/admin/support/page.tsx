@@ -334,7 +334,7 @@ function AdminSupportContent() {
       )}
       {stats?.avgFirstResponseHours !== null && stats?.avgFirstResponseHours !== undefined && (
         <p className="text-xs text-muted-foreground mb-4">
-          {t("ui.support.averageFirstResponse")}: {stats.avgFirstResponseHours < 1
+          {t("common:format.label", { text: t("ui.support.averageFirstResponse") })} {stats.avgFirstResponseHours < 1
             ? t("ui.support.minutes", { count: Math.round(stats.avgFirstResponseHours * 60) })
             : t("ui.support.hours", { count: stats.avgFirstResponseHours.toFixed(1) })}
         </p>
@@ -427,7 +427,7 @@ function AdminSupportContent() {
                       </p>
                       <p className="mt-1 break-words text-sm text-muted-foreground">
                         {ticket.category}{ticket.classificationMethod && <span className="text-xs opacity-70"> · {ticket.classificationMethod}</span>}
-                        {" "}{t("ui.support.fromUser", { user: ticket.userName })} · {new Date(ticket.createdAt).toLocaleDateString()}
+                        {" "}{t("ui.support.fromUser", { user: ticket.userName })} <span aria-hidden="true">·</span> {new Date(ticket.createdAt).toLocaleDateString()}
                       </p>
                     </button>
                   </div>
@@ -485,8 +485,8 @@ function AdminSupportContent() {
                     {ticket.classificationMethod && (
                       <span className="text-[0.5625rem] uppercase tracking-wide opacity-70"> ({ticket.classificationMethod})</span>
                     )}
-                    {" "}{t("ui.support.fromUser", { user: ticket.userName ?? t("ui.support.unknownUser") })} · {new Date(ticket.createdAt).toLocaleDateString()}
-                    {ticket.unanswered && <span className="text-destructive font-medium"> · {t("ui.support.unansweredLower")}</span>}
+                    {" "}{t("ui.support.fromUser", { user: ticket.userName ?? t("ui.support.unknownUser") })} <span aria-hidden="true">·</span> {new Date(ticket.createdAt).toLocaleDateString()}
+                    {ticket.unanswered && <span className="text-destructive font-medium"> <span aria-hidden="true">·</span> {t("ui.support.unansweredLower")}</span>}
                   </p>
                 </button>
                 <select

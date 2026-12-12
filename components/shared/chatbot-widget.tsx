@@ -447,8 +447,8 @@ function CustomerChatbotWidget({ hideLauncherOnMobile = false }: { hideLauncherO
                       {m.refunds?.map((refund) => <ChatbotRefundCard key={refund.id} refund={refund} />)}
                       {m.orderContext && (
                         <div className="mt-2 max-w-[85%] rounded-lg border border-border bg-background px-3 py-2 text-xs">
-                          <p className="font-semibold">{t("chatbot.agent.order.title")}: {m.orderContext.displayId ?? m.orderContext.id.slice(0, 8).toUpperCase()}</p>
-                          <p className="mt-1 text-muted-foreground">{t("chatbot.agent.order.status")}: <StatusBadge status={m.orderContext.status} label={m.orderContext.status === "REFUNDED" ? t("statuses.refunded") : undefined} /></p>
+                          <p className="font-semibold">{t("common:format.label", { text: t("chatbot.agent.order.title") })} {m.orderContext.displayId ?? m.orderContext.id.slice(0, 8).toUpperCase()}</p>
+                          <p className="mt-1 text-muted-foreground">{t("common:format.label", { text: t("chatbot.agent.order.status") })} <StatusBadge status={m.orderContext.status} label={m.orderContext.status === "REFUNDED" ? t("statuses.refunded") : undefined} /></p>
                           <p className="mt-1 text-muted-foreground">{t("chatbot.agent.order.checked", { time: new Date(m.orderContext.checkedAt).toLocaleTimeString(i18n.resolvedLanguage ?? undefined, { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kuala_Lumpur" }) })}</p>
                           <Link href={`/customer/orders/${m.orderContext.id}`} className="mt-1 inline-block text-primary underline">{t("chatbot.agent.order.open")}</Link>
                         </div>

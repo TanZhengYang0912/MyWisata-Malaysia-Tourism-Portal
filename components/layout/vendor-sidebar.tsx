@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { TransferHorizontalIcon } from '@solar-icons/react/linear/transfer-horizontal';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import { PortalSidebar, type PortalSidebarSection } from '@/components/layout/portal-sidebar';
@@ -12,7 +13,7 @@ import { legalNavItems } from '@/components/legal/legal-nav';
 export default function VendorSidebar() {
   const { t: tVendor } = useTranslation('vendor');
   const supabase = useMemo(() => createClient(), []);
-  const { user, isOutletManager, isVendorOwner, isEventVendor } = useAuth();
+  const { user, isCustomer, isOutletManager, isVendorOwner, isEventVendor } = useAuth();
   const [unreadChats, setUnreadChats] = useState(0);
   const activeVendorId = user?.activeVendorId ?? null;
 
@@ -82,12 +83,14 @@ export default function VendorSidebar() {
       contextLabel={contextLabel}
       contextDetail={contextDetail}
       sections={navSections}
+      portalSwitchLink={isCustomer ? { href: '/customer', label: tVendor('shell.switchToCustomer'), icon: TransferHorizontalIcon } : undefined}
       footerLinks={[
         ...legalNavItems(tVendor).filter((item) => item.href !== '/legal/about'),
         { href: '/help', label: tVendor('customer:legal.nav.help') },
       ]}
       menuLabel={tVendor('common:accessibility.openNavigation')}
       fixed
+      variant="calm"
     />
   );
 }

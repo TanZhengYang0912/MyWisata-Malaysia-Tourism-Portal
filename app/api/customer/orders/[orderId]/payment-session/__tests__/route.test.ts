@@ -100,21 +100,57 @@ describe('GET /api/customer/orders/[orderId]/payment-session', () => {
         canResume: true,
         provider: 'stripe',
         url: 'https://checkout.stripe.com/c/pay/cs_test_order123',
+        expiresAt: checkoutExpiresAt,
+        serverNow: expect.any(String),
       },
       error: null,
     });
     expect(mocks.retrieveStripeSession).toHaveBeenCalledWith(STRIPE_SESSION_ID);
   });
 
-  it('allows owner-authorized explicit cancellation through the canonical finalizer', async () => {
+  it('allows owner-authorized explicit cancellation through two-stage Stripe expiry and canonical finalizer', async () => {
     mocks.finalizeCheckout.mockResolvedValue({ data: { status: 'failed' }, error: null });
     const response = await POST(new Request(`http://localhost/api/customer/orders/${ORDER_ID}/payment-session?cancel=1`, {
       method: 'POST', headers: { origin: 'http://localhost' },
     }), { params: Promise.resolve({ orderId: ORDER_ID }) });
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ data: { canReviewCart: true } });
+    expect(mocks.retrieveStripeSession).toHaveBeenCalledWith(STRIPE_SESSION_ID);
+    expect(mocks.expireStripeSession).toHaveBeenCalledWith(STRIPE_SESSION_ID);
     expect(mocks.finalizeCheckout).toHaveBeenCalledWith('finalize_checkout', expect.objectContaining({ p_checkout_session_id: CHECKOUT_ID, p_outcome: 'cancelled' }));
-    expect(mocks.retrieveStripeSession).not.toHaveBeenCalled();
+  });
+
+  it('blocks explicit cancellation with 409 while Stripe session creation is actively in-flight', async () => {
+    mocks.serviceFrom.mockImplementation((table: string) => {
+      if (table === 'checkout_sessions') return query({
+        id: CHECKOUT_ID,
+        user_id: USER_ID,
+        order_id: ORDER_ID,
+        payment_method: 'stripe_card',
+        status: 'pending_payment',
+        currency: 'MYR',
+        total_amount: 9.6,
+        expires_at: checkoutExpiresAt,
+      });
+      if (table === 'payments') return query({
+        id: '44444444-4444-4444-8444-444444444444',
+        provider: 'stripe',
+        provider_payment_id: null,
+        provider_create_status: 'creating',
+        provider_create_attempted_at: new Date().toISOString(),
+        status: 'pending',
+        amount: 9.6,
+      });
+      throw new Error(`Unexpected table ${table}`);
+    });
+
+    const response = await POST(new Request(`http://localhost/api/customer/orders/${ORDER_ID}/payment-session?cancel=1`, {
+      method: 'POST',
+      headers: { origin: 'http://localhost' },
+    }), { params: Promise.resolve({ orderId: ORDER_ID }) });
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toMatchObject({ error: { code: 'PAYMENT_CREATION_IN_PROGRESS' } });
+    expect(mocks.finalizeCheckout).not.toHaveBeenCalled();
   });
 
   it('rejects cross-origin cancellation and preserves a concurrently paid checkout', async () => {

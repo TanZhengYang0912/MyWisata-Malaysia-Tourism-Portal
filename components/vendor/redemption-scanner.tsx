@@ -4,31 +4,33 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { BrowserMultiFormatReader, type IScannerControls } from "@zxing/browser";
 import { BarcodeFormat, DecodeHintType } from "@zxing/library";
-import {
-  Camera,
-  CheckCircle2,
-  ClipboardCheck,
-  Clock,
-  History,
-  Keyboard,
-  Loader2,
-  Maximize2,
-  Minimize2,
-  RefreshCw,
-  ScanLine,
-  ShieldAlert,
-  Sparkles,
-  Square,
-  Tag,
-  Ticket,
-  TicketCheck,
-  User,
-  Volume2,
-  VolumeX,
-} from "lucide-react";
+import { CameraIcon } from "@solar-icons/react/linear/camera";
+import { CheckCircleIcon } from "@solar-icons/react/linear/check-circle";
+import { ClipboardCheckIcon } from "@solar-icons/react/linear/clipboard-check";
+import { ClockCircleIcon } from "@solar-icons/react/linear/clock-circle";
+import { KeyboardIcon } from "@solar-icons/react/linear/keyboard";
+import { MaximizeSquareIcon } from "@solar-icons/react/linear/maximize-square";
+import { MinimizeSquareIcon } from "@solar-icons/react/linear/minimize-square";
+import { QrCodeIcon } from "@solar-icons/react/linear/qr-code";
+import { RefreshIcon } from "@solar-icons/react/linear/refresh";
+import { ShieldWarningIcon } from "@solar-icons/react/linear/shield-warning";
+import { StarsMinimalisticIcon } from "@solar-icons/react/linear/stars-minimalistic";
+import { StopIcon } from "@solar-icons/react/bold/stop";
+import { TagIcon } from "@solar-icons/react/linear/tag";
+import { TicketCheckIcon } from "@solar-icons/react/linear/ticket-check";
+import { TicketIcon } from "@solar-icons/react/linear/ticket";
+import { UserIcon } from "@solar-icons/react/linear/user";
+import { VolumeCrossIcon } from "@solar-icons/react/linear/volume-cross";
+import { VolumeLoudIcon as VolumeLoudBoldIcon } from "@solar-icons/react/bold/volume-loud";
 import { useTranslation } from "react-i18next";
 import { EMPTY_REDEMPTION_STATION_STATS, mapRedemptionStationStats, type RedemptionStationStats, type RedemptionApiStats } from "@/lib/vendor/redemption-station-stats";
+import { resolveScannerDomains, type ScannerCapabilities, type ScannerDomain } from "@/lib/vendor/scanner-capabilities";
 import { VendorPageHeader } from "@/components/vendor/vendor-page-header";
+import {
+  UnderlineSectionTabs,
+  UnderlineSectionTabsContent,
+  UnderlineSectionTabsList,
+} from "@/components/vendor/vendor-primitives";
 import { VendorMobileRecordCard } from "@/components/vendor/mobile-record-card";
 
 type OutletOption = { id: string; name: string };
@@ -52,6 +54,7 @@ interface RecentScanItem {
 interface RedemptionScannerProps {
   vendorId: string;
   outlets: OutletOption[];
+  capabilities?: ScannerCapabilities;
 }
 
 function playBeep(success = true) {
@@ -90,7 +93,7 @@ function formatScanTime(isoString: string) {
   }
 }
 
-export function RedemptionScanner({ vendorId, outlets }: RedemptionScannerProps) {
+export function RedemptionScanner({ vendorId, outlets, capabilities }: RedemptionScannerProps) {
   const { t } = useTranslation("vendor");
   const videoRef = useRef<HTMLVideoElement>(null);
   const controlsRef = useRef<IScannerControls | null>(null);
@@ -330,6 +333,15 @@ export function RedemptionScanner({ vendorId, outlets }: RedemptionScannerProps)
   }
 
   const assignedOutlet = outlets.find((o) => o.id === outletId);
+  const visibleScannerDomains = resolveScannerDomains({
+    businessTypes: capabilities?.businessTypes,
+    productCategorySlugs: outletId
+      ? capabilities?.productCategorySlugsByOutlet?.[outletId]
+      : Object.values(capabilities?.productCategorySlugsByOutlet ?? {}).flat(),
+    productTypes: outletId
+      ? capabilities?.productTypesByOutlet?.[outletId]
+      : Object.values(capabilities?.productTypesByOutlet ?? {}).flat(),
+  });
   const ticketRemaining = result?.kind === "ticket"
     ? result.pass?.remaining ?? Math.max(0, (result.pass?.entry_limit ?? result.quantity) - (result.pass?.entries_used ?? 0))
     : null;
@@ -337,39 +349,43 @@ export function RedemptionScanner({ vendorId, outlets }: RedemptionScannerProps)
   return (
     <div className="space-y-4 sm:space-y-5">
       <VendorPageHeader
-        eyebrow={t("ui.scanner.eyebrow")}
         title={t("ui.scanner.title")}
         actions={
-        <div className="flex flex-wrap items-center gap-2 [&>button]:flex-1 sm:[&>button]:flex-none">
+        <div className="flex flex-nowrap items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={() => setSoundEnabled((prev) => !prev)}
-            className={`inline-flex h-11 items-center justify-center gap-2 rounded-xl border px-3.5 text-sm font-semibold transition sm:h-10 ${
-              soundEnabled
-                ? "border-primary/20 bg-secondary text-primary hover:bg-secondary/80"
-                : "border-gray-200 dark:border-border bg-card text-gray-600 dark:text-muted-foreground hover:bg-gray-50 dark:hover:bg-muted/50"
-            }`}
+            aria-label={soundEnabled ? t("ui.scanner.soundOn", "Sound on") : t("ui.scanner.soundOff", "Sound muted")}
             title={soundEnabled ? t("ui.scanner.soundOn", "Sound on") : t("ui.scanner.soundOff", "Sound muted")}
+            className={`group inline-flex size-9 cursor-pointer items-center justify-center rounded-full border p-0 text-sm font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-[background-color,border-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97] motion-reduce:transform-none dark:shadow-none sm:h-10 sm:w-auto sm:gap-2 sm:px-4 ${
+              soundEnabled
+                ? "border-primary/30 bg-card text-primary hover:bg-muted dark:border-primary/40 dark:bg-secondary"
+                : "border-input bg-card text-muted-foreground hover:border-border hover:bg-muted hover:text-foreground dark:border-border dark:bg-secondary"
+            }`}
           >
-            {soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
+            {soundEnabled ? <VolumeLoudBoldIcon size={16} aria-hidden="true" /> : <VolumeCrossIcon size={16} aria-hidden="true" />}
             <span className="hidden sm:inline">{soundEnabled ? t("ui.scanner.soundOn", "Sound On") : t("ui.scanner.soundOff", "Muted")}</span>
           </button>
           <button
             type="button"
             onClick={toggleFullscreen}
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-gray-200 dark:border-border bg-card px-3.5 text-sm font-semibold text-gray-700 dark:text-foreground shadow-sm transition hover:bg-gray-50 dark:hover:bg-muted/50 sm:h-10"
+            aria-label={isFullscreen ? t("ui.scanner.exitFullscreen", "Exit") : t("ui.scanner.fullscreen", "Fullscreen")}
+            title={isFullscreen ? t("ui.scanner.exitFullscreen", "Exit") : t("ui.scanner.fullscreen", "Fullscreen")}
+            className="group inline-flex size-9 cursor-pointer items-center justify-center rounded-full border border-input bg-card p-0 text-sm font-semibold text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-[background-color,border-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:border-border hover:bg-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97] motion-reduce:transform-none dark:border-border dark:bg-secondary dark:shadow-none sm:h-10 sm:w-auto sm:gap-2 sm:px-4"
           >
-            {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+            {isFullscreen ? <MinimizeSquareIcon size={16} aria-hidden="true" /> : <MaximizeSquareIcon size={16} aria-hidden="true" />}
             <span className="hidden sm:inline">{isFullscreen ? t("ui.scanner.exitFullscreen", "Exit") : t("ui.scanner.fullscreen", "Fullscreen")}</span>
           </button>
           <button
             type="button"
             onClick={() => void loadStationData()}
             disabled={loadingStats}
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-gray-200 dark:border-border bg-card px-3.5 text-sm font-semibold text-gray-700 dark:text-foreground shadow-sm transition hover:bg-gray-50 dark:hover:bg-muted/50 disabled:opacity-50 sm:h-10"
+            aria-label={t("actions.refresh", "Refresh")}
+            title={t("actions.refresh", "Refresh")}
+            className="group inline-flex size-9 cursor-pointer items-center justify-center rounded-full border border-input bg-card p-0 text-sm font-semibold text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-[background-color,border-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:border-border hover:bg-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97] motion-reduce:transform-none disabled:pointer-events-none disabled:opacity-50 dark:border-border dark:bg-secondary dark:shadow-none sm:h-10 sm:w-auto sm:gap-2 sm:px-4"
           >
-            <RefreshCw size={15} className={loadingStats ? "animate-spin" : ""} />
-            <span>{t("actions.refresh", "Refresh")}</span>
+            <RefreshIcon size={15} className={loadingStats ? "animate-spin" : "transition-transform duration-150 ease-[cubic-bezier(0.2,0,0,1)] group-hover:scale-110 motion-reduce:transform-none"} aria-hidden="true" />
+            <span className="hidden sm:inline">{t("actions.refresh", "Refresh")}</span>
           </button>
         </div>
         }
@@ -392,7 +408,7 @@ export function RedemptionScanner({ vendorId, outlets }: RedemptionScannerProps)
         aria-label={t("ui.scanner.countersLabel")}
         aria-busy={loadingStats}
         data-scanner-counters
-        className="flex flex-col gap-3 rounded-2xl border border-border bg-card px-4 py-3 shadow-sm sm:flex-row sm:items-center sm:gap-6 sm:px-5"
+        className="flex flex-col gap-3 rounded-2xl border border-border bg-card px-4 py-3.5 shadow-none sm:flex-row sm:items-center sm:gap-6 sm:px-5"
       >
         <div className="flex items-baseline gap-2 sm:block">
           <p className="text-xs font-semibold text-muted-foreground">{t("ui.scanner.scopeToday")}</p>
@@ -401,18 +417,18 @@ export function RedemptionScanner({ vendorId, outlets }: RedemptionScannerProps)
             <span className="ml-1.5 text-sm font-medium text-muted-foreground">{t("ui.scanner.scansUnit", { count: stats.todayScans })}</span>
           </p>
         </div>
-        <div aria-hidden="true" className="hidden h-10 w-px bg-border sm:block" />
+        <div aria-hidden="true" className="hidden h-10 w-px bg-[#F1F3F7] dark:bg-border sm:block" />
         <div className="min-w-0 flex-1">
           <p className="text-xs font-semibold text-muted-foreground">{t("ui.scanner.scopeAllTime")}</p>
           <dl className="mt-1 grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:flex sm:flex-wrap">
             {(eventContext
               ? [{ key: "eventPickups", label: t("ui.scanner.eventPickups"), value: stats.eventPickups }]
-              : [
-                { key: "tickets", label: t("ui.scanner.ticketsAdmitted"), value: stats.ticketAdmissions },
-                { key: "vouchers", label: t("ui.scanner.vouchersUsed"), value: stats.voucherRedemptions },
-                { key: "retail", label: t("ui.redemptions.retailPickups"), value: stats.retailPickups },
-                { key: "food", label: t("ui.scanner.foodOrders"), value: stats.foodOrders },
-              ]).map((counter) => (
+              : ([
+                { key: "tickets" as ScannerDomain, label: t("ui.scanner.ticketsAdmitted"), value: stats.ticketAdmissions },
+                { key: "vouchers" as ScannerDomain, label: t("ui.scanner.vouchersUsed"), value: stats.voucherRedemptions },
+                { key: "retail" as ScannerDomain, label: t("ui.redemptions.retailPickups"), value: stats.retailPickups },
+                { key: "food" as ScannerDomain, label: t("ui.scanner.foodOrders"), value: stats.foodOrders },
+              ]).filter((counter) => visibleScannerDomains.includes(counter.key))).map((counter) => (
               <div key={counter.key} className="flex min-w-0 items-baseline justify-between gap-2 sm:justify-start">
                 <dt className="truncate text-muted-foreground">{counter.label}</dt>
                 {/* null = the server does not report this counter yet; never shown as 0. */}
@@ -425,111 +441,84 @@ export function RedemptionScanner({ vendorId, outlets }: RedemptionScannerProps)
         </div>
       </section>
 
-      {/* 3. Toolbar Row (Tabs + Outlet Selector - Matching Fig 2) */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-gray-100 dark:border-border bg-card p-3 shadow-sm md:flex-row md:items-center md:justify-between">
-        <div className="grid w-full min-w-0 grid-cols-3 gap-1 rounded-xl bg-gray-100 dark:bg-muted p-1 md:flex md:w-auto md:overflow-x-auto">
-          <button
-            type="button"
-            onClick={() => setActiveTab("scanner")}
-            aria-pressed={activeTab === "scanner"}
-            className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 whitespace-normal break-words rounded-lg px-1 py-2 text-center text-[11px] leading-tight font-semibold transition md:min-h-0 md:shrink-0 md:flex-row md:gap-2 md:whitespace-nowrap md:px-3.5 md:text-left md:text-xs ${
-              activeTab === "scanner" ? "bg-card text-gray-900 dark:text-foreground shadow-sm" : "text-gray-500 dark:text-muted-foreground hover:text-gray-900 dark:hover:text-foreground"
-            }`}
-          >
-            <Camera size={14} />
-            <span>{t("ui.scanner.cameraTab", "Live Camera")}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("manual")}
-            aria-pressed={activeTab === "manual"}
-            className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 whitespace-normal break-words rounded-lg px-1 py-2 text-center text-[11px] leading-tight font-semibold transition md:min-h-0 md:shrink-0 md:flex-row md:gap-2 md:whitespace-nowrap md:px-3.5 md:text-left md:text-xs ${
-              activeTab === "manual" ? "bg-card text-gray-900 dark:text-foreground shadow-sm" : "text-gray-500 dark:text-muted-foreground hover:text-gray-900 dark:hover:text-foreground"
-            }`}
-          >
-            <Keyboard size={14} />
-            <span>{t("ui.scanner.manualTab", "Barcode Gun / Manual")}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("history")}
-            aria-pressed={activeTab === "history"}
-            className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 whitespace-normal break-words rounded-lg px-1 py-2 text-center text-[11px] leading-tight font-semibold transition md:min-h-0 md:shrink-0 md:flex-row md:gap-2 md:whitespace-nowrap md:px-3.5 md:text-left md:text-xs ${
-              activeTab === "history" ? "bg-card text-gray-900 dark:text-foreground shadow-sm" : "text-gray-500 dark:text-muted-foreground hover:text-gray-900 dark:hover:text-foreground"
-            }`}
-          >
-            <History size={14} />
-            <span>{t("ui.scanner.historyTab", "Recent Scans")}</span>
-            {recentLogs.length > 0 && (
-              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">
-                {recentLogs.length}
-              </span>
+      {/* 3. Unified Workstation Card (Integrated Underline Tabs + Outlet Selector + Body) */}
+      <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-none">
+        <UnderlineSectionTabs<"scanner" | "manual" | "history"> value={activeTab} onValueChange={setActiveTab}>
+        <div className="flex flex-col gap-3 border-b border-border px-4 pt-2 sm:px-6 md:flex-row md:items-center md:justify-between">
+          <UnderlineSectionTabsList<"scanner" | "manual" | "history">
+            ariaLabel={t("ui.scanner.title")}
+            borderless
+            options={[
+              { value: "scanner", label: t("ui.scanner.cameraTab", "Live Camera") },
+              { value: "manual", label: t("ui.scanner.manualTab", "Barcode Gun / Manual") },
+              { value: "history", label: t("ui.scanner.historyTab", "Recent Scans"), count: recentLogs.length > 0 ? recentLogs.length : undefined },
+            ]}
+          />
+
+          {/* Outlet Switcher (event-only vendors have none) */}
+          <div className="pb-3 md:pb-2">
+            {eventContext ? (
+              <div className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-primary/15 bg-primary/5 px-3 py-1 text-xs font-semibold text-primary" data-event-scan-context>
+                <span>{eventContext.locationName}</span>
+                <span aria-hidden="true" className="text-primary/40">·</span>
+                <time dateTime={eventContext.pickupDate}>{eventContext.pickupDate}</time>
+              </div>
+            ) : outlets.length === 0 ? (
+              <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                <span>{t("ui.scanner.eventPickupsOnly")}</span>
+                <Link href="/vendor/event-orders" className="font-semibold text-primary underline-offset-4 hover:underline">{t("ui.scanner.openReservations", "Open reservations")}</Link>
+              </div>
+            ) : outlets.length > 1 ? (
+              <label className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
+                <span>{t("common:format.label", { text: t("ui.scanner.outlet") })}</span>
+                <select
+                  value={outletId}
+                  onChange={(event) => {
+                    setOutletId(event.target.value);
+                    setResult(null);
+                    setScanError("");
+                  }}
+                  className="h-9 rounded-xl border border-input bg-card px-2.5 text-xs font-medium text-foreground outline-none focus:border-primary dark:border-border"
+                  disabled={cameraOn || busy}
+                >
+                  <option value="" disabled>{t("ui.scanner.selectOutlet", "Select an outlet")}</option>
+                  {outlets.map((outlet) => (
+                    <option key={outlet.id} value={outlet.id}>
+                      {outlet.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                <span>{t("common:format.label", { text: t("ui.scanner.outlet") })}</span>
+                <span className="font-semibold text-foreground">
+                  {assignedOutlet?.name || t("ui.scanner.assignedOutlet", "Assigned outlet")}
+                </span>
+              </div>
             )}
-          </button>
+          </div>
         </div>
 
-        {/* Outlet Switcher (event-only vendors have none) */}
-        {eventContext ? (
-          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-violet-700 dark:text-violet-200" data-event-scan-context>
-            <span>{eventContext.locationName}</span>
-            <span aria-hidden="true">·</span>
-            <time dateTime={eventContext.pickupDate}>{eventContext.pickupDate}</time>
-          </div>
-        ) : outlets.length === 0 ? (
-          <div className="flex items-center gap-2 text-xs font-medium text-gray-500 dark:text-muted-foreground">
-            <span>{t("ui.scanner.eventPickupsOnly")}</span>
-            <Link href="/vendor/event-orders" className="font-semibold text-primary underline-offset-4 hover:underline">{t("ui.scanner.openReservations", "Open reservations")}</Link>
-          </div>
-        ) : outlets.length > 1 ? (
-          <label className="flex items-center gap-2 text-xs font-semibold text-gray-600 dark:text-muted-foreground">
-            <span>{t("ui.scanner.outlet")}:</span>
-            <select
-              value={outletId}
-              onChange={(event) => {
-                setOutletId(event.target.value);
-                setResult(null);
-                setScanError("");
-              }}
-              className="h-9 rounded-xl border border-gray-200 dark:border-border bg-card px-2.5 text-xs font-medium text-gray-800 dark:text-foreground outline-none focus:border-primary"
-              disabled={cameraOn || busy}
-            >
-              <option value="" disabled>{t("ui.scanner.selectOutlet", "Select an outlet")}</option>
-              {outlets.map((outlet) => (
-                <option key={outlet.id} value={outlet.id}>
-                  {outlet.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : (
-          <div className="flex items-center gap-2 text-xs font-medium text-gray-500 dark:text-muted-foreground">
-            <span>{t("ui.scanner.outlet")}:</span>
-            <span className="inline-flex items-center gap-1.5 rounded-lg border border-primary/20 bg-secondary px-2.5 py-1 text-xs font-bold text-primary">
-              {assignedOutlet?.name || t("ui.scanner.assignedOutlet", "Assigned outlet")}
-            </span>
-          </div>
-        )}
-      </div>
-
-      {/* 4. Main Workstation Card (Matching Fig 2 unified white card container) */}
-      <section className="overflow-hidden rounded-2xl border border-gray-100 dark:border-border bg-card p-3 shadow-sm sm:p-6">
-        {activeTab !== "history" ? (
-          <div className="space-y-4 sm:space-y-6">
+        <div className="p-4 sm:p-6">
+        {(["scanner", "manual"] as const).map((mode) => (
+          <UnderlineSectionTabsContent key={mode} value={mode} className="vp-panel-enter space-y-4 sm:space-y-6">
             <div className="grid gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(340px,0.8fr)]">
               {/* Left Column: Viewfinder or Dedicated Gun Input */}
-              {activeTab === "scanner" ? (
-                <div className="rounded-2xl border border-gray-900 bg-gray-950 p-3 text-white shadow-inner sm:p-5">
+              {mode === "scanner" ? (
+                <div className="rounded-2xl bg-slate-950 p-3.5 text-white ring-1 ring-white/10 shadow-inner sm:p-5">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-white/80">
-                      <Camera size={14} className="text-[#ffcc00]" />
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-white/85">
+                      <CameraIcon size={14} className="text-accent" aria-hidden="true" />
                       <span>{t("ui.scanner.supportsQrAndBarcode")}</span>
                     </span>
-                    <span className="rounded-full bg-card/10 px-2.5 py-0.5 text-[11px] font-medium text-white/70">
+                    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${cameraOn ? "bg-emerald-500/20 text-emerald-200" : "bg-white/10 text-white/70"}`}>
+                      <span className={`size-1.5 rounded-full ${cameraOn ? "bg-emerald-400 animate-pulse" : "bg-white/40"}`} aria-hidden="true" />
                       {cameraOn ? t("ui.scanner.stationActive", "Ready to scan") : t("ui.scanner.cameraOff")}
                     </span>
                   </div>
 
-                  <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-black">
+                  <div className="relative h-[260px] w-full overflow-hidden rounded-2xl bg-black sm:h-[330px]">
                     <video
                       ref={videoRef}
                       muted
@@ -537,12 +526,16 @@ export function RedemptionScanner({ vendorId, outlets }: RedemptionScannerProps)
                       className="h-full w-full object-cover"
                       aria-label={t("ui.scanner.cameraPreview")}
                     />
-                    <div className="pointer-events-none absolute inset-[10%] flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-[#ffcc00] shadow-[0_0_0_999px_rgba(0,0,0,0.3)] sm:inset-[14%]">
+                    <div className="pointer-events-none absolute inset-[10%] flex flex-col items-center justify-center gap-2 rounded-2xl shadow-[0_0_0_999px_rgba(2,6,23,0.45)] sm:inset-[14%]">
+                      <span className="absolute left-0 top-0 h-7 w-7 rounded-tl-xl border-l-[3px] border-t-[3px] border-accent drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)]" aria-hidden="true" />
+                      <span className="absolute right-0 top-0 h-7 w-7 rounded-tr-xl border-r-[3px] border-t-[3px] border-accent drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)]" aria-hidden="true" />
+                      <span className="absolute bottom-0 left-0 h-7 w-7 rounded-bl-xl border-b-[3px] border-l-[3px] border-accent drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)]" aria-hidden="true" />
+                      <span className="absolute bottom-0 right-0 h-7 w-7 rounded-br-xl border-b-[3px] border-r-[3px] border-accent drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)]" aria-hidden="true" />
                       {cameraOn && (
-                        <div className="absolute inset-x-0 top-0 h-0.5 animate-pulse bg-[#ffcc00] shadow-[0_0_8px_#ffcc00]" />
+                        <div className="absolute inset-x-3 top-1/2 h-0.5 -translate-y-1/2 animate-pulse rounded-full bg-accent shadow-[0_0_12px_var(--accent)]" />
                       )}
-                      {!cameraOn && <TicketCheck size={32} className="shrink-0 text-[#ffcc00]" />}
-                      {!cameraOn && <p className="max-w-full px-2 text-center text-xs leading-snug text-white/80 sm:text-sm">{t("ui.scanner.cameraPrompt")}</p>}
+                      {!cameraOn && <TicketCheckIcon size={32} className="shrink-0 text-accent" aria-hidden="true" />}
+                      {!cameraOn && <p className="max-w-full px-4 text-center text-xs leading-snug text-white/80 sm:text-sm">{t("ui.scanner.cameraPrompt")}</p>}
                     </div>
                   </div>
 
@@ -555,15 +548,15 @@ export function RedemptionScanner({ vendorId, outlets }: RedemptionScannerProps)
                         setCameraOn((current) => !current);
                       }}
                       disabled={busy || (!outletId && !eventContext)}
-                      className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#ffcc00] px-4 py-2.5 text-sm font-bold text-[#010066] transition hover:brightness-105 disabled:opacity-50"
+                      className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-accent px-5 py-2.5 text-sm font-bold text-accent-foreground transition-[background-color,box-shadow,transform,filter] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent active:scale-[0.97] motion-reduce:transform-none disabled:pointer-events-none disabled:opacity-50"
                     >
                       {cameraOn ? (
                         <>
-                          <Square size={15} /> {t("ui.scanner.stopCamera")}
+                          <StopIcon size={15} aria-hidden="true" /> {t("ui.scanner.stopCamera")}
                         </>
                       ) : (
                         <>
-                          <Camera size={16} /> {t("ui.scanner.openCamera")}
+                          <CameraIcon size={16} aria-hidden="true" /> {t("ui.scanner.openCamera")}
                         </>
                       )}
                     </button>
@@ -578,9 +571,9 @@ export function RedemptionScanner({ vendorId, outlets }: RedemptionScannerProps)
                         disabled={busy}
                         aria-label={cameraFacingMode === "environment" ? t("ui.scanner.switchToFrontCamera") : t("ui.scanner.switchToBackCamera")}
                         title={cameraFacingMode === "environment" ? t("ui.scanner.switchToFrontCamera") : t("ui.scanner.switchToBackCamera")}
-                        className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-2.5 text-white transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffcc00] disabled:opacity-50"
+                        className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-full bg-white/15 px-4 text-white transition-[background-color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.97] motion-reduce:transform-none disabled:pointer-events-none disabled:opacity-50"
                       >
-                        <RefreshCw size={16} />
+                        <RefreshIcon size={16} aria-hidden="true" />
                         <span className="whitespace-nowrap text-xs font-semibold">{t("ui.scanner.switchCamera")}</span>
                       </button>
                     )}
@@ -588,14 +581,14 @@ export function RedemptionScanner({ vendorId, outlets }: RedemptionScannerProps)
                   <p className="mt-2.5 text-center text-xs text-white/50">{t("ui.scanner.cameraHint")}</p>
                 </div>
               ) : (
-                <div className="flex flex-col justify-center rounded-2xl border border-primary/20 bg-secondary/30 p-6 sm:p-8">
-                  <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-                    <Keyboard size={24} />
+                <div className="flex flex-col justify-center rounded-2xl border border-border/80 bg-muted/20 p-5 sm:p-6">
+                  <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                    <KeyboardIcon size={22} aria-hidden="true" />
                   </div>
-                  <h3 className="mt-4 text-lg font-bold text-gray-950 dark:text-foreground">{t("ui.scanner.manualTitle")}</h3>
-                  <p className="mt-1 text-sm text-gray-500 dark:text-muted-foreground">{t("ui.scanner.manualDescription")}</p>
+                  <h3 className="mt-4 text-lg font-bold tracking-tight text-foreground">{t("ui.scanner.manualTitle")}</h3>
+                  <p className="mt-1 text-sm text-muted-foreground">{t("ui.scanner.manualDescription")}</p>
 
-                  <div className="mt-6 space-y-3">
+                  <div className="mt-5 space-y-3">
                     <div className="relative">
                       <input
                         autoFocus
@@ -605,20 +598,19 @@ export function RedemptionScanner({ vendorId, outlets }: RedemptionScannerProps)
                           if (event.key === "Enter") void resolveManual();
                         }}
                         placeholder={t("ui.scanner.manualPlaceholder")}
-                        className="h-12 w-full rounded-xl border border-gray-200 dark:border-border bg-card px-4 font-mono text-base uppercase shadow-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+                        className="h-12 w-full rounded-xl border-2 border-border bg-background px-4 font-mono text-sm uppercase tracking-wide text-foreground placeholder:normal-case placeholder:tracking-normal placeholder:text-muted-foreground/70 outline-none transition-colors focus:border-primary focus:ring-4 focus:ring-primary/10"
                       />
                     </div>
                     <button
                       type="button"
                       onClick={() => void resolveManual()}
                       disabled={!manualValue.trim() || busy || (!outletId && !eventContext)}
-                      className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-primary/90 disabled:opacity-50"
+                      className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground shadow-sm transition-[background-color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98] motion-reduce:transform-none disabled:pointer-events-none disabled:opacity-50"
                     >
-                      {busy ? <Loader2 size={16} className="animate-spin" /> : <ScanLine size={16} />}
+                      {busy ? <RefreshIcon size={16} className="animate-spin" aria-hidden="true" /> : <QrCodeIcon size={16} aria-hidden="true" />}
                       <span>{t("ui.scanner.checkCode")}</span>
                     </button>
                   </div>
-                  <p className="mt-3 text-xs text-gray-500 dark:text-muted-foreground">{t("ui.scanner.quickInputHint")}</p>
                 </div>
               )}
 
@@ -626,18 +618,18 @@ export function RedemptionScanner({ vendorId, outlets }: RedemptionScannerProps)
               <div className="flex flex-col justify-between space-y-4">
                 <div className="space-y-4">
                   {/* Recent activity panel */}
-                  {activeTab === "scanner" && (
-                    <div className="rounded-2xl border border-gray-100 dark:border-border bg-gray-50/70 dark:bg-muted/70 p-4">
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-2 text-xs font-bold text-gray-700 dark:text-foreground">
-                          <Clock size={14} className="text-primary" />
+                  {mode === "scanner" && (
+                    <div className="space-y-3 rounded-2xl border border-border/80 bg-muted/20 p-4">
+                      <div className="flex items-center justify-between gap-3 border-b border-border/70 pb-2.5">
+                        <div className="flex items-center gap-2 text-xs font-bold text-foreground">
+                          <ClockCircleIcon size={14} className="text-primary" aria-hidden="true" />
                           <span>{t("ui.scanner.recentRedemptions", "Recent Redemptions")}</span>
                         </div>
                         {recentLogs.length > 0 && (
                           <button
                             type="button"
                             onClick={() => setActiveTab("history")}
-                            className="whitespace-nowrap text-xs font-bold text-primary hover:underline"
+                            className="cursor-pointer whitespace-nowrap text-xs font-semibold text-primary hover:underline"
                           >
                             {t("ui.scanner.viewHistory", "View full logs")} →
                           </button>
@@ -645,23 +637,26 @@ export function RedemptionScanner({ vendorId, outlets }: RedemptionScannerProps)
                       </div>
 
                       {recentLogs.length === 0 ? (
-                        <p className="mt-3 text-xs text-gray-400 dark:text-muted-foreground">{t("ui.scanner.noRecentActivity")}</p>
+                        <div className="flex flex-col items-center justify-center py-6 text-center">
+                          <TicketCheckIcon size={24} className="mb-1.5 text-muted-foreground/40" aria-hidden="true" />
+                          <p className="text-xs text-muted-foreground">{t("ui.scanner.noRecentActivity")}</p>
+                        </div>
                       ) : (
-                        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                        <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
                           {recentLogs.slice(0, 4).map((item) => (
                             <div
                               key={item.id}
-                              className="flex min-w-0 items-start gap-2 rounded-xl border border-gray-100 dark:border-border bg-card p-2.5 text-xs shadow-sm"
+                              className="flex min-w-0 items-start gap-2.5 border-b border-border/60 pb-2.5 text-xs"
                             >
-                              <div className="mt-0.5 rounded-lg bg-secondary p-1.5 text-primary">
-                                {item.kind === "voucher" ? <Tag size={13} /> : item.kind === "food_order" ? <TicketCheck size={13} /> : item.kind === "event_pickup" ? <Clock size={13} /> : item.kind === "retail_pickup" ? <ClipboardCheck size={13} /> : <Ticket size={13} />}
+                              <div className="mt-0.5 text-primary">
+                                {item.kind === "voucher" ? <TagIcon size={14} aria-hidden="true" /> : item.kind === "food_order" ? <TicketCheckIcon size={14} aria-hidden="true" /> : item.kind === "event_pickup" ? <ClockCircleIcon size={14} aria-hidden="true" /> : item.kind === "retail_pickup" ? <ClipboardCheckIcon size={14} aria-hidden="true" /> : <TicketIcon size={14} aria-hidden="true" />}
                               </div>
                               <div className="min-w-0 flex-1">
-                                <p className="truncate font-semibold text-gray-900 dark:text-foreground">{item.item.name}</p>
-                                <p className="truncate text-[11px] text-gray-500 dark:text-muted-foreground">
+                                <p className="truncate font-semibold text-foreground">{item.item.name}</p>
+                                <p className="truncate text-[11px] text-muted-foreground">
                                   {item.outlet.name} · {item.customer.name} · {formatScanTime(item.redeemedAt)}
                                 </p>
-                                <p className="truncate text-[11px] text-gray-500 dark:text-muted-foreground">{item.item.details}</p>
+                                <p className="truncate text-[11px] text-muted-foreground">{item.item.details}</p>
                               </div>
                             </div>
                           ))}
@@ -669,24 +664,33 @@ export function RedemptionScanner({ vendorId, outlets }: RedemptionScannerProps)
                       )}
                     </div>
                   )}
+                  {mode === "manual" && !result && !scanError && !message && (
+                    <div className="flex min-h-[220px] flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-muted/15 p-6 text-center">
+                      <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                        <QrCodeIcon size={20} aria-hidden="true" />
+                      </div>
+                      <p className="mt-3 text-sm font-semibold text-foreground">{t("ui.scanner.reviewBeforeConfirm")}</p>
+                      <p className="mt-1 max-w-xs text-xs text-muted-foreground">{t("ui.scanner.pressEnter")}</p>
+                    </div>
+                  )}
 
                   {/* Feedback Alerts */}
                   {scanError && (
-                    <div role="alert" className="flex gap-3 rounded-xl border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 p-4 text-sm text-red-700 dark:text-red-200">
-                      <ShieldAlert size={18} className="shrink-0 text-red-600 dark:text-red-300" />
+                    <div role="alert" className="vp-sheet-up-in flex gap-3 rounded-2xl bg-red-50 p-4 text-sm text-red-700 ring-1 ring-red-200/80 dark:bg-red-500/10 dark:text-red-200 dark:ring-red-500/30">
+                      <ShieldWarningIcon size={18} className="shrink-0 text-red-600 dark:text-red-300" aria-hidden="true" />
                       <span>{scanError}</span>
                     </div>
                   )}
                   {message && (
-                    <div role="status" className="flex gap-3 rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 p-4 text-sm font-semibold text-emerald-700 dark:text-emerald-200">
-                      <CheckCircle2 size={18} className="shrink-0 text-emerald-600 dark:text-emerald-300" />
+                    <div role="status" className="vp-sheet-up-in flex gap-3 rounded-2xl bg-emerald-50 p-4 text-sm font-semibold text-emerald-700 ring-1 ring-emerald-200/80 dark:bg-emerald-500/10 dark:text-emerald-200 dark:ring-emerald-500/30">
+                      <CheckCircleIcon size={18} className="shrink-0 text-emerald-600 dark:text-emerald-300" aria-hidden="true" />
                       <span>{message}</span>
                     </div>
                   )}
 
                   {/* Resolved Review Card */}
                   {result && (
-                    <div className="rounded-2xl border border-primary/20 bg-secondary/35 p-5 shadow-sm">
+                    <div role="status" aria-live="assertive" className="vp-scan-lock rounded-2xl border border-primary/20 bg-primary/[0.035] p-5 shadow-[0_8px_24px_-12px_rgba(15,23,42,0.12)] dark:bg-primary/15 dark:shadow-none">
                       <div className="flex items-center justify-between gap-2">
                         <p className="text-xs font-bold text-primary">
                           {t("ui.scanner.reviewBeforeConfirm")}
@@ -699,8 +703,8 @@ export function RedemptionScanner({ vendorId, outlets }: RedemptionScannerProps)
                       {result.kind === "event_pickup" ? (
                         <div className="mt-3">
                           <h2 className="text-lg font-bold text-gray-950 dark:text-foreground">{t("ui.scanner.eventPickupTitle", { order: result.orderId.slice(0, 8).toUpperCase() })}</h2>
-                          <p className="mt-1 text-xs text-gray-600 dark:text-muted-foreground">{t("ui.scanner.vendor")}: <span className="font-semibold text-gray-900 dark:text-foreground">{result.vendorName}</span></p>
-                          <p className="text-xs text-gray-600 dark:text-muted-foreground">{t("ui.scanner.pickupDate")}: <span className="font-semibold text-gray-900 dark:text-foreground">{result.pickupDate}</span></p>
+                          <p className="mt-1 text-xs text-gray-600 dark:text-muted-foreground">{t("common:format.label", { text: t("ui.scanner.vendor") })} <span className="font-semibold text-gray-900 dark:text-foreground">{result.vendorName}</span></p>
+                          <p className="text-xs text-gray-600 dark:text-muted-foreground">{t("common:format.label", { text: t("ui.scanner.pickupDate") })} <span className="font-semibold text-gray-900 dark:text-foreground">{result.pickupDate}</span></p>
                           <ul className="mt-3 space-y-1 text-sm text-gray-700 dark:text-foreground">
                             {result.items.map((item) => <li key={item.id}>{item.quantity} × {item.name}{item.variant ? " · " + item.variant : ""}</li>)}
                           </ul>
@@ -708,8 +712,8 @@ export function RedemptionScanner({ vendorId, outlets }: RedemptionScannerProps)
                       ) : result.kind === "food_order" ? (
                         <div className="mt-3">
                           <h2 className="text-lg font-bold text-gray-950 dark:text-foreground">{t("ui.scanner.foodOrderTitle", { order: result.orderId.slice(0, 8).toUpperCase() })}</h2>
-                          <p className="mt-1 text-xs text-gray-600 dark:text-muted-foreground">{t("ui.scanner.vendor")}: <span className="font-semibold text-gray-900 dark:text-foreground">{result.vendorName}</span></p>
-                          <p className="text-xs text-gray-600 dark:text-muted-foreground">{t("ui.scanner.outlet")}: <span className="font-semibold text-gray-900 dark:text-foreground">{result.outletName}</span></p>
+                          <p className="mt-1 text-xs text-gray-600 dark:text-muted-foreground">{t("common:format.label", { text: t("ui.scanner.vendor") })} <span className="font-semibold text-gray-900 dark:text-foreground">{result.vendorName}</span></p>
+                          <p className="text-xs text-gray-600 dark:text-muted-foreground">{t("common:format.label", { text: t("ui.scanner.outlet") })} <span className="font-semibold text-gray-900 dark:text-foreground">{result.outletName}</span></p>
                           <p className="mt-1 text-sm font-semibold text-primary">{result.mode === "dine_in" ? t("ui.scanner.customerFoodMode.dine_in") : t("ui.scanner.customerFoodMode.takeaway")}</p>
                           <ul className="mt-3 space-y-1 text-sm text-gray-700 dark:text-foreground">
                             {result.items.map((item) => <li key={item.id}>{item.quantity} × {item.name}{item.variant ? " · " + item.variant : ""}</li>)}
@@ -718,8 +722,8 @@ export function RedemptionScanner({ vendorId, outlets }: RedemptionScannerProps)
                       ) : result.kind === "retail_pickup" ? (
                         <div className="mt-3">
                           <h2 className="text-lg font-bold text-gray-950 dark:text-foreground">{result.name}</h2>
-                          <p className="mt-1 text-xs text-gray-600 dark:text-muted-foreground">{t("ui.scanner.vendor")}: <span className="font-semibold text-gray-900 dark:text-foreground">{result.vendorName}</span></p>
-                          <p className="text-xs text-gray-600 dark:text-muted-foreground">{t("ui.scanner.outlet")}: <span className="font-semibold text-gray-900 dark:text-foreground">{result.outletName}</span></p>
+                          <p className="mt-1 text-xs text-gray-600 dark:text-muted-foreground">{t("common:format.label", { text: t("ui.scanner.vendor") })} <span className="font-semibold text-gray-900 dark:text-foreground">{result.vendorName}</span></p>
+                          <p className="text-xs text-gray-600 dark:text-muted-foreground">{t("common:format.label", { text: t("ui.scanner.outlet") })} <span className="font-semibold text-gray-900 dark:text-foreground">{result.outletName}</span></p>
                           <p className="mt-2 text-sm font-semibold text-primary">{t("ui.scanner.retailPickupQuantity", { quantity: result.quantity })}</p>
                           {result.variant && <p className="text-xs text-gray-600 dark:text-muted-foreground">{result.variant}</p>}
                           <p className="mt-1 font-mono text-xs text-gray-500 dark:text-muted-foreground">{t("ui.scanner.orderReference", { order: result.orderId.slice(0, 8).toUpperCase() })}</p>
@@ -750,8 +754,8 @@ export function RedemptionScanner({ vendorId, outlets }: RedemptionScannerProps)
                       ) : (
                         <div className="mt-3">
                           <h2 className="text-lg font-bold text-gray-950 dark:text-foreground">{result.productName}</h2>
-                          <p className="mt-1 text-xs text-gray-600 dark:text-muted-foreground">{t("ui.scanner.vendor")}: <span className="font-semibold text-gray-900 dark:text-foreground">{result.vendorName}</span></p>
-                          <p className="text-xs text-gray-600 dark:text-muted-foreground">{t("ui.scanner.outlet")}: <span className="font-semibold text-gray-900 dark:text-foreground">{result.outletName}</span></p>
+                          <p className="mt-1 text-xs text-gray-600 dark:text-muted-foreground">{t("common:format.label", { text: t("ui.scanner.vendor") })} <span className="font-semibold text-gray-900 dark:text-foreground">{result.vendorName}</span></p>
+                          <p className="text-xs text-gray-600 dark:text-muted-foreground">{t("common:format.label", { text: t("ui.scanner.outlet") })} <span className="font-semibold text-gray-900 dark:text-foreground">{result.outletName}</span></p>
                           <p className="mt-1 font-mono text-xs text-gray-500 dark:text-muted-foreground">{result.bookingId}</p>
                           <div className="mt-4 grid grid-cols-2 gap-3 border-t border-primary/10 pt-3 text-xs">
                             <div>
@@ -791,9 +795,9 @@ export function RedemptionScanner({ vendorId, outlets }: RedemptionScannerProps)
                           type="button"
                           onClick={() => void confirm()}
                           disabled={busy}
-                          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-primary/90 disabled:opacity-50"
+                          className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground shadow-sm transition-[background-color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97] motion-reduce:transform-none disabled:pointer-events-none disabled:opacity-50"
                         >
-                          {busy ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
+                          {busy ? <RefreshIcon size={16} className="animate-spin" aria-hidden="true" /> : <CheckCircleIcon size={16} aria-hidden="true" />}
                           <span>{result.kind === "retail_pickup" ? t("ui.scanner.confirmRetailPickup") : result.kind === "food_order" ? t("ui.scanner.confirmFoodOrder") : t("ui.scanner.confirm")}</span>
                         </button>
                         <button
@@ -803,7 +807,7 @@ export function RedemptionScanner({ vendorId, outlets }: RedemptionScannerProps)
                             setManualValue("");
                           }}
                           disabled={busy}
-                          className="w-full py-1.5 text-xs font-semibold text-gray-500 dark:text-muted-foreground hover:text-gray-900 dark:hover:text-foreground"
+                          className="w-full cursor-pointer rounded-full py-2 text-xs font-semibold text-muted-foreground transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97] motion-reduce:transform-none disabled:pointer-events-none disabled:opacity-50"
                         >
                           {t("ui.scanner.cancel")}
                         </button>
@@ -812,35 +816,24 @@ export function RedemptionScanner({ vendorId, outlets }: RedemptionScannerProps)
                   )}
                 </div>
 
-                <div className="rounded-xl border border-gray-100 dark:border-border bg-gray-50 dark:bg-muted/50 p-3 text-[11px] text-gray-500 dark:text-muted-foreground">
-                  <span className="font-semibold text-gray-700 dark:text-foreground">{t("ui.scanner.quickInputHint")}</span>{" "}
+                <p className="border-t border-border pt-3 text-xs text-muted-foreground">
+                  <span className="font-semibold text-foreground">{t("ui.scanner.quickInputHint")}</span>{" "}
                   {t("ui.scanner.pressEnter")}
-                </div>
+                </p>
               </div>
             </div>
+          </UnderlineSectionTabsContent>
+        ))}
 
-          </div>
-        ) : (
-          /* Full History Tab View (Matching Fig 2 Table layout) */
-          <div>
+        {/* Full History Tab View */}
+        <UnderlineSectionTabsContent value="history" className="vp-panel-enter">
             <div className="mb-4 flex items-center justify-between gap-3">
-              <div>
-                <h3 className="text-base font-bold text-gray-950 dark:text-foreground">{t("ui.scanner.historyTab", "Recent Scans")}</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => void loadStationData()}
-                disabled={loadingStats}
-                className="inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline"
-              >
-                <RefreshCw size={12} className={loadingStats ? "animate-spin" : ""} />
-                <span>{t("actions.refresh", "Refresh")}</span>
-              </button>
+              <h3 className="text-base font-bold text-foreground">{t("ui.scanner.historyTab", "Recent Scans")}</h3>
             </div>
 
             {recentLogs.length === 0 ? (
-              <div className="py-12 text-center text-sm text-gray-400 dark:text-muted-foreground">
-                <TicketCheck className="mx-auto mb-2 opacity-30" size={32} />
+              <div className="rounded-2xl border border-dashed border-border bg-muted/15 py-14 text-center text-sm text-muted-foreground">
+                <TicketCheckIcon className="mx-auto mb-2.5 opacity-30" size={32} aria-hidden="true" />
                 <p>{t("ui.scanner.noRecentActivity")}</p>
               </div>
             ) : (
@@ -859,12 +852,12 @@ export function RedemptionScanner({ vendorId, outlets }: RedemptionScannerProps)
                                   : "bg-primary/10 text-primary"
                               }`}
                             >
-                              {item.kind === "voucher" ? <Tag size={10} aria-hidden="true" /> : item.kind === "food_order" ? <TicketCheck size={10} aria-hidden="true" /> : item.kind === "retail_pickup" ? <ClipboardCheck size={10} aria-hidden="true" /> : <Ticket size={10} aria-hidden="true" />}
+                              {item.kind === "voucher" ? <TagIcon size={10} aria-hidden="true" /> : item.kind === "food_order" ? <TicketCheckIcon size={10} aria-hidden="true" /> : item.kind === "retail_pickup" ? <ClipboardCheckIcon size={10} aria-hidden="true" /> : <TicketIcon size={10} aria-hidden="true" />}
                               <span>{item.kind === "food_order" ? t("ui.scanner.foodOrderKind") : item.kind === "retail_pickup" ? t("ui.scanner.retailPickupKind") : item.kind === "event_pickup" ? t("ui.scanner.eventPickupKind") : item.kind === "voucher" ? t("ui.scanner.voucherKind") : t("ui.scanner.ticketKind")}</span>
                             </span>
-                            <h4 className="mt-1.5 break-words text-sm font-semibold text-gray-900 dark:text-foreground">{item.item.name}</h4>
+                            <h4 className="mt-1.5 break-words text-sm font-semibold text-foreground">{item.item.name}</h4>
                           </div>
-                          <time dateTime={item.redeemedAt} className="shrink-0 whitespace-nowrap pt-1 text-xs text-gray-500 dark:text-muted-foreground">
+                          <time dateTime={item.redeemedAt} className="shrink-0 whitespace-nowrap pt-1 text-xs text-muted-foreground">
                             {formatScanTime(item.redeemedAt)}
                           </time>
                         </>
@@ -872,44 +865,44 @@ export function RedemptionScanner({ vendorId, outlets }: RedemptionScannerProps)
                       footer={
                         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                           <div className="flex min-w-0 items-center gap-1.5 text-xs">
-                            <User size={12} className="shrink-0 text-gray-400 dark:text-muted-foreground" aria-hidden="true" />
-                            <span className="text-gray-500 dark:text-muted-foreground">{t("ui.redemptions.table.customer")}</span>
-                            <span className="min-w-0 break-words font-semibold text-gray-900 dark:text-foreground">{item.customer.name}</span>
+                            <UserIcon size={12} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+                            <span className="text-muted-foreground">{t("ui.redemptions.table.customer")}</span>
+                            <span className="min-w-0 break-words font-semibold text-foreground">{item.customer.name}</span>
                           </div>
                           <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-200">
-                            <Sparkles size={10} aria-hidden="true" />
+                            <StarsMinimalisticIcon size={10} aria-hidden="true" />
                             <span>{t("ui.redemptions.table.verifiedBy")}</span>
                           </span>
                         </div>
                       }
                     >
                       {item.item.code && (
-                        <p className="break-all font-mono text-xs font-semibold text-gray-500 dark:text-muted-foreground">
+                        <p className="break-all font-mono text-xs font-semibold text-muted-foreground">
                           ({item.item.code})
                         </p>
                       )}
-                      <p className="break-words text-sm text-gray-600 dark:text-muted-foreground">{item.item.details}</p>
+                      <p className="break-words text-sm text-muted-foreground">{item.item.details}</p>
                     </VendorMobileRecordCard>
                   ))}
                 </div>
-                <div className="hidden overflow-x-auto rounded-xl border border-gray-100 dark:border-border md:block">
+                <div className="-mx-4 hidden overflow-x-auto border-t border-border sm:-mx-6 md:block">
                   <table className="w-full text-left text-xs">
-                    <thead className="border-b border-gray-100 dark:border-border bg-gray-50/70 dark:bg-muted/70 font-semibold text-gray-500 dark:text-muted-foreground">
+                    <thead className="border-b border-border bg-muted font-semibold text-muted-foreground dark:bg-muted/50">
                       <tr>
-                        <th className="px-4 py-3">{t("ui.redemptions.table.time")}</th>
+                        <th className="px-6 py-3">{t("ui.redemptions.table.time")}</th>
                         <th className="px-4 py-3">{t("ui.redemptions.table.type")}</th>
                         <th className="px-4 py-3">{t("ui.redemptions.table.item")}</th>
                         <th className="px-4 py-3">{t("ui.redemptions.table.customer")}</th>
-                        <th className="px-4 py-3 text-right">{t("ui.vouchers.status")}</th>
+                        <th className="px-6 py-3 text-right">{t("ui.vouchers.status")}</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-100 dark:divide-border">
+                    <tbody className="divide-y divide-border">
                       {recentLogs.map((item) => (
-                        <tr key={item.id} className="transition hover:bg-gray-50/50 dark:hover:bg-muted/50">
-                          <td className="whitespace-nowrap px-4 py-3 text-gray-500 dark:text-muted-foreground">
+                        <tr key={item.id} className="transition hover:bg-muted/40">
+                          <td className="whitespace-nowrap px-6 py-3 tabular-nums text-muted-foreground">
                             {formatScanTime(item.redeemedAt)}
                           </td>
-                          <td className="px-4 py-3">
+                          <td className="whitespace-nowrap px-4 py-3">
                             <span
                               className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
                                 item.kind === "voucher"
@@ -917,28 +910,28 @@ export function RedemptionScanner({ vendorId, outlets }: RedemptionScannerProps)
                                   : "bg-primary/10 text-primary"
                               }`}
                             >
-                              {item.kind === "voucher" ? <Tag size={10} /> : item.kind === "food_order" ? <TicketCheck size={10} /> : item.kind === "retail_pickup" ? <ClipboardCheck size={10} /> : <Ticket size={10} />}
+                              {item.kind === "voucher" ? <TagIcon size={10} aria-hidden="true" /> : item.kind === "food_order" ? <TicketCheckIcon size={10} aria-hidden="true" /> : item.kind === "retail_pickup" ? <ClipboardCheckIcon size={10} aria-hidden="true" /> : <TicketIcon size={10} aria-hidden="true" />}
                               <span>{item.kind === "food_order" ? t("ui.scanner.foodOrderKind") : item.kind === "retail_pickup" ? t("ui.scanner.retailPickupKind") : item.kind === "event_pickup" ? t("ui.scanner.eventPickupKind") : item.kind === "voucher" ? t("ui.scanner.voucherKind") : t("ui.scanner.ticketKind")}</span>
                             </span>
                           </td>
-                          <td className="px-4 py-3 font-semibold text-gray-900 dark:text-foreground">
+                          <td className="px-4 py-3 font-semibold text-foreground">
                             {item.item.name}
                             {item.item.code && (
-                              <span className="ml-2 font-mono text-[11px] text-gray-400 dark:text-muted-foreground">
+                              <span className="ml-2 whitespace-nowrap font-mono text-[11px] text-muted-foreground">
                                 ({item.item.code})
                               </span>
                             )}
-                            <p className="mt-1 font-normal text-gray-500 dark:text-muted-foreground">{item.item.details}</p>
+                            <p className="mt-1 font-normal text-muted-foreground">{item.item.details}</p>
                           </td>
-                          <td className="px-4 py-3 text-gray-600 dark:text-muted-foreground">
+                          <td className="px-4 py-3 text-muted-foreground">
                             <span className="inline-flex items-center gap-1">
-                              <User size={12} className="text-gray-400 dark:text-muted-foreground" />
+                              <UserIcon size={12} className="text-muted-foreground" aria-hidden="true" />
                               <span>{item.customer.name}</span>
                             </span>
                           </td>
-                          <td className="px-4 py-3 text-right">
+                          <td className="whitespace-nowrap px-6 py-3 text-right">
                             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-200">
-                              <Sparkles size={10} />
+                              <StarsMinimalisticIcon size={10} aria-hidden="true" />
                               <span>{t("ui.redemptions.table.verifiedBy")}</span>
                             </span>
                           </td>
@@ -949,8 +942,9 @@ export function RedemptionScanner({ vendorId, outlets }: RedemptionScannerProps)
                 </div>
               </div>
             )}
-          </div>
-        )}
+        </UnderlineSectionTabsContent>
+        </div>
+        </UnderlineSectionTabs>
       </section>
     </div>
   );

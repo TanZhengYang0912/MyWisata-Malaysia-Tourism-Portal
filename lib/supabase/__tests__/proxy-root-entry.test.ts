@@ -54,7 +54,7 @@ describe("rootEntryDestination", () => {
     { label: "role lookup failed", signedIn: true, rows: null, expected: null },
     { label: "no role rows", signedIn: true, rows: [], expected: "/customer" },
     { label: "customer", signedIn: true, rows: [{ role_name: "customer" }], expected: "/customer" },
-    { label: "outlet manager", signedIn: true, rows: [{ role_name: "outlet_manager" }], expected: "/vendor/announcements" },
+    { label: "outlet manager", signedIn: true, rows: [{ role_name: "outlet_manager" }], expected: "/vendor/dashboard" },
     { label: "approver", signedIn: true, rows: [{ role_name: "approver" }], expected: "/admin/withdrawals" },
     { label: "staff", signedIn: true, rows: [{ role_name: "staff" }], expected: "/staff" },
     {
@@ -87,7 +87,7 @@ describe("Supabase proxy root entry redirect", () => {
 
   it.each([
     { roles: rolesOf("customer"), expected: "/customer" },
-    { roles: rolesOf("vendor_owner"), expected: "/vendor/announcements" },
+    { roles: rolesOf("vendor_owner"), expected: "/vendor/dashboard" },
     { roles: rolesOf("customer", "super_admin"), expected: "/admin/dashboard" },
     { roles: rolesOf(), expected: "/customer" },
   ])("redirects a signed-in user to $expected", async ({ roles, expected }) => {

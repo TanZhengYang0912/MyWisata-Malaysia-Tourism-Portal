@@ -1,8 +1,58 @@
 import { runEventOperationalJob } from '@/lib/events/operational-job';
 import { NextResponse } from 'next/server';
 import { createServiceClient } from '@/lib/supabase/service';
+import { log } from '@/lib/log';
 
 export const dynamic = 'force-dynamic';
+
+const STRIPE_SESSION_ID_PATTERN = /^cs_(?:(?:test|live)_)?[A-Za-z0-9_-]{4,128}$/;
+
+async function expireDanglingStripeSessions(service: ReturnType<typeof createServiceClient>): Promise<number> {
+  if (!process.env.STRIPE_SECRET_KEY || typeof service.from !== 'function') return 0;
+  const { data: candidates, error } = await service
+    .from('payments')
+    .select('id,provider_payment_id')
+    .eq('provider', 'stripe')
+    .in('status', ['cancelled', 'failed'])
+    .not('provider_payment_id', 'is', null)
+    .is('provider_session_expired_at', null)
+    .order('updated_at', { ascending: true })
+    .limit(25);
+  if (error || !Array.isArray(candidates) || candidates.length === 0) return 0;
+
+  const { stripe } = await import('@/lib/stripe');
+  let expiredCount = 0;
+  for (const row of candidates) {
+    const providerPaymentId = typeof row.provider_payment_id === 'string' ? row.provider_payment_id : '';
+    if (!STRIPE_SESSION_ID_PATTERN.test(providerPaymentId)) continue;
+    try {
+      const session = await stripe.checkout.sessions.retrieve(providerPaymentId);
+      if (session.payment_status === 'paid' || session.status === 'complete') {
+        log('warn', '[cron/expire-checkout-sessions] cancelled/failed payment has paid Stripe session', {
+          paymentId: row.id,
+        });
+        continue;
+      }
+      if (session.status === 'open') {
+        await stripe.checkout.sessions.expire(providerPaymentId);
+        expiredCount += 1;
+      }
+      if (session.status === 'open' || session.status === 'expired') {
+        const stampedAt = new Date().toISOString();
+        await service
+          .from('payments')
+          .update({ provider_session_expired_at: stampedAt, updated_at: stampedAt })
+          .eq('id', row.id);
+      }
+    } catch (err) {
+      log('warn', '[cron/expire-checkout-sessions] stripe session expiry failed', {
+        paymentId: row.id,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+  return expiredCount;
+}
 
 export async function GET(request: Request) {
   const expected = process.env.CRON_SECRET;
@@ -18,7 +68,13 @@ export async function GET(request: Request) {
       if (error) throw new Error('checkout_expiration_failed');
       const { data: pickups, error: pickupError } = await service.rpc('refresh_overdue_event_pickups');
       if (pickupError) throw new Error('pickup_discovery_failed');
-      return { expired: Number(data ?? 0), pickupsOpened: Number(pickups?.opened ?? 0), pickupsClosed: Number(pickups?.closed ?? 0) };
+      const stripeExpired = await expireDanglingStripeSessions(service);
+      return {
+        expired: Number(data ?? 0),
+        pickupsOpened: Number(pickups?.opened ?? 0),
+        pickupsClosed: Number(pickups?.closed ?? 0),
+        ...(stripeExpired > 0 ? { stripeExpired } : {}),
+      };
     });
     return NextResponse.json(result);
   } catch (error) {

@@ -39,7 +39,7 @@ describe("shared language entry points", () => {
     expect(guest).not.toContain("fixed right-4 top-4");
 
     const vendor = source("components/layout/vendor-header.tsx");
-    expect(vendor).toMatch(/<header[\s\S]*?<LanguageSwitcher compact className="hidden w-28 sm:flex" \/>[\s\S]*?<AppearanceControl \/>[\s\S]*?actions\.signOut[\s\S]*?<\/header>/);
+    expect(vendor).toMatch(/<header[\s\S]*?<LanguageSwitcher compact className="hidden w-32 sm:flex" \/>[\s\S]*?<AppearanceControl \/>[\s\S]*?actions\.signOut[\s\S]*?<\/header>/);
 
     const admin = source("app/admin/layout.tsx");
     expect(admin).toMatch(/<header className="sticky top-0 z-40[\s\S]*?<LanguageSwitcher compact className="w-28" \/>[\s\S]*?<AppearanceControl \/>[\s\S]*?actions\.signOut/);

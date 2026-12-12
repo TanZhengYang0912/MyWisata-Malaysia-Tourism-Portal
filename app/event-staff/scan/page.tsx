@@ -24,11 +24,16 @@ export default function EventStaffScanPage() {
   }, [router]);
 
   return (
-    <main className="w-full space-y-4 px-4 py-6">
-      <Link href="/event-staff" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground">
-        <ArrowLeft size={16} aria-hidden="true" /> {t('ui.eventStaff.scan.back')}
-      </Link>
-      {vendorId && <RedemptionScanner vendorId={vendorId} outlets={[]} />}
-    </main>
+    <div className="min-h-screen bg-slate-50/80 dark:bg-background">
+      <main className="mx-auto w-full max-w-7xl space-y-4 px-4 py-5 sm:px-6 sm:py-6">
+        <Link
+          href="/event-staff"
+          className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-semibold text-muted-foreground shadow-2xs transition-colors hover:border-border/80 hover:bg-muted hover:text-foreground"
+        >
+          <ArrowLeft size={14} aria-hidden="true" /> {t('ui.eventStaff.scan.back')}
+        </Link>
+        {vendorId && <RedemptionScanner vendorId={vendorId} outlets={[]} />}
+      </main>
+    </div>
   );
 }

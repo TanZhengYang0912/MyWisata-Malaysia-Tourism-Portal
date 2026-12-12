@@ -119,6 +119,14 @@
     "privacyTerms": {
       "label": "Privasi & Terma",
       "description": "Dasar privasi, terma dan data anda"
+    },
+    "vendorPortal": {
+      "label": "Portal Vendor",
+      "description": "Urus perniagaan dan outlet anda"
+    },
+    "eventVendorPortal": {
+      "label": "Portal Vendor Acara",
+      "description": "Urus gerai acara dan tempahan anda"
     }
   },
   "categories": {
@@ -186,7 +194,21 @@
     }
   },
   "ui": {
-    "breadcrumbs": { "calendar": "Kalendar", "phone": "Telefon", "kyc": "Pengesahan identiti", "forYou": "Untuk Anda", "orderAccess": "Akses pesanan", "orderDetails": "Butiran pesanan", "bookingDetails": "Butiran tempahan", "withdrawalDetails": "Butiran pengeluaran", "supportDetails": "Butiran sokongan", "recommendationDetails": "Butiran cadangan", "earnings": "Pendapatan", "publicProfile": "Profil awam", "eventPromotion": "Promosi acara" },
+    "breadcrumbs": {
+      "calendar": "Kalendar",
+      "phone": "Telefon",
+      "kyc": "Pengesahan identiti",
+      "forYou": "Untuk Anda",
+      "orderAccess": "Akses pesanan",
+      "orderDetails": "Butiran pesanan",
+      "bookingDetails": "Butiran tempahan",
+      "withdrawalDetails": "Butiran pengeluaran",
+      "supportDetails": "Butiran sokongan",
+      "recommendationDetails": "Butiran cadangan",
+      "earnings": "Pendapatan",
+      "publicProfile": "Profil awam",
+      "eventPromotion": "Promosi acara"
+    },
     "backgroundRefresh": {
       "staleData": "Tidak dapat memuat semula. Memaparkan data terakhir."
     },
@@ -328,7 +350,8 @@
       "bookNow": "Tempah sekarang",
       "buyNow": "Beli sekarang",
       "viewDetails": "Lihat butiran",
-      "viewAll": "Lihat semua",      "seeMore": "Lihat Lagi",
+      "viewAll": "Lihat semua",
+      "seeMore": "Lihat Lagi",
       "viewBooking": "Lihat tempahan",
       "openBooking": "Buka tempahan",
       "retry": "Cuba lagi",
@@ -557,7 +580,8 @@
       "foodModes": {
         "dine_in": "Makan di sini",
         "takeaway": "Bungkus"
-      }
+      },
+      "holdDurationNotice": "Item ditahan selama 15 minit sebaik sahaja pembayaran dimulakan, kemudian dilepaskan secara automatik jika tidak dibayar."
     },
     "booking": {
       "notFound": "Tempahan tidak ditemui",
@@ -886,7 +910,11 @@
         "approved": "Diluluskan",
         "rejected": "Ditolak",
         "suspended": "Digantung"
-      }
+      },
+      "openEventVendorPortal": "Buka portal vendor acara",
+      "singleAccountNote": "Anda akan menggunakan akaun MYLawatan yang sama untuk membeli-belah dan mengurus perniagaan anda. Tiada log masuk berasingan diperlukan.",
+      "singleAccountPendingNote": "Akaun pelanggan MYLawatan anda kekal aktif sementara permohonan vendor anda disemak.",
+      "singleAccountApprovedNote": "Akaun pelanggan anda kekal aktif dengan log masuk yang sama. Anda boleh bertukar antara paparan Pelanggan dan Vendor pada bila-bila masa."
     },
     "wishlist": {
       "shortlist": "Senarai pilihan perjalanan anda",
@@ -1109,7 +1137,23 @@
         "socialProof": "Bukti sosial",
         "hero": "Sepanduk utama",
         "custom": "{{type}}"
-      }
+      },
+      "spacerLabel": "Ruang · {{height}}px",
+      "unknownBlock": "Jenis blok <blockType>{{type}}</blockType> disimpan dengan selamat tanpa menjejaskan susun atur anda.",
+      "writeDetailsPlaceholder": "Tulis butiran ringkas untuk pelancong...",
+      "replacePhoto": "Ganti foto",
+      "chooseOrDropImage": "Pilih daripada pustaka Kedai atau lepaskan imej",
+      "imageFormatsShort": "PNG, JPG atau WebP",
+      "previousPhoto": "Foto sebelumnya",
+      "nextPhoto": "Foto seterusnya",
+      "watchShortVideo": "Tonton video pendek",
+      "pasteVideoLinkHint": "Tampal pautan YouTube, TikTok, atau Instagram Reels di Inspektor",
+      "checkIn": "Daftar masuk",
+      "checkOut": "Daftar keluar",
+      "amenitiesSyncedHint": "Disegerakkan daripada maklumat asas Kedai setelah kemudahan disimpan.",
+      "amenitiesAutoHint": "Kemudahan yang dikonfigurasi dalam maklumat asas Kedai dipaparkan di sini secara automatik.",
+      "reviewsCount_one": "({{count}} ulasan)",
+      "reviewsCount_other": "({{count}} ulasan)"
     },
     "feedback": {
       "openReview": "Baca ulasan penuh oleh {{author}}",
@@ -1437,7 +1481,7 @@
       "passportDataPage": "Halaman biodata pasport",
       "previewing": "Sedang membaca…",
       "previewOriginalRequired": "Foto tersimpan dilindungi. Pilih semula foto asal untuk OCR atau teruskan dengan pengisian manual.",
-      "previewUnavailable": "Bacaan dokumen tidak tersedia. Anda boleh mengisi maklumat sendiri.",
+      "previewUnavailable": "Pelayar ini tidak dapat memaparkan foto. Anda boleh menggantikannya; pelayan tetap akan menyemak penyerahan anda.",
       "previewManualEntry": "Dokumen tidak dapat dibaca dengan jelas. Masukkan maklumat sendiri.",
       "ocrEditableNotice": "Semak dan betulkan nama serta nombor yang dikesan sebelum menghantar.",
       "ocrFieldMatched": "Sejajar dengan teks pada dokumen.",
@@ -1498,8 +1542,7 @@
       "previewGuidance": "Pastikan foto menunjukkan satu dokumen, keempat-empat penjuru serta nama dan nombor yang jelas. Elakkan silau, jari menutup teks dan kolaj. Pratonton ini tidak mengesahkan identiti anda.",
       "confirmDocumentFrame": "Saya telah memastikan semua tepi dokumen dan teks kelihatan.",
       "confirmPassportFrame": "Saya telah memastikan seluruh halaman biodata dan kedua-dua baris MRZ kelihatan.",
-      "framingConfirmationRequired": "Semak foto dan sahkan semua bahagian dokumen yang diperlukan lengkap.",
-      "previewUnavailable": "Pelayar ini tidak dapat memaparkan foto. Anda boleh menggantikannya; pelayan tetap akan menyemak penyerahan anda."
+      "framingConfirmationRequired": "Semak foto dan sahkan semua bahagian dokumen yang diperlukan lengkap."
     },
     "recommendations": {
       "vendorNameMin": "Masukkan nama vendor atau perniagaan sekurang-kurangnya 3 aksara.",
@@ -1683,7 +1726,11 @@
         "bio": "tentang anda",
         "city": "Bandar tempat tinggal",
         "country": "Negara tempat tinggal"
-      }
+      },
+      "vendorPortalPrompt": "Urus perniagaan anda",
+      "vendorPortalDescription": "Buka Portal Vendor untuk mengurus outlet, penyenaraian dan pesanan",
+      "eventVendorPortalPrompt": "Urus penyertaan acara anda",
+      "eventVendorPortalDescription": "Buka Portal Vendor Acara untuk mengurus gerai dan tempahan acara"
     },
     "profileLocation": {
       "countrySearchPlaceholder": "Cari negara atau wilayah",
@@ -2175,7 +2222,9 @@
       "moreItems_one": " +{{count}} lagi",
       "moreItems_other": " +{{count}} lagi",
       "askSupport": "Tanya tentang pesanan ini",
-      "details": "Butiran pesanan"
+      "details": "Butiran pesanan",
+      "holdExpired": "Tempoh pegangan tamat · Item dilepaskan",
+      "holdRemaining": "Disimpan selama {{time}}"
     },
     "outletMenu": {
       "moreFromOutlet": "Lagi daripada cawangan ini",
@@ -3235,7 +3284,16 @@
       "emergencyRelationship": "Hubungan dengan kenalan kecemasan (pilihan)",
       "legacyRelationship": "Hubungan terdahulu: {{value}}",
       "saved": "Disimpan",
-      "relationships": { "spouse": "Pasangan", "parent": "Ibu bapa", "child": "Anak", "sibling": "Adik-beradik", "relative": "Saudara lain", "friend": "Rakan", "colleague": "Rakan sekerja", "other": "Lain-lain" },
+      "relationships": {
+        "spouse": "Pasangan",
+        "parent": "Ibu bapa",
+        "child": "Anak",
+        "sibling": "Adik-beradik",
+        "relative": "Saudara lain",
+        "friend": "Rakan",
+        "colleague": "Rakan sekerja",
+        "other": "Lain-lain"
+      },
       "noPersonalDetails": "Belum ada maklumat tambahan disimpan.",
       "noTravellers": "Belum ada pengembara disimpan.",
       "loading": "Memuatkan maklumat…",
@@ -4160,6 +4218,10 @@
       "contact": {
         "heading": "Mendapatkan Bantuan",
         "body": "Untuk pertanyaan, bantuan atau peluang perkongsian, sila lawati Pusat Bantuan kami atau hubungi pasukan sokongan kami melalui platform MYLawatan.\nKami mengalu-alukan penganjur acara, vendor, perniagaan dan bakal rakan kongsi untuk menjadi sebahagian daripada ekosistem MYLawatan."
+      },
+      "credits": {
+        "heading": "Penghargaan",
+        "body": "Ikon antara muka: Solar Icons oleh 480 Design, dilesenkan di bawah CC BY 4.0 (creativecommons.org/licenses/by/4.0)."
       },
       "helpCta": "Lawati Pusat Bantuan",
       "supportCta": "Hubungi sokongan"

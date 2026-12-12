@@ -34,6 +34,7 @@ export interface User {
   staffModules?: import("@/lib/staff-permissions/types").StaffModule[];
   vendorId?: string; // set for vendor_owner
   vendorName?: string;
+  vendorKind?: "shop" | "event";
   outletId?: string; // set for outlet_manager
 }
 
@@ -42,6 +43,7 @@ export interface AuthState {
   currentUser: User | null;
   roles: Role[];
   activeVendorId?: string;
+  activeVendorKind?: "shop" | "event";
   activeOutletIds?: string[];
   capabilities: CustomerCapabilitySnapshot;
   verificationFacts: VerificationFacts | null;

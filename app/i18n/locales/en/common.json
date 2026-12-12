@@ -1,4 +1,10 @@
 {
+  "format": {
+    "label": "{{text}}:",
+    "rate": "/ {{unit}}",
+    "aside": "({{text}})",
+    "total": "{{text}} ({{total}})"
+  },
   "language": {
     "label": "Language",
     "andRegion": "Language & region",

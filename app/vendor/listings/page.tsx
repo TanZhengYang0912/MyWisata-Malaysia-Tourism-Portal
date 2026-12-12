@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/components/providers/auth";
@@ -99,48 +100,69 @@ export default function VendorListingsPage() {
   }, [activeOutletId, activeVendorId]);
 
   const listings = listingState.scopeKey === scopeKey ? listingState.items : [];
+  const showOutletColumn = new Set(listings.map((listing) => listing.outlet_id)).size > 1;
 
   return (
     <div className="space-y-5">
-      <VendorPageHeader title={t("ui.listings.title")} />
+      <VendorPageHeader
+        title={t("ui.listings.title")}
+        actions={(
+          <Link
+            href="/vendor/products"
+            className="vp-btn-secondary inline-flex h-9 items-center justify-center px-3 text-xs font-semibold outline-none sm:min-h-10 sm:px-4 sm:py-2"
+          >
+            {t("ui.products.title")}
+          </Link>
+        )}
+      />
       {listings.length === 0 ? (
         <EmptyState title={t("ui.listings.emptyTitle")} description={t("ui.listings.emptyDescription")} />
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-border bg-card" style={{ boxShadow: "0 1px 10px rgba(1,0,102,0.07)" }}>
+        <div className="min-w-0 border-t border-border">
           <div data-mobile-listing-list className="divide-y divide-border md:hidden">
             {listings.map((listing) => (
-              <article key={listing.id} className="space-y-3 p-4">
+              <article key={listing.id} className="space-y-3 py-4 transition-colors duration-150 hover:bg-muted/60 dark:hover:bg-secondary/40">
                 <h2 className="break-words font-semibold text-foreground">{listing.name}</h2>
                 <dl className="grid grid-cols-2 gap-3 text-xs">
-                  <div className="min-w-0"><dt className="font-semibold text-muted-foreground">{t("ui.listings.outlet")}</dt><dd className="mt-1 break-words text-foreground">{listing.outlet.name}</dd></div>
+                  {showOutletColumn && (
+                    <div className="min-w-0"><dt className="font-semibold text-muted-foreground">{t("ui.listings.outlet")}</dt><dd className="mt-1 break-words text-foreground">{listing.outlet.name}</dd></div>
+                  )}
                   <div className="min-w-0"><dt className="font-semibold text-muted-foreground">{t("ui.listings.category")}</dt><dd className="mt-1 break-words text-foreground">{listing.category}</dd></div>
                   <div><dt className="font-semibold text-muted-foreground">{t("ui.listings.bookingRequired")}</dt><dd className="mt-1 text-foreground">{listing.requires_booking ? t("ui.common.yes") : t("ui.common.no")}</dd></div>
-                  <div><dt className="font-semibold text-muted-foreground">{t("ui.listings.price")}</dt><dd className="mt-1 font-bold text-primary font-[family-name:var(--font-mono)]">{formatMYR(listing.price)}</dd></div>
+                  <div><dt className="font-semibold text-muted-foreground">{t("ui.listings.price")}</dt><dd className="mt-1 font-bold tabular-nums text-primary font-[family-name:var(--font-mono)]">{formatMYR(listing.price)}</dd></div>
                 </dl>
               </article>
             ))}
           </div>
           <div className="hidden md:block overflow-x-auto">
-          <table className="w-full min-w-[640px]">
-            <thead>
-              <tr className="bg-muted">
-                {[t("ui.listings.listing"), t("ui.listings.outlet"), t("ui.listings.category"), t("ui.listings.bookingRequired"), t("ui.listings.price")].map((heading) => (
-                  <th key={heading} className="px-6 py-3.5 text-left text-[10px] font-bold text-muted-foreground">{heading}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {listings.map((listing) => (
-                <tr key={listing.id}>
-                  <td className="px-6 py-4 font-semibold text-sm text-foreground">{listing.name}</td>
-                  <td className="px-6 py-4 text-sm text-muted-foreground">{listing.outlet.name}</td>
-                  <td className="px-6 py-4 text-sm text-muted-foreground">{listing.category}</td>
-                  <td className="px-6 py-4 text-sm text-muted-foreground">{listing.requires_booking ? t("ui.common.yes") : t("ui.common.no")}</td>
-                  <td className="px-6 py-4 text-sm font-bold text-primary font-[family-name:var(--font-mono)]">{formatMYR(listing.price)}</td>
+            <table className="w-full min-w-[640px]">
+              <thead>
+                <tr className="border-b border-border bg-transparent">
+                  {[
+                    t("ui.listings.listing"),
+                    ...(showOutletColumn ? [t("ui.listings.outlet")] : []),
+                    t("ui.listings.category"),
+                    t("ui.listings.bookingRequired"),
+                    t("ui.listings.price"),
+                  ].map((heading) => (
+                    <th key={heading} className="px-4 py-3.5 text-left text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground first:pl-2 last:pr-2">{heading}</th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {listings.map((listing) => (
+                  <tr key={listing.id} className="transition-colors duration-150 hover:bg-muted/60 dark:hover:bg-secondary/40">
+                    <td className="py-4 pl-2 pr-4 text-sm font-semibold text-foreground">{listing.name}</td>
+                    {showOutletColumn && (
+                      <td className="px-4 py-4 text-sm text-muted-foreground">{listing.outlet.name}</td>
+                    )}
+                    <td className="px-4 py-4 text-sm text-muted-foreground">{listing.category}</td>
+                    <td className="px-4 py-4 text-sm text-muted-foreground">{listing.requires_booking ? t("ui.common.yes") : t("ui.common.no")}</td>
+                    <td className="py-4 pl-4 pr-2 text-sm font-bold tabular-nums text-primary font-[family-name:var(--font-mono)]">{formatMYR(listing.price)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       )}

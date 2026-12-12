@@ -130,6 +130,9 @@ describe('POST /api/checkout/prepare with ToyyibPay', () => {
       throw new Error(`unexpected authenticated rpc ${name}`);
     });
     mocks.serviceRpc.mockImplementation(async (name: string) => {
+      if (name === 'reserve_guest_rate_limit') {
+        return { data: true, error: null };
+      }
       mocks.calls.push(name);
       if (name === 'begin_toyyibpay_checkout') {
         return {
@@ -205,12 +208,18 @@ describe('POST /api/checkout/prepare with ToyyibPay', () => {
   });
 
   it('reuses a completed database attempt without creating another provider bill', async () => {
-    mocks.serviceRpc.mockResolvedValueOnce({
-      data: {
-        state: 'created', checkout_session_id: CHECKOUT_ID, order_id: ORDER_ID,
-        user_id: USER_ID, amount_sen: 5000, currency: 'MYR', provider_payment_id: 'A1b2C3d4',
-      },
-      error: null,
+    mocks.serviceRpc.mockImplementation(async (name: string) => {
+      if (name === 'reserve_guest_rate_limit') return { data: true, error: null };
+      if (name === 'begin_toyyibpay_checkout') {
+        return {
+          data: {
+            state: 'created', checkout_session_id: CHECKOUT_ID, order_id: ORDER_ID,
+            user_id: USER_ID, amount_sen: 5000, currency: 'MYR', provider_payment_id: 'A1b2C3d4',
+          },
+          error: null,
+        };
+      }
+      throw new Error(`unexpected service rpc ${name}`);
     });
 
     const response = await POST(request());
@@ -223,7 +232,11 @@ describe('POST /api/checkout/prepare with ToyyibPay', () => {
   });
 
   it('fails closed for an indeterminate prior provider attempt', async () => {
-    mocks.serviceRpc.mockResolvedValueOnce({ data: { state: 'indeterminate' }, error: null });
+    mocks.serviceRpc.mockImplementation(async (name: string) => {
+      if (name === 'reserve_guest_rate_limit') return { data: true, error: null };
+      if (name === 'begin_toyyibpay_checkout') return { data: { state: 'indeterminate' }, error: null };
+      throw new Error(`unexpected service rpc ${name}`);
+    });
 
     const response = await POST(request());
 

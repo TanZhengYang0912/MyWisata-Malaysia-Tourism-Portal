@@ -4,9 +4,9 @@ import { staffMfaDestination, staffVerificationDestination } from '@/lib/auth/st
 
 const HOME_BY_ROLE: Record<Role, string> = {
   customer: "/customer",
-  vendor_owner: "/vendor/announcements",
-  outlet_manager: "/vendor/announcements",
-  event_vendor: "/vendor/announcements",
+  vendor_owner: "/vendor/dashboard",
+  outlet_manager: "/vendor/dashboard",
+  event_vendor: "/vendor/events",
   admin: "/admin/dashboard",
   approver: "/admin/withdrawals",
   staff: "/staff",
@@ -33,6 +33,12 @@ export function postLoginDestination(role: Role, next?: string | null, staffVeri
 
   // Preserve only essential post-auth completion flows (password reset or invitation tokens)
   if (pathname === "/reset-password" || pathname === "/vendor-invite" || pathname.startsWith("/outlet-manager-invitations/") || pathname.startsWith("/staff-invitations/") || pathname === "/event-staff" || pathname.startsWith("/event-staff/")) {
+    return `${pathname}${parsedNext.search}${parsedNext.hash}`;
+  }
+
+  // Preserve vendor application return link strictly for non-internal customers
+  // (e.g. clicking an application update link from a rejection or info-request email)
+  if (role === "customer" && pathname === "/customer/profile/register-vendor") {
     return `${pathname}${parsedNext.search}${parsedNext.hash}`;
   }
 

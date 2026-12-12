@@ -144,6 +144,7 @@ export const CUSTOMER_I18N_FILES = [
   "components/customer/food-order-qr-codes.tsx",
   "components/customer/enlargeable-qr-code.tsx",
   "components/customer/guest-account-empty-state.tsx",
+  "components/customer/hold-countdown.tsx",
   "components/customer/home-destination-worm-indicator.tsx",
   "components/customer/media-gallery.tsx",
   "components/customer/localized-content.tsx",

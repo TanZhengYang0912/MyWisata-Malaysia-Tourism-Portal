@@ -156,7 +156,7 @@ export default async function EventVendorStallPage({ params, searchParams }: Pro
                     <span className={`block text-xs font-semibold ${entry.phase === "running" ? "text-emerald-700 dark:text-emerald-300" : "text-muted-foreground"}`}>{t(PHASE_LABEL_KEY[entry.phase])}</span>
                   </span>
                   <span className="col-start-2 text-[13px] text-muted-foreground sm:col-start-auto sm:whitespace-nowrap">
-                    {formatEventShortDateRange(entry.location.startsOn, entry.location.endsOn, locale)} · {t("ui.promotionCampaigns.stallNumber", { number: entry.stall.stallNumber })}
+                    {formatEventShortDateRange(entry.location.startsOn, entry.location.endsOn, locale)} <span aria-hidden="true">·</span> {t("ui.promotionCampaigns.stallNumber", { number: entry.stall.stallNumber })}
                   </span>
                   <ChevronRight size={18} className="col-start-3 row-span-2 row-start-1 text-primary transition-colors group-hover/stop:text-accent group-active/stop:text-accent sm:col-start-auto sm:row-span-1" aria-hidden="true" />
                 </Link>

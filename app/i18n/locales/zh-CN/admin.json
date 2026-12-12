@@ -1114,6 +1114,13 @@
     }
   },
   "catalogue": {
+    "voucherLookup": {
+      "code": "已批准优惠券的代码",
+      "search": "查找优惠券",
+      "searching": "正在查找…",
+      "notFound": "没有找到与该代码匹配的已批准优惠券。",
+      "failed": "无法查找优惠券。"
+    },
     "accessibility": {
       "itemType": "目录项目类型",
       "selectAll": "全选可见的目录项目",
@@ -1553,16 +1560,16 @@
       "numberMismatch": "号码与 OCR 不一致",
       "ocrUnavailable": "OCR 无法使用",
       "ocrUnreadable": "OCR 无法识别",
-        "ocrSourceUnavailable": "无法取得原始识别照片",
-        "ocrVisibleFieldsIncomplete": "可见字段不完整",
-        "ocrTranscriptionError": "MRZ 转录错误",
-        "transcriptionCorrection": "请说明根据原图更正了 OCR 的哪些内容",
-        "nationality": "国籍",
-        "birthDate": "出生日期",
-        "expiryDate": "有效期",
-        "sex": "性别",
-        "mrzLine1": "MRZ 第一行",
-        "mrzLine2": "MRZ 第二行",
+      "ocrSourceUnavailable": "无法取得原始识别照片",
+      "ocrVisibleFieldsIncomplete": "可见字段不完整",
+      "ocrTranscriptionError": "MRZ 转录错误",
+      "transcriptionCorrection": "请说明根据原图更正了 OCR 的哪些内容",
+      "nationality": "国籍",
+      "birthDate": "出生日期",
+      "expiryDate": "有效期",
+      "sex": "性别",
+      "mrzLine1": "MRZ 第一行",
+      "mrzLine2": "MRZ 第二行",
       "openBothDocuments": "请先打开证件正反面图片，再进行确认。",
       "secondaryReviewer": "独立第二审核员",
       "secondaryReviewerRequired": "请先选择一名符合条件的第二审核员。",
@@ -2418,7 +2425,8 @@
       },
       "confirm": {
         "approve": "批准 {{name}}？",
-        "reactivate": "重新启用 {{name}}？"
+        "reactivate": "重新启用 {{name}}？",
+        "overrideMissingDocumentsPrompt": "{{name}} 尚未上传商业证明文件。请输入至少 5 个字符的例外批准原因："
       },
       "details": {
         "approvedOn": "批准日期",
@@ -2449,7 +2457,9 @@
       "errors": {
         "action": "操作失败",
         "load": "无法加载商家",
-        "ownerKycRequired": "活动商家获批前，负责人必须通过身份验证（KYC）。"
+        "ownerKycRequired": "活动商家获批前，负责人必须通过身份验证（KYC）。",
+        "businessDocumentRequired": "该实体商家必须先上传至少一份商业证明文件，才能通过审核。",
+        "overrideReasonRequired": "请填写至少 5 个字符的原因，以便在无商业证明文件的情况下批准。"
       },
       "export": "导出当前视图",
       "eyebrow": "马来西亚商家网络",
@@ -2546,6 +2556,15 @@
         "ownerHasVendor": "该邮箱已拥有商家。活动商家需要单独的登录账号。",
         "emailFailed": "邀请邮件发送失败，请重试。",
         "error": "无法创建活动商家邀请。"
+      },
+      "documents": {
+        "title": "商业证明文件",
+        "loading": "正在加载文件...",
+        "empty": "尚未上传证明文件。",
+        "loadError": "无法加载商业证明文件。",
+        "view": "查看",
+        "unavailable": "暂不可用",
+        "refreshError": "无法刷新文件链接，请重试。"
       }
     },
     "walletApprovers": {

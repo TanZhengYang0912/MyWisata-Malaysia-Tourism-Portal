@@ -1,11 +1,44 @@
 import { describe, expect, it } from 'vitest';
 import {
   BLOCK_DEFAULT_SIZE,
+  BLOCK_MIN_COL_SPAN,
   createDefaultOutletPageDocument,
+  createOutletPageBlock,
+  isContentBlockType,
+  isVisualBlockType,
+  migrateOutletLayout,
   normalizeOutletPageDocument,
+  outletPageBlockTypes,
   validateOutletPageDocument,
 } from '@/lib/vendor/outlet-page-schema';
-import { GRID_COLS } from '@/lib/vendor/outlet-grid';
+import {
+  applyStudioTemplate,
+  STUDIO_TEMPLATES,
+} from '@/lib/vendor/outlet-page-templates';
+import {
+  GRID_COLS,
+  formatColSpanLabel,
+  mapLegacyColsTo12,
+  resolveMobileColSpan,
+  resolveTabletColSpan,
+  snapAspectRatio,
+} from '@/lib/vendor/outlet-grid';
+import {
+  computeRelativeLuminance,
+  resolveBodyFontCss,
+  resolveHeadingFontCss,
+  resolveSurfaceContrast,
+} from '@/lib/vendor/outlet-surface';
+import {
+  countStudioPhotoReferences,
+  getPhotoUploadSlotVariant,
+  reduceHotelPhotos,
+} from '@/lib/vendor/hotel-photo-reducer';
+import {
+  createHistory,
+  isDocumentDirty,
+  MAX_HISTORY_STEPS,
+} from '@/components/vendor/outlet-builder-history';
 
 describe('outlet page document schema', () => {
   it('normalizes legacy blocks without losing Hero title or image', () => {
@@ -77,24 +110,24 @@ describe('outlet page document schema', () => {
     expect(document.blocks[1]).toMatchObject({ x: 0, y: BLOCK_DEFAULT_SIZE.text[1], w: GRID_COLS });
   });
 
-  it('keeps coordinates that are already present and stacks only the ones missing them', () => {
+  it('keeps coordinates that are already present in v2 and stacks only the ones missing them', () => {
     const document = normalizeOutletPageDocument({
+      version: 2,
       blocks: [
-        { id: 'a', type: 'text', title: 'Placed', x: 0, y: 0, w: 4, h: 2 },
+        { id: 'a', type: 'text', title: 'Placed', x: 0, y: 0, w: 6, h: 2, colSpan: 6 },
         { id: 'b', type: 'cta', title: 'Legacy' },
       ],
     });
 
-    expect(document.blocks[0]).toMatchObject({ x: 0, y: 0, w: 4, h: 2 });
-    expect(document.blocks[1].y).toBe(2);
-    expect(document.blocks[1].w).toBe(GRID_COLS);
+    expect(document.blocks[0]).toMatchObject({ x: 0, y: 0, w: 6, colSpan: 6 });
+    expect(document.blocks[1].colSpan).toBe(GRID_COLS);
   });
 
-  it('rejects placements that run past the right edge of the grid', () => {
+  it('rejects placements that run past the right edge of the 12-column grid', () => {
     const document = createDefaultOutletPageDocument('City Square');
     const result = validateOutletPageDocument({
       ...document,
-      blocks: [{ ...document.blocks[0], x: 6, w: 4 }],
+      blocks: [{ ...document.blocks[0], x: 10, w: 4, colSpan: 4 }],
     });
 
     expect(result.success).toBe(false);
@@ -121,15 +154,153 @@ describe('outlet page document schema', () => {
     const publicBlocks = document.blocks.filter((block) => block.type !== 'product_grid');
     const lastPublicRow = Math.max(...publicBlocks.map((block) => block.y + block.h));
 
-    // Every cell from row 0 up to the last public block's bottom edge must be
-    // covered by exactly one public block — no gap sandwiched between content.
     for (let y = 0; y < lastPublicRow; y += 1) {
-      for (let x = 0; x < 8; x += 1) {
+      for (let x = 0; x < GRID_COLS; x += 1) {
         const covering = publicBlocks.filter(
           (block) => x >= block.x && x < block.x + block.w && y >= block.y && y < block.y + block.h,
         );
         expect(covering.length).toBe(1);
       }
     }
+  });
+});
+
+describe('Outlet Studio 2.0 migration, contrast, gallery reducer & history', () => {
+  it('is deterministic and idempotent across repeated migrations', () => {
+    const legacy = {
+      version: 1,
+      hero: { id: 'hero', title: 'Pine Beach', body: 'Retreat', imageUrl: 'https://example.com/cover.jpg' },
+      blocks: [
+        { id: 'intro', type: 'text', title: 'About', body: 'Hello', x: 0, y: 0, w: 4, h: 2, style: { backgroundColor: '#0F1B4C' } },
+        { type: 'cta', title: 'Book', x: 4, y: 0, w: 1, h: 2, minHeightPx: 140 },
+        { id: 'pic', type: 'image', imageUrl: 'https://example.com/a.jpg', x: 0, y: 2, w: 4, h: 3, minHeightPx: 320 },
+        { id: 'future', type: 'unrecognized_widget', title: 'Unknown' },
+      ],
+    };
+
+    const pass1 = migrateOutletLayout(legacy);
+    const pass1Again = migrateOutletLayout(legacy);
+    const pass2 = migrateOutletLayout(pass1);
+
+    expect(pass1).toEqual(pass1Again);
+    expect(pass2).toEqual(pass1);
+    expect(pass1.version).toBe(2);
+    expect(validateOutletPageDocument(pass1).success).toBe(true);
+
+    const intro = pass1.blocks.find((b) => b.id === 'intro')!;
+    const cta = pass1.blocks.find((b) => b.type === 'cta')!;
+    const pic = pass1.blocks.find((b) => b.id === 'pic')!;
+    const unknown = pass1.blocks.find((b) => b.id === 'future')!;
+
+    expect(intro.colSpan).toBe(6);
+    expect(intro.surface).toMatchObject({ mode: 'solid', solidColor: '#0F1B4C' });
+    expect(isContentBlockType('cta')).toBe(true);
+    expect(cta.colSpan).toBeGreaterThanOrEqual(BLOCK_MIN_COL_SPAN.cta);
+    expect(cta.minHeightPx).toBeUndefined();
+    expect(isVisualBlockType('image')).toBe(true);
+    expect(pic.minHeightPx).toBe(320);
+    expect(unknown.type).toBe('unknown');
+    expect(unknown.unknownType).toBe('unrecognized_widget');
+    expect(() => migrateOutletLayout(null)).not.toThrow();
+  });
+
+  it('computes 12-col responsive spans and WCAG luminance contrast cleanly', () => {
+    expect(mapLegacyColsTo12(4, 3)).toBe(6);
+    expect(formatColSpanLabel(6)).toBe('Half · 6 cols');
+    expect(resolveTabletColSpan(12)).toBe(6);
+    expect(resolveMobileColSpan(6)).toBe(2);
+    expect(resolveMobileColSpan(8, 'half')).toBe(1);
+    expect(snapAspectRatio(400, 300)).toBe('4:3');
+    expect(computeRelativeLuminance('#FFFFFF')).toBeGreaterThan(0.9);
+    expect(resolveSurfaceContrast({ mode: 'solid', solidColor: '#0F1B4C' })).toBe('dark');
+    expect(resolveSurfaceContrast({ mode: 'solid', solidColor: '#FAF8F5' })).toBe('light');
+    expect(resolveSurfaceContrast({ mode: 'photo', photoUrl: 'https://example.com/a.jpg', overlayMode: 'dark', overlayOpacity: 0.45 })).toBe('dark');
+  });
+
+  it('maintains atomic Cover invariant, Zero Orphan Holes, and Studio reference count', () => {
+    const promoted = reduceHotelPhotos(['a.jpg', 'b.jpg', 'c.jpg'], { type: 'SET_COVER', index: 2 });
+    expect(promoted).toEqual(['c.jpg', 'a.jpg', 'b.jpg']);
+    expect(reduceHotelPhotos(promoted, { type: 'DELETE', index: 0 })).toEqual(['a.jpg', 'b.jpg']);
+    expect(getPhotoUploadSlotVariant(0)).toBe('empty');
+    expect(getPhotoUploadSlotVariant(3)).toBe('inline-tile');
+    expect(getPhotoUploadSlotVariant(4)).toBe('compact-strip');
+    expect(getPhotoUploadSlotVariant(20)).toBe('full');
+
+    const doc = createDefaultOutletPageDocument('Pine Beach');
+    doc.hero.imageUrl = 'https://example.com/cover.jpg';
+    doc.blocks[0].surface = { mode: 'photo', photoUrl: 'https://example.com/cover.jpg' };
+    expect(countStudioPhotoReferences(doc, 'https://example.com/cover.jpg')).toBe(2);
+  });
+
+  it('caps history at 50 steps, coalesces within 500ms, flushes on blur, and clears dirty on undo', () => {
+    const base = { title: 'Initial' };
+    const history = createHistory(base);
+    history.commit({ title: 'A' }, 'title', 1000);
+    history.commit({ title: 'AB' }, 'title', 1200);
+    expect(history.pastCount).toBe(1);
+    history.endCoalescedCommit();
+    history.commit({ title: 'ABC' }, 'title', 1300);
+    expect(history.pastCount).toBe(2);
+    history.undo();
+    history.undo();
+    expect(isDocumentDirty(history.state, base)).toBe(false);
+    for (let i = 0; i < 60; i += 1) history.commit({ title: `s-${i}` });
+    expect(history.pastCount).toBe(MAX_HISTORY_STEPS);
+  });
+
+  it('accepts seeded Postgres non-RFC4122 UUIDs, relative media paths, all 5 templates, and all block types', () => {
+    const seededProductId = '86b47061-ed39-38d0-0138-1e4a238cd42b';
+    const baseDoc = createDefaultOutletPageDocument('Alibaba');
+    const seededDoc = {
+      ...baseDoc,
+      hero: { ...baseDoc.hero, imageUrl: '/images/outlets/alibaba-cover.jpg' },
+      featuredIds: [seededProductId],
+      gallery: [{ url: '/images/outlets/gallery-1.jpg', alt: 'Lobby' }],
+      blocks: baseDoc.blocks.map((block) =>
+        block.type === 'product_grid'
+          ? { ...block, productMode: 'manual' as const, productIds: [seededProductId] }
+          : block,
+      ),
+    };
+    expect(validateOutletPageDocument(seededDoc).success).toBe(true);
+
+    for (const tpl of STUDIO_TEMPLATES) {
+      const replaced = applyStudioTemplate(
+        tpl.id,
+        {
+          outletName: 'Alibaba',
+          coverPhotoUrl: '/images/outlets/cover.jpg',
+          galleryUrls: ['/images/outlets/cover.jpg'],
+          city: 'Kuala Terengganu',
+          state: 'Terengganu',
+          productIds: [seededProductId],
+        },
+        null,
+        'replace',
+      );
+      expect(validateOutletPageDocument(replaced).success, `template replace failed: ${tpl.id}`).toBe(true);
+
+      const remixed = applyStudioTemplate(
+        tpl.id,
+        {
+          outletName: 'Alibaba',
+          coverPhotoUrl: '/images/outlets/cover.jpg',
+          productIds: [seededProductId],
+        },
+        replaced,
+        'remix',
+      );
+      expect(validateOutletPageDocument(remixed).success, `template remix failed: ${tpl.id}`).toBe(true);
+    }
+
+    for (const blockType of outletPageBlockTypes) {
+      const block = createOutletPageBlock(blockType);
+      const docWithBlock = migrateOutletLayout({ ...baseDoc, blocks: [block] });
+      expect(validateOutletPageDocument(docWithBlock).success, `block validation failed: ${blockType}`).toBe(true);
+    }
+
+    expect(resolveHeadingFontCss('resort-editorial')).toContain('--font-fraunces');
+    expect(resolveHeadingFontCss('modern-sans')).toContain('--font-plus-jakarta-sans');
+    expect(resolveBodyFontCss('Fraunces', 'resort-editorial')).toContain('--font-plus-jakarta-sans');
   });
 });
