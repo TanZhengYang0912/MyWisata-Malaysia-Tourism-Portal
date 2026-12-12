@@ -318,7 +318,7 @@ export async function POST(request: Request, { params }: Props) {
 
     const { data: booking, error } = await access.access.serviceDb
       .from("bookings")
-      .select("id,slot_id,status,order_items(order_id,vendor_id,outlet_id,quantity,product_name,products(requires_booking,product_places(relation_type)),outlets(id,name,vendor_id,vendors(id,name))),ticket_passes(id,policy,entry_limit,entries_used,status,valid_from,valid_until)")
+      .select("id,slot_id,status,order_items(order_id,vendor_id,outlet_id,quantity,product_name,products(requires_booking,product_places(relation_type)),outlets(id,name,vendor_id,vendors!outlets_vendor_id_fkey(id,name))),ticket_passes(id,policy,entry_limit,entries_used,status,valid_from,valid_until)")
       .eq("id", ticket.bookingId)
       .maybeSingle();
     if (error) return apiFail("DB_ERROR", error.message, 500);
@@ -397,7 +397,7 @@ export async function POST(request: Request, { params }: Props) {
     if (!order || !["paid", "completed"].includes(String(order.status).toLowerCase())) return apiFail("ORDER_NOT_PAID", "This food order has not been paid", 409);
 
     const { data: rows, error: rowsError } = await access.access.serviceDb.from("order_items")
-      .select("id,product_name,variant_name,quantity,food_fulfilment_mode,food_qr_scanned_at,fulfil_status,vendor_id,outlet_id,products(categories(slug)),outlets(id,name,vendor_id,vendors(id,name))")
+      .select("id,product_name,variant_name,quantity,food_fulfilment_mode,food_qr_scanned_at,fulfil_status,vendor_id,outlet_id,products(categories(slug)),outlets(id,name,vendor_id,vendors!outlets_vendor_id_fkey(id,name))")
       .eq("order_id", foodOrder.orderId)
       .eq("vendor_id", vendorId)
       .eq("outlet_id", outlet.outletId);

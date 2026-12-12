@@ -40,7 +40,7 @@ export async function GET(request: Request) {
 
   let query = supabase
     .from('vendors')
-    .select('id,name,slug,description,logo_url,cover_url,business_type,business_types,status,kind,created_at, outlets(id, name, city, lat, lng, status)')
+    .select('id,name,slug,description,logo_url,cover_url,business_type,business_types,status,kind,created_at, outlets!outlets_vendor_id_fkey(id, name, city, lat, lng, status)')
     .eq('status', status ?? 'approved');
 
   if (q) query = query.ilike('name', `%${q}%`);

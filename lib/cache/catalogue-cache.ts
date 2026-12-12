@@ -125,7 +125,7 @@ export const getCachedSponsoredPlacements = cachedPublicRead('home-sponsored-pla
 
 export const getCachedHomeVendors = cachedPublicRead('home-vendors', (db) => db
   .from('vendors')
-  .select('id,name,description,logo_url,cover_url,business_type,outlets(id,name,city,state,status,review_status,operating_hours)')
+  .select('id,name,description,logo_url,cover_url,business_type,outlets!outlets_vendor_id_fkey(id,name,city,state,status,review_status,operating_hours)')
   .eq('status', 'approved')
   .eq('kind', 'shop')
   .order('name')

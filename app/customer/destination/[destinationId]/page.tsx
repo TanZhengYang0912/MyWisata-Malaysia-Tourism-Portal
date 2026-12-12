@@ -50,7 +50,7 @@ const getDestinationData = cache(async (destinationId: string) => {
     db
       .from("outlets")
       .select(
-        "id,name,address,city,state,vendors(id,name,logo_url,status)"
+        "id,name,address,city,state,vendors!outlets_vendor_id_fkey(id,name,logo_url,status)"
       )
       .eq("state", destination.state)
       .eq("status", "active")

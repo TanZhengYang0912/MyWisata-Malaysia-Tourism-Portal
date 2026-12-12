@@ -40,9 +40,9 @@ export default async function CustomerHomePage() {
   // Each read waits only for the result it needs. Public reads are shared by
   // every visitor and cached for up to 60 s; a failed read degrades its section.
   // The proxy already verified the session; the feed only needs the id.
-  const userIdPromise = getClaimsUserId(db);
+  const userIdPromise = getClaimsUserId(db).catch(() => null);
   // Cached for 60 s — same data for all visitors, no user-specific filtering
-  const activitiesPromise = getCachedComputedActivities();
+  const activitiesPromise = getCachedComputedActivities().catch(() => []);
   const vendorRowsPromise = getCachedHomeVendors().catch(() => null);
   const campaignsPromise = getCachedPublicPromotionCampaigns().then(
     (data) => ({ campaigns: resolvePromotionCampaignImages(Array.isArray(data) ? data as unknown as PromotionCampaignPublic[] : []), error: false }),
@@ -54,7 +54,7 @@ export default async function CustomerHomePage() {
     vendorRowsPromise,
     campaignsPromise,
     getCachedSponsoredPlacements().catch(() => null),
-    Promise.all([userIdPromise, activitiesPromise]).then(([userId, candidates]) => getRecommendedFeed(userId, { limit: 8, candidates }, db)),
+    Promise.all([userIdPromise, activitiesPromise]).then(([userId, candidates]) => getRecommendedFeed(userId, { limit: 8, candidates }, db).catch(() => [])),
     Promise.all([vendorRowsPromise, eventVendorIdsPromise]).then(([rows, eventVendorIds]) => {
       const vendorIds = Array.from(new Set([...(rows ?? []).map((vendor) => vendor.id), ...eventVendorIds])).sort();
       return vendorIds.length ? getCachedVendorMedia(vendorIds).catch(() => null) : null;

@@ -21,7 +21,7 @@ import { getReviewRatingSummary, getScopeRatingSummaries, getScopedReviewPage } 
 import type { OperatingHours } from "@/backend/core/types";
 
 
-const PUBLIC_OUTLET_SELECT = "id,vendor_id,name,address,city,state,country,phone,email,operating_hours,wheelchair_accessible,pet_friendly,check_in_time,check_out_time,stay_policies,hotel_about,amenity_codes,badge_slugs,accommodation_type_slugs,vendors(id,name,logo_url)";
+const PUBLIC_OUTLET_SELECT = "id,vendor_id,name,address,city,state,country,phone,email,operating_hours,wheelchair_accessible,pet_friendly,check_in_time,check_out_time,stay_policies,hotel_about,amenity_codes,badge_slugs,accommodation_type_slugs,vendors!outlets_vendor_id_fkey(id,name,logo_url)";
 const PUBLIC_OUTLET_SELECT_WITHOUT_TAXONOMY = PUBLIC_OUTLET_SELECT.replace(",badge_slugs,accommodation_type_slugs", "");
 
 type PublicOutletRow = {
