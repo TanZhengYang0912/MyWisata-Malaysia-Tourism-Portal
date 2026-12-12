@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { LOCALE_COOKIE, resolveAppLocale } from '@/lib/i18n/locale';
 import { staffAssurance } from '@/lib/auth/staff-assurance';
 import { staffPasskeyEnforcementEnabled } from '@/lib/auth/staff-passkey-config';
+import { STAFF_ACTIVE_COOKIE, STAFF_ACTIVITY_PATH, staffActiveCookieOptions, staffIdleExpired } from '@/lib/auth/staff-idle';
 import { isStaffProtectedPath, staffMfaDestination, staffVerificationDestination } from '@/lib/auth/staff-route-boundaries';
 import { pickDemoRole } from '@/lib/auth/demo-user-role';
 import { roleHomePath } from '@/lib/auth/post-login-destination';
@@ -139,8 +140,17 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
       const status = claims?.sub ? await staffAssurance(supabase) : null;
       if (!status?.required || !status.verified) {
         supabaseResponse = request.nextUrl.pathname.startsWith('/api/')
-          ? NextResponse.json({ data: null, error: { code: 'STAFF_PASSKEY_REQUIRED', message: 'Password and Passkey verification required' } }, { status: claims?.sub ? 403 : 401 })
-          : NextResponse.redirect(new URL(claims?.sub ? staffVerificationDestination(request.nextUrl.pathname + request.nextUrl.search) : '/login', request.url));
+          ? NextResponse.json({ data: null, error: { code: 'STAFF_PASSKEY_REQUIRED', message: 'Password and authenticator code required' } }, { status: claims?.sub ? 403 : 401 })
+          : NextResponse.redirect(new URL(staffVerificationDestination(request.nextUrl.pathname + request.nextUrl.search), request.url));
+      } else if (staffIdleExpired(request.cookies.get(STAFF_ACTIVE_COOKIE)?.value)) {
+        // 15 minutes without input (or no record of any): end this session.
+        await supabase.auth.signOut({ scope: 'local' });
+        supabaseResponse = request.nextUrl.pathname.startsWith('/api/')
+          ? NextResponse.json({ data: null, error: { code: 'STAFF_IDLE_TIMEOUT', message: 'Signed out after 15 minutes of inactivity' } }, { status: 401 })
+          : NextResponse.redirect(new URL(`${staffVerificationDestination(request.nextUrl.pathname + request.nextUrl.search)}&reason=idle`, request.url));
+        supabaseResponse.cookies.delete(STAFF_ACTIVE_COOKIE);
+      } else if (isDocumentNavigation || (request.nextUrl.pathname === STAFF_ACTIVITY_PATH && request.method === 'POST')) {
+        supabaseResponse.cookies.set(STAFF_ACTIVE_COOKIE, String(Date.now()), staffActiveCookieOptions());
       }
     } catch {
       supabaseResponse = request.nextUrl.pathname.startsWith('/api/')

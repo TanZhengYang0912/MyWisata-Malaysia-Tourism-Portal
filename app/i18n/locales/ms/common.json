@@ -312,6 +312,14 @@
     "loadingAttachment": "Memuatkan…"
   },
   "chatbot": {
+    "reply": {
+      "action": "Balas",
+      "replyingToBot": "Membalas pembantu",
+      "replyingToYou": "Membalas mesej anda",
+      "quotedBot": "Pembantu",
+      "quotedYou": "Anda",
+      "cancel": "Batal balas"
+    },
     "title": "Sembang",
     "myTickets": "Tiket Saya",
     "closeChat": "Tutup sembang",

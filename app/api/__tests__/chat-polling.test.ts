@@ -20,7 +20,7 @@ function fakeClient() {
         return typeof value === 'function' ? (value as (c: typeof call) => unknown)(call) : { data: value ?? [], error: null, count: 0 };
       };
       const builder: Record<string, unknown> = {};
-      for (const op of ['select', 'eq', 'neq', 'in', 'gte', 'lt', 'order', 'limit']) builder[op] = (...args: unknown[]) => { call.ops.push([op, ...args]); return builder; };
+      for (const op of ['select', 'update', 'eq', 'neq', 'in', 'is', 'gte', 'lt', 'order', 'limit']) builder[op] =(...args: unknown[]) => { call.ops.push([op, ...args]); return builder; };
       builder.maybeSingle = async () => result();
       builder.then = (resolve: (value: unknown) => unknown) => resolve(result());
       return builder;

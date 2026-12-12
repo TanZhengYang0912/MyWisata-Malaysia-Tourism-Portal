@@ -110,7 +110,7 @@ describe("admin page-shell consistency contract", () => {
     expect(kycMfaComponent).toContain("return <AdminPageShell");
 
     const securityRedirect = read("app/admin/security/page.tsx");
-    expect(securityRedirect).toContain("redirect(staffMfaDestination(params.next ?? \"/admin/dashboard\"))");
+    expect(securityRedirect).toContain("redirect(staffAuthenticatorSetupDestination(params.next ?? \"/admin/dashboard\"))");
   });
 
   it("keeps both standalone staff security destinations responsive and routed safely", () => {
@@ -118,10 +118,9 @@ describe("admin page-shell consistency contract", () => {
     expect(staffMfa).toContain("<KycMfa next={safeStaffVerificationNext(params.next)} scope=\"staff\"");
     expect(read("components/admin/kyc-mfa.tsx")).toContain("if (staff) return <AuthPageShell");
 
-    const staffVerification = read("app/auth/staff-verification/page.tsx");
-    expect(staffVerification).toContain("<StaffPasskey embedded");
-    expect(staffVerification).toContain("safeStaffVerificationNext(params.get('next'))");
-    expect(staffVerification).toContain("<AuthPageShell");
+    const staffLogin = read("app/staff-login/page.tsx");
+    expect(staffLogin).toContain("<AuthPageShell");
+    expect(staffLogin).toContain('fetch("/api/auth/staff-sign-in"');
   });
 
   it("keeps the recommendation detail title on the shared header", () => {

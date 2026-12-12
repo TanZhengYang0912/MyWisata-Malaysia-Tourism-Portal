@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildGoogleInvitationCallbackUrl,
+  buildGoogleInvitationNext,
   buildVendorInviteSupportMailto,
   createVendorInviteStoragePayload,
   mergeUntouchedVendorInviteDraft,
@@ -88,10 +88,8 @@ describe('vendor invite wizard state', () => {
     expect(matching.dirtyFields).toEqual(['businessName']);
   });
 
-  it('builds the exact safe Google callback and distinct public support mailto links', () => {
-    expect(buildGoogleInvitationCallbackUrl('https://mylawatan.example', 'test-token-value')).toBe(
-      'https://mylawatan.example/auth/callback?next=%2Fvendor-invite%3Frecommendation%3Dtest-token-value',
-    );
+  it('builds the exact Google return path and distinct public support mailto links', () => {
+    expect(buildGoogleInvitationNext('test token&x')).toBe('/vendor-invite?recommendation=test%20token%26x');
     expect(buildVendorInviteSupportMailto('Request a new vendor invitation')).toBe(
       'mailto:support@mylawatan.my?subject=Request%20a%20new%20vendor%20invitation',
     );

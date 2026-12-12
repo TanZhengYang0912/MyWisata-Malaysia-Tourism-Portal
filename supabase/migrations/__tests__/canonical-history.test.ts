@@ -404,6 +404,9 @@ const approvedForwardMigrations = [
   "20261117134300_customer_trip_batch_add.sql",
   "20261117160000_support_chat_ticket_idempotency.sql",
   "20261117173500_update_customer_trip_dates.sql",
+  "20261212004000_staff_password_code_step_up.sql",
+  "20261212005000_staff_sign_in_audit.sql",
+  "20261212006000_staff_password_key.sql",
 ];
 
 function migrationFiles() {

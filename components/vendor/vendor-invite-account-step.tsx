@@ -5,7 +5,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createClient } from '@/lib/supabase/client';
 import type { VendorInvitePreview } from '@/lib/recommendations/vendor-invite-preview';
-import { buildGoogleInvitationCallbackUrl } from '@/components/vendor/vendor-invite-wizard-state';
+import { buildGoogleInvitationNext } from '@/components/vendor/vendor-invite-wizard-state';
+import { startGoogleSignIn } from '@/lib/auth/google-sign-in';
 
 type AccountStepState = 'choose' | 'email-code' | 'busy' | 'mismatch';
 
@@ -76,14 +77,14 @@ export function VendorInviteAccountStep({ token, account, onContinue, onReload }
   }
 
   async function continueWithGoogle() {
+    if (state === 'busy') return;
+    const captchaToken = human.takeToken();
+    if (!captchaToken) { setError(tAuth('humanVerification.required')); return; }
     setState('busy');
     setError(null);
-    const { error: oauthError } = await createClient().auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo: buildGoogleInvitationCallbackUrl(window.location.origin, token) },
-    });
-    if (oauthError) {
-      setError(t('invite.errors.google'));
+    const result = await startGoogleSignIn({ captchaToken, action: 'invite_email_send', next: buildGoogleInvitationNext(token) });
+    if (result !== 'started') {
+      setError(result === 'captcha' ? tAuth('humanVerification.invalid') : t('invite.errors.google'));
       setState('choose');
     }
   }
