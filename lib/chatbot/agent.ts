@@ -63,6 +63,8 @@ export interface AgentContext {
   userDb: SupabaseClient | null;
   userId: string | null;
   history: { role: 'user' | 'bot'; text: string }[];
+  /** The earlier message of this chat the customer is replying to, if any. */
+  quote?: { role: 'user' | 'bot'; text: string } | null;
 }
 
 export interface AgentResult {
@@ -148,6 +150,8 @@ Decide for yourself how to handle each message:
   say which order or why, ask. Never propose a refund for an order where can_request_refund is false;
   say why instead. Propose at most one refund per reply.
 - Earlier messages are context: "the second one" or "that order" refers to what you said before.
+- A message may start with a quoted earlier message (yours or the customer's). The customer's reply is
+  about that quoted message: "this", "that" or "it" means what the quote is about.
 
 Rules:
 - Answer ONLY from tool results. Never invent a listing, shop, price, rating, opening hour, policy or amount.
@@ -236,12 +240,22 @@ const refundArgs = z.object({
   reason: z.string().trim().min(1).max(500),
 }).refine((a) => a.reason_code !== 'other' || a.reason.length >= 5);
 
+const MAX_QUOTE_CHARS = 1000;
+
+/** The customer's message with the message they are replying to in front of it. */
+export function withQuote(question: string, quote: AgentContext['quote']): string {
+  if (!quote?.text.trim() || !prepareExternalText(quote.text).allowed) return question;
+  const who = quote.role === 'bot' ? 'your earlier reply' : 'my earlier message';
+  const text = quote.text.length > MAX_QUOTE_CHARS ? `${quote.text.slice(0, MAX_QUOTE_CHARS)}…` : quote.text;
+  return `[Replying to ${who}: "${text}"]\n${question}`;
+}
+
 export async function runCustomerAgent(service: SupabaseClient, question: string, ctx: AgentContext): Promise<AgentResult> {
   const history: GeminiContent[] = ctx.history
     .slice(-MAX_HISTORY_MESSAGES)
     .filter((m) => prepareExternalText(m.text).allowed)
     .map((m) => ({ role: m.role === 'bot' ? 'model' : 'user', parts: [{ text: m.text }] }));
-  const contents: GeminiContent[] = [...history, { role: 'user', parts: [{ text: question }] }];
+  const contents: GeminiContent[] = [...history, { role: 'user', parts: [{ text: withQuote(question, ctx.quote) }] }];
   const result: AgentResult = { answer: null, usedKb: [], listings: [], comparison: null, refunds: [] };
   const known = new Map<string, ChatListing>();
   const show = (listings: ChatListing[]) => {

@@ -3,11 +3,11 @@ import { postLoginDestination } from "@/lib/auth/post-login-destination";
 
 describe("post-login destination", () => {
   it('requests native MFA before staff access, including when local Passkey enforcement is off', () => {
-    expect(postLoginDestination('super_admin', null, false, false, true)).toBe('/auth/staff-mfa?next=%2Fadmin%2Fdashboard');
+    expect(postLoginDestination('super_admin', null, false, false, true)).toBe('/staff-login?next=%2Fadmin%2Fdashboard');
   });
   it('uses the original staff home only when the server explicitly projects local compatibility', () => {
     expect(postLoginDestination('super_admin', null, false, false)).toBe('/admin/dashboard');
-    expect(postLoginDestination('super_admin', null, false, true)).toBe('/auth/staff-verification?next=%2Fadmin%2Fdashboard');
+    expect(postLoginDestination('super_admin', null, false, true)).toBe('/staff-login?next=%2Fadmin%2Fdashboard');
   });
   it.each([
     ["admin", "/admin/dashboard"],
@@ -15,7 +15,7 @@ describe("post-login destination", () => {
     ["approver", "/admin/withdrawals"],
     ["staff", "/staff"],
   ] as const)("requires Passkey verification before the %s home", (role, destination) => {
-    expect(postLoginDestination(role, null)).toBe(`/auth/staff-verification?next=${encodeURIComponent(destination)}`);
+    expect(postLoginDestination(role, null)).toBe(`/staff-login?next=${encodeURIComponent(destination)}`);
   });
 
   it.each([null, "/admin/dashboard", "/admin/vendors", "/admin/wallet/settings", "/admin/refunds", "/admin/withdrawals-exports", "/admin/withdrawals/../users"])("lands wallet approvers in their fixed withdrawal queue for %s", (next) => {

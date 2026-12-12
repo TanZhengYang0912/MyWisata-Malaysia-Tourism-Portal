@@ -14,7 +14,7 @@ describe("staff invitation acceptance page", () => {
   it("supports password registration, Google, verification, account switching, and explicit acceptance", () => {
     expect(source).toContain("signUp");
     expect(source).toContain("signInWithPassword");
-    expect(source).toContain("signInWithOAuth");
+    expect(source).toContain('startGoogleSignIn({ captchaToken, action: "invitation_auth"');
     expect(source).toContain("resend");
     expect(source).toContain("signOut");
     expect(source).toMatch(/method:\s*["']POST["']/);

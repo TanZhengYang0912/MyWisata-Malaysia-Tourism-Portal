@@ -30,7 +30,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronLeft, HelpCircle, MessageCircle, Mic, MicOff, Minimize2, Maximize2, Send, X } from "lucide-react";
+import { ChevronLeft, HelpCircle, MessageCircle, Mic, MicOff, Minimize2, Maximize2, Reply, Send, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -84,8 +84,12 @@ type FeedbackStage =
 interface ChatMessage {
   role: "user" | "bot";
   text: string;
-  /** Bot messages only — ties this reply to its chatbot_feedback row. */
+  /** The saved chatbot_messages id: ties a bot reply to its feedback row, and lets either side be quoted. */
   messageId?: string;
+  /** User messages only: matches the server's id to this message once the reply arrives. */
+  clientId?: string;
+  /** User messages only: the earlier message this one replies to. */
+  quote?: ChatQuote;
   /** Bot messages only — the user's question this reply answers, used as the ticket subject/body if one gets opened. */
   question?: string;
   /** Bot messages only — answer language returned by the chatbot API. */
@@ -100,6 +104,11 @@ interface ChatMessage {
   orderContext?: { id: string; displayId: string | null; status: string; checkedAt: string } | null;
   ticketId?: string;
   ticketError?: string;
+}
+
+interface ChatQuote {
+  role: "user" | "bot";
+  text: string;
 }
 
 type ChatbotAnswerData = Pick<ChatMessage, "text" | "messageId" | "language" | "privacyBlocked" | "listings" | "comparison" | "refunds" | "orderContext"> & {
@@ -186,6 +195,8 @@ function CustomerChatbotWidget({ hideLauncherOnMobile = false }: { hideLauncherO
   const [sidebarWidth, setSidebarWidth] = useState(256);
   const resizingRef = useRef(false);
   const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [replyTo, setReplyTo] = useState<(ChatQuote & { messageId: string }) | null>(null);
 
   function startSidebarResize(event: React.PointerEvent) {
     event.preventDefault();
@@ -271,19 +282,22 @@ function CustomerChatbotWidget({ hideLauncherOnMobile = false }: { hideLauncherO
     const question = (explicitQuestion ?? input).trim();
     if (!question || sending) return;
     const selectedOrderId = pendingContext?.type === "order" ? pendingContext.orderId : undefined;
+    const quoting = replyTo;
+    const clientId = crypto.randomUUID();
     setSending(true);
-    setMessages((m) => [...m, { role: "user", text: question }]);
+    setReplyTo(null);
+    setMessages((m) => [...m, { role: "user", text: question, clientId, quote: quoting ? { role: quoting.role, text: quoting.text } : undefined }]);
     if (explicitQuestion === undefined) setInput("");
 
     try {
       const res = await fetch("/api/chatbot/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionKey: sessionKey ?? undefined, question, orderId: selectedOrderId }),
+        body: JSON.stringify({ sessionKey: sessionKey ?? undefined, question, orderId: selectedOrderId, replyToMessageId: quoting?.messageId }),
       });
       const body = (await res.json()) as {
         data: {
-          sessionKey: string; answer: string; botAnswered: boolean; messageId: string; language: ChatLanguage; privacyBlocked: boolean;
+          sessionKey: string; answer: string; botAnswered: boolean; messageId: string; userMessageId?: string; language: ChatLanguage; privacyBlocked: boolean;
           listings?: ChatListing[]; comparison?: ChatListing[] | null; refunds?: RefundProposal[];
           orderContext?: ChatMessage["orderContext"];
         } | null;
@@ -301,7 +315,11 @@ function CustomerChatbotWidget({ hideLauncherOnMobile = false }: { hideLauncherO
         window.localStorage.setItem(chatSessionStorageKey(currentUser?.id ?? null), body.data.sessionKey);
       }
 
-      setMessages((m) => [...m, createBotMessage({ text: answer, messageId, language, privacyBlocked, botAnswered, listings, comparison, refunds, orderContext }, question)]);
+      const userMessageId = body.data.userMessageId;
+      setMessages((m) => [
+        ...m.map((msg) => (msg.clientId === clientId && userMessageId ? { ...msg, messageId: userMessageId } : msg)),
+        createBotMessage({ text: answer, messageId, language, privacyBlocked, botAnswered, listings, comparison, refunds, orderContext }, question),
+      ]);
       if (selectedOrderId) clearPendingContext();
 
       // Flow 2: the bot already knows it didn't help — there's no yes/no
@@ -440,8 +458,26 @@ function CustomerChatbotWidget({ hideLauncherOnMobile = false }: { hideLauncherO
                       <div
                         className={`max-w-[85%] rounded-xl px-3 py-2 text-sm ${m.role === "user" ? "ml-auto bg-primary text-primary-foreground" : "bg-muted text-foreground"}`}
                       >
+                        {m.quote && (
+                          <div className="mb-1.5 border-l-2 border-current/40 pl-2 text-xs opacity-80">
+                            <p className="font-semibold">{t(m.quote.role === "bot" ? "chatbot.reply.quotedBot" : "chatbot.reply.quotedYou")}</p>
+                            <p className="line-clamp-2 whitespace-pre-line">{m.quote.text}</p>
+                          </div>
+                        )}
                         {m.text}
                       </div>
+                      {m.messageId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReplyTo({ messageId: m.messageId!, role: m.role, text: m.text });
+                            inputRef.current?.focus();
+                          }}
+                          className={`mt-0.5 flex items-center gap-1 rounded px-1 text-[0.6875rem] text-muted-foreground transition-colors hover:text-foreground ${m.role === "user" ? "ml-auto" : ""}`}
+                        >
+                          <Reply size={11} aria-hidden="true" /> {t("chatbot.reply.action")}
+                        </button>
+                      )}
                       {m.listings && m.listings.length > 0 && <ChatbotListingLinks listings={m.listings} />}
                       {m.comparison && <ChatbotComparisonTable rows={m.comparison} />}
                       {m.refunds?.map((refund) => <ChatbotRefundCard key={refund.id} refund={refund} />)}
@@ -582,9 +618,27 @@ function CustomerChatbotWidget({ hideLauncherOnMobile = false }: { hideLauncherO
                   </div>
                 )}
 
+                {replyTo && (
+                  <div className="flex items-start gap-2 border-t border-border bg-muted/40 px-3 py-2">
+                    <div className="min-w-0 flex-1 border-l-2 border-primary pl-2 text-xs">
+                      <p className="font-semibold text-foreground">{t(replyTo.role === "bot" ? "chatbot.reply.replyingToBot" : "chatbot.reply.replyingToYou")}</p>
+                      <p className="line-clamp-2 text-muted-foreground">{replyTo.text}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setReplyTo(null)}
+                      aria-label={t("chatbot.reply.cancel")}
+                      title={t("chatbot.reply.cancel")}
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                )}
                 {speech.error && <p className="px-3 pt-1.5 text-[0.6875rem] text-destructive border-t border-border">{SPEECH_ERROR_TEXT[speech.error]}</p>}
                 <div className={`flex items-center gap-2 px-3 py-3 ${speech.error ? "" : "border-t border-border"}`}>
                   <input
+                    ref={inputRef}
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
                     onKeyDown={(e) => {

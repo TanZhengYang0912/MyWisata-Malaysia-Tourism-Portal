@@ -20,7 +20,7 @@ import { prepareExternalText } from '@/lib/chatbot/pii';
 export async function POST(request: Request) {
   const parsed = await parseBody(request, chatbotAskSchema);
   if (!parsed.ok) return parsed.response;
-  const { sessionKey, question, orderId } = parsed.data;
+  const { sessionKey, question, orderId, replyToMessageId } = parsed.data;
 
   const authClient = await createClient();
   const { data: { user } } = await authClient.auth.getUser();
@@ -81,7 +81,14 @@ export async function POST(request: Request) {
     const { data: recent } = await service.from('chatbot_messages').select('role, body')
       .eq('session_id', session.id).order('created_at', { ascending: false }).limit(6);
     const history = (recent ?? []).reverse().map((m) => ({ role: m.role === 'bot' ? 'bot' as const : 'user' as const, text: String(m.body ?? '') }));
-    result = await answerQuestion(cleaned.display, true, { userDb: user ? authClient : null, userId: user?.id ?? null, history });
+    // A quoted message is looked up here, only within this chat; the browser sends just its id.
+    let quote: { role: 'user' | 'bot'; text: string } | null = null;
+    if (replyToMessageId) {
+      const { data: quoted } = await service.from('chatbot_messages').select('role, body')
+        .eq('id', replyToMessageId).eq('session_id', session.id).maybeSingle();
+      if (quoted) quote = { role: quoted.role === 'bot' ? 'bot' : 'user', text: String(quoted.body ?? '') };
+    }
+    result = await answerQuestion(cleaned.display, true, { userDb: user ? authClient : null, userId: user?.id ?? null, history, quote });
   } else {
     result = await answerQuestion(cleaned.display, false);
   }
@@ -132,7 +139,7 @@ export async function POST(request: Request) {
   // CLAUDE-P4-EXTRAS.md Extra 1: language lets the widget localize that
   // feedback-flow chrome (see lib/chatbot/strings.ts) to match this reply.
   return apiOk({
-    sessionKey: session.session_key, answer: result.answer, botAnswered: result.kbMatched, messageId: botMsg.id, language: result.language, privacyBlocked,
+    sessionKey: session.session_key, answer: result.answer, botAnswered: result.kbMatched, messageId: botMsg.id, userMessageId: userMsg.id, language: result.language, privacyBlocked,
     listings: result.listings ?? [], comparison: result.comparison ?? null, refunds: result.refunds ?? [], orderContext,
   });
 }

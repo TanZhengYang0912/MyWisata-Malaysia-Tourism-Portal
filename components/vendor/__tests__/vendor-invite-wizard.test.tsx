@@ -16,8 +16,7 @@ describe('VendorInviteWizard contract', () => {
     expect(source).toContain("t('invite.actions.continueWithGoogle')");
     expect(source).toContain('/api/vendor-invite/auth/email/send');
     expect(source).toContain('/api/vendor-invite/auth/email/verify');
-    expect(source).toContain("provider: 'google'");
-    expect(source).toContain('/auth/callback?next=${encodeURIComponent(next)}');
+    expect(source).toContain("startGoogleSignIn({ captchaToken, action: 'invite_email_send', next: buildGoogleInvitationNext(token) })");
     expect(source).not.toContain('type="password"');
   });
 

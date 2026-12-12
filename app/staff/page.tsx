@@ -10,6 +10,7 @@ import { useRequireRole } from "@/components/providers/auth";
 import { createClient } from "@/lib/supabase/client";
 import { NotificationBell } from "@/components/shared/notification-bell";
 import { StaffJitPanel } from "@/components/admin/staff-jit-panel";
+import { StaffIdleGuard } from "@/components/providers/staff-idle-guard";
 
 export default function StaffHomePage() {
   const router = useRouter();
@@ -25,6 +26,7 @@ export default function StaffHomePage() {
   if (loading || !currentUser || staffMfaRequired || (staffPasskeyRequired && !staffVerified)) return <main className="flex min-h-screen items-center justify-center bg-background text-sm text-muted-foreground">{t("staffHome.loading")}</main>;
 
   return <main className="min-h-screen bg-background px-5 py-10 sm:px-8">
+    <StaffIdleGuard />
     <div className="mx-auto max-w-5xl">
       <header className="flex flex-col gap-5 rounded-3xl border border-border bg-card p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-8">
         <div>
@@ -33,7 +35,6 @@ export default function StaffHomePage() {
           <p className="mt-2 text-sm text-muted-foreground">{staffRoleNames.length ? staffRoleNames.join(" · ") : t("staffHome.noRole")}</p>
         </div>
         {staffPermissionKeys.includes("admin.withdrawal.approve") && <NotificationBell scope="staff" allHref="/admin/notifications" />}
-        {staffPasskeyRequired && <Link href="/auth/staff-verification?next=%2Fstaff" className="rounded-full border border-border px-4 py-2 text-sm">{t("staffSecurity")}</Link>}
         <Button type="button" variant="outline" onClick={signOut} className="gap-2"><LogOut size={16} />{t("staffHome.signOut")}</Button>
       </header>
 
