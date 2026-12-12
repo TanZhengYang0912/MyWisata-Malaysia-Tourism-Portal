@@ -1,44 +1,67 @@
 'use client';
 
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Building2, CheckCircle2, Copy, ExternalLink, Eye, Link2, Save, ShieldCheck } from 'lucide-react';
+import { Buildings2Icon } from '@solar-icons/react/linear/buildings-2';
+import { CheckCircleIcon } from '@solar-icons/react/linear/check-circle';
+import { CopyIcon } from '@solar-icons/react/linear/copy';
+import { SquareArrowRightUpIcon } from '@solar-icons/react/linear/square-arrow-right-up';
+import { EyeIcon } from '@solar-icons/react/linear/eye';
+import { LinkIcon } from '@solar-icons/react/linear/link';
+import { ShieldCheckIcon } from '@solar-icons/react/linear/shield-check';
 import { useAuth } from '@/hooks/use-auth';
 import ProductMediaUploader from '@/components/vendor/product-media-uploader';
 import VendorProfileGalleryManager from '@/components/vendor/vendor-profile-gallery-manager';
+import VendorOnboardingDocumentsPanel from '@/components/vendor/vendor-onboarding-documents-panel';
 import AiWritingAssistant from '@/components/vendor/ai-writing-assistant';
-import { BUSINESS_TYPE_OPTIONS, businessTypeLabel } from '@/lib/vendor/profile-ui';
+import { Checkbox } from '@/components/ui/checkbox';
+import { BUSINESS_TYPE_OPTIONS } from '@/lib/vendor/profile-ui';
+import { MAX_VENDOR_BUSINESS_TYPES, normalizeVendorBusinessTypes, type VendorBusinessType } from '@/lib/validation/vendor-schemas';
 import { vendorImageUrl } from '@/lib/storage/vendor-image';
 import { VendorPageHeader } from '@/components/vendor/vendor-page-header';
+import {
+  UnderlineSectionTabs,
+  UnderlineSectionTabsContent,
+  UnderlineSectionTabsList,
+  VendorDirtyBar,
+} from '@/components/vendor/vendor-primitives';
 
 type VendorProfile = {
   name: string;
   slug: string;
   description: string | null;
   business_type: string | null;
+  business_types?: string[] | null;
+  kind?: 'shop' | 'event' | null;
   logo_url: string | null;
   cover_url: string | null;
   status: string;
+  updated_at?: string | null;
 };
 
 type ProfileForm = {
   name: string;
   slug: string;
   description: string;
-  businessType: string;
+  businessTypes: VendorBusinessType[];
   logoUrl: string;
   coverUrl: string;
 };
 
+type ProfileSectionTab = 'identity' | 'visuals' | 'storefront' | 'verification';
+
 const MAX_DESCRIPTION_LENGTH = 2000;
-const FIELD_CLASS = 'mt-2 h-11 w-full rounded-xl border border-gray-200 dark:border-border bg-card px-3 text-sm text-gray-800 dark:text-foreground outline-none transition placeholder:text-gray-400 dark:placeholder:text-muted-foreground hover:border-gray-300 dark:hover:border-border focus:border-primary focus:ring-4 focus:ring-primary/10';
+const FIELD_CLASS = 'mt-2 h-11 w-full rounded-xl border border-input bg-card px-3.5 text-sm text-foreground outline-none transition placeholder:text-muted-foreground hover:border-foreground/25 focus:border-primary focus:ring-4 focus:ring-primary/10 dark:border-border dark:bg-background';
 
 function formFromProfile(data: VendorProfile): ProfileForm {
   return {
     name: data.name,
     slug: data.slug,
     description: data.description || '',
-    businessType: data.business_type || '',
+    businessTypes: normalizeVendorBusinessTypes({
+      businessTypes: data.business_types,
+      businessType: data.business_type,
+    }),
     logoUrl: data.logo_url || '',
     coverUrl: data.cover_url || '',
   };
@@ -66,22 +89,26 @@ export default function VendorProfilePage() {
   const { user } = useAuth();
   const vendorId = user?.activeVendorId;
   const [profile, setProfile] = useState<VendorProfile | null>(null);
-  const [form, setForm] = useState<ProfileForm>({ name: '', slug: '', description: '', businessType: '', logoUrl: '', coverUrl: '' });
+  const [form, setForm] = useState<ProfileForm>({ name: '', slug: '', description: '', businessTypes: [], logoUrl: '', coverUrl: '' });
   const [savedForm, setSavedForm] = useState<ProfileForm>(form);
+  const [activeTab, setActiveTab] = useState<ProfileSectionTab>('identity');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [businessTypesError, setBusinessTypesError] = useState<string | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiDraft, setAiDraft] = useState<string | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
   const isDirty = useMemo(() => !isSameForm(form, savedForm), [form, savedForm]);
+  const isShopVendor = profile?.kind !== 'event';
+  const hasLegacyOverflow = form.businessTypes.length > MAX_VENDOR_BUSINESS_TYPES;
   const publicProfileHref = vendorId ? `/guest/vendor/${vendorId}` : '#';
-  const selectedBusinessTypeIsLegacy = Boolean(form.businessType && !BUSINESS_TYPE_OPTIONS.some((option) => option.value === form.businessType));
 
-  useEffect(() => {
+  const loadProfile = useCallback(async () => {
     if (!vendorId) return;
-    fetch(`/api/vendors/${vendorId}`, { cache: 'no-store' }).then(async (response) => {
+    try {
+      const response = await fetch(`/api/vendors/${vendorId}`, { cache: 'no-store' });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error?.message || t('ui.profile.loadFailed'));
       const data = payload.data as VendorProfile;
@@ -89,13 +116,51 @@ export default function VendorProfilePage() {
       setProfile(data);
       setForm(nextForm);
       setSavedForm(nextForm);
-    }).catch((reason) => setError(reason instanceof Error ? reason.message : t('ui.profile.loadFailed'))).finally(() => setLoading(false));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('ui.profile.loadFailed'));
+    } finally {
+      setLoading(false);
+    }
+  }, [t, vendorId]);
+
+  useEffect(() => {
+    if (!vendorId) return;
+    let active = true;
+    fetch(`/api/vendors/${vendorId}`, { cache: 'no-store' })
+      .then(async (response) => {
+        const payload = await response.json();
+        if (!active) return;
+        if (!response.ok) throw new Error(payload.error?.message || t('ui.profile.loadFailed'));
+        const data = payload.data as VendorProfile;
+        const nextForm = formFromProfile(data);
+        setProfile(data);
+        setForm(nextForm);
+        setSavedForm(nextForm);
+      })
+      .catch((reason: unknown) => {
+        if (active) setError(reason instanceof Error ? reason.message : t('ui.profile.loadFailed'));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
   }, [t, vendorId]);
 
   function updateField<K extends keyof ProfileForm>(field: K, value: ProfileForm[K]) {
     setForm((current) => ({ ...current, [field]: value }));
     setMessage(null);
     setError(null);
+    if (field === 'businessTypes') setBusinessTypesError(null);
+  }
+
+  function toggleBusinessType(type: VendorBusinessType, checked: boolean) {
+    if (checked && !form.businessTypes.includes(type) && form.businessTypes.length >= MAX_VENDOR_BUSINESS_TYPES) {
+      return;
+    }
+    const next = checked
+      ? (form.businessTypes.includes(type) ? form.businessTypes : [...form.businessTypes, type])
+      : form.businessTypes.filter((item) => item !== type);
+    updateField('businessTypes', next);
   }
 
   async function generateProfileDraft() {
@@ -105,7 +170,12 @@ export default function VendorProfilePage() {
       const response = await fetch(`/api/vendors/${vendorId}/ai/content`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ surface: 'business_profile', name: form.name, businessType: form.businessType, description: form.description }),
+        body: JSON.stringify({
+          surface: 'business_profile',
+          name: form.name,
+          businessType: form.businessTypes[0] || '',
+          description: form.description,
+        }),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error?.message || t('ui.profile.aiUnavailable'));
@@ -118,11 +188,39 @@ export default function VendorProfilePage() {
   async function save(event?: FormEvent) {
     event?.preventDefault();
     if (!vendorId || !isDirty) return;
-    setSaving(true); setError(null); setMessage(null);
+    if (isShopVendor && form.businessTypes.length === 0) {
+      setActiveTab('identity');
+      setBusinessTypesError(t('ui.profile.businessTypesRequired'));
+      return;
+    }
+    if (form.businessTypes.length > MAX_VENDOR_BUSINESS_TYPES) {
+      setActiveTab('identity');
+      setBusinessTypesError(t('ui.profile.businessTypesTooMany', { max: MAX_VENDOR_BUSINESS_TYPES }));
+      return;
+    }
+    setSaving(true); setError(null); setMessage(null); setBusinessTypesError(null);
     try {
-      const response = await fetch(`/api/vendors/${vendorId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) });
+      const response = await fetch(`/api/vendors/${vendorId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: form.name,
+          slug: form.slug,
+          description: form.description,
+          businessTypes: form.businessTypes,
+          businessType: form.businessTypes[0] || '',
+          logoUrl: form.logoUrl,
+          coverUrl: form.coverUrl,
+          expectedUpdatedAt: profile?.updated_at ?? undefined,
+        }),
+      });
       const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error?.message || t('ui.profile.saveFailed'));
+      if (!response.ok) {
+        if (response.status === 409) {
+          await loadProfile();
+        }
+        throw new Error(payload.error?.message || t('ui.profile.saveFailed'));
+      }
       const nextProfile = payload.data as VendorProfile;
       const nextForm = formFromProfile(nextProfile);
       setProfile(nextProfile);
@@ -140,68 +238,296 @@ export default function VendorProfilePage() {
     setMessage(t('ui.profile.profileLinkCopied'));
   }
 
-  if (loading) return <div className="rounded-2xl bg-card p-8 text-sm text-gray-500 dark:text-muted-foreground">{t('ui.profile.loading')}</div>;
+  if (loading) {
+    return (
+      <div className="space-y-4">
+        <div className="h-12 w-56 animate-pulse rounded-2xl bg-muted" />
+        <div className="h-72 animate-pulse rounded-2xl border border-border bg-card" />
+      </div>
+    );
+  }
 
   const currentStatus = profile?.status || 'pending';
-  const statusTone = currentStatus === 'approved' ? 'border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-200' : currentStatus === 'suspended' ? 'border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 text-red-800 dark:text-red-200' : 'border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 text-amber-900 dark:text-amber-200';
+  const showOnboardingDocuments = Boolean(vendorId && (currentStatus === 'pending' || currentStatus === 'rejected'));
+  const statusTone = currentStatus === 'approved'
+    ? 'bg-emerald-500/10 text-emerald-800 ring-emerald-500/20 dark:text-emerald-200'
+    : currentStatus === 'suspended'
+      ? 'bg-rose-500/10 text-rose-800 ring-rose-500/20 dark:text-rose-200'
+      : 'bg-amber-500/10 text-amber-900 ring-amber-500/20 dark:text-amber-200';
+  const previewBusinessTypes = form.businessTypes.length > 0
+    ? form.businessTypes.map((type) => t(`ui.profile.businessTypes.${type}`)).join(' · ')
+    : t('ui.profile.notSelected');
 
-  return <div className="space-y-6">
-    <VendorPageHeader
-      eyebrow={<><Building2 size={15} aria-hidden="true" /> {t('ui.profile.vendorIdentity')}</>}
-      title={t('ui.profile.title')}
-      actions={<div className="flex w-full flex-col gap-2 sm:w-auto">
-        {isDirty && <span className="text-xs font-semibold text-amber-700 dark:text-amber-200">{t('ui.profile.unsavedChanges')}</span>}
-        <div className="grid w-full grid-cols-2 gap-2 sm:flex">
-          <button type="button" onClick={() => void copyPublicLink()} disabled={!vendorId} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-gray-200 dark:border-border bg-card px-2 py-2.5 text-xs font-semibold text-gray-700 dark:text-foreground transition hover:border-primary/30 hover:text-primary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/10 disabled:cursor-not-allowed disabled:opacity-50 sm:px-3.5 sm:text-sm"><Copy size={16} className="shrink-0" /> {t('ui.profile.copyProfileLink')}</button>
-          <button type="submit" form="business-profile-form" disabled={saving || !isDirty} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-2 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-50 sm:px-4 sm:text-sm"><Save size={16} className="shrink-0" /> {saving ? t('ui.profile.saving') : t('ui.profile.saveChanges')}</button>
+  const sectionTabs: { value: ProfileSectionTab; label: string }[] = [
+    { value: 'identity', label: t('ui.profile.tabs.identity') },
+    { value: 'visuals', label: t('ui.profile.tabs.visuals') },
+    { value: 'storefront', label: t('ui.profile.tabs.location') },
+    ...(showOnboardingDocuments ? [{ value: 'verification' as const, label: t('ui.profile.tabs.documents') }] : []),
+  ];
+
+  return (
+    <div className="space-y-6 pb-20">
+      <VendorPageHeader
+        title={t('ui.profile.title')}
+        actions={
+          <button
+            type="button"
+            onClick={() => void copyPublicLink()}
+            disabled={!vendorId}
+            aria-label={t('ui.profile.copyProfileLink')}
+            title={t('ui.profile.copyProfileLink')}
+            className="group inline-flex size-9 cursor-pointer items-center justify-center rounded-full border border-input bg-card p-0 text-xs font-semibold text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-[background-color,border-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-foreground/25 hover:bg-muted active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 dark:border-border dark:bg-secondary dark:shadow-none dark:hover:bg-secondary/80 sm:min-h-10 sm:w-auto sm:gap-2 sm:px-4 sm:py-2"
+          >
+            <CopyIcon size={15} className="shrink-0 transition-transform duration-150 group-hover:scale-110 motion-reduce:transform-none" />
+            <span className="hidden sm:inline">{t('ui.profile.copyProfileLink')}</span>
+          </button>
+        }
+      />
+
+      {error && <div role="alert" className="vp-sheet-up-in max-w-5xl rounded-2xl bg-rose-500/10 px-4 py-3 text-sm text-rose-700 ring-1 ring-rose-500/20 dark:text-rose-200">{error}</div>}
+      {message && <div role="status" className="vp-sheet-up-in max-w-5xl rounded-2xl border border-border bg-muted px-4 py-3 text-sm font-medium text-foreground">{message}</div>}
+
+      <UnderlineSectionTabs<ProfileSectionTab> value={activeTab} onValueChange={setActiveTab} className="space-y-6">
+        <UnderlineSectionTabsList<ProfileSectionTab>
+          ariaLabel={t('ui.profile.title')}
+          options={sectionTabs}
+        />
+
+      <form id="business-profile-form" onSubmit={(event) => void save(event)} className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="min-w-0">
+          <UnderlineSectionTabsContent value="identity" className="vp-panel-enter min-w-0 space-y-5">
+            <section className="space-y-6 rounded-2xl border border-border bg-card p-5 shadow-none sm:p-6">
+              <div className="flex items-start gap-3 border-b border-border pb-5">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary dark:text-foreground">
+                  <Buildings2Icon size={19} />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-foreground">{t('ui.profile.businessIdentity')}</h2>
+                </div>
+              </div>
+              <div className="grid gap-5 sm:grid-cols-2">
+                <label className="text-sm font-semibold text-foreground sm:col-span-2">
+                  {t('ui.profile.businessName')}
+                  <input required value={form.name} onChange={(event) => updateField('name', event.target.value)} className={FIELD_CLASS} />
+                </label>
+                <fieldset
+                  className="sm:col-span-2"
+                  aria-invalid={Boolean(businessTypesError || hasLegacyOverflow)}
+                  aria-describedby={businessTypesError || hasLegacyOverflow ? 'profile-business-types-hint profile-business-types-error' : 'profile-business-types-hint'}
+                >
+                  <legend className="mb-2 block w-full p-0 text-sm font-semibold text-foreground">
+                    <span className="flex w-full items-center justify-between gap-3">
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        <span>{t('ui.profile.businessType')}</span>
+                        <span className="text-xs font-normal text-muted-foreground">
+                          {t('ui.profile.businessTypesLimit', { max: MAX_VENDOR_BUSINESS_TYPES })}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-xs font-medium tabular-nums text-muted-foreground">
+                        {t('ui.profile.businessTypesCount', { selected: form.businessTypes.length, max: MAX_VENDOR_BUSINESS_TYPES })}
+                      </span>
+                    </span>
+                  </legend>
+                  <p id="profile-business-types-hint" className="mb-2.5 text-xs leading-5 text-muted-foreground">
+                    {t('ui.profile.primaryCategoryHint')}
+                  </p>
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    {BUSINESS_TYPE_OPTIONS.map((option) => {
+                      const id = `profile-business-type-${option.value}`;
+                      const checked = form.businessTypes.includes(option.value);
+                      const isPrimary = form.businessTypes[0] === option.value;
+                      const atLimit = !checked && form.businessTypes.length >= MAX_VENDOR_BUSINESS_TYPES;
+                      return (
+                        <label
+                          key={option.value}
+                          htmlFor={id}
+                          className={`flex min-h-11 items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-sm font-medium ring-1 transition ${
+                            checked
+                              ? 'bg-primary/[0.06] text-foreground ring-primary/40 dark:bg-primary/20'
+                              : 'bg-card text-foreground ring-input hover:bg-muted dark:ring-border dark:hover:bg-muted/60'
+                          } ${atLimit ? 'cursor-not-allowed opacity-55' : 'cursor-pointer'}`}
+                        >
+                          <Checkbox
+                            id={id}
+                            checked={checked}
+                            disabled={atLimit}
+                            onCheckedChange={(nextChecked) => toggleBusinessType(option.value, Boolean(nextChecked))}
+                          />
+                          <span className="min-w-0 flex-1 break-words leading-snug">{t(`ui.profile.businessTypes.${option.value}`)}</span>
+                          {isPrimary && (
+                            <span className="shrink-0 rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">
+                              {t('ui.profile.primaryCategoryBadge')}
+                            </span>
+                          )}
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {form.businessTypes.length >= MAX_VENDOR_BUSINESS_TYPES && !hasLegacyOverflow && (
+                    <p role="status" aria-live="polite" className="mt-2 text-xs leading-5 text-muted-foreground">
+                      {t('ui.profile.businessTypesAtLimit', { max: MAX_VENDOR_BUSINESS_TYPES })}
+                    </p>
+                  )}
+                  {form.businessTypes.includes('other') && (
+                    <p className="mt-2 text-xs leading-5 text-muted-foreground">
+                      {t('ui.profile.otherCategoryHint')}
+                    </p>
+                  )}
+                  {(businessTypesError || hasLegacyOverflow) && (
+                    <p id="profile-business-types-error" role="alert" className="mt-2 text-xs font-medium text-destructive">
+                      {businessTypesError ?? t('ui.profile.businessTypesTooMany', { max: MAX_VENDOR_BUSINESS_TYPES })}
+                    </p>
+                  )}
+                </fieldset>
+                <div className="text-sm font-semibold text-foreground sm:col-span-2">
+                  <label htmlFor="vendor-profile-description">{t('ui.profile.descriptionLabel')}</label>
+                  <div className="mt-3">
+                    <AiWritingAssistant
+                      draft={aiDraft}
+                      busy={aiBusy}
+                      error={aiError}
+                      onGenerate={() => void generateProfileDraft()}
+                      onApply={() => { if (aiDraft) updateField('description', aiDraft); setAiDraft(null); }}
+                      onDiscard={() => setAiDraft(null)}
+                    />
+                  </div>
+                  <textarea
+                    id="vendor-profile-description"
+                    value={form.description}
+                    maxLength={MAX_DESCRIPTION_LENGTH}
+                    onChange={(event) => updateField('description', event.target.value)}
+                    rows={5}
+                    className="mt-3 w-full rounded-2xl border border-input bg-card px-3.5 py-3 text-sm leading-6 text-foreground outline-none transition placeholder:text-muted-foreground hover:border-foreground/25 focus:border-primary focus:ring-4 focus:ring-primary/10 dark:border-border dark:bg-background"
+                  />
+                  <span className="mt-1 block text-right text-xs font-medium tabular-nums text-muted-foreground">
+                    {form.description.length} / {MAX_DESCRIPTION_LENGTH}
+                  </span>
+                </div>
+              </div>
+            </section>
+          </UnderlineSectionTabsContent>
+
+          <UnderlineSectionTabsContent value="visuals" className="vp-panel-enter min-w-0 space-y-5">
+              <section className="space-y-6 rounded-2xl border border-border bg-card p-5 shadow-none sm:p-6">
+                <div className="flex items-start gap-3 border-b border-border pb-5">
+                  <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary dark:text-foreground">
+                    <EyeIcon size={19} />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-bold text-foreground">{t('ui.profile.brandAssets')}</h2>
+                  </div>
+                </div>
+                <div className="grid gap-6 lg:grid-cols-2">
+                  <div>
+                    <label className="text-sm font-semibold text-foreground">{t('ui.profile.logo')}</label>
+                    <div className="mt-2">
+                      <ProductMediaUploader vendorId={vendorId || ''} shape="square" value={vendorImageUrl(form.logoUrl)} successMessage={t('ui.profile.logoUploaded')} onUploaded={(media) => updateField('logoUrl', media.url)} onError={(uploadError) => setError(uploadError || null)} />
+                    </div>
+                    <button type="button" onClick={() => updateField('logoUrl', '')} disabled={!form.logoUrl} className="mt-2 cursor-pointer text-xs font-semibold text-muted-foreground underline underline-offset-4 transition-colors hover:text-rose-600 disabled:cursor-not-allowed disabled:no-underline disabled:opacity-50 dark:hover:text-rose-300">
+                      {t('ui.profile.removeLogo')}
+                    </button>
+                  </div>
+                  <div>
+                    <label className="text-sm font-semibold text-foreground">{t('ui.profile.coverImage')}</label>
+                    <div className="mt-2">
+                      <ProductMediaUploader vendorId={vendorId || ''} shape="cover" value={vendorImageUrl(form.coverUrl)} successMessage={t('ui.profile.coverUploaded')} onUploaded={(media) => updateField('coverUrl', media.url)} onError={(uploadError) => setError(uploadError || null)} />
+                    </div>
+                    <button type="button" onClick={() => updateField('coverUrl', '')} disabled={!form.coverUrl} className="mt-2 cursor-pointer text-xs font-semibold text-muted-foreground underline underline-offset-4 transition-colors hover:text-rose-600 disabled:cursor-not-allowed disabled:no-underline disabled:opacity-50 dark:hover:text-rose-300">
+                      {t('ui.profile.removeCover')}
+                    </button>
+                  </div>
+                </div>
+              </section>
+              <VendorProfileGalleryManager vendorId={vendorId || ''} />
+          </UnderlineSectionTabsContent>
+
+          <UnderlineSectionTabsContent value="storefront" className="vp-panel-enter min-w-0 space-y-5">
+            <section className="rounded-2xl border border-border bg-card p-5 shadow-none sm:p-6">
+              <div className="flex items-start gap-3">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary dark:text-foreground">
+                  <LinkIcon size={19} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-base font-bold text-foreground">{t('ui.profile.publicProfileLink')}</h2>
+                  <input value={form.slug} onChange={(event) => updateField('slug', event.target.value)} className={`${FIELD_CLASS} font-mono text-xs`} />
+                  <p className="mt-2 text-xs text-muted-foreground">{t('ui.profile.slugHelp')}</p>
+                </div>
+              </div>
+            </section>
+          </UnderlineSectionTabsContent>
+
+          {showOnboardingDocuments && vendorId && (
+            <UnderlineSectionTabsContent value="verification" className="vp-panel-enter min-w-0 space-y-5">
+              <VendorOnboardingDocumentsPanel vendorId={vendorId} />
+            </UnderlineSectionTabsContent>
+          )}
         </div>
-      </div>}
-    />
 
-    {error && <div role="alert" className="max-w-5xl rounded-xl border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-200">{error}</div>}
-    {message && <div role="status" className="max-w-5xl rounded-xl border border-primary/20 bg-secondary px-4 py-3 text-sm text-primary">{message}</div>}
+        <aside className="space-y-5 xl:sticky xl:top-6 xl:self-start">
+          <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-none">
+            <div className="flex items-center justify-between border-b border-border px-5 py-4">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.07em] text-primary">{t('ui.profile.livePreview')}</p>
+                <h2 className="mt-0.5 text-base font-bold text-foreground">{t('ui.profile.publicProfile')}</h2>
+              </div>
+              <EyeIcon size={18} className="text-muted-foreground" />
+            </div>
+            <div className="relative h-36 overflow-hidden bg-secondary">
+              <ProfileImage src={form.coverUrl} alt={t('ui.profile.coverPreviewAlt')} fallback={t('ui.profile.coverImage')} className="h-full w-full object-cover" />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/45 to-transparent" />
+            </div>
+            <div className="relative px-5 pb-5">
+              <div className="-mt-9 flex size-16 overflow-hidden rounded-2xl border-4 border-card bg-card shadow-sm">
+                <ProfileImage src={form.logoUrl} alt={t('ui.profile.logoPreviewAlt')} fallback={t('ui.profile.logo')} className="h-full w-full object-cover" />
+              </div>
+              <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.06em] text-primary">{previewBusinessTypes}</p>
+              <h3 className="mt-1 break-words text-xl font-bold tracking-[-0.02em] text-foreground">{form.name || t('ui.profile.businessNameFallback')}</h3>
+              {form.description && <p className="mt-3 line-clamp-4 text-sm leading-6 text-muted-foreground">{form.description}</p>}
+              <a href={publicProfileHref} target="_blank" rel="noreferrer" className="group mt-5 inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline">
+                {t('ui.profile.viewPublicProfile')} <SquareArrowRightUpIcon size={14} className="transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 motion-reduce:transform-none" />
+              </a>
+            </div>
+          </section>
 
-    <form id="business-profile-form" onSubmit={(event) => void save(event)} className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-      <div className="min-w-0 space-y-5">
-        <section className="space-y-6 rounded-2xl border border-gray-100 dark:border-border bg-card p-5 shadow-sm sm:p-6">
-          <div className="flex items-start gap-3 border-b border-gray-100 dark:border-border pb-5"><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary"><Building2 size={19} /></div><div><h2 className="text-base font-bold text-gray-950 dark:text-foreground">{t('ui.profile.businessIdentity')}</h2></div></div>
-          <div className="grid gap-5 sm:grid-cols-2">
-            <label className="text-sm font-semibold text-gray-700 dark:text-foreground">{t('ui.profile.businessName')}<input required value={form.name} onChange={(event) => updateField('name', event.target.value)} className={FIELD_CLASS} /></label>
-            <label className="text-sm font-semibold text-gray-700 dark:text-foreground">{t('ui.profile.businessType')}<select value={form.businessType} onChange={(event) => updateField('businessType', event.target.value)} className={`${FIELD_CLASS} cursor-pointer`}><option value="">{t('ui.profile.selectBusinessType')}</option>{selectedBusinessTypeIsLegacy && <option value={form.businessType}>{t('ui.profile.currentBusinessType', { type: businessTypeLabel(form.businessType) })}</option>}{BUSINESS_TYPE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{t(`ui.profile.businessTypes.${option.value}`)}</option>)}</select></label>
-             <div className="text-sm font-semibold text-gray-700 dark:text-foreground sm:col-span-2"><label htmlFor="vendor-profile-description">{t('ui.profile.descriptionLabel')}</label><div className="mt-3"><AiWritingAssistant draft={aiDraft} busy={aiBusy} error={aiError} onGenerate={() => void generateProfileDraft()} onApply={() => { if (aiDraft) updateField('description', aiDraft); setAiDraft(null); }} onDiscard={() => setAiDraft(null)} /></div><textarea id="vendor-profile-description" value={form.description} maxLength={MAX_DESCRIPTION_LENGTH} onChange={(event) => updateField('description', event.target.value)} rows={5} className="mt-3 w-full rounded-xl border border-gray-200 dark:border-border bg-card px-3 py-3 text-sm leading-6 text-gray-800 dark:text-foreground outline-none transition placeholder:text-gray-400 dark:placeholder:text-muted-foreground hover:border-gray-300 dark:hover:border-border focus:border-primary focus:ring-4 focus:ring-primary/10" /><span className="mt-1 block text-right text-xs font-medium text-gray-400 dark:text-muted-foreground">{form.description.length} / {MAX_DESCRIPTION_LENGTH}</span></div>
+          <section className={`rounded-2xl p-5 ring-1 ${statusTone}`}>
+            <div className="flex items-start gap-3">
+              <div className="mt-0.5 rounded-full bg-card/75 p-1.5">
+                <ShieldCheckIcon size={17} />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-sm font-bold">{t(`ui.profile.statusLabels.${currentStatus}`)}</h2>
+                  {currentStatus === 'approved' && <CheckCircleIcon size={16} />}
+                </div>
+                <p className="mt-1.5 text-xs leading-5 opacity-85">{t(`ui.profile.statusDescriptions.${currentStatus}`)}</p>
+              </div>
+            </div>
+          </section>
+
+          <div className="rounded-2xl border border-border bg-card p-5">
+            <p className="text-sm font-semibold text-foreground">{t('ui.profile.updateLocation')}</p>
+            <a href="/vendor/outlets" className="group mt-3 inline-flex items-center rounded-full border border-input bg-card px-4 py-2 text-xs font-semibold text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-[background-color,border-color,transform] duration-150 hover:border-foreground/25 hover:bg-muted active:scale-[0.97] dark:border-border dark:bg-secondary dark:shadow-none dark:hover:bg-secondary/80">
+              {t('ui.profile.manageOutlets')} <SquareArrowRightUpIcon size={14} className="ml-1.5 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 motion-reduce:transform-none" />
+            </a>
           </div>
-        </section>
+        </aside>
+      </form>
+      </UnderlineSectionTabs>
 
-        <section className="space-y-6 rounded-2xl border border-gray-100 dark:border-border bg-card p-5 shadow-sm sm:p-6">
-          <div className="flex items-start gap-3 border-b border-gray-100 dark:border-border pb-5"><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-200"><Eye size={19} /></div><div><h2 className="text-base font-bold text-gray-950 dark:text-foreground">{t('ui.profile.brandAssets')}</h2></div></div>
-          <div className="grid gap-6 lg:grid-cols-2">
-            <div><label className="text-sm font-semibold text-gray-700 dark:text-foreground">{t('ui.profile.logo')}</label><div className="mt-2 rounded-xl border border-gray-100 dark:border-border bg-gray-50/70 dark:bg-muted/70 p-3"><ProductMediaUploader vendorId={vendorId || ''} shape="square" value={vendorImageUrl(form.logoUrl)} successMessage={t('ui.profile.logoUploaded')} onUploaded={(media) => updateField('logoUrl', media.url)} onError={(uploadError) => setError(uploadError || null)} /></div><button type="button" onClick={() => updateField('logoUrl', '')} disabled={!form.logoUrl} className="mt-2 text-xs font-semibold text-gray-500 dark:text-muted-foreground underline underline-offset-4 hover:text-red-600 dark:hover:text-red-300 disabled:cursor-not-allowed disabled:no-underline disabled:opacity-50">{t('ui.profile.removeLogo')}</button></div>
-            <div><label className="text-sm font-semibold text-gray-700 dark:text-foreground">{t('ui.profile.coverImage')}</label><div className="mt-2 rounded-xl border border-gray-100 dark:border-border bg-gray-50/70 dark:bg-muted/70 p-3"><ProductMediaUploader vendorId={vendorId || ''} shape="cover" value={vendorImageUrl(form.coverUrl)} successMessage={t('ui.profile.coverUploaded')} onUploaded={(media) => updateField('coverUrl', media.url)} onError={(uploadError) => setError(uploadError || null)} /></div><button type="button" onClick={() => updateField('coverUrl', '')} disabled={!form.coverUrl} className="mt-2 text-xs font-semibold text-gray-500 dark:text-muted-foreground underline underline-offset-4 hover:text-red-600 dark:hover:text-red-300 disabled:cursor-not-allowed disabled:no-underline disabled:opacity-50">{t('ui.profile.removeCover')}</button></div>
-          </div>
-        </section>
-
-        <VendorProfileGalleryManager vendorId={vendorId || ''} />
-
-        <section className="rounded-2xl border border-gray-100 dark:border-border bg-card p-5 shadow-sm sm:p-6">
-          <div className="flex items-start gap-3"><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gray-100 dark:bg-muted text-gray-600 dark:text-muted-foreground"><Link2 size={19} /></div><div className="min-w-0 flex-1"><h2 className="text-base font-bold text-gray-950 dark:text-foreground">{t('ui.profile.publicProfileLink')}</h2><input value={form.slug} onChange={(event) => updateField('slug', event.target.value)} className={`${FIELD_CLASS} font-mono text-xs`} /><p className="mt-2 text-xs text-gray-400 dark:text-muted-foreground">{t('ui.profile.slugHelp')}</p></div></div>
-        </section>
-
-        <div className="flex justify-end border-t border-gray-100 dark:border-border pt-4">
-          <button type="submit" disabled={saving || !isDirty} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"><Save size={16} /> {saving ? t('ui.profile.saving') : t('ui.profile.saveChanges')}</button>
-        </div>
-      </div>
-
-      <aside className="space-y-5 xl:sticky xl:top-6 xl:self-start">
-        <section className="overflow-hidden rounded-2xl border border-gray-100 dark:border-border bg-card shadow-sm">
-          <div className="flex items-center justify-between border-b border-gray-100 dark:border-border px-5 py-4"><div><p className="text-xs font-bold text-primary">{t('ui.profile.livePreview')}</p><h2 className="mt-1 text-base font-bold text-gray-950 dark:text-foreground">{t('ui.profile.publicProfile')}</h2></div><Eye size={18} className="text-gray-400 dark:text-muted-foreground" /></div>
-          <div className="relative h-36 overflow-hidden bg-secondary"><ProfileImage src={form.coverUrl} alt={t('ui.profile.coverPreviewAlt')} fallback={t('ui.profile.coverImage')} className="h-full w-full object-cover" /><div className="absolute inset-0 bg-gradient-to-t from-gray-950/35 to-transparent" /></div>
-          <div className="relative px-5 pb-5"><div className="-mt-9 flex h-16 w-16 overflow-hidden rounded-2xl border-4 border-white bg-card shadow-sm"><ProfileImage src={form.logoUrl} alt={t('ui.profile.logoPreviewAlt')} fallback={t('ui.profile.logo')} className="h-full w-full object-cover" /></div><p className="mt-4 text-[11px] font-bold text-primary">{form.businessType ? t(`ui.profile.businessTypes.${form.businessType}`) : t('ui.profile.notSelected')}</p><h3 className="mt-1 break-words text-xl font-bold tracking-tight text-gray-950 dark:text-foreground">{form.name || t('ui.profile.businessNameFallback')}</h3>{form.description && <p className="mt-3 line-clamp-4 text-sm leading-6 text-gray-500 dark:text-muted-foreground">{form.description}</p>}<a href={publicProfileHref} target="_blank" rel="noreferrer" className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-primary hover:underline">{t('ui.profile.viewPublicProfile')} <ExternalLink size={14} /></a></div>
-        </section>
-
-        <section className={`rounded-2xl border p-5 ${statusTone}`}><div className="flex items-start gap-3"><div className="mt-0.5 rounded-full bg-card/70 p-1.5"><ShieldCheck size={17} /></div><div><div className="flex items-center gap-2"><h2 className="text-sm font-bold">{t(`ui.profile.statusLabels.${currentStatus}`)}</h2>{currentStatus === 'approved' && <CheckCircle2 size={16} />}</div><p className="mt-2 text-sm leading-6 opacity-80">{t(`ui.profile.statusDescriptions.${currentStatus}`)}</p></div></div></section>
-
-        <div className="rounded-2xl border border-dashed border-gray-200 dark:border-border bg-gray-50/70 dark:bg-muted/70 p-5"><p className="text-sm font-bold text-gray-800 dark:text-foreground">{t('ui.profile.updateLocation')}</p><a href="/vendor/outlets" className="mt-3 inline-flex text-sm font-bold text-primary hover:underline">{t('ui.profile.manageOutlets')} <ExternalLink size={14} className="ml-1.5" /></a></div>
-      </aside>
-    </form>
-  </div>;
+      <VendorDirtyBar
+        visible={isDirty}
+        label={t('ui.profile.unsavedChanges')}
+        discardLabel={t('ui.common.discard')}
+        saveLabel={saving ? t('ui.profile.saving') : t('ui.profile.saveChanges')}
+        saving={saving}
+        onDiscard={() => {
+          setForm(savedForm);
+          setMessage(null);
+          setError(null);
+          setBusinessTypesError(null);
+        }}
+        formId="business-profile-form"
+      />
+    </div>
+  );
 }

@@ -35,6 +35,7 @@ vi.mock("@/lib/stripe", () => ({
 }));
 
 import { createClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/service";
 import { resolveServerCustomerCapability, customerCapabilityFailure } from "@/lib/auth/customer-capabilities.server";
 import { getActivities } from "@/backend/domains/catalogue";
 import { getCachedActivities } from "@/lib/cache/catalogue-cache";
@@ -50,6 +51,9 @@ describe("POST /api/checkout/prepare (Free Activity Reservations)", () => {
   const vendorId = "ven-free-707";
 
   function setupMocks() {
+    vi.mocked(createServiceClient).mockReturnValue({
+      rpc: vi.fn().mockResolvedValue({ data: true, error: null }),
+    } as unknown as ReturnType<typeof createServiceClient>);
     vi.mocked(resolveServerCustomerCapability).mockResolvedValue({
       allowed: true,
       blockerCode: null,

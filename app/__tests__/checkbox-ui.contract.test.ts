@@ -19,7 +19,7 @@ describe("unified checkbox UI contract", () => {
 
   it("keeps the shared Radix checkbox aligned with the global treatment", () => {
     const source = read("components/ui/checkbox.tsx");
-    expect(source).toContain("rounded-lg");
+    expect(source).toContain("rounded-[4px]");
     expect(source).toContain("data-[state=checked]:bg-primary");
     expect(source).toContain("focus-visible:ring");
     expect(source).toContain("disabled:opacity-50");

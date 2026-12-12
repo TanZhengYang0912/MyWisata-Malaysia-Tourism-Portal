@@ -19,10 +19,9 @@ describe('vendor mobile record lists and outlet cards', () => {
     expect(source).toContain('hidden md:block');
   });
 
-  it('uses one shared mobile card frame across orders, event orders, and redemptions', () => {
+  it('uses one shared mobile card frame across orders, redemptions, and outlets', () => {
     const routePaths = [
       'app/vendor/orders/page.tsx',
-      'app/vendor/event-orders/page.tsx',
       'app/vendor/redemptions/page.tsx',
       'app/vendor/outlets/page.tsx',
     ];
@@ -38,20 +37,23 @@ describe('vendor mobile record lists and outlet cards', () => {
     expect(source.includes('data-mobile-order-list')).toBe(true);
     expect(source.includes('xl:hidden')).toBe(true);
     expect(source.includes('hidden overflow-x-auto xl:block')).toBe(true);
-    expect(source.includes('xl:grid-cols-[32px_minmax(140px,1.2fr)_minmax(190px,1.6fr)')).toBe(true);
+    expect(source.includes('xl:grid-cols-[32px_minmax(145px,1.1fr)_minmax(190px,1.5fr)')).toBe(true);
   });
 
   it('uses normal mobile bottom spacing without the floating chat launcher', () => {
-    const layout = read('app/vendor/layout.tsx');
-    expect(layout.includes('pb-8')).toBe(true);
-    expect(layout.includes('pb-24')).toBe(false);
+    const shell = read('components/layout/vendor-portal-shell.tsx');
+    expect(shell.includes('pb-8')).toBe(true);
+    expect(shell.includes('pb-24')).toBe(false);
 
     for (const routePath of [
       'app/vendor/orders/page.tsx',
-      'app/vendor/event-orders/page.tsx',
       'app/vendor/redemptions/page.tsx',
     ]) {
       expect(read(routePath).includes('pb-0 lg:pb-24')).toBe(true);
     }
+
+    const eventOrders = read('app/vendor/event-orders/page.tsx');
+    expect(eventOrders.includes('pb-8')).toBe(true);
+    expect(eventOrders.includes('pb-24')).toBe(false);
   });
 });

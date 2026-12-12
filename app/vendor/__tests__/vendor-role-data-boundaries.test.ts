@@ -61,7 +61,7 @@ describe('Vendor role data boundaries', () => {
     );
   });
 
-  it('removes other Outlet offers from scoped Product responses', () => {
+  it('preserves scoped Product responses and the explicit Outlet metadata view', () => {
     const products = source('app/api/vendors/[vendorId]/products/route.ts');
     const outlets = source('app/api/vendors/[vendorId]/outlets/route.ts');
 
@@ -74,7 +74,7 @@ describe('Vendor role data boundaries', () => {
     expect(products).toContain('booking_metadata');
     expect(outlets).toContain('metadataOnly');
     expect(outlets).toContain('booking_metadata');
-    expect(outlets).toContain('access.access.isOutletManager ||');
+    expect(outlets).toContain("const metadataOnly = url.searchParams.get('view') === 'booking_metadata'");
     expect(outlets).toContain('id,name,city,state,status,operating_hours');
   });
 

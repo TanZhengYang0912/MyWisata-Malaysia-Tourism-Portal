@@ -42,7 +42,7 @@
     },
     {
       "path": "/api/cron/expire-checkout-sessions",
-      "schedule": "*/5 * * * *"
+      "schedule": "* * * * *"
     },
     {
       "path": "/api/cron/process-event-refunds",

@@ -1,8 +1,54 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { authorizeVendor } from '@/lib/vendor-authorization';
 import { apiFail, apiOk } from '@/lib/validation/schemas';
 import { validateVendorDocument, safeDocumentName } from '@/lib/vendor/onboarding-documents';
+import { auditAndNotify } from '@/lib/audit';
 
 interface Props { params: Promise<{ vendorId: string }> }
+
+const UPLOAD_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{7,63}$/i;
+
+function normalizeUploadId(rawValue: FormDataEntryValue | null, headerValue: string | null): string | null | 'invalid' {
+  const candidate = typeof rawValue === 'string' && rawValue.trim()
+    ? rawValue.trim()
+    : headerValue?.trim() || '';
+  if (!candidate) return null;
+  if (!UPLOAD_ID_PATTERN.test(candidate)) return 'invalid';
+  return candidate;
+}
+
+async function applyOnboardingResubmissionTransition(
+  serviceDb: SupabaseClient,
+  vendorId: string,
+  documentId: string,
+) {
+  const nowIso = new Date().toISOString();
+  await serviceDb
+    .from('vendor_onboarding_profiles')
+    .update({ status: 'submitted', updated_at: nowIso })
+    .eq('vendor_id', vendorId);
+
+  const { data: resubmittedVendor } = await serviceDb
+    .from('vendors')
+    .update({ status: 'pending', updated_at: nowIso })
+    .eq('id', vendorId)
+    .eq('status', 'rejected')
+    .neq('kind', 'event')
+    .select('id,status')
+    .maybeSingle();
+
+  if (resubmittedVendor) {
+    await auditAndNotify({
+      action: 'vendor.resubmitted',
+      entityType: 'vendor',
+      entityId: vendorId,
+      beforeData: { status: 'rejected' },
+      afterData: { status: 'pending', document_id: documentId },
+    }).catch(() => {});
+  }
+
+  return Boolean(resubmittedVendor);
+}
 
 export async function POST(request: Request, { params }: Props) {
   const { vendorId } = await params;
@@ -13,17 +59,47 @@ export async function POST(request: Request, { params }: Props) {
   try { form = await request.formData(); } catch { return apiFail('INVALID_FORM', 'Could not parse form data', 400); }
   const documentType = form.get('documentType');
   const file = form.get('file');
+  const uploadId = normalizeUploadId(form.get('uploadId'), request.headers.get('idempotency-key'));
+  if (uploadId === 'invalid') {
+    return apiFail('INVALID_UPLOAD_ID', 'uploadId must be 8-64 alphanumeric characters, hyphens, or underscores', 422);
+  }
   if (typeof documentType !== 'string' || !/^[a-z][a-z0-9_-]{2,59}$/i.test(documentType) || !(file instanceof File)) {
     return apiFail('MISSING_FIELDS', 'documentType and file are required', 422);
   }
   const checked = await validateVendorDocument(file);
   if (!checked.ok) return apiFail(checked.code, 'Document must be a valid PDF or image under 10 MB', 422);
 
-  const path = `${vendorId}/${crypto.randomUUID()}-${safeDocumentName(file.name)}`;
-  const storage = access.access.serviceDb.storage.from('vendor-documents');
-  const uploaded = await storage.upload(path, checked.buffer, { contentType: file.type, upsert: false });
+  const serviceDb = access.access.serviceDb;
+
+  // Reconcile retries before writing storage or inserting another row.
+  if (uploadId) {
+    const { data: existing, error: lookupError } = await serviceDb
+      .from('vendor_documents')
+      .select('id,document_type,original_name,status,created_at,client_upload_id')
+      .eq('vendor_id', vendorId)
+      .eq('client_upload_id', uploadId)
+      .maybeSingle();
+    if (lookupError && lookupError.code !== '42703') {
+      return apiFail('DB_ERROR', lookupError.message, 500);
+    }
+    if (existing) {
+      const resubmitted = await applyOnboardingResubmissionTransition(serviceDb, vendorId, existing.id);
+      return apiOk({ ...existing, deduplicated: true, vendorStatus: resubmitted ? 'pending' : undefined }, { status: 200 });
+    }
+  }
+
+  const safeName = safeDocumentName(file.name);
+  const path = uploadId
+    ? `${vendorId}/${uploadId}-${safeName}`
+    : `${vendorId}/${crypto.randomUUID()}-${safeName}`;
+  const storage = serviceDb.storage.from('vendor-documents');
+  const uploaded = await storage.upload(path, checked.buffer, {
+    contentType: file.type,
+    upsert: Boolean(uploadId),
+  });
   if (uploaded.error) return apiFail('UPLOAD_FAILED', 'Unable to upload document', 502);
-  const { data, error } = await access.access.serviceDb.from('vendor_documents').insert({
+
+  const insertPayload: Record<string, unknown> = {
     vendor_id: vendorId,
     document_type: documentType,
     storage_path: path,
@@ -31,13 +107,47 @@ export async function POST(request: Request, { params }: Props) {
     mime_type: file.type,
     file_size: file.size,
     uploaded_by: access.access.userId,
-  }).select('id,document_type,original_name,status,created_at').single();
-  if (error) {
-    await storage.remove([path]);
-    return apiFail('DB_ERROR', error.message, 500);
+    ...(uploadId ? { client_upload_id: uploadId } : {}),
+  };
+
+  let { data, error } = await serviceDb
+    .from('vendor_documents')
+    .insert(insertPayload)
+    .select('id,document_type,original_name,status,created_at')
+    .single();
+
+  if (error?.code === '23505' && uploadId) {
+    const { data: existing } = await serviceDb
+      .from('vendor_documents')
+      .select('id,document_type,original_name,status,created_at')
+      .eq('vendor_id', vendorId)
+      .eq('client_upload_id', uploadId)
+      .maybeSingle();
+    if (existing) {
+      const resubmitted = await applyOnboardingResubmissionTransition(serviceDb, vendorId, existing.id);
+      return apiOk({ ...existing, deduplicated: true, vendorStatus: resubmitted ? 'pending' : undefined }, { status: 200 });
+    }
   }
-  await access.access.serviceDb.from('vendor_onboarding_profiles').update({ status: 'submitted', updated_at: new Date().toISOString() }).eq('vendor_id', vendorId);
-  return apiOk(data, { status: 201 });
+
+  if (error?.code === '42703' && uploadId) {
+    // Graceful fallback if local DB has not yet applied the client_upload_id migration.
+    delete insertPayload.client_upload_id;
+    const retryInsert = await serviceDb
+      .from('vendor_documents')
+      .insert(insertPayload)
+      .select('id,document_type,original_name,status,created_at')
+      .single();
+    data = retryInsert.data;
+    error = retryInsert.error;
+  }
+
+  if (error || !data) {
+    await storage.remove([path]);
+    return apiFail('DB_ERROR', error?.message || 'Unable to save document metadata', 500);
+  }
+
+  const resubmitted = await applyOnboardingResubmissionTransition(serviceDb, vendorId, data.id);
+  return apiOk({ ...data, ...(resubmitted ? { vendorStatus: 'pending' } : {}) }, { status: 201 });
 }
 
 export async function GET(_request: Request, { params }: Props) {

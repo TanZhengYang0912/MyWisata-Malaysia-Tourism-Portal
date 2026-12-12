@@ -74,18 +74,20 @@ export function LanguageSwitcher({ compact = false, className }: { compact?: boo
           aria-label={t("language.label")}
           aria-busy={saving}
           className={cn(
-            "rounded-xl border border-border bg-background text-sm text-foreground transition focus-visible:border-primary focus-visible:ring-4 focus-visible:ring-primary/10 disabled:cursor-wait disabled:opacity-60",
-            compact ? "h-9 min-w-0 flex-1 px-3" : "h-10 min-w-44 px-3",
+            "text-sm text-foreground transition disabled:cursor-wait disabled:opacity-60 focus-visible:border-primary focus-visible:ring-4 focus-visible:ring-primary/10",
+            compact
+              ? "h-10 min-w-0 flex-1 rounded-full border border-input bg-card px-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-foreground/25 hover:bg-muted dark:border-border dark:bg-secondary/65 dark:shadow-none dark:hover:bg-secondary"
+              : "h-10 min-w-44 rounded-xl border border-input bg-card px-3 dark:border-border dark:bg-background",
           )}
         >
           <SelectValue />
         </SelectTrigger>
         <SelectContent
           align="end"
-          className="min-w-[var(--radix-select-trigger-width)] rounded-xl border-border shadow-[0_12px_32px_rgba(1,0,102,0.14)]"
+          className="min-w-[10.5rem]"
         >
           {LANGUAGE_OPTIONS.map(({ locale, label }) => (
-            <SelectItem key={locale} value={locale} className="rounded-lg py-2">
+            <SelectItem key={locale} value={locale}>
               {label}
             </SelectItem>
           ))}

@@ -1,10 +1,18 @@
+import { translateCommon } from "@/tests/stubs/common-translation";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { VendorProductCardData } from "@/lib/customer/vendor-page";
 
 vi.mock("next/link", () => ({ default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => <a href={href} {...props}>{children}</a> }));
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string, options?: { count?: number }) => options?.count === undefined ? key : `${key}:${options.count}` }) }));
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({
+    t: (key: string, options?: Record<string, unknown>) => {
+      if (key.startsWith("common:")) return translateCommon(key, options);
+      return options?.count === undefined ? key : `${key}:${options.count}`;
+    },
+  }),
+}));
 vi.mock("@/components/providers/wishlist", () => ({
   useOptionalWishlist: () => ({}),
   useWishlist: () => ({ savedIds: new Set<string>(), savedOutletIds: new Set<string>(), toggleSaved: vi.fn(), toggleSavedOutlet: vi.fn() }),

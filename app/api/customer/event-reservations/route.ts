@@ -1,5 +1,10 @@
 import { privateCheckoutJson } from '@/lib/checkout/guest-session';
-import { resolveCheckoutSubject, resolveCheckoutContact } from '@/lib/checkout/subject';
+import {
+  enforceAuthenticatedCheckoutRateLimit,
+  resolveCheckoutSubject,
+  resolveCheckoutContact,
+} from '@/lib/checkout/subject';
+import { verifyTurnstileChallenge } from '@/lib/security/turnstile';
 import { createHash } from 'node:crypto';
 import { parseBody, eventCheckoutSchema } from '@/lib/validation/schemas';
 import { planCheckoutPayment, startCheckoutPayment, type PreparedCheckout } from '@/lib/checkout/start-payment';
@@ -36,6 +41,18 @@ export async function POST(request: Request) {
   const user = { subject, contact };
   const planned = planCheckoutPayment(body.paymentMethod, body.paymentProvider ?? undefined, user);
   if (!planned.ok) return planned.response;
+
+  const turnstile = await verifyTurnstileChallenge(request);
+  if (!turnstile.ok) {
+    return privateCheckoutJson(
+      { data: null, error: { code: turnstile.code, message: turnstile.message } },
+      { status: turnstile.status },
+    );
+  }
+  if (subject.kind === 'account') {
+    const rateLimited = await enforceAuthenticatedCheckoutRateLimit(request, subject.userId);
+    if (rateLimited) return rateLimited;
+  }
 
   const requestHash = createHash('sha256').update(JSON.stringify({
     kind: 'event', subject, contact,

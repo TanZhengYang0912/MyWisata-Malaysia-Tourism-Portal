@@ -7,6 +7,7 @@ import type Stripe from 'stripe';
 import { enqueueUserTransactionEmail } from '@/lib/email/events';
 import { getPaymentEmailType } from '@/lib/email/payment';
 import { emitOrderVendorEvent } from '@/lib/vendor-notifications/order-events';
+import { processQueuedEventRefunds } from '@/lib/refunds/process-queued-event-refunds';
 import { log } from '@/lib/log';
 import { getRequestId } from '@/lib/request-id';
 
@@ -94,6 +95,17 @@ export async function POST(req: Request) {
           body: `Order ${orderId} has been paid and is ready for fulfilment.`,
           email: true,
         }).catch((notificationError) => log('error', '[vendor-notifications] webhook order event failed', { requestId, error: notificationError instanceof Error ? notificationError.message : String(notificationError) }));
+      }
+      if (finalizeData?.status === 'payment_exception') {
+        try {
+          await processQueuedEventRefunds(db, 5);
+        } catch (refundSweepError) {
+          log('error', '[stripe-webhook] immediate exception refund dispatch failed', {
+            requestId,
+            sessionId: session.id,
+            error: refundSweepError instanceof Error ? refundSweepError.message : String(refundSweepError),
+          });
+        }
       }
       return NextResponse.json({ received: true });
     }
@@ -300,6 +312,24 @@ export async function POST(req: Request) {
 
   if (event.type === 'checkout.session.expired') {
     const session = event.data.object as Stripe.Checkout.Session;
+    if (session.metadata?.payment_kind === 'order' && session.metadata.checkout_session_id) {
+      const db = createServiceClient();
+      const { error: expireError } = await db.rpc('settle_stripe_expired_session', {
+        p_checkout_session_id: session.metadata.checkout_session_id,
+        p_provider_payment_id: session.id,
+        p_provider_event_id: event.id,
+        p_payload_sha256: createHash('sha256').update(body).digest('hex'),
+      });
+      if (expireError) {
+        log('error', '[stripe-webhook] order expiry settlement failed', {
+          requestId,
+          sessionId: session.id,
+          error: expireError.message,
+        });
+        return NextResponse.json({ error: 'Failed to settle expired order session', requestId }, { status: 500 });
+      }
+      return NextResponse.json({ received: true });
+    }
     const userId = session.metadata?.user_id;
     if (userId && session.metadata?.payment_kind === 'topup') {
       try {

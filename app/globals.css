@@ -69,14 +69,26 @@
 }
 
 .vendor-portal {
-  --primary: #00004d;
+  --background: #ffffff;
+  --card: #ffffff;
+  --popover: #ffffff;
+  --sidebar: #f2f3f6;
+  --sidebar-foreground: #0f172a;
+  --primary: #0f1b4c;
   --primary-foreground: #ffffff;
-  --secondary: #e9e9f7;
-  --secondary-foreground: #00004d;
-  --ring: #00004d;
-  --travel-blue: #00004d;
-  --travel-blue-surface: #e9e9f7;
-  --malaysia-blue: #00004d;
+  --secondary: #f5f6f9;
+  --secondary-foreground: #111827;
+  --muted: #f5f6f9;
+  --muted-foreground: #64748b;
+  --border: rgba(15, 23, 42, 0.08);
+  --input: rgba(15, 23, 42, 0.14);
+  --input-background: #ffffff;
+  --ring: #0f1b4c;
+  --travel-blue: #0f1b4c;
+  --travel-blue-surface: #f1f5f9;
+  --malaysia-blue: #0f1b4c;
+  --vp-canvas-ring: rgba(15, 23, 42, 0.065);
+  --vp-canvas-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 10px 30px -16px rgba(15, 23, 42, 0.08);
 }
 
 /* CLAUDE-DARKMODE-A11Y.md: dark palette, same class-override mechanism as
@@ -138,20 +150,1023 @@
   --sidebar-foreground: #e8ecf5;
 }
 
-/* .vendor-portal's blue-tinted overrides need their own dark variants.
+/* .vendor-portal's overrides need their own dark variants.
    `.dark` is on <html> and `.vendor-portal` is a wrapper <div> inside it, so
    this must be a descendant selector. It used to be `.vendor-portal.dark`
    (both classes on one element), which never matched: the wrapper's light
    values then overrode the dark palette for the whole vendor portal. */
 .dark .vendor-portal {
+  --background: #10141f;
+  --card: #151a27;
+  --popover: #151a27;
+  --sidebar: #0a0c11;
+  --sidebar-foreground: #e8ecf5;
   --primary: #8f9dff;
   --primary-foreground: #0b1120;
-  --secondary: #232c4a;
+  --secondary: #1e2436;
   --secondary-foreground: #c7d0ff;
+  --muted: #181e2d;
+  --muted-foreground: #94a1bd;
+  --border: rgba(255, 255, 255, 0.08);
+  --input: rgba(255, 255, 255, 0.14);
+  --input-background: #151a27;
   --ring: #8f9dff;
   --travel-blue: #8f9dff;
-  --travel-blue-surface: #232c4a;
+  --travel-blue-surface: #1e2436;
   --malaysia-blue: #8f9dff;
+  --vp-canvas-ring: rgba(255, 255, 255, 0.075);
+  --vp-canvas-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.55);
+}
+
+@layer utilities {
+  /* =========================================================================
+     Vendor & Outlet Portal — Inset Studio Shell & Calm Control System
+     (Owner-approved Direction 1, 2026-12-12)
+     Protects Outlet Studio (.studio-workbench) from global pill overrides.
+     ========================================================================= */
+
+  /* Slim borderless language selector inside the Vendor & Outlet canvas topbar */
+  body:has(.vendor-portal) [data-vendor-topbar] [data-slot="select-trigger"] {
+    height: 2.125rem;
+    border: 0;
+    border-radius: 9999px;
+    background-color: transparent;
+    padding-inline: 0.75rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--muted-foreground);
+    box-shadow: none;
+  }
+
+  body:has(.vendor-portal) [data-vendor-topbar] [data-slot="select-trigger"]:hover {
+    background-color: var(--muted);
+    color: var(--foreground);
+  }
+
+  /* Calm semantic dot + crisp text status badges strictly inside Vendor & Outlet Portal */
+  body:has(.vendor-portal) [data-status-badge="true"] {
+    border-color: transparent;
+    background-color: transparent;
+    padding-inline: 0;
+    padding-block: 0.125rem;
+    gap: 0.4375rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.25rem;
+  }
+
+  body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="emerald"] {
+    color: #047857;
+  }
+
+  body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="emerald"] [data-status-dot="true"] {
+    background-color: #10b981;
+  }
+
+  body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="primary"] {
+    color: #1d4ed8;
+  }
+
+  body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="primary"] [data-status-dot="true"] {
+    background-color: #3b82f6;
+  }
+
+  body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="amber"] {
+    color: #b45309;
+  }
+
+  body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="amber"] [data-status-dot="true"] {
+    background-color: #f59e0b;
+  }
+
+  body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="rose"] {
+    color: #be123c;
+  }
+
+  body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="rose"] [data-status-dot="true"] {
+    background-color: #f43f5e;
+  }
+
+  body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="neutral"] {
+    color: var(--muted-foreground);
+  }
+
+  body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="neutral"] [data-status-dot="true"] {
+    background-color: #94a3b8;
+  }
+
+  .dark body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="emerald"] {
+    color: #6ee7b7;
+  }
+
+  .dark body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="emerald"] [data-status-dot="true"] {
+    background-color: #34d399;
+  }
+
+  .dark body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="primary"] {
+    color: #a5b4fc;
+  }
+
+  .dark body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="primary"] [data-status-dot="true"] {
+    background-color: #818cf8;
+  }
+
+  .dark body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="amber"] {
+    color: #fcd34d;
+  }
+
+  .dark body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="amber"] [data-status-dot="true"] {
+    background-color: #fbbf24;
+  }
+
+  .dark body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="rose"] {
+    color: #fda4af;
+  }
+
+  .dark body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="rose"] [data-status-dot="true"] {
+    background-color: #fb7185;
+  }
+
+  .dark body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="neutral"] {
+    color: var(--muted-foreground);
+  }
+
+  .dark body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="neutral"] [data-status-dot="true"] {
+    background-color: #64748b;
+  }
+
+  body:has(.vendor-portal) [data-slot="button"]:not(.studio-workbench *) {
+    border-radius: 9999px;
+    transition-property: transform, box-shadow, background, background-color, color, border-color, opacity;
+    transition-duration: 180ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  body:has(.vendor-portal) [data-slot="button"]:active:not(:disabled):not([aria-disabled="true"]):not(.studio-workbench *) {
+    transform: translateY(0.5px) scale(0.98);
+  }
+
+  /* Primary sculpted navy pill — reserved for 1 focal CTA per viewport */
+  body:has(.vendor-portal) .vp-btn-primary,
+  body:has(.vendor-portal) [data-slot="button"][data-variant="default"]:not(.studio-workbench *):not([data-tone="destructive"]) {
+    border-radius: 9999px;
+    border: 0;
+    background: linear-gradient(180deg, #1b2c7a 0%, #0b1448 100%);
+    color: #ffffff;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.28),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.25),
+      0 1px 2px rgba(7, 13, 51, 0.24),
+      0 6px 14px -8px rgba(11, 20, 72, 0.45);
+    transition-property: transform, box-shadow, background, background-color, color, opacity;
+    transition-duration: 180ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  body:has(.vendor-portal) .vp-btn-primary:hover:not(:disabled):not([aria-disabled="true"]),
+  body:has(.vendor-portal) [data-slot="button"][data-variant="default"]:not(.studio-workbench *):not([data-tone="destructive"]):hover:not(:disabled):not([aria-disabled="true"]) {
+    background: linear-gradient(180deg, #243792 0%, #101d63 100%);
+    color: #ffffff;
+    transform: translateY(-0.5px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.34),
+      0 2px 4px rgba(7, 13, 51, 0.22),
+      0 10px 20px -8px rgba(11, 20, 72, 0.55);
+  }
+
+  body:has(.vendor-portal) .vp-btn-primary:active:not(:disabled):not([aria-disabled="true"]),
+  body:has(.vendor-portal) [data-slot="button"][data-variant="default"]:not(.studio-workbench *):not([data-tone="destructive"]):active:not(:disabled):not([aria-disabled="true"]) {
+    transform: translateY(0.5px) scale(0.98);
+    box-shadow:
+      inset 0 2px 4px rgba(0, 0, 0, 0.28),
+      0 1px 2px rgba(7, 13, 51, 0.25);
+  }
+
+  body:has(.vendor-portal) .vp-btn-primary:focus-visible,
+  body:has(.vendor-portal) [data-slot="button"][data-variant="default"]:not(.studio-workbench *):not([data-tone="destructive"]):focus-visible {
+    outline: none;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.28),
+      0 0 0 2px #ffffff,
+      0 0 0 4px #16256e;
+  }
+
+  .dark body:has(.vendor-portal) .vp-btn-primary,
+  .dark body:has(.vendor-portal) [data-slot="button"][data-variant="default"]:not(.studio-workbench *):not([data-tone="destructive"]) {
+    background: linear-gradient(180deg, #a2aeff 0%, #8391ff 100%);
+    color: #0b1120;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.5),
+      inset 0 -1px 0 rgba(11, 17, 32, 0.2),
+      0 1px 2px rgba(0, 0, 0, 0.35),
+      0 8px 20px -8px rgba(131, 145, 255, 0.45);
+  }
+
+  .dark body:has(.vendor-portal) .vp-btn-primary:hover:not(:disabled):not([aria-disabled="true"]),
+  .dark body:has(.vendor-portal) [data-slot="button"][data-variant="default"]:not(.studio-workbench *):not([data-tone="destructive"]):hover:not(:disabled):not([aria-disabled="true"]) {
+    background: linear-gradient(180deg, #b0baff 0%, #929fff 100%);
+    color: #0b1120;
+    transform: translateY(-0.5px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.6),
+      0 2px 6px rgba(0, 0, 0, 0.35),
+      0 12px 24px -8px rgba(131, 145, 255, 0.55);
+  }
+
+  .dark body:has(.vendor-portal) .vp-btn-primary:focus-visible,
+  .dark body:has(.vendor-portal) [data-slot="button"][data-variant="default"]:not(.studio-workbench *):not([data-tone="destructive"]):focus-visible {
+    outline: none;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.5),
+      0 0 0 2px #10141f,
+      0 0 0 4px #8f9dff;
+  }
+
+  /* Quiet per-row action pill: soft hairline at rest, illuminates to brand navy on hover/focus */
+  body:has(.vendor-portal) .vp-btn-row-action {
+    border-radius: 9999px;
+    border: 0;
+    background: #ffffff;
+    color: #0f1b4c;
+    box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12);
+    transition-property: transform, box-shadow, background, background-color, color, opacity;
+    transition-duration: 180ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  body:has(.vendor-portal) .vp-btn-row-action:hover:not(:disabled):not([aria-disabled="true"]) {
+    background: linear-gradient(180deg, #1b2c7a 0%, #0b1448 100%);
+    color: #ffffff;
+    transform: translateY(-0.5px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.24),
+      0 2px 6px -1px rgba(11, 20, 72, 0.28);
+  }
+
+  body:has(.vendor-portal) .vp-btn-row-action:active:not(:disabled):not([aria-disabled="true"]) {
+    transform: translateY(0.5px) scale(0.975);
+  }
+
+  body:has(.vendor-portal) .vp-btn-row-action:focus-visible {
+    outline: none;
+    background: linear-gradient(180deg, #1b2c7a 0%, #0b1448 100%);
+    color: #ffffff;
+    box-shadow:
+      0 0 0 2px #ffffff,
+      0 0 0 4px #16256e;
+  }
+
+  .dark body:has(.vendor-portal) .vp-btn-row-action {
+    background: rgba(255, 255, 255, 0.05);
+    color: #c7d0ff;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12);
+  }
+
+  .dark body:has(.vendor-portal) .vp-btn-row-action:hover:not(:disabled):not([aria-disabled="true"]) {
+    background: linear-gradient(180deg, #a2aeff 0%, #8391ff 100%);
+    color: #0b1120;
+    transform: translateY(-0.5px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.45),
+      0 4px 12px -4px rgba(131, 145, 255, 0.45);
+  }
+
+  .dark body:has(.vendor-portal) .vp-btn-row-action:focus-visible {
+    outline: none;
+    background: linear-gradient(180deg, #a2aeff 0%, #8391ff 100%);
+    color: #0b1120;
+    box-shadow:
+      0 0 0 2px #10141f,
+      0 0 0 4px #8f9dff;
+  }
+
+  /* Secondary / Outline calm tonal hairline pill */
+  body:has(.vendor-portal) .vp-btn-secondary,
+  body:has(.vendor-portal) [data-slot="button"]:is([data-variant="outline"], [data-variant="secondary"]):not(.studio-workbench *):not([data-tone="destructive"]) {
+    border-radius: 9999px;
+    border: 0;
+    background: #f5f6f9;
+    color: #1e293b;
+    box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.075);
+    transition-property: transform, box-shadow, background, background-color, color, opacity;
+    transition-duration: 180ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  body:has(.vendor-portal) .vp-btn-secondary:hover:not(:disabled):not([aria-disabled="true"]),
+  body:has(.vendor-portal) [data-slot="button"]:is([data-variant="outline"], [data-variant="secondary"]):not(.studio-workbench *):not([data-tone="destructive"]):hover:not(:disabled):not([aria-disabled="true"]) {
+    background: #eceef4;
+    color: #0f1b4c;
+    transform: translateY(-0.5px);
+    box-shadow: inset 0 0 0 1px rgba(15, 27, 76, 0.13);
+  }
+
+  body:has(.vendor-portal) .vp-btn-secondary:active:not(:disabled):not([aria-disabled="true"]),
+  body:has(.vendor-portal) [data-slot="button"]:is([data-variant="outline"], [data-variant="secondary"]):not(.studio-workbench *):not([data-tone="destructive"]):active:not(:disabled):not([aria-disabled="true"]) {
+    transform: translateY(0.5px) scale(0.98);
+    background: #e5e8f0;
+  }
+
+  body:has(.vendor-portal) .vp-btn-secondary:focus-visible,
+  body:has(.vendor-portal) [data-slot="button"]:is([data-variant="outline"], [data-variant="secondary"]):not(.studio-workbench *):not([data-tone="destructive"]):focus-visible {
+    outline: none;
+    box-shadow:
+      inset 0 0 0 1.5px #0f1b4c,
+      0 0 0 3px rgba(15, 27, 76, 0.12);
+  }
+
+  .dark body:has(.vendor-portal) .vp-btn-secondary,
+  .dark body:has(.vendor-portal) [data-slot="button"]:is([data-variant="outline"], [data-variant="secondary"]):not(.studio-workbench *):not([data-tone="destructive"]) {
+    background: rgba(255, 255, 255, 0.06);
+    color: #e2e8f0;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+  }
+
+  .dark body:has(.vendor-portal) .vp-btn-secondary:hover:not(:disabled):not([aria-disabled="true"]),
+  .dark body:has(.vendor-portal) [data-slot="button"]:is([data-variant="outline"], [data-variant="secondary"]):not(.studio-workbench *):not([data-tone="destructive"]):hover:not(:disabled):not([aria-disabled="true"]) {
+    background: rgba(255, 255, 255, 0.105);
+    color: #ffffff;
+    transform: translateY(-0.5px);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  }
+
+  .dark body:has(.vendor-portal) .vp-btn-secondary:focus-visible,
+  .dark body:has(.vendor-portal) [data-slot="button"]:is([data-variant="outline"], [data-variant="secondary"]):not(.studio-workbench *):not([data-tone="destructive"]):focus-visible {
+    outline: none;
+    box-shadow:
+      inset 0 0 0 1.5px #8f9dff,
+      0 0 0 3px rgba(143, 157, 255, 0.2);
+  }
+
+  /* Active filter / pressed toggle pill */
+  body:has(.vendor-portal) .vp-btn-secondary-active {
+    border-radius: 9999px;
+    border: 0;
+    background: #eef2ff;
+    color: #0f1b4c;
+    box-shadow: inset 0 0 0 1px rgba(15, 27, 76, 0.22);
+    transition-property: transform, box-shadow, background, color, opacity;
+    transition-duration: 180ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  body:has(.vendor-portal) .vp-btn-secondary-active:hover:not(:disabled):not([aria-disabled="true"]) {
+    background: #e4eafc;
+    color: #0b1448;
+    transform: translateY(-0.5px);
+    box-shadow: inset 0 0 0 1px rgba(15, 27, 76, 0.3);
+  }
+
+  body:has(.vendor-portal) .vp-btn-secondary-active:active:not(:disabled):not([aria-disabled="true"]) {
+    transform: translateY(0.5px) scale(0.98);
+  }
+
+  body:has(.vendor-portal) .vp-btn-secondary-active:focus-visible {
+    outline: none;
+    box-shadow:
+      inset 0 0 0 1.5px #0f1b4c,
+      0 0 0 3px rgba(15, 27, 76, 0.12);
+  }
+
+  .dark body:has(.vendor-portal) .vp-btn-secondary-active {
+    background: rgba(143, 157, 255, 0.18);
+    color: #dbe2ff;
+    box-shadow: inset 0 0 0 1px rgba(143, 157, 255, 0.35);
+  }
+
+  .dark body:has(.vendor-portal) .vp-btn-secondary-active:hover:not(:disabled):not([aria-disabled="true"]) {
+    background: rgba(143, 157, 255, 0.25);
+    color: #ffffff;
+    transform: translateY(-0.5px);
+  }
+
+  .dark body:has(.vendor-portal) .vp-btn-secondary-active:focus-visible {
+    outline: none;
+    box-shadow:
+      inset 0 0 0 1.5px #8f9dff,
+      0 0 0 3px rgba(143, 157, 255, 0.2);
+  }
+
+  /* Subtle rose tonal pill for secondary destructive actions (e.g., Close Outlet, Deactivate) */
+  body:has(.vendor-portal) .vp-btn-danger,
+  body:has(.vendor-portal) [data-slot="button"][data-tone="destructive"]:not(.studio-workbench *) {
+    border-radius: 9999px;
+    border: 0;
+    background: #fff1f2;
+    color: #be123c;
+    box-shadow: inset 0 0 0 1px rgba(190, 18, 60, 0.18);
+    transition-property: transform, box-shadow, background, color, opacity;
+    transition-duration: 180ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  body:has(.vendor-portal) .vp-btn-danger:hover:not(:disabled):not([aria-disabled="true"]),
+  body:has(.vendor-portal) [data-slot="button"][data-tone="destructive"]:not(.studio-workbench *):hover:not(:disabled):not([aria-disabled="true"]) {
+    background: #ffe4e6;
+    color: #9f1239;
+    transform: translateY(-0.5px);
+    box-shadow: inset 0 0 0 1px rgba(190, 18, 60, 0.28);
+  }
+
+  body:has(.vendor-portal) .vp-btn-danger:active:not(:disabled):not([aria-disabled="true"]),
+  body:has(.vendor-portal) [data-slot="button"][data-tone="destructive"]:not(.studio-workbench *):active:not(:disabled):not([aria-disabled="true"]) {
+    transform: translateY(0.5px) scale(0.98);
+  }
+
+  body:has(.vendor-portal) .vp-btn-danger:focus-visible,
+  body:has(.vendor-portal) [data-slot="button"][data-tone="destructive"]:not(.studio-workbench *):focus-visible {
+    outline: none;
+    box-shadow:
+      0 0 0 2px #ffffff,
+      0 0 0 4px #be123c;
+  }
+
+  .dark body:has(.vendor-portal) .vp-btn-danger,
+  .dark body:has(.vendor-portal) [data-slot="button"][data-tone="destructive"]:not(.studio-workbench *) {
+    background: rgba(244, 63, 94, 0.16);
+    color: #fda4af;
+    box-shadow: inset 0 0 0 1px rgba(244, 63, 94, 0.3);
+  }
+
+  .dark body:has(.vendor-portal) .vp-btn-danger:hover:not(:disabled):not([aria-disabled="true"]),
+  .dark body:has(.vendor-portal) [data-slot="button"][data-tone="destructive"]:not(.studio-workbench *):hover:not(:disabled):not([aria-disabled="true"]) {
+    background: rgba(244, 63, 94, 0.24);
+    color: #fecdd3;
+    transform: translateY(-0.5px);
+  }
+
+  /* Calm tonal search pill */
+  body:has(.vendor-portal) .vp-search-pill {
+    border-radius: 9999px;
+    border: 0;
+    background-color: #f5f6f9;
+    color: #0f172a;
+    box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.065);
+    transition: box-shadow 180ms ease, background-color 180ms ease, color 180ms ease;
+  }
+
+  body:has(.vendor-portal) .vp-search-pill:hover {
+    background-color: #eef0f5;
+    box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.11);
+  }
+
+  body:has(.vendor-portal) .vp-search-pill:focus {
+    outline: none;
+    background-color: #ffffff;
+    box-shadow:
+      0 0 0 1.5px #0f1b4c,
+      0 0 0 4px rgba(15, 27, 76, 0.1);
+  }
+
+  .dark body:has(.vendor-portal) .vp-search-pill {
+    background-color: rgba(255, 255, 255, 0.055);
+    color: #eef2ff;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.085);
+  }
+
+  .dark body:has(.vendor-portal) .vp-search-pill:hover {
+    background-color: rgba(255, 255, 255, 0.085);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  }
+
+  .dark body:has(.vendor-portal) .vp-search-pill:focus {
+    outline: none;
+    background-color: #151a27;
+    box-shadow:
+      0 0 0 1.5px #8f9dff,
+      0 0 0 4px rgba(143, 157, 255, 0.18);
+  }
+
+  /* Calm tonal <select> and toolbar <input type="date"> pills.
+     Uses background-color (NOT background shorthand) so body:has(.vendor-portal) select's
+     custom SVG chevron background-image stays untouched in light & dark mode. */
+  body:has(.vendor-portal) .vp-select-pill,
+  body:has(.vendor-portal) .vp-date-pill {
+    border-radius: 9999px;
+    border: 0;
+    background-color: #f5f6f9;
+    color: #1e293b;
+    box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.075);
+    transition: box-shadow 180ms ease, background-color 180ms ease, color 180ms ease;
+  }
+
+  body:has(.vendor-portal) .vp-select-pill:hover:not(:disabled),
+  body:has(.vendor-portal) .vp-date-pill:hover:not(:disabled) {
+    background-color: #eceef4;
+    color: #0f1b4c;
+    box-shadow: inset 0 0 0 1px rgba(15, 27, 76, 0.13);
+  }
+
+  body:has(.vendor-portal) .vp-select-pill:focus,
+  body:has(.vendor-portal) .vp-select-pill:focus-visible,
+  body:has(.vendor-portal) .vp-date-pill:focus,
+  body:has(.vendor-portal) .vp-date-pill:focus-visible {
+    outline: none;
+    background-color: #ffffff;
+    box-shadow:
+      0 0 0 1.5px #0f1b4c,
+      0 0 0 4px rgba(15, 27, 76, 0.1);
+  }
+
+  .dark body:has(.vendor-portal) .vp-select-pill,
+  .dark body:has(.vendor-portal) .vp-date-pill {
+    background-color: rgba(255, 255, 255, 0.06);
+    color: #e2e8f0;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+  }
+
+  .dark body:has(.vendor-portal) .vp-select-pill:hover:not(:disabled),
+  .dark body:has(.vendor-portal) .vp-date-pill:hover:not(:disabled) {
+    background-color: rgba(255, 255, 255, 0.1);
+    color: #ffffff;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  }
+
+  .dark body:has(.vendor-portal) .vp-select-pill:focus,
+  .dark body:has(.vendor-portal) .vp-select-pill:focus-visible,
+  .dark body:has(.vendor-portal) .vp-date-pill:focus,
+  .dark body:has(.vendor-portal) .vp-date-pill:focus-visible {
+    outline: none;
+    background-color: #151a27;
+    box-shadow:
+      0 0 0 1.5px #8f9dff,
+      0 0 0 4px rgba(143, 157, 255, 0.18);
+  }
+
+  /* Minimal single-row list toolbar controls (Plan 2): crisp search hairline +
+     borderless ghost Filters / Sort / Trailing triggers that keep visual weight
+     balanced alongside UnderlineTabs. */
+  body:has(.vendor-portal) .vp-toolbar-search {
+    border-radius: 9999px;
+    border: 0;
+    background-color: #ffffff;
+    color: #0f172a;
+    box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.11);
+    transition: box-shadow 180ms ease, background-color 180ms ease, color 180ms ease;
+  }
+
+  body:has(.vendor-portal) .vp-toolbar-search:hover {
+    box-shadow: inset 0 0 0 1px rgba(15, 27, 76, 0.22);
+  }
+
+  body:has(.vendor-portal) .vp-toolbar-search:focus {
+    outline: none;
+    background-color: #ffffff;
+    box-shadow:
+      inset 0 0 0 1.5px #0f1b4c,
+      0 0 0 3px rgba(15, 27, 76, 0.08);
+  }
+
+  .dark body:has(.vendor-portal) .vp-toolbar-search {
+    background-color: rgba(255, 255, 255, 0.04);
+    color: #eef2ff;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.11);
+  }
+
+  .dark body:has(.vendor-portal) .vp-toolbar-search:hover {
+    background-color: rgba(255, 255, 255, 0.06);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+  }
+
+  .dark body:has(.vendor-portal) .vp-toolbar-search:focus {
+    outline: none;
+    background-color: #151a27;
+    box-shadow:
+      inset 0 0 0 1.5px #8f9dff,
+      0 0 0 3px rgba(143, 157, 255, 0.16);
+  }
+
+  body:has(.vendor-portal) .vp-toolbar-trigger {
+    border-radius: 9999px;
+    border: 0;
+    background-color: transparent;
+    color: #475569;
+    box-shadow: none;
+    transition-property: transform, box-shadow, background-color, color, opacity;
+    transition-duration: 180ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  body:has(.vendor-portal) .vp-toolbar-trigger:hover:not(:disabled):not([aria-disabled="true"]) {
+    background-color: rgba(15, 23, 42, 0.055);
+    color: #0f1b4c;
+  }
+
+  body:has(.vendor-portal) .vp-toolbar-trigger:active:not(:disabled):not([aria-disabled="true"]) {
+    transform: translateY(0.5px) scale(0.98);
+    background-color: rgba(15, 23, 42, 0.085);
+  }
+
+  body:has(.vendor-portal) .vp-toolbar-trigger:focus-visible {
+    outline: none;
+    background-color: rgba(15, 23, 42, 0.04);
+    color: #0f1b4c;
+    box-shadow:
+      inset 0 0 0 1.5px #0f1b4c,
+      0 0 0 3px rgba(15, 27, 76, 0.1);
+  }
+
+  .dark body:has(.vendor-portal) .vp-toolbar-trigger {
+    background-color: transparent;
+    color: #cbd5e1;
+  }
+
+  .dark body:has(.vendor-portal) .vp-toolbar-trigger:hover:not(:disabled):not([aria-disabled="true"]) {
+    background-color: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+  }
+
+  .dark body:has(.vendor-portal) .vp-toolbar-trigger:active:not(:disabled):not([aria-disabled="true"]) {
+    transform: translateY(0.5px) scale(0.98);
+    background-color: rgba(255, 255, 255, 0.12);
+  }
+
+  .dark body:has(.vendor-portal) .vp-toolbar-trigger:focus-visible {
+    outline: none;
+    background-color: rgba(255, 255, 255, 0.06);
+    color: #ffffff;
+    box-shadow:
+      inset 0 0 0 1.5px #8f9dff,
+      0 0 0 3px rgba(143, 157, 255, 0.16);
+  }
+
+  body:has(.vendor-portal) .vp-toolbar-trigger-active {
+    border-radius: 9999px;
+    border: 0;
+    background-color: #eef2ff;
+    color: #0f1b4c;
+    box-shadow: inset 0 0 0 1px rgba(15, 27, 76, 0.18);
+    transition-property: transform, box-shadow, background-color, color, opacity;
+    transition-duration: 180ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  body:has(.vendor-portal) .vp-toolbar-trigger-active:hover:not(:disabled):not([aria-disabled="true"]) {
+    background-color: #e4eafc;
+    color: #0b1448;
+    box-shadow: inset 0 0 0 1px rgba(15, 27, 76, 0.26);
+  }
+
+  body:has(.vendor-portal) .vp-toolbar-trigger-active:active:not(:disabled):not([aria-disabled="true"]) {
+    transform: translateY(0.5px) scale(0.98);
+  }
+
+  body:has(.vendor-portal) .vp-toolbar-trigger-active:focus-visible {
+    outline: none;
+    box-shadow:
+      inset 0 0 0 1.5px #0f1b4c,
+      0 0 0 3px rgba(15, 27, 76, 0.1);
+  }
+
+  .dark body:has(.vendor-portal) .vp-toolbar-trigger-active {
+    background-color: rgba(143, 157, 255, 0.16);
+    color: #dbe2ff;
+    box-shadow: inset 0 0 0 1px rgba(143, 157, 255, 0.3);
+  }
+
+  .dark body:has(.vendor-portal) .vp-toolbar-trigger-active:hover:not(:disabled):not([aria-disabled="true"]) {
+    background-color: rgba(143, 157, 255, 0.24);
+    color: #ffffff;
+  }
+
+  .dark body:has(.vendor-portal) .vp-toolbar-trigger-active:focus-visible {
+    outline: none;
+    box-shadow:
+      inset 0 0 0 1.5px #8f9dff,
+      0 0 0 3px rgba(143, 157, 255, 0.16);
+  }
+
+  /* Lightweight ghost sort <select> (uses background-color to preserve SVG chevron) */
+  body:has(.vendor-portal) .vp-toolbar-select {
+    border-radius: 9999px;
+    border: 0;
+    background-color: transparent;
+    color: #475569;
+    box-shadow: none;
+    transition: box-shadow 180ms ease, background-color 180ms ease, color 180ms ease;
+  }
+
+  body:has(.vendor-portal) .vp-toolbar-select:hover:not(:disabled) {
+    background-color: rgba(15, 23, 42, 0.055);
+    color: #0f1b4c;
+  }
+
+  body:has(.vendor-portal) .vp-toolbar-select:focus:not(:focus-visible) {
+    outline: none;
+  }
+
+  body:has(.vendor-portal) .vp-toolbar-select:focus-visible {
+    outline: none;
+    background-color: rgba(15, 23, 42, 0.04);
+    color: #0f1b4c;
+    box-shadow:
+      inset 0 0 0 1.5px #0f1b4c,
+      0 0 0 3px rgba(15, 27, 76, 0.1);
+  }
+
+  .dark body:has(.vendor-portal) .vp-toolbar-select {
+    background-color: transparent;
+    color: #cbd5e1;
+  }
+
+  .dark body:has(.vendor-portal) .vp-toolbar-select:hover:not(:disabled) {
+    background-color: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+  }
+
+  .dark body:has(.vendor-portal) .vp-toolbar-select:focus-visible {
+    outline: none;
+    background-color: rgba(255, 255, 255, 0.06);
+    color: #ffffff;
+    box-shadow:
+      inset 0 0 0 1.5px #8f9dff,
+      0 0 0 3px rgba(143, 157, 255, 0.16);
+  }
+
+  /* Keep mouse clicks clean without harsh native focus rings while preserving full keyboard :focus-visible cues. */
+  body:has(.vendor-portal) :is(a, button, [role="button"], [role="tab"], summary, [tabindex]):focus:not(:focus-visible) {
+    outline: none;
+  }
+
+  /* Unified custom chevron for every native <select> across Vendor & Outlet Portals
+     so thick OS default arrows never clash with refined custom controls. */
+  body:has(.vendor-portal) select:not([multiple]):not([size]):not([data-custom-select="true"]):not([aria-hidden="true"]) {
+    -webkit-appearance: none;
+    appearance: none;
+    padding-right: 2.25rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.7rem center;
+    background-size: 0.95rem 0.95rem;
+  }
+
+  body:has(.vendor-portal) select.vp-toolbar-select:not([multiple]):not([size]):not([data-custom-select="true"]):not([aria-hidden="true"]) {
+    padding-right: 1.85rem;
+    background-position: right 0.5rem center;
+    background-size: 0.875rem 0.875rem;
+  }
+
+  .dark body:has(.vendor-portal) select:not([multiple]):not([size]):not([data-custom-select="true"]):not([aria-hidden="true"]) {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a1bd' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  }
+
+  /* Keep native clock/calendar picker indicators flush-right inside vendor portal
+     time, date, and datetime-local inputs rather than floating mid-input next to the text value. */
+  body:has(.vendor-portal) input[type="time"],
+  body:has(.vendor-portal) input[type="date"],
+  body:has(.vendor-portal) input[type="datetime-local"] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  body:has(.vendor-portal) input[type="time"]::-webkit-datetime-edit,
+  body:has(.vendor-portal) input[type="date"]::-webkit-datetime-edit,
+  body:has(.vendor-portal) input[type="datetime-local"]::-webkit-datetime-edit {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  body:has(.vendor-portal) input[type="time"]::-webkit-calendar-picker-indicator,
+  body:has(.vendor-portal) input[type="date"]::-webkit-calendar-picker-indicator,
+  body:has(.vendor-portal) input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+    margin-left: auto;
+    margin-right: 0;
+    padding: 0;
+    cursor: pointer;
+    opacity: 0.65;
+    transition: opacity 150ms ease;
+  }
+
+  body:has(.vendor-portal) input[type="time"]::-webkit-calendar-picker-indicator:hover,
+  body:has(.vendor-portal) input[type="date"]::-webkit-calendar-picker-indicator:hover,
+  body:has(.vendor-portal) input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
+    opacity: 1;
+  }
+
+  .dark body:has(.vendor-portal) input[type="time"]::-webkit-calendar-picker-indicator,
+  .dark body:has(.vendor-portal) input[type="date"]::-webkit-calendar-picker-indicator,
+  .dark body:has(.vendor-portal) input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+    filter: invert(0.85);
+  }
+
+  /* =========================================================================
+     Vendor & Outlet Portal — Universal Tactile Motion & Interactive Layer
+     Uses body:has(.vendor-portal) so Radix Portals (Dialog, Popover, Select,
+     DropdownMenu) mounted on document.body inherit the exact same tactile feel.
+     Uses :where() for zero specificity so component-level transforms/scales
+     override cleanly without double-scaling.
+     Protects Outlet Studio drag/resize handles ([data-no-dnd="true"]) while
+     still giving Studio toolbar/inspector buttons crisp tactile press.
+     ========================================================================= */
+
+  :where(body:has(.vendor-portal) :is(button, [role="button"], [role="tab"], summary, a.vp-btn-primary, a.vp-btn-row-action, a.vp-btn-secondary, a.vp-btn-secondary-active, a.vp-btn-danger, a[data-slot="button"]):not([data-no-dnd="true"])) {
+    transition-property: transform, scale, rotate, translate, background-color, border-color, color, box-shadow, opacity;
+    transition-duration: 180ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  :where(body:has(.vendor-portal) :is(button, [role="button"], [role="tab"], summary, a.vp-btn-primary, a.vp-btn-row-action, a.vp-btn-secondary, a.vp-btn-secondary-active, a.vp-btn-danger, a[data-slot="button"]):not(:disabled):not([aria-disabled="true"]):not([data-no-dnd="true"])) {
+    cursor: pointer;
+  }
+
+  :where(
+    body:has(.vendor-portal)
+      :is(button, [role="button"], [role="tab"], summary):not(:disabled):not([aria-disabled="true"]):not([data-no-dnd="true"]):not([data-slot="button"]):not(.vp-btn-primary):not(.vp-btn-row-action):not(.vp-btn-secondary):not(.vp-btn-secondary-active):not(.vp-btn-danger):not(.vp-toolbar-trigger):not(.vp-toolbar-trigger-active):not([data-no-press="true"]):not(.inset-0):active
+  ) {
+    scale: 0.97;
+  }
+
+  :where(body:has(.vendor-portal) :is(button, [role="button"], [role="tab"], summary, a.vp-btn-primary, a.vp-btn-row-action, a.vp-btn-secondary, a.vp-btn-secondary-active, a.vp-btn-danger, a[data-slot="button"]):not([data-no-dnd="true"]) svg) {
+    transition-property: transform, scale, rotate, translate, color, opacity;
+    transition-duration: 180ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* Ghost <Button> polish inside Vendor & Outlet Portals (including Radix Portals) */
+  body:has(.vendor-portal) [data-slot="button"][data-variant="ghost"]:not(.studio-workbench *):hover:not(:disabled):not([aria-disabled="true"]) {
+    background-color: rgba(15, 27, 76, 0.055);
+    color: #0b1448;
+  }
+
+  .dark body:has(.vendor-portal) [data-slot="button"][data-variant="ghost"]:not(.studio-workbench *):hover:not(:disabled):not([aria-disabled="true"]) {
+    background-color: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+  }
+
+  /* Smooth GPU-accelerated sliding indicator for tabs, filters, and sidebar pills */
+  .vp-glide-bar {
+    transition-property: transform, width, height, opacity;
+    transition-duration: 260ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform, width;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    body:has(.vendor-portal) :is(button, [role="button"], [role="tab"], summary, a.vp-btn-primary, a.vp-btn-row-action, a.vp-btn-secondary, a.vp-btn-secondary-active, a.vp-btn-danger, a[data-slot="button"]),
+    body:has(.vendor-portal) :is(button, [role="button"], [role="tab"], summary, a.vp-btn-primary, a.vp-btn-row-action, a.vp-btn-secondary, a.vp-btn-secondary-active, a.vp-btn-danger, a[data-slot="button"]) svg,
+    .vp-glide-bar {
+      transition-duration: 0ms;
+    }
+
+    body:has(.vendor-portal) :is(button, [role="button"], [role="tab"], summary):active:not(:disabled),
+    body:has(.vendor-portal) [data-slot="button"]:hover:not(:disabled),
+    body:has(.vendor-portal) [data-slot="button"]:active:not(:disabled),
+    body:has(.vendor-portal) .vp-btn-primary:hover:not(:disabled),
+    body:has(.vendor-portal) .vp-btn-primary:active:not(:disabled),
+    body:has(.vendor-portal) .vp-btn-row-action:hover:not(:disabled),
+    body:has(.vendor-portal) .vp-btn-row-action:active:not(:disabled),
+    body:has(.vendor-portal) .vp-btn-secondary:hover:not(:disabled),
+    body:has(.vendor-portal) .vp-btn-secondary:active:not(:disabled),
+    body:has(.vendor-portal) .vp-btn-secondary-active:hover:not(:disabled),
+    body:has(.vendor-portal) .vp-btn-secondary-active:active:not(:disabled),
+    body:has(.vendor-portal) .vp-btn-danger:hover:not(:disabled),
+    body:has(.vendor-portal) .vp-btn-danger:active:not(:disabled),
+    body:has(.vendor-portal) .vp-toolbar-trigger:hover:not(:disabled),
+    body:has(.vendor-portal) .vp-toolbar-trigger:active:not(:disabled),
+    body:has(.vendor-portal) .vp-toolbar-trigger-active:hover:not(:disabled),
+    body:has(.vendor-portal) .vp-toolbar-trigger-active:active:not(:disabled) {
+      transform: none;
+      scale: 1;
+      translate: none;
+      rotate: none;
+    }
+  }
+}
+
+/* Vendor Portal Enterprise Motion Language — critically-damped, weighted, zero-plastic transitions. */
+@keyframes vp-route-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes vp-panel-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes vp-chip-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes vp-pop-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes vp-drawer-right-in {
+  from {
+    opacity: 0;
+    transform: translate3d(28px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes vp-sheet-up-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes vp-scrim-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes vp-scan-lock {
+  0% {
+    transform: scale(0.96);
+  }
+  55% {
+    transform: scale(1.03);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+/* Use backwards (not forwards/both) on route & panel wrappers so zero residual transform
+   remains after entrance, preserving viewport containing-blocks for position: fixed overlays. */
+.vp-route-enter {
+  animation: vp-route-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.vp-panel-enter {
+  animation: vp-panel-enter 200ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.vp-chip-in {
+  animation: vp-chip-in 180ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.vp-pop-in {
+  animation: vp-pop-in 170ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.vp-drawer-right-in {
+  animation: vp-drawer-right-in 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.vp-sheet-up-in {
+  animation: vp-sheet-up-in 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.vp-scrim-in {
+  animation: vp-scrim-in 180ms ease-out backwards;
+}
+
+.vp-scan-lock {
+  animation: vp-scan-lock 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vp-route-enter,
+  .vp-panel-enter,
+  .vp-chip-in,
+  .vp-pop-in,
+  .vp-drawer-right-in,
+  .vp-sheet-up-in,
+  .vp-scrim-in,
+  .vp-scan-lock {
+    animation: none;
+  }
 }
 
 /* Font-size accessibility control: next-themes' own no-flash script handles
@@ -564,32 +1579,123 @@ body {
   }
 }
 
-/* Outlet page grid. Blocks carry their placement as custom properties; below
-   the lg breakpoint the placement is ignored and the DOM order (already
-   sorted into reading order by the renderer) becomes a single column. */
-.outlet-grid {
+/* Outlet page elastic 12-column Bento grid. Never locks rows to fixed pixel
+   heights or clips cards with overflow: hidden; siblings in the same row
+   equalize naturally via align-items: stretch. */
+.outlet-grid,
+.outlet-bento-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: auto;
+  align-items: stretch;
   gap: 1rem;
 }
 
+.outlet-grid__cell,
+.outlet-bento-cell {
+  grid-column: span var(--bento-cols-mobile, 2) / span var(--bento-cols-mobile, 2);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: fit-content;
+}
+
+@media (min-width: 640px) {
+  .outlet-grid,
+  .outlet-bento-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .outlet-grid__cell,
+  .outlet-bento-cell {
+    grid-column: span var(--bento-cols-tablet, 6) / span var(--bento-cols-tablet, 6);
+  }
+}
+
 @media (min-width: 1024px) {
-  .outlet-grid {
-    grid-template-columns: repeat(8, minmax(0, 1fr));
-    grid-auto-rows: 92px;
-    gap: 0.75rem;
+  .outlet-grid,
+  .outlet-bento-grid {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
   }
 
   .outlet-grid__cell {
-    grid-column: var(--grid-x) / span var(--grid-w);
-    grid-row: var(--grid-y) / span var(--grid-h);
-    min-width: 0;
-    min-height: 0;
-    overflow: hidden;
+    grid-column: span var(--grid-w, 12) / span var(--grid-w, 12);
   }
 
-.outlet-grid__cell > * {
-    height: 100%;
+  .outlet-bento-cell {
+    grid-column: span var(--bento-cols-desktop, 12) / span var(--bento-cols-desktop, 12);
+  }
+}
+
+/* Shared editable input focus ring & Studio chrome utilities */
+@layer components {
+  .studio-input {
+    display: block;
+    width: 100%;
+    height: 40px;
+    padding: 0 12px;
+    font-size: 13px;
+    line-height: 1.4;
+    border-radius: 8px;
+    border: 1px solid #D1D5DB;
+    background-color: #FFFFFF;
+    color: #111827;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
+
+  select.studio-input {
+    -webkit-appearance: none;
+    appearance: none;
+    padding-right: 32px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%234B5563' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    background-size: 15px 15px;
+  }
+
+  .studio-input::placeholder,
+  .studio-textarea::placeholder {
+    color: #9CA3AF;
+  }
+
+  .studio-input:focus {
+    outline: none;
+    border-color: #0F1B4C;
+    box-shadow: 0 0 0 3px rgba(15, 27, 76, 0.12);
+  }
+
+  .studio-textarea {
+    display: block;
+    width: 100%;
+    padding: 10px 12px;
+    font-size: 13px;
+    line-height: 1.5;
+    border-radius: 8px;
+    border: 1px solid #D1D5DB;
+    background-color: #FFFFFF;
+    color: #111827;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
+
+  .studio-textarea:focus {
+    outline: none;
+    border-color: #0F1B4C;
+    box-shadow: 0 0 0 3px rgba(15, 27, 76, 0.12);
+  }
+
+  .studio-workbench label.block > span:first-child {
+    display: block;
+  }
+
+  /* Studio workbench refined focus cue: zero harsh browser-blue rings on click,
+     clean navy focus ring strictly on keyboard navigation. */
+  .studio-workbench :is(button, a, [role="tab"], [role="button"], [tabindex]):focus {
+    outline: none;
+  }
+
+  .studio-workbench :is(button, a, [role="tab"], [role="button"]):focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px rgba(15, 27, 76, 0.28);
   }
 }
 
@@ -837,14 +1943,14 @@ input[type="checkbox"] {
   -webkit-appearance: none;
   appearance: none;
   display: inline-grid;
-  width: 1.125rem;
-  height: 1.125rem;
+  width: 1.0625rem;
+  height: 1.0625rem;
   flex: 0 0 auto;
   place-content: center;
   border: 1.5px solid color-mix(in srgb, var(--primary) 22%, var(--border));
-  border-radius: 0.4rem;
+  border-radius: 0.3125rem;
   background-color: var(--card);
-  box-shadow: 0 1px 2px rgba(1, 0, 102, 0.08);
+  box-shadow: 0 1px 1.5px rgba(1, 0, 102, 0.05);
   vertical-align: middle;
   cursor: pointer;
   transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
@@ -863,7 +1969,7 @@ input[type="checkbox"]::before {
 
 input[type="checkbox"]:hover:not(:disabled) {
   border-color: var(--primary);
-  box-shadow: 0 3px 8px rgba(1, 0, 102, 0.14);
+  box-shadow: 0 2px 6px rgba(1, 0, 102, 0.12);
 }
 
 input[type="checkbox"]:active:not(:disabled) {

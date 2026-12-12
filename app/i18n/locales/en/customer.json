@@ -119,6 +119,14 @@
     "privacyTerms": {
       "label": "Privacy & Terms",
       "description": "Privacy policy, terms and your data"
+    },
+    "vendorPortal": {
+      "label": "Vendor Portal",
+      "description": "Manage your business and outlets"
+    },
+    "eventVendorPortal": {
+      "label": "Event Vendor Portal",
+      "description": "Manage your event stalls and bookings"
     }
   },
   "categories": {
@@ -131,7 +139,12 @@
     "hidden_gem": "Hidden Gem"
   },
   "preferences": {
-    "travelStyles": { "solo": "Solo", "couple": "Couple", "family": "Family", "group": "Group" },
+    "travelStyles": {
+      "solo": "Solo",
+      "couple": "Couple",
+      "family": "Family",
+      "group": "Group"
+    },
     "budgetRanges": {
       "budget": "Budget (< RM100.00/day)",
       "mid_range": "Mid-range (RM100.00–RM500.00/day)",
@@ -181,7 +194,21 @@
     }
   },
   "ui": {
-    "breadcrumbs": { "calendar": "Calendar", "phone": "Phone", "kyc": "Identity verification", "forYou": "For You", "orderAccess": "Order access", "orderDetails": "Order details", "bookingDetails": "Booking details", "withdrawalDetails": "Withdrawal details", "supportDetails": "Support details", "recommendationDetails": "Recommendation details", "earnings": "Earnings", "publicProfile": "Public profile", "eventPromotion": "Event promotion" },
+    "breadcrumbs": {
+      "calendar": "Calendar",
+      "phone": "Phone",
+      "kyc": "Identity verification",
+      "forYou": "For You",
+      "orderAccess": "Order access",
+      "orderDetails": "Order details",
+      "bookingDetails": "Booking details",
+      "withdrawalDetails": "Withdrawal details",
+      "supportDetails": "Support details",
+      "recommendationDetails": "Recommendation details",
+      "earnings": "Earnings",
+      "publicProfile": "Public profile",
+      "eventPromotion": "Event promotion"
+    },
     "backgroundRefresh": {
       "staleData": "Unable to refresh. Showing the last update."
     },
@@ -323,7 +350,8 @@
       "bookNow": "Book Now",
       "buyNow": "Buy Now",
       "viewDetails": "View Details",
-      "viewAll": "View all",      "seeMore": "See More",
+      "viewAll": "View all",
+      "seeMore": "See More",
       "viewBooking": "View booking",
       "openBooking": "Open a booking",
       "retry": "Retry",
@@ -552,7 +580,8 @@
       "foodModes": {
         "dine_in": "Dine in",
         "takeaway": "Takeaway"
-      }
+      },
+      "holdDurationNotice": "Items are held for 15 minutes once payment starts, then automatically released if unpaid."
     },
     "booking": {
       "notFound": "Booking not found",
@@ -881,7 +910,11 @@
         "approved": "Approved",
         "rejected": "Rejected",
         "suspended": "Suspended"
-      }
+      },
+      "openEventVendorPortal": "Open event vendor portal",
+      "singleAccountNote": "You will use the same MYLawatan account for both shopping and managing your business. No separate sign-in is required.",
+      "singleAccountPendingNote": "Your MYLawatan customer account remains active while your vendor application is being reviewed.",
+      "singleAccountApprovedNote": "Your customer account stays active with the same sign-in. You can switch between Customer and Vendor views anytime."
     },
     "wishlist": {
       "shortlist": "Your travel shortlist",
@@ -1104,7 +1137,23 @@
         "socialProof": "Social proof",
         "hero": "Hero banner",
         "custom": "{{type}}"
-      }
+      },
+      "spacerLabel": "Spacer · {{height}}px",
+      "unknownBlock": "Block type <blockType>{{type}}</blockType> is preserved safely without affecting your layout.",
+      "writeDetailsPlaceholder": "Write concise details for travellers...",
+      "replacePhoto": "Replace photo",
+      "chooseOrDropImage": "Choose from Shop library or drop image",
+      "imageFormatsShort": "PNG, JPG or WebP",
+      "previousPhoto": "Previous photo",
+      "nextPhoto": "Next photo",
+      "watchShortVideo": "Watch short video",
+      "pasteVideoLinkHint": "Paste a YouTube, TikTok, or Instagram Reels link in Inspector",
+      "checkIn": "Check-in",
+      "checkOut": "Check-out",
+      "amenitiesSyncedHint": "Synced from Shop basic info once amenities are saved.",
+      "amenitiesAutoHint": "Amenities configured in Shop basic info appear here automatically.",
+      "reviewsCount_one": "({{count}} review)",
+      "reviewsCount_other": "({{count}} reviews)"
     },
     "feedback": {
       "openReview": "Read full review by {{author}}",
@@ -1432,7 +1481,7 @@
       "passportDataPage": "Passport biodata page",
       "previewing": "Reading…",
       "previewOriginalRequired": "This saved photo is protected. Select the original photo again to use OCR, or continue with manual entry.",
-      "previewUnavailable": "Document reading is unavailable. You can enter the details yourself.",
+      "previewUnavailable": "This browser could not display the photo. You may replace it; the server will still validate your submission.",
       "previewManualEntry": "The document could not be read clearly. Enter the details yourself.",
       "ocrEditableNotice": "Check and correct the detected name and number before submitting.",
       "ocrFieldMatched": "Matches the document text.",
@@ -1493,8 +1542,7 @@
       "previewGuidance": "Check that this photo shows one document, all four corners, and a readable name and number. Avoid glare, fingers covering text, and collages. This preview does not verify your identity.",
       "confirmDocumentFrame": "I checked that all document edges and text are visible.",
       "confirmPassportFrame": "I checked the full passport data page and both MRZ lines are visible.",
-      "framingConfirmationRequired": "Review the photo and confirm that the required document sides are complete.",
-      "previewUnavailable": "This browser could not display the photo. You may replace it; the server will still validate your submission."
+      "framingConfirmationRequired": "Review the photo and confirm that the required document sides are complete."
     },
     "recommendations": {
       "vendorNameMin": "Please enter a vendor or business name with at least 3 characters.",
@@ -1678,7 +1726,11 @@
         "bio": "about you",
         "city": "City of residence",
         "country": "Country of residence"
-      }
+      },
+      "vendorPortalPrompt": "Manage your business",
+      "vendorPortalDescription": "Open the Vendor Portal to manage outlets, listings, and orders",
+      "eventVendorPortalPrompt": "Manage your event participation",
+      "eventVendorPortalDescription": "Open the Event Vendor Portal to manage stalls and event bookings"
     },
     "profileLocation": {
       "countrySearchPlaceholder": "Search for a country or region",
@@ -2170,7 +2222,9 @@
       "moreItems_one": " +{{count}} more",
       "moreItems_other": " +{{count}} more",
       "askSupport": "Ask about this order",
-      "details": "Order details"
+      "details": "Order details",
+      "holdExpired": "Hold expired · Items released",
+      "holdRemaining": "Reserved for {{time}}"
     },
     "outletMenu": {
       "moreFromOutlet": "More from this outlet",
@@ -3230,7 +3284,16 @@
       "emergencyRelationship": "Relationship to emergency contact (optional)",
       "legacyRelationship": "Previous relationship: {{value}}",
       "saved": "Saved",
-      "relationships": { "spouse": "Spouse", "parent": "Parent", "child": "Child", "sibling": "Sibling", "relative": "Other relative", "friend": "Friend", "colleague": "Colleague", "other": "Other" },
+      "relationships": {
+        "spouse": "Spouse",
+        "parent": "Parent",
+        "child": "Child",
+        "sibling": "Sibling",
+        "relative": "Other relative",
+        "friend": "Friend",
+        "colleague": "Colleague",
+        "other": "Other"
+      },
       "noPersonalDetails": "No additional details saved yet.",
       "noTravellers": "No saved travellers yet.",
       "loading": "Loading details…",
@@ -4155,6 +4218,10 @@
       "contact": {
         "heading": "Getting Help",
         "body": "For enquiries, assistance or partnership opportunities, please visit our Help Center or contact our support team through the MYLawatan platform.\nWe welcome event organisers, vendors, businesses and potential partners to be part of the MYLawatan ecosystem."
+      },
+      "credits": {
+        "heading": "Credits",
+        "body": "Interface icons: Solar Icons by 480 Design, licensed under CC BY 4.0 (creativecommons.org/licenses/by/4.0)."
       },
       "helpCta": "Visit Help Center",
       "supportCta": "Contact support"

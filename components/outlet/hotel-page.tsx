@@ -273,7 +273,7 @@ export function HotelPage({ outlet, rooms, previewProducts = [], additionalProdu
       <Button type="button" size="sm" variant={selectedReviewRating === null ? "default" : "outline"} onClick={() => {
         setReviewFilter({ outletId: outlet.id, rating: null });
         void loadHotelReviews(1, null);
-      }}>{t("ui.reviews.allRatings")} ({initialReviewTotal})</Button>
+      }}>{t("common:format.total", { text: t("ui.reviews.allRatings"), total: initialReviewTotal })}</Button>
       {currentReviewPage.ratingBuckets.map(({ rating, count }) => (
         <Button key={rating} type="button" size="sm" variant={selectedReviewRating === rating ? "default" : "outline"} onClick={() => {
           setReviewFilter({ outletId: outlet.id, rating });

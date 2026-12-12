@@ -338,7 +338,7 @@ export default function AdminRefundsPage() {
                 {refund.failureCode && <p className="break-all font-mono text-xs font-semibold text-destructive">{refund.failureCode}</p>}{refund.failureMessage && <p className="break-words text-xs text-destructive">{refund.failureMessage}</p>}
                 <div className="grid grid-cols-2 gap-3 text-sm"><div><p className="text-xs text-muted-foreground">{t("refunds.table.amount")}</p><p className="font-mono font-bold">{formatMYR(refund.amountRm, locale)}</p><p className="text-xs text-muted-foreground">{refund.method ?? "—"}</p></div><div><p className="text-xs text-muted-foreground">{t("refunds.table.provider")}</p><p className="break-words">{providerLabel(refund.provider, t)}</p>{simulated && <span className="text-xs font-semibold text-amber-800 dark:text-amber-200">{t("refunds.status.simulated")}</span>}</div></div>
                 <p className="text-xs text-muted-foreground">{t("refunds.fundingSummary", { walletTopup: formatMYR(refund.walletTopupSen / 100, locale), walletEarnings: formatMYR(refund.walletEarningsSen / 100, locale), provider: formatMYR(refund.externalAmountSen / 100, locale) })}</p>
-                {refund.manualReference && <p className="break-all text-xs text-muted-foreground">{t("refunds.manualReferenceLabel")}: {refund.manualReference}</p>}
+                {refund.manualReference && <p className="break-all text-xs text-muted-foreground">{t("common:format.label", { text: t("refunds.manualReferenceLabel") })} {refund.manualReference}</p>}
                 <div className="flex flex-wrap justify-between gap-2 text-sm"><span><span className="text-xs text-muted-foreground">{t("refunds.table.attempts")}</span><br />{t("refunds.attempt", { count: refund.attemptCount })}</span><span className="text-right"><span className="text-xs text-muted-foreground">{t("refunds.table.age")}</span><br />{formatAge(refund.createdAt)} · {new Date(refund.createdAt).toLocaleDateString(locale)}</span></div>
               </AdminMobileRecordCard>;
             })}
@@ -426,7 +426,7 @@ export default function AdminRefundsPage() {
                           </p>
                           {refund.manualReference && (
                             <p className="mt-1 truncate text-[10px] text-muted-foreground">
-                              {t("refunds.manualReferenceLabel")}: {refund.manualReference}
+                              {t("common:format.label", { text: t("refunds.manualReferenceLabel") })} {refund.manualReference}
                             </p>
                           )}
                         </div>

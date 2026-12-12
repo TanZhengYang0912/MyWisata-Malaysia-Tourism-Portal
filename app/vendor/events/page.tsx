@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
-import { CalendarDays, ChevronRight, MapPin, PartyPopper } from 'lucide-react';
+import { AltArrowRightIcon } from '@solar-icons/react/linear/alt-arrow-right';
+import { CalendarIcon } from '@solar-icons/react/linear/calendar';
+import { MapPointIcon } from '@solar-icons/react/linear/map-point';
 import { useAuth } from '@/hooks/use-auth';
 import { formatDate } from '@/lib/i18n/format';
 import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
@@ -65,38 +67,49 @@ export default function VendorEventsPage() {
 
   return (
     <div className="w-full space-y-7 pb-8">
-      <VendorPageHeader eyebrow={<><PartyPopper size={15} aria-hidden="true" /> {t('navigationSections.promotion')}</>} title={t('ui.events.title')} titleClassName="text-3xl sm:text-4xl" />
+      <VendorPageHeader title={t('ui.events.title')} />
 
-      {error && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
+      {error && <p role="alert" className="rounded-2xl bg-destructive/8 p-3.5 text-sm text-destructive ring-1 ring-destructive/20">{error}</p>}
 
       {loading ? (
-        <p className="text-sm text-muted-foreground">{t('ui.events.loading')}</p>
+        <div role="status" aria-live="polite" aria-label={t('ui.events.loading')} className="border-t border-border divide-y divide-border">
+          {Array.from({ length: 3 }).map((_, idx) => (
+            <div key={idx} className="flex items-center gap-4 px-2 py-5 animate-pulse sm:px-3">
+              <div className="size-16 shrink-0 rounded-xl bg-muted" />
+              <div className="flex-1 space-y-2.5">
+                <div className="h-4 w-52 rounded bg-muted" />
+                <div className="h-3.5 w-72 rounded bg-muted" />
+              </div>
+              <div className="h-7 w-24 rounded-full bg-muted" />
+            </div>
+          ))}
+        </div>
       ) : campaigns.length === 0 ? (
-        <p className="rounded-xl border border-border bg-card p-6 text-center text-sm text-muted-foreground">{t('ui.events.empty')}</p>
+        <p className="border-t border-border py-14 text-center text-sm text-muted-foreground">{t('ui.events.empty')}</p>
       ) : (
-        <ul className="space-y-4">
+        <ul className="border-t border-border divide-y divide-border">
           {campaigns.map((campaign) => {
             const joined = registrations.filter((r) => r.campaignId === campaign.id).length;
             const date = eventDateParts(campaign.startsAt, locale);
             return (
               <li key={campaign.id}>
-                <Link href={`/vendor/events/${campaign.id}`} className="group flex min-w-0 flex-wrap items-center gap-4 rounded-2xl border border-border bg-card px-5 py-5 shadow-sm transition-colors hover:border-primary/25 hover:bg-secondary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:flex-nowrap sm:gap-5 sm:px-6">
-                  <div className="flex size-[4.5rem] shrink-0 flex-col items-center justify-center rounded-2xl bg-secondary/60 text-primary" aria-hidden="true">
-                    <span className="text-xs font-bold uppercase tracking-widest">{date.month}</span>
-                    <span className="text-3xl font-bold leading-none tabular-nums">{date.day}</span>
+                <Link href={`/vendor/events/${campaign.id}`} className="group flex min-w-0 flex-wrap items-center gap-4 px-2 py-4.5 transition-colors duration-150 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:flex-nowrap sm:gap-5 sm:px-3 dark:hover:bg-secondary/40">
+                  <div className="flex size-16 shrink-0 flex-col items-center justify-center rounded-xl bg-primary/[0.05] text-primary dark:bg-secondary/70" aria-hidden="true">
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.12em]">{date.month}</span>
+                    <span className="text-2xl font-bold leading-none tabular-nums">{date.day}</span>
                   </div>
                   <div className="min-w-0 flex-1">
-                    <h2 className="break-words text-base font-bold leading-snug text-foreground sm:text-lg">{campaign.title}</h2>
-                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-                      <span className="inline-flex items-center gap-1.5"><CalendarDays size={15} aria-hidden="true" />{formatDate(campaign.startsAt, locale, { timeZone: 'Asia/Kuala_Lumpur' })} – {formatDate(campaign.endsAt, locale, { timeZone: 'Asia/Kuala_Lumpur' })}</span>
-                      <span className="inline-flex items-center gap-1.5"><MapPin size={15} aria-hidden="true" />{t('ui.events.locations.count', { count: campaign.locations.length })}</span>
+                    <h2 className="break-words text-base font-semibold leading-snug text-foreground transition-colors duration-150 group-hover:text-primary">{campaign.title}</h2>
+                    <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                      <span className="inline-flex items-center gap-1.5 tabular-nums"><CalendarIcon size={14} aria-hidden="true" />{formatDate(campaign.startsAt, locale, { timeZone: 'Asia/Kuala_Lumpur' })} – {formatDate(campaign.endsAt, locale, { timeZone: 'Asia/Kuala_Lumpur' })}</span>
+                      <span className="inline-flex items-center gap-1.5"><MapPointIcon size={14} aria-hidden="true" />{t('ui.events.locations.count', { count: campaign.locations.length })}</span>
                     </div>
                   </div>
-                  <div className="ml-auto flex shrink-0 items-center gap-2 pl-1">
+                  <div className="ml-auto flex shrink-0 items-center gap-2.5 pl-1">
                     {joined > 0
-                      ? <span className="rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold text-foreground">{t('ui.events.locations.joined', { joined, total: campaign.locations.length })}</span>
-                      : <span className="text-sm font-bold text-primary">{t('ui.events.registerCta')}</span>}
-                    <ChevronRight size={18} className="text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                      ? <span className="rounded-full bg-primary/[0.08] px-3 py-1 text-xs font-semibold text-primary">{t('ui.events.locations.joined', { joined, total: campaign.locations.length })}</span>
+                      : <span className="vp-btn-row-action inline-flex items-center px-3.5 py-1.5 text-xs font-semibold">{t('ui.events.registerCta')}</span>}
+                    <AltArrowRightIcon size={18} className="text-muted-foreground transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-1 group-hover:text-primary motion-reduce:transform-none" aria-hidden="true" />
                   </div>
                 </Link>
               </li>

@@ -1,4 +1,6 @@
 'use client';
+
+import NextImage from "next/image";
 // P2 — Member 2: Product creation/edit form (B2)
 
 import { useState, useEffect } from 'react';
@@ -9,7 +11,9 @@ import { productCreateSchema, productUpdateSchema, type ProductCreate } from '@/
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { createClient } from '@/lib/supabase/client';
-import { Check, ImagePlus, Trash2 } from 'lucide-react';
+import { CheckIcon } from '@solar-icons/react/linear/check';
+import { CloseIcon } from '@solar-icons/react/linear/close';
+import { TrashBinTrashIcon } from '@solar-icons/react/linear/trash-bin-trash';
 import { buildProductFormDefaults, normalizeProductTags, validateProductReviewReadiness } from '@/lib/vendor/product-form-helpers';
 import ProductMediaUploader from '@/components/vendor/product-media-uploader';
 import { useActionFeedback } from '@/components/providers/action-feedback';
@@ -32,6 +36,12 @@ type SuggestionField = 'name' | 'description' | 'tags' | 'category';
 const SUGGESTION_FIELDS: SuggestionField[] = ['name', 'description', 'tags', 'category'];
 const ALL_SUGGESTION_PICKS: Record<SuggestionField, boolean> = { name: true, description: true, tags: true, category: true };
 
+const FIELD_CLASS =
+  'h-10 w-full rounded-xl border border-input bg-card px-3.5 text-sm text-foreground shadow-none outline-none transition-colors placeholder:text-muted-foreground/70 hover:border-foreground/25 focus:border-primary focus:ring-2 focus:ring-primary/15 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 dark:border-border dark:bg-background';
+const TEXTAREA_CLASS =
+  'min-h-[88px] w-full rounded-xl border border-input bg-card px-3.5 py-2.5 text-sm leading-relaxed text-foreground shadow-none outline-none transition-colors placeholder:text-muted-foreground/70 hover:border-foreground/25 focus:border-primary focus:ring-2 focus:ring-primary/15 dark:border-border dark:bg-background';
+const LABEL_CLASS = 'mb-1.5 block text-xs font-medium text-foreground';
+
 export default function ProductForm({ vendorId, outletIds, initialData, onSuccess, onClose }: Props) {
   const { t } = useTranslation('vendor');
   const { t: tCommon } = useTranslation('common');
@@ -46,6 +56,7 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
   // Which suggested fields the vendor chose to apply; nothing is written until Apply.
   const [suggestionPicks, setSuggestionPicks] = useState<Record<SuggestionField, boolean>>(ALL_SUGGESTION_PICKS);
   const [submitIntent, setSubmitIntent] = useState<'draft' | 'review'>('review');
+  const [showCoverUrlInput, setShowCoverUrlInput] = useState(false);
   const supabase = createClient();
   const validationSchema = initialData?.id ? productUpdateSchema : productCreateSchema;
   const formSchema = validationSchema.extend({
@@ -68,6 +79,7 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
   const selectedCategory = categories.find((category) => category.id === selectedCategoryId);
   const typeSlugs = (watch('typeSlugs') || []) as string[];
   const gallery = (watch('gallery') || []) as { url: string; alt?: string }[];
+  const coverUrl = watch('coverUrl');
 
   useEffect(() => {
     let outletsQuery = supabase.from('outlets').select('id, name, city, state').eq('vendor_id', vendorId);
@@ -193,10 +205,10 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
     }
     try {
       const isEdit = !!initialData?.id;
-      const url = isEdit 
-        ? `/api/vendors/${vendorId}/products/${initialData.id}` 
+      const url = isEdit
+        ? `/api/vendors/${vendorId}/products/${initialData.id}`
         : `/api/vendors/${vendorId}/products`;
-        
+
       const contentFields = ['name', 'description', 'productType', 'requiresBooking', 'ticketEntryPolicy', 'ticketEntryLimit', 'ticketValidityDays', 'basePrice', 'categoryId', 'coverUrl', 'tags', 'defaultCapacity', 'digitalAssetUrl', 'digitalAssetName', 'digitalAssetType', 'digitalAssetSize', 'gallery'];
       const changedFields = Object.keys(dirtyFields).filter((field) => field !== 'typeSlugs' && field !== 'submissionMode');
       const taxonomyOnly = Boolean(isEdit && dirtyFields.typeSlugs && changedFields.length === 0);
@@ -204,17 +216,17 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
       const requestData = taxonomyOnly
         ? { typeSlugs: normalizedData.typeSlugs }
         : inventoryOnlySetup
-        ? {
-            ...(normalizedData.availableStock !== undefined ? { availableStock: normalizedData.availableStock } : {}),
-            ...(dirtyFields.lowStockThreshold && normalizedData.lowStockThreshold !== undefined ? { lowStockThreshold: normalizedData.lowStockThreshold } : {}),
-          }
-        : normalizedData;
+          ? {
+              ...(normalizedData.availableStock !== undefined ? { availableStock: normalizedData.availableStock } : {}),
+              ...(dirtyFields.lowStockThreshold && normalizedData.lowStockThreshold !== undefined ? { lowStockThreshold: normalizedData.lowStockThreshold } : {}),
+            }
+          : normalizedData;
       const res = await fetch(url, {
         method: isEdit ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(requestData),
       });
-      
+
       const result = await res.json().catch(() => null);
       if (!res.ok) {
         const detail = result?.error?.details?.fieldErrors;
@@ -223,7 +235,12 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
         showFeedback('error', String(fieldMessage || result?.error?.message || t('productForm.saveFailed')));
         return;
       }
-      showFeedback('success', initialData?.id ? t('productForm.updated') : intent === 'draft' ? t('productForm.savedDraft') : t('productForm.submitted'));
+      const feedbackKey = result?.data?.review_status === 'pending_review'
+        ? 'productForm.submitted'
+        : result?.data?.review_status === 'draft'
+          ? 'productForm.savedDraft'
+          : initialData?.id ? 'productForm.updated' : 'productForm.created';
+      showFeedback('success', t(feedbackKey));
       onSuccess?.();
     } catch (error) {
       console.error('Product save failed', error);
@@ -239,163 +256,200 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
   }
 
   return (
-    <form onSubmit={(event) => { event.preventDefault(); submitForm('review'); }} className="space-y-4">
-      <div className="flex justify-between items-center mb-4">
-        <h2 className="text-xl font-semibold">{initialData?.id ? t('productForm.editTitle') : t('productForm.addTitle')}</h2>
-        {onClose && <button type="button" onClick={onClose} className="text-gray-400 dark:text-muted-foreground hover:text-gray-600 dark:hover:text-muted-foreground">✕</button>}
-      </div>
+    <form
+      onSubmit={(event) => { event.preventDefault(); submitForm('review'); }}
+      className="flex h-full min-h-0 flex-col"
+    >
+      {/* Pinned Drawer Header */}
+      <header className="flex shrink-0 items-center justify-between gap-4 border-b border-border px-6 py-4">
+        <h2 className="text-lg font-semibold tracking-[-0.015em] text-foreground">
+          {initialData?.id ? t('productForm.editTitle') : t('productForm.addTitle')}
+        </h2>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={tCommon('actions.close')}
+            className="group inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-muted hover:text-foreground active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 motion-reduce:transform-none dark:bg-secondary dark:hover:text-foreground"
+          >
+            <CloseIcon size={17} className="transition-transform duration-150 group-hover:rotate-90 motion-reduce:transform-none" aria-hidden="true" />
+          </button>
+        )}
+      </header>
 
-      {serverError && (
-        <div className="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-200 text-sm rounded-lg px-4 py-3">
-          {serverError}
-        </div>
-      )}
-
-      <AiWritingAssistant
-        label={t('assistant.listingLabel')}
-        buttonLabel={t('assistant.suggestListing')}
-        busy={suggesting}
-        error={suggestionError}
-        draft={suggestionDraft && (() => {
-          const current = getValues();
-          const matchedCategory = matchSuggestedCategory(suggestionDraft);
-          const currentCategory = categories.find((category) => category.id === current.categoryId)?.name ?? '';
-          const rows: { field: SuggestionField; label: string; before: string; after: string; disabled?: boolean }[] = [
-            { field: 'name', label: t('productForm.nameRequired').replace(/\s*\*$/, ''), before: String(current.name || ''), after: suggestionDraft.title },
-            { field: 'description', label: t('productForm.description'), before: String(current.description || ''), after: suggestionDraft.description },
-            { field: 'tags', label: t('productForm.tags'), before: String(current.tags || ''), after: suggestionDraft.tags.join(', ') },
-            // A category the catalogue does not offer cannot be applied, so it is shown but not selectable.
-            { field: 'category', label: t('productForm.category'), before: currentCategory, after: matchedCategory?.name ?? suggestionDraft.category, disabled: !matchedCategory },
-          ];
-          return (
-            <ul className="divide-y divide-violet-100 dark:divide-violet-500/20">
-              {rows.filter((row) => row.after.trim() && row.after.trim() !== row.before.trim()).map((row) => (
-                <li key={row.field} className="py-2 first:pt-0 last:pb-0">
-                  <label className={`flex items-start gap-2.5 ${row.disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}>
-                    <input
-                      type="checkbox"
-                      className="mt-1 size-4 shrink-0 accent-primary"
-                      checked={!row.disabled && suggestionPicks[row.field]}
-                      disabled={row.disabled}
-                      onChange={(event) => setSuggestionPicks((prev) => ({ ...prev, [row.field]: event.target.checked }))}
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-xs font-semibold text-gray-500 dark:text-muted-foreground">{row.label}</span>
-                      {row.before && <span className="block break-words text-xs text-gray-500 line-through decoration-gray-400/70 dark:text-muted-foreground">{row.before}</span>}
-                      <span className="block break-words text-sm text-gray-900 dark:text-foreground">{row.after}</span>
-                      {row.disabled && <span className="block text-xs text-amber-700 dark:text-amber-300">{t('productForm.aiCategoryUnavailable')}</span>}
-                    </span>
-                  </label>
-                </li>
-              ))}
-            </ul>
-          );
-        })()}
-        onGenerate={() => void suggestListing()}
-        onApply={suggestionDraft && SUGGESTION_FIELDS.some((field) => suggestionPicks[field]) ? applySuggestion : undefined}
-        onDiscard={suggestionDraft ? () => setSuggestionDraft(null) : undefined}
-      />
-      {suggestionMessage && <p className="text-xs text-violet-800 dark:text-violet-200" role="status">{suggestionMessage}</p>}
-
-      <div className="space-y-4">
-        <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-foreground mb-1">{t('productForm.nameRequired')}</label>
-          <Input {...register('name')} placeholder={t('productForm.namePlaceholder')} />
-          {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-          {errors.name && <p className="text-red-500 text-xs mt-1">{(errors.name as any)?.message}</p>}
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-foreground mb-1">{t('productForm.description')}</label>
-          <textarea
-            {...register('description')}
-            rows={3}
-            className="w-full border border-gray-300 dark:border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
-            placeholder={t('productForm.descriptionPlaceholder')}
-          />
-        </div>
-
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-foreground mb-1">{t('productForm.typeRequired')}</label>
-            <select {...register('productType')} className="w-full border border-gray-300 dark:border-border rounded-lg px-3 py-2 text-sm">
-              <option value="product">{t('productForm.types.product')}</option>
-              <option value="activity">{t('productForm.types.activity')}</option>
-              <option value="experience">{t('productForm.types.experience')}</option>
-              <option value="food">{t('productForm.types.food')}</option>
-              <option value="digital">{t('productForm.types.digital')}</option>
-              <option value="service">{t('productForm.types.service')}</option>
-            </select>
+      {/* Scrollable Form Body */}
+      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 py-5">
+        {serverError && (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
+            {serverError}
           </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-foreground mb-1">{t('productForm.basePrice')}</label>
-            <Input {...register('basePrice', { valueAsNumber: true })} type="number" step="0.01" />
-            {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-            {errors.basePrice && <p className="text-red-500 text-xs mt-1">{(errors.basePrice as any)?.message}</p>}
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-foreground mb-1">{t('productForm.category')}</label>
-            <select {...register('categoryId', { onChange: (event) => {
-              if (event.target.value !== selectedCategoryId) setValue('typeSlugs', [], { shouldDirty: true, shouldValidate: true });
-            } })} className="w-full border border-gray-300 dark:border-border rounded-lg px-3 py-2 text-sm">
-              <option value="">{t('productForm.selectCategory')}</option>
-              {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-            </select>
-            {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-            {errors.categoryId && <p className="text-red-500 text-xs mt-1">{(errors.categoryId as any)?.message || t('productForm.categoryInvalid')}</p>}
-          </div>
-        </div>
+        )}
 
-        <ProductTypeSelector
-          categorySlug={selectedCategory?.slug}
-          value={typeSlugs}
-          onChange={(next) => setValue('typeSlugs', next, { shouldDirty: true, shouldValidate: true })}
+        <AiWritingAssistant
+          label={t('assistant.listingLabel')}
+          buttonLabel={t('assistant.suggestListing')}
+          busy={suggesting}
+          error={suggestionError}
+          draft={suggestionDraft && (() => {
+            const current = getValues();
+            const matchedCategory = matchSuggestedCategory(suggestionDraft);
+            const currentCategory = categories.find((category) => category.id === current.categoryId)?.name ?? '';
+            const rows: { field: SuggestionField; label: string; before: string; after: string; disabled?: boolean }[] = [
+              { field: 'name', label: t('productForm.nameRequired').replace(/\s*\*$/, ''), before: String(current.name || ''), after: suggestionDraft.title },
+              { field: 'description', label: t('productForm.description'), before: String(current.description || ''), after: suggestionDraft.description },
+              { field: 'tags', label: t('productForm.tags'), before: String(current.tags || ''), after: suggestionDraft.tags.join(', ') },
+              // A category the catalogue does not offer cannot be applied, so it is shown but not selectable.
+              { field: 'category', label: t('productForm.category'), before: currentCategory, after: matchedCategory?.name ?? suggestionDraft.category, disabled: !matchedCategory },
+            ];
+            return (
+              <ul className="divide-y divide-[#F1F3F7] dark:divide-border">
+                {rows.filter((row) => row.after.trim() && row.after.trim() !== row.before.trim()).map((row) => (
+                  <li key={row.field} className="py-2 first:pt-0 last:pb-0">
+                    <label className={`flex items-start gap-2.5 ${row.disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}>
+                      <input
+                        type="checkbox"
+                        className="mt-1 size-4 shrink-0 accent-primary"
+                        checked={!row.disabled && suggestionPicks[row.field]}
+                        disabled={row.disabled}
+                        onChange={(event) => setSuggestionPicks((prev) => ({ ...prev, [row.field]: event.target.checked }))}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-xs font-semibold text-muted-foreground">{row.label}</span>
+                        {row.before && <span className="block break-words text-xs text-muted-foreground line-through decoration-muted-foreground/60">{row.before}</span>}
+                        <span className="block break-words text-sm text-foreground">{row.after}</span>
+                        {row.disabled && <span className="block text-xs text-amber-700 dark:text-amber-300">{t('productForm.aiCategoryUnavailable')}</span>}
+                      </span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            );
+          })()}
+          onGenerate={() => void suggestListing()}
+          onApply={suggestionDraft && SUGGESTION_FIELDS.some((field) => suggestionPicks[field]) ? applySuggestion : undefined}
+          onDiscard={suggestionDraft ? () => setSuggestionDraft(null) : undefined}
         />
+        {suggestionMessage && <p className="text-xs font-medium text-primary" role="status">{suggestionMessage}</p>}
 
-        <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-foreground mb-1">{t('productForm.tags')}</label>
-          <Input {...register('tags')} placeholder={t('productForm.tagsPlaceholder')} />
-          <div className="mt-2 flex flex-wrap gap-2">
-            {tags.map((tag) => (
-              <button
-                key={tag}
-                type="button"
-                onClick={() => setValue('tags', tags.filter((item) => item !== tag).join(', '), { shouldDirty: true })}
-                className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-1 text-xs font-medium text-primary hover:bg-secondary/80"
-                title={t('productForm.removeTag', { tag })}
-              >
-                {tag} <Trash2 size={12} />
-              </button>
-            ))}
+        {/* Section 1: Core listing details */}
+        <div className="space-y-4">
+          <div>
+            <label className={LABEL_CLASS}>{t('productForm.nameRequired')}</label>
+            <Input {...register('name')} placeholder={t('productForm.namePlaceholder')} className={FIELD_CLASS} />
+            {errors.name && <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{typeof errors.name.message === "string" ? errors.name.message : null}</p>}
           </div>
-          <p className="mt-1 text-xs text-gray-400 dark:text-muted-foreground">{t('productForm.tagsHint')}</p>
-        </div>
 
-        <div className="rounded-xl border border-gray-100 dark:border-border bg-gray-50/70 dark:bg-muted/70 p-4">
-          <div className="mb-3 flex items-center gap-2">
-            <ImagePlus size={17} className="text-primary" />
+          <div>
+            <label className={LABEL_CLASS}>{t('productForm.description')}</label>
+            <textarea
+              {...register('description')}
+              rows={3}
+              className={TEXTAREA_CLASS}
+              placeholder={t('productForm.descriptionPlaceholder')}
+            />
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-3">
             <div>
-              <p className="text-sm font-semibold text-gray-900 dark:text-foreground">{t('productForm.media')}</p>
-              <p className="text-xs text-gray-500 dark:text-muted-foreground">{t('productForm.coverRequired')}</p>
+              <label className={LABEL_CLASS}>{t('productForm.typeRequired')}</label>
+              <select {...register('productType')} className={FIELD_CLASS}>
+                <option value="product">{t('productForm.types.product')}</option>
+                <option value="activity">{t('productForm.types.activity')}</option>
+                <option value="experience">{t('productForm.types.experience')}</option>
+                <option value="food">{t('productForm.types.food')}</option>
+                <option value="digital">{t('productForm.types.digital')}</option>
+                <option value="service">{t('productForm.types.service')}</option>
+              </select>
+            </div>
+            <div>
+              <label className={LABEL_CLASS}>{t('productForm.basePrice')}</label>
+              <Input {...register('basePrice', { valueAsNumber: true })} type="number" step="0.01" className={FIELD_CLASS} />
+              {errors.basePrice && <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{typeof errors.basePrice.message === "string" ? errors.basePrice.message : null}</p>}
+            </div>
+            <div>
+              <label className={LABEL_CLASS}>{t('productForm.category')}</label>
+              <select
+                {...register('categoryId', {
+                  onChange: (event) => {
+                    if (event.target.value !== selectedCategoryId) setValue('typeSlugs', [], { shouldDirty: true, shouldValidate: true });
+                  },
+                })}
+                className={FIELD_CLASS}
+              >
+                <option value="">{t('productForm.selectCategory')}</option>
+                {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+              </select>
+              {errors.categoryId && <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{typeof errors.categoryId.message === "string" ? errors.categoryId.message : t('productForm.categoryInvalid')}</p>}
             </div>
           </div>
-          <ProductMediaUploader
-            shape="photo"
-            vendorId={vendorId}
-            productId={initialData?.id}
-            value={watch('coverUrl')}
-            onUploaded={(media) => setValue('coverUrl', media.url, { shouldDirty: true, shouldValidate: true })}
-            onError={(message) => setServerError(message || null)}
+
+          <ProductTypeSelector
+            categorySlug={selectedCategory?.slug}
+            value={typeSlugs}
+            onChange={(next) => setValue('typeSlugs', next, { shouldDirty: true, shouldValidate: true })}
           />
-          <Input {...register('coverUrl')} placeholder={t('productForm.imageUrlPlaceholder')} className="mt-2" />
-          {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-          {errors.coverUrl && <p className="mt-1 text-xs text-red-600 dark:text-red-300">{(errors.coverUrl as any)?.message}</p>}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          {watch('coverUrl') && <div className="mt-3 flex items-center gap-3 rounded-lg border border-gray-200 dark:border-border bg-card p-2"><img src={watch('coverUrl')} alt={t('productForm.coverPreview')} className="h-14 w-20 rounded-md object-cover" /><span className="truncate text-xs text-gray-500 dark:text-muted-foreground">{watch('coverUrl')}</span></div>}
-          <div className="mt-4 border-t border-gray-200 dark:border-border pt-3">
-            <div className="mb-2 flex items-center justify-between">
-              <p className="text-xs font-semibold text-gray-500 dark:text-muted-foreground">{t('productForm.gallery')}</p>
-              <span className="text-[11px] text-gray-400 dark:text-muted-foreground">{gallery.length}/8 {t('productForm.images')}</span>
+
+          <div>
+            <label className={LABEL_CLASS}>{t('productForm.tags')}</label>
+            <Input {...register('tags')} placeholder={t('productForm.tagsPlaceholder')} className={FIELD_CLASS} />
+            {tags.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {tags.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => setValue('tags', tags.filter((item) => item !== tag).join(', '), { shouldDirty: true })}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-primary/[0.07] px-2.5 py-1 text-xs font-medium text-primary transition-[background-color,scale] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-primary/[0.13] active:scale-[0.95] motion-reduce:active:scale-100 dark:bg-secondary dark:text-foreground"
+                    title={t('productForm.removeTag', { tag })}
+                  >
+                    <span>{tag}</span>
+                    <TrashBinTrashIcon size={11} aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            )}
+            <p className="mt-1.5 text-xs text-muted-foreground">{t('productForm.tagsHint')}</p>
+          </div>
+        </div>
+
+        {/* Section 2: Media (flat hairline section, zero triple-redundant URL dumps) */}
+        <div className="space-y-4 border-t border-[#F1F3F7] pt-5 dark:border-border">
+          <div>
+            <h3 className="text-sm font-semibold text-foreground">{t('productForm.media')}</h3>
+            <p className="mt-0.5 text-xs text-muted-foreground">{t('productForm.coverRequired')}</p>
+          </div>
+
+          <div className="space-y-2.5">
+            <ProductMediaUploader
+              shape="photo"
+              vendorId={vendorId}
+              productId={initialData?.id}
+              value={coverUrl}
+              onUploaded={(media) => setValue('coverUrl', media.url, { shouldDirty: true, shouldValidate: true })}
+              onError={(message) => setServerError(message || null)}
+            />
+            {showCoverUrlInput || errors.coverUrl ? (
+              <Input
+                {...register('coverUrl')}
+                placeholder={t('productForm.imageUrlPlaceholder')}
+                className={FIELD_CLASS}
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowCoverUrlInput(true)}
+                className="inline-flex cursor-pointer items-center rounded-full px-2.5 py-1 text-xs font-medium text-muted-foreground transition-[background-color,color,scale] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-muted hover:text-primary active:scale-[0.97] motion-reduce:active:scale-100"
+              >
+                {t('productForm.imageUrlPlaceholder')}
+              </button>
+            )}
+            {errors.coverUrl && <p className="text-xs text-rose-600 dark:text-rose-400">{typeof errors.coverUrl.message === "string" ? errors.coverUrl.message : null}</p>}
+          </div>
+
+          <div className="space-y-2.5 pt-1">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-foreground">{t('productForm.gallery')}</span>
+              <span className="text-xs tabular-nums text-muted-foreground">{gallery.length}/8 {t('productForm.images')}</span>
             </div>
             {gallery.length < 8 && (
               <ProductMediaUploader
@@ -407,109 +461,153 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
                 onError={(message) => setServerError(message || null)}
               />
             )}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            {gallery.length > 0 && <div className="mt-3 grid grid-cols-4 gap-2">{gallery.map((media, index) => <div key={media.url} className="group relative overflow-hidden rounded-lg border border-gray-200 dark:border-border"><img src={media.url} alt={media.alt || t('productForm.galleryImageAlt', { count: index + 1 })} className="h-16 w-full object-cover" /><button type="button" onClick={() => setValue('gallery', gallery.filter((_, itemIndex) => itemIndex !== index), { shouldDirty: true })} className="absolute right-1 top-1 rounded-md bg-gray-950/70 p-1 text-white opacity-0 transition group-hover:opacity-100" aria-label={t('productForm.removeGalleryImage', { count: index + 1 })}><Trash2 size={12} /></button></div>)}</div>}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-foreground mb-1">{t('productForm.outletRequired')}</label>
-            {initialData?.id ? (
-              <div className="rounded-lg border border-gray-200 dark:border-border bg-gray-50 dark:bg-muted/50 px-3 py-2 text-sm text-gray-700 dark:text-foreground">
-                {outlets.find((outlet) => outlet.id === initialData.outletId)?.name || t('productForm.loadingOutlet')}
-                <p className="mt-1 text-xs text-gray-400 dark:text-muted-foreground">{t('productForm.outletLocked')}</p>
+            {gallery.length > 0 && (
+              <div className="grid grid-cols-4 gap-2.5">
+                {gallery.map((media, index) => (
+                  <div key={media.url} className="group relative overflow-hidden rounded-xl border border-border">
+                    <NextImage unoptimized width={800} height={800} src={media.url} alt={media.alt || t('productForm.galleryImageAlt', { count: index + 1 })} className="h-16 w-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => setValue('gallery', gallery.filter((_, itemIndex) => itemIndex !== index), { shouldDirty: true })}
+                      className="absolute right-1 top-1 cursor-pointer rounded-full bg-foreground/75 p-1.5 text-background opacity-0 transition-[opacity,background-color,scale] duration-150 hover:bg-foreground hover:text-background active:scale-[0.9] group-hover:opacity-100 motion-reduce:active:scale-100"
+                      aria-label={t('productForm.removeGalleryImage', { count: index + 1 })}
+                    >
+                      <TrashBinTrashIcon size={12} />
+                    </button>
+                  </div>
+                ))}
               </div>
-            ) : (
-              <>
-                <select {...register('outletId')} className="w-full border border-gray-300 dark:border-border rounded-lg px-3 py-2 text-sm">
-                  <option value="">{t('productForm.selectOutlet')}</option>
-                  {outlets.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
-                </select>
-                {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-                {errors.outletId && <p className="text-red-500 text-xs mt-1">{(errors.outletId as any)?.message}</p>}
-              </>
             )}
           </div>
-          <div className="flex items-center pt-6">
-            <label className="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-foreground cursor-pointer">
-              <input type="checkbox" {...register('requiresBooking')} className="rounded border-gray-300 dark:border-border text-primary focus:ring-primary/20" />
-              {t('productForm.requiresBooking')}
-            </label>
-          </div>
         </div>
 
-        {requiresBooking && (
-          <section className="rounded-xl border border-primary/15 bg-secondary/25 p-4">
+        {/* Section 3: Outlet & booking */}
+        <div className="space-y-4 border-t border-[#F1F3F7] pt-5 dark:border-border">
+          <div className="grid gap-4 sm:grid-cols-2 sm:items-end">
             <div>
-              <p className="text-sm font-semibold text-gray-900 dark:text-foreground">{t('productForm.ticketAdmission')}</p>
-              <p className="mt-1 text-xs text-gray-500 dark:text-muted-foreground">{t('productForm.ticketAdmissionHint')}</p>
-            </div>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <label className="block text-sm font-medium text-gray-700 dark:text-foreground">
-                {t('productForm.entryPolicy')}
-                <select {...register('ticketEntryPolicy')} className="mt-1 w-full rounded-lg border border-gray-300 dark:border-border bg-card px-3 py-2 text-sm">
-                  <option value="single_entry">{t('productForm.singleEntry')}</option>
-                  <option value="group_entry">{t('productForm.groupEntry')}</option>
-                  <option value="multi_entry">{t('productForm.multiEntry')}</option>
-                </select>
-              </label>
-              {ticketEntryPolicy !== 'single_entry' && (
-                <label className="block text-sm font-medium text-gray-700 dark:text-foreground">
-                  {ticketEntryPolicy === 'group_entry' ? t('productForm.entriesIncluded') : t('productForm.visitsIncluded')}
-                  <Input {...register('ticketEntryLimit', { valueAsNumber: true })} className="mt-1" type="number" min="2" max="1000" step="1" />
-                </label>
-              )}
-              {ticketEntryPolicy === 'multi_entry' && (
-                <label className="block text-sm font-medium text-gray-700 dark:text-foreground sm:col-span-2">
-                  {t('productForm.passValidityDays')}
-                  <Input {...register('ticketValidityDays', { valueAsNumber: true })} className="mt-1" type="number" min="1" max="365" step="1" />
-                  <span className="mt-1 block text-xs font-normal text-gray-500 dark:text-muted-foreground">{t('productForm.validityHint')}</span>
-                </label>
-              )}
-            </div>
-            {ticketEntryPolicy === 'single_entry' && <p className="mt-3 text-xs text-gray-600 dark:text-muted-foreground">{t('productForm.singleEntryHint')}</p>}
-            {ticketEntryPolicy === 'group_entry' && <p className="mt-3 text-xs text-gray-600 dark:text-muted-foreground">{t('productForm.groupEntryHint')}</p>}
-            {ticketEntryPolicy === 'multi_entry' && <p className="mt-3 text-xs text-gray-600 dark:text-muted-foreground">{t('productForm.multiEntryHint')}</p>}
-          </section>
-        )}
-
-        <div className="rounded-xl border border-gray-100 dark:border-border bg-card p-4 shadow-sm">
-          <div className="mb-3 flex items-start justify-between gap-3">
-            <div>
-              <p className="text-sm font-semibold text-gray-900 dark:text-foreground">{t('productForm.availability')}</p>
-            </div>
-            <span className="rounded-full bg-gray-100 dark:bg-muted px-2.5 py-1 text-[11px] font-semibold text-gray-500 dark:text-muted-foreground">{productType}</span>
-          </div>
-          {['product', 'food'].includes(productType) && !requiresBooking && (
-            initialData?.id && initialData.inventorySetupSingleEntry === false
-              ? <p className="rounded-lg border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-3 py-2 text-xs leading-5 text-amber-900 dark:text-amber-200" role="status">{t('productForm.variantStockHint')}</p>
-              : <div className="grid grid-cols-2 gap-4">
-                  {initialData?.id && initialData.inventoryConfigured === false && <p className="col-span-2 rounded-lg border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-3 py-2 text-xs leading-5 text-amber-900 dark:text-amber-200" role="status">{t('productForm.stockSetupHint')}</p>}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 dark:text-foreground mb-1">{t('productForm.initialStock')}</label>
-                    <Input {...register('availableStock', { setValueAs: (value) => value === '' ? undefined : Number(value) })} type="number" min="0" step="1" placeholder={initialData?.id && initialData.inventoryConfigured === false ? t('productForm.stockQuantityPlaceholder') : '0'} />
-                    {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-                    {errors.availableStock && <p className="mt-1 text-xs text-red-600 dark:text-red-300">{(errors.availableStock as any)?.message}</p>}
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 dark:text-foreground mb-1">{t('productForm.lowStockAlert')}</label>
-                    <Input {...register('lowStockThreshold', { setValueAs: (value) => value === '' ? undefined : Number(value) })} type="number" min="0" step="1" placeholder="5" />
-                  </div>
+              <label className={LABEL_CLASS}>{t('productForm.outletRequired')}</label>
+              {initialData?.id ? (
+                <div className="flex min-h-10 flex-col justify-center rounded-xl border border-border/70 bg-muted/35 px-3.5 py-2 text-sm text-foreground">
+                  <span className="font-medium">{outlets.find((outlet) => outlet.id === initialData.outletId)?.name || t('productForm.loadingOutlet')}</span>
+                  <span className="text-[11px] text-muted-foreground">{t('productForm.outletLocked')}</span>
                 </div>
+              ) : (
+                <>
+                  <select {...register('outletId')} className={FIELD_CLASS}>
+                    <option value="">{t('productForm.selectOutlet')}</option>
+                    {outlets.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                  </select>
+                  {errors.outletId && <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{typeof errors.outletId.message === "string" ? errors.outletId.message : null}</p>}
+                </>
+              )}
+            </div>
+            <label className="flex h-10 cursor-pointer items-center gap-2.5 rounded-xl border border-input bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:border-foreground/25 dark:border-border dark:bg-background">
+              <input type="checkbox" {...register('requiresBooking')} className="size-4 rounded border-border accent-primary" />
+              <span>{t('productForm.requiresBooking')}</span>
+            </label>
+          </div>
+
+          {requiresBooking && (
+            <div className="space-y-3 rounded-xl border border-border bg-muted/60 p-4 dark:bg-secondary/40">
+              <div>
+                <p className="text-sm font-semibold text-foreground">{t('productForm.ticketAdmission')}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">{t('productForm.ticketAdmissionHint')}</p>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block">
+                  <span className={LABEL_CLASS}>{t('productForm.entryPolicy')}</span>
+                  <select {...register('ticketEntryPolicy')} className={FIELD_CLASS}>
+                    <option value="single_entry">{t('productForm.singleEntry')}</option>
+                    <option value="group_entry">{t('productForm.groupEntry')}</option>
+                    <option value="multi_entry">{t('productForm.multiEntry')}</option>
+                  </select>
+                </label>
+                {ticketEntryPolicy !== 'single_entry' && (
+                  <label className="block">
+                    <span className={LABEL_CLASS}>{ticketEntryPolicy === 'group_entry' ? t('productForm.entriesIncluded') : t('productForm.visitsIncluded')}</span>
+                    <Input {...register('ticketEntryLimit', { valueAsNumber: true })} className={FIELD_CLASS} type="number" min="2" max="1000" step="1" />
+                  </label>
+                )}
+                {ticketEntryPolicy === 'multi_entry' && (
+                  <label className="block sm:col-span-2">
+                    <span className={LABEL_CLASS}>{t('productForm.passValidityDays')}</span>
+                    <Input {...register('ticketValidityDays', { valueAsNumber: true })} className={FIELD_CLASS} type="number" min="1" max="365" step="1" />
+                    <span className="mt-1 block text-xs text-muted-foreground">{t('productForm.validityHint')}</span>
+                  </label>
+                )}
+              </div>
+              {ticketEntryPolicy === 'single_entry' && <p className="text-xs text-muted-foreground">{t('productForm.singleEntryHint')}</p>}
+              {ticketEntryPolicy === 'group_entry' && <p className="text-xs text-muted-foreground">{t('productForm.groupEntryHint')}</p>}
+              {ticketEntryPolicy === 'multi_entry' && <p className="text-xs text-muted-foreground">{t('productForm.multiEntryHint')}</p>}
+            </div>
           )}
+        </div>
+
+        {/* Section 4: Availability (flat hairline section, zero nested card box) */}
+        <div className="space-y-4 border-t border-[#F1F3F7] pt-5 dark:border-border">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-sm font-semibold text-foreground">{t('productForm.availability')}</h3>
+            <span className="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">{productType}</span>
+          </div>
+
+          {['product', 'food'].includes(productType) && !requiresBooking && (
+            initialData?.id && initialData.inventorySetupSingleEntry === false ? (
+              <p className="rounded-xl bg-amber-50/90 px-3.5 py-2.5 text-xs leading-5 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200" role="status">
+                {t('productForm.variantStockHint')}
+              </p>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2">
+                {initialData?.id && initialData.inventoryConfigured === false && (
+                  <p className="rounded-xl bg-amber-50/90 px-3.5 py-2.5 text-xs leading-5 text-amber-900 sm:col-span-2 dark:bg-amber-500/10 dark:text-amber-200" role="status">
+                    {t('productForm.stockSetupHint')}
+                  </p>
+                )}
+                <div>
+                  <label className={LABEL_CLASS}>{t('productForm.initialStock')}</label>
+                  <Input
+                    {...register('availableStock', { setValueAs: (value) => value === '' ? undefined : Number(value) })}
+                    type="number"
+                    min="0"
+                    step="1"
+                    placeholder={initialData?.id && initialData.inventoryConfigured === false ? t('productForm.stockQuantityPlaceholder') : '0'}
+                    className={FIELD_CLASS}
+                  />
+                  {errors.availableStock && <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{typeof errors.availableStock.message === "string" ? errors.availableStock.message : null}</p>}
+                </div>
+                <div>
+                  <label className={LABEL_CLASS}>{t('productForm.lowStockAlert')}</label>
+                  <Input
+                    {...register('lowStockThreshold', { setValueAs: (value) => value === '' ? undefined : Number(value) })}
+                    type="number"
+                    min="0"
+                    step="1"
+                    placeholder="5"
+                    className={FIELD_CLASS}
+                  />
+                </div>
+              </div>
+            )
+          )}
+
           {['activity', 'experience', 'service'].includes(productType) && (
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-foreground mb-1">{t('productForm.defaultCapacity')}</label>
-              <Input {...register('defaultCapacity', { setValueAs: (value) => value === '' ? undefined : Number(value) })} type="number" min="1" step="1" placeholder={t('productForm.capacityPlaceholder')} />
-              {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-              {errors.defaultCapacity && <p className="mt-1 text-xs text-red-600 dark:text-red-300">{(errors.defaultCapacity as any)?.message}</p>}
-              <p className="mt-1 text-xs text-gray-500 dark:text-muted-foreground">{t('productForm.capacityHint')}</p>
+              <label className={LABEL_CLASS}>{t('productForm.defaultCapacity')}</label>
+              <Input
+                {...register('defaultCapacity', { setValueAs: (value) => value === '' ? undefined : Number(value) })}
+                type="number"
+                min="1"
+                step="1"
+                placeholder={t('productForm.capacityPlaceholder')}
+                className={FIELD_CLASS}
+              />
+              {errors.defaultCapacity && <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{typeof errors.defaultCapacity.message === "string" ? errors.defaultCapacity.message : null}</p>}
+              <p className="mt-1.5 text-xs text-muted-foreground">{t('productForm.capacityHint')}</p>
             </div>
           )}
+
           {productType === 'digital' && (
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-foreground mb-1">{t('productForm.downloadUrl')}</label>
+            <div className="space-y-2.5">
+              <label className={LABEL_CLASS}>{t('productForm.downloadUrl')}</label>
               <ProductMediaUploader
                 vendorId={vendorId}
                 productId={initialData?.id}
@@ -523,26 +621,28 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
                 }}
                 onError={(message) => setServerError(message || null)}
               />
-              <Input {...register('digitalAssetUrl')} placeholder={t('productForm.downloadUrlPlaceholder')} className="mt-2" />
-              {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-              {errors.digitalAssetUrl && <p className="mt-1 text-xs text-red-600 dark:text-red-300">{(errors.digitalAssetUrl as any)?.message}</p>}
-              <p className="mt-1 text-xs text-gray-500 dark:text-muted-foreground">{t('productForm.digitalAssetHint')}</p>
+              <Input {...register('digitalAssetUrl')} placeholder={t('productForm.downloadUrlPlaceholder')} className={FIELD_CLASS} />
+              {errors.digitalAssetUrl && <p className="text-xs text-rose-600 dark:text-rose-400">{typeof errors.digitalAssetUrl.message === "string" ? errors.digitalAssetUrl.message : null}</p>}
+              <p className="text-xs text-muted-foreground">{t('productForm.digitalAssetHint')}</p>
             </div>
           )}
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 border-t border-gray-100 dark:border-border pt-4 sm:flex sm:justify-end sm:gap-3">
+      {/* Pinned Drawer Footer */}
+      <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t border-[#F1F3F7] bg-card px-6 py-4 dark:border-border">
         {onClose && (
-          <Button type="button" variant="outline" onClick={onClose} className="w-full sm:w-auto">{tCommon('actions.cancel')}</Button>
+          <Button type="button" variant="ghost" onClick={onClose} className="h-9 rounded-full px-4 text-xs font-semibold text-muted-foreground hover:text-foreground">
+            {tCommon('actions.cancel')}
+          </Button>
         )}
-        <Button type="button" variant="outline" disabled={isSubmitting} onClick={() => submitForm('draft')} className="w-full sm:w-auto">
+        <Button type="button" variant="outline" disabled={isSubmitting} onClick={() => submitForm('draft')} className="h-9 rounded-full border-border px-4 text-xs font-semibold">
           {isSubmitting && submitIntent === 'draft' ? t('productForm.savingDraft') : t('productForm.saveDraft')}
         </Button>
-        <Button type="button" disabled={isSubmitting} onClick={() => submitForm('review')} className="col-span-2 w-full sm:col-span-1 sm:w-auto">
-          {isSubmitting && submitIntent === 'review' ? t('productForm.submitting') : <><Check size={15} /> {t('productForm.submitReview')}</>}
+        <Button type="button" disabled={isSubmitting} onClick={() => submitForm('review')} className="h-9 rounded-full px-5 text-xs font-semibold">
+          {isSubmitting && submitIntent === 'review' ? t('productForm.submitting') : <><CheckIcon size={14} aria-hidden="true" /> {t('productForm.submitReview')}</>}
         </Button>
-      </div>
+      </footer>
     </form>
   );
 }

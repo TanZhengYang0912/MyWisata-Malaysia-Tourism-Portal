@@ -152,34 +152,41 @@ export async function POST(request: Request, { params }: Props) {
   if (input.entity === 'products') {
     const status = input.action === 'archive' ? 'archived' : input.action === 'restore' ? 'active' : null;
     if (!status) return apiFail('INVALID_ACTION', 'Products support archive or restore only', 400);
-    const updateQuery = db.from('products').update({ status }).eq('vendor_id', vendorId).in('id', targetIds);
+    let updateQuery = db.from('products').update({ status }).eq('vendor_id', vendorId).in('id', targetIds);
+    if (input.action === 'restore') updateQuery = updateQuery.eq('review_status', 'approved');
     const { data, error } = await updateQuery.select('id');
     if (error) return apiFail('DB_ERROR', error.message, 500);
     updatedIds = (data || []).map((item: { id: string }) => item.id);
   } else if (input.entity === 'outlets') {
     const status = input.action === 'close' ? 'closed' : input.action === 'activate' ? 'active' : null;
     if (!status) return apiFail('INVALID_ACTION', 'Outlets support close or activate only', 400);
-    const { data, error } = await db.from('outlets').update({ status }).eq('vendor_id', vendorId).in('id', targetIds).select('id');
+    let updateQuery = db.from('outlets').update({ status }).eq('vendor_id', vendorId).in('id', targetIds);
+    if (input.action === 'activate') updateQuery = updateQuery.eq('review_status', 'approved');
+    const { data, error } = await updateQuery.select('id');
     if (error) return apiFail('DB_ERROR', error.message, 500);
     updatedIds = (data || []).map((item: { id: string }) => item.id);
   } else if (input.entity === 'vouchers') {
     const isActive = input.action === 'activate' ? true : input.action === 'deactivate' ? false : null;
     if (isActive === null) return apiFail('INVALID_ACTION', 'Vouchers support activate or deactivate only', 400);
-    const { data, error } = await db.from('vouchers').update({ is_active: isActive }).eq('vendor_id', vendorId).in('id', targetIds).select('id');
+    let updateQuery = db.from('vouchers').update({ is_active: isActive }).eq('vendor_id', vendorId).in('id', targetIds);
+    if (isActive) updateQuery = updateQuery.eq('review_status', 'approved').eq('vendor_review_status', 'approved');
+    const { data, error } = await updateQuery.select('id');
     if (error) return apiFail('DB_ERROR', error.message, 500);
     updatedIds = (data || []).map((item: { id: string }) => item.id);
   } else if (input.entity === 'orders') {
     if (!['ready', 'fulfilled'].includes(input.action)) return apiFail('INVALID_ACTION', 'Orders support ready or fulfilled only', 400);
-    let itemQuery = db.from('order_items').select('id,order_id,fulfil_status,food_qr_scanned_at,retail_qr_scanned_at,event_location_id,event_listing_id,slot_starts_at,products(requires_booking,product_type,categories(slug)),orders!inner(status)').eq('vendor_id', vendorId).in('id', targetIds);
+    let itemQuery = db.from('order_items').select('id,order_id,fulfil_status,food_fulfilment_mode,food_qr_scanned_at,retail_qr_scanned_at,event_location_id,event_listing_id,slot_starts_at,products(requires_booking,product_type,categories(slug)),orders!inner(status)').eq('vendor_id', vendorId).in('id', targetIds);
     if (scopedOutletIds) itemQuery = itemQuery.in('outlet_id', scopedOutletIds.length ? scopedOutletIds : ['none']);
     const { data: items, error } = await itemQuery;
     if (error) return apiFail('DB_ERROR', error.message, 500);
-    const valid = (items || []).filter((item: { id: string; orders: unknown; fulfil_status: string; food_qr_scanned_at: string | null; retail_qr_scanned_at: string | null; event_location_id: string | null; event_listing_id: string | null; slot_starts_at: string | null; products: unknown }) => {
+    const valid = (items || []).filter((item: { id: string; orders: unknown; fulfil_status: string; food_fulfilment_mode: string | null; food_qr_scanned_at: string | null; retail_qr_scanned_at: string | null; event_location_id: string | null; event_listing_id: string | null; slot_starts_at: string | null; products: unknown }) => {
       const orderStatus = (relation(item.orders) as { status: string } | null)?.status;
       const product = relation(item.products as { requires_booking: boolean | null; product_type: string | null; categories: unknown } | { requires_booking: boolean | null; product_type: string | null; categories: unknown }[] | null);
       const category = relation(product?.categories as { slug: string } | { slug: string }[] | null);
+      const categorySlug = item.food_fulfilment_mode ? 'food' : category?.slug;
+      if (input.action === 'ready' && categorySlug === 'food') return false;
       const allowedByFulfilmentPath = input.action !== 'fulfilled' || canUseGenericFoodFulfilment({
-        categorySlug: category?.slug,
+        categorySlug,
         scannedAt: item.food_qr_scanned_at,
         retailScannedAt: item.retail_qr_scanned_at,
         requiresBooking: product?.requires_booking,

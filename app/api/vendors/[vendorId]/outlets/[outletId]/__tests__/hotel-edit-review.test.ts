@@ -3,8 +3,32 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
   isHotel: false,
   isOutletManager: false,
+  existingOutlet: {
+    id: "o1",
+    name: "Old Food Name",
+    address: "10 Jalan Alor",
+    city: "Kuala Lumpur",
+    state: "Kuala Lumpur",
+    postcode: "50200",
+    country: "Malaysia",
+    lat: 3.145,
+    lng: 101.709,
+    phone: "+60 3-2141 0000",
+    email: "hello@food.my",
+    operating_hours: null,
+    welcome_message: "Welcome!",
+    welcome_enabled: true,
+    wheelchair_accessible: true,
+    pet_friendly: false,
+    food_service_modes: ["dine_in", "takeaway"],
+    badge_slugs: [],
+    accommodation_type_slugs: [],
+    status: "active",
+    review_status: "approved",
+  } as Record<string, unknown>,
   outletUpdates: [] as Array<Record<string, unknown>>,
   upserts: [] as Array<{ profile: Record<string, unknown> }>,
+  audits: [] as Array<Record<string, unknown>>,
   pending: null as null | { id: string; payload: Record<string, unknown> },
 }));
 
@@ -16,10 +40,19 @@ vi.mock("@/lib/vendor-authorization", () => ({
       userId: "u1", vendorId: "v1", isOutletManager: state.isOutletManager,
       serviceDb: {
         from: () => {
+          let pendingUpdate: Record<string, unknown> | null = null;
           const chain = {
-            update: (payload: Record<string, unknown>) => { state.outletUpdates.push(payload); return chain; },
-            eq: () => chain, select: () => chain,
-            single: async () => ({ data: { id: "o1", status: "active" }, error: null }),
+            update: (payload: Record<string, unknown>) => {
+              pendingUpdate = payload;
+              state.outletUpdates.push(payload);
+              return chain;
+            },
+            eq: () => chain,
+            select: () => chain,
+            single: async () => ({
+              data: pendingUpdate ? { ...state.existingOutlet, ...pendingUpdate } : { ...state.existingOutlet },
+              error: null,
+            }),
           };
           return chain;
         },
@@ -33,18 +66,88 @@ vi.mock("@/lib/vendor/hotel-profile", () => ({
   getPendingHotelProfile: vi.fn(async () => state.pending),
   upsertPendingHotelProfile: vi.fn(async (_db: unknown, input: { profile: Record<string, unknown> }) => { state.upserts.push(input); return { id: "s1", created: true }; }),
 }));
+vi.mock("@/lib/audit", () => ({
+  recordAudit: vi.fn(async (audit: Record<string, unknown>) => {
+    state.audits.push(audit);
+    return { audit_id: "a1", notification_ids: [], notification_count: 0 };
+  }),
+}));
 
 const route = await import("../route");
 const params = { params: Promise.resolve({ vendorId: "v1", outletId: "o1" }) };
 const patch = (body: unknown) => route.PATCH(new Request("http://localhost/x", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }), params);
 
 describe("outlet detail edits", () => {
-  beforeEach(() => { state.isHotel = false; state.isOutletManager = false; state.outletUpdates = []; state.upserts = []; state.pending = null; });
+  beforeEach(() => {
+    state.isHotel = false;
+    state.isOutletManager = false;
+    state.existingOutlet = {
+      id: "o1",
+      name: "Old Food Name",
+      address: "10 Jalan Alor",
+      city: "Kuala Lumpur",
+      state: "Kuala Lumpur",
+      postcode: "50200",
+      country: "Malaysia",
+      lat: 3.145,
+      lng: 101.709,
+      phone: "+60 3-2141 0000",
+      email: "hello@food.my",
+      operating_hours: null,
+      welcome_message: "Welcome!",
+      welcome_enabled: true,
+      wheelchair_accessible: true,
+      pet_friendly: false,
+      food_service_modes: ["dine_in", "takeaway"],
+      badge_slugs: [],
+      accommodation_type_slugs: [],
+      status: "active",
+      review_status: "approved",
+    };
+    state.outletUpdates = [];
+    state.upserts = [];
+    state.audits = [];
+    state.pending = null;
+  });
 
-  it("still takes a food outlet offline for review when the owner renames it", async () => {
-    expect((await patch({ name: "New Food Name" })).status).toBe(200);
-    expect(state.outletUpdates[0]).toMatchObject({ name: "New Food Name", review_status: "pending_review", status: "inactive" });
+  it("keeps an approved non-hotel outlet live when updating operational fields without resetting review", async () => {
+    const response = await patch({ phone: "+60 3-9999 8888", welcomeMessage: "Freshly cooked daily!" });
+    expect(response.status).toBe(200);
+    expect(state.outletUpdates[0]).toEqual({
+      phone: "+60 3-9999 8888",
+      welcome_message: "Freshly cooked daily!",
+    });
+    expect(state.outletUpdates[0]).not.toHaveProperty("status");
+    expect(state.outletUpdates[0]).not.toHaveProperty("review_status");
+    expect(state.audits).toHaveLength(0);
     expect(state.upserts).toHaveLength(0);
+  });
+
+  it("keeps an approved non-hotel outlet live on core rename/address edits and records a post-moderation audit", async () => {
+    const response = await patch({ name: "New Food Name", address: "22 Jalan Bukit Bintang" });
+    expect(response.status).toBe(200);
+    expect(state.outletUpdates[0]).toEqual({
+      name: "New Food Name",
+      address: "22 Jalan Bukit Bintang",
+    });
+    expect(state.outletUpdates[0]).not.toHaveProperty("status");
+    expect(state.outletUpdates[0]).not.toHaveProperty("review_status");
+    expect(state.audits).toHaveLength(1);
+    expect(state.audits[0]).toMatchObject({
+      action: "outlet.core_details_updated",
+      entityType: "outlet",
+      entityId: "o1",
+      beforeData: { name: "Old Food Name", address: "10 Jalan Alor" },
+      afterData: { name: "New Food Name", address: "22 Jalan Bukit Bintang" },
+    });
+    expect(state.upserts).toHaveLength(0);
+  });
+
+  it("skips writing to the database when submitted values are unchanged", async () => {
+    const response = await patch({ name: "Old Food Name", phone: "+60 3-2141 0000" });
+    expect(response.status).toBe(200);
+    expect(state.outletUpdates).toHaveLength(0);
+    expect(state.audits).toHaveLength(0);
   });
 
   it("keeps a hotel live and sends its rename for review", async () => {

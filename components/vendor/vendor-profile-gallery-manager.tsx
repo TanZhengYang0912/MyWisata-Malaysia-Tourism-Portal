@@ -1,7 +1,10 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FileUp, Images, Loader2, RefreshCw, Trash2 } from 'lucide-react';
+import { FileSendIcon } from '@solar-icons/react/linear/file-send';
+import { GalleryWideIcon } from '@solar-icons/react/linear/gallery-wide';
+import { RefreshIcon } from '@solar-icons/react/linear/refresh';
+import { TrashBinTrashIcon } from '@solar-icons/react/linear/trash-bin-trash';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { ImageShapeHint, useImageCrop } from '@/components/shared/image-crop-dialog';
@@ -139,7 +142,7 @@ export default function VendorProfileGalleryManager({ vendorId }: Props) {
   return (
     <section aria-labelledby="vendor-gallery-heading" aria-busy={saving || loading} className="space-y-5 rounded-2xl border border-gray-100 dark:border-border bg-card p-5 shadow-sm sm:p-6">
       <div className="flex items-start gap-3 border-b border-gray-100 dark:border-border pb-5">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary"><Images size={19} /></div>
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary"><GalleryWideIcon size={19} /></div>
         <div className="min-w-0 flex-1">
           <h2 id="vendor-gallery-heading" className="text-base font-bold text-gray-950 dark:text-foreground">{t('ui.profile.galleryTitle')}</h2>
         </div>
@@ -186,7 +189,7 @@ export default function VendorProfileGalleryManager({ vendorId }: Props) {
             </div>
           ) : (
             <div className="flex min-h-24 items-center gap-3 rounded-xl border border-dashed border-gray-200 dark:border-border bg-gray-50/70 dark:bg-muted/70 p-4">
-              <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-card text-primary"><Images size={20} /></span>
+              <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-card text-primary"><GalleryWideIcon size={20} /></span>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-gray-800 dark:text-foreground">{t('ui.profile.galleryEmpty')}</p>
               </div>
@@ -199,29 +202,29 @@ export default function VendorProfileGalleryManager({ vendorId }: Props) {
 
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" onClick={() => inputRef.current?.click()} disabled={saving}>
-              {photos.length || files.length ? <RefreshCw aria-hidden="true" /> : <FileUp aria-hidden="true" />}
+              {photos.length || files.length ? <RefreshIcon aria-hidden="true" /> : <FileSendIcon aria-hidden="true" />}
               {photos.length || files.length ? t('ui.profile.galleryReplace') : t('ui.profile.galleryChoose')}
             </Button>
             {files.length > 0 && (
               <Button type="button" onClick={() => void replaceGallery()} disabled={saving || files.length !== MAX_VENDOR_GALLERY_IMAGES}>
-                {saving && <Loader2 className="animate-spin" aria-hidden="true" />}{saving ? t('ui.profile.gallerySaving') : t('ui.profile.gallerySave')}
+                {saving && <RefreshIcon className="animate-spin" aria-hidden="true" />}{saving ? t('ui.profile.gallerySaving') : t('ui.profile.gallerySave')}
               </Button>
             )}
             {photos.length > 0 && !confirmClear && (
               <Button type="button" variant="ghost" onClick={() => setConfirmClear(true)} disabled={saving}>
-                <Trash2 aria-hidden="true" />{t('ui.profile.galleryClear')}
+                <TrashBinTrashIcon aria-hidden="true" />{t('ui.profile.galleryClear')}
               </Button>
             )}
           </div>
 
           {confirmClear && (
             <div role="alertdialog" aria-labelledby="vendor-gallery-clear-title" aria-describedby="vendor-gallery-clear-description" className="rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 p-4">
-              <h3 id="vendor-gallery-clear-title" className="text-sm font-bold text-gray-900 dark:text-foreground">{t('ui.profile.galleryClearTitle')}</h3>
-              <p id="vendor-gallery-clear-description" className="mt-1 text-sm leading-5 text-gray-600 dark:text-muted-foreground">{t('ui.profile.galleryClearDescription')}</p>
+              <h3 id="vendor-gallery-clear-title" className="text-sm font-bold text-foreground">{t('ui.profile.galleryClearTitle')}</h3>
+              <p id="vendor-gallery-clear-description" className="mt-1 text-sm leading-5 text-muted-foreground">{t('ui.profile.galleryClearDescription')}</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button type="button" variant="outline" size="sm" onClick={() => setConfirmClear(false)} disabled={saving}>{t('ui.profile.galleryCancelClear')}</Button>
                 <Button type="button" variant="destructive" size="sm" onClick={() => void clearGallery()} disabled={saving}>
-                  {saving && <Loader2 className="animate-spin" aria-hidden="true" />}{t('ui.profile.galleryConfirmClear')}
+                  {saving && <RefreshIcon className="animate-spin" aria-hidden="true" />}{t('ui.profile.galleryConfirmClear')}
                 </Button>
               </div>
             </div>

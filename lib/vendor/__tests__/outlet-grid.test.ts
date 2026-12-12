@@ -21,7 +21,7 @@ describe('outlet grid geometry', () => {
   it('rejects rectangles out of bounds or colliding, ignoring the excluded id', () => {
     const placed = [{ id: 'a', x: 0, y: 0, w: 4, h: 2 }];
     expect(fits(placed, { x: 4, y: 0, w: 4, h: 2 }, GRID_COLS, 10)).toBe(true);
-    expect(fits(placed, { x: 5, y: 0, w: 4, h: 2 }, GRID_COLS, 10)).toBe(false);
+    expect(fits(placed, { x: 9, y: 0, w: 4, h: 2 }, GRID_COLS, 10)).toBe(false);
     expect(fits(placed, { x: 0, y: 9, w: 2, h: 2 }, GRID_COLS, 10)).toBe(false);
     expect(fits(placed, { x: 2, y: 0, w: 2, h: 2 }, GRID_COLS, 10)).toBe(false);
     expect(fits(placed, { x: 2, y: 0, w: 2, h: 2 }, GRID_COLS, 10, 'a')).toBe(true);
@@ -30,7 +30,7 @@ describe('outlet grid geometry', () => {
   it('finds the first free slot in row-major order, or null when full', () => {
     const placed = [{ id: 'a', x: 0, y: 0, w: 4, h: 2 }];
     expect(firstFreeSlot(placed, 4, 2, GRID_COLS, 10)).toEqual({ x: 4, y: 0 });
-    expect(firstFreeSlot([{ id: 'a', x: 0, y: 0, w: 8, h: 2 }], 8, 2, GRID_COLS, 2)).toBeNull();
+    expect(firstFreeSlot([{ id: 'a', x: 0, y: 0, w: GRID_COLS, h: 2 }], GRID_COLS, 2, GRID_COLS, 2)).toBeNull();
   });
 
   it('grows the row count below the lowest widget and never goes under the minimum', () => {
@@ -57,37 +57,37 @@ describe('outlet grid geometry', () => {
     expect(input.map((rect) => rect.id)).toEqual(['b', 'a']);
   });
 
-  it('scales content density from the tile size', () => {
-    expect(density(2, 2)).toEqual({ columns: 2, items: 2 });
-    expect(density(4, 3)).toEqual({ columns: 4, items: 8 });
-    expect(density(8, 2)).toEqual({ columns: 4, items: 4 });
-    expect(density(1, 1)).toEqual({ columns: 1, items: 1 });
+  it('scales content density from the 12-column tile size', () => {
+    expect(density(3, 2)).toEqual({ columns: 1, items: 2 });
+    expect(density(6, 2)).toEqual({ columns: 2, items: 4 });
+    expect(density(8, 2)).toEqual({ columns: 3, items: 6 });
+    expect(density(12, 2)).toEqual({ columns: 4, items: 8 });
   });
 
-  it('converts direct resize pointer movement into snapped grid dimensions', () => {
-    const bounds = { left: 100, top: 40, width: 800 };
-    const original = { x: 2, y: 1, w: 2, h: 2 };
+  it('converts direct resize pointer movement into snapped 12-column grid dimensions', () => {
+    const bounds = { left: 100, top: 40, width: 1200 };
+    const original = { x: 2, y: 1, w: 4, h: 2 };
 
-    expect(rectFromResizePointer(bounds, 700, 40, original, 92, GRID_COLS, 'east')).toEqual({
-      x: 2, y: 1, w: 4, h: 2,
+    expect(rectFromResizePointer(bounds, 900, 40, original, 92, GRID_COLS, 'east')).toEqual({
+      x: 2, y: 1, w: 6, h: 2,
     });
     expect(rectFromResizePointer(bounds, 100, 500, original, 92, GRID_COLS, 'south')).toEqual({
-      x: 2, y: 1, w: 2, h: 4,
+      x: 2, y: 1, w: 4, h: 4,
     });
-    expect(rectFromResizePointer(bounds, 900, 1052, original, 92, GRID_COLS, 'south-east')).toEqual({
-      x: 2, y: 1, w: 6, h: 10,
+    expect(rectFromResizePointer(bounds, 1300, 1052, original, 92, GRID_COLS, 'south-east')).toEqual({
+      x: 2, y: 1, w: 10, h: 10,
     });
   });
 
-  it('clamps direct resizing to minimum dimensions and the canvas bounds', () => {
-    const bounds = { left: 100, top: 40, width: 800 };
-    const original = { x: 2, y: 1, w: 2, h: 2 };
+  it('clamps direct resizing to minimum dimensions and the 12-column canvas bounds', () => {
+    const bounds = { left: 100, top: 40, width: 1200 };
+    const original = { x: 2, y: 1, w: 4, h: 2 };
 
-    expect(rectFromResizePointer(bounds, 100, 40, original, 92, GRID_COLS, 'south-east', 2, 2)).toEqual({
-      x: 2, y: 1, w: 2, h: 2,
+    expect(rectFromResizePointer(bounds, 100, 40, original, 92, GRID_COLS, 'south-east', 3, 2)).toEqual({
+      x: 2, y: 1, w: 3, h: 2,
     });
-    expect(rectFromResizePointer(bounds, 900, 1052, original, 92, GRID_COLS, 'south-east', 2, 2)).toEqual({
-      x: 2, y: 1, w: 6, h: 10,
+    expect(rectFromResizePointer(bounds, 1400, 1052, original, 92, GRID_COLS, 'south-east', 3, 2)).toEqual({
+      x: 2, y: 1, w: 10, h: 10,
     });
   });
 });

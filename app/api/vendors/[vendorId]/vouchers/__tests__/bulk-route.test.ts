@@ -90,8 +90,8 @@ describe('POST /api/vendors/[vendorId]/vouchers/bulk', () => {
       code: 'STORE10',
       redemption_mode: 'in_store',
       is_claimable: true,
-      is_active: false,
-      review_status: 'pending_review',
+      is_active: vendorReviewStatus === 'approved',
+      review_status: 'approved',
       vendor_review_status: vendorReviewStatus,
     });
   });

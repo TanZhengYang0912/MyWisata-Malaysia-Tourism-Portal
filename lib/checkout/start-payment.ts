@@ -258,6 +258,9 @@ export async function startCheckoutPayment({ db, user, prepared, total, plan }: 
         },
         returnUrl: `${appUrl}/customer/orders/${orderId}`,
         callbackUrl: `${appUrl}/api/payments/toyyibpay/callback`,
+        ...(typeof prepared.expires_at === 'string' && prepared.expires_at.trim()
+          ? { expiresAt: prepared.expires_at }
+          : {}),
       });
     } catch {
       return privateCheckoutJson({
@@ -328,53 +331,128 @@ export async function startCheckoutPayment({ db, user, prepared, total, plan }: 
     let origin: string;
     try { origin = resolvePaymentAppUrl(); } catch { return privateCheckoutJson({error:{code:'PAYMENT_APP_URL_INVALID',message:'The payment return URL is not configured safely.'}},{status:503}); }
     const checkoutSessionId = String(prepared.checkout_session_id);
-    const stripeSession = await stripe.checkout.sessions.create({
-      mode: 'payment',
-      payment_method_types: ['card'],
-      line_items: [{
-        price_data: {
-          currency: 'myr',
-          unit_amount: externalAmountSen,
-          product_data: { name: `MYLawatan order ${String(prepared.order_id).slice(0, 8)}` },
-        },
-        quantity: 1,
-      }],
-      metadata: { ...(buyer.subject.kind === 'account' ? { user_id: buyer.subject.userId } : { guest_subject_id: buyer.subject.guestSubjectId }), subject_kind: buyer.subject.kind, checkout_session_id: checkoutSessionId, order_id: String(prepared.order_id), payment_kind: 'order' },
-      success_url: `${origin}/customer/checkout/success?stripe_session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${origin}/customer/checkout?stripe_cancelled=1`,
-    });
+    const orderId = String(prepared.order_id);
     const service = createServiceClient();
-    try {
-      const { data: paymentLink, error: paymentUpdateError } = await service.from('payments')
-        .update({ provider_payment_id: stripeSession.id, status: 'requires_action', updated_at: new Date().toISOString() })
-        .eq('order_id', prepared.order_id)
-        .select('id')
-        .maybeSingle();
-      if (paymentUpdateError || !paymentLink) {
-        return privateCheckoutJson({
-          data: null,
-          error: {
-            code: 'PAYMENT_SESSION_PERSIST_FAILED',
-            message: 'The payment session could not be linked to this order. Please retry checkout.',
-          },
-        }, { status: 503 });
-      }
 
-      const { data: checkoutLink, error: checkoutUpdateError } = await service.from('checkout_sessions')
-        .update({ status: 'requires_action', updated_at: new Date().toISOString() })
-        .eq('id', checkoutSessionId)
-        .select('id')
-        .maybeSingle();
-      if (checkoutUpdateError || !checkoutLink) {
+    const { data: beginData, error: beginError } = await service.rpc('begin_stripe_checkout', {
+      p_checkout_session_id: checkoutSessionId,
+    });
+    if (beginError || !beginData || typeof beginData !== 'object') {
+      return privateCheckoutJson({
+        data: null,
+        error: { code: 'STRIPE_PREPARE_FAILED', message: 'The payment session could not be prepared. Please try again.' },
+      }, { status: 503 });
+    }
+
+    const begin = beginData as Record<string, unknown>;
+    if (begin.state === 'indeterminate') {
+      return privateCheckoutJson({
+        data: null,
+        error: {
+          code: 'STRIPE_CREATE_INDETERMINATE',
+          message: 'Your payment session is already being prepared. Please wait a moment and try again.',
+        },
+      }, { status: 409 });
+    }
+
+    if (begin.state === 'created' && typeof begin.provider_payment_id === 'string') {
+      if (
+        begin.checkout_session_id !== checkoutSessionId
+        || begin.order_id !== orderId
+        || begin.currency !== 'MYR'
+        || Number(begin.amount_sen) !== externalAmountSen
+      ) {
         return privateCheckoutJson({
           data: null,
-          error: {
-            code: 'PAYMENT_SESSION_PERSIST_FAILED',
-            message: 'The payment session could not be linked to this order. Please retry checkout.',
-          },
+          error: { code: 'STRIPE_PREPARE_CONFLICT', message: 'The payment session does not match this order.' },
+        }, { status: 409 });
+      }
+      try {
+        const existing = await stripe.checkout.sessions.retrieve(begin.provider_payment_id);
+        if (existing.payment_status === 'paid' || existing.status === 'complete') {
+          return privateCheckoutJson({
+            data: null,
+            error: { code: 'CHECKOUT_CLOSED', message: 'This checkout has already been paid. Check your order status.' },
+          }, { status: 409 });
+        }
+        if (existing.status === 'open' && existing.payment_status === 'unpaid' && existing.url) {
+          return privateCheckoutJson({ data: { ...response, stripeUrl: existing.url }, error: null });
+        }
+        return privateCheckoutJson({
+          data: null,
+          error: { code: 'CHECKOUT_CLOSED', message: 'This payment session is no longer active. Please refresh checkout.' },
+        }, { status: 409 });
+      } catch {
+        return privateCheckoutJson({
+          data: null,
+          error: { code: 'STRIPE_PREPARE_FAILED', message: 'Unable to resume your payment session. Please try again.' },
         }, { status: 503 });
       }
+    }
+
+    const amountSen = Number(begin.amount_sen);
+    if (
+      begin.state !== 'ready'
+      || begin.checkout_session_id !== checkoutSessionId
+      || begin.order_id !== orderId
+      || begin.currency !== 'MYR'
+      || amountSen !== externalAmountSen
+      || !Number.isSafeInteger(amountSen)
+      || amountSen <= 0
+    ) {
+      return privateCheckoutJson({
+        data: null,
+        error: { code: 'STRIPE_PREPARE_CONFLICT', message: 'The payment session does not match this order.' },
+      }, { status: 409 });
+    }
+
+    // Use the DB-persisted provider_expires_at so idempotent retries send the exact same
+    // expires_at parameter to Stripe and never fail with 400 IdempotencyError.
+    const persistedExpiry = Number(begin.provider_expires_at);
+    const stripeExpiresAt = Number.isSafeInteger(persistedExpiry) && persistedExpiry > Math.floor(Date.now() / 1000)
+      ? persistedExpiry
+      : Math.floor(Date.now() / 1000) + 35 * 60;
+    let stripeSession;
+    try {
+      stripeSession = await stripe.checkout.sessions.create({
+        mode: 'payment',
+        payment_method_types: ['card'],
+        expires_at: stripeExpiresAt,
+        line_items: [{
+          price_data: {
+            currency: 'myr',
+            unit_amount: amountSen,
+            product_data: { name: `MYLawatan order ${orderId.slice(0, 8)}` },
+          },
+          quantity: 1,
+        }],
+        metadata: { ...(buyer.subject.kind === 'account' ? { user_id: buyer.subject.userId } : { guest_subject_id: buyer.subject.guestSubjectId }), subject_kind: buyer.subject.kind, checkout_session_id: checkoutSessionId, order_id: orderId, payment_kind: 'order' },
+        success_url: `${origin}/customer/checkout/success?stripe_session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${origin}/customer/checkout?stripe_cancelled=1`,
+      }, {
+        idempotencyKey: `stripe-checkout:${checkoutSessionId}`,
+      });
     } catch {
+      return privateCheckoutJson({
+        data: null,
+        error: { code: 'STRIPE_PREPARE_FAILED', message: 'Stripe could not create the payment session. Please try again.' },
+      }, { status: 503 });
+    }
+
+    const { data: completeData, error: completeError } = await service.rpc('complete_stripe_checkout', {
+      p_checkout_session_id: checkoutSessionId,
+      p_provider_payment_id: stripeSession.id,
+    });
+    if (
+      completeError
+      || !completeData
+      || typeof completeData !== 'object'
+      || (completeData as Record<string, unknown>).state !== 'created'
+      || (completeData as Record<string, unknown>).provider_payment_id !== stripeSession.id
+    ) {
+      if (completeError?.message?.includes('checkout_terminal_conflict')) {
+        await stripe.checkout.sessions.expire(stripeSession.id).catch(() => {});
+      }
       return privateCheckoutJson({
         data: null,
         error: {
@@ -383,6 +461,7 @@ export async function startCheckoutPayment({ db, user, prepared, total, plan }: 
         },
       }, { status: 503 });
     }
+
     return privateCheckoutJson({ data: { ...response, stripeUrl: stripeSession.url }, error: null });
   }
   if (prepared.status === 'paid') scheduleReceiptDelivery();

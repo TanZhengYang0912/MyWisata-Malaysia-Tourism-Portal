@@ -401,7 +401,7 @@ export default function AdminChatReportsPage() {
                         </p>
                         <p className="mt-1 break-words text-xs text-muted-foreground">
                           {t("chatReports.reportedBy", { name: reporterName, date: new Date(report.created_at).toLocaleDateString(locale) })}
-                          {isRepeatFalseReporter && <span className="font-medium text-destructive"> · {t("chatReports.dismissedHistory", { dismissed: report.reporterStats.dismissed, total: report.reporterStats.total })}</span>}
+                          {isRepeatFalseReporter && <span className="font-medium text-destructive"> <span aria-hidden="true">·</span> {t("chatReports.dismissedHistory", { dismissed: report.reporterStats.dismissed, total: report.reporterStats.total })}</span>}
                         </p>
                       </div>
                     </div>
@@ -444,7 +444,7 @@ export default function AdminChatReportsPage() {
                       {t("chatReports.reportedBy", { name: reporterName, date: new Date(r.created_at).toLocaleDateString(locale) })}
                       {isRepeatFalseReporter && (
                         <span className="ml-1.5 text-destructive font-medium">
-                          · {t("chatReports.dismissedHistory", { dismissed: r.reporterStats.dismissed, total: r.reporterStats.total })}
+                          <span aria-hidden="true">·</span> {t("chatReports.dismissedHistory", { dismissed: r.reporterStats.dismissed, total: r.reporterStats.total })}
                         </span>
                       )}
                     </p>

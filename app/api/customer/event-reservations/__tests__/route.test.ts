@@ -66,9 +66,19 @@ describe('POST /api/customer/event-reservations', () => {
   });
 
   it('prepares the reservation in SQL and charges the total SQL returns, never a client price', async () => {
-    mocks.rpc.mockImplementation(async (name: string) => name === 'account_prepare_event_checkout'
-      ? { data: { checkout_session_id: CHECKOUT_ID, order_id: ORDER_ID, status: 'pending_payment', total: 28 }, error: null }
-      : { data: null, error: null });
+    mocks.rpc.mockImplementation(async (name: string, args?: Record<string, unknown>) => {
+      if (name === 'reserve_guest_rate_limit') return { data: true, error: null };
+      if (name === 'account_prepare_event_checkout') {
+        return { data: { checkout_session_id: CHECKOUT_ID, order_id: ORDER_ID, status: 'pending_payment', total: 28 }, error: null };
+      }
+      if (name === 'begin_stripe_checkout') {
+        return { data: { state: 'ready', checkout_session_id: CHECKOUT_ID, order_id: ORDER_ID, currency: 'MYR', amount_sen: 2800, provider_payment_id: null }, error: null };
+      }
+      if (name === 'complete_stripe_checkout') {
+        return { data: { state: 'created', provider_payment_id: args?.p_provider_payment_id ?? 'cs_evt' }, error: null };
+      }
+      return { data: null, error: null };
+    });
 
     const response = await POST(request({}));
     const body = await response.json();
@@ -78,8 +88,9 @@ describe('POST /api/customer/event-reservations', () => {
       p_listing_id: LISTING_ID, p_pickup_date: '2026-10-05', p_slot_id: SLOT_ID, p_quantity: 2, p_payment_method: 'stripe_card',
     }));
     expect(mocks.stripeCreate).toHaveBeenCalledWith(expect.objectContaining({
+      expires_at: expect.any(Number),
       line_items: [expect.objectContaining({ price_data: expect.objectContaining({ unit_amount: 2800 }) })],
-    }));
+    }), { idempotencyKey: `stripe-checkout:${CHECKOUT_ID}` });
     expect(body.data).toMatchObject({ order_id: ORDER_ID, stripeUrl: 'https://checkout.stripe.test/cs_evt' });
   });
 
@@ -90,7 +101,10 @@ describe('POST /api/customer/event-reservations', () => {
   });
 
   it('confirms a free reservation without any payment provider', async () => {
-    mocks.rpc.mockResolvedValue({ data: { checkout_session_id: CHECKOUT_ID, order_id: ORDER_ID, status: 'paid', total: 0 }, error: null });
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === 'reserve_guest_rate_limit') return { data: true, error: null };
+      return { data: { checkout_session_id: CHECKOUT_ID, order_id: ORDER_ID, status: 'paid', total: 0 }, error: null };
+    });
 
     const response = await POST(request({ paymentMethod: 'free_reservation' }));
 
@@ -100,9 +114,16 @@ describe('POST /api/customer/event-reservations', () => {
   });
 
   it('prepares a wallet split as a card payment, like the cart checkout', async () => {
-    mocks.rpc.mockImplementation(async (name: string) => {
+    mocks.rpc.mockImplementation(async (name: string, args?: Record<string, unknown>) => {
+      if (name === 'reserve_guest_rate_limit') return { data: true, error: null };
       if (name === 'account_prepare_event_checkout') return { data: { checkout_session_id: CHECKOUT_ID, order_id: ORDER_ID, status: 'pending_payment', total: 28 }, error: null };
       if (name === 'reserve_wallet_split_checkout') return { data: { wallet_amount_sen: 800, external_amount_sen: 2000, status: 'reserved' }, error: null };
+      if (name === 'begin_stripe_checkout') {
+        return { data: { state: 'ready', checkout_session_id: CHECKOUT_ID, order_id: ORDER_ID, currency: 'MYR', amount_sen: 2000, provider_payment_id: null }, error: null };
+      }
+      if (name === 'complete_stripe_checkout') {
+        return { data: { state: 'created', provider_payment_id: args?.p_provider_payment_id ?? 'cs_evt' }, error: null };
+      }
       return { data: null, error: null };
     });
 
@@ -111,8 +132,9 @@ describe('POST /api/customer/event-reservations', () => {
     expect(response.status).toBe(200);
     expect(mocks.rpc).toHaveBeenCalledWith('account_prepare_event_checkout', expect.objectContaining({ p_payment_method: 'stripe_card' }));
     expect(mocks.stripeCreate).toHaveBeenCalledWith(expect.objectContaining({
+      expires_at: expect.any(Number),
       line_items: [expect.objectContaining({ price_data: expect.objectContaining({ unit_amount: 2000 }) })],
-    }));
+    }), { idempotencyKey: `stripe-checkout:${CHECKOUT_ID}` });
   });
 
   it.each([
@@ -121,7 +143,10 @@ describe('POST /api/customer/event-reservations', () => {
     ['event_date_invalid', 'EVENT_DATE_INVALID'],
     ['something unexpected', 'CHECKOUT_FAILED'],
   ])('maps %s to %s', async (message, code) => {
-    mocks.rpc.mockResolvedValue({ data: null, error: { message } });
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === 'reserve_guest_rate_limit') return { data: true, error: null };
+      return { data: null, error: { message } };
+    });
 
     const response = await POST(request({}));
 

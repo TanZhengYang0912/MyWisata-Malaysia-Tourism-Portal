@@ -75,8 +75,12 @@ export function guestPrivateResponse(data: unknown, status = 200): NextResponse 
 
 export async function createGuestSession(request: Request): Promise<NextResponse> {
   const token = newGuestCredential();
+  const addressKey = guestAddressRateKey(request);
+  const ipHash = addressKey !== "guest-address:unavailable" ? hashGuestCredential(addressKey) : null;
   const { error } = await createServiceClient().from("guest_checkout_subjects").insert({
-    token_hash: hashGuestCredential(token), expires_at: new Date(Date.now() + GUEST_SESSION_SECONDS * 1000).toISOString(),
+    token_hash: hashGuestCredential(token),
+    expires_at: new Date(Date.now() + GUEST_SESSION_SECONDS * 1000).toISOString(),
+    ...(ipHash ? { ip_hash: ipHash } : {}),
   });
   if (error) return NextResponse.json({ data: null, error: { code: "GUEST_SESSION_UNAVAILABLE", message: "Guest checkout is temporarily unavailable." } }, { status: 503 });
   const response = guestPrivateResponse({ ready: true });

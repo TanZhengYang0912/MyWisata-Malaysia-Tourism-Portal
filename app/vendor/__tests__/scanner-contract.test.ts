@@ -47,7 +47,8 @@ describe("Vendor camera scanner contract", () => {
   it("places recent activity beside the live scanner and keeps manual entry in the toolbar modes", () => {
     const scanner = read("components/vendor/redemption-scanner.tsx");
     expect(scanner).toContain('lg:grid-cols-[minmax(0,1.2fr)_minmax(340px,0.8fr)]');
-    expect(scanner).toContain('activeTab === "scanner"');
+    expect(scanner).toContain('value={activeTab}');
+    expect(scanner).toContain('mode === "scanner"');
     expect(scanner).toContain('recentLogs.slice(0, 4)');
     expect(scanner).toContain('sm:grid-cols-2');
     expect(scanner).toContain('Recent activity panel');

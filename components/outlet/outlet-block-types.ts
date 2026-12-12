@@ -2,6 +2,17 @@ import type { GalleryItem, OutletPageBlock, OutletPageDocument } from '@/lib/ven
 import type { RoomDetails } from '@/lib/customer/room-details';
 import type { ReviewRatingBucket, ScopedReviewItem } from '@/backend/domains/vendor-reviews';
 
+export interface OutletRendererVoucher {
+  id: string;
+  code: string;
+  name: string;
+  voucher_type?: string | null;
+  discount_value?: number | null;
+  min_spend?: number | null;
+  valid_until?: string | null;
+  status?: string | null;
+}
+
 export interface OutletRendererOutlet {
   id: string;
   name: string;
@@ -19,6 +30,7 @@ export interface OutletRendererOutlet {
   badgeSlugs?: string[];
   accommodationTypeSlugs?: string[];
   logoUrl?: string | null;
+  shopPhotos?: string[];
   stay?: {
     checkIn: string;
     checkOut: string;
@@ -73,10 +85,11 @@ export interface OutletPageRendererProps {
   document: OutletPageDocument;
   outlet: OutletRendererOutlet;
   products?: OutletRendererProduct[];
+  vouchers?: OutletRendererVoucher[];
   reviews?: ScopedReviewItem[];
   reviewRatingBuckets?: ReviewRatingBucket[];
   reviewTotal?: number;
-  mode?: 'editor' | 'public';
+  mode?: 'edit' | 'editor' | 'public';
   previewOnly?: boolean;
   selectedBlockId?: string | null;
   onSelect?: (blockId: string) => void;

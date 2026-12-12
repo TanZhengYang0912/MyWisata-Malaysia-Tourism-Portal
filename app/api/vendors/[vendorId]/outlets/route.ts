@@ -3,7 +3,7 @@
 // POST /api/vendors/[vendorId]/outlets — create outlet
 
 import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
-import { outletCreateSchema } from '@/lib/validation/vendor-schemas';
+import { normalizeVendorBusinessTypes, outletCreateSchema } from '@/lib/validation/vendor-schemas';
 import { slugify } from '@/lib/utils';
 import { authorizeVendor } from '@/lib/vendor-authorization';
 import { resolveOutletImage, type ManagedPlaceImage } from '@/lib/outlet-images';
@@ -21,15 +21,18 @@ export async function GET(request: Request, { params }: Props) {
   const url = new URL(request.url);
   const page = Math.max(1, Number.parseInt(url.searchParams.get('page') || '1', 10) || 1);
   const pageSize = Math.min(24, Math.max(1, Number.parseInt(url.searchParams.get('pageSize') || '10', 10) || 10));
-  const metadataOnly = access.access.isOutletManager || url.searchParams.get('view') === 'booking_metadata';
+  const metadataOnly = url.searchParams.get('view') === 'booking_metadata';
+  const includeCapabilities = url.searchParams.get('includeCapabilities') === '1';
   const q = url.searchParams.get('q')?.trim() || '';
   const state = url.searchParams.get('state');
   const status = url.searchParams.get('status');
   const sort = url.searchParams.get('sort') || 'newest';
 
+  const operationalFields = 'id,display_id,name,slug,address,city,state,postcode,country,lat,lng,phone,email,operating_hours,welcome_message,welcome_enabled,food_service_modes,badge_slugs,accommodation_type_slugs,status,review_status,review_note,created_at,outlet_pages(hero_url,brand_colour)';
+  const ownerFields = 'outlet_managers(user_id,users(id,full_name,email)),outlet_manager_invitations(invited_email,expires_at,status)';
   const selection = metadataOnly
     ? 'id,name,city,state,status,operating_hours'
-    : 'id,display_id,name,slug,address,city,state,postcode,country,lat,lng,phone,email,operating_hours,welcome_message,welcome_enabled,food_service_modes,badge_slugs,accommodation_type_slugs,status,review_status,review_note,created_at,outlet_pages(hero_url,brand_colour),outlet_managers(user_id,users(id,full_name,email)),outlet_manager_invitations(invited_email,expires_at,status)';
+    : access.access.isOwner ? `${operationalFields},${ownerFields}` : operationalFields;
   let query = supabase
     .from('outlets')
     .select(selection, { count: 'exact' })
@@ -45,11 +48,80 @@ export async function GET(request: Request, { params }: Props) {
   query = query.order(sort === 'name' ? 'name' : 'created_at', { ascending: sort === 'name' });
 
   if (metadataOnly) {
-    const { data, error, count } = await query;
-    if (error) return apiFail('DB_ERROR', error.message, 500);
+    if (!includeCapabilities) {
+      const { data, error, count } = await query;
+      if (error) return apiFail('DB_ERROR', error.message, 500);
+      return apiOk({
+        items: data ?? [],
+        pagination: { page, pageSize, total: count || 0, totalPages: Math.max(1, Math.ceil((count || 0) / pageSize)) },
+      });
+    }
+
+    const scopedOutletIds = access.access.outletIds.length ? access.access.outletIds : ['none'];
+    const [outletsResult, vendorResult, productsResult, sharedOffersResult] = await Promise.all([
+      query,
+      supabase.from('vendors').select('business_type,business_types').eq('id', vendorId).maybeSingle(),
+      supabase
+        .from('products')
+        .select('outlet_id,product_type,categories(slug)')
+        .eq('vendor_id', vendorId)
+        .in('outlet_id', scopedOutletIds)
+        .eq('status', 'active'),
+      supabase
+        .from('outlet_offers')
+        .select('outlet_id,products!inner(vendor_id,status,product_type,categories(slug))')
+        .in('outlet_id', scopedOutletIds)
+        .eq('status', 'active')
+        .eq('products.vendor_id', vendorId)
+        .eq('products.status', 'active'),
+    ]);
+    if (outletsResult.error) return apiFail('DB_ERROR', outletsResult.error.message, 500);
+
+    const productCategorySlugsByOutlet: Record<string, string[]> = {};
+    const productTypesByOutlet: Record<string, string[]> = {};
+    const recordOutletCapability = (
+      outletId: string | null | undefined,
+      productType: string | null | undefined,
+      categories: { slug: string } | { slug: string }[] | null | undefined,
+    ) => {
+      if (!outletId) return;
+      const cat = Array.isArray(categories) ? categories[0] : categories;
+      if (cat?.slug) {
+        const existing = productCategorySlugsByOutlet[outletId] ?? [];
+        if (!existing.includes(cat.slug)) existing.push(cat.slug);
+        productCategorySlugsByOutlet[outletId] = existing;
+      }
+      if (productType) {
+        const existingTypes = productTypesByOutlet[outletId] ?? [];
+        if (!existingTypes.includes(productType)) existingTypes.push(productType);
+        productTypesByOutlet[outletId] = existingTypes;
+      }
+    };
+
+    for (const row of (productsResult.data ?? []) as Array<{ outlet_id: string | null; product_type: string | null; categories: { slug: string } | { slug: string }[] | null }>) {
+      recordOutletCapability(row.outlet_id, row.product_type, row.categories);
+    }
+    for (const offer of (sharedOffersResult.data ?? []) as Array<{
+      outlet_id: string | null;
+      products: { product_type: string | null; categories: { slug: string } | { slug: string }[] | null } | Array<{ product_type: string | null; categories: { slug: string } | { slug: string }[] | null }> | null;
+    }>) {
+      const product = Array.isArray(offer.products) ? offer.products[0] : offer.products;
+      if (!product) continue;
+      recordOutletCapability(offer.outlet_id, product.product_type, product.categories);
+    }
+
+    const vendorRow = vendorResult.data as { business_type?: string | null; business_types?: string[] | null } | null;
     return apiOk({
-      items: data ?? [],
-      pagination: { page, pageSize, total: count || 0, totalPages: Math.max(1, Math.ceil((count || 0) / pageSize)) },
+      items: outletsResult.data ?? [],
+      scannerCapabilities: {
+        businessTypes: normalizeVendorBusinessTypes({
+          businessTypes: vendorRow?.business_types,
+          businessType: vendorRow?.business_type,
+        }),
+        productCategorySlugsByOutlet,
+        productTypesByOutlet,
+      },
+      pagination: { page, pageSize, total: outletsResult.count || 0, totalPages: Math.max(1, Math.ceil((outletsResult.count || 0) / pageSize)) },
     });
   }
 

@@ -4,6 +4,13 @@ import { getMalaysiaDateInputValue } from '@/lib/datetime/date-input';
 
 interface Props { params: Promise<{ vendorId: string }> }
 
+type OrderUser = { full_name?: string | null };
+type OrderEmbed = {
+  display_id: string;
+  status: string;
+  users?: OrderUser | OrderUser[] | null;
+};
+
 type Row = {
   id: string;
   order_id: string;
@@ -15,7 +22,7 @@ type Row = {
   quantity: number;
   line_total: number;
   fulfil_status: string;
-  orders: { display_id: string; status: string } | { display_id: string; status: string }[] | null;
+  orders: OrderEmbed | OrderEmbed[] | null;
 };
 
 /**
@@ -36,7 +43,7 @@ export async function GET(request: Request, { params }: Props) {
   let query = access.access.serviceDb
     .from('order_items')
     // The location embed is inner only when filtering by event, so the unfiltered list keeps every row.
-    .select(`id,order_id,event_location_id,promotion_campaign_locations${campaignId ? '!inner' : ''}(id,name,campaign_id),pickup_date,variant_name,product_name,quantity,line_total,fulfil_status,orders!inner(display_id,status)`)
+    .select(`id,order_id,event_location_id,promotion_campaign_locations${campaignId ? '!inner' : ''}(id,name,campaign_id),pickup_date,variant_name,product_name,quantity,line_total,fulfil_status,orders!inner(display_id,status,users(full_name))`)
     .eq('vendor_id', vendorId)
     .not('event_location_id', 'is', null)
     .in('orders.status', ['paid', 'completed'])
@@ -52,11 +59,13 @@ export async function GET(request: Request, { params }: Props) {
   return apiOk({
     items: ((data ?? []) as Row[]).map((row) => {
       const order = Array.isArray(row.orders) ? row.orders[0] : row.orders;
+      const customer = Array.isArray(order?.users) ? order?.users[0] : order?.users;
       const location = Array.isArray(row.promotion_campaign_locations) ? row.promotion_campaign_locations[0] : row.promotion_campaign_locations;
       return {
         id: row.id,
         orderId: row.order_id,
         displayId: order?.display_id ?? row.order_id.slice(0, 8).toUpperCase(),
+        customerName: customer?.full_name?.trim() || null,
         locationId: row.event_location_id,
         locationName: location?.name ?? 'Event location',
         pickupDate: row.pickup_date,

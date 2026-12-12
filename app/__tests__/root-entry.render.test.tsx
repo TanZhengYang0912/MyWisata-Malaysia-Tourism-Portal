@@ -29,6 +29,6 @@ describe("root entry", () => {
 
   it("keeps sending signed-in users to their role home", async () => {
     await renderAs({ role: "vendor_owner" });
-    expect(replace).toHaveBeenCalledWith("/vendor/announcements");
+    expect(replace).toHaveBeenCalledWith("/vendor/dashboard");
   });
 });

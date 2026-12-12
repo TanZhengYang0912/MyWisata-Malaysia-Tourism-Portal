@@ -29,7 +29,7 @@ import { SavedDestinationsProvider, useSavedDestinations } from "@/components/pr
 import { TripProvider } from "@/components/providers/trip";
 import { SupportChatProvider } from "@/components/providers/support-chat";
 import { supabase } from "@/backend/supabase";
-import { ACCOUNT_MENU_GROUPS, PARTNER_MENU_ITEMS, getCustomerDisplayName, isCustomerNavActive } from "@/lib/customer/header-navigation";
+import { ACCOUNT_MENU_GROUPS, getPartnerMenuItems, getCustomerDisplayName, isCustomerNavActive } from "@/lib/customer/header-navigation";
 import { CustomerPrimaryNavigation } from "@/components/customer/customer-primary-navigation";
 import { CustomerBreadcrumbs } from "@/components/customer/customer-breadcrumbs";
 import { LOGO_BRAND_NAME } from "@/lib/i18n/invariant-tokens";
@@ -66,7 +66,8 @@ function CustomerLayoutInner({ children }: { children: React.ReactNode }) {
   const isBookingDetailRoute = /^\/customer\/bookings\/[^/]+\/?$/.test(pathname);
   const hideMobileChatLauncher = pathname === "/customer/vouchers" || isOrderRoute || isBookingDetailRoute;
   const isActivityDetailPage = /^\/customer\/(activity|products)\/[^/]+\/?$/.test(pathname);
-  const { currentUser, loading } = useRequireRole(["customer"], { allowUnauthenticated: isPublicCustomerPath });
+  const { currentUser, roles = [], loading } = useRequireRole(["customer"], { allowUnauthenticated: isPublicCustomerPath });
+  const partnerMenuItems = getPartnerMenuItems(roles, currentUser?.vendorKind);
   const gate = useCustomerCapabilityGate();
   const { count } = useCart();
   const { savedIds } = useWishlist();
@@ -281,7 +282,7 @@ function CustomerLayoutInner({ children }: { children: React.ReactNode }) {
                   className="thin-scrollbar fixed z-50 w-72 max-w-[calc(100vw-1rem)] overflow-x-hidden overflow-y-auto rounded-2xl border border-border bg-card p-2 shadow-[0_18px_45px_rgba(1,0,102,0.16)]"
                   style={partnerMenuPosition ?? { visibility: "hidden" }}
                 >
-                  {PARTNER_MENU_ITEMS.map((item) => {
+                  {partnerMenuItems.map((item) => {
                     const active = isCustomerNavActive(pathname, item.href);
                     return (
                       <Link
