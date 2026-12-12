@@ -68,6 +68,7 @@ export function StaffStepUp({ request, disabled = false, onBusyChange, onVerifie
 
 /** Imperative step-up for flows that ask mid-action; resolves null when cancelled. */
 export function useStaffStepUp() {
+  const { t } = useTranslation("admin");
   const [pending, setPending] = useState<{ request: StaffStepUpRequest; resolve: (result: { proofId: string | null } | null) => void } | null>(null);
   const [busy, setBusy] = useState(false);
   const requestStepUp = useCallback((request: StaffStepUpRequest) =>
@@ -80,8 +81,9 @@ export function useStaffStepUp() {
   const stepUpDialog = (
     <AdminConfirmDialog
       open={pending != null}
-      title="stepUp.title"
-      description="stepUp.description"
+      title={t("stepUp.title")}
+      titleIsTranslated
+      description={<>{t("stepUp.description")}</>}
       confirmLabel="stepUp.confirm"
       busy={busy}
       onCancel={cancel}
