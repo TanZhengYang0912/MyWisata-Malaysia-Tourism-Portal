@@ -79,4 +79,33 @@ describe('vendor analytics aggregation', () => {
     ]);
     expect(snapshot.insights.map((insight) => insight.kind)).toEqual(['top_product', 'peak_window', 'outlet_concentration']);
   });
+
+  it('defaults to live sales mode so demo/test sales are excluded unless all mode is requested', () => {
+    const mixedInput: AnalyticsInput = {
+      ...input,
+      items: [
+        { ...input.items[0], sale_class: 'verified' },
+        { ...input.items[1], sale_class: 'simulated' },
+        { ...input.items[2], sale_class: 'unverified' },
+      ],
+    };
+
+    const liveSnapshot = buildAnalyticsSnapshot(mixedInput);
+    expect(liveSnapshot.metrics.revenue).toBe(160);
+    expect(liveSnapshot.metrics.orders).toBe(1);
+
+    const allSnapshot = buildAnalyticsSnapshot(mixedInput, '30d', null, 'all');
+    expect(allSnapshot.metrics.revenue).toBe(240);
+    expect(allSnapshot.metrics.orders).toBe(2);
+  });
+
+  it('scopes review metrics strictly to the selected outlet', () => {
+    const outletASnapshot = buildAnalyticsSnapshot(input, '30d', 'outlet-a');
+    expect(outletASnapshot.metrics.reviewCount).toBe(2);
+    expect(outletASnapshot.metrics.averageRating).toBe(4.5);
+
+    const outletBSnapshot = buildAnalyticsSnapshot(input, '30d', 'outlet-b');
+    expect(outletBSnapshot.metrics.reviewCount).toBe(1);
+    expect(outletBSnapshot.metrics.averageRating).toBe(3);
+  });
 });

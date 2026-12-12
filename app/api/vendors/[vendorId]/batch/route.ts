@@ -6,6 +6,8 @@ import { checkInBooking } from '@/lib/vendor/booking-checkin';
 import { canUseGenericFoodFulfilment } from '@/lib/food/generic-fulfil-policy';
 import { getOutletProductIds } from '@/backend/domains/catalogue';
 import { postgrestSearchTerm } from '@/lib/validation/postgrest-filter';
+import { malaysiaDateEndIso, malaysiaDateStartIso } from '@/lib/datetime/malaysia';
+import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ vendorId: string }> }
 
@@ -67,8 +69,8 @@ async function findFilteredIds(db: SupabaseClient, vendorId: string, input: Vend
     if (filters.status) query = query.eq('status', filters.status);
     if (filters.outletId) query = query.eq('outlet_id', filters.outletId);
     if (filters.productId) query = query.eq('product_id', filters.productId);
-    if (filters.from) query = query.gte('starts_at', filters.from);
-    if (filters.to) query = query.lte('starts_at', filters.to + 'T23:59:59.999Z');
+    if (filters.from) query = query.gte('starts_at', malaysiaDateStartIso(String(filters.from)));
+    if (filters.to) query = query.lte('starts_at', malaysiaDateEndIso(String(filters.to)));
     const { data, error } = await query;
     if (error) throw error;
     const searchTerm = q.toLowerCase();
@@ -88,8 +90,8 @@ async function findFilteredIds(db: SupabaseClient, vendorId: string, input: Vend
       const matchesFulfil = !filters.fulfilStatus || item.fulfil_status === filters.fulfilStatus;
       const matchesOrder = !filters.orderStatus || order?.status === filters.orderStatus;
       const created = item.created_at ? new Date(item.created_at).getTime() : 0;
-      const from = filters.from ? new Date(filters.from as string).getTime() : null;
-      const to = filters.to ? new Date((filters.to as string) + 'T23:59:59.999Z').getTime() : null;
+      const from = filters.from ? new Date(malaysiaDateStartIso(String(filters.from))).getTime() : null;
+      const to = filters.to ? new Date(malaysiaDateEndIso(String(filters.to))).getTime() : null;
       return matchesQ && matchesFulfil && matchesOrder && (!from || created >= from) && (!to || created <= to);
     }).map((item: { id: string }) => item.id);
   }
@@ -102,8 +104,8 @@ async function findFilteredIds(db: SupabaseClient, vendorId: string, input: Vend
   const { data, error } = await query;
   if (error) throw error;
   const searchTerm = ((filters.q as string) || '').toLowerCase().replace(/^#/, '');
-  const from = filters.from ? new Date(filters.from as string).getTime() : null;
-  const to = filters.to ? new Date((filters.to as string) + 'T23:59:59.999Z').getTime() : null;
+  const from = filters.from ? new Date(malaysiaDateStartIso(String(filters.from))).getTime() : null;
+  const to = filters.to ? new Date(malaysiaDateEndIso(String(filters.to))).getTime() : null;
   return (data || []).filter((item: { id: string; users: unknown; order_items: unknown; booking_slots: unknown }) => {
     const customer = relation(item.users) as { full_name: string; email: string } | null;
     const orderItem = relation(item.order_items) as { product_name: string } | null;
@@ -155,7 +157,7 @@ export async function POST(request: Request, { params }: Props) {
     let updateQuery = db.from('products').update({ status }).eq('vendor_id', vendorId).in('id', targetIds);
     if (input.action === 'restore') updateQuery = updateQuery.eq('review_status', 'approved');
     const { data, error } = await updateQuery.select('id');
-    if (error) return apiFail('DB_ERROR', error.message, 500);
+    if (error) return apiFail('DB_ERROR', 'Failed to batch update products', 500);
     updatedIds = (data || []).map((item: { id: string }) => item.id);
   } else if (input.entity === 'outlets') {
     const status = input.action === 'close' ? 'closed' : input.action === 'activate' ? 'active' : null;
@@ -163,7 +165,7 @@ export async function POST(request: Request, { params }: Props) {
     let updateQuery = db.from('outlets').update({ status }).eq('vendor_id', vendorId).in('id', targetIds);
     if (input.action === 'activate') updateQuery = updateQuery.eq('review_status', 'approved');
     const { data, error } = await updateQuery.select('id');
-    if (error) return apiFail('DB_ERROR', error.message, 500);
+    if (error) return apiFail('DB_ERROR', 'Failed to batch update outlets', 500);
     updatedIds = (data || []).map((item: { id: string }) => item.id);
   } else if (input.entity === 'vouchers') {
     const isActive = input.action === 'activate' ? true : input.action === 'deactivate' ? false : null;
@@ -171,14 +173,14 @@ export async function POST(request: Request, { params }: Props) {
     let updateQuery = db.from('vouchers').update({ is_active: isActive }).eq('vendor_id', vendorId).in('id', targetIds);
     if (isActive) updateQuery = updateQuery.eq('review_status', 'approved').eq('vendor_review_status', 'approved');
     const { data, error } = await updateQuery.select('id');
-    if (error) return apiFail('DB_ERROR', error.message, 500);
+    if (error) return apiFail('DB_ERROR', 'Failed to batch update vouchers', 500);
     updatedIds = (data || []).map((item: { id: string }) => item.id);
   } else if (input.entity === 'orders') {
     if (!['ready', 'fulfilled'].includes(input.action)) return apiFail('INVALID_ACTION', 'Orders support ready or fulfilled only', 400);
     let itemQuery = db.from('order_items').select('id,order_id,fulfil_status,food_fulfilment_mode,food_qr_scanned_at,retail_qr_scanned_at,event_location_id,event_listing_id,slot_starts_at,products(requires_booking,product_type,categories(slug)),orders!inner(status)').eq('vendor_id', vendorId).in('id', targetIds);
     if (scopedOutletIds) itemQuery = itemQuery.in('outlet_id', scopedOutletIds.length ? scopedOutletIds : ['none']);
     const { data: items, error } = await itemQuery;
-    if (error) return apiFail('DB_ERROR', error.message, 500);
+    if (error) return apiFail('DB_ERROR', 'Failed to load orders for batch update', 500);
     const valid = (items || []).filter((item: { id: string; orders: unknown; fulfil_status: string; food_fulfilment_mode: string | null; food_qr_scanned_at: string | null; retail_qr_scanned_at: string | null; event_location_id: string | null; event_listing_id: string | null; slot_starts_at: string | null; products: unknown }) => {
       const orderStatus = (relation(item.orders) as { status: string } | null)?.status;
       const product = relation(item.products as { requires_booking: boolean | null; product_type: string | null; categories: unknown } | { requires_booking: boolean | null; product_type: string | null; categories: unknown }[] | null);
@@ -203,7 +205,7 @@ export async function POST(request: Request, { params }: Props) {
       if (scopedOutletIds) updateQuery = updateQuery.in('outlet_id', scopedOutletIds.length ? scopedOutletIds : ['none']);
       updateQuery = updateQuery.in('fulfil_status', input.action === 'ready' ? ['pending'] : ['pending', 'ready']);
       const { data, error: updateError } = await updateQuery.select('id');
-      if (updateError) return apiFail('DB_ERROR', updateError.message, 500);
+      if (updateError) return apiFail('DB_ERROR', 'Failed to batch update orders', 500);
       updatedIds = (data || []).map((item: { id: string }) => item.id);
     }
   } else if (input.entity === 'bookings') {
@@ -212,7 +214,7 @@ export async function POST(request: Request, { params }: Props) {
       .select('id,status,order_items!inner(vendor_id,outlet_id)')
       .in('id', targetIds).eq('order_items.vendor_id', vendorId)
       .in('order_items.outlet_id', scopedOutletIds);
-    if (error) return apiFail('DB_ERROR', error.message, 500);
+    if (error) return apiFail('DB_ERROR', 'Failed to load bookings for batch check-in', 500);
     for (const booking of bookings || []) {
       if (!['confirmed', 'in_use'].includes(booking.status)) continue;
       const response = await checkInBooking(new Request(request.url, { method: 'POST' }), vendorId, booking.id, access.access);
@@ -226,16 +228,22 @@ export async function POST(request: Request, { params }: Props) {
     let slotQuery = db.from('booking_slots').select('id,status,booked').in('id', targetIds);
     if (scopedOutletIds) slotQuery = slotQuery.in('outlet_id', scopedOutletIds.length ? scopedOutletIds : ['none']);
     const { data: slots, error } = await slotQuery;
-    if (error) return apiFail('DB_ERROR', error.message, 500);
+    if (error) return apiFail('DB_ERROR', 'Failed to load slots for batch update', 500);
     const valid = (slots || []).filter((item: { id: string; status: string; booked: number }) => validStatuses.includes(item.status) && item.booked === 0).map((item: { id: string }) => item.id);
     skippedIds = targetIds.filter((id: string) => !valid.includes(id));
     if (valid.length) {
       let updateQuery = db.from('booking_slots').update({ status: targetStatus }).in('id', valid).eq('booked', 0).in('status', validStatuses);
       if (scopedOutletIds) updateQuery = updateQuery.in('outlet_id', scopedOutletIds.length ? scopedOutletIds : ['none']);
       const { data, error: updateError } = await updateQuery.select('id');
-      if (updateError) return apiFail('DB_ERROR', updateError.message, 500);
+      if (updateError) return apiFail('DB_ERROR', 'Failed to batch update slots', 500);
       updatedIds = (data || []).map((item: { id: string }) => item.id);
     }
+  }
+
+  if (updatedIds.length > 0) {
+    if (input.entity === 'products') revalidatePublicCatalogue({ activities: true });
+    if (input.entity === 'outlets') revalidatePublicCatalogue({ outlets: true, vendors: true, activities: true });
+    if (input.entity === 'vouchers') revalidatePublicCatalogue({ promotions: true });
   }
 
   skippedIds = targetIds.filter((id: string) => !updatedIds.includes(id));

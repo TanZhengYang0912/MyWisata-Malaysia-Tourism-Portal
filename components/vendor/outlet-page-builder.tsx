@@ -126,6 +126,7 @@ interface Props {
   outletWheelchairAccessible?: boolean | null;
   outletPetFriendly?: boolean | null;
   standalone?: boolean;
+  readOnly?: boolean;
   onClose: () => void;
 }
 
@@ -232,6 +233,7 @@ export default function OutletPageBuilder({
   outletWheelchairAccessible,
   outletPetFriendly,
   standalone = false,
+  readOnly = false,
   onClose,
 }: Props) {
   const { t, i18n } = useTranslation("vendor");
@@ -623,7 +625,7 @@ export default function OutletPageBuilder({
 
   // Local backup persistence while dirty
   useEffect(() => {
-    if (loading || !dirty) return;
+    if (readOnly || loading || !dirty) return;
     const timeout = window.setTimeout(() => {
       window.localStorage.setItem(
         draftStorageKey,
@@ -631,18 +633,18 @@ export default function OutletPageBuilder({
       );
     }, 300);
     return () => window.clearTimeout(timeout);
-  }, [document, draftStorageKey, draftVersion, dirty, loading]);
+  }, [document, draftStorageKey, draftVersion, dirty, loading, readOnly]);
 
   // Browser leave protection
   useEffect(() => {
-    if (!dirty) return;
+    if (readOnly || !dirty) return;
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [dirty]);
+  }, [dirty, readOnly]);
 
   // Dismiss dropdown menus on outside click
   useEffect(() => {
@@ -657,6 +659,7 @@ export default function OutletPageBuilder({
 
   const commit = useCallback(
     (next: OutletPageDocument, coalesceKey?: string) => {
+      if (readOnly) return;
       if (!historyRef.current) historyRef.current = createHistory(next);
       else historyRef.current.commit(next, coalesceKey);
       latestDocumentRef.current = next;
@@ -664,7 +667,7 @@ export default function OutletPageBuilder({
       setDocument(next);
       setError("");
     },
-    [],
+    [readOnly],
   );
 
   const updateDocument = useCallback(
@@ -672,10 +675,11 @@ export default function OutletPageBuilder({
       updater: (current: OutletPageDocument) => OutletPageDocument,
       coalesceKey?: string,
     ) => {
+      if (readOnly) return;
       const current = historyRef.current?.state ?? document;
       commit(updater(current), coalesceKey);
     },
-    [commit, document],
+    [commit, document, readOnly],
   );
 
   const endInlineEdit = useCallback(() => {
@@ -1029,6 +1033,7 @@ export default function OutletPageBuilder({
 
   const handleDropImageFile = useCallback(
     async (blockId: string, file: File) => {
+      if (readOnly) return;
       const form = new FormData();
       form.append("file", file);
       form.append("kind", "image");
@@ -1042,21 +1047,21 @@ export default function OutletPageBuilder({
           error?: { message?: string };
         };
         if (!response.ok || !payload.data?.url) {
-          throw new Error(payload.error?.message || "Image upload failed");
+          throw new Error(payload.error?.message || t("studio.builder.imageUploadFailed"));
         }
         updateBlockById(blockId, {
           imageUrl: payload.data.url,
           image: payload.data.url,
         });
-        showFeedback("success", "Photo uploaded to block.");
+        showFeedback("success", t("studio.builder.photoUploaded"));
       } catch (reason) {
         showFeedback(
           "error",
-          reason instanceof Error ? reason.message : "Image upload failed",
+          reason instanceof Error ? reason.message : t("studio.builder.imageUploadFailed"),
         );
       }
     },
-    [showFeedback, updateBlockById, vendorId],
+    [readOnly, showFeedback, t, updateBlockById, vendorId],
   );
 
   const updateDocumentMeta = useCallback(
@@ -1297,6 +1302,7 @@ export default function OutletPageBuilder({
   // Save / Publish / Discard / Reset
   const saveDraft = useCallback(
     async (mode: "manual" | "auto" = "manual"): Promise<number | null> => {
+      if (readOnly) return null;
       setSaving(true);
       setError("");
       const docToSave = migrateOutletLayout(latestDocumentRef.current);
@@ -1361,6 +1367,7 @@ export default function OutletPageBuilder({
       draftVersion,
       outletId,
       publishedAt,
+      readOnly,
       showFeedback,
       t,
       vendorId,
@@ -1369,12 +1376,12 @@ export default function OutletPageBuilder({
 
   // Debounced autosave
   useEffect(() => {
-    if (loading || !dirty || saving || publishing) return;
+    if (readOnly || loading || !dirty || saving || publishing) return;
     const timeout = window.setTimeout(() => {
       if (!saving) void saveDraft("auto");
     }, OUTLET_BUILDER_AUTOSAVE_DELAY_MS);
     return () => window.clearTimeout(timeout);
-  }, [document, dirty, loading, publishing, saveDraft, saving]);
+  }, [document, dirty, loading, publishing, readOnly, saveDraft, saving]);
 
   // Global keyboard shortcuts (never hijack native input/textarea undo/redo/delete)
   useEffect(() => {
@@ -1382,7 +1389,7 @@ export default function OutletPageBuilder({
       const meta = event.metaKey || event.ctrlKey;
       const editingInput = isEditableElement(event.target);
 
-      if (meta && event.key.toLowerCase() === "s") {
+      if (!readOnly && meta && event.key.toLowerCase() === "s") {
         event.preventDefault();
         if (!saving && !publishing) void saveDraft("manual");
         return;
@@ -1416,7 +1423,7 @@ export default function OutletPageBuilder({
         return;
       }
 
-      if (editingInput) return;
+      if (readOnly || editingInput) return;
 
       if (meta && event.key.toLowerCase() === "z") {
         event.preventDefault();
@@ -1468,6 +1475,7 @@ export default function OutletPageBuilder({
     previewMode,
     publishing,
     quickInsertOpen,
+    readOnly,
     redo,
     saveDraft,
     saving,
@@ -1476,6 +1484,7 @@ export default function OutletPageBuilder({
   ]);
 
   async function publish() {
+    if (readOnly) return;
     setPublishing(true);
     setError("");
     try {
@@ -1521,6 +1530,7 @@ export default function OutletPageBuilder({
   }
 
   async function discardDraft() {
+    if (readOnly) return;
     setDiscarding(true);
     setError("");
     try {
@@ -1560,10 +1570,10 @@ export default function OutletPageBuilder({
   }
 
   function resetToPublishedLocal() {
-    if (!publishedDocument) return;
+    if (readOnly || !publishedDocument) return;
     commit(migrateOutletLayout(publishedDocument));
     setSelectedBlockId(publishedDocument.hero.id);
-    showFeedback("success", "Restored published layout to draft.");
+    showFeedback("success", t("studio.builder.restoredPublished"));
   }
 
   async function generateHeroAiDraft() {
@@ -1622,17 +1632,19 @@ export default function OutletPageBuilder({
       : undefined) ?? "bento";
 
   // Status dot + plain text (never a button pill)
-  const statusIndicator = saving
-    ? { dot: "bg-[#0F1B4C] animate-pulse", text: "Saving..." }
-    : dirty
-      ? { dot: "bg-[#0F1B4C]", text: "Unsaved changes" }
-      : publishedAt
-        ? { dot: "bg-[#10B981]", text: "Published" }
-        : { dot: "bg-[#9CA3AF]", text: "Draft saved" };
+  const statusIndicator = readOnly
+    ? { dot: "bg-amber-500", text: t("studio.builder.readOnlyStatus") }
+    : saving
+      ? { dot: "bg-[#0F1B4C] dark:bg-primary animate-pulse", text: t("studio.builder.saving") }
+      : dirty
+        ? { dot: "bg-[#0F1B4C] dark:bg-primary", text: t("studio.builder.unsavedChanges") }
+        : publishedAt
+          ? { dot: "bg-[#10B981]", text: t("studio.builder.publishedStatus") }
+          : { dot: "bg-[#9CA3AF] dark:bg-muted-foreground", text: t("studio.builder.draftSaved") };
 
   if (loading) {
     return (
-      <div className="fixed inset-0 z-[60] flex h-screen w-screen items-center justify-center bg-[#F6F7F9] text-sm text-[#6B7280]">
+      <div className="fixed inset-0 z-[60] flex h-screen w-screen items-center justify-center bg-[#F6F7F9] text-sm text-[#6B7280] dark:bg-background dark:text-muted-foreground">
         {t("builder.loading")}
       </div>
     );
@@ -1642,7 +1654,7 @@ export default function OutletPageBuilder({
     <div
       className={`studio-workbench ${
         standalone ? "relative h-screen w-screen" : "fixed inset-0 z-[60] h-screen w-screen"
-      } flex flex-col overflow-hidden bg-[#F6F7F9] text-[#111827] transition-opacity duration-150 ${
+      } flex flex-col overflow-hidden bg-[#F6F7F9] text-[#111827] transition-opacity duration-150 dark:bg-background dark:text-foreground ${
         closing ? "pointer-events-none opacity-0" : "opacity-100"
       }`}
     >
@@ -1650,51 +1662,55 @@ export default function OutletPageBuilder({
       <div ref={setPortalContainer} />
 
       {/* ===================================================================== */}
-      {/* 52px Single-Row Minimal White Top Bar (Light Chrome)                  */}
+      {/* 52px Single-Row Minimal Top Bar                                       */}
       {/* ===================================================================== */}
-      <header className="relative z-50 flex h-[52px] shrink-0 items-center justify-between gap-3 border-b border-[#E5E7EB] bg-[#FFFFFF] px-3 sm:px-4">
+      <header className="relative z-50 flex h-[52px] shrink-0 items-center justify-between gap-3 border-b border-[#E5E7EB] bg-[#FFFFFF] px-3 sm:px-4 dark:border-border dark:bg-card">
         {/* Left: Back to Shop + Sidebar Toggle + Breadcrumb + Plain Status */}
         <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
             onClick={() => void closeBuilder()}
             disabled={saving || publishing || discarding || closing}
-            title={t("studio.backToShop")}
-            aria-label={t("studio.backToShop")}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[#374151] transition hover:bg-[#F3F5F8] hover:text-[#0F1B4C] disabled:opacity-40"
+            title={readOnly ? t("studio.backToOutlets") : t("studio.backToShop")}
+            aria-label={readOnly ? t("studio.backToOutlets") : t("studio.backToShop")}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[#374151] transition hover:bg-[#F3F5F8] hover:text-[#0F1B4C] disabled:opacity-40 dark:text-foreground dark:hover:bg-secondary dark:hover:text-foreground"
           >
             <ArrowLeftIcon size={16} aria-hidden="true" />
-            <span className="hidden sm:inline">{t("studio.shop")}</span>
+            <span className="hidden sm:inline">{readOnly ? t("ui.outlets.title") : t("studio.shop")}</span>
           </button>
 
-          <span className="hidden h-4 w-px bg-[#E5E7EB] lg:inline-block" aria-hidden="true" />
+          {!readOnly && (
+            <>
+              <span className="hidden h-4 w-px bg-[#E5E7EB] lg:inline-block dark:bg-border" aria-hidden="true" />
 
-          <button
-            type="button"
-            onClick={() => setSidebarOpen((open) => !open)}
-            title={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
-            aria-label={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
-            aria-pressed={sidebarOpen}
-            className={`hidden size-8 place-items-center rounded-lg transition lg:grid ${
-              sidebarOpen
-                ? "bg-[#F3F5F8] text-[#0F1B4C]"
-                : "text-[#6B7280] hover:bg-[#F3F5F8] hover:text-[#0F1B4C]"
-            }`}
-          >
-            <SidebarMinimalisticIcon size={16} aria-hidden="true" />
-          </button>
+              <button
+                type="button"
+                onClick={() => setSidebarOpen((open) => !open)}
+                title={sidebarOpen ? t("studio.builder.collapseSidebar") : t("studio.builder.expandSidebar")}
+                aria-label={sidebarOpen ? t("studio.builder.collapseSidebar") : t("studio.builder.expandSidebar")}
+                aria-pressed={sidebarOpen}
+                className={`hidden size-8 place-items-center rounded-lg transition lg:grid ${
+                  sidebarOpen
+                    ? "bg-[#F3F5F8] text-[#0F1B4C] dark:bg-secondary dark:text-foreground"
+                    : "text-[#6B7280] hover:bg-[#F3F5F8] hover:text-[#0F1B4C] dark:text-muted-foreground dark:hover:bg-secondary dark:hover:text-foreground"
+                }`}
+              >
+                <SidebarMinimalisticIcon size={16} aria-hidden="true" />
+              </button>
+            </>
+          )}
 
           <div className="flex min-w-0 items-center gap-2">
-            <span className="truncate text-sm font-semibold text-[#111827]">
+            <span className="truncate text-sm font-semibold text-[#111827] dark:text-foreground">
               {outletName}
             </span>
-            <span className="hidden text-xs text-[#9CA3AF] md:inline">/</span>
-            <span className="hidden text-xs font-medium text-[#6B7280] md:inline">
+            <span className="hidden text-xs text-[#9CA3AF] md:inline dark:text-muted-foreground">/</span>
+            <span className="hidden text-xs font-medium text-[#6B7280] md:inline dark:text-muted-foreground">
               {t("studio.outletStudio")}
             </span>
           </div>
 
-          <span className="ml-1 hidden items-center gap-1.5 text-xs text-[#6B7280] sm:inline-flex">
+          <span className="ml-1 hidden items-center gap-1.5 text-xs text-[#6B7280] sm:inline-flex dark:text-muted-foreground">
             <span className={`size-1.5 rounded-full ${statusIndicator.dot}`} aria-hidden="true" />
             <span>{statusIndicator.text}</span>
           </span>
@@ -1705,12 +1721,12 @@ export default function OutletPageBuilder({
           <div
             role="group"
             aria-label={t("studio.builder.previewViewport")}
-            className="flex items-center rounded-lg bg-[#F3F5F8] p-0.5"
+            className="flex items-center rounded-lg bg-[#F3F5F8] p-0.5 dark:bg-secondary"
           >
             {([
-              { id: "desktop" as const, label: "Desktop", px: "1120px", icon: MonitorIcon },
-              { id: "tablet" as const, label: "Tablet", px: "768px", icon: TabletIcon },
-              { id: "mobile" as const, label: "Mobile", px: "390px", icon: SmartphoneIcon },
+              { id: "desktop" as const, label: t("studio.builder.viewportDesktop"), px: "1120px", icon: MonitorIcon },
+              { id: "tablet" as const, label: t("studio.builder.viewportTablet"), px: "768px", icon: TabletIcon },
+              { id: "mobile" as const, label: t("studio.builder.viewportMobile"), px: "390px", icon: SmartphoneIcon },
             ]).map(({ id, label, px, icon: Icon }) => {
               const active = view === id;
               return (
@@ -1723,8 +1739,8 @@ export default function OutletPageBuilder({
                   aria-pressed={active}
                   className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition ${
                     active
-                      ? "bg-[#FFFFFF] text-[#0F1B4C] shadow-xs"
-                      : "text-[#6B7280] hover:text-[#111827]"
+                      ? "bg-[#FFFFFF] text-[#0F1B4C] shadow-xs dark:bg-card dark:text-foreground"
+                      : "text-[#6B7280] hover:text-[#111827] dark:text-muted-foreground dark:hover:text-foreground"
                   }`}
                 >
                   <Icon size={14} aria-hidden="true" />
@@ -1734,41 +1750,45 @@ export default function OutletPageBuilder({
             })}
           </div>
 
-          <span className="h-4 w-px bg-[#E5E7EB]" aria-hidden="true" />
+          {!readOnly && (
+            <>
+              <span className="h-4 w-px bg-[#E5E7EB] dark:bg-border" aria-hidden="true" />
 
-          <div className="flex items-center gap-0.5">
-            <button
-              type="button"
-              onClick={undo}
-              disabled={!historyState.canUndo}
-              title={t("studio.builder.undoShortcut")}
-              aria-label={t("builder.undo")}
-              className="grid size-8 place-items-center rounded-lg text-[#4B5563] transition hover:bg-[#F3F5F8] hover:text-[#0F1B4C] disabled:cursor-not-allowed disabled:opacity-35"
-            >
-              <UndoLeftIcon size={16} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={redo}
-              disabled={!historyState.canRedo}
-              title={t("studio.builder.redoShortcut")}
-              aria-label={t("builder.redo")}
-              className="grid size-8 place-items-center rounded-lg text-[#4B5563] transition hover:bg-[#F3F5F8] hover:text-[#0F1B4C] disabled:cursor-not-allowed disabled:opacity-35"
-            >
-              <UndoRightIcon size={16} aria-hidden="true" />
-            </button>
-          </div>
+              <div className="flex items-center gap-0.5">
+                <button
+                  type="button"
+                  onClick={undo}
+                  disabled={!historyState.canUndo}
+                  title={t("studio.builder.undoShortcut")}
+                  aria-label={t("builder.undo")}
+                  className="grid size-8 place-items-center rounded-lg text-[#4B5563] transition hover:bg-[#F3F5F8] hover:text-[#0F1B4C] disabled:cursor-not-allowed disabled:opacity-35 dark:text-muted-foreground dark:hover:bg-secondary dark:hover:text-foreground"
+                >
+                  <UndoLeftIcon size={16} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={redo}
+                  disabled={!historyState.canRedo}
+                  title={t("studio.builder.redoShortcut")}
+                  aria-label={t("builder.redo")}
+                  className="grid size-8 place-items-center rounded-lg text-[#4B5563] transition hover:bg-[#F3F5F8] hover:text-[#0F1B4C] disabled:cursor-not-allowed disabled:opacity-35 dark:text-muted-foreground dark:hover:bg-secondary dark:hover:text-foreground"
+                >
+                  <UndoRightIcon size={16} aria-hidden="true" />
+                </button>
+              </div>
+            </>
+          )}
         </div>
 
-        {/* Right: Exactly 3 restrained controls — Preview, More (⋯), and sole Navy Publish */}
+        {/* Right: Preview, plus More (⋯) and Publish when editable */}
         <div className="flex shrink-0 items-center gap-2">
           {/* 1. Preview Split / Dropdown */}
           <div className="relative" onClick={(event) => event.stopPropagation()}>
-            <div className="inline-flex h-8 items-center overflow-hidden rounded-lg border border-[#E5E7EB] bg-white">
+            <div className="inline-flex h-8 items-center overflow-hidden rounded-lg border border-[#E5E7EB] bg-white dark:border-border dark:bg-card">
               <button
                 type="button"
                 onClick={() => setPreviewMode("draft")}
-                className="inline-flex h-full items-center gap-1.5 px-2.5 text-xs font-medium text-[#111827] transition hover:bg-[#F3F5F8]"
+                className="inline-flex h-full items-center gap-1.5 px-2.5 text-xs font-medium text-[#111827] transition hover:bg-[#F3F5F8] dark:text-foreground dark:hover:bg-secondary"
               >
                 <EyeIcon size={14} aria-hidden="true" />
                 <span className="hidden sm:inline">{t("studio.builder.preview")}</span>
@@ -1781,7 +1801,7 @@ export default function OutletPageBuilder({
                   setPreviewMenuOpen((open) => !open);
                   setMoreMenuOpen(false);
                 }}
-                className="grid h-full w-6 place-items-center border-l border-[#EEF0F4] text-[#6B7280] transition hover:bg-[#F3F5F8] hover:text-[#111827]"
+                className="grid h-full w-6 place-items-center border-l border-[#EEF0F4] text-[#6B7280] transition hover:bg-[#F3F5F8] hover:text-[#111827] dark:border-border dark:text-muted-foreground dark:hover:bg-secondary dark:hover:text-foreground"
               >
                 <AltArrowDownIcon size={12} aria-hidden="true" />
               </button>
@@ -1790,7 +1810,7 @@ export default function OutletPageBuilder({
             {previewMenuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 top-[calc(100%+6px)] z-50 w-48 rounded-xl border border-[#E5E7EB] bg-white p-1 shadow-lg"
+                className="absolute right-0 top-[calc(100%+6px)] z-50 w-48 rounded-xl border border-[#E5E7EB] bg-white p-1 shadow-lg dark:border-border dark:bg-popover"
               >
                 <button
                   type="button"
@@ -1799,7 +1819,7 @@ export default function OutletPageBuilder({
                     setPreviewMenuOpen(false);
                     setPreviewMode("draft");
                   }}
-                  className="flex h-8 w-full items-center rounded-lg px-2.5 text-left text-xs font-medium text-[#111827] hover:bg-[#F3F5F8]"
+                  className="flex h-8 w-full items-center rounded-lg px-2.5 text-left text-xs font-medium text-[#111827] hover:bg-[#F3F5F8] dark:text-foreground dark:hover:bg-secondary"
                 >
                   {t("studio.builder.cleanDraftPreview")}
                 </button>
@@ -1811,17 +1831,17 @@ export default function OutletPageBuilder({
                       setPreviewMenuOpen(false);
                       setPreviewMode("published");
                     }}
-                    className="flex h-8 w-full items-center rounded-lg px-2.5 text-left text-xs font-medium text-[#111827] hover:bg-[#F3F5F8]"
+                    className="flex h-8 w-full items-center rounded-lg px-2.5 text-left text-xs font-medium text-[#111827] hover:bg-[#F3F5F8] dark:text-foreground dark:hover:bg-secondary"
                   >
                     {t("studio.builder.publishedVersionPreview")}
                   </button>
                 )}
-                <div className="my-1 h-px bg-[#EEF0F4]" />
+                <div className="my-1 h-px bg-[#EEF0F4] dark:bg-border" />
                 <Link
                   href={getOutletShopHref(outletId)}
                   target="_blank"
                   onClick={() => setPreviewMenuOpen(false)}
-                  className="flex h-8 w-full items-center justify-between rounded-lg px-2.5 text-xs font-medium text-[#0F1B4C] hover:bg-[#F3F5F8]"
+                  className="flex h-8 w-full items-center justify-between rounded-lg px-2.5 text-xs font-medium text-[#0F1B4C] hover:bg-[#F3F5F8] dark:text-primary dark:hover:bg-secondary"
                 >
                   <span>{t("studio.builder.viewPublicShop")}</span>
                   <SquareArrowRightUpIcon size={13} aria-hidden="true" />
@@ -1830,85 +1850,98 @@ export default function OutletPageBuilder({
             )}
           </div>
 
-          {/* 2. More Menu (⋯): Save draft, Reset to published, divider, red Discard draft */}
-          <div className="relative" onClick={(event) => event.stopPropagation()}>
-            <button
-              type="button"
-              aria-label={t("studio.builder.moreActions")}
-              aria-expanded={moreMenuOpen}
-              onClick={() => {
-                setMoreMenuOpen((open) => !open);
-                setPreviewMenuOpen(false);
-              }}
-              className="grid size-8 place-items-center rounded-lg border border-[#E5E7EB] bg-white text-[#4B5563] transition hover:bg-[#F3F5F8] hover:text-[#111827]"
-            >
-              <MenuDotsIcon size={16} aria-hidden="true" />
-            </button>
+          {!readOnly && (
+            <>
+              {/* 2. More Menu (⋯): Save draft, Reset to published, divider, red Discard draft */}
+              <div className="relative" onClick={(event) => event.stopPropagation()}>
+                <button
+                  type="button"
+                  aria-label={t("studio.builder.moreActions")}
+                  aria-expanded={moreMenuOpen}
+                  onClick={() => {
+                    setMoreMenuOpen((open) => !open);
+                    setPreviewMenuOpen(false);
+                  }}
+                  className="grid size-8 place-items-center rounded-lg border border-[#E5E7EB] bg-white text-[#4B5563] transition hover:bg-[#F3F5F8] hover:text-[#111827] dark:border-border dark:bg-card dark:text-muted-foreground dark:hover:bg-secondary dark:hover:text-foreground"
+                >
+                  <MenuDotsIcon size={16} aria-hidden="true" />
+                </button>
 
-            {moreMenuOpen && (
-              <div
-                role="menu"
-                className="absolute right-0 top-[calc(100%+6px)] z-50 w-48 rounded-xl border border-[#E5E7EB] bg-white p-1 shadow-lg"
-              >
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={saving || publishing}
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    void saveDraft("manual");
-                  }}
-                  className="flex h-8 w-full items-center justify-between rounded-lg px-2.5 text-left text-xs font-medium text-[#111827] hover:bg-[#F3F5F8] disabled:opacity-45"
-                >
-                  <span>{t("builder.saveDraft")}</span>
-                  <span className="font-mono text-[10px] text-[#9CA3AF]">{t("studio.builder.saveShortcut")}</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={!publishedDocument || saving || publishing}
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    setConfirmationAction("reset");
-                  }}
-                  className="flex h-8 w-full items-center rounded-lg px-2.5 text-left text-xs font-medium text-[#111827] hover:bg-[#F3F5F8] disabled:opacity-45"
-                >
-                  {t("studio.builder.resetToPublished")}
-                </button>
-                <div className="my-1 h-px bg-[#EEF0F4]" />
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={!dirty || saving || publishing || discarding}
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    setConfirmationAction("discard");
-                  }}
-                  className="flex h-8 w-full items-center rounded-lg px-2.5 text-left text-xs font-medium text-[#DC2626] hover:bg-[#FEF2F2] disabled:opacity-40"
-                >
-                  {discarding ? t("builder.discarding") : t("builder.discardDraft")}
-                </button>
+                {moreMenuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-[calc(100%+6px)] z-50 w-48 rounded-xl border border-[#E5E7EB] bg-white p-1 shadow-lg dark:border-border dark:bg-popover"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={saving || publishing}
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        void saveDraft("manual");
+                      }}
+                      className="flex h-8 w-full items-center justify-between rounded-lg px-2.5 text-left text-xs font-medium text-[#111827] hover:bg-[#F3F5F8] disabled:opacity-45 dark:text-foreground dark:hover:bg-secondary"
+                    >
+                      <span>{t("builder.saveDraft")}</span>
+                      <span className="font-mono text-[10px] text-[#9CA3AF] dark:text-muted-foreground">{t("studio.builder.saveShortcut")}</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={!publishedDocument || saving || publishing}
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setConfirmationAction("reset");
+                      }}
+                      className="flex h-8 w-full items-center rounded-lg px-2.5 text-left text-xs font-medium text-[#111827] hover:bg-[#F3F5F8] disabled:opacity-45 dark:text-foreground dark:hover:bg-secondary"
+                    >
+                      {t("studio.builder.resetToPublished")}
+                    </button>
+                    <div className="my-1 h-px bg-[#EEF0F4] dark:bg-border" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={!dirty || saving || publishing || discarding}
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setConfirmationAction("discard");
+                      }}
+                      className="flex h-8 w-full items-center rounded-lg px-2.5 text-left text-xs font-medium text-[#DC2626] hover:bg-[#FEF2F2] disabled:opacity-40 dark:text-red-400 dark:hover:bg-red-950/40"
+                    >
+                      {discarding ? t("builder.discarding") : t("builder.discardDraft")}
+                    </button>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
 
-          {/* 3. Sole Primary Deep Navy Action Button */}
-          <button
-            type="button"
-            onClick={() => setConfirmationAction("publish")}
-            disabled={saving || publishing || discarding}
-            className="inline-flex h-8 items-center justify-center rounded-lg bg-[#0F1B4C] px-3.5 text-xs font-semibold text-white transition hover:bg-[#19296B] disabled:opacity-50"
-          >
-            {publishing ? t("builder.publishing") : t("builder.publish")}
-          </button>
+              {/* 3. Sole Primary Deep Navy Action Button */}
+              <button
+                type="button"
+                onClick={() => setConfirmationAction("publish")}
+                disabled={saving || publishing || discarding}
+                className="inline-flex h-8 items-center justify-center rounded-lg bg-[#0F1B4C] px-3.5 text-xs font-semibold text-white transition hover:bg-[#19296B] disabled:opacity-50 dark:bg-primary dark:text-primary-foreground dark:hover:opacity-90"
+              >
+                {publishing ? t("builder.publishing") : t("builder.publish")}
+              </button>
+            </>
+          )}
         </div>
       </header>
+
+      {readOnly && (
+        <div
+          role="status"
+          className="flex shrink-0 items-center justify-between border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs font-medium text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200"
+        >
+          <span>{t("studio.builder.readOnlyBanner")}</span>
+        </div>
+      )}
 
       {/* Inline error banner (only when an API error occurs) */}
       {error && (
         <div
           role="alert"
-          className="flex shrink-0 items-center justify-between border-b border-[#FECACA] bg-[#FEF2F2] px-4 py-2 text-xs font-medium text-[#B91C1C]"
+          className="flex shrink-0 items-center justify-between border-b border-[#FECACA] bg-[#FEF2F2] px-4 py-2 text-xs font-medium text-[#B91C1C] dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300"
         >
           <span>{error}</span>
           <button
@@ -1927,46 +1960,49 @@ export default function OutletPageBuilder({
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
-        onDragStart={handleDragStart}
-        onDragEnd={handleDragEnd}
+        onDragStart={readOnly ? undefined : handleDragStart}
+        onDragEnd={readOnly ? undefined : handleDragEnd}
         onDragCancel={() => setActiveDragLabel(null)}
       >
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {/* Mobile-only Studio sub-tabs (never wraps desktop panes so all 3 stay visible on lg+) */}
-          <Tabs
-            value={mobilePanel}
-            onValueChange={(value) => {
-              if (value === "preview" || value === "blocks" || value === "edit") {
-                setMobilePanel(value);
-              }
-            }}
-            className="shrink-0 lg:hidden"
-          >
-            <TabsList
-              aria-label={t("builder.studio")}
-              className="grid h-10 w-full grid-cols-3 rounded-none border-b border-[#E5E7EB] bg-white p-0"
+          {!readOnly && (
+            <Tabs
+              value={mobilePanel}
+              onValueChange={(value) => {
+                if (value === "preview" || value === "blocks" || value === "edit") {
+                  setMobilePanel(value);
+                }
+              }}
+              className="shrink-0 lg:hidden"
             >
-              <TabsTrigger value="blocks" className="text-xs font-semibold">
-                {t("studio.builder.blocks")}
-              </TabsTrigger>
-              <TabsTrigger value="preview" className="text-xs font-semibold">
-                {t("studio.builder.canvas")}
-              </TabsTrigger>
-              <TabsTrigger value="edit" className="text-xs font-semibold">
-                {t("studio.builder.inspector")}
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+              <TabsList
+                aria-label={t("builder.studio")}
+                className="grid h-10 w-full grid-cols-3 rounded-none border-b border-[#E5E7EB] bg-white p-0 dark:border-border dark:bg-card"
+              >
+                <TabsTrigger value="blocks" className="text-xs font-semibold">
+                  {t("studio.builder.blocks")}
+                </TabsTrigger>
+                <TabsTrigger value="preview" className="text-xs font-semibold">
+                  {t("studio.builder.canvas")}
+                </TabsTrigger>
+                <TabsTrigger value="edit" className="text-xs font-semibold">
+                  {t("studio.builder.inspector")}
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+          )}
 
           <div className="flex min-h-0 flex-1 overflow-hidden">
             {/* Left Collapsible 256px Flat Sidebar */}
-            <div
-              className={`${
-                mobilePanel === "blocks" ? "flex w-full" : "hidden"
-              } min-h-0 shrink-0 flex-col overflow-hidden border-r border-[#EEF0F4] bg-white ${
-                sidebarOpen ? "lg:flex lg:w-[256px]" : "lg:hidden"
-              }`}
-            >
+            {!readOnly && (
+              <div
+                className={`${
+                  mobilePanel === "blocks" ? "flex w-full" : "hidden"
+                } min-h-0 shrink-0 flex-col overflow-hidden border-r border-[#EEF0F4] bg-white dark:border-border dark:bg-card ${
+                  sidebarOpen ? "lg:flex lg:w-[256px]" : "lg:hidden"
+                }`}
+              >
               <OutletBuilderPalette
                 activeTab={sidebarTab}
                 onTabChange={setSidebarTab}
@@ -1982,15 +2018,35 @@ export default function OutletPageBuilder({
                 onUpdateDocumentMeta={updateDocumentMeta}
                 onCommitEnd={endInlineEdit}
               />
-            </div>
+              </div>
+            )}
 
             {/* Center Pure Elastic Bento Canvas */}
             <div
               className={`${
-                mobilePanel === "preview" ? "flex" : "hidden"
+                readOnly || mobilePanel === "preview" ? "flex" : "hidden"
               } min-h-0 min-w-0 flex-1 flex-col overflow-y-auto lg:flex`}
             >
-              <OutletBuilderCanvas
+              {readOnly ? (
+                <div className="min-h-full bg-[#F1F3F6] px-4 py-6 sm:px-8 sm:py-8 dark:bg-muted/30">
+                  <div
+                    className="mx-auto overflow-hidden rounded-2xl border border-[#E5E7EB] shadow-sm dark:border-border"
+                    style={{
+                      maxWidth:
+                        view === "mobile" ? 390 : view === "tablet" ? 768 : 1120,
+                    }}
+                  >
+                    <OutletPageRenderer
+                      document={document}
+                      outlet={outletContext}
+                      products={products}
+                      vouchers={vouchers}
+                      mode="public"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <OutletBuilderCanvas
                 document={document}
                 outlet={outletContext}
                 products={products}
@@ -2074,15 +2130,17 @@ export default function OutletPageBuilder({
                   })
                 }
                 onSyncMobileWithDesktop={handleSyncMobileWithDesktop}
-              />
+                />
+              )}
             </div>
 
             {/* Right 300px Contextual Inspector */}
-            <div
-              className={`${
-                mobilePanel === "edit" ? "flex w-full" : "hidden"
-              } min-h-0 shrink-0 flex-col overflow-hidden border-l border-[#EEF0F4] bg-white lg:flex lg:w-[300px]`}
-            >
+            {!readOnly && (
+              <div
+                className={`${
+                  mobilePanel === "edit" ? "flex w-full" : "hidden"
+                } min-h-0 shrink-0 flex-col overflow-hidden border-l border-[#EEF0F4] bg-white dark:border-border dark:bg-card lg:flex lg:w-[300px]`}
+              >
               <OutletBuilderInspector
                 vendorId={vendorId}
                 outlet={outletContext}
@@ -2135,7 +2193,8 @@ export default function OutletPageBuilder({
                 }}
                 onDiscardHeroAi={() => setHeroAiDraft(null)}
               />
-            </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -2226,7 +2285,7 @@ export default function OutletPageBuilder({
       />
 
       {/* Confirmation Dialog for Publish / Reset / Discard */}
-      {confirmationAction && (
+      {!readOnly && confirmationAction && (
         <div
           className="fixed inset-0 z-[100] flex items-center justify-center bg-[#0F1B4C]/40 p-4 backdrop-blur-[2px]"
           onClick={() => setConfirmationAction(null)}
@@ -2236,30 +2295,30 @@ export default function OutletPageBuilder({
             aria-modal="true"
             aria-labelledby="outlet-builder-confirm-title"
             onClick={(event) => event.stopPropagation()}
-            className="w-full max-w-md rounded-2xl border border-[#E5E7EB] bg-white p-6 shadow-2xl"
+            className="w-full max-w-md rounded-2xl border border-[#E5E7EB] bg-white p-6 shadow-2xl dark:border-border dark:bg-card"
           >
             <h3
               id="outlet-builder-confirm-title"
-              className="text-lg font-semibold text-[#111827]"
+              className="text-lg font-semibold text-[#111827] dark:text-foreground"
             >
               {confirmationAction === "publish"
                 ? t("builder.confirm.publishTitle")
                 : confirmationAction === "reset"
-                  ? "Reset draft to published version?"
+                  ? t("studio.builder.resetTitle")
                   : t("builder.confirm.discardTitle")}
             </h3>
-            <p className="mt-2 text-sm leading-6 text-[#6B7280]">
+            <p className="mt-2 text-sm leading-6 text-[#6B7280] dark:text-muted-foreground">
               {confirmationAction === "publish"
                 ? t("builder.confirm.publishBody")
                 : confirmationAction === "reset"
-                  ? "Your current unsaved edits will be replaced by the live storefront layout."
+                  ? t("studio.builder.resetBody")
                   : t("builder.confirm.discardBody")}
             </p>
             <div className="mt-6 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setConfirmationAction(null)}
-                className="h-9 rounded-lg border border-[#D1D5DB] bg-white px-4 text-sm font-medium text-[#374151] transition hover:bg-[#F3F5F8]"
+                className="h-9 rounded-lg border border-[#D1D5DB] bg-white px-4 text-sm font-medium text-[#374151] transition hover:bg-[#F3F5F8] dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-secondary"
               >
                 {tCommon("actions.cancel")}
               </button>
@@ -2269,13 +2328,13 @@ export default function OutletPageBuilder({
                 className={`h-9 rounded-lg px-4 text-sm font-semibold text-white transition ${
                   confirmationAction === "discard"
                     ? "bg-[#DC2626] hover:bg-[#B91C1C]"
-                    : "bg-[#0F1B4C] hover:bg-[#19296B]"
+                    : "bg-[#0F1B4C] hover:bg-[#19296B] dark:bg-primary dark:text-primary-foreground"
                 }`}
               >
                 {confirmationAction === "publish"
                   ? t("builder.confirm.publish")
                   : confirmationAction === "reset"
-                    ? "Reset draft"
+                    ? t("studio.builder.resetConfirm")
                     : t("builder.confirm.discard")}
               </button>
             </div>
@@ -2285,11 +2344,11 @@ export default function OutletPageBuilder({
 
       {/* Clean Fullscreen Preview Overlay */}
       {previewMode && (
-        <div className="fixed inset-0 z-[95] flex flex-col bg-[#F6F7F9]">
-          <header className="flex h-[52px] shrink-0 items-center justify-between border-b border-[#E5E7EB] bg-white px-4">
-            <div className="flex items-center gap-2 text-sm font-semibold text-[#111827]">
+        <div className="fixed inset-0 z-[95] flex flex-col bg-[#F6F7F9] dark:bg-background">
+          <header className="flex h-[52px] shrink-0 items-center justify-between border-b border-[#E5E7EB] bg-white px-4 dark:border-border dark:bg-card">
+            <div className="flex items-center gap-2 text-sm font-semibold text-[#111827] dark:text-foreground">
               <span>{outletName}</span>
-              <span className="text-xs font-normal text-[#6B7280]">
+              <span className="text-xs font-normal text-[#6B7280] dark:text-muted-foreground">
                 ·{" "}
                 {previewMode === "draft"
                   ? t("builder.draftPreview")
@@ -2300,7 +2359,7 @@ export default function OutletPageBuilder({
               <Link
                 href={getOutletShopHref(outletId)}
                 target="_blank"
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#0F1B4C] hover:bg-[#F3F5F8]"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#0F1B4C] hover:bg-[#F3F5F8] dark:border-border dark:bg-card dark:text-primary dark:hover:bg-secondary"
               >
                 {t("studio.builder.viewPublicShop")}
                 <SquareArrowRightUpIcon size={13} aria-hidden="true" />
@@ -2308,7 +2367,7 @@ export default function OutletPageBuilder({
               <button
                 type="button"
                 onClick={() => setPreviewMode(null)}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0F1B4C] px-3 text-xs font-semibold text-white hover:bg-[#19296B]"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0F1B4C] px-3 text-xs font-semibold text-white hover:bg-[#19296B] dark:bg-primary dark:text-primary-foreground"
               >
                 {t("builder.closePreview")}
                 <CloseIcon size={14} aria-hidden="true" />
@@ -2317,7 +2376,7 @@ export default function OutletPageBuilder({
           </header>
           <div className="min-h-0 flex-1 overflow-y-auto">
             {previewMode === "published" && !publishedDocument ? (
-              <div className="p-12 text-center text-sm text-[#6B7280]">
+              <div className="p-12 text-center text-sm text-[#6B7280] dark:text-muted-foreground">
                 {t("builder.publishFirstHint")}
               </div>
             ) : (

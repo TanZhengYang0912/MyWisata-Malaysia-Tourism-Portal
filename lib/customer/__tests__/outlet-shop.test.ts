@@ -199,7 +199,7 @@ describe('public outlet shop content', () => {
     });
   });
 
-  it('fills missing public outlet profile fields with stable demo-safe defaults', () => {
+  it('leaves missing public outlet contact details and operating hours null without inventing fake fallbacks', () => {
     expect(buildPublicOutletProfile({
       outletName: 'Explore Outdoors Malaysia — Kuah',
       vendorName: 'Explore Outdoors Malaysia',
@@ -213,8 +213,9 @@ describe('public outlet shop content', () => {
     })).toMatchObject({
       address: 'Kuah, Kedah, Malaysia',
       country: 'Malaysia',
-      phone: '+60 3-5555 0199',
-      email: 'hello+explore-outdoors-malaysia-kuah@demo.local',
+      phone: null,
+      email: null,
+      operatingHours: null,
       introTitle: 'A local day, made memorable',
     });
   });

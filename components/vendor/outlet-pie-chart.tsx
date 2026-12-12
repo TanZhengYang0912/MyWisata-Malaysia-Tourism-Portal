@@ -1,12 +1,13 @@
 'use client';
 
-import { ShoppingBag } from 'lucide-react';
+import { Bag4Icon } from '@solar-icons/react/linear/bag-4';
 import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatMYR, formatNumber } from '@/lib/i18n/format';
 import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
 import type { DashboardSalesMode } from '@/lib/vendor/dashboard-metrics';
+import { localizeVendorFallback } from '@/lib/vendor/localize-fallback';
 
 interface ProductSale {
   name: string;
@@ -29,7 +30,7 @@ export default function OutletPieChart({ data, total, salesMode = 'live' }: { da
   const top = data.slice(0, TOP_N);
   const otherRevenue = data.slice(TOP_N).reduce((sum, p) => sum + p.revenue, 0);
   const rows: (ProductSale & { percentage: number })[] = [
-    ...top.map((p) => ({ ...p, percentage: total ? Math.round((p.revenue / total) * 100) : 0 })),
+    ...top.map((p) => ({ ...p, name: localizeVendorFallback(p.name, t), percentage: total ? Math.round((p.revenue / total) * 100) : 0 })),
     ...(otherRevenue > 0
       ? [{ name: t('charts.product.others'), revenue: otherRevenue, color: OTHERS_COLOR, percentage: total ? Math.round((otherRevenue / total) * 100) : 0 }]
       : []),
@@ -47,7 +48,7 @@ export default function OutletPieChart({ data, total, salesMode = 'live' }: { da
           <p className="text-sm text-gray-500 dark:text-muted-foreground">{t(description)}</p>
         </div>
         <div className="rounded-xl bg-secondary p-2 text-primary">
-          <ShoppingBag size={20} />
+          <Bag4Icon size={20} />
         </div>
       </div>
 

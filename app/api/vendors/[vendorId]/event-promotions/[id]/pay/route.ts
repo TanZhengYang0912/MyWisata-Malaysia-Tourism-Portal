@@ -5,6 +5,7 @@ import { computeEventPromotionAmountSen, payEventPromotionFromWallet } from '@/l
 import { getEventPromotionCostPerDaySen } from '@/lib/admin/event-promotions';
 import { stripe } from '@/lib/stripe';
 import { expireCheckoutFailure, expirePendingPromotionCheckout, recordPendingPromotionCheckout } from '@/lib/vendor/event-promotion-checkout';
+import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ vendorId: string; id: string }> }
 
@@ -15,7 +16,7 @@ interface Props { params: Promise<{ vendorId: string; id: string }> }
  */
 export async function POST(request: Request, { params }: Props) {
   const { vendorId, id } = await params;
-  const access = await authorizeVendor(vendorId);
+  const access = await authorizeVendor(vendorId, ['vendor_owner'], { requireApproved: true });
   if (!access.ok) return access.response;
 
   // An earlier Checkout tab must not stay payable once the vendor pays again
@@ -28,6 +29,7 @@ export async function POST(request: Request, { params }: Props) {
 
   const walletResult = await payEventPromotionFromWallet(access.access.authDb, id);
   if (walletResult.ok) {
+    revalidatePublicCatalogue({ promotions: true, activities: true });
     return apiOk({ paid: true, method: 'wallet', amountSen: walletResult.amountSen });
   }
 
@@ -44,7 +46,10 @@ export async function POST(request: Request, { params }: Props) {
     .eq('id', id)
     .eq('vendor_id', vendorId)
     .maybeSingle();
-  if (promotionError) return apiFail('DB_ERROR', promotionError.message, 500);
+  if (promotionError) {
+    console.error('[event-promotions/pay] promotion lookup failed:', promotionError.message);
+    return apiFail('DB_ERROR', 'Unable to load event promotion', 500);
+  }
   if (!promotion) return apiFail('NOT_FOUND', 'Event promotion not found', 404);
   if (promotion.status !== 'approved') return apiFail('INVALID_STATE', 'This promotion is not awaiting payment', 409);
 
@@ -69,7 +74,16 @@ export async function POST(request: Request, { params }: Props) {
     await access.access.serviceDb.from('users').update({ stripe_customer_id: customerId }).eq('id', access.access.userId);
   }
 
-  const origin = request.headers.get('origin') ?? 'http://localhost:3000';
+  let origin = new URL(request.url).origin;
+  const configuredSiteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (configuredSiteUrl) {
+    try {
+      const parsedSite = new URL(configuredSiteUrl);
+      if (parsedSite.protocol === 'https:' || parsedSite.protocol === 'http:') origin = parsedSite.origin;
+    } catch {
+      // Keep request URL origin when NEXT_PUBLIC_SITE_URL is malformed.
+    }
+  }
   const session = await stripe.checkout.sessions.create({
     customer: customerId,
     mode: 'payment',

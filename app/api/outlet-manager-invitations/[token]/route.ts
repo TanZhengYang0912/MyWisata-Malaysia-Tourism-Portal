@@ -14,7 +14,10 @@ export async function GET(_request: Request, { params }: Props) {
     .eq("token_hash", hashInvitationToken(token))
     .maybeSingle();
 
-  if (error) return apiFail("DB_ERROR", error.message, 500);
+  if (error) {
+    console.error("[outlet-manager-invitations] lookup failed:", error.message);
+    return apiFail("DB_ERROR", "Unable to load invitation.", 500);
+  }
   if (!data) return apiFail("NOT_FOUND", "Invitation not found", 404);
 
   const expired = data.status === "pending" && new Date(data.expires_at).getTime() <= Date.now();
@@ -52,7 +55,10 @@ export async function POST(request: Request, { params }: Props) {
       vendor_or_outlet_unavailable: { code: "OUTLET_UNAVAILABLE", message: "This vendor or outlet is no longer available", status: 409 },
     };
     const match = Object.entries(messages).find(([key]) => error.message.includes(key))?.[1];
-    return apiFail(match?.code ?? "DB_ERROR", match?.message ?? error.message, match?.status ?? 500);
+    if (!match) {
+      console.error("[outlet-manager-invitations] accept failed:", error.message);
+    }
+    return apiFail(match?.code ?? "DB_ERROR", match?.message ?? "Unable to accept invitation.", match?.status ?? 500);
   }
 
   return apiOk({ accepted: true, ...(data as Record<string, unknown>) });

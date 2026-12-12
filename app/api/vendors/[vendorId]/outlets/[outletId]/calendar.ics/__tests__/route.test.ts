@@ -1,88 +1,163 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { GET } from '../route';
+import { signOutletIcalToken } from '@/lib/integrations/ical-token';
 
-vi.mock('@/lib/supabase/service', () => ({
+const mocks = vi.hoisted(() => ({
+  authorizeOutlet: vi.fn(),
   createServiceClient: vi.fn(),
 }));
 
-import { createServiceClient } from '@/lib/supabase/service';
+vi.mock('@/lib/vendor-authorization', () => ({ authorizeOutlet: mocks.authorizeOutlet }));
+vi.mock('@/lib/supabase/service', () => ({ createServiceClient: mocks.createServiceClient }));
+
+import { GET } from '../route';
+
+function makeMockDb(outletRow: unknown, slotsData: unknown[] = []) {
+  return {
+    from: vi.fn().mockImplementation((table: string) => {
+      if (table === 'outlets') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({ data: outletRow, error: null }),
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === 'booking_slots') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              neq: vi.fn().mockReturnValue({
+                order: vi.fn().mockReturnValue({
+                  limit: vi.fn().mockResolvedValue({ data: slotsData, error: null }),
+                }),
+              }),
+            }),
+          }),
+        };
+      }
+      return { select: vi.fn() };
+    }),
+  } as unknown as SupabaseClient;
+}
 
 describe('GET /api/vendors/[vendorId]/outlets/[outletId]/calendar.ics', () => {
-  const vendorId = 'v-1';
-  const outletId = 'out-1';
+  const vendorId = '11111111-1111-4111-8111-111111111111';
+  const outletId = '22222222-2222-4222-8222-222222222222';
+  const activeOutlet = { id: outletId, name: 'Heritage Walk Outlet', vendor_id: vendorId, status: 'active', vendors: { status: 'approved' } };
+  const sampleSlots = [
+    {
+      id: 'slot-100',
+      starts_at: '2026-09-12T09:00:00.000Z',
+      ends_at: '2026-09-12T11:00:00.000Z',
+      capacity: 20,
+      booked: 12,
+      status: 'available',
+      products: { name: 'Old Town Heritage Tour' },
+    },
+  ];
 
-  it('generates an RFC 5545 iCalendar stream with correct headers and slots', async () => {
-    vi.mocked(createServiceClient).mockReturnValue({
-      from: vi.fn().mockImplementation((table: string) => {
-        if (table === 'outlets') {
-          return {
-            select: vi.fn().mockReturnValue({
-              eq: vi.fn().mockReturnValue({
-                eq: vi.fn().mockReturnValue({
-                  maybeSingle: vi.fn().mockResolvedValue({
-                    data: { id: outletId, name: 'Heritage Walk Outlet', vendor_id: vendorId },
-                    error: null,
-                  }),
-                }),
-              }),
-            }),
-          };
-        }
-        if (table === 'booking_slots') {
-          return {
-            select: vi.fn().mockReturnValue({
-              eq: vi.fn().mockReturnValue({
-                order: vi.fn().mockReturnValue({
-                  limit: vi.fn().mockResolvedValue({
-                    data: [
-                      {
-                        id: 'slot-100',
-                        starts_at: '2026-09-12T09:00:00.000Z',
-                        ends_at: '2026-09-12T11:00:00.000Z',
-                        capacity: 20,
-                        booked: 12,
-                        status: 'available',
-                        products: { name: 'Old Town Heritage Tour' },
-                      },
-                    ],
-                    error: null,
-                  }),
-                }),
-              }),
-            }),
-          };
-        }
-        return { select: vi.fn() };
-      }),
-    } as unknown as SupabaseClient);
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
 
-    const response = await GET(new Request('http://localhost:3000'), {
+  it('rejects unauthenticated requests without a signed token', async () => {
+    mocks.authorizeOutlet.mockResolvedValue({
+      ok: false,
+      response: Response.json({ error: { code: 'UNAUTHORIZED' } }, { status: 401 }),
+    });
+
+    const response = await GET(new Request('http://localhost:3000/api/vendors/v/outlets/o/calendar.ics'), {
+      params: Promise.resolve({ vendorId, outletId }),
+    });
+
+    expect(response.status).toBe(401);
+  });
+
+  it('rejects requests with an invalid signed token', async () => {
+    const response = await GET(new Request('http://localhost:3000/api/vendors/v/outlets/o/calendar.ics?token=forged-token'), {
+      params: Promise.resolve({ vendorId, outletId }),
+    });
+
+    expect(response.status).toBe(401);
+    expect(mocks.authorizeOutlet).not.toHaveBeenCalled();
+  });
+
+  it('generates an RFC 5545 iCalendar stream for an authorized outlet user with private no-store headers', async () => {
+    mocks.authorizeOutlet.mockResolvedValue({
+      ok: true,
+      access: { serviceDb: makeMockDb(activeOutlet, sampleSlots) },
+    });
+
+    const response = await GET(new Request('http://localhost:3000/api/vendors/v/outlets/o/calendar.ics'), {
       params: Promise.resolve({ vendorId, outletId }),
     });
 
     expect(response.status).toBe(200);
     expect(response.headers.get('Content-Type')).toContain('text/calendar');
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
     const text = await response.text();
     expect(text).toContain('BEGIN:VCALENDAR');
     expect(text).toContain('Old Town Heritage Tour (12/20 Booked)');
     expect(text).toContain('UID:slot-100@mylawatan.my');
   });
 
-  it('returns 404 when outlet is not found', async () => {
-    vi.mocked(createServiceClient).mockReturnValue({
-      from: vi.fn().mockReturnValue({
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            eq: vi.fn().mockReturnValue({
-              maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
-            }),
-          }),
-        }),
-      }),
-    } as unknown as SupabaseClient);
+  it('allows calendar subscription clients presenting a valid signed token for an active outlet', async () => {
+    mocks.createServiceClient.mockReturnValue(makeMockDb(activeOutlet, sampleSlots));
+    const token = signOutletIcalToken(vendorId, outletId);
 
-    const response = await GET(new Request('http://localhost:3000'), {
+    const response = await GET(new Request(`http://localhost:3000/api/vendors/v/outlets/o/calendar.ics?token=${token}`), {
+      params: Promise.resolve({ vendorId, outletId }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(mocks.authorizeOutlet).not.toHaveBeenCalled();
+  });
+
+  it('returns 404 when the outlet is inactive, vendor is suspended, or vendor relation is missing (fail-closed)', async () => {
+    mocks.createServiceClient.mockReturnValue(
+      makeMockDb({ id: outletId, name: 'Closed Outlet', vendor_id: vendorId, status: 'closed', vendors: { status: 'approved' } }),
+    );
+    const token = signOutletIcalToken(vendorId, outletId);
+
+    const closedRes = await GET(new Request(`http://localhost:3000/api/vendors/v/outlets/o/calendar.ics?token=${token}`), {
+      params: Promise.resolve({ vendorId, outletId }),
+    });
+    expect(closedRes.status).toBe(404);
+
+    mocks.createServiceClient.mockReturnValue(
+      makeMockDb({ id: outletId, name: 'Orphaned Outlet', vendor_id: vendorId, status: 'active', vendors: null }),
+    );
+    const missingVendorRes = await GET(new Request(`http://localhost:3000/api/vendors/v/outlets/o/calendar.ics?token=${token}`), {
+      params: Promise.resolve({ vendorId, outletId }),
+    });
+    expect(missingVendorRes.status).toBe(404);
+  });
+
+  it('falls back to a clean filename slug when outlet name has only non-ASCII characters', async () => {
+    mocks.createServiceClient.mockReturnValue(
+      makeMockDb({ id: outletId, name: '茶楼 🍜', vendor_id: vendorId, status: 'active', vendors: { status: 'approved' } }, sampleSlots),
+    );
+    const token = signOutletIcalToken(vendorId, outletId);
+
+    const response = await GET(new Request(`http://localhost:3000/api/vendors/v/outlets/o/calendar.ics?token=${token}`), {
+      params: Promise.resolve({ vendorId, outletId }),
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Disposition')).toBe('inline; filename="outlet_calendar.ics"');
+  });
+
+  it('returns 404 when outlet is not found', async () => {
+    mocks.authorizeOutlet.mockResolvedValue({
+      ok: true,
+      access: { serviceDb: makeMockDb(null) },
+    });
+
+    const response = await GET(new Request('http://localhost:3000/api/vendors/v/outlets/missing/calendar.ics'), {
       params: Promise.resolve({ vendorId, outletId: 'missing' }),
     });
 

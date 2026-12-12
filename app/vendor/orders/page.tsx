@@ -21,6 +21,7 @@ import { exportToCsv, generateCsvContent, downloadCsvFile, type CsvColumn } from
 import { productImageUrl } from "@/lib/storage/product-image";
 import { formatMYR } from "@/lib/i18n/format";
 import { formatDateTime } from "@/lib/i18n/format";
+import { getMalaysiaTodayDate } from "@/lib/datetime/malaysia";
 import { DEFAULT_LOCALE, isAppLocale } from "@/lib/i18n/locale";
 import type { StayBookingDetails } from "@/backend/core/types";
 import CenteredDetailModal from "@/components/ui/centered-detail-modal";
@@ -430,7 +431,7 @@ export default function VendorOrdersPage() {
       },
     ];
     exportToCsv(
-      `orders-${new Date().toISOString().split("T")[0]}`,
+      `orders-${getMalaysiaTodayDate()}`,
       columns,
       items,
     );
@@ -449,7 +450,7 @@ export default function VendorOrdersPage() {
       { header: t("ui.orders.csv.orderStatus"), accessor: (o) => i18n.exists(`ui.status.${o.status}`) ? t(`ui.status.${o.status}`) : o.status },
       { header: t("ui.orders.csv.date"), accessor: (o) => formatDateTime(o.created_at, locale, { timeZone: "Asia/Kuala_Lumpur" }) },
     ];
-    downloadCsvFile(`orders-${new Date().toISOString().slice(0, 10)}-${locale}`, generateCsvContent(columns, items));
+    downloadCsvFile(`orders-${getMalaysiaTodayDate()}-${locale}`, generateCsvContent(columns, items));
   }
 
   function eligibleItemsFor(order: VendorOrderData, action: FulfilmentAction) {

@@ -107,6 +107,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [capabilities, setCapabilities] = useState<CustomerCapabilitySnapshot>(GUEST_CAPABILITIES);
   const [verificationFacts, setVerificationFacts] = useState<VerificationFacts | null>(null);
   const [entitlementGeneration, setEntitlementGeneration] = useState(0);
+  const [activeOutletIds, setActiveOutletIds] = useState<string[]>([]);
   const [activeOutletName, setActiveOutletName] = useState<string | null>(null);
   const [staffRoleNames, setStaffRoleNames] = useState<string[]>([]);
   const [staffPermissionKeys, setStaffPermissionKeys] = useState<StaffPermissionKey[]>([]);
@@ -159,6 +160,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setCapabilities(GUEST_CAPABILITIES);
     setVerificationFacts(null);
     setEntitlementGeneration(0);
+    setActiveOutletIds([]);
     setActiveOutletName(null);
     setStaffRoleNames([]);
     setStaffPermissionKeys([]);
@@ -212,6 +214,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setCapabilities(row.capabilities);
       setVerificationFacts(row.verificationFacts);
       setEntitlementGeneration(row.entitlementGeneration);
+      setActiveOutletIds(Array.isArray(row.activeOutletIds) ? row.activeOutletIds : []);
       setActiveOutletName(row.activeOutletName);
       setStaffRoleNames(row.staffRoleNames);
       setStaffPermissionKeys(row.staffPermissionKeys);
@@ -396,7 +399,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     vendorHomeHref,
     activeVendorId: currentUser?.vendorId,
     activeVendorKind: currentUser?.vendorKind,
-    activeOutletIds: currentUser?.outletId ? [currentUser.outletId] : undefined,
+    activeOutletIds: activeOutletIds.length > 0 ? activeOutletIds : (currentUser?.outletId ? [currentUser.outletId] : undefined),
     activeOutletName: activeOutletName ?? undefined,
     capabilities,
     verificationFacts,

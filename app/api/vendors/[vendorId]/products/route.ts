@@ -23,7 +23,8 @@ import { isValidProductTypeSelection } from '@/lib/vendor/taxonomy';
 
 interface Props { params: Promise<{ vendorId: string }> }
 
-async function failIncompleteProductCreation(supabase: ReturnType<typeof import('@/lib/supabase/service').createServiceClient>, productId: string, message: string) {
+async function failIncompleteProductCreation(supabase: ReturnType<typeof import('@/lib/supabase/service').createServiceClient>, productId: string, reason: string) {
+  console.error('[products] incomplete product creation rolled back', { productId, reason });
   let cleanupFailed = false;
   try {
     const { error } = await supabase.from('products').delete().eq('id', productId);
@@ -36,7 +37,7 @@ async function failIncompleteProductCreation(supabase: ReturnType<typeof import(
       error: error instanceof Error ? error.message : 'Unknown cleanup error',
     });
   }
-  return apiFail('DB_ERROR', message, 500, cleanupFailed ? { incompleteProductId: productId } : undefined);
+  return apiFail('DB_ERROR', 'Unable to finish creating product.', 500, cleanupFailed ? { incompleteProductId: productId } : undefined);
 }
 
 export async function GET(request: Request, { params }: Props) {
@@ -78,8 +79,8 @@ export async function GET(request: Request, { params }: Props) {
   if (scopedOutletIds.length) {
     try {
       outletProductIds = await getOutletProductIds(supabase, scopedOutletIds);
-    } catch (error) {
-      return apiFail('DB_ERROR', error instanceof Error ? error.message : 'Unable to verify outlet products', 500);
+    } catch {
+      return apiFail('DB_ERROR', 'Unable to verify outlet products', 500);
     }
     if (!outletProductIds.size) {
       return apiOk({ items: [], pagination: { page, pageSize, total: 0, totalPages: 1 } });
@@ -122,7 +123,7 @@ export async function GET(request: Request, { params }: Props) {
   if (isLegacyTicketSchema) listResult = await listProducts(legacySelection);
 
   const { data, error, count } = listResult;
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) return apiFail('DB_ERROR', 'Failed to load products', 500);
   const productRows = ((data ?? []) as unknown as ProductOutletCandidate[]).map((product) => (
     isLegacyTicketSchema
       ? {
@@ -363,7 +364,7 @@ export async function POST(request: Request, { params }: Props) {
   const { data: category, error: categoryError } = body.categoryId
     ? await supabase.from('categories').select('slug').eq('id', body.categoryId).maybeSingle()
     : { data: null, error: null };
-  if (categoryError) return apiFail('DB_ERROR', categoryError.message, 500);
+  if (categoryError) return apiFail('DB_ERROR', 'Unable to verify product category.', 500);
   if (body.categoryId && !category) return apiFail('INVALID_CATEGORY', 'Product category was not found', 422);
   if (!isValidProductTypeSelection(category?.slug, body.typeSlugs)) {
     return apiFail('INVALID_PRODUCT_TYPES', 'One or more product types do not match the selected category', 422);
@@ -435,7 +436,7 @@ export async function POST(request: Request, { params }: Props) {
   }
   const { data: product, error: prodErr } = productResult;
 
-  if (prodErr) return apiFail('DB_ERROR', prodErr.message, 400);
+  if (prodErr) return apiFail('DB_ERROR', 'Unable to create product.', 400);
   if (!product) return apiFail('DB_ERROR', 'Product creation returned no record', 500);
 
   if (body.gallery?.length) {
@@ -485,7 +486,7 @@ export async function POST(request: Request, { params }: Props) {
     .eq('updated_at', product.updated_at)
     .select()
     .maybeSingle();
-  if (publishError) return apiFail('DB_ERROR', publishError.message, 500);
+  if (publishError) return apiFail('DB_ERROR', 'Unable to publish product.', 500);
   if (!published) return apiFail('INVALID_STATE', 'Product changed before publishing. Refresh and try again.', 409);
   revalidateTag('activities', { expire: 0 });
   return apiOk(published, { status: 201 });

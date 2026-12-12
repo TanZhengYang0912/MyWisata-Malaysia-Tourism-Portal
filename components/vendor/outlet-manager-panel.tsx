@@ -51,7 +51,7 @@ export default function OutletManagerPanel({ vendorId, outletId, outletName, man
     setInviteBusy(false);
     if (!response.ok) { setMessage(payload.error?.message || t('outletManager.inviteFailed')); return; }
     setInviteEmail(''); setInviteLink(payload.data?.inviteUrl || ''); setCurrentPendingInvitation({ email: payload.data?.invitedEmail || inviteEmail.trim(), expiresAt: payload.data?.expiresAt || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString() });
-    setMessage(payload.data?.existingAccount ? t('outletManager.inviteExisting') : t('outletManager.inviteCreated'));
+    setMessage(t('outletManager.inviteCreated'));
     showFeedback('success', t('outletManager.inviteCreated'));
   }
 

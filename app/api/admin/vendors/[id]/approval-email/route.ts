@@ -48,7 +48,7 @@ export async function POST(request: Request, { params }: Props) {
     .select('id, status, approval_email_sent_at')
     .eq('id', vendorId)
     .maybeSingle();
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) return apiFail('DB_ERROR', 'Failed to load vendor for approval email', 500);
   if (!vendor) return apiFail('NOT_FOUND', 'Vendor not found', 404);
   if (vendor.status !== 'approved') {
     return apiFail('VENDOR_NOT_APPROVED', 'Only approved vendors can be sent an approval email', 409);
@@ -75,7 +75,7 @@ export async function POST(request: Request, { params }: Props) {
     .from('vendors')
     .update({ approval_email_sent_at: sentAt, approval_email_subject: parsed.data.subject, approval_email_body: finalBody })
     .eq('id', vendorId);
-  if (updateError) return apiFail('DB_ERROR', updateError.message, 500);
+  if (updateError) return apiFail('DB_ERROR', 'Unable to update approval email status.', 500);
 
   await recordAudit({
     action: 'vendor.approval_email_sent',

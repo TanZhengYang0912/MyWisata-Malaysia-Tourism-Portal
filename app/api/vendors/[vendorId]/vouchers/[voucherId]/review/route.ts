@@ -3,6 +3,7 @@ import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
 import { authorizeVendor } from '@/lib/vendor-authorization';
 import { canVendorOwnerReviewVoucher, getVendorReviewUpdate } from '@/lib/vendor/voucher-review';
 import { auditAndNotify } from '@/lib/audit';
+import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ vendorId: string; voucherId: string }> }
 
@@ -23,7 +24,10 @@ export async function PATCH(request: Request, { params }: Props) {
     db.from('vendors').select('owner_id').eq('id', vendorId).maybeSingle(),
     db.from('vouchers').select('id,review_status,vendor_review_status,updated_at').eq('id', voucherId).eq('vendor_id', vendorId).maybeSingle(),
   ]);
-  if (vendorError || voucherError) return apiFail('DB_ERROR', (vendorError ?? voucherError)?.message ?? 'Could not load voucher review.', 500);
+  if (vendorError || voucherError) {
+    console.error('[vouchers/review] lookup failed:', (vendorError ?? voucherError)?.message);
+    return apiFail('DB_ERROR', 'Could not load voucher review.', 500);
+  }
   if (!vendor || !voucher) return apiFail('NOT_FOUND', 'Voucher not found.', 404);
   if (!canVendorOwnerReviewVoucher({ actorId: access.access.userId, vendorOwnerId: vendor.owner_id, reviewStatus: voucher.review_status, vendorReviewStatus: voucher.vendor_review_status })) {
     return apiFail('FORBIDDEN', 'Only the HQ owner can review a pending outlet voucher.', 403);
@@ -31,9 +35,10 @@ export async function PATCH(request: Request, { params }: Props) {
 
   const update = { ...getVendorReviewUpdate({ action: parsed.data.action, reviewStatus: voucher.review_status, reviewerId: access.access.userId, note: parsed.data.note }), vendor_reviewed_at: new Date().toISOString() };
   const { data, error } = await db.from('vouchers').update(update).eq('id', voucherId).eq('vendor_id', vendorId).eq('updated_at', voucher.updated_at).select('*').maybeSingle();
-  if (error) return apiFail('DB_ERROR', error.message, 400);
+  if (error) return apiFail('DB_ERROR', 'Failed to review voucher', 400);
   if (!data) return apiFail('INVALID_STATE', 'Voucher changed. Refresh and try again.', 409);
   await db.from('content_reviews').insert({ entity_type: 'voucher', entity_id: voucherId, vendor_id: vendorId, reviewer_id: access.access.userId, action: parsed.data.action, note: update.vendor_review_note });
   await auditAndNotify({ action: `voucher.vendor.${parsed.data.action}`, entityType: 'voucher', entityId: voucherId, beforeData: { vendor_review_status: voucher.vendor_review_status }, afterData: update, note: update.vendor_review_note ?? undefined });
+  revalidatePublicCatalogue({ promotions: true });
   return apiOk(data);
 }

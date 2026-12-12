@@ -2355,6 +2355,12 @@
       "scan": {
         "back": "返回活动列表"
       }
+    },
+    "fallbacks": {
+      "unknownOutlet": "未知门店",
+      "unassignedOutlet": "未分配门店",
+      "unnamedExperience": "未命名商品",
+      "noPriorPeriodData": "暂无上期数据"
     }
   },
   "address": {
@@ -3391,7 +3397,24 @@
       "canvas": "画布",
       "inspector": "属性",
       "removed": "已移除",
-      "undo": "撤销"
+      "undo": "撤销",
+      "saving": "正在保存...",
+      "unsavedChanges": "未保存的更改",
+      "publishedStatus": "已发布",
+      "draftSaved": "草稿已保存",
+      "readOnlyStatus": "只读预览",
+      "readOnlyBanner": "当前为只读预览模式。仅指定的门店经理可编辑和发布该门店主页。",
+      "collapseSidebar": "收起侧边栏",
+      "expandSidebar": "展开侧边栏",
+      "viewportDesktop": "桌面端",
+      "viewportTablet": "平板端",
+      "viewportMobile": "移动端",
+      "photoUploaded": "照片已上传到区块。",
+      "imageUploadFailed": "图片上传失败",
+      "restoredPublished": "已将已发布布局恢复至草稿。",
+      "resetTitle": "将草稿重置为已发布版本？",
+      "resetBody": "您当前未保存的修改将被线上门店布局替换。",
+      "resetConfirm": "重置草稿"
     },
     "palette": {
       "storefrontTemplates": "店铺模板",
@@ -3499,6 +3522,7 @@
       "addBlock": "添加区块",
       "newSection": "+ 新建分节",
       "quickInsertBlock": "快速插入区块"
-    }
+    },
+    "backToOutlets": "返回门店列表"
   }
 }

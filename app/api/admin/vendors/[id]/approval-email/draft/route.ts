@@ -29,7 +29,7 @@ export async function POST(request: Request, { params }: Props) {
     .select('id, name, status, description, business_type, users!vendors_owner_id_fkey(full_name, email), vendor_onboarding_profiles(contact_name, contact_email, business_address)')
     .eq('id', vendorId)
     .maybeSingle();
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) return apiFail('DB_ERROR', 'Failed to load vendor approval email draft', 500);
   if (!vendor) return apiFail('NOT_FOUND', 'Vendor not found', 404);
   if (vendor.status !== 'approved') {
     return apiFail('VENDOR_NOT_APPROVED', 'Only approved vendors can be drafted an approval email', 409);

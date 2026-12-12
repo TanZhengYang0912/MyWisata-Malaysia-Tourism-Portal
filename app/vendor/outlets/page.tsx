@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowRightUpIcon } from '@solar-icons/react/linear/arrow-right-up';
@@ -18,8 +19,31 @@ import CompactThumbnail from '@/components/vendor/compact-thumbnail';
 import { Pagination as SharedPagination } from '@/components/shared/pagination';
 import BatchActionBar from '@/components/vendor/batch-action-bar';
 import OutletManagerPanel from '@/components/vendor/outlet-manager-panel';
-import OutletPageBuilder from '@/components/vendor/outlet-page-builder';
-import { HotelProfileEditor } from '@/components/vendor/hotel-profile-editor';
+const OutletPageBuilder = dynamic(
+  () => import('@/components/vendor/outlet-page-builder'),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex min-h-[24rem] items-center justify-center rounded-2xl border border-border bg-card p-8 text-sm text-muted-foreground">
+        <span className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+      </div>
+    ),
+  },
+);
+const HotelProfileEditor = dynamic(
+  () =>
+    import('@/components/vendor/hotel-profile-editor').then(
+      (mod) => mod.HotelProfileEditor,
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex min-h-[24rem] items-center justify-center rounded-2xl border border-border bg-card p-8 text-sm text-muted-foreground">
+        <span className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+      </div>
+    ),
+  },
+);
 import OutletShopPreview from '@/components/vendor/outlet-shop-preview';
 import CenteredDetailModal from '@/components/ui/centered-detail-modal';
 import OutletActionGroup from '@/components/vendor/outlet-action-group';

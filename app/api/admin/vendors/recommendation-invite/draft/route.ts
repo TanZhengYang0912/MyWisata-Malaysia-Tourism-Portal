@@ -26,7 +26,7 @@ export async function POST(request: Request) {
     .select('id, vendor_name, description, vendor_address, status, categories(name)')
     .eq('id', parsed.data.recommendationId)
     .maybeSingle();
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) return apiFail('DB_ERROR', 'Failed to load recommendation invite draft', 500);
   if (!recommendation) return apiFail('NOT_FOUND', 'Recommendation not found', 404);
   if (!['approved', 'invited'].includes(recommendation.status)) {
     return apiFail('RECOMMENDATION_NOT_READY', 'Only approved recommendations can be drafted for invite', 409);

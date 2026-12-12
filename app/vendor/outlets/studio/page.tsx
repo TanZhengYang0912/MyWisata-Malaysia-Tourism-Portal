@@ -24,7 +24,7 @@ interface StudioOutletRecord {
 function StudioLoadingFallback() {
   const { t } = useTranslation('vendor');
   return (
-    <div className="flex h-screen w-screen items-center justify-center bg-[#F6F7F9] text-sm text-[#6B7280]">
+    <div className="flex h-screen w-screen items-center justify-center bg-[#F6F7F9] text-sm text-[#6B7280] dark:bg-background dark:text-muted-foreground">
       {t('studio.loading')}
     </div>
   );
@@ -32,11 +32,12 @@ function StudioLoadingFallback() {
 
 function VendorOutletStudioContent() {
   const { t } = useTranslation('vendor');
-  const { user } = useAuth();
+  const { user, loading: authLoading, isOutletManager } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
   const vendorId = user?.activeVendorId;
   const requestedOutletId = searchParams.get('outletId');
+  const readOnly = !isOutletManager;
 
   const requestKey = vendorId ? `${vendorId}:${requestedOutletId ?? ''}` : '';
   const [outlet, setOutlet] = useState<StudioOutletRecord | null>(null);
@@ -47,26 +48,43 @@ function VendorOutletStudioContent() {
     if (!vendorId) return;
     let active = true;
 
-    fetch(`/api/vendors/${vendorId}/outlets?page=1&pageSize=50`, {
-      cache: 'no-store',
-    })
-      .then(async (response) => {
-        const payload = await response.json();
-        if (!response.ok) {
-          throw new Error(payload.error?.message || t('ui.outlets.loadFailed'));
+    async function loadStudioOutlet() {
+      const response = await fetch(`/api/vendors/${vendorId}/outlets?page=1&pageSize=100`, {
+        cache: 'no-store',
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        throw new Error(payload.error?.message || t('ui.outlets.loadFailed'));
+      }
+      const items: StudioOutletRecord[] = payload.data?.items || [];
+      let matched: StudioOutletRecord | undefined = requestedOutletId
+        ? items.find((item) => item.id === requestedOutletId)
+        : items[0];
+
+      // If an explicit outletId wasn't in the first 100 items, fetch it directly
+      // instead of silently opening a different outlet.
+      if (requestedOutletId && !matched) {
+        const directRes = await fetch(
+          `/api/vendors/${vendorId}/outlets/${encodeURIComponent(requestedOutletId)}`,
+          { cache: 'no-store' },
+        );
+        const directPayload = await directRes.json().catch(() => ({}));
+        if (!directRes.ok || !directPayload.data) {
+          throw new Error(directPayload.error?.message || t('ui.outlets.loadFailed'));
         }
-        const items: StudioOutletRecord[] = payload.data?.items || [];
-        const matched = requestedOutletId
-          ? items.find((item) => item.id === requestedOutletId) ?? items[0]
-          : items[0];
-        if (!active) return;
-        if (!matched) {
-          setError(t('ui.outlets.noAssignedOutlet'));
-          return;
-        }
-        setError('');
-        setOutlet(matched);
-      })
+        matched = directPayload.data as StudioOutletRecord;
+      }
+
+      if (!active) return;
+      if (!matched) {
+        setError(t('ui.outlets.noAssignedOutlet'));
+        return;
+      }
+      setError('');
+      setOutlet(matched);
+    }
+
+    loadStudioOutlet()
       .catch((reason) => {
         if (active) {
           setError(
@@ -83,9 +101,13 @@ function VendorOutletStudioContent() {
     };
   }, [requestKey, requestedOutletId, t, vendorId]);
 
-  const loading = !vendorId || loadedKey !== requestKey;
+  const loading = authLoading || (Boolean(vendorId) && loadedKey !== requestKey);
 
   const handleBackToShop = () => {
+    if (!isOutletManager) {
+      router.push('/vendor/outlets');
+      return;
+    }
     router.push(
       outlet?.isAccommodationOutlet
         ? '/vendor/outlets?mode=shop&edit=1'
@@ -93,18 +115,18 @@ function VendorOutletStudioContent() {
     );
   };
 
-  if (loading || !vendorId) {
+  if (loading) {
     return (
-      <div className="flex h-screen w-screen items-center justify-center bg-[#F6F7F9] text-sm text-[#6B7280]">
+      <div className="flex h-screen w-screen items-center justify-center bg-[#F6F7F9] text-sm text-[#6B7280] dark:bg-background dark:text-muted-foreground">
         {t('builder.loading')}
       </div>
     );
   }
 
-  if (error || !outlet) {
+  if (!vendorId || error || !outlet) {
     return (
-      <div className="flex h-screen w-screen flex-col items-center justify-center gap-4 bg-[#F6F7F9] p-6 text-center">
-        <p className="max-w-md text-sm font-medium text-[#B91C1C]">
+      <div className="flex h-screen w-screen flex-col items-center justify-center gap-4 bg-[#F6F7F9] p-6 text-center dark:bg-background">
+        <p className="max-w-md text-sm font-medium text-[#B91C1C] dark:text-red-300">
           {error || t('ui.outlets.noAssignedOutlet')}
         </p>
         <button
@@ -112,7 +134,7 @@ function VendorOutletStudioContent() {
           onClick={handleBackToShop}
           className="vp-btn-primary inline-flex h-9 items-center px-4 text-xs font-semibold"
         >
-          {t('studio.backToShop')}
+          {readOnly ? t('studio.backToOutlets') : t('studio.backToShop')}
         </button>
       </div>
     );
@@ -121,6 +143,7 @@ function VendorOutletStudioContent() {
   return (
     <OutletPageBuilder
       standalone
+      readOnly={readOnly}
       vendorId={vendorId}
       outletId={outlet.id}
       outletName={outletShortName(outlet.name)}

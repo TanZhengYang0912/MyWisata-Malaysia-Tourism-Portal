@@ -4,8 +4,20 @@ import { voucherCreateSchema } from '@/lib/validation/vendor-schemas';
 import { authorizeVendor } from '@/lib/vendor-authorization';
 import { allocateVoucherCodes, parseVoucherCsv } from '@/lib/vendor/voucher-csv';
 import { isProductEligibleForVoucherOutlet } from '@/lib/vendor/voucher-scope';
+import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ vendorId: string }> }
+
+const MAX_BULK_VOUCHER_ROWS = 500;
+const ID_CHUNK_SIZE = 100;
+
+function chunkIds<T>(values: T[], size = ID_CHUNK_SIZE): T[][] {
+  const chunks: T[][] = [];
+  for (let i = 0; i < values.length; i += size) {
+    chunks.push(values.slice(i, i + size));
+  }
+  return chunks;
+}
 
 function csvDate(value: string | undefined) {
   if (!value) return null;
@@ -25,6 +37,9 @@ export async function POST(request: Request, { params }: Props) {
   if (codePrefix && !/^[A-Z0-9]{2,20}$/.test(codePrefix)) return apiFail('INVALID_CODE_PREFIX', 'Code prefix must contain 2-20 letters or numbers.', 400);
   const rows = parseVoucherCsv(body.csv.trim());
   const headers = rows.shift()?.map((header) => header.toLowerCase()) || [];
+  if (rows.length > MAX_BULK_VOUCHER_ROWS) {
+    return apiFail('CSV_TOO_LARGE', `Bulk CSV imports are capped at ${MAX_BULK_VOUCHER_ROWS} vouchers per upload.`, 400);
+  }
   const index = (name: string) => headers.indexOf(name);
   const parsedRows = rows.map((row, rowIndex) => {
     const voucherType = row[index('vouchertype')] || row[index('voucher_type')] || 'fixed';
@@ -103,12 +118,27 @@ export async function POST(request: Request, { params }: Props) {
       item.record.outlet_id = managerOutletId;
     }
   });
-  const outletIds = [...new Set(parsedRows.map((item) => item.record.outlet_id).filter(Boolean))];
-  const productIds = [...new Set(parsedRows.map((item) => item.record.product_id).filter(Boolean))];
-  const [{ data: outlets }, { data: products }] = await Promise.all([
-    outletIds.length ? access.access.serviceDb.from('outlets').select('id').eq('vendor_id', vendorId).in('id', outletIds) : Promise.resolve({ data: [] as { id: string }[] }),
-    productIds.length ? access.access.serviceDb.from('products').select('id,outlet_id,outlet_offers(outlet_id,status)').eq('vendor_id', vendorId).in('id', productIds) : Promise.resolve({ data: [] as { id: string; outlet_id: string | null; outlet_offers: { outlet_id: string; status: string | null }[] }[] }),
+  const outletIds = [...new Set(parsedRows.map((item) => item.record.outlet_id).filter((id): id is string => Boolean(id)))];
+  const productIds = [...new Set(parsedRows.map((item) => item.record.product_id).filter((id): id is string => Boolean(id)))];
+  const [outletChunks, productChunks] = await Promise.all([
+    Promise.all(
+      chunkIds(outletIds).map((chunk) =>
+        access.access.serviceDb.from('outlets').select('id').eq('vendor_id', vendorId).in('id', chunk),
+      ),
+    ),
+    Promise.all(
+      chunkIds(productIds).map((chunk) =>
+        access.access.serviceDb.from('products').select('id,outlet_id,outlet_offers(outlet_id,status)').eq('vendor_id', vendorId).in('id', chunk),
+      ),
+    ),
   ]);
+  const chunkError = [...outletChunks, ...productChunks].find((result) => result.error)?.error;
+  if (chunkError) {
+    console.error('[vouchers/bulk] scope lookup failed:', chunkError.message);
+    return apiFail('DB_ERROR', 'Unable to verify outlets or products for voucher import.', 500);
+  }
+  const outlets = outletChunks.flatMap((result) => result.data ?? []);
+  const products = productChunks.flatMap((result) => (result.data ?? []) as { id: string; outlet_id: string | null; outlet_offers: { outlet_id: string; status: string | null }[] }[]);
   const validOutletIds = new Set((outlets ?? []).map((item) => item.id));
   const allowedOutletIds = access.access.isOutletManager ? new Set(access.access.outletIds) : validOutletIds;
   const validProductIds = new Set((products ?? []).map((item) => item.id));
@@ -138,8 +168,11 @@ export async function POST(request: Request, { params }: Props) {
   if (records.length === 0) return apiFail(hasInvalidProductScope ? 'INVALID_PRODUCT_SCOPE' : 'INVALID_CSV', 'No valid voucher rows found.', 400, { failed });
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const { data, error } = await access.access.serviceDb.from('vouchers').insert(records).select('id,code');
-    if (!error) return apiOk({ inserted: data?.length || 0, failed, items: data || [], generated: generatedRows.length }, { status: 201 });
-    if (!generatedRows.length || !error.message.toLowerCase().includes('duplicate') && !error.message.toLowerCase().includes('unique')) return apiFail('DB_ERROR', error.message, 400);
+    if (!error) {
+      revalidatePublicCatalogue({ promotions: true });
+      return apiOk({ inserted: data?.length || 0, failed, items: data || [], generated: generatedRows.length }, { status: 201 });
+    }
+    if (!generatedRows.length || !error.message.toLowerCase().includes('duplicate') && !error.message.toLowerCase().includes('unique')) return apiFail('DB_ERROR', 'Failed to import vouchers', 400);
     assignGeneratedCodes();
   }
   return apiFail('CODE_GENERATION_FAILED', 'Could not allocate unique voucher codes. Try the upload again.', 409);

@@ -2,6 +2,7 @@ import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { apiFail, apiOk, eventPromotionReviewSchema, parseBody } from '@/lib/validation/schemas';
 import { createServiceClient } from '@/lib/supabase/service';
 import { getEventPromotion, reviewEventPromotion, setEventPromotionVisibility } from '@/lib/admin/event-promotions';
+import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ id: string }> }
 
@@ -36,6 +37,7 @@ export async function PATCH(request: Request, { params }: Props) {
       if (result.code === 'admin_required') return apiFail('FORBIDDEN', 'Admin role required', 403);
       return apiFail('DB_ERROR', 'Failed to update this promotion\'s visibility', 500);
     }
+    revalidatePublicCatalogue({ promotions: true, activities: true });
     return apiOk({ ok: true });
   }
 
@@ -47,5 +49,6 @@ export async function PATCH(request: Request, { params }: Props) {
     if (result.code === 'note_required') return apiFail('VALIDATION_FAILED', 'A note is required for this action', 422);
     return apiFail('DB_ERROR', 'Failed to record the review decision', 500);
   }
+  revalidatePublicCatalogue({ promotions: true, activities: true });
   return apiOk({ ok: true });
 }

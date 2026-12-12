@@ -2355,6 +2355,12 @@
       "scan": {
         "back": "Back to events"
       }
+    },
+    "fallbacks": {
+      "unknownOutlet": "Unknown outlet",
+      "unassignedOutlet": "Unassigned outlet",
+      "unnamedExperience": "Unnamed experience",
+      "noPriorPeriodData": "No prior period data"
     }
   },
   "address": {
@@ -3391,7 +3397,24 @@
       "canvas": "Canvas",
       "inspector": "Inspector",
       "removed": "Removed",
-      "undo": "Undo"
+      "undo": "Undo",
+      "saving": "Saving...",
+      "unsavedChanges": "Unsaved changes",
+      "publishedStatus": "Published",
+      "draftSaved": "Draft saved",
+      "readOnlyStatus": "Read-only",
+      "readOnlyBanner": "Read-only preview. Only the assigned Outlet Manager can edit and publish this storefront page.",
+      "collapseSidebar": "Collapse sidebar",
+      "expandSidebar": "Expand sidebar",
+      "viewportDesktop": "Desktop",
+      "viewportTablet": "Tablet",
+      "viewportMobile": "Mobile",
+      "photoUploaded": "Photo uploaded to block.",
+      "imageUploadFailed": "Image upload failed",
+      "restoredPublished": "Restored published layout to draft.",
+      "resetTitle": "Reset draft to published version?",
+      "resetBody": "Your current unsaved edits will be replaced by the live storefront layout.",
+      "resetConfirm": "Reset draft"
     },
     "palette": {
       "storefrontTemplates": "Storefront templates",
@@ -3499,6 +3522,7 @@
       "addBlock": "Add block",
       "newSection": "+ New section",
       "quickInsertBlock": "Quick insert block"
-    }
+    },
+    "backToOutlets": "Back to Outlets"
   }
 }

@@ -26,7 +26,7 @@ export async function GET(request: Request, { params }: Props) {
   // Same scope check as sending a reply: the thread must be at one of this
   // user's permitted outlets of this vendor.
   const { data: thread, error: threadError } = await service.from('chat_threads').select('id,outlet_id').eq('id', threadId).maybeSingle();
-  if (threadError) return apiFail('DB_ERROR', threadError.message, 500);
+  if (threadError) return apiFail('DB_ERROR', 'Unable to load conversation.', 500);
   if (!thread || !outletIds.includes(thread.outlet_id)) return apiFail('NOT_FOUND', 'Conversation not found', 404);
 
   const url = new URL(request.url);
@@ -39,14 +39,14 @@ export async function GET(request: Request, { params }: Props) {
     const { data, error } = await service.from('chat_messages').select(MESSAGE_COLUMNS)
       .eq('thread_id', threadId).gte('created_at', after)
       .order('created_at', { ascending: true }).limit(PAGE_SIZE);
-    if (error) return apiFail('DB_ERROR', error.message, 500);
+    if (error) return apiFail('DB_ERROR', 'Failed to load inbox messages', 500);
     return apiOk({ messages: data ?? [], hasOlder: null });
   }
 
   let query = service.from('chat_messages').select(MESSAGE_COLUMNS).eq('thread_id', threadId);
   if (before) query = query.lt('created_at', before);
   const { data, error } = await query.order('created_at', { ascending: false }).order('id', { ascending: false }).limit(PAGE_SIZE + 1);
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) return apiFail('DB_ERROR', 'Failed to load inbox messages', 500);
   const rows = data ?? [];
   return apiOk({ messages: rows.slice(0, PAGE_SIZE).reverse(), hasOlder: rows.length > PAGE_SIZE });
 }

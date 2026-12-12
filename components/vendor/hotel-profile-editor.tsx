@@ -56,7 +56,7 @@ export type HotelProfileFormData = {
   amenities: AmenityOption[];
 };
 
-const SECTION_CARD = "scroll-mt-24 rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-5 sm:p-6";
+const SECTION_CARD = "scroll-mt-24 rounded-2xl border border-[#E5E7EB] dark:border-border bg-[#FFFFFF] dark:bg-card p-5 sm:p-6";
 const HALF_HOUR_OPTIONS = Array.from({ length: 48 }, (_, index) => {
   const hours = String(Math.floor(index / 2)).padStart(2, "0");
   const minutes = index % 2 === 0 ? "00" : "30";
@@ -78,14 +78,14 @@ function SectionHeading({
 }) {
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <h2 id={id} className="flex items-center gap-2.5 text-[15px] font-semibold text-[#111827]">
-        <span className="grid size-8 place-items-center rounded-lg bg-[#F3F5F8] text-[#0F1B4C]">
+      <h2 id={id} className="flex items-center gap-2.5 text-[15px] font-semibold text-[#111827] dark:text-foreground">
+        <span className="grid size-8 place-items-center rounded-lg bg-[#F3F5F8] dark:bg-secondary text-[#0F1B4C]">
           <Icon size={16} aria-hidden="true" />
         </span>
         {title}
       </h2>
       <div className="flex items-center gap-3">
-        {meta && <span className="text-xs font-medium tabular-nums text-[#6B7280]">{meta}</span>}
+        {meta && <span className="text-xs font-medium tabular-nums text-[#6B7280] dark:text-muted-foreground">{meta}</span>}
         {action}
       </div>
     </div>
@@ -131,7 +131,7 @@ function TimeIntervalInput({
 
   return (
     <div ref={containerRef} className="relative">
-      <label htmlFor={id} className="block text-xs font-medium text-[#374151]">
+      <label htmlFor={id} className="block text-xs font-medium text-[#374151] dark:text-foreground">
         {label}
       </label>
       <div className="relative mt-1.5">
@@ -145,14 +145,14 @@ function TimeIntervalInput({
           required
           onChange={(event) => onChange(event.target.value)}
           onFocus={() => setOpen(true)}
-          className="h-10 w-full rounded-[8px] border border-[#D1D5DB] bg-[#FFFFFF] pl-3 pr-10 text-left text-sm font-medium tabular-nums text-[#111827] outline-none transition focus:border-[#0F1B4C] focus:ring-[3px] focus:ring-[#0F1B4C]/12"
+          className="h-10 w-full rounded-[8px] border border-[#D1D5DB] dark:border-border bg-[#FFFFFF] dark:bg-card pl-3 pr-10 text-left text-sm font-medium tabular-nums text-[#111827] dark:text-foreground outline-none transition focus:border-[#0F1B4C] focus:ring-[3px] focus:ring-[#0F1B4C]/12"
         />
         <button
           type="button"
           aria-label={`Choose ${label}`}
           aria-expanded={open}
           onClick={() => setOpen((current) => !current)}
-          className="absolute right-1.5 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-md text-[#6B7280] transition hover:bg-[#F3F5F8] hover:text-[#0F1B4C]"
+          className="absolute right-1.5 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-md text-[#6B7280] dark:text-muted-foreground transition hover:bg-[#F3F5F8] dark:hover:bg-secondary hover:text-[#0F1B4C]"
         >
           <ClockCircleIcon size={16} aria-hidden="true" />
         </button>
@@ -161,7 +161,7 @@ function TimeIntervalInput({
         <div
           role="listbox"
           aria-label={label}
-          className="thin-scrollbar absolute left-0 right-0 top-[calc(100%+4px)] z-40 max-h-52 overflow-y-auto rounded-[10px] border border-[#E5E7EB] bg-[#FFFFFF] p-1 shadow-lg"
+          className="thin-scrollbar absolute left-0 right-0 top-[calc(100%+4px)] z-40 max-h-52 overflow-y-auto rounded-[10px] border border-[#E5E7EB] dark:border-border bg-[#FFFFFF] dark:bg-card p-1 shadow-lg"
         >
           {HALF_HOUR_OPTIONS.map((option) => {
             const active = option === value;
@@ -178,7 +178,7 @@ function TimeIntervalInput({
                 className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-sm tabular-nums transition ${
                   active
                     ? "bg-[#0F1B4C] font-semibold text-white"
-                    : "text-[#111827] hover:bg-[#F3F5F8]"
+                    : "text-[#111827] dark:text-foreground hover:bg-[#F3F5F8] dark:hover:bg-secondary"
                 }`}
               >
                 <span>{option}</span>
@@ -233,7 +233,7 @@ function SortablePhotoCard({
       style={style}
       {...attributes}
       {...listeners}
-      className={`group relative aspect-[4/3] cursor-grab overflow-hidden rounded-xl border border-[#E5E7EB] bg-[#F3F5F8] active:cursor-grabbing ${
+      className={`group relative aspect-[4/3] cursor-grab overflow-hidden rounded-xl border border-[#E5E7EB] dark:border-border bg-[#F3F5F8] dark:bg-secondary active:cursor-grabbing ${
         isDragging ? "z-30 opacity-60 ring-2 ring-[#0F1B4C]" : ""
       }`}
     >
@@ -265,7 +265,7 @@ function SortablePhotoCard({
               event.stopPropagation();
               onSetCover();
             }}
-            className="inline-flex h-7 items-center gap-1 rounded-md bg-white/95 px-2 text-[11px] font-semibold text-[#0F1B4C] shadow-sm transition hover:bg-white"
+            className="inline-flex h-7 items-center gap-1 rounded-md bg-white/95 px-2 text-[11px] font-semibold text-[#0F1B4C] shadow-sm transition hover:bg-white dark:bg-card"
           >
             <StarIcon size={12} aria-hidden="true" />
             {t("hotelProfile.setAsCover")}
@@ -280,7 +280,7 @@ function SortablePhotoCard({
           }}
           aria-label={t("hotelProfile.cropPhoto")}
           title={t("hotelProfile.crop")}
-          className="inline-flex h-7 items-center gap-1 rounded-md bg-white/95 px-2 text-[11px] font-semibold text-[#111827] shadow-sm transition hover:bg-white disabled:opacity-50"
+          className="inline-flex h-7 items-center gap-1 rounded-md bg-white/95 px-2 text-[11px] font-semibold text-[#111827] dark:text-foreground shadow-sm transition hover:bg-white dark:bg-card disabled:opacity-50"
         >
           <CropMinimalisticIcon size={12} aria-hidden="true" />
           {t("hotelProfile.crop")}
@@ -316,7 +316,7 @@ function SortablePhotoCard({
           <MenuDotsIcon size={14} aria-hidden="true" />
         </button>
         {menuOpen && (
-          <div className="absolute right-0 top-8 z-30 w-36 rounded-lg border border-[#E5E7EB] bg-white p-1 text-xs shadow-lg">
+          <div className="absolute right-0 top-8 z-30 w-36 rounded-lg border border-[#E5E7EB] dark:border-border bg-white dark:bg-card p-1 text-xs shadow-lg">
             {index > 0 && (
               <button
                 type="button"
@@ -324,7 +324,7 @@ function SortablePhotoCard({
                   setMenuOpen(false);
                   onSetCover();
                 }}
-                className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left font-medium text-[#111827] hover:bg-[#F3F5F8]"
+                className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left font-medium text-[#111827] dark:text-foreground hover:bg-[#F3F5F8] dark:hover:bg-secondary"
               >
                 <StarIcon size={13} aria-hidden="true" /> {t("hotelProfile.setAsCover")}
               </button>
@@ -335,7 +335,7 @@ function SortablePhotoCard({
                 setMenuOpen(false);
                 onCrop();
               }}
-              className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left font-medium text-[#111827] hover:bg-[#F3F5F8]"
+              className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left font-medium text-[#111827] dark:text-foreground hover:bg-[#F3F5F8] dark:hover:bg-secondary"
             >
               <CropMinimalisticIcon size={13} aria-hidden="true" /> {t("hotelProfile.crop")}
             </button>
@@ -421,7 +421,7 @@ export function HotelProfileForm({
     ? "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]"
     : data.pending
       ? "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]"
-      : "border-[#E5E7EB] bg-[#FFFFFF] text-[#374151]";
+      : "border-[#E5E7EB] dark:border-border bg-[#FFFFFF] dark:bg-card text-[#374151] dark:text-foreground";
 
   const sections = useMemo(() => [
     { id: "hotel-about", label: t("hotelProfile.fields.about") },
@@ -589,7 +589,7 @@ export function HotelProfileForm({
               {data.amenities.map((amenity) => (
                 <label
                   key={amenity.code}
-                  className="flex min-h-10 cursor-pointer items-center gap-2.5 rounded-lg border border-[#E5E7EB] bg-[#FFFFFF] px-3 py-2 text-sm text-[#111827] transition-colors hover:border-[#0F1B4C]/35 has-[[data-state=checked]]:border-[#0F1B4C] has-[[data-state=checked]]:bg-[#EDF2FA]/55 has-[[data-state=checked]]:font-semibold"
+                  className="flex min-h-10 cursor-pointer items-center gap-2.5 rounded-lg border border-[#E5E7EB] dark:border-border bg-[#FFFFFF] dark:bg-card px-3 py-2 text-sm text-[#111827] dark:text-foreground transition-colors hover:border-[#0F1B4C]/35 has-[[data-state=checked]]:border-[#0F1B4C] has-[[data-state=checked]]:bg-[#EDF2FA]/55 has-[[data-state=checked]]:font-semibold"
                 >
                   <Checkbox
                     checked={profile.amenityCodes.includes(amenity.code)}
@@ -624,7 +624,7 @@ export function HotelProfileForm({
                   onChange={(next) => update({ checkOutTime: next })}
                 />
               </div>
-              <p className="mt-4 border-t border-[#EEF0F4] pt-3 text-xs text-[#6B7280]">
+              <p className="mt-4 border-t border-[#EEF0F4] dark:border-border pt-3 text-xs text-[#6B7280] dark:text-muted-foreground">
                 {t("hotelProfile.malaysiaTime")}
               </p>
             </section>
@@ -649,7 +649,7 @@ export function HotelProfileForm({
                 onChange={(event) => update({ policies: event.target.value })}
                 className="studio-textarea min-h-[120px] w-full flex-1 resize-y px-3 py-2.5 text-sm leading-6"
               />
-              <p className="mt-2 text-xs text-[#6B7280]">
+              <p className="mt-2 text-xs text-[#6B7280] dark:text-muted-foreground">
                 {t("hotelProfile.policiesSyncNotice")}
               </p>
             </section>
@@ -677,7 +677,7 @@ export function HotelProfileForm({
                     type="button"
                     disabled={uploading}
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#D1D5DB] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#0F1B4C] transition hover:border-[#0F1B4C] hover:bg-[#F3F5F8] disabled:opacity-50"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#D1D5DB] dark:border-border bg-[#FFFFFF] dark:bg-card px-3 text-xs font-semibold text-[#0F1B4C] transition hover:border-[#0F1B4C] hover:bg-[#F3F5F8] dark:hover:bg-secondary disabled:opacity-50"
                   >
                     {uploading ? <RefreshIcon size={14} className="animate-spin" aria-hidden="true" /> : <GalleryAddIcon size={14} aria-hidden="true" />}
                     {t("hotelProfile.uploadPhotos")}
@@ -686,9 +686,9 @@ export function HotelProfileForm({
               }
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <ImageShapeHint shape="photo" className="text-xs text-[#6B7280]" />
+              <ImageShapeHint shape="photo" className="text-xs text-[#6B7280] dark:text-muted-foreground" />
               {profile.photos.length > 1 && (
-                <p className="text-xs text-[#6B7280]">{t("hotelProfile.reorderHint")}</p>
+                <p className="text-xs text-[#6B7280] dark:text-muted-foreground">{t("hotelProfile.reorderHint")}</p>
               )}
             </div>
 
@@ -714,16 +714,16 @@ export function HotelProfileForm({
                 className={`mt-4 flex min-h-[180px] w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-6 py-8 text-center transition ${
                   dropActive
                     ? "border-[#0F1B4C] bg-[#EDF2FA]/60"
-                    : "border-[#D1D5DB] bg-[#F8FAFC] hover:border-[#0F1B4C] hover:bg-[#F3F5F8]"
+                    : "border-[#D1D5DB] dark:border-border bg-[#F8FAFC] dark:bg-secondary/60 hover:border-[#0F1B4C] hover:bg-[#F3F5F8] dark:hover:bg-secondary"
                 }`}
               >
-                <span className="grid size-10 place-items-center rounded-full bg-white text-[#0F1B4C] shadow-sm">
+                <span className="grid size-10 place-items-center rounded-full bg-white dark:bg-card text-[#0F1B4C] shadow-sm">
                   {uploading ? <RefreshIcon size={18} className="animate-spin" aria-hidden="true" /> : <GalleryAddIcon size={18} aria-hidden="true" />}
                 </span>
-                <span className="text-sm font-semibold text-[#111827]">
+                <span className="text-sm font-semibold text-[#111827] dark:text-foreground">
                   {t("hotelProfile.emptyDropzone")}
                 </span>
-                <span className="text-xs text-[#6B7280]">
+                <span className="text-xs text-[#6B7280] dark:text-muted-foreground">
                   {t("hotelProfile.emptyDropzoneHint", { max: HOTEL_MAX_PHOTOS })}
                 </span>
               </button>
@@ -761,7 +761,7 @@ export function HotelProfileForm({
                             className={`flex aspect-[4/3] h-full w-full flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed text-xs font-semibold text-[#0F1B4C] transition ${
                               dropActive
                                 ? "border-[#0F1B4C] bg-[#EDF2FA]/60"
-                                : "border-[#D1D5DB] bg-[#F8FAFC] hover:border-[#0F1B4C] hover:bg-[#F3F5F8]"
+                                : "border-[#D1D5DB] dark:border-border bg-[#F8FAFC] dark:bg-secondary/60 hover:border-[#0F1B4C] hover:bg-[#F3F5F8] dark:hover:bg-secondary"
                             }`}
                           >
                             {uploading ? <RefreshIcon size={17} className="animate-spin" aria-hidden="true" /> : <GalleryAddIcon size={17} aria-hidden="true" />}
@@ -779,10 +779,10 @@ export function HotelProfileForm({
                     type="button"
                     disabled={uploading}
                     onClick={() => fileInputRef.current?.click()}
-                    className={`mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-dashed px-4 text-xs font-medium text-[#4B5563] transition ${
+                    className={`mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-dashed px-4 text-xs font-medium text-[#4B5563] dark:text-muted-foreground transition ${
                       dropActive
                         ? "border-[#0F1B4C] bg-[#EDF2FA]/60 text-[#0F1B4C]"
-                        : "border-[#D1D5DB] bg-[#F8FAFC] hover:border-[#0F1B4C] hover:text-[#0F1B4C]"
+                        : "border-[#D1D5DB] dark:border-border bg-[#F8FAFC] dark:bg-secondary/60 hover:border-[#0F1B4C] hover:text-[#0F1B4C]"
                     }`}
                   >
                     {uploading ? <RefreshIcon size={15} className="animate-spin" aria-hidden="true" /> : <GalleryAddIcon size={15} aria-hidden="true" />}
@@ -799,7 +799,7 @@ export function HotelProfileForm({
 
         {/* Single merged 280px Sticky Panel (Zero Card-in-Card: 1px #EEF0F4 hairlines) */}
         <aside className="hidden xl:sticky xl:top-[76px] xl:block">
-          <div className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF]">
+          <div className="overflow-hidden rounded-2xl border border-[#E5E7EB] dark:border-border bg-[#FFFFFF] dark:bg-card">
             {/* 1. Review Submission */}
             <div className="p-4">
               <div className="flex items-center justify-between gap-2">
@@ -808,7 +808,7 @@ export function HotelProfileForm({
                     className={`size-2 rounded-full ${isDirty ? "bg-[#0F1B4C]" : "bg-[#10B981]"}`}
                     aria-hidden="true"
                   />
-                  <span className="text-xs font-semibold text-[#111827]" aria-live="polite">
+                  <span className="text-xs font-semibold text-[#111827] dark:text-foreground" aria-live="polite">
                     {isDirty
                       ? `${dirtySectionCount} ${dirtySectionCount === 1 ? "section" : "sections"} edited`
                       : t("hotelProfile.noChanges")}
@@ -818,7 +818,7 @@ export function HotelProfileForm({
                   <button
                     type="button"
                     onClick={() => setProfile(baseline)}
-                    className="text-xs font-medium text-[#6B7280] transition hover:text-[#111827] hover:underline"
+                    className="text-xs font-medium text-[#6B7280] dark:text-muted-foreground transition hover:text-[#111827] dark:hover:text-foreground hover:underline"
                   >
                     {t("hotelProfile.discard")}
                   </button>
@@ -838,7 +838,7 @@ export function HotelProfileForm({
             </div>
 
             {/* 2. Scroll-Spy TOC */}
-            <nav aria-label={t("hotelProfile.sectionsNav")} className="border-t border-[#EEF0F4] py-2">
+            <nav aria-label={t("hotelProfile.sectionsNav")} className="border-t border-[#EEF0F4] dark:border-border py-2">
               {sections.map((section) => {
                 const isActive = activeSection === section.id;
                 const sectionDirty = sectionDirtyMap[section.id as keyof typeof sectionDirtyMap];
@@ -849,8 +849,8 @@ export function HotelProfileForm({
                     onClick={() => setActiveSection(section.id)}
                     className={`relative flex items-center justify-between px-4 py-2 text-sm transition-colors ${
                       isActive
-                        ? "bg-[#F8FAFC] font-semibold text-[#0F1B4C]"
-                        : "font-medium text-[#4B5563] hover:bg-[#F8FAFC] hover:text-[#111827]"
+                        ? "bg-[#F8FAFC] dark:bg-secondary/60 font-semibold text-[#0F1B4C]"
+                        : "font-medium text-[#4B5563] dark:text-muted-foreground hover:bg-[#F8FAFC] dark:hover:bg-secondary/70 hover:text-[#111827] dark:hover:text-foreground"
                     }`}
                   >
                     {isActive && (
@@ -873,12 +873,12 @@ export function HotelProfileForm({
 
             {/* 3. Outlet Studio Bridge Footer */}
             {studioHref && (
-              <div className="border-t border-[#EEF0F4] bg-[#F8FAFC] p-4">
+              <div className="border-t border-[#EEF0F4] dark:border-border bg-[#F8FAFC] dark:bg-secondary/60 p-4">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6B7280]">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6B7280] dark:text-muted-foreground">
                     {t("hotelProfile.outletStudio")}
                   </p>
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#4B5563]">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#4B5563] dark:text-muted-foreground">
                     <span
                       className={`size-1.5 rounded-full ${studioPublished ? "bg-[#10B981]" : "bg-[#9CA3AF]"}`}
                       aria-hidden="true"
@@ -886,7 +886,7 @@ export function HotelProfileForm({
                     {studioPublished ? "Published" : "Draft"}
                   </span>
                 </div>
-                <p className="mt-1.5 text-xs leading-5 text-[#6B7280]">
+                <p className="mt-1.5 text-xs leading-5 text-[#6B7280] dark:text-muted-foreground">
                   {t("hotelProfile.customizeStorefrontDesc")}
                 </p>
                 <Link
@@ -903,8 +903,8 @@ export function HotelProfileForm({
       </div>
 
       {/* Mobile bottom submit bar */}
-      <div className="sticky bottom-20 z-40 -mx-4 mt-1 grid gap-2 border-t border-[#E5E7EB] bg-[#FFFFFF]/95 px-4 py-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] backdrop-blur sm:static sm:mx-0 sm:flex sm:items-center sm:justify-end sm:gap-3 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none xl:hidden">
-        <p className={`text-xs font-semibold ${isDirty ? "text-[#0F1B4C]" : "text-[#6B7280]"}`}>
+      <div className="sticky bottom-20 z-40 -mx-4 mt-1 grid gap-2 border-t border-[#E5E7EB] dark:border-border bg-[#FFFFFF]/95 dark:bg-card/95 px-4 py-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] backdrop-blur sm:static sm:mx-0 sm:flex sm:items-center sm:justify-end sm:gap-3 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none xl:hidden">
+        <p className={`text-xs font-semibold ${isDirty ? "text-[#0F1B4C]" : "text-[#6B7280] dark:text-muted-foreground"}`}>
           {isDirty ? t("hotelProfile.unsaved") : t("hotelProfile.noChanges")}
         </p>
         <button
@@ -1058,18 +1058,18 @@ export function HotelProfileEditor({
 
   return (
     <div className="w-full space-y-6">
-      <header className="mx-auto flex max-w-[1160px] flex-col gap-3 border-b border-[#EEF0F4] pb-5 sm:flex-row sm:items-end sm:justify-between">
+      <header className="mx-auto flex max-w-[1160px] flex-col gap-3 border-b border-[#EEF0F4] dark:border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-[#0F1B4C]">
             <Buildings2Icon size={15} aria-hidden="true" />
             {t("hotelProfile.eyebrow")}
           </p>
-          <h1 className="mt-1 truncate text-2xl font-bold tracking-tight text-[#111827]">{outletName}</h1>
+          <h1 className="mt-1 truncate text-2xl font-bold tracking-tight text-[#111827] dark:text-foreground">{outletName}</h1>
         </div>
         <div className="flex items-center gap-2">
           <Link
             href={studioHref}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[#D1D5DB] bg-[#FFFFFF] px-4 text-sm font-semibold text-[#0F1B4C] transition hover:border-[#0F1B4C] hover:bg-[#F3F5F8]"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[#D1D5DB] dark:border-border bg-[#FFFFFF] dark:bg-card px-4 text-sm font-semibold text-[#0F1B4C] transition hover:border-[#0F1B4C] hover:bg-[#F3F5F8] dark:hover:bg-secondary"
           >
             <Pen2Icon size={15} aria-hidden="true" />
             {t("hotelProfile.openOutletStudio")}
@@ -1078,7 +1078,7 @@ export function HotelProfileEditor({
             type="button"
             aria-label={t("hotelProfile.close")}
             onClick={onClose}
-            className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-[#E5E7EB] bg-[#FFFFFF] text-[#4B5563] transition hover:bg-[#F3F5F8] hover:text-[#111827]"
+            className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-[#E5E7EB] dark:border-border bg-[#FFFFFF] dark:bg-card text-[#4B5563] dark:text-muted-foreground transition hover:bg-[#F3F5F8] dark:hover:bg-secondary hover:text-[#111827] dark:hover:text-foreground"
           >
             <CloseIcon size={17} aria-hidden="true" />
           </button>
@@ -1096,14 +1096,14 @@ export function HotelProfileEditor({
               setState("loading");
               void load();
             }}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#FCA5A5] bg-white px-3.5 text-xs font-semibold text-[#B91C1C] transition hover:bg-[#FEF2F2]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#FCA5A5] bg-white dark:bg-card px-3.5 text-xs font-semibold text-[#B91C1C] transition hover:bg-[#FEF2F2]"
           >
             <RefreshIcon size={13} aria-hidden="true" />
             {t("hotelProfile.retry")}
           </button>
         </div>
       ) : state === "loading" || !data ? (
-        <p className="mx-auto flex max-w-[1160px] items-center gap-2 text-sm text-[#6B7280]">
+        <p className="mx-auto flex max-w-[1160px] items-center gap-2 text-sm text-[#6B7280] dark:text-muted-foreground">
           <RefreshIcon size={15} className="animate-spin" aria-hidden="true" />
           {t("hotelProfile.loading")}
         </p>

@@ -86,25 +86,24 @@ export async function GET(request: Request, { params }: Props) {
     // filter, which must stay a sane URL length); a broader search returns the
     // newest SEARCH_ID_LIMIT matches. Move to a search RPC if vendors need more.
     const pattern = `%${q}%`;
-    const [{ data: itemMatches }, { data: matchingUsers }, { data: matchingOrders }] = await Promise.all([
+    const [{ data: itemMatches }, { data: matchingCustomerOrders }, { data: matchingOrders }] = await Promise.all([
       supabase.from('order_items').select('order_id').eq('vendor_id', vendorId).in('outlet_id', outletIds)
         .or(`product_name.ilike.${pattern},variant_name.ilike.${pattern}`)
         .order('created_at', { ascending: false }).limit(SEARCH_ID_LIMIT),
-      supabase.from('users').select('id').or(`full_name.ilike.${pattern},email.ilike.${pattern}`).limit(100),
-      supabase.from('orders').select('id').ilike('display_id', pattern).limit(100),
+      supabase.from('orders').select('id, order_items!inner(vendor_id, outlet_id), users!inner(full_name, email)')
+        .eq('order_items.vendor_id', vendorId).in('order_items.outlet_id', outletIds)
+        .or(`full_name.ilike.${pattern},email.ilike.${pattern}`, { referencedTable: 'users' })
+        .order('created_at', { ascending: false }).limit(SEARCH_ID_LIMIT),
+      supabase.from('orders').select('id, order_items!inner(vendor_id, outlet_id)')
+        .eq('order_items.vendor_id', vendorId).in('order_items.outlet_id', outletIds)
+        .ilike('display_id', pattern)
+        .order('created_at', { ascending: false }).limit(SEARCH_ID_LIMIT),
     ]);
     const matchingOrderIds = [
       ...(itemMatches || []).map((item: { order_id: string }) => item.order_id),
+      ...(matchingCustomerOrders || []).map((item: { id: string }) => item.id),
       ...(matchingOrders || []).map((item: { id: string }) => item.id),
     ];
-    const userIds = (matchingUsers || []).map((item: { id: string }) => item.id);
-    if (userIds.length) {
-      // Only this vendor's orders from the matching customers.
-      const { data: userOrders } = await supabase.from('orders').select('id, order_items!inner(vendor_id)')
-        .in('user_id', userIds).eq('order_items.vendor_id', vendorId)
-        .order('created_at', { ascending: false }).limit(SEARCH_ID_LIMIT);
-      matchingOrderIds.push(...(userOrders || []).map((item: { id: string }) => item.id));
-    }
     const conditions = [`contact_name.ilike.${pattern}`, `contact_email.ilike.${pattern}`];
     const orderIds = [...new Set(matchingOrderIds)].slice(0, SEARCH_ID_LIMIT);
     if (orderIds.length) conditions.push(`id.in.(${orderIds.join(',')})`);
@@ -115,7 +114,7 @@ export async function GET(request: Request, { params }: Props) {
   if (to) query = query.lte('created_at', to);
 
   const { data, error, count } = await query.range((page - 1) * pageSize, page * pageSize - 1);
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) return apiFail('DB_ERROR', 'Failed to load orders', 500);
 
   const stats = { attention: 0, ready: 0, fulfilled: 0, totalSales: 0 };
   let computedStatsFromFullSet = false;

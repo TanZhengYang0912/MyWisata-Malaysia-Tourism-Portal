@@ -29,10 +29,10 @@ export async function POST(request: Request) {
   const service = createServiceClient();
 
   const { data: owner, error: ownerError } = await service.from('users').select('id').eq('email', email).maybeSingle();
-  if (ownerError) return apiFail('DB_ERROR', ownerError.message, 500);
+  if (ownerError) return apiFail('DB_ERROR', 'Unable to verify vendor owner.', 500);
   if (owner) {
     const { data: ownedVendor, error: vendorError } = await service.from('vendors').select('id').eq('owner_id', owner.id).in('status', ['pending', 'approved']).limit(1).maybeSingle();
-    if (vendorError) return apiFail('DB_ERROR', vendorError.message, 500);
+    if (vendorError) return apiFail('DB_ERROR', 'Unable to load vendor record.', 500);
     if (ownedVendor) return apiFail('OWNER_ALREADY_HAS_VENDOR', 'This email already owns a vendor. Event vendors need their own login.', 409);
   }
 
@@ -49,7 +49,7 @@ export async function POST(request: Request) {
     .insert({ vendor_kind: 'event', business_name: businessName, email, token_hash: tokenHash, subject, body: message ?? null })
     .select('id,expires_at')
     .single();
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) return apiFail('DB_ERROR', 'Failed to create event vendor invite', 500);
 
   try {
     // Sent synchronously so the raw one-time token lives only in memory and the email.

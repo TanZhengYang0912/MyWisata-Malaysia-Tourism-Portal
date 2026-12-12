@@ -151,7 +151,7 @@ export async function POST(request: Request, { params }: Props) {
     if (claims.pickupDate > getMalaysiaDateInputValue()) return apiFail("EVENT_PICKUP_NOT_YET", `This pickup is for ${claims.pickupDate}`, 409);
 
     const { data: order, error: orderError } = await access.access.serviceDb.from("orders").select("status").eq("id", claims.orderId).maybeSingle();
-    if (orderError) return apiFail("DB_ERROR", orderError.message, 500);
+    if (orderError) return apiFail("DB_ERROR", "Unable to resolve order code.", 500);
     if (!order || !["paid", "completed"].includes(String(order.status).toLowerCase())) return apiFail("ORDER_NOT_PAID", "This reservation has not been paid", 409);
 
     let pickupItemsQuery = access.access.serviceDb.from("order_items")
@@ -165,7 +165,7 @@ export async function POST(request: Request, { params }: Props) {
       pickupItemsQuery.neq("fulfil_status", "cancelled"),
       access.access.serviceDb.from("vendors").select("name").eq("id", vendorId).maybeSingle(),
     ]);
-    if (rowsError) return apiFail("DB_ERROR", rowsError.message, 500);
+    if (rowsError) return apiFail("DB_ERROR", "Unable to load order items.", 500);
     const items = ((rows ?? []) as Array<{ id: string; product_name: string; variant_name: string | null; quantity: number; fulfil_status: string; pickup_slot_id: string | null; slot_starts_at: string | null }>)
       .filter((item) => !claims.pickupSlotId || item.pickup_slot_id === claims.pickupSlotId);
     if (items.length === 0) return apiFail("EVENT_PICKUP_NOT_FOUND", "No reservation matches this pickup code", 404);
@@ -321,7 +321,7 @@ export async function POST(request: Request, { params }: Props) {
       .select("id,slot_id,status,order_items(order_id,vendor_id,outlet_id,quantity,product_name,products(requires_booking,product_places(relation_type)),outlets(id,name,vendor_id,vendors!outlets_vendor_id_fkey(id,name))),ticket_passes(id,policy,entry_limit,entries_used,status,valid_from,valid_until)")
       .eq("id", ticket.bookingId)
       .maybeSingle();
-    if (error) return apiFail("DB_ERROR", error.message, 500);
+    if (error) return apiFail("DB_ERROR", "Failed to verify voucher code", 500);
     if (!booking) return apiFail("NOT_FOUND", "Ticket booking not found", 404);
 
     const orderItem = getBookingOrderItem(booking.order_items);
@@ -334,7 +334,7 @@ export async function POST(request: Request, { params }: Props) {
     const pass = Array.isArray(booking.ticket_passes) ? booking.ticket_passes[0] : booking.ticket_passes;
     if (!rawOrderItem || typeof rawOrderItem !== "object" || !("order_id" in rawOrderItem) || typeof rawOrderItem.order_id !== "string") return apiFail("INVALID_TICKET", "This ticket has no associated order", 400);
     const { data: order, error: orderError } = await access.access.serviceDb.from("orders").select("status").eq("id", rawOrderItem.order_id).maybeSingle();
-    if (orderError) return apiFail("DB_ERROR", orderError.message, 500);
+    if (orderError) return apiFail("DB_ERROR", "Unable to resolve order code.", 500);
     if (!order || !["paid", "completed"].includes(String(order.status).toLowerCase())) return apiFail("ORDER_NOT_PAID", "This ticket is not active because its order is unpaid", 409);
     const slotId = booking.slot_id;
     if (typeof slotId === "string" && slotId) {
@@ -343,7 +343,7 @@ export async function POST(request: Request, { params }: Props) {
         .select("starts_at")
         .eq("id", slotId)
         .maybeSingle();
-      if (slotError) return apiFail("DB_ERROR", slotError.message, 500);
+      if (slotError) return apiFail("DB_ERROR", "Unable to load pickup slot.", 500);
       if (!slot?.starts_at || !Number.isFinite(new Date(slot.starts_at).getTime())) {
         return apiFail("BOOKING_SLOT_UNAVAILABLE", "The booked time is no longer available", 409);
       }
@@ -393,7 +393,7 @@ export async function POST(request: Request, { params }: Props) {
       .select("id,status")
       .eq("id", foodOrder.orderId)
       .maybeSingle();
-    if (orderError) return apiFail("DB_ERROR", orderError.message, 500);
+    if (orderError) return apiFail("DB_ERROR", "Unable to resolve order code.", 500);
     if (!order || !["paid", "completed"].includes(String(order.status).toLowerCase())) return apiFail("ORDER_NOT_PAID", "This food order has not been paid", 409);
 
     const { data: rows, error: rowsError } = await access.access.serviceDb.from("order_items")
@@ -401,7 +401,7 @@ export async function POST(request: Request, { params }: Props) {
       .eq("order_id", foodOrder.orderId)
       .eq("vendor_id", vendorId)
       .eq("outlet_id", outlet.outletId);
-    if (rowsError) return apiFail("DB_ERROR", rowsError.message, 500);
+    if (rowsError) return apiFail("DB_ERROR", "Unable to load order items.", 500);
     const foodRows = (rows ?? []).filter((row: { fulfil_status: string; products: { categories: { slug: string } | { slug: string }[] | null } | { categories: { slug: string } | { slug: string }[] | null }[] | null }) => {
       const product = Array.isArray(row.products) ? row.products[0] : row.products;
       const category = Array.isArray(product?.categories) ? product.categories[0] : product?.categories;
@@ -435,18 +435,36 @@ export async function POST(request: Request, { params }: Props) {
 
   const [{ data: claim, error: claimError }, { data: voucher, error: voucherError }] = await Promise.all([
     access.access.serviceDb.from("customer_voucher_claims").select("id,status,voucher_id,expires_at").eq("id", claims.claimId).eq("voucher_id", claims.voucherId).maybeSingle(),
-    access.access.serviceDb.from("vouchers").select("id,vendor_id,outlet_id,code,name,voucher_type,discount_value,valid_until,redemption_mode,is_active,review_status,outlets(id,name,vendor_id),vendors(id,name)").eq("id", claims.voucherId).eq("vendor_id", vendorId).maybeSingle(),
+    access.access.serviceDb.from("vouchers").select("id,vendor_id,outlet_id,code,name,voucher_type,discount_value,valid_from,valid_until,redemption_mode,is_active,review_status,outlets(id,name,vendor_id,status),vendors(id,name,status)").eq("id", claims.voucherId).eq("vendor_id", vendorId).maybeSingle(),
   ]);
-  if (claimError || voucherError) return apiFail("DB_ERROR", claimError?.message ?? voucherError?.message ?? "Unable to resolve code", 500);
+  if (claimError || voucherError) {
+    console.error("[scanner/resolve] voucher lookup failed:", (claimError ?? voucherError)?.message);
+    return apiFail("DB_ERROR", "Unable to resolve code", 500);
+  }
   if (!claim || claim.status !== "claimed") return apiFail("VOUCHER_UNAVAILABLE", "This voucher has already been used or is unavailable", 409);
+  if (claim.expires_at && new Date(claim.expires_at).getTime() < Date.now()) {
+    return apiFail("VOUCHER_EXPIRED", "This claimed voucher has expired", 409);
+  }
   if (!voucher) return apiFail("NOT_FOUND", "Voucher not found", 404);
   if (voucher.outlet_id && voucher.outlet_id !== outlet.outletId) return apiFail("FORBIDDEN", "This voucher is not valid at the selected outlet", 403);
   if (!voucher.is_active || voucher.review_status !== "approved" || !["in_store", "both"].includes(voucher.redemption_mode)) return apiFail("VOUCHER_UNAVAILABLE", "This voucher cannot be redeemed in store", 409);
+  if (voucher.valid_from && new Date(voucher.valid_from).getTime() > Date.now()) {
+    return apiFail("VOUCHER_NOT_STARTED", "This voucher is not active yet", 409);
+  }
+  if (voucher.valid_until && new Date(voucher.valid_until).getTime() < Date.now()) {
+    return apiFail("VOUCHER_EXPIRED", "This voucher has expired", 409);
+  }
 
   const outletRelation = Array.isArray(voucher.outlets) ? voucher.outlets[0] : voucher.outlets;
   const vendorRelation = Array.isArray(voucher.vendors) ? voucher.vendors[0] : voucher.vendors;
-  const { data: selectedOutletRow, error: selectedOutletError } = await access.access.serviceDb.from("outlets").select("id,name,vendor_id").eq("id", outlet.outletId).eq("vendor_id", vendorId).maybeSingle();
-  if (selectedOutletError) return apiFail("DB_ERROR", selectedOutletError.message, 500);
+  const { data: selectedOutletRow, error: selectedOutletError } = await access.access.serviceDb.from("outlets").select("id,name,vendor_id,status").eq("id", outlet.outletId).eq("vendor_id", vendorId).maybeSingle();
+  if (selectedOutletError) {
+    console.error("[scanner/resolve] selected outlet lookup failed:", selectedOutletError.message);
+    return apiFail("DB_ERROR", "Unable to resolve outlet", 500);
+  }
+  if (selectedOutletRow && selectedOutletRow.status && selectedOutletRow.status !== "active") {
+    return apiFail("FORBIDDEN", "This outlet is not active for voucher redemptions", 403);
+  }
   if (!vendorRelation?.name || vendorRelation.id !== vendorId || (voucher.outlet_id && (!outletRelation?.name || outletRelation.id !== voucher.outlet_id || outletRelation.vendor_id !== vendorId)) || selectedOutletRow?.id !== outlet.outletId || selectedOutletRow.vendor_id !== vendorId || !selectedOutletRow.name) return apiFail("MERCHANT_IDENTITY_UNAVAILABLE", "Voucher merchant identity is unavailable", 409);
   return apiOk({ kind: "voucher", claimId: claim.id, voucherId: voucher.id, outletId: outlet.outletId, code: voucher.code, name: voucher.name, voucherType: voucher.voucher_type, discountValue: voucher.discount_value, validUntil: voucher.valid_until, redemptionMode: voucher.redemption_mode, vendorName: vendorRelation.name, outletName: outletRelation?.name ?? selectedOutletRow?.name });
 }

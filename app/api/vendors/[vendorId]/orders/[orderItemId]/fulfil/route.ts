@@ -76,7 +76,7 @@ export async function POST(request: Request, { params }: Props) {
     .select('id')
     .maybeSingle();
 
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) return apiFail('DB_ERROR', 'Failed to update order fulfilment status', 500);
   if (!updated) return apiFail('INVALID_STATE', 'This order item changed. Refresh and try again.', 409);
 
   void emitVendorNotification({
