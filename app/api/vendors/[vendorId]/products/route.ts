@@ -1,3 +1,5 @@
+import { revalidateTag } from 'next/cache';
+import { resolveProductModerationState } from '@/lib/vendor/moderation-policy';
 // P2 — Member 2: Product CRUD (B2)
 // GET /api/vendors/[vendorId]/products — list products
 // POST /api/vendors/[vendorId]/products — create product + default variant
@@ -245,7 +247,96 @@ export async function GET(request: Request, { params }: Props) {
     items.sort((a, b) => (b.is_featured ? 1 : 0) - (a.is_featured ? 1 : 0));
   }
 
-  return apiOk({ items, pagination: { page, pageSize, total: count || 0, totalPages: Math.max(1, Math.ceil((count || 0) / pageSize)) } });
+  let stats: { active: number; inactive: number; archived: number; pendingReview: number; needsAttention: number } | undefined;
+  if (!metadataOnly && !listingMetadataOnly) {
+    try {
+      const statsBase = supabase.from('products');
+      if (statsBase && typeof statsBase.select === 'function') {
+        let statsQuery = statsBase
+          .select('status, review_status, requires_booking, product_type, outlet_id, outlets(id, status), outlet_offers(outlet_id, status, outlets(id, status)), product_variants(is_active, inventory(outlet_id, quantity, reserved, low_stock_threshold))')
+          .eq('vendor_id', vendorId);
+        if (outletProductIds) {
+          statsQuery = statsQuery.in('id', [...outletProductIds]);
+        } else {
+          statsQuery = access.access.outletIds.length
+            ? statsQuery.or(`outlet_id.in.(${access.access.outletIds.join(',')}),outlet_id.is.null`)
+            : statsQuery.eq('outlet_id', 'none');
+        }
+        if (categoryId) statsQuery = statsQuery.eq('category_id', categoryId);
+        if (productType) statsQuery = statsQuery.eq('product_type', productType);
+        if (featured === 'true') statsQuery = statsQuery.contains('tags', ['featured']);
+        if (q) {
+          const safeQ = postgrestSearchTerm(q);
+          statsQuery = statsQuery.or(`display_id.ilike.%${safeQ}%,name.ilike.%${safeQ}%,slug.ilike.%${safeQ}%`);
+        }
+        if (typeof statsQuery?.limit === 'function') {
+          const { data: statusRows } = await statsQuery.limit(2000);
+          if (Array.isArray(statusRows)) {
+            const allowedOutletIdSet = new Set(outletId ? [outletId] : access.access.outletIds);
+            const counters = { active: 0, inactive: 0, archived: 0, pendingReview: 0, needsAttention: 0 };
+            for (const row of statusRows as Array<{
+              status?: string | null;
+              review_status?: string | null;
+              requires_booking?: boolean | null;
+              product_type?: string | null;
+              outlet_id?: string | null;
+              outlets?: { id?: string; status?: string | null } | Array<{ id?: string; status?: string | null }> | null;
+              outlet_offers?: Array<{ outlet_id: string; status?: string | null; outlets?: { id?: string; status?: string | null } | Array<{ id?: string; status?: string | null }> | null }> | null;
+              product_variants?: Array<{ is_active?: boolean | null; inventory?: Array<{ outlet_id?: string | null; quantity?: number | null; reserved?: number | null; low_stock_threshold?: number | null }> | null }> | null;
+            }>) {
+              if (row.status === 'active') counters.active += 1;
+              else if (row.status === 'archived') counters.archived += 1;
+              else counters.inactive += 1;
+              if (row.review_status === 'pending_review' || row.review_status === 'change_requested') {
+                counters.pendingReview += 1;
+              }
+              if (row.requires_booking) {
+                counters.needsAttention += 1;
+              } else if (typeof row.product_type === 'string' && row.product_type !== 'digital') {
+                const activeOutletIds = new Set<string>();
+                const directOutlet = Array.isArray(row.outlets) ? row.outlets[0] : row.outlets;
+                if (directOutlet?.id && allowedOutletIdSet.has(directOutlet.id) && directOutlet.status !== 'inactive') {
+                  activeOutletIds.add(directOutlet.id);
+                } else if (row.outlet_id && allowedOutletIdSet.has(row.outlet_id) && !directOutlet) {
+                  activeOutletIds.add(row.outlet_id);
+                }
+                for (const offer of row.outlet_offers ?? []) {
+                  const offerOutlet = Array.isArray(offer.outlets) ? offer.outlets[0] : offer.outlets;
+                  if (offer.outlet_id && allowedOutletIdSet.has(offer.outlet_id) && offerOutlet?.status !== 'inactive') {
+                    activeOutletIds.add(offer.outlet_id);
+                  }
+                }
+                const targetOutletIds = activeOutletIds.size > 0 ? [...activeOutletIds] : [...allowedOutletIdSet];
+                const variants = (row.product_variants ?? []).map((variant) => ({
+                  ...variant,
+                  is_active: variant.is_active ?? true,
+                  inventory: (variant.inventory ?? []).filter(
+                    (inv): inv is { outlet_id: string; quantity?: number | null; reserved?: number | null; low_stock_threshold?: number | null } =>
+                      typeof inv.outlet_id === 'string' && targetOutletIds.includes(inv.outlet_id),
+                  ),
+                }));
+                const configured = isInventoryConfiguredForOutlets(variants, targetOutletIds);
+                const stock = getOutletStock(variants, targetOutletIds);
+                if (!configured || stock.availableStock <= stock.lowStockThreshold) {
+                  counters.needsAttention += 1;
+                }
+              }
+            }
+            stats = counters;
+          }
+        }
+      }
+    } catch {
+      stats = undefined;
+    }
+  }
+
+  return apiOk({
+    items,
+    stats,
+    outletCount: access.access.outletIds.length,
+    pagination: { page, pageSize, total: count || 0, totalPages: Math.max(1, Math.ceil((count || 0) / pageSize)) },
+  });
 }
 
 export async function POST(request: Request, { params }: Props) {
@@ -269,13 +360,13 @@ export async function POST(request: Request, { params }: Props) {
   const ticketAdmission = resolveProductTicketAdmission(body);
   if (!ticketAdmission.ok) return apiFail('INVALID_TICKET_ADMISSION', ticketAdmission.message, 400);
 
-  if (body.typeSlugs.length > 0) {
-    if (!body.categoryId) return apiFail('INVALID_PRODUCT_TYPES', 'Select a matching product category before choosing product types', 422);
-    const { data: category, error: categoryError } = await supabase.from('categories').select('slug').eq('id', body.categoryId).maybeSingle();
-    if (categoryError) return apiFail('DB_ERROR', categoryError.message, 500);
-    if (!category || !isValidProductTypeSelection(category.slug, body.typeSlugs)) {
-      return apiFail('INVALID_PRODUCT_TYPES', 'One or more product types do not match the selected category', 422);
-    }
+  const { data: category, error: categoryError } = body.categoryId
+    ? await supabase.from('categories').select('slug').eq('id', body.categoryId).maybeSingle()
+    : { data: null, error: null };
+  if (categoryError) return apiFail('DB_ERROR', categoryError.message, 500);
+  if (body.categoryId && !category) return apiFail('INVALID_CATEGORY', 'Product category was not found', 422);
+  if (!isValidProductTypeSelection(category?.slug, body.typeSlugs)) {
+    return apiFail('INVALID_PRODUCT_TYPES', 'One or more product types do not match the selected category', 422);
   }
 
   // Verify outlet belongs to vendor
@@ -292,7 +383,17 @@ export async function POST(request: Request, { params }: Props) {
 
   const finalSlug = body.slug || slugify(body.name);
 
-  // Create product
+  const moderation = resolveProductModerationState({
+    vendorApproved: vendor.status === 'approved',
+    categorySlug: category?.slug,
+    productType: body.productType,
+    requiresBooking: body.requiresBooking,
+    submissionMode: body.submissionMode,
+    requestedStatus: body.status,
+    needsReview: true,
+  });
+
+  // Publish only after the product's media, variant and initial stock exist.
   const productInput = {
     vendor_id: vendorId,
     outlet_id: body.outletId,
@@ -310,7 +411,7 @@ export async function POST(request: Request, { params }: Props) {
     cover_url: body.coverUrl || null,
     tags: body.tags ?? null,
     status: 'inactive',
-    review_status: body.submissionMode === 'draft' ? 'draft' : 'pending_review',
+    review_status: moderation.status === 'active' ? 'draft' : moderation.review_status,
     default_capacity: body.defaultCapacity ?? null,
     digital_asset_url: body.digitalAssetUrl || null,
     digital_asset_name: body.digitalAssetName || null,
@@ -375,5 +476,17 @@ export async function POST(request: Request, { params }: Props) {
     if (inventoryError) return failIncompleteProductCreation(supabase, product.id, inventoryError.message);
   }
 
-  return apiOk(product, { status: 201 });
+  if (moderation.status !== 'active') return apiOk(product, { status: 201 });
+
+  const { data: published, error: publishError } = await supabase.from('products')
+    .update(moderation)
+    .eq('id', product.id)
+    .eq('vendor_id', vendorId)
+    .eq('updated_at', product.updated_at)
+    .select()
+    .maybeSingle();
+  if (publishError) return apiFail('DB_ERROR', publishError.message, 500);
+  if (!published) return apiFail('INVALID_STATE', 'Product changed before publishing. Refresh and try again.', 409);
+  revalidateTag('activities', { expire: 0 });
+  return apiOk(published, { status: 201 });
 }

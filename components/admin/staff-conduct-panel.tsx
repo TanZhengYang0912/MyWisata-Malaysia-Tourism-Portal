@@ -296,7 +296,7 @@ export function StaffConductPanel() {
                 <span className="font-semibold">{r.partyBName}</span>
               </>
             )}{" "}
-            <span className="capitalize text-muted-foreground font-normal">· {t(CHAT_TYPE_LABEL[r.chatType])}</span>
+            <span className="capitalize text-muted-foreground font-normal"><span aria-hidden="true">·</span> {t(CHAT_TYPE_LABEL[r.chatType])}</span>
           </p>
           {r.reason && <p className="mt-0.5 max-w-xl break-words text-xs text-muted-foreground">&ldquo;{r.reason}&rdquo;</p>}
           <p className="text-[0.625rem] text-muted-foreground mt-0.5">{new Date(r.createdAt).toLocaleString()}</p>

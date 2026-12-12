@@ -97,7 +97,7 @@ export default function OutletForm({ vendorId, initialData, showAccommodationTyp
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col">
       <div data-outlet-form-scroll-region className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
-        {initialData?.id && (
+        {initialData?.id && showAccommodationTypes && (
           <p className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">{t('outletForm.reviewNotice')}</p>
         )}
         {serverError && (

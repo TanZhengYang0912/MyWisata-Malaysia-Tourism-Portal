@@ -2,7 +2,7 @@
 
 import { useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { RefreshCw } from 'lucide-react';
+import { RefreshIcon } from '@solar-icons/react/linear/refresh';
 import { useTranslation } from 'react-i18next';
 import { formatDateTime } from '@/lib/i18n/format';
 import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
@@ -28,9 +28,9 @@ export function DataFreshness({ generatedAt }: { generatedAt: string }) {
         disabled={isRefreshing}
         aria-label={t('ui.dataFreshness.refresh')}
         title={t('ui.dataFreshness.refresh')}
-        className="inline-flex size-8 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition-colors hover:border-primary/30 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-60"
+        className="vp-btn-secondary group inline-flex size-9 cursor-pointer items-center justify-center outline-none disabled:cursor-not-allowed disabled:opacity-60"
       >
-        <RefreshCw size={14} className={isRefreshing ? 'animate-spin motion-reduce:animate-none' : ''} aria-hidden="true" />
+        <RefreshIcon size={16} className={isRefreshing ? 'animate-spin motion-reduce:animate-none' : 'transition-transform duration-200 ease-[cubic-bezier(0.2,0,0,1)] group-hover:rotate-45 motion-reduce:transform-none'} aria-hidden="true" />
       </button>
     </div>
   );

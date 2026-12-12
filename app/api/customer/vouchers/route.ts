@@ -24,6 +24,7 @@ type VoucherRow = {
   valid_until: string | null;
   max_uses: number | null;
   uses_count: number;
+  reserved_uses?: number | null;
   redemption_mode: "online" | "in_store" | "both";
   product_id: string | null;
   vendors: Relation<{ id: string; name: string; logo_url: string | null; cover_url: string | null }>;
@@ -87,6 +88,7 @@ function mapVoucher(row: VoucherRow, claim: ClaimRow | undefined, eligibleProduc
     validUntil: row.valid_until,
     maxUses: row.max_uses,
     usesCount: Number(row.uses_count ?? 0),
+    reservedUses: Number(row.reserved_uses ?? 0),
     redemptionMode: row.redemption_mode,
     claim: claim ? {
       id: claim.id,
@@ -113,7 +115,7 @@ export async function GET(request: Request) {
   const tab = rawTab as CustomerVoucherTab;
 
   const voucherQuery = db.from("vouchers")
-    .select("id,vendor_id,outlet_id,product_id,code,name,voucher_type,discount_value,min_spend,valid_from,valid_until,max_uses,uses_count,redemption_mode,vendors(id,name,logo_url,cover_url),outlets(id,name,city,state,status,review_status,outlet_pages(hero_url),media_assets(url,alt_text,media_type,sort_order)),products(id,name,status,review_status,cover_url,outlet_offers(outlet_id,status,outlets(id,name,city,state,outlet_pages(hero_url),media_assets(url,alt_text,media_type,sort_order))))");
+    .select("id,vendor_id,outlet_id,product_id,code,name,voucher_type,discount_value,min_spend,valid_from,valid_until,max_uses,uses_count,reserved_uses,redemption_mode,vendors(id,name,logo_url,cover_url),outlets(id,name,city,state,status,review_status,outlet_pages(hero_url),media_assets(url,alt_text,media_type,sort_order)),products(id,name,status,review_status,cover_url,outlet_offers(outlet_id,status,outlets(id,name,city,state,outlet_pages(hero_url),media_assets(url,alt_text,media_type,sort_order))))");
   const filteredVoucherQuery = tab === "deals"
     ? voucherQuery.eq("is_active", true).eq("review_status", "approved").eq("is_claimable", true).in("redemption_mode", ["online", "in_store", "both"])
     : voucherQuery.eq("review_status", "approved");

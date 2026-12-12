@@ -26,7 +26,7 @@ describe("shared card layout contract", () => {
   });
 
   it("uses the shared CardFrame across customer-facing card families", () => {
-    for (const file of ["components/customer/product-card.tsx", "components/customer/vendor-card.tsx", "components/customer/outlet-card.tsx", "components/customer/place-activity-card.tsx"]) {
+    for (const file of ["components/customer/product-card.tsx", "components/customer/vendor-card.tsx", "components/customer/outlet-card.tsx", "components/customer/place-activity-card.tsx", "app/customer/events/[slug]/promotion-campaign-detail-client.tsx"]) {
       expect(read(file), file).toContain("<CardFrame");
     }
     // A POI keeps its place semantics but reuses the place card look; it is not dressed up as a product.

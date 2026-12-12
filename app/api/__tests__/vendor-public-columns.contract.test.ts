@@ -12,6 +12,11 @@ const USER_READABLE = [
 ];
 /** Public, granted conditionally once 20260912190000_vendor_featured_products.sql is applied. */
 const PENDING_PUBLIC = ["featured_product_ids"];
+/** Public columns added by forward migrations after 20260930240000_restrict_vendor_columns.sql. */
+const FORWARD_PUBLIC: Array<{ column: string; migration: string }> = [
+  { column: "business_types", migration: "supabase/migrations/20261212001000_vendor_business_types_array.sql" },
+];
+const ALL_USER_READABLE = [...USER_READABLE, ...PENDING_PUBLIC, ...FORWARD_PUBLIC.map((entry) => entry.column)];
 
 const root = process.cwd();
 const read = (file: string) => readFileSync(resolve(root, file), "utf8");
@@ -60,6 +65,9 @@ describe("vendor column privileges", () => {
       expect(migration).toContain(`GRANT SELECT (${column}) ON public.vendors TO anon, authenticated;`);
       expect(read("supabase/migrations/20260912190000_vendor_featured_products.sql")).toContain(`GRANT SELECT (${column}) ON public.vendors TO anon, authenticated;`);
     }
+    for (const { column, migration: forwardMigration } of FORWARD_PUBLIC) {
+      expect(read(forwardMigration)).toContain(`GRANT SELECT (${column}) ON public.vendors TO anon, authenticated;`);
+    }
   });
 
   it("never reads withheld vendor columns through a user client", () => {
@@ -68,7 +76,7 @@ describe("vendor column privileges", () => {
       for (const match of read(file).matchAll(USER_CLIENT_QUERY)) {
         const client = match[1];
         if (/service/i.test(client)) continue;
-        const denied = topLevelColumns(match[3]).filter((column) => !USER_READABLE.includes(column) && !PENDING_PUBLIC.includes(column));
+        const denied = topLevelColumns(match[3]).filter((column) => !ALL_USER_READABLE.includes(column));
         if (denied.length) offenders.push(`${file}: ${client} reads ${denied.join(", ")}`);
       }
     }

@@ -31,10 +31,12 @@ import type { Booking, Order, Outlet } from "@/backend/core/types";
 import { productImageUrl } from "@/lib/storage/product-image";
 import { formatMYR } from "@/lib/i18n/format";
 import { CustomerPageShell, CustomerPageTitle } from "@/components/customer/customer-page-shell";
+import { HoldCountdown } from "@/components/customer/hold-countdown";
 import { RefundRequestDialog } from "@/components/customer/refund-request-dialog";
 import { useAuth } from "@/components/providers/auth";
 import { useSupportChat } from "@/components/providers/support-chat";
 import { formatOrderReference } from "@/lib/checkout/order-reference";
+import { clearAllCheckoutIdempotencyKeys } from "@/lib/checkout/client-idempotency";
 
 function dateLabel(value: string, locale: string) {
   return new Date(value).toLocaleDateString(locale === "en" ? "en-MY" : locale, {
@@ -80,6 +82,8 @@ function typeLabelKey(type: "booking" | "product" | "mixed") {
 type PaymentResumeResult = {
   canResume: boolean;
   url?: string;
+  expiresAt?: string;
+  serverNow?: string;
   reason?: "expired" | "processing" | "unsupported";
 };
 
@@ -138,10 +142,15 @@ export default function OrderDetailPage() {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [copiedId, setCopiedId] = useState(false);
-  const [paymentResume, setPaymentResume] = useState<{ orderId: string; state: PaymentResumeState }>({
+  const [paymentResume, setPaymentResume] = useState<{ orderId: string; state: PaymentResumeState; expiresAt: string | null; serverNow: string | null }>({
     orderId: "",
     state: "checking",
+    expiresAt: null,
+    serverNow: null,
   });
+  const paymentActionRef = useRef(false);
+  const awaitingNavRef = useRef(false);
+  const navTimerRef = useRef<number | null>(null);
 
   // Refund Modal State (Figure 3 upgrade)
   const [refundModalOpen, setRefundModalOpen] = useState(false);
@@ -212,15 +221,48 @@ export default function OrderDetailPage() {
     if (!order || order.status !== "PENDING_PAYMENT") return;
 
     let active = true;
-    fetchPaymentResume(order.id)
-      .then((result) => {
-        if (active) setPaymentResume({ orderId: order.id, state: mapPaymentResumeState(result) });
-      })
-      .catch(() => {
-        if (active) setPaymentResume({ orderId: order.id, state: "error" });
-      });
+    const refreshResume = () => {
+      fetchPaymentResume(order.id)
+        .then((result) => {
+          if (active) {
+            setPaymentResume({
+              orderId: order.id,
+              state: mapPaymentResumeState(result),
+              expiresAt: result.expiresAt ?? null,
+              serverNow: result.serverNow ?? null,
+            });
+          }
+        })
+        .catch(() => {
+          if (active) setPaymentResume({ orderId: order.id, state: "error", expiresAt: null, serverNow: null });
+        });
+    };
+    refreshResume();
+    const releaseNavLock = () => {
+      if (navTimerRef.current !== null) {
+        window.clearTimeout(navTimerRef.current);
+        navTimerRef.current = null;
+      }
+      awaitingNavRef.current = false;
+      paymentActionRef.current = false;
+      refreshResume();
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted || awaitingNavRef.current) releaseNavLock();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible" && awaitingNavRef.current) releaseNavLock();
+    };
+    window.addEventListener("pageshow", onPageShow);
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       active = false;
+      window.removeEventListener("pageshow", onPageShow);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      if (navTimerRef.current !== null) {
+        window.clearTimeout(navTimerRef.current);
+        navTimerRef.current = null;
+      }
     };
   }, [order]);
 
@@ -267,26 +309,71 @@ export default function OrderDetailPage() {
     }
   }
 
+  const currentOrderId = order?.id ?? null;
+  const handleHoldExpired = useCallback(() => {
+    if (!currentOrderId) return;
+    clearAllCheckoutIdempotencyKeys();
+    setPaymentResume((prev) =>
+      prev.orderId === currentOrderId && prev.state === "ready"
+        ? { ...prev, state: "expired" }
+        : prev,
+    );
+  }, [currentOrderId]);
+
+  function armPaymentNavLock() {
+    awaitingNavRef.current = true;
+    if (navTimerRef.current !== null) window.clearTimeout(navTimerRef.current);
+    navTimerRef.current = window.setTimeout(() => {
+      if (document.visibilityState === "visible" && awaitingNavRef.current) {
+        awaitingNavRef.current = false;
+        paymentActionRef.current = false;
+      }
+    }, 8_000);
+  }
+
   async function handleContinuePayment() {
-    if (!order || order.status !== "PENDING_PAYMENT") return;
-    setPaymentResume({ orderId: order.id, state: "checking" });
+    if (!order || order.status !== "PENDING_PAYMENT" || paymentActionRef.current) return;
+    paymentActionRef.current = true;
+    let redirecting = false;
+    setPaymentResume((prev) => ({
+      orderId: order.id,
+      state: "checking",
+      expiresAt: prev.orderId === order.id ? prev.expiresAt : null,
+      serverNow: prev.orderId === order.id ? prev.serverNow : null,
+    }));
     try {
       const result = await fetchPaymentResume(order.id);
       const nextState = mapPaymentResumeState(result);
-      setPaymentResume({ orderId: order.id, state: nextState });
+      setPaymentResume({
+        orderId: order.id,
+        state: nextState,
+        expiresAt: result.expiresAt ?? null,
+        serverNow: result.serverNow ?? null,
+      });
       if (nextState === "ready" && result.url && isTrustedPaymentRedirect(result.url)) {
+        redirecting = true;
+        armPaymentNavLock();
         window.location.assign(result.url);
       } else if (nextState === "ready") {
-        setPaymentResume({ orderId: order.id, state: "unavailable" });
+        setPaymentResume({ orderId: order.id, state: "unavailable", expiresAt: null, serverNow: null });
       }
     } catch {
-      setPaymentResume({ orderId: order.id, state: "error" });
+      setPaymentResume({ orderId: order.id, state: "error", expiresAt: null, serverNow: null });
+    } finally {
+      if (!redirecting) paymentActionRef.current = false;
     }
   }
 
   async function handleReviewCart(explicitCancel = false) {
-    if (!order || order.status !== "PENDING_PAYMENT") return;
-    setPaymentResume({ orderId: order.id, state: "checking" });
+    if (!order || order.status !== "PENDING_PAYMENT" || paymentActionRef.current) return;
+    paymentActionRef.current = true;
+    let redirecting = false;
+    setPaymentResume((prev) => ({
+      orderId: order.id,
+      state: "checking",
+      expiresAt: prev.orderId === order.id ? prev.expiresAt : null,
+      serverNow: prev.orderId === order.id ? prev.serverNow : null,
+    }));
     try {
       const response = await fetch(`/api/customer/orders/${encodeURIComponent(order.id)}/payment-session${explicitCancel ? '?cancel=1' : ''}`, {
         method: "POST",
@@ -295,21 +382,31 @@ export default function OrderDetailPage() {
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error("payment_session_close_failed");
       if (body.data?.canReviewCart) {
+        clearAllCheckoutIdempotencyKeys();
+        redirecting = true;
+        armPaymentNavLock();
         router.push("/customer/cart");
         return;
       }
       if (body.data?.reason === "processing") {
-        setPaymentResume({ orderId: order.id, state: "processing" });
+        setPaymentResume({ orderId: order.id, state: "processing", expiresAt: null, serverNow: null });
         return;
       }
       if (body.data?.reason === "active") {
         const result = await fetchPaymentResume(order.id);
-        setPaymentResume({ orderId: order.id, state: mapPaymentResumeState(result) });
+        setPaymentResume({
+          orderId: order.id,
+          state: mapPaymentResumeState(result),
+          expiresAt: result.expiresAt ?? null,
+          serverNow: result.serverNow ?? null,
+        });
         return;
       }
-      setPaymentResume({ orderId: order.id, state: "unavailable" });
+      setPaymentResume({ orderId: order.id, state: "unavailable", expiresAt: null, serverNow: null });
     } catch {
-      setPaymentResume({ orderId: order.id, state: "error" });
+      setPaymentResume({ orderId: order.id, state: "error", expiresAt: null, serverNow: null });
+    } finally {
+      if (!redirecting) paymentActionRef.current = false;
     }
   }
 
@@ -623,6 +720,14 @@ export default function OrderDetailPage() {
                       <p className="mt-3 text-xs font-medium" role="status">
                         {tCustomer("ui.orders.checkingPayment")}
                       </p>
+                    )}
+                    {paymentResumeState === "ready" && paymentResume.orderId === order.id && paymentResume.expiresAt && (
+                      <HoldCountdown
+                        expiresAt={paymentResume.expiresAt}
+                        serverNow={paymentResume.serverNow}
+                        onExpired={handleHoldExpired}
+                        className="mt-2.5"
+                      />
                     )}
                     {paymentResumeState === "ready" && (
                       <Button

@@ -23,10 +23,10 @@ export default function CenteredDetailModal({ eyebrow, title, subtitle, closeLab
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const sizeClassName = size === 'xl' ? 'max-w-5xl' : size === 'lg' ? 'max-w-2xl' : 'max-w-lg';
-  const titleColorClassName = layout === 'fixed' ? 'text-gray-950 dark:text-foreground' : 'text-gray-950';
+  const titleColorClassName = 'text-gray-950 dark:text-foreground';
   const layoutClassName = layout === 'fixed'
-    ? `flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden rounded-none bg-card p-4 shadow-2xl outline-none sm:h-[90vh] sm:max-h-[90vh] sm:rounded-2xl ${sizeClassName}`
-    : `max-h-[90vh] w-full overscroll-contain overflow-y-auto rounded-2xl bg-card p-6 shadow-2xl outline-none ${sizeClassName}`;
+    ? `vp-sheet-up-in flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden rounded-none bg-card p-4 shadow-2xl ring-1 ring-primary/[0.08] outline-none dark:ring-border sm:h-[90vh] sm:max-h-[90vh] sm:rounded-[24px] ${sizeClassName}`
+    : `vp-sheet-up-in max-h-[90vh] w-full overscroll-contain overflow-y-auto rounded-[24px] bg-card p-6 shadow-2xl ring-1 ring-primary/[0.08] outline-none dark:ring-border ${sizeClassName}`;
 
   useEffect(() => {
     const previousActiveElement = document.activeElement as HTMLElement | null;
@@ -71,7 +71,7 @@ export default function CenteredDetailModal({ eyebrow, title, subtitle, closeLab
 
   return (
     <div
-      className={`fixed inset-0 z-40 flex items-center justify-center bg-gray-950/30 p-4 backdrop-blur-[1px] ${overlayClassName || ''}`}
+      className={`vp-scrim-in fixed inset-0 z-40 flex items-center justify-center bg-primary/20 p-4 backdrop-blur-[2px] dark:bg-black/55 ${overlayClassName || ''}`}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -87,11 +87,11 @@ export default function CenteredDetailModal({ eyebrow, title, subtitle, closeLab
       >
         <div className={`flex items-start justify-between gap-4 ${headerClassName || ''}`}>
           <div className="min-w-0">
-            {eyebrow && <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">{eyebrow}</p>}
-            <h2 id={titleId} className={`mt-1 text-balance text-xl font-bold ${titleColorClassName}`}>{title}</h2>
-            {subtitle && <p className="mt-1 text-sm text-gray-500">{subtitle}</p>}
+            {eyebrow && <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-primary">{eyebrow}</p>}
+            <h2 id={titleId} className={`mt-1 text-balance text-xl font-bold tracking-[-0.015em] ${titleColorClassName}`}>{title}</h2>
+            {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
           </div>
-          <Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label={closeLabel} title={closeLabel} className="shrink-0 text-gray-400 hover:bg-gray-100 hover:text-gray-700">
+          <Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label={closeLabel} title={closeLabel} className="shrink-0 rounded-full bg-primary/[0.06] text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-primary/[0.12] hover:text-primary active:scale-[0.95] dark:bg-secondary dark:hover:text-foreground">
             <X size={18} aria-hidden="true" />
           </Button>
         </div>

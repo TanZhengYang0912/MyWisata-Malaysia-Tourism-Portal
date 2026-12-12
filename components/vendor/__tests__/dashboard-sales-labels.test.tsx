@@ -32,4 +32,46 @@ describe('dashboard sales scope labels', () => {
     expect(rated).toContain('ranking.rated.eyebrow');
     expect(rated).not.toContain('ui.dashboard.salesMode.demo');
   });
+
+  it('shows noPaidOrders instead of a percentage drop when averageOrder has no paid orders, and handles RM0 paid orders and null baselines', () => {
+    const emptyAov = renderToStaticMarkup(
+      <SalesChart
+        data={[]}
+        salesMode="all"
+        metrics={{
+          revenueLabel: 'Revenue',
+          totalRevenue: 0,
+          revenueGrowth: -100,
+          totalOrders: 0,
+          ordersGrowth: -100,
+          averageOrder: 0,
+          averageOrderGrowth: null,
+          hasPaidOrders: false,
+          repeatCustomerShare: null,
+        }}
+      />,
+    );
+    expect(emptyAov).toContain('ui.dashboard.home.kpi.noPaidOrders');
+    expect(emptyAov.match(/100%/g)).toHaveLength(2);
+
+    const freePaidOrder = renderToStaticMarkup(
+      <SalesChart
+        data={[{ label: '20 Oct', revenue: 0, orders: 1 }]}
+        salesMode="all"
+        metrics={{
+          revenueLabel: 'Revenue',
+          totalRevenue: 0,
+          revenueGrowth: 0,
+          totalOrders: 1,
+          ordersGrowth: null,
+          averageOrder: 0,
+          averageOrderGrowth: null,
+          hasPaidOrders: true,
+          repeatCustomerShare: 0,
+        }}
+      />,
+    );
+    expect(freePaidOrder).toContain('ui.dashboard.home.kpi.noPriorPeriod');
+    expect(freePaidOrder).not.toContain('ui.dashboard.home.kpi.noPaidOrders');
+  });
 });

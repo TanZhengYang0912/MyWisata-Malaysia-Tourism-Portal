@@ -108,7 +108,7 @@ export function VendorReviewsList({ reviews: initialReviews, ratingBuckets: init
         className="min-h-10 shrink-0 whitespace-nowrap"
         onClick={() => { setSelectedRating(null); void loadPage(1, null); }}
       >
-        {t("ui.reviews.allRatings")} ({initialTotal})
+        {t("common:format.total", { text: t("ui.reviews.allRatings"), total: initialTotal })}
       </Button>
       {ratingBuckets.map(({ rating, count }) => (
         <Button

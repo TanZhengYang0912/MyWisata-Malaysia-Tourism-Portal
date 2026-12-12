@@ -44,4 +44,24 @@ describe("public outlet page template", () => {
     expect(rendererSource).toContain("w-full items-center justify-center gap-2 rounded-full");
     expect(rendererSource).toContain("sm:-mt-8 sm:mb-8");
   });
+
+  it("expands remaining public bento blocks to fill 12 columns when gallery or product_grid siblings are stripped", async () => {
+    const { resolvePublicBentoSpans } = await import("@/lib/vendor/outlet-grid");
+
+    expect(
+      resolvePublicBentoSpans("bento", 2, [{ colSpan: 4, w: 4 }]),
+    ).toEqual([12]);
+
+    expect(
+      resolvePublicBentoSpans("bento", 3, [{ colSpan: 4, w: 4 }, { colSpan: 4, w: 4 }]),
+    ).toEqual([6, 6]);
+
+    expect(
+      resolvePublicBentoSpans("split", 2, [{ colSpan: 6, w: 6 }]),
+    ).toEqual([12]);
+
+    expect(
+      resolvePublicBentoSpans("bento", 2, [{ colSpan: 6, w: 6 }, { colSpan: 6, w: 6 }]),
+    ).toEqual([6, 6]);
+  });
 });

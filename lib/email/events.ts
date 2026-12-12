@@ -82,6 +82,8 @@ export async function enqueueVendorEmail(input: VendorEmailEventInput): Promise<
     reference: input.reference ?? null,
     occurredAt: input.occurredAt,
     eventChange: input.eventChange,
+    actionPath: input.actionPath ?? null,
+    accountStatus: input.accountStatus ?? null,
   });
 
   try {

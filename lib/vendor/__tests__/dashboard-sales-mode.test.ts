@@ -110,4 +110,48 @@ describe('dashboard sales selection through the existing scoped aggregation', ()
     expect(await getVendorDashboardData('30d', undefined, 'demo')).toBeNull();
     expect(mocks.service).not.toHaveBeenCalled();
   });
+
+  it('returns null averageOrderGrowth when current or previous period has no paid orders, and aligns salesOrders with salesMode', async () => {
+    // Only previous-period live sales exist; current period has zero live sales (plus cancelled/demo noise).
+    rows = [
+      line('live-previous', 'live-prev', 100, live, 'paid', '2026-09-20T04:00:00Z'),
+      line('cancelled-now', 'cancelled-now', 50, live, 'cancelled', '2026-10-20T04:00:00Z'),
+      line('demo-now', 'demo-now', 40, demo, 'paid', '2026-10-20T04:00:00Z'),
+    ];
+    const emptyCurrent = await getVendorDashboardData('30d', undefined, 'live');
+    expect(emptyCurrent?.stats.totalRevenue).toBe(0);
+    expect(emptyCurrent?.stats.revenueGrowth).toBe(-100);
+    expect(emptyCurrent?.stats.salesOrders).toBe(0);
+    expect(emptyCurrent?.stats.salesOrdersGrowth).toBe(-100);
+    expect(emptyCurrent?.stats.averageOrder).toBe(0);
+    expect(emptyCurrent?.stats.averageOrderGrowth).toBeNull();
+
+    // Current period has live sales; previous period had none -> no fabricated +100% baseline.
+    rows = [
+      { ...line('live-now', 'live-now', 80, live, 'paid', '2026-10-20T04:00:00Z'), slot_starts_at: '2026-10-22T02:00:00Z' },
+      { ...line('cancelled-slot', 'cancelled-slot', 80, live, 'cancelled', '2026-10-20T04:00:00Z'), slot_starts_at: '2026-10-22T02:00:00Z' },
+    ];
+    const noPrior = await getVendorDashboardData('30d', undefined, 'live');
+    expect(noPrior?.stats.salesOrders).toBe(1);
+    expect(noPrior?.stats.revenueGrowth).toBeNull();
+    expect(noPrior?.stats.salesOrdersGrowth).toBeNull();
+    expect(noPrior?.stats.averageOrderGrowth).toBeNull();
+    expect(noPrior?.stats.bookingItems).toBe(1);
+  });
+
+  it('compares today against yesterday same time-of-day window instead of yesterday evening', async () => {
+    // System time is 2026-10-31T04:00:00Z = 2026-10-31 12:00 MYT (12 hours elapsed today).
+    // Yesterday 00:00..12:00 MYT is 2026-10-29T16:00:00Z..2026-10-30T04:00:00Z.
+    // Yesterday evening 20:00 MYT is 2026-10-30T12:00:00Z and must NOT be counted in previous period.
+    rows = [
+      line('today-morning', 'today-1', 100, live, 'paid', '2026-10-31T01:00:00Z'),
+      line('yesterday-morning', 'yest-am', 50, live, 'paid', '2026-10-30T01:00:00Z'),
+      line('yesterday-evening', 'yest-pm', 500, live, 'paid', '2026-10-30T12:00:00Z'),
+    ];
+    const today = await getVendorDashboardData('today', undefined, 'live');
+    expect(today?.stats.totalRevenue).toBe(100);
+    expect(today?.stats.revenueGrowth).toBe(100);
+    expect(today?.stats.salesOrders).toBe(1);
+    expect(today?.stats.salesOrdersGrowth).toBe(0);
+  });
 });

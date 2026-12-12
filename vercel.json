@@ -17,6 +17,10 @@
       "schedule": "0 1 * * *"
     },
     {
+      "path": "/api/cron/send-event-stop-reminders",
+      "schedule": "0 1 * * *"
+    },
+    {
       "path": "/api/cron/clear-affiliate-commissions",
       "schedule": "0 2 * * *"
     },
@@ -38,7 +42,7 @@
     },
     {
       "path": "/api/cron/expire-checkout-sessions",
-      "schedule": "*/5 * * * *"
+      "schedule": "* * * * *"
     },
     {
       "path": "/api/cron/process-event-refunds",

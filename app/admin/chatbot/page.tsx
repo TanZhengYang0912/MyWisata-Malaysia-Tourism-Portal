@@ -493,7 +493,7 @@ export default function AdminChatbotPage() {
                 <input type="checkbox" aria-label={t("chatbot.accessibility.selectDocument", { title: d.title })} checked={selectedDocIds.has(d.id)} onChange={(event) => setSelectedDocIds((previous) => { const next = new Set(previous); if (event.target.checked) next.add(d.id); else next.delete(d.id); return next; })} />
                 <div className="min-w-0 flex-1">
                   <p className="break-words text-sm font-semibold text-foreground">
-                    {d.title} {!d.isActive && <span className="text-muted-foreground font-normal">({t("chatbot.inactive")})</span>}
+                    {d.title} {!d.isActive && <span className="text-muted-foreground font-normal">{t("common:format.aside", { text: t("chatbot.inactive") })}</span>}
                   </p>
                   <p className="break-words text-xs text-muted-foreground">
                     {d.category ? categoryLabel(d.category) : t("chatbot.uncategorized")} · {d.hasEmbedding ? t("chatbot.embedded") : t("chatbot.notEmbedded")}

@@ -30,6 +30,50 @@ export const VENDOR_BUSINESS_TYPES = [
   'other',
 ] as const;
 
+export type VendorBusinessType = typeof VENDOR_BUSINESS_TYPES[number];
+export const MAX_VENDOR_BUSINESS_TYPES = 3;
+
+const VENDOR_BUSINESS_TYPE_SET = new Set<string>(VENDOR_BUSINESS_TYPES);
+const LEGACY_BUSINESS_TYPE_MAP: Record<string, VendorBusinessType> = {
+  food: 'restaurant',
+  food_and_tourism: 'restaurant',
+  'food & drink': 'restaurant',
+  'food and drink': 'restaurant',
+  activity: 'tour_operator',
+  activities: 'tour_operator',
+  tours_and_activities: 'tour_operator',
+  'tours & activities': 'tour_operator',
+  'tours and activities': 'tour_operator',
+  cultural: 'tour_operator',
+  family: 'tour_operator',
+  nightlife: 'tour_operator',
+  nature: 'tour_operator',
+  stay: 'accommodation',
+  shopping: 'retail',
+  arts_and_crafts: 'retail',
+};
+
+export function normalizeVendorBusinessTypes(input: {
+  businessTypes?: readonly string[] | null;
+  businessType?: string | null;
+}): VendorBusinessType[] {
+  const candidates = input.businessTypes && input.businessTypes.length > 0
+    ? input.businessTypes
+    : input.businessType
+      ? [input.businessType]
+      : [];
+  const normalized: VendorBusinessType[] = [];
+  for (const raw of candidates) {
+    const trimmed = raw.trim().toLowerCase();
+    if (!trimmed) continue;
+    const mapped = VENDOR_BUSINESS_TYPE_SET.has(trimmed)
+      ? (trimmed as VendorBusinessType)
+      : LEGACY_BUSINESS_TYPE_MAP[trimmed];
+    if (mapped && !normalized.includes(mapped)) normalized.push(mapped);
+  }
+  return normalized;
+}
+
 export const VENDOR_KINDS = ['shop', 'event'] as const;
 
 // ── Vendor ─────────────────────────────────────────────────
@@ -43,19 +87,35 @@ export const VENDOR_REGISTER_VALIDATION_KEYS = [
   'registration.validation.description.max',
   'registration.validation.businessType.invalid',
   'registration.validation.businessType.max',
+  'registration.validation.businessTypes.required',
+  'registration.validation.businessTypes.invalid',
+  'registration.validation.businessTypes.max',
+  'registration.validation.legalBusinessName.required',
+  'registration.validation.legalBusinessName.min',
   'registration.validation.legalBusinessName.invalid',
   'registration.validation.legalBusinessName.max',
+  'registration.validation.registrationNumber.required',
+  'registration.validation.registrationNumber.min',
   'registration.validation.registrationNumber.invalid',
   'registration.validation.registrationNumber.max',
+  'registration.validation.contactName.required',
+  'registration.validation.contactName.min',
   'registration.validation.contactName.invalid',
   'registration.validation.contactName.max',
+  'registration.validation.contactEmail.required',
   'registration.validation.contactEmail.invalid',
   'registration.validation.contactEmail.format',
   'registration.validation.contactEmail.max',
+  'registration.validation.contactPhone.required',
   'registration.validation.contactPhone.invalid',
   'registration.validation.contactPhone.max',
+  'registration.validation.businessAddress.required',
+  'registration.validation.businessAddress.min',
   'registration.validation.businessAddress.invalid',
   'registration.validation.businessAddress.max',
+  'registration.validation.businessDocument.required',
+  'registration.validation.businessDocument.invalidType',
+  'registration.validation.businessDocument.tooLarge',
   'registration.validation.logoUrl.invalid',
   'registration.validation.logoUrl.format',
   'registration.validation.logoUrl.max',
@@ -74,12 +134,23 @@ export function isVendorRegisterValidationKey(message: unknown): message is Vend
 
 const vendorRegisterKey = (field: string, rule: string) => `registration.validation.${field}.${rule}`;
 
-export const vendorRegisterSchema = z.object({
+const vendorBusinessTypesSchema = z.array(
+  z.enum(VENDOR_BUSINESS_TYPES, { error: vendorRegisterKey('businessTypes', 'invalid') }),
+  { error: vendorRegisterKey('businessTypes', 'invalid') },
+)
+  .max(MAX_VENDOR_BUSINESS_TYPES, { error: vendorRegisterKey('businessTypes', 'max') })
+  .refine(
+    (values) => new Set(values).size === values.length,
+    { error: vendorRegisterKey('businessTypes', 'invalid') },
+  );
+
+const vendorRegisterBaseSchema = z.object({
   name: z.string({ error: vendorRegisterKey('name', 'required') }).trim().min(2, { error: vendorRegisterKey('name', 'min') }).max(255, { error: vendorRegisterKey('name', 'max') }),
   vendorKind: z.enum(VENDOR_KINDS).default('shop'),
   slug: slug.optional(), // auto-generated from name if not provided
   description: z.string({ error: vendorRegisterKey('description', 'invalid') }).trim().max(2000, { error: vendorRegisterKey('description', 'max') }).optional(),
   businessType: z.enum(VENDOR_BUSINESS_TYPES, { error: vendorRegisterKey('businessType', 'invalid') }).optional().or(z.literal('')),
+  businessTypes: vendorBusinessTypesSchema.optional(),
   legalBusinessName: z.string({ error: vendorRegisterKey('legalBusinessName', 'invalid') }).trim().max(255, { error: vendorRegisterKey('legalBusinessName', 'max') }).optional(),
   registrationNumber: z.string({ error: vendorRegisterKey('registrationNumber', 'invalid') }).trim().max(120, { error: vendorRegisterKey('registrationNumber', 'max') }).optional(),
   contactName: z.string({ error: vendorRegisterKey('contactName', 'invalid') }).trim().max(255, { error: vendorRegisterKey('contactName', 'max') }).optional(),
@@ -95,16 +166,124 @@ export const vendorRegisterSchema = z.object({
   coverUrl: z.string({ error: vendorRegisterKey('coverUrl', 'invalid') }).url({ error: vendorRegisterKey('coverUrl', 'format') }).max(2000, { error: vendorRegisterKey('coverUrl', 'max') }).optional().or(z.literal('')),
 }).strict();
 
+export const vendorRegisterSchema = vendorRegisterBaseSchema.superRefine((data, context) => {
+  if (data.vendorKind !== 'shop') return;
+
+  const effectiveCategories = normalizeVendorBusinessTypes({
+    businessTypes: data.businessTypes,
+    businessType: data.businessType,
+  });
+  if (effectiveCategories.length === 0) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['businessTypes'],
+      message: vendorRegisterKey('businessTypes', 'required'),
+    });
+  }
+
+  const legalName = data.legalBusinessName?.trim() ?? '';
+  if (!legalName) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['legalBusinessName'],
+      message: vendorRegisterKey('legalBusinessName', 'required'),
+    });
+  } else if (legalName.length < 2) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['legalBusinessName'],
+      message: vendorRegisterKey('legalBusinessName', 'min'),
+    });
+  }
+
+  const regNumber = data.registrationNumber?.trim() ?? '';
+  if (!regNumber) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['registrationNumber'],
+      message: vendorRegisterKey('registrationNumber', 'required'),
+    });
+  } else if (regNumber.length < 4) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['registrationNumber'],
+      message: vendorRegisterKey('registrationNumber', 'min'),
+    });
+  } else if (!/^[a-zA-Z0-9\s\-/()]+$/.test(regNumber)) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['registrationNumber'],
+      message: vendorRegisterKey('registrationNumber', 'invalid'),
+    });
+  }
+
+  const contactName = data.contactName?.trim() ?? '';
+  if (!contactName) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['contactName'],
+      message: vendorRegisterKey('contactName', 'required'),
+    });
+  } else if (contactName.length < 2) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['contactName'],
+      message: vendorRegisterKey('contactName', 'min'),
+    });
+  }
+
+  if (!data.contactEmail?.trim()) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['contactEmail'],
+      message: vendorRegisterKey('contactEmail', 'required'),
+    });
+  }
+
+  const contactPhone = data.contactPhone?.trim() ?? '';
+  if (!contactPhone) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['contactPhone'],
+      message: vendorRegisterKey('contactPhone', 'required'),
+    });
+  } else if (contactPhone.replace(/\D/g, '').length < 8) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['contactPhone'],
+      message: vendorRegisterKey('contactPhone', 'invalid'),
+    });
+  }
+
+  const address = data.businessAddress?.trim() ?? '';
+  if (!address) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['businessAddress'],
+      message: vendorRegisterKey('businessAddress', 'required'),
+    });
+  } else if (address.length < 8) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['businessAddress'],
+      message: vendorRegisterKey('businessAddress', 'min'),
+    });
+  }
+});
+
 export type VendorRegisterInput = z.input<typeof vendorRegisterSchema>;
 
-export const vendorUpdateSchema = vendorRegisterSchema.omit({ vendorKind: true }).partial();
+export const vendorUpdateSchema = vendorRegisterBaseSchema.omit({ vendorKind: true }).partial().extend({
+  expectedUpdatedAt: z.string().trim().min(1).max(64).optional(),
+});
 
 export const vendorApproveSchema = z.object({
   action: z.enum(['approve', 'reject', 'request_information']),
   reason: z.string().max(500).optional(),
+  overrideMissingDocuments: z.boolean().optional(),
 }).strict().refine(
-  (data) => data.action === 'approve' || (data.reason && data.reason.length >= 5),
-  { message: 'Reject or information request requires a reason of at least 5 characters', path: ['reason'] },
+  (data) => (data.action === 'approve' && !data.overrideMissingDocuments) || (Boolean(data.reason?.trim()) && data.reason!.trim().length >= 5),
+  { message: 'This action requires a reason of at least 5 characters', path: ['reason'] },
 );
 
 export const vendorSuspendSchema = z.object({
@@ -181,6 +360,7 @@ export const productCreateSchema = z.object({
   coverUrl: z.string().url().max(2000).optional().or(z.literal('')),
   tags: z.array(z.string().max(50)).max(20).optional(),
   submissionMode: z.enum(['draft', 'review']).default('review'),
+  status: z.enum(['active', 'inactive']).optional(),
   availableStock: z.number().int().min(0).max(999_999).optional(),
   lowStockThreshold: z.number().int().min(0).max(999_999).optional(),
   defaultCapacity: z.number().int().min(1).max(10_000).optional(),
@@ -193,6 +373,11 @@ export const productCreateSchema = z.object({
 }).strict();
 
 export const productUpdateSchema = productCreateSchema.partial().omit({ outletId: true }).extend({
+  // PATCH omissions must stay omitted, including fields with creation defaults.
+  requiresBooking: productCreateSchema.shape.requiresBooking.removeDefault().optional(),
+  ticketEntryPolicy: productCreateSchema.shape.ticketEntryPolicy.removeDefault().optional(),
+  ticketEntryLimit: productCreateSchema.shape.ticketEntryLimit.removeDefault().optional(),
+  submissionMode: productCreateSchema.shape.submissionMode.removeDefault().optional(),
   typeSlugs: productTypeSlugsSchema.optional(),
   status: z.enum(['active', 'inactive', 'archived']).optional(),
 });
@@ -217,6 +402,8 @@ export const variantUpdateSchema = z.object({
   sku: z.string().max(100).optional(),
   isActive: z.boolean().optional(),
   quantity: z.number().int().min(0).max(999_999).optional(), // inventory update
+  expectedUpdatedAt: z.string().trim().min(1).max(64).optional(),
+  expectedReserved: z.number().int().min(0).max(999_999).optional(),
 }).strict();
 
 // ── Booking Slot ───────────────────────────────────────────
@@ -285,6 +472,7 @@ export const voucherCreateSchema = z.object({
   validUntil: z.string().datetime().optional(),
   redemptionMode: z.enum(['online', 'in_store', 'both']).default('online'),
   isClaimable: z.boolean().default(true),
+  isActive: z.boolean().optional(),
   outletId: uuid.optional(), // null = all outlets under this vendor
   productId: optionalUuid,
   buyQuantity: z.number().int().min(1).max(999).optional(),

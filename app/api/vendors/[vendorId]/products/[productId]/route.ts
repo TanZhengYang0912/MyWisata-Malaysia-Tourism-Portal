@@ -5,6 +5,8 @@ import { productUpdateSchema } from '@/lib/validation/vendor-schemas';
 import { authorizeVendor, authorizeVendorProductWrite } from '@/lib/vendor-authorization';
 import { revalidateTag } from 'next/cache';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { resolveProductModerationState } from '@/lib/vendor/moderation-policy';
+import { normalizeProductTags } from '@/lib/vendor/product-form-helpers';
 import { getScopedProduct } from '@/lib/vendor/product-scope';
 import { isValidProductTypeSelection } from '@/lib/vendor/taxonomy';
 import {
@@ -23,7 +25,12 @@ async function refreshStockStatus(serviceDb: SupabaseClient, vendorId: string, p
   if (!product || product.requires_booking || product.product_type === 'digital') return;
   const { data: variants } = await serviceDb.from('product_variants').select('is_active,inventory(quantity,reserved)').eq('product_id', productId);
   const available = ((variants || []) as StockVariant[]).some((variant) => variant.is_active && (variant.inventory ?? []).some((row) => Number(row.quantity || 0) - Number(row.reserved || 0) > 0));
-  await serviceDb.from('products').update({ status: available && product.review_status === 'approved' ? 'active' : 'inactive' }).eq('id', productId).eq('vendor_id', vendorId).neq('status', 'archived');
+  const status = available && product.review_status === 'approved' ? 'active' : 'inactive';
+  if (status === product.status || product.status === 'archived') return product.status;
+  const { error } = await serviceDb.from('products').update({ status }).eq('id', productId).eq('vendor_id', vendorId)
+    .eq('status', product.status).eq('review_status', product.review_status);
+  if (error) throw error;
+  return status;
 }
 
 export async function GET(_request: Request, { params }: Props) {
@@ -50,7 +57,8 @@ export async function PATCH(request: Request, { params }: Props) {
   const access = await authorizeVendorProductWrite(vendorId);
   if (!access.ok) return access.response;
 
-  const scopedTicketProduct = await getScopedProduct<{
+  type ProductSnapshot = {
+    [key: string]: unknown;
     id: string;
     outlet_id: string | null;
     requires_booking: boolean;
@@ -59,31 +67,31 @@ export async function PATCH(request: Request, { params }: Props) {
     ticket_entry_limit: number | null;
     ticket_validity_days: number | null;
     category_id: string | null;
+    categories: { slug: string } | { slug: string }[] | null;
     type_slugs: string[] | null;
-  }>(
+    status: string;
+    review_status: string;
+    reviewed_by: string | null;
+    updated_at: string;
+  };
+  const snapshotFields = 'id,outlet_id,requires_booking,product_type,category_id,categories(slug),type_slugs,status,review_status,reviewed_by,updated_at,name,description,base_price,cover_url,tags,default_capacity,digital_asset_url,digital_asset_name,digital_asset_type,digital_asset_size';
+  const scopedTicketProduct = await getScopedProduct<ProductSnapshot>(
     access.access.serviceDb,
     vendorId,
     productId,
     access.access.outletIds,
-    'id,outlet_id,requires_booking,product_type,ticket_entry_policy,ticket_entry_limit,ticket_validity_days,category_id,type_slugs',
+    `${snapshotFields},ticket_entry_policy,ticket_entry_limit,ticket_validity_days`,
   );
   let existingProduct = scopedTicketProduct.data;
   let productOutlet = scopedTicketProduct.outlet;
   let isLegacyTicketSchema = false;
   if (!existingProduct && isMissingProductTicketAdmissionSchemaError(scopedTicketProduct.error)) {
-    const legacyProduct = await getScopedProduct<{
-      id: string;
-      outlet_id: string | null;
-      requires_booking: boolean;
-      product_type: string;
-      category_id: string | null;
-      type_slugs: string[] | null;
-    }>(
+    const legacyProduct = await getScopedProduct<ProductSnapshot>(
       access.access.serviceDb,
       vendorId,
       productId,
       access.access.outletIds,
-      'id,outlet_id,requires_booking,product_type,category_id,type_slugs',
+      snapshotFields,
     );
     existingProduct = legacyProduct.data
       ? {
@@ -102,17 +110,18 @@ export async function PATCH(request: Request, { params }: Props) {
   if (!parsed.ok) return parsed.response;
   const body = parsed.data;
 
-  if (body.typeSlugs !== undefined || body.categoryId !== undefined) {
-    const targetCategoryId = body.categoryId ?? existingProduct.category_id;
-    const targetTypeSlugs = body.typeSlugs ?? existingProduct.type_slugs ?? [];
-    const { data: category, error: categoryError } = targetCategoryId
-      ? await access.access.serviceDb.from('categories').select('slug').eq('id', targetCategoryId).maybeSingle()
-      : { data: null, error: null };
+  const currentCategory = Array.isArray(existingProduct.categories) ? existingProduct.categories[0] : existingProduct.categories;
+  let categorySlug = currentCategory?.slug;
+  if (body.categoryId !== undefined && body.categoryId !== existingProduct.category_id) {
+    const { data: category, error: categoryError } = await access.access.serviceDb
+      .from('categories').select('slug').eq('id', body.categoryId).maybeSingle();
     if (categoryError) return apiFail('DB_ERROR', categoryError.message, 500);
-    if (targetCategoryId && !category) return apiFail('INVALID_CATEGORY', 'Product category was not found', 422);
-    if (!isValidProductTypeSelection(category?.slug, targetTypeSlugs)) {
-      return apiFail('INVALID_PRODUCT_TYPES', 'One or more product types do not match the selected category', 422);
-    }
+    if (!category) return apiFail('INVALID_CATEGORY', 'Product category was not found', 422);
+    categorySlug = category.slug;
+  }
+  if ((body.typeSlugs !== undefined || body.categoryId !== undefined)
+    && !isValidProductTypeSelection(categorySlug, body.typeSlugs ?? existingProduct.type_slugs ?? [])) {
+    return apiFail('INVALID_PRODUCT_TYPES', 'One or more product types do not match the selected category', 422);
   }
 
   const ticketAdmission = resolveProductTicketAdmission({
@@ -125,7 +134,6 @@ export async function PATCH(request: Request, { params }: Props) {
 
   const updateData: Record<string, unknown> = {};
   const ticketAdmissionChanged = ['requiresBooking', 'ticketEntryPolicy', 'ticketEntryLimit', 'ticketValidityDays'].some((key) => body[key as keyof typeof body] !== undefined);
-  const contentChanged = ['name', 'description', 'productType', 'requiresBooking', 'ticketEntryPolicy', 'ticketEntryLimit', 'ticketValidityDays', 'basePrice', 'categoryId', 'coverUrl', 'tags', 'defaultCapacity', 'digitalAssetUrl', 'digitalAssetName', 'digitalAssetType', 'digitalAssetSize'].some((key) => body[key as keyof typeof body] !== undefined);
   if (body.name !== undefined) updateData.name = body.name;
   if (body.description !== undefined) updateData.description = body.description;
   if (body.productType !== undefined) updateData.product_type = body.productType;
@@ -148,53 +156,94 @@ export async function PATCH(request: Request, { params }: Props) {
   if (body.categoryId !== undefined) updateData.category_id = body.categoryId;
   if (body.typeSlugs !== undefined) updateData.type_slugs = body.typeSlugs;
   if (body.coverUrl !== undefined) updateData.cover_url = body.coverUrl || null;
-  if (body.tags !== undefined) updateData.tags = body.tags;
+  if (body.tags !== undefined) updateData.tags = normalizeProductTags(body.tags);
   if (body.status !== undefined) updateData.status = body.status;
   if (body.defaultCapacity !== undefined) updateData.default_capacity = body.defaultCapacity;
   if (body.digitalAssetUrl !== undefined) updateData.digital_asset_url = body.digitalAssetUrl || null;
   if (body.digitalAssetName !== undefined) updateData.digital_asset_name = body.digitalAssetName || null;
   if (body.digitalAssetType !== undefined) updateData.digital_asset_type = body.digitalAssetType || null;
   if (body.digitalAssetSize !== undefined) updateData.digital_asset_size = body.digitalAssetSize ?? null;
-  if (contentChanged) {
-    updateData.review_status = body.submissionMode === 'draft' ? 'draft' : 'pending_review';
-    updateData.review_note = null;
-    updateData.reviewed_by = null;
-    updateData.reviewed_at = null;
-    updateData.status = 'inactive';
+  for (const [key, value] of Object.entries(updateData)) {
+    const previous = existingProduct[key];
+    const unchanged = Array.isArray(value)
+      ? JSON.stringify(value) === JSON.stringify(key === 'tags' ? normalizeProductTags(previous) : previous ?? [])
+      : Object.is(previous, value);
+    if (unchanged) delete updateData[key];
   }
 
-  const { data, error } = await access.access.serviceDb
-    .from('products')
-    .update(updateData)
-    .eq('id', productId)
-    .eq('vendor_id', vendorId)
-    .select()
-    .single();
+  const db = access.access.serviceDb;
+  const newMedia: Array<{ vendor_id: string; outlet_id: string | null; product_id: string; url: string; alt_text: string; media_type: string; sort_order: number }> = [];
+  if (body.gallery?.length) {
+    const { data: existingMedia, error: mediaReadError } = await db.from('media_assets').select('url').eq('product_id', productId);
+    if (mediaReadError) return apiFail('DB_ERROR', mediaReadError.message, 500);
+    const existingUrls = new Set((existingMedia ?? []).map((media) => media.url));
+    for (const media of body.gallery) {
+      if (existingUrls.has(media.url)) continue;
+      existingUrls.add(media.url);
+      newMedia.push({
+        vendor_id: vendorId,
+        outlet_id: existingProduct.outlet_id,
+        product_id: productId,
+        url: media.url,
+        alt_text: media.alt || body.name || 'Product image',
+        media_type: 'image',
+        sort_order: (existingMedia?.length ?? 0) + newMedia.length,
+      });
+    }
+  }
 
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  const needsReview = newMedia.length > 0
+    || Object.keys(updateData).some((key) => !['status', 'base_price', 'type_slugs'].includes(key))
+    || (body.submissionMode === 'review' && existingProduct.review_status === 'draft');
+  if (needsReview || body.submissionMode === 'draft' || updateData.status !== undefined) {
+    if (!needsReview && body.submissionMode !== 'draft' && body.status === 'active' && existingProduct.review_status !== 'approved') {
+      return apiFail('INVALID_STATE', 'Product must be approved before activation', 409);
+    }
+    const state = resolveProductModerationState({
+      vendorApproved: true, // Product writes here require an assigned manager at an approved vendor.
+      categorySlug,
+      productType: body.productType ?? existingProduct.product_type,
+      requiresBooking: body.requiresBooking ?? existingProduct.requires_booking,
+      submissionMode: body.submissionMode,
+      currentReviewStatus: existingProduct.review_status,
+      currentStatus: existingProduct.status,
+      requestedStatus: body.status ?? (existingProduct.status === 'archived' ? 'archived' : undefined),
+      hasPriorAdminDecision: Boolean(existingProduct.reviewed_by),
+      needsReview,
+    });
+    if (state.status === existingProduct.status) {
+      delete updateData.status;
+    } else {
+      updateData.status = state.status;
+    }
+    if (state.review_status === existingProduct.review_status) {
+      delete updateData.review_status;
+    } else {
+      updateData.review_status = state.review_status;
+    }
+  }
+
+  let data: Record<string, unknown> = existingProduct;
+  let didWrite = false;
+  if (Object.keys(updateData).length) {
+    const { data: updated, error } = await db.from('products')
+      .update(updateData)
+      .eq('id', productId)
+      .eq('vendor_id', vendorId)
+      .eq('updated_at', existingProduct.updated_at)
+      .select()
+      .maybeSingle();
+    if (error) return apiFail('DB_ERROR', error.message, 500);
+    if (!updated) return apiFail('INVALID_STATE', 'Product changed. Refresh and try again.', 409);
+    data = updated;
+    didWrite = true;
+  }
 
   try {
-    if (body.gallery?.length) {
-      const { data: existingMedia } = await access.access.serviceDb
-        .from('media_assets')
-        .select('url')
-        .eq('product_id', productId);
-      const existingUrls = new Set((existingMedia || []).map((media: { url: string }) => media.url));
-      const newMedia = body.gallery
-        .filter((media) => !existingUrls.has(media.url))
-        .map((media, index) => ({
-          vendor_id: vendorId,
-          outlet_id: existingProduct.outlet_id,
-          product_id: productId,
-          url: media.url,
-          alt_text: media.alt || String(body.name || 'Product image'),
-          media_type: 'image',
-          sort_order: (existingMedia?.length || 0) + index,
-        }));
-      if (newMedia.length) {
-        const { error: mediaError } = await access.access.serviceDb.from('media_assets').insert(newMedia);
-        if (mediaError) return apiFail('DB_ERROR', mediaError.message, 500);
-      }
+    if (newMedia.length) {
+      const { error: mediaError } = await db.from('media_assets').insert(newMedia);
+      if (mediaError) return apiFail('DB_ERROR', mediaError.message, 500);
+      didWrite = true;
     }
 
     const stockProductType = body.productType ?? existingProduct.product_type;
@@ -224,46 +273,51 @@ export async function PATCH(request: Request, { params }: Props) {
         return apiFail('INVENTORY_SETUP_REQUIRED', 'Enter the actual stock quantity before configuring inventory.', 400);
       }
 
-      if (inventoryVariant && body.availableStock !== undefined) {
-        const { data: existingInventory, error: inventoryReadError } = await access.access.serviceDb
+      if (inventoryVariant) {
+        const { data: existingInventory, error: inventoryReadError } = await db
           .from('inventory')
-          .select('quantity,reserved,low_stock_threshold')
+          .select('quantity,low_stock_threshold')
           .eq('variant_id', inventoryVariant.id)
           .eq('outlet_id', productOutlet.id)
           .maybeSingle();
         if (inventoryReadError) return apiFail('DB_ERROR', inventoryReadError.message, 500);
-        const { error: inventoryError } = await access.access.serviceDb
-          .from('inventory')
-          .upsert({
-            variant_id: inventoryVariant.id,
-            outlet_id: productOutlet.id,
-            quantity: body.availableStock,
-            reserved: Number(existingInventory?.reserved ?? 0),
-            low_stock_threshold: body.lowStockThreshold ?? Number(existingInventory?.low_stock_threshold ?? 5),
-          }, { onConflict: 'variant_id,outlet_id' });
-        if (inventoryError) return apiFail('DB_ERROR', inventoryError.message, 500);
-        await refreshStockStatus(access.access.serviceDb, vendorId, productId);
-      } else if (inventoryVariant && body.lowStockThreshold !== undefined) {
-        const { data: existingInventory, error: inventoryReadError } = await access.access.serviceDb
-          .from('inventory')
-          .select('quantity')
-          .eq('variant_id', inventoryVariant.id)
-          .eq('outlet_id', productOutlet.id)
-          .maybeSingle();
-        if (inventoryReadError) return apiFail('DB_ERROR', inventoryReadError.message, 500);
-        if (!existingInventory) return apiFail('INVENTORY_SETUP_REQUIRED', 'Enter the actual stock quantity before configuring inventory.', 400);
-        const { error: inventoryError } = await access.access.serviceDb
-          .from('inventory')
-          .update({ low_stock_threshold: body.lowStockThreshold })
-          .eq('variant_id', inventoryVariant.id)
-          .eq('outlet_id', productOutlet.id);
-        if (inventoryError) return apiFail('DB_ERROR', inventoryError.message, 500);
+        if (!existingInventory && body.availableStock === undefined) {
+          return apiFail('INVENTORY_SETUP_REQUIRED', 'Enter the actual stock quantity before configuring inventory.', 400);
+        }
+        const quantityChanged = body.availableStock !== undefined && existingInventory?.quantity !== body.availableStock;
+        const thresholdChanged = body.lowStockThreshold !== undefined && existingInventory?.low_stock_threshold !== body.lowStockThreshold;
+        if (quantityChanged || thresholdChanged) {
+          const inventoryWrite = db.from('inventory');
+          const { error: inventoryError } = existingInventory
+            ? await inventoryWrite.update({
+                ...(quantityChanged ? { quantity: body.availableStock } : {}),
+                ...(thresholdChanged ? { low_stock_threshold: body.lowStockThreshold } : {}),
+              }).eq('variant_id', inventoryVariant.id).eq('outlet_id', productOutlet.id)
+            : await inventoryWrite.insert({
+                variant_id: inventoryVariant.id,
+                outlet_id: productOutlet.id,
+                quantity: body.availableStock,
+                reserved: 0,
+                low_stock_threshold: body.lowStockThreshold ?? 5,
+              });
+          if (inventoryError?.code === '23505') return apiFail('INVALID_STATE', 'Stock was configured concurrently. Refresh and try again.', 409);
+          if (inventoryError) return apiFail('DB_ERROR', inventoryError.message, 500);
+          didWrite = true;
+        }
+        if (body.availableStock !== undefined && body.status !== 'inactive' && body.submissionMode !== 'draft') {
+          try {
+            const stockStatus = await refreshStockStatus(db, vendorId, productId);
+            if (stockStatus) data = { ...data, status: stockStatus };
+          } catch {
+            return apiFail('DB_ERROR', 'Unable to refresh product stock status', 500);
+          }
+        }
       }
     }
 
     return apiOk(data);
   } finally {
-    revalidateTag('activities', { expire: 0 });
+    if (didWrite) revalidateTag('activities', { expire: 0 });
   }
 }
 

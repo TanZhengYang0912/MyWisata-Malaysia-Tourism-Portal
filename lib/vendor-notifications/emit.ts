@@ -1,4 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { VendorAccountEmailStatus } from '@/lib/email/templates';
+import { extractAllowedVendorEmailActionPath } from '@/lib/email/vendor-action-paths';
 import { createServiceClient } from '@/lib/supabase/service';
 import { enqueueVendorEmail } from '@/lib/vendor-notifications/email';
 import {
@@ -112,6 +114,11 @@ export async function emitVendorNotification(input: VendorNotificationInput): Pr
       const vendorName = typeof input.metadata?.vendorName === 'string'
         ? input.metadata.vendorName
         : input.vendorId;
+      const rawStatus = input.category === 'vendor_account' ? input.metadata?.status : null;
+      const accountStatus: VendorAccountEmailStatus | null =
+        rawStatus === 'approved' || rawStatus === 'rejected' || rawStatus === 'needs_information'
+          ? rawStatus
+          : null;
       await enqueueVendorEmail({
         userId: recipient.userId,
         eventKey: recipientEventKey,
@@ -120,6 +127,8 @@ export async function emitVendorNotification(input: VendorNotificationInput): Pr
         reason: input.body,
         reference: input.reference ?? null,
         occurredAt: new Date().toISOString(),
+        actionPath: extractAllowedVendorEmailActionPath(input.link),
+        accountStatus,
       });
     }
   }

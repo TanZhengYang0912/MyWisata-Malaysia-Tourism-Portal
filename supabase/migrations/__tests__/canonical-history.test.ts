@@ -20,6 +20,12 @@ const approvedForwardMigrations = [
   "20261118013000_fix_wallet_topup_rpc_parameter_names.sql",
   "20261121175846_catalogue_translation_readiness.sql",
   "20261204214500_kyc_challenge_video_liveness.sql",
+  "20261211235000_catalogue_published_voucher_review.sql",
+  "20261212001000_vendor_business_types_array.sql",
+  "20261212002000_auto_approve_default_outlet_on_vendor_approval.sql",
+  "20261212003000_vendor_document_upload_idempotency.sql",
+  "20261212040000_promotion_campaign_reminders.sql",
+  "20261212090000_concurrency_hardening.sql",
 ];
 
 function migrationFiles() {

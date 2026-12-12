@@ -1,4 +1,10 @@
 {
+  "format": {
+    "label": "{{text}}：",
+    "rate": "/ {{unit}}",
+    "aside": "（{{text}}）",
+    "total": "{{text}}（{{total}}）"
+  },
   "language": {
     "label": "语言",
     "andRegion": "语言和地区",

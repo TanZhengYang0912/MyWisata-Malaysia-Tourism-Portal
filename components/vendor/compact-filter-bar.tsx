@@ -1,6 +1,9 @@
 'use client';
 
-import { ChevronDown, Search, SlidersHorizontal, X } from 'lucide-react';
+import { AltArrowDownIcon } from '@solar-icons/react/linear/alt-arrow-down';
+import { CloseIcon } from '@solar-icons/react/linear/close';
+import { MagnifierIcon } from '@solar-icons/react/linear/magnifier';
+import { Tuning2Icon } from '@solar-icons/react/linear/tuning-2';
 import { useState, type FocusEventHandler, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { addMalaysiaCalendarDays, getMalaysiaDateInputValue } from '@/lib/datetime/date-input';
@@ -36,8 +39,8 @@ interface Props {
 }
 interface MobileFilterToggleProps { controlId: string; isOpen: boolean; selectedFilterCount?: number; onToggle: () => void; mobileOnly?: boolean }
 
-const filterControlBaseClassName = 'h-11 min-w-0 rounded-xl border bg-card px-3 text-sm outline-none transition-colors focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/20';
-const filterControlIdleClassName = 'border-gray-200 dark:border-border text-gray-600 dark:text-muted-foreground hover:border-gray-300 dark:hover:border-muted-foreground/40';
+const filterControlBaseClassName = 'h-11 min-w-0 rounded-xl border bg-card px-3 text-sm outline-none transition-colors focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/15';
+const filterControlIdleClassName = 'border-input dark:border-border text-foreground dark:text-muted-foreground hover:border-foreground/25 dark:hover:border-muted-foreground/40';
 const filterControlActiveClassName = 'border-primary/50 dark:border-primary/60 font-medium text-gray-900 dark:text-foreground';
 
 /** Shared 44px field chrome for vendor toolbar controls; `isActive` marks a control that currently narrows the list. */
@@ -56,28 +59,57 @@ export function MobileFilterToggle({ controlId, isOpen, selectedFilterCount = 0,
       aria-controls={controlId}
       aria-expanded={isOpen}
       onClick={onToggle}
-      className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${isOpen || selectedFilterCount > 0 ? 'border-primary bg-secondary text-primary' : 'border-gray-200 dark:border-border bg-card text-gray-700 dark:text-foreground hover:bg-gray-50 dark:hover:bg-muted/50'} ${mobileOnly ? 'lg:hidden' : ''}`}
+      className={`group inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2 px-4 text-sm font-semibold outline-none ${isOpen || selectedFilterCount > 0 ? 'vp-btn-secondary-active' : 'vp-btn-secondary'} ${mobileOnly ? 'lg:hidden' : ''}`}
     >
-      <SlidersHorizontal size={16} aria-hidden="true" />
+      <Tuning2Icon size={16} aria-hidden="true" />
       {t('filters.label')}
       {selectedFilterCount > 0 && (
-        <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs font-bold text-white">
+        <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs font-bold text-primary-foreground">
           {selectedFilterCount}
         </span>
       )}
-      <ChevronDown size={15} aria-hidden="true" className={`transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+      <AltArrowDownIcon size={15} aria-hidden="true" className={`transition-transform duration-150 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transform-none ${isOpen ? 'rotate-180' : ''}`} />
       <span className="sr-only">{isOpen ? t('filters.hide') : t('filters.show')}</span>
     </button>
   );
 }
 
-/** Segmented quick filter shared by vendor list toolbars; scrolls horizontally instead of wrapping. */
+/** Underline quick filter shared by vendor list toolbars; scrolls horizontally instead of wrapping. */
 export function FilterSegmented<T extends string>({ options, value, onChange, ariaLabel, layout = 'inline' }: FilterTabs<T> & { layout?: 'inline' | 'grid' }) {
   const { t } = useTranslation('vendor');
 
+  if (layout === 'grid') {
+    return (
+      <div role="group" aria-label={ariaLabel ?? t('filters.label')} className="grid w-full grid-cols-2 gap-1.5">
+        {options.map((option) => {
+          const isActive = option.value === value;
+          return (
+            <button
+              key={option.value || 'all'}
+              type="button"
+              aria-pressed={isActive}
+              onClick={() => onChange(option.value)}
+              className={`inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${
+                isActive
+                  ? 'border-primary bg-primary/[0.06] font-semibold text-primary'
+                  : 'border-border/80 bg-card text-muted-foreground hover:border-primary/25 hover:text-foreground'
+              }`}
+            >
+              {option.icon}
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+
   return (
-    // `grid` is for narrow filter panels: options wrap into two columns instead of scrolling out of view.
-    <div role="group" aria-label={ariaLabel ?? t('filters.label')} className={layout === 'grid' ? 'grid w-full grid-cols-2 gap-1 rounded-xl bg-gray-100 dark:bg-muted p-1' : 'inline-flex max-w-full shrink-0 flex-nowrap gap-1 overflow-x-auto rounded-xl bg-gray-100 dark:bg-muted p-1 [scrollbar-width:none]'}>
+    <div
+      role="group"
+      aria-label={ariaLabel ?? t('filters.label')}
+      className="flex max-w-full shrink-0 flex-nowrap items-center gap-6 overflow-x-auto whitespace-nowrap border-b border-border [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    >
       {options.map((option) => {
         const isActive = option.value === value;
         return (
@@ -86,7 +118,11 @@ export function FilterSegmented<T extends string>({ options, value, onChange, ar
             type="button"
             aria-pressed={isActive}
             onClick={() => onChange(option.value)}
-            className={`inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${isActive ? 'bg-card text-gray-900 dark:text-foreground shadow-sm' : 'text-gray-500 dark:text-muted-foreground hover:text-gray-900 dark:hover:text-foreground'}`}
+            className={`-mb-px inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap border-b-2 pb-2.5 pt-1 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${
+              isActive
+                ? 'border-primary font-semibold text-primary'
+                : 'border-transparent font-medium text-muted-foreground hover:text-foreground'
+            }`}
           >
             {option.icon}
             {option.label}
@@ -151,7 +187,7 @@ export function FilterDateRange({ value, onChange, legend }: { value: DateRangeV
               type="button"
               aria-pressed={isActive}
               onClick={() => onChange(getDateRangePreset(preset))}
-              className={`inline-flex h-8 items-center rounded-full border px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${isActive ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-foreground hover:border-primary/40 hover:bg-secondary'}`}
+              className={`inline-flex h-8 cursor-pointer items-center px-3.5 text-xs font-semibold outline-none ${isActive ? 'vp-btn-primary' : 'vp-btn-secondary'}`}
             >
               {t(`ui.listFilters.presets.${preset}`)}
             </button>
@@ -168,7 +204,7 @@ export function FilterDateRange({ value, onChange, legend }: { value: DateRangeV
             onChange={(event) => onChange({ ...value, from: event.target.value })}
             aria-invalid={isInvalid}
             aria-describedby={isInvalid ? errorId : undefined}
-            className="h-11 w-full min-w-0 rounded-xl border border-border bg-background px-3 text-sm tabular-nums outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 aria-[invalid=true]:border-destructive"
+            className="h-11 w-full min-w-0 rounded-xl border border-input bg-card px-3 text-sm tabular-nums outline-none hover:border-foreground/25 focus:border-primary focus:ring-2 focus:ring-primary/15 aria-[invalid=true]:border-destructive dark:border-border dark:bg-background"
           />
         </label>
         <label className="space-y-1">
@@ -180,7 +216,7 @@ export function FilterDateRange({ value, onChange, legend }: { value: DateRangeV
             onChange={(event) => onChange({ ...value, to: event.target.value })}
             aria-invalid={isInvalid}
             aria-describedby={isInvalid ? errorId : undefined}
-            className="h-11 w-full min-w-0 rounded-xl border border-border bg-background px-3 text-sm tabular-nums outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 aria-[invalid=true]:border-destructive"
+            className="h-11 w-full min-w-0 rounded-xl border border-input bg-card px-3 text-sm tabular-nums outline-none hover:border-foreground/25 focus:border-primary focus:ring-2 focus:ring-primary/15 aria-[invalid=true]:border-destructive dark:border-border dark:bg-background"
           />
         </label>
       </div>
@@ -232,11 +268,11 @@ export default function CompactFilterBar({
   const searchLabel = t(placeholder);
 
   const clearButton = hasFilters && onClear ? (
-    <button type="button" aria-label={t('filters.clear')} onClick={onClear} className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1 self-start rounded-xl px-3 text-sm font-semibold text-gray-500 dark:text-muted-foreground transition-colors hover:bg-gray-100 dark:hover:bg-muted hover:text-gray-900 dark:hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 lg:self-auto"><X size={14} aria-hidden="true" /> {t('filters.clear')}</button>
+    <button type="button" aria-label={t('filters.clear')} onClick={onClear} className="vp-btn-secondary inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 self-start px-3.5 text-sm font-semibold outline-none lg:self-auto"><CloseIcon size={14} aria-hidden="true" /> {t('filters.clear')}</button>
   ) : null;
 
   const selectControls = selects.map((select) => (
-    <select key={select.placeholder} value={select.value} onChange={(event) => select.onChange(event.target.value)} aria-label={t(select.placeholder)} className={`${getFilterControlClassName(isSelectActive(select))} ${filterInlineControlClassName}`}>
+    <select key={select.placeholder} value={select.value} onChange={(event) => select.onChange(event.target.value)} aria-label={t(select.placeholder)} className={`vp-select-pill h-11 min-w-0 pl-3.5 text-sm outline-none ${isSelectActive(select) ? 'font-semibold text-primary' : ''} ${filterInlineControlClassName}`}>
       <option value="">{t(select.placeholder)}</option>
       {select.options.map((option) => <option key={option.value} value={option.value}>{t(option.label)}</option>)}
     </select>
@@ -248,7 +284,7 @@ export default function CompactFilterBar({
     : 'hidden lg:flex lg:flex-row lg:flex-wrap lg:items-center';
 
   return (
-    <div className="flex min-w-0 flex-col gap-3 rounded-2xl border border-gray-100 dark:border-border bg-card p-3 shadow-sm">
+    <div className="flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-card p-3 shadow-none">
       {(tabs || tabsEnd) && (
         <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           {tabs ? <FilterSegmented {...tabs} /> : <span />}
@@ -259,8 +295,8 @@ export default function CompactFilterBar({
       <div className="flex min-w-0 flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center">
         <div className="flex min-w-0 items-center gap-2 lg:min-w-72 lg:flex-1">
           <label className="relative min-w-0 flex-1">
-            <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-muted-foreground" />
-            <input type="search" enterKeyHint="search" name="search" value={search} onChange={(event) => onSearchChange(event.target.value)} aria-label={searchLabel} placeholder={searchLabel} className="h-11 w-full rounded-xl border border-gray-200 dark:border-border bg-gray-50 dark:bg-muted/50 pl-9 pr-3 text-sm text-gray-900 dark:text-foreground outline-none transition-colors placeholder:text-gray-400 dark:placeholder:text-muted-foreground hover:border-gray-300 dark:hover:border-muted-foreground/40 focus:border-primary focus:bg-card focus-visible:ring-2 focus-visible:ring-primary/20" />
+            <MagnifierIcon size={16} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <input type="search" enterKeyHint="search" name="search" value={search} onChange={(event) => onSearchChange(event.target.value)} aria-label={searchLabel} placeholder={searchLabel} className="vp-search-pill h-11 w-full pl-9.5 pr-4 text-sm outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden" />
           </label>
           {showToggle && (
             <MobileFilterToggle
@@ -283,7 +319,7 @@ export default function CompactFilterBar({
       </div>
 
       {isPanel && filtersOpen && (
-        <div id={filtersId} className="rounded-xl border border-gray-100 dark:border-border bg-gray-50/70 dark:bg-muted/40 p-4">
+        <div id={filtersId} className="vp-panel-enter rounded-xl border border-gray-100 dark:border-border bg-gray-50/70 dark:bg-muted/40 p-4">
           {selectControls.length > 0 && <div className="mb-3 grid gap-2 sm:grid-cols-2">{selectControls}</div>}
           {filters}
         </div>

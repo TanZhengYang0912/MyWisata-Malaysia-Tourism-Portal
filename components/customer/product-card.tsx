@@ -40,7 +40,7 @@ export function CardPrice({ amount, from, perNight }: { amount: number; from?: b
     <p className="flex items-baseline justify-end gap-1 text-[10px] text-muted-foreground">
       {from && <span>{t("ui.vendor.from")}</span>}
       <ReferencePrice amountMYR={amount} className={CARD_PRICE_CLASS} />
-      {perNight && <span>/ {t("ui.activityDetail.priceUnits.perNight")}</span>}
+      {perNight && <span>{t("common:format.rate", { unit: t("ui.activityDetail.priceUnits.perNight") })}</span>}
     </p>
   );
 }

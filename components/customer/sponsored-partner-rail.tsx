@@ -235,7 +235,7 @@ export function SponsoredPartnerRail({ advertisements, eventPromotions = [] }: {
                   </span>
                   {location && <span className="inline-flex min-w-0 items-start gap-2 break-words whitespace-normal"><MapPin size={15} className="mt-0.5 shrink-0" aria-hidden="true" />{location}</span>}
                 </div>
-                {ad.outlet.operatingHours ? <div className="mt-4"><OperatingHoursSummary hours={ad.outlet.operatingHours} currentlyOpen={ad.outlet.currentlyOpen ?? ad.outlet.open} /></div> : ad.outlet.hours && <p className="mt-4 text-sm text-muted-foreground"><span className="font-semibold text-foreground">{t("ui.labels.operatingHours")}:</span> {ad.outlet.hours}</p>}
+                {ad.outlet.operatingHours ? <div className="mt-4"><OperatingHoursSummary hours={ad.outlet.operatingHours} currentlyOpen={ad.outlet.currentlyOpen ?? ad.outlet.open} /></div> : ad.outlet.hours && <p className="mt-4 text-sm text-muted-foreground"><span className="font-semibold text-foreground">{t("common:format.label", { text: t("ui.labels.operatingHours") })}</span> {ad.outlet.hours}</p>}
                 <span className="mt-auto inline-flex items-center gap-1.5 pt-8 text-sm font-bold text-primary">
                   {t("ui.actions.viewDetails")} <ArrowRight size={16} aria-hidden="true" />
                 </span>

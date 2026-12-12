@@ -85,7 +85,7 @@ export function useImageCrop() {
 
   useEffect(() => () => { cleanupRef.current?.(); cleanupRef.current = null; }, []);
 
-  const cropToShape = useCallback(async (file: File, shape: ImageShape): Promise<File | null> => {
+  const cropToShape = useCallback(async (file: File, shape: ImageShape, options?: { force?: boolean }): Promise<File | null> => {
     const url = URL.createObjectURL(file);
     let image: HTMLImageElement;
     try {
@@ -95,7 +95,7 @@ export function useImageCrop() {
       URL.revokeObjectURL(url);
       return file;
     }
-    if (!needsCrop(image.naturalWidth, image.naturalHeight, shape)) {
+    if (!options?.force && !needsCrop(image.naturalWidth, image.naturalHeight, shape)) {
       URL.revokeObjectURL(url);
       return file;
     }
@@ -166,7 +166,7 @@ function ImageCropDialog({ request, onDone }: { request: CropRequest; onDone: (f
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onDone(null); }}>
-      <DialogContent className="sm:max-w-xl" data-image-crop-dialog={request.shape}>
+      <DialogContent overlayClassName="z-[90]" className="z-[90] sm:max-w-xl" data-image-crop-dialog={request.shape}>
         <DialogHeader>
           <DialogTitle>{t("imageCrop.title")}</DialogTitle>
           <DialogDescription>{t("imageCrop.description", { shape: shape.label })}</DialogDescription>
@@ -285,7 +285,7 @@ function TwoSideImageCropDialog({ request, onDone }: { request: TwoSideCropReque
   const title = step === "review" ? t("imageCrop.reviewSides") : t(step === "front" ? "imageCrop.selectFront" : "imageCrop.selectBack");
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) closeWithResult(null); }}>
-      <DialogContent className="sm:max-w-2xl" data-image-crop-dialog="document-sides">
+      <DialogContent overlayClassName="z-[90]" className="z-[90] sm:max-w-2xl" data-image-crop-dialog="document-sides">
         <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{t("imageCrop.twoSidesDescription")}</DialogDescription></DialogHeader>
         {step === "review" && previewUrls ? <div className="space-y-3">
           <div className="grid gap-4 sm:grid-cols-2">

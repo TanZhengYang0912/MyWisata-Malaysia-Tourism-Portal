@@ -125,6 +125,9 @@ describe('POST /api/checkout/prepare with free_reservation', () => {
     mocks.unitPrice.mockReturnValue(0);
     mocks.cartTotals.mockReturnValue({ subtotal: 0, discount: 0, total: 0 });
     mocks.rpc.mockImplementation((name: string) => {
+      if (name === 'reserve_guest_rate_limit') {
+        return Promise.resolve({ data: true, error: null });
+      }
       if (name === 'account_prepare_checkout') {
         return Promise.resolve({
           data: {
@@ -194,10 +197,13 @@ describe('POST /api/checkout/prepare with free_reservation', () => {
       categorySlug: "food",
       variants: [{ id: VARIANT_ID, label: "Standard", price: 0 }],
     }]);
-    mocks.rpc.mockResolvedValue({
-      data: { checkout_session_id: CHECKOUT_ID, order_id: ORDER_ID, status: "paid" },
-      error: null,
-    });
+    mocks.rpc.mockImplementation((name: string) =>
+      Promise.resolve(
+        name === 'reserve_guest_rate_limit'
+          ? { data: true, error: null }
+          : { data: { checkout_session_id: CHECKOUT_ID, order_id: ORDER_ID, status: "paid" }, error: null },
+      ),
+    );
 
     const res = await POST(request([{ outletId: OUTLET_ID, mode: "takeaway" }]));
     expect(res.status).toBe(200);

@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, Copy, Loader2, RotateCcw } from 'lucide-react';
+import { AltArrowDownIcon } from '@solar-icons/react/linear/alt-arrow-down';
+import { CopyIcon } from '@solar-icons/react/linear/copy';
+import { RefreshIcon } from '@solar-icons/react/linear/refresh';
+import { RestartIcon } from '@solar-icons/react/linear/restart';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useActionFeedback } from '@/components/providers/action-feedback';
@@ -36,23 +39,29 @@ export function EventStaffManager({ vendorId, locationId }: Props) {
   const date = (value: string) => formatDate(value, locale, { timeZone: 'Asia/Kuala_Lumpur' });
   const joinUrl = link && typeof window !== 'undefined' ? `${window.location.origin}/event-staff/join/${link.token}` : '';
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (signal?: AbortSignal) => {
     try {
-      const response = await fetch(endpoint, { cache: 'no-store' });
+      const response = await fetch(endpoint, { cache: 'no-store', signal });
       if (!response.ok) throw new Error(String(response.status));
       const body = await response.json() as { data: { link: StaffLink | null; members: StaffMember[] } };
+      if (signal?.aborted) return;
       setLink(body.data.link);
       setMembers(body.data.members);
       setLoadFailed(false);
     } catch {
-      setLoadFailed(true);
+      if (!signal?.aborted) setLoadFailed(true);
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [endpoint]);
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- load synchronizes the card with the server resource
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const controller = new AbortController();
+    queueMicrotask(() => {
+      if (!controller.signal.aborted) void load(controller.signal);
+    });
+    return () => controller.abort();
+  }, [load]);
 
   async function run(action: () => Promise<Response>) {
     setBusy(true);
@@ -119,78 +128,134 @@ export function EventStaffManager({ vendorId, locationId }: Props) {
   const removed = members.filter((member) => member.status === 'removed');
 
   const memberRow = (member: StaffMember, actions: ReactNode) => (
-    <li key={member.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg border border-border p-3">
+    <li key={member.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-3 first:pt-1 last:pb-1">
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium text-foreground">{member.displayName}</p>
-        <p className="truncate text-xs text-muted-foreground">{member.email} · {t('ui.events.staff.joinedAt', { date: date(member.joinedAt) })}</p>
+        <p className="truncate text-xs text-muted-foreground">{member.email} <span aria-hidden="true">·</span> {t('ui.events.staff.joinedAt', { date: date(member.joinedAt) })}</p>
       </div>
       <div className="flex shrink-0 items-center gap-2">{actions}</div>
     </li>
   );
 
   return (
-    <section className="space-y-3 border-t border-border pt-4">
-      <h3 className="text-xs font-semibold text-muted-foreground">{t('ui.events.staff.title')}</h3>
+    <section className="space-y-4">
+      <div>
+        <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+          {t('ui.events.staff.title')}
+        </h3>
+        <p className="mt-1 text-xs text-muted-foreground">{t('ui.events.staff.emptyHint')}</p>
+      </div>
+
       {loading ? (
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 size={14} className="animate-spin" aria-hidden="true" /> {t('ui.events.loading')}
+          <RefreshIcon size={14} className="animate-spin" aria-hidden="true" /> {t('ui.events.loading')}
         </p>
       ) : loadFailed ? (
-        <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{t('ui.events.staff.loadError')}</p>
+        <p role="alert" className="rounded-lg bg-destructive/8 px-3.5 py-2.5 text-sm text-destructive">
+          {t('ui.events.staff.loadError')}
+        </p>
       ) : (
         <>
           {link ? (
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
-                <Input readOnly value={joinUrl} aria-label={t('ui.events.staff.title')} className="min-w-0 flex-1 basis-full font-mono text-xs sm:basis-0" onFocus={(event) => event.currentTarget.select()} />
-                <Button type="button" size="sm" disabled={busy} onClick={() => void copyLink()}>
-                  <Copy size={14} aria-hidden="true" /> {t('ui.events.staff.copyLink')}
+                <Input
+                  readOnly
+                  value={joinUrl}
+                  aria-label={t('ui.events.staff.title')}
+                  className="h-10 min-w-0 flex-1 basis-full rounded-lg border-[#D1D5DB] bg-card font-mono text-xs text-foreground shadow-none sm:basis-0 dark:border-border dark:bg-card"
+                  onFocus={(event) => event.currentTarget.select()}
+                />
+                <Button type="button" size="sm" disabled={busy} className="h-10 px-3.5" onClick={() => void copyLink()}>
+                  <CopyIcon size={14} aria-hidden="true" /> {t('ui.events.staff.copyLink')}
                 </Button>
-                <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void saveLink(true)}>
-                  <RotateCcw size={14} aria-hidden="true" /> {t('ui.events.staff.resetLink')}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  className="h-10 px-3.5"
+                  onClick={() => void saveLink(true)}
+                >
+                  <RestartIcon size={14} aria-hidden="true" /> {t('ui.events.staff.resetLink')}
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground">{t('ui.events.staff.validUntil', { date: date(link.expiresAt) })}</p>
             </div>
           ) : (
-            <Button type="button" size="sm" disabled={busy} onClick={() => void saveLink(false)}>{t('ui.events.staff.createLink')}</Button>
+            <div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                className="h-9 px-3.5 text-xs font-semibold"
+                onClick={() => void saveLink(false)}
+              >
+                {t('ui.events.staff.createLink')}
+              </Button>
+            </div>
           )}
+
           {pending.length > 0 && (
-            <div className="space-y-1.5">
-              <h3 className="text-xs font-semibold text-muted-foreground">{t('ui.events.staff.pendingTitle', { count: pending.length })}</h3>
-              <ul className="space-y-1.5">
+            <div className="space-y-1.5 border-t border-[#F1F3F7] pt-3.5 dark:border-border">
+              <h4 className="text-xs font-semibold text-muted-foreground">
+                {t('ui.events.staff.pendingTitle', { count: pending.length })}
+              </h4>
+              <ul className="divide-y divide-[#F1F3F7] dark:divide-border">
                 {pending.map((member) => memberRow(member, (
                   <>
-                    <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void remove(member)}>{t('ui.events.staff.decline')}</Button>
-                    <Button type="button" size="sm" disabled={busy} onClick={() => void grant(member, 'approve')}>{t('ui.events.staff.approve')}</Button>
+                    <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void remove(member)}>
+                      {t('ui.events.staff.decline')}
+                    </Button>
+                    <Button type="button" size="sm" disabled={busy} onClick={() => void grant(member, 'approve')}>
+                      {t('ui.events.staff.approve')}
+                    </Button>
                   </>
                 )))}
               </ul>
             </div>
           )}
+
           {active.length === 0 && pending.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t('ui.events.staff.membersEmpty')}</p>
           ) : active.length > 0 && (
-            <div className="space-y-1.5">
-              {pending.length > 0 && <h3 className="text-xs font-semibold text-muted-foreground">{t('ui.events.staff.activeTitle', { count: active.length })}</h3>}
-              <ul className="space-y-1.5">
+            <div className="space-y-1.5 border-t border-[#F1F3F7] pt-3.5 dark:border-border">
+              {pending.length > 0 && (
+                <h4 className="text-xs font-semibold text-muted-foreground">
+                  {t('ui.events.staff.activeTitle', { count: active.length })}
+                </h4>
+              )}
+              <ul className="divide-y divide-[#F1F3F7] dark:divide-border">
                 {active.map((member) => memberRow(member, (
-                  <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void remove(member)}>{t('ui.events.staff.remove')}</Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy}
+                    className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                    onClick={() => void remove(member)}
+                  >
+                    {t('ui.events.staff.remove')}
+                  </Button>
                 )))}
               </ul>
             </div>
           )}
+
           {removed.length > 0 && (
-            <details className="group">
-              <summary className="cursor-pointer list-none text-xs font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 [&::-webkit-details-marker]:hidden">
+            <details className="group border-t border-[#F1F3F7] pt-3 dark:border-border">
+              <summary className="cursor-pointer list-none rounded text-xs font-semibold text-muted-foreground outline-none transition-colors duration-150 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 [&::-webkit-details-marker]:hidden">
                 <span className="inline-flex items-center gap-1">
-                  <ChevronDown size={14} aria-hidden="true" className="transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+                  <AltArrowDownIcon size={14} aria-hidden="true" className="transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none" />
                   {t('ui.events.staff.removedTitle', { count: removed.length })}
                 </span>
               </summary>
-              <ul className="mt-1.5 space-y-1.5">
+              <ul className="mt-2 divide-y divide-[#F1F3F7] dark:divide-border">
                 {removed.map((member) => memberRow(member, (
-                  <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void grant(member, 'restore')}>{t('ui.events.staff.restore')}</Button>
+                  <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void grant(member, 'restore')}>
+                    {t('ui.events.staff.restore')}
+                  </Button>
                 )))}
               </ul>
             </details>

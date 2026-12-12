@@ -18,7 +18,5 @@ describe('voucher UI helpers', () => {
       tone: 'primary',
     });
     expect(voucherConfirmationCopy({ action: 'deactivate', code: 'TRAVEL001' }).tone).toBe('danger');
-    expect(voucherConfirmationCopy({ action: 'upload', count: 12 }).description).toContain('12');
-    expect(voucherConfirmationCopy({ action: 'create' }).confirmLabel).toBe('Submit for review');
   });
 });

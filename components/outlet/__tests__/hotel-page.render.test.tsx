@@ -1,3 +1,4 @@
+import { translateCommon } from "@/tests/stubs/common-translation";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { act } from "react";
@@ -8,6 +9,7 @@ import type { OutletRendererOutlet, OutletRendererProduct } from "@/components/o
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string, options?: Record<string, unknown>) => {
+    if (key.startsWith("common:")) return translateCommon(key, options);
     if (key === "ui.reviews.ratingBucketLabel") return `${options?.rating}★ (${options?.reviewCount})`;
     if (key === "ui.reviews.paginationSummary") return `${options?.pageLabel} · ${options?.reviewCountLabel}`;
     return options?.count !== undefined ? `${key}:${options.count}` : key;

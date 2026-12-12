@@ -88,7 +88,31 @@
     "errors": {
       "submit": "Profil hotel tidak dapat dihantar",
       "upload": "Foto tidak dapat dimuat naik"
-    }
+    },
+    "checkInPlaceholder": "15:00",
+    "selected": "Dipilih",
+    "setAsCover": "Tetapkan sebagai muka hadapan",
+    "cropPhoto": "Pangkas foto",
+    "crop": "Pangkas",
+    "deletePhoto": "Padam foto",
+    "delete": "Padam",
+    "photoActions": "Tindakan foto",
+    "aboutPlaceholder": "Terangkan penginapan anda, suasana dan tarikan berdekatan...",
+    "policiesPlaceholder": "Terma pembatalan, dasar haiwan peliharaan, peraturan merokok, waktu senyap, caj katil tambahan...",
+    "policiesSyncNotice": "Dipaparkan pada halaman penginapan awam anda dan disegerakkan secara automatik ke Studio Cawangan.",
+    "uploadPhotos": "+ Muat naik foto",
+    "reorderHint": "Seret foto untuk menyusun semula. Foto pertama sentiasa menjadi Muka Hadapan anda.",
+    "emptyDropzone": "Lepaskan foto kedai rasmi di sini atau klik untuk muat naik",
+    "emptyDropzoneHint": "JPG, PNG, atau WebP · Sehingga {{max}} foto · Dikongsi dengan Studio Cawangan",
+    "dropMoreHint": "Lepaskan lagi foto di sini atau klik Muat naik · {{remaining}} berbaki",
+    "discard": "Buang perubahan",
+    "modified": "Diubah suai",
+    "outletStudio": "Studio Cawangan",
+    "customizeStorefrontDesc": "Sesuaikan susun atur visual, sepanduk utama, dan bahagian promosi serta-merta.",
+    "customizeStorefront": "Sesuaikan halaman kedai",
+    "deleteUsedInStudioTitle": "Padam foto yang digunakan dalam Studio Cawangan?",
+    "openOutletStudio": "Buka Studio Cawangan",
+    "retry": "Cuba lagi"
   },
   "shell": {
     "portal": "Portal Vendor",
@@ -102,7 +126,8 @@
       "vendorOwner": "Pemilik vendor",
       "teamMember": "Ahli pasukan vendor",
       "eventVendor": "Rakan acara"
-    }
+    },
+    "switchToCustomer": "Paparan Pelanggan"
   },
   "navigation": {
     "Dashboard": "Papan pemuka",
@@ -130,7 +155,18 @@
     "finance": "Kewangan",
     "communication": "Komunikasi",
     "insights": "Analitik",
-    "promotion": "Promosi"
+    "promotion": "Promosi",
+    "brandManagement": "Pengurusan jenama",
+    "outletOversight": "Pemantauan cawangan",
+    "financeInsights": "Kewangan & analitik",
+    "overview": "Ringkasan",
+    "eventsPromotions": "Acara & promosi",
+    "brandStorefronts": "Jenama & cawangan",
+    "counterFulfilment": "Kaunter & pemenuhan",
+    "catalogOffers": "Katalog & tawaran",
+    "storefrontInsights": "Kedai & analitik",
+    "eventsCheckIn": "Acara & daftar masuk",
+    "financeUpdates": "Kewangan & hebahan"
   },
   "filters": {
     "label": "Penapis",
@@ -398,28 +434,38 @@
       },
       "legalBusinessName": {
         "invalid": "Masukkan nama perniagaan sah yang betul.",
-        "max": "Nama perniagaan sah mestilah 255 aksara atau kurang."
+        "max": "Nama perniagaan sah mestilah 255 aksara atau kurang.",
+        "required": "Nama sah perniagaan diperlukan.",
+        "min": "Nama sah perniagaan mesti sekurang-kurangnya 2 aksara."
       },
       "registrationNumber": {
         "invalid": "Masukkan nombor pendaftaran yang sah.",
-        "max": "Nombor pendaftaran mestilah 120 aksara atau kurang."
+        "max": "Nombor pendaftaran mestilah 120 aksara atau kurang.",
+        "required": "Nombor SSM atau pendaftaran perniagaan diperlukan.",
+        "min": "Nombor pendaftaran mesti sekurang-kurangnya 4 aksara."
       },
       "contactName": {
         "invalid": "Masukkan nama untuk dihubungi yang sah.",
-        "max": "Nama untuk dihubungi mestilah 255 aksara atau kurang."
+        "max": "Nama untuk dihubungi mestilah 255 aksara atau kurang.",
+        "required": "Nama kenalan utama diperlukan.",
+        "min": "Nama kenalan utama mesti sekurang-kurangnya 2 aksara."
       },
       "contactEmail": {
         "invalid": "Masukkan e-mel perniagaan yang sah.",
         "format": "Masukkan alamat e-mel perniagaan yang sah.",
-        "max": "E-mel perniagaan mestilah 255 aksara atau kurang."
+        "max": "E-mel perniagaan mestilah 255 aksara atau kurang.",
+        "required": "E-mel perniagaan diperlukan."
       },
       "contactPhone": {
         "invalid": "Masukkan nombor telefon untuk dihubungi yang sah.",
-        "max": "Telefon untuk dihubungi mestilah 50 aksara atau kurang."
+        "max": "Telefon untuk dihubungi mestilah 50 aksara atau kurang.",
+        "required": "Nombor telefon kenalan diperlukan."
       },
       "businessAddress": {
         "invalid": "Masukkan alamat perniagaan yang sah.",
-        "max": "Alamat perniagaan mestilah 500 aksara atau kurang."
+        "max": "Alamat perniagaan mestilah 500 aksara atau kurang.",
+        "required": "Alamat perniagaan diperlukan.",
+        "min": "Alamat perniagaan mesti sekurang-kurangnya 8 aksara."
       },
       "logoUrl": {
         "invalid": "Masukkan URL logo yang sah.",
@@ -430,6 +476,16 @@
         "invalid": "Masukkan URL imej muka depan yang sah.",
         "format": "URL imej muka depan mestilah URL yang sah.",
         "max": "URL imej muka depan mestilah 2,000 aksara atau kurang."
+      },
+      "businessTypes": {
+        "required": "Pilih sekurang-kurangnya satu kategori perniagaan.",
+        "invalid": "Pilih kategori perniagaan yang sah.",
+        "max": "Pilih sehingga 3 kategori perniagaan."
+      },
+      "businessDocument": {
+        "required": "Dokumen bukti perniagaan diperlukan.",
+        "invalidType": "Muat naik dokumen PDF, JPG, PNG atau WebP.",
+        "tooLarge": "Saiz dokumen mesti 10 MB atau kurang."
       }
     },
     "fields": {
@@ -445,7 +501,16 @@
       "businessAddress": "Alamat Perniagaan",
       "logo": "Logo",
       "coverImage": "Imej muka hadapan",
-      "gallery": "Galeri foto"
+      "gallery": "Galeri foto",
+      "businessTypes": "Kategori perniagaan",
+      "businessDocument": "Dokumen bukti perniagaan (SSM / lesen)",
+      "vendorKindHint": "Pilih cara perniagaan anda beroperasi di MYLawatan. Peniaga kedai boleh mengurus cawangan dan menyertai acara; peniaga acara hanya menjual di acara.",
+      "businessTypesLimit": "(Pilih sehingga {{max}})",
+      "businessTypesCount": "{{selected}}/{{max}}",
+      "primaryCategoryBadge": "Utama",
+      "otherCategoryHint": "Memilih Lain-lain? Nyatakan jenis perniagaan anda secara ringkas dalam kotak Penerangan di atas untuk mempercepatkan semakan.",
+      "primaryCategoryHint": "Kategori pertama yang anda pilih menjadi kategori Utama. Nyahtanda untuk menaikkan pilihan seterusnya.",
+      "businessTypesAtLimit": "Had maksimum {{max}} kategori telah dipilih. Nyahtanda satu pilihan untuk menukar."
     },
     "placeholders": {
       "businessName": "cth. Rasa Malaysia Kitchen",
@@ -462,9 +527,30 @@
       "retail": "Runcit / Membeli-belah",
       "wellness": "Kesihatan & Spa",
       "adventure": "Pengembaraan & Sukan",
-      "other": "Lain-lain"
+      "other": "Lain-lain",
+      "shopVendorDesc": "Urus satu atau lebih cawangan fizikal, kawal penyenaraian melalui pengurus cawangan, dan sertai acara platform bila-bila masa.",
+      "eventVendorDesc": "Jual hanya di acara pop-up dan bermusim dengan portal ringkas—tiada halaman cawangan, katalog, atau tempahan."
     },
-    "ifAvailable": "Jika ada"
+    "ifAvailable": "Jika ada",
+    "documents": {
+      "panelTitle": "Dokumen sokongan perniagaan",
+      "emptyTitle": "Lampirkan sijil SSM atau lesen perniagaan anda",
+      "formats": "PDF, JPG, PNG atau WebP sehingga 10 MB",
+      "choose": "Pilih fail",
+      "replace": "Tukar",
+      "remove": "Buang",
+      "uploadNew": "Muat naik dokumen",
+      "uploading": "Memuat naik...",
+      "uploaded": "Dokumen telah dimuat naik.",
+      "loading": "Memuatkan dokumen...",
+      "empty": "Tiada dokumen sokongan dimuat naik lagi.",
+      "loadFailed": "Tidak dapat memuatkan dokumen buat masa ini.",
+      "uploadFailed": "Gagal memuat naik dokumen.",
+      "partialUploadFailed": "Permohonan vendor anda telah disimpan, tetapi muat naik dokumen bukti gagal: {{reason}}",
+      "retryUpload": "Cuba muat naik semula",
+      "uploadRetryError": "Sila lampirkan dokumen bukti perniagaan yang sah sebelum mencuba semula.",
+      "view": "Lihat"
+    }
   },
   "ui": {
     "dataFreshness": {
@@ -499,7 +585,8 @@
       "failed": "Sesuatu telah berlaku",
       "batchFailed": "Tindakan kelompok gagal",
       "clearFilters": "Kosongkan penapis",
-      "exportCsv": "Eksport CSV"
+      "exportCsv": "Eksport CSV",
+      "discard": "Buang"
     },
     "pagination": {
       "pageOf": "Halaman {{page}} daripada {{total}}",
@@ -562,12 +649,12 @@
         "demo": "Ujian & Demo"
       },
       "demoRevenue": "Jualan ujian/demo",
-      "demoSalesDescription": "Hasil, carta dan kedudukan jualan hanya merangkumi pembelian ujian/demo yang berjaya. Amaun adalah untuk demonstrasi. Bilangan pesanan masih merangkumi semua pesanan.",
+      "demoSalesDescription": "Metrik prestasi, carta dan kedudukan jualan hanya merangkumi pembelian ujian/demo yang berjaya. Amaun adalah untuk demonstrasi; Pesanan Terkini masih menyenaraikan semua pesanan.",
       "includedDemoSales_one": "Jualan ujian/demo disertakan: {{amount}} daripada {{count}} pesanan",
       "includedDemoSales_other": "Jualan ujian/demo disertakan: {{amount}} daripada {{count}} pesanan",
       "salesProvenanceTitle": "Pengesahan jualan",
-      "salesProvenanceDescription": "Jumlah pesanan turut merangkumi pesanan demo dan mod ujian. Hasil disahkan, carta jualan dan kedudukan produk hanya merangkumi pesanan berbayar atau selesai dengan pembayaran langsung yang berjaya; jualan simulasi dan belum disahkan dipaparkan berasingan.",
-      "salesProvenanceAllDescription": "Carta jualan merangkumi pesanan berbayar atau selesai dengan pembayaran langsung, ujian atau demo yang berjaya. Jualan yang belum disahkan dipaparkan berasingan; jumlah pesanan merangkumi semua pesanan.",
+      "salesProvenanceDescription": "Metrik prestasi disahkan, carta jualan dan kedudukan produk hanya merangkumi pesanan berbayar atau selesai dengan pembayaran langsung yang berjaya; jualan simulasi dan belum disahkan dipaparkan berasingan, manakala Pesanan Terkini masih menyenaraikan semua pesanan.",
+      "salesProvenanceAllDescription": "Metrik prestasi dan carta jualan merangkumi pesanan berbayar atau selesai dengan pembayaran langsung, ujian atau demo yang berjaya. Jualan yang belum disahkan dipaparkan berasingan, manakala Pesanan Terkini masih menyenaraikan semua pesanan.",
       "simulatedSales_one": "Jualan simulasi dikecualikan: {{amount}} daripada {{count}} pesanan",
       "simulatedSales_other": "Jualan simulasi dikecualikan: {{amount}} daripada {{count}} pesanan",
       "unverifiedSales_one": "Pembayaran belum disahkan: {{amount}} daripada {{count}} pesanan",
@@ -586,17 +673,150 @@
       "availableCount_one": "{{count}} tersedia",
       "availableCount_other": "{{count}} tersedia",
       "itemsInPeriod_one": "{{count}} item dalam tempoh ini",
-      "itemsInPeriod_other": "{{count}} item dalam tempoh ini"
+      "itemsInPeriod_other": "{{count}} item dalam tempoh ini",
+      "home": {
+        "greeting": {
+          "morning": "Selamat Pagi, {{name}}",
+          "afternoon": "Selamat Petang, {{name}}",
+          "evening": "Selamat Malam, {{name}}"
+        },
+        "tasksSummary_one": "{{count}} tugasan dalam {{areas}}",
+        "tasksSummary_other": "{{count}} tugasan dalam {{areas}}",
+        "areas_one": "{{count}} bahagian",
+        "areas_other": "{{count}} bahagian",
+        "allCaughtUp": "Semua sudah selesai",
+        "startTasks": "Mula Tugasan Hari Ini",
+        "needsAttention": "Perlu Perhatian",
+        "attention": {
+          "orders": {
+            "title": "Pesanan Untuk Dipenuhi",
+            "detail": "Sedia untuk dibungkus dan diserahkan",
+            "action": "Penuhi Pesanan",
+            "detailEarlier": "Termasuk pesanan sebelum tempoh ini"
+          },
+          "messages": {
+            "title": "Mesej Belum Dibaca",
+            "detail": "Soalan pelanggan dalam Peti Masuk",
+            "action": "Buka Peti Masuk"
+          },
+          "lowStock": {
+            "title": "Stok Rendah",
+            "action": "Tambah Stok"
+          },
+          "setup": {
+            "title": "Persediaan Inventori",
+            "detail": "Produk tanpa rekod stok",
+            "action": "Sediakan Stok"
+          }
+        },
+        "kpi": {
+          "revenue": "Hasil",
+          "orders": "Pesanan",
+          "averageOrder": "Purata Pesanan",
+          "repeatCustomers": "Pelanggan Berulang",
+          "repeatNote": "membuat pesanan lebih daripada sekali",
+          "noBuyers": "Belum ada pembeli",
+          "vsPrevious": "berbanding tempoh sebelumnya",
+          "includesAllOrders": "termasuk ujian & demo",
+          "noActivityInRange": "Tiada jualan dalam tempoh ini",
+          "noOrdersInRange": "Tiada pesanan dalam tempoh ini",
+          "noPriorPeriod": "Tiada data tempoh sebelumnya",
+          "selectedRangeNote": "Tempoh dipilih · termasuk ujian & demo",
+          "noPaidOrders": "Belum ada pesanan dibayar",
+          "zeroPercent": "0%"
+        },
+        "chart": {
+          "chart": "Carta",
+          "table": "Jadual",
+          "peak": "Puncak: {{label}} · {{value}}",
+          "period": "Tempoh",
+          "view": "Paparan carta"
+        },
+        "products": {
+          "title": "Produk",
+          "topSelling": "Paling Laris",
+          "highestRated": "Penilaian Tertinggi",
+          "product": "Produk",
+          "rating": "Penilaian",
+          "sold": "Terjual",
+          "revenue": "Hasil",
+          "noReviews": "Tiada ulasan",
+          "inStock_one": "{{count}} dalam stok",
+          "inStock_other": "{{count}} dalam stok",
+          "leftInStock_one": "Tinggal {{count}} dalam stok",
+          "leftInStock_other": "Tinggal {{count}} dalam stok",
+          "empty": "Tiada jualan produk dalam tempoh ini.",
+          "rank": "#{{rank}}"
+        },
+        "outlets": {
+          "title": "Cawangan",
+          "locations_one": "{{count}} lokasi",
+          "locations_other": "{{count}} lokasi",
+          "open": "Dibuka",
+          "closed": "Ditutup",
+          "paused": "Dijeda",
+          "ordersShare": "{{orders}} pesanan · {{share}}%",
+          "empty": "Belum ada cawangan."
+        },
+        "reviews": {
+          "title": "Ulasan Pelanggan",
+          "latest": "Terkini",
+          "empty": "Belum ada ulasan.",
+          "ratingLabel": "{{rating}} daripada 5"
+        },
+        "orders": {
+          "title": "Pesanan Terkini",
+          "all": "Semua",
+          "pending": "Belum Selesai",
+          "unverified": "Belum Disahkan",
+          "fulfilled": "Dipenuhi",
+          "order": "Pesanan",
+          "date": "Tarikh",
+          "items": "Item",
+          "outlet": "Cawangan",
+          "payment": "Bayaran",
+          "fulfilment": "Pemenuhan",
+          "total": "Jumlah",
+          "paid": "Dibayar",
+          "ready": "Sedia",
+          "cancelled": "Dibatalkan",
+          "empty": "Tiada pesanan dalam paparan ini.",
+          "openOrder": "Buka pesanan {{order}}"
+        },
+        "restock": {
+          "status": "{{available}} tersedia · rendah pada {{threshold}}",
+          "quantity": "Kuantiti dalam stok untuk {{name}}",
+          "decrease": "Kurangkan {{name}}",
+          "increase": "Tambah {{name}}",
+          "addMany": "+{{amount}}",
+          "save": "Simpan",
+          "savedShort": "Disimpan",
+          "saved": "Stok dikemas kini untuk {{name}}",
+          "failed": "Stok tidak dapat dikemas kini. Cuba lagi.",
+          "viewProducts": "Urus produk"
+        },
+        "links": {
+          "products": "Urus produk",
+          "outlets": "Urus cawangan",
+          "reviews": "Analitik penuh",
+          "orders": "Semua pesanan"
+        }
+      }
     },
     "revenueAssistant": {
-      "title": "Pembantu Hasil",
-      "regenerate": "Jana semula",
-      "generating": "Menjana…",
+      "title": "Cadangan Kedai",
+      "regenerate": "Segar semula",
+      "generating": "Mengemas kini…",
       "generatingActions": "Menyemak penyenaraian, tempahan dan ulasan anda…",
       "generateFailed": "Tidak dapat menjana cadangan sekarang.",
       "noData": "Tiada isu ditemui pada penyenaraian, tempahan atau ulasan anda buat masa ini — semak semula apabila lebih banyak aktiviti berlaku.",
       "aiGenerated": "Dijana AI",
-      "ruleBased": "Ringkasan berasaskan peraturan (AI tidak tersedia)"
+      "ruleBased": "Ringkasan berasaskan peraturan (AI tidak tersedia)",
+      "actions": {
+        "editListing": "Sunting produk",
+        "openBookings": "Urus slot",
+        "reviewFeedback": "Lihat ulasan"
+      }
     },
     "analytics": {
       "noVendor": "Tiada vendor diluluskan dipautkan kepada akaun ini.",
@@ -851,7 +1071,10 @@
       "onThisPage_other": "{{count}} pada halaman ini",
       "allBookings": "Semua tempahan",
       "workspaceTabs": "Ruang kerja tempahan",
-      "statusFilter": "Status tempahan"
+      "statusFilter": "Status tempahan",
+      "ownerReadOnlyBannerTitle": "Waktu operasi mingguan dan cuti diuruskan oleh Pengurus Cawangan",
+      "ownerReadOnlyBannerBody": "Anda masih boleh menyemak tempahan, mendaftar masuk tetamu dan mengurus slot masa di sini. Untuk menyunting waktu operasi mingguan atau cuti, tetapkan atau gunakan akaun Pengurus Cawangan melalui Cawangan.",
+      "manageOutletsCta": "Ke halaman Cawangan"
     },
     "inbox": {
       "filter": {
@@ -887,7 +1110,11 @@
       "malaysiaOutlet": "Cawangan Malaysia",
       "noMessages": "Belum ada mesej",
       "lastMessage": "Mesej terakhir anda",
-      "noConversationSelected": "Tiada perbualan dipilih"
+      "noConversationSelected": "Tiada perbualan dipilih",
+      "filters": {
+        "all": "Semua",
+        "unread": "Belum dibaca"
+      }
     },
     "scanner": {
       "eyebrow": "Kaunter penebusan",
@@ -1047,6 +1274,8 @@
       "price": "Harga"
     },
     "orders": {
+      "preparing": "Sedang disediakan",
+      "scanToFulfil": "Imbas QR untuk menunaikan pesanan",
       "csv": {
         "orderId": "ID Pesanan",
         "customer": "Pelanggan",
@@ -1256,7 +1485,7 @@
       "catalogueManagement": "Pengurusan katalog",
       "title": "Produk & aktiviti",
       "assignedOutlet": "Cawangan ditugaskan",
-      "attentionNeeded": "Persediaan / stok rendah / tempahan",
+      "attentionNeeded": "Perlu persediaan atau stok",
       "outletsManaged": "Outlet",
       "addListing": "Tambah penyenaraian",
       "allTypes": "Semua jenis",
@@ -1272,6 +1501,7 @@
       "listingColumn": "Penyenaraian",
       "outletColumn": "Cawangan",
       "priceColumn": "Harga",
+      "availabilityColumn": "Ketersediaan",
       "statusColumn": "Status",
       "actionColumn": "Tindakan",
       "selectListing": "Pilih {{name}}",
@@ -1351,7 +1581,11 @@
       "featuredBannerTitle_other": "Pilihan Utama Profil ({{count}}/4)",
       "featuredBannerDesc": "Pilih sehingga 4 produk utama untuk dipaparkan secara menonjol di profil vendor anda.",
       "featuredToggleHint": "Sehingga 4 produk dipaparkan di profil vendor awam anda. Gunakan bintang pada produk untuk menambah atau membuangnya.",
-      "statusFilter": "Status produk"
+      "statusFilter": "Status produk",
+      "ownerReadOnlyBannerTitle": "Suntingan penyenaraian diuruskan oleh Pengurus Cawangan",
+      "ownerReadOnlyBannerBody": "Anda boleh menyemak produk, mengeksport CSV dan menanda sehingga 4 produk pilihan di sini. Untuk menambah, menyunting atau mengarkibkan penyenaraian, tetapkan atau gunakan akaun Pengurus Cawangan melalui Cawangan.",
+      "manageOutletsCta": "Urus cawangan & pengurus",
+      "ownerHeaderDescription": "Semak penyenaraian dan pilih sehingga 4 produk pilihan merentas cawangan anda."
     },
     "profile": {
       "loading": "Memuatkan profil perniagaan…",
@@ -1422,7 +1656,10 @@
         "arts_and_crafts": "Seni & kraf",
         "wellness": "Kesejahteraan",
         "retail": "Runcit",
-        "other": "Lain-lain"
+        "other": "Lain-lain",
+        "restaurant": "Restoran & F&B",
+        "tour_operator": "Pengendali pelancongan",
+        "adventure": "Pengembaraan & aktiviti"
       },
       "statusLabels": {
         "approved": "Diluluskan",
@@ -1436,7 +1673,21 @@
         "rejected": "Kemas kini butiran diminta sebelum menghantar semula profil.",
         "suspended": "Profil anda disembunyikan sementara akaun disemak."
       },
-      "notSelected": "Belum dipilih"
+      "notSelected": "Belum dipilih",
+      "businessTypesLimit": "(Pilih sehingga {{max}})",
+      "businessTypesCount": "{{selected}}/{{max}}",
+      "primaryCategoryBadge": "Utama",
+      "otherCategoryHint": "Memilih Lain-lain? Nyatakan jenis perniagaan anda secara ringkas dalam kotak Penerangan di bawah untuk mempercepatkan semakan.",
+      "primaryCategoryHint": "Kategori pertama yang anda pilih menjadi kategori Utama. Nyahtanda untuk menaikkan pilihan seterusnya.",
+      "businessTypesAtLimit": "Had maksimum {{max}} kategori telah dipilih. Nyahtanda satu pilihan untuk menukar.",
+      "businessTypesRequired": "Pilih sekurang-kurangnya satu kategori perniagaan.",
+      "businessTypesTooMany": "Pilih maksimum {{max}} kategori perniagaan sebelum menyimpan.",
+      "tabs": {
+        "identity": "Identiti jenama",
+        "visuals": "Visual & galeri",
+        "location": "Halaman & pautan",
+        "documents": "Pengesahan"
+      }
     },
     "register": {
       "invitationNotFound": "Jemputan vendor tidak ditemui",
@@ -1471,7 +1722,7 @@
       "uploadCheckFailed": "Muat naik CSV gagal. Semak fail dan cuba lagi.",
       "uploadTryAgain": "Muat naik CSV gagal. Sila cuba lagi.",
       "failedRows": "Baris gagal: {{details}}",
-      "uploadedForReview": "{{count}} baucar dimuat naik untuk semakan pentadbir.",
+      "uploadedForReview": "{{count}} baucar dimuat naik untuk kelulusan Pemilik Vendor.",
       "generatedCodes": "{{count}} kod dijana dengan awalan {{prefix}}.",
       "uploaded": "{{count}} baucar dimuat naik.",
       "draftClearFailed": "Muat naik baucar berjaya, tetapi draf yang disimpan tidak dapat dibersihkan.",
@@ -1496,7 +1747,7 @@
       "salesGenerated": "Jualan dijana",
       "discountCost": "Kos diskaun",
       "netRevenueImpact": "Kesan hasil bersih",
-      "bestPerformingPrefix": "Baucar terbaik · ",
+      "bestPerformingPrefix": "Baucar terbaik",
       "usesCount": "{{count}} penggunaan",
       "unlimitedUsage": "Penggunaan tanpa had",
       "usageCap": "{{percent}}% daripada had penggunaan",
@@ -1533,6 +1784,7 @@
       "outletValue": "Cawangan: {{outlet}}",
       "bulkCreation": "Penciptaan pukal",
       "uploadVoucherCsv": "Muat naik CSV baucar",
+      "csvPublishNotice": "Pelanggan yang layak boleh menggunakan baucar ini sebaik sahaja ia sah.",
       "closeCsvUpload": "Tutup muat naik CSV",
       "createCsvHere": "Cipta CSV di sini",
       "csvBuilderDescription": "Isi medan baucar dengan menu pilihan. Nama lajur dan UUID tidak diperlukan.",
@@ -1545,6 +1797,9 @@
       "codePrefix": "Awalan untuk kod kosong",
       "codePrefixHelp": "Contoh: TRAVEL001, TRAVEL002. Gunakan 2–20 huruf atau nombor.",
       "csvFormatHelp": "CSV yang dicipta di sini telah diformat. Fail sedia ada masih memerlukan lajur wajib dalam templat.",
+      "csvDropzoneTitle": "Lepaskan fail CSV di sini atau pilih fail",
+      "csvDropzoneHint": "Format .csv · klik untuk memilih daripada peranti",
+      "removeCsvFile": "Buang fail",
       "cancel": "Batal",
       "uploading": "Memuat naik…",
       "confirm": "Sahkan",
@@ -1569,8 +1824,8 @@
       "offer": "Tawaran baucar",
       "generatedCodes_one": "{{count}} kod dijana dengan awalan {{prefix}}.",
       "generatedCodes_other": "{{count}} kod dijana dengan awalan {{prefix}}.",
-      "uploadedForReview_one": "{{count}} baucar dimuat naik untuk semakan pentadbir.",
-      "uploadedForReview_other": "{{count}} baucar dimuat naik untuk semakan pentadbir.",
+      "uploadedForReview_one": "{{count}} baucar dimuat naik untuk kelulusan Pemilik Vendor.",
+      "uploadedForReview_other": "{{count}} baucar dimuat naik untuk kelulusan Pemilik Vendor.",
       "uploaded_one": "{{count}} baucar dimuat naik.",
       "uploaded_other": "{{count}} baucar dimuat naik.",
       "batchUpdated_one": "{{count}} baucar dikemas kini.",
@@ -1582,7 +1837,10 @@
       "usesCount_one": "{{count}} penggunaan",
       "usesCount_other": "{{count}} penggunaan",
       "otherStatuses": "Status lain",
-      "statusFilter": "Status baucar"
+      "statusFilter": "Status baucar",
+      "bestVoucherSummary": "{{count}} penggunaan · Jualan RM{{revenue}} · diskaun RM{{discount}} · kesan bersih RM{{impact}}",
+      "bestVoucherSummary_one": "{{count}} penggunaan · Jualan RM{{revenue}} · diskaun RM{{discount}} · kesan bersih RM{{impact}}",
+      "bestVoucherSummary_other": "{{count}} penggunaan · Jualan RM{{revenue}} · diskaun RM{{discount}} · kesan bersih RM{{impact}}"
     },
     "settlement": {
       "simulated": "Bayaran ujian · tidak boleh dikeluarkan",
@@ -1820,7 +2078,10 @@
         "title": "Tajuk",
         "sender": "Penghantar",
         "date": "Tarikh"
-      }
+      },
+      "all": "Semua",
+      "unreadOnly": "Belum dibaca",
+      "openFullPage": "Buka halaman penuh"
     },
     "events": {
       "phase": {
@@ -1881,6 +2142,12 @@
         "resumeDraft": "Sambung draf",
         "discardDraft": "Buang draf"
       },
+      "tabs": {
+        "menuAndQuota": "Menu & Kuota",
+        "pickupTimes": "Masa Pengambilan",
+        "staffAndSettings": "Kakitangan & Tetapan",
+        "ariaLabel": "Tetapan lokasi"
+      },
       "locations": {
         "title": "Lokasi",
         "description": "Daftar secara berasingan untuk setiap lokasi yang ingin anda sertai.",
@@ -1894,7 +2161,12 @@
         "count_one": "{{count}} lokasi",
         "count_other": "{{count}} lokasi",
         "joined": "Menyertai {{joined}} daripada {{total}}",
-        "stallShort": "Gerai {{stall}}"
+        "stallShort": "Gerai {{stall}}",
+        "badgeJoinedStall": "Menyertai · Gerai {{stall}}",
+        "badgeJoined": "Menyertai",
+        "badgeOpen": "Dibuka",
+        "badgeClosed": "Ditutup",
+        "selectAria": "Lokasi acara"
       },
       "registrationStatus": {
         "withdrawn": "Menarik diri",
@@ -1920,7 +2192,11 @@
         "saveError": "Tidak dapat mengemas kini item.",
         "quantityInvalid": "Kuantiti harian mestilah nombor bulat dari 0 hingga 10,000.",
         "turnOff": "Matikan",
-        "turnOn": "Hidupkan"
+        "turnOn": "Hidupkan",
+        "toggleAria": "Tukar status {{name}}",
+        "empty": "Belum ada item ditetapkan untuk lokasi ini.",
+        "activeLabel": "Aktif",
+        "pausedLabel": "Dimatikan"
       },
       "pickup": {
         "title": "Masa pengambilan",
@@ -1935,6 +2211,8 @@
         "to": "Hingga",
         "max": "Maksimum item",
         "add": "Tambah masa",
+        "addSlot": "Tambah slot masa",
+        "cancelAdd": "Batal",
         "remove": "Buang masa pengambilan",
         "confirmRemove": "Buang masa pengambilan ini?",
         "saved": "Masa pengambilan disimpan.",
@@ -1953,6 +2231,8 @@
       },
       "withdraw": {
         "action": "Tarik diri dari lokasi ini",
+        "dangerZoneTitle": "Zon bahaya",
+        "dangerZoneDescription": "Menarik diri akan membatalkan gerai anda di lokasi ini dan memulangkan bayaran semua tempahan pelanggan yang terjejas.",
         "prompt": "Mengapa anda menarik diri? Pelanggan yang menempah di sini akan dibayar balik.",
         "reasonRequired": "Berikan sebab sekurang-kurangnya 5 aksara.",
         "error": "Anda tidak dapat menarik diri dari lokasi ini.",
@@ -1979,6 +2259,9 @@
         "resetConfirm": "Tetapkan semula pautan? Pautan semasa tidak lagi boleh digunakan untuk menyertai; kakitangan sedia ada kekal mempunyai akses.",
         "validUntil": "Sah sehingga {{date}}",
         "membersEmpty": "Belum ada kakitangan",
+        "emptyHint": "Cipta pautan untuk membolehkan pembantu di lokasi mengimbas kod QR pengambilan pelanggan di gerai ini.",
+        "ownerOnly": "Hanya pemilik perniagaan boleh mengurus pautan kakitangan di lokasi.",
+        "pendingApprovalHint": "Pautan kakitangan di lokasi akan tersedia selepas gerai anda diluluskan.",
         "joinedAt": "Menyertai {{date}}",
         "remove": "Keluarkan",
         "removeConfirm": "Keluarkan {{name}}? Mereka tidak lagi boleh mengimbas di gerai ini, walaupun dengan pautan.",
@@ -2008,13 +2291,30 @@
       "empty": "Tiada tempahan untuk tempoh ini.",
       "order": "Pesanan",
       "pickup": "Pengambilan",
+      "pickupWindow": "Tempoh Pengambilan",
       "item": "Item acara",
       "total": "Jumlah",
       "status": "Status",
+      "action": "Tindakan",
+      "viewDetails": "Butiran",
+      "detailTitle": "Butiran tempahan",
+      "closeDetails": "Tutup butiran",
+      "customer": "Pelanggan",
+      "guestCustomer": "Tetamu",
+      "location": "Lokasi",
+      "quantity": "Kuantiti",
+      "allLocations": "Semua lokasi",
+      "locationFilter": "Tapis mengikut lokasi",
+      "searchPlaceholder": "Cari pesanan, item atau pelanggan…",
+      "noMatches": "Tiada tempahan sepadan dengan penapis anda.",
+      "noCollected": "Belum ada tempahan yang diambil.",
+      "clearDate": "Kosongkan tarikh",
+      "scanToCollect": "Imbas untuk serah",
       "free": "Percuma",
       "collected": "Telah diambil",
       "toCollect": "Belum diambil",
       "progress": "{{collected}} daripada {{total}} diambil",
+      "progressShort": "{{collected}} / {{total}} diambil",
       "showToCollect": "Belum diambil sahaja",
       "showAll": "Semua tempahan",
       "viewFilter": "Paparan tempahan",
@@ -2493,7 +2793,8 @@
     "savingDraft": "Sedang menyimpan draf…",
     "selectCategory": "Pilih kategori…",
     "selectOutlet": "Pilih outlet…",
-    "submitReview": "Hantar untuk Semakan",
+    "submitReview": "Simpan Produk",
+    "created": "Produk telah dicipta.",
     "submitted": "Produk dihantar untuk semakan.",
     "submitting": "Sedang menghantar…",
     "tags": "Tag",
@@ -2532,7 +2833,8 @@
     "publishToGoLive": "Terbitkan untuk disiarkan",
     "published": "Diterbitkan",
     "title": "Halaman kedai",
-    "viewPublicShop": "Lihat kedai awam"
+    "viewPublicShop": "Lihat kedai awam",
+    "openOutletStudio": "Buka Studio Cawangan"
   },
   "slotForm": {
     "add": "Tambah Slot",
@@ -2576,6 +2878,7 @@
     "priceOffsetPlaceholder": "Perbezaan Harga (RM)",
     "quantityPrompt": "Kemas kini jumlah kuantiti:",
     "reservedShort": "ditempah",
+    "reservedQuantity": "({{quantity}} ditempah)",
     "setDefault": "Tetapkan Lalai",
     "title": "Varian & Inventori"
   },
@@ -2589,6 +2892,7 @@
     "saveDraft": "Simpan draf",
     "saving": "Menyimpan…",
     "working": "Sedang diproses…",
+    "export": "Eksport",
     "exportCsv": "Eksport CSV",
     "exportReadableCsv": "Eksport CSV untuk dibaca",
     "refresh": "Muat semula",
@@ -2888,10 +3192,10 @@
       "buyXGetY": "Beli X, dapat Y percuma",
       "code": "Kod",
       "codeGenerated": "Kod baucar unik dijana.",
-      "confirmDescription": "Ia akan dibuat tidak aktif sehingga pentadbir meluluskannya.",
-      "confirmTitle": "Hantar baucar ini untuk semakan?",
+      "confirmDescription": "Pelanggan yang layak boleh menggunakan baucar ini sebaik sahaja ia sah.",
+      "confirmTitle": "Cipta baucar ini?",
       "create": "Cipta Baucar",
-      "created": "Baucar dicipta dan dihantar untuk semakan.",
+      "created": "Baucar telah dicipta.",
       "discountValue": "Nilai diskaun",
       "exampleCode": "cth. SUMMER24",
       "exampleName": "cth. Istimewa Musim Panas",
@@ -2936,7 +3240,8 @@
         "limits": "Had",
         "validity": "Tempoh sah",
         "where": "Tempat digunakan"
-      }
+      },
+      "currencyPrefix": "RM"
     },
     "csv": {
       "addAnotherRow": "Tambah baris baucar lain",
@@ -3025,5 +3330,175 @@
     "orderStatusValue": "Status pesanan: {{status}}",
     "bookingReference": "{{date}} · #{{reference}}",
     "specificOutletOptional": "Cawangan tertentu (pilihan)"
+  },
+  "studio": {
+    "loading": "Memuatkan Studio Cawangan...",
+    "backToShop": "Kembali ke Kedai",
+    "shop": "Kedai",
+    "outletStudio": "Studio Cawangan",
+    "colorPicker": {
+      "hue": "Rona",
+      "opacity": "Kelegapan",
+      "hex": "HEX"
+    },
+    "toolbar": {
+      "moveUp": "Naik ke atas",
+      "moveBlockUp": "Gerak blok ke atas",
+      "moveDown": "Turun ke bawah",
+      "moveBlockDown": "Gerak blok ke bawah",
+      "toggleMobileWidth": "Tukar lebar mudah alih",
+      "halfWidth": "1/2",
+      "fullWidth": "Penuh",
+      "showOnMobile": "Tunjuk di Mudah Alih",
+      "hideOnMobile": "Sembunyi di Mudah Alih",
+      "cycleWidth": "Tukar lebar",
+      "duplicateShortcut": "Duplikasi (Cmd+D)",
+      "duplicateBlock": "Duplikasi blok",
+      "deleteShortcut": "Padam (Backspace)",
+      "deleteBlock": "Padam blok"
+    },
+    "mediaPicker": {
+      "dialogLabel": "Pemilih media kedai",
+      "title": "Pilih foto",
+      "subtitle": "Pilih daripada pustaka Kedai rasmi anda atau muat naik foto baharu.",
+      "closeLabel": "Tutup pemilih media",
+      "shopLibraryTab_one": "Pustaka kedai ({{count}})",
+      "shopLibraryTab_other": "Pustaka kedai ({{count}})",
+      "uploadNewTab": "Muat naik baharu",
+      "officialShopPhotos": "Foto Kedai rasmi",
+      "cover": "Muka Hadapan",
+      "noPhotosTitle": "Tiada foto Kedai rasmi lagi",
+      "noPhotosDescription": "Muat naik foto di sini atau tambahkannya dalam maklumat asas Kedai untuk digunakan semula di Studio Cawangan.",
+      "uploadPhotoAction": "Muat naik foto",
+      "otherStudioPhotos": "Foto lain yang digunakan dalam Studio",
+      "formatsHint": "JPG, PNG, atau WebP",
+      "alsoSaveToShopPhotos": "Simpan juga ke foto Kedai (tersedia dalam galeri Kedai anda)"
+    },
+    "builder": {
+      "previewViewport": "Pratonton paparan",
+      "undoShortcut": "Buat asal (Cmd/Ctrl+Z)",
+      "redoShortcut": "Buat semula (Cmd/Ctrl+Shift+Z)",
+      "preview": "Pratonton",
+      "previewOptions": "Pilihan pratonton",
+      "cleanDraftPreview": "Pratonton draf bersih",
+      "publishedVersionPreview": "Pratonton versi diterbitkan",
+      "viewPublicShop": "Lihat kedai awam",
+      "moreActions": "Tindakan lanjut",
+      "saveShortcut": "⌘S",
+      "resetToPublished": "Tetap semula ke versi diterbitkan",
+      "dismiss": "Tutup",
+      "blocks": "Blok",
+      "canvas": "Kanvas",
+      "inspector": "Inspektor",
+      "removed": "Dibuang",
+      "undo": "Buat asal"
+    },
+    "palette": {
+      "storefrontTemplates": "Templat halaman kedai",
+      "storefrontTemplatesDesc": "Tukar susun atur bila-bila masa. Olah semula mengekalkan foto dan teks sebenar anda, dan boleh dibuat asal dengan Cmd+Z.",
+      "remixMyContent": "Olah semula kandungan saya",
+      "startFreshWithTemplate": "Mula baharu dengan templat",
+      "sectionPresets": "Pratetap bahagian",
+      "canvasAndBrand": "Kanvas & Jenama",
+      "pageBackground": "Latar belakang halaman",
+      "canvasBackground": "Latar belakang kanvas",
+      "brandAccent": "Warna aksen jenama",
+      "typography": "Tipografi",
+      "cardsAndRhythm": "Kad & Ritma",
+      "cardFraming": "Bingkai kad",
+      "cornerRadius": "Jejari bucu",
+      "pxUnit": "px",
+      "gridGap": "Jarak grid",
+      "searchAndSeo": "Carian & SEO"
+    },
+    "inspector": {
+      "focalPoint": "Titik fokus",
+      "focalPointMeta": "{{x}}% · {{y}}%",
+      "imageFocalPoint": "Titik fokus imej",
+      "pageOverview": "Gambaran halaman",
+      "layersCount_one": "Lapisan ({{count}})",
+      "layersCount_other": "Lapisan ({{count}})",
+      "heroBanner": "Sepanduk utama",
+      "topBadge": "Atas",
+      "quickTheme": "Tema pantas",
+      "canvasSurface": "Permukaan kanvas",
+      "canvasBackground": "Latar belakang kanvas",
+      "cardCorners": "Bucu kad",
+      "pxUnit": "px",
+      "emptyHint": "Klik mana-mana blok pada kanvas untuk mengedit kandungan, permukaan, atau susun atur responsifnya. Klik dua kali teks untuk mengedit terus.",
+      "selected": "Dipilih",
+      "showEyebrowBadge": "Tunjuk lencana kecil atas",
+      "eyebrowBadge": "Lencana kecil atas",
+      "eyebrowExamplePlaceholder": "cth. Resort tepi pantai",
+      "featuredProductsAnchorPlaceholder": "#featured-products",
+      "heroHeight": "Ketinggian sepanduk utama",
+      "overlayScrim": "Lapisan gelap",
+      "selectedBlock": "Blok dipilih",
+      "optionalShortBadge": "Lencana pendek pilihan",
+      "videoUrlLabel": "URL TikTok, Reels, atau YouTube",
+      "voucherCodeOverride": "Kod baucar (gantian pilihan)",
+      "voucherCodePlaceholder": "Paut baucar cawangan aktif secara automatik",
+      "discountLabel": "Label diskaun",
+      "discountLabelPlaceholder": "cth. DISKAUN 15% tempahan terus",
+      "whatsappLabel": "Nombor atau URL WhatsApp",
+      "wazeLabel": "Pautan atau alamat Waze",
+      "autoUsesAddress": "Guna alamat cawangan secara automatik",
+      "googleMapsLabel": "Pautan atau alamat Google Maps",
+      "phoneNumber": "Nombor telefon",
+      "sourceMode": "Mod sumber",
+      "columns": "Lajur",
+      "colsCount_one": "{{count}} lajur",
+      "colsCount_other": "{{count}} lajur",
+      "visibleFields": "Medan dipaparkan",
+      "showPrice": "Tunjuk harga",
+      "showDescription": "Tunjuk penerangan",
+      "showBookingTag": "Tunjuk tag tempahan",
+      "galleryDisplay": "Paparan galeri",
+      "addPhoto": "Tambah foto",
+      "questionsCount_one": "Soalan ({{count}})",
+      "questionsCount_other": "Soalan ({{count}})",
+      "addItem": "Tambah item",
+      "remove": "Buang",
+      "spacerHeight": "Ketinggian ruang",
+      "customizeDisplayCopy": "Sesuaikan teks paparan:",
+      "layoutAndSpacing": "Susun Atur & Jarak",
+      "width": "Lebar",
+      "aspectRatio": "Nisbah aspek",
+      "minHeight": "Ketinggian minimum",
+      "heightDensity": "Kepadatan ketinggian",
+      "align": "Jajaran",
+      "padding": "Ruang dalam",
+      "surfaceAndBackground": "Permukaan & Latar Belakang",
+      "surfaceColor": "Warna permukaan",
+      "startColor": "Warna mula",
+      "gradientStart": "Permulaan kecerunan",
+      "endColor": "Warna akhir",
+      "gradientEnd": "Penghujung kecerunan",
+      "angle": "Sudut",
+      "scrimStrength": "Kepekatan lapisan",
+      "cardFraming": "Bingkai kad",
+      "buttonStyle": "Gaya butang",
+      "mobileOverride": "Tetapan mudah alih",
+      "mobileWidth": "Lebar mudah alih",
+      "hideOnMobile": "Sembunyi di Mudah Alih"
+    },
+    "canvas": {
+      "hiddenOnMobile": "Disembunyikan di Mudah Alih",
+      "dragToResizeWidth": "Seret untuk ubah lebar",
+      "dragToResizeHeight": "Seret untuk ubah tinggi",
+      "dragCornerToResize": "Seret bucu untuk ubah lebar & tinggi",
+      "removeSection": "Buang bahagian",
+      "remove": "Buang",
+      "mobileLayoutCustom": "Susun atur mudah alih (tetapan tersuai)",
+      "mobileLayoutAuto": "Susun atur mudah alih (dipetakan automatik)",
+      "syncWithDesktop": "Segerak dengan Desktop",
+      "resizeHeroHeight": "Ubah tinggi sepanduk utama",
+      "dragToResizeHeroHeight": "Seret untuk ubah tinggi sepanduk utama",
+      "heroSizeReadout": "Utama · {{height}}px",
+      "emptySection": "Bahagian kosong — seret blok ke sini atau tekan <keycap>/</keycap> untuk masukkan",
+      "addBlock": "Tambah blok",
+      "newSection": "+ Bahagian baharu",
+      "quickInsertBlock": "Masukkan blok pantas"
+    }
   }
 }

@@ -1,6 +1,6 @@
 // P2 — Member 2: Fulfil order item (B4)
 // POST /api/vendors/[vendorId]/orders/[orderItemId]/fulfil
-// Updates fulfil_status: pending → ready → fulfilled
+// Fulfils paid items from pending or ready.
 
 import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
 import { fulfilSchema } from '@/lib/validation/vendor-schemas';
@@ -32,15 +32,16 @@ export async function POST(request: Request, { params }: Props) {
 
   const product = Array.isArray(item.products) ? item.products[0] : item.products;
   const category = Array.isArray(product?.categories) ? product.categories[0] : product?.categories;
+  const categorySlug = item.food_fulfilment_mode ? 'food' : category?.slug;
   if (newStatus === 'fulfilled' && !canUseGenericFoodFulfilment({
-    categorySlug: category?.slug,
+    categorySlug,
     scannedAt: item.food_qr_scanned_at,
     retailScannedAt: item.retail_qr_scanned_at,
     requiresBooking: product?.requires_booking,
     productType: product?.product_type,
     isEventPickup: Boolean(item.event_location_id || item.event_listing_id || item.slot_starts_at),
   })) {
-    return apiFail(category?.slug === 'retail' ? 'RETAIL_QR_REQUIRED' : 'FOOD_QR_REQUIRED', category?.slug === 'retail' ? 'Retail orders must be scanned before collection' : 'Food orders must be scanned at the correct outlet before fulfilment', 409);
+    return apiFail(categorySlug === 'retail' ? 'RETAIL_QR_REQUIRED' : 'FOOD_QR_REQUIRED', categorySlug === 'retail' ? 'Retail orders must be scanned before collection' : 'Food orders must be scanned at the correct outlet before fulfilment', 409);
   }
 
   // Validate state transition
@@ -49,6 +50,9 @@ export async function POST(request: Request, { params }: Props) {
     return apiFail('INVALID_STATE', 'Order must be paid before fulfilling items', 400);
   }
 
+  if (newStatus === 'ready' && categorySlug === 'food') {
+    return apiFail('INVALID_STATE', 'Food orders are prepared as soon as payment is confirmed', 400);
+  }
   if (newStatus === 'ready' && item.fulfil_status !== 'pending') {
     return apiFail('INVALID_STATE', `Cannot mark ready: current status is ${item.fulfil_status}`, 400);
   }

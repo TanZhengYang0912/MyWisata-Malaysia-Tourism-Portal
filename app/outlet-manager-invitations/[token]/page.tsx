@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { Building2, CheckCircle2, Globe, LockKeyhole, Mail } from "lucide-react";
 import { validatePassword } from "@/lib/auth/password-policy";
 import { createClient } from "@/lib/supabase/client";
+import { useAuth } from "@/components/providers/auth";
 import { HumanVerification, useHumanVerification } from "@/components/shared/human-verification";
 import { Button } from "@/components/ui/button";
 import { PasswordStrengthMeter } from "@/components/shared/password-strength-meter";
@@ -25,6 +26,7 @@ export default function OutletManagerInvitationPage() {
   const params = useParams<{ token: string }>();
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
+  const { refreshUser } = useAuth();
   const { t } = useTranslation("auth");
   const [invitation, setInvitation] = useState<Invitation | null>(null);
   const [sessionEmail, setSessionEmail] = useState("");
@@ -61,13 +63,17 @@ export default function OutletManagerInvitationPage() {
 
   async function accept() {
     setBusy(true); setError(""); setMessage("");
-    const response = await fetch(`/api/outlet-manager-invitations/${encodeURIComponent(params.token)}`, { method: "POST" });
-    const body = await response.json().catch(() => ({}));
-    setBusy(false);
-    if (!response.ok) { setError(body.error?.message || t("outletInvitation.acceptError")); return; }
-    setMessage(t("outletInvitation.accepted"));
-    router.push("/vendor/announcements");
-    router.refresh();
+    try {
+      const response = await fetch(`/api/outlet-manager-invitations/${encodeURIComponent(params.token)}`, { method: "POST" });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) { setError(body.error?.message || t("outletInvitation.acceptError")); return; }
+      setMessage(t("outletInvitation.accepted"));
+      await refreshUser();
+      router.push("/vendor/dashboard");
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function authenticate(event: React.FormEvent<HTMLFormElement>) {

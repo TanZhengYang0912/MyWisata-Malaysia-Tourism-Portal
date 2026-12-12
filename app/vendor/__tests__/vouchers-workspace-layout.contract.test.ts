@@ -18,8 +18,8 @@ describe("vendor voucher management workspace", () => {
     );
   });
 
-  it("uses the reusable compact metric treatment rather than oversized cards", () => {
-    expect(source).toContain('density="compact"');
+  it("uses a flat unified metric strip rather than fragmented oversized cards", () => {
+    expect(source).toContain("<VendorMetricStrip");
     expect(metricSource).toContain('density?: "comfortable" | "compact"');
     // The voucher card delegates its compact treatment to the shared Vendor metric card.
     expect(metricSource).toContain("VendorMetricCard");

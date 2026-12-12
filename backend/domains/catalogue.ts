@@ -62,8 +62,8 @@ async function readInBatches<T>(ids: string[], read: (batch: string[]) => Promis
 export async function getVendors(db: SupabaseClient = supabase, vendorIds?: string[]): Promise<VendorSummary[]> {
   const selectVendors = async (includeOutletBadges: boolean) => {
     const select = () => db.from("vendors").select(includeOutletBadges
-      ? "id,name,status,kind,logo_url,cover_url,outlets(id,name,city,state,status,review_status,operating_hours,badge_slugs)"
-      : "id,name,status,kind,logo_url,cover_url,outlets(id,name,city,state,status,review_status,operating_hours)");
+      ? "id,name,status,kind,logo_url,cover_url,outlets!outlets_vendor_id_fkey(id,name,city,state,status,review_status,operating_hours,badge_slugs)"
+      : "id,name,status,kind,logo_url,cover_url,outlets!outlets_vendor_id_fkey(id,name,city,state,status,review_status,operating_hours)");
     const { data, error } = vendorIds
       ? await readInBatches<VendorWithOutletsRow>(vendorIds, (batch) => select().in("id", batch))
       : await select();
@@ -145,10 +145,10 @@ function getVendorLogoUrl(slug: string | null | undefined): string | null {
   return vendorImageUrl(path);
 }
 
-const OUTLET_SELECT = "id,vendor_id,name,address,city,state,lat,lng,operating_hours,phone,status,wheelchair_accessible,pet_friendly,food_service_modes,badge_slugs,accommodation_type_slugs,outlet_pages(hero_url),vendors(name,slug,status,products(categories(name,slug)))";
+const OUTLET_SELECT = "id,vendor_id,name,address,city,state,lat,lng,operating_hours,phone,status,wheelchair_accessible,pet_friendly,food_service_modes,badge_slugs,accommodation_type_slugs,outlet_pages(hero_url),vendors!outlets_vendor_id_fkey(name,slug,status,products(categories(name,slug)))";
 const OUTLET_SELECT_WITHOUT_TAXONOMY = OUTLET_SELECT.replace(",badge_slugs,accommodation_type_slugs", "");
 const LEGACY_OUTLET_SELECT = OUTLET_SELECT_WITHOUT_TAXONOMY.replace(",food_service_modes", "");
-const DISCOVERY_OUTLET_SELECT = "id,vendor_id,name,city,state,lat,lng,operating_hours,status,wheelchair_accessible,pet_friendly,food_service_modes,badge_slugs,accommodation_type_slugs,vendors(name,slug,status)";
+const DISCOVERY_OUTLET_SELECT = "id,vendor_id,name,city,state,lat,lng,operating_hours,status,wheelchair_accessible,pet_friendly,food_service_modes,badge_slugs,accommodation_type_slugs,vendors!outlets_vendor_id_fkey(name,slug,status)";
 const DISCOVERY_OUTLET_SELECT_WITHOUT_TAXONOMY = DISCOVERY_OUTLET_SELECT.replace(",badge_slugs,accommodation_type_slugs", "");
 const LEGACY_DISCOVERY_OUTLET_SELECT = DISCOVERY_OUTLET_SELECT_WITHOUT_TAXONOMY.replace(",food_service_modes", "");
 

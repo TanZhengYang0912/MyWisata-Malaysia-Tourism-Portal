@@ -442,22 +442,42 @@ function extractJson(text: string): unknown {
   return JSON.parse(stripped);
 }
 
-function buildVendorRevenueSystemPrompt(lang: ChatLanguage): string {
-  return `You are an assistant helping a vendor on a Malaysian tourism platform, MYLawatan, improve their listings' operational performance.
+const RAW_UUID_PAREN_PATTERN = /\s*\((?:id|product\s*id)\s*[:#]?\s*[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\)/gi;
+const RAW_UUID_PATTERN = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
 
-Below is REAL, already-computed data about their own listings (already queried — treat every listing, number, and weekday as fact, never invent or change one).
+export function sanitizeVendorActionMessage(message: string): string {
+  return message
+    .replace(RAW_UUID_PAREN_PATTERN, '')
+    .replace(RAW_UUID_PATTERN, '')
+    .replace(/\bmissing_description\b/g, 'missing a fuller description')
+    .replace(/\bmissing_photo\b/g, 'missing a cover photo')
+    .replace(/\bno_available_slots\b/g, 'no open booking slots')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s+([,.;:!?])/g, '$1')
+    .trim();
+}
+
+function buildVendorRevenueSystemPrompt(lang: ChatLanguage): string {
+  return `You are helping a merchant on MYLawatan improve their listings with short, direct, plain-spoken operational notes.
+
+Below is REAL, already-computed data about their own listings (treat every listing, number, and weekday as fact, never invent or change one).
 
 Suggest up to ${MAX_VENDOR_ACTIONS} concrete, prioritized actions as a JSON object. Ground every suggestion strictly in the data provided:
-- "incomplete_listing" suggestions: the productId MUST be one of the ids in "listingQuality.flagged" — say what's actually missing for that real listing, from its own "issues" array (missing_photo, missing_description, no_available_slots).
+- "incomplete_listing" suggestions: the productId MUST be one of the ids in "listingQuality.flagged" — state what is missing for that real listing from its "issues" array in plain everyday words.
 - "promo_timing" suggestions: the productId MUST be one of the ids appearing in "occupancy.underbooked" or "occupancy.wellBooked" — a genuinely underbooked weekday is worth a promotion or rescheduling that capacity; a genuinely well-booked weekday is worth considering more capacity. Reference the real weekday and occupancy rate given, never a different one.
 - "quality_attention" suggestions: the productId MUST be one of the ids in "ratings.lowRated" or "refundRisk" — a real low average rating or a real pattern of cancelled/refunded orders for that listing, worth a look. NEVER guess or state WHY a rating is low or an order was cancelled/refunded beyond what the data shows — phrase it as a neutral observation, never blame.
 
-NEVER promise or guarantee a revenue/booking outcome ("this will increase your bookings by 20%") — frame everything as an observation or something worth considering, never a guaranteed result. NEVER invent a listing, number, weekday, or fact that is not in the data below. If the data is too thin to support a point, omit it rather than guess — fewer than ${MAX_VENDOR_ACTIONS} honest actions is correct, never pad with invented ones. If you state a count, rate, or percentage in a message, copy it EXACTLY from the matching field already computed in the data (e.g. reversedCount, settledCount, occupancyRate) — never recompute, round differently, or restate it from memory. When in doubt, describe the finding qualitatively instead of restating a number.
+Writing style rules (strict):
+- Write ONE crisp, natural sentence a shop owner would actually want to read. No robotic filler ("you may want to address", "it is recommended that", "currently has a ... issue").
+- NEVER put internal UUIDs / product IDs in "message" (keep productId only in the JSON "productId" field).
+- NEVER write raw code tokens like "missing_photo", "missing_description", or "no_available_slots" in "message" — translate them into natural language.
+- NEVER promise or guarantee a revenue/booking outcome ("this will increase your bookings by 20%").
+- NEVER invent a listing, number, weekday, or fact not in the data. If you state a count, rate, or percentage, copy it EXACTLY from the matching field.
 
 Reply in ${LANGUAGE_NAME[lang]}, for every message field.
 
 Respond with ONLY strict JSON, no markdown, no commentary, in this exact shape:
-{"actions": [{"kind": "incomplete_listing" | "promo_timing" | "quality_attention", "message": "<suggestion, in the target language>", "productId": "<a real id from the matching list above>"}]}`;
+{"actions": [{"kind": "incomplete_listing" | "promo_timing" | "quality_attention", "message": "<short natural sentence in the target language, no IDs or code tokens>", "productId": "<a real id from the matching list above>"}]}`;
 }
 
 function validateVendorActions(raw: z.infer<typeof vendorActionSchema>[], signals: VendorRevenueSignals): VendorRevenueAction[] {
@@ -470,24 +490,26 @@ function validateVendorActions(raw: z.infer<typeof vendorActionSchema>[], signal
 
   const validated: VendorRevenueAction[] = [];
   for (const action of raw) {
+    const cleanMessage = sanitizeVendorActionMessage(action.message);
+    if (!cleanMessage) continue;
     if (action.kind === 'incomplete_listing') {
       if (!action.productId || !incompleteNames.has(action.productId)) continue;
-      validated.push({ kind: action.kind, message: action.message, productId: action.productId, productName: incompleteNames.get(action.productId) });
+      validated.push({ kind: action.kind, message: cleanMessage, productId: action.productId, productName: incompleteNames.get(action.productId) });
     } else if (action.kind === 'promo_timing') {
       if (!action.productId || !promoTimingNames.has(action.productId)) continue;
-      validated.push({ kind: action.kind, message: action.message, productId: action.productId, productName: promoTimingNames.get(action.productId) });
+      validated.push({ kind: action.kind, message: cleanMessage, productId: action.productId, productName: promoTimingNames.get(action.productId) });
     } else if (action.kind === 'quality_attention') {
       if (!action.productId || !qualityNames.has(action.productId)) continue;
-      validated.push({ kind: action.kind, message: action.message, productId: action.productId, productName: qualityNames.get(action.productId) });
+      validated.push({ kind: action.kind, message: cleanMessage, productId: action.productId, productName: qualityNames.get(action.productId) });
     }
   }
   return validated.slice(0, MAX_VENDOR_ACTIONS);
 }
 
 const ISSUE_LABEL: Record<ListingQualityIssueKind, string> = {
-  missing_photo: 'a photo',
+  missing_photo: 'a cover photo',
   missing_description: 'a fuller description',
-  no_available_slots: 'available booking slots',
+  no_available_slots: 'open booking slots',
 };
 
 /**
@@ -501,28 +523,28 @@ export function ruleBasedVendorRevenueActions(signals: VendorRevenueSignals): Ve
 
   const topIncomplete = signals.listingQuality.flagged[0];
   if (topIncomplete) {
-    const issueText = topIncomplete.issues.map((issue) => ISSUE_LABEL[issue]).join(', ');
-    actions.push({ kind: 'incomplete_listing', message: `"${topIncomplete.productName}" is missing ${issueText} — worth completing the listing.`, productId: topIncomplete.productId, productName: topIncomplete.productName });
+    const issueText = topIncomplete.issues.map((issue) => ISSUE_LABEL[issue]).join(' and ');
+    actions.push({ kind: 'incomplete_listing', message: `Add ${issueText} to ${topIncomplete.productName} so shoppers know what they are buying.`, productId: topIncomplete.productId, productName: topIncomplete.productName });
   }
 
   const topUnderbooked = signals.occupancy.underbooked[0];
   if (topUnderbooked) {
-    actions.push({ kind: 'promo_timing', message: `"${topUnderbooked.productName}"'s ${topUnderbooked.weekdayName} slots are only ${Math.round(topUnderbooked.occupancyRate * 100)}% booked — consider a promotion or rescheduling that capacity.`, productId: topUnderbooked.productId, productName: topUnderbooked.productName });
+    actions.push({ kind: 'promo_timing', message: `${topUnderbooked.productName} is only ${Math.round(topUnderbooked.occupancyRate * 100)}% booked on ${topUnderbooked.weekdayName}s — try a weekday offer or adjust those slots.`, productId: topUnderbooked.productId, productName: topUnderbooked.productName });
   } else {
     const topWellBooked = signals.occupancy.wellBooked[0];
     if (topWellBooked) {
-      actions.push({ kind: 'promo_timing', message: `"${topWellBooked.productName}"'s ${topWellBooked.weekdayName} slots are ${Math.round(topWellBooked.occupancyRate * 100)}% booked — worth considering more capacity on that day.`, productId: topWellBooked.productId, productName: topWellBooked.productName });
+      actions.push({ kind: 'promo_timing', message: `${topWellBooked.productName} hits ${Math.round(topWellBooked.occupancyRate * 100)}% capacity on ${topWellBooked.weekdayName}s — consider opening more spots.`, productId: topWellBooked.productId, productName: topWellBooked.productName });
     }
   }
 
   const topLowRated = signals.ratings.lowRated[0];
   if (topLowRated) {
-    actions.push({ kind: 'quality_attention', message: `"${topLowRated.productName}" has a ${topLowRated.rating}★ average across ${topLowRated.reviewCount} reviews — worth a look.`, productId: topLowRated.productId, productName: topLowRated.productName });
+    actions.push({ kind: 'quality_attention', message: `${topLowRated.productName} averages ${topLowRated.rating}★ across ${topLowRated.reviewCount} reviews — check recent guest feedback.`, productId: topLowRated.productId, productName: topLowRated.productName });
   }
 
   const topRefundRisk = signals.refundRisk[0];
   if (topRefundRisk && actions.length < MAX_VENDOR_ACTIONS) {
-    actions.push({ kind: 'quality_attention', message: `"${topRefundRisk.productName}" has had ${topRefundRisk.reversedCount} of its last ${topRefundRisk.settledCount} orders cancelled or refunded — worth checking the listing matches what's delivered.`, productId: topRefundRisk.productId, productName: topRefundRisk.productName });
+    actions.push({ kind: 'quality_attention', message: `${topRefundRisk.productName} had ${topRefundRisk.reversedCount} of ${topRefundRisk.settledCount} orders cancelled or refunded — verify the listing details match delivery.`, productId: topRefundRisk.productId, productName: topRefundRisk.productName });
   }
 
   return actions.slice(0, MAX_VENDOR_ACTIONS);

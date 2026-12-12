@@ -130,8 +130,21 @@ export default function EventStaffJoinPage() {
 
   /** One quiet state block: what happened and the next step. */
   const statePanel = (icon: ReactNode, title: string, body?: string, role: 'status' | 'alert' = 'status') => (
-    <div role={role} className="flex gap-3">
-      <span className="mt-0.5 shrink-0 text-muted-foreground">{icon}</span>
+    <div
+      role={role}
+      className={`flex items-start gap-3.5 rounded-xl border p-4 ${
+        role === 'alert'
+          ? 'border-destructive/25 bg-destructive/5 text-destructive'
+          : 'border-amber-500/25 bg-amber-500/5 text-foreground'
+      }`}
+    >
+      <span
+        className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${
+          role === 'alert' ? 'bg-destructive/10 text-destructive' : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+        }`}
+      >
+        {icon}
+      </span>
       <div className="min-w-0 space-y-1">
         <p className="text-sm font-semibold text-foreground">{title}</p>
         {body && <p className="text-sm text-muted-foreground">{body}</p>}
@@ -139,76 +152,95 @@ export default function EventStaffJoinPage() {
     </div>
   );
 
+  const inputClass =
+    'h-10 rounded-xl border-border bg-background px-3.5 shadow-2xs transition-colors focus-visible:border-primary focus-visible:ring-primary/20';
+
   return (
-    <main className="mx-auto w-full max-w-md px-4 py-10">
-      <div className="overflow-hidden rounded-2xl border border-border bg-card">
+    <main className="flex min-h-screen w-full items-center justify-center bg-slate-50/80 px-4 py-10 dark:bg-background">
+      <div className="w-full max-w-md overflow-hidden rounded-2xl border border-border bg-card shadow-[0_8px_30px_-12px_rgba(15,23,42,0.08)] dark:shadow-none">
         {/* The event is the protagonist; the page's purpose is the eyebrow. */}
-        <header className="space-y-1 border-b border-border px-5 py-5 sm:px-6">
+        <header className="space-y-2.5 border-b border-border bg-muted/25 px-5 py-5 sm:px-6">
+          <span className="inline-flex items-center rounded-full bg-primary/8 px-2.5 py-0.5 text-[11px] font-semibold text-primary">
+            {t('ui.eventStaff.join.title')}
+          </span>
           {info ? (
-            <>
-              <p className="text-xs font-semibold text-muted-foreground">{t('ui.eventStaff.join.title')}</p>
-              <h1 className="text-balance text-xl font-bold text-foreground">{info.campaignTitle}</h1>
+            <div className="space-y-1">
+              <h1 className="text-balance text-xl font-bold tracking-tight text-foreground">{info.campaignTitle}</h1>
               {/* The stall is the scope of access, so it reads first. */}
-              <p className="text-sm font-medium text-foreground">{info.locationName}</p>
-              <p className="text-sm text-muted-foreground">
-                {info.vendorName} · {t('ui.events.staff.validUntil', { date: formatDate(info.expiresAt, locale, { timeZone: 'Asia/Kuala_Lumpur' }) })}
+              <p className="text-sm font-semibold text-foreground">{info.locationName}</p>
+              <p className="text-xs text-muted-foreground">
+                {info.vendorName} <span aria-hidden="true">·</span> {t('ui.events.staff.validUntil', { date: formatDate(info.expiresAt, locale, { timeZone: 'Asia/Kuala_Lumpur' }) })}
               </p>
-            </>
+            </div>
           ) : (
-            <h1 className="text-xl font-bold text-foreground">{t('ui.eventStaff.join.title')}</h1>
+            <h1 className="text-xl font-bold tracking-tight text-foreground">{t('ui.eventStaff.join.title')}</h1>
           )}
         </header>
 
         {/* px-5 on phones leaves room for the fixed 300px Turnstile widget. */}
-        <div className="space-y-4 px-5 py-5 sm:px-6">
+        <div className="space-y-4 px-5 py-6 sm:px-6">
           {blocked === 'invalid' ? (
             statePanel(<UserX size={18} aria-hidden="true" />, t('ui.eventStaff.join.invalidLink'), undefined, 'alert')
           ) : blocked === 'removed' ? (
             statePanel(<UserX size={18} aria-hidden="true" />, t('ui.eventStaff.join.removed'), t('ui.eventStaff.join.removedNext', { vendor: vendorName }), 'alert')
           ) : !info || authLoading ? (
-            error ? errorLine : <Loader2 size={20} className="mx-auto animate-spin text-muted-foreground" aria-label={t('ui.events.loading')} />
+            error ? errorLine : (
+              <div className="flex justify-center py-6">
+                <Loader2 size={22} className="animate-spin text-muted-foreground" aria-label={t('ui.events.loading')} />
+              </div>
+            )
           ) : step === 'pending' ? (
-            <>
+            <div className="space-y-4">
               {statePanel(<Clock size={18} aria-hidden="true" />, t('ui.eventStaff.join.pendingTitle'), t('ui.eventStaff.join.pendingBody', { vendor: vendorName }))}
               {/* Full navigation: after an email sign-in the auth provider must reload the new session. */}
-              <a href="/event-staff" className="inline-flex text-sm font-semibold text-primary underline-offset-4 hover:underline">{t('ui.eventStaff.join.goToStaffHome')}</a>
-            </>
+              <Button asChild variant="outline" className="h-10 w-full rounded-xl font-semibold">
+                <a href="/event-staff">{t('ui.eventStaff.join.goToStaffHome')}</a>
+              </Button>
+            </div>
           ) : user ? (
-            <>
-              <p className="text-sm text-muted-foreground">{t('ui.eventStaff.join.signedInAs', { email: user.email })}</p>
-              <label className="block space-y-1 text-sm font-semibold text-foreground">
+            <div className="space-y-4">
+              <div className="rounded-xl border border-border/80 bg-muted/35 px-3.5 py-2.5 text-xs text-muted-foreground">
+                <span className="break-all">{t('ui.eventStaff.join.signedInAs', { email: user.email })}</span>
+              </div>
+              <label className="block space-y-1.5 text-sm font-semibold text-foreground">
                 <span>{t('ui.eventStaff.join.nameLabel')}</span>
-                <Input value={name ?? user.fullName ?? ''} maxLength={80} autoComplete="name" required onChange={(event) => setName(event.target.value)} />
+                <Input className={inputClass} value={name ?? user.fullName ?? ''} maxLength={80} autoComplete="name" required onChange={(event) => setName(event.target.value)} />
               </label>
               {errorLine}
-              <Button type="button" className="w-full" disabled={busy || !displayName} onClick={() => void joinSignedIn()}>{t('ui.eventStaff.join.join')}</Button>
-              <button type="button" disabled={busy} onClick={() => void switchEmail()} className="w-full text-sm font-semibold text-primary hover:underline disabled:opacity-50">{t('ui.eventStaff.join.useAnotherEmail')}</button>
-            </>
+              <div className="space-y-2 pt-1">
+                <Button type="button" className="h-10 w-full rounded-xl font-semibold" disabled={busy || !displayName} onClick={() => void joinSignedIn()}>{t('ui.eventStaff.join.join')}</Button>
+                <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void switchEmail()} className="w-full rounded-xl text-xs font-semibold text-muted-foreground hover:text-foreground">
+                  {t('ui.eventStaff.join.useAnotherEmail')}
+                </Button>
+              </div>
+            </div>
           ) : step === 'details' ? (
             <form onSubmit={(event) => void sendCode(event)} className="space-y-4">
-              <label className="block space-y-1 text-sm font-semibold text-foreground">
+              <label className="block space-y-1.5 text-sm font-semibold text-foreground">
                 <span>{t('ui.eventStaff.join.nameLabel')}</span>
-                <Input value={name ?? ''} maxLength={80} autoComplete="name" required onChange={(event) => setName(event.target.value)} />
+                <Input className={inputClass} value={name ?? ''} maxLength={80} autoComplete="name" required onChange={(event) => setName(event.target.value)} />
               </label>
-              <label className="block space-y-1 text-sm font-semibold text-foreground">
+              <label className="block space-y-1.5 text-sm font-semibold text-foreground">
                 <span>{t('ui.eventStaff.join.emailLabel')}</span>
-                <Input type="email" value={email} maxLength={254} autoComplete="email" required onChange={(event) => setEmail(event.target.value)} />
+                <Input className={inputClass} type="email" value={email} maxLength={254} autoComplete="email" required onChange={(event) => setEmail(event.target.value)} />
               </label>
               <HumanVerification {...human} showDescription={false} />
               {errorLine}
-              <Button type="submit" className="w-full" disabled={busy || !displayName || !email.trim()}>{t('ui.eventStaff.join.sendCode')}</Button>
+              <Button type="submit" className="h-10 w-full rounded-xl font-semibold" disabled={busy || !displayName || !email.trim()}>{t('ui.eventStaff.join.sendCode')}</Button>
             </form>
           ) : (
             <form onSubmit={(event) => void verifyAndJoin(event)} className="space-y-4">
-              <p className="text-sm text-muted-foreground">{t('ui.eventStaff.join.codeSent', { email })}</p>
-              <label className="block space-y-1 text-sm font-semibold text-foreground">
+              <p className="rounded-xl border border-border/80 bg-muted/35 px-3.5 py-2.5 text-xs text-muted-foreground">{t('ui.eventStaff.join.codeSent', { email })}</p>
+              <label className="block space-y-1.5 text-sm font-semibold text-foreground">
                 <span>{t('ui.eventStaff.join.codeLabel')}</span>
-                <Input inputMode="numeric" autoComplete="one-time-code" maxLength={6} required value={code} onChange={(event) => { setCode(event.target.value.replace(/\D/g, '').slice(0, 6)); setError(null); }} className="text-center text-lg tracking-[0.35em] tabular-nums" />
+                <Input inputMode="numeric" autoComplete="one-time-code" maxLength={6} required value={code} onChange={(event) => { setCode(event.target.value.replace(/\D/g, '').slice(0, 6)); setError(null); }} className={`${inputClass} h-12 text-center text-lg font-bold tracking-[0.35em] tabular-nums`} />
               </label>
               {errorLine}
-              <Button type="submit" className="w-full" disabled={busy || code.length !== 6}>{t('ui.eventStaff.join.verifyAndJoin')}</Button>
+              <Button type="submit" className="h-10 w-full rounded-xl font-semibold" disabled={busy || code.length !== 6}>{t('ui.eventStaff.join.verifyAndJoin')}</Button>
               <HumanVerification {...human} showDescription={false} />
-              <button type="button" disabled={busy} onClick={() => void sendCode()} className="w-full text-sm font-semibold text-primary hover:underline disabled:opacity-50">{t('ui.eventStaff.join.resendCode')}</button>
+              <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void sendCode()} className="w-full rounded-xl text-xs font-semibold text-muted-foreground hover:text-foreground">
+                {t('ui.eventStaff.join.resendCode')}
+              </Button>
             </form>
           )}
         </div>
