@@ -50,14 +50,23 @@
     "Event Promos": "Iklan Acara",
     "Event Registrations": "Gerai Acara",
     "Announcements": "Pengumuman",
-    "System Settings": "Tetapan Sistem"
+    "System Settings": "Tetapan Sistem",
+    "Events Hub": "Hab Acara",
+    "Promotions Hub": "Hab Promosi",
+    "Wallet Hub": "Hab Dompet",
+    "Finance Reports": "Laporan Dana",
+    "Chat Moderation": "Kawal Sembang",
+    "Affiliate & Bot": "Afiliasi & Bot"
   },
   "navigationSections": {
     "workspace": "Ruang kerja",
     "governance": "Tadbir urus",
+    "reviews": "Semakan & Amanah",
+    "campaigns": "Kempen & Iklan",
     "finance": "Kewangan",
-    "support": "Sokongan",
+    "support": "Sokongan & Pertumbuhan",
     "administration": "Pentadbiran",
+    "system": "Sistem",
     "operations": "Operasi"
   },
   "sponsoredPlacements": {

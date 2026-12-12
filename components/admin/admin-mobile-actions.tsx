@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { LifeBuoy, LogOut, MoreHorizontal, ShieldCheck } from "lucide-react";
+import { LifeBuoy, LogOut, MoreHorizontal, ShieldCheck, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { AppearanceControl } from "@/components/shared/appearance-control";
@@ -18,10 +18,12 @@ import {
 export function AdminMobileActions({
   displayName,
   manageDevicesHref,
+  aiAssistantHref,
   onSignOut,
 }: {
   displayName: string;
   manageDevicesHref: string;
+  aiAssistantHref?: string;
   onSignOut: () => void;
 }) {
   const { t: tAdmin } = useTranslation("admin");
@@ -60,6 +62,17 @@ export function AdminMobileActions({
           </div>
 
           <nav aria-label={tAdmin("shell.mobileActions.title")} className="space-y-1 rounded-xl border border-border bg-card p-1">
+            {aiAssistantHref && (
+              <DialogClose asChild>
+                <Link
+                  href={aiAssistantHref}
+                  className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-foreground transition hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Sparkles size={18} aria-hidden="true" />
+                  {tAdmin("navigation.AI Assistant")}
+                </Link>
+              </DialogClose>
+            )}
             <DialogClose asChild>
               <Link
                 href="/admin/help"

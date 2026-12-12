@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { useActionFeedback } from "@/components/providers/action-feedback";
 import { AdminPageHeader, AdminPageShell } from "@/components/admin/admin-page-shell";
+import { AdminHubTabs } from "@/components/admin/hub-tabs";
 import { AdminMobileRecordCard } from "@/components/admin/admin-mobile-record-card";
 import { adminFilterControlClassName } from "@/components/admin/filter-bar";
 import { APP_LOCALES, isAppLocale } from "@/lib/i18n/locale";
@@ -106,6 +107,7 @@ export default function ModerationWordsPage() {
         eyebrow={<span className="flex items-center gap-2"><ShieldBan size={14} /> {t("moderationWords.eyebrow")}</span>}
         title={t("moderationWords.title")}
       />
+      <AdminHubTabs />
 
       <section className="rounded-2xl border border-border bg-card p-4 sm:p-5">
         <div className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr_auto] sm:items-end">

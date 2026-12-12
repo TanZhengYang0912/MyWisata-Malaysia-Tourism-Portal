@@ -11,6 +11,7 @@ import { DEFAULT_LOCALE, isAppLocale } from "@/lib/i18n/locale";
 import { formatMYRFromSen } from "@/lib/i18n/format";
 import { adminFilterControlClassName } from "@/components/admin/filter-bar";
 import { AdminPageHeader, AdminPageShell } from "@/components/admin/admin-page-shell";
+import { AdminHubTabs } from "@/components/admin/hub-tabs";
 
 type Settings = { clearanceDays: number; minAmountSen: number; dualApprovalThresholdSen: number; escalationHours: number; holdEscalationHours: number; updatedAt?: string | null; updatedBy?: string | null };
 const initial: Settings = { clearanceDays: 7, minAmountSen: 5000, dualApprovalThresholdSen: 50000, escalationHours: 48, holdEscalationHours: 168 };
@@ -90,6 +91,7 @@ export default function WalletSettingsPage() {
 
   return <AdminPageShell>
     <AdminPageHeader eyebrow={<span className="flex items-center gap-2"><ShieldCheck size={14} /> {t("ui.walletSettings.eyebrow")}</span>} title={t("ui.walletSettings.title")} />
+    <AdminHubTabs />
     {error && <p role="alert" className="mb-4 flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"><AlertCircle size={16} /> {error}</p>}
       {settingsLoading ? <p className="rounded-2xl border border-border bg-card p-10 text-center text-sm text-muted-foreground">{t("ui.walletSettings.loading")}</p> : settingsLoadError ? <div role="alert" className="rounded-2xl border border-destructive/30 bg-card p-8 text-center"><AlertCircle size={22} className="mx-auto text-destructive" /><p className="mt-3 text-sm text-destructive">{settingsLoadError}</p><Button className="mt-4" variant="outline" onClick={() => void loadSettings()}>{t("ui.walletSettings.retry")}</Button></div> : <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
       <div className="space-y-5">

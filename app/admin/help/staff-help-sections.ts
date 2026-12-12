@@ -68,7 +68,10 @@ export function useStaffHelpSections() {
   return useMemo(() => {
     const menu = staffNavigationSections(staffModules);
     const headingFor = (path: string) => menu.find((section) =>
-      section.items.some((item) => path === item.href || path.startsWith(`${item.href}/`)));
+      section.items.some((item) => {
+        const paths = item.activePaths && item.activePaths.length > 0 ? item.activePaths : [item.href];
+        return paths.some((candidate) => path === candidate || path.startsWith(`${candidate}/`));
+      }));
 
     const visible = CAPABILITY_REGISTRY.filter((capability) =>
       isSuperAdmin || capability.name === ALWAYS_VISIBLE || Boolean(headingFor(capability.path)));

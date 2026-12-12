@@ -10,6 +10,7 @@ import { formatMYRFromSen } from "@/lib/i18n/format";
 import { csvRow } from "@/lib/admin/csv";
 import { AdminFilterBar, adminFilterControlClassName } from "@/components/admin/filter-bar";
 import { AdminPageHeader, AdminPageShell } from "@/components/admin/admin-page-shell";
+import { AdminHubTabs } from "@/components/admin/hub-tabs";
 import { AdminMobileRecordCard } from "@/components/admin/admin-mobile-record-card";
 import { malaysiaDateTimeLocalToIso } from '@/lib/datetime/malaysia';
 import { filterOrderReconciliationRows, summarizeOrderReconciliationRows, formatReconciliationSen, type ReconciliationFilters } from '@/lib/admin/reconciliation-filtering';
@@ -177,6 +178,7 @@ export default function ReconciliationPage() {
         eyebrow={<span className="flex items-center gap-2"><Scale size={14} /> {t("reconciliation.eyebrow")}</span>}
         title={t("reconciliation.title")}
       />
+      <AdminHubTabs />
 
       <PlatformFundsPanel />
 
