@@ -379,7 +379,7 @@ describe("PromotionCampaignDetailClient copy", () => {
   it("has the event page keys in English, Malay and Simplified Chinese", () => {
     for (const locale of ["en", "ms", "zh-CN"]) {
       const messages = JSON.parse(readFileSync(resolve(process.cwd(), `app/i18n/locales/${locale}/customer.json`), "utf8")) as { ui: { promotionCampaigns: Record<string, string> } };
-      for (const key of ["detailEyebrow", "todayOpen", "todayNext", "eventOver", "whichDay", "jumpToday", "locationsOpenOnDay_other", "howToReserve", "viewAllItems", "remindAll", "remindOne", "noStallsAtStop", "stallPages"]) {
+      for (const key of ["detailEyebrow", "todayOpen", "todayNext", "eventOver", "whichDay", "jumpToday", "locationsOpenOnDay_other", "howToReserve", "viewAllItems_other", "remindAll", "remindOne", "noStallsAtStop", "stallPages"]) {
         expect(messages.ui.promotionCampaigns[key], `${locale} ${key}`).toBeTruthy();
       }
     }

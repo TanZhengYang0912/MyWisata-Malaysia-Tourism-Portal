@@ -106,44 +106,43 @@ function StallBooth({ campaignSlug, entry, isEnded, locale }: { campaignSlug: st
   const { t } = useTranslation("customer");
   const { vendor, stall } = entry;
   const href = `/customer/events/${encodeURIComponent(campaignSlug)}/${encodeURIComponent(vendor.vendorId)}?stop=${encodeURIComponent(stall.locationId)}`;
+  const visual = getVendorVisual({ name: vendor.vendorName, coverUrl: stall.stallPosterUrl, logoUrl: vendor.vendorLogoUrl });
   return (
     <li className={styles.stall} data-ended={isEnded || undefined}>
-      <div className={styles.awning} aria-hidden="true" />
-      <div className={styles.booth}>
-        <div className={styles.boothPhoto}>
-          {stall.stallPosterUrl && (
-            <Image
-              src={stall.stallPosterUrl}
-              alt=""
-              fill
-              sizes="(max-width: 520px) 50vw, (max-width: 900px) 33vw, 260px"
-              unoptimized={!isOptimizableImageUrl(stall.stallPosterUrl)}
-              loader={storageImageLoader(stall.stallPosterUrl)}
-              className="object-cover"
-            />
-          )}
-        </div>
-        <Link href={href} className={styles.vendorLink}>{vendor.vendorName}</Link>
-        {vendor.vendorKind === "event" && (
-          <span className="inline-flex w-fit rounded-full bg-amber-100 dark:bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-900 dark:text-amber-200">{t("ui.eventPartners.badge")}</span>
+      {/* The same card as a vendor card (VendorCard); a stall links to its stall page and shows its menu instead of outlets. */}
+      <CardFrame
+        href={href}
+        imageUrl={stall.stallPosterUrl}
+        imageAlt={t("ui.search.businessCover", { vendor: vendor.vendorName })}
+        fallback={<div className="flex h-full w-full items-center justify-center bg-[radial-gradient(circle_at_25%_20%,rgba(255,204,0,0.28),transparent_28%),linear-gradient(135deg,#010066,#172b72_58%,#2d5273)]" />}
+        topLeft={vendor.vendorKind === "event" && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#ffcc00] px-2 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#010066] max-sm:px-1.5 max-sm:text-[8px]">
+            <Sparkles size={11} aria-hidden="true" /> {t("ui.eventPartners.badge")}
+          </span>
         )}
-        <span className={styles.itemCount}>{t(isEnded ? "ui.promotionCampaigns.productCount" : "ui.promotionCampaigns.reservableCount", { count: stall.products.length })}</span>
-        {stall.products.length > 0 && (
-          <ul className={styles.menu}>
-            {stall.products.slice(0, MENU_PREVIEW_LINES).map((product) => (
-              <li key={product.id}>
-                <span>{product.name}</span>
-                <i aria-hidden="true" />
-                <b>{product.price === 0 ? t("ui.reserve.free") : formatMYR(product.price, locale)}</b>
-              </li>
-            ))}
-          </ul>
+        brandMark={visual.logoUrl
+          ? <Image src={visual.logoUrl} alt="" fill sizes="38px" unoptimized={!isOptimizableImageUrl(visual.logoUrl)} loader={storageImageLoader(visual.logoUrl)} className="h-full w-full bg-card object-cover" />
+          : visual.initials}
+        meta={t(isEnded ? "ui.promotionCampaigns.productCount" : "ui.promotionCampaigns.reservableCount", { count: stall.products.length })}
+        title={vendor.vendorName}
+        // The menu preview is the card's last row, so every card's hairline lines up whether or not it has "View all".
+        footer={stall.products.length > 0 && (
+          <div className="flex flex-col gap-1.5 text-[13px] text-muted-foreground max-sm:text-[11px]">
+            <ul className="flex flex-col gap-1.5">
+              {stall.products.slice(0, MENU_PREVIEW_LINES).map((product) => (
+                <li key={product.id} className="flex items-baseline justify-between gap-3">
+                  <span className="min-w-0">{product.name}</span>
+                  <b className="shrink-0 whitespace-nowrap font-semibold tabular-nums text-primary">{product.price === 0 ? t("ui.reserve.free") : formatMYR(product.price, locale)}</b>
+                </li>
+              ))}
+            </ul>
+            {stall.products.length > MENU_PREVIEW_LINES && (
+              // Sits above the card-wide link so it stays its own target; same destination, named for the full menu.
+              <Link href={href} className="relative z-20 w-fit font-semibold text-primary hover:underline">{t("ui.promotionCampaigns.viewAllItems", { count: stall.products.length })} →</Link>
+            )}
+          </div>
         )}
-        {stall.products.length > MENU_PREVIEW_LINES && (
-          // Sits above the card-wide link so it stays its own target; same destination, named for the full menu.
-          <Link href={href} className={styles.allItems}>{t("ui.promotionCampaigns.viewAllItems", { count: stall.products.length })} →</Link>
-        )}
-      </div>
+      />
     </li>
   );
 }
