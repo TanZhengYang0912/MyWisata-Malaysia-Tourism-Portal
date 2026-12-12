@@ -827,184 +827,18 @@
   list-style: none;
 }
 
-/* Each stall is a market booth: a night-and-cream awning with a scalloped edge over a counter that holds its menu. */
 .stall {
-  --stripe: var(--night);
-  --stripe-alt: var(--cream);
-  position: relative;
   display: flex;
   min-width: 0;
-  flex-direction: column;
-  transition: transform 0.2s var(--ease);
 }
 
-.stall:hover {
-  transform: translateY(-3px);
-}
-
-.awning {
-  position: relative;
-  height: 22px;
-  border-radius: 8px 8px 0 0;
-  background: repeating-linear-gradient(90deg, var(--stripe) 0 13px, var(--stripe-alt) 13px 26px);
-}
-
-.awning::after {
-  content: "";
-  position: absolute;
-  top: 100%;
-  left: 0;
-  right: 0;
-  height: 10px;
-  background: repeating-linear-gradient(90deg, var(--stripe) 0 13px, var(--stripe-alt) 13px 26px);
-  -webkit-mask: radial-gradient(circle at 6.5px 0, #000 6.5px, transparent 7px) 0 0 / 13px 10px repeat-x;
-  mask: radial-gradient(circle at 6.5px 0, #000 6.5px, transparent 7px) 0 0 / 13px 10px repeat-x;
-  filter: drop-shadow(0 1px 0 rgb(1 0 102 / 0.25));
-  pointer-events: none;
-}
-
-.booth {
-  display: flex;
+/* The card fills the row so every card's last-row hairline lines up. */
+.stall > * {
   flex: 1;
-  flex-direction: column;
-  padding: 17px 12px 12px;
-  border: 2px solid var(--night);
-  border-top: 0;
-  border-radius: 0 0 14px 14px;
-  background: var(--card);
 }
 
-.boothPhoto {
-  position: relative;
-  overflow: hidden;
-  aspect-ratio: 4 / 3;
-  border-radius: 8px;
-  background: var(--secondary);
-}
-
-.boothPhoto img {
-  transition: transform 0.5s var(--ease);
-}
-
-.stall:hover .boothPhoto img {
-  transform: scale(1.04);
-}
-
-.vendorLink {
-  margin-top: 11px;
-  color: var(--primary);
-  font-family: var(--font-display);
-  font-size: 17px;
-  font-weight: 800;
-  line-height: 1.2;
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-
-/* The link covers the whole booth so the card is one target. */
-.vendorLink::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-}
-
-.vendorLink:focus-visible {
-  outline: none;
-}
-
-.stall:has(.vendorLink:focus-visible) .booth,
-.stall:has(.vendorLink:focus-visible) .awning {
-  outline: 3px solid var(--primary);
-  outline-offset: 3px;
-}
-
-.stall:hover .vendorLink {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.itemCount {
-  margin-top: 2px;
-  color: var(--muted-foreground);
-  font-size: 12.5px;
-}
-
-.menu {
-  display: grid;
-  gap: 5px;
-  margin: 10px 0 0;
-  padding: 10px;
-  list-style: none;
-  border-radius: 8px;
-  background: var(--paper);
-  color: var(--foreground);
-  font-size: 13px;
-}
-
-.menu li {
-  display: flex;
-  align-items: flex-end;
-  gap: 6px;
-  line-height: 1.35;
-}
-
-.menu span {
-  display: -webkit-box;
-  min-width: 0;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.menu i {
-  flex: 1;
-  min-width: 8px;
-  border-bottom: 1.5px dotted color-mix(in oklab, var(--accent) 45%, var(--muted-foreground));
-  transform: translateY(-4px);
-}
-
-.menu b {
-  flex: none;
-  color: var(--primary);
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.allItems {
-  position: relative;
-  z-index: 1;
-  align-self: flex-start;
-  margin-top: 9px;
-  color: var(--primary);
-  font-size: 13px;
-  font-weight: 700;
-  text-decoration: none;
-}
-
-.allItems:hover {
-  text-decoration: underline;
-}
-
-.stall[data-ended] {
-  --stripe: var(--muted-foreground);
-  --stripe-alt: var(--muted);
-}
-
-.stall[data-ended] .booth {
-  border-color: color-mix(in oklab, var(--muted-foreground) 45%, transparent);
-}
-
-.stall[data-ended] .boothPhoto img {
+.stall[data-ended] img {
   filter: grayscale(0.75) opacity(0.75);
-}
-
-.stall[data-ended] .menu {
-  background: var(--muted);
-}
-
-.stall[data-ended] .menu b {
-  color: var(--muted-foreground);
 }
 
 .pager {
@@ -1105,19 +939,6 @@
     grid-template-columns: 1fr 1fr;
     gap: 18px 10px;
   }
-
-  .booth {
-    padding: 15px 8px 9px;
-  }
-
-  .vendorLink {
-    font-size: 15px;
-  }
-
-  .menu {
-    padding: 8px 7px;
-    font-size: 12.5px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1137,8 +958,6 @@
   }
 
   .remind,
-  .stall,
-  .boothPhoto img,
   .chevron,
   .day,
   .venueRow,
@@ -1147,9 +966,7 @@
     transition: none;
   }
 
-  .remind:hover,
-  .stall:hover,
-  .stall:hover .boothPhoto img {
+  .remind:hover {
     transform: none;
   }
 }
