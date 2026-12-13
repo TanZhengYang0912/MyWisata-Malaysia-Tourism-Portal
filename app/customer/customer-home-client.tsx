@@ -13,6 +13,7 @@ import { useCustomerCapabilityGate } from "@/components/customer/use-customer-ca
 import { VendorCard, type CustomerVendorCardVendor } from "@/components/customer/vendor-card";
 import { useSavedDestinations } from "@/components/providers/saved-destinations";
 import { destinationHref, MALAYSIA_DESTINATIONS } from "@/lib/customer/malaysia-destinations";
+import { placeImageUrl } from "@/lib/storage/place-image";
 import { localizeMalaysiaState } from "@/lib/i18n/malaysia-states";
 import { CUSTOMER_CAPABILITY } from "@/lib/auth/customer-capabilities";
 import { useCallback, useEffect, useRef, useState, type TransitionEvent } from "react";
@@ -39,23 +40,25 @@ const FEATURED_DESTINATION_STATES = ["Kuala Lumpur", "Penang", "Sabah", "Melaka"
 const FEATURED_DESTINATIONS = FEATURED_DESTINATION_STATES.flatMap((state) =>
   MALAYSIA_DESTINATIONS.filter((destination) => destination.state === state),
 );
+// Home's landscape photos live in the place-images bucket next to the state postcards.
+const homeImage = (slug: string) => placeImageUrl(`malaysia/${slug}-home.webp`) ?? "";
 export const HOME_DESTINATION_IMAGE_OVERRIDES: Record<string, string> = {
-  "Kuala Lumpur": "/customer/klcc-home-hero-match.webp",
-  Penang: "/customer/penang-home-destination.webp",
-  Sabah: "/customer/sabah-home-destination.webp",
-  Melaka: "/customer/melaka-home-destination.webp",
-  Johor: "/customer/johor-home-destination.webp",
-  Sarawak: "/customer/sarawak-home-destination.webp",
-  Kedah: "/customer/kedah-home-destination.webp",
-  Pahang: "/customer/pahang-home-destination.webp",
-  Terengganu: "/customer/terengganu-home-destination.webp",
-  Selangor: "/customer/selangor-home-destination.webp",
-  Perak: "/customer/perak-home-destination.webp",
-  "Negeri Sembilan": "/customer/negeri-sembilan-home-destination.webp",
-  Kelantan: "/customer/kelantan-home-destination.webp",
-  Perlis: "/customer/perlis-home-destination.webp",
-  Putrajaya: "/customer/putrajaya-home-destination.webp",
-  Labuan: "/customer/labuan-home-destination.webp",
+  "Kuala Lumpur": homeImage("kuala-lumpur"),
+  Penang: homeImage("penang"),
+  Sabah: homeImage("sabah"),
+  Melaka: homeImage("melaka"),
+  Johor: homeImage("johor"),
+  Sarawak: homeImage("sarawak"),
+  Kedah: homeImage("kedah"),
+  Pahang: homeImage("pahang"),
+  Terengganu: homeImage("terengganu"),
+  Selangor: homeImage("selangor"),
+  Perak: homeImage("perak"),
+  "Negeri Sembilan": homeImage("negeri-sembilan"),
+  Kelantan: homeImage("kelantan"),
+  Perlis: homeImage("perlis"),
+  Putrajaya: homeImage("putrajaya"),
+  Labuan: homeImage("labuan"),
 };
 const toHomeDestination = (destination: (typeof MALAYSIA_DESTINATIONS)[number]) => ({
   ...destination,
@@ -67,6 +70,13 @@ const HOME_DESTINATIONS = [
     .filter((destination) => !FEATURED_DESTINATION_STATES.includes(destination.state))
     .map(toHomeDestination),
 ];
+
+/** States with something to open (see page.tsx); hidden states come back once they have data. None at all keeps every state, so the hero is never empty. */
+export function selectHomeDestinations(destinationStates?: readonly string[]) {
+  if (!destinationStates) return HOME_DESTINATIONS;
+  const visible = HOME_DESTINATIONS.filter((destination) => destinationStates.includes(destination.state));
+  return visible.length ? visible : HOME_DESTINATIONS;
+}
 
 export type DemoVendor = CustomerVendorCardVendor & { businessType: string | null };
 type NearbyPartner = CustomerVendorCardVendor & { distanceKm: number };
@@ -80,6 +90,7 @@ export function CustomerHomeClient({
   campaign,
   campaigns,
   campaignUnavailable = false,
+  destinationStates,
   titleFontClassName = "",
 }: {
   highlightItems: (DiscoveryResult & { property?: DiscoveryPropertySummary })[];
@@ -89,6 +100,8 @@ export function CustomerHomeClient({
   campaign: PromotionCampaignPublic | null;
   campaigns?: PromotionCampaignPublic[];
   campaignUnavailable?: boolean;
+  /** States with a listed product or experience, or a current event stop; left out, every state shows. */
+  destinationStates?: string[];
   titleFontClassName?: string;
 }) {
   const { t } = useTranslation("customer");
@@ -118,7 +131,8 @@ export function CustomerHomeClient({
       recordSponsoredEvent(activity, "impression");
     }
   };
-  const [activeState, setActiveState] = useState(() => HOME_DESTINATIONS[0].state);
+  const homeDestinations = selectHomeDestinations(destinationStates);
+  const [activeState, setActiveState] = useState(() => homeDestinations[0].state);
   const [outgoingHeroState, setOutgoingHeroState] = useState<string | null>(null);
   const [incomingHeroVisible, setIncomingHeroVisible] = useState(false);
   const [nearbyPartners, setNearbyPartners] = useState<NearbyPartner[] | null>(null);
@@ -129,9 +143,9 @@ export function CustomerHomeClient({
   const destinationPagerRef = useRef<HTMLDivElement>(null);
   const heroCrossfadeTimeoutRef = useRef<number | null>(null);
   const destinationPager = useHomeDestinationPager(destinationPagerRef);
-  const activeDestination = HOME_DESTINATIONS.find((destination) => destination.state === activeState) ?? HOME_DESTINATIONS[0];
+  const activeDestination = homeDestinations.find((destination) => destination.state === activeState) ?? homeDestinations[0];
   const outgoingHeroDestination = outgoingHeroState
-    ? HOME_DESTINATIONS.find((destination) => destination.state === outgoingHeroState) ?? null
+    ? homeDestinations.find((destination) => destination.state === outgoingHeroState) ?? null
     : null;
   const activeHeroImage = activeDestination.image;
 
@@ -232,6 +246,11 @@ export function CustomerHomeClient({
 
   return (
     <div className={`${titleFontClassName} bg-background min-h-screen text-foreground pb-20`}>
+      {/* The client asked for events first (2026-12-12): the campaign spotlight leads, the state hero follows. */}
+      <div className="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
+        <PromotionCampaignSpotlight campaign={campaign} campaigns={campaigns} unavailable={campaignUnavailable} />
+      </div>
+
       <section className="atlas-hero-section @container relative isolate bg-background text-white">
         {/* Title and photo are one 16:9 picture sized in cqw, so every screen shows the same picture, only smaller. */}
         <div className="relative aspect-video overflow-hidden bg-[#061326]">
@@ -299,7 +318,7 @@ export function CustomerHomeClient({
         {/* Below 1024px the cards would crowd the photo, so they take their own row under it. */}
         <nav aria-label={t("ui.home.destinationCarousel")} className="atlas-destination-rail atlas-enter atlas-delay-2 relative z-10 px-5 pt-4 sm:px-9 lg:absolute lg:inset-x-[4.5cqw] lg:bottom-[1.6cqw] lg:p-0">
             <div ref={destinationPagerRef} className="atlas-destination-pager pb-6">
-              {HOME_DESTINATIONS.map((destination) => {
+              {homeDestinations.map((destination) => {
                 const isSelected = destination.state === activeState;
                 const isSaved = savedStates.has(destination.state);
                 const stateLabel = localizeMalaysiaState(destination.state, t);
@@ -377,8 +396,6 @@ export function CustomerHomeClient({
       </section>
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <PromotionCampaignSpotlight campaign={campaign} campaigns={campaigns} unavailable={campaignUnavailable} />
-
         {SHOW_FEATURED_HIGHLIGHTS && highlightItems.length > 0 && (
           <section aria-labelledby="featured-highlights-heading" className="mt-12">
             <CustomerSectionHeader id="featured-highlights-heading" title={t("ui.home.featuredHighlights")} action={<SeeMoreLink href="/customer/explore" />} />

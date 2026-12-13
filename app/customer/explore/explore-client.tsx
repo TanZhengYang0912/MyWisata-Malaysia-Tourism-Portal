@@ -81,10 +81,12 @@ function normalizeExperienceFilters(filters: DiscoveryQuery): DiscoveryQuery {
 export function ExploreClient({
   initialActivities,
   statesWithPlaces = [],
+  listedStates,
   dataUnavailable = false,
 }: {
   initialActivities: ComputedActivity[];
   statesWithPlaces?: string[];
+  listedStates?: string[];
   dataUnavailable?: boolean;
 }) {
   const { t } = useTranslation("customer");
@@ -379,7 +381,7 @@ export function ExploreClient({
 
       {/* Destinations tab */}
       {tab === "destinations" && (
-        <ExplorePostcardBoard activities={displayActivities} statesWithPlaces={statesWithPlaces} returnTo={buildExploreHref(filters, tab)} onSponsoredClick={(activity) => recordSponsoredEvent(activity, "click")} />
+        <ExplorePostcardBoard activities={displayActivities} listedStates={listedStates} statesWithPlaces={statesWithPlaces} returnTo={buildExploreHref(filters, tab)} onSponsoredClick={(activity) => recordSponsoredEvent(activity, "click")} />
       )}
 
       {/* Experiences tab */}

@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 
-// No-op/recovery tool only: public/assets/customer/ was deleted after this
-// script's initial seed run. To use this again, restore images to that path
-// from ~/mylawatan-image-backup/ first (see the rollback section of
-// docs/plans/2026-08-14-2200-place-images-to-supabase-storage.md).
+// Uploads <folder>/<name>.webp files from SOURCE_DIR to the place-images
+// bucket as <folder>/<name>.webp (upsert). SOURCE_DIR defaults to
+// public/assets/customer/, which was deleted after the initial seed run; set
+// PLACE_IMAGES_SOURCE_DIR to upload from another folder instead. To restore
+// the original seed, copy ~/mylawatan-image-backup/ back first (see the
+// rollback section of docs/plans/2026-08-14-2200-place-images-to-supabase-storage.md).
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -37,7 +39,9 @@ if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !serviceKey) {
 }
 
 const BUCKET = 'place-images';
-const SOURCE_DIR = path.resolve(process.cwd(), 'public/assets/customer');
+const SOURCE_DIR = process.env.PLACE_IMAGES_SOURCE_DIR
+  ? path.resolve(process.env.PLACE_IMAGES_SOURCE_DIR)
+  : path.resolve(process.cwd(), 'public/assets/customer');
 
 if (!fs.existsSync(SOURCE_DIR)) {
   console.error(`Source directory not found: ${SOURCE_DIR}`);
@@ -58,7 +62,7 @@ for (const folder of fs.readdirSync(SOURCE_DIR).sort()) {
   }
 }
 
-console.log(`Found ${files.length} .webp files under public/assets/customer/.`);
+console.log(`Found ${files.length} .webp files under ${SOURCE_DIR}.`);
 
 let uploaded = 0;
 const failures = [];

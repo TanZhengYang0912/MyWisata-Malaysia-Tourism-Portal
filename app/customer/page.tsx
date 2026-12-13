@@ -24,6 +24,8 @@ import type { EventPartner } from "@/components/customer/event-partners-section"
 import { getMalaysiaDateInputValue } from "@/lib/datetime/date-input";
 import { selectHomeDiscoverySections } from "@/lib/customer/discovery-ranking";
 import { nextVendorEvent } from "@/lib/promotion-campaigns/vendor-events";
+import { resolveEventLocationState } from "@/lib/promotion-campaigns/event-state-counts";
+import { getState } from "@/lib/demo-map/data";
 import { Instrument_Serif } from "next/font/google";
 
 const discoverTitleFont = Instrument_Serif({
@@ -136,5 +138,14 @@ export default async function CustomerHomePage() {
     .filter((partner) => partner.next)
     .sort((a, b) => (a.next?.startsOn ?? "9999").localeCompare(b.next?.startsOn ?? "9999") || a.name.localeCompare(b.name));
 
-  return <CustomerHomeClient titleFontClassName={discoverTitleFont.variable} highlightItems={highlightItems} forYouItems={forYouItems} vendors={featuredVendors} eventPartners={featuredEventPartners} campaign={featuredCampaigns[0] ?? null} campaigns={featuredCampaigns} campaignUnavailable={campaignUnavailable} />;
+  // A state shows on Home only when it has something to open: a listed product or experience there, or a
+  // public event stop there that has not ended. Both lists are already loaded above, so this costs no read.
+  const destinationStates = Array.from(new Set([
+    ...activities.map((activity) => activity.outlet.state),
+    ...publicCampaigns.flatMap((campaign) => campaign.locations
+      .filter((location) => location.endsOn >= today)
+      .map((location) => { const stateId = resolveEventLocationState(location); return stateId ? getState(stateId)?.name : undefined; })),
+  ].filter((state): state is string => Boolean(state))));
+
+  return <CustomerHomeClient destinationStates={destinationStates} titleFontClassName={discoverTitleFont.variable} highlightItems={highlightItems} forYouItems={forYouItems} vendors={featuredVendors} eventPartners={featuredEventPartners} campaign={featuredCampaigns[0] ?? null} campaigns={featuredCampaigns} campaignUnavailable={campaignUnavailable} />;
 }

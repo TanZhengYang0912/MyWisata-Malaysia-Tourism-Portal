@@ -1,5 +1,3 @@
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { MALAYSIA_DESTINATIONS } from "@/lib/customer/malaysia-destinations";
@@ -121,10 +119,10 @@ describe("customer home Discover Malaysia hero", () => {
       <CustomerHomeClient highlightItems={[]} forYouItems={[]} vendors={[]} campaign={null} />,
     );
 
-    expect(markup).toContain("klcc-home-hero-match.webp");
-    expect(markup).toContain("penang-home-destination.webp");
-    expect(markup).toContain("sabah-home-destination.webp");
-    expect(markup).toContain("melaka-home-destination.webp");
+    expect(markup).toContain("kuala-lumpur-home.webp");
+    expect(markup).toContain("penang-home.webp");
+    expect(markup).toContain("sabah-home.webp");
+    expect(markup).toContain("melaka-home.webp");
     expect(markup).not.toContain("penang-george-town.webp");
     expect(markup).not.toContain("sabah-mount-kinabalu.webp");
     expect(markup).not.toContain("melaka-a-famosa.webp");
@@ -141,22 +139,22 @@ describe("customer home Discover Malaysia hero", () => {
     );
 
     expect(heroImages).toHaveLength(1);
-    expect(heroImages[0]).toContain("klcc-home-hero-match.webp");
+    expect(heroImages[0]).toContain("kuala-lumpur-home.webp");
     expect(heroImages[0]).toContain("object-cover");
     expect(heroImages[0]).not.toContain("object-contain");
     expect(heroImages[0]).toContain('sizes="100vw"');
     expect(heroMarkup).not.toContain("atlas-hero-placeholder");
   });
 
-  it("maps every Malaysia destination to an existing local homepage image", () => {
+  it("maps every Malaysia destination to a storage homepage image", () => {
     const states = MALAYSIA_DESTINATIONS.map(({ state }) => state).sort();
     const mappedStates = Object.keys(HOME_DESTINATION_IMAGE_OVERRIDES).sort();
 
     expect(mappedStates).toEqual(states);
 
     for (const imagePath of Object.values(HOME_DESTINATION_IMAGE_OVERRIDES)) {
-      expect(imagePath).toMatch(/^\/customer\/.+\.webp$/);
-      expect(existsSync(resolve(process.cwd(), "public", imagePath.slice(1)))).toBe(true);
+      expect(imagePath).toContain("/storage/v1/object/public/place-images/malaysia/");
+      expect(imagePath).toMatch(/-home\.webp$/);
     }
   });
 

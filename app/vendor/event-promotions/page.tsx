@@ -205,6 +205,12 @@ export default function VendorEventPromotionsPage() {
       // A proxy or crash page can return HTML; treat an unreadable body as a generic failure.
       const body = await response.json().catch(() => ({})) as { error?: { code?: string; message?: string; details?: unknown } };
       if (!response.ok) {
+        if (body.error?.code === 'DUPLICATE_EVENT_PROMOTION') {
+          setFieldErrors({ title: 'ui.eventPromotions.validation.titleDuplicate' });
+          document.getElementById('event-title')?.focus();
+          showFeedback('error', t('ui.eventPromotions.errors.fixFields'));
+          return;
+        }
         if (body.error?.code === 'VALIDATION_FAILED') {
           // A 422 that slipped past the browser check still names its fields; show them in place.
           const details = body.error.details as { fieldErrors?: Record<string, string[]> } | undefined;

@@ -136,4 +136,18 @@ describe("Home destination selection", () => {
     await fire(arrow("ui.map.previous"), "click");
     expect(goToPage).toHaveBeenLastCalledWith(2);
   });
+
+  it("shows only states with data, opens the hero on the first of them, and keeps every state when none has data", async () => {
+    const { CustomerHomeClient } = await import("@/app/customer/customer-home-client");
+    const stateTitles = () => findElements(container, (element) => element.getAttribute("data-save") === "").map((button) => button.getAttribute("title"));
+
+    await act(async () => { root.render(<CustomerHomeClient key="some" highlightItems={[]} forYouItems={[]} vendors={[]} campaign={null} destinationStates={["Sabah", "Johor"]} />); });
+    expect(title()).toBe("Sabah");
+    expect(stateTitles()).toHaveLength(2);
+    expect(findElements(container, (element) => element.getAttribute("aria-pressed") !== null).map((card) => card.textContent)).toEqual(["Sabah", "Johor"]);
+
+    await act(async () => { root.render(<CustomerHomeClient key="none" highlightItems={[]} forYouItems={[]} vendors={[]} campaign={null} destinationStates={[]} />); });
+    expect(title()).toBe("Kuala Lumpur");
+    expect(stateTitles()).toHaveLength(16);
+  });
 });

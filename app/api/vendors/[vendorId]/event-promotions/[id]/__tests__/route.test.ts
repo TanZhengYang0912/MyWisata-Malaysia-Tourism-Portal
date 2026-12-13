@@ -33,13 +33,27 @@ function patchRequest(body: unknown = resubmission) {
 
 describe('/api/vendors/[vendorId]/event-promotions/[id]', () => {
   let rpc: ReturnType<typeof vi.fn>;
+  let neq: ReturnType<typeof vi.fn>;
+  let limit: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     vi.clearAllMocks();
     rpc = vi.fn().mockResolvedValue({ error: null });
+    neq = vi.fn().mockReturnThis();
+    limit = vi.fn().mockResolvedValue({ data: [], error: null });
+    const duplicateQuery = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      ilike: vi.fn().mockReturnThis(),
+      in: vi.fn().mockReturnThis(),
+      lte: vi.fn().mockReturnThis(),
+      gte: vi.fn().mockReturnThis(),
+      neq,
+      limit,
+    };
     mocks.authorizeVendor.mockResolvedValue({
       ok: true,
-      access: { userId: 'user-1', vendorId, authDb: { rpc }, serviceDb: {} },
+      access: { userId: 'user-1', vendorId, authDb: { rpc }, serviceDb: { from: vi.fn(() => duplicateQuery) } },
     });
     mocks.expirePendingPromotionCheckout.mockResolvedValue({ ok: true });
   });
@@ -47,7 +61,7 @@ describe('/api/vendors/[vendorId]/event-promotions/[id]', () => {
   it('closes an open Checkout before resubmitting, so the old price cannot be paid', async () => {
     const response = await PATCH(patchRequest(), params());
     expect(response.status).toBe(200);
-    expect(mocks.expirePendingPromotionCheckout).toHaveBeenCalledWith({}, vendorId, promotionId);
+    expect(mocks.expirePendingPromotionCheckout).toHaveBeenCalledWith(expect.anything(), vendorId, promotionId);
     expect(mocks.expirePendingPromotionCheckout.mock.invocationCallOrder[0]).toBeLessThan(rpc.mock.invocationCallOrder[0]);
   });
 
@@ -75,6 +89,14 @@ describe('/api/vendors/[vendorId]/event-promotions/[id]', () => {
     rpc.mockResolvedValue({ error: { message: 'not_editable' } });
     const response = await PATCH(patchRequest(), params());
     expect(response.status).toBe(409);
+  });
+
+  it('rejects a title another live promotion of the same vendor uses for overlapping dates, excluding itself', async () => {
+    limit.mockResolvedValueOnce({ data: [{ id: 'promo-other' }], error: null });
+    const response = await PATCH(patchRequest(), params());
+    expect(response.status).toBe(409);
+    expect(neq).toHaveBeenCalledWith('id', promotionId);
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it('maps a not_found RPC error to 404', async () => {

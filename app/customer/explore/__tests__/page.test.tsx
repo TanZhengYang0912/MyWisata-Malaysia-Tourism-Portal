@@ -37,12 +37,13 @@ describe("customer Explore server data fallback", () => {
     expect(page.props).toMatchObject({
       initialActivities: [],
       statesWithPlaces: [],
+      listedStates: [],
       dataUnavailable: true,
     });
   });
 
   it("preserves successful Explore data when one source is temporarily unavailable", async () => {
-    const activities = [{ id: "activity-1" }];
+    const activities = [{ id: "activity-1", outlet: { state: "Penang" } }];
     mocks.getActivities.mockResolvedValue(activities);
     mocks.getStates.mockRejectedValue(upstreamError(503));
 
@@ -51,6 +52,7 @@ describe("customer Explore server data fallback", () => {
     expect(page.props).toMatchObject({
       initialActivities: activities,
       statesWithPlaces: [],
+      listedStates: ["Penang"],
       dataUnavailable: true,
     });
   });

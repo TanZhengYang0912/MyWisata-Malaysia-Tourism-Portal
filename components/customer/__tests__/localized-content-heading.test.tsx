@@ -128,6 +128,15 @@ if (!LocalizedContentHeading || !LocalizedContent) {
   });
 
   describe("required product description translations", () => {
+    it("shows the source without a machine-translated note when the translation matches it", async () => {
+      requestContentTranslation.mockResolvedValue({ translatedText: "Sabah", pending: false, status: "ready" });
+      await render({ entityType: "product", entityId: "product-1", field: "name", sourceText: "Sabah" });
+
+      expect(findOne(container, (element) => element.tagName === "H3").textContent).toBe("Sabah");
+      expect(container.textContent).not.toContain("ui.contentTranslation.machineTranslated");
+      expect(findElements(container, (element) => element.tagName === "BUTTON")).toHaveLength(0);
+    });
+
     it("keeps the source hidden until the customer chooses it when translation is unavailable", async () => {
       requestContentTranslation.mockResolvedValue({ translatedText: null, pending: false, status: "unavailable" });
       await act(async () => {

@@ -2504,6 +2504,7 @@
       },
       "noGate": "Tiada pintu masuk",
       "freeEntry": "Masuk percuma",
+      "noBookablePlaces": "Belum ada tempat yang boleh ditempah di sini.",
       "referenceEntry": "Anggaran Kemasukan",
       "entryNotSpecified": "Maklumat Kemasukan Belum Dinyatakan",
       "experienceCount_one": "{{count}} Pengalaman",

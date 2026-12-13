@@ -72,6 +72,17 @@ describe("place page layout and copy", () => {
     expect(pageSource).toContain("min-h-[330px]");
   });
 
+  it("gives state and region pages the landscape hero and keeps the old hero for POIs", () => {
+    const heroCss = readFileSync(
+      resolve(process.cwd(), "app/customer/place/[slug]/place-area-hero.module.css"),
+      "utf8",
+    );
+    expect(pageSource).toContain("<PlaceAreaHero");
+    expect(pageSource).toContain('place.level === "poi" ?');
+    expect(heroCss).toContain("prefers-reduced-motion");
+    expect(heroCss).toContain("var(--hero-focus-x");
+  });
+
   it("localizes known state labels without a public operator fallback", () => {
     expect(pageSource).toContain("getMalaysiaStateTranslationKey");
     expect(pageSource).not.toContain("noOperator");
@@ -95,7 +106,15 @@ describe("place page discovery controls", () => {
     expect(cardSource).not.toContain('t("ui.outletMenu.chooseOptions"');
     expect(cardSource).not.toContain('t("ui.actions.viewDetails")');
     expect(cardSource).not.toContain("productCount === 0");
-    expect(pageSource).toContain('<CustomerSectionHeader title={t("ui.place.placesToVisit", { count: children.length })} />\n          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">');
+    expect(pageSource).toContain('<CustomerSectionHeader title={t("ui.place.placesToVisit", { count: bookableChildren.length })} />\n          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">');
+  });
+
+  it("lists only bookable places on state and region pages, with an empty line otherwise", () => {
+    expect(pageSource).toContain("keepBookablePlaces(");
+    expect(pageSource).toContain('t("ui.place.noBookablePlaces")');
+    const regionFilterAt = pageSource.indexOf("regionGroups.filter(");
+    expect(regionFilterAt).toBeGreaterThan(-1);
+    expect(regionFilterAt).toBeLessThan(pageSource.indexOf("regions={"));
   });
 });
 

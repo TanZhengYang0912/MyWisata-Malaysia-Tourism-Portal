@@ -8,6 +8,10 @@ export type MalaysiaDestination = {
   intro: string;
   highlights: readonly [string, string, string];
   image: string;
+  /** Landscape state-page hero (bucket path in sources, storage URL once resolved). */
+  heroImage?: string;
+  /** Mobile horizontal focus for the landscape hero, as a CSS percentage. */
+  heroFocusX?: string;
 };
 
 // Wikimedia Commons images are used as an initial, real-photo content set.
@@ -21,6 +25,8 @@ const DESTINATION_SOURCES: MalaysiaDestination[] = [
     intro: "Malaysia's energetic capital pairs a modern skyline with neighbourhood food, shopping and city culture.",
     highlights: ["City life", "Food", "Shopping"],
     image: "malaysia/petronas-twin-towers-vivid.webp",
+    heroImage: "malaysia/kuala-lumpur-wide.webp",
+    heroFocusX: "70%",
   },
   {
     state: "Sabah",
@@ -30,6 +36,8 @@ const DESTINATION_SOURCES: MalaysiaDestination[] = [
     intro: "A nature-rich destination shaped by mountain air, island waters and Borneo wildlife.",
     highlights: ["Mountains", "Islands", "Wildlife"],
     image: "malaysia/sabah-mount-kinabalu.webp",
+    heroImage: "malaysia/sabah-wide.webp",
+    heroFocusX: "75%",
   },
   {
     state: "Penang",
@@ -39,6 +47,8 @@ const DESTINATION_SOURCES: MalaysiaDestination[] = [
     intro: "A culture-and-food favourite where George Town heritage meets creative streets and coastal escapes.",
     highlights: ["Heritage", "Food", "Street art"],
     image: "malaysia/penang-george-town.webp",
+    heroImage: "malaysia/penang-wide.webp",
+    heroFocusX: "75%",
   },
   {
     state: "Melaka",
@@ -48,6 +58,8 @@ const DESTINATION_SOURCES: MalaysiaDestination[] = [
     intro: "A riverside heritage city where layered history meets local flavours and evening walks.",
     highlights: ["Heritage", "Food", "Riverside"],
     image: "malaysia/melaka-a-famosa.webp",
+    heroImage: "malaysia/melaka-wide.webp",
+    heroFocusX: "62%",
   },
   {
     state: "Johor",
@@ -57,6 +69,8 @@ const DESTINATION_SOURCES: MalaysiaDestination[] = [
     intro: "A sunny southern getaway for coastlines, family days and easy island-facing escapes.",
     highlights: ["Coast", "Family", "Seafood"],
     image: "malaysia/johor-desaru-coast.webp",
+    heroImage: "malaysia/johor-wide.webp",
+    heroFocusX: "65%",
   },
   {
     state: "Sarawak",
@@ -66,6 +80,8 @@ const DESTINATION_SOURCES: MalaysiaDestination[] = [
     intro: "A rainforest destination known for limestone landscapes, caves and deep local culture.",
     highlights: ["Rainforest", "Caves", "Culture"],
     image: "malaysia/sarawak-mulu-national-park.webp",
+    heroImage: "malaysia/sarawak-wide.webp",
+    heroFocusX: "72%",
   },
   {
     state: "Kedah",
@@ -75,6 +91,8 @@ const DESTINATION_SOURCES: MalaysiaDestination[] = [
     intro: "An island-view escape with dramatic coastlines, sea air and elevated viewpoints.",
     highlights: ["Islands", "Views", "Coast"],
     image: "malaysia/kedah-langkawi-sky-bridge.webp",
+    heroImage: "malaysia/kedah-wide.webp",
+    heroFocusX: "62%",
   },
   {
     state: "Pahang",
@@ -84,6 +102,8 @@ const DESTINATION_SOURCES: MalaysiaDestination[] = [
     intro: "Cooler highlands and green landscapes make Pahang a slower, nature-led escape.",
     highlights: ["Highlands", "Tea", "Nature"],
     image: "malaysia/pahang-cameron-highlands.webp",
+    heroImage: "malaysia/pahang-wide.webp",
+    heroFocusX: "70%",
   },
   {
     state: "Terengganu",
@@ -93,6 +113,8 @@ const DESTINATION_SOURCES: MalaysiaDestination[] = [
     intro: "Clear water, island time and east-coast warmth define this relaxed marine destination.",
     highlights: ["Islands", "Diving", "Coast"],
     image: "malaysia/terengganu-perhentian-islands.webp",
+    heroImage: "malaysia/terengganu-wide.webp",
+    heroFocusX: "80%",
   },
   {
     state: "Selangor",
@@ -102,6 +124,8 @@ const DESTINATION_SOURCES: MalaysiaDestination[] = [
     intro: "A lively gateway around Kuala Lumpur with cultural landmarks, caves and local food.",
     highlights: ["Culture", "Landmarks", "Food"],
     image: "malaysia/selangor-batu-caves.webp",
+    heroImage: "malaysia/selangor-wide.webp",
+    heroFocusX: "66%",
   },
   {
     state: "Perak",
@@ -111,6 +135,8 @@ const DESTINATION_SOURCES: MalaysiaDestination[] = [
     intro: "Limestone country, heritage towns and quiet stories make Perak rewarding to explore slowly.",
     highlights: ["Limestone", "Heritage", "Nature"],
     image: "malaysia/perak-kellies-castle.webp",
+    heroImage: "malaysia/perak-wide.webp",
+    heroFocusX: "62%",
   },
   {
     state: "Negeri Sembilan",
@@ -120,6 +146,8 @@ const DESTINATION_SOURCES: MalaysiaDestination[] = [
     intro: "A welcoming destination for distinctive architecture, local traditions and relaxed escapes.",
     highlights: ["Architecture", "Culture", "Slow travel"],
     image: "malaysia/negeri-sembilan-masjid-sri-sendayan.webp",
+    heroImage: "malaysia/negeri-sembilan-wide.webp",
+    heroFocusX: "74%",
   },
   {
     state: "Kelantan",
@@ -129,6 +157,8 @@ const DESTINATION_SOURCES: MalaysiaDestination[] = [
     intro: "A colourful east-coast state full of market life, craft traditions and bold local flavours.",
     highlights: ["Markets", "Craft", "Food"],
     image: "malaysia/kelantan-siti-khadijah-market.webp",
+    heroImage: "malaysia/kelantan-wide.webp",
+    heroFocusX: "60%",
   },
   {
     state: "Perlis",
@@ -138,6 +168,8 @@ const DESTINATION_SOURCES: MalaysiaDestination[] = [
     intro: "Malaysia's smallest state offers open landscapes, border hills and unhurried outdoor moments.",
     highlights: ["Hills", "Sunrise", "Outdoors"],
     image: "malaysia/perlis-puncak-wang-kelian.webp",
+    heroImage: "malaysia/perlis-wide.webp",
+    heroFocusX: "60%",
   },
   {
     state: "Putrajaya",
@@ -185,6 +217,7 @@ export const MALAYSIA_DESTINATIONS: MalaysiaDestination[] = [...DESTINATION_SOUR
   .map((destination) => ({
     ...destination,
     image: placeImageUrl(destination.image) ?? destination.image,
+    ...(destination.heroImage ? { heroImage: placeImageUrl(destination.heroImage) ?? destination.heroImage } : {}),
   }));
 
 export function destinationHref(state: string): string {
@@ -199,4 +232,19 @@ export function getVisibleDestinationQueue<T extends { state: string }>(items: T
 export function rotateDestinationQueue<T>(items: T[], index: number): T[] {
   if (items.length < 2 || index < 0 || index >= items.length) return items;
   return [...items.slice(0, index), ...items.slice(index + 1), items[index]];
+}
+
+/**
+ * Keep only destinations whose state has a listed product. With no list, or
+ * when nothing matches (an empty or failed load), every destination shows, so
+ * a data outage never empties the page.
+ */
+export function selectListedDestinations<T extends { state: string }>(
+  items: readonly T[],
+  listedStates?: readonly string[],
+): T[] {
+  if (!listedStates) return [...items];
+  const listed = new Set(listedStates);
+  const matches = items.filter((item) => listed.has(item.state));
+  return matches.length > 0 ? matches : [...items];
 }

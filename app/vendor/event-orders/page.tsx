@@ -326,6 +326,9 @@ export default function VendorEventOrdersPage() {
               const groupTotal = allGroupItems.length;
               const groupProgress = groupTotal ? Math.round((groupCollected / groupTotal) * 100) : 0;
               const allDone = groupTotal > 0 && groupCollected === groupTotal;
+              // Stock to prepare for this date and location: quantities summed per item, collected or not.
+              const prepTotals = new Map<string, number>();
+              for (const item of allGroupItems) prepTotals.set(item.itemName, (prepTotals.get(item.itemName) ?? 0) + item.quantity);
 
               return (
                 <div key={`${group.locationId}:${group.pickupDate}`}>
@@ -375,6 +378,13 @@ export default function VendorEventOrdersPage() {
                         </Button>
                       )}
                     </div>
+
+                    {prepTotals.size > 0 && (
+                      <p className="basis-full break-words text-xs text-muted-foreground">
+                        <span className="font-semibold text-foreground">{t('ui.eventOrders.prepLabel')}:</span>{' '}
+                        <span className="tabular-nums">{[...prepTotals].map(([name, quantity]) => `${name} × ${quantity}`).join(' · ')}</span>
+                      </p>
+                    )}
                   </header>
 
                   {/* Mobile list */}

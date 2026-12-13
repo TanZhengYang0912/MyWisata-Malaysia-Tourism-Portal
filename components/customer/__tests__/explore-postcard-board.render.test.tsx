@@ -106,6 +106,16 @@ describe("ExplorePostcardBoard", () => {
     expect(grid().getAttribute("class")).toContain("lg:hidden");
   });
 
+  it("pins only listed states when listedStates is given", async () => {
+    await act(async () => {
+      root.render(<ExplorePostcardBoard activities={activities} listedStates={["Sabah", "Penang"]} statesWithPlaces={["Sabah"]} returnTo="/customer/explore" onSponsoredClick={onSponsoredClick} />);
+    });
+    await resizeBoard(1232, 620);
+    const pins = findElements(board(), (element) => element.tagName === "BUTTON" && (element.getAttribute("aria-label") ?? "").startsWith("ui.explore.postcard.open"));
+    expect(pins).toHaveLength(2);
+    expect(findElements(board(), (element) => element.getAttribute("data-state-dot") !== null)).toHaveLength(2);
+  });
+
   it("has no heading, pins every state with a small dot and lets each string open its postcard", async () => {
     expect(container.textContent).not.toContain("ui.explore.statesAndCities");
     expect(container.textContent).not.toContain("ui.explore.exploreByDestination");
