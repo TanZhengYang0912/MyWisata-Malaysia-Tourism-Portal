@@ -23,6 +23,8 @@ export function MyLawatanMark({ size = 32, className, title }: MyLawatanMarkProp
       alt={title ?? LOGO_BRAND_NAME}
       width={279}
       height={230}
+      quality={90}
+      sizes={`${size}px`}
       className={`block shrink-0 object-contain ${className ?? ""}`}
       style={{ height: `${size}px`, width: "auto", maxWidth: "100%" }}
     />
@@ -55,6 +57,8 @@ export function MyLawatanLogo({
         alt={LOGO_BRAND_NAME}
         width={1009}
         height={331}
+        sizes={`${stackedWidth}px`}
+        quality={90}
         priority={priority}
         className="block h-auto max-w-full sm:hidden"
         style={{ width: `${stackedWidth}px` }}
@@ -64,6 +68,8 @@ export function MyLawatanLogo({
         alt={LOGO_BRAND_NAME}
         width={1880}
         height={271}
+        sizes={`${wideWidth}px`}
+        quality={90}
         priority={priority}
         className="hidden h-auto max-w-full sm:block"
         style={{ width: `${wideWidth}px` }}

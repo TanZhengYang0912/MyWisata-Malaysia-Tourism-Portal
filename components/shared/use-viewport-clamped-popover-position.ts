@@ -50,9 +50,12 @@ export function useViewportClampedPopoverPosition(
       const panel = panelRef.current;
       if (!trigger || !panel) return;
 
+      // Use offsetWidth so entrance scale() animations (e.g. vp-pop-in) do not
+      // under-report the panel's resting width and push it past the right gutter.
+      const panelWidth = panel.offsetWidth || panel.getBoundingClientRect().width;
       setPosition(calculateViewportClampedPopoverPosition(
         trigger.getBoundingClientRect(),
-        panel.getBoundingClientRect(),
+        { width: panelWidth },
         { width: window.innerWidth, height: window.innerHeight },
       ));
     };

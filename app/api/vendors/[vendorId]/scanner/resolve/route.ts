@@ -12,6 +12,8 @@ import { signRetailPickupToken } from "@/lib/orders/retail-pickup-token";
 import { normalizeRetailPickupCode } from "@/lib/orders/retail-pickup-code";
 import { normalizePickupCode } from "@/lib/pickup-code";
 import { getMalaysiaDateInputValue } from "@/lib/datetime/date-input";
+import { isCustomerPassToken, verifyCustomerPassToken } from "@/lib/customer/my-pass-token";
+import { CustomerPassAggregatorError, resolveCustomerPassAtStation } from "@/lib/customer/customer-pass-aggregator";
 
 interface Props { params: Promise<{ vendorId: string }> }
 
@@ -101,6 +103,86 @@ export async function POST(request: Request, { params }: Props) {
     }
     if (!access.access.eventLocationIds.includes(parsed.data.eventLocationId)) {
       return apiFail("FORBIDDEN", "This location is outside your stall", 403);
+    }
+  }
+
+  if (isCustomerPassToken(parsed.data.rawValue)) {
+    const verification = verifyCustomerPassToken(parsed.data.rawValue);
+    if (!verification.valid && verification.expired === true) {
+      return apiFail("CUSTOMER_PASS_EXPIRED", "This customer pass has expired. Ask the customer to refresh My Pass.", 409);
+    }
+    if (!verification.valid) {
+      return apiFail("INVALID_CUSTOMER_PASS", "This customer pass code is invalid", 400);
+    }
+
+    const customerUserId = verification.payload.userId;
+
+    try {
+      const hasEventContext = Boolean(parsed.data.eventLocationId || parsed.data.pickupDate);
+      if (hasEventContext && parsed.data.outletId) {
+        return apiFail("INVALID_SCAN_CONTEXT", "Specify either an outlet or an event pickup context, not both", 400);
+      }
+
+      if (hasEventContext) {
+        if (access.access.role === "outlet_manager") {
+          return apiFail("FORBIDDEN", "Outlet managers cannot scan event pickups", 403);
+        }
+        if (!parsed.data.eventLocationId || !parsed.data.pickupDate) {
+          return apiFail("EVENT_CONTEXT_REQUIRED", "Open event scanning from a reservation at the selected location and date", 409);
+        }
+        const resolved = await resolveCustomerPassAtStation(access.access.serviceDb, customerUserId, {
+          mode: "event",
+          vendorId,
+          eventLocationId: parsed.data.eventLocationId,
+          pickupDate: parsed.data.pickupDate,
+        });
+        if (resolved.items.length === 0) {
+          return apiFail("CUSTOMER_PASS_EMPTY", "No ready items found on this customer pass at this event stall", 404);
+        }
+
+        const uniqueOrderIds = [...new Set(resolved.items.filter((item) => item.kind === "event_pickup").map((item) => item.orderId))];
+        for (const orderId of uniqueOrderIds) {
+          const { error: auditError } = await access.access.serviceDb.from("audit_logs").insert({
+            actor_id: access.access.userId,
+            action: "event_pickup.scanned",
+            entity_type: "order",
+            entity_id: orderId,
+            after_data: {
+              vendor_id: vendorId,
+              location_id: parsed.data.eventLocationId,
+              pickup_date: parsed.data.pickupDate,
+              role: access.access.role,
+              source: "customer_pass",
+            },
+          });
+          if (auditError) {
+            return apiFail("SCAN_NOT_RECORDED", "This scan could not be recorded. Try again.", 500);
+          }
+        }
+        return apiOk(resolved);
+      }
+
+      if (authorizedVendor.kind === "event") {
+        return apiFail("EVENT_CONTEXT_REQUIRED", "Open event scanning from a reservation at the selected location and date", 409);
+      }
+
+      const outlet = selectedOutlet(parsed.data.outletId, access.access.outletIds);
+      if (!outlet.ok) return outlet.response;
+
+      const resolved = await resolveCustomerPassAtStation(access.access.serviceDb, customerUserId, {
+        mode: "outlet",
+        vendorId,
+        outletId: outlet.outletId,
+      });
+      if (resolved.items.length === 0) {
+        return apiFail("CUSTOMER_PASS_EMPTY", "No active tickets, orders, or vouchers found on this customer pass for the selected outlet", 404);
+      }
+      return apiOk(resolved);
+    } catch (error) {
+      if (error instanceof CustomerPassAggregatorError) {
+        return apiFail(error.code, error.message, error.status);
+      }
+      return apiFail("DB_ERROR", "Unable to resolve customer pass", 500);
     }
   }
 

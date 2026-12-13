@@ -116,7 +116,7 @@
   },
   "shell": {
     "portal": "Vendor Portal",
-    "brand": "Malaysia Tourism",
+    "brand": "MYLawatan",
     "navigation": "Portal navigation",
     "outletOperations": "Outlet Operations",
     "loadingWorkspace": "Loading workspace…",
@@ -937,6 +937,8 @@
       }
     },
     "bookings": {
+      "reduceTransparency": "Reduce transparency",
+      "addSlotCompact": "Add slot",
       "csv": {
         "reference": "Reference",
         "customer": "Customer",
@@ -972,7 +974,7 @@
       "allVendorOutlets": "All vendor outlets",
       "reservations": "Reservations",
       "operatingHours": "Operating Hours",
-      "searchPlaceholder": "Search booking ID, guest or experience",
+      "searchPlaceholder": "Search bookings",
       "searchOperatingPlaceholder": "Search experience or outlet",
       "allOutlets": "All Outlets",
       "allStatuses": "All Statuses",
@@ -996,6 +998,9 @@
       "quantityDate": "Qty {{quantity}} · {{date}}",
       "noTime": "No time",
       "bookingId": "Booking ID",
+      "copyBookingId": "Copy booking ID {{id}}",
+      "bookingIdCopied": "Booking ID {{id}} copied.",
+      "bookingIdCopyFailed": "Could not copy booking ID {{id}}.",
       "viewReservation": "View reservation",
       "checkIn": "Check in",
       "noMatches": "No reservations match these filters.",
@@ -1212,7 +1217,16 @@
       "foodOrders": "Food Order Scans",
       "allTimeNote": "All time",
       "counterPending": "Not reported yet",
-      "statsFailed": "Counts could not refresh. The figures below may be out of date."
+      "statsFailed": "Counts could not refresh. The figures below may be out of date.",
+      "customerPassKind": "Customer pass",
+      "customerPassSelectedCount": "{{selected}} of {{total}} selected",
+      "customerPassSelectAll": "Select all",
+      "customerPassClearSelection": "Clear selection",
+      "confirmCustomerPass_one": "Confirm {{count}} selected",
+      "confirmCustomerPass_other": "Confirm {{count}} selected",
+      "customerPassConfirmed_one": "Redeemed {{count}} item from customer pass.",
+      "customerPassConfirmed_other": "Redeemed {{count}} items from customer pass.",
+      "customerPassPartialSuccess": "{{succeeded}} item(s) redeemed; {{failed}} item(s) still need attention."
     },
     "redemptions": {
       "eyebrow": "Store Redemptions",
@@ -1386,7 +1400,16 @@
       "itemCount_one": "{{count}} item(s)",
       "itemCount_other": "{{count}} item(s)",
       "readyCount": "Ready",
-      "pageOrderTotal": "Order Total"
+      "pageOrderTotal": "Order Total",
+      "progress": {
+        "completedSummary": "{{percent}}% completed",
+        "progressAriaLabel": "Order fulfilment progress: {{completed}} of {{total}} completed ({{percent}}%)",
+        "helpAriaLabel": "Explain order fulfilment progress bar",
+        "legendTitle": "Fulfilment breakdown",
+        "legendSubtitle": "{{completed}} of {{total}} orders completed",
+        "segmentRatio": "{{value}} ({{percent}}%)",
+        "liveDotNote": "Status dot turns amber when orders need attention, and emerald when all are on track."
+      }
     },
     "outlets": {
       "loading": "Loading outlets",

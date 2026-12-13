@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { StatusBadge } from '@/components/ui/badge';
 import { VendorPageHeader } from '@/components/vendor/vendor-page-header';
-import { UnderlineTabs, VendorSlideOver } from '@/components/vendor/vendor-primitives';
+import { UnderlineTabs, VendorCopyButton, VendorCustomerAvatar, VendorSlideOver } from '@/components/vendor/vendor-primitives';
 import { formatMYR } from '@/lib/i18n/format';
 import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
 import { formatEventDate } from '@/lib/promotion-campaigns/locations';
@@ -23,6 +23,7 @@ type Reservation = {
   orderId: string;
   displayId: string;
   customerName?: string | null;
+  customerAvatarUrl?: string | null;
   locationId: string;
   locationName: string;
   pickupDate: string;
@@ -175,13 +176,13 @@ export default function VendorEventOrdersPage() {
   const hasFiltersActive = Boolean(activeLocationFilter || searchQuery.trim() || date);
 
   return (
-    <div className="w-full space-y-5 pb-8">
+    <div className="w-full space-y-7 pb-8">
       <VendorPageHeader
         title={t('ui.eventOrders.title')}
         actions={
           <Button asChild size="sm" className="h-9 gap-1.5 rounded-full px-3 text-xs sm:h-10 sm:px-4 sm:text-sm">
             <Link href={primaryScanHref}>
-              <QrCodeIcon size={16} aria-hidden="true" />
+              <QrCodeIcon size={16} className="vp-ico-scan" aria-hidden="true" />
               <span>{t('ui.eventOrders.scan')}</span>
             </Link>
           </Button>
@@ -199,7 +200,7 @@ export default function VendorEventOrdersPage() {
             aria-label={t('ui.eventOrders.clearEvent', { name: eventName || t('ui.eventOrders.thisEvent') })}
           >
             <span className="truncate">{eventName || t('ui.eventOrders.thisEvent')}</span>
-            <CloseIcon size={14} aria-hidden="true" />
+            <CloseIcon size={14} className="vp-ico-close" aria-hidden="true" />
           </Button>
         </div>
       )}
@@ -238,11 +239,12 @@ export default function VendorEventOrdersPage() {
               {searchQuery && (
                 <button
                   type="button"
+                  data-vp-no-lift="true"
                   onClick={() => setSearchQuery('')}
                   aria-label={t('ui.eventOrders.clearDate')}
                   className="absolute right-2.5 top-1/2 inline-flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-primary/[0.06] hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
                 >
-                  <CloseIcon size={13} aria-hidden="true" />
+                  <CloseIcon size={13} className="vp-ico-close" aria-hidden="true" />
                 </button>
               )}
             </label>
@@ -316,7 +318,7 @@ export default function VendorEventOrdersPage() {
                   : t('ui.eventOrders.noMatches')}
           </p>
         ) : (
-          <div key={`${view}:${activeLocationFilter}:${date}`} className="vp-panel-enter divide-y divide-border">
+          <div key={`${view}:${activeLocationFilter}:${date}`} className="vp-panel-enter space-y-6 pt-5">
             {reservationGroups.map((group) => {
               const groupScanHref = buildScanHref(group);
               const allGroupItems = filteredBaseItems.filter(
@@ -332,8 +334,9 @@ export default function VendorEventOrdersPage() {
 
               return (
                 <div key={`${group.locationId}:${group.pickupDate}`}>
-                  <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/45 px-2.5 py-2.5 sm:px-3 dark:bg-secondary/25">
+                  <header className="vp-stage-tint flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-2.5">
                     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="vp-live-dot" data-tone={allDone ? undefined : 'amber'} aria-hidden="true" />
                       <h2 className="break-words text-sm font-semibold text-foreground">
                         {group.locationName}
                       </h2>
@@ -346,7 +349,7 @@ export default function VendorEventOrdersPage() {
                     <div className="flex shrink-0 flex-wrap items-center gap-3">
                       <div className="flex items-center gap-2.5">
                         <div
-                          className="h-2 w-24 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700"
+                          className="vp-progress-rail h-2 w-24"
                           role="progressbar"
                           aria-valuemin={0}
                           aria-valuemax={groupTotal}
@@ -372,7 +375,7 @@ export default function VendorEventOrdersPage() {
                       {reservationGroups.length > 1 && (
                         <Button asChild size="sm" variant="outline" className="h-8 px-3 text-xs">
                           <Link href={groupScanHref}>
-                            <QrCodeIcon size={14} aria-hidden="true" />
+                            <QrCodeIcon size={14} className="vp-ico-scan" aria-hidden="true" />
                             <span>{t('ui.eventOrders.scan')}</span>
                           </Link>
                         </Button>
@@ -381,7 +384,7 @@ export default function VendorEventOrdersPage() {
 
                     {prepTotals.size > 0 && (
                       <p className="basis-full break-words text-xs text-muted-foreground">
-                        <span className="font-semibold text-foreground">{t('ui.eventOrders.prepLabel')}:</span>{' '}
+                        <span className="font-semibold text-foreground">{t('common:format.label', { text: t('ui.eventOrders.prepLabel') })}</span>{' '}
                         <span className="tabular-nums">{[...prepTotals].map(([name, quantity]) => `${name} × ${quantity}`).join(' · ')}</span>
                       </p>
                     )}
@@ -393,19 +396,40 @@ export default function VendorEventOrdersPage() {
                       const isCollected = item.status === 'fulfilled';
                       return (
                         <li key={item.id}>
-                          <button
-                            type="button"
+                          <div
+                            role="button"
+                            tabIndex={0}
+                            data-vp-no-lift="true"
                             onClick={() => setActiveItem(item)}
-                            className="flex w-full cursor-pointer flex-col gap-2.5 px-2 py-3.5 text-left outline-none transition-colors hover:bg-muted/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/35 dark:hover:bg-secondary/35"
+                            onKeyDown={(event) => {
+                              if (event.key === 'Enter' || event.key === ' ') {
+                                event.preventDefault();
+                                setActiveItem(item);
+                              }
+                            }}
+                            className="vp-row-interactive flex w-full cursor-pointer flex-col gap-2.5 px-2 py-3.5 text-left outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/35"
                           >
                             <div className="flex items-start justify-between gap-2">
-                              <div className="min-w-0">
-                                <p className="whitespace-nowrap font-mono text-xs font-semibold tabular-nums text-foreground">
-                                  {item.displayId}
-                                </p>
-                                <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                                  {item.customerName || t('ui.eventOrders.guestCustomer')}
-                                </p>
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <VendorCustomerAvatar
+                                  name={item.customerName || t('ui.eventOrders.guestCustomer')}
+                                  src={item.customerAvatarUrl}
+                                  size="sm"
+                                />
+                                <div className="min-w-0">
+                                  <p className="truncate text-sm font-semibold text-foreground">
+                                    {item.customerName || t('ui.eventOrders.guestCustomer')}
+                                  </p>
+                                  <div className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                                    <span className="whitespace-nowrap font-mono tabular-nums">{item.displayId}</span>
+                                    <VendorCopyButton
+                                      value={item.displayId}
+                                      label={t('ui.orders.copyOrderId', { id: item.displayId })}
+                                      copiedLabel={t('ui.orders.orderIdCopied', { id: item.displayId })}
+                                      alwaysVisible
+                                    />
+                                  </div>
+                                </div>
                               </div>
                               <StatusBadge
                                 status={isCollected ? 'completed' : 'pending'}
@@ -426,7 +450,7 @@ export default function VendorEventOrdersPage() {
                                 {item.lineTotal === 0 ? t('ui.eventOrders.free') : formatMYR(item.lineTotal)}
                               </span>
                             </div>
-                          </button>
+                          </div>
                         </li>
                       );
                     })}
@@ -460,36 +484,49 @@ export default function VendorEventOrdersPage() {
                                     setActiveItem(item);
                                   }
                                 }}
-                                className="cursor-pointer outline-none transition-colors duration-150 hover:bg-muted/60 focus:outline-none focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/35 dark:hover:bg-secondary/35"
+                                className="group vp-row-interactive cursor-pointer outline-none focus:outline-none focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/35"
                               >
-                                <td className="px-5 py-3.5 align-middle">
-                                  <div className="whitespace-nowrap font-mono text-xs font-semibold tabular-nums text-foreground">
-                                    {item.displayId}
-                                  </div>
-                                  <div className="mt-0.5 truncate text-xs text-muted-foreground">
-                                    {item.customerName || t('ui.eventOrders.guestCustomer')}
+                                <td className="py-4.5 pl-2.5 pr-4 align-middle">
+                                  <div className="flex min-w-0 items-center gap-2.5">
+                                    <VendorCustomerAvatar
+                                      name={item.customerName || t('ui.eventOrders.guestCustomer')}
+                                      src={item.customerAvatarUrl}
+                                    />
+                                    <div className="min-w-0">
+                                      <div className="truncate text-sm font-semibold text-foreground">
+                                        {item.customerName || t('ui.eventOrders.guestCustomer')}
+                                      </div>
+                                      <div className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                                        <span className="whitespace-nowrap font-mono tabular-nums">{item.displayId}</span>
+                                        <VendorCopyButton
+                                          value={item.displayId}
+                                          label={t('ui.orders.copyOrderId', { id: item.displayId })}
+                                          copiedLabel={t('ui.orders.orderIdCopied', { id: item.displayId })}
+                                        />
+                                      </div>
+                                    </div>
                                   </div>
                                 </td>
-                                <td className="whitespace-nowrap px-4 py-3.5 align-middle font-medium tabular-nums text-foreground/85">
+                                <td className="whitespace-nowrap px-4 py-4.5 align-middle font-medium tabular-nums text-foreground/85">
                                   {formatPickupWindow(item)}
                                 </td>
-                                <td className="px-4 py-3.5 align-middle">
+                                <td className="px-4 py-4.5 align-middle">
                                   <div className="font-medium text-foreground">{item.itemName}</div>
                                   <div className="mt-0.5 text-xs tabular-nums text-muted-foreground">
                                     × {item.quantity}
                                   </div>
                                 </td>
-                                <td className="whitespace-nowrap px-4 py-3.5 text-right align-middle font-semibold tabular-nums text-foreground">
+                                <td className="whitespace-nowrap px-4 py-4.5 text-right align-middle font-semibold tabular-nums text-foreground">
                                   {item.lineTotal === 0 ? t('ui.eventOrders.free') : formatMYR(item.lineTotal)}
                                 </td>
-                                <td className="whitespace-nowrap px-4 py-3.5 align-middle">
+                                <td className="whitespace-nowrap px-4 py-4.5 align-middle">
                                   <StatusBadge
                                     status={isCollected ? 'completed' : 'pending'}
                                     label={isCollected ? t('ui.eventOrders.collected') : t('ui.eventOrders.toCollect')}
                                   />
                                 </td>
                                 <td
-                                  className="whitespace-nowrap px-5 py-3.5 text-right align-middle"
+                                  className="whitespace-nowrap py-4.5 pl-4 pr-2.5 text-right align-middle"
                                   onClick={(event) => event.stopPropagation()}
                                 >
                                   {isCollected ? (
@@ -510,7 +547,7 @@ export default function VendorEventOrdersPage() {
                                       className="h-8 px-3 text-xs font-semibold"
                                     >
                                       <Link href={groupScanHref}>
-                                        <QrCodeIcon size={13} aria-hidden="true" />
+                                        <QrCodeIcon size={13} className="vp-ico-scan" aria-hidden="true" />
                                         <span>{t('ui.eventOrders.scanToCollect')}</span>
                                       </Link>
                                     </Button>
@@ -531,6 +568,7 @@ export default function VendorEventOrdersPage() {
       </section>
 
       <VendorSlideOver
+        inspector
         open={Boolean(activeItem)}
         onClose={() => setActiveItem(null)}
         title={activeItem?.displayId ?? t('ui.eventOrders.detailTitle')}
@@ -538,23 +576,29 @@ export default function VendorEventOrdersPage() {
         closeLabel={t('ui.eventOrders.closeDetails')}
         headerExtra={
           activeItem ? (
-            <div className="mb-2">
+            <div className="mb-2 flex items-center gap-2">
               <StatusBadge
                 status={activeItem.status === 'fulfilled' ? 'completed' : 'pending'}
                 label={activeItem.status === 'fulfilled' ? t('ui.eventOrders.collected') : t('ui.eventOrders.toCollect')}
+              />
+              <VendorCopyButton
+                value={activeItem.displayId}
+                label={t('ui.orders.copyOrderId', { id: activeItem.displayId })}
+                copiedLabel={t('ui.orders.orderIdCopied', { id: activeItem.displayId })}
+                alwaysVisible
               />
             </div>
           ) : undefined
         }
         footer={
           activeItem && activeItem.status !== 'fulfilled' ? (
-            <div className="flex items-center justify-end gap-2">
+            <div className="vp-action-group flex items-center justify-end gap-2">
               <Button type="button" variant="outline" size="sm" onClick={() => setActiveItem(null)}>
                 {t('ui.eventOrders.closeDetails')}
               </Button>
               <Button asChild size="sm">
                 <Link href={buildScanHref(activeItem)}>
-                  <QrCodeIcon size={15} aria-hidden="true" />
+                  <QrCodeIcon size={15} className="vp-ico-scan" aria-hidden="true" />
                   <span>{t('ui.eventOrders.scanToCollect')}</span>
                 </Link>
               </Button>

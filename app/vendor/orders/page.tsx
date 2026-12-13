@@ -1,12 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import { BoxMinimalisticIcon } from "@solar-icons/react/linear/box-minimalistic";
+import { CheckIcon } from "@solar-icons/react/linear/check";
 import { CopyIcon } from "@solar-icons/react/linear/copy";
 import { EyeIcon } from "@solar-icons/react/linear/eye";
+import { QuestionCircleIcon } from "@solar-icons/react/linear/question-circle";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { StatusBadge } from "@/components/ui/badge";
@@ -28,6 +30,7 @@ import { VendorPageHeader } from "@/components/vendor/vendor-page-header";
 import {
   MobilePageSelectionBar,
   PageSelectionCheckbox,
+  VendorCustomerAvatar,
   VendorExportMenu,
 } from "@/components/vendor/vendor-primitives";
 import { FilterDateRange, FilterSegmented, isInvalidDateRange } from "@/components/vendor/compact-filter-bar";
@@ -71,8 +74,8 @@ interface VendorOrderData {
   completed_at?: string | null;
   created_at: string;
   users?:
-    | { full_name?: string; email?: string }
-    | Array<{ full_name?: string; email?: string }>;
+    | { full_name?: string; email?: string; avatar_url?: string | null }
+    | Array<{ full_name?: string; email?: string; avatar_url?: string | null }>;
   vendor_total: number;
   vendor_items: OrderItemData[];
   outlets_summary: string;
@@ -175,6 +178,282 @@ function isPreparingFoodOrder(order: VendorOrderData) {
   return pendingItems.length > 0 && pendingItems.every((item) => fulfilmentItemFor(item).categorySlug === "food");
 }
 
+function OrderFulfilmentHeader({
+  stats,
+}: {
+  stats: { attention: number; ready: number; fulfilled: number; totalSales: number };
+}) {
+  const { t } = useTranslation("vendor");
+  const popoverId = useId();
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [open, setOpen] = useState(false);
+  const [pinned, setPinned] = useState(false);
+
+  const total = stats.attention + stats.ready + stats.fulfilled;
+
+  const cancelClose = useCallback(() => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleClose = useCallback(() => {
+    if (pinned) return;
+    cancelClose();
+    closeTimerRef.current = setTimeout(() => {
+      setOpen(false);
+      closeTimerRef.current = null;
+    }, 180);
+  }, [cancelClose, pinned]);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+
+    function handlePointerDown(event: PointerEvent) {
+      if (!containerRef.current?.contains(event.target as Node)) {
+        cancelClose();
+        setPinned(false);
+        setOpen(false);
+      }
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        cancelClose();
+        setPinned(false);
+        setOpen(false);
+      }
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [cancelClose, open]);
+
+  const fulfilledPercent = total > 0 ? Math.round((stats.fulfilled / total) * 100) : 0;
+  const readyPercent = total > 0 ? Math.round((stats.ready / total) * 100) : 0;
+  const attentionPercent = total > 0 ? Math.round((stats.attention / total) * 100) : 0;
+
+  const segments = [
+    {
+      key: "fulfilled",
+      label: t("ui.orders.completed"),
+      count: stats.fulfilled,
+      percent: fulfilledPercent,
+      width: total > 0 ? (stats.fulfilled / total) * 100 : 0,
+      barClass: "bg-emerald-500/85",
+      dotClass: "bg-emerald-500",
+    },
+    {
+      key: "ready",
+      label: t("ui.orders.readyCount"),
+      count: stats.ready,
+      percent: readyPercent,
+      width: total > 0 ? (stats.ready / total) * 100 : 0,
+      barClass: "bg-primary/80",
+      dotClass: "bg-primary",
+    },
+    {
+      key: "attention",
+      label: t("ui.orders.needsAttention"),
+      count: stats.attention,
+      percent: attentionPercent,
+      width: total > 0 ? (stats.attention / total) * 100 : 0,
+      barClass: "bg-amber-400",
+      dotClass: "bg-amber-400",
+    },
+  ];
+
+  return (
+    <div
+      ref={containerRef}
+      className="relative w-full max-w-[25rem] space-y-2"
+      onBlur={(event) => {
+        if (!containerRef.current?.contains(event.relatedTarget as Node | null)) {
+          cancelClose();
+          setPinned(false);
+          setOpen(false);
+        }
+      }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <span className="inline-flex flex-wrap items-center gap-2 tabular-nums">
+          <span
+            className="vp-live-dot"
+            data-tone={stats.attention > 0 ? "amber" : undefined}
+            aria-hidden="true"
+          />
+          <span>{t("ui.orders.pageOrderTotal")}</span>
+          <span aria-hidden="true" className="text-muted-foreground/60">·</span>
+          <span className="font-semibold text-foreground">{formatMYR(stats.totalSales)}</span>
+        </span>
+
+        {total > 0 && (
+          <span className="inline-flex items-center gap-1 text-xs font-medium tabular-nums text-muted-foreground">
+            <span className="whitespace-nowrap">
+              {t("ui.orders.progress.completedSummary", { percent: fulfilledPercent })}
+            </span>
+            <button
+              type="button"
+              aria-label={t("ui.orders.progress.helpAriaLabel")}
+              aria-expanded={open}
+              aria-controls={popoverId}
+              data-vp-no-lift=""
+              onPointerEnter={(event) => {
+                if (event.pointerType === "mouse") {
+                  cancelClose();
+                  setOpen(true);
+                }
+              }}
+              onPointerLeave={(event) => {
+                if (event.pointerType === "mouse") {
+                  scheduleClose();
+                }
+              }}
+              onFocus={() => {
+                cancelClose();
+                setOpen(true);
+              }}
+              onClick={() => {
+                cancelClose();
+                setPinned((current) => {
+                  const next = !current;
+                  setOpen(next);
+                  return next;
+                });
+              }}
+              className={`inline-flex size-5 items-center justify-center rounded-full transition-colors ${
+                open
+                  ? "bg-secondary text-foreground"
+                  : "text-muted-foreground/75 hover:bg-secondary/80 hover:text-foreground"
+              }`}
+            >
+              <QuestionCircleIcon size={14} aria-hidden="true" />
+            </button>
+          </span>
+        )}
+      </div>
+
+      {total > 0 && (
+        <div
+          role="progressbar"
+          aria-label={t("ui.orders.progress.progressAriaLabel", {
+            completed: stats.fulfilled,
+            total,
+            percent: fulfilledPercent,
+          })}
+          aria-valuemin={0}
+          aria-valuemax={total}
+          aria-valuenow={stats.fulfilled}
+          onPointerEnter={(event) => {
+            if (open && event.pointerType === "mouse") {
+              cancelClose();
+            }
+          }}
+          onPointerLeave={(event) => {
+            if (open && event.pointerType === "mouse") {
+              scheduleClose();
+            }
+          }}
+          className="vp-progress-rail"
+        >
+          {segments.map((segment) =>
+            segment.count > 0 ? (
+              <span
+                key={segment.key}
+                title={`${segment.label}: ${t("ui.orders.progress.segmentRatio", {
+                  value: segment.count,
+                  percent: segment.percent,
+                })}`}
+                className={`h-full rounded-full transition-[width] duration-500 ${segment.barClass}`}
+                style={{ width: `${segment.width}%` }}
+              />
+            ) : null,
+          )}
+        </div>
+      )}
+
+      {open && total > 0 && (
+        <div
+          id={popoverId}
+          role="region"
+          aria-label={t("ui.orders.progress.legendTitle")}
+          onPointerEnter={(event) => {
+            if (event.pointerType === "mouse") {
+              cancelClose();
+            }
+          }}
+          onPointerLeave={(event) => {
+            if (event.pointerType === "mouse") {
+              scheduleClose();
+            }
+          }}
+          className="absolute left-0 top-full z-40 w-[min(18.5rem,calc(100vw-2rem))] pt-2 sm:left-auto sm:right-0"
+        >
+          <div className="vp-pop-in rounded-2xl border border-[var(--vp-line)] bg-[var(--vp-pane)] p-3.5 text-left shadow-[var(--vp-lift)] backdrop-blur-xl">
+            <p className="text-xs font-semibold text-foreground">
+              {t("ui.orders.progress.legendTitle")}
+            </p>
+            <p className="mt-0.5 text-[11.5px] tabular-nums text-muted-foreground">
+              {t("ui.orders.progress.legendSubtitle", {
+                completed: stats.fulfilled,
+                total,
+              })}
+            </p>
+
+            <ul className="mt-2.5 space-y-1.5">
+              {segments.map((segment) => (
+                <li
+                  key={segment.key}
+                  className="flex items-center justify-between gap-3 text-xs"
+                >
+                  <span className="inline-flex min-w-0 items-center gap-2 text-foreground/90">
+                    <span
+                      className={`size-2 shrink-0 rounded-full ${segment.dotClass}`}
+                      aria-hidden="true"
+                    />
+                    <span className="truncate">{segment.label}</span>
+                  </span>
+                  <span
+                    className={`shrink-0 font-medium tabular-nums ${
+                      segment.count > 0 ? "text-foreground" : "text-muted-foreground"
+                    }`}
+                  >
+                    {t("ui.orders.progress.segmentRatio", {
+                      value: segment.count,
+                      percent: segment.percent,
+                    })}
+                  </span>
+                </li>
+              ))}
+            </ul>
+
+            <div className="mt-2.5 flex items-start gap-2 border-t border-[var(--vp-line)] pt-2.5 text-[11px] leading-4 text-muted-foreground">
+              <span
+                className="vp-live-dot mt-1 shrink-0"
+                data-tone={stats.attention > 0 ? "amber" : undefined}
+                aria-hidden="true"
+              />
+              <span>{t("ui.orders.progress.liveDotNote")}</span>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function VendorOrdersPage() {
   const { t, i18n } = useTranslation("vendor");
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
@@ -184,9 +463,28 @@ export default function VendorOrdersPage() {
   const { user } = useAuth();
   const { showFeedback } = useActionFeedback();
 
+  const [copiedOrderId, setCopiedOrderId] = useState<string | null>(null);
+  const copiedOrderTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copiedOrderTimerRef.current !== null) {
+        window.clearTimeout(copiedOrderTimerRef.current);
+      }
+    };
+  }, []);
+
   async function copyOrderId(orderId: string) {
     try {
       await navigator.clipboard.writeText(orderId);
+      setCopiedOrderId(orderId);
+      if (copiedOrderTimerRef.current !== null) {
+        window.clearTimeout(copiedOrderTimerRef.current);
+      }
+      copiedOrderTimerRef.current = window.setTimeout(() => {
+        setCopiedOrderId(null);
+        copiedOrderTimerRef.current = null;
+      }, 1600);
       showFeedback("success", t("ui.orders.orderIdCopied", { id: orderId }));
     } catch {
       showFeedback("error", t("ui.orders.orderIdCopyFailed", { id: orderId }));
@@ -225,10 +523,14 @@ export default function VendorOrdersPage() {
   const [confirmationBusy, setConfirmationBusy] = useState(false);
 
   const debouncedQ = useDebounce(filters.q, 300);
+  const ordersAbortRef = useRef<AbortController | null>(null);
 
   const loadOrders = useCallback(
     async (page = 1) => {
       if (!vendorId) return;
+      ordersAbortRef.current?.abort();
+      const controller = new AbortController();
+      ordersAbortRef.current = controller;
       setLoading(true);
       setError("");
       try {
@@ -244,9 +546,10 @@ export default function VendorOrdersPage() {
         if (linkedOrderId) params.set("orderId", linkedOrderId);
         const response = await fetch(
           `/api/vendors/${vendorId}/orders?${params}`,
-          { cache: "no-store" },
+          { cache: "no-store", signal: controller.signal },
         );
         const payload = await response.json();
+        if (controller.signal.aborted) return;
         if (!response.ok)
           throw new Error(payload.error?.message || t("ui.orders.loadFailed"));
         setItems(payload.data?.items || []);
@@ -263,13 +566,14 @@ export default function VendorOrdersPage() {
           },
         );
       } catch (requestError) {
+        if (controller.signal.aborted) return;
         setError(
           requestError instanceof Error
             ? requestError.message
             : t("ui.orders.loadFailed"),
         );
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     },
     [
@@ -287,6 +591,9 @@ export default function VendorOrdersPage() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadOrders(1);
+    return () => {
+      ordersAbortRef.current?.abort();
+    };
   }, [loadOrders]);
 
   useEffect(() => {
@@ -635,16 +942,10 @@ export default function VendorOrdersPage() {
   const confirmationLabel = t("ui.orders.fulfil");
 
   return (
-    <div className="space-y-5 pb-0 lg:pb-24">
+    <div className="space-y-7 pb-0 lg:pb-24">
       <VendorPageHeader
         title={t("ui.orders.title")}
-        description={
-          <span className="inline-flex flex-wrap items-center gap-1.5 tabular-nums">
-            <span>{t("ui.orders.pageOrderTotal")}</span>
-            <span aria-hidden="true" className="text-muted-foreground/60">·</span>
-            <span className="font-semibold text-foreground">{formatMYR(stats.totalSales)}</span>
-          </span>
-        }
+        description={<OrderFulfilmentHeader stats={stats} />}
         actions={
           <VendorExportMenu
             label={t("actions.export")}
@@ -666,6 +967,7 @@ export default function VendorOrdersPage() {
       />
 
       <BatchActionBar
+        dock
         selectedCount={selectedIds.length}
         total={pagination.total}
         allFilteredSelected={allFilteredSelected}
@@ -712,6 +1014,7 @@ export default function VendorOrdersPage() {
           onQueryChange={(q) => {
             setFilters((current) => ({ ...current, q }));
             setDraftFilters((current) => ({ ...current, q }));
+            clearSelectionAfterFilterChange();
           }}
           placeholder={t("ui.orders.searchPlaceholder")}
           chips={[
@@ -853,23 +1156,36 @@ export default function VendorOrdersPage() {
                               className="size-5"
                             />
                           </label>
-                          <div className="min-w-0 flex-1 pt-1">
-                            <p className="truncate text-sm font-semibold text-foreground">
-                              {customer.full_name || t("ui.orders.guest")}
-                            </p>
-                            <div className="mt-1 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-                              <span className="whitespace-nowrap font-mono">{displayOrderId}</span>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                aria-label={t("ui.orders.copyOrderId", { id: displayOrderId })}
-                                title={t("ui.orders.copyOrderId", { id: displayOrderId })}
-                                onClick={() => void copyOrderId(displayOrderId)}
-                                className="size-8 shrink-0 text-muted-foreground hover:bg-secondary hover:text-primary focus-visible:ring-2 focus-visible:ring-primary/40"
-                              >
-                                <CopyIcon size={13} aria-hidden="true" />
-                              </Button>
+                          <div className="flex min-w-0 flex-1 items-center gap-2.5 pt-1">
+                            <VendorCustomerAvatar
+                              name={customer.full_name || t("ui.orders.guest")}
+                              src={customer.avatar_url}
+                              size="sm"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm font-semibold text-foreground">
+                                {customer.full_name || t("ui.orders.guest")}
+                              </p>
+                              <div className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                                <span className="whitespace-nowrap font-mono">{displayOrderId}</span>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  data-vp-copy-btn=""
+                                  data-copied={copiedOrderId === displayOrderId ? "true" : undefined}
+                                  aria-label={t("ui.orders.copyOrderId", { id: displayOrderId })}
+                                  title={t("ui.orders.copyOrderId", { id: displayOrderId })}
+                                  onClick={() => void copyOrderId(displayOrderId)}
+                                  className="size-7 shrink-0 rounded-md text-muted-foreground hover:bg-secondary hover:text-primary focus-visible:ring-2 focus-visible:ring-primary/40"
+                                >
+                                  {copiedOrderId === displayOrderId ? (
+                                    <CheckIcon size={13} className="text-emerald-600 dark:text-emerald-300" aria-hidden="true" />
+                                  ) : (
+                                    <CopyIcon size={13} className="vp-ico-tilt" aria-hidden="true" />
+                                  )}
+                                </Button>
+                              </div>
                             </div>
                           </div>
                         </div>
@@ -1004,7 +1320,7 @@ export default function VendorOrdersPage() {
                       <article
                         key={order.id}
                         onClick={() => setSelectedItem(order)}
-                        className={`group grid cursor-pointer gap-3 px-2 py-3.5 transition-colors hover:bg-muted/60 dark:hover:bg-secondary/40 ${tableGridClass} xl:items-center xl:gap-4`}
+                        className={`group vp-row-interactive grid cursor-pointer gap-3 px-2 py-4.5 ${tableGridClass} xl:items-center xl:gap-4`}
                       >
                         <div onClick={(event) => event.stopPropagation()}>
                           <input
@@ -1016,33 +1332,45 @@ export default function VendorOrdersPage() {
                             })}
                           />
                         </div>
-                        <div className="min-w-0">
-                          <button
-                            type="button"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              setSelectedItem(order);
-                            }}
-                            className="block max-w-full truncate text-left font-medium text-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 rounded-sm"
-                          >
-                            {customer.full_name || t("ui.orders.guest")}
-                          </button>
-                          <div className="mt-1 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-                            <span className="whitespace-nowrap font-mono">{displayOrderId}</span>
-                            <Button
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <VendorCustomerAvatar
+                            name={customer.full_name || t("ui.orders.guest")}
+                            src={customer.avatar_url}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <button
                               type="button"
-                              variant="ghost"
-                              size="icon"
-                              aria-label={t("ui.orders.copyOrderId", { id: displayOrderId })}
-                              title={t("ui.orders.copyOrderId", { id: displayOrderId })}
                               onClick={(event) => {
                                 event.stopPropagation();
-                                void copyOrderId(displayOrderId);
+                                setSelectedItem(order);
                               }}
-                              className="size-7 shrink-0 text-muted-foreground opacity-0 transition-opacity hover:bg-secondary hover:text-primary focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-primary/40 group-hover:opacity-100"
+                              className="block max-w-full truncate text-left text-sm font-semibold text-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 rounded-sm"
                             >
-                              <CopyIcon size={13} aria-hidden="true" />
-                            </Button>
+                              {customer.full_name || t("ui.orders.guest")}
+                            </button>
+                            <div className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                              <span className="whitespace-nowrap font-mono">{displayOrderId}</span>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                data-vp-copy-btn=""
+                                data-copied={copiedOrderId === displayOrderId ? "true" : undefined}
+                                aria-label={t("ui.orders.copyOrderId", { id: displayOrderId })}
+                                title={t("ui.orders.copyOrderId", { id: displayOrderId })}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  void copyOrderId(displayOrderId);
+                                }}
+                                className="vp-copy-trigger size-6 shrink-0 rounded-md text-muted-foreground hover:bg-secondary hover:text-primary focus-visible:ring-2 focus-visible:ring-primary/40"
+                              >
+                                {copiedOrderId === displayOrderId ? (
+                                  <CheckIcon size={13} className="text-emerald-600 dark:text-emerald-300" aria-hidden="true" />
+                                ) : (
+                                  <CopyIcon size={13} className="vp-ico-tilt" aria-hidden="true" />
+                                )}
+                              </Button>
+                            </div>
                           </div>
                         </div>
                         <div className="flex min-w-0 items-center gap-3">
@@ -1101,9 +1429,9 @@ export default function VendorOrdersPage() {
                               className="vp-btn-row-action inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap px-3.5 text-xs font-semibold outline-none"
                             >
                               {orderAction === "review" ? (
-                                <EyeIcon size={14} aria-hidden="true" />
+                                <EyeIcon size={14} className="vp-ico-tilt" aria-hidden="true" />
                               ) : (
-                                <BoxMinimalisticIcon size={14} aria-hidden="true" />
+                                <BoxMinimalisticIcon size={14} className="vp-ico-tilt" aria-hidden="true" />
                               )}
                               <span>{actionLabel}</span>
                             </button>
@@ -1147,29 +1475,37 @@ export default function VendorOrdersPage() {
         >
             <div className="mt-6 flex flex-col gap-4">
               <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-xl bg-gray-50 dark:bg-muted/50 p-4">
-                  <p className="text-xs text-gray-500 dark:text-muted-foreground">
+                <div className="vp-stage-tint rounded-[18px] p-4">
+                  <p className="text-xs text-muted-foreground">
                     {t('ui.orders.customerColumn')}
                   </p>
-                  <p className="mt-1 font-semibold text-gray-900 dark:text-foreground">
-                    {customerFor(selectedItem).full_name ||
-                      t("ui.orders.guest")}
-                  </p>
-                  <p className="text-xs text-gray-500 dark:text-muted-foreground">
-                    {customerFor(selectedItem).email || t("ui.orders.noEmail")}
-                  </p>
+                  <div className="mt-2 flex min-w-0 items-center gap-2.5">
+                    <VendorCustomerAvatar
+                      name={customerFor(selectedItem).full_name || t("ui.orders.guest")}
+                      src={customerFor(selectedItem).avatar_url}
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-foreground">
+                        {customerFor(selectedItem).full_name ||
+                          t("ui.orders.guest")}
+                      </p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {customerFor(selectedItem).email || t("ui.orders.noEmail")}
+                      </p>
+                    </div>
+                  </div>
                 </div>
-                <div className="rounded-xl bg-gray-50 dark:bg-muted/50 p-4">
-                  <p className="text-xs text-gray-500 dark:text-muted-foreground">
+                <div className="vp-stage-tint rounded-[18px] p-4">
+                  <p className="text-xs text-muted-foreground">
                     {t("ui.orders.totalYourItems")}
                   </p>
-                  <p className="mt-1 font-semibold text-gray-900 dark:text-foreground">
+                  <p className="mt-1 font-semibold tabular-nums text-foreground">
                     {formatMYR(Number(selectedItem.vendor_total))}
                   </p>
                 </div>
               </div>
-              <div className="flex flex-col gap-3 rounded-xl border border-gray-100 dark:border-border p-4 sm:flex-row sm:items-center sm:justify-between">
-                <span className="text-gray-500 dark:text-muted-foreground text-sm">
+              <div className="vp-stage-tint flex flex-col gap-3 rounded-[18px] p-4 sm:flex-row sm:items-center sm:justify-between">
+                <span className="text-sm text-muted-foreground">
                   {t("ui.orders.overallFulfilment")}
                 </span>
                 <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
@@ -1182,7 +1518,7 @@ export default function VendorOrdersPage() {
                       }
                       className="vp-btn-primary inline-flex min-w-[13rem] flex-none cursor-pointer items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold outline-none"
                     >
-                      <BoxMinimalisticIcon size={15} aria-hidden="true" />{" "}
+                      <BoxMinimalisticIcon size={15} className="vp-ico-tilt" aria-hidden="true" />{" "}
                       {t("ui.orders.fulfilOrder")}
                     </button>
                   ) : null}
@@ -1190,10 +1526,10 @@ export default function VendorOrdersPage() {
               </div>
             </div>
             <div className="mt-6">
-              <h3 className="mb-3 text-sm font-semibold text-gray-900 dark:text-foreground">
+              <h3 className="mb-3 text-sm font-semibold text-foreground">
                 {t("ui.orders.orderItems")}
               </h3>
-              <div className="space-y-3">
+              <div className="divide-y divide-border/70">
                 {selectedItem.vendor_items.map((item) => {
                   const itemAction = getItemFulfilmentAction(
                     selectedItem.status,
@@ -1203,7 +1539,7 @@ export default function VendorOrdersPage() {
                   return (
                     <div
                       key={item.id}
-                      className="flex flex-col gap-3 rounded-xl border border-gray-100 dark:border-border p-4 sm:flex-row sm:items-center sm:justify-between"
+                      className="vp-row-interactive flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between"
                     >
                       <div className="flex items-center gap-3">
                         <CompactThumbnail

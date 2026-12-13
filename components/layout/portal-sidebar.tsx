@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { ChevronDown, Menu } from "lucide-react";
 import { AltArrowRightIcon } from "@solar-icons/react/linear/alt-arrow-right";
 import { HamburgerMenuIcon } from "@solar-icons/react/linear/hamburger-menu";
@@ -104,7 +104,7 @@ export function collapsedSectionBadgeCount(section: PortalSidebarSection): numbe
   );
 }
 
-function workspaceInitials(label: ReactNode) {
+export function workspaceInitials(label: ReactNode) {
   if (typeof label !== "string") return "";
   return label.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]).join("").toUpperCase();
 }
@@ -193,16 +193,14 @@ function SidebarBody({
         <span
           className={cn(
             "flex shrink-0 items-center justify-center dark:rounded-md dark:bg-white dark:p-1",
-            isCalm &&
-              "size-8.5 rounded-xl bg-card shadow-[0_1px_2px_rgba(15,23,42,0.05)] ring-1 ring-black/[0.05] dark:rounded-xl dark:bg-white dark:ring-white/10 dark:shadow-none",
-            isCalmDesktop && "size-8",
+            isCalm && "dark:rounded-lg dark:bg-white/95 dark:px-1.5 dark:py-1",
           )}
         >
-          <MyLawatanMark size={isCalmDesktop ? 21 : 25} />
+          <MyLawatanMark size={isCalm ? (isCalmDesktop ? 23 : 26) : 25} />
         </span>
         <div className="min-w-0 leading-tight">
-          <p className={cn("truncate text-[0.9375rem] font-bold tracking-tight text-foreground", isCalm && "font-semibold tracking-[-0.015em]")}>{brandName}</p>
-          <p className={cn("truncate text-xs text-muted-foreground", isCalm && "font-medium text-muted-foreground", isCalmDesktop && "leading-tight")}>{portalName}</p>
+          <p className={cn("truncate text-[0.9375rem] font-bold tracking-tight text-foreground", isCalm && "font-semibold tracking-[-0.02em]")}>{brandName}</p>
+          <p className={cn("truncate text-xs text-muted-foreground", isCalm && "text-[11px] font-medium text-muted-foreground/85", isCalmDesktop && "leading-tight")}>{portalName}</p>
         </div>
       </div>
 
@@ -226,7 +224,7 @@ function SidebarBody({
           <span
             aria-hidden="true"
             className={cn(
-              "pointer-events-none absolute left-0 top-0 z-0 rounded-xl bg-card shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-black/[0.045] dark:bg-[#1a1f2d] dark:ring-white/[0.08] dark:shadow-none",
+              "pointer-events-none absolute left-0 top-0 z-0 rounded-xl bg-card shadow-[0_1px_2px_rgba(17,24,39,0.055)] ring-1 ring-black/[0.05] dark:bg-[#1f222b] dark:ring-white/[0.09] dark:shadow-none",
               slider.animate && "transition-[transform,width,height] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
             )}
             style={{
@@ -311,11 +309,11 @@ function SidebarBody({
                       active
                         ? isCalm
                           ? slider.ready
-                            ? "font-semibold text-primary dark:text-secondary-foreground"
-                            : "bg-card font-semibold text-primary shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-black/[0.045] dark:bg-[#1a1f2d] dark:text-secondary-foreground dark:ring-white/[0.08] dark:shadow-none"
+                            ? "font-semibold text-primary dark:text-[#c7d2fe]"
+                            : "bg-card font-semibold text-primary shadow-[0_1px_2px_rgba(17,24,39,0.055)] ring-1 ring-black/[0.05] dark:bg-[#1f222b] dark:text-[#c7d2fe] dark:ring-white/[0.09] dark:shadow-none"
                           : "bg-secondary font-semibold text-secondary-foreground"
                         : isCalm
-                          ? "font-medium text-foreground/75 hover:bg-black/[0.04] hover:text-foreground active:bg-black/[0.07] dark:text-foreground/80 dark:hover:bg-white/[0.05] dark:hover:text-foreground"
+                          ? "font-medium text-foreground/75 hover:bg-black/[0.04] hover:text-foreground active:bg-black/[0.07] dark:text-foreground/75 dark:hover:bg-white/[0.05] dark:hover:text-foreground"
                           : "font-medium text-foreground/80 hover:bg-muted hover:text-foreground",
                     )}
                   >
@@ -325,8 +323,8 @@ function SidebarBody({
                         className={cn(
                           "shrink-0 transition-[color,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transform-none",
                           active
-                            ? "text-primary dark:text-secondary-foreground"
-                            : "text-muted-foreground group-hover:translate-x-[1px] group-hover:text-primary dark:group-hover:text-secondary-foreground",
+                            ? "text-primary dark:text-[#c7d2fe]"
+                            : "text-muted-foreground group-hover:translate-x-[1px] group-hover:text-foreground dark:group-hover:text-foreground",
                         )}
                         aria-hidden="true"
                       />
@@ -376,47 +374,55 @@ function SidebarBody({
       </nav>
 
       {isCalm && (
-        <div
-          className={cn(
-            "shrink-0 px-3 py-2",
-            isCalmDesktop && "pb-1.5 pt-2",
-          )}
-        >
+        <>
+          <div aria-hidden="true" className="mx-3.5 border-t border-border/80" />
           <div
-            data-portal-sidebar-context
-            className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 transition-colors duration-200 hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
+            className={cn(
+              "shrink-0 px-3 py-2",
+              isCalmDesktop && "pb-1.5 pt-2.5",
+            )}
           >
-            <span
-              aria-hidden="true"
-              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground"
+            <div
+              data-portal-sidebar-context
+              className="flex items-center gap-2.5 px-2.5 py-1.5"
             >
-              {workspaceInitials(contextLabel)}
-            </span>
-            <div className="min-w-0">
-              <p className="line-clamp-2 break-words text-[13px] font-semibold leading-snug text-foreground" title={typeof contextLabel === "string" ? contextLabel : undefined}>{contextLabel}</p>
-              {contextDetail && <p className="mt-0.5 truncate text-xs font-medium text-muted-foreground">{contextDetail}</p>}
-            </div>
-          </div>
-          {portalSwitchLink && (() => {
-            const SwitchIcon = portalSwitchLink.icon ?? TransferHorizontalIcon;
-            return (
-              <Link
-                href={portalSwitchLink.href}
-                onClick={onNavigate}
-                data-portal-sidebar-switch="true"
-                className="group mt-1.5 flex min-h-9 w-full items-center gap-2 rounded-xl bg-primary/[0.07] px-3 py-1.5 text-xs font-semibold text-primary transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-primary/[0.12] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:ring-offset-1 focus-visible:ring-offset-sidebar motion-reduce:transform-none dark:bg-white/[0.06] dark:text-secondary-foreground dark:hover:bg-white/[0.1]"
+              <span
+                aria-hidden="true"
+                data-portal-sidebar-avatar="true"
+                className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-primary/[0.09] text-[11px] font-semibold tracking-[-0.01em] text-primary ring-1 ring-inset ring-primary/[0.12] dark:bg-primary/20 dark:text-secondary-foreground dark:ring-white/10"
               >
-                <SwitchIcon size={15} className="shrink-0" aria-hidden="true" />
-                <span className="min-w-0 flex-1 truncate">{portalSwitchLink.label}</span>
-                <AltArrowRightIcon
-                  size={14}
-                  className="shrink-0 opacity-70 transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5 group-hover:opacity-100 motion-reduce:transform-none"
-                  aria-hidden="true"
-                />
-              </Link>
-            );
-          })()}
-        </div>
+                {workspaceInitials(contextLabel)}
+              </span>
+              <div className="min-w-0">
+                <p className="line-clamp-2 break-words text-[13px] font-semibold leading-snug text-foreground" title={typeof contextLabel === "string" ? contextLabel : undefined}>{contextLabel}</p>
+                {contextDetail && <p className="mt-0.5 truncate text-[11.5px] font-medium text-muted-foreground">{contextDetail}</p>}
+              </div>
+            </div>
+            {portalSwitchLink && (() => {
+              const SwitchIcon = portalSwitchLink.icon ?? TransferHorizontalIcon;
+              return (
+                <Link
+                  href={portalSwitchLink.href}
+                  onClick={onNavigate}
+                  data-portal-sidebar-switch="true"
+                  className="group mt-1 flex min-h-8.5 w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-[12.5px] font-medium text-muted-foreground transition-[background-color,color,box-shadow,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-black/[0.045] hover:text-foreground active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:ring-offset-1 focus-visible:ring-offset-sidebar motion-reduce:transform-none dark:text-muted-foreground dark:hover:bg-white/[0.06] dark:hover:text-foreground"
+                >
+                  <SwitchIcon
+                    size={15}
+                    className="shrink-0 text-muted-foreground/80 transition-colors duration-200 group-hover:text-foreground group-focus-visible:text-foreground dark:group-hover:text-foreground dark:group-focus-visible:text-foreground"
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0 flex-1 truncate">{portalSwitchLink.label}</span>
+                  <AltArrowRightIcon
+                    size={13}
+                    className="shrink-0 opacity-50 transition-[translate,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5 group-hover:opacity-100 group-focus-visible:translate-x-0.5 group-focus-visible:opacity-100 motion-reduce:transform-none motion-reduce:translate-x-0"
+                    aria-hidden="true"
+                  />
+                </Link>
+              );
+            })()}
+          </div>
+        </>
       )}
 
       {footerLinks && footerLinks.length > 0 && (
@@ -424,23 +430,29 @@ function SidebarBody({
           data-portal-sidebar-footer
           className={cn(
             "flex flex-wrap gap-x-4 gap-y-1.5 border-t border-border px-5 py-3.5 text-xs",
-            isCalm && "border-t-0 px-4 py-2.5",
-            isCalmDesktop && "gap-x-3 gap-y-1 pb-3 pt-1.5",
+            isCalm && "items-center gap-x-1.5 gap-y-1 border-t-0 px-4 py-2",
+            isCalmDesktop && "pb-3 pt-1.5",
           )}
         >
-          {footerLinks.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              target="_blank"
-              rel="noopener"
-              className={cn(
-                "rounded text-muted-foreground transition-colors duration-150 hover:text-foreground outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                isCalm && "whitespace-nowrap rounded-full text-[11px] text-muted-foreground/80 hover:text-primary dark:hover:text-secondary-foreground",
+          {footerLinks.map((link, index) => (
+            <Fragment key={link.href}>
+              {index > 0 && isCalm && (
+                <span aria-hidden="true" className="select-none text-[11px] text-muted-foreground/45">
+                  ·
+                </span>
               )}
-            >
-              {link.label}
-            </Link>
+              <Link
+                href={link.href}
+                target="_blank"
+                rel="noopener"
+                className={cn(
+                  "rounded text-muted-foreground transition-colors duration-150 hover:text-foreground outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  isCalm && "whitespace-nowrap rounded-full text-[11px] text-muted-foreground/80 hover:text-primary dark:hover:text-secondary-foreground",
+                )}
+              >
+                {link.label}
+              </Link>
+            </Fragment>
           ))}
         </div>
       )}

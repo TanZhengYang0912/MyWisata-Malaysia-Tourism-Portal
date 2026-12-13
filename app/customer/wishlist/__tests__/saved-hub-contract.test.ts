@@ -28,8 +28,10 @@ describe("saved hub UI contract", () => {
     const designDemo = readFileSync(designDemoPath, "utf8");
     const activityCard = readFileSync(activityCardPath, "utf8");
     expect(client).toContain('tCustomer("ui.wishlist.allSaved")');
-    expect(client).toContain('tCustomer("ui.labels.places")');
+    expect(client).toContain('tCustomer("ui.wishlist.placesTab")');
     expect(client).toContain('tCustomer("ui.wishlist.savedExperiences")');
+    expect(client).toContain("<Pagination");
+    expect(client).not.toContain("ui.cart.selected");
     expect(client).toContain("useSavedDestinations");
     // Canonical page is /customer/saved
     expect(savedPage).toContain("SavedHubClient");

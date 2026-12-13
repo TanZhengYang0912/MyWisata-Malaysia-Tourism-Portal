@@ -269,41 +269,41 @@ export default function ProductDetailsPage({ product, vendorId, canManageOutlet,
             onClick={handleBack}
             className="group inline-flex w-fit shrink-0 cursor-pointer items-center gap-2 rounded-full px-2.5 py-1.5 text-sm font-medium text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-muted hover:text-primary active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 motion-reduce:transform-none"
           >
-            <ArrowLeftIcon size={15} className="transition-transform duration-150 group-hover:-translate-x-0.5 motion-reduce:transform-none" aria-hidden="true" />
+            <ArrowLeftIcon size={15} className="vp-ico-arrow-l" aria-hidden="true" />
             <span>{t('productDetails.backToProducts')}</span>
           </button>
           <span className="hidden h-4 w-px bg-border sm:block" aria-hidden="true" />
           <span className="hidden truncate text-sm font-semibold text-foreground sm:block">{product.name}</span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="vp-action-group flex items-center gap-2">
           <ShareButton compact shareType="product" contentId={product.id} title={product.name} plainOnly />
           {canManageOutlet && (
             <button
               type="button"
               onClick={onEdit}
-              className="group inline-flex h-9 cursor-pointer items-center gap-2 rounded-full bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-sm transition-[background-color,box-shadow,transform] duration-150 hover:bg-primary/90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 motion-reduce:transform-none sm:text-sm"
+              className="vp-btn-primary group inline-flex h-9 cursor-pointer items-center gap-2 px-4 text-xs font-semibold outline-none sm:text-sm"
             >
-              <Pen2Icon size={14} className="transition-transform duration-150 group-hover:scale-110 motion-reduce:transform-none" aria-hidden="true" />
+              <Pen2Icon size={14} className="vp-ico-tilt" aria-hidden="true" />
               <span>{t('productDetails.editListing')}</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Unified Product Overview Hero Card */}
+      {/* Unified Product Overview Hero Surface */}
       <section
-        className="overflow-hidden rounded-2xl border border-border bg-card shadow-none"
+        className="vp-stage-tint overflow-hidden rounded-[22px]"
         aria-labelledby="product-detail-title"
       >
         <div className="grid lg:grid-cols-[360px_minmax(0,1fr)]">
-          <div className={cn(layout.heroMedia, 'bg-muted/40 lg:border-r lg:border-border')}>
+          <div className={cn(layout.heroMedia, 'bg-muted/35')}>
             <ProductImage product={product} kind={productImageKind} />
           </div>
 
           <div className={cn(layout.heroContent, 'justify-between gap-6 p-6 sm:p-7')}>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-primary/[0.07] px-2.5 py-0.5 text-xs font-semibold text-primary dark:bg-secondary dark:text-foreground">
+                <span className="rounded-full bg-primary/[0.07] px-2.5 py-0.5 text-xs font-semibold text-primary dark:bg-white/[0.08] dark:text-foreground">
                   {productTypeLabel}
                 </span>
                 <StatusBadge status={product.status} />
@@ -312,12 +312,12 @@ export default function ProductDetailsPage({ product, vendorId, canManageOutlet,
               <div className="mt-3.5 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
                 <h1
                   id="product-detail-title"
-                  className="min-w-0 break-words text-2xl font-bold tracking-[-0.02em] text-foreground sm:text-[1.875rem]"
+                  className="min-w-0 break-words text-[1.625rem] font-semibold leading-[1.16] tracking-[-0.03em] text-foreground sm:text-[1.875rem]"
                 >
                   {product.name}
                 </h1>
                 <div className="shrink-0 text-left sm:text-right">
-                  <p className="text-2xl font-bold leading-none tracking-[-0.02em] tabular-nums text-primary">
+                  <p className="text-[1.625rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-primary">
                     {formatMYR(displayPrice, locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </p>
                   {isMultiOutlet && selectedOutlet?.price !== undefined && (
@@ -327,26 +327,28 @@ export default function ProductDetailsPage({ product, vendorId, canManageOutlet,
               </div>
             </div>
 
-            <dl className="grid gap-4 border-t border-border pt-5 sm:grid-cols-3">
+            <dl data-vp-copy-scope="" className="grid gap-4 pt-2 sm:grid-cols-3">
               <div className="min-w-0">
                 <dt className="text-xs font-medium text-muted-foreground">{t('productDetails.productId')}</dt>
                 <dd className="mt-1.5 flex items-center gap-1.5">
                   <span className="truncate font-mono text-sm font-semibold text-foreground">{productId}</span>
                   <button
                     type="button"
+                    data-vp-copy-btn=""
+                    data-copied={copiedProductId === productId ? 'true' : undefined}
                     onClick={() => onCopyProductId(productId)}
-                    title={t('productDetails.copyProductId')}
+                    title={copiedProductId === productId ? t('productDetails.copied') : t('productDetails.copyProductId')}
                     aria-label={t('productDetails.copyProductId')}
-                    className="group inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-muted hover:text-primary active:scale-[0.9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 motion-reduce:transform-none"
+                    className="vp-copy-trigger relative inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-secondary hover:text-primary active:scale-95 focus-visible:ring-2 focus-visible:ring-primary/35 motion-reduce:transform-none before:absolute before:-inset-1.5 before:content-[''] lg:before:inset-0"
                   >
                     {copiedProductId === productId ? (
-                      <CheckIcon size={13} className="text-primary" aria-hidden="true" />
+                      <CheckIcon size={13} className="text-emerald-600 dark:text-emerald-300" aria-hidden="true" />
                     ) : (
-                      <CopyIcon size={13} className="transition-transform duration-150 group-hover:scale-110 motion-reduce:transform-none" aria-hidden="true" />
+                      <CopyIcon size={13} className="vp-ico-tilt" aria-hidden="true" />
                     )}
                   </button>
                   {copiedProductId === productId && (
-                    <span className="text-[11px] font-medium text-primary">{t('productDetails.copied')}</span>
+                    <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-300">{t('productDetails.copied')}</span>
                   )}
                 </dd>
               </div>
@@ -369,8 +371,8 @@ export default function ProductDetailsPage({ product, vendorId, canManageOutlet,
 
         {/* Outlet selector — only shown when this product is offered at more than one outlet */}
         {isMultiOutlet && (
-          <div className="border-t border-border bg-muted/40 px-6 py-3">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="bg-background/50 px-6 py-3.5 dark:bg-white/[0.03]">
+            <div className="vp-action-group flex flex-wrap items-center gap-2">
               <span className="mr-1 inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
                 <Shop2Icon size={13} className="text-primary" aria-hidden="true" />
                 {t('productDetails.viewingOutlet')}
@@ -382,10 +384,10 @@ export default function ProductDetailsPage({ product, vendorId, canManageOutlet,
                     key={outlet.id}
                     type="button"
                     onClick={() => setSelectedOutletId(outlet.id)}
-                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] motion-reduce:transform-none ${
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold outline-none ${
                       isActive
-                        ? 'bg-primary text-primary-foreground shadow-xs'
-                        : 'border border-input bg-card text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-border hover:bg-muted hover:text-primary dark:border-border dark:bg-secondary dark:shadow-none'
+                        ? 'vp-btn-primary'
+                        : 'vp-btn-secondary'
                     }`}
                   >
                     <MapPointIcon size={11} className={isActive ? 'text-primary-foreground/80' : 'text-muted-foreground'} aria-hidden="true" />

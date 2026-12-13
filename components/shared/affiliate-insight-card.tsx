@@ -129,26 +129,39 @@ function AffiliateInsightCardContent({ scope, requiredCapability, nextPath, gate
   }, [userId, scope]);
 
   return (
-    <div className="rounded-xl bg-card p-4" style={{ boxShadow: "0 1px 10px rgba(1,0,102,0.07)" }}>
-      <div className="flex items-center justify-between mb-3">
-        <p className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
-          <Sparkles size={13} /> {t("affiliate.insight.title")}
-        </p>
-        <Button size="sm" variant="outline" onClick={generate} disabled={loading}>
-          <RefreshCw size={12} className={loading ? "animate-spin" : ""} /> {loading ? t("affiliate.insight.generating") : t("affiliate.insight.regenerate")}
+    <div className="flex h-full flex-col rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-6 dark:border-border dark:bg-card dark:shadow-none">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-primary dark:bg-secondary">
+            <Sparkles size={15} aria-hidden="true" />
+          </span>
+          <h3 className="text-sm font-semibold text-foreground">{t("affiliate.insight.title")}</h3>
+        </div>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={generate}
+          disabled={loading}
+          className="h-8 rounded-full border-slate-200/90 bg-white px-3 text-xs font-medium hover:bg-slate-50 dark:border-border dark:bg-card"
+        >
+          <RefreshCw size={12} className={loading ? "animate-spin" : ""} aria-hidden="true" />
+          {loading ? t("affiliate.insight.generating") : t("affiliate.insight.regenerate")}
         </Button>
       </div>
 
-      {error && !visibleCached && <ApiErrorNotice message={error} requestId={requestId ?? undefined} />}
-      {!error && !visibleCached && loading && <p className="text-sm text-muted-foreground">{t("affiliate.insight.generatingYourInsight")}</p>}
+      <div className="flex-1">
+        {error && !visibleCached && <ApiErrorNotice message={error} requestId={requestId ?? undefined} />}
+        {!error && !visibleCached && loading && <p className="text-sm text-muted-foreground">{t("affiliate.insight.generatingYourInsight")}</p>}
+        {visibleCached && (
+          <p className="text-sm leading-relaxed text-foreground/90">{visibleCached.insight}</p>
+        )}
+      </div>
+
       {visibleCached && (
-        <div>
-          <p className="text-sm text-foreground leading-relaxed">{visibleCached.insight}</p>
-          <p className="text-[0.625rem] text-muted-foreground mt-2">
-            {visibleCached.mode === "rule-based" ? t("affiliate.insight.ruleBased") : t("affiliate.insight.aiGenerated")} ·{" "}
-            {formatDateTime(visibleCached.generatedAt, locale)}
-          </p>
-        </div>
+        <p className="mt-4 border-t border-slate-100 pt-3 text-xs text-muted-foreground dark:border-border">
+          {visibleCached.mode === "rule-based" ? t("affiliate.insight.ruleBased") : t("affiliate.insight.aiGenerated")} ·{" "}
+          {formatDateTime(visibleCached.generatedAt, locale)}
+        </p>
       )}
     </div>
   );

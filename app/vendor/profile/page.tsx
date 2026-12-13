@@ -241,8 +241,8 @@ export default function VendorProfilePage() {
   if (loading) {
     return (
       <div className="space-y-4">
-        <div className="h-12 w-56 animate-pulse rounded-2xl bg-muted" />
-        <div className="h-72 animate-pulse rounded-2xl border border-border bg-card" />
+        <div className="h-12 w-56 animate-pulse rounded-2xl bg-muted/80" />
+        <div className="h-72 animate-pulse rounded-[20px] bg-[var(--vp-surface-tint,rgba(15,27,76,0.026))] dark:bg-white/[0.032]" />
       </div>
     );
   }
@@ -250,10 +250,10 @@ export default function VendorProfilePage() {
   const currentStatus = profile?.status || 'pending';
   const showOnboardingDocuments = Boolean(vendorId && (currentStatus === 'pending' || currentStatus === 'rejected'));
   const statusTone = currentStatus === 'approved'
-    ? 'bg-emerald-500/10 text-emerald-800 ring-emerald-500/20 dark:text-emerald-200'
+    ? 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
     : currentStatus === 'suspended'
-      ? 'bg-rose-500/10 text-rose-800 ring-rose-500/20 dark:text-rose-200'
-      : 'bg-amber-500/10 text-amber-900 ring-amber-500/20 dark:text-amber-200';
+      ? 'bg-rose-500/10 text-rose-800 dark:text-rose-200'
+      : 'bg-amber-500/10 text-amber-900 dark:text-amber-200';
   const previewBusinessTypes = form.businessTypes.length > 0
     ? form.businessTypes.map((type) => t(`ui.profile.businessTypes.${type}`)).join(' · ')
     : t('ui.profile.notSelected');
@@ -266,7 +266,7 @@ export default function VendorProfilePage() {
   ];
 
   return (
-    <div className="space-y-6 pb-20">
+    <div className="space-y-7 pb-20">
       <VendorPageHeader
         title={t('ui.profile.title')}
         actions={
@@ -276,18 +276,18 @@ export default function VendorProfilePage() {
             disabled={!vendorId}
             aria-label={t('ui.profile.copyProfileLink')}
             title={t('ui.profile.copyProfileLink')}
-            className="group inline-flex size-9 cursor-pointer items-center justify-center rounded-full border border-input bg-card p-0 text-xs font-semibold text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-[background-color,border-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-foreground/25 hover:bg-muted active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 dark:border-border dark:bg-secondary dark:shadow-none dark:hover:bg-secondary/80 sm:min-h-10 sm:w-auto sm:gap-2 sm:px-4 sm:py-2"
+            className="vp-btn-secondary group inline-flex size-9 cursor-pointer items-center justify-center p-0 text-xs font-semibold outline-none disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-10 sm:w-auto sm:gap-2 sm:px-4 sm:py-2"
           >
-            <CopyIcon size={15} className="shrink-0 transition-transform duration-150 group-hover:scale-110 motion-reduce:transform-none" />
+            <CopyIcon size={15} className="vp-ico-tilt shrink-0" />
             <span className="hidden sm:inline">{t('ui.profile.copyProfileLink')}</span>
           </button>
         }
       />
 
-      {error && <div role="alert" className="vp-sheet-up-in max-w-5xl rounded-2xl bg-rose-500/10 px-4 py-3 text-sm text-rose-700 ring-1 ring-rose-500/20 dark:text-rose-200">{error}</div>}
-      {message && <div role="status" className="vp-sheet-up-in max-w-5xl rounded-2xl border border-border bg-muted px-4 py-3 text-sm font-medium text-foreground">{message}</div>}
+      {error && <div role="alert" className="vp-sheet-up-in max-w-5xl rounded-2xl bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-200">{error}</div>}
+      {message && <div role="status" className="vp-sheet-up-in max-w-5xl rounded-2xl bg-[var(--vp-surface-tint,rgba(15,27,76,0.04))] px-4 py-3 text-sm font-medium text-foreground dark:bg-white/[0.06]">{message}</div>}
 
-      <UnderlineSectionTabs<ProfileSectionTab> value={activeTab} onValueChange={setActiveTab} className="space-y-6">
+      <UnderlineSectionTabs<ProfileSectionTab> value={activeTab} onValueChange={setActiveTab} className="gap-6">
         <UnderlineSectionTabsList<ProfileSectionTab>
           ariaLabel={t('ui.profile.title')}
           options={sectionTabs}
@@ -296,14 +296,12 @@ export default function VendorProfilePage() {
       <form id="business-profile-form" onSubmit={(event) => void save(event)} className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0">
           <UnderlineSectionTabsContent value="identity" className="vp-panel-enter min-w-0 space-y-5">
-            <section className="space-y-6 rounded-2xl border border-border bg-card p-5 shadow-none sm:p-6">
-              <div className="flex items-start gap-3 border-b border-border pb-5">
-                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary dark:text-foreground">
-                  <Buildings2Icon size={19} />
+            <section className="vp-stage-tint space-y-6 rounded-[22px] p-5 sm:p-6">
+              <div className="flex items-center gap-3">
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-secondary/80 text-primary dark:bg-white/[0.08] dark:text-foreground">
+                  <Buildings2Icon size={18} />
                 </div>
-                <div>
-                  <h2 className="text-base font-bold text-foreground">{t('ui.profile.businessIdentity')}</h2>
-                </div>
+                <h2 className="text-[1.0625rem] font-semibold leading-6 tracking-[-0.018em] text-foreground">{t('ui.profile.businessIdentity')}</h2>
               </div>
               <div className="grid gap-5 sm:grid-cols-2">
                 <label className="text-sm font-semibold text-foreground sm:col-span-2">
@@ -344,7 +342,7 @@ export default function VendorProfilePage() {
                           className={`flex min-h-11 items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-sm font-medium ring-1 transition ${
                             checked
                               ? 'bg-primary/[0.06] text-foreground ring-primary/40 dark:bg-primary/20'
-                              : 'bg-card text-foreground ring-input hover:bg-muted dark:ring-border dark:hover:bg-muted/60'
+                              : 'bg-card/80 text-foreground ring-border/60 hover:bg-card dark:bg-white/[0.03] dark:ring-white/10 dark:hover:bg-white/[0.06]'
                           } ${atLimit ? 'cursor-not-allowed opacity-55' : 'cursor-pointer'}`}
                         >
                           <Checkbox
@@ -408,14 +406,12 @@ export default function VendorProfilePage() {
           </UnderlineSectionTabsContent>
 
           <UnderlineSectionTabsContent value="visuals" className="vp-panel-enter min-w-0 space-y-5">
-              <section className="space-y-6 rounded-2xl border border-border bg-card p-5 shadow-none sm:p-6">
-                <div className="flex items-start gap-3 border-b border-border pb-5">
-                  <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary dark:text-foreground">
-                    <EyeIcon size={19} />
+              <section className="vp-stage-tint space-y-6 rounded-[22px] p-5 sm:p-6">
+                <div className="flex items-center gap-3">
+                  <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-secondary/80 text-primary dark:bg-white/[0.08] dark:text-foreground">
+                    <EyeIcon size={18} />
                   </div>
-                  <div>
-                    <h2 className="text-base font-bold text-foreground">{t('ui.profile.brandAssets')}</h2>
-                  </div>
+                  <h2 className="text-[1.0625rem] font-semibold leading-6 tracking-[-0.018em] text-foreground">{t('ui.profile.brandAssets')}</h2>
                 </div>
                 <div className="grid gap-6 lg:grid-cols-2">
                   <div>
@@ -442,13 +438,13 @@ export default function VendorProfilePage() {
           </UnderlineSectionTabsContent>
 
           <UnderlineSectionTabsContent value="storefront" className="vp-panel-enter min-w-0 space-y-5">
-            <section className="rounded-2xl border border-border bg-card p-5 shadow-none sm:p-6">
+            <section className="vp-stage-tint rounded-[22px] p-5 sm:p-6">
               <div className="flex items-start gap-3">
-                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary dark:text-foreground">
-                  <LinkIcon size={19} />
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-secondary/80 text-primary dark:bg-white/[0.08] dark:text-foreground">
+                  <LinkIcon size={18} />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <h2 className="text-base font-bold text-foreground">{t('ui.profile.publicProfileLink')}</h2>
+                  <h2 className="text-[1.0625rem] font-semibold leading-6 tracking-[-0.018em] text-foreground">{t('ui.profile.publicProfileLink')}</h2>
                   <input value={form.slug} onChange={(event) => updateField('slug', event.target.value)} className={`${FIELD_CLASS} font-mono text-xs`} />
                   <p className="mt-2 text-xs text-muted-foreground">{t('ui.profile.slugHelp')}</p>
                 </div>
@@ -464,39 +460,44 @@ export default function VendorProfilePage() {
         </div>
 
         <aside className="space-y-5 xl:sticky xl:top-6 xl:self-start">
-          <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-none">
-            <div className="flex items-center justify-between border-b border-border px-5 py-4">
+          <section className="vp-stage-tint rounded-[22px] p-4">
+            <div className="mb-3 flex items-center justify-between px-1">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.07em] text-primary">{t('ui.profile.livePreview')}</p>
-                <h2 className="mt-0.5 text-base font-bold text-foreground">{t('ui.profile.publicProfile')}</h2>
+                <p className="inline-flex items-center gap-1.5 text-[11.5px] font-medium tracking-[0.02em] text-muted-foreground/75">
+                  <span className="vp-live-dot" aria-hidden="true" />
+                  <span>{t('ui.profile.livePreview')}</span>
+                </p>
+                <h2 className="mt-0.5 text-[1.0625rem] font-semibold leading-6 tracking-[-0.018em] text-foreground">{t('ui.profile.publicProfile')}</h2>
               </div>
               <EyeIcon size={18} className="text-muted-foreground" />
             </div>
-            <div className="relative h-36 overflow-hidden bg-secondary">
-              <ProfileImage src={form.coverUrl} alt={t('ui.profile.coverPreviewAlt')} fallback={t('ui.profile.coverImage')} className="h-full w-full object-cover" />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/45 to-transparent" />
-            </div>
-            <div className="relative px-5 pb-5">
-              <div className="-mt-9 flex size-16 overflow-hidden rounded-2xl border-4 border-card bg-card shadow-sm">
-                <ProfileImage src={form.logoUrl} alt={t('ui.profile.logoPreviewAlt')} fallback={t('ui.profile.logo')} className="h-full w-full object-cover" />
+            <div className="vp-device-frame overflow-hidden">
+              <div className="relative h-36 overflow-hidden bg-secondary">
+                <ProfileImage src={form.coverUrl} alt={t('ui.profile.coverPreviewAlt')} fallback={t('ui.profile.coverImage')} className="h-full w-full object-cover" />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/45 to-transparent" />
               </div>
-              <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.06em] text-primary">{previewBusinessTypes}</p>
-              <h3 className="mt-1 break-words text-xl font-bold tracking-[-0.02em] text-foreground">{form.name || t('ui.profile.businessNameFallback')}</h3>
-              {form.description && <p className="mt-3 line-clamp-4 text-sm leading-6 text-muted-foreground">{form.description}</p>}
-              <a href={publicProfileHref} target="_blank" rel="noreferrer" className="group mt-5 inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline">
-                {t('ui.profile.viewPublicProfile')} <SquareArrowRightUpIcon size={14} className="transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 motion-reduce:transform-none" />
-              </a>
+              <div className="relative px-5 pb-5">
+                <div className="-mt-9 flex size-16 overflow-hidden rounded-2xl border-4 border-card bg-card shadow-sm">
+                  <ProfileImage src={form.logoUrl} alt={t('ui.profile.logoPreviewAlt')} fallback={t('ui.profile.logo')} className="h-full w-full object-cover" />
+                </div>
+                <p className="mt-4 text-[11.5px] font-medium tracking-[0.02em] text-primary">{previewBusinessTypes}</p>
+                <h3 className="mt-1 break-words text-xl font-semibold tracking-[-0.02em] text-foreground">{form.name || t('ui.profile.businessNameFallback')}</h3>
+                {form.description && <p className="mt-3 line-clamp-4 text-sm leading-6 text-muted-foreground">{form.description}</p>}
+                <a href={publicProfileHref} target="_blank" rel="noreferrer" className="group mt-5 inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline">
+                  {t('ui.profile.viewPublicProfile')} <SquareArrowRightUpIcon size={14} className="vp-ico-arrow-ur" />
+                </a>
+              </div>
             </div>
           </section>
 
-          <section className={`rounded-2xl p-5 ring-1 ${statusTone}`}>
+          <section className={`rounded-[22px] p-5 ${statusTone}`}>
             <div className="flex items-start gap-3">
               <div className="mt-0.5 rounded-full bg-card/75 p-1.5">
                 <ShieldCheckIcon size={17} />
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h2 className="text-sm font-bold">{t(`ui.profile.statusLabels.${currentStatus}`)}</h2>
+                  <h2 className="text-sm font-semibold">{t(`ui.profile.statusLabels.${currentStatus}`)}</h2>
                   {currentStatus === 'approved' && <CheckCircleIcon size={16} />}
                 </div>
                 <p className="mt-1.5 text-xs leading-5 opacity-85">{t(`ui.profile.statusDescriptions.${currentStatus}`)}</p>
@@ -504,10 +505,10 @@ export default function VendorProfilePage() {
             </div>
           </section>
 
-          <div className="rounded-2xl border border-border bg-card p-5">
+          <div className="vp-stage-tint vp-card-interactive rounded-[22px] p-5">
             <p className="text-sm font-semibold text-foreground">{t('ui.profile.updateLocation')}</p>
-            <a href="/vendor/outlets" className="group mt-3 inline-flex items-center rounded-full border border-input bg-card px-4 py-2 text-xs font-semibold text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-[background-color,border-color,transform] duration-150 hover:border-foreground/25 hover:bg-muted active:scale-[0.97] dark:border-border dark:bg-secondary dark:shadow-none dark:hover:bg-secondary/80">
-              {t('ui.profile.manageOutlets')} <SquareArrowRightUpIcon size={14} className="ml-1.5 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 motion-reduce:transform-none" />
+            <a href="/vendor/outlets" className="vp-btn-secondary group mt-3 inline-flex items-center px-4 py-2 text-xs font-semibold outline-none">
+              {t('ui.profile.manageOutlets')} <SquareArrowRightUpIcon size={14} className="vp-ico-arrow-ur ml-1.5" />
             </a>
           </div>
         </aside>

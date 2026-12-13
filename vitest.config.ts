@@ -14,6 +14,7 @@ export default defineConfig({
       "scripts/**/*.test.mjs",
       "docs/**",
       "Docs/**",
+      ".ai-context/**",
     ],
   },
   resolve: {

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, ViewTransition, type MouseEvent } from "re
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowRightLeft, Bell, ShoppingCart, Store } from "lucide-react";
+import { ArrowRightLeft, Bell, QrCode, ShoppingCart, Store } from "lucide-react";
 import { useRequireRole } from "@/components/providers/auth";
 import { useCart } from "@/components/providers/cart";
 import dynamic from "next/dynamic";
@@ -17,6 +17,7 @@ import { HEADER_ICON_BUTTON_CLASS } from "@/components/shared/header-icon-button
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { NotificationBell } from "@/components/shared/notification-bell";
 import { AppearanceControl } from "@/components/shared/appearance-control";
+import { MyPassDialog } from "@/components/customer/my-pass-dialog";
 import { CustomerSiteFooter } from "@/components/customer/customer-site-footer";
 import { customerFooterVariant } from "@/lib/customer/footer-navigation";
 import { PAGE_TRANSITION } from "@/lib/customer/page-transitions";
@@ -77,6 +78,7 @@ function CustomerLayoutInner({ children }: { children: React.ReactNode }) {
   const accountTriggerRef = useRef<HTMLButtonElement>(null);
   const accountPanelRef = useRef<HTMLDivElement>(null);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [myPassOpen, setMyPassOpen] = useState(false);
   const accountMenuPosition = useViewportClampedPopoverPosition(accountMenuOpen, accountTriggerRef, accountPanelRef);
   const partnerMenuRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
@@ -341,11 +343,33 @@ function CustomerLayoutInner({ children }: { children: React.ReactNode }) {
                   className="thin-scrollbar fixed z-50 w-80 max-w-[calc(100vw-1rem)] overflow-x-hidden overflow-y-auto rounded-2xl border border-border bg-card p-2 shadow-[0_18px_45px_rgba(1,0,102,0.16)]"
                   style={accountMenuPosition ?? { visibility: "hidden" }}
                 >
-                  <div className="border-b border-border px-3 pb-3 pt-2">
+                  <div className="border-b border-border px-3 py-2.5">
                     <p className="truncate text-sm font-bold text-foreground">{customerDisplayName}</p>
-                    <p className="mt-1 truncate text-xs text-muted-foreground">{currentUser?.email ?? tCommon("account.guestMenu")}</p>
+                    <p className="mt-0.5 truncate text-xs text-muted-foreground">{currentUser?.email ?? tCommon("account.guestMenu")}</p>
                   </div>
-                  <div className="pt-2">
+                  <div className="pt-1.5">
+                    <div className="border-b border-border pb-1.5">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setAccountMenuOpen(false);
+                          if (!currentUser) {
+                            gate(CUSTOMER_CAPABILITY.ACCOUNT_MUTATION, pathname);
+                            return;
+                          }
+                          setMyPassOpen(true);
+                        }}
+                        className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-secondary"
+                      >
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-secondary text-primary">
+                          <QrCode size={16} aria-hidden="true" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-semibold text-foreground">{tCustomer("ui.myPass.openButton")}</span>
+                        </span>
+                      </button>
+                    </div>
                     {ACCOUNT_MENU_GROUPS.map((group) => (
                       <div key={group.labelKey} className="not-first:mt-2">
                         <p className="px-3 pb-1 pt-2 text-[0.625rem] font-bold uppercase tracking-[0.14em] text-muted-foreground">{tCustomer(group.labelKey)}</p>
@@ -410,6 +434,13 @@ function CustomerLayoutInner({ children }: { children: React.ReactNode }) {
       {/* Preserve footer space only where the mobile chat launcher is visible. */}
       <CustomerSiteFooter variant={customerFooterVariant(pathname)} className={hideMobileChatLauncher ? "pb-0" : "pb-16 sm:pb-0"} />
       <ChatbotWidget hideLauncherOnMobile={hideMobileChatLauncher} />
+      {currentUser && myPassOpen && (
+        <MyPassDialog
+          key={`my-pass-dialog-${currentUser.id}`}
+          open={myPassOpen}
+          onOpenChange={setMyPassOpen}
+        />
+      )}
     </div>
   );
 }

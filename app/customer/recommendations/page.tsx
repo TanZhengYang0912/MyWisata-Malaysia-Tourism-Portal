@@ -1,12 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
-import { Star, Plus, CheckCircle2, Clock, XCircle, ImagePlus, X } from "lucide-react";
+import { Star, Plus, CheckCircle2, Clock, XCircle, ImagePlus, X, ChevronDown } from "lucide-react";
 import { useAuth } from "@/components/providers/auth";
 import { createClient } from "@/lib/supabase/client";
 import { getDiscoveryCategoryLabel, normalizeCategoryRows, type CanonicalCategoryOption } from "@/lib/customer/discovery-categories";
 import { Button } from "@/components/ui/button";
-import { StatusBadge } from "@/components/shared/status-badge";
+import { StatusBadge, STATUS_LABEL_KEYS } from "@/components/shared/status-badge";
 import { VerifiedContributorBadge } from "@/components/shared/verified-contributor-badge";
 import type { VendorRecommendation } from "@/backend/core/types";
 import { useActionFeedback } from "@/components/providers/action-feedback";
@@ -20,6 +20,7 @@ import { useTranslation } from "react-i18next";
 import { useCustomerCapabilityGate } from "@/components/customer/use-customer-capability-gate";
 import { CUSTOMER_CAPABILITY } from "@/lib/auth/customer-capabilities";
 import { RecommendationEarningsPanel } from "@/components/customer/recommendation-earnings-panel";
+import { UnderlineTabs } from "@/components/vendor/vendor-primitives";
 
 import { Pagination } from "@/components/shared/pagination";
 
@@ -62,6 +63,7 @@ export default function RecommendationsPage() {
 
 function RecommendationsContent() {
   const { t: tCustomer } = useTranslation("customer");
+  const { t: tCommon } = useTranslation("common");
   const { currentUser } = useAuth();
   const gate = useCustomerCapabilityGate();
   const { showFeedback } = useActionFeedback();
@@ -253,188 +255,384 @@ function RecommendationsContent() {
   const pending = [...groups.action_required, ...groups.in_review];
   const reviewed = [...groups.decided, ...groups.converted];
 
+  const statusOptions = [
+    { value: "all", label: tCustomer("ui.recommendations.allStatuses") },
+    ...RECOMMENDATION_STATUSES.map((status) => ({
+      value: status,
+      label: STATUS_LABEL_KEYS[status] ? tCommon(STATUS_LABEL_KEYS[status]) : status,
+    })),
+  ];
+
+  const fieldLabelClass = "text-sm font-medium text-foreground";
+  const fieldInputClass = "h-10 w-full rounded-xl border border-slate-200/90 bg-white px-3.5 text-sm text-foreground outline-none transition focus:border-primary/60 focus:ring-4 focus:ring-primary/10 dark:border-border dark:bg-background";
+  const fieldTextareaClass = "w-full resize-y rounded-xl border border-slate-200/90 bg-white px-3.5 py-2.5 text-sm text-foreground outline-none transition focus:border-primary/60 focus:ring-4 focus:ring-primary/10 dark:border-border dark:bg-background";
+
   return (
     <>
       <CustomerPageTitle
         eyebrow={tCustomer("ui.recommendations.community")}
         title={tCustomer("ui.recommendations.title")}
         icon={<Star size={14} className="text-accent" />}
-        actions={<Button onClick={() => { if (gate(CUSTOMER_CAPABILITY.RECOMMENDATION_SUBMIT, "/customer/recommendations")) {
-            if (editing) { setEditing(null); setRetainedImages([]); setImages([]); setLocation(null); setForm({ name: "", description: "", whyRecommend: "", category: "", phone: "", email: "", website: "", imageAttested: false }); }
-            setShowForm((v) => !v);
-          } }} className="flex items-center gap-2">
-          <Plus size={15} aria-hidden="true" /> {tCustomer("ui.recommendations.recommend")}
-        </Button>}
+        actions={
+          <Button
+            onClick={() => {
+              if (gate(CUSTOMER_CAPABILITY.RECOMMENDATION_SUBMIT, "/customer/recommendations")) {
+                if (editing) {
+                  setEditing(null);
+                  setRetainedImages([]);
+                  setImages([]);
+                  setLocation(null);
+                  setForm({ name: "", description: "", whyRecommend: "", category: "", phone: "", email: "", website: "", imageAttested: false });
+                }
+                setShowForm((v) => !v);
+              }
+            }}
+            className="h-10 rounded-full px-4 font-semibold shadow-sm"
+          >
+            <Plus size={15} aria-hidden="true" /> {tCustomer("ui.recommendations.recommend")}
+          </Button>
+        }
       />
 
       <CustomerPageShell wide className="pt-0 sm:pt-0">
+        {currentUser && <RecommendationEarningsPanel showEmpty />}
 
-      {currentUser && <RecommendationEarningsPanel showEmpty />}
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <label className="flex max-w-full flex-wrap items-center gap-2 text-sm text-muted-foreground">{tCustomer("ui.recommendations.historyStatus")}
-          <select className="min-w-0 max-w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}>
-            <option value="all">{tCustomer("ui.recommendations.allStatuses")}</option>
-            {RECOMMENDATION_STATUSES.map((status) => <option key={status} value={status}>{tCustomer(`ui.recommendations.status.${status}`)}</option>)}
-          </select>
-        </label>
-        <p role="status" className="text-xs text-muted-foreground">{loading ? tCustomer("ui.recommendations.historyLoading") : tCustomer("ui.recommendations.historyTotal", { total: list.total })}</p>
-        {!loading && list.error && <div role="alert" className="text-sm text-destructive">{tCustomer("ui.recommendations.historyError")} <Button variant="outline" onClick={() => setRefresh((value) => value + 1)}>{tCustomer("ui.recommendations.historyRetry")}</Button></div>}
-      </div>
-
-      {(editingLoading || (!showForm && error)) && <p role="status" className="mb-4 text-sm text-muted-foreground">{editingLoading ? tCustomer("ui.states.loading") : error}</p>}
-      {showForm && (
-        <form onSubmit={handleSubmit} className="mb-6 space-y-5 rounded-2xl border border-border bg-card p-5 shadow-[0_8px_24px_rgba(1,0,102,0.06)] sm:p-6">
-          <h2 className="font-bold text-foreground">{tCustomer(editing ? "ui.recommendations.editTitle" : "ui.recommendations.new")}</h2>
-
-          <div className="space-y-1">
-            <label htmlFor="recommendation-name" className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{tCustomer("ui.recommendations.vendorBusinessName")}</label>
-            <input
-              id="recommendation-name"
-              required
-              value={form.name}
-              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-              placeholder={tCustomer("ui.recommendations.vendorNamePlaceholder")}
-              className="w-full px-3 py-2.5 text-sm rounded-xl border border-border bg-background text-foreground outline-none focus:ring-2 focus:ring-primary/30"
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label htmlFor="recommendation-description" className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{tCustomer("ui.recommendations.descriptionLabel")}</label>
-            <textarea
-              id="recommendation-description"
-              required
-              value={form.description}
-              onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-              placeholder={tCustomer("ui.recommendations.descriptionPlaceholder")}
-              rows={3}
-              className="w-full px-3 py-2.5 text-sm rounded-xl border border-border bg-background text-foreground outline-none focus:ring-2 focus:ring-primary/30 resize-none"
-            />
-            <p className="text-[10px] text-muted-foreground text-right">{form.description.length}/2000</p>
-          </div>
-
-          <div className="space-y-1">
-            <label htmlFor="why-recommend" className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{tCustomer("ui.recommendations.why")}</label>
-            <textarea id="why-recommend" required value={form.whyRecommend} onChange={(e) => setForm((f) => ({ ...f, whyRecommend: e.target.value }))} placeholder={tCustomer("ui.recommendations.whyPlaceholder")} rows={3} className="w-full resize-none rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:ring-2 focus:ring-primary/30" />
-            <p className="text-[10px] text-muted-foreground text-right">{form.whyRecommend.length}/2000</p>
-          </div>
-
-          <div className="space-y-1">
-            <div className="space-y-1">
-              <label htmlFor="recommendation-category" className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{tCustomer("ui.recommendations.category")}</label>
-              <select
-                id="recommendation-category"
-                required
-                value={form.category}
-                onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
-                disabled={categories.length === 0}
-                className="w-full px-3 py-2.5 text-sm rounded-xl border border-border bg-background text-foreground outline-none focus:ring-2 focus:ring-primary/30"
-              >
-                <option value="">{tCustomer("ui.recommendations.selectCategoryOption")}</option>
-                {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
-              {categories.length === 0 && <p className="text-xs text-destructive">{tCustomer("ui.recommendations.noCategories")}</p>}
-            </div>
-
-          </div>
-
-          <GooglePlacePicker value={location} onChange={setLocation} />
-
-          <div className="space-y-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tCustomer("ui.recommendations.photos")}</p>
-            <label className="group flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-primary/30 bg-primary/[0.03] px-4 py-6 text-center transition hover:border-primary hover:bg-primary/[0.07]">
-              <ImagePlus size={26} aria-hidden="true" className="mb-2 text-primary transition-transform group-hover:scale-110" />
-              <span className="text-sm font-semibold text-primary">{tCustomer("ui.recommendations.choosePhotos")}</span>
-              <span className="mt-1 text-xs text-muted-foreground">{tCustomer("ui.recommendations.photoHint")}</span>
-              <input aria-label={tCustomer("ui.recommendations.photosLabel")} type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={handlePhotoSelection} className="sr-only" />
-            </label>
-            {retainedImages.length > 0 && <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">{retainedImages.map((image) => <div key={image.id} className="relative overflow-hidden rounded-xl border border-border">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={image.url} alt={tCustomer("ui.recommendations.photos")} className="h-28 w-full object-cover" />
-              <Button type="button" size="icon" variant="outline" className="absolute right-1 top-1" aria-label={tCustomer("ui.recommendations.removePhoto", { name: tCustomer("ui.recommendations.photos") })} onClick={() => setRetainedImages((current) => current.filter((entry) => entry.id !== image.id))}><X size={14} /></Button>
-            </div>)}</div>}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            {imagePreviews.length > 0 && <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">{imagePreviews.map(({ file, url }, index) => <div key={`${file.name}-${index}`} className="group relative min-w-0 overflow-hidden rounded-xl border border-border bg-secondary"><img src={url} alt={file.name} className="h-28 w-full object-cover" /><button type="button" onClick={() => removeImage(index)} aria-label={tCustomer("ui.recommendations.removePhoto", { name: file.name })} className="absolute right-2 top-2 rounded-full bg-foreground/75 p-1.5 text-background opacity-0 transition group-hover:opacity-100 focus:opacity-100"><X size={14} aria-hidden="true" /></button><p className="break-words whitespace-normal px-2 py-1.5 text-[11px] text-muted-foreground">{file.name}</p></div>)}</div>}
-            <p className="text-xs text-muted-foreground">{images.length > 0 ? tCustomer("ui.recommendations.photosSelected", { count: images.length, suffix: images.length === 1 ? "" : "s" }) : tCustomer("ui.recommendations.uploadHint")}</p>
-            {photoError && <p role="alert" className="text-xs text-destructive">{photoError}</p>}
-          </div>
-
-          <div className="space-y-2"><p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{tCustomer("ui.recommendations.contact")}</p><div className="grid gap-2 sm:grid-cols-3"><input aria-label={tCustomer("ui.recommendations.phone")} value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} placeholder={tCustomer("ui.recommendations.phone")} className="rounded-xl border border-border bg-background px-3 py-2.5 text-sm" /><input aria-label={tCustomer("ui.recommendations.email")} value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder={tCustomer("ui.recommendations.email")} type="email" className="rounded-xl border border-border bg-background px-3 py-2.5 text-sm" /><input aria-label={tCustomer("ui.recommendations.website")} value={form.website} onChange={(e) => setForm((f) => ({ ...f, website: e.target.value }))} placeholder={tCustomer("ui.recommendations.website")} type="url" className="rounded-xl border border-border bg-background px-3 py-2.5 text-sm" /></div></div>
-
-          <label className="flex items-start gap-2 text-xs text-muted-foreground"><input aria-label={tCustomer("ui.recommendations.imagePermission")} type="checkbox" checked={form.imageAttested} onChange={(e) => setForm((f) => ({ ...f, imageAttested: e.target.checked }))} className="mt-0.5" /><span>{tCustomer("ui.recommendations.imagePermission")}</span></label>
-
-          {error && <p role="alert" aria-live="assertive" className="text-xs text-red-500">{error}</p>}
-
-          <div className="flex gap-2">
-            <Button type="submit" disabled={submitting || editingLoading || categories.length === 0} className="flex-1">
-              {submitting ? tCustomer("ui.states.submitting") : tCustomer("ui.recommendations.submit")}
-            </Button>
-            <Button type="button" variant="outline" onClick={() => setShowForm(false)}>{tCustomer("ui.actions.cancel")}</Button>
-          </div>
-        </form>
-      )}
-
-      {pending.length > 0 && (
-        <CustomerPanel className="mb-6 overflow-hidden !p-0 sm:!p-0">
-          <div className="px-5 py-4 border-b border-border flex items-center gap-2">
-            <Clock size={14} aria-hidden="true" className="text-accent" />
-            <h2 className="font-bold text-foreground text-sm">{tCustomer("ui.recommendations.pendingReview", { count: pending.length })}</h2>
-          </div>
-          <div className="divide-y divide-border">
-            {pending.map((r) => (
-              <div key={r.id} className="px-5 py-3.5 flex items-center justify-between gap-3">
-                <div>
-                  <Link href={`/customer/recommendations/${r.id}`} className="text-sm font-semibold text-foreground hover:text-primary hover:underline">{r.name}</Link>
-                  <p className="text-xs text-muted-foreground">{r.category} · {r.state || "—"}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">{tCustomer(`ui.recommendations.status.${r.status}`)}</p>
-                  {r.status === "pending" && <p className="mt-1 text-xs text-muted-foreground">{tCustomer("ui.recommendations.notEditable")}</p>}
-                  {r.status === "changes_requested" && <button type="button" onClick={() => void openEditor(r.id)} className="mt-1 text-xs font-semibold text-primary hover:underline">{tCustomer("ui.recommendations.updateDetails")}</button>}
-                  {r.author && <div className="mt-1 flex items-center gap-2"><Link href={`/customer/profile/${r.author.id}`} className="text-xs font-semibold text-primary hover:underline">{tCustomer("ui.recommendations.viewContributor")}</Link><VerifiedContributorBadge verified={r.author.isVerifiedContributor} /></div>}
-                </div>
-                <StatusBadge status={r.status} />
-              </div>
-            ))}
-          </div>
-        </CustomerPanel>
-      )}
-
-      <CustomerPanel className="overflow-hidden !p-0 sm:!p-0">
-        <div className="px-5 py-4 border-b border-border">
-          <h2 className="font-bold text-foreground text-sm">{tCustomer("ui.recommendations.myRecommendations")}</h2>
+        <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-4 sm:border-b sm:border-border">
+          <UnderlineTabs
+            options={statusOptions}
+            value={statusFilter}
+            onChange={(next) => { setStatusFilter(next); setPage(1); }}
+            ariaLabel={tCustomer("ui.recommendations.historyStatus")}
+            borderless
+            className="min-w-0 flex-1 border-b border-border sm:border-b-0"
+          />
+          <p role="status" className="shrink-0 pb-1 text-xs font-medium tabular-nums text-muted-foreground sm:pb-3">
+            {loading ? tCustomer("ui.recommendations.historyLoading") : tCustomer("ui.recommendations.historyTotal", { total: list.total })}
+          </p>
         </div>
-        {loading || list.error ? null : visibleRecs.length === 0 ? (
-          <div className="px-5 py-8 text-center">
-            <Star size={32} aria-hidden="true" className="text-muted-foreground mx-auto mb-3 opacity-40" />
-            <p className="text-sm text-muted-foreground">{tCustomer("ui.recommendations.noneYet")}</p>
-            <button onClick={() => { if (gate(CUSTOMER_CAPABILITY.RECOMMENDATION_SUBMIT, "/customer/recommendations")) setShowForm(true); }} className="mt-3 text-sm font-semibold text-primary">
-              {tCustomer("ui.recommendations.makeFirst")}
-            </button>
-          </div>
-        ) : reviewed.length === 0 ? (
-          <div className="px-5 py-5 text-center text-sm text-muted-foreground">{tCustomer("ui.recommendations.noneReviewed")}</div>
-        ) : (
-          <div className="divide-y divide-border">
-            {reviewed.map((r) => (
-              <div key={r.id} className="px-5 py-3.5 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  {r.status === "approved" || r.status === "converted" ? (
-                    <CheckCircle2 size={16} aria-hidden="true" className="text-primary shrink-0" />
-                  ) : (
-                    <XCircle size={16} aria-hidden="true" className="text-destructive shrink-0" />
-                  )}
-                  <div>
-                    <Link href={`/customer/recommendations/${r.id}`} className="text-sm font-semibold text-foreground hover:text-primary hover:underline">{r.name}</Link>
-                    <p className="text-xs text-muted-foreground">{r.category} · {r.state || "—"}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">{tCustomer(`ui.recommendations.status.${r.status}`)}</p>
-                    {r.author && <div className="mt-1 flex items-center gap-2"><Link href={`/customer/profile/${r.author.id}`} className="text-xs font-semibold text-primary hover:underline">{tCustomer("ui.recommendations.viewContributor")}</Link><VerifiedContributorBadge verified={r.author.isVerifiedContributor} /></div>}
-                  </div>
-                </div>
-                <StatusBadge status={r.status} />
-              </div>
-            ))}
+
+        {!loading && list.error && (
+          <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/25 bg-white px-4 py-3 text-sm text-destructive dark:bg-card">
+            <span>{tCustomer("ui.recommendations.historyError")}</span>
+            <Button size="sm" variant="outline" className="rounded-full" onClick={() => setRefresh((value) => value + 1)}>
+              {tCustomer("ui.recommendations.historyRetry")}
+            </Button>
           </div>
         )}
-      </CustomerPanel>
-      {!loading && !list.error && <Pagination ariaLabel={tCustomer("ui.recommendations.myRecommendations")} currentPage={page} onPageChange={setPage} pageSize={25} totalItems={list.total} totalPages={list.pages} />}
+
+        {(editingLoading || (!showForm && error)) && (
+          <p role="status" className="mb-4 text-sm text-muted-foreground">
+            {editingLoading ? tCustomer("ui.states.loading") : error}
+          </p>
+        )}
+
+        {showForm && (
+          <form
+            onSubmit={handleSubmit}
+            className="mb-6 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-7 dark:border-border dark:bg-card dark:shadow-none"
+          >
+            <div className="mb-6 flex items-center justify-between gap-3 border-b border-slate-100 pb-4 dark:border-border">
+              <h2 className="text-base font-semibold tracking-tight text-foreground">
+                {tCustomer(editing ? "ui.recommendations.editTitle" : "ui.recommendations.new")}
+              </h2>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowForm(false)}
+                aria-label={tCustomer("ui.actions.cancel")}
+                className="size-8 rounded-full p-0 text-muted-foreground hover:text-foreground"
+              >
+                <X size={16} aria-hidden="true" />
+              </Button>
+            </div>
+
+            <div className="space-y-6">
+              <div className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:items-start">
+                <div className="min-w-0 space-y-5">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <label htmlFor="recommendation-name" className={fieldLabelClass}>
+                        {tCustomer("ui.recommendations.vendorBusinessName")}
+                      </label>
+                      <input
+                        id="recommendation-name"
+                        required
+                        value={form.name}
+                        onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                        placeholder={tCustomer("ui.recommendations.vendorNamePlaceholder")}
+                        className={fieldInputClass}
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label htmlFor="recommendation-category" className={fieldLabelClass}>
+                        {tCustomer("ui.recommendations.category")}
+                      </label>
+                      <div className="relative">
+                        <select
+                          id="recommendation-category"
+                          required
+                          value={form.category}
+                          onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
+                          disabled={categories.length === 0}
+                          className={`${fieldInputClass} appearance-none pr-9`}
+                        >
+                          <option value="">{tCustomer("ui.recommendations.selectCategoryOption")}</option>
+                          {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                        </select>
+                        <ChevronDown size={16} aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                      </div>
+                      {categories.length === 0 && <p className="text-xs text-destructive">{tCustomer("ui.recommendations.noCategories")}</p>}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label htmlFor="recommendation-description" className={fieldLabelClass}>
+                      {tCustomer("ui.recommendations.descriptionLabel")}
+                    </label>
+                    <textarea
+                      id="recommendation-description"
+                      required
+                      value={form.description}
+                      onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                      placeholder={tCustomer("ui.recommendations.descriptionPlaceholder")}
+                      rows={4}
+                      className={fieldTextareaClass}
+                    />
+                    <p className="text-right text-xs tabular-nums text-muted-foreground">{form.description.length}/2000</p>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label htmlFor="why-recommend" className={fieldLabelClass}>
+                      {tCustomer("ui.recommendations.why")}
+                    </label>
+                    <textarea
+                      id="why-recommend"
+                      required
+                      value={form.whyRecommend}
+                      onChange={(e) => setForm((f) => ({ ...f, whyRecommend: e.target.value }))}
+                      placeholder={tCustomer("ui.recommendations.whyPlaceholder")}
+                      rows={4}
+                      className={fieldTextareaClass}
+                    />
+                    <p className="text-right text-xs tabular-nums text-muted-foreground">{form.whyRecommend.length}/2000</p>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <p className={fieldLabelClass}>{tCustomer("ui.recommendations.contact")}</p>
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <input aria-label={tCustomer("ui.recommendations.phone")} value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} placeholder={tCustomer("ui.recommendations.phone")} className={fieldInputClass} />
+                      <input aria-label={tCustomer("ui.recommendations.email")} value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder={tCustomer("ui.recommendations.email")} type="email" className={fieldInputClass} />
+                      <input aria-label={tCustomer("ui.recommendations.website")} value={form.website} onChange={(e) => setForm((f) => ({ ...f, website: e.target.value }))} placeholder={tCustomer("ui.recommendations.website")} type="url" className={fieldInputClass} />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="min-w-0 space-y-5">
+                  <GooglePlacePicker value={location} onChange={setLocation} />
+
+                  <div className="space-y-2.5">
+                    <p className={fieldLabelClass}>{tCustomer("ui.recommendations.photos")}</p>
+                    <label className="group flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300/90 bg-slate-50/40 px-4 py-5 text-center transition hover:border-primary/50 hover:bg-primary/[0.02] dark:border-border dark:bg-muted/25">
+                      <span className="mb-2 flex size-10 items-center justify-center rounded-xl bg-white text-primary ring-1 ring-slate-200/80 transition-transform group-hover:scale-105 dark:bg-secondary dark:ring-border">
+                        <ImagePlus size={20} aria-hidden="true" />
+                      </span>
+                      <span className="text-sm font-medium text-foreground">{tCustomer("ui.recommendations.choosePhotos")}</span>
+                      <span className="mt-1 text-xs text-muted-foreground">{tCustomer("ui.recommendations.photoHint")}</span>
+                      <input aria-label={tCustomer("ui.recommendations.photosLabel")} type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={handlePhotoSelection} className="sr-only" />
+                    </label>
+                    {retainedImages.length > 0 && (
+                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                        {retainedImages.map((image) => (
+                          <div key={image.id} className="relative overflow-hidden rounded-xl border border-slate-200/80 dark:border-border">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={image.url} alt={tCustomer("ui.recommendations.photos")} className="h-24 w-full object-cover" />
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="outline"
+                              className="absolute right-1.5 top-1.5 size-7 rounded-full bg-white/90"
+                              aria-label={tCustomer("ui.recommendations.removePhoto", { name: tCustomer("ui.recommendations.photos") })}
+                              onClick={() => setRetainedImages((current) => current.filter((entry) => entry.id !== image.id))}
+                            >
+                              <X size={13} />
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {imagePreviews.length > 0 && (
+                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                        {imagePreviews.map(({ file, url }, index) => (
+                          <div key={`${file.name}-${index}`} className="group relative min-w-0 overflow-hidden rounded-xl border border-slate-200/80 bg-slate-50 dark:border-border dark:bg-secondary">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={url} alt={file.name} className="h-24 w-full object-cover" />
+                            <button
+                              type="button"
+                              onClick={() => removeImage(index)}
+                              aria-label={tCustomer("ui.recommendations.removePhoto", { name: file.name })}
+                              className="absolute right-1.5 top-1.5 rounded-full bg-foreground/80 p-1.5 text-background opacity-0 transition group-hover:opacity-100 focus:opacity-100"
+                            >
+                              <X size={13} aria-hidden="true" />
+                            </button>
+                            <p className="break-all px-2 py-1.5 text-[11px] leading-tight text-muted-foreground">{file.name}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <p className="text-xs text-muted-foreground">
+                      {images.length > 0
+                        ? tCustomer("ui.recommendations.photosSelected", { count: images.length, suffix: images.length === 1 ? "" : "s" })
+                        : tCustomer("ui.recommendations.uploadHint")}
+                    </p>
+                    {photoError && <p role="alert" className="text-xs font-medium text-destructive">{photoError}</p>}
+                  </div>
+
+                  <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/50 px-3.5 py-3 text-xs leading-5 text-muted-foreground dark:border-border dark:bg-muted/25">
+                    <input
+                      aria-label={tCustomer("ui.recommendations.imagePermission")}
+                      type="checkbox"
+                      checked={form.imageAttested}
+                      onChange={(e) => setForm((f) => ({ ...f, imageAttested: e.target.checked }))}
+                      className="mt-0.5 rounded"
+                    />
+                    <span>{tCustomer("ui.recommendations.imagePermission")}</span>
+                  </label>
+                </div>
+              </div>
+
+              {error && <p role="alert" aria-live="assertive" className="text-xs font-medium text-destructive">{error}</p>}
+
+              <div className="flex flex-col-reverse gap-2.5 border-t border-slate-100 pt-5 sm:flex-row sm:items-center sm:justify-end dark:border-border">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setShowForm(false)}
+                  className="h-10 rounded-full border-slate-200/90 px-5 dark:border-border"
+                >
+                  {tCustomer("ui.actions.cancel")}
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={submitting || editingLoading || categories.length === 0}
+                  className="h-10 rounded-full px-6 font-semibold shadow-sm"
+                >
+                  {submitting ? tCustomer("ui.states.submitting") : tCustomer("ui.recommendations.submit")}
+                </Button>
+              </div>
+            </div>
+          </form>
+        )}
+
+        {pending.length > 0 && (
+          <CustomerPanel className="mb-6 overflow-hidden !p-0 sm:!p-0">
+            <div className="flex items-center gap-2 border-b border-slate-100 px-5 py-4 dark:border-border">
+              <Clock size={15} aria-hidden="true" className="text-amber-600 dark:text-amber-400" />
+              <h2 className="text-sm font-semibold text-foreground">
+                {tCustomer("ui.recommendations.pendingReview", { count: pending.length })}
+              </h2>
+            </div>
+            <div className="divide-y divide-slate-100 dark:divide-border">
+              {pending.map((r) => (
+                <div key={r.id} className="flex items-center justify-between gap-4 px-5 py-4 transition-colors hover:bg-slate-50/60 dark:hover:bg-muted/30">
+                  <div className="min-w-0">
+                    <Link href={`/customer/recommendations/${r.id}`} className="text-sm font-semibold text-foreground hover:text-primary hover:underline">
+                      {r.name}
+                    </Link>
+                    <p className="mt-0.5 text-xs text-muted-foreground">{r.category} · {r.state || "—"}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{tCustomer(`ui.recommendations.status.${r.status}`)}</p>
+                    {r.status === "pending" && <p className="mt-0.5 text-xs text-muted-foreground">{tCustomer("ui.recommendations.notEditable")}</p>}
+                    {r.status === "changes_requested" && (
+                      <button type="button" onClick={() => void openEditor(r.id)} className="mt-1.5 text-xs font-semibold text-primary hover:underline">
+                        {tCustomer("ui.recommendations.updateDetails")}
+                      </button>
+                    )}
+                    {r.author && (
+                      <div className="mt-1.5 flex items-center gap-2">
+                        <Link href={`/customer/profile/${r.author.id}`} className="text-xs font-medium text-primary hover:underline">
+                          {tCustomer("ui.recommendations.viewContributor")}
+                        </Link>
+                        <VerifiedContributorBadge verified={r.author.isVerifiedContributor} />
+                      </div>
+                    )}
+                  </div>
+                  <div className="shrink-0">
+                    <StatusBadge status={r.status} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CustomerPanel>
+        )}
+
+        <CustomerPanel className="overflow-hidden !p-0 sm:!p-0">
+          <div className="border-b border-slate-100 px-5 py-4 dark:border-border">
+            <h2 className="text-sm font-semibold text-foreground">{tCustomer("ui.recommendations.myRecommendations")}</h2>
+          </div>
+          {loading || list.error ? null : visibleRecs.length === 0 ? (
+            <div className="px-5 py-12 text-center">
+              <div className="mx-auto mb-3 flex size-11 items-center justify-center rounded-2xl bg-slate-100 text-muted-foreground dark:bg-secondary">
+                <Star size={20} aria-hidden="true" />
+              </div>
+              <p className="text-sm text-muted-foreground">{tCustomer("ui.recommendations.noneYet")}</p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => { if (gate(CUSTOMER_CAPABILITY.RECOMMENDATION_SUBMIT, "/customer/recommendations")) setShowForm(true); }}
+                className="mt-4 rounded-full border-slate-200/90 px-4 text-xs font-semibold text-primary dark:border-border"
+              >
+                {tCustomer("ui.recommendations.makeFirst")}
+              </Button>
+            </div>
+          ) : reviewed.length === 0 ? (
+            <div className="px-5 py-8 text-center text-sm text-muted-foreground">{tCustomer("ui.recommendations.noneReviewed")}</div>
+          ) : (
+            <div className="divide-y divide-slate-100 dark:divide-border">
+              {reviewed.map((r) => (
+                <div key={r.id} className="flex items-center justify-between gap-4 px-5 py-4 transition-colors hover:bg-slate-50/60 dark:hover:bg-muted/30">
+                  <div className="flex min-w-0 items-start gap-3">
+                    {r.status === "approved" || r.status === "converted" ? (
+                      <CheckCircle2 size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                    ) : (
+                      <XCircle size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-rose-500 dark:text-rose-400" />
+                    )}
+                    <div className="min-w-0">
+                      <Link href={`/customer/recommendations/${r.id}`} className="text-sm font-semibold text-foreground hover:text-primary hover:underline">
+                        {r.name}
+                      </Link>
+                      <p className="mt-0.5 text-xs text-muted-foreground">{r.category} · {r.state || "—"}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{tCustomer(`ui.recommendations.status.${r.status}`)}</p>
+                      {r.author && (
+                        <div className="mt-1.5 flex items-center gap-2">
+                          <Link href={`/customer/profile/${r.author.id}`} className="text-xs font-medium text-primary hover:underline">
+                            {tCustomer("ui.recommendations.viewContributor")}
+                          </Link>
+                          <VerifiedContributorBadge verified={r.author.isVerifiedContributor} />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="shrink-0">
+                    <StatusBadge status={r.status} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CustomerPanel>
+
+        {!loading && !list.error && (
+          <Pagination
+            ariaLabel={tCustomer("ui.recommendations.myRecommendations")}
+            currentPage={page}
+            onPageChange={setPage}
+            pageSize={25}
+            totalItems={list.total}
+            totalPages={list.pages}
+          />
+        )}
       </CustomerPageShell>
     </>
   );

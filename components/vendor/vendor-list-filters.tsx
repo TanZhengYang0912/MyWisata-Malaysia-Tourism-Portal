@@ -84,16 +84,16 @@ export function VendorListFilters<TTab extends string = string>({
       <div
         className={cn(
           "min-w-0",
-          embedded && "border-b border-border",
-          embedded && !singleBaseline && "pb-3",
+          embedded && "mb-2.5 border-b border-border",
+          embedded && !singleBaseline && "pb-4",
           className,
         )}
       >
         <div
           className={cn(
             singleBaseline
-              ? "flex flex-col gap-2.5 sm:gap-3 xl:flex-row xl:items-end xl:justify-between xl:gap-6"
-              : "space-y-3",
+              ? "flex flex-col gap-3 sm:gap-3.5 xl:flex-row xl:items-end xl:justify-between xl:gap-6"
+              : "space-y-3.5",
           )}
         >
           {tabs && (
@@ -104,7 +104,7 @@ export function VendorListFilters<TTab extends string = string>({
                 onChange={tabs.onChange}
                 ariaLabel={tabs.ariaLabel}
                 borderless={singleBaseline}
-                tabClassName={singleBaseline ? "xl:py-3" : undefined}
+                tabClassName={singleBaseline ? "xl:py-3.5" : undefined}
               />
             </div>
           )}
@@ -112,7 +112,7 @@ export function VendorListFilters<TTab extends string = string>({
           <div
             className={cn(
               "flex flex-wrap items-center gap-2 sm:flex-nowrap",
-              singleBaseline && "pb-2.5 sm:pb-3 xl:shrink-0 xl:pb-1.5",
+              singleBaseline && "pb-3 sm:pb-3.5 xl:shrink-0 xl:pb-2.5",
             )}
           >
             <div
@@ -145,11 +145,12 @@ export function VendorListFilters<TTab extends string = string>({
               {query && (
                 <button
                   type="button"
+                  data-vp-no-lift="true"
                   onClick={() => onQueryChange("")}
                   aria-label={t("ui.listFilters.clear")}
                   className="absolute right-2 top-1/2 inline-flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/35"
                 >
-                  <CloseIcon size={13} aria-hidden="true" />
+                  <CloseIcon size={13} className="vp-ico-close" aria-hidden="true" />
                 </button>
               )}
             </div>
@@ -157,7 +158,7 @@ export function VendorListFilters<TTab extends string = string>({
             {hasUtilityActions && (
               <>
                 <span aria-hidden="true" className="hidden h-4 w-px shrink-0 bg-border sm:block" />
-                <div className={cn("flex shrink-0 flex-wrap items-center gap-1 sm:flex-nowrap", !singleBaseline && "sm:ml-auto")}>
+                <div className={cn("vp-action-group flex shrink-0 flex-wrap items-center gap-1 sm:flex-nowrap", !singleBaseline && "sm:ml-auto")}>
                   {hasDrawer && (
                     <DialogTrigger asChild>
                       <button
@@ -167,7 +168,7 @@ export function VendorListFilters<TTab extends string = string>({
                           chips.length > 0 ? "vp-toolbar-trigger-active" : "vp-toolbar-trigger",
                         )}
                       >
-                        <Tuning2Icon size={14} aria-hidden="true" />
+                        <Tuning2Icon size={14} className="vp-ico-tilt" aria-hidden="true" />
                         <span>{t("ui.listFilters.filters")}</span>
                         {chips.length > 0 && (
                           <span className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold tabular-nums text-primary-foreground">
@@ -201,17 +202,17 @@ export function VendorListFilters<TTab extends string = string>({
         </div>
 
         {chips.length > 0 && (
-          <div className={cn("flex flex-wrap items-center gap-2", singleBaseline ? "pb-3" : "mt-3")}>
+          <div className={cn("vp-action-group flex flex-wrap items-center gap-2", singleBaseline ? "pb-3" : "mt-3")}>
             {chips.map((chip) => (
               <button
                 key={chip.key}
                 type="button"
                 aria-label={t("ui.listFilters.removeFilter", { label: chip.label })}
                 onClick={chip.onRemove}
-                className="group inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border border-primary/20 bg-primary/[0.05] pl-3 pr-2 text-xs font-semibold text-primary transition-colors hover:bg-primary/[0.09] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+                className="vp-chip-in group inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border border-primary/20 bg-primary/[0.05] pl-3 pr-2 text-xs font-semibold text-primary transition-colors hover:bg-primary/[0.09] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
               >
                 <span>{chip.label}</span>
-                <CloseIcon size={13} aria-hidden="true" />
+                <CloseIcon size={13} className="vp-ico-close" aria-hidden="true" />
               </button>
             ))}
             <button

@@ -569,13 +569,13 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
   }
 
   return (
-    <div className="w-full space-y-5 pb-6">
+    <div className="w-full space-y-7 pb-8">
       <nav aria-label={t('ui.events.backToEvents')} className="flex items-center gap-2 text-sm">
         <Link
           href="/vendor/events"
           className="group inline-flex shrink-0 items-center gap-1.5 rounded-md font-medium text-muted-foreground outline-none transition-colors duration-150 hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
         >
-          <ArrowLeftIcon size={15} className="transition-transform duration-150 group-hover:-translate-x-0.5 motion-reduce:transform-none" aria-hidden="true" />
+          <ArrowLeftIcon size={15} className="vp-ico-arrow-l" aria-hidden="true" />
           <span>{t('ui.events.title')}</span>
         </Link>
         {campaign && (
@@ -588,14 +588,14 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
 
       {loading ? (
         <div role="status" aria-live="polite" aria-label={t('ui.events.loading')} className="space-y-4 animate-pulse">
-          <div className="h-56 rounded-2xl border border-border bg-card" />
+          <div className="h-56 rounded-[20px] bg-[var(--vp-surface-tint,rgba(15,27,76,0.026))] dark:bg-white/[0.032]" />
           <div className="grid gap-5 lg:grid-cols-[330px_minmax(0,1fr)]">
-            <div className="h-80 rounded-2xl border border-border bg-card" />
-            <div className="h-80 rounded-2xl border border-border bg-card" />
+            <div className="h-80 rounded-[20px] bg-[var(--vp-surface-tint,rgba(15,27,76,0.026))] dark:bg-white/[0.032]" />
+            <div className="h-80 rounded-[20px] bg-[var(--vp-surface-tint,rgba(15,27,76,0.026))] dark:bg-white/[0.032]" />
           </div>
         </div>
       ) : error || !campaign ? (
-        <p role="alert" className="rounded-2xl bg-destructive/8 p-3.5 text-sm text-destructive ring-1 ring-destructive/20">
+        <p role="alert" className="rounded-2xl bg-destructive/8 p-3.5 text-sm text-destructive">
           {error ?? t('ui.events.notFound')}
         </p>
       ) : (
@@ -609,7 +609,7 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
             return (
               <section
                 aria-labelledby="event-detail-title"
-                className="overflow-hidden rounded-2xl border border-border bg-card shadow-none"
+                className="vp-stage-tint overflow-hidden rounded-[22px]"
               >
                 <div className={`relative isolate flex min-h-44 flex-col justify-end p-5 sm:min-h-52 sm:p-6 ${campaign.posterUrl ? 'text-white' : 'bg-primary text-primary-foreground'}`}>
                   {campaign.posterUrl && (
@@ -619,10 +619,11 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
                       <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-t from-black/85 via-black/45 to-black/10" />
                     </>
                   )}
-                  <span className={`mb-2.5 inline-flex w-fit items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${PHASE_BADGE[phase]}`}>
-                    {t(`ui.events.phase.${phase}`)}
+                  <span className={`mb-2.5 inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${PHASE_BADGE[phase]}`}>
+                    {phase === 'live' && <span className="vp-live-dot" aria-hidden="true" />}
+                    <span>{t(`ui.events.phase.${phase}`)}</span>
                   </span>
-                  <h1 id="event-detail-title" className="max-w-2xl text-balance text-2xl font-bold leading-tight tracking-[-0.015em] sm:text-[1.75rem]">
+                  <h1 id="event-detail-title" className="max-w-2xl text-balance text-[1.625rem] font-semibold leading-[1.16] tracking-[-0.03em] sm:text-[1.875rem]">
                     {campaign.title}
                   </h1>
                   {campaign.summary && campaign.summary !== campaign.description && (
@@ -632,8 +633,8 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
                   )}
                 </div>
 
-                <dl className="grid grid-cols-1 divide-y divide-border border-b border-border sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-                  <div className="flex items-start gap-3 px-5 py-3.5">
+                <dl className="grid grid-cols-1 gap-4 px-5 py-4 sm:grid-cols-3 sm:gap-6 sm:px-6">
+                  <div className="flex items-start gap-3">
                     <CalendarIcon size={17} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
                     <div className="min-w-0">
                       <dt className="text-xs font-medium text-muted-foreground">{t('ui.events.facts.dates')}</dt>
@@ -645,7 +646,7 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
                       )}
                     </div>
                   </div>
-                  <div className="flex items-start gap-3 px-5 py-3.5">
+                  <div className="flex items-start gap-3">
                     <MapPointIcon size={17} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
                     <div className="min-w-0">
                       <dt className="text-xs font-medium text-muted-foreground">{t('ui.events.locations.title')}</dt>
@@ -654,7 +655,7 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
                       </dd>
                     </div>
                   </div>
-                  <div className="flex items-start gap-3 px-5 py-3.5">
+                  <div className="flex items-start gap-3">
                     <CheckIcon size={17} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
                     <div className="min-w-0">
                       <dt className="text-xs font-medium text-muted-foreground">{t('ui.events.facts.yourStalls')}</dt>
@@ -676,7 +677,7 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
                 </dl>
 
                 {campaign.description && (
-                  <div className="px-5 py-3.5 sm:px-6">
+                  <div className="px-5 pb-5 pt-1 sm:px-6">
                     <p className={`max-w-3xl whitespace-pre-line text-sm leading-6 text-foreground/85 ${isLongDescription && !descriptionExpanded ? 'line-clamp-3' : ''}`}>
                       {campaign.description}
                     </p>
@@ -696,10 +697,10 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
             );
           })()}
 
-          <section aria-labelledby="event-locations-title" className="space-y-3">
+          <section aria-labelledby="event-locations-title" className="space-y-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div>
-                <h2 id="event-locations-title" className="text-base font-semibold text-foreground">
+                <h2 id="event-locations-title" className="text-[1.0625rem] font-semibold leading-6 tracking-[-0.018em] text-foreground">
                   {t('ui.events.locations.title')}
                 </h2>
                 {hasMultipleLocations && (
@@ -709,14 +710,14 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
             </div>
 
             {campaign.locations.length === 0 ? (
-              <p className="rounded-2xl border border-border bg-card px-5 py-8 text-center text-sm text-muted-foreground">
+              <p className="rounded-[20px] bg-[var(--vp-surface-tint,rgba(15,27,76,0.026))] px-5 py-8 text-center text-sm text-muted-foreground dark:bg-white/[0.032]">
                 {t('ui.events.locations.empty')}
               </p>
             ) : (
               <div className={hasMultipleLocations ? 'grid grid-cols-1 gap-5 lg:grid-cols-[330px_minmax(0,1fr)] lg:items-start' : 'space-y-4'}>
                 {hasMultipleLocations && (
-                  <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-none">
-                    <ul role="list" className="divide-y divide-border">
+                  <div className="vp-stage-tint rounded-[22px] p-2">
+                    <ul role="list" className="space-y-1">
                       {campaign.locations.map((location) => {
                         const mine = registrations.find((entry) => entry.locationId === location.id);
                         const ended = location.endsOn < today;
@@ -732,14 +733,15 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
                           <li key={location.id}>
                             <button
                               type="button"
+                              data-vp-no-lift="true"
                               onClick={() => selectLocation(location.id)}
                               disabled={uploading || submitting || withdrawing}
                               aria-current={selected ? 'true' : undefined}
                               aria-label={t('ui.events.locations.selectAria', { name: location.name })}
-                              className={`flex w-full cursor-pointer flex-col gap-1.5 border-l-2 px-4 py-3.5 text-left outline-none transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/35 disabled:cursor-not-allowed ${
+                              className={`flex w-full cursor-pointer flex-col gap-1.5 rounded-2xl px-3.5 py-3 text-left outline-none transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/35 disabled:cursor-not-allowed ${
                                 selected
-                                  ? 'border-l-primary bg-[#F6F8FC] dark:bg-primary/15'
-                                  : 'border-l-transparent hover:bg-[#F9FAFD] dark:hover:bg-secondary/40'
+                                  ? 'bg-card/90 shadow-[0_1px_2px_rgba(15,27,76,0.05)] dark:bg-white/[0.08] dark:shadow-none'
+                                  : 'vp-row-interactive'
                               }`}
                             >
                               <div className="flex items-start justify-between gap-2">
@@ -788,13 +790,13 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
                   <div
                     ref={workbenchRef}
                     key={selectedLocation.id}
-                    className="vp-panel-enter min-w-0 scroll-mt-20 overflow-hidden rounded-2xl border border-border bg-card shadow-none"
+                    className="vp-panel-enter vp-stage-tint min-w-0 scroll-mt-20 overflow-hidden rounded-[22px]"
                   >
                     {/* Fixed location summary header */}
-                    <header className="border-b border-border px-5 py-4 sm:px-6 sm:py-5">
+                    <header className="px-5 pb-3 pt-5 sm:px-6 sm:pt-6">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0 flex-1">
-                          <h3 className="break-words text-lg font-bold tracking-[-0.015em] text-foreground">
+                          <h3 className="break-words text-[1.125rem] font-semibold leading-snug tracking-[-0.02em] text-foreground">
                             {selectedLocation.name}
                           </h3>
                           <p className="mt-1 flex items-start gap-1.5 text-sm text-muted-foreground">
@@ -805,9 +807,12 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
 
                         <div className="flex shrink-0 flex-wrap items-center gap-2">
                           {registration?.status === 'approved' ? (
-                            <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${WORKBENCH_PHASE_BADGE[selectedPhase]}`}>
-                              {t(`ui.events.phase.${selectedPhase}`)}
-                              {registration.stallNumber && ` · ${t('ui.events.locations.stallShort', { stall: registration.stallNumber })}`}
+                            <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${WORKBENCH_PHASE_BADGE[selectedPhase]}`}>
+                              {selectedPhase === 'live' && <span className="vp-live-dot" aria-hidden="true" />}
+                              <span>
+                                {t(`ui.events.phase.${selectedPhase}`)}
+                                {registration.stallNumber && ` · ${t('ui.events.locations.stallShort', { stall: registration.stallNumber })}`}
+                              </span>
                             </span>
                           ) : registration ? (
                             <StatusBadge
@@ -1016,7 +1021,7 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
                                 </label>
                               )}
                               <Button type="button" variant="outline" size="sm" className="h-9 px-3.5 text-xs font-semibold" onClick={addNewProduct}>
-                                <AddCircleIcon size={15} aria-hidden="true" /> {t('ui.events.actions.addProduct')}
+                                <AddCircleIcon size={15} className="vp-ico-plus" aria-hidden="true" /> {t('ui.events.actions.addProduct')}
                               </Button>
                             </div>
                           </div>
@@ -1087,7 +1092,7 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
                           )}
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
+                        <div className="vp-action-group flex flex-wrap items-center gap-2 border-t border-border pt-4">
                           <Button type="submit" disabled={submitting || uploading || !canSubmitRegistration} aria-describedby={!canSubmitRegistration ? 'registration-submit-unavailable' : undefined}>
                             {submitting ? t('ui.events.loading') : registration ? t('ui.events.actions.resubmit') : t('ui.events.actions.submitRegistration')}
                           </Button>

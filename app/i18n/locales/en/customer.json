@@ -590,7 +590,7 @@
       "unavailable": "Unavailable",
       "details": "Booking details",
       "confirmedInfo": "Your confirmed experience information",
-      "entryPass": "Entry pass",
+      "entryPass": "Entry Pass",
       "scanAtOutlet": "Scan this booking pass at the outlet when you arrive.",
       "dayItinerary": "Day itinerary",
       "itemsOnDay": "{{count}} itinerary item",
@@ -604,6 +604,7 @@
       "selectSlot": "Select a time slot to continue.",
       "qrUnavailable": "QR unavailable",
       "qrPreparing": "Preparing QR pass…",
+      "allEntriesUsed": "All entries used",
       "qrCodeLabel": "Booking QR code",
       "qrEnlargeAction": "Enlarge",
       "qrEnlargeDescription": "Show this larger code at the outlet to use your pass.",
@@ -622,7 +623,7 @@
       },
       "passExpires": "Valid until {{date}}",
       "refreshPass": "Refresh pass status",
-      "foodOrderQrTitle": "Food order",
+      "foodOrderQrTitle": "Food Order",
       "foodOrderQrDescription": "Show this QR code to the named outlet when you receive your food. The scan completes your order at this outlet.",
       "takeawayScanHint": "Show this QR at this outlet when collecting your order; scanning completes pickup.",
       "dineInScanHint": "Show your QR code when your meal is served.",
@@ -945,7 +946,15 @@
       "saveExperiences": "Save food, activities, and other products to find them here.",
       "empty": "Nothing saved yet",
       "saveBoth": "Save places and products to build your shortlist.",
-      "savedHotels": "Saved hotels"
+      "savedHotels": "Saved hotels",
+      "placesTab": "Places",
+      "searchPlaceholder": "Search saved places or items…",
+      "searchAria": "Search saved places and items",
+      "noSearchMatches": "No saved items match your search.",
+      "clearSearch": "Clear search",
+      "placesPages": "Saved places pages",
+      "hotelsPages": "Saved hotels pages",
+      "itemsPages": "Saved items pages"
     },
     "activity": {
       "noReviewsYet": "No reviews yet",
@@ -1020,6 +1029,8 @@
       "underReview": "Reported — our team is reviewing this conversation."
     },
     "calendar": {
+      "calendarTab": "Calendar",
+      "ordersTab": "Orders",
       "today": "Today",
       "closeBookingList": "Close booking list",
       "actions": "Calendar actions",
@@ -3136,6 +3147,38 @@
       "approvedVendors_one": "{{count}} approved vendors",
       "approvedVendors_other": "{{count}} approved vendors"
     },
+    "myPass": {
+      "openButton": "My Pass",
+      "eyebrow": "MYLawatan Pass",
+      "title": "My Pass",
+      "subtitle": "Show this one QR code at any counter to redeem your tickets, orders, and vouchers.",
+      "close": "Close My Pass",
+      "loadFailed": "Unable to load My Pass right now.",
+      "retry": "Try again",
+      "qrAlt": "MYLawatan dynamic customer pass QR code",
+      "generating": "Preparing your pass...",
+      "expiresIn": "Refreshes automatically · {{seconds}}s left",
+      "expired": "Refreshing code...",
+      "refresh": "Refresh",
+      "copyCode": "Copy scan code",
+      "copiedCode": "Scan code copied",
+      "readyItemsHeading_one": "Ready to redeem ({{count}})",
+      "readyItemsHeading_other": "Ready to redeem ({{count}})",
+      "viewAllOrders": "View all orders",
+      "loadingItems": "Checking your active passes...",
+      "emptyState": "No active tickets, pickups, or in-store vouchers right now. Any new paid booking or claimed voucher will appear here automatically.",
+      "kinds": {
+        "ticket": "Ticket",
+        "foodOrder": "Food Order",
+        "retailPickup": "Retail Pickup",
+        "eventPickup": "Event Pickup",
+        "voucher": "Voucher"
+      },
+      "foodModes": {
+        "dineIn": "Dine in",
+        "takeaway": "Takeaway"
+      }
+    },
     "voucherHub": {
       "eyebrow": "MYLawatan vouchers",
       "dealsTitle": "Discover more for less",
@@ -3463,7 +3506,7 @@
       }
     },
     "eventPickup": {
-      "title": "Event pickup",
+      "title": "Event Pickup",
       "description": "Show this code at the stall on your pickup date.",
       "qrAlt": "Pickup code for {{date}}",
       "validOn": "Valid only on {{date}}",
@@ -3477,7 +3520,7 @@
       "loadError": "Pickup codes could not be refreshed. Try again.",
       "retry": "Try again",
       "refresh": "Refresh",
-      "retailTitle": "Retail collection",
+      "retailTitle": "Retail Collection",
       "retailDescription": "Show the code at the named outlet. One scan collects the full quantity shown.",
       "retailQrAlt": "Collection QR for {{product}}",
       "pickupCode": "Pickup code",

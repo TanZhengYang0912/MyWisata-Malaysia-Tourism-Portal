@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable react-hooks/set-state-in-effect */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import { AddCircleIcon } from "@solar-icons/react/linear/add-circle";
@@ -34,10 +34,11 @@ import { selectBookingOutlet } from "@/lib/vendor/booking-scope";
 import { useDebounce } from "@/hooks/use-debounce";
 import { downloadCsvFile, exportToCsv, generateCsvContent, type CsvColumn } from "@/lib/export-csv";
 import { productImageUrl } from "@/lib/storage/product-image";
-import { formatDateTime, formatMYR } from "@/lib/i18n/format";
+import { formatDate, formatDateTime, formatMYR } from "@/lib/i18n/format";
 import { DEFAULT_LOCALE, isAppLocale } from "@/lib/i18n/locale";
 import { getBookingSlotAvailability } from "@/lib/customer/booking-slot-presenter";
 import { formatStayRange } from "@/lib/customer/booking-view";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { VendorPageHeader } from "@/components/vendor/vendor-page-header";
 import {
   MobilePageSelectionBar,
@@ -45,6 +46,8 @@ import {
   UnderlineSectionTabs,
   UnderlineSectionTabsContent,
   UnderlineSectionTabsList,
+  VendorCopyButton,
+  VendorCustomerAvatar,
   VendorExportMenu,
   VendorSlideOver,
 } from "@/components/vendor/vendor-primitives";
@@ -102,7 +105,7 @@ interface Booking {
   status: string;
   created_at: string;
   check_in_at?: string | null;
-  customer?: { full_name?: string; email?: string };
+  customer?: { full_name?: string; email?: string; avatar_url?: string | null };
   orderItem?: {
     product_name?: string;
     quantity?: number;
@@ -179,6 +182,32 @@ function exceptionEntries(outlet?: Outlet | null) {
   return Object.entries(outlet?.operating_hours || {})
     .filter(([key]) => /^\d{4}-\d{2}-\d{2}$/.test(key))
     .map(([date, value]) => ({ date, ...value }));
+}
+
+function formatScheduleDayGroup(
+  days: DayKey[],
+  t: (key: string) => string,
+): string {
+  const ordered = dayLabels.filter((day) => days.includes(day));
+  if (!ordered.length) return "";
+  const runs: DayKey[][] = [];
+  for (const day of ordered) {
+    const index = dayLabels.indexOf(day);
+    const lastRun = runs[runs.length - 1];
+    if (lastRun && dayLabels.indexOf(lastRun[lastRun.length - 1]) === index - 1) {
+      lastRun.push(day);
+    } else {
+      runs.push([day]);
+    }
+  }
+  return runs
+    .map((run) => {
+      if (run.length >= 3) {
+        return `${t(`ui.analytics.weekdays.${run[0]}`)} – ${t(`ui.analytics.weekdays.${run[run.length - 1]}`)}`;
+      }
+      return run.map((day) => t(`ui.analytics.weekdays.${day}`)).join(", ");
+    })
+    .join(", ");
 }
 
 function slotReference(slot: Slot): string {
@@ -303,6 +332,8 @@ export default function VendorBookingsPage() {
   const [showSlotForm, setShowSlotForm] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [allFilteredSelected, setAllFilteredSelected] = useState(false);
+  const listRequest = useRef<AbortController | null>(null);
+  const [checkingIn, setCheckingIn] = useState(false);
   const [batchBusy, setBatchBusy] = useState(false);
   const [batchMessage, setBatchMessage] = useState("");
 
@@ -380,6 +411,9 @@ export default function VendorBookingsPage() {
   const loadData = useCallback(
     async (requestedPage = 1) => {
       if (!vendorId) return;
+      listRequest.current?.abort();
+      const request = new AbortController();
+      listRequest.current = request;
       setLoading(true);
       setError("");
       const params = new URLSearchParams({
@@ -397,26 +431,28 @@ export default function VendorBookingsPage() {
       try {
         const response = await fetch(
           `/api/vendors/${vendorId}/${endpoint}?${params}`,
-          { cache: "no-store" },
+          { cache: "no-store", signal: request.signal },
         );
         const payload = await response.json();
         if (!response.ok)
           throw new Error(
             payload.error?.message || t("ui.bookings.loadFailed"),
           );
+        if (request.signal.aborted) return;
         setPagination(payload.data?.pagination || emptyPagination);
         if (tab === "reservations") {
           setBookings(payload.data?.items || []);
           setStats(payload.data?.stats || {});
         } else setSlots(payload.data?.items || []);
       } catch (requestError) {
+        if (request.signal.aborted) return;
         setError(
           requestError instanceof Error
             ? requestError.message
             : t("ui.bookings.loadFailed"),
         );
       } finally {
-        setLoading(false);
+        if (!request.signal.aborted) setLoading(false);
       }
     },
     [
@@ -435,7 +471,18 @@ export default function VendorBookingsPage() {
 
   useEffect(() => {
     void loadData(1);
+    return () => {
+      listRequest.current?.abort();
+      listRequest.current = null;
+    };
   }, [loadData]);
+
+  // A previous "all filtered" selection must never target a new search.
+  useEffect(() => {
+    setSelectedIds(current => current.length ? [] : current);
+    setAllFilteredSelected(false);
+    setBatchMessage("");
+  }, [filters]);
 
   useEffect(() => {
     if (!linkedBookingId || tab !== "reservations" || loading) return;
@@ -495,26 +542,41 @@ export default function VendorBookingsPage() {
   }
 
   async function checkIn(bookingId: string) {
-    if (!vendorId) return;
+    if (!vendorId || checkingIn || batchBusy) return;
+    const activeList = listRequest.current;
+    setCheckingIn(true);
     try {
       const response = await fetch(
         `/api/vendors/${vendorId}/bookings/${bookingId}/checkin`,
         { method: "POST" },
       );
+      const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
-        const payload = await response.json();
         const message =
           payload.error?.message || t("ui.bookings.checkInFailed");
         setError(message);
         showFeedback("error", message);
         return;
       }
-      showFeedback("success", t("ui.bookings.checkedIn"));
+      const returnedStatus = typeof payload.data?.status === "string" ? payload.data.status : null;
+      if (returnedStatus === "in_use") {
+        const used = payload.data?.pass?.entries_used;
+        const limit = payload.data?.pass?.entry_limit;
+        const feedbackText = typeof used === "number" && typeof limit === "number"
+          ? `${t("ui.bookings.checkedIn")} (${used}/${limit})`
+          : t("ui.bookings.checkedIn");
+        showFeedback("success", feedbackText);
+      } else {
+        showFeedback("success", t("ui.bookings.checkedIn"));
+      }
       setSelectedBooking(null);
-      loadData(pagination.page);
+      if (activeList === listRequest.current) await loadData(pagination.page);
     } catch {
-      setError(t("ui.bookings.checkInFailed"));
+      setSelectedBooking(null);
       showFeedback("error", t("ui.bookings.checkInTryAgain"));
+      if (activeList === listRequest.current) await loadData(pagination.page);
+    } finally {
+      setCheckingIn(false);
     }
   }
   async function cancelSlot(slotId: string) {
@@ -614,41 +676,52 @@ export default function VendorBookingsPage() {
     );
   }
   async function applyBatch(action: string) {
-    if (!vendorId) return;
+    if (!vendorId || batchBusy || checkingIn || loading || filters.q !== debouncedQ) return;
+    const activeList = listRequest.current;
     setBatchBusy(true);
     setBatchMessage("");
     const entity = tab === "reservations" ? "bookings" : "slots";
-    const response = await fetch(`/api/vendors/${vendorId}/batch`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        entity,
-        action,
-        ids: selectedIds,
-        selectAllFiltered: allFilteredSelected,
-        filters,
-      }),
-    });
-    const payload = await response.json();
-    setBatchBusy(false);
-    if (!response.ok) {
-      setError(payload.error?.message || t("ui.common.batchFailed"));
-      return;
+    try {
+      const response = await fetch(`/api/vendors/${vendorId}/batch`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          entity,
+          action,
+          ids: selectedIds,
+          selectAllFiltered: allFilteredSelected,
+          filters,
+        }),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        setError(payload.error?.message || t("ui.common.batchFailed"));
+        return;
+      }
+      if (activeList !== listRequest.current) return;
+      setBatchMessage(
+        payload.data?.skipped
+          ? t("ui.bookings.batchSummarySkipped", {
+              updated: payload.data.updated,
+              skipped: payload.data.skipped,
+            })
+          : t("ui.bookings.batchSummary", {
+              count: payload.data?.updated || 0,
+              entity: t(`ui.bookings.entities.${entity}`),
+            }),
+      );
+      setSelectedIds([]);
+      setAllFilteredSelected(false);
+      await loadData(1);
+    } catch {
+      // Reconcile an unknown result before permitting another selection.
+      setSelectedIds([]);
+      setAllFilteredSelected(false);
+      showFeedback("error", t("ui.common.batchFailed"));
+      if (activeList === listRequest.current) await loadData(1);
+    } finally {
+      setBatchBusy(false);
     }
-    setBatchMessage(
-      payload.data?.skipped
-        ? t("ui.bookings.batchSummarySkipped", {
-            updated: payload.data.updated,
-            skipped: payload.data.skipped,
-          })
-        : t("ui.bookings.batchSummary", {
-            count: payload.data?.updated || 0,
-            entity: t(`ui.bookings.entities.${entity}`),
-          }),
-    );
-    setSelectedIds([]);
-    setAllFilteredSelected(false);
-    loadData(1);
   }
 
   function switchTab(nextTab: Tab) {
@@ -666,14 +739,16 @@ export default function VendorBookingsPage() {
 
   const showOutletColumn = outlets.length > 1;
   const reservationGridClass = showOutletColumn
-    ? "xl:grid-cols-[32px_minmax(130px,1.1fr)_minmax(180px,1.5fr)_minmax(115px,0.9fr)_112px_112px_150px]"
-    : "xl:grid-cols-[32px_minmax(140px,1.2fr)_minmax(220px,1.8fr)_116px_116px_150px]";
+    ? "xl:grid-cols-[28px_minmax(145px,1.1fr)_minmax(170px,1.5fr)_minmax(105px,0.9fr)_108px_108px_120px]"
+    : "xl:grid-cols-[28px_minmax(150px,1.15fr)_minmax(160px,1.2fr)_minmax(120px,1fr)_108px_108px_120px]";
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-7">
+      <UnderlineSectionTabs<Tab> value={tab} onValueChange={switchTab} className="vp-booking-tabs gap-6 sm:gap-7">
       <VendorPageHeader
+        className="vp-booking-heading"
         title={t("ui.bookings.title")}
-        actions={<div className="flex flex-nowrap items-center gap-1.5 sm:gap-2">
+        actions={<div className="vp-action-group flex flex-nowrap items-center gap-1.5 sm:gap-2">
           {isOutletManager && (
             <Link
               href="/vendor/scanner"
@@ -681,7 +756,7 @@ export default function VendorBookingsPage() {
               title={t("ui.bookings.openScanner")}
               className="vp-btn-secondary inline-flex size-9 items-center justify-center p-0 text-xs font-semibold outline-none sm:h-10 sm:w-auto sm:gap-2 sm:px-4 sm:text-sm"
             >
-              <QrCodeIcon size={15} aria-hidden="true" />
+              <QrCodeIcon size={15} className="vp-ico-scan" aria-hidden="true" />
               <span className="hidden sm:inline">{t("ui.bookings.openScanner")}</span>
             </Link>
           )}
@@ -708,12 +783,11 @@ export default function VendorBookingsPage() {
             onClick={() => setShowSlotForm(true)}
             className="vp-btn-primary inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 px-3 text-xs font-semibold outline-none sm:h-10 sm:gap-2 sm:px-4 sm:text-sm"
           >
-            <AddCircleIcon size={16} aria-hidden="true" /> {t("ui.bookings.addSlot")}
+            <AddCircleIcon size={16} className="vp-ico-plus" aria-hidden="true" /> {t("ui.bookings.addSlotCompact")}
           </button>
         </div>}
       />
 
-      <UnderlineSectionTabs<Tab> value={tab} onValueChange={switchTab} className="space-y-6">
         <UnderlineSectionTabsList<Tab>
           ariaLabel={t("ui.bookings.workspaceTabs")}
           options={[
@@ -732,6 +806,7 @@ export default function VendorBookingsPage() {
 
       {tab === "reservations" && (
         <BatchActionBar
+          dock
           selectedCount={selectedIds.length}
           total={pagination.total}
           allFilteredSelected={allFilteredSelected}
@@ -748,12 +823,13 @@ export default function VendorBookingsPage() {
           actions={[
             { value: "check_in", label: t("ui.bookings.checkInSelected") },
           ]}
-          busy={batchBusy}
+          busy={batchBusy || checkingIn || loading || filters.q !== debouncedQ}
           message={batchMessage}
         />
       )}
       {tab === "operating-hours" && (
         <BatchActionBar
+          dock
           selectedCount={selectedIds.length}
           total={pagination.total}
           allFilteredSelected={allFilteredSelected}
@@ -771,7 +847,7 @@ export default function VendorBookingsPage() {
             { value: "cancel", label: t("ui.bookings.cancelSelectedSlots") },
             { value: "restore", label: t("ui.bookings.restoreSelectedSlots") },
           ]}
-          busy={batchBusy}
+          busy={batchBusy || checkingIn || loading || filters.q !== debouncedQ}
           message={batchMessage}
         />
       )}
@@ -781,16 +857,17 @@ export default function VendorBookingsPage() {
         </div>
       )}
 
-      <UnderlineSectionTabsContent value="reservations" className="vp-panel-enter">
-        <section className="min-w-0">
+      <UnderlineSectionTabsContent value="reservations" className="vp-panel-enter pt-1">
+        <section className="min-w-0 space-y-2">
           <VendorListFilters
             embedded
+            className="vp-booking-filters"
             tabs={{
               ariaLabel: t("ui.bookings.statusFilter"),
               value: filters.status,
               onChange: (status) => setFilters((current) => ({ ...current, status })),
               options: [
-                { value: "", label: t("ui.bookings.allBookings"), count: (stats.confirmed || 0) + (stats.checked_in || 0) + (stats.cancelled || 0) },
+                { value: "", label: t("ui.bookings.allBookings"), count: (stats.confirmed || 0) + (stats.in_use || 0) + (stats.checked_in || 0) + (stats.cancelled || 0) },
                 { value: "confirmed", label: t("ui.status.confirmed"), count: stats.confirmed || 0 },
                 { value: "checked_in", label: t("ui.status.checked_in"), count: stats.checked_in || 0 },
                 { value: "cancelled", label: t("ui.status.cancelled"), count: stats.cancelled || 0 },
@@ -917,7 +994,7 @@ export default function VendorBookingsPage() {
                   </div>
                   <span>{t("ui.orders.customerColumn")}</span>
                   <span>{t("ui.orders.itemsColumn")}</span>
-                  {showOutletColumn && <span>{t("ui.orders.outletColumn")}</span>}
+                  <span>{showOutletColumn ? t("ui.orders.outletColumn") : t("ui.bookings.csv.dateTime")}</span>
                   <span className="text-right">{t("ui.orders.totalColumn")}</span>
                   <span>{t("ui.orders.statusColumn")}</span>
                   <span className="text-right">
@@ -930,16 +1007,28 @@ export default function VendorBookingsPage() {
                       booking.orderItem?.outlets,
                       booking.slot?.outlets,
                     );
+                    const quantity = booking.orderItem?.quantity || 1;
+                    const guests = quantity === 1 ? t("ui.bookings.guest") : t("ui.bookings.guests");
+                    const startsAt = booking.slot?.starts_at;
+                    const stay = startsAt && booking.orderItem?.products?.categories?.slug === "accommodation"
+                      ? formatStayRange(startsAt, booking.orderItem?.nights ?? 1)
+                      : null;
                     const lineTotal = Number(
-                      booking.orderItem?.line_total ||
-                        booking.slot?.products?.base_price ||
+                      booking.orderItem?.line_total ??
+                        booking.slot?.products?.base_price ??
                         0,
                     );
+                    const displayBookingId = booking.display_id || `#${booking.id.slice(0, 8)}`;
                     return (
                       <article
                         key={booking.id}
-                        onClick={() => setSelectedBooking(booking)}
-                        className={`grid cursor-pointer gap-3 px-1 py-4 transition hover:bg-muted/60 dark:hover:bg-secondary/40 ${reservationGridClass} xl:items-center xl:gap-4 xl:px-2`}
+                        data-vp-reservation={booking.status}
+                        data-selected={selectedIds.includes(booking.id)}
+                        onClick={(event) => {
+                          event.currentTarget.querySelector("button")?.focus({ preventScroll: true });
+                          setSelectedBooking(booking);
+                        }}
+                        className={`group vp-row-interactive grid cursor-pointer gap-3 px-1 py-4 ${reservationGridClass} xl:items-center xl:gap-4 xl:px-2`}
                       >
                         <div onClick={(event) => event.stopPropagation()}>
                           <input
@@ -951,7 +1040,11 @@ export default function VendorBookingsPage() {
                             })}
                           />
                         </div>
-                        <div className="min-w-0">
+                        <div className="vp-booking-customer min-w-0">
+                          <VendorCustomerAvatar
+                            name={booking.customer?.full_name || t("ui.bookings.guest")}
+                            src={booking.customer?.avatar_url}
+                          />
                           <button
                             type="button"
                             onClick={(event) => {
@@ -963,9 +1056,16 @@ export default function VendorBookingsPage() {
                             {booking.customer?.full_name ||
                               t("ui.bookings.guest")}
                           </button>
-                          <p className="mt-1 whitespace-nowrap font-mono text-xs text-muted-foreground">
-                            {booking.display_id || `#${booking.id.slice(0, 8)}`}
-                          </p>
+                          <div className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                            <span className="whitespace-nowrap font-mono tabular-nums">{displayBookingId}</span>
+                            <VendorCopyButton
+                              value={displayBookingId}
+                              label={t("ui.bookings.copyBookingId", { id: displayBookingId })}
+                              copiedLabel={t("ui.bookings.bookingIdCopied", { id: displayBookingId })}
+                              onCopied={(id) => showFeedback("success", t("ui.bookings.bookingIdCopied", { id }))}
+                              onCopyError={(id) => showFeedback("error", t("ui.bookings.bookingIdCopyFailed", { id }))}
+                            />
+                          </div>
                         </div>
                         <div className="flex min-w-0 items-center gap-3">
                           <CompactThumbnail
@@ -985,21 +1085,15 @@ export default function VendorBookingsPage() {
                                 booking.slot?.products?.name ||
                                 t("ui.bookings.experience")}
                             </p>
-                            <p className="mt-1 truncate text-xs text-muted-foreground">
-                              {t("ui.bookings.quantityDate", {
-                                quantity: booking.orderItem?.quantity || 1,
-                                date: booking.slot?.starts_at && booking.orderItem?.products?.categories?.slug === "accommodation"
-                                  ? formatStayRange(booking.slot.starts_at, booking.orderItem?.nights ?? 1)
-                                  : dateLabel(
-                                  booking.slot?.starts_at,
-                                  locale,
-                                  t("ui.bookings.noTime"),
-                                ),
-                              })}
+                            <p className={`mt-1 text-xs text-muted-foreground ${showOutletColumn ? "" : "xl:hidden"}`}>
+                              {stay || dateLabel(startsAt, locale, t("ui.bookings.noTime"))}
+                            </p>
+                            <p className="mt-1 hidden text-xs text-muted-foreground xl:block">
+                              {quantity} {guests.toLowerCase()}
                             </p>
                           </div>
                         </div>
-                        {showOutletColumn && (
+                        {showOutletColumn ? (
                           <div className="text-xs text-muted-foreground">
                             <p className="truncate font-medium text-foreground">
                               {outletShortName(bookingOutlet?.name)}
@@ -1011,6 +1105,15 @@ export default function VendorBookingsPage() {
                               )}
                             </p>
                           </div>
+                        ) : (
+                          <div className="hidden text-sm xl:block">
+                            {stay || (startsAt ? formatDate(startsAt, locale) : t("ui.bookings.noTime"))}
+                            {!stay && startsAt && (
+                              <p className="mt-1 text-xs text-muted-foreground">
+                                {formatDateTime(startsAt, locale, { timeStyle: "short" })}
+                              </p>
+                            )}
+                          </div>
                         )}
                         <div className="xl:text-right">
                           <p className="whitespace-nowrap text-sm font-semibold tabular-nums text-foreground">
@@ -1018,9 +1121,8 @@ export default function VendorBookingsPage() {
                               ? formatMYR(lineTotal)
                               : t("ui.bookings.freeToExplore")}
                           </p>
-                          <p className="mt-0.5 text-xs text-muted-foreground">
-                            {booking.orderItem?.quantity || 1}{" "}
-                            {t("ui.bookings.guests").toLowerCase()}
+                          <p className="mt-0.5 text-xs text-muted-foreground xl:hidden">
+                            {quantity} {guests.toLowerCase()}
                           </p>
                         </div>
                         <div>
@@ -1035,14 +1137,15 @@ export default function VendorBookingsPage() {
                           )}
                         </div>
                         <div className="flex items-center justify-end gap-2 border-t border-border pt-3 xl:border-0 xl:pt-0" onClick={(event) => event.stopPropagation()}>
-                          {booking.status === "confirmed" ? (
+                          {booking.status === "confirmed" || booking.status === "in_use" ? (
                             <button
                               type="button"
+                              disabled={checkingIn || batchBusy}
                               onClick={() => checkIn(booking.id)}
                               title={t("ui.bookings.checkIn")}
                               className="vp-btn-row-action inline-flex h-9 cursor-pointer items-center gap-1.5 px-3.5 text-xs font-semibold outline-none"
                             >
-                              <CheckIcon size={14} aria-hidden="true" />
+                              <CheckIcon size={14} className="vp-ico-tilt" aria-hidden="true" />
                               <span>{t("ui.bookings.checkIn")}</span>
                             </button>
                           ) : (
@@ -1078,7 +1181,7 @@ export default function VendorBookingsPage() {
           )}
         </section>
       </UnderlineSectionTabsContent>
-      <UnderlineSectionTabsContent value="operating-hours" className="vp-panel-enter">
+      <UnderlineSectionTabsContent value="operating-hours" className="vp-panel-enter pt-1">
         <OperatingHoursPanel
           metadataLoading={metadataLoading}
           outlets={outlets}
@@ -1114,38 +1217,53 @@ export default function VendorBookingsPage() {
       </UnderlineSectionTabs>
 
       {showSlotForm && vendorId && (
-        <div className="vp-scrim-in fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-[2px] dark:bg-black/55">
-          <div className="vp-sheet-up-in max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[24px] border border-border bg-card p-6 shadow-[0_24px_60px_-18px_rgba(15,23,42,0.22)] dark:shadow-2xl">
+        <Dialog open onOpenChange={(open) => { if (!open) setShowSlotForm(false); }}>
+          <DialogContent hideCloseButton aria-describedby={undefined} className="vp-slot-form max-h-[90dvh] overflow-y-auto rounded-3xl">
+            <DialogTitle className="sr-only">{t("ui.bookings.addSlotCompact")}</DialogTitle>
             <SlotForm
               vendorId={vendorId}
               outlets={outlets}
               products={products}
               onSuccess={() => {
                 setShowSlotForm(false);
-                setTab("operating-hours");
-                loadData(1);
+                if (tab === "operating-hours") void loadData(1);
+                else switchTab("operating-hours");
               }}
               onClose={() => setShowSlotForm(false)}
             />
-          </div>
-        </div>
+          </DialogContent>
+        </Dialog>
       )}
       <VendorSlideOver
+        inspector
         open={Boolean(selectedBooking)}
         onClose={() => setSelectedBooking(null)}
         title={selectedBooking?.customer?.full_name || t("ui.bookings.guest")}
-        subtitle={selectedBooking ? (selectedBooking.display_id || `#${selectedBooking.id}`) : undefined}
+        subtitle={selectedBooking ? (
+          <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
+            <span>{selectedBooking.display_id || `#${selectedBooking.id}`}</span>
+            <VendorCopyButton
+              value={selectedBooking.display_id || `#${selectedBooking.id}`}
+              label={t("ui.bookings.copyBookingId", { id: selectedBooking.display_id || `#${selectedBooking.id}` })}
+              copiedLabel={t("ui.bookings.bookingIdCopied", { id: selectedBooking.display_id || `#${selectedBooking.id}` })}
+              onCopied={(id) => showFeedback("success", t("ui.bookings.bookingIdCopied", { id }))}
+              onCopyError={(id) => showFeedback("error", t("ui.bookings.bookingIdCopyFailed", { id }))}
+              alwaysVisible
+            />
+          </span>
+        ) : undefined}
         closeLabel={t("ui.bookings.close")}
         headerExtra={
-          <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.07em] text-primary">
+          <p className="mb-1 text-[11.5px] font-medium tracking-[0.02em] text-muted-foreground/75">
             {t("ui.bookings.reservationDetails")}
           </p>
         }
         footer={selectedBooking ? (
           <div className="flex gap-2">
-            {selectedBooking.status === "confirmed" && (
+            {(selectedBooking.status === "confirmed" || selectedBooking.status === "in_use") && (
               <button
                 type="button"
+                disabled={checkingIn || batchBusy}
                 onClick={() => checkIn(selectedBooking.id)}
                 className="vp-btn-primary inline-flex flex-1 cursor-pointer items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold outline-none"
               >
@@ -1164,7 +1282,7 @@ export default function VendorBookingsPage() {
       >
         {selectedBooking && (
           <div className="space-y-4 text-sm">
-            <div className="flex items-center gap-4 rounded-2xl border border-border bg-muted/60 p-3.5 dark:bg-secondary/40">
+            <div className="flex items-center gap-4 border-b border-border pb-5">
               <CompactThumbnail
                 src={productImageUrl(selectedBooking.slot?.products?.cover_url)}
                 alt={
@@ -1190,20 +1308,29 @@ export default function VendorBookingsPage() {
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-2xl border border-border bg-muted/50 p-4">
+              <div className="py-1">
                 <p className="text-xs text-muted-foreground">{t("ui.bookings.guests")}</p>
                 <p className="mt-1 text-base font-bold tabular-nums text-foreground">
                   {selectedBooking.orderItem?.quantity || 1}
                 </p>
               </div>
-              <div className="rounded-2xl border border-border bg-muted/50 p-4">
+              <div className="py-1">
                 <p className="text-xs text-muted-foreground">{t("ui.bookings.status")}</p>
-                <div className="mt-1">
+                <div className="mt-1" data-booking-status={selectedBooking.status}>
                   <StatusBadge status={selectedBooking.status} />
                 </div>
               </div>
             </div>
-            <div className="space-y-1.5 rounded-2xl border border-border bg-muted/50 p-4 text-xs text-muted-foreground">
+            <div className="space-y-1.5 break-words border-t border-border pt-5 text-xs text-muted-foreground">
+              <div className="mb-5 flex items-center justify-between gap-3 border-b border-border pb-5">
+                <span>{t("ui.orders.totalColumn")}</span>
+                <strong className="text-base tabular-nums text-foreground">
+                  {(() => {
+                    const selectedTotal = Number(selectedBooking.orderItem?.line_total ?? selectedBooking.slot?.products?.base_price ?? 0);
+                    return selectedTotal > 0 ? formatMYR(selectedTotal) : t("ui.bookings.freeToExplore");
+                  })()}
+                </strong>
+              </div>
               <p className="text-sm font-medium text-foreground">
                 {selectedBooking.customer?.email || t("ui.bookings.noEmailProvided")}
               </p>
@@ -1402,22 +1529,26 @@ function OperatingHoursPanel({
       ];
     });
   }
+  const slotGridClass = outlets.length > 1
+    ? "md:grid-cols-[32px_minmax(220px,1.5fr)_minmax(130px,0.8fr)_144px_112px_90px]"
+    : "md:grid-cols-[32px_minmax(240px,1.8fr)_144px_112px_90px]";
+
   return (
     <div
       className={
         showOutletSelector
-          ? "grid gap-5 xl:grid-cols-[250px_minmax(0,1fr)]"
-          : "space-y-5"
+          ? "grid gap-8 xl:grid-cols-[224px_minmax(0,1fr)] xl:items-start"
+          : "space-y-8"
       }
     >
       {showOutletSelector && (
-        <aside className="rounded-2xl border border-border bg-card p-3 shadow-none">
-          <div className="flex items-center justify-between px-2 pb-3">
-            <div>
-              <p className="text-sm font-semibold text-gray-900 dark:text-foreground">
+        <aside className="min-w-0 xl:sticky xl:top-20 xl:border-r xl:border-border xl:pr-6">
+          <div className="flex items-center justify-between border-b border-border/70 pb-3">
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
                 {t("ui.bookings.yourOutlets")}
               </p>
-              <p className="text-xs text-gray-500 dark:text-muted-foreground">
+              <p className="mt-0.5 text-xs text-muted-foreground/80">
                 {t(
                   canEdit
                     ? "ui.bookings.selectToEdit"
@@ -1425,81 +1556,97 @@ function OperatingHoursPanel({
                 )}
               </p>
             </div>
-            <MapPointIcon size={17} className="text-primary" aria-hidden="true" />
+            <MapPointIcon size={16} className="shrink-0 text-muted-foreground" aria-hidden="true" />
           </div>
-          <div className="space-y-1">
+          <div className="mt-2 space-y-0.5">
             {metadataLoading ? (
-              <div className="space-y-2 p-2">
-                {[1, 2, 3].map((item) => (
-                  <div
-                    key={item}
-                    className="h-12 animate-pulse rounded-xl bg-muted"
-                  />
+              <div className="space-y-2 py-2">
+                {[1, 2].map((item) => (
+                  <div key={item} className="space-y-1.5 rounded-xl px-2.5 py-2.5">
+                    <div className="h-3.5 w-32 animate-pulse rounded bg-muted/80" />
+                    <div className="h-2.5 w-20 animate-pulse rounded bg-muted/50" />
+                  </div>
                 ))}
               </div>
             ) : (
-              outlets.map((outlet) => (
-                <button
-                  type="button"
-                  key={outlet.id}
-                  onClick={() => setScheduleOutletId(outlet.id)}
-                  className={`group flex w-full cursor-pointer items-center justify-between rounded-2xl px-3.5 py-3 text-left transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97] motion-reduce:transform-none ${selectedOutlet?.id === outlet.id ? "bg-secondary text-primary" : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"}`}
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold">
-                      {outlet.name}
+              outlets.map((outlet) => {
+                const active = selectedOutlet?.id === outlet.id;
+                return (
+                  <button
+                    type="button"
+                    key={outlet.id}
+                    onClick={() => setScheduleOutletId(outlet.id)}
+                    className={`group flex w-full cursor-pointer items-center justify-between rounded-r-xl border-l-2 px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${active ? "border-l-primary bg-primary/[0.055] text-primary dark:bg-primary/15" : "border-l-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground dark:hover:bg-white/[0.04]"}`}
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-semibold">
+                        {outlet.name}
+                      </span>
+                      <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                        {outlet.city || outlet.state || t("ui.bookings.malaysia")}
+                      </span>
                     </span>
-                    <span className="mt-1 block truncate text-xs text-muted-foreground">
-                      {outlet.city || outlet.state || t("ui.bookings.malaysia")}
-                    </span>
-                  </span>
-                  <AltArrowRightIcon size={15} className="shrink-0 transition-transform duration-150 ease-[cubic-bezier(0.2,0,0,1)] group-hover:translate-x-0.5 motion-reduce:transform-none" aria-hidden="true" />
-                </button>
-              ))
+                    <AltArrowRightIcon size={14} className={`vp-ico-arrow-r shrink-0 ${active ? "opacity-100" : "opacity-0 group-hover:opacity-70"}`} aria-hidden="true" />
+                  </button>
+                );
+              })
             )}
           </div>
         </aside>
       )}
-      <div className="space-y-5">
+      <div className="min-w-0 space-y-9">
         {showOwnerScopeBanner && !canEdit && (
           <aside
             role="note"
             aria-labelledby="bookings-hours-owner-scope-title"
-            className="flex flex-col gap-3 rounded-2xl border border-primary/20 bg-secondary/40 px-4 py-3.5 text-sm sm:flex-row sm:items-center sm:justify-between"
+            className="flex flex-col gap-3 rounded-2xl bg-muted/45 px-5 py-4 text-sm sm:flex-row sm:items-center sm:justify-between dark:bg-white/[0.035]"
           >
-            <div className="min-w-0">
-              <p id="bookings-hours-owner-scope-title" className="font-semibold text-foreground">{t("ui.bookings.ownerReadOnlyBannerTitle")}</p>
-              <p className="mt-0.5 text-xs leading-5 text-muted-foreground">{t("ui.bookings.ownerReadOnlyBannerBody")}</p>
+            <div className="flex min-w-0 items-start gap-3">
+              <span className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/[0.06] text-primary dark:bg-primary/15">
+                <EyeIcon size={15} aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <p id="bookings-hours-owner-scope-title" className="font-semibold text-foreground">{t("ui.bookings.ownerReadOnlyBannerTitle")}</p>
+                <p className="mt-0.5 text-xs leading-5 text-muted-foreground">{t("ui.bookings.ownerReadOnlyBannerBody")}</p>
+              </div>
             </div>
             <Link
               href="/vendor/outlets"
-              className="vp-btn-secondary inline-flex min-h-10 shrink-0 items-center justify-center px-4 py-2 text-xs font-semibold outline-none"
+              className="vp-btn-secondary inline-flex h-9 shrink-0 items-center justify-center gap-1.5 px-3.5 text-xs font-semibold outline-none"
             >
-              {t("ui.bookings.manageOutletsCta")}
+              <span>{t("ui.bookings.manageOutletsCta")}</span>
+              <AltArrowRightIcon size={13} className="vp-ico-arrow-r" aria-hidden="true" />
             </Link>
           </aside>
         )}
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-none">
-          <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between">
-            <div>
-              <p className="text-xs font-semibold text-primary">
+
+        <section className="min-w-0">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
                 {t("ui.bookings.weeklyHours")}
               </p>
-              <h2 className="mt-1 text-xl font-bold text-gray-950 dark:text-foreground">
-                {outletLabel(selectedOutlet, t("ui.bookings.allOutlets"))}
-              </h2>
-              <p className="mt-1 text-sm text-gray-500 dark:text-muted-foreground">
-                {t(
-                  canEdit
-                    ? "ui.bookings.weeklyHoursDescription"
-                    : "ui.bookings.weeklyHoursReadOnlyDescription",
-                )}
-              </p>
+              {metadataLoading && !selectedOutlet ? (
+                <div className="mt-1.5 h-6 w-48 animate-pulse rounded-md bg-muted/70" />
+              ) : (
+                <h2 className="mt-1 text-lg font-semibold tracking-[-0.02em] text-foreground">
+                  {outletLabel(selectedOutlet, t("ui.bookings.allOutlets"))}
+                </h2>
+              )}
+              {(canEdit || !showOwnerScopeBanner) && (
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {t(
+                    canEdit
+                      ? "ui.bookings.weeklyHoursDescription"
+                      : "ui.bookings.weeklyHoursReadOnlyDescription",
+                  )}
+                </p>
+              )}
             </div>
             {canEdit ? (
               <div className="flex flex-wrap items-center justify-end gap-2">
                 <span
-                  className={`rounded-full px-3 py-1.5 text-xs font-semibold ${scheduleDirty ? "bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-200 ring-1 ring-amber-200" : "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-200 ring-1 ring-emerald-100"}`}
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold ${scheduleDirty ? "bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-200" : "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-200"}`}
                 >
                   {scheduleDirty
                     ? t("ui.bookings.unsavedChanges")
@@ -1508,7 +1655,7 @@ function OperatingHoursPanel({
                 <button
                   type="button"
                   onClick={() => setScheduleEditorOpen((current) => !current)}
-                  className="vp-btn-secondary inline-flex cursor-pointer items-center justify-center px-4 py-2.5 text-sm font-semibold outline-none"
+                  className="vp-btn-secondary inline-flex h-9 cursor-pointer items-center justify-center px-4 text-xs font-semibold outline-none sm:text-sm"
                 >
                   {isScheduleEditorOpen
                     ? t("ui.bookings.doneEditing")
@@ -1521,7 +1668,7 @@ function OperatingHoursPanel({
                     disabled={
                       savingSchedule || !selectedOutlet || !scheduleDirty
                     }
-                    className="vp-btn-primary inline-flex cursor-pointer items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold outline-none disabled:pointer-events-none disabled:opacity-50"
+                    className="vp-btn-primary inline-flex h-9 cursor-pointer items-center justify-center gap-2 px-4 text-xs font-semibold outline-none disabled:pointer-events-none disabled:opacity-50 sm:text-sm"
                   >
                     <DisketteIcon size={15} aria-hidden="true" />{" "}
                     {savingSchedule
@@ -1530,38 +1677,52 @@ function OperatingHoursPanel({
                   </button>
                 )}
               </div>
-            ) : (
-              <span className="inline-flex items-center justify-center gap-2 rounded-full bg-muted px-4 py-2 text-sm font-semibold text-muted-foreground">
-                <EyeIcon size={15} aria-hidden="true" /> {t("ui.bookings.viewOnly")}
+            ) : !showOwnerScopeBanner ? (
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <EyeIcon size={14} aria-hidden="true" /> {t("ui.bookings.viewOnly")}
               </span>
-            )}
+            ) : null}
           </div>
+
           <div className="mt-4" data-booking-hours-summary>
-            <p className="text-xs font-semibold text-muted-foreground">
+            <p className="text-xs font-medium text-muted-foreground">
               {t("ui.bookings.scheduleSummary")}
             </p>
-            <div className="mt-3 grid divide-y divide-border sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-3">
-              {scheduleGroups.map((group) => (
-                <div
-                  key={group.key}
-                  className="py-2.5 sm:px-4 sm:first:pl-0"
-                >
-                  <p className="text-xs font-medium text-muted-foreground">
-                    {group.days
-                      .map((day) => t(`ui.bookings.days.${day}`))
-                      .join(" · ")}
-                  </p>
-                  <p className="mt-1 text-sm font-semibold tabular-nums text-foreground">
-                    {group.value.closed
-                      ? t("ui.bookings.closed")
-                      : `${group.value.open || "09:00"} – ${group.value.close || "18:00"}`}
-                  </p>
-                </div>
-              ))}
+            <div className="mt-2.5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+              <div className="flex flex-wrap items-center gap-x-7 gap-y-2">
+                {scheduleGroups.map((group) => (
+                  <div key={group.key} className="flex items-baseline gap-2.5">
+                    <span className="text-sm font-medium text-muted-foreground">
+                      {formatScheduleDayGroup(group.days, t)}
+                    </span>
+                    <span
+                      className={`text-sm font-semibold tabular-nums ${group.value.closed ? "text-muted-foreground" : "text-foreground"}`}
+                    >
+                      {group.value.closed
+                        ? t("ui.bookings.closed")
+                        : `${group.value.open || "09:00"} – ${group.value.close || "18:00"}`}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-1">
+                {dayLabels.map((day) => {
+                  const isOpen = !scheduleDraft[day]?.closed;
+                  return (
+                    <span
+                      key={day}
+                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium ${isOpen ? "bg-primary/[0.06] text-primary dark:bg-primary/15" : "text-muted-foreground/55 line-through"}`}
+                    >
+                      {t(`ui.analytics.weekdays.${day}`)}
+                    </span>
+                  );
+                })}
+              </div>
             </div>
           </div>
+
           {isScheduleEditorOpen && (
-            <div className="mt-4 divide-y divide-border border-t border-border pt-2">
+            <div className="mt-5 divide-y divide-border/70 border-t border-border/70 pt-1">
               {dayLabels.map((day) => {
                 const value = scheduleDraft[day] || {};
                 return (
@@ -1593,11 +1754,12 @@ function OperatingHoursPanel({
               {saveMessage}
             </p>
           )}
-        </div>
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-none">
-          <div className="flex flex-col gap-4 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between">
+        </section>
+
+        <section className="min-w-0 border-t border-border pt-8">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h2 className="text-base font-bold text-foreground">
+              <h2 className="text-base font-semibold tracking-[-0.018em] text-foreground">
                 {t("ui.bookings.holidayHours")}
               </h2>
               <p className="mt-0.5 text-sm text-muted-foreground">
@@ -1619,14 +1781,14 @@ function OperatingHoursPanel({
                     },
                   ])
                 }
-                className="vp-btn-secondary inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold outline-none"
+                className="vp-btn-secondary inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 px-3.5 text-xs font-semibold outline-none"
               >
-                <AddCircleIcon size={14} aria-hidden="true" /> {t("ui.bookings.addException")}
+                <AddCircleIcon size={14} className="vp-ico-plus" aria-hidden="true" /> {t("ui.bookings.addException")}
               </button>
             )}
           </div>
           {canEdit && (
-            <div className="mt-3.5 flex flex-wrap items-center gap-2 border-b border-border pb-3.5">
+            <div className="mt-3.5 flex flex-wrap items-center gap-2">
               <span className="mr-1 text-xs font-medium text-muted-foreground">
                 {t("ui.bookings.quickAdd")}
               </span>
@@ -1653,151 +1815,156 @@ function OperatingHoursPanel({
               </button>
             </div>
           )}
-          <div className="divide-y divide-border">
-            {exceptions.map((exception, index) => (
-              <article
-                key={exception.date + "-" + index}
-                className="py-3.5"
-              >
-                <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
-                  <label className="min-w-0 flex-1 text-xs font-semibold text-muted-foreground">
-                    <span className="mb-1.5 block">
-                      {t("ui.bookings.exceptionDate")}
-                    </span>
-                    <input
-                      type="date"
-                      disabled={!canEdit}
-                      value={exception.date}
-                      onChange={(event) =>
-                        setExceptions((current) =>
-                          current.map((item, itemIndex) =>
-                            itemIndex === index
-                              ? { ...item, date: event.target.value }
-                              : item,
-                          ),
-                        )
-                      }
-                      className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm font-medium text-foreground disabled:cursor-not-allowed disabled:opacity-60 dark:border-border dark:bg-background"
-                    />
-                  </label>
-                  <div
-                    className="flex flex-wrap gap-2"
-                    role="group"
-                    aria-label={t("ui.bookings.exceptionMode")}
-                  >
-                    <button
-                      type="button"
-                      disabled={!canEdit}
-                      aria-pressed={Boolean(exception.closed)}
-                      onClick={() =>
-                        setExceptions((current) =>
-                          current.map((item, itemIndex) =>
-                            itemIndex === index
-                              ? { ...item, closed: true }
-                              : item,
-                          ),
-                        )
-                      }
-                      className={
-                        exception.closed
-                          ? "vp-btn-secondary-active cursor-pointer px-3.5 py-2 text-xs font-semibold outline-none disabled:cursor-not-allowed disabled:opacity-60"
-                          : "vp-btn-secondary cursor-pointer px-3.5 py-2 text-xs font-semibold outline-none disabled:cursor-not-allowed disabled:opacity-60"
-                      }
+          {exceptions.length > 0 ? (
+            <div className="mt-4 divide-y divide-border/70 border-t border-border/70">
+              {exceptions.map((exception, index) => (
+                <article
+                  key={exception.date + "-" + index}
+                  className="py-4"
+                >
+                  <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
+                    <label className="min-w-0 flex-1 text-xs font-semibold text-muted-foreground">
+                      <span className="mb-1.5 block">
+                        {t("ui.bookings.exceptionDate")}
+                      </span>
+                      <input
+                        type="date"
+                        disabled={!canEdit}
+                        value={exception.date}
+                        onChange={(event) =>
+                          setExceptions((current) =>
+                            current.map((item, itemIndex) =>
+                              itemIndex === index
+                                ? { ...item, date: event.target.value }
+                                : item,
+                            ),
+                          )
+                        }
+                        className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm font-medium text-foreground disabled:cursor-not-allowed disabled:opacity-60 dark:border-border dark:bg-background"
+                      />
+                    </label>
+                    <div
+                      className="flex flex-wrap gap-2"
+                      role="group"
+                      aria-label={t("ui.bookings.exceptionMode")}
                     >
-                      {t("ui.bookings.closedAllDay")}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!canEdit}
-                      aria-pressed={!exception.closed}
-                      onClick={() =>
-                        setExceptions((current) =>
-                          current.map((item, itemIndex) =>
-                            itemIndex === index
-                              ? { ...item, closed: false }
-                              : item,
-                          ),
-                        )
-                      }
-                      className={
-                        !exception.closed
-                          ? "vp-btn-secondary-active cursor-pointer px-3.5 py-2 text-xs font-semibold outline-none disabled:cursor-not-allowed disabled:opacity-60"
-                          : "vp-btn-secondary cursor-pointer px-3.5 py-2 text-xs font-semibold outline-none disabled:cursor-not-allowed disabled:opacity-60"
-                      }
-                    >
-                      {t("ui.bookings.customHours")}
-                    </button>
+                      <button
+                        type="button"
+                        disabled={!canEdit}
+                        aria-pressed={Boolean(exception.closed)}
+                        onClick={() =>
+                          setExceptions((current) =>
+                            current.map((item, itemIndex) =>
+                              itemIndex === index
+                                ? { ...item, closed: true }
+                                : item,
+                            ),
+                          )
+                        }
+                        className={
+                          exception.closed
+                            ? "vp-btn-secondary-active cursor-pointer px-3.5 py-2 text-xs font-semibold outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                            : "vp-btn-secondary cursor-pointer px-3.5 py-2 text-xs font-semibold outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                        }
+                      >
+                        {t("ui.bookings.closedAllDay")}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!canEdit}
+                        aria-pressed={!exception.closed}
+                        onClick={() =>
+                          setExceptions((current) =>
+                            current.map((item, itemIndex) =>
+                              itemIndex === index
+                                ? { ...item, closed: false }
+                                : item,
+                            ),
+                          )
+                        }
+                        className={
+                          !exception.closed
+                            ? "vp-btn-secondary-active cursor-pointer px-3.5 py-2 text-xs font-semibold outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                            : "vp-btn-secondary cursor-pointer px-3.5 py-2 text-xs font-semibold outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                        }
+                      >
+                        {t("ui.bookings.customHours")}
+                      </button>
+                    </div>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExceptions((current) =>
+                            current.filter((_, itemIndex) => itemIndex !== index),
+                          )
+                        }
+                        aria-label={t("ui.bookings.removeException")}
+                        className="inline-flex size-9 self-start cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/15 dark:hover:text-red-300 lg:self-end"
+                      >
+                        <CloseIcon size={15} className="vp-ico-close" aria-hidden="true" />
+                      </button>
+                    )}
                   </div>
-                  {canEdit && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setExceptions((current) =>
-                          current.filter((_, itemIndex) => itemIndex !== index),
-                        )
-                      }
-                      aria-label={t("ui.bookings.removeException")}
-                      className="inline-flex size-9 self-start cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/15 dark:hover:text-red-300 lg:self-end"
-                    >
-                      <CloseIcon size={15} aria-hidden="true" />
-                    </button>
+                  {!exception.closed && (
+                    <div className="mt-3 grid gap-3 pt-2 sm:grid-cols-2">
+                      <label className="text-xs font-semibold text-muted-foreground">
+                        {t("ui.bookings.opensAt")}
+                        <input
+                          type="time"
+                          disabled={!canEdit}
+                          value={exception.open || "09:00"}
+                          onChange={(event) =>
+                            setExceptions((current) =>
+                              current.map((item, itemIndex) =>
+                                itemIndex === index
+                                  ? { ...item, open: event.target.value }
+                                  : item,
+                              ),
+                            )
+                          }
+                          className="mt-1 h-10 w-full rounded-lg border border-input bg-card px-3 text-sm font-medium text-foreground disabled:cursor-not-allowed disabled:opacity-60 dark:border-border dark:bg-background"
+                        />
+                      </label>
+                      <label className="text-xs font-semibold text-muted-foreground">
+                        {t("ui.bookings.closesAt")}
+                        <input
+                          type="time"
+                          disabled={!canEdit}
+                          value={exception.close || "18:00"}
+                          onChange={(event) =>
+                            setExceptions((current) =>
+                              current.map((item, itemIndex) =>
+                                itemIndex === index
+                                  ? { ...item, close: event.target.value }
+                                  : item,
+                              ),
+                            )
+                          }
+                          className="mt-1 h-10 w-full rounded-lg border border-input bg-card px-3 text-sm font-medium text-foreground disabled:cursor-not-allowed disabled:opacity-60 dark:border-border dark:bg-background"
+                        />
+                      </label>
+                    </div>
                   )}
-                </div>
-                {!exception.closed && (
-                  <div className="mt-3 grid gap-3 pt-2 sm:grid-cols-2">
-                    <label className="text-xs font-semibold text-muted-foreground">
-                      {t("ui.bookings.opensAt")}
-                      <input
-                        type="time"
-                        disabled={!canEdit}
-                        value={exception.open || "09:00"}
-                        onChange={(event) =>
-                          setExceptions((current) =>
-                            current.map((item, itemIndex) =>
-                              itemIndex === index
-                                ? { ...item, open: event.target.value }
-                                : item,
-                            ),
-                          )
-                        }
-                        className="mt-1 h-10 w-full rounded-lg border border-input bg-card px-3 text-sm font-medium text-foreground disabled:cursor-not-allowed disabled:opacity-60 dark:border-border dark:bg-background"
-                      />
-                    </label>
-                    <label className="text-xs font-semibold text-muted-foreground">
-                      {t("ui.bookings.closesAt")}
-                      <input
-                        type="time"
-                        disabled={!canEdit}
-                        value={exception.close || "18:00"}
-                        onChange={(event) =>
-                          setExceptions((current) =>
-                            current.map((item, itemIndex) =>
-                              itemIndex === index
-                                ? { ...item, close: event.target.value }
-                                : item,
-                            ),
-                          )
-                        }
-                        className="mt-1 h-10 w-full rounded-lg border border-input bg-card px-3 text-sm font-medium text-foreground disabled:cursor-not-allowed disabled:opacity-60 dark:border-border dark:bg-background"
-                      />
-                    </label>
-                  </div>
-                )}
-              </article>
-            ))}
-            {!exceptions.length && (
-              <p className="py-6 text-center text-sm text-muted-foreground">
-                {t("ui.bookings.noExceptions")}
-              </p>
-            )}
-          </div>
-        </div>
-        <div
-          className="overflow-hidden rounded-2xl border border-border bg-card shadow-none"
+                </article>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-3 text-sm text-muted-foreground">
+              {t("ui.bookings.noExceptions")}
+            </p>
+          )}
+        </section>
+
+        <section
+          className="min-w-0 border-t border-border pt-8"
           data-booking-slot-list
         >
-          <div className="flex items-center justify-between border-b border-border px-5 py-3">
-            <p className="text-xs font-medium text-muted-foreground">
+          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-base font-semibold tracking-[-0.018em] text-foreground">
+              {t("ui.products.timeSlots")}
+            </h2>
+            <p className="text-xs font-medium tabular-nums text-muted-foreground">
               {t("ui.bookings.slotsSummary", {
                 slots: pagination.total,
                 products: products.length,
@@ -1816,20 +1983,49 @@ function OperatingHoursPanel({
                 setSelectedIds((current) => [...new Set([...current, ...slotPageIds])]);
               }
             };
+            if (loading) {
+              return (
+                <div className="divide-y divide-border border-t border-border">
+                  {[1, 2, 3].map((item) => (
+                    <div
+                      key={item}
+                      className="flex items-center justify-between gap-4 px-2 py-4"
+                    >
+                      <div className="space-y-2">
+                        <div className="h-4 w-48 animate-pulse rounded bg-muted/80" />
+                        <div className="h-3 w-36 animate-pulse rounded bg-muted/50" />
+                      </div>
+                      <div className="flex items-center gap-6">
+                        <div className="h-4 w-12 animate-pulse rounded bg-muted/60" />
+                        <div className="h-4 w-16 animate-pulse rounded bg-muted/50" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              );
+            }
+            if (!slots.length) {
+              return (
+                <div className="flex flex-col items-center justify-center gap-2 border-t border-border py-12 text-center">
+                  <ClockCircleIcon size={22} className="text-muted-foreground/55" aria-hidden="true" />
+                  <p className="text-sm text-muted-foreground">
+                    {t("ui.bookings.noSlots")}
+                  </p>
+                </div>
+              );
+            }
             return (
               <>
-                {slots.length > 0 && (
-                  <MobilePageSelectionBar
-                    checked={allSlotsOnPageSelected}
-                    indeterminate={someSlotsOnPageSelected}
-                    onChange={() => toggleSelectSlotsPage()}
-                    label={t("ui.bookings.selectSlots")}
-                    selectedCount={selectedSlotsOnPageCount}
-                    pageCount={slots.length}
-                    className="xl:hidden md:hidden"
-                  />
-                )}
-                <div className={`hidden ${outlets.length > 1 ? "md:grid-cols-[32px_minmax(220px,1.5fr)_minmax(130px,0.8fr)_110px_110px_90px]" : "md:grid-cols-[32px_minmax(240px,1.8fr)_110px_110px_90px]"} items-center gap-3 border-b border-border bg-transparent px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground md:grid`}>
+                <MobilePageSelectionBar
+                  checked={allSlotsOnPageSelected}
+                  indeterminate={someSlotsOnPageSelected}
+                  onChange={() => toggleSelectSlotsPage()}
+                  label={t("ui.bookings.selectSlots")}
+                  selectedCount={selectedSlotsOnPageCount}
+                  pageCount={slots.length}
+                  className="xl:hidden md:hidden"
+                />
+                <div className={`hidden ${slotGridClass} items-center gap-3 border-b border-border bg-transparent px-2 py-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground md:grid`}>
                   <div className="flex items-center">
                     <PageSelectionCheckbox
                       checked={allSlotsOnPageSelected}
@@ -1840,102 +2036,90 @@ function OperatingHoursPanel({
                   </div>
                   <span>{t("ui.bookings.slotTime")}</span>
                   {outlets.length > 1 && <span>{t("ui.bookings.outlet")}</span>}
-                  <span>{t("ui.bookings.bookedCapacity")}</span>
+                  <span className="whitespace-nowrap">{t("ui.bookings.bookedCapacity")}</span>
                   <span>{t("ui.bookings.slotStatus")}</span>
                   <span className="text-right">{t("ui.orders.actionColumn")}</span>
+                </div>
+                <div className="divide-y divide-border">
+                  {slots.map((slot) => {
+                    const displayStatus = getSlotDisplayStatus(slot);
+                    const canCancel =
+                      slot.booked === 0 && displayStatus === "available";
+                    return (
+                      <article
+                        key={slot.id}
+                        className={`vp-row-interactive grid gap-3 px-2 py-4.5 ${slotGridClass} md:items-center`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.includes(slot.id)}
+                          onChange={() => toggleSelected(slot.id)}
+                          aria-label={t("ui.bookings.selectSlot", {
+                            id: slotReference(slot),
+                          })}
+                        />
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-foreground">
+                            {slot.products?.name || t("ui.bookings.experience")}
+                          </p>
+                          <p className="mt-1 whitespace-nowrap text-xs text-muted-foreground">
+                            {t("strictMigration.bookingReference", {
+                              date: dateLabel(
+                                slot.starts_at,
+                                locale,
+                                t("ui.bookings.noDate"),
+                              ),
+                              reference: slotReference(slot),
+                            })}
+                          </p>
+                        </div>
+                        {outlets.length > 1 && (
+                          <div className="text-xs text-muted-foreground">
+                            <p className="truncate font-medium text-foreground">
+                              {slot.outlets?.name || t("ui.bookings.outlet")}
+                            </p>
+                            <p className="mt-0.5 truncate">
+                              {slot.outlets?.city || slot.outlets?.state || ""}
+                            </p>
+                          </div>
+                        )}
+                        <div>
+                          <p className="text-sm font-semibold tabular-nums text-foreground">
+                            {slot.booked}/{slot.capacity}
+                          </p>
+                        </div>
+                        <div>
+                          <StatusBadge status={displayStatus} />
+                        </div>
+                        <div className="flex justify-end">
+                          {canCancel && (
+                            <button
+                              type="button"
+                              onClick={() => cancelSlot(slot.id)}
+                              className="cursor-pointer text-xs font-semibold text-red-600 dark:text-red-300 hover:underline"
+                            >
+                              {t("ui.bookings.cancel")}
+                            </button>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  })}
                 </div>
               </>
             );
           })()}
-          <div className="divide-y divide-border">
-            {loading ? (
-              <div className="space-y-3 p-5">
-                {[1, 2, 3].map((item) => (
-                  <div
-                    key={item}
-                    className="h-16 animate-pulse rounded-xl bg-gray-100 dark:bg-muted"
-                  />
-                ))}
-              </div>
-            ) : (
-              slots.map((slot) => {
-                const displayStatus = getSlotDisplayStatus(slot);
-                const canCancel =
-                  slot.booked === 0 && displayStatus === "available";
-                return (
-                  <article
-                    key={slot.id}
-                    className={`grid gap-3 px-5 py-4 transition hover:bg-muted/60 dark:hover:bg-secondary/40 ${outlets.length > 1 ? "md:grid-cols-[32px_minmax(220px,1.5fr)_minmax(130px,0.8fr)_110px_110px_90px]" : "md:grid-cols-[32px_minmax(240px,1.8fr)_110px_110px_90px]"} md:items-center`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selectedIds.includes(slot.id)}
-                      onChange={() => toggleSelected(slot.id)}
-                      aria-label={t("ui.bookings.selectSlot", {
-                        id: slotReference(slot),
-                      })}
-                    />
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold text-foreground">
-                        {slot.products?.name || t("ui.bookings.experience")}
-                      </p>
-                      <p className="mt-1 whitespace-nowrap text-xs text-muted-foreground">
-                        {t("strictMigration.bookingReference", {
-                          date: dateLabel(
-                            slot.starts_at,
-                            locale,
-                            t("ui.bookings.noDate"),
-                          ),
-                          reference: slotReference(slot),
-                        })}
-                      </p>
-                    </div>
-                    {outlets.length > 1 && (
-                      <div className="text-xs text-muted-foreground">
-                        <p className="truncate font-medium text-foreground">
-                          {slot.outlets?.name || t("ui.bookings.outlet")}
-                        </p>
-                        <p className="mt-0.5 truncate">
-                          {slot.outlets?.city || slot.outlets?.state || ""}
-                        </p>
-                      </div>
-                    )}
-                    <div>
-                      <p className="text-sm font-semibold tabular-nums text-foreground">
-                        {slot.booked}/{slot.capacity}
-                      </p>
-                    </div>
-                    <div>
-                      <StatusBadge status={displayStatus} />
-                    </div>
-                    <div className="flex justify-end">
-                      {canCancel && (
-                        <button
-                          type="button"
-                          onClick={() => cancelSlot(slot.id)}
-                          className="cursor-pointer text-xs font-semibold text-red-600 dark:text-red-300 hover:underline"
-                        >
-                          {t("ui.bookings.cancel")}
-                        </button>
-                      )}
-                    </div>
-                  </article>
-                );
-              })
-            )}
-            {!slots.length && !loading && (
-              <div className="px-6 py-16 text-center text-sm text-muted-foreground">
-                {t("ui.bookings.noSlots")}
-              </div>
-            )}
-          </div>
-          <SharedPagination
-            currentPage={pagination.page}
-            totalPages={pagination.totalPages}
-            totalItems={pagination.total}
-            pageSize={pagination.pageSize}
-            onPageChange={(page) => loadData(page)} className="mt-0 border-t border-border px-4 py-3" />
-        </div>
+          {!loading && pagination.total > 0 && (
+            <SharedPagination
+              currentPage={pagination.page}
+              totalPages={pagination.totalPages}
+              totalItems={pagination.total}
+              pageSize={pagination.pageSize}
+              onPageChange={(page) => loadData(page)}
+              className="mt-0 border-t border-border px-0 py-3"
+            />
+          )}
+        </section>
       </div>
     </div>
   );

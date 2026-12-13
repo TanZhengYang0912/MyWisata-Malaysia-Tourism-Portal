@@ -4,11 +4,11 @@ import { formatStayRange } from "@/lib/customer/booking-view";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { CustomerPageHeader, CustomerPageShell } from "@/components/customer/customer-page-shell";
+import { CustomerPageShell } from "@/components/customer/customer-page-shell";
 import { SeeMoreLink } from "@/components/customer/see-more-link";
 import { useAuth } from "@/components/providers/auth";
 import { useActionFeedback } from "@/components/providers/action-feedback";
-import { CalendarClock, Check, ChevronDown, ImageOff, Info, Search, ShoppingCart, Tag, Trash2, X } from "lucide-react";
+import { ArrowRight, CalendarClock, Check, ChevronDown, ImageOff, Info, Minus, Plus, Search, ShoppingCart, Tag, Trash2, X } from "lucide-react";
 import { cartItemKey, useCart } from "@/components/providers/cart";
 import { mapWithConcurrencyTwo, getBookingSlots, getOutlets, getVoucherByCode, getVouchers } from "@/backend/domains/catalogue";
 import { getSelectedOutletStock } from "@/lib/customer/outlet-shop";
@@ -57,27 +57,47 @@ function resolveVoucherScopeLabel(voucher: Voucher, outlets: Map<string, Outlet>
   return t("ui.cart.scopeEligible", { ns: "customer" });
 }
 
-function VoucherOptionCard({ option, applied, hasAppliedVoucher = false, onApply, hideAction = false }: { option: VoucherOption; applied: boolean; hasAppliedVoucher?: boolean; onApply: () => void; hideAction?: boolean }) {
+function VoucherOptionCard({
+  option,
+  applied,
+  hasAppliedVoucher = false,
+  onApply,
+  hideAction = false,
+  compact = false,
+}: {
+  option: VoucherOption;
+  applied: boolean;
+  hasAppliedVoucher?: boolean;
+  onApply: () => void;
+  hideAction?: boolean;
+  compact?: boolean;
+}) {
   const { t: tCustomer, i18n } = useTranslation("customer");
   const { voucher, discountAmount } = option;
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
   return (
-    <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-3">
+    <div className={compact ? "flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-0" : "flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white px-4 py-3 dark:border-border dark:bg-card"}>
       <div className="min-w-0">
-        <p className="break-words whitespace-normal text-sm font-semibold text-foreground">{voucher.name ?? voucher.code}</p>
-        {option.scopeLabel && <p className="mt-0.5 break-words whitespace-normal text-xs font-medium text-muted-foreground">{option.scopeLabel}</p>}
+        <p className="break-words whitespace-normal text-[13px] font-semibold text-foreground">{voucher.name ?? voucher.code}</p>
+        {option.scopeLabel && <p className="mt-0.5 break-words whitespace-normal text-xs text-muted-foreground">{option.scopeLabel}</p>}
         <p className="mt-0.5 text-xs text-muted-foreground">
           {voucherDiscountLabel(voucher, tCustomer)}
           {voucher.minSpend > 0 ? ` · ${tCustomer("ui.cart.minimumSpend", { value: formatMYRNumber(voucher.minSpend) })}` : ""}
         </p>
-        <p className="mt-1 text-xs font-semibold text-primary">
+        <p className="mt-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
           {tCustomer("ui.cart.saveEnds", { amount: formatMYRNumber(discountAmount), date: formatDate(voucher.expiresAt, locale, { day: "numeric", month: "short" }) })}
         </p>
       </div>
       {!hideAction && (
-        <Button type="button" variant="outline" onClick={onApply} disabled={applied || hasAppliedVoucher} title={hasAppliedVoucher ? tCustomer("ui.cart.removeCurrentBeforeSwitch") : undefined} className="shrink-0 rounded-full px-3 text-xs">
+        <button
+          type="button"
+          onClick={onApply}
+          disabled={applied || hasAppliedVoucher}
+          title={hasAppliedVoucher ? tCustomer("ui.cart.removeCurrentBeforeSwitch") : undefined}
+          className="inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full border border-slate-200/90 bg-white px-3.5 text-xs font-medium text-primary shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition hover:border-primary/30 hover:bg-primary/5 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 dark:border-border dark:bg-secondary/60 dark:hover:bg-secondary"
+        >
           {applied ? tCustomer("ui.actions.applied") : tCustomer("ui.actions.apply")}
-        </Button>
+        </button>
       )}
     </div>
   );
@@ -153,19 +173,19 @@ export default function CartPage() {
     return () => { active = false; };
   }, [bookingActivityKey, bookingActivityRequestToken]);
 
-  const linePriceFor=useCallback((activity: Activity, item: CartItem) => {
-    const resolved=resolveCartLinePrice(activity,item,{now:new Date(),productIds:items.map(line=>line.activityId),slotPriceOverride:item.slotId ? slotsById.get(item.slotId)?.priceOverride : undefined});
+  const linePriceFor = useCallback((activity: Activity, item: CartItem) => {
+    const resolved = resolveCartLinePrice(activity, item, { now: new Date(), productIds: items.map(line => line.activityId), slotPriceOverride: item.slotId ? slotsById.get(item.slotId)?.priceOverride : undefined });
     return resolved.available ? resolved.unitPrice : 0;
-  },[items,slotsById]);
+  }, [items, slotsById]);
 
-  const { subtotal, discount, total } = totals(currentUser ? appliedVoucher ?? undefined : undefined, new Map([...slotsById.values()].flatMap(slot=>slot.priceOverride === undefined ? [] : [[slot.id, slot.priceOverride]])));
+  const { subtotal, discount, total } = totals(currentUser ? appliedVoucher ?? undefined : undefined, new Map([...slotsById.values()].flatMap(slot => slot.priceOverride === undefined ? [] : [[slot.id, slot.priceOverride]])));
   const selectAllRef = useRef<HTMLInputElement>(null);
   const selectableKeys = useMemo(
     () => items.flatMap((item) => {
       const activity = activities.find((candidate) => candidate.id === item.activityId);
       if (!activity) return [];
       if (activity.categorySlug === "accommodation" && !item.stayDetails) return [];
-      if (!resolveCartLinePrice(activity,item,{now:new Date(),productIds:items.map(line=>line.activityId)}).available) return [];
+      if (!resolveCartLinePrice(activity, item, { now: new Date(), productIds: items.map(line => line.activityId) }).available) return [];
       const stockLimit = !activity.requiresBooking ? getSelectedOutletStock(activity, item.outletId ?? activity.outletId) : undefined;
       const slot = item.slotId ? slotsById.get(item.slotId) : undefined;
       const availability = getCartLineAvailability({
@@ -187,16 +207,11 @@ export default function CartPage() {
     if (selectAllRef.current) selectAllRef.current.indeterminate = partiallySelected;
   }, [partiallySelected]);
 
-  // Group rows by outlet for a Shopee-style cart. Each row keeps its ORIGINAL
-  // index in `items` — updateQty/removeItem address items by that index, so
-  // re-numbering per group would edit the wrong line.
   const outletGroups = useMemo(() => {
     const groups = new Map<string, { outletId: string; rows: { item: (typeof items)[number]; index: number }[] }>();
     items.forEach((item, index) => {
       const activity = activities.find((candidate) => candidate.id === item.activityId);
       if (!activity) return;
-      // Prefer the outlet stored on the line — a product may be sold at several
-      // outlets, so the product's own outlet is only a fallback for old rows.
       const outletId = item.outletId ?? activity?.outletId ?? "unavailable";
       const group = groups.get(outletId) ?? { outletId, rows: [] };
       group.rows.push({ item, index });
@@ -277,7 +292,6 @@ export default function CartPage() {
       const payload = await response.json() as { data?: { valid?: boolean; discountAmount?: number } };
       return payload.data?.valid ? { voucher, discountAmount: Number(payload.data.discountAmount ?? 0) } : null;
     };
-    // Reuse the catalogue's bounded worker pool; cancellation stops new calls.
     mapWithConcurrencyTwo(candidateVouchers, validate, controller.signal)
       .then((options) => {
         if (!active) return;
@@ -324,7 +338,7 @@ export default function CartPage() {
     });
   }, [availableVoucherOptions, voucherSearch, voucherTypeFilter]);
 
-  const topVoucherOptions = availableVoucherOptions.slice(0, 3);
+  const topVoucherOptions = availableVoucherOptions.slice(0, 2);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   async function applyVoucherCode(rawCode: string, knownVoucher?: Voucher, claimId?: string | null) {
@@ -394,24 +408,23 @@ export default function CartPage() {
   }
 
   if (items.length === 0) {
-    // The empty and error views have no page heading of their own, so screen readers get the cart's h1 here.
-    if (itemsLoadError) return <><h1 className="sr-only">{tCustomer("ui.cart.title")}</h1><EmptyState icon={<ShoppingCart size={40} />} title={tCustomer("ui.cart.loadErrorTitle")} description={tCustomer("ui.cart.loadErrorDescription")} action={<Button type="button" onClick={reloadItems}>{tCustomer("ui.actions.retry")}</Button>} /></>;
+    if (itemsLoadError) return <><h1 className="sr-only">{tCustomer("ui.cart.title")}</h1><EmptyState icon={<ShoppingCart size={40} />} title={tCustomer("ui.cart.loadErrorTitle")} description={tCustomer("ui.cart.loadErrorDescription")} action={<Button type="button" className="rounded-full" onClick={reloadItems}>{tCustomer("ui.actions.retry")}</Button>} /></>;
     return (
       <>
-      <h1 className="sr-only">{tCustomer("ui.cart.title")}</h1>
-      <EmptyState
-        icon={<ShoppingCart size={40} />}
-        title={tCustomer("ui.cart.guestTitle")}
-        description={tCustomer("ui.cart.emptyDescription")}
-        action={
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            <Link href="/customer">
-              <Button>{tCustomer("ui.cart.explore")}</Button>
-            </Link>
-            <Link href="/customer" className="text-sm font-semibold text-primary hover:underline">{tCustomer("ui.cart.continueShopping")}</Link>
-          </div>
-        }
-      />
+        <h1 className="sr-only">{tCustomer("ui.cart.title")}</h1>
+        <EmptyState
+          icon={<ShoppingCart size={40} />}
+          title={tCustomer("ui.cart.guestTitle")}
+          description={tCustomer("ui.cart.emptyDescription")}
+          action={
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <Link href="/customer">
+                <Button className="rounded-full">{tCustomer("ui.cart.explore")}</Button>
+              </Link>
+              <Link href="/customer" className="text-sm font-medium text-primary hover:underline">{tCustomer("ui.cart.continueShopping")}</Link>
+            </div>
+          }
+        />
       </>
     );
   }
@@ -428,261 +441,542 @@ export default function CartPage() {
     catch { setCartActionError(true); }
   }
 
+
   return (
-    <CustomerPageShell wide>
-      <CustomerPageHeader
-        title={tCustomer("ui.cart.title")}
-        description={<Link href="/customer" className="inline-flex font-semibold text-primary hover:underline">{tCustomer("ui.cart.continueShopping")}</Link>}
-      />
-      {itemsLoadError && <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm"><span>{tCustomer("ui.cart.refreshError")}</span><Button type="button" size="sm" variant="outline" onClick={reloadItems}>{tCustomer("ui.actions.retry")}</Button></div>}
-      {itemsLoading && items.length > 0 && <p role="status" className="mb-4 text-xs text-muted-foreground">{tCustomer("ui.cart.refreshing")}</p>}
-      {cartActionError && <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm"><span>{tCustomer("ui.cart.actionError")}</span><Button type="button" size="sm" variant="outline" onClick={reloadItems}>{tCustomer("ui.actions.retry")}</Button></div>}
+    <CustomerPageShell wide className="pb-28 pt-6 sm:pt-8 lg:pb-12">
+      {/* Clean Page Header */}
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-slate-200/80 pb-5 dark:border-border">
+        <div className="min-w-0">
+          <h1 className="font-[family-name:var(--font-display)] text-3xl font-bold leading-tight tracking-tight text-foreground sm:text-4xl">
+            {tCustomer("ui.cart.title")}
+          </h1>
+        </div>
+        <Link
+          href="/customer"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-primary"
+        >
+          <span>{tCustomer("ui.cart.continueShopping")}</span>
+          <ArrowRight size={14} aria-hidden="true" />
+        </Link>
+      </header>
 
-      <div className="mb-3 flex items-center justify-between gap-3 px-1">
-        <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-foreground">
-          <input
-            ref={selectAllRef}
-            type="checkbox"
-            checked={allSelected}
-            disabled={selectableKeys.length === 0}
-            onChange={(event) => setAllSelected(event.target.checked, selectableKeys)}
-            className="h-4 w-4 accent-primary disabled:cursor-not-allowed disabled:opacity-50"
-          />
-          {tCustomer("ui.cart.selectAll", { count: selectableKeys.length })}
-        </label>
-        <span className="text-xs text-muted-foreground">{tCustomer("ui.cart.selected", { count: selectedSelectableCount })}</span>
-      </div>
+      {itemsLoadError && (
+        <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/25 bg-destructive/5 px-5 py-3.5 text-sm">
+          <span>{tCustomer("ui.cart.refreshError")}</span>
+          <Button type="button" size="sm" variant="outline" className="rounded-full" onClick={reloadItems}>{tCustomer("ui.actions.retry")}</Button>
+        </div>
+      )}
+      {itemsLoading && items.length > 0 && (
+        <p role="status" className="mb-4 text-xs text-muted-foreground">{tCustomer("ui.cart.refreshing")}</p>
+      )}
+      {cartActionError && (
+        <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/25 bg-destructive/5 px-5 py-3.5 text-sm">
+          <span>{tCustomer("ui.cart.actionError")}</span>
+          <Button type="button" size="sm" variant="outline" className="rounded-full" onClick={reloadItems}>{tCustomer("ui.actions.retry")}</Button>
+        </div>
+      )}
 
-      <div className="space-y-4 mb-6">
-        {outletGroups.map((group) => (
-          <section key={group.outletId} className="overflow-hidden rounded-xl border border-border">
-            <header className="flex items-center justify-between gap-3 border-b border-border bg-muted/40 px-4 py-3">
-              <label className="flex min-w-0 cursor-pointer items-center gap-2">
-                <input
-                  type="checkbox"
-                  ref={(el) => { if (el) el.indeterminate = group.partiallySelected; }}
-                  checked={group.allSelected}
-                  disabled={group.groupSelectableKeys.length === 0}
-                  onChange={(event) => setGroupSelected(group.groupSelectableKeys, event.target.checked)}
-                  aria-label={`Select all items from ${group.outlet?.name ?? "this outlet"}`}
-                  className="h-4 w-4 shrink-0 accent-primary disabled:cursor-not-allowed disabled:opacity-50"
-                />
-                <span className="break-words whitespace-normal text-sm font-semibold text-foreground">{group.outlet?.name ?? tCustomer("ui.cart.unavailableOutlet")}</span>
-              </label>
-              {group.outlet && <SeeMoreLink href={`/customer/outlets/${group.outletId}`} ariaLabel={tCustomer("ui.cart.viewOutlet")} />}
-            </header>
-            <div className="space-y-3 p-3">
-        {group.rows.map(({ item, index }) => {
-          const activity = activities.find((a) => a.id === item.activityId);
-          const key = cartItemKey(item);
-          const checked = selectedKeys.has(key);
-          if (!activity) return <div key={key} className="flex items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4"><div><p className="text-sm font-semibold">{tCustomer(activitiesFailed ? "ui.cart.availabilityLoadError" : "ui.cart.unavailableProduct")}</p><p className="text-xs text-muted-foreground">{tCustomer(activitiesFailed ? "ui.cart.availabilityLoadHelp" : "ui.cart.unavailableProductHelp")}</p></div>{activitiesFailed ? <Button type="button" variant="outline" size="sm" onClick={reloadActivities}>{tCustomer("ui.actions.retry")}</Button> : <Button type="button" variant="outline" size="sm" onClick={() => void removeCartItem(index)}>{tCustomer("ui.cart.remove")}</Button>}</div>;
-          const outlet = outlets.get(item.outletId ?? activity.outletId);
-          const variant = activity.variants.find((v) => v.id === item.variantId);
-          const slot = item.slotId ? slotsById.get(item.slotId) : undefined;
-          const confirmedSlot = bookingSlotsStatus === "loaded" ? slot : undefined;
-          const price = linePriceFor(activity, item);
-          const lineTotal = price * item.qty;
-          const stockLimit = !activity.requiresBooking ? getSelectedOutletStock(activity, item.outletId ?? activity.outletId) : undefined;
-          const availability = getCartLineAvailability({
-            slotId: item.slotId,
-            slot,
-            slotLookupStatus: bookingSlotsStatus,
-            quantity: item.qty,
-            stockLimit,
-          });
-          const available = availability.available && resolveCartLinePrice(activity,item,{now:new Date(),productIds:items.map(line=>line.activityId)}).available;
-          const isAccommodation = activity.categorySlug === "accommodation";
-          const missingStayDetails = isAccommodation && !item.stayDetails;
-          const availabilityLabel = availability.status === "checking"
-            ? tCustomer("ui.cart.checkingAvailability")
-            : availability.status === "error"
-              ? tCustomer("ui.cart.availabilityCheckFailed")
-              : tCustomer("ui.cart.unavailableItem", { item: activity.name });
-          return (
-            <div
-              key={key}
-              className="flex items-start gap-3 p-4 rounded-xl border transition-colors"
-              style={{ borderColor: checked ? "var(--primary)" : "var(--border)", backgroundColor: checked ? "color-mix(in srgb, var(--primary) 5%, transparent)" : "var(--card)" }}
-            >
+      {/* Desktop 2-Column Layout: Left Shop Groups + Right Sticky Checkout Rail */}
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-8">
+        {/* Left Column: Select All & Outlet Groups (Zero Card-in-Card) */}
+        <div className="min-w-0">
+          <div className="mb-3.5 flex items-center justify-between gap-3 px-1">
+            <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-foreground">
               <input
+                ref={selectAllRef}
                 type="checkbox"
-                checked={checked}
-                disabled={!available || missingStayDetails}
-                onChange={() => toggleSelected(key)}
-                aria-label={missingStayDetails ? tCustomer("ui.property.stayDetailsCompleteBeforeCheckout") : available ? tCustomer("ui.cart.selectItem", { item: activity.name }) : availabilityLabel}
-                className="mt-1 h-4 w-4 shrink-0 accent-primary disabled:cursor-not-allowed disabled:opacity-40"
+                checked={allSelected}
+                disabled={selectableKeys.length === 0}
+                onChange={(event) => setAllSelected(event.target.checked, selectableKeys)}
+                className="h-4 w-4 accent-primary disabled:cursor-not-allowed disabled:opacity-50"
               />
-              {activity.image ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={activity.image} alt={activity.name} className="w-16 h-16 rounded-lg object-cover shrink-0" />
-              ) : (
-                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-secondary text-muted-foreground">
-                  <ImageOff size={20} strokeWidth={1.5} aria-hidden="true" />
+              <span>{tCustomer("ui.cart.selectAll", { count: selectableKeys.length })}</span>
+            </label>
+            <span className="tabular-nums text-xs font-medium text-muted-foreground">
+              {tCustomer("ui.cart.selected", { count: selectedSelectableCount })}
+            </span>
+          </div>
+
+          <div className="space-y-4">
+            {outletGroups.map((group) => (
+              <section
+                key={group.outletId}
+                className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white dark:border-border dark:bg-card"
+              >
+                <header className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5 dark:border-border/60">
+                  <label className="flex min-w-0 cursor-pointer items-center gap-2.5">
+                    <input
+                      type="checkbox"
+                      ref={(el) => { if (el) el.indeterminate = group.partiallySelected; }}
+                      checked={group.allSelected}
+                      disabled={group.groupSelectableKeys.length === 0}
+                      onChange={(event) => setGroupSelected(group.groupSelectableKeys, event.target.checked)}
+                      aria-label={`Select all items from ${group.outlet?.name ?? "this outlet"}`}
+                      className="h-4 w-4 shrink-0 accent-primary disabled:cursor-not-allowed disabled:opacity-50"
+                    />
+                    <span className="break-words whitespace-normal text-sm font-semibold text-foreground">
+                      {group.outlet?.name ?? tCustomer("ui.cart.unavailableOutlet")}
+                    </span>
+                  </label>
+                  {group.outlet && <SeeMoreLink href={`/customer/outlets/${group.outletId}`} ariaLabel={tCustomer("ui.cart.viewOutlet")} />}
+                </header>
+
+                <div className="divide-y divide-slate-100 dark:divide-border/60">
+                  {group.rows.map(({ item, index }) => {
+                    const activity = activities.find((a) => a.id === item.activityId);
+                    const key = cartItemKey(item);
+                    const checked = selectedKeys.has(key);
+
+                    if (!activity) {
+                      return (
+                        <div key={key} className="flex items-center justify-between gap-4 bg-amber-50/50 px-5 py-4 dark:bg-amber-950/20">
+                          <div>
+                            <p className="text-sm font-semibold text-foreground">
+                              {tCustomer(activitiesFailed ? "ui.cart.availabilityLoadError" : "ui.cart.unavailableProduct")}
+                            </p>
+                            <p className="mt-0.5 text-xs text-muted-foreground">
+                              {tCustomer(activitiesFailed ? "ui.cart.availabilityLoadHelp" : "ui.cart.unavailableProductHelp")}
+                            </p>
+                          </div>
+                          {activitiesFailed ? (
+                            <Button type="button" variant="outline" size="sm" className="rounded-full" onClick={reloadActivities}>
+                              {tCustomer("ui.actions.retry")}
+                            </Button>
+                          ) : (
+                            <Button type="button" variant="outline" size="sm" className="rounded-full" onClick={() => void removeCartItem(index)}>
+                              {tCustomer("ui.cart.remove")}
+                            </Button>
+                          )}
+                        </div>
+                      );
+                    }
+
+                    const outlet = outlets.get(item.outletId ?? activity.outletId);
+                    const variant = activity.variants.find((v) => v.id === item.variantId);
+                    const slot = item.slotId ? slotsById.get(item.slotId) : undefined;
+                    const confirmedSlot = bookingSlotsStatus === "loaded" ? slot : undefined;
+                    const price = linePriceFor(activity, item);
+                    const lineTotal = price * item.qty;
+                    const stockLimit = !activity.requiresBooking ? getSelectedOutletStock(activity, item.outletId ?? activity.outletId) : undefined;
+                    const availability = getCartLineAvailability({
+                      slotId: item.slotId,
+                      slot,
+                      slotLookupStatus: bookingSlotsStatus,
+                      quantity: item.qty,
+                      stockLimit,
+                    });
+                    const available = availability.available && resolveCartLinePrice(activity, item, { now: new Date(), productIds: items.map(line => line.activityId) }).available;
+                    const isAccommodation = activity.categorySlug === "accommodation";
+                    const missingStayDetails = isAccommodation && !item.stayDetails;
+                    const isLowStock = stockLimit !== undefined && stockLimit > 0 && stockLimit <= (activity.lowStockThreshold ?? 5);
+                    const isOutOfStock = stockLimit !== undefined && (stockLimit === 0 || item.qty > stockLimit);
+                    const availabilityLabel = availability.status === "checking"
+                      ? tCustomer("ui.cart.checkingAvailability")
+                      : availability.status === "error"
+                        ? tCustomer("ui.cart.availabilityCheckFailed")
+                        : tCustomer("ui.cart.unavailableItem", { item: activity.name });
+
+                    return (
+                      <div
+                        key={key}
+                        className={`flex items-start gap-3.5 px-5 py-4 transition-colors sm:gap-4 sm:py-5 ${
+                          !available || missingStayDetails
+                            ? "bg-slate-50/70 dark:bg-muted/20"
+                            : checked
+                              ? "bg-primary/[0.025] dark:bg-primary/[0.06]"
+                              : "hover:bg-slate-50/50 dark:hover:bg-muted/15"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={!available || missingStayDetails}
+                          onChange={() => toggleSelected(key)}
+                          aria-label={missingStayDetails ? tCustomer("ui.property.stayDetailsCompleteBeforeCheckout") : available ? tCustomer("ui.cart.selectItem", { item: activity.name }) : availabilityLabel}
+                          className="mt-1 h-4 w-4 shrink-0 accent-primary disabled:cursor-not-allowed disabled:opacity-40"
+                        />
+
+                        {activity.image ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={activity.image}
+                            alt={activity.name}
+                            className={`h-16 w-16 shrink-0 rounded-xl object-cover sm:h-[72px] sm:w-[72px] ${!available ? "opacity-60 grayscale-[30%]" : ""}`}
+                          />
+                        ) : (
+                          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-muted-foreground dark:bg-secondary sm:h-[72px] sm:w-[72px]">
+                            <ImageOff size={18} strokeWidth={1.5} aria-hidden="true" />
+                          </div>
+                        )}
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                            <div className="min-w-0 flex-1">
+                              <p className={`break-words whitespace-normal text-[15px] font-semibold leading-snug ${!available ? "text-muted-foreground" : "text-foreground"}`}>
+                                {activity.name}
+                              </p>
+                              <p className="mt-0.5 break-words whitespace-normal text-xs text-muted-foreground">
+                                {outlet?.name}{variant?.label ? ` · ${variant.label}` : ""}
+                              </p>
+
+                              {confirmedSlot && (
+                                <p className={`mt-1.5 flex flex-wrap items-center gap-1 text-xs ${availability.status === "unavailable" ? "font-medium text-amber-700 dark:text-amber-300" : "text-muted-foreground"}`}>
+                                  <CalendarClock size={12} aria-hidden="true" className="shrink-0" />
+                                  <span>
+                                    {activity.categorySlug === "accommodation"
+                                      ? `${formatStayRange(confirmedSlot.startsAt, item.nights ?? 1)} · ${tCustomer("ui.property.nightsSummary", { count: item.nights ?? 1 })}`
+                                      : new Date(confirmedSlot.startsAt).toLocaleString("en-MY", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                                    {availability.status === "unavailable"
+                                      ? ` · ${confirmedSlot.status === "expired" ? tCustomer("ui.cart.slotExpired") : tCustomer("ui.cart.slotUnavailable")}`
+                                      : availability.seatsLeft !== undefined && ` · ${tCustomer("ui.cart.seatsLeft", { count: availability.seatsLeft })}`}
+                                  </span>
+                                </p>
+                              )}
+
+                              {item.slotId && !confirmedSlot && availability.status !== "available" && (
+                                <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">{availabilityLabel}</p>
+                              )}
+
+                              {stockLimit !== undefined && (
+                                <p className={`mt-1.5 text-xs ${
+                                  isOutOfStock
+                                    ? "font-semibold text-destructive"
+                                    : isLowStock
+                                      ? "font-medium text-amber-700 dark:text-amber-300"
+                                      : "text-muted-foreground"
+                                }`}>
+                                  {stockLimit === 0 ? "Out of stock" : `${stockLimit} in stock${isLowStock ? " · Low stock" : ""}`}
+                                </p>
+                              )}
+
+                              {isAccommodation && (
+                                <div className="mt-2">
+                                  {missingStayDetails ? (
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className="text-xs font-medium text-amber-700 dark:text-amber-300">
+                                        {tCustomer("ui.property.stayDetailsCompleteBeforeCheckout")}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => openStayEditor(index)}
+                                        className="inline-flex h-7 cursor-pointer items-center rounded-full border border-slate-200/90 bg-white px-3 text-xs font-medium text-primary shadow-2xs transition hover:border-primary/30 hover:bg-primary/5 dark:border-border dark:bg-secondary/60"
+                                      >
+                                        {tCustomer("ui.property.completeStayDetails")}
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => setStayInfoIndex(index)}
+                                      className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-primary hover:underline"
+                                    >
+                                      <Info size={13} aria-hidden="true" />
+                                      <span>{tCustomer("ui.property.viewStayDetails")}</span>
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Price + Sleek Pill Stepper + Inline Remove */}
+                            <div className="flex items-center justify-between gap-4 sm:shrink-0 sm:flex-col sm:items-end sm:gap-2.5">
+                              <div className="sm:text-right">
+                                <ReferencePrice
+                                  amountMYR={lineTotal}
+                                  className={`tabular-nums text-[15px] font-bold ${!available ? "text-muted-foreground" : "text-foreground"}`}
+                                />
+                                {item.qty > 1 && (
+                                  <p className="tabular-nums text-[11px] text-muted-foreground">
+                                    <ReferencePrice amountMYR={price} /> × {item.qty}
+                                  </p>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-1.5">
+                                <div className="inline-flex h-8 items-center rounded-full border border-slate-200/90 bg-white p-0.5 dark:border-border dark:bg-secondary/40">
+                                  <button
+                                    type="button"
+                                    aria-label={tCustomer("ui.activityDetail.decreaseQuantity")}
+                                    onClick={() => void updateCartQuantity(index, item.qty - 1)}
+                                    className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-foreground transition-colors hover:bg-slate-100 active:scale-95 dark:hover:bg-secondary"
+                                  >
+                                    <Minus size={13} aria-hidden="true" />
+                                  </button>
+                                  <span className="min-w-[1.75rem] text-center tabular-nums text-xs font-semibold text-foreground">
+                                    {item.qty}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    aria-label={tCustomer("ui.activityDetail.increaseQuantity")}
+                                    onClick={() => void updateCartQuantity(index, item.qty + 1)}
+                                    disabled={(stockLimit !== undefined && item.qty >= stockLimit) || (item.slotId && availability.status !== "available") || (availability.seatsLeft !== undefined && item.qty >= availability.seatsLeft)}
+                                    className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-foreground transition-colors hover:bg-slate-100 active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 dark:hover:bg-secondary"
+                                  >
+                                    <Plus size={13} aria-hidden="true" />
+                                  </button>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={() => void removeCartItem(index)}
+                                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground/70 transition-colors hover:bg-destructive/10 hover:text-destructive active:scale-95"
+                                  title={tCustomer("ui.cart.remove")}
+                                  aria-label={tCustomer("ui.cart.remove")}
+                                >
+                                  <Trash2 size={15} aria-hidden="true" />
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {group.groupSubtotal > 0 && (
+                  <footer className="flex items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/40 px-5 py-2.5 dark:border-border/60 dark:bg-muted/15">
+                    <span className="text-xs text-muted-foreground">{tCustomer("ui.cart.outletSubtotal")}</span>
+                    <ReferencePrice amountMYR={group.groupSubtotal} className="tabular-nums text-xs font-semibold text-foreground" />
+                  </footer>
+                )}
+              </section>
+            ))}
+          </div>
+        </div>
+
+        {/* Right Column: Sticky Order Summary & Integrated Vouchers */}
+        <aside className="lg:sticky lg:top-24">
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-border dark:bg-card sm:p-6">
+            <h2 className="text-base font-semibold tracking-tight text-foreground">
+              {tCustomer("ui.checkout.orderSummary")}
+            </h2>
+
+            {/* Totals Breakdown */}
+            <div className="mt-4 space-y-2.5 text-sm">
+              <div className="flex items-center justify-between text-muted-foreground">
+                <span>{tCustomer("ui.cart.subtotalSelected", { count: selectedKeys.size })}</span>
+                <ReferencePrice amountMYR={subtotal} className="tabular-nums font-medium text-foreground" />
+              </div>
+
+              {discount > 0 && (
+                <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-400">
+                  <span>{tCustomer("ui.cart.discount")}</span>
+                  <span className="tabular-nums font-medium">−<ReferencePrice amountMYR={discount} /></span>
                 </div>
               )}
-              <div className="flex-1 min-w-0">
-                <p className="break-words whitespace-normal text-sm font-semibold text-foreground">{activity.name}</p>
-                <p className="break-words whitespace-normal text-xs text-muted-foreground">{outlet?.name} · {variant?.label}</p>
-                {confirmedSlot && (
-                  <p className="flex items-center gap-1 text-xs text-muted-foreground mt-0.5">
-                    <CalendarClock size={11} />
-                    {activity.categorySlug === "accommodation" ? `${formatStayRange(confirmedSlot.startsAt, item.nights ?? 1)} · ${tCustomer("ui.property.nightsSummary", { count: item.nights ?? 1 })}` : new Date(confirmedSlot.startsAt).toLocaleString("en-MY", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
-                    {availability.status === "unavailable"
-                      ? ` · ${confirmedSlot.status === "expired" ? tCustomer("ui.cart.slotExpired") : tCustomer("ui.cart.slotUnavailable")}`
-                      : availability.seatsLeft !== undefined && ` · ${tCustomer("ui.cart.seatsLeft", { count: availability.seatsLeft })}`}
-                  </p>
+
+              <div className="flex items-baseline justify-between border-t border-slate-100 pt-3.5 dark:border-border/60">
+                <span className="text-sm font-semibold text-foreground">{tCustomer("ui.cart.total")}</span>
+                <ReferencePrice amountMYR={total} showSettlementMYR className="tabular-nums text-2xl font-bold tracking-tight text-primary" />
+              </div>
+            </div>
+
+            {/* Primary Checkout Button */}
+            <div className="mt-5">
+              {selectedKeys.size > 0 ? (
+                <Link
+                  href={appliedVoucher ? `/customer/checkout?voucher=${encodeURIComponent(appliedVoucher.code)}${appliedClaimId ? `&claim=${encodeURIComponent(appliedClaimId)}` : ""}` : "/customer/checkout"}
+                  transitionTypes={[NAV_FORWARD]}
+                  className="inline-flex h-12 w-full items-center justify-center rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-[0_6px_18px_-6px_rgba(1,0,102,0.45)] transition hover:bg-primary/90 active:scale-[0.985]"
+                >
+                  {tCustomer("strictMigration.cart.proceedSelected", { count: selectedKeys.size })}
+                </Link>
+              ) : (
+                <Button type="button" className="h-12 w-full rounded-full text-sm font-semibold" disabled>
+                  {tCustomer("ui.actions.proceedCheckout")}
+                </Button>
+              )}
+            </div>
+
+            {/* Integrated Vouchers Section (Hairline separated, zero card-in-card) */}
+            {currentUser ? (
+              <div className="mt-6 border-t border-slate-100 pt-5 dark:border-border/60">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <Tag size={14} aria-hidden="true" className="text-primary" />
+                    <span className="text-xs font-semibold text-foreground">{tCustomer("ui.cart.availableVouchers")}</span>
+                  </div>
+                  <span className="text-xs text-muted-foreground">
+                    {selectedItems.length === 0 ? tCustomer("ui.cart.selectItemsOffers") : tCustomer("ui.cart.availableCount", { count: availableVoucherOptions.length })}
+                  </span>
+                </div>
+
+                {appliedVoucher && !voucherError && appliedVoucherOption && (
+                  <div className="mt-3 rounded-xl bg-emerald-50/70 px-3.5 py-3 dark:bg-emerald-950/30">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="flex min-w-0 items-center gap-1.5 font-semibold text-emerald-800 dark:text-emerald-300">
+                        <Check size={14} className="shrink-0" aria-hidden="true" />
+                        <span className="break-words">{tCustomer("ui.cart.applied", { code: appliedVoucher.code })}</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => { setAppliedVoucher(null); setAppliedClaimId(null); }}
+                        className="shrink-0 cursor-pointer text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                      >
+                        {tCustomer("ui.cart.remove")}
+                      </button>
+                    </div>
+                    <div className="mt-1.5">
+                      <VoucherOptionCard option={appliedVoucherOption} applied onApply={() => {}} hideAction compact />
+                    </div>
+                  </div>
                 )}
-                {item.slotId && !confirmedSlot && availability.status !== "available" && (
-                  <p className="mt-0.5 text-xs text-muted-foreground">{availabilityLabel}</p>
+
+                {appliedVoucher && (
+                  <p className="mt-2.5 text-xs text-muted-foreground">{tCustomer("ui.cart.removeCurrentBeforeSwitch")}</p>
                 )}
-                <p className="text-sm font-bold text-primary tabular-nums mt-1"><ReferencePrice amountMYR={price} /> × {item.qty}</p>
-                {isAccommodation && (
-                  <div className="mt-2">
-                    {missingStayDetails ? (
-                      <div>
-                        <p className="text-xs text-muted-foreground">{tCustomer("ui.property.stayDetailsCompleteBeforeCheckout")}</p>
-                        <Button type="button" size="sm" variant="outline" className="mt-1" onClick={() => openStayEditor(index)}>
-                          {tCustomer("ui.property.completeStayDetails")}
-                        </Button>
+
+                {selectedItems.length > 0 && (
+                  <div className="mt-2.5">
+                    {loadingVouchers ? (
+                      <p className="py-2 text-xs text-muted-foreground">{tCustomer("ui.cart.checkEligible")}</p>
+                    ) : availableVoucherOptions.length > 0 ? (
+                      <div className="divide-y divide-slate-100 dark:divide-border/60">
+                        {topVoucherOptions.map((option) => (
+                          <VoucherOptionCard
+                            key={option.voucher.id}
+                            option={option}
+                            applied={false}
+                            hasAppliedVoucher={Boolean(appliedVoucher)}
+                            onApply={() => void applyVoucherCode(option.voucher.code, option.voucher)}
+                            compact
+                          />
+                        ))}
                       </div>
                     ) : (
-                      <Button type="button" size="sm" variant="ghost" className="h-auto px-0 text-xs" onClick={() => setStayInfoIndex(index)}>
-                        <Info size={14} aria-hidden="true" /> {tCustomer("ui.property.viewStayDetails")}
-                      </Button>
+                      <p className="py-2 text-xs text-muted-foreground">
+                        {tCustomer(appliedVoucher ? "ui.cart.noOtherEligible" : "ui.cart.noEligible")}
+                      </p>
+                    )}
+
+                    {availableVoucherOptions.length > 2 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllVouchers(true)}
+                        className="mt-2.5 inline-flex cursor-pointer items-center text-xs font-semibold text-primary hover:underline"
+                      >
+                        {tCustomer("ui.cart.viewAll", { count: availableVoucherOptions.length })}
+                      </button>
                     )}
                   </div>
                 )}
-                {stockLimit !== undefined && (
-                  <p className={`mt-1 text-[11px] font-semibold ${stockLimit === 0 || item.qty > stockLimit ? "text-red-600 dark:text-red-300" : stockLimit <= (activity.lowStockThreshold ?? 5) ? "text-amber-700 dark:text-amber-200" : "text-emerald-700 dark:text-emerald-200"}`}>
-                    {stockLimit === 0 ? "Out of stock" : `${stockLimit} in stock${stockLimit <= (activity.lowStockThreshold ?? 5) ? " · Low stock" : ""}`}
-                  </p>
-                )}
-              </div>
-              <div className="flex flex-col items-end gap-2 shrink-0">
-                <ReferencePrice amountMYR={lineTotal} className="text-sm font-bold text-foreground tabular-nums" />
-                <div className="flex items-center gap-2">
-                  <button type="button" aria-label={tCustomer("ui.activityDetail.decreaseQuantity")} onClick={() => void updateCartQuantity(index, item.qty - 1)} className="w-7 h-7 rounded-lg border border-border text-foreground">−</button>
-                  <span className="w-6 text-center text-sm font-semibold text-foreground">{item.qty}</span>
-                  <button
-                    type="button"
-                    aria-label={tCustomer("ui.activityDetail.increaseQuantity")}
-                    onClick={() => void updateCartQuantity(index, item.qty + 1)}
-                    disabled={(stockLimit !== undefined && item.qty >= stockLimit) || (item.slotId && availability.status !== "available") || (availability.seatsLeft !== undefined && item.qty >= availability.seatsLeft)}
-                    className="w-7 h-7 rounded-lg border border-border text-foreground disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    +
-                  </button>
-                </div>
-                <button type="button" onClick={() => void removeCartItem(index)} className="text-destructive" title={tCustomer("ui.cart.remove")}>
-                  <Trash2 size={16} />
+
+                <button
+                  type="button"
+                  onClick={() => setShowManualVoucher((visible) => !visible)}
+                  className="mt-3.5 flex cursor-pointer items-center gap-1 text-xs font-medium text-primary hover:underline"
+                >
+                  <span>{tCustomer("ui.cart.haveCode")}</span>
+                  <ChevronDown size={13} aria-hidden="true" className={`transition-transform ${showManualVoucher ? "rotate-180" : ""}`} />
                 </button>
-              </div>
-            </div>
-          );
-        })}
-            </div>
-            <footer className="flex items-center justify-between gap-3 border-t border-border px-4 py-2.5">
-              <span className="text-xs text-muted-foreground">{tCustomer("ui.cart.outletSubtotal")}</span>
-              <ReferencePrice amountMYR={group.groupSubtotal} className="text-sm font-bold text-foreground tabular-nums" />
-            </footer>
-          </section>
-        ))}
-      </div>
 
-      {currentUser ? <div className="mb-6 rounded-xl border border-border p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Tag size={14} className="text-primary" />
-            <span className="text-sm font-semibold text-foreground">{tCustomer("ui.cart.availableVouchers")}</span>
-          </div>
-          <span className="text-xs text-muted-foreground">
-            {selectedItems.length === 0 ? tCustomer("ui.cart.selectItemsOffers") : tCustomer("ui.cart.availableCount", { count: availableVoucherOptions.length })}
-          </span>
-        </div>
+                {showManualVoucher && (
+                  <div className="mt-2.5 flex gap-2">
+                    <label className="sr-only" htmlFor="voucher-code">{tCustomer("ui.cart.voucherCode")}</label>
+                    <input
+                      id="voucher-code"
+                      value={code}
+                      onChange={(event) => setCode(event.target.value.toUpperCase())}
+                      placeholder={tCustomer("strictMigration.cart.voucherCodePlaceholder")}
+                      className="h-9 min-w-0 flex-1 rounded-full border border-slate-200/90 bg-slate-50/70 px-3.5 text-xs text-foreground outline-none transition focus:border-primary focus:bg-white dark:border-border dark:bg-secondary/40"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-9 rounded-full px-4 text-xs"
+                      onClick={() => void applyVoucherCode(code)}
+                      disabled={!code.trim() || Boolean(appliedVoucher)}
+                    >
+                      {tCustomer("ui.actions.apply")}
+                    </Button>
+                  </div>
+                )}
 
-        {appliedVoucher && !voucherError && appliedVoucherOption && (
-          <div className="mt-3 rounded-xl border border-primary/20 bg-primary/5 p-3">
-            <div className="flex items-center justify-between gap-3 text-xs">
-              <span className="flex min-w-0 items-center gap-2 font-semibold text-primary"><Check size={14} className="shrink-0" /> <span className="break-words">{tCustomer("ui.cart.applied", { code: appliedVoucher.code })}</span></span>
-              <button type="button" onClick={() => { setAppliedVoucher(null); setAppliedClaimId(null); }} className="shrink-0 font-semibold text-muted-foreground hover:text-foreground">{tCustomer("ui.cart.remove")}</button>
-            </div>
-            <div className="mt-2">
-              <VoucherOptionCard option={appliedVoucherOption} applied onApply={() => {}} hideAction />
-            </div>
-          </div>
-        )}
-        {appliedVoucher && <p className="mt-3 text-xs text-muted-foreground">{tCustomer("ui.cart.removeCurrentBeforeSwitch")}</p>}
-
-        {selectedItems.length > 0 && (
-          <div className="mt-3">
-            {loadingVouchers ? (
-              <p className="rounded-lg bg-secondary px-3 py-3 text-xs text-muted-foreground">{tCustomer("ui.cart.checkEligible")}</p>
-            ) : availableVoucherOptions.length > 0 ? (
-              <div className="grid gap-2 sm:grid-cols-2">
-                {topVoucherOptions.map((option) => (
-                  <VoucherOptionCard
-                    key={option.voucher.id}
-                    option={option}
-                    applied={false}
-                    hasAppliedVoucher={Boolean(appliedVoucher)}
-                    onApply={() => void applyVoucherCode(option.voucher.code, option.voucher)}
-                  />
-                ))}
+                {voucherError && <p className="mt-2 text-xs text-destructive">{voucherError}</p>}
               </div>
             ) : (
-              <p className="rounded-lg bg-secondary px-3 py-3 text-xs text-muted-foreground">{tCustomer(appliedVoucher ? "ui.cart.noOtherEligible" : "ui.cart.noEligible")}</p>
+              <p className="mt-5 border-t border-slate-100 pt-4 text-xs text-muted-foreground dark:border-border/60">
+                {tCustomer("guestCheckout.cartHint")}
+              </p>
             )}
-            {availableVoucherOptions.length > 3 && (
-              <button type="button" onClick={() => setShowAllVouchers(true)} className="mt-3 inline-flex items-center text-xs font-semibold text-primary hover:underline">
-                {tCustomer("ui.cart.viewAll", { count: availableVoucherOptions.length })}
-              </button>
-            )}
-          </div>
-        )}
+          </section>
+        </aside>
+      </div>
 
-        <button type="button" onClick={() => setShowManualVoucher((visible) => !visible)} className="mt-3 flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
-          {tCustomer("ui.cart.haveCode")} <ChevronDown size={14} className={`transition-transform ${showManualVoucher ? "rotate-180" : ""}`} />
-        </button>
-        {showManualVoucher && (
-          <div className="mt-3 flex gap-2">
-            <label className="sr-only" htmlFor="voucher-code">{tCustomer("ui.cart.voucherCode")}</label>
-            <input id="voucher-code" value={code} onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder={tCustomer("strictMigration.cart.voucherCodePlaceholder")} className="min-w-0 flex-1 rounded-lg border border-border bg-input-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary" />
-            <Button type="button" variant="outline" onClick={() => void applyVoucherCode(code)} disabled={!code.trim() || Boolean(appliedVoucher)}>{tCustomer("ui.actions.apply")}</Button>
+      {/* Mobile Sticky Checkout Bar */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200/80 bg-white/95 px-4 py-3 backdrop-blur-md dark:border-border dark:bg-card/95 lg:hidden">
+        <div className="mx-auto flex max-w-2xl items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium text-muted-foreground">{tCustomer("ui.cart.total")}</p>
+            <ReferencePrice amountMYR={total} className="tabular-nums text-lg font-bold text-primary" />
           </div>
-        )}
-        {voucherError && <p className="mt-2 text-xs text-destructive">{voucherError}</p>}
-      </div> : <p className="mb-6 text-sm text-muted-foreground">{tCustomer("guestCheckout.cartHint")}</p>}
+          {selectedKeys.size > 0 ? (
+            <Link
+              href={appliedVoucher ? `/customer/checkout?voucher=${encodeURIComponent(appliedVoucher.code)}${appliedClaimId ? `&claim=${encodeURIComponent(appliedClaimId)}` : ""}` : "/customer/checkout"}
+              transitionTypes={[NAV_FORWARD]}
+              className="inline-flex h-11 shrink-0 items-center justify-center rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-sm transition hover:bg-primary/90 active:scale-[0.98]"
+            >
+              {tCustomer("strictMigration.cart.proceedSelected", { count: selectedKeys.size })}
+            </Link>
+          ) : (
+            <Button type="button" className="h-11 shrink-0 rounded-full px-6 text-sm font-semibold" disabled>
+              {tCustomer("ui.actions.proceedCheckout")}
+            </Button>
+          )}
+        </div>
+      </div>
 
+      {/* All Vouchers Modal */}
       {currentUser && showAllVouchers && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4" role="dialog" aria-modal="true" aria-labelledby="all-vouchers-title">
-          <div className="flex max-h-[min(720px,calc(100vh-2rem))] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
-            <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-labelledby="all-vouchers-title">
+          <div className="flex max-h-[min(680px,calc(100vh-2rem))] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xl dark:border-border dark:bg-card">
+            <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-4 dark:border-border/60">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">{tCustomer("ui.cart.availableVouchers")}</p>
-                <h2 id="all-vouchers-title" className="mt-1 text-lg font-bold text-foreground">{tCustomer("ui.cart.viewAll", { count: availableVoucherOptions.length })}</h2>
+                <p className="text-xs font-medium text-muted-foreground">{tCustomer("ui.cart.availableVouchers")}</p>
+                <h2 id="all-vouchers-title" className="mt-0.5 text-lg font-semibold text-foreground">{tCustomer("ui.cart.viewAll", { count: availableVoucherOptions.length })}</h2>
               </div>
-              <button type="button" onClick={() => setShowAllVouchers(false)} className="rounded-full p-2 text-muted-foreground hover:bg-secondary hover:text-foreground" aria-label={tCustomer("ui.cart.closeVouchers")}>
+              <button
+                type="button"
+                onClick={() => setShowAllVouchers(false)}
+                className="cursor-pointer rounded-full p-2 text-muted-foreground transition-colors hover:bg-slate-100 hover:text-foreground dark:hover:bg-secondary"
+                aria-label={tCustomer("ui.cart.closeVouchers")}
+              >
                 <X size={18} />
               </button>
             </div>
-            {appliedVoucher && <p className="border-b border-border px-5 py-3 text-xs text-muted-foreground">{tCustomer("ui.cart.removeCurrentBeforeSwitch")}</p>}
-            <div className="grid gap-2 border-b border-border px-5 py-4 sm:grid-cols-[minmax(0,1fr)_160px]">
+            {appliedVoucher && (
+              <p className="border-b border-slate-100 px-6 py-3 text-xs text-muted-foreground dark:border-border/60">
+                {tCustomer("ui.cart.removeCurrentBeforeSwitch")}
+              </p>
+            )}
+            <div className="grid gap-2.5 border-b border-slate-100 px-6 py-4 dark:border-border/60 sm:grid-cols-[minmax(0,1fr)_160px]">
               <label className="relative">
-                <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                <Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <span className="sr-only">{tCustomer("ui.voucherHub.searchLabel")}</span>
-                <input value={voucherSearch} onChange={(event) => setVoucherSearch(event.target.value)} placeholder={tCustomer("ui.cart.searchVouchers")} className="h-10 w-full rounded-lg border border-border bg-input-background pl-9 pr-3 text-sm text-foreground outline-none focus:border-primary" />
+                <input
+                  value={voucherSearch}
+                  onChange={(event) => setVoucherSearch(event.target.value)}
+                  placeholder={tCustomer("ui.cart.searchVouchers")}
+                  className="h-10 w-full rounded-full border border-slate-200/90 bg-slate-50/70 pl-9 pr-3.5 text-sm text-foreground outline-none transition focus:border-primary focus:bg-white dark:border-border dark:bg-secondary/40"
+                />
               </label>
-              <select value={voucherTypeFilter} onChange={(event) => setVoucherTypeFilter(event.target.value as "all" | Voucher["type"])} className="h-10 rounded-lg border border-border bg-input-background px-3 text-sm text-foreground outline-none focus:border-primary" aria-label={tCustomer("ui.cart.filterVoucherType")}>
+              <select
+                value={voucherTypeFilter}
+                onChange={(event) => setVoucherTypeFilter(event.target.value as "all" | Voucher["type"])}
+                className="h-10 rounded-full border border-slate-200/90 bg-slate-50/70 px-3.5 text-sm text-foreground outline-none transition focus:border-primary focus:bg-white dark:border-border dark:bg-secondary/40"
+                aria-label={tCustomer("ui.cart.filterVoucherType")}
+              >
                 <option value="all">{tCustomer("ui.cart.allTypes")}</option>
                 <option value="percent">{tCustomer("ui.cart.percentageOff")}</option>
                 <option value="fixed">{tCustomer("ui.cart.fixedAmount")}</option>
                 <option value="bogo">{tCustomer("ui.cart.buyOneGetOne")}</option>
               </select>
             </div>
-            <div className="min-h-0 space-y-2 overflow-y-auto px-5 py-4">
+            <div className="min-h-0 space-y-2.5 overflow-y-auto px-6 py-4">
               {allVoucherOptions.length === 0 ? (
-                <p className="rounded-lg bg-secondary px-3 py-6 text-center text-sm text-muted-foreground">{tCustomer("ui.cart.noMatch")}</p>
+                <p className="py-8 text-center text-sm text-muted-foreground">{tCustomer("ui.cart.noMatch")}</p>
               ) : (
                 allVoucherOptions.map((option) => (
                   <VoucherOptionCard
@@ -699,59 +993,35 @@ export default function CartPage() {
         </div>
       )}
 
-      <div className="rounded-xl border border-border p-4 mb-6 space-y-2">
-        <div className="flex justify-between text-sm">
-          <span className="text-muted-foreground">{tCustomer("ui.cart.subtotalSelected", { count: selectedKeys.size })}</span>
-          <ReferencePrice amountMYR={subtotal} className="font-semibold text-foreground tabular-nums" />
-        </div>
-        {discount > 0 && (
-          <div className="flex justify-between text-sm">
-            <span className="text-muted-foreground">{tCustomer("ui.cart.discount")}</span>
-            <span className="font-semibold text-primary tabular-nums">−<ReferencePrice amountMYR={discount} /></span>
-          </div>
-        )}
-        <div className="flex justify-between text-base pt-2 border-t border-border">
-          <span className="font-bold text-foreground">{tCustomer("ui.cart.total")}</span>
-          <ReferencePrice amountMYR={total} showSettlementMYR className="font-bold text-primary tabular-nums" />
-        </div>
-      </div>
-
-      {selectedKeys.size > 0 ? (
-        <Link
-          href={appliedVoucher ? `/customer/checkout?voucher=${encodeURIComponent(appliedVoucher.code)}${appliedClaimId ? `&claim=${encodeURIComponent(appliedClaimId)}` : ""}` : "/customer/checkout"}
-          transitionTypes={[NAV_FORWARD]}
-          className="inline-flex h-12 w-full items-center justify-center rounded-full bg-primary px-4 text-base font-medium text-primary-foreground transition-all hover:bg-primary/90"
-        >
-          {tCustomer("strictMigration.cart.proceedSelected", { count: selectedKeys.size })}
-        </Link>
-      ) : (
-        <Button type="button" className="h-12 w-full rounded-full text-base" disabled>
-          {tCustomer("ui.actions.proceedCheckout")}
-        </Button>
-      )}
-
+      {/* Stay Details Dialog */}
       <Dialog open={stayInfoIndex !== null} onOpenChange={(open) => { if (!open) setStayInfoIndex(null); }}>
         {stayInfoItem && stayInfoActivity && stayInfoDetails && (
-          <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg">
+          <DialogContent className="max-h-[85dvh] overflow-y-auto rounded-2xl sm:max-w-lg">
             <DialogHeader>
               <DialogTitle>{tCustomer("ui.property.stayDetails")}</DialogTitle>
               <DialogDescription>{stayInfoActivity.name}</DialogDescription>
             </DialogHeader>
             <dl className="grid gap-3 text-sm sm:grid-cols-2">
-              {stayInfoSlot && <div className="sm:col-span-2"><dt className="text-muted-foreground">{tCustomer("ui.property.yourSelection")}</dt><dd className="mt-1 font-semibold text-foreground">{formatStayRange(stayInfoSlot.startsAt, stayInfoItem.nights ?? 1)} · {tCustomer("ui.property.roomsCount", { count: stayInfoItem.qty })}</dd></div>}
-              <div><dt className="text-muted-foreground">{tCustomer("ui.property.primaryGuestName")}</dt><dd className="mt-1 font-semibold text-foreground">{stayInfoDetails.primaryGuestName}</dd></div>
-              <div><dt className="text-muted-foreground">{tCustomer("ui.property.adults")}</dt><dd className="mt-1 font-semibold text-foreground">{stayInfoDetails.adults}</dd></div>
-              <div><dt className="text-muted-foreground">{tCustomer("ui.property.estimatedArrival")}</dt><dd className="mt-1 font-semibold text-foreground">{tCustomer(`ui.property.arrivalLabels.${stayInfoDetails.estimatedArrival}`)}</dd></div>
-              {stayInfoDetails.additionalGuestNames?.length ? <div><dt className="text-muted-foreground">{tCustomer("ui.property.additionalGuests")}</dt><dd className="mt-1 font-semibold text-foreground">{stayInfoDetails.additionalGuestNames.join(", ")}</dd></div> : null}
-              {stayInfoDetails.specialRequest && <div className="sm:col-span-2"><dt className="text-muted-foreground">{tCustomer("ui.property.specialRequest")}</dt><dd className="mt-1 whitespace-pre-wrap font-semibold text-foreground">{stayInfoDetails.specialRequest}</dd></div>}
+              {stayInfoSlot && (
+                <div className="sm:col-span-2">
+                  <dt className="text-xs text-muted-foreground">{tCustomer("ui.property.yourSelection")}</dt>
+                  <dd className="mt-0.5 font-semibold text-foreground">{formatStayRange(stayInfoSlot.startsAt, stayInfoItem.nights ?? 1)} · {tCustomer("ui.property.roomsCount", { count: stayInfoItem.qty })}</dd>
+                </div>
+              )}
+              <div><dt className="text-xs text-muted-foreground">{tCustomer("ui.property.primaryGuestName")}</dt><dd className="mt-0.5 font-semibold text-foreground">{stayInfoDetails.primaryGuestName}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">{tCustomer("ui.property.adults")}</dt><dd className="mt-0.5 font-semibold text-foreground">{stayInfoDetails.adults}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">{tCustomer("ui.property.estimatedArrival")}</dt><dd className="mt-0.5 font-semibold text-foreground">{tCustomer(`ui.property.arrivalLabels.${stayInfoDetails.estimatedArrival}`)}</dd></div>
+              {stayInfoDetails.additionalGuestNames?.length ? <div><dt className="text-xs text-muted-foreground">{tCustomer("ui.property.additionalGuests")}</dt><dd className="mt-0.5 font-semibold text-foreground">{stayInfoDetails.additionalGuestNames.join(", ")}</dd></div> : null}
+              {stayInfoDetails.specialRequest && <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">{tCustomer("ui.property.specialRequest")}</dt><dd className="mt-0.5 whitespace-pre-wrap font-medium text-foreground">{stayInfoDetails.specialRequest}</dd></div>}
             </dl>
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setStayInfoIndex(null)}>{tCustomer("ui.property.cancel")}</Button>
-              <Button type="button" onClick={() => { if (stayInfoIndex !== null) openStayEditor(stayInfoIndex); }}>{tCustomer("ui.property.editStayDetails")}</Button>
+              <Button type="button" variant="outline" className="rounded-full" onClick={() => setStayInfoIndex(null)}>{tCustomer("ui.property.cancel")}</Button>
+              <Button type="button" className="rounded-full" onClick={() => { if (stayInfoIndex !== null) openStayEditor(stayInfoIndex); }}>{tCustomer("ui.property.editStayDetails")}</Button>
             </DialogFooter>
           </DialogContent>
         )}
       </Dialog>
+
       {stayEditIndex !== null && stayEditItem && (
         <StayGuestDetailsDialog
           key={`${stayEditItem.cartItemId ?? stayEditIndex}:${stayDialogKey}`}

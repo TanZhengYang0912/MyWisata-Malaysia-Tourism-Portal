@@ -72,7 +72,7 @@ export default function VendorAnnouncementDetailPage({ params }: { params: Promi
   return (
     <div className="w-full space-y-6">
       <Link href="/vendor/announcements" className="vp-btn-secondary group inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold outline-none">
-        <ArrowLeftIcon size={15} className="transition-transform duration-150 group-hover:-translate-x-0.5 motion-reduce:transform-none" aria-hidden="true" /> {t('ui.announcements.backToInbox')}
+        <ArrowLeftIcon size={15} className="vp-ico-arrow-l" aria-hidden="true" /> {t('ui.announcements.backToInbox')}
       </Link>
 
       <VendorPageHeader
@@ -80,12 +80,14 @@ export default function VendorAnnouncementDetailPage({ params }: { params: Promi
         description={announcement ? `${announcement.senderCode} · ${formatDateTime(announcement.createdAt, locale, { timeZone: 'Asia/Kuala_Lumpur' })}` : undefined}
       />
 
+      <div className="vp-dispatch-rule" aria-hidden="true" />
+
       {loading ? (
-        <div className="h-44 animate-pulse rounded-2xl border border-border bg-card" />
+        <div className="vp-stage-tint h-44 animate-pulse rounded-[22px]" />
       ) : error || !announcement ? (
         <p role="alert" className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error ?? t('ui.announcements.notFound')}</p>
       ) : (
-        <article className="rounded-2xl border border-border bg-card p-6 shadow-none sm:p-8">
+        <article className="vp-stage-tint rounded-[22px] p-6 sm:p-8">
           {readError && <p role="alert" className="mb-4 rounded-xl bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">{readError}</p>}
           <p className="whitespace-pre-wrap text-[15px] leading-7 text-foreground">{announcement.body}</p>
           {announcement.campaignId && (
@@ -93,7 +95,7 @@ export default function VendorAnnouncementDetailPage({ params }: { params: Promi
               href={`/vendor/events/${announcement.campaignId}`}
               className="vp-btn-primary group mt-7 inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-semibold outline-none"
             >
-              {t('ui.announcements.viewEvent')} <ArrowRightIcon size={15} className="transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transform-none" aria-hidden="true" />
+              {t('ui.announcements.viewEvent')} <ArrowRightIcon size={15} className="vp-ico-arrow-r" aria-hidden="true" />
             </Link>
           )}
         </article>

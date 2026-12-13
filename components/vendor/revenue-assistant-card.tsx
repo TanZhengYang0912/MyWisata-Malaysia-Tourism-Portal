@@ -104,10 +104,10 @@ export function VendorRevenueAssistantCard() {
 
   return (
     <section className={`${DASHBOARD_CARD} p-6`}>
-      <div className="flex flex-col gap-3 border-b border-border/60 pb-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2.5">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary/90 text-primary dark:bg-secondary dark:text-secondary-foreground" aria-hidden="true">
-            <StarsMinimalisticIcon size={18} />
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/[0.08] text-primary shadow-[inset_0_1px_0_rgba(255,255,255,0.7)] dark:bg-primary/20 dark:text-secondary-foreground dark:shadow-none" aria-hidden="true">
+            <StarsMinimalisticIcon size={17} />
           </span>
           <h2 className={DASHBOARD_SECTION_TITLE}>{t("ui.revenueAssistant.title")}</h2>
         </div>
@@ -116,14 +116,14 @@ export function VendorRevenueAssistantCard() {
           onClick={generate}
           disabled={loading}
           aria-busy={loading}
-          className="group inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center self-start rounded-full bg-secondary/90 px-4 py-1.5 text-xs font-semibold text-primary shadow-[0_1px_2px_rgba(1,0,102,0.05)] transition-[background-color,box-shadow,transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-[0.5px] hover:bg-secondary hover:shadow-[0_6px_16px_-6px_rgba(1,0,102,0.22)] active:translate-y-0 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:opacity-70 motion-reduce:transform-none dark:bg-secondary dark:text-secondary-foreground dark:hover:bg-primary/25 dark:shadow-none sm:self-auto"
+          className="vp-btn-secondary group inline-flex min-h-8 shrink-0 cursor-pointer items-center justify-center self-start px-3.5 py-1.5 text-xs font-medium outline-none disabled:cursor-not-allowed disabled:opacity-70 sm:self-auto"
         >
           <span className="inline-grid items-center justify-items-center">
             <span
               className={`col-start-1 row-start-1 inline-flex items-center gap-1.5 transition-opacity duration-150 ${loading ? "opacity-0" : "opacity-100"}`}
               aria-hidden={loading}
             >
-              <RefreshIcon size={14} className="transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:rotate-90 motion-reduce:transform-none" aria-hidden="true" />
+              <RefreshIcon size={14} className="vp-ico-spin" aria-hidden="true" />
               <span>{t("ui.revenueAssistant.regenerate")}</span>
             </span>
             <span
@@ -137,27 +137,27 @@ export function VendorRevenueAssistantCard() {
         </button>
       </div>
 
-      <div className="pt-4">
+      <div className="pt-2">
         {error && !cached && <p className="text-sm text-destructive">{error}</p>}
         {!error && !cached && loading && <p className="text-sm text-muted-foreground">{t("ui.revenueAssistant.generatingActions")}</p>}
         {cached && (
           <div>
             {hasActions ? (
-              <ul className="divide-y divide-border/60">
+              <ul className="space-y-1">
                 {cached.actions.map((action, index) => {
                   const destination = actionDestination(action);
                   return (
                     <li
                       key={`${action.productId ?? "action"}-${index}`}
-                      className="-mx-2 flex flex-col gap-3 rounded-2xl px-3 py-3.5 transition-colors duration-150 first:pt-2 last:pb-1 hover:bg-muted/45 sm:flex-row sm:items-center sm:justify-between"
+                      className="vp-row-interactive -mx-2.5 flex flex-col gap-3 rounded-2xl px-3 py-3 sm:flex-row sm:items-center sm:justify-between"
                     >
                       <p className="text-sm leading-relaxed text-foreground">{action.message}</p>
                       <Link
                         href={destination.href}
-                        className="group inline-flex min-h-8 shrink-0 items-center gap-1.5 self-start rounded-full bg-secondary/75 px-3.5 py-1 text-xs font-semibold text-primary transition-[background-color,transform,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-secondary hover:shadow-[0_4px_12px_-6px_rgba(1,0,102,0.22)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card motion-reduce:transform-none dark:bg-secondary dark:text-secondary-foreground sm:self-center"
+                        className="vp-btn-secondary group inline-flex min-h-8 shrink-0 items-center gap-1.5 self-start px-3.5 py-1 text-xs font-medium outline-none sm:self-center"
                       >
                         {t(destination.labelKey)}
-                        <ArrowRightIcon size={13} className="transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5 motion-reduce:transform-none" aria-hidden="true" />
+                        <ArrowRightIcon size={13} className="vp-ico-arrow-r" aria-hidden="true" />
                       </Link>
                     </li>
                   );

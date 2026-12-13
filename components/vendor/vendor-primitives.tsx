@@ -1,13 +1,208 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { memo, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { AltArrowDownIcon } from '@solar-icons/react/linear/alt-arrow-down';
+import { CheckIcon } from '@solar-icons/react/linear/check';
 import { CloseIcon } from '@solar-icons/react/linear/close';
+import { CopyIcon } from '@solar-icons/react/linear/copy';
 import { DownloadMinimalisticIcon } from '@solar-icons/react/linear/download-minimalistic';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { workspaceInitials } from '@/components/layout/portal-sidebar';
 import { useHorizontalSlider } from '@/components/vendor/use-sliding-indicator';
 import { cn } from '@/components/utils';
+
+/** @deprecated Retained for backwards compatibility; VendorCustomerAvatar now uses real photos or a single monochrome default. */
+export const CUSTOMER_AVATAR_HUES = [217, 167, 26, 268, 342] as const;
+
+/** @deprecated Retained for backwards compatibility; VendorCustomerAvatar now uses real photos or a single monochrome default. */
+export function customerAvatarHue(seed?: string | null): number {
+  const normalized = (seed ?? '').trim().toLowerCase();
+  if (!normalized) return CUSTOMER_AVATAR_HUES[0];
+  let hash = 2166136261;
+  for (let index = 0; index < normalized.length; index += 1) {
+    hash ^= normalized.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return CUSTOMER_AVATAR_HUES[Math.abs(hash) % CUSTOMER_AVATAR_HUES.length];
+}
+
+const DEFAULT_AVATAR_NAMES = new Set([
+  'default-avatar.png',
+  'default-avatar.jpg',
+  'default-avatar.jpeg',
+  'default-avatar.webp',
+  'default-avatar.svg',
+]);
+
+/**
+ * Resolves a customer profile photo URL, treating blank strings and bundled
+ * default placeholder filenames as empty so the unified calm monochrome
+ * default avatar renders cleanly instead.
+ */
+export function resolveCustomerAvatarSrc(value?: string | null): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const filename = trimmed.split(/[?#]/)[0]?.split('/').pop()?.toLowerCase() ?? '';
+  if (DEFAULT_AVATAR_NAMES.has(filename)) return null;
+  return trimmed;
+}
+
+/**
+ * Shared circular customer avatar used across all operational customer lists in
+ * the Vendor & Outlet Portals (Orders, Bookings, Redemptions, Event Orders, Scanner).
+ * Renders the customer's real uploaded photo when available, and gracefully falls
+ * back to a single unified calm monochrome monogram (never multicolor pastels).
+ */
+export function VendorCustomerAvatar({
+  name,
+  src,
+  size = 'md',
+  className,
+}: {
+  name: string;
+  src?: string | null;
+  seed?: string | null;
+  size?: 'sm' | 'md';
+  className?: string;
+}) {
+  const resolvedSrc = resolveCustomerAvatarSrc(src);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const showImage = Boolean(resolvedSrc && failedSrc !== resolvedSrc);
+
+  return (
+    <span
+      aria-hidden="true"
+      data-vp-avatar=""
+      data-vp-avatar-size={size}
+      data-has-image={showImage ? 'true' : undefined}
+      className={cn('vp-customer-avatar', className)}
+    >
+      {showImage && resolvedSrc ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={resolvedSrc}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailedSrc(resolvedSrc)}
+        />
+      ) : (
+        workspaceInitials(name)
+      )}
+    </span>
+  );
+}
+
+export async function copyToClipboard(text: string): Promise<void> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.setAttribute('readonly', '');
+  textarea.style.position = 'fixed';
+  textarea.style.opacity = '0';
+  document.body.appendChild(textarea);
+  textarea.select();
+  const ok = document.execCommand('copy');
+  document.body.removeChild(textarea);
+  if (!ok) {
+    throw new Error('Clipboard is unavailable');
+  }
+}
+
+/**
+ * Unified inline copy control for IDs and codes across the Vendor & Outlet Portals.
+ * Desktop fine-pointer mice reveal the icon smoothly on row/group hover or focus;
+ * phones, tablets, and touch devices keep it persistently visible with an expanded
+ * touch hit area so tapping never misses.
+ */
+export function VendorCopyButton({
+  value,
+  label,
+  copiedLabel,
+  onCopy = copyToClipboard,
+  onCopied,
+  onCopyError,
+  stopPropagation = true,
+  size = 'xs',
+  alwaysVisible = false,
+  className,
+}: {
+  value: string;
+  label: string;
+  copiedLabel?: string;
+  onCopy?: (value: string) => Promise<void>;
+  onCopied?: (value: string) => void;
+  onCopyError?: (value: string) => void;
+  stopPropagation?: boolean;
+  size?: 'xs' | 'sm';
+  alwaysVisible?: boolean;
+  className?: string;
+}) {
+  const [copied, setCopied] = useState(false);
+  const resetTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (resetTimerRef.current !== null) {
+        window.clearTimeout(resetTimerRef.current);
+      }
+    };
+  }, []);
+
+  async function handleCopy() {
+    try {
+      await onCopy(value);
+      setCopied(true);
+      if (resetTimerRef.current !== null) {
+        window.clearTimeout(resetTimerRef.current);
+      }
+      resetTimerRef.current = window.setTimeout(() => {
+        setCopied(false);
+        resetTimerRef.current = null;
+      }, 1600);
+      onCopied?.(value);
+    } catch {
+      onCopyError?.(value);
+    }
+  }
+
+  const iconSize = size === 'sm' ? 14 : 13;
+  const activeTitle = copied ? (copiedLabel ?? label) : label;
+
+  return (
+    <button
+      type="button"
+      data-vp-copy-btn=""
+      data-copied={copied ? 'true' : undefined}
+      aria-label={activeTitle}
+      title={activeTitle}
+      onClick={(event) => {
+        if (stopPropagation) event.stopPropagation();
+        void handleCopy();
+      }}
+      className={cn(
+        'relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-secondary hover:text-primary focus-visible:ring-2 focus-visible:ring-primary/35 active:scale-95 motion-reduce:transform-none',
+        'before:absolute before:-inset-1.5 before:content-[""] lg:before:inset-0',
+        size === 'sm' ? 'size-7' : 'size-6',
+        !alwaysVisible && 'vp-copy-trigger',
+        copied && 'text-emerald-600 dark:text-emerald-300',
+        className,
+      )}
+    >
+      {copied ? (
+        <CheckIcon size={iconSize} className="text-emerald-600 dark:text-emerald-300" aria-hidden="true" />
+      ) : (
+        <CopyIcon size={iconSize} className="vp-ico-tilt" aria-hidden="true" />
+      )}
+    </button>
+  );
+}
 
 /**
  * Smooth spatial entrance wrapper for every Vendor Portal route so switching
@@ -36,19 +231,14 @@ const TONE_VALUE_CLASS: Record<NonNullable<MetricStripItem['tone']>, string> = {
   default: 'text-foreground',
   primary: 'text-primary',
   positive: 'text-emerald-700 dark:text-emerald-300',
-  warning: 'text-amber-700 dark:text-amber-300',
+  warning: 'text-amber-800 dark:text-amber-300',
   danger: 'text-rose-700 dark:text-rose-300',
 };
 
-const INSET_LEFT_DIVIDER =
-  "before:content-[''] before:pointer-events-none before:absolute before:left-0 before:inset-y-2.5 before:w-px before:bg-border";
-const INSET_LEFT_DIVIDER_SM =
-  "sm:before:content-[''] sm:before:pointer-events-none sm:before:absolute sm:before:left-0 sm:before:inset-y-2.5 sm:before:w-px sm:before:bg-border";
-
 /**
  * Open borderless typographic summary strip: flush-left alignment with the
- * page title, short inset vertical hairlines, crisp label + tabular figure,
- * optional hover tooltip via `hint`, and a smooth brand bottom active bar.
+ * page title, generous breathing room instead of heavy grid lines, crisp label
+ * + tabular figure, optional hover tooltip via `hint`, and a smooth active bar.
  */
 export function VendorMetricStrip({
   items,
@@ -70,23 +260,18 @@ export function VendorMetricStrip({
       ref={stripRef}
       aria-label={ariaLabel}
       className={cn(
-        'relative grid grid-cols-2 items-stretch border-b border-border sm:flex sm:flex-nowrap',
+        'relative grid grid-cols-2 items-stretch gap-x-8 gap-y-5 sm:flex sm:flex-nowrap sm:gap-x-10 lg:gap-x-12',
         className,
       )}
     >
-      {items.map((item, index) => {
+      {items.map((item) => {
         const toneClass = TONE_VALUE_CLASS[item.tone ?? 'default'];
         const tooltip = typeof item.hint === 'string' ? item.hint : undefined;
-        const dividerClass = cn(
-          index >= 2 && 'border-t border-border sm:border-t-0',
-          index % 2 === 1 ? INSET_LEFT_DIVIDER : index > 0 ? INSET_LEFT_DIVIDER_SM : undefined,
-        );
-        const mobileColPadding = index % 2 === 0 ? 'pl-0 pr-3' : 'pl-4 pr-0';
         const inner = (
           <>
             <span
               className={cn(
-                'text-xs transition-colors duration-150',
+                'text-[12.5px] transition-colors duration-150',
                 item.active
                   ? 'font-semibold text-primary'
                   : 'font-medium text-muted-foreground group-hover:text-foreground/80',
@@ -96,7 +281,7 @@ export function VendorMetricStrip({
             </span>
             <span
               className={cn(
-                'mt-1 text-xl font-bold leading-none tracking-[-0.025em] tabular-nums transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-[1px] motion-reduce:transform-none sm:text-[1.375rem]',
+                'mt-1.5 text-[1.375rem] font-semibold leading-none tracking-[-0.03em] tabular-nums transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-[1px] motion-reduce:transform-none sm:text-[1.625rem]',
                 toneClass,
               )}
             >
@@ -115,12 +300,10 @@ export function VendorMetricStrip({
               aria-pressed={item.active}
               data-no-press="true"
               className={cn(
-                'group relative flex min-w-0 cursor-pointer flex-col items-start bg-transparent py-2.5 text-left outline-none transition-[background-color,transform] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.988] focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40 motion-reduce:transform-none sm:flex-1 sm:basis-0 sm:px-4 sm:py-3.5 sm:first:pl-0 sm:last:pr-0 lg:px-5',
-                mobileColPadding,
-                dividerClass,
+                'group relative flex min-w-0 cursor-pointer flex-col items-start rounded-xl px-2.5 py-2.5 -mx-2.5 text-left outline-none transition-[background-color,transform] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.988] focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 motion-reduce:transform-none sm:flex-1 sm:basis-0 sm:mx-0 sm:px-3 sm:py-3 sm:first:-ml-3',
                 item.active
-                  ? 'bg-transparent dark:bg-primary/10'
-                  : 'hover:bg-muted/45',
+                  ? 'bg-[var(--vp-surface-tint-hover,rgba(17,24,39,0.048))] dark:bg-primary/12'
+                  : 'bg-transparent hover:bg-[var(--vp-surface-tint,rgba(17,24,39,0.026))] dark:hover:bg-white/[0.04]',
               )}
             >
               {inner}
@@ -128,11 +311,8 @@ export function VendorMetricStrip({
                 <span
                   aria-hidden="true"
                   className={cn(
-                    'pointer-events-none absolute bottom-0 h-[2px] rounded-full bg-primary',
-                    index % 2 === 0 ? 'left-0 right-3' : 'left-4 right-0',
-                    slider.ready
-                      ? 'sm:hidden'
-                      : 'sm:inset-x-4 sm:group-first:left-0 sm:group-last:right-0 lg:inset-x-5 lg:group-first:left-0 lg:group-last:right-0',
+                    'pointer-events-none absolute bottom-0 inset-x-3 h-[2px] rounded-full bg-primary',
+                    slider.ready ? 'sm:hidden' : '',
                   )}
                 />
               )}
@@ -144,11 +324,7 @@ export function VendorMetricStrip({
           <div
             key={item.key}
             title={tooltip}
-            className={cn(
-              'relative flex min-w-0 flex-col items-start bg-transparent py-2.5 sm:flex-1 sm:basis-0 sm:px-4 sm:py-3.5 sm:first:pl-0 sm:last:pr-0 lg:px-5',
-              mobileColPadding,
-              dividerClass,
-            )}
+            className="relative flex min-w-0 flex-col items-start bg-transparent py-1.5 sm:flex-1 sm:basis-0 sm:py-2"
           >
             {inner}
           </div>
@@ -213,7 +389,7 @@ export function UnderlineTabs<T extends string>({
       role="group"
       aria-label={ariaLabel}
       className={cn(
-        'relative flex max-w-full items-stretch gap-4 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-5 lg:gap-6',
+        'relative flex max-w-full items-stretch gap-5 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-6 lg:gap-7',
         !borderless &&
           'before:pointer-events-none before:absolute before:inset-x-0 before:bottom-0 before:h-px before:bg-border',
         className,
@@ -230,7 +406,7 @@ export function UnderlineTabs<T extends string>({
             onClick={() => onChange(option.value)}
             className={cn(
               'group relative inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap border-0 outline-none transition-[color,transform] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96] motion-reduce:transform-none before:pointer-events-none before:absolute before:-inset-x-2.5 before:inset-y-1 before:-z-10 before:rounded-lg before:bg-muted/80 before:opacity-0 before:transition-opacity before:duration-150 hover:before:opacity-100 after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:rounded-full after:transition-opacity after:duration-150 focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/35',
-              size === 'sm' ? 'py-1.5 text-xs sm:py-2' : 'py-2 text-[13px] sm:py-2.5 sm:text-sm',
+              size === 'sm' ? 'py-2 text-xs sm:py-2.5' : 'py-2.5 text-[13px] sm:py-3 sm:text-sm',
               active
                 ? cn('font-semibold text-primary', slider.ready ? 'after:opacity-0' : 'after:bg-primary after:opacity-100')
                 : 'font-medium text-muted-foreground hover:text-foreground after:opacity-0',
@@ -241,8 +417,9 @@ export function UnderlineTabs<T extends string>({
             <span>{option.label}</span>
             {option.count !== undefined && (
               <span
+                key={option.count}
                 className={cn(
-                  'tabular-nums text-xs transition-colors duration-150',
+                  'vp-badge-pop tabular-nums text-xs transition-colors duration-150',
                   active ? 'font-semibold text-primary/80' : 'font-normal text-muted-foreground/80 group-hover:text-foreground/70',
                 )}
               >
@@ -288,7 +465,7 @@ export function UnderlineSectionTabs<T extends string>({
     <Tabs
       value={value}
       onValueChange={(next) => onValueChange(next as T)}
-      className={cn('gap-0', className)}
+      className={cn('gap-6', className)}
     >
       {children}
     </Tabs>
@@ -318,7 +495,7 @@ export function UnderlineSectionTabsList<T extends string>({
       ref={listRef}
       aria-label={ariaLabel}
       className={cn(
-        'relative flex h-auto w-full max-w-full items-stretch justify-start gap-4 overflow-x-auto rounded-none bg-transparent p-0 whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-5 lg:gap-6',
+        'relative flex h-auto w-full max-w-full items-stretch justify-start gap-5 overflow-x-auto rounded-none bg-transparent p-0 whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-6 lg:gap-7',
         !borderless &&
           'before:pointer-events-none before:absolute before:inset-x-0 before:bottom-0 before:h-px before:bg-border',
         className,
@@ -332,7 +509,7 @@ export function UnderlineSectionTabsList<T extends string>({
           className={cn(
             'group relative h-auto flex-none shrink-0 cursor-pointer items-center gap-1.5 rounded-none border-0 bg-transparent px-0 font-medium text-muted-foreground shadow-none outline-none transition-[color,transform] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96] motion-reduce:transform-none before:pointer-events-none before:absolute before:-inset-x-2.5 before:inset-y-1 before:-z-10 before:rounded-lg before:bg-muted/80 before:opacity-0 before:transition-opacity before:duration-150 hover:text-foreground hover:before:opacity-100 after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:rounded-full after:bg-primary after:opacity-0 after:transition-opacity after:duration-150 focus-visible:border-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 focus-visible:rounded-lg data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-primary data-[state=active]:shadow-none dark:data-[state=active]:bg-transparent dark:data-[state=active]:text-primary',
             slider.ready ? 'data-[state=active]:after:opacity-0' : 'data-[state=active]:after:opacity-100',
-            size === 'sm' ? 'py-1.5 text-xs sm:py-2' : 'py-2 text-[13px] sm:py-2.5 sm:text-sm',
+            size === 'sm' ? 'py-2 text-xs sm:py-2.5' : 'py-2.5 text-[13px] sm:py-3 sm:text-sm',
             tabClassName,
           )}
         >
@@ -524,7 +701,7 @@ export function VendorExportMenu({
         <DownloadMinimalisticIcon
           size={15}
           aria-hidden="true"
-          className="transition-transform duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-y-[1px] motion-reduce:transform-none"
+          className="vp-ico-down"
         />
         <span>{label}</span>
         <AltArrowDownIcon
@@ -562,11 +739,21 @@ export function VendorExportMenu({
   );
 }
 
+// Radix keeps the panel mounted during its exit. Keep its last visible
+// contents too, even when the caller has already cleared the selected row.
+const InspectorContents = memo(function InspectorContents({ children }: {
+  open: boolean;
+  children: ReactNode;
+}) {
+  return <>{children}</>;
+}, (_, next) => !next.open);
+
 /**
  * Context-preserving right-hand slide-over sheet (desktop) / bottom sheet (mobile)
  * with calm navy-tinted backdrop blur and smooth entrance choreography.
  */
 export function VendorSlideOver({
+  inspector = false,
   open,
   onClose,
   title,
@@ -578,6 +765,7 @@ export function VendorSlideOver({
   bodyClassName,
   children,
 }: {
+  inspector?: boolean;
   open: boolean;
   onClose: () => void;
   title: ReactNode;
@@ -590,9 +778,10 @@ export function VendorSlideOver({
   children: ReactNode;
 }) {
   const titleId = useId();
+  const returnFocus = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (inspector || !open) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKeyDown = (event: KeyboardEvent) => {
@@ -605,9 +794,70 @@ export function VendorSlideOver({
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [open, onClose]);
+  }, [inspector, open, onClose]);
 
-  if (!open) return null;
+  if (!open && !inspector) return null;
+
+  const contents = (
+    <>
+      <header className="flex shrink-0 items-start justify-between gap-4 border-b border-border px-5 py-4 sm:px-6 sm:py-5">
+        <div className="min-w-0 flex-1">
+          {headerExtra}
+          <h2 id={titleId} className="break-words text-lg font-bold tracking-[-0.015em] text-foreground">
+            {title}
+          </h2>
+          {subtitle && (
+            <p className="mt-1 text-xs text-muted-foreground">{subtitle}</p>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={closeLabel}
+          className="vp-btn-secondary group inline-flex size-9 shrink-0 cursor-pointer items-center justify-center outline-none"
+        >
+          <CloseIcon size={17} className="vp-ico-close" aria-hidden="true" />
+        </button>
+      </header>
+      <div className={cn('min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6', bodyClassName)}>{children}</div>
+      {footer && (
+        <footer className="shrink-0 border-t border-border bg-card/95 px-5 py-4 sm:px-6">
+          {footer}
+        </footer>
+      )}
+    </>
+  );
+
+  if (inspector) {
+    return (
+      <Dialog open={open} onOpenChange={next => { if (!next) onClose(); }}>
+        <DialogContent
+          hideCloseButton
+          aria-describedby={undefined}
+          data-vp-inspector=""
+          overlayClassName="vp-inspector-overlay"
+          className={cn('flex flex-col gap-0 overflow-hidden p-0', maxWidthClass)}
+          onOpenAutoFocus={() => {
+            returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+          }}
+          onCloseAutoFocus={event => {
+            event.preventDefault();
+            const target = returnFocus.current;
+            const fallback =
+              document.querySelector<HTMLElement>('[data-vp-workspace] [role="tab"][data-state="active"]') ??
+              document.querySelector<HTMLElement>('[data-vp-workspace] input[type="search"]') ??
+              document.querySelector<HTMLElement>('[data-vp-workspace] button:not(:disabled), [data-vp-workspace] a[href]');
+            (target?.isConnected && target !== document.body ? target : fallback)?.focus({ preventScroll: true });
+          }}
+        >
+          <InspectorContents open={open}>
+            <DialogTitle className="sr-only">{title}</DialogTitle>
+            {contents}
+          </InspectorContents>
+        </DialogContent>
+      </Dialog>
+    );
+  }
 
   return (
     <div
@@ -625,31 +875,7 @@ export function VendorSlideOver({
           maxWidthClass,
         )}
       >
-        <header className="flex shrink-0 items-start justify-between gap-4 border-b border-border px-5 py-4 sm:px-6 sm:py-5">
-          <div className="min-w-0 flex-1">
-            {headerExtra}
-            <h2 id={titleId} className="break-words text-lg font-bold tracking-[-0.015em] text-foreground">
-              {title}
-            </h2>
-            {subtitle && (
-              <p className="mt-1 text-xs text-muted-foreground">{subtitle}</p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={closeLabel}
-            className="vp-btn-secondary group inline-flex size-9 shrink-0 cursor-pointer items-center justify-center outline-none"
-          >
-            <CloseIcon size={17} className="transition-transform duration-150 group-hover:rotate-90 motion-reduce:transform-none" aria-hidden="true" />
-          </button>
-        </header>
-        <div className={cn('min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6', bodyClassName)}>{children}</div>
-        {footer && (
-          <footer className="shrink-0 border-t border-border bg-card/95 px-5 py-4 sm:px-6">
-            {footer}
-          </footer>
-        )}
+        {contents}
       </div>
     </div>
   );
@@ -691,7 +917,7 @@ export function VendorDirtyBar({
           <span className="size-2 shrink-0 rounded-full bg-accent" aria-hidden="true" />
           <span className="truncate">{label}</span>
         </span>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="vp-action-group flex shrink-0 items-center gap-2">
           {onDiscard && (
             <button
               type="button"

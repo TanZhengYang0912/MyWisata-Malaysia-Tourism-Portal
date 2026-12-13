@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { BellIcon } from "@solar-icons/react/linear/bell";
+import { CheckReadIcon } from "@solar-icons/react/linear/check-read";
 import { useTranslation } from "react-i18next";
 import { Pagination } from "@/components/shared/pagination";
+import { NotificationRow } from "@/components/shared/notification-row";
 import { useAuth } from "@/components/providers/auth";
 import type { Notification, NotificationBellProps } from "./notification-bell";
 import { formatDateTime } from "@/lib/i18n/format";
@@ -60,7 +62,7 @@ export function NotificationCenter({ scope = "customer", vendorId = null, catego
   const totalPages = loadedPage?.dataKey === dataKey ? loadedPage.totalPages : 1;
   const total = loadedPage?.dataKey === dataKey ? loadedPage.total : 0;
   // Unread is a first-class read-state filter rendered below. Do not render a
-  // second chip when a caller also includes it in its category list.
+  // second tab when a caller also includes it in its category list.
   const categoryOptions = categories.filter((option) => option.value !== "unread");
 
   useLayoutEffect(() => {
@@ -117,7 +119,7 @@ export function NotificationCenter({ scope = "customer", vendorId = null, catego
   async function markRead(id: string) {
     const requestIdentity = identityKey;
     try {
-      const response = await fetch(`/api/notifications/${id}/read?${new URLSearchParams({scope,...(scope === "vendor" && vendorId ? {vendorId} : {})})}`, { method: "PATCH" });
+      const response = await fetch(`/api/notifications/${id}/read?${new URLSearchParams({ scope, ...(scope === "vendor" && vendorId ? { vendorId } : {}) })}`, { method: "PATCH" });
       if (identityRef.current !== requestIdentity) return;
       if (!response.ok) {
         setError({ identityKey: requestIdentity, message: t("notifications.loadError") });
@@ -128,6 +130,7 @@ export function NotificationCenter({ scope = "customer", vendorId = null, catego
       if (identityRef.current === requestIdentity) setError({ identityKey: requestIdentity, message: t("notifications.loadError") });
     }
   }
+
   async function markAll() {
     const requestIdentity = identityKey;
     const markAllParams = new URLSearchParams();
@@ -146,18 +149,113 @@ export function NotificationCenter({ scope = "customer", vendorId = null, catego
     }
   }
 
-  return <div>
-    <div className="mb-5 flex flex-wrap items-center gap-2"><span className="mr-2 text-sm font-semibold text-muted-foreground">{t("filters.filter")}</span>{categoryOptions.map((option) => <button key={option.value} type="button" onClick={() => setFilter(option.value)} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${filter === option.value ? "border-primary bg-primary text-white" : "border-border text-muted-foreground"}`}>{t(option.labelKey ?? CATEGORY_LABEL_KEYS[option.value] ?? option.label)}</button>)}<button type="button" onClick={() => setFilter("unread")} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${filter === "unread" ? "border-primary bg-primary text-white" : "border-border text-muted-foreground"}`}>{t("notifications.unread")}</button><button type="button" onClick={() => void markAll()} className="ml-auto rounded-lg border border-border px-3 py-2 text-xs font-semibold text-primary">{t("notifications.markAllAsRead")}</button></div>
-    {visibleError && <p role="alert" className="mb-4 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">{visibleError}</p>}
-    <div className="rounded-2xl border border-border bg-card">{items.length === 0 ? <p className="p-8 text-center text-sm text-muted-foreground">{t("notifications.noNotificationsFound")}</p> : items.map((item) => {
-      const metadata = { ...item.metadata };
-      if (typeof metadata.resolved_at === "string") {
-        const resolvedTime = Date.parse(metadata.resolved_at);
-        if (Number.isFinite(resolvedTime)) metadata.resolved_at_label = formatDateTime(resolvedTime, locale);
-      }
-      const localized = localizeNotification({ ...item, metadata }, (key, options) => t(key, options));
-      return <div key={item.id} className={`border-b border-border px-5 py-4 last:border-0 ${item.readAt ? "" : "bg-primary/5"}`}><button type="button" onClick={() => void markRead(item.id)} className="w-full text-left"><p className="font-semibold">{localized.title}</p><p className="mt-1 text-sm text-muted-foreground">{localized.body}</p><p className="mt-1 text-xs text-muted-foreground">{formatDateTime(item.createdAt, locale)}</p></button>{item.link && <Link className="mt-2 inline-block text-xs font-semibold text-primary" href={item.link}>{t("notifications.open")}</Link>}</div>;
-    })}</div>
-    <Pagination currentPage={page} totalPages={totalPages} totalItems={total} pageSize={safePageSize} onPageChange={(next) => setPageState({ viewKey: pageViewKey, page: next })} />
-  </div>;
+  const tabs = [
+    ...categoryOptions.map((option) => {
+      const key = option.labelKey ?? CATEGORY_LABEL_KEYS[option.value];
+      return {
+        value: option.value,
+        label: key ? t(key) : option.label,
+      };
+    }),
+    { value: "unread", label: t("notifications.unread") },
+  ];
+
+  return (
+    <div>
+      {/* Clean UnderlineTabs filter bar + quiet Mark all as read action */}
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-4 border-b border-border">
+        <div
+          role="tablist"
+          aria-label={t("filters.filter")}
+          className="hide-scrollbar -mb-px flex items-center gap-6 overflow-x-auto"
+        >
+          {tabs.map((tab) => {
+            const active = filter === tab.value;
+            return (
+              <button
+                key={tab.value}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setFilter(tab.value)}
+                className={`relative cursor-pointer whitespace-nowrap pb-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${
+                  active
+                    ? "font-semibold text-primary"
+                    : "font-medium text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {tab.label}
+                {active && (
+                  <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-primary" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void markAll()}
+          className="mb-2 inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+        >
+          <CheckReadIcon size={15} aria-hidden />
+          <span>{t("notifications.markAllAsRead")}</span>
+        </button>
+      </div>
+
+      {visibleError && (
+        <p role="alert" className="mb-4 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+          {visibleError}
+        </p>
+      )}
+
+      <div className="overflow-hidden rounded-2xl border border-border bg-card divide-y divide-border/70">
+        {items.length === 0 ? (
+          <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
+            <span aria-hidden="true" className="mb-3 flex size-11 items-center justify-center rounded-full bg-muted/80 text-muted-foreground">
+              <BellIcon size={20} aria-hidden />
+            </span>
+            <p className="text-sm font-medium text-muted-foreground">
+              {filter === "unread"
+                ? t("notifications.noUnread")
+                : t("notifications.noNotificationsFound")}
+            </p>
+          </div>
+        ) : (
+          items.map((item) => {
+            const metadata = { ...item.metadata };
+            if (typeof metadata.resolved_at === "string") {
+              const resolvedTime = Date.parse(metadata.resolved_at);
+              if (Number.isFinite(resolvedTime)) metadata.resolved_at_label = formatDateTime(resolvedTime, locale);
+            }
+            const localized = localizeNotification({ ...item, metadata }, (key, options) => t(key, options));
+            return (
+              <NotificationRow
+                key={item.id}
+                item={item}
+                title={localized.title}
+                body={localized.body}
+                locale={locale}
+                translate={(key, options) => t(key, options)}
+                markAsReadLabel={t("notifications.markAsRead")}
+                onMarkRead={(id) => void markRead(id)}
+                onNavigate={(target) => {
+                  if (!target.readAt) void markRead(target.id);
+                }}
+                variant="page"
+              />
+            );
+          })
+        )}
+      </div>
+
+      <Pagination
+        currentPage={page}
+        totalPages={totalPages}
+        totalItems={total}
+        pageSize={safePageSize}
+        onPageChange={(next) => setPageState({ viewKey: pageViewKey, page: next })}
+      />
+    </div>
+  );
 }

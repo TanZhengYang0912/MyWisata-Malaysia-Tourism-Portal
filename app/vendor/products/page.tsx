@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
@@ -248,27 +248,39 @@ export default function VendorProductsPage() {
     }
   }
 
+  const productsAbortRef = useRef<AbortController | null>(null);
+
   const loadProducts = useCallback(async (requestedPage = pagination.page) => {
     if (!vendorId) return;
+    productsAbortRef.current?.abort();
+    const controller = new AbortController();
+    productsAbortRef.current = controller;
     setLoading(true); setError('');
-    const params = new URLSearchParams({
-      page: String(requestedPage),
-      pageSize: '10',
-      q: filters.q,
-      product_type: filters.productType,
-      status: filters.status,
-      outlet_id: filters.outletId,
-      sort: filters.sort,
-      ...(filters.featured ? { featured: 'true' } : {}),
-    });
-    const response = await fetch(`/api/vendors/${vendorId}/products?${params}`, { cache: 'no-store' });
-    const payload = await response.json();
-    if (!response.ok) { setError(payload.error?.message || t('ui.products.loadFailed')); setLoading(false); return; }
-    setProducts(payload.data?.items || []);
-    setServerStats(payload.data?.stats || null);
-    if (typeof payload.data?.outletCount === 'number') setServerOutletCount(payload.data.outletCount);
-    setPagination(payload.data?.pagination || { page: requestedPage, pageSize: 10, total: 0, totalPages: 1 });
-    setLoading(false);
+    try {
+      const params = new URLSearchParams({
+        page: String(requestedPage),
+        pageSize: '10',
+        q: filters.q,
+        product_type: filters.productType,
+        status: filters.status,
+        outlet_id: filters.outletId,
+        sort: filters.sort,
+        ...(filters.featured ? { featured: 'true' } : {}),
+      });
+      const response = await fetch(`/api/vendors/${vendorId}/products?${params}`, { cache: 'no-store', signal: controller.signal });
+      const payload = await response.json();
+      if (controller.signal.aborted) return;
+      if (!response.ok) { setError(payload.error?.message || t('ui.products.loadFailed')); setLoading(false); return; }
+      setProducts(payload.data?.items || []);
+      setServerStats(payload.data?.stats || null);
+      if (typeof payload.data?.outletCount === 'number') setServerOutletCount(payload.data.outletCount);
+      setPagination(payload.data?.pagination || { page: requestedPage, pageSize: 10, total: 0, totalPages: 1 });
+      setLoading(false);
+    } catch {
+      if (controller.signal.aborted) return;
+      setError(t('ui.products.loadFailed'));
+      setLoading(false);
+    }
   }, [filters, pagination.page, t, vendorId]);
 
   useEffect(() => {
@@ -277,7 +289,7 @@ export default function VendorProductsPage() {
   }, [vendorId]);
 
   // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { loadProducts(1); }, [filters, vendorId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setSelectedIds([]); setAllFilteredSelected(false); loadProducts(1); return () => { productsAbortRef.current?.abort(); }; }, [filters, vendorId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Realtime `in` filters accept at most 100 values, matching the outlet fetch above.
   const outletFilter = useMemo(() => outlets.slice(0, 100).map((outlet) => outlet.id).join(','), [outlets]);
@@ -389,7 +401,7 @@ export default function VendorProductsPage() {
   function clearFilters() { setFilters({ q: '', productType: '', status: '', outletId: '', sort: 'newest', featured: false }); }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-7">
       {selectedProduct ? <div key={selectedProduct.id} className="vp-panel-enter"><ProductDetailsPage
         key={selectedProduct.id}
         product={selectedProduct}
@@ -407,7 +419,7 @@ export default function VendorProductsPage() {
         onBack={() => setSelectedProduct(null)}
         onEdit={() => { setEditingProduct(selectedProduct); setShowForm(true); }}
         onUpdate={() => { setSelectedProduct(null); loadProducts(pagination.page); }}
-      /></div> : <div className="vp-panel-enter space-y-5">
+      /></div> : <div className="vp-panel-enter space-y-7">
       <VendorPageHeader
         title={t('ui.products.title')}
         description={isOwner ? t('ui.products.ownerHeaderDescription') : (
@@ -425,7 +437,7 @@ export default function VendorProductsPage() {
             title={t('ui.common.exportCsv')}
             className="vp-btn-secondary group inline-flex size-9 cursor-pointer items-center justify-center p-0 text-xs font-semibold outline-none sm:min-h-10 sm:w-auto sm:gap-2 sm:px-4 sm:py-2 sm:text-sm"
           >
-            <DownloadMinimalisticIcon size={16} aria-hidden="true" className="transition-transform duration-150 group-hover:scale-110 motion-reduce:transform-none" />
+            <DownloadMinimalisticIcon size={16} aria-hidden="true" className="vp-ico-down" />
             <span className="hidden sm:inline">{t('ui.common.exportCsv')}</span>
           </button>
           {canManageOutlet && (
@@ -434,7 +446,7 @@ export default function VendorProductsPage() {
               onClick={() => { setEditingProduct(null); setShowForm(true); }}
               className="vp-btn-primary group inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 px-3 text-xs font-semibold outline-none sm:min-h-10 sm:gap-2 sm:px-4 sm:py-2 sm:text-sm"
             >
-              <AddCircleIcon size={16} aria-hidden="true" className="transition-transform duration-150 group-hover:scale-110 motion-reduce:transform-none" /> {t('ui.products.addListing')}
+              <AddCircleIcon size={16} aria-hidden="true" className="vp-ico-plus" /> {t('ui.products.addListing')}
             </button>
           )}
         </>}
@@ -444,7 +456,7 @@ export default function VendorProductsPage() {
         <aside
           role="note"
           aria-labelledby="products-owner-scope-title"
-          className="flex flex-col gap-3 rounded-2xl border border-border bg-muted px-4 py-3.5 text-sm sm:flex-row sm:items-center sm:justify-between dark:bg-secondary/50"
+          className="vp-stage-tint flex flex-col gap-3 rounded-[20px] px-5 py-4 text-sm sm:flex-row sm:items-center sm:justify-between"
         >
           <div className="min-w-0">
             <p id="products-owner-scope-title" className="font-semibold text-foreground">{t('ui.products.ownerReadOnlyBannerTitle')}</p>
@@ -480,7 +492,7 @@ export default function VendorProductsPage() {
         />
       )}
 
-      {canManageOutlet && <BatchActionBar selectedCount={selectedIds.length} total={pagination.total} allFilteredSelected={allFilteredSelected} onSelectAllFiltered={() => { setAllFilteredSelected(true); setSelectedIds(products.map((product) => product.id)); }} onClear={() => { setSelectedIds([]); setAllFilteredSelected(false); setBatchMessage(''); }} onApply={applyBatch} actions={[{ value: 'archive', label: t('ui.products.archiveSelected') }, { value: 'restore', label: t('ui.products.restoreSelected') }]} busy={batchBusy} message={batchMessage} />}
+      {canManageOutlet && <BatchActionBar dock selectedCount={selectedIds.length} total={pagination.total} allFilteredSelected={allFilteredSelected} onSelectAllFiltered={() => { setAllFilteredSelected(true); setSelectedIds(products.map((product) => product.id)); }} onClear={() => { setSelectedIds([]); setAllFilteredSelected(false); setBatchMessage(''); }} onApply={applyBatch} actions={[{ value: 'archive', label: t('ui.products.archiveSelected') }, { value: 'restore', label: t('ui.products.restoreSelected') }]} busy={batchBusy} message={batchMessage} />}
       {error && <div className="rounded-xl border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-200">{error}</div>}
       <section className="min-w-0">
         <VendorListFilters
@@ -570,7 +582,7 @@ export default function VendorProductsPage() {
                     if ((event.target as HTMLElement).closest('button, a, input, select, textarea, label')) return;
                     setSelectedProduct(product);
                   }}
-                  className={`grid cursor-pointer grid-cols-2 gap-x-3 gap-y-2 px-2 py-3.5 transition-colors hover:bg-muted/60 dark:hover:bg-secondary/40 ${tableGridClass} xl:items-center xl:gap-4`}
+                  className={`group vp-row-interactive grid cursor-pointer grid-cols-2 gap-x-3 gap-y-2 px-2 py-4.5 ${tableGridClass} xl:items-center xl:gap-4`}
                 >
                   {canManageOutlet && (
                     <div className="col-span-2 xl:col-span-1">
@@ -587,7 +599,7 @@ export default function VendorProductsPage() {
                           {product.name}
                         </button>
                         {featuredIds.includes(product.id) && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/[0.08] px-2 py-0.5 text-[10px] font-semibold text-amber-800/90 ring-1 ring-inset ring-amber-600/15 dark:bg-amber-400/10 dark:text-amber-200 dark:ring-amber-400/20">
                             <StarBoldIcon size={10} className="text-amber-500" />
                             {t('ui.products.featuredBadge')}
                           </span>
@@ -598,7 +610,7 @@ export default function VendorProductsPage() {
                           {typeLabel(product.product_type, t)}{product.requires_booking ? ` ${t('ui.products.bookingRequired')}` : ''}
                         </span>
                         {product.rating !== undefined && product.rating > 0 ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 dark:text-amber-200">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium tabular-nums text-foreground/80 dark:text-foreground/85">
                             <StarBoldIcon size={11} className="text-amber-500" />
                             {product.rating.toFixed(1)}
                             <span className="text-[10px] font-normal text-muted-foreground">({product.reviews})</span>
@@ -643,7 +655,7 @@ export default function VendorProductsPage() {
                     </div>
                   )}
 
-                  {/* AVAILABILITY column: Inventory / Booking slots */}
+                  {/* AVAILABILITY column: Inventory / Booking slots (calm dot + text aligned with StatusBadge) */}
                   <div className="min-w-0 text-xs">
                     {needsInventorySetup ? (
                       canManageOutlet ? (
@@ -654,22 +666,26 @@ export default function VendorProductsPage() {
                             setEditingProduct(product);
                             setShowForm(true);
                           }}
-                          className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-800 transition-colors hover:bg-amber-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:bg-amber-500/15 dark:text-amber-200 dark:hover:bg-amber-500/25"
+                          className="-mx-2 inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2 py-1 text-xs font-medium text-amber-800 transition-colors hover:bg-amber-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-amber-300 dark:hover:bg-amber-500/15"
                         >
-                          {t('ui.products.inventorySetupNeeded')}
+                          <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-amber-600 dark:bg-amber-400" />
+                          <span>{t('ui.products.inventorySetupNeeded')}</span>
                         </button>
                       ) : (
-                        <span className="inline-flex items-center rounded-full bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
-                          {t('ui.products.inventorySetupNeeded')}
+                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-800 dark:text-amber-300">
+                          <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-amber-600 dark:bg-amber-400" />
+                          <span>{t('ui.products.inventorySetupNeeded')}</span>
                         </span>
                       )
                     ) : isOutOfStock ? (
-                      <span className="inline-flex items-center rounded-full bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-rose-700 dark:bg-rose-500/15 dark:text-rose-200">
-                        {t('ui.products.outOfStock')}
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-rose-700 dark:text-rose-300">
+                        <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-rose-600 dark:bg-rose-400" />
+                        <span>{t('ui.products.outOfStock')}</span>
                       </span>
                     ) : isLowStock ? (
-                      <span className="inline-flex items-center rounded-full bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
-                        {t('ui.products.stockCount', { count: product.availableStock, low: t('ui.products.lowStockSuffix') })}
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-800 dark:text-amber-300">
+                        <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-amber-600 dark:bg-amber-400" />
+                        <span>{t('ui.products.stockCount', { count: product.availableStock, low: t('ui.products.lowStockSuffix') })}</span>
                       </span>
                     ) : (
                       <div className="flex flex-col items-start gap-1">
@@ -749,15 +765,15 @@ export default function VendorProductsPage() {
                     {canManageOutlet && (
                       <>
                         <button type="button" onClick={() => { setEditingProduct(product); setShowForm(true); }} title={t('ui.products.editListing')} aria-label={t('ui.products.editListing')} className="group rounded-full p-2 text-muted-foreground transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:bg-secondary hover:text-primary active:scale-[0.97] motion-reduce:transform-none">
-                          <Pen2Icon size={16} className="transition-transform duration-150 group-hover:scale-110 motion-reduce:transform-none" />
+                          <Pen2Icon size={16} className="vp-ico-tilt" />
                         </button>
                         {product.status === 'archived' ? (
                           <button type="button" onClick={() => handleRestore(product.id)} title={t('ui.products.restoreListing')} aria-label={t('ui.products.restoreListing')} className="group rounded-full p-2 text-primary transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:bg-secondary active:scale-[0.97] motion-reduce:transform-none">
-                            <RestartIcon size={16} className="transition-transform duration-150 group-hover:scale-110 motion-reduce:transform-none" />
+                            <RestartIcon size={16} className="vp-ico-spin" />
                           </button>
                         ) : (
                           <button type="button" onClick={() => handleDelete(product.id)} title={t('ui.products.archiveListing')} aria-label={t('ui.products.archiveListing')} className="group rounded-full p-2 text-muted-foreground transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:bg-muted hover:text-foreground active:scale-[0.97] motion-reduce:transform-none">
-                            <ArchiveIcon size={16} className="transition-transform duration-150 group-hover:scale-110 motion-reduce:transform-none" />
+                            <ArchiveIcon size={16} className="vp-ico-tilt" />
                           </button>
                         )}
                       </>
@@ -800,7 +816,7 @@ export default function VendorProductsPage() {
                 aria-label={t('ui.products.closeOutletsModal')}
                 className="vp-btn-secondary group inline-flex size-9 cursor-pointer items-center justify-center outline-none"
               >
-                <CloseIcon size={17} className="transition-transform duration-150 group-hover:rotate-90 motion-reduce:transform-none" />
+                <CloseIcon size={17} className="vp-ico-close" />
               </button>
             </div>
 
@@ -825,7 +841,7 @@ export default function VendorProductsPage() {
 
                   if (displayOutlets.length === 0) {
                     return (
-                      <div className="rounded-xl bg-muted/50 p-4 text-center text-xs text-muted-foreground">
+                      <div className="vp-stage-tint rounded-[16px] p-4 text-center text-xs text-muted-foreground">
                         {outletShortName(viewingOutletsProduct.outlet?.name || user?.activeOutletName)}
                       </div>
                     );
@@ -834,7 +850,7 @@ export default function VendorProductsPage() {
                   return displayOutlets.map((outlet, idx) => (
                     <div
                       key={outlet.id || idx}
-                      className="flex items-start justify-between gap-3 rounded-xl border border-border bg-muted p-3.5 dark:bg-secondary/40"
+                      className="vp-stage-tint vp-row-interactive flex items-start justify-between gap-3 rounded-[16px] p-3.5"
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">

@@ -91,28 +91,40 @@ function CaptionButton({ productId, lang }: { productId: string; lang: "en" | "b
 
   if (caption) {
     return (
-      <div className="mt-2 rounded-lg border border-border bg-muted/40 p-2">
-        <p className="text-xs text-foreground leading-relaxed">{caption}</p>
-        <Button size="sm" variant="outline" className="mt-1.5" onClick={copy}>
-          {copied ? <Check size={12} /> : <Copy size={12} />} {copied ? t("affiliate.copilot.captionCopied") : t("affiliate.copilot.copyCaption")}
+      <div className="mt-2.5 w-full rounded-xl bg-slate-50/90 p-3 dark:bg-muted/40">
+        <p className="text-xs leading-relaxed text-foreground">{caption}</p>
+        <Button
+          size="sm"
+          variant="outline"
+          className="mt-2 h-8 rounded-full border-slate-200/90 bg-white px-3 text-xs font-medium hover:bg-slate-50 dark:border-border dark:bg-card"
+          onClick={copy}
+        >
+          {copied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}{" "}
+          {copied ? t("affiliate.copilot.captionCopied") : t("affiliate.copilot.copyCaption")}
         </Button>
       </div>
     );
   }
 
   return (
-    <Button size="sm" variant="outline" onClick={draft} disabled={loading}>
-      <PenLine size={12} /> {loading ? t("affiliate.copilot.draftingCaption") : t("affiliate.copilot.draftCaption")}
+    <Button
+      size="sm"
+      variant="outline"
+      onClick={draft}
+      disabled={loading}
+      className="h-8 rounded-full border-slate-200/90 bg-white px-3 text-xs font-medium hover:bg-slate-50 dark:border-border dark:bg-card"
+    >
+      <PenLine size={12} aria-hidden="true" /> {loading ? t("affiliate.copilot.draftingCaption") : t("affiliate.copilot.draftCaption")}
     </Button>
   );
 }
 
 function ActionRow({ action, lang }: { action: CopilotAction; lang: "en" | "bm" | "zh" }) {
   return (
-    <li className="rounded-lg border border-border p-3">
-      <p className="text-sm text-foreground leading-relaxed">{action.message}</p>
+    <li className="py-3.5 first:pt-0 last:pb-0">
+      <p className="text-sm leading-relaxed text-foreground/90">{action.message}</p>
       {action.kind === "share_listing" && action.productId && action.productName && (
-        <div className="mt-2 flex flex-wrap items-center gap-2">
+        <div className="mt-2.5 flex flex-wrap items-center gap-2">
           <ShareButton shareType="product" contentId={action.productId} title={action.productName} compact />
           <CaptionButton productId={action.productId} lang={lang} />
         </div>
@@ -168,35 +180,46 @@ export function AffiliateCopilotCard() {
   }, [userId]);
 
   return (
-    <div className="rounded-xl bg-card p-4" style={{ boxShadow: "0 1px 10px rgba(1,0,102,0.07)" }}>
-      <div className="flex items-center justify-between mb-3">
-        <p className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
-          <Sparkles size={13} /> {t("affiliate.copilot.title")}
-        </p>
-        <Button size="sm" variant="outline" onClick={generate} disabled={loading}>
-          <RefreshCw size={12} className={loading ? "animate-spin" : ""} /> {loading ? t("affiliate.copilot.generating") : t("affiliate.copilot.regenerate")}
+    <div className="flex h-full flex-col rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-6 dark:border-border dark:bg-card dark:shadow-none">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-primary dark:bg-secondary">
+            <Sparkles size={15} aria-hidden="true" />
+          </span>
+          <h3 className="text-sm font-semibold text-foreground">{t("affiliate.copilot.title")}</h3>
+        </div>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={generate}
+          disabled={loading}
+          className="h-8 rounded-full border-slate-200/90 bg-white px-3 text-xs font-medium hover:bg-slate-50 dark:border-border dark:bg-card"
+        >
+          <RefreshCw size={12} className={loading ? "animate-spin" : ""} aria-hidden="true" />
+          {loading ? t("affiliate.copilot.generating") : t("affiliate.copilot.regenerate")}
         </Button>
       </div>
 
-      {error && !visibleCached && <p className="text-sm text-destructive">{error}</p>}
-      {!error && !visibleCached && loading && <p className="text-sm text-muted-foreground">{t("affiliate.copilot.generatingActions")}</p>}
-      {visibleCached && (
-        <div>
-          {visibleCached.mode === "no-activity" ? (
+      <div className="flex-1">
+        {error && !visibleCached && <p className="text-sm text-destructive">{error}</p>}
+        {!error && !visibleCached && loading && <p className="text-sm text-muted-foreground">{t("affiliate.copilot.generatingActions")}</p>}
+        {visibleCached && (
+          visibleCached.mode === "no-activity" ? (
             <p className="text-sm text-muted-foreground">{visibleCached.actions[0]?.message ?? t("affiliate.copilot.noActivity")}</p>
           ) : (
-            <ul className="flex flex-col gap-2">
+            <ul className="divide-y divide-slate-100 dark:divide-border">
               {visibleCached.actions.map((action, i) => (
                 <ActionRow key={i} action={action} lang={lang} />
               ))}
             </ul>
-          )}
-          {visibleCached.mode !== "no-activity" && (
-            <p className="text-[0.625rem] text-muted-foreground mt-2">
-              {visibleCached.mode === "rule-based" ? t("affiliate.copilot.ruleBased") : t("affiliate.copilot.aiGenerated")}
-            </p>
-          )}
-        </div>
+          )
+        )}
+      </div>
+
+      {visibleCached && visibleCached.mode !== "no-activity" && (
+        <p className="mt-4 border-t border-slate-100 pt-3 text-xs text-muted-foreground dark:border-border">
+          {visibleCached.mode === "rule-based" ? t("affiliate.copilot.ruleBased") : t("affiliate.copilot.aiGenerated")}
+        </p>
       )}
     </div>
   );

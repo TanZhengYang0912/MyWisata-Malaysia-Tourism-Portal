@@ -117,10 +117,10 @@ export default async function VendorDashboard({ searchParams }: Props) {
   const taskCount = attention.reduce((total, tile) => total + tile.count, 0);
   const areasLabel = t('ui.dashboard.home.areas', { count: attention.length });
   const attentionGridClass = attention.length === 1
-    ? 'grid grid-cols-1'
+    ? 'grid grid-cols-1 gap-3.5'
     : attention.length === 3
-      ? 'grid grid-cols-1 divide-y divide-border md:grid-cols-3 md:divide-y-0'
-      : 'grid grid-cols-1 divide-y divide-border md:grid-cols-2 md:divide-y-0';
+      ? 'grid grid-cols-1 gap-3.5 md:grid-cols-3'
+      : 'grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4';
   const startTasksButtonClass =
     'vp-btn-secondary group inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 px-4 text-xs font-semibold outline-none';
 
@@ -131,72 +131,65 @@ export default async function VendorDashboard({ searchParams }: Props) {
     : t('ui.dashboard.home.allCaughtUp');
 
   return (
-    <div className="mx-auto max-w-[1680px] space-y-6">
+    <div className="mx-auto max-w-[1680px] space-y-8">
       <style>{`@keyframes vd-rise{from{opacity:0;transform:translate3d(0,8px,0)}to{opacity:1;transform:translate3d(0,0,0)}}`}</style>
       <DashboardRealtime vendorId={data.vendor.id} />
 
-      {/* Unified Greeting Header: promotes greeting to H1 and removes the standalone banner card */}
+      {/* Unified Greeting Header: Editorial live business pulse */}
       <header className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
         <div className="min-w-0">
-          <h1 className="text-[1.625rem] font-semibold leading-8 tracking-[-0.015em] text-foreground">
+          <h1 className="text-[1.625rem] font-semibold leading-[1.16] tracking-[-0.03em] text-foreground sm:text-[1.875rem]">
             {t(greetingKey(now), { name: data.vendor.name })}
           </h1>
-          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-muted-foreground">
+          <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13.5px] text-muted-foreground">
+            <span className="vp-live-dot" data-tone={taskCount > 0 ? 'amber' : undefined} aria-hidden="true" />
             <span className="tabular-nums">{rangeLabel}</span>
             <span aria-hidden="true">·</span>
             <span>{taskSummary}</span>
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 xl:justify-end">
+        <div className="vp-action-group flex flex-wrap items-center gap-x-4 gap-y-3 xl:justify-end">
           <DashboardFilterControl />
           <DataFreshness generatedAt={generatedAt} />
         </div>
       </header>
 
-      {/* Core Block 1: Flattened single-layer Needs Attention card with inset hairline dividers (zero card-in-card) */}
+      {/* Core Block 1: Open borderless Needs Attention tonal tiles */}
       {attention.length > 0 && (
-        <section id="needs-attention" aria-labelledby="needs-attention-title" className={`${DASHBOARD_CARD} animate-[vd-rise_260ms_cubic-bezier(0.22,1,0.36,1)] motion-reduce:animate-none scroll-mt-24 overflow-hidden`}>
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-4">
+        <section id="needs-attention" aria-labelledby="needs-attention-title" className="animate-[vd-rise_260ms_cubic-bezier(0.22,1,0.36,1)] motion-reduce:animate-none scroll-mt-24">
+          <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3">
             <h2 id="needs-attention-title" className={DASHBOARD_SECTION_TITLE}>{t('ui.dashboard.home.needsAttention')}</h2>
             {attention[0] && (
               attention[0].key === 'orders' && data.pendingItems.length > 0 ? (
                 <DashboardQuickFulfil vendorId={data.vendor.id} items={data.pendingItems} className={startTasksButtonClass}>
-                  {t('ui.dashboard.home.startTasks')} <ArrowRightIcon size={14} className="transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transform-none" aria-hidden="true" />
+                  {t('ui.dashboard.home.startTasks')} <ArrowRightIcon size={14} className="vp-ico-arrow-r" aria-hidden="true" />
                 </DashboardQuickFulfil>
               ) : (
                 <Link href={attention[0].href} className={startTasksButtonClass}>
-                  {t('ui.dashboard.home.startTasks')} <ArrowRightIcon size={14} className="transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transform-none" aria-hidden="true" />
+                  {t('ui.dashboard.home.startTasks')} <ArrowRightIcon size={14} className="vp-ico-arrow-r" aria-hidden="true" />
                 </Link>
               )
             )}
           </div>
           <div className={attentionGridClass}>
-            {attention.map((tile, index) => {
+            {attention.map((tile) => {
               const Icon = tile.icon;
-              const needsLeftDivider = attention.length === 3 ? index > 0 : index % 2 === 1;
-              const needsTopDivider = attention.length > 3 && index >= 2;
-              const dividerClass = [
-                needsLeftDivider
-                  ? "md:before:content-[''] md:before:pointer-events-none md:before:absolute md:before:left-0 md:before:inset-y-4 md:before:w-px md:before:bg-border"
-                  : '',
-                needsTopDivider ? 'md:border-t md:border-border' : '',
-              ].filter(Boolean).join(' ');
-              const tileClass = `group relative flex min-h-[7.75rem] cursor-pointer flex-col px-6 py-5 transition-colors duration-150 hover:bg-[#F8FAFC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/35 dark:hover:bg-secondary/35 ${dividerClass}`;
+              const tileClass = 'vp-stage-tint vp-card-interactive group relative flex min-h-[7.5rem] cursor-pointer flex-col rounded-[22px] px-5 py-5 hover:bg-[var(--vp-surface-tint-hover,rgba(15,27,76,0.048))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 dark:hover:bg-white/[0.055]';
               const content = (
                 <>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-[28px] font-semibold leading-none tracking-[-0.025em] tabular-nums text-foreground">{formatNumber(tile.count, locale)}</p>
+                      <p className="text-[28px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">{formatNumber(tile.count, locale)}</p>
                       <p className="mt-2 text-sm font-semibold text-foreground">{tile.title}</p>
                     </div>
-                    <span className={`inline-flex size-9 shrink-0 items-center justify-center rounded-full transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105 motion-reduce:transform-none ${tile.badgeClass}`} aria-hidden="true">
+                    <span className={`inline-flex size-9 shrink-0 items-center justify-center rounded-full transition-transform duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:-rotate-6 group-hover:scale-110 motion-reduce:transform-none ${tile.badgeClass}`} aria-hidden="true">
                       <Icon size={18} />
                     </span>
                   </div>
                   <div className="mt-auto flex items-end justify-between gap-3 pt-3">
                     <p className="min-w-0 line-clamp-1 text-xs text-muted-foreground" title={tile.detail}>{tile.detail}</p>
                     <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-primary">
-                      {tile.action}<ArrowRightIcon size={13} className="transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transform-none" aria-hidden="true" />
+                      {tile.action}<ArrowRightIcon size={13} className="vp-ico-arrow-r" aria-hidden="true" />
                     </span>
                   </div>
                 </>
@@ -217,7 +210,7 @@ export default async function VendorDashboard({ searchParams }: Props) {
         </section>
       )}
 
-      {/* Core Block 2: Unified Performance Card (4-KPI Metric Strip header + interactive trend chart) */}
+      {/* Core Block 2: Unified Performance Surface */}
       <section className={`${DASHBOARD_CARD} overflow-hidden p-6`} aria-label={t('charts.sales.performance')}>
         <LazySalesChart
           key={salesMode}
@@ -237,7 +230,7 @@ export default async function VendorDashboard({ searchParams }: Props) {
           }}
         />
         {hasProvenanceNote && (
-          <div className="mt-4 flex items-start gap-2.5 border-t border-border pt-3.5 text-xs leading-5 text-muted-foreground" role="status">
+          <div className="mt-4 flex items-start gap-2.5 pt-3 text-xs leading-5 text-muted-foreground" role="status">
             <DangerTriangleIcon size={15} className="mt-0.5 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
             <div className="min-w-0">
               <p className="max-w-[72ch]">{t(isDemoSales ? 'ui.dashboard.demoSalesDescription' : isAllSales ? 'ui.dashboard.salesProvenanceAllDescription' : 'ui.dashboard.salesProvenanceDescription')}</p>
@@ -251,11 +244,11 @@ export default async function VendorDashboard({ searchParams }: Props) {
       </section>
 
       {/* Mid band: Products & Outlets */}
-      <div className="grid items-stretch gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+      <div className="grid items-stretch gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         <DashboardProductsCard topSelling={data.topSelling} topRated={data.topRatedProducts} />
 
-        <section className={`${DASHBOARD_CARD} flex flex-col overflow-hidden`} aria-labelledby="dashboard-outlets-title">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-4">
+        <section className={`${DASHBOARD_CARD} flex flex-col overflow-hidden p-6`} aria-labelledby="dashboard-outlets-title">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex min-w-0 items-baseline gap-2.5">
               <h2 id="dashboard-outlets-title" className={DASHBOARD_SECTION_TITLE}>{t('ui.dashboard.home.outlets.title')}</h2>
               <span className="shrink-0 text-xs font-medium tabular-nums text-muted-foreground">{t('ui.dashboard.home.outlets.locations', { count: data.outlets.length })}</span>
@@ -268,7 +261,7 @@ export default async function VendorDashboard({ searchParams }: Props) {
           {data.outlets.length === 1 ? (() => {
             const outlet = data.outlets[0];
             return (
-              <div className="flex flex-1 flex-col justify-between gap-6 p-6">
+              <div className="flex flex-1 flex-col justify-between gap-6">
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="truncate text-base font-semibold text-foreground" title={outlet.name}>{outlet.name}</p>
@@ -280,7 +273,7 @@ export default async function VendorDashboard({ searchParams }: Props) {
                     ) : outlet.isOpen !== null && (
                       <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
                         {outlet.isOpen ? (
-                          <span className="size-2 rounded-full bg-emerald-500" aria-hidden="true" />
+                          <span className="vp-live-dot" aria-hidden="true" />
                         ) : (
                           <ClockCircleIcon size={12} aria-hidden="true" />
                         )}
@@ -295,12 +288,12 @@ export default async function VendorDashboard({ searchParams }: Props) {
 
                 <div>
                   <p className="text-xs font-medium text-muted-foreground">{t('ui.dashboard.home.kpi.revenue')}</p>
-                  <p className="mt-1.5 text-[1.875rem] font-bold leading-none tracking-[-0.025em] tabular-nums text-foreground">
+                  <p className="mt-1.5 text-[1.875rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">
                     {formatMYR(outlet.revenue, locale)}
                   </p>
                 </div>
 
-                <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-border pt-5">
+                <dl className="grid grid-cols-2 gap-x-6 gap-y-4 pt-2">
                   <div>
                     <dt className="text-xs text-muted-foreground">{t('ui.dashboard.home.kpi.orders')}</dt>
                     <dd className="mt-1 text-base font-semibold tabular-nums text-foreground">{formatNumber(outlet.orders, locale)}</dd>
@@ -323,9 +316,9 @@ export default async function VendorDashboard({ searchParams }: Props) {
               </div>
             );
           })() : data.outlets.length > 1 ? (
-            <ul className="flex-1 divide-y divide-border px-6 py-4">
+            <ul className="flex-1 space-y-1">
               {data.outlets.map((outlet) => (
-                <li key={outlet.id} className="-mx-2 rounded-xl px-2 py-3.5 transition-colors duration-150 first:pt-1 last:pb-1 hover:bg-[#F8FAFC] dark:hover:bg-secondary/35">
+                <li key={outlet.id} className="vp-row-interactive -mx-2.5 rounded-xl px-2.5 py-3">
                   <div className="flex items-baseline justify-between gap-3">
                     <p className="flex min-w-0 items-center gap-2">
                       <span className="truncate font-semibold text-foreground" title={outlet.name}>{outlet.name}</span>
@@ -333,15 +326,15 @@ export default async function VendorDashboard({ searchParams }: Props) {
                         <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground"><ClockCircleIcon size={11} aria-hidden="true" />{t('ui.dashboard.home.outlets.paused')}</span>
                       ) : outlet.isOpen !== null && (
                         <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-                          {outlet.isOpen ? <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" /> : <ClockCircleIcon size={11} aria-hidden="true" />}
+                          {outlet.isOpen ? <span className="vp-live-dot" aria-hidden="true" /> : <ClockCircleIcon size={11} aria-hidden="true" />}
                           {t(outlet.isOpen ? 'ui.dashboard.home.outlets.open' : 'ui.dashboard.home.outlets.closed')}
                         </span>
                       )}
                     </p>
                     <p className="shrink-0 font-semibold tabular-nums text-foreground">{formatMYR(outlet.revenue, locale)}</p>
                   </div>
-                  <div className="mt-2 h-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-                    <div className="h-full rounded-full bg-primary/70 transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none dark:bg-primary/85" style={{ width: `${outlet.share}%` }} />
+                  <div className="vp-progress-rail mt-2" aria-hidden="true">
+                    <div className="h-full rounded-full bg-primary/80 transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none dark:bg-primary" style={{ width: `${outlet.share}%` }} />
                   </div>
                   <div className="mt-1.5 flex items-center justify-between gap-3 text-xs text-muted-foreground">
                     <span className="truncate">{outlet.location}</span>
@@ -351,14 +344,15 @@ export default async function VendorDashboard({ searchParams }: Props) {
               ))}
             </ul>
           ) : (
-            <div className="flex flex-1 items-center justify-center p-6">
+            <div className="flex flex-1 items-center justify-center py-6">
               <p className="text-center text-sm text-muted-foreground">{t('ui.dashboard.home.outlets.empty')}</p>
             </div>
           )}
         </section>
       </div>
 
-      <section className={`${DASHBOARD_CARD} p-6`}>
+      {/* Open-canvas Recent Orders without an extra box */}
+      <section className="pt-1">
         <RecentTransactions
           items={data.recentTransactions}
           title={
@@ -374,9 +368,9 @@ export default async function VendorDashboard({ searchParams }: Props) {
       </section>
 
       {/* Lower band: Customer Reviews & Store Suggestions */}
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <section className={`${DASHBOARD_CARD} p-6`} aria-labelledby="dashboard-reviews-title">
-          <div className="mb-2 flex min-h-10 items-center justify-between gap-3">
+          <div className="mb-3 flex min-h-9 items-center justify-between gap-3">
             <h2 id="dashboard-reviews-title" className={DASHBOARD_SECTION_TITLE}>{t('ui.dashboard.home.reviews.title')}</h2>
             <Link href="/vendor/analytics" className={`${DASHBOARD_TEXT_LINK} shrink-0`}>
               {t('ui.dashboard.home.links.reviews')}
@@ -384,10 +378,10 @@ export default async function VendorDashboard({ searchParams }: Props) {
             </Link>
           </div>
           {data.latestReviews.length ? (
-            <ul className="divide-y divide-border">
+            <ul className="space-y-1">
               {data.latestReviews.map((review) => (
-                <li key={review.id} className="-mx-2 flex gap-3 rounded-xl px-2 py-4 transition-colors duration-150 first:pt-2 last:pb-0 hover:bg-muted/40">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted/85 text-xs font-semibold text-muted-foreground ring-1 ring-border/70" aria-hidden="true">{initials(review.productName)}</span>
+                <li key={review.id} className="vp-row-interactive -mx-2.5 flex gap-3 rounded-xl px-2.5 py-3.5">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted/85 text-xs font-semibold text-muted-foreground" aria-hidden="true">{initials(review.productName)}</span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline justify-between gap-3">
                       <p className="truncate text-sm font-semibold text-foreground">{review.productName}</p>

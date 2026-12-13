@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ArrowRightUpIcon } from "@solar-icons/react/linear/arrow-right-up";
 import { useAuth } from "@/components/providers/auth";
 import { EmptyState } from "@/components/shared/empty-state";
 import { formatMYR } from "@/lib/i18n/format";
@@ -103,25 +104,33 @@ export default function VendorListingsPage() {
   const showOutletColumn = new Set(listings.map((listing) => listing.outlet_id)).size > 1;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-7">
       <VendorPageHeader
         title={t("ui.listings.title")}
+        description={listings.length > 0 ? (
+          <span className="inline-flex items-center gap-2 tabular-nums">
+            <span className="vp-live-dot" aria-hidden="true" />
+            <span className="font-semibold text-foreground">{listings.length}</span>
+            <span>{t("ui.listings.listing")}</span>
+          </span>
+        ) : undefined}
         actions={(
           <Link
             href="/vendor/products"
-            className="vp-btn-secondary inline-flex h-9 items-center justify-center px-3 text-xs font-semibold outline-none sm:min-h-10 sm:px-4 sm:py-2"
+            className="vp-btn-secondary inline-flex h-9 items-center justify-center gap-1.5 px-3 text-xs font-semibold outline-none sm:min-h-10 sm:px-4 sm:py-2"
           >
-            {t("ui.products.title")}
+            <span>{t("ui.products.title")}</span>
+            <ArrowRightUpIcon size={14} className="vp-ico-arrow-ur" aria-hidden="true" />
           </Link>
         )}
       />
       {listings.length === 0 ? (
         <EmptyState title={t("ui.listings.emptyTitle")} description={t("ui.listings.emptyDescription")} />
       ) : (
-        <div className="min-w-0 border-t border-border">
-          <div data-mobile-listing-list className="divide-y divide-border md:hidden">
+        <div className="min-w-0 border-t border-border/60">
+          <div data-mobile-listing-list className="divide-y divide-border/60 md:hidden">
             {listings.map((listing) => (
-              <article key={listing.id} className="space-y-3 py-4 transition-colors duration-150 hover:bg-muted/60 dark:hover:bg-secondary/40">
+              <article key={listing.id} className="vp-row-interactive space-y-3 py-4">
                 <h2 className="break-words font-semibold text-foreground">{listing.name}</h2>
                 <dl className="grid grid-cols-2 gap-3 text-xs">
                   {showOutletColumn && (
@@ -129,7 +138,7 @@ export default function VendorListingsPage() {
                   )}
                   <div className="min-w-0"><dt className="font-semibold text-muted-foreground">{t("ui.listings.category")}</dt><dd className="mt-1 break-words text-foreground">{listing.category}</dd></div>
                   <div><dt className="font-semibold text-muted-foreground">{t("ui.listings.bookingRequired")}</dt><dd className="mt-1 text-foreground">{listing.requires_booking ? t("ui.common.yes") : t("ui.common.no")}</dd></div>
-                  <div><dt className="font-semibold text-muted-foreground">{t("ui.listings.price")}</dt><dd className="mt-1 font-bold tabular-nums text-primary font-[family-name:var(--font-mono)]">{formatMYR(listing.price)}</dd></div>
+                  <div><dt className="font-semibold text-muted-foreground">{t("ui.listings.price")}</dt><dd className="mt-1 font-semibold tabular-nums text-primary">{formatMYR(listing.price)}</dd></div>
                 </dl>
               </article>
             ))}
@@ -137,7 +146,7 @@ export default function VendorListingsPage() {
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full min-w-[640px]">
               <thead>
-                <tr className="border-b border-border bg-transparent">
+                <tr className="border-b border-border/60 bg-transparent">
                   {[
                     t("ui.listings.listing"),
                     ...(showOutletColumn ? [t("ui.listings.outlet")] : []),
@@ -149,16 +158,16 @@ export default function VendorListingsPage() {
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border">
+              <tbody className="divide-y divide-border/60">
                 {listings.map((listing) => (
-                  <tr key={listing.id} className="transition-colors duration-150 hover:bg-muted/60 dark:hover:bg-secondary/40">
-                    <td className="py-4 pl-2 pr-4 text-sm font-semibold text-foreground">{listing.name}</td>
+                  <tr key={listing.id} className="vp-row-interactive">
+                    <td className="py-4.5 pl-2 pr-4 text-sm font-semibold text-foreground">{listing.name}</td>
                     {showOutletColumn && (
-                      <td className="px-4 py-4 text-sm text-muted-foreground">{listing.outlet.name}</td>
+                      <td className="px-4 py-4.5 text-sm text-muted-foreground">{listing.outlet.name}</td>
                     )}
-                    <td className="px-4 py-4 text-sm text-muted-foreground">{listing.category}</td>
-                    <td className="px-4 py-4 text-sm text-muted-foreground">{listing.requires_booking ? t("ui.common.yes") : t("ui.common.no")}</td>
-                    <td className="py-4 pl-4 pr-2 text-sm font-bold tabular-nums text-primary font-[family-name:var(--font-mono)]">{formatMYR(listing.price)}</td>
+                    <td className="px-4 py-4.5 text-sm text-muted-foreground">{listing.category}</td>
+                    <td className="px-4 py-4.5 text-sm text-muted-foreground">{listing.requires_booking ? t("ui.common.yes") : t("ui.common.no")}</td>
+                    <td className="py-4.5 pl-4 pr-2 text-sm font-semibold tabular-nums text-primary">{formatMYR(listing.price)}</td>
                   </tr>
                 ))}
               </tbody>

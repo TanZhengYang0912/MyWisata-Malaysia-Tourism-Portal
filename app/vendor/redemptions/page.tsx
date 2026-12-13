@@ -1,15 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pagination } from '@/components/shared/pagination';
 import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
 import { formatDateTime } from '@/lib/i18n/format';
 import { getMalaysiaTodayDate } from '@/lib/datetime/malaysia';
 import { BoxMinimalisticIcon } from '@solar-icons/react/linear/box-minimalistic';
-import { CheckIcon } from '@solar-icons/react/linear/check';
 import { ClipboardCheckIcon } from '@solar-icons/react/linear/clipboard-check';
-import { CopyIcon } from '@solar-icons/react/linear/copy';
 import { DownloadMinimalisticIcon } from '@solar-icons/react/linear/download-minimalistic';
 import { MapPointIcon } from '@solar-icons/react/linear/map-point';
 import { MenuDotsIcon } from '@solar-icons/react/linear/menu-dots';
@@ -21,9 +19,15 @@ import { TicketSaleIcon } from '@solar-icons/react/linear/ticket-sale';
 import { UsersGroupRoundedIcon } from '@solar-icons/react/linear/users-group-rounded';
 import { useAuth } from '@/hooks/use-auth';
 import { VendorPageHeader } from '@/components/vendor/vendor-page-header';
-import { VendorMetricStrip } from '@/components/vendor/vendor-primitives';
+import { copyToClipboard, VendorCopyButton, VendorCustomerAvatar, VendorMetricStrip } from '@/components/vendor/vendor-primitives';
 import { VendorListFilters } from '@/components/vendor/vendor-list-filters';
 import { VendorMobileRecordCard } from '@/components/vendor/mobile-record-card';
+import {
+  resolveVisibleRedemptionKinds,
+  type RedemptionFilterKind,
+  type RedemptionKind,
+  type ScannerCapabilities,
+} from '@/lib/vendor/scanner-capabilities';
 import type { RedemptionRecord } from '@/app/api/vendors/[vendorId]/redemptions/route';
 
 interface OutletOption {
@@ -31,10 +35,18 @@ interface OutletOption {
   name: string;
 }
 
+const METRIC_PRIORITY: readonly RedemptionKind[] = [
+  'ticket',
+  'food_order',
+  'retail_pickup',
+  'event_pickup',
+  'voucher',
+];
+
 export default function VendorRedemptionsPage() {
   const { t, i18n } = useTranslation('vendor');
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
-  const { user } = useAuth();
+  const { user, isEventVendor } = useAuth();
   const vendorId = user?.activeVendorId;
 
   const [records, setRecords] = useState<RedemptionRecord[]>([]);
@@ -64,32 +76,124 @@ export default function VendorRedemptionsPage() {
   const [totalPages, setTotalPages] = useState(1);
   const [totalRecords, setTotalRecords] = useState(0);
   const [outletFilter, setOutletFilter] = useState('');
-  const [kindFilter, setKindFilter] = useState<'all' | 'voucher' | 'ticket' | 'event_pickup' | 'retail_pickup' | 'food_order'>('all');
+  const [kindFilter, setKindFilter] = useState<RedemptionFilterKind>('all');
   const [search, setSearch] = useState('');
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-  // Kinds this vendor has any scans for, taken from unfiltered loads so tabs don't vanish while searching.
-  // A bakery never sees Tickets; a tab appears once its first scan exists.
-  const [activeKinds, setActiveKinds] = useState<Set<string>>(new Set());
+  const [capabilitiesState, setCapabilitiesState] = useState<{
+    vendorId: string;
+    capabilities?: ScannerCapabilities;
+    ready: boolean;
+  }>({ vendorId: '', ready: false });
 
-  // Load Outlets for filter
+  // Load outlets & business capabilities so irrelevant category tabs stay hidden
   useEffect(() => {
-    if (!vendorId) return;
-    fetch(`/api/vendors/${vendorId}/outlets?page=1&pageSize=100&sort=name`, { cache: 'no-store' })
+    if (!vendorId || isEventVendor) return;
+    const controller = new AbortController();
+    fetch(
+      `/api/vendors/${vendorId}/outlets?view=booking_metadata&page=1&pageSize=100&sort=name&includeCapabilities=1`,
+      { cache: 'no-store', signal: controller.signal },
+    )
       .then((res) => res.json())
       .then((payload) => {
+        if (controller.signal.aborted) return;
         if (payload.data?.items) {
           setOutlets(payload.data.items.map((o: { id: string; name: string }) => ({ id: o.id, name: o.name })));
         }
+        setCapabilitiesState({
+          vendorId,
+          capabilities: payload.data?.scannerCapabilities,
+          ready: true,
+        });
       })
       .catch(() => {
-        // silently fallback
+        if (controller.signal.aborted) return;
+        setCapabilitiesState({ vendorId, capabilities: undefined, ready: true });
       });
-  }, [vendorId]);
+    return () => controller.abort();
+  }, [isEventVendor, vendorId]);
+
+  const activeCapabilities =
+    !isEventVendor && capabilitiesState.vendorId === vendorId
+      ? capabilitiesState.capabilities
+      : undefined;
+  const capabilitiesReady =
+    isEventVendor || (capabilitiesState.vendorId === vendorId && capabilitiesState.ready);
+
+  const visibleKinds = useMemo(
+    () =>
+      resolveVisibleRedemptionKinds({
+        isEventVendor,
+        capabilities: activeCapabilities,
+        capabilitiesReady,
+        outletId: outletFilter,
+        counts: stats,
+        selectedKind: kindFilter,
+      }),
+    [activeCapabilities, capabilitiesReady, isEventVendor, kindFilter, outletFilter, stats],
+  );
+
+  const kindMeta: Record<
+    RedemptionKind,
+    { tabLabel: string; metricLabel: string; count: number | undefined }
+  > = {
+    voucher: {
+      tabLabel: t('ui.redemptions.filters.vouchers', 'Vouchers'),
+      metricLabel: t('ui.redemptions.vouchersUsed'),
+      count: stats.voucherCount,
+    },
+    ticket: {
+      tabLabel: t('ui.redemptions.filters.tickets', 'Tickets'),
+      metricLabel: t('ui.redemptions.ticketsAdmitted'),
+      count: stats.ticketCount,
+    },
+    retail_pickup: {
+      tabLabel: t('ui.redemptions.filters.retail', 'Retail pickups'),
+      metricLabel: t('ui.redemptions.retailPickups'),
+      count: stats.retailCount,
+    },
+    event_pickup: {
+      tabLabel: t('ui.redemptions.filters.eventPickups', 'Event pickups'),
+      metricLabel: t('ui.redemptions.eventPickups'),
+      count: stats.eventPickupCount,
+    },
+    food_order: {
+      tabLabel: t('ui.redemptions.filters.foodOrders', 'Food scans'),
+      metricLabel: t('ui.redemptions.foodOrders'),
+      count: stats.foodOrderCount,
+    },
+  };
+
+  const metricKinds = useMemo(
+    () => METRIC_PRIORITY.filter((kind) => visibleKinds.includes(kind)).slice(0, 2),
+    [visibleKinds],
+  );
+
+  function handleOutletFilterChange(nextOutletId: string) {
+    setOutletFilter(nextOutletId);
+    setPage(1);
+    if (kindFilter !== 'all') {
+      const nextSupportedKinds = resolveVisibleRedemptionKinds({
+        isEventVendor,
+        capabilities: activeCapabilities,
+        capabilitiesReady,
+        outletId: nextOutletId,
+        counts: stats,
+        selectedKind: 'all',
+      });
+      if (!nextSupportedKinds.includes(kindFilter)) {
+        setKindFilter('all');
+      }
+    }
+  }
+
+  const redemptionsAbortRef = useRef<AbortController | null>(null);
 
   // Load Redemptions
   const loadRedemptions = useCallback(
     async (currentPage = 1) => {
       if (!vendorId) return;
+      redemptionsAbortRef.current?.abort();
+      const controller = new AbortController();
+      redemptionsAbortRef.current = controller;
       setLoading(true);
       setError('');
       try {
@@ -101,8 +205,9 @@ export default function VendorRedemptionsPage() {
         if (outletFilter) params.set('outletId', outletFilter);
         if (search.trim()) params.set('q', search.trim());
 
-        const res = await fetch(`/api/vendors/${vendorId}/redemptions?${params.toString()}`, { cache: 'no-store' });
+        const res = await fetch(`/api/vendors/${vendorId}/redemptions?${params.toString()}`, { cache: 'no-store', signal: controller.signal });
         const payload = await res.json();
+        if (controller.signal.aborted) return;
         if (!res.ok) throw new Error(payload.error?.message || t('ui.redemptions.loadFailed', 'Unable to load redemption records.'));
 
         setRecords(payload.data?.items || []);
@@ -114,20 +219,12 @@ export default function VendorRedemptionsPage() {
         if (payload.data?.stats) {
           const nextStats = payload.data.stats as typeof stats;
           setStats(nextStats);
-          if (!outletFilter && !search.trim()) {
-            setActiveKinds(new Set(Object.entries({
-              voucher: nextStats.voucherCount,
-              ticket: nextStats.ticketCount,
-              retail_pickup: nextStats.retailCount,
-              event_pickup: nextStats.eventPickupCount,
-              food_order: nextStats.foodOrderCount,
-            }).filter(([, count]) => (count ?? 0) > 0).map(([kind]) => kind)));
-          }
         }
       } catch (err) {
+        if (controller.signal.aborted) return;
         setError(err instanceof Error ? err.message : t('ui.redemptions.loadFailed', 'Unable to load redemption records.'));
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     },
     [kindFilter, outletFilter, search, t, vendorId],
@@ -137,17 +234,11 @@ export default function VendorRedemptionsPage() {
     // Load the first results page when the vendor and current filters are ready.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     loadRedemptions(1);
+    return () => {
+      redemptionsAbortRef.current?.abort();
+    };
   }, [loadRedemptions]);
 
-  async function copyToClipboard(text: string, id: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedId(id);
-      setTimeout(() => setCopiedId(null), 2000);
-    } catch {
-      // fallback
-    }
-  }
 
   function handleExportCsv() {
     if (!records.length) return;
@@ -176,10 +267,18 @@ export default function VendorRedemptionsPage() {
   }
 
   return (
-    <div className="space-y-6 pb-0 lg:pb-24">
+    <div className="space-y-7 pb-0 lg:pb-24">
       {/* Header */}
       <VendorPageHeader
         title={t('ui.redemptions.title', 'Redemptions & Scan Logs')}
+        description={
+          <span className="inline-flex flex-wrap items-center gap-2 tabular-nums">
+            <span className="vp-live-dot" aria-hidden="true" />
+            <span>{t('ui.redemptions.todayScans')}</span>
+            <span aria-hidden="true" className="text-muted-foreground/60">·</span>
+            <span className="font-semibold text-foreground">{stats.todayCount}</span>
+          </span>
+        }
         actions={
           <>
             <details className="group relative md:hidden">
@@ -192,21 +291,21 @@ export default function VendorRedemptionsPage() {
               </summary>
               <div className="vp-pop-in absolute right-0 z-20 mt-2 flex w-52 origin-top-right flex-col gap-1 rounded-2xl border border-border bg-card p-2 shadow-xl">
                 <button type="button" onClick={() => loadRedemptions(page)} disabled={loading} className="group inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full px-3.5 text-left text-sm font-semibold text-foreground transition-[background-color,color,transform] duration-150 hover:bg-secondary active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 motion-reduce:transform-none">
-                  <RefreshIcon size={15} aria-hidden="true" className={loading ? 'animate-spin' : 'transition-transform duration-200 group-hover:rotate-45 motion-reduce:transform-none'} /> {t('actions.refresh')}
+                  <RefreshIcon size={15} aria-hidden="true" className={loading ? 'animate-spin' : 'vp-ico-spin'} /> {t('actions.refresh')}
                 </button>
                 <button type="button" onClick={handleExportCsv} disabled={loading || records.length === 0} className="group inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full px-3.5 text-left text-sm font-semibold text-foreground transition-[background-color,color,transform] duration-150 hover:bg-secondary active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 motion-reduce:transform-none">
-                  <DownloadMinimalisticIcon size={15} aria-hidden="true" className="transition-transform duration-180 group-hover:translate-y-[1px] motion-reduce:transform-none" /> {t('actions.exportCsv')}
+                  <DownloadMinimalisticIcon size={15} aria-hidden="true" className="vp-ico-down" /> {t('actions.exportCsv')}
                 </button>
               </div>
             </details>
-            <div className="hidden items-center gap-2 md:flex">
+            <div className="vp-action-group hidden items-center gap-2 md:flex">
               <button
                 type="button"
                 onClick={() => loadRedemptions(page)}
                 disabled={loading}
                 className="vp-btn-secondary group inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 px-4 text-sm font-medium outline-none disabled:pointer-events-none disabled:opacity-40"
               >
-                <RefreshIcon size={15} className={loading ? 'animate-spin' : 'transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:rotate-45 motion-reduce:transform-none'} aria-hidden="true" />
+                <RefreshIcon size={15} className={loading ? 'animate-spin' : 'vp-ico-spin'} aria-hidden="true" />
                 <span>{t('actions.refresh', 'Refresh')}</span>
               </button>
               <button
@@ -215,7 +314,7 @@ export default function VendorRedemptionsPage() {
                 disabled={loading || records.length === 0}
                 className="vp-btn-secondary group inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 px-4 text-sm font-semibold outline-none disabled:pointer-events-none disabled:opacity-40"
               >
-                <DownloadMinimalisticIcon size={15} className="transition-transform duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-y-[1px] motion-reduce:transform-none" aria-hidden="true" />
+                <DownloadMinimalisticIcon size={15} className="vp-ico-down" aria-hidden="true" />
                 <span>{t('actions.exportCsv', 'Export CSV')}</span>
               </button>
             </div>
@@ -223,7 +322,7 @@ export default function VendorRedemptionsPage() {
         }
       />
 
-      {/* Focused 4-metric KPI strip without repetitive subtitles; category counts live on the underline tabs below. */}
+      {/* Adaptive KPI strip tailored to the vendor's active business categories & recorded history */}
       <VendorMetricStrip
         ariaLabel={t('ui.redemptions.title')}
         items={[
@@ -241,24 +340,20 @@ export default function VendorRedemptionsPage() {
             value: stats.todayCount,
             tone: 'positive',
           },
-          ...[{
-            key: 'ticket',
-            label: t('ui.redemptions.ticketsAdmitted'),
-            value: stats.ticketCount,
-            active: kindFilter === 'ticket',
-            onClick: () => { setKindFilter((current) => (current === 'ticket' ? 'all' : 'ticket')); setPage(1); },
-          },
-          {
-            key: 'voucher',
-            label: t('ui.redemptions.vouchersUsed'),
-            value: stats.voucherCount,
-            active: kindFilter === 'voucher',
-            onClick: () => { setKindFilter((current) => (current === 'voucher' ? 'all' : 'voucher')); setPage(1); },
-          }].filter((item) => activeKinds.has(item.key)),
+          ...metricKinds.map((kind) => ({
+            key: kind,
+            label: kindMeta[kind].metricLabel,
+            value: kindMeta[kind].count ?? 0,
+            active: kindFilter === kind,
+            onClick: () => {
+              setKindFilter((current) => (current === kind ? 'all' : kind));
+              setPage(1);
+            },
+          })),
         ]}
       />
 
-      {/* Open-canvas table with single-baseline filter toolbar & underline tabs */}
+      {/* Open-canvas table with single-baseline filter toolbar & vendor-adaptive underline tabs */}
       <section className="min-w-0">
         <VendorListFilters
           embedded
@@ -266,17 +361,17 @@ export default function VendorRedemptionsPage() {
             ariaLabel: t('ui.listFilters.kind'),
             value: kindFilter,
             onChange: (value) => {
-              setKindFilter(value as typeof kindFilter);
+              setKindFilter(value as RedemptionFilterKind);
               setPage(1);
             },
             options: [
               { value: 'all', label: t('ui.redemptions.filters.all', 'All Activity'), count: stats.totalCount },
-              { value: 'voucher', label: t('ui.redemptions.filters.vouchers', 'Vouchers'), count: stats.voucherCount },
-              { value: 'ticket', label: t('ui.redemptions.filters.tickets', 'Tickets'), count: stats.ticketCount },
-              { value: 'retail_pickup', label: t('ui.redemptions.filters.retail', 'Retail pickups'), count: stats.retailCount },
-              { value: 'event_pickup', label: t('ui.redemptions.filters.eventPickups', 'Event pickups'), count: stats.eventPickupCount },
-              { value: 'food_order', label: t('ui.redemptions.filters.foodOrders', 'Food scans'), count: stats.foodOrderCount },
-            ].filter((option) => option.value === 'all' || option.value === kindFilter || activeKinds.has(option.value)),
+              ...visibleKinds.map((kind) => ({
+                value: kind,
+                label: kindMeta[kind].tabLabel,
+                count: kindMeta[kind].count,
+              })),
+            ],
           }}
           query={search}
           onQueryChange={(value) => {
@@ -285,7 +380,7 @@ export default function VendorRedemptionsPage() {
           }}
           placeholder={t('ui.redemptions.searchPlaceholder', 'Search code, item, staff...')}
           chips={[
-            ...(outletFilter ? [{ key: 'outlet', label: outlets.find((outlet) => outlet.id === outletFilter)?.name ?? outletFilter, onRemove: () => { setOutletFilter(''); setPage(1); } }] : []),
+            ...(outletFilter ? [{ key: 'outlet', label: outlets.find((outlet) => outlet.id === outletFilter)?.name ?? outletFilter, onRemove: () => handleOutletFilterChange('') }] : []),
           ]}
           onClearAll={() => {
             setSearch('');
@@ -298,7 +393,7 @@ export default function VendorRedemptionsPage() {
           {outlets.length > 1 ? (
             <label className="block space-y-2 text-sm font-semibold text-foreground">
               <span>{t('ui.redemptions.allOutlets', 'All Outlets')}</span>
-              <select value={outletFilter} onChange={(event) => { setOutletFilter(event.target.value); setPage(1); }} className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm font-normal outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 dark:border-border dark:bg-background">
+              <select value={outletFilter} onChange={(event) => handleOutletFilterChange(event.target.value)} className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm font-normal outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 dark:border-border dark:bg-background">
                 <option value="">{t('ui.redemptions.allOutlets', 'All Outlets')}</option>
                 {outlets.map((outlet) => <option key={outlet.id} value={outlet.id}>{outlet.name}</option>)}
               </select>
@@ -360,13 +455,37 @@ export default function VendorRedemptionsPage() {
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                   <span className="break-words">{record.item.details}</span>
                   <span className="text-muted-foreground/50" aria-hidden="true">·</span>
-                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-mono font-bold text-primary">{record.item.code || '—'}{record.item.code && <button type="button" onClick={() => copyToClipboard(record.item.code!, record.id)} aria-label={t('ui.vouchers.copyCode')} title={t('ui.vouchers.copyCode')} className="inline-flex min-h-9 min-w-9 cursor-pointer items-center justify-center rounded-full transition-[background-color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 active:scale-[0.97] motion-reduce:transform-none">{copiedId === record.id ? <CheckIcon size={14} className="text-emerald-600 dark:text-emerald-300" aria-hidden="true" /> : <CopyIcon size={14} aria-hidden="true" />}</button>}</span>
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap font-mono font-bold text-primary">
+                    {record.item.code || '—'}
+                    {record.item.code && (
+                      <VendorCopyButton
+                        value={record.item.code}
+                        label={t('ui.vouchers.copyCode')}
+                        copiedLabel={t('ui.vouchers.copied')}
+                        onCopy={copyToClipboard}
+                        alwaysVisible
+                      />
+                    )}
+                  </span>
                 </div>
                 <dl className="grid gap-2 border-t border-border pt-3 text-xs sm:grid-cols-2">
                   {outlets.length > 1 && (
                     <div className="min-w-0"><dt className="font-semibold text-muted-foreground">{t('ui.redemptions.table.outlet', 'Outlet')}</dt><dd className="mt-0.5 break-words font-medium text-foreground">{record.outlet.name}</dd><dd className="mt-0.5 flex items-start gap-1 text-muted-foreground"><MapPointIcon size={12} className="mt-0.5 shrink-0" aria-hidden="true" /> {record.outlet.location}</dd></div>
                   )}
-                  <div className="min-w-0"><dt className="font-semibold text-muted-foreground">{t('ui.redemptions.table.customer', 'Customer')}</dt><dd className="mt-0.5 break-words font-medium text-foreground">{record.customer.name}</dd><dd className="break-all text-muted-foreground">{record.customer.email}</dd></div>
+                  <div className="min-w-0">
+                    <dt className="font-semibold text-muted-foreground">{t('ui.redemptions.table.customer', 'Customer')}</dt>
+                    <dd className="mt-1 flex min-w-0 items-center gap-2">
+                      <VendorCustomerAvatar
+                        name={record.customer.name}
+                        src={record.customer.avatarUrl}
+                        size="sm"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate font-medium text-foreground">{record.customer.name}</p>
+                        <p className="truncate text-muted-foreground">{record.customer.email}</p>
+                      </div>
+                    </dd>
+                  </div>
                   <div className="min-w-0 sm:col-span-2"><dt className="font-semibold text-muted-foreground">{t('ui.redemptions.table.verifiedBy', 'Verified By')}</dt><dd className="mt-0.5 break-words text-foreground">{record.staff ? <span className="inline-flex items-center gap-1"><UsersGroupRoundedIcon size={12} className="shrink-0 text-primary" aria-hidden="true" />{record.staff.name} <span className="text-muted-foreground">· {record.staff.email}</span></span> : t('ui.redemptions.staffNotRecorded', 'Not recorded')}</dd></div>
                 </dl>
               </VendorMobileRecordCard>
@@ -386,9 +505,9 @@ export default function VendorRedemptionsPage() {
               </thead>
               <tbody className="divide-y divide-border text-foreground">
                 {records.map((r) => (
-                  <tr key={r.id} className="transition hover:bg-muted/60 dark:hover:bg-secondary/40">
+                  <tr key={r.id} className="vp-row-interactive">
                     {/* Type Badge */}
-                    <td className="whitespace-nowrap px-5 py-4">
+                    <td className="whitespace-nowrap py-4.5 pl-2 pr-4">
                       {r.kind === 'voucher' ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-200">
                           <TicketSaleIcon size={13} aria-hidden="true" />
@@ -418,25 +537,19 @@ export default function VendorRedemptionsPage() {
                     </td>
 
                     {/* Item & Code */}
-                    <td className="px-5 py-4">
+                    <td className="px-4 py-4.5">
                       <p className="font-semibold text-foreground">{r.item.name}</p>
-                      <div className="mt-1 flex items-center gap-2">
+                      <div className="mt-1 flex items-center gap-1.5">
                         <span className="whitespace-nowrap font-mono text-xs font-bold text-primary">
                           {r.item.code || '—'}
                         </span>
                         {r.item.code && (
-                          <button
-                            type="button"
-                            onClick={() => copyToClipboard(r.item.code!, r.id)}
-                            title={t('ui.vouchers.copyCode')}
-                            className="inline-flex size-7 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:bg-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97] motion-reduce:transform-none"
-                          >
-                            {copiedId === r.id ? (
-                              <CheckIcon size={12} className="text-emerald-600 dark:text-emerald-300" aria-hidden="true" />
-                            ) : (
-                              <CopyIcon size={12} aria-hidden="true" />
-                            )}
-                          </button>
+                          <VendorCopyButton
+                            value={r.item.code}
+                            label={t('ui.vouchers.copyCode')}
+                            copiedLabel={t('ui.vouchers.copied')}
+                            onCopy={copyToClipboard}
+                          />
                         )}
                         <span className="text-xs text-muted-foreground">· {r.item.details}</span>
                       </div>
@@ -444,7 +557,7 @@ export default function VendorRedemptionsPage() {
 
                     {/* Outlet (multi-outlet only) */}
                     {outlets.length > 1 && (
-                      <td className="px-5 py-4">
+                      <td className="px-4 py-4.5">
                         <p className="flex items-center gap-1 font-medium text-foreground">
                           <Shop2Icon size={14} className="shrink-0 text-primary" aria-hidden="true" />
                           <span>{r.outlet.name}</span>
@@ -457,13 +570,21 @@ export default function VendorRedemptionsPage() {
                     )}
 
                     {/* Customer */}
-                    <td className="px-5 py-4">
-                      <p className="font-medium text-foreground">{r.customer.name}</p>
-                      <p className="text-xs text-muted-foreground">{r.customer.email}</p>
+                    <td className="px-4 py-4.5">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <VendorCustomerAvatar
+                          name={r.customer.name}
+                          src={r.customer.avatarUrl}
+                        />
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-foreground">{r.customer.name}</p>
+                          <p className="truncate text-xs text-muted-foreground">{r.customer.email}</p>
+                        </div>
+                      </div>
                     </td>
 
                     {/* Verified By */}
-                    <td className="px-5 py-4">
+                    <td className="px-4 py-4.5">
                       {r.staff ? (
                         <div>
                           <p className="flex items-center gap-1 text-xs font-semibold text-foreground">
@@ -478,7 +599,7 @@ export default function VendorRedemptionsPage() {
                     </td>
 
                     {/* Time */}
-                    <td className="whitespace-nowrap px-5 py-4 text-xs font-medium text-gray-500 dark:text-muted-foreground">
+                    <td className="whitespace-nowrap py-4.5 pl-4 pr-2 text-xs font-medium text-gray-500 dark:text-muted-foreground">
                       {formatDateTime(r.redeemedAt, locale, { timeZone: 'Asia/Kuala_Lumpur' })}
                     </td>
                   </tr>

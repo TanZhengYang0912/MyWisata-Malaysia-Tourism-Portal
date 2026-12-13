@@ -143,8 +143,10 @@ export function CurrencySwitcher({ compact = false, hideFlagOnNarrowMobile = fal
           aria-describedby={rateUnavailable ? rateStatusId : undefined}
           aria-busy={saving}
           className={cn(
-            "rounded-xl border border-border bg-background text-sm text-foreground transition focus-visible:border-primary focus-visible:ring-4 focus-visible:ring-primary/10 disabled:cursor-wait disabled:opacity-60",
-            compact ? "h-9 w-full min-w-0 justify-between gap-1 px-1.5 text-xs" : "h-10 min-w-32 px-3",
+            "text-foreground transition focus-visible:border-primary focus-visible:ring-4 focus-visible:ring-primary/10 disabled:cursor-wait disabled:opacity-60",
+            compact
+              ? "h-9 w-full min-w-0 justify-between gap-1 rounded-full border border-slate-200/90 bg-white px-2 text-xs font-medium shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-slate-300 hover:bg-slate-50/80 md:px-2.5 dark:border-border dark:bg-secondary/65 dark:shadow-none dark:hover:bg-secondary"
+              : "h-10 min-w-32 rounded-xl border border-input bg-card px-3 text-sm dark:border-border dark:bg-background",
           )}
         >
           <SelectValue>

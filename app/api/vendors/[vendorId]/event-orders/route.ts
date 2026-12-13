@@ -4,7 +4,7 @@ import { getMalaysiaDateInputValue } from '@/lib/datetime/date-input';
 
 interface Props { params: Promise<{ vendorId: string }> }
 
-type OrderUser = { full_name?: string | null };
+type OrderUser = { full_name?: string | null; avatar_url?: string | null };
 type OrderEmbed = {
   display_id: string;
   status: string;
@@ -43,7 +43,7 @@ export async function GET(request: Request, { params }: Props) {
   let query = access.access.serviceDb
     .from('order_items')
     // The location embed is inner only when filtering by event, so the unfiltered list keeps every row.
-    .select(`id,order_id,event_location_id,promotion_campaign_locations${campaignId ? '!inner' : ''}(id,name,campaign_id),pickup_date,variant_name,product_name,quantity,line_total,fulfil_status,orders!inner(display_id,status,users(full_name))`)
+    .select(`id,order_id,event_location_id,promotion_campaign_locations${campaignId ? '!inner' : ''}(id,name,campaign_id),pickup_date,variant_name,product_name,quantity,line_total,fulfil_status,orders!inner(display_id,status,users(full_name,avatar_url))`)
     .eq('vendor_id', vendorId)
     .not('event_location_id', 'is', null)
     .in('orders.status', ['paid', 'completed'])
@@ -66,6 +66,7 @@ export async function GET(request: Request, { params }: Props) {
         orderId: row.order_id,
         displayId: order?.display_id ?? row.order_id.slice(0, 8).toUpperCase(),
         customerName: customer?.full_name?.trim() || null,
+        customerAvatarUrl: customer?.avatar_url?.trim() || null,
         locationId: row.event_location_id,
         locationName: location?.name ?? 'Event location',
         pickupDate: row.pickup_date,

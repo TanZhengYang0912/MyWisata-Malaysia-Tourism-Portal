@@ -26,6 +26,7 @@ export interface CommandItem {
 
 interface Props {
   scope: 'admin' | 'vendor';
+  material?: 'glass' | 'solid';
   isOutletManager?: boolean;
   /** Event vendors see only their event pages — no shop actions. */
   isEventVendor?: boolean;
@@ -36,10 +37,11 @@ interface Props {
   onOpenChange?: (open: boolean) => void;
 }
 
-export function GlobalCommandPalette({ scope, isOutletManager = false, isEventVendor = false, canSwitchToCustomer = false, navigationItems = [], triggerOpen, onOpenChange }: Props) {
+export function GlobalCommandPalette({ scope, material, isOutletManager = false, isEventVendor = false, canSwitchToCustomer = false, navigationItems = [], triggerOpen, onOpenChange }: Props) {
   const [internalOpen, setInternalOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const returnFocus = useRef<HTMLElement | null>(null);
   const resultRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const router = useRouter();
   const { t: tCommon } = useTranslation('common');
@@ -229,7 +231,19 @@ export function GlobalCommandPalette({ scope, isOutletManager = false, isEventVe
     <Dialog open={isOpen} onOpenChange={setOpen}>
       <DialogContent
         hideCloseButton
-        overlayClassName="bg-slate-950/25 backdrop-blur-[2px] dark:bg-black/55"
+        onOpenAutoFocus={scope === 'vendor' && material ? () => {
+          returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        } : undefined}
+        onCloseAutoFocus={scope === 'vendor' && material ? event => {
+          event.preventDefault();
+          const target = returnFocus.current;
+          const fallback = document.querySelector<HTMLElement>('[data-vp-shell] [data-vp-command]');
+          (target?.isConnected && target !== document.body ? target : fallback)?.focus({ preventScroll: true });
+        } : undefined}
+        data-vp-spotlight={scope === 'vendor' ? material : undefined}
+        overlayClassName={scope === 'vendor' && material
+          ? 'vp-command-overlay bg-primary/15'
+          : 'bg-slate-950/25 backdrop-blur-[2px] dark:bg-black/55'}
         className="top-[16vh] translate-y-0 max-w-[540px] gap-0 overflow-hidden rounded-2xl border border-[#EAECF0] bg-white p-0 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.18),0_4px_12px_rgba(15,23,42,0.06)] dark:border-border dark:bg-card dark:shadow-2xl"
       >
         <DialogTitle className="sr-only">
@@ -240,7 +254,7 @@ export function GlobalCommandPalette({ scope, isOutletManager = false, isEventVe
         <div className="flex items-center gap-3 border-b border-[#F1F3F7] px-4 py-3.5 dark:border-border">
           <MagnifierIcon size={18} className="shrink-0 text-muted-foreground" aria-hidden="true" />
           <input
-            autoFocus
+            autoFocus={!(scope === 'vendor' && material)}
             type="text"
             value={query}
             onChange={(e) => {

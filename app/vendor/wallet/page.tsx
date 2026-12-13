@@ -213,79 +213,87 @@ export default function VendorWalletPage() {
   const refresh = () => { setLoadError(""); setRefreshKey((value) => value + 1); };
 
   return (
-    <div className="w-full space-y-6">
+    <div className="w-full space-y-8">
       <VendorPageHeader
         title={t('ui.wallet.title')}
         actions={<div className="flex flex-col items-end gap-1.5">
-          <Button onClick={openWithdrawModal} disabled={!canRequestWithdrawal || loading} className="h-9 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-semibold sm:min-h-10 sm:gap-2 sm:px-4 sm:text-sm">
-            <RoundArrowDownIcon size={15} /> {t('ui.wallet.withdrawFunds')}
+          <Button onClick={openWithdrawModal} disabled={!canRequestWithdrawal || loading} className="h-9 items-center justify-center gap-1.5 rounded-full px-3.5 text-xs font-semibold sm:min-h-10 sm:gap-2 sm:px-4 sm:text-sm">
+            <RoundArrowDownIcon size={15} className="vp-ico-down" /> {t('ui.wallet.withdrawFunds')}
           </Button>
           <p className="hidden text-right text-xs text-muted-foreground sm:block">{withdrawalHelp}</p>
         </div>}
       />
 
       {loadError && (
-        <div role="alert" className="vp-sheet-up-in flex flex-col gap-3 rounded-2xl bg-rose-500/10 px-4 py-3 text-sm text-rose-800 ring-1 ring-rose-500/20 sm:flex-row sm:items-center sm:justify-between dark:text-rose-200">
+        <div role="alert" className="vp-sheet-up-in flex flex-col gap-3 rounded-2xl bg-rose-500/10 px-4 py-3 text-sm text-rose-800 sm:flex-row sm:items-center sm:justify-between dark:text-rose-200">
           <span className="inline-flex items-center gap-2"><DangerCircleIcon size={16} /> {loadError}</span>
           <button type="button" onClick={refresh} className="vp-btn-danger group inline-flex cursor-pointer items-center gap-2 px-3.5 py-1.5 text-sm font-semibold outline-none">
-            <RefreshIcon size={14} className="transition-transform duration-150 group-hover:scale-110 motion-reduce:transform-none" /> {t('ui.common.tryAgain')}
+            <RefreshIcon size={14} className="vp-ico-spin" /> {t('ui.common.tryAgain')}
           </button>
         </div>
       )}
 
-      {/* Unified 3-column 2-line balance strip (explanations moved to hover title tooltips) */}
-      <section aria-label={t('ui.wallet.summaryLabel')} className="grid grid-cols-1 overflow-hidden rounded-2xl border border-border bg-card shadow-none md:grid-cols-3">
+      {/* Signature Apple Card-grade Payout Vault + luminous tonal balance tiles */}
+      <section aria-label={t('ui.wallet.summaryLabel')} className="grid grid-cols-1 gap-5 md:grid-cols-3">
         <div
           title={t('ui.wallet.availableDescription')}
-          className="px-5 py-4 text-white sm:px-6 sm:py-5"
-          style={{ background: "linear-gradient(135deg, #010066 0%, #16166b 100%)" }}
+          className="vp-hero-vault vp-card-interactive flex flex-col justify-between rounded-[22px] px-6 py-5 text-white"
         >
-          <p className="text-xs font-medium text-white/80">{t('ui.wallet.availableToWithdraw')}</p>
-          <p className="mt-1.5 break-words text-2xl font-bold leading-none tracking-[-0.025em] tabular-nums sm:text-[1.625rem]">{formatMYR(available)}</p>
-        </div>
-        <div className="grid grid-cols-2 md:col-span-2">
-          <div title={t('ui.wallet.pendingDescription')} className="min-w-0 px-5 py-4 sm:px-6 sm:py-5">
-            <p className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              <span className="size-1.5 rounded-full bg-amber-500" aria-hidden="true" />
-              {t('ui.wallet.pendingEarnings')}
+          <div className="relative z-10 flex items-center justify-between gap-2">
+            <p className="inline-flex items-center gap-2 text-xs font-medium text-white/80">
+              <span className="vp-live-dot" data-tone={canRequestWithdrawal ? undefined : 'amber'} aria-hidden="true" />
+              {t('ui.wallet.availableToWithdraw')}
             </p>
-            <p className="mt-1.5 break-words text-2xl font-bold leading-none tracking-[-0.025em] tabular-nums text-foreground sm:text-[1.625rem]">{formatMYR(wallet.pendingEarnings)}</p>
+            <span className="inline-flex size-7 items-center justify-center rounded-full bg-white/12 text-white/90" aria-hidden="true">
+              <WalletMoneyIcon size={15} />
+            </span>
           </div>
-          <div
-            title={t('ui.wallet.totalDescription')}
-            className="relative min-w-0 px-5 py-4 before:pointer-events-none before:absolute before:inset-y-4 before:left-0 before:w-px before:bg-border before:content-[''] sm:px-6 sm:py-5"
-          >
-            <p className="text-xs font-medium text-muted-foreground">{t('ui.wallet.totalEarnings')}</p>
-            <p className="mt-1.5 break-words text-2xl font-bold leading-none tracking-[-0.025em] tabular-nums text-primary sm:text-[1.625rem]">{formatMYR(totalEarnings)}</p>
-          </div>
+          <p className="relative z-10 mt-4 break-words text-[1.75rem] font-semibold leading-none tracking-[-0.03em] tabular-nums sm:text-[2rem]">{formatMYR(available)}</p>
+        </div>
+        <div
+          title={t('ui.wallet.pendingDescription')}
+          className="vp-stage-tint vp-card-interactive flex min-w-0 flex-col justify-between rounded-[22px] px-6 py-5"
+        >
+          <p className="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground">
+            <span className="vp-live-dot" data-tone="amber" aria-hidden="true" />
+            {t('ui.wallet.pendingEarnings')}
+          </p>
+          <p className="mt-4 break-words text-[1.75rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground sm:text-[2rem]">{formatMYR(wallet.pendingEarnings)}</p>
+        </div>
+        <div
+          title={t('ui.wallet.totalDescription')}
+          className="vp-stage-tint vp-card-interactive flex min-w-0 flex-col justify-between rounded-[22px] px-6 py-5"
+        >
+          <p className="text-xs font-medium text-muted-foreground">{t('ui.wallet.totalEarnings')}</p>
+          <p className="mt-4 break-words text-[1.75rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-primary sm:text-[2rem]">{formatMYR(totalEarnings)}</p>
         </div>
       </section>
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_310px]">
-        <div className="min-w-0 space-y-6">
+      <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="min-w-0 space-y-8">
           <VendorSettlementPanel />
           {pending.length > 0 && (
-            <section className="overflow-hidden rounded-2xl border border-amber-500/30 bg-card shadow-none">
-              <div className="flex items-center justify-between border-b border-border px-5 py-4">
+            <section className="rounded-[20px] bg-amber-500/[0.06] p-5 dark:bg-amber-500/[0.08]">
+              <div className="flex items-center justify-between gap-3 pb-3">
                 <div className="flex items-center gap-2.5">
                   <ClockCircleIcon size={17} className="text-amber-600 dark:text-amber-300" />
                   <div>
-                    <h2 className="text-sm font-bold text-foreground">{t('ui.wallet.activeWithdrawals')}</h2>
+                    <h2 className="text-[1.0625rem] font-semibold tracking-[-0.018em] text-foreground">{t('ui.wallet.activeWithdrawals')}</h2>
                     <p className="mt-0.5 text-xs text-muted-foreground">{t('ui.wallet.activeDescription')}</p>
                   </div>
                 </div>
-                <span className="rounded-full bg-amber-500/12 px-2.5 py-1 text-xs font-bold tabular-nums text-amber-800 dark:text-amber-200">{t('ui.wallet.activeCount', { count: pending.length })}</span>
+                <span className="rounded-full bg-amber-500/12 px-2.5 py-1 text-xs font-semibold tabular-nums text-amber-800 dark:text-amber-200">{t('ui.wallet.activeCount', { count: pending.length })}</span>
               </div>
-              <div className="divide-y divide-border">
+              <div className="divide-y divide-border/60">
                 {pending.map((withdrawal) => (
-                  <div key={withdrawal.id} className="flex items-center justify-between gap-4 px-5 py-4">
+                  <div key={withdrawal.id} className="flex items-center justify-between gap-4 py-4 first:pt-1 last:pb-0">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-foreground">{withdrawal.destination || t('ui.wallet.payoutDestination')}</p>
                       <p className="mt-1 text-xs text-muted-foreground">{t('ui.wallet.submittedOn', { date: formatDate(withdrawal.createdAt, locale) })}</p>
-                      {withdrawal.requiresDualApproval && <span className="mt-2 inline-block rounded-full bg-amber-500/12 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-200">{t('ui.wallet.dualApprovalRequired')}</span>}
+                      {withdrawal.requiresDualApproval && <span className="mt-2 inline-block rounded-full bg-amber-500/12 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-200">{t('ui.wallet.dualApprovalRequired')}</span>}
                     </div>
                     <div className="shrink-0 text-right">
-                      <p className="font-bold tabular-nums text-foreground font-[family-name:var(--font-mono)]">{formatMYR(withdrawal.amount)}</p>
+                      <p className="font-semibold tabular-nums text-foreground">{formatMYR(withdrawal.amount)}</p>
                       <StatusBadge status={withdrawal.status} />
                     </div>
                   </div>
@@ -294,12 +302,13 @@ export default function VendorWalletPage() {
             </section>
           )}
 
-          <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-none">
-            <div className="flex flex-col gap-3 border-b border-border px-5 pt-5 sm:flex-row sm:items-end sm:justify-between">
-              <h2 className="pb-3 text-base font-bold tracking-[-0.01em] text-foreground">{t('ui.wallet.transactionHistory')}</h2>
+          {/* Open-canvas Transaction History without outer box */}
+          <section className="space-y-3">
+            <div className="flex flex-col gap-3 border-b border-border sm:flex-row sm:items-end sm:justify-between">
+              <h2 className="pb-2.5 text-[1.0625rem] font-semibold tracking-[-0.018em] text-foreground">{t('ui.wallet.transactionHistory')}</h2>
               <UnderlineTabs<TransactionFilter>
                 ariaLabel={t('ui.wallet.transactionFilters')}
-                className="border-b-0"
+                borderless
                 value={activeFilter}
                 onChange={setActiveFilter}
                 options={FILTERS.map((filter) => ({ value: filter, label: t(`ui.wallet.filters.${filter}`) }))}
@@ -307,14 +316,14 @@ export default function VendorWalletPage() {
             </div>
             <div key={activeFilter} className="vp-panel-enter">
               {loading ? (
-                <div className="flex items-center justify-center gap-2 px-5 py-14 text-sm text-muted-foreground">
+                <div className="flex items-center justify-center gap-2 py-14 text-sm text-muted-foreground">
                   <RefreshIcon size={18} className="animate-spin" /> {t('ui.wallet.loadingTransactions')}
                 </div>
               ) : filteredTransactions.length === 0 ? (
-                <div className="px-5 py-14 text-center">
-                  <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-primary/[0.07] text-primary dark:bg-secondary dark:text-foreground"><WalletMoneyIcon size={22} /></div>
-                  <h3 className="mt-4 text-sm font-bold text-foreground">{transactions.length === 0 ? t('ui.wallet.noActivity') : t('ui.wallet.noMatches')}</h3>
-                  <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-muted-foreground">{transactions.length === 0 ? t('ui.wallet.noActivityDescription') : t('ui.wallet.noMatchesDescription')}</p>
+                <div className="py-14 text-center">
+                  <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-[var(--vp-surface-tint,rgba(15,27,76,0.03))] text-primary dark:bg-white/[0.06] dark:text-foreground"><WalletMoneyIcon size={22} /></div>
+                  <h3 className="mt-4 text-sm font-semibold text-foreground">{transactions.length === 0 ? t('ui.wallet.noActivity') : t('ui.wallet.noMatches')}</h3>
+                  <p className="mx-auto mt-1.5 max-w-sm text-sm leading-6 text-muted-foreground">{transactions.length === 0 ? t('ui.wallet.noActivityDescription') : t('ui.wallet.noMatchesDescription')}</p>
                   {transactions.length === 0 ? (
                     <a href="/vendor/orders" className="vp-btn-secondary mt-4 inline-flex items-center justify-center px-4 py-2 text-sm font-semibold outline-none">{t('ui.wallet.viewOrders')}</a>
                   ) : (
@@ -325,50 +334,50 @@ export default function VendorWalletPage() {
                 <>
                   <div className="hidden overflow-x-auto md:block">
                     <table className="w-full min-w-[680px] text-left">
-                      <thead className="border-b border-border bg-transparent text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+                      <thead className="border-b border-border/70 bg-transparent text-[12px] font-medium text-muted-foreground">
                         <tr>
-                          <th className="px-5 py-3.5">{t('ui.wallet.dateColumn')}</th>
-                          <th className="px-5 py-3.5">{t('ui.wallet.descriptionColumn')}</th>
-                          <th className="px-5 py-3.5">{t('ui.wallet.referenceColumn')}</th>
-                          <th className="px-5 py-3.5">{t('ui.wallet.typeColumn')}</th>
-                          <th className="px-5 py-3.5 text-right">{t('ui.wallet.amountColumn')}</th>
+                          <th className="py-3 pr-4 font-medium">{t('ui.wallet.dateColumn')}</th>
+                          <th className="px-4 py-3 font-medium">{t('ui.wallet.descriptionColumn')}</th>
+                          <th className="px-4 py-3 font-medium">{t('ui.wallet.referenceColumn')}</th>
+                          <th className="px-4 py-3 font-medium">{t('ui.wallet.typeColumn')}</th>
+                          <th className="py-3 pl-4 text-right font-medium">{t('ui.wallet.amountColumn')}</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-border">
+                      <tbody className="divide-y divide-border/60">
                         {filteredTransactions.map((transaction) => (
-                          <tr key={transaction.id} className="transition-colors duration-150 hover:bg-muted/60 dark:hover:bg-secondary/40">
-                            <td className="whitespace-nowrap px-5 py-4 text-sm text-muted-foreground">{formatDate(transaction.createdAt, locale)}</td>
-                            <td className="px-5 py-4">
+                          <tr key={transaction.id} className="vp-row-interactive">
+                            <td className="whitespace-nowrap py-4 pr-4 text-sm tabular-nums text-muted-foreground">{formatDate(transaction.createdAt, locale)}</td>
+                            <td className="px-4 py-4">
                               <div className="flex items-center gap-3">
                                 {transactionIcon(transaction)}
                                 <div className="min-w-0">
-                                  <p className="font-semibold text-foreground">{transaction.note || transactionTypeLabel(transaction.type)}</p>
+                                  <p className="font-medium text-foreground">{transaction.note || transactionTypeLabel(transaction.type)}</p>
                                   <p className="mt-0.5 text-xs text-muted-foreground">{transaction.direction === "credit" ? t('ui.wallet.moneyAdded') : t('ui.wallet.moneyMovedOut')}</p>
                                 </div>
                               </div>
                             </td>
-                            <td className="whitespace-nowrap px-5 py-4 font-mono text-xs text-muted-foreground">{referenceLabel(transaction)}</td>
-                            <td className="px-5 py-4"><span className="rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold text-foreground">{transactionTypeLabel(transaction.type)}</span></td>
-                            <td className={`whitespace-nowrap px-5 py-4 text-right font-bold tabular-nums font-[family-name:var(--font-mono)] ${transactionTone(transaction.direction) === "positive" ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300"}`}>{signedAmount(transaction)}</td>
+                            <td className="whitespace-nowrap px-4 py-4 text-xs tabular-nums text-muted-foreground">{referenceLabel(transaction)}</td>
+                            <td className="px-4 py-4"><span className="rounded-full bg-secondary/80 px-2.5 py-1 text-xs font-medium text-foreground">{transactionTypeLabel(transaction.type)}</span></td>
+                            <td className={`whitespace-nowrap py-4 pl-4 text-right font-semibold tabular-nums ${transactionTone(transaction.direction) === "positive" ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300"}`}>{signedAmount(transaction)}</td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
-                  <div className="divide-y divide-border md:hidden">
+                  <div className="divide-y divide-border/60 md:hidden">
                     {filteredTransactions.map((transaction) => (
-                      <article key={transaction.id} className="px-5 py-4">
+                      <article key={transaction.id} className="py-4">
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex min-w-0 items-start gap-3">
                             {transactionIcon(transaction)}
                             <div className="min-w-0">
-                              <p className="truncate text-sm font-semibold text-foreground">{transaction.note || transactionTypeLabel(transaction.type)}</p>
-                              <p className="mt-1 text-xs text-muted-foreground">{formatDate(transaction.createdAt, locale)} · {referenceLabel(transaction)}</p>
+                              <p className="truncate text-sm font-medium text-foreground">{transaction.note || transactionTypeLabel(transaction.type)}</p>
+                              <p className="mt-1 text-xs tabular-nums text-muted-foreground">{formatDate(transaction.createdAt, locale)} · {referenceLabel(transaction)}</p>
                             </div>
                           </div>
-                          <p className={`shrink-0 text-sm font-bold tabular-nums font-[family-name:var(--font-mono)] ${transactionTone(transaction.direction) === "positive" ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300"}`}>{signedAmount(transaction)}</p>
+                          <p className={`shrink-0 text-sm font-semibold tabular-nums ${transactionTone(transaction.direction) === "positive" ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300"}`}>{signedAmount(transaction)}</p>
                         </div>
-                        <span className="ml-8 mt-3 inline-flex rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold text-foreground">{transactionTypeLabel(transaction.type)}</span>
+                        <span className="ml-8 mt-2.5 inline-flex rounded-full bg-secondary/80 px-2.5 py-1 text-xs font-medium text-foreground">{transactionTypeLabel(transaction.type)}</span>
                       </article>
                     ))}
                   </div>
@@ -379,21 +388,21 @@ export default function VendorWalletPage() {
         </div>
 
         <aside className="space-y-5 xl:sticky xl:top-6 xl:self-start">
-          <section className="rounded-2xl border border-border bg-card p-5 shadow-none">
-            <div className="flex items-center gap-3">
-              <div className="flex size-9 items-center justify-center rounded-xl bg-secondary text-primary dark:text-foreground"><BuildingsIcon size={17} /></div>
-              <h2 className="text-base font-semibold text-foreground">{t('ui.wallet.knowBefore')}</h2>
+          <section className="vp-stage-tint rounded-[22px] p-5">
+            <div className="flex items-center gap-2.5">
+              <div className="flex size-8 items-center justify-center rounded-xl bg-background/85 text-primary dark:bg-white/[0.08] dark:text-foreground"><BuildingsIcon size={16} /></div>
+              <h2 className="text-[15px] font-semibold text-foreground">{t('ui.wallet.knowBefore')}</h2>
             </div>
-            <dl className="mt-5 divide-y divide-border text-sm">
-              <div className="flex items-start justify-between gap-4 py-2.5 first:pt-0"><dt className="text-muted-foreground">{t('ui.wallet.minimumWithdrawal')}</dt><dd className="text-right font-semibold tabular-nums text-foreground">{formatMYR(MIN_WITHDRAWAL)}</dd></div>
-              <div className="flex items-start justify-between gap-4 py-2.5"><dt className="text-muted-foreground">{t('ui.wallet.typicalProcessing')}</dt><dd className="text-right font-semibold text-foreground">{t('ui.wallet.businessDays')}</dd></div>
-              <div className="flex items-start justify-between gap-4 py-2.5 last:pb-0"><dt className="text-muted-foreground">{t('ui.wallet.activeRequests')}</dt><dd className="text-right font-semibold tabular-nums text-foreground">{t('ui.wallet.activeRequestCount', { count: pending.length })}</dd></div>
+            <dl className="mt-4 space-y-2.5 text-sm">
+              <div className="flex items-start justify-between gap-4"><dt className="text-muted-foreground">{t('ui.wallet.minimumWithdrawal')}</dt><dd className="text-right font-semibold tabular-nums text-foreground">{formatMYR(MIN_WITHDRAWAL)}</dd></div>
+              <div className="flex items-start justify-between gap-4"><dt className="text-muted-foreground">{t('ui.wallet.typicalProcessing')}</dt><dd className="text-right font-semibold text-foreground">{t('ui.wallet.businessDays')}</dd></div>
+              <div className="flex items-start justify-between gap-4"><dt className="text-muted-foreground">{t('ui.wallet.activeRequests')}</dt><dd className="text-right font-semibold tabular-nums text-foreground">{t('ui.wallet.activeRequestCount', { count: pending.length })}</dd></div>
             </dl>
-            <p className="mt-4 flex items-start gap-2 border-t border-border pt-4 text-xs leading-5 text-muted-foreground">
+            <p className="mt-4 flex items-start gap-2 border-t border-border/60 pt-4 text-xs leading-5 text-muted-foreground">
               <InfoCircleIcon size={15} className="mt-0.5 shrink-0 text-primary" /> {t('ui.wallet.reserveNotice')}
             </p>
             {!isEventVendor && (
-              <div className="mt-4 border-t border-border pt-4">
+              <div className="mt-4 pt-1">
                 <a href="/vendor/products" className="vp-btn-secondary inline-flex items-center px-4 py-2 text-xs font-semibold outline-none">
                   {t('ui.wallet.manageProducts')}
                 </a>
@@ -404,19 +413,20 @@ export default function VendorWalletPage() {
       </div>
 
       <VendorSlideOver
+        inspector
         open={showModal}
         onClose={() => { setShowModal(false); setError(""); }}
         title={t('ui.wallet.withdrawFunds')}
         closeLabel={t('ui.wallet.closeDialog')}
         headerExtra={
-          <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.07em] text-primary">
+          <p className="mb-1 text-[11px] font-medium tracking-[0.02em] text-muted-foreground">
             {t('ui.wallet.vendorFinance')}
           </p>
         }
       >
         <div className="mb-5 flex items-center justify-between border-b border-border pb-4">
           <p className="text-xs font-medium text-muted-foreground">{t('ui.wallet.availableToWithdraw')}</p>
-          <p className="text-base font-bold tabular-nums text-primary font-[family-name:var(--font-mono)] dark:text-foreground">{formatMYR(available)}</p>
+          <p className="text-base font-semibold tabular-nums text-primary dark:text-foreground">{formatMYR(available)}</p>
         </div>
         <form onSubmit={handleWithdraw} className="space-y-4">
           <div className="space-y-1.5">

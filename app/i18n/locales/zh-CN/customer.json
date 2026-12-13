@@ -604,6 +604,7 @@
       "selectSlot": "请选择时段继续。",
       "qrUnavailable": "二维码不可用",
       "qrPreparing": "正在准备二维码凭证…",
+      "allEntriesUsed": "已全部核销",
       "qrCodeLabel": "预订二维码",
       "qrEnlargeAction": "放大查看",
       "qrEnlargeDescription": "到店使用凭证时，请出示此二维码。",
@@ -945,7 +946,15 @@
       "saveExperiences": "收藏美食、活动和其他商品，之后可在这里查看。",
       "empty": "还没有保存任何内容",
       "saveBoth": "收藏地点和商品，建立您的旅行清单。",
-      "savedHotels": "收藏的酒店"
+      "savedHotels": "收藏的酒店",
+      "placesTab": "地点",
+      "searchPlaceholder": "搜索已收藏地点或商品…",
+      "searchAria": "搜索已收藏地点与商品",
+      "noSearchMatches": "没有符合搜索条件的收藏。",
+      "clearSearch": "清除搜索",
+      "placesPages": "已保存地点分页",
+      "hotelsPages": "已收藏酒店分页",
+      "itemsPages": "已收藏商品分页"
     },
     "activity": {
       "noReviewsYet": "暂无评价",
@@ -1020,6 +1029,8 @@
       "underReview": "已举报——我们的团队正在审核此对话。"
     },
     "calendar": {
+      "calendarTab": "日历",
+      "ordersTab": "订单",
       "today": "今天",
       "closeBookingList": "关闭预订列表",
       "actions": "日历操作",
@@ -3135,6 +3146,38 @@
       "savedPlaces": "已保存地点",
       "approvedVendors_one": "{{count}} 家已批准商家",
       "approvedVendors_other": "{{count}} 家已批准商家"
+    },
+    "myPass": {
+      "openButton": "我的通行码",
+      "eyebrow": "MYLawatan 通行码",
+      "title": "我的通行码",
+      "subtitle": "在任意柜台出示这一个二维码，即可核销您的门票、餐饮、自提商品与优惠券。",
+      "close": "关闭我的通行码",
+      "loadFailed": "暂时无法加载通行码，请稍后再试。",
+      "retry": "重试",
+      "qrAlt": "MYLawatan 动态客户通行码二维码",
+      "generating": "正在生成通行码...",
+      "expiresIn": "自动安全刷新 · 剩余 {{seconds}} 秒",
+      "expired": "正在刷新...",
+      "refresh": "手动刷新",
+      "copyCode": "复制核销码",
+      "copiedCode": "已复制核销码",
+      "readyItemsHeading_one": "待核销项目（{{count}}）",
+      "readyItemsHeading_other": "待核销项目（{{count}}）",
+      "viewAllOrders": "查看全部订单",
+      "loadingItems": "正在检查有效票券与订单...",
+      "emptyState": "当前没有待核销的门票、订单或门店优惠券。完成付款或领取优惠券后会自动显示在这里。",
+      "kinds": {
+        "ticket": "门票",
+        "foodOrder": "餐饮订单",
+        "retailPickup": "零售自提",
+        "eventPickup": "活动自提",
+        "voucher": "优惠券"
+      },
+      "foodModes": {
+        "dineIn": "堂食",
+        "takeaway": "外带"
+      }
     },
     "voucherHub": {
       "eyebrow": "MYLawatan 优惠券",

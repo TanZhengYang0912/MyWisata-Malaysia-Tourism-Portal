@@ -148,9 +148,14 @@
     "label": "Notifications",
     "all": "All",
     "unread": "Unread",
+    "allCategories": "All categories",
+    "filterByCategory": "Filter by category",
+    "markAsRead": "Mark as read",
     "markAllAsRead": "Mark all as read",
     "noNotificationsYet": "No notifications yet.",
+    "noUnread": "You're all caught up.",
     "noNotificationsFound": "No notifications found.",
+    "caughtUp": "All caught up",
     "viewAll": "View all notifications",
     "loadMore": "Load more",
     "open": "Open",
@@ -411,7 +416,7 @@
   },
   "guest": {
     "mode": "Guest",
-    "continue": "Continue as guest",
+    "continue": "Continue as Guest",
     "startError": "Couldn't continue as a guest. Please try again."
   },
   "cart": {

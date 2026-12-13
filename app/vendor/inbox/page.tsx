@@ -463,7 +463,7 @@ export default function VendorInboxPage() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <VendorPageHeader
         title={t('ui.inbox.title')}
       />
@@ -477,10 +477,10 @@ export default function VendorInboxPage() {
           count: filterCounts[option.value],
         }))}
       />
-      <div className="flex h-[calc(100dvh-13.5rem)] min-h-[540px] overflow-hidden rounded-2xl border border-border bg-card shadow-none">
+      <div className="vp-stage-tint flex h-[calc(100dvh-13.5rem)] min-h-[540px] overflow-hidden rounded-[22px]">
         {/* Phones show the list or the open conversation, one at a time; md and up show both. */}
-        <div className={`flex shrink-0 flex-col border-r border-border bg-card md:w-80 lg:w-[336px] ${selected ? 'max-md:hidden' : 'max-md:w-full max-md:border-r-0'}`}>
-          <div className="shrink-0 border-b border-border px-3.5 py-3">
+        <div className={`flex shrink-0 flex-col border-r border-border/60 bg-transparent md:w-80 lg:w-[336px] ${selected ? 'max-md:hidden' : 'max-md:w-full max-md:border-r-0'}`}>
+          <div className="shrink-0 px-3.5 pb-2.5 pt-3.5">
             <div className="relative">
               <MagnifierIcon size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <label className="sr-only" htmlFor="vendor-inbox-search">{t('ui.inbox.searchConversations')}</label>
@@ -493,16 +493,16 @@ export default function VendorInboxPage() {
               />
             </div>
           </div>
-          <div className="min-h-0 flex-1 divide-y divide-border/70 overflow-y-auto">
+          <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-2">
             {loadError ? (
               <div className="px-4 py-10 text-center text-xs text-destructive">
                 <p>{loadError}</p>
                 <button type="button" onClick={() => void loadThreads()} className="vp-btn-secondary mt-3 inline-flex cursor-pointer items-center justify-center px-3.5 py-1.5 text-xs font-semibold outline-none">{t('ui.common.tryAgain')}</button>
               </div>
             ) : loading ? (
-              <div className="space-y-2 p-3">
+              <div className="space-y-2 p-2">
                 {Array.from({ length: 5 }).map((_, index) => (
-                  <div key={index} className="h-16 animate-pulse rounded-xl bg-muted" />
+                  <div key={index} className="h-16 animate-pulse rounded-2xl bg-muted/80" />
                 ))}
               </div>
             ) : visibleThreads.length === 0 ? (
@@ -518,11 +518,12 @@ export default function VendorInboxPage() {
                 <button
                   key={thread.id}
                   type="button"
+                  data-vp-no-lift="true"
                   onClick={() => setActive(thread.id)}
-                  className={`relative w-full cursor-pointer px-4 py-3.5 text-left transition-colors duration-150 ${
+                  className={`relative w-full cursor-pointer rounded-2xl px-3.5 py-3 text-left transition-colors duration-150 ${
                     isCurrent
-                      ? 'bg-muted/90 before:absolute before:inset-y-2.5 before:left-0 before:w-[3px] before:rounded-r-full before:bg-primary dark:bg-secondary/80'
-                      : 'hover:bg-muted/50 dark:hover:bg-secondary/40'
+                      ? 'bg-card/90 shadow-[0_1px_2px_rgba(15,27,76,0.05)] dark:bg-white/[0.08] dark:shadow-none'
+                      : 'vp-row-interactive'
                   }`}
                 >
                   <div className="flex items-start gap-3">
@@ -530,12 +531,12 @@ export default function VendorInboxPage() {
                       className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${
                         isCurrent
                           ? 'bg-primary text-primary-foreground'
-                          : 'border border-border bg-muted text-foreground/80 dark:bg-secondary'
+                          : 'bg-muted/85 text-foreground/80 dark:bg-white/[0.08]'
                       }`}
                     >
                       {initial}
                       {unreadCount > 0 && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-card bg-accent" />}
-                      {onlineCustomerIds.has(thread.customer_id) && <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-card bg-emerald-500" title={t('ui.inbox.online')} />}
+                      {onlineCustomerIds.has(thread.customer_id) && <span className="vp-live-dot absolute bottom-0 right-0 ring-2 ring-card" title={t('ui.inbox.online')} />}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center justify-between gap-2">
@@ -568,15 +569,15 @@ export default function VendorInboxPage() {
             })}
           </div>
         </div>
-        <div className={`flex min-h-0 min-w-0 flex-1 flex-col bg-card ${selected ? '' : 'max-md:hidden'}`}>
+        <div className={`flex min-h-0 min-w-0 flex-1 flex-col bg-card/55 dark:bg-transparent ${selected ? '' : 'max-md:hidden'}`}>
           {selected && (
-            <button type="button" onClick={() => setActive(null)} className="group flex shrink-0 items-center gap-1.5 border-b border-border px-4 py-2.5 text-xs font-semibold text-primary transition-colors duration-150 hover:bg-muted md:hidden">
-              <ArrowLeftIcon size={14} className="transition-transform duration-150 group-hover:-translate-x-0.5 motion-reduce:transform-none" aria-hidden="true" /> {tCommon('actions.back')}
+            <button type="button" data-vp-no-lift="true" onClick={() => setActive(null)} className="group flex shrink-0 items-center gap-1.5 border-b border-border/60 px-4 py-2.5 text-xs font-semibold text-primary transition-colors duration-150 hover:bg-muted/50 md:hidden">
+              <ArrowLeftIcon size={14} className="vp-ico-arrow-l" aria-hidden="true" /> {tCommon('actions.back')}
             </button>
           )}
           {!selected ? (
-            <div className="flex flex-1 flex-col items-center justify-center bg-muted/60 px-6 text-center text-muted-foreground dark:bg-background/60">
-              <div className="mb-3 flex size-13 items-center justify-center rounded-full border border-border bg-card text-primary/75 dark:text-muted-foreground">
+            <div className="flex flex-1 flex-col items-center justify-center px-6 text-center text-muted-foreground">
+              <div className="mb-3 flex size-13 items-center justify-center rounded-full bg-[var(--vp-surface-tint,rgba(15,27,76,0.045))] text-primary/75 dark:bg-white/[0.06] dark:text-muted-foreground">
                 <ChatRoundDotsIcon size={24} aria-hidden="true" />
               </div>
               <p className="text-sm font-medium text-foreground/80">{t('ui.inbox.selectConversation')}</p>
@@ -584,7 +585,7 @@ export default function VendorInboxPage() {
           ) : (
             <div key={selected.id} className="vp-panel-enter flex min-h-0 flex-1 flex-col">
             {hasOlder && activeLoadedFor === selected.id && (
-              <button type="button" onClick={() => void loadOlder()} disabled={loadingOlder} className="shrink-0 border-b border-border bg-card py-2 text-xs font-semibold text-primary transition-colors duration-150 hover:bg-muted disabled:opacity-60">
+              <button type="button" onClick={() => void loadOlder()} disabled={loadingOlder} className="shrink-0 border-b border-border/60 bg-transparent py-2 text-xs font-semibold text-primary transition-colors duration-150 hover:bg-muted/50 disabled:opacity-60">
                 {t('ui.inbox.loadOlder')}
               </button>
             )}
@@ -618,7 +619,7 @@ export default function VendorInboxPage() {
           <div role="dialog" aria-modal="true" className="vp-sheet-up-in w-full max-w-md rounded-2xl border border-border bg-card p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-sm font-bold text-foreground">{t('ui.inbox.attachOrder.title')}</h2>
-              <button type="button" onClick={() => setOrderPicker((p) => ({ ...p, open: false }))} aria-label={t('ui.inbox.attachOrder.close')} className="vp-btn-secondary inline-flex size-8 cursor-pointer items-center justify-center outline-none"><CloseIcon size={16} /></button>
+              <button type="button" onClick={() => setOrderPicker((p) => ({ ...p, open: false }))} aria-label={t('ui.inbox.attachOrder.close')} className="vp-btn-secondary inline-flex size-8 cursor-pointer items-center justify-center outline-none"><CloseIcon size={16} className="vp-ico-close" /></button>
             </div>
             {orderPicker.loading ? (
               <p className="py-8 text-center text-sm text-muted-foreground">{t('ui.inbox.attachOrder.loading')}</p>
@@ -627,7 +628,7 @@ export default function VendorInboxPage() {
             ) : (
               <div className="max-h-80 space-y-2 overflow-y-auto">
                 {orderPicker.orders.map((order) => (
-                  <button key={order.id} type="button" onClick={() => void attachOrder(order.id)} className="flex w-full cursor-pointer items-start justify-between gap-3 rounded-xl px-3.5 py-3 text-left transition-colors duration-150 hover:bg-muted dark:hover:bg-secondary">
+                  <button key={order.id} type="button" data-vp-no-lift="true" onClick={() => void attachOrder(order.id)} className="vp-row-interactive flex w-full cursor-pointer items-start justify-between gap-3 rounded-xl px-3.5 py-3 text-left">
                     <span className="min-w-0">
                       <span className="flex items-center gap-2">
                         <span className="whitespace-nowrap font-mono text-xs font-semibold text-foreground">{order.displayId ?? order.id.slice(0, 8)}</span>
@@ -635,7 +636,7 @@ export default function VendorInboxPage() {
                       </span>
                       <span className="mt-0.5 block truncate text-[0.6875rem] text-muted-foreground">{t('ui.inbox.attachOrder.itemCount', { count: order.items.length })}</span>
                     </span>
-                    <span className="shrink-0 font-[family-name:var(--font-mono)] text-xs font-bold tabular-nums text-foreground">{formatMYR(order.totalAmount)}</span>
+                    <span className="shrink-0 text-xs font-semibold tabular-nums text-foreground">{formatMYR(order.totalAmount)}</span>
                   </button>
                 ))}
               </div>
