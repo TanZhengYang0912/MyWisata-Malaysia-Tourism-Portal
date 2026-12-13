@@ -2,6 +2,7 @@ import { z } from "zod";
 import { getTripById, getTripItems } from "@/backend/domains/trips";
 import { CUSTOMER_CAPABILITY } from "@/lib/auth/customer-capabilities";
 import { customerCapabilityFailure, resolveServerCustomerCapability } from "@/lib/auth/customer-capabilities.server";
+import { getCachedDiscoveryActivityData } from "@/lib/cache/catalogue-cache";
 import { createClient } from "@/lib/supabase/server";
 import { generateTripSuggestions, getTripCopilotCandidates, resolveTripSuggestionScope, ruleBasedTripSuggestions } from "@/lib/customer/trip-copilot";
 import type { ChatLanguage } from "@/lib/chatbot/language";
@@ -30,10 +31,11 @@ async function getTravelMatrix(stops: RouteOrderStop[], userId: string, travelMo
   const token = process.env.MAPBOX_ACCESS_TOKEN;
   const profile = travelMode === "WALKING" ? "walking" : travelMode === "BICYCLING" ? "cycling" : travelMode === "DRIVING" ? "driving" : null;
   if (!token || !profile || stops.length < 2 || stops.length > 25 || !consumeRouteRateLimit(userId)) return undefined;
+  const matrixSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(8_000)]) : AbortSignal.timeout(8_000);
   const work = async () => {
     try {
       const response = await fetch(`https://api.mapbox.com/directions-matrix/v1/mapbox/${profile}/${stops.map((stop) => `${stop.lng},${stop.lat}`).join(";")}?annotations=duration&access_token=${encodeURIComponent(token)}`, {
-        cache: "no-store", signal, redirect: "error",
+        cache: "no-store", signal: matrixSignal, redirect: "error",
       });
       if (!response.ok) return undefined;
       const result: unknown = await response.json();
@@ -43,7 +45,7 @@ async function getTravelMatrix(stops: RouteOrderStop[], userId: string, travelMo
       return durations as number[][];
     } catch { return undefined; }
   };
-  return (await withRouteProviderSlot(work, signal)) ?? undefined;
+  return (await withRouteProviderSlot(work, matrixSignal)) ?? undefined;
 }
 
 function privateResponse(response: Response) {
@@ -53,25 +55,25 @@ function privateResponse(response: Response) {
 }
 
 export async function POST(request: Request) {
-  const db = await createClient();
-  const { data: { user }, error } = await db.auth.getUser();
-  if (error || !user) return privateResponse(apiFail("UNAUTHORIZED", "Sign in required", 401));
-
-  const decision = await resolveServerCustomerCapability(user.id, CUSTOMER_CAPABILITY.BASIC_AI);
-  const capabilityError = customerCapabilityFailure(
-    CUSTOMER_CAPABILITY.BASIC_AI,
-    decision,
-    "Phone verification is required before using AI trip planning",
-  );
-  if (capabilityError) return privateResponse(capabilityError);
-
-  const parsed = await parseBody(request, requestSchema, { maxBytes: 4_096 });
-  if (!parsed.ok) return privateResponse(parsed.response);
-  if (!consumeTripPlanRateLimit(user.id)) {
-    return privateResponse(apiFail("RATE_LIMITED", "Too many trip planning requests. Please try again shortly.", 429));
-  }
-
   try {
+    const db = await createClient();
+    const { data: { user }, error } = await db.auth.getUser();
+    if (error || !user) return privateResponse(apiFail("UNAUTHORIZED", "Sign in required", 401));
+
+    const decision = await resolveServerCustomerCapability(user.id, CUSTOMER_CAPABILITY.BASIC_AI);
+    const capabilityError = customerCapabilityFailure(
+      CUSTOMER_CAPABILITY.BASIC_AI,
+      decision,
+      "Phone verification is required before using AI trip planning",
+    );
+    if (capabilityError) return privateResponse(capabilityError);
+
+    const parsed = await parseBody(request, requestSchema, { maxBytes: 4_096 });
+    if (!parsed.ok) return privateResponse(parsed.response);
+    if (!consumeTripPlanRateLimit(user.id)) {
+      return privateResponse(apiFail("RATE_LIMITED", "Too many trip planning requests. Please try again shortly.", 429));
+    }
+
     const trip = await getTripById(parsed.data.tripId, db);
     if (!trip) return privateResponse(apiFail("TRIP_NOT_FOUND", "Trip not found", 404));
     if (trip.user_id !== user.id) return privateResponse(apiFail("FORBIDDEN", "Trip access denied", 403));
@@ -101,6 +103,7 @@ export async function POST(request: Request) {
       excludeProductIds: tripItems.flatMap((item) => item.experience_id ? [item.experience_id] : []),
       near: anchor,
     };
+    const discoveryData = await getCachedDiscoveryActivityData();
     const candidateGroups = intent.directAdd
       ? intent.groups
       : [];
@@ -109,11 +112,11 @@ export async function POST(request: Request) {
         ...commonCandidateFilters,
         categorySlugs: [...new Set(candidateGroups.map((group) => group.categorySlug))],
         limit: 30,
-      }, db)]
+      }, db, { discoveryData })]
       : [await getTripCopilotCandidates({
         ...commonCandidateFilters,
         categorySlug: intent.categorySlug ?? scope.categorySlug,
-      }, db)];
+      }, db, { discoveryData })];
     const candidates = [...new Map(candidateBatches.flat().map((candidate) => [candidate.productId, candidate])).values()].slice(0, 30);
     const language: ChatLanguage = parsed.data.locale === "ms" ? "bm" : parsed.data.locale === "zh-CN" ? "zh" : "en";
     const tripInfo = {

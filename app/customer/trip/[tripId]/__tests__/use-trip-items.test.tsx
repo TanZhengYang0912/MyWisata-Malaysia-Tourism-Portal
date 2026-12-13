@@ -153,4 +153,82 @@ describe("canonical trip state",()=>{
     await act(async()=>root.unmount());
   });
 
+  it("treats client-side move and replace validation failures as TRIP_INVALID without blocking subsequent mutations",async()=>{
+    let trip!:ReturnType<typeof useTripItems>;
+    function Probe(){trip=useTripItems("trip",[row],"initial-version");return null;}
+    const container=document.createElement("div");const root=createRoot(container as unknown as Element);
+    await act(async()=>root.render(<Probe/>));
+    actions.alert.mockClear();
+    actions.updateTripItemLocationAction.mockClear();
+
+    await act(async()=>{await trip.move(-1,0);});
+    expect(trip.error).toBe("ui.trip.invalidChange");
+    expect(actions.alert).toHaveBeenCalledWith("ui.trip.invalidChange",undefined);
+
+    await act(async()=>{await trip.replace(row.id,{lat:3,lng:101,label:"Empty",source:"vendor"});});
+    expect(trip.error).toBe("ui.trip.invalidChange");
+
+    actions.updateTripItemLocationAction.mockResolvedValueOnce(saved({...row,label:"Updated"}));
+    await act(async()=>{await trip.update(row.id,{label:"Updated",lat:4,lng:102});});
+    expect(actions.updateTripItemLocationAction).toHaveBeenCalledTimes(1);
+    expect(trip.items[0].label).toBe("Updated");
+    await act(async()=>root.unmount());
+  });
+
+  it("prevents duplicate server calls on rapid double add for the same vendor stop",async()=>{
+    let trip!:ReturnType<typeof useTripItems>;
+    function Probe(){trip=useTripItems("trip",[],"initial-version");return null;}
+    const container=document.createElement("div");const root=createRoot(container as unknown as Element);
+    await act(async()=>root.render(<Probe/>));
+    actions.addTripItemAction.mockClear();
+    let finish!:(value:TripItem)=>void;
+    actions.addTripItemAction.mockImplementationOnce(()=>new Promise(resolve=>{finish=value=>resolve(saved(value));}));
+    const vendorStop={id:"vendor-1",lat:3.1,lng:101.6,label:"Vendor Spot",source:"vendor" as const,outletId:"outlet-1"};
+
+    let first!:Promise<unknown>;let second!:Promise<unknown>;
+    await act(async()=>{
+      first=trip.add(vendorStop,{date:"2026-09-16"});
+      second=trip.add(vendorStop,{date:"2026-09-16"});
+      await Promise.resolve();
+    });
+
+    expect(trip.has("vendor-1")).toBe(true);
+    expect(actions.addTripItemAction).toHaveBeenCalledTimes(1);
+    await act(async()=>{
+      finish({...row,id:"item-1",experience_id:"vendor-1",source:"vendor",scheduled_date:"2026-09-16"});
+      await first;
+      await second;
+    });
+    expect(trip.items).toHaveLength(1);
+    await act(async()=>root.unmount());
+  });
+
+  it("uses sorted sequence order and reflects a prior queued add during move",async()=>{
+    let trip!:ReturnType<typeof useTripItems>;
+    const first={...row,id:"a",sequence:0};
+    const second={...row,id:"b",sequence:1};
+    function Probe(){trip=useTripItems("trip",[second,first],"initial-version");return null;}
+    const container=document.createElement("div");const root=createRoot(container as unknown as Element);
+    await act(async()=>root.render(<Probe/>));
+    let finishAdd!:(value:TripItem)=>void;
+    actions.addTripItemAction.mockClear().mockImplementationOnce(()=>new Promise(resolve=>{finishAdd=value=>resolve(saved(value));}));
+    actions.reorderTripItemsAction.mockClear().mockResolvedValueOnce(saved([{...first,sequence:0},{...row,id:"c",experience_id:"v-c",source:"vendor",sequence:1},{...second,sequence:2}]));
+
+    let addPromise!:Promise<unknown>;let movePromise!:Promise<unknown>;
+    await act(async()=>{
+      addPromise=trip.add({id:"v-c",lat:3.2,lng:101.7,label:"Spot C",source:"vendor"});
+      movePromise=trip.move(2,1);
+      await Promise.resolve();
+    });
+    await act(async()=>{
+      finishAdd({...row,id:"c",experience_id:"v-c",source:"vendor",sequence:2});
+      await addPromise;
+      await movePromise;
+    });
+
+    expect(actions.reorderTripItemsAction).toHaveBeenCalledWith("trip",["a","c","b"],"next-version");
+    expect(trip.items.map(item=>item.id)).toEqual(["a","c","b"]);
+    await act(async()=>root.unmount());
+  });
+
 });

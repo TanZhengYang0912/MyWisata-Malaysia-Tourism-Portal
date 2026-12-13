@@ -1,3 +1,4 @@
+import type { AppLocale } from "@/lib/i18n/locale";
 import type { CustomerCapabilitySnapshot } from "@/lib/auth/customer-capabilities";
 import type { VerificationFacts } from "@/lib/entitlements/types";
 
@@ -24,6 +25,7 @@ export interface User {
   avatarUrl?: string | null;
   city?: string;
   country?: string;
+  preferredLocale?: AppLocale;
   phone?: string;
   status?: "active" | "suspended" | "deleted";
   verificationTier: "email_unverified" | "email_verified" | "phone_verified" | "profile_complete" | "kyc_verified";
@@ -460,6 +462,7 @@ export interface CustomerKycSubmission {
   reviewReasonCode: string | null;
   reviewReasonDetail: string | null;
   reviewVersion?: number;
+  livenessRequired?: boolean;
 }
 
 /** Safe identity fields for displaying another user on a public surface. */
@@ -556,6 +559,21 @@ export interface AdminKycSubmissionDetail extends AdminKycSubmission {
     phone: string | null;
     capturedAt: string | null;
   };
+  liveness?: {
+    required: boolean;
+    status: "not_required" | "missing" | "issued" | "uploaded" | "bound" | "expired" | "abandoned" | "purged";
+    challengeVersion: string | null;
+    promptSteps: Array<
+      | { type: "turn_head"; direction: "left" | "right" }
+      | { type: "show_fingers"; count: 2 | 3 | 4 | 5 }
+    >;
+    recordedAt: string | null;
+    mimeType: "video/webm" | "video/mp4" | null;
+    byteSize: number | null;
+    durationMs: number | null;
+    videoAvailable: boolean;
+    purgedAt: string | null;
+  } | null;
 }
 
 export interface AdminKycReviewDetail {

@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import type { Place } from "@/backend/core/types";
 import { PlaceActivityCard } from "@/components/customer/place-activity-card";
 import { ReferencePrice } from "@/components/shared/reference-price";
+import { localizeMalaysiaLocation } from "@/lib/i18n/malaysia-states";
 
 /** What a visitor pays to enter, from the place's own entry fee (never from how many products link to it). */
 export function entryLabel(place: Place, t: (key: string, options?: Record<string, unknown>) => string): ReactNode {
@@ -24,7 +25,7 @@ export function PlaceCard({ place, productCount }: { place: Place; productCount:
       imageUrl={place.imageUrl}
       imageAlt={place.name}
       imageFallback={<span className="text-5xl font-black text-primary/30">{place.name.charAt(0)}</span>}
-      meta={[place.district, place.state].filter(Boolean).join(", ")}
+      meta={localizeMalaysiaLocation(place.district, place.state, t)}
       title={place.name}
       description={descriptionField ? place[descriptionField] ?? undefined : undefined}
       translation={{ entityType: "place", entityId: place.id, titleField: "name", descriptionField }}

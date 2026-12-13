@@ -138,14 +138,25 @@ describe("Open-Meteo forecast adapter", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
-  it("uses the Malaysia calendar date at the UTC day boundary", async () => {
+  it("uses the Malaysia calendar date at the UTC day boundary and marks past dates unavailable_past", async () => {
     const fetcher = vi.fn(async () => response());
     const result = await getOpenMeteoForecast(
       { latitude: 5.4141, longitude: 100.3288, date: "2026-09-14" },
       { fetcher: fetcher as typeof fetch, now: () => new Date("2026-09-14T16:30:00.000Z") },
     );
 
-    expect(result.availability).toBe("unavailable");
+    expect(result.availability).toBe("unavailable_past");
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("returns unavailable_yet when Malaysia is +15 days ahead but UTC is +16 days", async () => {
+    const fetcher = vi.fn(async () => response());
+    const result = await getOpenMeteoForecast(
+      { latitude: 5.4141, longitude: 100.3288, date: "2026-12-28" },
+      { fetcher: fetcher as typeof fetch, now: () => new Date("2026-12-12T19:36:00.000Z") },
+    );
+
+    expect(result.availability).toBe("unavailable_yet");
     expect(fetcher).not.toHaveBeenCalled();
   });
 

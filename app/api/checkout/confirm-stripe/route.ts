@@ -5,16 +5,26 @@ import { createServiceClient } from '@/lib/supabase/service';
 import { stripe } from '@/lib/stripe';
 import { enqueueUserTransactionEmail } from '@/lib/email/events';
 import { emitOrderVendorEvent } from '@/lib/vendor-notifications/order-events';
+import { getCheckoutErrorCode, getCheckoutErrorMessage } from '@/lib/checkout/errors';
 
 export const dynamic = 'force-dynamic';
+
+const STRIPE_SESSION_ID_PATTERN = /^cs_[A-Za-z0-9_]{6,255}$/;
 
 export async function POST(request: Request) {
   let body: { stripeSessionId?: unknown };
   try { body = await request.json(); } catch { return privateCheckoutJson({ error: 'Invalid JSON' }, { status: 400 }); }
-  const stripeSessionId = typeof body.stripeSessionId === 'string' ? body.stripeSessionId : '';
-  if (!stripeSessionId) return privateCheckoutJson({ error: 'Missing Stripe session' }, { status: 400 });
+  const stripeSessionId = typeof body.stripeSessionId === 'string' ? body.stripeSessionId.trim() : '';
+  if (!STRIPE_SESSION_ID_PATTERN.test(stripeSessionId)) {
+    return privateCheckoutJson({ error: 'Invalid Stripe session' }, { status: 400 });
+  }
 
-  const session = await stripe.checkout.sessions.retrieve(stripeSessionId);
+  let session;
+  try {
+    session = await stripe.checkout.sessions.retrieve(stripeSessionId);
+  } catch {
+    return privateCheckoutJson({ error: 'Unable to verify Stripe payment session' }, { status: 502 });
+  }
   const access = session.metadata?.checkout_session_id ? await authorizeCheckoutSession(request,session.metadata.checkout_session_id) : null;
   if (!access || session.metadata?.payment_kind !== 'order' || session.metadata?.order_id !== access.order.id) {
     return privateCheckoutJson({ error: 'Stripe session does not belong to this account' }, { status: 403 });
@@ -46,7 +56,13 @@ export async function POST(request: Request) {
     p_amount_sen: session.amount_total,
     p_currency: session.currency.toUpperCase(),
   });
-  if (error) return privateCheckoutJson({ error: error.message }, { status: 409 });
+  if (error) {
+    const code = getCheckoutErrorCode(error.message);
+    return privateCheckoutJson(
+      { data: null, error: { code, message: getCheckoutErrorMessage(error.message) } },
+      { status: 409 },
+    );
+  }
   const orderId = data && typeof data === 'object' && 'order_id' in data && typeof data.order_id === 'string' ? data.order_id : null;
   const idempotent = Boolean(data && typeof data === 'object' && 'idempotent' in data && data.idempotent);
   if (!idempotent && orderId && data?.status === 'paid') {

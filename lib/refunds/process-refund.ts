@@ -53,10 +53,12 @@ export async function processRefund({ service, walletDb, refundId, actorId, note
       p_actor_id: actorId,
     });
     if (error) {
-      const message = error.message ?? 'Unable to process Wallet refund';
-      return message.includes('super_admin_required')
-        ? { ok: false, code: 'FORBIDDEN', message, status: 403 }
-        : { ok: false, code: 'REFUND_FAILED', message, status: 409 };
+      const rawMessage = error.message ?? '';
+      if (rawMessage.includes('super_admin_required')) {
+        return { ok: false, code: 'FORBIDDEN', message: 'Super Admin access required', status: 403 };
+      }
+      console.error('[process-refund] wallet refund RPC failed:', error);
+      return { ok: false, code: 'REFUND_FAILED', message: 'Unable to process Wallet refund', status: 409 };
     }
     return { ok: true, data: walletResult };
   }
@@ -74,7 +76,10 @@ export async function processRefund({ service, walletDb, refundId, actorId, note
       p_provider: payment.provider,
       p_provider_refund_id: providerRefundId,
     });
-    if (error) return { ok: false, code: 'REFUND_FAILED', message: error.message, status: 409 };
+    if (error) {
+      console.error('[process-refund] begin_simulated_refund failed:', error);
+      return { ok: false, code: 'REFUND_FAILED', message: 'Unable to start simulated refund', status: 409 };
+    }
     return { ok: true, data: simulated };
   }
   if (payment?.provider === 'stripe') {
@@ -86,7 +91,10 @@ export async function processRefund({ service, walletDb, refundId, actorId, note
         p_note: note ?? null,
         p_actor_id: actorId,
       });
-      if (error) return { ok: false, code: 'REFUND_FAILED', message: error.message ?? 'Unable to restore wallet-funded order', status: 409 };
+      if (error) {
+        console.error('[process-refund] restore wallet-funded order failed:', error);
+        return { ok: false, code: 'REFUND_FAILED', message: 'Unable to restore wallet-funded order', status: 409 };
+      }
       return { ok: true, data: walletResult };
     }
     try {
@@ -117,10 +125,14 @@ export async function processRefund({ service, walletDb, refundId, actorId, note
         p_actor_id: actorId,
         p_note: note ?? null,
       });
-      if (outcomeError) return { ok: false, code: 'REFUND_FAILED', message: outcomeError.message ?? 'Unable to record Stripe refund outcome', status: 409 };
+      if (outcomeError) {
+        console.error('[process-refund] record_order_refund_provider_outcome failed:', outcomeError);
+        return { ok: false, code: 'REFUND_FAILED', message: 'Unable to record Stripe refund outcome', status: 409 };
+      }
       return { ok: true, data: outcome };
     } catch (error) {
-      return { ok: false, code: 'REFUND_FAILED', message: error instanceof Error ? error.message : 'Stripe refund failed', status: 502 };
+      console.error('[process-refund] stripe refund failed:', error);
+      return { ok: false, code: 'REFUND_FAILED', message: 'Stripe refund failed', status: 502 };
     }
   }
   if (providerRefundOnly) {
@@ -135,6 +147,9 @@ export async function processRefund({ service, walletDb, refundId, actorId, note
     p_actor_id: actorId,
     p_note: note ?? null,
   });
-  if (manualError) return { ok: false, code: 'REFUND_FAILED', message: manualError.message ?? 'Unable to record the manual refund', status: 409 };
+  if (manualError) {
+    console.error('[process-refund] complete_manual_order_refund failed:', manualError);
+    return { ok: false, code: 'REFUND_FAILED', message: 'Unable to record the manual refund', status: 409 };
+  }
   return { ok: true, data: manualResult };
 }

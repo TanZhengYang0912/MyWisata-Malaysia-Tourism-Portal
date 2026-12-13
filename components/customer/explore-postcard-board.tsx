@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { activityToMapPlace } from "@/lib/demo-map/adapt";
 import { DEMO_STATES } from "@/lib/demo-map/data";
 import { MALAYSIA_DESTINATIONS, selectListedDestinations, type MalaysiaDestination } from "@/lib/customer/malaysia-destinations";
+import { localizeMalaysiaDestination, localizeMalaysiaState } from "@/lib/i18n/malaysia-states";
 import { buildActivityPath } from "@/lib/customer/navigation-context";
 import { assignPostcardSlots, type BoardRegion, getPostcardBoardLayout, regionTransform, slotPin, stringPaths, toBoardPoint } from "@/lib/customer/postcard-board";
 import { getOutletShopHref } from "@/lib/customer/shop-navigation";
@@ -152,19 +153,22 @@ export function ExplorePostcardBoard({
   const hover = (stateId: string, on: boolean) => setHot((current) => (on ? stateId : current === stateId ? null : current));
   const current = openIndex === null ? null : postcards[openIndex];
 
-  const front = (card: Postcard) => (
-    <span className="@container block h-full w-full">
-    <span className="relative block h-full w-full bg-card p-[3cqw] shadow-[0_6px_16px_rgb(0_0_0/0.35)]">
-      <span className="relative block h-full w-full overflow-hidden">
-        <Image src={card.dest.image} alt="" fill sizes="(min-width: 1024px) 640px, 50vw" className="object-cover" />
+  const front = (card: Postcard) => {
+    const stateLabel = localizeMalaysiaState(card.dest.state, t);
+    return (
+      <span className="@container block h-full w-full">
+      <span className="relative block h-full w-full bg-card p-[3cqw] shadow-[0_6px_16px_rgb(0_0_0/0.35)]">
+        <span className="relative block h-full w-full overflow-hidden">
+          <Image src={card.dest.image} alt="" fill sizes="(min-width: 1024px) 640px, 50vw" className="object-cover" />
+        </span>
+        <span className="absolute bottom-[6cqw] left-[6cqw] -rotate-2 bg-[color:var(--mw-paper)] px-[4cqw] pb-[2cqw] pt-[1.2cqw] text-left shadow-[0.8cqw_0.8cqw_0_rgb(0_0_0/0.25)]">
+          <small className="block font-[family-name:var(--font-display)] text-[6.5cqw] italic leading-none text-[color:var(--mw-paper-accent)]">{t("ui.explore.postcard.greetingsFrom")}</small>
+          <b className={`block whitespace-nowrap font-[family-name:var(--font-display)] ${stateLabel.length > 12 ? "text-[7.5cqw]" : "text-[10cqw]"} font-extrabold uppercase leading-[0.95] text-[color:var(--mw-paper-ink)]`}>{stateLabel}</b>
+        </span>
       </span>
-      <span className="absolute bottom-[6cqw] left-[6cqw] -rotate-2 bg-[color:var(--mw-paper)] px-[4cqw] pb-[2cqw] pt-[1.2cqw] text-left shadow-[0.8cqw_0.8cqw_0_rgb(0_0_0/0.25)]">
-        <small className="block font-[family-name:var(--font-display)] text-[6.5cqw] italic leading-none text-[color:var(--mw-paper-accent)]">{t("ui.explore.postcard.greetingsFrom")}</small>
-        <b className={`block whitespace-nowrap font-[family-name:var(--font-display)] ${card.dest.state.length > 12 ? "text-[7.5cqw]" : "text-[10cqw]"} font-extrabold uppercase leading-[0.95] text-[color:var(--mw-paper-ink)]`}>{card.dest.state}</b>
       </span>
-    </span>
-    </span>
-  );
+    );
+  };
 
   const pick = (activity: DiscoveryResult) => (
     <Link
@@ -184,40 +188,43 @@ export function ExplorePostcardBoard({
     </Link>
   );
 
-  const back = (card: Postcard) => (
-    <div className="grid h-full gap-4 bg-[color:var(--mw-paper)] p-4 text-[color:var(--mw-paper-ink)] shadow-[0_6px_16px_rgb(0_0_0/0.35)] sm:grid-cols-[1.35fr_1px_0.8fr] sm:p-5">
-      <div className="flex min-w-0 flex-col gap-3">
-        <p className="font-[family-name:var(--font-display)] text-2xl font-bold italic leading-none">{t("ui.explore.postcard.wishYouWereHere")}</p>
-        <p className="font-[family-name:var(--font-display)] italic leading-snug">{card.dest.tagline}</p>
-        {card.picks.map(pick)}
-        {card.ps && (
-          <Link
-            href={activityHref(card.ps, returnTo)}
-            onClick={() => onSponsoredClick(card.ps!)}
-            className="mt-auto flex flex-wrap items-center gap-2 font-[family-name:var(--font-display)] italic text-[color:var(--mw-paper-accent)] hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          >
-            {t("ui.explore.postcard.ps", { name: card.ps.name })}
-            <span className="font-sans text-[10px] font-extrabold uppercase not-italic tracking-[0.14em] opacity-70">{t("ui.labels.sponsored")}</span>
-          </Link>
-        )}
-      </div>
-      <div aria-hidden="true" className="hidden bg-[color:var(--mw-paper-ink)]/20 sm:block" />
-      <div className="flex flex-col items-end gap-4">
-        <div aria-hidden="true" className="relative h-24 w-20 rotate-3 bg-card p-1.5 shadow">
-          <div className="relative h-full w-full overflow-hidden">
-            <Image src={card.dest.image} alt="" fill sizes="80px" className="object-cover" />
+  const back = (card: Postcard) => {
+    const localized = localizeMalaysiaDestination(card.dest, t);
+    return (
+      <div className="grid h-full gap-4 bg-[color:var(--mw-paper)] p-4 text-[color:var(--mw-paper-ink)] shadow-[0_6px_16px_rgb(0_0_0/0.35)] sm:grid-cols-[1.35fr_1px_0.8fr] sm:p-5">
+        <div className="flex min-w-0 flex-col gap-3">
+          <p className="font-[family-name:var(--font-display)] text-2xl font-bold italic leading-none">{t("ui.explore.postcard.wishYouWereHere")}</p>
+          <p className="font-[family-name:var(--font-display)] italic leading-snug">{localized.tagline}</p>
+          {card.picks.map(pick)}
+          {card.ps && (
+            <Link
+              href={activityHref(card.ps, returnTo)}
+              onClick={() => onSponsoredClick(card.ps!)}
+              className="mt-auto flex flex-wrap items-center gap-2 font-[family-name:var(--font-display)] italic text-[color:var(--mw-paper-accent)] hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            >
+              {t("ui.explore.postcard.ps", { name: card.ps.name })}
+              <span className="font-sans text-[10px] font-extrabold uppercase not-italic tracking-[0.14em] opacity-70">{t("ui.labels.sponsored")}</span>
+            </Link>
+          )}
+        </div>
+        <div aria-hidden="true" className="hidden bg-[color:var(--mw-paper-ink)]/20 sm:block" />
+        <div className="flex flex-col items-end gap-4">
+          <div aria-hidden="true" className="relative h-24 w-20 rotate-3 bg-card p-1.5 shadow">
+            <div className="relative h-full w-full overflow-hidden">
+              <Image src={card.dest.image} alt="" fill sizes="80px" className="object-cover" />
+            </div>
+          </div>
+          <div aria-hidden="true" className="grid size-24 -rotate-12 place-content-center rounded-full border-2 border-[color:var(--mw-paper-ink)]/40 p-2 text-center text-[10px] font-extrabold uppercase leading-snug tracking-[0.1em] text-[color:var(--mw-paper-ink)]/60">
+            <span>{localized.state}</span>
+            <span>{t("ui.place.placesToVisit", { count: card.count })}</span>
+          </div>
+          <div className="mt-auto [--primary:var(--mw-paper-ink)]">
+            <SeeMoreLink href={card.seeAllHref} ariaLabel={t("ui.explore.postcard.seeAll", { count: card.count, state: localized.state })} />
           </div>
         </div>
-        <div aria-hidden="true" className="grid size-24 -rotate-12 place-content-center rounded-full border-2 border-[color:var(--mw-paper-ink)]/40 p-2 text-center text-[10px] font-extrabold uppercase leading-snug tracking-[0.1em] text-[color:var(--mw-paper-ink)]/60">
-          <span>{card.dest.state}</span>
-          <span>{t("ui.place.placesToVisit", { count: card.count })}</span>
-        </div>
-        <div className="mt-auto [--primary:var(--mw-paper-ink)]">
-          <SeeMoreLink href={card.seeAllHref} ariaLabel={t("ui.explore.postcard.seeAll", { count: card.count, state: card.dest.state })} />
-        </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   return (
     <section aria-label={t("ui.explore.destinations")} className="mx-auto w-full max-w-7xl px-4 pb-10 sm:px-6 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:pb-4">
@@ -286,7 +293,7 @@ export function ExplorePostcardBoard({
                   key={card.stateId}
                   type="button"
                   variant="ghost"
-                  aria-label={t("ui.explore.postcard.open", { state: card.dest.state })}
+                  aria-label={t("ui.explore.postcard.open", { state: localizeMalaysiaState(card.dest.state, t) })}
                   onClick={() => openAt(index)}
                   onMouseEnter={() => hover(card.stateId, true)}
                   onMouseLeave={() => hover(card.stateId, false)}
@@ -310,7 +317,7 @@ export function ExplorePostcardBoard({
             key={card.stateId}
             type="button"
             variant="ghost"
-            aria-label={t("ui.explore.postcard.open", { state: card.dest.state })}
+            aria-label={t("ui.explore.postcard.open", { state: localizeMalaysiaState(card.dest.state, t) })}
             onClick={() => openAt(index)}
             className="aspect-[3/2] h-auto w-full rounded-none p-0 hover:bg-transparent"
           >
@@ -328,8 +335,8 @@ export function ExplorePostcardBoard({
               if (event.key === "ArrowRight") step(1);
             }}
           >
-            <DialogTitle className="pr-8">{t("ui.explore.postcard.greetingsFrom")} {current.dest.state}</DialogTitle>
-            <DialogDescription className="sr-only">{current.dest.tagline}</DialogDescription>
+            <DialogTitle className="pr-8">{t("ui.explore.postcard.greetingsFrom")} {localizeMalaysiaState(current.dest.state, t)}</DialogTitle>
+            <DialogDescription className="sr-only">{localizeMalaysiaDestination(current.dest, t).tagline}</DialogDescription>
             <div className="[perspective:1600px]">
               <div className={`grid grid-cols-[minmax(0,1fr)] transition-transform duration-700 [transform-style:preserve-3d] motion-reduce:transition-none ${flipped ? "[transform:rotateY(180deg)]" : ""}`}>
                 <div className="aspect-[3/2] [backface-visibility:hidden] [grid-area:1/1]" inert={flipped}>{front(current)}</div>

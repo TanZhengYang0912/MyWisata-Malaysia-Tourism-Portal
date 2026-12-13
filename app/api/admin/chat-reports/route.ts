@@ -1,21 +1,20 @@
-import { createClient } from '@/lib/supabase/server';
+import { requireStaffPermission } from '@/lib/staff-permissions/server';
+import { createServiceClient } from '@/lib/supabase/service';
 import { apiFail, apiOk } from '@/lib/validation/schemas';
 
-// chat_reports_admin_select RLS already scopes this to admins only — the
-// is_admin() check here just turns "empty because not admin" into a clear 403.
 export async function GET() {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
+  const { response } = await requireStaffPermission('admin.chat_reports.manage');
+  if (response) return response;
 
-  const { data: isAdmin, error: roleError } = await supabase.rpc('is_super_admin', { uid: user.id });
-  if (roleError || isAdmin !== true) return apiFail('FORBIDDEN', 'Admin role required', 403);
-
-  const { data, error } = await supabase
+  const service = createServiceClient();
+  const { data, error } = await service
     .from('chat_reports')
     .select('id,thread_id,reporter_id,reason,details,status,resolution_reason,resolution_note,resolved_at,created_at,reporter:users!chat_reports_reporter_id_fkey(full_name,email),chat_threads(customer_id,created_at,customer:users!chat_threads_customer_id_fkey(full_name,email),outlets(name))')
     .order('created_at', { ascending: false });
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) {
+    console.error('[admin-chat-reports] load failed', error.message);
+    return apiFail('DB_ERROR', 'Unable to load chat reports', 500);
+  }
 
   const reports = data ?? [];
 
@@ -34,12 +33,15 @@ export async function GET() {
   const reporterIds = [...new Set(reports.map((r) => r.reporter_id))];
   const bannedUntilByUser = new Map<string, string>();
   if (reporterIds.length > 0) {
-    const { data: bans, error: bansError } = await supabase
+    const { data: bans, error: bansError } = await service
       .from('chat_report_bans')
       .select('user_id,banned_until')
       .in('user_id', reporterIds)
       .gt('banned_until', new Date().toISOString());
-    if (bansError) return apiFail('DB_ERROR', bansError.message, 500);
+    if (bansError) {
+      console.error('[admin-chat-reports] ban lookup failed', bansError.message);
+      return apiFail('DB_ERROR', 'Unable to load reporter ban status', 500);
+    }
     for (const b of bans ?? []) bannedUntilByUser.set(b.user_id, b.banned_until);
   }
 

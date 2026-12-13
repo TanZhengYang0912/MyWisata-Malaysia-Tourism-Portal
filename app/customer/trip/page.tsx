@@ -16,7 +16,11 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default async function TripPage() {
+export default async function TripPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string | string[] }>;
+}) {
   const db = await createClient();
   // Sign-in redirect only; getTrips still checks the owner with getUser().
   const userId = await getClaimsUserId(db);
@@ -25,9 +29,21 @@ export default async function TripPage() {
     redirect("/login?next=/customer/trip");
   }
 
-  const trips = await getTrips(db);
+  const [trips, legacyTrips, resolvedSearchParams] = await Promise.all([
+    getTrips(db),
+    legacyCustomerTrips(userId),
+    searchParams ?? Promise.resolve({} as { error?: string | string[] }),
+  ]);
   // Same value as getTripNameSequence(db), without reading the trips a second time.
   const tripNameSequence = highestDefaultTripNumber(trips);
+  const initialError = typeof resolvedSearchParams.error === "string" ? resolvedSearchParams.error : undefined;
 
-  return <TripHubClient initialTrips={trips} initialTripNameSequence={tripNameSequence} hasLegacyTrips={(await legacyCustomerTrips(userId)).length>0} />;
+  return (
+    <TripHubClient
+      initialTrips={trips}
+      initialTripNameSequence={tripNameSequence}
+      hasLegacyTrips={legacyTrips.length > 0}
+      initialError={initialError}
+    />
+  );
 }

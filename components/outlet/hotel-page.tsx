@@ -27,6 +27,7 @@ import { useCustomerCapabilityGate } from "@/components/customer/use-customer-ca
 import { CUSTOMER_CAPABILITY } from "@/lib/auth/customer-capabilities";
 import { addDays, getMinimumRoomCount, getStayNightCount, MAX_STAY_NIGHTS } from "@/lib/customer/outlet-shop";
 import { getOutletTaxonomyLabels } from "@/lib/customer/category-details";
+import { localizeMalaysiaLocation } from "@/lib/i18n/malaysia-states";
 
 function RoomCard({ outlet, room, adults, rooms, availabilityStale, onSetRoomCount }: {
   outlet: OutletRendererOutlet;
@@ -172,7 +173,7 @@ export function HotelPage({ outlet, rooms, previewProducts = [], additionalProdu
       return undefined;
     }
   })();
-  const address = outlet.address || [outlet.city, outlet.state].filter(Boolean).join(", ");
+  const address = outlet.address || localizeMalaysiaLocation(outlet.city, outlet.state, t);
   const taxonomyLabels = getOutletTaxonomyLabels(outlet, t);
   const mapHref = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([outlet.name, outlet.address, outlet.city, outlet.state].filter(Boolean).join(", "))}`;
   const displayedRooms = previewOnly ? previewProducts : rooms;
@@ -242,16 +243,16 @@ export function HotelPage({ outlet, rooms, previewProducts = [], additionalProdu
 
   function reviewPresentation(review: ScopedReviewItem): FeedbackReviewItem {
     const title = review.title
-      ? <LocalizedContent entityType="review" entityId={review.id} field="title" sourceText={review.title}>{({ text }) => text}</LocalizedContent>
+      ? <LocalizedContent entityType="review" entityId={review.id} field="title" sourceText={review.title} pollPending>{({ text }) => text}</LocalizedContent>
       : undefined;
     const detailTitle = review.title
-      ? <LocalizedContent entityType="review" entityId={review.id} field="title" sourceText={review.title} />
+      ? <LocalizedContent entityType="review" entityId={review.id} field="title" sourceText={review.title} pollPending />
       : undefined;
     const preview = review.body
-      ? <LocalizedContent entityType="review" entityId={review.id} field="body" sourceText={review.body}>{({ text }) => text}</LocalizedContent>
+      ? <LocalizedContent entityType="review" entityId={review.id} field="body" sourceText={review.body} pollPending>{({ text }) => text}</LocalizedContent>
       : title ?? t("ui.reviews.guestReview");
     const content = review.body
-      ? <LocalizedContent entityType="review" entityId={review.id} field="body" sourceText={review.body} />
+      ? <LocalizedContent entityType="review" entityId={review.id} field="body" sourceText={review.body} pollPending />
       : title ?? t("ui.reviews.guestReview");
     return {
       id: review.id,
@@ -294,7 +295,16 @@ export function HotelPage({ outlet, rooms, previewProducts = [], additionalProdu
     <div className={embeddedInShop ? "mx-0 max-w-none px-0 pb-0 pt-0" : "mx-auto max-w-7xl px-3 pb-10 pt-4 sm:px-6 sm:pb-16 sm:pt-6 lg:px-8"}>
       <header className="mb-4 flex flex-wrap items-start justify-between gap-3 sm:gap-4">
         <div className="min-w-0">
-          {!embeddedInShop && <h1 className="break-words font-[family-name:var(--font-display)] text-2xl font-bold text-foreground sm:text-3xl">{outlet.name}</h1>}
+          {!embeddedInShop && (
+            <LocalizedContent entityType="outlet" entityId={outlet.id} field="name" sourceText={outlet.name} pollPending>
+              {({ text, control }) => (
+                <div className="flex flex-wrap items-baseline gap-x-2">
+                  <h1 className="break-words font-[family-name:var(--font-display)] text-2xl font-bold text-foreground sm:text-3xl">{text}</h1>
+                  {control}
+                </div>
+              )}
+            </LocalizedContent>
+          )}
           {taxonomyLabels.length > 0 && <div className="mt-3 flex flex-wrap gap-2" aria-label={t("ui.outlet.goodToKnow")}>
             {taxonomyLabels.map((item) => <Badge key={item.slug} variant="secondary">{item.label}</Badge>)}
           </div>}
@@ -308,7 +318,7 @@ export function HotelPage({ outlet, rooms, previewProducts = [], additionalProdu
       {!previewOnly && <form method="get" onSubmit={handleSearchSubmit} aria-label={t("ui.hotel.yourStay")} className={`mb-6 grid gap-4 rounded-2xl border border-border bg-card p-4 shadow-sm ${embeddedInShop ? "lg:grid-cols-[minmax(18rem,1.5fr)_minmax(16rem,1.2fr)_auto]" : "lg:grid-cols-[minmax(12rem,1.1fr)_minmax(18rem,1.5fr)_minmax(16rem,1.2fr)_auto]"} lg:items-end`}>
         {!embeddedInShop && <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("ui.hotel.property")}</p>
-          <p className="mt-1 truncate font-semibold text-foreground">{outlet.name}</p>
+          <p className="mt-1 truncate font-semibold text-foreground"><LocalizedContent entityType="outlet" entityId={outlet.id} field="name" sourceText={outlet.name} pollPending>{({ text }) => text}</LocalizedContent></p>
           <p className="truncate text-sm text-muted-foreground">{address}</p>
         </div>}
         <div className="grid grid-cols-2 gap-3">

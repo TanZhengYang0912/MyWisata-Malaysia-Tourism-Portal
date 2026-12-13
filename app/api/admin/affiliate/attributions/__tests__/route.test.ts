@@ -1,15 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  createClient: vi.fn(),
   createServiceClient: vi.fn(),
-  isSuperAdmin: vi.fn(),
+  requireStaffPermission: vi.fn(),
   getAdminAffiliateAttributionPage: vi.fn(),
 }));
 
-vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.createClient }));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: mocks.createServiceClient }));
-vi.mock('@/lib/affiliate/admin-guard', () => ({ isSuperAdmin: mocks.isSuperAdmin }));
+vi.mock('@/lib/staff-permissions/server', () => ({ requireStaffPermission: mocks.requireStaffPermission }));
 vi.mock('@/lib/affiliate/admin-stats', () => ({ getAdminAffiliateAttributionPage: mocks.getAdminAffiliateAttributionPage }));
 
 import { GET } from '@/app/api/admin/affiliate/attributions/route';
@@ -17,9 +15,8 @@ import { GET } from '@/app/api/admin/affiliate/attributions/route';
 describe('admin affiliate attributions route', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.createClient.mockResolvedValue({ auth: { getUser: async () => ({ data: { user: { id: 'admin-1' } } }) } });
     mocks.createServiceClient.mockReturnValue({ service: true });
-    mocks.isSuperAdmin.mockResolvedValue(true);
+    mocks.requireStaffPermission.mockResolvedValue({ db: {}, user: { id: 'admin-1' }, response: null });
     mocks.getAdminAffiliateAttributionPage.mockResolvedValue({ items: [{ id: 'row-1' }], totalCount: 31,
       pageSize: 10, hasMore: true, snapshotCutoff: '2026-10-25T00:00:00.000Z', nextCursor: null });
   });

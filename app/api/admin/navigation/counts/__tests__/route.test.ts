@@ -55,7 +55,15 @@ describe('GET /api/admin/navigation/counts', () => {
     mocks.getUser.mockResolvedValue({ data: { user: { id: 'admin-id' } }, error: null });
     mocks.getClaims.mockResolvedValue({ data: { claims: { aal: 'aal2' } }, error: null });
     mockRoles('super_admin');
-    mockPermissions('admin.vendor.manage', 'admin.catalogue.review', 'admin.kyc.review', 'admin.withdrawal.approve', 'admin.recommendation.review');
+    mockPermissions(
+      'admin.vendor.manage',
+      'admin.catalogue.review',
+      'admin.kyc.review',
+      'admin.withdrawal.approve',
+      'admin.refunds.manage',
+      'admin.chat_reports.manage',
+      'admin.recommendation.review',
+    );
     mocks.from.mockImplementation((table: string) => {
       const counts: Record<string, number> = {
         vendors: 2,
@@ -165,6 +173,18 @@ describe('GET /api/admin/navigation/counts', () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({ data: { kyc: 5, withdrawals: 6 } });
     expect(mocks.from.mock.calls).toEqual([['kyc_submissions'], ['withdrawal_requests']]);
+  });
+
+  it('scopes refunds, chat reports, and support ticket counts strictly to granted staff permissions', async () => {
+    mockRoles('staff');
+    mockPermissions('admin.refunds.manage', 'admin.support_tickets.manage');
+
+    const response = await GET(new Request('http://localhost/api/admin/navigation/counts'));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.data).toEqual({ refunds: 7, tickets: 0 });
+    expect(mocks.from).not.toHaveBeenCalledWith('chat_reports');
   });
 
   it('does not query any queue after a custom Staff assignment is revoked', async () => {

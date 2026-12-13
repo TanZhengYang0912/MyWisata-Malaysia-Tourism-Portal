@@ -65,6 +65,7 @@ export function parseNodeKycOcrOutcome(value: unknown): NodeKycOcrOutcome {
     && value.every((field) => typeof field === 'string' && comparisonFields.includes(field));
   if (!nullableCountry('issuerCountry') || !nullableCountry('nationality')
     || fields.mrzStatus !== undefined && !['valid', 'invalid', 'unreadable', 'unsupported'].includes(String(fields.mrzStatus))
+    || fields.mrzBirthDate !== undefined && (typeof fields.mrzBirthDate !== 'string' || !/^\d{6}$/.test(fields.mrzBirthDate))
     || fields.visualComparisonStatus !== undefined && !['consistent', 'conflict', 'incomplete'].includes(String(fields.visualComparisonStatus))
     || !fieldList(fields.visualMismatchFields) || !fieldList(fields.visualMissingFields)
     || fields.passportEvidenceVersion !== undefined && fields.passportEvidenceVersion !== 2) return failure('invalid_response');
@@ -81,7 +82,9 @@ export function parseNodeKycOcrOutcome(value: unknown): NodeKycOcrOutcome {
   return { ok: true, fields: { holderName: fields.holderName as string | null, documentNumber: fields.documentNumber as string | null,
     expiryDate: fields.expiryDate as string | null, confidence: fields.confidence as number | null, unreadable: fields.unreadable,
     issuerCountry: fields.issuerCountry as string | null | undefined, nationality: fields.nationality as string | null | undefined,
-    mrzStatus: fields.mrzStatus as ExtractedKycFields['mrzStatus'], visualComparisonStatus: fields.visualComparisonStatus as ExtractedKycFields['visualComparisonStatus'],
+    mrzStatus: fields.mrzStatus as ExtractedKycFields['mrzStatus'],
+    ...(typeof fields.mrzBirthDate === 'string' ? { mrzBirthDate: fields.mrzBirthDate } : {}),
+    visualComparisonStatus: fields.visualComparisonStatus as ExtractedKycFields['visualComparisonStatus'],
     visualMismatchFields: fields.visualMismatchFields as string[] | undefined, visualMissingFields: fields.visualMissingFields as string[] | undefined,
     passportEvidenceVersion: fields.passportEvidenceVersion as 2 | undefined, visualFieldStatuses }, metrics: safeMetrics };
   } catch { return failure('invalid_response'); }

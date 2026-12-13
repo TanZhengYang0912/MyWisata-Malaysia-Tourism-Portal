@@ -17,13 +17,20 @@
   },
   "currency": {
     "label": "显示货币",
+    "options": {
+      "MYR": "令吉",
+      "SGD": "新元",
+      "USD": "美元",
+      "CNY": "人民币",
+      "EUR": "欧元"
+    },
     "saved": "显示货币已更新。",
     "saveError": "无法保存显示货币，请重试。",
-    "rateUnavailable": "{{currency}} 参考汇率暂时不可用，当前价格以 MYR 显示。",
+    "rateUnavailable": "{{currency}} 参考汇率暂时不可用，当前价格以令吉显示。",
     "referenceOnly": "换算金额仅为估算，供参考使用。",
     "rateDate": "参考汇率日期：{{date}}。",
     "settlementAmount": "实际以 {{amount}} 结算",
-    "chargedInMYR": "最终将以马来西亚令吉（MYR）收费。"
+    "chargedInMYR": "最终将以马来西亚令吉结算。"
   },
   "conductReport": {
     "submitFailed": "无法提交举报。",
@@ -503,6 +510,8 @@
     "editFront": "调整正面",
     "editBack": "调整背面",
     "swapSides": "交换正反面",
-    "twoSidesFailed": "两块区域有重叠、超出照片范围或无法生成。请调整选区，或分别上传两张照片。"
+    "twoSidesFailed": "两块区域有重叠、超出照片范围或无法生成。请调整选区，或分别上传两张照片。",
+    "twoSidesLowResolution": "其中一面裁剪后的分辨率偏低，可能影响自动识别。建议放大后重裁、改传更清晰的照片，或直接确认后手动填写资料。",
+    "dimensions": "{{width}}×{{height}} px"
   }
 }

@@ -21,5 +21,5 @@ export function staffAuthenticatorSetupDestination(next: string): string {
 }
 
 export function isStaffProtectedPath(pathname: string): boolean {
-  return ['/admin', '/staff', '/api/admin', '/api/admin-ai'].some(prefix => pathname === prefix || pathname.startsWith(`${prefix}/`));
+  return ['/admin', '/staff', '/api/admin', '/api/admin-ai', '/api/staff'].some(prefix => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }

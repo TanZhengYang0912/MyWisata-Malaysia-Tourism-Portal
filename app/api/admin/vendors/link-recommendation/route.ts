@@ -54,8 +54,8 @@ export async function POST(request: Request) {
     if (rpcErr.message.includes('recommendation_not_approved_or_not_found')) {
       return apiFail('INVALID_STATE', 'Recommendation must be in approved state before linking', 409);
     }
-    console.error('[admin/vendors/link-recommendation] RPC failed:', rpcErr.message);
-    return apiFail('RPC_ERROR', 'Unable to link vendor recommendation.', 500);
+    console.error('[link-recommendation] rpc failed:', rpcErr);
+    return apiFail('RPC_ERROR', 'Unable to link vendor recommendation', 500);
   }
 
   await auditAndNotify(

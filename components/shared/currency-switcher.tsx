@@ -60,6 +60,7 @@ function CurrencyOption({ currency, hideFlagOnNarrowMobile = false }: {
   currency: ReferenceCurrency;
   hideFlagOnNarrowMobile?: boolean;
 }) {
+  const { t } = useTranslation("common");
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5">
       <Image
@@ -73,7 +74,7 @@ function CurrencyOption({ currency, hideFlagOnNarrowMobile = false }: {
           hideFlagOnNarrowMobile ? "max-[419px]:hidden" : undefined,
         )}
       />
-      <span className="truncate font-medium">{currency}</span>
+      <span className="truncate font-medium">{t(`currency.options.${currency}`)}</span>
     </span>
   );
 }
@@ -94,7 +95,7 @@ export function CurrencySwitcher({ compact = false, hideFlagOnNarrowMobile = fal
   const [status, setStatus] = useState("");
   const rateUnavailable = isReferenceRateUnavailable(currency, snapshot);
   const rateUnavailableMessage = rateUnavailable
-    ? t("currency.rateUnavailable", { currency })
+    ? t("currency.rateUnavailable", { currency: t(`currency.options.${currency}`) })
     : "";
 
   useEffect(() => {

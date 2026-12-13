@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { requireStaffPermission } from "@/lib/staff-permissions/server";
 import { apiFail, apiOk } from "@/lib/validation/schemas";
 import { parseUserManagementFilters } from "@/lib/user-management/filters";
 
@@ -8,15 +8,11 @@ function rpcFailure(message: string) {
 }
 
 export async function GET(request: Request) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return apiFail("UNAUTHORIZED", "Sign in required", 401);
-
-  const { data: isSuperAdmin, error: roleError } = await supabase.rpc("is_super_admin", { uid: user.id });
-  if (roleError || !isSuperAdmin) return apiFail("FORBIDDEN", "Super Admin access required", 403);
+  const { db, response } = await requireStaffPermission("admin.user_management.manage");
+  if (response) return response;
 
   const filters = parseUserManagementFilters(new URL(request.url).searchParams);
-  const { data, error } = await supabase.rpc("admin_list_users", {
+  const { data, error } = await db.rpc("admin_list_users", {
     p_search: filters.search || null,
     p_role: filters.role,
     p_status: filters.status,

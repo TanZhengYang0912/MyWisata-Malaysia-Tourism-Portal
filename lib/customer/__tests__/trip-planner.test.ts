@@ -85,6 +85,12 @@ describe("trip planner scheduling helpers", () => {
     expect(getTripDayDates(trip)).toEqual(["2026-08-15", "2026-08-16", "2026-08-17"]);
   });
 
+  it("returns an empty day list for extreme date spans above MAX_TRIP_DAYS", () => {
+    expect(getTripDayDates({ start_date: "2026-01-01", end_date: "2026-03-31" })).toHaveLength(90);
+    expect(getTripDayDates({ start_date: "2026-01-01", end_date: "2026-04-01" })).toEqual([]);
+    expect(getTripDayDates({ start_date: "2026-01-01", end_date: "9999-12-31" })).toEqual([]);
+  });
+
   it("keeps scheduled items in their day and new items in Unscheduled", () => {
     const grouped = groupTripItemsByDay(trip, [
       item("kek-lok-si", { scheduled_date: "2026-08-16", sequence: 1 }),

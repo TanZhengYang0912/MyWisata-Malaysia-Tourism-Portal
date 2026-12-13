@@ -7,11 +7,10 @@
 // chatbot_messages.pii_detected) — this route's inserts will fail with a
 // missing-column error until that migration has been run.
 
-import { createClient } from '@/lib/supabase/server';
+import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { apiOk, apiFail, parseBody } from '@/lib/validation/schemas';
 import { adminAiAskSchema } from '@/lib/validation/admin-ai-schemas';
-import { isSuperAdmin } from '@/lib/affiliate/admin-guard';
 import { answerAdminQuestion, type AdminHistoryMessage } from '@/lib/admin-ai/orchestrate';
 import { cleanUserContent } from '@/lib/moderation/clean';
 import { logModerationFlag } from '@/lib/moderation/flags';
@@ -23,12 +22,9 @@ export async function POST(request: Request) {
   if (!parsed.ok) return parsed.response;
   const { sessionKey, question } = parsed.data;
 
-  const authClient = await createClient();
-  const { data: { user } } = await authClient.auth.getUser();
+  const { user, response } = await requireStaffPermission('admin.ai_assistant.manage');
+  if (response) return response;
   if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
-  if (!(await isSuperAdmin(authClient, user.id))) {
-    return apiFail('FORBIDDEN', 'Admin AI is limited to super admins', 403);
-  }
   // Staff wording: "KYC" is a topic here, not a disclosure (lib/chatbot/pii.ts).
   if (!prepareStaffQuestionText(question).allowed) {
     return apiFail('PERSONAL_DATA_WITHHELD', 'Your question was not sent to AI because it may contain personal details. Remove email, phone, identity, bank, or private-address details and ask again. Use the Admin user search to look up an individual account.', 422);

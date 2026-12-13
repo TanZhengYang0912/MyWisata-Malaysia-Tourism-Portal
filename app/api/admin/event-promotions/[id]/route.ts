@@ -1,5 +1,5 @@
 import { requireStaffPermission } from '@/lib/staff-permissions/server';
-import { apiFail, apiOk, eventPromotionReviewSchema, parseBody } from '@/lib/validation/schemas';
+import { apiFail, apiOk, databaseUuidSchema, eventPromotionReviewSchema, parseBody } from '@/lib/validation/schemas';
 import { createServiceClient } from '@/lib/supabase/service';
 import { getEventPromotion, reviewEventPromotion, setEventPromotionVisibility } from '@/lib/admin/event-promotions';
 import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
@@ -11,10 +11,18 @@ export async function GET(_request: Request, { params }: Props) {
   const { user, response } = await requireStaffPermission('admin.event_promotion.review');
   if (response) return response;
   if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
+  if (!databaseUuidSchema.safeParse(id).success) {
+    return apiFail('VALIDATION_FAILED', 'Event promotion ID is invalid', 422);
+  }
 
-  const promotion = await getEventPromotion(createServiceClient(), id);
-  if (!promotion) return apiFail('NOT_FOUND', 'Event promotion not found', 404);
-  return apiOk({ promotion });
+  try {
+    const promotion = await getEventPromotion(createServiceClient(), id);
+    if (!promotion) return apiFail('NOT_FOUND', 'Event promotion not found', 404);
+    return apiOk({ promotion });
+  } catch (error) {
+    console.error('[event-promotions] get failed:', error);
+    return apiFail('DB_ERROR', 'Unable to load event promotion', 500);
+  }
 }
 
 export async function PATCH(request: Request, { params }: Props) {
@@ -22,6 +30,9 @@ export async function PATCH(request: Request, { params }: Props) {
   const { db, user, response } = await requireStaffPermission('admin.event_promotion.review');
   if (response) return response;
   if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
+  if (!databaseUuidSchema.safeParse(id).success) {
+    return apiFail('VALIDATION_FAILED', 'Event promotion ID is invalid', 422);
+  }
 
   const parsed = await parseBody(request, eventPromotionReviewSchema);
   if (!parsed.ok) return parsed.response;

@@ -90,3 +90,16 @@ describe("Next.js local Supabase image CSP", () => {
     expect(await getImageSourceDirective(config)).not.toContain(supabaseUrl);
   });
 });
+
+describe("Next.js KYC OCR output tracing", () => {
+  it("traces Tesseract runtime and traineddata files for the interactive draft and preview OCR routes", async () => {
+    const config = await loadConfig("production", "https://production-project.supabase.co");
+    const includes = config.outputFileTracingIncludes ?? {};
+    for (const route of ["/api/kyc/draft", "/api/kyc/preview", "/api/cron/process-kyc-prescreening"]) {
+      expect(includes[route]).toEqual(expect.arrayContaining([
+        "./lib/kyc/runtime/*.cjs",
+        "./node_modules/@tesseract.js-data/{eng,msa,chi_sim}/4.0.0_best_int/*.traineddata.gz",
+      ]));
+    }
+  });
+});

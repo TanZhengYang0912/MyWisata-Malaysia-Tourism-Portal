@@ -10,10 +10,10 @@ import { DEFAULT_LOCALE, isAppLocale, type AppLocale } from "@/lib/i18n/locale";
 import { APP_NAMESPACES, loadLocaleResources } from "@/lib/i18n/resources";
 
 export const LANGUAGE_OPTIONS = [
-  { locale: "en", label: "English" },
-  { locale: "zh-CN", label: "简体中文" },
-  { locale: "ms", label: "Bahasa Melayu" },
-] as const satisfies readonly { locale: AppLocale; label: string }[];
+  { locale: "en", label: "English", shortLabel: "EN" },
+  { locale: "zh-CN", label: "简体中文", shortLabel: "中文" },
+  { locale: "ms", label: "Bahasa Melayu", shortLabel: "BM" },
+] as const satisfies readonly { locale: AppLocale; label: string; shortLabel: string }[];
 
 type LocaleFetcher = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
@@ -29,7 +29,15 @@ export async function saveLocalePreference(locale: AppLocale, fetcher: LocaleFet
   }
 }
 
-export function LanguageSwitcher({ compact = false, className }: { compact?: boolean; className?: string }) {
+export function LanguageSwitcher({
+  compact = false,
+  shortLabelOnNarrowMobile = false,
+  className,
+}: {
+  compact?: boolean;
+  shortLabelOnNarrowMobile?: boolean;
+  className?: string;
+}) {
   const { t, i18n } = useTranslation("common");
   const { showFeedback } = useActionFeedback();
   const router = useRouter();
@@ -76,11 +84,28 @@ export function LanguageSwitcher({ compact = false, className }: { compact?: boo
           className={cn(
             "text-sm text-foreground transition disabled:cursor-wait disabled:opacity-60 focus-visible:border-primary focus-visible:ring-4 focus-visible:ring-primary/10",
             compact
-              ? "h-10 min-w-0 flex-1 rounded-full border border-input bg-card px-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-foreground/25 hover:bg-muted dark:border-border dark:bg-secondary/65 dark:shadow-none dark:hover:bg-secondary"
+              ? cn(
+                  "min-w-0 flex-1 rounded-full border border-input bg-card shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-foreground/25 hover:bg-muted dark:border-border dark:bg-secondary/65 dark:shadow-none dark:hover:bg-secondary",
+                  shortLabelOnNarrowMobile ? "h-9 px-2 sm:px-3" : "h-10 px-3.5",
+                )
               : "h-10 min-w-44 rounded-xl border border-input bg-card px-3 dark:border-border dark:bg-background",
           )}
         >
-          <SelectValue />
+          {shortLabelOnNarrowMobile ? (
+            <SelectValue>
+              {(() => {
+                const selected = LANGUAGE_OPTIONS.find((option) => option.locale === resolvedLocale) ?? LANGUAGE_OPTIONS[0];
+                return (
+                  <>
+                    <span className="sm:hidden">{selected.shortLabel}</span>
+                    <span className="hidden sm:inline">{selected.label}</span>
+                  </>
+                );
+              })()}
+            </SelectValue>
+          ) : (
+            <SelectValue />
+          )}
         </SelectTrigger>
         <SelectContent
           align="end"

@@ -1,15 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const getUser = vi.fn();
-const isSuperAdmin = vi.fn();
+const requireStaffPermission = vi.fn();
 const createServiceClient = vi.fn();
 const reviewAdminConductFlag = vi.fn();
 
-vi.mock('@/lib/supabase/server', () => ({
-  createClient: async () => ({ auth: { getUser } }),
-}));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient }));
-vi.mock('@/lib/affiliate/admin-guard', () => ({ isSuperAdmin }));
+vi.mock('@/lib/staff-permissions/server', () => ({ requireStaffPermission }));
 vi.mock('@/lib/moderation/admin-conduct', () => ({ reviewAdminConductFlag }));
 
 const { PATCH } = await import('../route');
@@ -24,24 +20,22 @@ function callRoute() {
 
 describe('PATCH /api/admin/conduct-flags/[id]', () => {
   beforeEach(() => {
-    getUser.mockReset();
-    isSuperAdmin.mockReset();
+    requireStaffPermission.mockReset();
     createServiceClient.mockReset();
     reviewAdminConductFlag.mockReset();
-    getUser.mockResolvedValue({ data: { user: { id: 'admin-2' } } });
-    isSuperAdmin.mockResolvedValue(true);
+    requireStaffPermission.mockResolvedValue({ db: {}, user: { id: 'admin-2' }, response: null });
     createServiceClient.mockReturnValue({});
     reviewAdminConductFlag.mockResolvedValue(true);
   });
 
   it('requires an authenticated user', async () => {
-    getUser.mockResolvedValue({ data: { user: null } });
+    requireStaffPermission.mockResolvedValue({ db: {}, user: null, response: new Response(null, { status: 401 }) });
     const response = await callRoute();
     expect(response.status).toBe(401);
   });
 
-  it('requires super_admin', async () => {
-    isSuperAdmin.mockResolvedValue(false);
+  it('requires admin.staff_conduct.manage permission', async () => {
+    requireStaffPermission.mockResolvedValue({ db: {}, user: { id: 'u' }, response: new Response(null, { status: 403 }) });
     const response = await callRoute();
     expect(response.status).toBe(403);
   });
@@ -55,6 +49,7 @@ describe('PATCH /api/admin/conduct-flags/[id]', () => {
   it('marks the flag reviewed as the calling admin', async () => {
     const response = await callRoute();
     expect(response.status).toBe(200);
+    expect(requireStaffPermission).toHaveBeenCalledWith('admin.staff_conduct.manage');
     expect(reviewAdminConductFlag).toHaveBeenCalledWith(expect.anything(), FLAG_ID, 'admin-2');
     await expect(response.json()).resolves.toMatchObject({ data: { id: FLAG_ID, status: 'reviewed' } });
   });

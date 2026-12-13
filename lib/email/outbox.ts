@@ -1,4 +1,4 @@
-import { emailCopy } from './copy';
+import { emailCopy, emailLocale, type EventEmailReasonCode } from './copy';
 import {
   isAllowedVendorEmailActionPath,
   resolveAllowedVendorEmailActionUrl,
@@ -55,6 +55,9 @@ type OutboxRow = {
   to_email: string;
   event_type: EmailEventType;
   payload: {
+    locale?: string;
+    reasonCode?: EventEmailReasonCode;
+    reasonDetails?: string;
     recipientName?: string | null;
     amountRm?: number;
     vendorName?: string;
@@ -82,6 +85,7 @@ class EmailOutboxCancelledError extends Error {}
 
 export async function enqueueEmail(input: EmailOutboxInput, db = createServiceClient()): Promise<{ inserted: boolean; id?: string }> {
   const payload: OutboxRow['payload'] = {
+    locale: emailLocale(input.locale),
     recipientName: input.recipientName ?? null,
     occurredAt: input.occurredAt,
   };
@@ -89,6 +93,8 @@ export async function enqueueEmail(input: EmailOutboxInput, db = createServiceCl
   if ('vendorName' in input) payload.vendorName = input.vendorName;
   if ('reference' in input) payload.reference = input.reference ?? undefined;
   if ('reason' in input) payload.reason = input.reason;
+  if ('reasonCode' in input) payload.reasonCode = input.reasonCode;
+  if ('reasonDetails' in input) payload.reasonDetails = input.reasonDetails;
   if ('eventChange' in input) payload.eventChange = input.eventChange;
   if ('kind' in input) payload.kind = input.kind;
   if ('count' in input) payload.count = input.count;
@@ -129,7 +135,8 @@ export async function processEmailOutbox(limit = 2): Promise<{ sent: number; fai
   let failed = 0;
   let reviewRequired = Number(claimed.reviewRequired ?? 0);
   for (const row of claimed.rows as OutboxRow[]) {
-    const copy = emailCopy();
+    const locale = emailLocale(row.payload?.locale);
+    const copy = emailCopy(locale);
     let started = false;
     let stateUnavailable = false;
     let cancelled = false;
@@ -186,7 +193,7 @@ export async function processEmailOutbox(limit = 2): Promise<{ sent: number; fai
         if (!recipient || recipient.toLowerCase() !== row.to_email.trim().toLowerCase()) throw new Error('receipt_recipient_unavailable');
         const orderUrl = new URL(`/customer/orders/${encodeURIComponent(order.id)}`, resolvePaymentAppUrl());
         accepted = await sendOrderReceiptEmail({
-          delivery,
+          delivery, locale,
           recipientEmail:row.to_email,recipientName:order.contact_name ?? copy.guest,orderId:order.id,orderReference:order.display_id ?? order.id,createdAt:order.created_at,paymentMethod:order.payment_method ?? 'free_reservation',
           items:(order.order_items ?? []).map(item=>({activityName:item.product_name,variantLabel:item.variant_name ?? copy.standard,unitPrice:Number(item.unit_price),qty:item.quantity})),
           subtotal:Number(order.subtotal),discount:Number(order.discount_amount),total:Number(order.total_amount),
@@ -195,7 +202,7 @@ export async function processEmailOutbox(limit = 2): Promise<{ sent: number; fai
         });
       } else if (row.event_type === 'kyc_security_alert') {
         accepted = await sendKycSecurityEmail({
-          delivery,
+          delivery, locale,
           eventType: 'kyc_security_alert',
           kind: row.payload?.kind as KycSecurityEmailInput['kind'],
           count: Number(row.payload?.count),
@@ -204,7 +211,7 @@ export async function processEmailOutbox(limit = 2): Promise<{ sent: number; fai
         });
       } else if (row.event_type === 'recommendation_approved') {
         accepted = await sendRecommendationEmail({
-          delivery,
+          delivery, locale,
           eventType: row.event_type,
           recipientName: row.payload?.recipientName ?? null,
           vendorName: String(row.payload?.vendorName ?? copy.recommendation),
@@ -221,11 +228,13 @@ export async function processEmailOutbox(limit = 2): Promise<{ sent: number; fai
             ? resolveAllowedVendorEmailActionUrl(actionPath, resolvePaymentAppUrl())
             : undefined;
         accepted = await sendVendorEmail({
-          delivery,
+          delivery, locale,
           eventType: row.event_type as VendorEmailType,
           recipientName: row.payload?.recipientName ?? null,
           vendorName: String(row.payload?.vendorName ?? copy.vendor),
           reason: String(row.payload?.reason ?? ''),
+          reasonCode: row.payload?.reasonCode,
+          reasonDetails: row.payload?.reasonDetails,
           reference: row.payload?.reference ?? null,
           occurredAt: String(row.payload?.occurredAt ?? new Date().toISOString()),
           eventChange: row.payload?.eventChange,
@@ -236,7 +245,7 @@ export async function processEmailOutbox(limit = 2): Promise<{ sent: number; fai
         });
       } else if (row.event_type.startsWith('account_') || row.event_type === 'staff_withdrawal_approval') {
         accepted = await sendAccountEmail({
-          delivery,
+          delivery, locale,
           eventType: row.event_type as AccountEmailType,
           recipientName: row.payload?.recipientName ?? null,
           reason: String(row.payload?.reason ?? copy.account),
@@ -257,7 +266,7 @@ export async function processEmailOutbox(limit = 2): Promise<{ sent: number; fai
           reference = order.display_id ?? order.id;
         }
         accepted = await sendTransactionEmail({
-          delivery,
+          delivery, locale,
           eventType: row.event_type as TransactionEmailType,
           recipientName: row.payload?.recipientName ?? null,
           amountRm: Number(row.payload?.amountRm ?? 0),

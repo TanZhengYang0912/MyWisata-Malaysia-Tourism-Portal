@@ -5,7 +5,7 @@ import { enqueueWithdrawalEmail } from '@/lib/email/events';
 import { verifyWalletModerationCredential } from '@/lib/wallet/moderation-credential';
 import { walletReasonSchema } from '@/lib/validation/wallet-reason-schemas';
 import { requestIp } from '@/lib/wallet/request-ip';
-import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
+import { apiFail, apiOk, databaseUuidSchema, parseBody } from '@/lib/validation/schemas';
 
 const rejectSchema = z.object({
   reasonCategory: z.string().trim().min(1),
@@ -23,6 +23,9 @@ export async function POST(
   const { id } = await params;
   const { user, response } = await requireStaffPermission('admin.withdrawal.approve');
   if (response) return response;
+  if (!databaseUuidSchema.safeParse(id).success) {
+    return apiFail('VALIDATION_FAILED', 'Withdrawal id is invalid', 422);
+  }
 
   const parsed = await parseBody(request, rejectSchema);
   if (!parsed.ok) return parsed.response;
@@ -66,12 +69,12 @@ export async function POST(
     p_reason_category: validated.data.reasonCategory,
   });
   if (error) {
-    const message = error.message ?? 'Unable to reject withdrawal';
-    const code = message.includes('approver_required') ? 'FORBIDDEN'
-      : message.includes('self_dealing') ? 'SELF_DEALING'
-        : message.includes('withdrawal_not_rejectable') ? 'INVALID_STATE'
-          : 'REJECTION_FAILED';
-    return apiFail(code, message, code === 'FORBIDDEN' || code === 'SELF_DEALING' ? 403 : 409);
+    const rawMessage = error.message ?? '';
+    if (rawMessage.includes('approver_required')) return apiFail('FORBIDDEN', 'Approver or Super Admin access required', 403);
+    if (rawMessage.includes('self_dealing')) return apiFail('SELF_DEALING', 'You cannot reject your own withdrawal', 403);
+    if (rawMessage.includes('withdrawal_not_rejectable')) return apiFail('INVALID_STATE', 'Withdrawal cannot be rejected in its current state', 409);
+    console.error('[withdrawal-reject] reject_wallet_withdrawal_server failed:', error);
+    return apiFail('REJECTION_FAILED', 'Unable to reject withdrawal', 500);
   }
 
   const result = data as { user_id: string; amount_rm: number };

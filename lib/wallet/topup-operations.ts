@@ -4,6 +4,7 @@ import { stripe } from '@/lib/stripe';
 import { createServiceClient } from '@/lib/supabase/service';
 import { resolvePaymentAppUrl } from '@/lib/payments/app-url';
 import type { WalletTopUpStatus } from '@/lib/wallet/topup-types';
+import { log } from '@/lib/log';
 
 type TopUpOperationRow = {
   id: string;
@@ -28,6 +29,8 @@ type TopUpOperationRow = {
 };
 
 export type WalletTopUpResult = WalletTopUpStatus;
+
+type TopUpRequestContext = { requestId?: string };
 
 const LIVE_IDEMPOTENCY_WINDOW_MS = 23 * 60 * 60 * 1000;
 
@@ -55,13 +58,21 @@ function getLiveMode(): boolean {
   return process.env.STRIPE_SECRET_KEY?.startsWith('sk_live_') ?? false;
 }
 
-async function loadOperation(ownerUserId: string, operationId: string): Promise<TopUpOperationRow | null> {
+async function loadOperation(ownerUserId: string, operationId: string, context?: TopUpRequestContext): Promise<TopUpOperationRow | null> {
+  const startedAt = performance.now();
   const service = createServiceClient();
   const { data, error } = await service.rpc('get_wallet_topup_operation', {
     p_operation_id: operationId,
     p_owner_user_id: ownerUserId,
   });
-  if (error) throw new Error('wallet_topup_status_unavailable');
+  if (error) {
+    log('error', '[wallet-topup] dependency failed', {
+      stage: 'get_wallet_topup_operation', operationId, requestId: context?.requestId,
+      durationMs: Math.round(performance.now() - startedAt),
+      code: typeof error.code === 'string' ? error.code : 'upstream_error',
+    });
+    throw new Error('wallet_topup_status_unavailable');
+  }
   return parseOperation(data);
 }
 
@@ -120,6 +131,7 @@ export async function startOrResumeWalletTopUp(input: {
   fullName: string | null;
   amountSen: number;
   operationId: string;
+  requestId?: string;
 }): Promise<WalletTopUpResult> {
   const appUrl = resolvePaymentAppUrl();
   const isLive = getLiveMode();
@@ -131,6 +143,7 @@ export async function startOrResumeWalletTopUp(input: {
   cancel.searchParams.set('operation', input.operationId);
 
   const service = createServiceClient();
+  const prepareStartedAt = performance.now();
   const { data, error } = await service.rpc('prepare_wallet_topup_operation', {
     p_operation_id: input.operationId,
     p_owner_user_id: input.ownerUserId,
@@ -141,12 +154,21 @@ export async function startOrResumeWalletTopUp(input: {
     p_success_url: success.toString(),
     p_cancel_url: cancel.toString(),
   });
-  if (error) throw new Error(error.message.includes('different_active_amount')
+  if (error) {
+    log('error', '[wallet-topup] dependency failed', {
+      stage: 'prepare_wallet_topup_operation', operationId: input.operationId,
+      requestId: input.requestId, durationMs: Math.round(performance.now() - prepareStartedAt),
+      code: typeof error.code === 'string' ? error.code : 'upstream_error',
+    });
+    throw new Error(error.message.includes('different_active_amount')
     ? 'wallet_topup_active_amount_conflict'
     : 'wallet_topup_prepare_unavailable');
+  }
   const operation = parseOperation(data);
   if (!operation) throw new Error('wallet_topup_prepare_unavailable');
-  if (operation.state !== 'creating' || operation.stripe_session_id) {
+  const canCreateOrRecoverSession = (operation.state === 'creating' || operation.state === 'checking')
+    && !operation.stripe_session_id;
+  if (!canCreateOrRecoverSession) {
     return resumeKnownSession(operation);
   }
 
@@ -176,6 +198,7 @@ export async function startOrResumeWalletTopUp(input: {
   }
 
   let session: Awaited<ReturnType<typeof stripe.checkout.sessions.create>>;
+  const stripeStartedAt = performance.now();
   try {
     session = await stripe.checkout.sessions.create({
       customer: customerId,
@@ -193,10 +216,15 @@ export async function startOrResumeWalletTopUp(input: {
       metadata: { user_id: input.ownerUserId, payment_kind: 'topup', topup_operation_id: operation.id },
       success_url: operation.success_url,
       cancel_url: operation.cancel_url,
-    }, { idempotencyKey: operation.stripe_session_idempotency_key });
-  } catch {
+    }, { idempotencyKey: operation.stripe_session_idempotency_key, timeout: 10_000, maxNetworkRetries: 0 });
+  } catch (error) {
+    log('error', '[wallet-topup] dependency failed', {
+      stage: 'stripe_session_create', operationId: operation.id, requestId: input.requestId,
+      durationMs: Math.round(performance.now() - stripeStartedAt),
+      code: error instanceof Error && 'type' in error ? String((error as { type: unknown }).type) : 'provider_error',
+    });
     await updateProviderState(input.ownerUserId, operation.id, 'checking').catch(() => undefined);
-    return { state: 'checking', operationId: operation.id, amountSen: operation.amount_sen };
+    throw new Error('wallet_topup_provider_unavailable');
   }
 
   if (!session.url || session.livemode !== operation.is_live) {
@@ -212,21 +240,34 @@ export async function startOrResumeWalletTopUp(input: {
   });
   const storedOperation = parseOperation(stored);
   if (storeError || !storedOperation) {
+    log('error', '[wallet-topup] dependency failed', {
+      stage: 'record_wallet_topup_session', operationId: operation.id, requestId: input.requestId,
+      durationMs: Math.round(performance.now() - stripeStartedAt),
+      code: typeof storeError?.code === 'string' ? storeError.code : 'upstream_error',
+    });
     await updateProviderState(input.ownerUserId, operation.id, 'checking').catch(() => undefined);
-    return { state: 'checking', operationId: operation.id, amountSen: operation.amount_sen };
+    throw new Error('wallet_topup_persistence_unavailable');
   }
   return publicResult(storedOperation);
 }
 
-export async function getWalletTopUp(ownerUserId: string, operationId: string): Promise<WalletTopUpResult | null> {
-  const row = await loadOperation(ownerUserId, operationId);
+export async function getWalletTopUp(ownerUserId: string, operationId: string, context?: TopUpRequestContext): Promise<WalletTopUpResult | null> {
+  const row = await loadOperation(ownerUserId, operationId, context);
   return row ? resumeKnownSession(row) : null;
 }
 
-export async function getActiveWalletTopUp(ownerUserId: string): Promise<WalletTopUpResult | null> {
+export async function getActiveWalletTopUp(ownerUserId: string, context?: TopUpRequestContext): Promise<WalletTopUpResult | null> {
+  const startedAt = performance.now();
   const service = createServiceClient();
   const { data, error } = await service.rpc('get_active_wallet_topup_operation', { p_owner_user_id: ownerUserId });
-  if (error) throw new Error('wallet_topup_status_unavailable');
+  if (error) {
+    log('error', '[wallet-topup] dependency failed', {
+      stage: 'get_active_wallet_topup_operation', requestId: context?.requestId,
+      durationMs: Math.round(performance.now() - startedAt),
+      code: typeof error.code === 'string' ? error.code : 'upstream_error',
+    });
+    throw new Error('wallet_topup_status_unavailable');
+  }
   const row = parseOperation(data);
   return row ? publicResult(row) : null;
 }

@@ -17,14 +17,14 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION app_private.get_my_preferred_locale()
+CREATE OR REPLACE FUNCTION app_private.get_my_preferred_locale()
 RETURNS text
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
   SELECT preferred_locale FROM public.users
   WHERE id = (SELECT auth.uid()) AND (SELECT auth.jwt()->>'is_anonymous') IS DISTINCT FROM 'true';
 $$;
 
-CREATE FUNCTION app_private.set_my_preferred_locale(p_locale text)
+CREATE OR REPLACE FUNCTION app_private.set_my_preferred_locale(p_locale text)
 RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE caller uuid := auth.uid();
@@ -44,7 +44,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.get_my_preferred_locale()
+CREATE OR REPLACE FUNCTION public.get_my_preferred_locale()
 RETURNS text
 LANGUAGE sql STABLE SECURITY INVOKER SET search_path = '' AS $$
   SELECT app_private.get_my_preferred_locale();

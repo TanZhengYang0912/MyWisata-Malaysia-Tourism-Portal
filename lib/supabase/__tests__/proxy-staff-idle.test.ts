@@ -55,4 +55,26 @@ describe('staff idle sign-out in the proxy', () => {
     expect(poll.status).toBe(200);
     expect(activeCookie(poll)).toBeUndefined();
   });
+
+  it('applies idle timeout to /api/staff routes and blocks AAL1 sessions on /staff and /api/staff', async () => {
+    const staleApi = await updateSession(request('/api/staff/jit', { activeAt: Date.now() - STAFF_IDLE_MS - 1_000, dest: 'empty' }));
+    expect(staleApi.status).toBe(401);
+    expect((await staleApi.json()).error.code).toBe('STAFF_IDLE_TIMEOUT');
+
+    mocks.createServerClient.mockReturnValueOnce({
+      auth: { getClaims: async () => ({ data: { claims: { sub: 'staff-1', aal: 'aal1' } } }), signOut: mocks.signOut },
+      rpc: async () => ({ data: null, error: null }),
+    });
+    const aal1StaffApi = await updateSession(request('/api/staff/jit', { activeAt: Date.now() - 1_000, dest: 'empty' }));
+    expect(aal1StaffApi.status).toBe(403);
+    expect((await aal1StaffApi.json()).error.code).toBe('MFA_REQUIRED');
+
+    mocks.createServerClient.mockReturnValueOnce({
+      auth: { getClaims: async () => ({ data: { claims: { sub: 'staff-1', aal: 'aal1' } } }), signOut: mocks.signOut },
+      rpc: async () => ({ data: null, error: null }),
+    });
+    const aal1StaffPage = await updateSession(request('/staff', { activeAt: Date.now() - 1_000 }));
+    expect(aal1StaffPage.status).toBe(307);
+    expect(aal1StaffPage.headers.get('location')).toContain('/staff-login');
+  });
 });

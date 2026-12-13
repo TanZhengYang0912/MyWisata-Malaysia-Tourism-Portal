@@ -168,6 +168,7 @@ describe("TripWeatherHint", () => {
 
   it.each([
     ["unavailable_yet", "weather.forecastAvailableNearerDeparture"],
+    ["unavailable_past", "weather.forecastUnavailablePast"],
     ["unavailable", "weather.forecastUnavailable"],
   ] as const)("renders %s as unavailable rather than low risk", (availability, copy) => {
     const unavailable = {

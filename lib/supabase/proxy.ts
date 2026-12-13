@@ -15,8 +15,8 @@ const localeCookieOptions = {
   secure: process.env.NODE_ENV === 'production',
 };
 
-const ADMIN_PAGE = /^\/admin(\/|$)/;
-const ADMIN_API = /^\/api\/admin(-ai)?(\/|$)/;
+const ADMIN_PAGE = /^\/(admin|staff)(\/|$)/;
+const ADMIN_API = /^\/api\/(admin(-ai)?|staff)(\/|$)/;
 const MFA_SETUP_PAGES = ['/admin/security', '/admin/kyc/mfa'];
 
 /**

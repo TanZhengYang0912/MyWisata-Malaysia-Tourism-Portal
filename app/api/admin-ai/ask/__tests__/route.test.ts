@@ -4,18 +4,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // (app/api/admin-ai/ask/route.ts). This file only covers that new
 // behavior — the route had no prior test coverage to preserve.
 
-const getUser = vi.fn();
-const isSuperAdmin = vi.fn();
+const requireStaffPermission = vi.fn();
 const createServiceClient = vi.fn();
 const answerAdminQuestion = vi.fn();
 const logModerationFlag = vi.fn();
 const logAdminConductFlagIfNeeded = vi.fn();
 
-vi.mock('@/lib/supabase/server', () => ({
-  createClient: async () => ({ auth: { getUser } }),
-}));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient }));
-vi.mock('@/lib/affiliate/admin-guard', () => ({ isSuperAdmin }));
+vi.mock('@/lib/staff-permissions/server', () => ({ requireStaffPermission }));
 vi.mock('@/lib/admin-ai/orchestrate', () => ({ answerAdminQuestion }));
 vi.mock('@/lib/moderation/flags', () => ({ logModerationFlag }));
 vi.mock('@/lib/moderation/admin-conduct', () => ({ logAdminConductFlagIfNeeded }));
@@ -57,14 +53,12 @@ function mockClient() {
 
 describe('POST /api/admin-ai/ask — admin conduct flagging', () => {
   beforeEach(() => {
-    getUser.mockReset();
-    isSuperAdmin.mockReset();
+    requireStaffPermission.mockReset();
     createServiceClient.mockReset();
     answerAdminQuestion.mockReset().mockResolvedValue({ answer: 'Here you go.', queryUsed: null });
     logModerationFlag.mockReset().mockResolvedValue(undefined);
     logAdminConductFlagIfNeeded.mockReset().mockResolvedValue(undefined);
-    getUser.mockResolvedValue({ data: { user: { id: 'admin-1' } } });
-    isSuperAdmin.mockResolvedValue(true);
+    requireStaffPermission.mockResolvedValue({ db: {}, user: { id: 'admin-1' }, response: null });
     mockClient();
   });
 

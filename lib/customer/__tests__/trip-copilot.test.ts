@@ -1,10 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ComputedActivity } from '@/backend/core/types';
+import type { DiscoveryActivityData } from '@/backend/domains/catalogue';
+import { prepareExternalText } from '@/lib/chatbot/pii';
 
-const mocks = vi.hoisted(() => ({ searchActivities: vi.fn(), searchExploreActivities: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  searchActivities: vi.fn(),
+  searchExploreActivities: vi.fn(),
+  callGemini: vi.fn(),
+  getOpenMeteoForecast: vi.fn(),
+}));
+vi.mock('@/backend/supabase', () => ({ supabase: {} }));
 vi.mock('@/backend/domains/catalogue', () => ({ searchActivities: mocks.searchActivities, searchExploreActivities: mocks.searchExploreActivities }));
+vi.mock('@/lib/admin-ai/gemini', () => ({ callGemini: mocks.callGemini }));
+vi.mock('@/lib/weather/open-meteo', () => ({ getOpenMeteoForecast: mocks.getOpenMeteoForecast }));
 
-const { getTripCopilotCandidates, resolveTripSuggestionScope } = await import('../trip-copilot');
+const { generateTripSuggestions, getTripCopilotCandidates, resolveTripSuggestionScope } = await import('../trip-copilot');
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -153,6 +163,111 @@ describe('getTripCopilotCandidates', () => {
 
     expect(mocks.searchActivities).toHaveBeenCalledWith({ state: null, categorySlug: 'food', sort: 'distance_asc', near }, {});
   });
+
+  it('uses provided cached discovery data without calling DB loaders', async () => {
+    const actualCatalogue = await vi.importActual<typeof import('@/backend/domains/catalogue')>('@/backend/domains/catalogue');
+    mocks.searchExploreActivities.mockImplementationOnce(actualCatalogue.searchExploreActivities);
+    mocks.searchActivities.mockImplementationOnce(actualCatalogue.searchActivities);
+
+    const discoveryData: DiscoveryActivityData = {
+      activities: [
+        {
+          id: 'cached-penang-food',
+          vendorId: 'v1',
+          outletId: 'o-penang',
+          name: 'Char Kuey Teow',
+          category: 'Food',
+          categorySlug: 'food',
+          description: 'Charcoal fried noodles.',
+          image: null,
+          price: 12,
+          rating: 4.9,
+          reviews: 88,
+          duration: '1h',
+          requiresBooking: false,
+          variants: [],
+          createdAt: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          id: 'cached-kl-activity',
+          vendorId: 'v1',
+          outletId: 'o-kl',
+          name: 'KL Walk',
+          category: 'Activities',
+          categorySlug: 'activity',
+          description: 'City tour.',
+          image: null,
+          price: 20,
+          rating: 4.5,
+          reviews: 20,
+          duration: '2h',
+          requiresBooking: false,
+          variants: [],
+          createdAt: '2026-01-01T00:00:00.000Z',
+        },
+      ],
+      outlets: [
+        {
+          id: 'o-penang',
+          vendorId: 'v1',
+          vendorName: 'Hawker',
+          name: 'Penang Stall',
+          category: 'Food',
+          state: 'Penang',
+          city: 'George Town',
+          address: '',
+          lat: 5.4141,
+          lng: 100.3288,
+          hours: '',
+          currentlyOpen: true,
+          verified: true,
+          open: true,
+          rating: 4.9,
+          reviews: 88,
+        },
+        {
+          id: 'o-kl',
+          vendorId: 'v1',
+          vendorName: 'Guide',
+          name: 'KL Hub',
+          category: 'Activities',
+          state: 'Kuala Lumpur',
+          city: 'Kuala Lumpur',
+          address: '',
+          lat: 3.14,
+          lng: 101.69,
+          hours: '',
+          currentlyOpen: true,
+          verified: true,
+          open: true,
+          rating: 4.5,
+          reviews: 20,
+        },
+      ],
+    };
+    const throwingDb = {
+      from: () => {
+        throw new Error('DB loaders must not be called when discoveryData is provided');
+      },
+    } as never;
+
+    const scoped = await getTripCopilotCandidates({ state: 'Penang', categorySlug: 'food' }, throwingDb, { discoveryData });
+    expect(scoped.map((item) => item.productId)).toEqual(['cached-penang-food']);
+    expect(mocks.searchExploreActivities).toHaveBeenCalledWith(
+      { state: 'Penang', categorySlug: 'food', sort: 'rating_desc' },
+      throwingDb,
+      discoveryData,
+    );
+
+    const unscoped = await getTripCopilotCandidates({ categorySlug: 'activity' }, throwingDb, { discoveryData });
+    expect(unscoped.map((item) => item.productId)).toEqual(['cached-kl-activity']);
+    expect(mocks.searchActivities).toHaveBeenCalledWith(
+      { state: null, categorySlug: 'activity', sort: 'rating_desc' },
+      throwingDb,
+      undefined,
+      discoveryData,
+    );
+  });
 });
 
 describe('resolveTripSuggestionScope', () => {
@@ -168,5 +283,127 @@ describe('resolveTripSuggestionScope', () => {
 
   it('lets an explicit preference state override a state inferred from the trip title', () => {
     expect(resolveTripSuggestionScope('Sabah hotel', 'Penang Weekend')).toMatchObject({ state: 'Sabah', categorySlug: 'accommodation' });
+  });
+
+  it('keeps an explicit selectedState when neither preference nor trip title names a state', () => {
+    expect(resolveTripSuggestionScope('local food', 'Weekend Trip', 'Penang')).toEqual({
+      state: 'Penang',
+      categorySlug: 'food',
+      ambiguousStates: [],
+    });
+  });
+});
+
+describe('generateTripSuggestions prompt aliasing & PII scrubbing', () => {
+  it('sends opaque alias IDs instead of UUIDs, scrubs phone/address tokens, and maps back to real productIds', async () => {
+    const uuidId = '12345678-1234-4123-8123-123456789012';
+    mocks.getOpenMeteoForecast.mockResolvedValue({
+      availability: 'unavailable',
+      provider: 'open_meteo',
+      latitude: 5.41,
+      longitude: 100.33,
+      timezone: 'Asia/Kuala_Lumpur',
+      date: '2026-08-15',
+      fetchedAt: new Date().toISOString(),
+      stale: false,
+      evidence: null,
+      hours: [],
+    });
+    mocks.callGemini.mockResolvedValueOnce(JSON.stringify({
+      suggestions: [{ productId: '1', message: 'Great heritage lunch stop.' }],
+    }));
+
+    const result = await generateTripSuggestions(
+      { name: 'Penang Trip', startDate: '2026-08-15', endDate: '2026-08-15' },
+      [{
+        productId: uuidId,
+        outletId: '87654321-4321-4321-8321-210987654321',
+        name: 'Kopitiam Heritage',
+        category: 'Food',
+        categorySlug: 'food',
+        price: 15,
+        rating: 4.8,
+        reviews: 95,
+        description: 'Visit 12 Jalan Campbell, George Town 10100 or call 012-3456789 / 04-261 2345 for classic toast.',
+        image: null,
+        requiresBooking: false,
+        state: 'Penang',
+        isHiddenGem: false,
+        lat: 5.4141,
+        lng: 100.3288,
+        weatherSensitivity: 'not_weather_sensitive',
+      }],
+      'en',
+      'local food',
+    );
+
+    expect(mocks.callGemini).toHaveBeenCalledTimes(1);
+    const [, userText] = mocks.callGemini.mock.calls[0];
+    expect(userText).not.toContain(uuidId);
+    expect(userText).not.toContain('012-3456789');
+    expect(userText).not.toContain('04-261 2345');
+    expect(userText).not.toContain('12 Jalan Campbell');
+    expect(userText).not.toContain('10100');
+    expect(prepareExternalText(userText).allowed).toBe(true);
+
+    const payload = JSON.parse(userText);
+    expect(payload.candidates[0].productId).toBe('1');
+    expect(result).toEqual({
+      mode: 'llm',
+      suggestions: [{
+        productId: uuidId,
+        productName: 'Kopitiam Heritage',
+        message: 'Great heritage lunch stop.',
+      }],
+    });
+  });
+
+  it('uses maxOutputTokens 1400 when limit exceeds 5', async () => {
+    mocks.getOpenMeteoForecast.mockResolvedValue({
+      availability: 'unavailable',
+      provider: 'open_meteo',
+      latitude: 5.41,
+      longitude: 100.33,
+      timezone: 'Asia/Kuala_Lumpur',
+      date: '2026-08-15',
+      fetchedAt: new Date().toISOString(),
+      stale: false,
+      evidence: null,
+      hours: [],
+    });
+    const candidates = Array.from({ length: 6 }, (_, index) => ({
+      productId: `12345678-1234-4123-8123-12345678901${index}`,
+      outletId: `o-${index}`,
+      name: `Spot ${index}`,
+      category: 'Food',
+      price: 10,
+      rating: 4.5,
+      reviews: 10,
+      description: 'Tasty spot.',
+      image: null,
+      requiresBooking: false,
+      state: 'Penang',
+      isHiddenGem: false,
+      lat: 5.41,
+      lng: 100.33,
+      weatherSensitivity: 'unknown' as const,
+    }));
+    mocks.callGemini.mockResolvedValueOnce(JSON.stringify({
+      suggestions: candidates.map((_, index) => ({ productId: String(index + 1), message: 'Recommended.' })),
+    }));
+
+    await generateTripSuggestions(
+      { name: 'Penang Trip', startDate: '2026-08-15', endDate: '2026-08-15' },
+      candidates,
+      'en',
+      '',
+      { limit: 8 },
+    );
+
+    expect(mocks.callGemini).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.any(String),
+      expect.objectContaining({ maxOutputTokens: 1400 }),
+    );
   });
 });

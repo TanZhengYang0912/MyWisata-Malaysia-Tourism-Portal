@@ -4,11 +4,10 @@
 // inline, same as the create route. Gated on super_admin, checked
 // server-side.
 
-import { createClient } from '@/lib/supabase/server';
+import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
 import { updateKbDocumentSchema } from '@/lib/validation/chatbot-schemas';
-import { isSuperAdmin } from '@/lib/affiliate/admin-guard';
 import { embedText } from '@/lib/chatbot/embed';
 
 interface Props {
@@ -17,12 +16,8 @@ interface Props {
 
 export async function PATCH(request: Request, { params }: Props) {
   const { id } = await params;
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
-  if (!(await isSuperAdmin(supabase, user.id))) {
-    return apiFail('FORBIDDEN', 'Only Super Admin can edit the knowledge base', 403);
-  }
+  const { response } = await requireStaffPermission('admin.chatbot.manage');
+  if (response) return response;
 
   const parsed = await parseBody(request, updateKbDocumentSchema);
   if (!parsed.ok) return parsed.response;
@@ -43,7 +38,10 @@ export async function PATCH(request: Request, { params }: Props) {
   if (contentChanged) updates.updated_at = new Date().toISOString();
 
   const { error } = await service.from('chatbot_kb_documents').update(updates).eq('id', id);
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) {
+    console.error('[chatbot/kb] update failed:', error);
+    return apiFail('DB_ERROR', 'Unable to update knowledge base document', 500);
+  }
 
   if (contentChanged && process.env.LLM_API_KEY) {
     try {

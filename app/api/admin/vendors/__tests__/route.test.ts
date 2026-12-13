@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   requireStaffPermission: vi.fn(),
   createServiceClient: vi.fn(),
+  rpc: vi.fn(),
+  recommendationsLimit: vi.fn(),
 }));
 
 vi.mock('@/lib/staff-permissions/server', () => ({ requireStaffPermission: mocks.requireStaffPermission }));
@@ -13,23 +15,13 @@ import { GET } from '../route';
 function resolvedBuilder(result: Record<string, unknown>) {
   const builder = {
     eq: vi.fn(),
-    is: vi.fn(),
-    not: vi.fn(),
-    in: vi.fn(),
-    or: vi.fn(),
     order: vi.fn(),
-    range: vi.fn(),
-    limit: vi.fn(),
+    limit: mocks.recommendationsLimit,
     then: (resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve),
   };
   builder.eq.mockReturnValue(builder);
-  builder.is.mockReturnValue(builder);
-  builder.not.mockReturnValue(builder);
-  builder.in.mockReturnValue(builder);
-  builder.or.mockReturnValue(builder);
   builder.order.mockReturnValue(builder);
-  builder.range.mockReturnValue(builder);
-  builder.limit.mockReturnValue(builder);
+  mocks.recommendationsLimit.mockReturnValue(builder);
   return builder;
 }
 
@@ -37,22 +29,24 @@ describe('GET /api/admin/vendors', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.requireStaffPermission.mockResolvedValue({ db: {}, user: { id: 'staff-1' }, response: null });
-
+    mocks.rpc.mockResolvedValue({
+      data: {
+        vendors: [{ id: 'vendor-1', name: 'Cafe', users: { full_name: 'Owner', email: 'owner@example.com' } }],
+        total: 1,
+        page: 1,
+        pageSize: 10,
+        counts: { all: 1, pending: 1, approved: 1, welcomed: 1, rejected: 1, suspended: 1 },
+      },
+      error: null,
+    });
     mocks.createServiceClient.mockReturnValue({
-      from: vi.fn((table: string) => ({
-        select: vi.fn((_fields: string, options?: { head?: boolean }) => {
-          if (table === 'vendor_recommendations') {
-            return resolvedBuilder({ data: [{ id: 'rec-1', vendor_name: 'Recommended Cafe' }], error: null });
-          }
-          if (table !== 'vendors') throw new Error(`Unexpected table ${table}`);
-          if (options?.head) return resolvedBuilder({ data: null, count: 1, error: null });
-          return resolvedBuilder({
-            data: [{ id: 'vendor-1', name: 'Cafe', users: { full_name: 'Owner', email: 'owner@example.com' } }],
-            count: 1,
-            error: null,
-          });
-        }),
-      })),
+      rpc: mocks.rpc,
+      from: vi.fn((table: string) => {
+        if (table !== 'vendor_recommendations') throw new Error(`Unexpected table ${table}`);
+        return {
+          select: vi.fn(() => resolvedBuilder({ data: [{ id: 'rec-1', vendor_name: 'Recommended Cafe' }], error: null })),
+        };
+      }),
     });
   });
 
@@ -67,11 +61,20 @@ describe('GET /api/admin/vendors', () => {
     expect(mocks.createServiceClient).not.toHaveBeenCalled();
   });
 
-  it('returns only the guarded vendor review projection and summary data', async () => {
-    const response = await GET(new Request('http://localhost/api/admin/vendors?page=1&filter=all'));
+  it('delegates filtering, kyc/state joins, counts, and pagination to list_admin_vendors and bounds recommendations', async () => {
+    const response = await GET(new Request('http://localhost/api/admin/vendors?page=2&filter=all&state=Penang&kyc=approved&search=Cafe'));
     const body = await response.json();
 
     expect(response.status).toBe(200);
+    expect(mocks.rpc).toHaveBeenCalledWith('list_admin_vendors', {
+      p_page: 2,
+      p_page_size: 10,
+      p_filter: 'all',
+      p_state: 'Penang',
+      p_kyc: 'approved',
+      p_search: 'Cafe',
+    });
+    expect(mocks.recommendationsLimit).toHaveBeenCalledWith(100);
     expect(body.data).toMatchObject({
       total: 1,
       page: 1,
@@ -80,6 +83,15 @@ describe('GET /api/admin/vendors', () => {
       approvedRecommendations: [{ id: 'rec-1', vendor_name: 'Recommended Cafe' }],
       counts: { all: 1, pending: 1, approved: 1, welcomed: 1, rejected: 1, suspended: 1 },
     });
+  });
+
+  it('skips recommendation loading when refresh=1', async () => {
+    const response = await GET(new Request('http://localhost/api/admin/vendors?refresh=1'));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(mocks.recommendationsLimit).not.toHaveBeenCalled();
+    expect(body.data.approvedRecommendations).toBeUndefined();
   });
 
   it('rejects invalid filters before constructing a service-role client', async () => {

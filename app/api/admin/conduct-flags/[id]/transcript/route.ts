@@ -11,10 +11,9 @@
 // ticket_reply-sourced flags don't need this route — the panel links
 // straight to /admin/support?ticket=<sourceRefId>, which already exists.
 
-import { createClient } from '@/lib/supabase/server';
+import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { apiOk, apiFail } from '@/lib/validation/schemas';
-import { isSuperAdmin } from '@/lib/affiliate/admin-guard';
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -22,12 +21,8 @@ interface Props {
 
 export async function GET(_request: Request, { params }: Props) {
   const { id } = await params;
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
-  if (!(await isSuperAdmin(supabase, user.id))) {
-    return apiFail('FORBIDDEN', 'Staff conduct review is limited to super admins', 403);
-  }
+  const { response } = await requireStaffPermission('admin.staff_conduct.manage');
+  if (response) return response;
 
   const service = createServiceClient();
   const { data: flag } = await service
@@ -53,7 +48,10 @@ export async function GET(_request: Request, { params }: Props) {
     .select('role, body, created_at')
     .eq('session_id', session.id)
     .order('created_at', { ascending: true });
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) {
+    console.error('[conduct-flags/transcript] load failed:', error);
+    return apiFail('DB_ERROR', 'Unable to load conduct flag transcript', 500);
+  }
 
   return apiOk({ messages: (messages ?? []).map((m) => ({ role: m.role, text: m.body })) });
 }

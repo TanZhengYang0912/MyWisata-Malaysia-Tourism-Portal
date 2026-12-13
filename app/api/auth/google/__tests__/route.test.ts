@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ signInWithOAuth: vi.fn(), verifyHumanChallenge: vi.fn() }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn(async () => ({ auth: { signInWithOAuth: mocks.signInWithOAuth } })) }));
@@ -15,8 +15,13 @@ function request(body: unknown) {
 describe('POST /api/auth/google', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');
     mocks.verifyHumanChallenge.mockResolvedValue({ ok: true });
     mocks.signInWithOAuth.mockResolvedValue({ data: { url: 'https://project.supabase.co/auth/v1/authorize?provider=google' }, error: null });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it('refuses a request without a captcha token before contacting Cloudflare or Supabase', async () => {
@@ -64,5 +69,13 @@ describe('POST /api/auth/google', () => {
     mocks.signInWithOAuth.mockResolvedValue({ data: { url: null }, error: { message: 'provider disabled' } });
     const response = await POST(request({ captchaToken: 'proof', action: 'login', next: '/customer' }));
     expect(response.status).toBe(502);
+  });
+
+  it('pins the OAuth callback origin to NEXT_PUBLIC_SITE_URL when configured', async () => {
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://mylawatan.my');
+    const response = await POST(request({ captchaToken: 'proof', action: 'login', next: '/customer' }));
+    expect(response.status).toBe(200);
+    expect(mocks.signInWithOAuth.mock.calls[0][0].options.redirectTo)
+      .toBe('https://mylawatan.my/auth/callback?next=%2Fcustomer');
   });
 });

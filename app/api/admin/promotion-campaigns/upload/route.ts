@@ -21,7 +21,12 @@ export async function POST(request: Request) {
   const auth = await requireStaffPermission('admin.promotion_campaign.manage');
   if (auth.response) return auth.response;
 
-  const formData = await request.formData();
+  let formData: FormData;
+  try {
+    formData = await request.formData();
+  } catch {
+    return apiFail('INVALID_REQUEST', 'Upload request must be valid multipart form data.', 400);
+  }
   const file = formData.get('file');
   if (!(file instanceof File)) return apiFail('INVALID_FILE', 'Choose a poster image to upload.', 422);
   if (!IMAGE_TYPES.has(file.type)) return apiFail('INVALID_FILE_TYPE', 'Upload a JPG, PNG, or WebP image.', 422);
@@ -37,7 +42,10 @@ export async function POST(request: Request) {
     cacheControl: '3600',
     upsert: false,
   });
-  if (error) return apiFail('UPLOAD_FAILED', error.message, 500);
+  if (error) {
+    console.error('[promotion-campaigns/upload] storage upload failed:', error);
+    return apiFail('UPLOAD_FAILED', 'Unable to upload campaign poster', 500);
+  }
 
   const { data: publicUrl } = service.storage.from(BUCKET).getPublicUrl(path);
   return apiOk({ url: publicUrl.publicUrl, path });

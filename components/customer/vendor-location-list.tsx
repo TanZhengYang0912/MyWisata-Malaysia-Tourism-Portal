@@ -11,6 +11,7 @@ import { OutletCard } from "@/components/customer/outlet-card";
 export type VendorLocationRow = {
   id: string;
   name: string;
+  vendorId?: string | null;
   vendorName: string;
   city: string | null;
   state: string | null;

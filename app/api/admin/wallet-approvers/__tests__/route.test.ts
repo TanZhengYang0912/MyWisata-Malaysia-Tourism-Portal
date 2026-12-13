@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ getUser: vi.fn(), rpc: vi.fn(), from: vi.fn(), serviceFrom: vi.fn(), moderateWalletAction: vi.fn() }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn(async () => ({ auth: { getUser: mocks.getUser }, rpc: mocks.rpc, from: mocks.from })) }));
+vi.mock('@/lib/auth/staff-assurance', () => ({ requireStaffAssurance: vi.fn(async () => null) }));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: vi.fn(() => ({ from: mocks.serviceFrom })) }));
 vi.mock('@/lib/wallet/moderation-guard', () => ({ moderateWalletAction: mocks.moderateWalletAction }));
 
@@ -85,5 +86,20 @@ describe('/api/admin/wallet-approvers', () => {
 
     expect(response.status).toBe(409);
     expect(mocks.serviceFrom).not.toHaveBeenCalled();
+  });
+
+  it('rejects non-staff accounts when manage_wallet_approver raises staff_role_required', async () => {
+    mocks.rpc
+      .mockResolvedValueOnce({ data: true, error: null })
+      .mockResolvedValueOnce({ data: null, error: { message: 'staff_role_required' } });
+
+    const response = await PATCH(req({
+      userId: target,
+      action: 'grant',
+      reasonCategory: 'other',
+      reason: 'Grant approver role for coverage.',
+    }));
+
+    expect(response.status).toBe(409);
   });
 });

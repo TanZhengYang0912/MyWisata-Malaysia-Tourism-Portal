@@ -1,14 +1,10 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
-const getUser = vi.fn();
-const createClient = vi.fn();
-vi.mock('@/lib/supabase/server', () => ({ createClient }));
-
 const createServiceClient = vi.fn();
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient }));
 
-const isSuperAdmin = vi.fn();
-vi.mock('@/lib/affiliate/admin-guard', () => ({ isSuperAdmin }));
+const requireStaffPermission = vi.fn();
+vi.mock('@/lib/staff-permissions/server', () => ({ requireStaffPermission }));
 
 const acceptAttribution = vi.fn();
 vi.mock('@/lib/affiliate/clearing', () => ({ acceptAttribution }));
@@ -28,27 +24,25 @@ function call() {
 describe('POST /api/admin/affiliate/attributions/[id]/accept', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    getUser.mockResolvedValue({ data: { user: { id: 'admin-1' } } });
-    createClient.mockResolvedValue({ auth: { getUser } });
+    requireStaffPermission.mockResolvedValue({ db: {}, user: { id: 'admin-1' }, response: null });
     createServiceClient.mockReturnValue({});
   });
 
   it('requires sign-in', async () => {
-    getUser.mockResolvedValue({ data: { user: null } });
+    requireStaffPermission.mockResolvedValue({ db: {}, user: null, response: new Response(null, { status: 401 }) });
     const response = await call();
     expect(response.status).toBe(401);
     expect(acceptAttribution).not.toHaveBeenCalled();
   });
 
-  it('rejects a caller who is not super_admin', async () => {
-    isSuperAdmin.mockResolvedValue(false);
+  it('rejects a caller without admin.affiliate.manage', async () => {
+    requireStaffPermission.mockResolvedValue({ db: {}, user: { id: 'u' }, response: new Response(null, { status: 403 }) });
     const response = await call();
     expect(response.status).toBe(403);
     expect(acceptAttribution).not.toHaveBeenCalled();
   });
 
   it('accepts a pending attribution and returns the outcome', async () => {
-    isSuperAdmin.mockResolvedValue(true);
     acceptAttribution.mockResolvedValue({ outcome: 'confirmed', amountRM: 1.65 });
 
     const response = await call();
@@ -60,7 +54,6 @@ describe('POST /api/admin/affiliate/attributions/[id]/accept', () => {
   });
 
   it('returns a safe uncertain-result message and Request ID for internal errors', async () => {
-    isSuperAdmin.mockResolvedValue(true);
     acceptAttribution.mockResolvedValue({ outcome: 'error', error: 'permission denied: internal schema secret' });
 
     const response = await call();
@@ -72,7 +65,6 @@ describe('POST /api/admin/affiliate/attributions/[id]/accept', () => {
   });
 
   it('returns 200 for a skipped outcome (e.g. already resolved) rather than an error', async () => {
-    isSuperAdmin.mockResolvedValue(true);
     acceptAttribution.mockResolvedValue({ outcome: 'skipped', error: 'Already confirmed' });
 
     const response = await call();
@@ -80,13 +72,11 @@ describe('POST /api/admin/affiliate/attributions/[id]/accept', () => {
   });
 
   it('prevents manual acceptance while a guest commission review is pending', async () => {
-    isSuperAdmin.mockResolvedValue(true);
     acceptAttribution.mockResolvedValue({ outcome: 'review_required', error: 'Resolve the guest commission review first' });
     expect((await call()).status).toBe(409);
   });
 
   it('returns an actionable conflict while the order still needs operational review', async () => {
-    isSuperAdmin.mockResolvedValue(true);
     acceptAttribution.mockResolvedValue({ outcome: 'order_review_required', reason: 'pickup_unconfirmed' });
 
     const response = await call();

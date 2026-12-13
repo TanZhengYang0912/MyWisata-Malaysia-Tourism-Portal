@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   getCandidates: vi.fn(),
   generateSuggestions: vi.fn(),
   resolveScope: vi.fn(),
+  getCachedDiscoveryActivityData: vi.fn(),
 }));
 
 vi.mock("@/lib/rate-limit/ai", () => ({ reserveAiQuota: vi.fn().mockResolvedValue(true) }));
@@ -25,6 +26,9 @@ vi.mock("@/backend/domains/trips", () => ({
   getTripById: mocks.getTripById,
   getTripItems: mocks.getTripItems,
 }));
+vi.mock("@/lib/cache/catalogue-cache", () => ({
+  getCachedDiscoveryActivityData: mocks.getCachedDiscoveryActivityData,
+}));
 vi.mock("@/lib/customer/trip-copilot", () => ({
   getTripCopilotCandidates: mocks.getCandidates,
   generateTripSuggestions: mocks.generateSuggestions,
@@ -33,7 +37,7 @@ vi.mock("@/lib/customer/trip-copilot", () => ({
 }));
 
 const { POST } = await import("../route");
-const { __resetTripPlanRouteStateForTests } = await import("../route-state");
+const { consumeTripPlanRateLimit, __resetTripPlanRouteStateForTests } = await import("../route-state");
 
 function request(body: unknown = { tripId: "trip-1", preference: "local food", locale: "en" }) {
   return new Request("http://localhost/api/trips/plan", {
@@ -78,6 +82,7 @@ describe("POST /api/trips/plan", () => {
       end_date: "2026-10-11",
     });
     mocks.getTripItems.mockResolvedValue([]);
+    mocks.getCachedDiscoveryActivityData.mockResolvedValue({ activities: [], outlets: [] });
     mocks.getCandidates.mockResolvedValue([candidate]);
     mocks.resolveScope.mockImplementation((preference: string, tripName: string, selectedState?: string) => {
       const stateNames = ["Penang", "Sabah"].filter((state) => `${preference} ${tripName}`.toLowerCase().includes(state.toLowerCase()));
@@ -127,7 +132,11 @@ describe("POST /api/trips/plan", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store, max-age=0");
     expect(response.headers.get("referrer-policy")).toBe("no-referrer");
-    expect(mocks.getCandidates).toHaveBeenCalledWith({ state: null, categorySlug: "food", preference: "local food", excludeProductIds: [] }, expect.anything());
+    expect(mocks.getCandidates).toHaveBeenCalledWith(
+      { state: null, categorySlug: "food", preference: "local food", excludeProductIds: [] },
+      expect.anything(),
+      { discoveryData: { activities: [], outlets: [] } },
+    );
     expect(mocks.generateSuggestions).toHaveBeenCalledWith({
       name: "KL weekend",
       startDate: "2026-10-09",
@@ -195,7 +204,11 @@ describe("POST /api/trips/plan", () => {
 
     expect(response.status).toBe(200);
     expect(mocks.getCandidates).toHaveBeenCalledTimes(1);
-    expect(mocks.getCandidates).toHaveBeenCalledWith(expect.objectContaining({ categorySlugs: ["activity", "food"], limit: 30 }), expect.anything());
+    expect(mocks.getCandidates).toHaveBeenCalledWith(
+      expect.objectContaining({ categorySlugs: ["activity", "food"], limit: 30 }),
+      expect.anything(),
+      { discoveryData: { activities: [], outlets: [] } },
+    );
     expect(mocks.generateSuggestions).toHaveBeenCalledTimes(1);
     expect(body.data).toMatchObject({
       directAdd: true,
@@ -278,5 +291,31 @@ describe("POST /api/trips/plan", () => {
 
     expect(response.status).toBe(429);
     expect(mocks.generateSuggestions).toHaveBeenCalledTimes(8);
+  });
+
+  it("catches outer auth failures into a private 500 response without leaking internals", async () => {
+    mocks.createClient.mockRejectedValueOnce(new Error("supabase cookie store crashed"));
+
+    const response = await POST(request());
+    const text = await response.text();
+
+    expect(response.status).toBe(500);
+    expect(response.headers.get("cache-control")).toBe("private, no-store, max-age=0");
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(text).not.toContain("supabase cookie store crashed");
+  });
+
+  it("bounds tracked users in plan rate-limit state with FIFO eviction at 1,000 users", () => {
+    const now = 1_000_000;
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      expect(consumeTripPlanRateLimit("user-0", now)).toBe(true);
+    }
+    expect(consumeTripPlanRateLimit("user-0", now)).toBe(false);
+
+    for (let index = 1; index <= 1_000; index += 1) {
+      expect(consumeTripPlanRateLimit(`user-${index}`, now)).toBe(true);
+    }
+
+    expect(consumeTripPlanRateLimit("user-0", now)).toBe(true);
   });
 });

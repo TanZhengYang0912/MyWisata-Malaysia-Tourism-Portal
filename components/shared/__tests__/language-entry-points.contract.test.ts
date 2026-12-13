@@ -31,8 +31,9 @@ describe("shared language entry points", () => {
     expect(login).toMatch(/<LanguageSwitcher compact \/>[\s\S]*?<Card/);
 
     const customer = source("app/customer/layout.tsx");
-    expect(customer).toMatch(/<LanguageSwitcher compact className="hidden w-28 xl:flex group-data-\[layout=single\]\/header:flex group-data-\[layout=stacked\]\/header:hidden" \/>[\s\S]*?<AppearanceControl \/>/);
+    expect(customer).toMatch(/<LanguageSwitcher compact shortLabelOnNarrowMobile className="w-15 min-\[420px\]:w-20 sm:w-28" \/>[\s\S]*?<AppearanceControl \/>/);
     expect(customer).not.toMatch(/<div className="mt-2 border-t border-border pt-2">\s*<LanguageSwitcher compact/);
+    expect(source("app/customer/preferences/page.tsx")).toContain("<LanguageSwitcher />");
 
     const guest = source("app/guest/layout.tsx");
     expect(guest).toMatch(/<header[\s\S]*?<LanguageSwitcher compact[^>]*\/>[\s\S]*?guest\.mode[\s\S]*?account\.signIn[\s\S]*?<\/header>/);

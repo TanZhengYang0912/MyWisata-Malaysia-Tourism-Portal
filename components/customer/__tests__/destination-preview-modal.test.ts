@@ -15,9 +15,10 @@ describe("Destination preview modal", () => {
   it("provides an accessible destination summary and exploration CTA", () => {
     expect(modalSource).toContain('role="dialog"');
     expect(modalSource).toContain('aria-modal="true"');
-    expect(modalSource).toContain("destination.intro");
-    expect(modalSource).toContain("destination.highlights.map");
-    expect(modalSource).toContain('t("ui.map.exploreState", { state: destination.state })');
+    expect(modalSource).toContain("localizeMalaysiaDestination(destination, t)");
+    expect(modalSource).toContain("localized.intro");
+    expect(modalSource).toContain("localized.highlights.map");
+    expect(modalSource).toContain('t("ui.map.exploreState", { state: localized.state })');
     expect(modalSource).toContain('t("ui.map.savedToAtlas")');
     expect(modalSource).toContain('t("ui.map.saveToAtlas")');
     expect(modalSource).toContain("useSavedDestinations");

@@ -111,7 +111,8 @@ export function buildRouteDepartureTime(
 ): string | undefined {
   if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return undefined;
   const earliestTime = scheduledTimes
-    .filter((time): time is string => typeof time === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(time))
+    .filter((time): time is string => typeof time === "string" && /^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(time))
+    .map((time) => time.slice(0, 5))
     .sort()[0] ?? "12:00";
   const departure = new Date(`${date}T${earliestTime}:00+08:00`);
   if (!Number.isFinite(departure.getTime()) || departure.getTime() <= now.getTime()) return undefined;

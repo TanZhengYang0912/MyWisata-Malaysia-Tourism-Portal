@@ -5,6 +5,8 @@ const INFORMATION_REQUEST_REASONS = new Set<KycReviewReasonCode>([
   'document_incomplete',
   'document_mismatch',
   'document_expired',
+  'liveness_challenge_failed',
+  'liveness_video_unusable',
   'other',
 ]);
 

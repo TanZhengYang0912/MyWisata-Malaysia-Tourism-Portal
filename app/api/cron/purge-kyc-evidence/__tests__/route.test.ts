@@ -48,6 +48,7 @@ describe('POST /api/cron/purge-kyc-evidence', () => {
         return Promise.resolve({ data: [{ submission_id: submissionId, side: 'front', storage_path: path }], error: null });
       }
       if (name === 'confirm_purged_kyc_evidence') return Promise.resolve({ data: true, error: null });
+      if (name === 'purge_expired_kyc_liveness_videos') return Promise.resolve({ data: [], error: null });
       if (name === 'purge_kyc_draft_ocr_operations') return Promise.resolve({data:[{marked_for_reconciliation:0,deleted:0}],error:null});
       throw new Error(`unexpected rpc ${name}`);
     });
@@ -73,7 +74,9 @@ describe('POST /api/cron/purge-kyc-evidence', () => {
     const submissionId = '00000000-0000-0000-0000-000000000002';
     rpc.mockImplementation((name:string)=>Promise.resolve(name==='purge_kyc_draft_ocr_operations'
       ?{data:[{marked_for_reconciliation:0,deleted:0}],error:null}
-      :{data:[{ submission_id: submissionId, side: 'back', storage_path: 'private/opaque.bin' }],error:null}));
+      :name==='purge_expired_kyc_liveness_videos'
+        ?{data:[],error:null}
+        :{data:[{ submission_id: submissionId, side: 'back', storage_path: 'private/opaque.bin' }],error:null}));
     remove.mockResolvedValue({ data: null, error: new Error('storage unavailable') });
 
     const response = await POST(new Request('http://localhost/api/cron/purge-kyc-evidence', {
@@ -113,5 +116,30 @@ describe('POST /api/cron/purge-kyc-evidence', () => {
     const response = await POST(new Request('http://localhost', { headers: { authorization: 'Bearer cron-test-secret' } }));
     expect(response.status).toBe(503);
     expect(await response.text()).not.toContain('private details');
+  });
+
+  it('deletes expired liveness videos from kyc-liveness-videos and confirms purge', async () => {
+    const challengeId = '00000000-0000-0000-0000-000000000099';
+    const videoPath = `u-1/challenges/${challengeId}/tok.webm`;
+    rpc.mockImplementation((name: string) => {
+      if (name === 'purge_expired_kyc_evidence') return Promise.resolve({ data: [], error: null });
+      if (name === 'purge_expired_kyc_liveness_videos') {
+        return Promise.resolve({ data: [{ challenge_id: challengeId, submission_id: null, storage_path: videoPath }], error: null });
+      }
+      if (name === 'confirm_purged_kyc_liveness_video') return Promise.resolve({ data: true, error: null });
+      if (name === 'purge_kyc_draft_ocr_operations') return Promise.resolve({ data: [{ marked_for_reconciliation: 0, deleted: 0 }], error: null });
+      throw new Error(`unexpected rpc ${name}`);
+    });
+    remove.mockResolvedValue({ data: [{ name: videoPath }], error: null });
+
+    const response = await POST(new Request('http://localhost/api/cron/purge-kyc-evidence', {
+      headers: { authorization: 'Bearer cron-test-secret' },
+    }));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({ claimed: 1, purged: 1, failed: 0, livenessClaimed: 1, livenessPurged: 1, livenessFailed: 0 });
+    expect(JSON.stringify(body)).not.toContain(videoPath);
+    expect(rpc).toHaveBeenCalledWith('confirm_purged_kyc_liveness_video', { p_challenge_id: challengeId });
   });
 });

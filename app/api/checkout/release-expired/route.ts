@@ -7,7 +7,7 @@ export async function POST(request: Request) {
   if (cronSecret && request.headers.get('authorization') === `Bearer ${cronSecret}`) {
     const service = createServiceClient();
     const { data, error } = await service.rpc('expire_checkout_sessions');
-    if (error) return apiFail('DB_ERROR', error.message, 500);
+    if (error) return apiFail('DB_ERROR', 'Unable to release expired checkout sessions', 500);
     return apiOk({ expired: data ?? 0 });
   }
   const db = await createClient();
@@ -17,6 +17,6 @@ export async function POST(request: Request) {
   if (roleError || isAdmin !== true) return apiFail('FORBIDDEN', 'Admin role required', 403);
   const service = createServiceClient();
   const { data, error } = await service.rpc('expire_checkout_sessions');
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) return apiFail('DB_ERROR', 'Unable to release expired checkout sessions', 500);
   return apiOk({ expired: data ?? 0 });
 }

@@ -3,6 +3,7 @@ import { processRefundsAfterArchive } from "@/lib/events/cancellations";
 import { apiFail, apiOk, parseBody } from "@/lib/validation/schemas";
 import { campaignAdminPatchSchema } from "@/lib/promotion-campaigns/validation";
 import { databaseUuidSchema } from "@/lib/validation/schemas";
+import { scheduleEntityTranslation } from "@/lib/content-translations/worker";
 
 function databaseFailure(error: { message?: string; code?: string } | null) {
   const message = (error?.message ?? "").toLowerCase();
@@ -63,6 +64,10 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   const { data, error } = result;
   if (error) return databaseFailure(error);
   // Archiving cancels the event's reservations in SQL; refund the automatic ones now.
-  if ("action" in parsed.data && parsed.data.action === "archive") await processRefundsAfterArchive();
+  if ("action" in parsed.data && parsed.data.action === "archive") {
+    await processRefundsAfterArchive();
+  } else {
+    scheduleEntityTranslation("promotion_campaign", id, ["title", "summary", "description"]);
+  }
   return apiOk(data);
 }

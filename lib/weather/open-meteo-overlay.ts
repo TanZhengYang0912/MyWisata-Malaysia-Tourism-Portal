@@ -3,11 +3,14 @@ import "server-only";
 import { z } from "zod";
 import { buildPrecipitationContours, buildWeatherConditionContours, MAX_OVERLAY_SAMPLES } from "@/lib/weather/overlay";
 import {
-  FORECAST_MAX_RESPONSE_BYTES,
   FORECAST_STALE_SECONDS,
   FORECAST_TIMEOUT_MS,
   FORECAST_TTL_SECONDS,
+  ForecastOutOfHorizonError,
   OPEN_METEO_PROVIDER,
+  isValidIsoCalendarDate,
+  readOpenMeteoResponseText,
+  utcDayDifference,
 } from "@/lib/weather/open-meteo";
 import { startSharedProviderRequest, subscribeToSharedProviderRequest, type SharedProviderRequest } from "@/lib/weather/shared-provider-request";
 import type { WeatherOverlayResult, WeatherOverlaySample } from "@/lib/weather/types";
@@ -46,6 +49,7 @@ function rounded(value: number) {
 }
 
 function dayDifference(date: string, now: Date) {
+  if (!isValidIsoCalendarDate(date)) return Number.NaN;
   const target = Date.parse(`${date}T00:00:00Z`);
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kuala_Lumpur",
@@ -79,27 +83,6 @@ function emptyResult(input: OverlayInput, fetchedAt: string, availability: Weath
     rainBoundary: { type: "FeatureCollection", features: [] },
     dominantCenter: null,
   };
-}
-
-async function readResponseTextWithLimit(response: Response) {
-  const declaredLength = Number(response.headers.get("content-length"));
-  if (Number.isFinite(declaredLength) && declaredLength > FORECAST_MAX_RESPONSE_BYTES) throw new Error("Open-Meteo response is too large");
-  if (!response.body) return "";
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let total = 0;
-  let text = "";
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > FORECAST_MAX_RESPONSE_BYTES) {
-      await reader.cancel();
-      throw new Error("Open-Meteo response is too large");
-    }
-    text += decoder.decode(value, { stream: true });
-  }
-  return text + decoder.decode();
 }
 
 function validInput(input: OverlayInput) {
@@ -178,8 +161,10 @@ export async function getOpenMeteoOverlay(
   const now = options?.now?.() ?? new Date();
   const fetchedAt = now.toISOString();
   const days = dayDifference(input.date, now);
-  if (!validInput(input) || !Number.isFinite(days) || days < 0) return emptyResult(input, fetchedAt);
-  if (days > 15) return emptyResult(input, fetchedAt, "unavailable_yet");
+  const utcDays = utcDayDifference(input.date, now);
+  if (!validInput(input) || !Number.isFinite(days)) return emptyResult(input, fetchedAt);
+  if (days < 0) return emptyResult(input, fetchedAt, "unavailable_past");
+  if (days > 15 || utcDays > 15) return emptyResult(input, fetchedAt, "unavailable_yet");
 
   const key = cacheKey(input);
   const nowMs = now.getTime();
@@ -216,8 +201,8 @@ export async function getOpenMeteoOverlay(
       ].join(","));
 
       const response = await (options?.fetcher ?? fetch)(url, { cache: "no-store", redirect: "error", signal: requestSignal });
-      if (!response.ok) throw new Error(`Open-Meteo returned ${response.status}`);
-      const parsed = payloadSchema.safeParse(JSON.parse(await readResponseTextWithLimit(response)));
+      const text = await readOpenMeteoResponseText(response, days);
+      const parsed = payloadSchema.safeParse(JSON.parse(text));
       if (!parsed.success) throw new Error("Open-Meteo overlay response is malformed");
       const normalized = normalizeSamples(input, parsed.data);
       const spatialCoverageComplete = hasCompleteForecastGrid(normalized.samples);
@@ -253,7 +238,16 @@ export async function getOpenMeteoOverlay(
       });
       pruneCache();
       return value;
-    } catch {
+    } catch (error) {
+      if (error instanceof ForecastOutOfHorizonError) {
+        return emptyResult(input, fetchedAt, "unavailable_yet");
+      }
+      if (!signal.aborted) {
+        console.warn("[weather] Open-Meteo overlay unavailable", {
+          date: input.date,
+          error: error instanceof Error ? error.message : "unknown",
+        });
+      }
       if (cached && cached.staleUntil > nowMs) return { ...cached.value, stale: true };
       return emptyResult(input, fetchedAt);
     } finally {

@@ -20,6 +20,7 @@ vi.mock("@/backend/domains/catalogue", () => ({
   getVendorActivities: mocks.getVendorActivities,
 }));
 vi.mock("@/lib/affiliate/activity-metadata", () => ({ buildActivityMetadata: vi.fn() }));
+vi.mock("@/lib/i18n/server", () => ({ getRequestLocale: async () => "en" }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 vi.mock("../activity-detail-client", () => ({ ActivityDetailClient: () => null }));
 

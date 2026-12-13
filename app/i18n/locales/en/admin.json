@@ -469,7 +469,15 @@
       "update": "Update module",
       "create": "Create module",
       "edit": "Edit",
-      "saveError": "Unable to save the module."
+      "saveError": "Unable to save the module.",
+      "systemTag": "System",
+      "customTag": "Custom",
+      "systemLockedBadge": "Locked",
+      "systemLockNotice": "System modules only allow display updates (menu label, section label, icon, order, and description). Route path, core permissions, bundle, and active state stay locked.",
+      "confirmTitle": "Confirm system module update",
+      "confirmDescription": "This change updates Admin navigation immediately and writes an Audit Log entry.",
+      "confirmAction": "Confirm update",
+      "confirmLockedFields": "Locked fields (admin path, permissions, bundle, and active status) stay unchanged."
     },
     "confirm": {
       "capabilityTitle": "Confirm capability change",
@@ -1758,7 +1766,31 @@
       "document_mismatch": "Document details do not match",
       "document_suspected_tampering": "Document is suspected of tampering",
       "document_unreadable": "Document is unreadable",
+      "liveness_challenge_failed": "Live challenge actions did not match prompt",
+      "liveness_face_mismatch": "Person in video does not match ID photo",
+      "liveness_video_unusable": "Live verification video is unusable",
       "other": "Other (add details)"
+    },
+    "liveness": {
+      "title": "Live verification video",
+      "challengeLabel": "Assigned challenge actions",
+      "stepTurnHead": {
+        "left": "Turn head left",
+        "right": "Turn head right"
+      },
+      "stepShowFingers_one": "Hold up {{count}} finger",
+      "stepShowFingers_other": "Hold up {{count}} fingers",
+      "recordedAt": "Recorded {{date}}",
+      "purgedAt": "Purged {{date}}",
+      "purgedStatus": "Video purged",
+      "viewedStatus": "Video viewed",
+      "pendingViewStatus": "Not viewed yet",
+      "openVideo": "Open verification video",
+      "closeVideo": "Close video",
+      "loadFailed": "Could not load the live verification video.",
+      "confirmCheckbox": "I watched the live video, verified both challenge actions, and confirmed the person matches the ID photo.",
+      "watchFirstHint": "Open and watch the live verification video before confirming.",
+      "confirmRequired": "Watch the live verification video and confirm liveness before submitting."
     },
     "status": {
       "approved": "Approved",
@@ -2836,6 +2868,14 @@
   "email": {
     "draft": {
       "advisory": "AI drafts the message below — edit anything before sending.",
+      "recipientLanguage": "Recipient language: {{language}}",
+      "languageUnavailable": "Enter a valid recipient email to check their saved language.",
+      "languageReview": "Review the subject and message in the recipient’s language. Changing the address keeps your edits; regenerate the draft if needed. No saved preference uses English.",
+      "languages": {
+        "en": "English",
+        "zh-CN": "Chinese",
+        "ms": "Malay"
+      },
       "close": "Close",
       "recipient": "Recipient email",
       "recipientPlaceholder": "vendor@example.com",

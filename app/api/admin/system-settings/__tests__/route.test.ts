@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ guard: vi.fn(), in: vi.fn(), maybeSingle: vi.fn(), rpc: vi.fn() }));
-vi.mock('@/lib/staff-permissions/server', () => ({ requireStaffRoleManagementSuperAdmin: mocks.guard }));
+vi.mock('@/lib/staff-permissions/server', () => ({ requireStaffPermission: mocks.guard }));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: () => ({
   from: vi.fn((table: string) => table === 'users'
     ? { select: vi.fn(() => ({ eq: vi.fn(() => ({ maybeSingle: mocks.maybeSingle })) })) }

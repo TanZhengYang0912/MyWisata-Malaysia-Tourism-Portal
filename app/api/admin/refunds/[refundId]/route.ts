@@ -1,8 +1,8 @@
 import { createServiceClient } from '@/lib/supabase/service';
-import { apiFail, apiOk } from '@/lib/validation/schemas';
+import { apiFail, apiOk, databaseUuidSchema } from '@/lib/validation/schemas';
 import { z } from 'zod';
 import { processRefund } from '@/lib/refunds/process-refund';
-import { requireStaffRoleManagementSuperAdmin } from '@/lib/staff-permissions/server';
+import { requireStaffPermission } from '@/lib/staff-permissions/server';
 
 const schema = z.object({
   evidenceVersion: z.string().length(32).optional(),
@@ -13,12 +13,15 @@ const schema = z.object({
 interface Props { params: Promise<{ refundId: string }> }
 
 export async function POST(request: Request, { params }: Props) {
-  const { db, user, response } = await requireStaffRoleManagementSuperAdmin();
+  const { db, user, response } = await requireStaffPermission('admin.refunds.manage');
   if (response) return response;
+  const { refundId } = await params;
+  if (!databaseUuidSchema.safeParse(refundId).success) {
+    return apiFail('VALIDATION_FAILED', 'Invalid refund ID', 422);
+  }
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return apiFail('VALIDATION_FAILED', 'action is required', 422);
   const service = createServiceClient();
-  const { refundId } = await params;
   const { data: refund } = await service.from('refunds').select('id,status').eq('id', refundId).maybeSingle();
   if (!refund) return apiFail('NOT_FOUND', 'Refund request not found', 404);
   if (refund.status !== 'pending') return apiFail('INVALID_STATE', 'Refund is already processed', 409);

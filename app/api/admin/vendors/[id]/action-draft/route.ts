@@ -7,7 +7,7 @@
 
 import { z } from 'zod';
 import { createServiceClient } from '@/lib/supabase/service';
-import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
+import { parseBody, apiOk, apiFail, databaseUuidSchema } from '@/lib/validation/schemas';
 import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { draftVendorActionReason } from '@/lib/vendors/action-draft';
 
@@ -19,6 +19,9 @@ export async function POST(request: Request, { params }: Props) {
   const { id: vendorId } = await params;
   const { response } = await requireStaffPermission('admin.vendor.manage');
   if (response) return response;
+  if (!databaseUuidSchema.safeParse(vendorId).success) {
+    return apiFail('INVALID_ID', 'Vendor id is invalid', 422);
+  }
 
   const parsed = await parseBody(request, schema);
   if (!parsed.ok) return parsed.response;
@@ -29,7 +32,10 @@ export async function POST(request: Request, { params }: Props) {
     .select('id, name, description, business_type, users!vendors_owner_id_fkey(full_name), vendor_onboarding_profiles(contact_name)')
     .eq('id', vendorId)
     .maybeSingle();
-  if (error) return apiFail('DB_ERROR', 'Failed to load vendor action draft', 500);
+  if (error) {
+    console.error('[vendor-action-draft] lookup failed:', error);
+    return apiFail('DB_ERROR', 'Unable to load vendor details', 500);
+  }
   if (!vendor) return apiFail('NOT_FOUND', 'Vendor not found', 404);
 
   const owner = Array.isArray(vendor.users) ? vendor.users[0] : vendor.users;

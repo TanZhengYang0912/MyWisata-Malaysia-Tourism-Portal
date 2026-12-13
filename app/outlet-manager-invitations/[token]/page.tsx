@@ -1,5 +1,6 @@
 "use client";
 
+import { resolveAppLocale } from "@/lib/i18n/locale";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Buildings2Icon } from "@solar-icons/react/linear/buildings-2";
@@ -12,6 +13,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/providers/auth";
 import { HumanVerification, useHumanVerification } from "@/components/shared/human-verification";
 import { Button } from "@/components/ui/button";
+import { PasswordStrengthMeter } from "@/components/shared/password-strength-meter";
 import { useTranslation } from "react-i18next";
 import { BRAND_NAME } from "@/lib/i18n/invariant-tokens";
 
@@ -30,7 +32,7 @@ export default function OutletManagerInvitationPage() {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
   const { refreshUser } = useAuth();
-  const { t } = useTranslation("auth");
+  const { t, i18n } = useTranslation("auth");
   const tRef = useRef(t);
   useEffect(() => {
     tRef.current = t;
@@ -148,7 +150,7 @@ export default function OutletManagerInvitationPage() {
       }
       const result = mode === "sign_in"
         ? await supabase.auth.signInWithPassword({ email: invitation.email, password, options: { captchaToken } })
-        : await supabase.auth.signUp({ email: invitation.email, password, options: { captchaToken, emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(`/outlet-manager-invitations/${params.token}`)}`, data: { full_name: fullName.trim() } } });
+        : await supabase.auth.signUp({ email: invitation.email, password, options: { captchaToken, emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(`/outlet-manager-invitations/${params.token}`)}`, data: { full_name: fullName.trim(), preferred_locale: resolveAppLocale({ accountLocale: i18n.resolvedLanguage }) } } });
       if (result.error) {
         human.reset();
         setError(result.error.code === "captcha_failed" ? t("humanVerification.invalid") : result.error.message);
@@ -256,6 +258,7 @@ export default function OutletManagerInvitationPage() {
               {mode === "register" && <input required value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder={t("fields.fullName")} aria-label={t("fields.fullName")} className="h-11 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground outline-none focus:border-primary" />}
               <div className="flex items-center gap-2 rounded-xl border border-border bg-muted/50 px-3"><LetterIcon size={15} className="text-muted-foreground" /><input readOnly value={invitation.email} aria-label={t("outletInvitation.emailLabel")} className="h-11 min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none" /></div>
               <div className="flex items-center gap-2 rounded-xl border border-border bg-background px-3"><ShieldCheckIcon size={15} className="text-muted-foreground" /><input required type="password" minLength={mode === "register" ? 10 : undefined} value={password} onChange={(event) => setPassword(event.target.value)} placeholder={t("outletInvitation.passwordHint")} aria-label={t("fields.password")} className="h-11 min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none" /></div>
+              {mode === "register" && <PasswordStrengthMeter password={password} labels={{ label: t("passwordStrength.label"), empty: t("passwordStrength.empty"), weak: t("passwordStrength.weak"), medium: t("passwordStrength.medium"), strong: t("passwordStrength.strong") }} />}
               <Button type="submit" disabled={busy} className="w-full">{busy ? t("outletInvitation.waiting") : mode === "sign_in" ? t("outletInvitation.signInAndAccept") : t("outletInvitation.createAndAccept")}</Button>
               <Button type="button" variant="outline" onClick={resendVerification} disabled={busy} className="w-full">{t("verification.resendCode")}</Button>
             </form>

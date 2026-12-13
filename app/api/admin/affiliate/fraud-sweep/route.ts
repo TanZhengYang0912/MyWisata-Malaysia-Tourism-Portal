@@ -5,19 +5,14 @@
 // fraud sweep" button; it also runs automatically inside the clearing job
 // (lib/affiliate/clearing.ts).
 
-import { createClient } from '@/lib/supabase/server';
+import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { createServiceClient } from '@/lib/supabase/service';
-import { apiOk, apiFail } from '@/lib/validation/schemas';
-import { isSuperAdmin } from '@/lib/affiliate/admin-guard';
+import { apiOk } from '@/lib/validation/schemas';
 import { runFraudSweep } from '@/lib/affiliate/fraud';
 
 export async function POST() {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
-  if (!(await isSuperAdmin(supabase, user.id))) {
-    return apiFail('FORBIDDEN', 'Only Super Admin can run a fraud sweep', 403);
-  }
+  const { response } = await requireStaffPermission('admin.affiliate.manage');
+  if (response) return response;
 
   const service = createServiceClient();
   const result = await runFraudSweep(service);

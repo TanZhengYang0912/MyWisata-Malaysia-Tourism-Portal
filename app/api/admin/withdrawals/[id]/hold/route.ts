@@ -4,7 +4,7 @@ import { enqueueWithdrawalEmail } from '@/lib/email/events';
 import { moderateWalletAction } from '@/lib/wallet/moderation-guard';
 import { walletReasonSchema } from '@/lib/validation/wallet-reason-schemas';
 import { requestIp } from '@/lib/wallet/request-ip';
-import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
+import { apiFail, apiOk, databaseUuidSchema, parseBody } from '@/lib/validation/schemas';
 
 const holdSchema = z.object({ reasonCategory: z.string().trim().min(1), reason: z.string().trim().min(10).max(500) }).strict();
 
@@ -14,6 +14,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { id } = await params;
   const { db, user, response } = await requireStaffPermission('admin.withdrawal.approve');
   if (response) return response;
+  if (!databaseUuidSchema.safeParse(id).success) {
+    return apiFail('VALIDATION_FAILED', 'Withdrawal id is invalid', 422);
+  }
 
   const parsed = await parseBody(request, holdSchema);
   if (!parsed.ok) return parsed.response;
@@ -29,8 +32,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     p_reason_category: validated.data.reasonCategory,
   });
   if (error) {
-    const message = error.message ?? 'Unable to hold withdrawal';
-    return apiFail(message.includes('approver_required') ? 'FORBIDDEN' : 'HOLD_FAILED', message, message.includes('approver_required') ? 403 : 409);
+    const rawMessage = error.message ?? '';
+    if (rawMessage.includes('approver_required')) return apiFail('FORBIDDEN', 'Approver or Super Admin access required', 403);
+    if (rawMessage.includes('self_dealing')) return apiFail('SELF_DEALING', 'You cannot place your own withdrawal on hold', 403);
+    if (rawMessage.includes('withdrawal_not_holdable')) return apiFail('INVALID_STATE', 'Withdrawal cannot be placed on hold in its current state', 409);
+    console.error('[withdrawal-hold] hold_wallet_withdrawal failed:', error);
+    return apiFail('HOLD_FAILED', 'Unable to hold withdrawal', 500);
   }
 
   const result = data as { user_id: string; amount_rm: number };
