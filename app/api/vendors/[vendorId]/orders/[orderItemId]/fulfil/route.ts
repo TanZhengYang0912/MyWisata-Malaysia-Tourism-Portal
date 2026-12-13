@@ -33,7 +33,7 @@ export async function POST(request: Request, { params }: Props) {
   const product = Array.isArray(item.products) ? item.products[0] : item.products;
   const category = Array.isArray(product?.categories) ? product.categories[0] : product?.categories;
   const categorySlug = item.food_fulfilment_mode ? 'food' : category?.slug;
-  if (newStatus === 'fulfilled' && !canUseGenericFoodFulfilment({
+  if (!canUseGenericFoodFulfilment({
     categorySlug,
     scannedAt: item.food_qr_scanned_at,
     retailScannedAt: item.retail_qr_scanned_at,
@@ -50,22 +50,12 @@ export async function POST(request: Request, { params }: Props) {
     return apiFail('INVALID_STATE', 'Order must be paid before fulfilling items', 400);
   }
 
-  if (newStatus === 'ready' && categorySlug === 'food') {
-    return apiFail('INVALID_STATE', 'Food orders are prepared as soon as payment is confirmed', 400);
-  }
-  if (newStatus === 'ready' && item.fulfil_status !== 'pending') {
-    return apiFail('INVALID_STATE', `Cannot mark ready: current status is ${item.fulfil_status}`, 400);
-  }
-  if (newStatus === 'fulfilled' && item.fulfil_status !== 'pending' && item.fulfil_status !== 'ready') {
+  if (item.fulfil_status !== 'pending' && item.fulfil_status !== 'ready') {
     return apiFail('INVALID_STATE', `Cannot fulfil: current status is ${item.fulfil_status}`, 400);
   }
 
-  const updateData: Record<string, unknown> = { fulfil_status: newStatus };
-  if (newStatus === 'fulfilled') {
-    updateData.fulfilled_at = new Date().toISOString();
-  }
-
-  const allowedCurrentStatuses = newStatus === 'ready' ? ['pending'] : ['pending', 'ready'];
+  const updateData = { fulfil_status: newStatus, fulfilled_at: new Date().toISOString() };
+  const allowedCurrentStatuses = ['pending', 'ready'];
   const { data: updated, error } = await supabase
     .from('order_items')
     .update(updateData)
@@ -101,8 +91,7 @@ export async function POST(request: Request, { params }: Props) {
     .select('fulfil_status')
     .eq('order_id', item.order_id);
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const allFulfilled = (allItems ?? []).every((i: any) => i.fulfil_status === 'fulfilled');
+  const allFulfilled = (allItems ?? []).every((i: { fulfil_status: string }) => i.fulfil_status === 'fulfilled');
 
   return apiOk({
     id: orderItemId,

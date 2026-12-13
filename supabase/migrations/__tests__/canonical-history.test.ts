@@ -6,6 +6,7 @@ const migrationsDirectory = resolve(process.cwd(), "supabase/migrations");
 const baselinePath = resolve(process.cwd(), "supabase/canonical-migration-baseline.json");
 // Keep post-baseline migrations explicit; this is separate from the canonical baseline.
 const approvedForwardMigrations = [
+  "20261213090000_complete_food_at_handover.sql",
   "20261213001500_consolidate_admin_navigation_sections.sql",
   "20261212100100_harden_redemption_rpcs.sql",
   "20261212100000_revoke_client_debit_withdrawal.sql",

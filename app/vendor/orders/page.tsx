@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import { BoxMinimalisticIcon } from "@solar-icons/react/linear/box-minimalistic";
-import { CheckIcon } from "@solar-icons/react/linear/check";
 import { CopyIcon } from "@solar-icons/react/linear/copy";
 import { EyeIcon } from "@solar-icons/react/linear/eye";
 import { Button } from "@/components/ui/button";
@@ -385,15 +384,6 @@ export default function VendorOrdersPage() {
   );
   const batchActions = useMemo(() => {
     return [
-      batchCounts.ready > 0
-        ? {
-            value: "ready",
-            label: t("ui.orders.batchActionCount", {
-              action: t("ui.orders.markReady"),
-              count: batchCounts.ready,
-            }),
-          }
-        : null,
       batchCounts.fulfilled > 0
         ? {
             value: "fulfilled",
@@ -406,7 +396,7 @@ export default function VendorOrdersPage() {
     ].filter((action): action is { value: string; label: string } =>
       Boolean(action),
     );
-  }, [batchCounts.fulfilled, batchCounts.ready, t]);
+  }, [batchCounts.fulfilled, t]);
 
   function handleExportOrders() {
     if (!items.length) return;
@@ -491,7 +481,7 @@ export default function VendorOrdersPage() {
   }
 
   function requestBatchAction(action: string) {
-    if (action !== "ready" && action !== "fulfilled") return;
+    if (action !== "fulfilled") return;
     const eligibleCount = selectedEntries.filter(
       (item) =>
         getItemFulfilmentAction(item.orderStatus, item.fulfilStatus, item) === action,
@@ -559,12 +549,7 @@ export default function VendorOrdersPage() {
           (target.kind === "order" ? target.skippedCount : 0),
       );
       if (target.kind === "item") {
-        showFeedback(
-          "success",
-          target.action === "ready"
-            ? t("ui.orders.itemMarkedReady")
-            : t("ui.orders.itemFulfilled"),
-        );
+        showFeedback("success", t("ui.orders.itemFulfilled"));
         setSelectedItem((current) =>
           current && current.id === target.orderId
             ? {
@@ -589,9 +574,7 @@ export default function VendorOrdersPage() {
         const summary =
           target.kind === "batch"
             ? t("ui.orders.batchSummary", { count: updated })
-            : target.action === "ready"
-              ? t("ui.orders.orderMarkedReady")
-              : t("ui.orders.orderFulfilled");
+            : t("ui.orders.orderFulfilled");
         showFeedback("success", summary);
         if (target.kind === "batch") setBatchMessage(summary);
         if (target.kind === "order") setSelectedItem(null);
@@ -634,12 +617,8 @@ export default function VendorOrdersPage() {
     : null;
   const confirmationTitle =
     pendingConfirmation?.kind === "batch"
-      ? pendingConfirmation.action === "ready"
-        ? t("ui.orders.confirmBatchMarkReadyTitle")
-        : t("ui.orders.confirmBatchFulfilTitle")
-      : pendingConfirmation?.action === "ready"
-        ? t("ui.orders.confirmMarkReadyTitle")
-        : t("ui.orders.confirmFulfilTitle");
+      ? t("ui.orders.confirmBatchFulfilTitle")
+      : t("ui.orders.confirmFulfilTitle");
   const confirmationDescription =
     pendingConfirmation?.kind === "batch"
       ? pendingConfirmation.allFilteredSelected
@@ -651,16 +630,9 @@ export default function VendorOrdersPage() {
             eligible: pendingConfirmation.eligibleCount,
           })
       : pendingConfirmation?.kind === "item"
-        ? pendingConfirmation.action === "ready"
-          ? t("ui.orders.confirmItemMarkReadyDescription")
-          : t("ui.orders.confirmItemFulfilDescription")
-        : pendingConfirmation?.action === "ready"
-          ? t("ui.orders.confirmMarkReadyDescription")
-          : t("ui.orders.confirmFulfilDescription");
-  const confirmationLabel =
-    pendingConfirmation?.action === "ready"
-      ? t("ui.orders.markReady")
-      : t("ui.orders.fulfil");
+        ? t("ui.orders.confirmItemFulfilDescription")
+        : t("ui.orders.confirmFulfilDescription");
+  const confirmationLabel = t("ui.orders.fulfil");
 
   return (
     <div className="space-y-5 pb-0 lg:pb-24">
@@ -860,11 +832,9 @@ export default function VendorOrdersPage() {
                 const actionLabel =
                   orderAction === "review"
                     ? t("ui.orders.reviewItems")
-                    : orderAction === "ready"
-                      ? t("ui.orders.markReady")
-                      : orderAction === "fulfilled"
-                        ? t("ui.orders.fulfil")
-                        : "";
+                  : orderAction === "fulfilled"
+                    ? t("ui.orders.fulfil")
+                    : "";
 
                 return (
                   <VendorMobileRecordCard
@@ -919,9 +889,7 @@ export default function VendorOrdersPage() {
                             aria-label={`${actionLabel} ${displayOrderId}`}
                             className="min-h-11 min-w-0 flex-1 gap-1.5 whitespace-nowrap px-3 text-xs"
                           >
-                            {orderAction === "ready" ? (
-                              <CheckIcon size={15} aria-hidden="true" />
-                            ) : orderAction === "review" ? (
+                            {orderAction === "review" ? (
                               <EyeIcon size={15} aria-hidden="true" />
                             ) : (
                               <BoxMinimalisticIcon size={15} aria-hidden="true" />
@@ -1029,11 +997,9 @@ export default function VendorOrdersPage() {
                     const actionLabel =
                       orderAction === "review"
                         ? t("ui.orders.reviewItems")
-                        : orderAction === "ready"
-                          ? t("ui.orders.markReady")
-                          : orderAction === "fulfilled"
-                            ? t("ui.orders.fulfil")
-                            : "";
+                      : orderAction === "fulfilled"
+                        ? t("ui.orders.fulfil")
+                        : "";
                     return (
                       <article
                         key={order.id}
@@ -1134,9 +1100,7 @@ export default function VendorOrdersPage() {
                               aria-label={`${actionLabel} ${displayOrderId}`}
                               className="vp-btn-row-action inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap px-3.5 text-xs font-semibold outline-none"
                             >
-                              {orderAction === "ready" ? (
-                                <CheckIcon size={14} aria-hidden="true" />
-                              ) : orderAction === "review" ? (
+                              {orderAction === "review" ? (
                                 <EyeIcon size={14} aria-hidden="true" />
                               ) : (
                                 <BoxMinimalisticIcon size={14} aria-hidden="true" />
@@ -1218,14 +1182,8 @@ export default function VendorOrdersPage() {
                       }
                       className="vp-btn-primary inline-flex min-w-[13rem] flex-none cursor-pointer items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold outline-none"
                     >
-                      {selectedOrderAction === "ready" ? (
-                        <CheckIcon size={15} aria-hidden="true" />
-                      ) : (
-                        <BoxMinimalisticIcon size={15} aria-hidden="true" />
-                      )}{" "}
-                      {selectedOrderAction === "ready"
-                        ? t("ui.orders.markOrderReady")
-                        : t("ui.orders.fulfilOrder")}
+                      <BoxMinimalisticIcon size={15} aria-hidden="true" />{" "}
+                      {t("ui.orders.fulfilOrder")}
                     </button>
                   ) : null}
                 </div>
@@ -1274,7 +1232,7 @@ export default function VendorOrdersPage() {
                           {requiresQrScanBeforeFulfilment(selectedItem.status, item.fulfil_status, fulfilmentItemFor(item)) && (
                             <Link href="/vendor/scanner" className="mt-1 inline-block text-xs font-medium text-primary underline">{t("ui.orders.scanToFulfil")}</Link>
                           )}
-                          {item.food_fulfilment_mode === "dine_in" && item.food_qr_scanned_at && (
+                          {item.food_fulfilment_mode === "dine_in" && item.food_qr_scanned_at && (item.fulfil_status === "pending" || item.fulfil_status === "ready") && (
                             <p className="mt-1 text-xs font-semibold text-emerald-700 dark:text-emerald-200">{t("ui.orders.dineInArrivalConfirmed")}</p>
                           )}
                           {categorySlugFor(item) === "accommodation" && item.stay_details && (
@@ -1302,23 +1260,11 @@ export default function VendorOrdersPage() {
                             onClick={() =>
                               requestItemAction(selectedItem, item, itemAction)
                             }
-                            aria-label={
-                              itemAction === "ready"
-                                ? t("ui.orders.markReady")
-                                : t("ui.orders.fulfil")
-                            }
+                            aria-label={t("ui.orders.fulfil")}
                             className="vp-btn-row-action inline-flex min-h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap px-3.5 py-2 text-xs font-semibold outline-none"
                           >
-                            {itemAction === "ready" ? (
-                              <CheckIcon size={14} aria-hidden="true" />
-                            ) : (
-                              <BoxMinimalisticIcon size={14} aria-hidden="true" />
-                            )}
-                            <span>
-                              {itemAction === "ready"
-                                ? t("ui.orders.markReady")
-                                : t("ui.orders.fulfil")}
-                            </span>
+                            <BoxMinimalisticIcon size={14} aria-hidden="true" />
+                            <span>{t("ui.orders.fulfil")}</span>
                           </button>
                         )}
                       </div>
