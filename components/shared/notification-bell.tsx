@@ -122,7 +122,6 @@ export function NotificationBell({ scope = "customer", vendorId = null, allHref,
   const [category, setCategory] = useState("all");
   const [readFilter, setReadFilter] = useState<"all" | "unread">("all");
   const [total, setTotal] = useState(0);
-  const [nextPage, setNextPage] = useState(2);
   const [loadingMore, setLoadingMore] = useState(false);
 
   const ref = useRef<HTMLDivElement>(null);
@@ -215,7 +214,6 @@ export function NotificationBell({ scope = "customer", vendorId = null, allHref,
           setItems(body.data.items);
           setFeedIdentityKey(requestIdentity);
           setTotal(body.data.total);
-          setNextPage(2);
           succeeded = true;
         }
       } catch {
@@ -281,6 +279,9 @@ export function NotificationBell({ scope = "customer", vendorId = null, allHref,
       if (readFilter === "unread") return current.filter((item) => item.id !== id);
       return current.map((item) => item.id === id ? { ...item, readAt: new Date().toISOString() } : item);
     });
+    if (readFilter === "unread") {
+      setTotal((current) => Math.max(0, current - 1));
+    }
     setFeedIdentityKey(requestIdentity);
     setUnread((current) => Math.max(0, current - 1));
     setUnreadIdentityKey(requestIdentity);
@@ -294,6 +295,9 @@ export function NotificationBell({ scope = "customer", vendorId = null, allHref,
     const response = await fetch(`/api/notifications/read-all${markAllParams.toString() ? `?${markAllParams}` : ""}`, { method: "POST" });
     if (!response.ok || identityRef.current !== requestIdentity) return;
     setItems((current) => readFilter === "unread" ? [] : current.map((item) => ({ ...item, readAt: item.readAt ?? new Date().toISOString() })));
+    if (readFilter === "unread") {
+      setTotal(0);
+    }
     setFeedIdentityKey(requestIdentity);
     setUnread(0);
     setUnreadIdentityKey(requestIdentity);
@@ -302,7 +306,7 @@ export function NotificationBell({ scope = "customer", vendorId = null, allHref,
   async function loadMore() {
     if (loadingMore || visibleItems.length >= visibleTotal) return;
     setLoadingMore(true);
-    const page = nextPage;
+    const page = Math.max(1, Math.floor(visibleItems.length / 15) + 1);
     const requestIdentity = identityKey;
     try {
       const response = await fetch(`/api/notifications?${paramsFor(props, category, readFilter, 15, page)}`);
@@ -314,7 +318,6 @@ export function NotificationBell({ scope = "customer", vendorId = null, allHref,
         });
         setFeedIdentityKey(requestIdentity);
         setTotal(body.data.total);
-        setNextPage(page + 1);
       }
     } catch {
       // The existing notifications remain available if the next page cannot load.

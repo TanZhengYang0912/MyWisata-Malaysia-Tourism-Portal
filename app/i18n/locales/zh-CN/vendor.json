@@ -1226,7 +1226,8 @@
       "confirmCustomerPass_other": "确认核销已选（{{count}}）",
       "customerPassConfirmed_one": "已成功从客户通行码核销 {{count}} 项。",
       "customerPassConfirmed_other": "已成功从客户通行码核销 {{count}} 项。",
-      "customerPassPartialSuccess": "已核销 {{succeeded}} 项，另有 {{failed}} 项需要重试。"
+      "customerPassPartialSuccess": "已核销 {{succeeded}} 项，另有 {{failed}} 项需要重试。",
+      "uncertainOutcomeVerify": "核销请求中断，无法确认结果。请重新扫码或查看核销记录后再试。"
     },
     "redemptions": {
       "eyebrow": "门店核销",

@@ -151,6 +151,10 @@ export function MyPassDialog({ open, onOpenChange }: MyPassDialogProps) {
       } catch (err) {
         if (controller.signal.aborted || requestId !== requestIdRef.current) return;
         setError(err instanceof Error ? err.message : loadFailedMessage);
+      } finally {
+        if (requestId === requestIdRef.current) {
+          setRefreshing(false);
+        }
       }
     }
 

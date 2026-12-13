@@ -1226,7 +1226,8 @@
       "confirmCustomerPass_other": "Confirm {{count}} selected",
       "customerPassConfirmed_one": "Redeemed {{count}} item from customer pass.",
       "customerPassConfirmed_other": "Redeemed {{count}} items from customer pass.",
-      "customerPassPartialSuccess": "{{succeeded}} item(s) redeemed; {{failed}} item(s) still need attention."
+      "customerPassPartialSuccess": "{{succeeded}} item(s) redeemed; {{failed}} item(s) still need attention.",
+      "uncertainOutcomeVerify": "Connection was interrupted while recording check-in. Re-scan or check the redemption log before retrying."
     },
     "redemptions": {
       "eyebrow": "Store Redemptions",

@@ -1226,7 +1226,8 @@
       "confirmCustomerPass_other": "Sahkan {{count}} pilihan",
       "customerPassConfirmed_one": "{{count}} item daripada pas pelanggan berjaya ditebus.",
       "customerPassConfirmed_other": "{{count}} item daripada pas pelanggan berjaya ditebus.",
-      "customerPassPartialSuccess": "{{succeeded}} item ditebus; {{failed}} item masih memerlukan semakan."
+      "customerPassPartialSuccess": "{{succeeded}} item ditebus; {{failed}} item masih memerlukan semakan.",
+      "uncertainOutcomeVerify": "Sambungan terganggu semasa merekod daftar masuk. Imbas semula atau semak log penebusan sebelum mencuba lagi."
     },
     "redemptions": {
       "eyebrow": "Penebusan kedai",

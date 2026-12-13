@@ -107,10 +107,18 @@ function formatVoucherDiscount(voucherType: string, discountValue: number): stri
   return `RM ${Number.isFinite(discountValue) ? discountValue.toFixed(2) : discountValue}`;
 }
 
+class UncertainScanOutcomeError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "UncertainScanOutcomeError";
+  }
+}
+
 export function RedemptionScanner({ vendorId, outlets, capabilities }: RedemptionScannerProps) {
   const { t } = useTranslation("vendor");
   const videoRef = useRef<HTMLVideoElement>(null);
   const controlsRef = useRef<IScannerControls | null>(null);
+  const lastResolvedRawValueRef = useRef("");
   const [outletId, setOutletId] = useState(outlets.length === 1 ? outlets[0]?.id ?? "" : "");
   const [eventContext, setEventContext] = useState<{ locationId: string; pickupDate: string; locationName: string } | null>(null);
   const [isScannerContextReady, setIsScannerContextReady] = useState(false);
@@ -218,6 +226,7 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
       const payload = await response.json() as { data?: ResolvedScan; error?: { code?: string; message?: string } };
       if (payload.error?.code === "FOOD_ORDER_FULFILLED") void loadStationData();
       if (!response.ok || !payload.data) throw new Error(payload.error?.message ?? t("ui.scanner.invalidCode"));
+      lastResolvedRawValueRef.current = rawValue;
       setResult(payload.data);
       if (soundEnabled) playBeep(true);
       if (payload.data.kind === "ticket") {
@@ -286,20 +295,100 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
     );
   }
 
+  async function submitJsonMutation<T>(url: string, body: Record<string, unknown>): Promise<T> {
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    } catch {
+      throw new UncertainScanOutcomeError(t("ui.scanner.uncertainOutcomeVerify"));
+    }
+
+    let payload: (T & { error?: { message?: string } }) | null = null;
+    try {
+      payload = await response.json() as T & { error?: { message?: string } };
+    } catch {
+      if (response.ok || response.status >= 500) {
+        throw new UncertainScanOutcomeError(t("ui.scanner.uncertainOutcomeVerify"));
+      }
+      throw new Error(t("ui.scanner.commitFailed"));
+    }
+
+    if (!response.ok) {
+      if (response.status >= 500) {
+        throw new UncertainScanOutcomeError(payload?.error?.message ?? t("ui.scanner.uncertainOutcomeVerify"));
+      }
+      throw new Error(payload?.error?.message ?? t("ui.scanner.commitFailed"));
+    }
+
+    return payload as T;
+  }
+
+  async function reconcileResolvedScan(): Promise<
+    | { ok: true; exhausted: true }
+    | { ok: true; exhausted: false; data: ResolvedScan }
+    | { ok: false; error: string }
+  > {
+    const rawValue = lastResolvedRawValueRef.current;
+    if (!rawValue) {
+      return { ok: false, error: t("ui.scanner.uncertainOutcomeVerify") };
+    }
+    try {
+      const response = await fetch(`/api/vendors/${vendorId}/scanner/resolve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          rawValue,
+          ...(outletId ? { outletId } : {}),
+          ...(eventContext ? { eventLocationId: eventContext.locationId, pickupDate: eventContext.pickupDate } : {}),
+        }),
+      });
+      const payload = await response.json() as { data?: ResolvedScan; error?: { code?: string; message?: string } };
+      if (payload.error?.code === "CUSTOMER_PASS_EMPTY" || payload.error?.code === "TICKET_FULLY_REDEEMED") {
+        return { ok: true, exhausted: true };
+      }
+      if (response.ok && payload.data) {
+        return { ok: true, exhausted: false, data: payload.data };
+      }
+      return { ok: false, error: payload.error?.message ?? t("ui.scanner.uncertainOutcomeVerify") };
+    } catch {
+      return { ok: false, error: t("ui.scanner.uncertainOutcomeVerify") };
+    }
+  }
+
   async function confirmCustomerPassItem(entry: ResolvedCustomerPassItem): Promise<void> {
     if (entry.kind === "ticket") {
       const rawCount = Math.trunc(passTicketEntries[entry.key] ?? 1);
       const entriesAdmitted = entry.pass.policy === "group_entry"
         ? Math.min(Math.max(1, entry.pass.remaining), Math.max(1, Number.isFinite(rawCount) ? rawCount : 1))
         : 1;
-      const response = await fetch(`/api/vendors/${vendorId}/bookings/${entry.bookingId}/checkin`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ passToken: entry.passToken, entriesAdmitted }),
-      });
-      const payload = await response.json() as { error?: { message?: string } };
-      if (!response.ok) throw new Error(payload.error?.message ?? t("ui.scanner.commitFailed"));
-      return;
+      try {
+        await submitJsonMutation(`/api/vendors/${vendorId}/bookings/${entry.bookingId}/checkin`, {
+          passToken: entry.passToken,
+          entriesAdmitted,
+        });
+        return;
+      } catch (error) {
+        if (!(error instanceof UncertainScanOutcomeError)) throw error;
+        const reconciled = await reconcileResolvedScan();
+        if (!reconciled.ok) {
+          throw new UncertainScanOutcomeError(t("ui.scanner.uncertainOutcomeVerify"));
+        }
+        if (reconciled.exhausted) return;
+        if (reconciled.data.kind === "customer_pass") {
+          const freshItem = reconciled.data.items.find(
+            (item) => item.kind === "ticket" && (item.key === entry.key || item.bookingId === entry.bookingId),
+          );
+          if (!freshItem || (freshItem.kind === "ticket" && (freshItem.pass.entries_used ?? 0) > (entry.pass.entries_used ?? 0))) {
+            return;
+          }
+          throw new Error(t("ui.scanner.commitFailed"));
+        }
+        throw new UncertainScanOutcomeError(t("ui.scanner.uncertainOutcomeVerify"));
+      }
     }
     if (entry.kind === "food_order") {
       const response = await fetch(`/api/vendors/${vendorId}/scanner/fulfil-food-order`, {
@@ -357,12 +446,18 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
         const succeededKeys: string[] = [];
         const failedItems: ResolvedCustomerPassItem[] = [];
         const failureMessages: string[] = [];
+        let uncertainAbort = false;
 
         for (const entry of chosenItems) {
           try {
             await confirmCustomerPassItem(entry);
             succeededKeys.push(entry.key);
           } catch (error) {
+            if (error instanceof UncertainScanOutcomeError) {
+              uncertainAbort = true;
+              failureMessages.push(error.message);
+              break;
+            }
             failedItems.push(entry);
             failureMessages.push(error instanceof Error ? error.message : t("ui.scanner.commitFailed"));
           }
@@ -375,6 +470,20 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
             for (const key of succeededKeys) delete next[key];
             return next;
           });
+        }
+
+        if (uncertainAbort) {
+          setResult(null);
+          setSelectedPassKeys([]);
+          setPassTicketEntries({});
+          setManualValue("");
+          if (succeededKeys.length > 0) {
+            setMessage(t("ui.scanner.customerPassConfirmed", { count: succeededKeys.length }));
+          }
+          if (soundEnabled) playBeep(false);
+          setScanError(failureMessages[0] ?? t("ui.scanner.uncertainOutcomeVerify"));
+          void loadStationData();
+          return;
         }
 
         if (failedItems.length === 0) {
@@ -406,18 +515,59 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
 
       let successMessage = "";
       if (result.kind === "ticket") {
-        const entriesAdmitted = result.pass?.policy === 'group_entry' ? entriesToAdmit : 1;
-        const response = await fetch(`/api/vendors/${vendorId}/bookings/${result.bookingId}/checkin`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ passToken: result.passToken, entriesAdmitted }),
-        });
-        const payload = await response.json() as { data?: { pass?: { entries_used?: number; entry_limit?: number; remaining?: number } }; error?: { message?: string } };
-        if (!response.ok) throw new Error(payload.error?.message ?? t("ui.scanner.commitFailed"));
-        const progress = payload.data?.pass;
-        successMessage = progress
-          ? t("ui.scanner.ticketAcceptedCount", { used: progress.entries_used ?? 0, total: progress.entry_limit ?? 1, remaining: progress.remaining ?? 0 })
-          : t("ui.scanner.ticketAccepted");
+        const entriesAdmitted = result.pass?.policy === "group_entry" ? entriesToAdmit : 1;
+        try {
+          const payload = await submitJsonMutation<{ data?: { pass?: { entries_used?: number; entry_limit?: number; remaining?: number } } }>(
+            `/api/vendors/${vendorId}/bookings/${result.bookingId}/checkin`,
+            { passToken: result.passToken, entriesAdmitted },
+          );
+          const progress = payload.data?.pass;
+          successMessage = progress
+            ? t("ui.scanner.ticketAcceptedCount", { used: progress.entries_used ?? 0, total: progress.entry_limit ?? 1, remaining: progress.remaining ?? 0 })
+            : t("ui.scanner.ticketAccepted");
+        } catch (error) {
+          if (!(error instanceof UncertainScanOutcomeError)) throw error;
+          const reconciled = await reconcileResolvedScan();
+          if (!reconciled.ok) {
+            setResult(null);
+            setSelectedPassKeys([]);
+            setPassTicketEntries({});
+            setManualValue("");
+            if (soundEnabled) playBeep(false);
+            setScanError(t("ui.scanner.uncertainOutcomeVerify"));
+            void loadStationData();
+            return;
+          }
+          if (reconciled.exhausted) {
+            const totalLimit = result.pass?.entry_limit ?? result.quantity;
+            successMessage = result.pass
+              ? t("ui.scanner.ticketAcceptedCount", { used: totalLimit, total: totalLimit, remaining: 0 })
+              : t("ui.scanner.ticketAccepted");
+          } else if (reconciled.data.kind === "ticket") {
+            const previousUsed = result.pass?.entries_used ?? 0;
+            const reconciledUsed = reconciled.data.pass?.entries_used ?? 0;
+            if (reconciledUsed > previousUsed) {
+              const progress = reconciled.data.pass;
+              successMessage = progress
+                ? t("ui.scanner.ticketAcceptedCount", { used: progress.entries_used ?? 0, total: progress.entry_limit ?? 1, remaining: progress.remaining ?? 0 })
+                : t("ui.scanner.ticketAccepted");
+            } else {
+              setResult(reconciled.data);
+              if (soundEnabled) playBeep(false);
+              setScanError(t("ui.scanner.commitFailed"));
+              return;
+            }
+          } else {
+            setResult(null);
+            setSelectedPassKeys([]);
+            setPassTicketEntries({});
+            setManualValue("");
+            if (soundEnabled) playBeep(false);
+            setScanError(t("ui.scanner.uncertainOutcomeVerify"));
+            void loadStationData();
+            return;
+          }
+        }
       } else if (result.kind === "event_pickup") {
         if (!eventContext) throw new Error(t("ui.scanner.eventContextRequired", "Open this scanner from a reservation at the selected event location and date."));
         const pickupContext = eventContext;
