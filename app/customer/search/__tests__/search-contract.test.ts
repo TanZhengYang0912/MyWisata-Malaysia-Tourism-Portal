@@ -12,49 +12,10 @@ const filterSource = read("components/customer/discovery-filters.tsx");
 const directorySource = read("lib/customer/partner-directory.ts");
 
 describe("customer vendor search contract", () => {
-  it("reuses the directory catalogue for the no-query recommendation feed", () => {
-    expect(pageSource).toContain("const resultsPromise = getCachedComputedActivities()");
-    expect(pageSource).toContain("filterComputedActivities({ q: q || undefined }");
-    expect(pageSource).toContain("Promise.all([userIdPromise, resultsPromise]).then(([userId, results]) => getRecommendedFeed");
-    expect(pageSource).toContain("candidates: results");
-  });
-
-  it("loads outlet-owned gallery photos for sponsored outlets even when a Hero exists", () => {
-    expect(pageSource).toContain("attachSponsoredOutletGalleryCovers");
-    expect(pageSource).toContain('.from("media_assets")');
-    expect(pageSource).toContain('.in("outlet_id", sponsoredOutletIds)');
-    expect(pageSource).toContain('.is("product_id", null)');
-  });
-
-  it("provides approved vendors with a safe sponsored placement projection", () => {
-    expect(pageSource).toContain("getVendors(db)");
-    expect(pageSource).toContain("getRecommendedFeed");
-    expect(pageSource).toContain("rankVendorsByPersonalizedFeed");
-    expect(pageSource).toContain('rpc("list_active_sponsored_discovery_placements")');
-    expect(pageSource).toContain("selectPartnerAdvertisements({");
-    expect(pageSource).toContain("activities: partnerResults");
-    expect(pageSource).toContain("initialVendors=");
-    expect(pageSource).toContain("recommendedVendors=");
-    expect(pageSource).toContain("advertisements={advertisements}");
-    expect(pageSource).not.toContain("review_note");
-    expect(pageSource).not.toContain("approved_by");
-    expect(clientSource).toContain("<SponsoredPartnerRail");
-    expect(filterSource).toContain("categoryOptions.map");
-  });
-
-  it("reads the visitor id from verified claims without holding up the other reads", () => {
-    expect(pageSource).toContain("const userIdPromise = getClaimsUserId(db)");
-    expect(pageSource).toContain("Promise.all([userIdPromise, resultsPromise])");
-    expect(pageSource).not.toContain("auth.getUser()");
-  });
-
-  it("sends per-vendor filter facts instead of every product to the browser", () => {
-    expect(pageSource).toContain("buildPartnerFilterFacts(results)");
-    expect(pageSource).not.toContain("initialResults=");
-    expect(pageSource).not.toContain("sponsoredPlacements=");
-    expect(pageSource).not.toContain("popularProducts");
-    expect(clientSource).not.toContain("initialResults");
-    expect(clientSource).toContain("matchesPartnerFilters(vendor, filters)");
+  // The Partners route only redirects now (vendor search lives in Explore); it keeps the visitor's search and state.
+  it("redirects Partners to Explore List with only the search and state", () => {
+    expect(pageSource).toContain('redirect(appendCustomerQuery("/customer/explore", { tab: "experiences", q, state }))');
+    expect(pageSource).not.toContain("getVendors(");
   });
 
   it("renders vendors as the primary search result", () => {

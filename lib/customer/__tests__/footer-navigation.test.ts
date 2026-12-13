@@ -27,6 +27,13 @@ describe("customer site footer", () => {
     }
   });
 
+  it("has no Events or Vendors link in Discover, which Explore replaces", () => {
+    const discover = CUSTOMER_FOOTER_GROUPS.find((group) => group.id === "discover")!.links.map((link) => link.href);
+    expect(discover).not.toContain("/customer/events");
+    expect(discover).not.toContain("/customer/vendors");
+    expect(discover).toContain("/customer/explore");
+  });
+
   it("only links to pages that exist", () => {
     for (const { href } of CUSTOMER_FOOTER_GROUPS.flatMap((group) => group.links)) {
       expect(existsSync(resolve(process.cwd(), `app${href === "/" ? "" : href}/page.tsx`)), href).toBe(true);

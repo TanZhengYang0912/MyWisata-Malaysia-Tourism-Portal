@@ -40,6 +40,11 @@ export function campaignRunsOn(campaign: Pick<PromotionCampaignPublic, "location
   return campaign.locations.some((location) => location.startsOn <= day && day <= location.endsOn);
 }
 
+/** True when any location overlaps the inclusive range `from`..`to` (YYYY-MM-DD, Malaysia dates). */
+export function campaignRunsBetween(campaign: Pick<PromotionCampaignPublic, "locations">, from: string, to: string): boolean {
+  return campaign.locations.some((location) => location.startsOn <= to && from <= location.endsOn);
+}
+
 /** The session to show for `day`: among locations running that day, the one open now (today only), else the
  * first that has not closed yet today, else the earliest opening. openNow is only set when `day` is today in `now`. */
 export function getEventSessionOn(locations: PromotionCampaignPublicLocation[], day: string, now?: Date): { location: PromotionCampaignPublicLocation; openNow?: boolean } | null {

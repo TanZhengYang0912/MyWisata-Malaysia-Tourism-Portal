@@ -4,7 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { addMalaysiaCalendarDays } from "@/lib/datetime/date-input";
-import { DEFAULT_LOCALE, isAppLocale } from "@/lib/i18n/locale";
+import { DEFAULT_LOCALE, isAppLocale, type AppLocale } from "@/lib/i18n/locale";
+import { formatEventShortDateRange } from "@/lib/promotion-campaigns/locations";
+import type { DateRange } from "@/lib/customer/explore-events";
 
 // Icon buttons follow the carousel arrows: navy at rest, yellow on hover and press.
 const ICON_BUTTON = "inline-flex h-10 items-center justify-center text-primary transition-[color,transform] duration-150 hover:text-accent active:scale-[0.85] active:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25";
@@ -24,6 +26,11 @@ export function headingFor(day: string, locale: string) {
   const parts = new Intl.DateTimeFormat(locale, options).formatToParts(date);
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
   return `${part("weekday")} ${part("day")} ${part("month")}`;
+}
+
+/** Explore's date label: the day heading for one day, else a short range ("Dec 15 – 19"). */
+export function formatExploreRange(range: DateRange, locale: AppLocale) {
+  return range.from === range.to ? headingFor(range.from, locale) : formatEventShortDateRange(range.from, range.to, locale);
 }
 
 /**
@@ -122,7 +129,6 @@ function EventsMonthPicker({
   anchorRef: React.RefObject<HTMLButtonElement | null>;
 }) {
   const { t } = useTranslation("customer");
-  const [month, setMonth] = useState(`${(date ?? today).slice(0, 7)}-01`);
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   useEffect(() => {
@@ -139,18 +145,6 @@ function EventsMonthPicker({
     return () => document.removeEventListener("pointerdown", onPointerDown);
   }, [anchorRef]);
 
-  const year = Number(month.slice(0, 4));
-  const monthIndex = Number(month.slice(5, 7)) - 1;
-  const leadingBlanks = (new Date(Date.UTC(year, monthIndex, 1)).getUTCDay() + 6) % 7;
-  const length = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
-  const days = Array.from({ length }, (_, index) => addMalaysiaCalendarDays(month, index));
-  // 2024-01-01 is a Monday: the week starts on Monday.
-  const weekdays = Array.from({ length: 7 }, (_, index) => formatDay(addMalaysiaCalendarDays("2024-01-01", index), locale, { weekday: "short" }));
-  const shiftMonth = (step: number) => {
-    const first = new Date(Date.UTC(year, monthIndex + step, 1));
-    setMonth(first.toISOString().slice(0, 10));
-  };
-
   return (
     <div
       ref={dialogRef}
@@ -164,6 +158,60 @@ function EventsMonthPicker({
       }}
       className="absolute right-0 top-[calc(100%+8px)] z-30 w-[min(284px,calc(100vw-32px))] rounded-[8px] border border-border bg-card p-2.5 shadow-[0_10px_26px_rgba(1,0,102,0.12)]"
     >
+      <EventsMonthGrid
+        today={today}
+        locale={locale}
+        countOn={countOn}
+        isSelected={(day) => day === date}
+        isInRange={() => false}
+        onPick={(day) => onSelect(day === date ? null : day)}
+        initialMonth={`${(date ?? today).slice(0, 7)}-01`}
+      />
+      <div className="mt-1 flex justify-end">
+        <button type="button" onClick={() => onSelect(today)} className={SEE_MORE_TEXT}>{t("ui.calendar.today")}</button>
+      </div>
+    </div>
+  );
+}
+
+/** A month of days with each day's event count: past days disabled, chosen days navy, days between range ends tinted. */
+export function EventsMonthGrid({
+  today,
+  locale,
+  countOn,
+  isSelected,
+  isInRange,
+  onPick,
+  initialMonth,
+  autoFocusSelected = true,
+}: {
+  today: string;
+  locale: string;
+  countOn: (day: string) => number;
+  isSelected: (day: string) => boolean;
+  isInRange: (day: string) => boolean;
+  onPick: (day: string) => void;
+  /** YYYY-MM-01 of the month to open on. */
+  initialMonth: string;
+  /** The Explore filter drawer passes false so opening it does not move focus into the grid. */
+  autoFocusSelected?: boolean;
+}) {
+  const { t } = useTranslation("customer");
+  const [month, setMonth] = useState(initialMonth);
+  const year = Number(month.slice(0, 4));
+  const monthIndex = Number(month.slice(5, 7)) - 1;
+  const leadingBlanks = (new Date(Date.UTC(year, monthIndex, 1)).getUTCDay() + 6) % 7;
+  const length = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+  const days = Array.from({ length }, (_, index) => addMalaysiaCalendarDays(month, index));
+  // 2024-01-01 is a Monday: the week starts on Monday.
+  const weekdays = Array.from({ length: 7 }, (_, index) => formatDay(addMalaysiaCalendarDays("2024-01-01", index), locale, { weekday: "short" }));
+  const shiftMonth = (step: number) => {
+    const first = new Date(Date.UTC(year, monthIndex + step, 1));
+    setMonth(first.toISOString().slice(0, 10));
+  };
+
+  return (
+    <div>
       <div className="flex items-center justify-between">
         <button type="button" onClick={() => shiftMonth(-1)} disabled={month <= `${today.slice(0, 7)}-01`} aria-label={t("ui.promotionCampaigns.datePicker.previousMonth")} className={`${ICON_BUTTON} w-8 disabled:cursor-not-allowed disabled:text-primary/20 disabled:active:scale-100`}>
           <ChevronLeft size={22} aria-hidden="true" />
@@ -177,7 +225,8 @@ function EventsMonthPicker({
         {weekdays.map((weekday) => <span key={weekday} aria-hidden="true" className="py-1 text-[11px] text-muted-foreground">{weekday}</span>)}
         {Array.from({ length: leadingBlanks }, (_, index) => <span key={`blank-${index}`} />)}
         {days.map((value, index) => {
-          const selected = value === date;
+          const selected = isSelected(value);
+          const inRange = !selected && isInRange(value);
           const past = value < today;
           const count = past ? 0 : countOn(value);
           return (
@@ -185,21 +234,19 @@ function EventsMonthPicker({
               key={value}
               type="button"
               // Opening the calendar puts focus on the chosen day.
-              autoFocus={selected}
+              autoFocus={autoFocusSelected && selected}
               disabled={past}
-              onClick={() => onSelect(selected ? null : value)}
+              onClick={() => onPick(value)}
               aria-pressed={selected}
+              data-in-range={inRange || undefined}
               aria-label={formatDay(value, locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
-              className={`relative h-10 rounded-[5px] pb-2 text-sm ring-primary hover:ring-1 focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:text-muted-foreground/45 disabled:hover:ring-0 ${selected ? "bg-primary text-primary-foreground" : "text-foreground"}`}
+              className={`relative h-10 rounded-[5px] pb-2 text-sm ring-primary hover:ring-1 focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:text-muted-foreground/45 disabled:hover:ring-0 ${selected ? "bg-primary text-primary-foreground" : inRange ? "rounded-none bg-primary/8 text-foreground" : "text-foreground"}`}
             >
               {index + 1}
               {count > 0 && <b aria-hidden="true" className={`absolute bottom-0.5 left-1/2 -translate-x-1/2 text-[9px] font-extrabold leading-none tabular-nums ${selected ? "text-accent" : "text-primary"}`}>{count}</b>}
             </button>
           );
         })}
-      </div>
-      <div className="mt-1 flex justify-end">
-        <button type="button" onClick={() => onSelect(today)} className={SEE_MORE_TEXT}>{t("ui.calendar.today")}</button>
       </div>
     </div>
   );

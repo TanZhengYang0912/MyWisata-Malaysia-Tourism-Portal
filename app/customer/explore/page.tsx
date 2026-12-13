@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
-import { getCachedComputedActivities } from "@/lib/cache/catalogue-cache";
+import { getCachedComputedActivities, getCachedDirectoryVendors, getCachedPublicPromotionCampaigns } from "@/lib/cache/catalogue-cache";
+import { resolvePromotionCampaignImages } from "@/lib/promotion-campaigns/images";
+import type { PromotionCampaignPublic } from "@/lib/promotion-campaigns/types";
+import type { CustomerVendorCardVendor } from "@/components/customer/vendor-card";
 import { getStatesWithPlaces } from "@/backend/domains/places";
 import { ExploreClient } from "./explore-client";
 import { BRAND_NAME } from "@/lib/i18n/invariant-tokens";
@@ -36,11 +39,40 @@ async function loadWithTransientFallback<T>(load: () => Promise<T>, fallback: T)
   }
 }
 
+type DirectoryVendorRow = {
+  id: string;
+  name: string;
+  logo_url: string | null;
+  outlets: Array<{ id: string; name: string; city: string | null; state: string | null; status: string | null; review_status: string | null }> | null;
+};
+
+/** Active, approved outlets only, as the old Vendors page (`getVendors`) showed them. */
+function toDirectoryVendor(row: DirectoryVendorRow): CustomerVendorCardVendor {
+  return {
+    id: row.id,
+    name: row.name,
+    logoUrl: row.logo_url,
+    outlets: (row.outlets ?? [])
+      .filter((outlet) => (!outlet.status || outlet.status === "active") && (!outlet.review_status || outlet.review_status === "approved"))
+      .map(({ id, name, city, state }) => ({ id, name, city, state })),
+  };
+}
+
 export default async function ExplorePage() {
   const db = await createClient();
-  const [activityLoad, stateLoad] = await Promise.all([
+  const [activityLoad, stateLoad, campaignLoad, directoryVendors] = await Promise.all([
     loadWithTransientFallback(() => getCachedComputedActivities(), []),
     loadWithTransientFallback(() => getStatesWithPlaces(db), []),
+    // A failed campaign read only blanks the events section; products and postcards still render.
+    getCachedPublicPromotionCampaigns().then(
+      (data) => ({ campaigns: resolvePromotionCampaignImages(Array.isArray(data) ? data as unknown as PromotionCampaignPublic[] : []), unavailable: false }),
+      () => ({ campaigns: [] as PromotionCampaignPublic[], unavailable: true }),
+    ),
+    // Without vendors, search simply shows no Vendors section.
+    getCachedDirectoryVendors().then(
+      (rows) => ((rows ?? []) as unknown as DirectoryVendorRow[]).map(toDirectoryVendor),
+      () => [] as CustomerVendorCardVendor[],
+    ),
   ]);
 
   // States with at least one listed product; the board hides the rest (no new read).
@@ -52,6 +84,9 @@ export default async function ExplorePage() {
       statesWithPlaces={stateLoad.value}
       listedStates={listedStates}
       dataUnavailable={activityLoad.unavailable || stateLoad.unavailable}
+      campaigns={campaignLoad.campaigns}
+      campaignsUnavailable={campaignLoad.unavailable}
+      directoryVendors={directoryVendors}
     />
   );
 }

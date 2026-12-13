@@ -3,21 +3,23 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
+import { ChevronLeft, ChevronRight, MapPin, RotateCcw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { DiscoveryResult } from "@/backend/core/types";
 import { MalaysiaStateOutline, stateAnchor } from "@/components/demo-map/malaysia-state-map";
 import { SeeMoreLink } from "@/components/customer/see-more-link";
-import { ReferencePrice } from "@/components/shared/reference-price";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { activityToMapPlace } from "@/lib/demo-map/adapt";
 import { DEMO_STATES } from "@/lib/demo-map/data";
 import { MALAYSIA_DESTINATIONS, selectListedDestinations, type MalaysiaDestination } from "@/lib/customer/malaysia-destinations";
 import { localizeMalaysiaDestination, localizeMalaysiaState } from "@/lib/i18n/malaysia-states";
-import { buildActivityPath } from "@/lib/customer/navigation-context";
 import { assignPostcardSlots, type BoardRegion, getPostcardBoardLayout, regionTransform, slotPin, stringPaths, toBoardPoint } from "@/lib/customer/postcard-board";
-import { getOutletShopHref } from "@/lib/customer/shop-navigation";
+import { getMalaysiaDateInputValue } from "@/lib/datetime/date-input";
+import { DEFAULT_LOCALE, isAppLocale } from "@/lib/i18n/locale";
+import { resolveEventLocationState } from "@/lib/promotion-campaigns/event-state-counts";
+import { formatEventShortDateRange } from "@/lib/promotion-campaigns/locations";
+import type { PromotionCampaignPublic, PromotionCampaignPublicLocation } from "@/lib/promotion-campaigns/types";
 
 const FLIP_AFTER_MS = 350;
 
@@ -25,8 +27,9 @@ type Postcard = {
   dest: MalaysiaDestination;
   stateId: string;
   count: number;
-  picks: DiscoveryResult[];
-  ps: DiscoveryResult | null;
+  /** Stops in this state that have not ended, by start date. */
+  events: { campaign: PromotionCampaignPublic; stop: PromotionCampaignPublicLocation }[];
+  eventCount: number;
   seeAllHref: string;
   mapPoint: { x: number; y: number };
   region: BoardRegion;
@@ -41,9 +44,6 @@ function tilt(stateId: string) {
   return ((Math.abs(hash) % 101) / 100 - 0.5) * 10;
 }
 
-const activityHref = (activity: DiscoveryResult, returnTo: string) =>
-  activity.categorySlug === "accommodation" ? getOutletShopHref(activity.outlet.id) : buildActivityPath(activity.id, returnTo, activity.outlet.id);
-
 /**
  * Explore › Destinations: a postcard per state pinned around a Malaysia map, a
  * string from each card to its state. A card or a state opens that postcard,
@@ -52,18 +52,20 @@ const activityHref = (activity: DiscoveryResult, returnTo: string) =>
 export function ExplorePostcardBoard({
   activities,
   listedStates,
+  campaigns,
   statesWithPlaces,
-  returnTo,
-  onSponsoredClick,
+  onShowList,
 }: {
   activities: DiscoveryResult[];
-  /** States with a listed product; others get no postcard. Omit to show all. */
+  /** States with a listed product; a state with a current event stop gets a postcard too. Omit to show all. */
   listedStates?: string[];
+  campaigns: PromotionCampaignPublic[];
   statesWithPlaces: string[];
-  returnTo: string;
-  onSponsoredClick: (activity: DiscoveryResult) => void;
+  /** Opens the List filtered to this state (English state name). */
+  onShowList: (state: string) => void;
 }) {
-  const { t } = useTranslation("customer");
+  const { t, i18n } = useTranslation("customer");
+  const locale = isAppLocale(i18n?.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
   const [hot, setHot] = useState<string | null>(null);
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   const [flipped, setFlipped] = useState(false);
@@ -76,20 +78,35 @@ export function ExplorePostcardBoard({
       const stateId = activityToMapPlace(activity).stateId;
       byState.set(stateId, [...(byState.get(stateId) ?? []), activity]);
     }
-    const cards = selectListedDestinations(MALAYSIA_DESTINATIONS, listedStates).flatMap((dest) => {
+    const today = getMalaysiaDateInputValue();
+    const eventsByState = new Map<string, Postcard["events"]>();
+    for (const campaign of campaigns) {
+      for (const stop of campaign.locations) {
+        if (stop.endsOn < today) continue;
+        const stateId = resolveEventLocationState(stop);
+        if (stateId) eventsByState.set(stateId, [...(eventsByState.get(stateId) ?? []), { campaign, stop }]);
+      }
+    }
+    const stateIdOf = (name: string) => DEMO_STATES.find((item) => item.name === name)?.id;
+    // Q1: a state with a current event stop keeps its postcard even with no listed product.
+    const listed = listedStates && new Set(selectListedDestinations(MALAYSIA_DESTINATIONS, listedStates).map((dest) => dest.state));
+    const destinations = listed
+      ? MALAYSIA_DESTINATIONS.filter((dest) => listed.has(dest.state) || eventsByState.has(stateIdOf(dest.state) ?? ""))
+      : MALAYSIA_DESTINATIONS;
+    const cards = destinations.flatMap((dest) => {
       const state = DEMO_STATES.find((item) => item.name === dest.state);
       const point = state && stateAnchor(state.id);
       if (!state || !point) return [];
       const region: BoardRegion = state.region === "Borneo" ? "borneo" : "peninsular";
       const list = byState.get(state.id) ?? [];
-      const picks = list.slice(0, 3);
+      const events = [...(eventsByState.get(state.id) ?? [])].sort((a, b) => a.stop.startsOn.localeCompare(b.stop.startsOn));
       const slug = dest.state.toLowerCase().replace(/\s+/g, "-");
       return [{
         dest,
         stateId: state.id,
         count: list.length,
-        picks,
-        ps: list.find((activity) => activity.sponsorship && !picks.includes(activity)) ?? null,
+        events,
+        eventCount: new Set(events.map(({ campaign }) => campaign.id)).size,
         seeAllHref: statesWithPlaces.includes(dest.state) ? `/customer/place/${slug}` : `/customer/destination/${encodeURIComponent(slug)}`,
         mapPoint: point,
         region,
@@ -100,7 +117,7 @@ export function ExplorePostcardBoard({
     // Slots are assigned on the fixed base board, so the card order never changes with the viewport.
     const slots = assignPostcardSlots(cards.map((card) => ({ id: card.stateId, ...toBoardPoint(card.mapPoint, card.region) })));
     return cards.map((card) => ({ ...card, slot: slots[card.stateId] })).sort((a, b) => a.slot - b.slot);
-  }, [activities, listedStates, statesWithPlaces]);
+  }, [activities, campaigns, listedStates, statesWithPlaces]);
 
   // The parent gives the viewport its width and height; the board is laid out to fill it (one measure per frame).
   useEffect(() => {
@@ -149,6 +166,10 @@ export function ExplorePostcardBoard({
     const index = postcards.findIndex((card) => card.stateId === stateId);
     if (index >= 0) openAt(index);
   };
+  const closeDialog = () => {
+    clearTimeout(flipTimer.current);
+    setOpenIndex(null);
+  };
   const step = (delta: number) => setOpenIndex((index) => (index === null ? index : (index + delta + postcards.length) % postcards.length));
   const hover = (stateId: string, on: boolean) => setHot((current) => (on ? stateId : current === stateId ? null : current));
   const current = openIndex === null ? null : postcards[openIndex];
@@ -165,25 +186,30 @@ export function ExplorePostcardBoard({
           <small className="block font-[family-name:var(--font-display)] text-[6.5cqw] italic leading-none text-[color:var(--mw-paper-accent)]">{t("ui.explore.postcard.greetingsFrom")}</small>
           <b className={`block whitespace-nowrap font-[family-name:var(--font-display)] ${stateLabel.length > 12 ? "text-[7.5cqw]" : "text-[10cqw]"} font-extrabold uppercase leading-[0.95] text-[color:var(--mw-paper-ink)]`}>{stateLabel}</b>
         </span>
+        {card.eventCount > 0 && (
+          <span className="absolute right-[5cqw] top-[5cqw] rounded-full bg-accent px-2 py-0.5 text-[11px] font-extrabold text-primary shadow">
+            {t("ui.explore.postcard.eventCount", { count: card.eventCount })}
+          </span>
+        )}
       </span>
       </span>
     );
   };
 
-  const pick = (activity: DiscoveryResult) => (
+  const eventRow = ({ campaign, stop }: Postcard["events"][number]) => (
     <Link
-      key={activity.id}
-      href={activityHref(activity, returnTo)}
-      onClick={() => { if (activity.sponsorship) onSponsoredClick(activity); }}
+      key={`${campaign.id}-${stop.id}`}
+      href={`/customer/events/${encodeURIComponent(campaign.slug)}?stop=${encodeURIComponent(stop.id)}`}
       className="flex min-w-0 items-center gap-3 rounded-md hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
-      {activity.image
-        // eslint-disable-next-line @next/next/no-img-element -- catalogue product image, as in StoryMap
-        ? <img src={activity.image} alt="" loading="lazy" className="h-10 w-10 shrink-0 -rotate-3 rounded object-cover shadow" />
-        : <span aria-hidden="true" className="h-10 w-10 shrink-0 rounded bg-muted" />}
+      {campaign.posterUrl
+        // eslint-disable-next-line @next/next/no-img-element -- event poster thumbnail, as the product picks were
+        ? <img src={campaign.posterUrl} alt="" loading="lazy" className="h-[55px] w-11 shrink-0 -rotate-3 rounded object-cover shadow" />
+        : <span aria-hidden="true" className="h-[55px] w-11 shrink-0 -rotate-3 rounded bg-muted" />}
       <span className="min-w-0">
-        <span className="block truncate text-sm font-semibold">{activity.name}</span>
-        <ReferencePrice amountMYR={Number(activity.price)} className="tabular-nums text-xs font-bold text-[color:var(--mw-paper-ink)]" />
+        <span className="block truncate text-sm font-semibold">{campaign.title}</span>
+        <span className="block text-xs font-bold tabular-nums">{t("ui.explore.postcard.until", { date: formatEventShortDateRange(stop.endsOn, stop.endsOn, locale) })}</span>
+        <span className="flex min-w-0 items-center gap-1 text-xs"><MapPin size={12} aria-hidden="true" className="shrink-0" /><span className="truncate">{stop.name}</span></span>
       </span>
     </Link>
   );
@@ -195,17 +221,9 @@ export function ExplorePostcardBoard({
         <div className="flex min-w-0 flex-col gap-3">
           <p className="font-[family-name:var(--font-display)] text-2xl font-bold italic leading-none">{t("ui.explore.postcard.wishYouWereHere")}</p>
           <p className="font-[family-name:var(--font-display)] italic leading-snug">{localized.tagline}</p>
-          {card.picks.map(pick)}
-          {card.ps && (
-            <Link
-              href={activityHref(card.ps, returnTo)}
-              onClick={() => onSponsoredClick(card.ps!)}
-              className="mt-auto flex flex-wrap items-center gap-2 font-[family-name:var(--font-display)] italic text-[color:var(--mw-paper-accent)] hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-            >
-              {t("ui.explore.postcard.ps", { name: card.ps.name })}
-              <span className="font-sans text-[10px] font-extrabold uppercase not-italic tracking-[0.14em] opacity-70">{t("ui.labels.sponsored")}</span>
-            </Link>
-          )}
+          {card.events.length
+            ? card.events.map(eventRow)
+            : <p className="font-[family-name:var(--font-display)] italic opacity-70">{t("ui.explore.postcard.noEvents")}</p>}
         </div>
         <div aria-hidden="true" className="hidden bg-[color:var(--mw-paper-ink)]/20 sm:block" />
         <div className="flex flex-col items-end gap-4">
@@ -216,9 +234,14 @@ export function ExplorePostcardBoard({
           </div>
           <div aria-hidden="true" className="grid size-24 -rotate-12 place-content-center rounded-full border-2 border-[color:var(--mw-paper-ink)]/40 p-2 text-center text-[10px] font-extrabold uppercase leading-snug tracking-[0.1em] text-[color:var(--mw-paper-ink)]/60">
             <span>{localized.state}</span>
-            <span>{t("ui.place.placesToVisit", { count: card.count })}</span>
+            <span>{t("ui.explore.postcard.eventCount", { count: card.eventCount })}</span>
           </div>
-          <div className="mt-auto [--primary:var(--mw-paper-ink)]">
+          <div className="mt-auto flex flex-col items-end gap-2 [--primary:var(--mw-paper-ink)]">
+            {card.eventCount > 0 && (
+              <Button type="button" size="sm" className="rounded-full hover:bg-accent hover:text-primary" onClick={() => { closeDialog(); onShowList(card.dest.state); }}>
+                {t("ui.explore.postcard.seeInList")}
+              </Button>
+            )}
             <SeeMoreLink href={card.seeAllHref} ariaLabel={t("ui.explore.postcard.seeAll", { count: card.count, state: localized.state })} />
           </div>
         </div>
@@ -326,7 +349,7 @@ export function ExplorePostcardBoard({
         ))}
       </div>
 
-      <Dialog open={current !== null} onOpenChange={(next) => { if (!next) { clearTimeout(flipTimer.current); setOpenIndex(null); } }}>
+      <Dialog open={current !== null} onOpenChange={(next) => { if (!next) closeDialog(); }}>
         {current && (
           <DialogContent
             className="max-h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] gap-3 overflow-y-auto p-4 sm:max-w-[640px] sm:p-5"

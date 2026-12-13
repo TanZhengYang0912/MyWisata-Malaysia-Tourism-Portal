@@ -23,8 +23,6 @@ describe("customer header navigation", () => {
     expect(CUSTOMER_NAV.map((item) => item.href)).toEqual([
       "/customer",
       "/customer/explore",
-      "/customer/events",
-      "/customer/vendors",
       "/customer/trip",
     ]);
     expect(CUSTOMER_NAV[0]).toMatchObject({ href: "/customer", label: "Home" });
@@ -94,12 +92,15 @@ describe("customer header navigation", () => {
   });
 
   it("matches primary sections for detail routes without trusting unknown sources", () => {
-    expect(isCustomerNavActive("/customer/activity/p1", "/customer/vendors", "vendor")).toBe(true);
-    expect(isCustomerNavActive("/customer/products/p1", "/customer/vendors", "unexpected")).toBe(true);
-    expect(isCustomerNavActive("/customer/vendor/v1/outlet/o1", "/customer/vendors")).toBe(true);
-    expect(isCustomerNavActive("/customer/events/event/vendor", "/customer/events")).toBe(true);
+    // Events and vendors live inside Explore now, so their detail pages light up Explore.
+    expect(isCustomerNavActive("/customer/activity/p1", "/customer/explore", "vendor")).toBe(true);
+    expect(isCustomerNavActive("/customer/products/p1", "/customer/explore", "unexpected")).toBe(true);
+    expect(isCustomerNavActive("/customer/vendor/v1/outlet/o1", "/customer/explore")).toBe(true);
+    expect(isCustomerNavActive("/customer/vendors/abc", "/customer/explore")).toBe(true);
+    expect(isCustomerNavActive("/customer/events/demo-popup-fiesta", "/customer/explore")).toBe(true);
+    expect(isCustomerNavActive("/customer/events/event/vendor", "/customer/explore")).toBe(true);
     expect(isCustomerNavActive("/customer/place/penang", "/customer/explore")).toBe(true);
-    expect(isCustomerNavActive("/customer/vendorish", "/customer/vendors")).toBe(false);
+    expect(isCustomerNavActive("/customer/vendorish", "/customer/explore")).toBe(false);
     expect(isCustomerNavActive("/customer/activity", "/customer/explore")).toBe(false);
   });
 

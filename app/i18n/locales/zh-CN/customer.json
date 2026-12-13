@@ -2387,7 +2387,15 @@
       "chooseAnEvent": "选择活动",
       "eventCalendarAsideTitle": "先选时间，再选分店",
       "eventCalendarAsideDescription": "选择活动后查看分店、时间和剩余名额。",
-      "eventCalendarLoadFailed": "活动日历加载失败。"
+      "eventCalendarLoadFailed": "活动日历加载失败。",
+      "eventHero": {
+        "openUntil": "今天开放 · 至 {{date}}",
+        "startsOn": "即将开始 · {{date}} 起",
+        "viewEvent": "查看活动",
+        "pause": "暂停",
+        "play": "播放"
+      },
+      "exploreByState": "按州探索"
     },
     "destination": {
       "notFound": "未找到目的地",
@@ -2461,11 +2469,15 @@
         "wishYouWereHere": "真希望你也在这里！",
         "seeAll_one": "查看{{state}}全部 {{count}} 个",
         "seeAll_other": "查看{{state}}全部 {{count}} 个",
-        "ps": "附言：试试{{name}}",
         "flip": "翻面",
         "previous": "上一张明信片",
         "next": "下一张明信片",
-        "open": "打开{{state}}明信片"
+        "open": "打开{{state}}明信片",
+        "eventCount_one": "{{count}} 个活动",
+        "eventCount_other": "{{count}} 个活动",
+        "noEvents": "这里暂时没有活动。",
+        "until": "至 {{date}}",
+        "seeInList": "在列表中查看"
       },
       "filterByCategory": "按类别筛选",
       "clear": "清除",
@@ -2489,7 +2501,13 @@
       "timeRangeHelp": "只显示整个时间段都营业的分店。",
       "emptyExperienceFilters": "试试其他筛选组合，或清除筛选条件。",
       "results_one": "{{count}} 个结果",
-      "results_other": "{{count}} 个结果"
+      "results_other": "{{count}} 个结果",
+      "moreAroundMalaysia": "更多马来西亚好去处",
+      "noEvents": "目前没有活动。",
+      "rangeEmpty": "这几天没有活动。",
+      "dateFilter": "日期",
+      "allDates": "所有日期",
+      "atEvent": "在 {{event}}"
     },
     "place": {
       "notFound": "未找到地点",

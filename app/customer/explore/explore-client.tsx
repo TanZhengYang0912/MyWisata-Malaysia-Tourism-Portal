@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { localizeMalaysiaState } from "@/lib/i18n/malaysia-states";
-import { Compass, Map, MapPin, X } from "lucide-react";
+import { CalendarDays, LayoutList, Map, MapPin, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import * as catalogueDomain from "@/backend/domains/catalogue";
 import { ActivityCard } from "@/components/customer/activity-card";
@@ -21,15 +21,29 @@ import { groupAccommodationByProperty, rankDiscoveryResults } from "@/lib/custom
 import type { DiscoveryResult, SponsoredPlacement } from "@/backend/core/types";
 import { CATEGORY_DETAILS } from "@/lib/customer/category-details";
 import { canonicalCategorySlug, type RealCategorySlug } from "@/lib/customer/discovery-categories";
+import { CustomerSectionHeader } from "@/components/customer/customer-page-shell";
+import { EventCard } from "@/components/customer/event-card";
+import { VendorCard, type CustomerVendorCardVendor } from "@/components/customer/vendor-card";
+import { EventsMonthGrid, formatExploreRange, SEE_MORE_TEXT } from "@/app/customer/events/events-date-header";
+import { filterExploreEvents, matchExploreVendors, nextDateRange, parseExploreDateRange, type DateRange } from "@/lib/customer/explore-events";
+import { getMalaysiaDateInputValue } from "@/lib/datetime/date-input";
+import { DEFAULT_LOCALE, isAppLocale } from "@/lib/i18n/locale";
+import type { PromotionCampaignPublic } from "@/lib/promotion-campaigns/types";
 
 type ExploreTab = "destinations" | "experiences";
 type ExperienceSort = "recommended" | "name_asc" | "price_asc" | "rating_desc";
 const EXPERIENCE_PAGE_SIZE = 8;
+const VENDOR_RESULT_LIMIT = 12;
 
-function buildExploreHref(filters: DiscoveryQuery, tab: ExploreTab, sort: ExperienceSort = "recommended", page = 1) {
+function buildExploreHref(filters: DiscoveryQuery, tab: ExploreTab, sort: ExperienceSort = "recommended", page = 1, range: DateRange | null = null) {
   const params = serializeDiscoveryQuery(filters);
   if (tab === "experiences") {
     params.set("tab", "experiences");
+    // The List's date range (Map ignores dates).
+    if (range) {
+      params.set("from", range.from);
+      params.set("to", range.to);
+    }
     if (sort !== "recommended") params.set("sort", sort);
     else params.delete("sort");
     if (page > 1) params.set("page", String(page));
@@ -83,13 +97,24 @@ export function ExploreClient({
   statesWithPlaces = [],
   listedStates,
   dataUnavailable = false,
+  campaigns = [],
+  campaignsUnavailable = false,
+  directoryVendors = [],
 }: {
   initialActivities: ComputedActivity[];
   statesWithPlaces?: string[];
   listedStates?: string[];
   dataUnavailable?: boolean;
+  campaigns?: PromotionCampaignPublic[];
+  campaignsUnavailable?: boolean;
+  directoryVendors?: CustomerVendorCardVendor[];
 }) {
-  const { t } = useTranslation("customer");
+  const { t, i18n } = useTranslation("customer");
+  const locale = isAppLocale(i18n?.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
+  const [today] = useState(() => getMalaysiaDateInputValue());
+  // The clock is read after mount so server and client markup agree (as on the Events page).
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => setNow(new Date()), []);
   const router = useRouter();
   const searchParams = useSearchParams();
   const db = useMemo(() => (
@@ -104,6 +129,9 @@ export function ExploreClient({
     return searchParams.get("tab") === "experiences" ? normalizeExperienceFilters(parsed) : parsed;
   });
   const [sort, setSort] = useState<ExperienceSort>(() => readExperienceSort(searchParams.get("sort")));
+  const [dateRange, setDateRange] = useState<DateRange | null>(() => (
+    searchParams.get("tab") === "experiences" ? parseExploreDateRange({ from: searchParams.get("from"), to: searchParams.get("to") }, today) : null
+  ));
   const activeSort = tab === "experiences" ? sort : "recommended";
   const [debouncedQuery, setDebouncedQuery] = useState(filters.q);
   // The cached candidates arrive in popularity order; the default view is ⭐ first, then name.
@@ -124,11 +152,11 @@ export function ExploreClient({
 
   useEffect(() => {
     if (tab !== "experiences") return;
-    const canonicalHref = buildExploreHref(filters, "experiences", activeSort, currentExperiencePage);
+    const canonicalHref = buildExploreHref(filters, "experiences", activeSort, currentExperiencePage, dateRange);
     const canonicalQuery = canonicalHref.split("?")[1] ?? "";
     if (searchParams.toString() === canonicalQuery) return;
     router.replace(canonicalHref);
-  }, [activeSort, currentExperiencePage, filters, router, searchParams, tab]);
+  }, [activeSort, currentExperiencePage, dateRange, filters, router, searchParams, tab]);
 
   useEffect(() => {
     const html = document.documentElement;
@@ -284,13 +312,14 @@ export function ExploreClient({
   }, [activities, recordSponsoredEvent]);
 
   const hasActiveFilters = Boolean(
-    filters.q.trim() || filters.state || filters.categories.length || filters.types.length || filters.priceMax !== null || filters.operatingDays.length || filters.hoursMode !== "during" || filters.timeAt || filters.timeFrom || filters.timeTo || filters.overnight || filters.openNow ||
+    dateRange || filters.q.trim() || filters.state || filters.categories.length || filters.types.length || filters.priceMax !== null || filters.operatingDays.length || filters.hoursMode !== "during" || filters.timeAt || filters.timeFrom || filters.timeTo || filters.overnight || filters.openNow ||
     filters.freeOnly || filters.bookableOnly || filters.hiddenGemOnly || filters.familyFriendlyOnly || filters.coupleFriendlyOnly,
   );
 
   // One removable chip per applied experience facet; the Filters count is the chip count.
-  const experienceChips: { key: string; label: string; icon?: boolean; remove: Partial<DiscoveryQuery> }[] = [
-    ...(filters.state && filters.state !== "All Malaysia" ? [{ key: "state", label: localizeMalaysiaState(filters.state, t), icon: true, remove: { state: null } }] : []),
+  const experienceChips: { key: string; label: string; icon?: "state" | "date"; remove: Partial<DiscoveryQuery> }[] = [
+    ...(dateRange ? [{ key: "date", label: formatExploreRange(dateRange, locale), icon: "date" as const, remove: {} }] : []),
+    ...(filters.state && filters.state !== "All Malaysia" ? [{ key: "state", label: localizeMalaysiaState(filters.state, t), icon: "state" as const, remove: { state: null } }] : []),
     ...filters.categories.map((category) => ({
       key: `category-${category}`,
       label: t(`categories.${category}`),
@@ -306,31 +335,62 @@ export function ExploreClient({
     const merged = { ...filters, ...patch };
     const next = tab === "experiences" ? normalizeExperienceFilters(merged) : merged;
     setFilters(next);
-    router.replace(buildExploreHref(next, tab, activeSort));
+    router.replace(buildExploreHref(next, tab, activeSort, 1, dateRange));
   };
+
+  const changeDateRange = (next: DateRange | null) => {
+    setDateRange(next);
+    router.replace(buildExploreHref(filters, "experiences", activeSort, 1, next));
+  };
+
+  // Events matching every List filter; the calendar counts ignore search and state, like the Events page.
+  const visibleEvents = useMemo(
+    () => filterExploreEvents(campaigns, { today, q: filters.q, state: filters.state, range: dateRange }),
+    [campaigns, dateRange, filters.q, filters.state, today],
+  );
+  // ponytail: per-day counts recompute on render; cache by day if events grow past ~100.
+  const countEventsOn = (day: string) => filterExploreEvents(campaigns, { today, q: "", state: null, range: { from: day, to: day } }).length;
+  // ponytail: vendor results capped at 12, add Pagination if users search broad terms.
+  const vendorResults = useMemo(
+    () => matchExploreVendors(filters.q, directoryVendors, campaigns, today).slice(0, VENDOR_RESULT_LIMIT),
+    [campaigns, directoryVendors, filters.q, today],
+  );
+  const eventDay = dateRange && dateRange.from === dateRange.to ? dateRange.from : null;
 
   const changeTab = (nextTab: ExploreTab) => {
     // Destinations has no filter controls, so filters set on Experiences must not silently shape the postcard board.
     const nextFilters = nextTab === "experiences" ? normalizeExperienceFilters(filters) : parseDiscoveryQuery(new URLSearchParams());
     setTab(nextTab);
     setFilters(nextFilters);
-    router.replace(buildExploreHref(nextFilters, nextTab, nextTab === "experiences" ? sort : "recommended"));
+    // Map ignores dates (D4), so leaving the List drops the range.
+    const nextRange = nextTab === "experiences" ? dateRange : null;
+    setDateRange(nextRange);
+    router.replace(buildExploreHref(nextFilters, nextTab, nextTab === "experiences" ? sort : "recommended", 1, nextRange));
+  };
+
+  // A postcard's "See in list": the List filtered to that state (Map keeps no other filters).
+  const showStateInList = (state: string) => {
+    const nextFilters = normalizeExperienceFilters({ ...parseDiscoveryQuery(new URLSearchParams()), state });
+    setTab("experiences");
+    setFilters(nextFilters);
+    router.replace(buildExploreHref(nextFilters, "experiences", sort));
   };
 
   const changeExperienceSort = (nextSort: ExperienceSort) => {
     setSort(nextSort);
-    router.replace(buildExploreHref(filters, "experiences", nextSort));
+    router.replace(buildExploreHref(filters, "experiences", nextSort, 1, dateRange));
   };
 
   const changeExperiencePage = (page: number) => {
     const nextPage = Math.min(Math.max(page, 1), totalExperiencePages);
-    router.replace(buildExploreHref(filters, "experiences", activeSort, nextPage));
+    router.replace(buildExploreHref(filters, "experiences", activeSort, nextPage, dateRange));
   };
 
   const clearFilters = () => {
     const next: DiscoveryQuery = { q: "", state: null, categories: [], types: [], priceMax: null, operatingDays: [], hoursMode: "during", timeAt: null, timeFrom: null, timeTo: null, overnight: false, openNow: false, freeOnly: false, bookableOnly: false, hiddenGemOnly: false, familyFriendlyOnly: false, coupleFriendlyOnly: false };
     setFilters(next);
     setSort("recommended");
+    setDateRange(null);
     router.replace(buildExploreHref(next, tab, "recommended"));
   };
 
@@ -345,7 +405,7 @@ export function ExploreClient({
       <div className="shrink-0">
         <CustomerPageTitle
           eyebrow={t("ui.explore.eyebrow")}
-          title={tab === "experiences" ? t("ui.explore.experiencePageTitle") : t("ui.explore.title")}
+          title={t("ui.explore.title")}
           actions={
             <div className="ml-auto inline-flex shrink-0 rounded-full border border-border bg-card p-1 lg:ml-0">
               <button
@@ -359,7 +419,7 @@ export function ExploreClient({
                 }`}
               >
                 <Map size={15} aria-hidden="true" />
-                {t("ui.explore.destinations")}
+                {t("ui.promotionCampaigns.views.map")}
               </button>
               <button
                 type="button"
@@ -371,8 +431,8 @@ export function ExploreClient({
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                <Compass size={15} aria-hidden="true" />
-                {t("ui.explore.experiences")}
+                <LayoutList size={15} aria-hidden="true" />
+                {t("ui.promotionCampaigns.views.list")}
               </button>
             </div>
           }
@@ -381,7 +441,7 @@ export function ExploreClient({
 
       {/* Destinations tab */}
       {tab === "destinations" && (
-        <ExplorePostcardBoard activities={displayActivities} listedStates={listedStates} statesWithPlaces={statesWithPlaces} returnTo={buildExploreHref(filters, tab)} onSponsoredClick={(activity) => recordSponsoredEvent(activity, "click")} />
+        <ExplorePostcardBoard activities={displayActivities} listedStates={listedStates} campaigns={campaigns} statesWithPlaces={statesWithPlaces} onShowList={showStateInList} />
       )}
 
       {/* Experiences tab */}
@@ -412,10 +472,11 @@ export function ExploreClient({
                       key={chip.key}
                       type="button"
                       aria-label={t("ui.discovery.removeFilter", { label: chip.label })}
-                      onClick={() => updateFilters(chip.remove)}
+                      onClick={() => (chip.key === "date" ? changeDateRange(null) : updateFilters(chip.remove))}
                       className="inline-flex h-[34px] items-center gap-2 rounded-full border-[1.5px] border-primary pl-3 pr-2.5 text-[13px] font-bold text-primary transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
                     >
-                      {chip.icon && <MapPin size={15} aria-hidden="true" />}
+                      {chip.icon === "state" && <MapPin size={15} aria-hidden="true" />}
+                      {chip.icon === "date" && <CalendarDays size={15} aria-hidden="true" />}
                       {chip.label}
                       <X size={15} aria-hidden="true" />
                     </button>
@@ -425,6 +486,43 @@ export function ExploreClient({
                   </button>
                 </div>
               )}
+              <section aria-labelledby="explore-events-heading" className="mb-10">
+                <CustomerSectionHeader
+                  id="explore-events-heading"
+                  title={dateRange ? formatExploreRange(dateRange, locale) : t("ui.promotionCampaigns.allEvents")}
+                  action={campaignsUnavailable ? undefined : <span className="text-sm font-semibold text-muted-foreground">{t("ui.promotionCampaigns.map.eventCount", { count: visibleEvents.length })}</span>}
+                />
+                {campaignsUnavailable ? (
+                  <div role="alert" className="rounded-2xl border border-destructive/25 bg-destructive/5 p-5">
+                    <p className="font-semibold text-foreground">{t("ui.promotionCampaigns.loadError")}</p>
+                  </div>
+                ) : visibleEvents.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-border p-10 text-center text-sm font-semibold text-foreground">
+                    {t(dateRange ? (eventDay ? "ui.promotionCampaigns.dateEmpty" : "ui.explore.rangeEmpty") : "ui.explore.noEvents")}
+                  </div>
+                ) : (
+                  // ponytail: all matching events render unpaged; add Pagination (8) if the event count grows.
+                  <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                    {visibleEvents.map((campaign) => <EventCard key={campaign.id} campaign={campaign} day={eventDay} now={now} />)}
+                  </div>
+                )}
+              </section>
+              {vendorResults.length > 0 && (
+                <section aria-labelledby="explore-vendors-heading" className="mb-10">
+                  <CustomerSectionHeader id="explore-vendors-heading" title={t("navigation.search")} />
+                  <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
+                    {vendorResults.map((vendor, index) => (
+                      <VendorCard
+                        key={vendor.id}
+                        vendor={vendor}
+                        index={index}
+                        info={vendor.eventTitle ? <span className="text-xs font-semibold text-emerald-700">{t("ui.explore.atEvent", { event: vendor.eventTitle })}</span> : undefined}
+                      />
+                    ))}
+                  </div>
+                </section>
+              )}
+              <CustomerSectionHeader id="explore-products-heading" title={t("ui.explore.moreAroundMalaysia")} />
               {displayActivities.length === 0 ? (
                 dataUnavailable ? null : (
                   <div className="rounded-2xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
@@ -437,8 +535,8 @@ export function ExploreClient({
                 <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
                   {visibleActivities.map((a) => (
                     a.property
-                      ? <ActivityCard key={a.id} activity={a} returnTo={buildExploreHref(filters, tab, activeSort, currentExperiencePage)} onSponsoredClick={a.sponsorship ? () => recordSponsoredEvent(a, "click") : undefined} />
-                      : <ActivityCard key={a.id} listing={toDiscoveryCatalogueCard(a)} returnTo={buildExploreHref(filters, tab, activeSort, currentExperiencePage)} onSponsoredClick={a.sponsorship ? () => recordSponsoredEvent(a, "click") : undefined} />
+                      ? <ActivityCard key={a.id} activity={a} returnTo={buildExploreHref(filters, tab, activeSort, currentExperiencePage, dateRange)} onSponsoredClick={a.sponsorship ? () => recordSponsoredEvent(a, "click") : undefined} />
+                      : <ActivityCard key={a.id} listing={toDiscoveryCatalogueCard(a)} returnTo={buildExploreHref(filters, tab, activeSort, currentExperiencePage, dateRange)} onSponsoredClick={a.sponsorship ? () => recordSponsoredEvent(a, "click") : undefined} />
                   ))}
                 </div>
               )}
@@ -468,6 +566,22 @@ export function ExploreClient({
               </DialogDescription>
             </DialogHeader>
             <div className="min-h-0 flex-1 overflow-y-auto p-5">
+                <section aria-labelledby="explore-date-filter-heading" className="mb-6 border-b border-border pb-5">
+                  <div className="mb-2 flex items-center justify-between gap-3">
+                    <h3 id="explore-date-filter-heading" className="text-sm font-bold text-foreground">{t("ui.explore.dateFilter")}</h3>
+                    {dateRange && <button type="button" onClick={() => changeDateRange(null)} className={SEE_MORE_TEXT}>{t("ui.explore.allDates")}</button>}
+                  </div>
+                  <EventsMonthGrid
+                    today={today}
+                    locale={locale}
+                    countOn={countEventsOn}
+                    isSelected={(day) => day === dateRange?.from || day === dateRange?.to}
+                    isInRange={(day) => Boolean(dateRange && day > dateRange.from && day < dateRange.to)}
+                    onPick={(day) => changeDateRange(nextDateRange(dateRange, day))}
+                    initialMonth={`${(dateRange?.from ?? today).slice(0, 7)}-01`}
+                    autoFocusSelected={false}
+                  />
+                </section>
                 <CustomerDiscoveryFilterPanel
                   layout="sidebar"
                   mode="experiences"
@@ -484,7 +598,7 @@ export function ExploreClient({
                 {t("ui.actions.clearFilters")}
               </button>
               <Button type="button" className="h-11 flex-1 rounded-xl font-bold" onClick={() => setExperienceFiltersOpen(false)}>
-                {t("ui.explore.showResultsCount", { count: displayActivities.length })}
+                {t("ui.explore.showResultsCount", { count: displayActivities.length + visibleEvents.length })}
               </Button>
             </div>
           </DialogContent>

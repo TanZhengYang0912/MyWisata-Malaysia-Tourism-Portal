@@ -24,8 +24,6 @@ export const CUSTOMER_FOOTER_GROUPS: CustomerFooterGroup[] = [
     titleKey: "footer.groups.discover",
     links: [
       { href: "/customer/explore", labelKey: "navigation.explore" },
-      { href: "/customer/events", labelKey: "navigation.events" },
-      { href: "/customer/vendors", labelKey: "navigation.search" },
       { href: "/customer/trip", labelKey: "footer.links.tripPlanner" },
       { href: "/customer/vouchers", labelKey: "footer.links.vouchers" },
     ],

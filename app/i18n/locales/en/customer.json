@@ -2387,7 +2387,15 @@
       "destinationCarouselControls": "Destination carousel controls",
       "explorationPrompt": "Choose a destination to start exploring",
       "swipeDestinations_one": "Swipe to explore all {{count}} states.",
-      "swipeDestinations_other": "Swipe to explore all {{count}} states."
+      "swipeDestinations_other": "Swipe to explore all {{count}} states.",
+      "eventHero": {
+        "openUntil": "Open today · until {{date}}",
+        "startsOn": "Coming soon · from {{date}}",
+        "viewEvent": "View event",
+        "pause": "Pause",
+        "play": "Play"
+      },
+      "exploreByState": "Explore by state"
     },
     "destination": {
       "notFound": "Destination not found",
@@ -2461,11 +2469,15 @@
         "wishYouWereHere": "Wish you were here!",
         "seeAll_one": "See {{count}} in {{state}}",
         "seeAll_other": "See all {{count}} in {{state}}",
-        "ps": "P.S. Try {{name}}",
         "flip": "Flip",
         "previous": "Previous postcard",
         "next": "Next postcard",
-        "open": "Open the {{state}} postcard"
+        "open": "Open the {{state}} postcard",
+        "eventCount_one": "{{count}} event",
+        "eventCount_other": "{{count}} events",
+        "noEvents": "No events here yet.",
+        "until": "Until {{date}}",
+        "seeInList": "See in list"
       },
       "filterByCategory": "Filter by Category",
       "clear": "Clear",
@@ -2489,7 +2501,13 @@
       "timeRangeHelp": "Matches outlets open for the full time range.",
       "emptyExperienceFilters": "Try a different combination or clear your filters.",
       "results_one": "{{count}} results",
-      "results_other": "{{count}} results"
+      "results_other": "{{count}} results",
+      "moreAroundMalaysia": "More around Malaysia",
+      "noEvents": "No events right now.",
+      "rangeEmpty": "No events on these dates.",
+      "dateFilter": "Date",
+      "allDates": "All dates",
+      "atEvent": "At {{event}}"
     },
     "place": {
       "notFound": "Place not found",

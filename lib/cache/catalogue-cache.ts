@@ -143,6 +143,22 @@ export const getCachedHomeVendors = cachedPublicRead(
   ['vendors', 'outlets'],
 );
 
+/**
+ * Every approved shop vendor with its outlets, for Explore's vendor search (the old Vendors page listed the same set).
+ * An intentional broad read: search matches any vendor name, so it cannot be bounded before filtering.
+ */
+// ponytail: one cached select of all shop vendors; move search to a DB ilike query if vendors pass ~2,000.
+export const getCachedDirectoryVendors = cachedPublicRead(
+  'directory-vendors',
+  (db) => db
+    .from('vendors')
+    .select('id,name,logo_url,outlets!outlets_vendor_id_fkey(id,name,city,state,status,review_status)')
+    .eq('status', 'approved')
+    .eq('kind', 'shop')
+    .order('name'),
+  ['vendors', 'outlets'],
+);
+
 /** Vendor-level media for the given vendor IDs; pass them sorted so equal sets share one entry. */
 export const getCachedVendorMedia = cachedPublicRead(
   'home-vendor-media',

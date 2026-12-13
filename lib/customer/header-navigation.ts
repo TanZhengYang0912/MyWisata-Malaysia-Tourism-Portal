@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Bookmark, CalendarDays, Compass, FileText, Gift, Home, Inbox, Map, ReceiptText, ShieldCheck, SlidersHorizontal, Star, Store, Tag, WalletCards } from "lucide-react";
+import { Bookmark, Compass, FileText, Gift, Home, Inbox, Map, ReceiptText, ShieldCheck, SlidersHorizontal, Star, Store, Tag, WalletCards } from "lucide-react";
 import type { Role } from "@/backend/core/types";
 import { canAccessVendorPortal, getVendorPortalDestination } from "@/lib/auth/role-helpers";
 
@@ -23,8 +23,6 @@ export type CustomerAccountGroup = {
 export const CUSTOMER_NAV: CustomerNavigationItem[] = [
   { href: "/customer", label: "Home", labelKey: "navigation.home", icon: Home },
   { href: "/customer/explore", label: "Explore", labelKey: "navigation.explore", icon: Compass },
-  { href: "/customer/events", label: "Events", labelKey: "navigation.events", icon: CalendarDays },
-  { href: "/customer/vendors", label: "Vendors", labelKey: "navigation.search", icon: Store },
   { href: "/customer/trip", label: "Trip", labelKey: "navigation.trip", icon: Map },
 ];
 
@@ -116,8 +114,8 @@ export function isCustomerNavActive(pathname: string, href: string, _source?: st
   // Home is exactly /customer — use strict equality so it does not light up on every sub-route.
   if (targetPath === "/customer") return pathname === "/customer";
   if (CUSTOMER_NAV.some((item) => item.href === href)) {
-    if (/^\/customer\/(activity|products|vendor|vendors|outlet|outlets)\/[^/]+/.test(pathname)) return href === "/customer/vendors";
-    if (/^\/customer\/(place|destination|experience)\/[^/]+/.test(pathname)) return href === "/customer/explore";
+    // Events, vendors and products are found through Explore, so their detail pages light it up.
+    if (/^\/customer\/(activity|products|vendor|vendors|outlet|outlets|events|place|destination|experience)\/[^/]+/.test(pathname)) return href === "/customer/explore";
   }
   return pathname === targetPath || pathname.startsWith(`${targetPath}/`);
 }

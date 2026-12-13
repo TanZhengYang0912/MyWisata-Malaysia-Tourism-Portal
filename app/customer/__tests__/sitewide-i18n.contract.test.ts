@@ -150,6 +150,7 @@ export const CUSTOMER_I18N_FILES = [
   "components/customer/guest-account-empty-state.tsx",
   "components/customer/hold-countdown.tsx",
   "components/customer/home-destination-worm-indicator.tsx",
+  "components/customer/home-event-hero.tsx",
   "components/customer/kyc-liveness-recorder-dialog.tsx",
   "components/customer/media-gallery.tsx",
   "components/customer/localized-content.tsx",
@@ -268,6 +269,9 @@ function resourceValue(resource: unknown, key: string): unknown {
 }
 
 const delegatingFiles = new Set([
+  // Redirect-only routes into Explore's List; they render no copy.
+  "app/customer/events/page.tsx",
+  "app/customer/partners/page.tsx",
   "components/customer/activity-card.tsx",
   "app/customer/outlets/[outletId]/page.tsx",
   "app/customer/products/[productId]/page.tsx",

@@ -153,7 +153,7 @@ export default async function DestinationPage({ params }: Props) {
               {t("ui.destination.viewOnMap")}
             </Link>
             <Link
-              href={`/customer/vendors?state=${encodeURIComponent(destination.state)}`}
+              href={`/customer/explore?tab=experiences&state=${encodeURIComponent(destination.state)}`}
               className="inline-flex items-center gap-2 rounded-2xl border border-white/40 bg-white/10 dark:bg-card/10 px-5 py-3 text-sm font-bold text-white backdrop-blur-sm transition hover:bg-white/20 dark:hover:bg-card/20"
             >
               <Search size={15} />
@@ -187,7 +187,7 @@ export default async function DestinationPage({ params }: Props) {
           <CustomerSectionHeader
             eyebrow={t("ui.destination.localPartners")}
             title={t("ui.destination.outletsIn", { state: localized.state })}
-            action={<SeeMoreLink href={`/customer/vendors?state=${encodeURIComponent(destination.state)}`} ariaLabel={t("ui.destination.allPartners")} />}
+            action={<SeeMoreLink href={`/customer/explore?tab=experiences&state=${encodeURIComponent(destination.state)}`} ariaLabel={t("ui.destination.allPartners")} />}
           >
             <p className="mt-1 text-sm text-muted-foreground">
               {t("ui.destination.vendorOutletsDescription")}

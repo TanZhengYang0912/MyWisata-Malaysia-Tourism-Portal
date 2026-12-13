@@ -2387,7 +2387,15 @@
       "chooseAnEvent": "Pilih acara",
       "eventCalendarAsideTitle": "Pilih masa, kemudian pilih cawangan",
       "eventCalendarAsideDescription": "Pilih acara untuk menyemak cawangan, masa dan kapasiti berbaki.",
-      "eventCalendarLoadFailed": "Kalendar acara tidak dapat dimuatkan."
+      "eventCalendarLoadFailed": "Kalendar acara tidak dapat dimuatkan.",
+      "eventHero": {
+        "openUntil": "Dibuka hari ini · hingga {{date}}",
+        "startsOn": "Akan datang · dari {{date}}",
+        "viewEvent": "Lihat acara",
+        "pause": "Jeda",
+        "play": "Main"
+      },
+      "exploreByState": "Terokai mengikut negeri"
     },
     "destination": {
       "notFound": "Destinasi tidak ditemui",
@@ -2461,11 +2469,15 @@
         "wishYouWereHere": "Alangkah baiknya jika anda di sini!",
         "seeAll_one": "Lihat {{count}} di {{state}}",
         "seeAll_other": "Lihat semua {{count}} di {{state}}",
-        "ps": "P.S. Cubalah {{name}}",
         "flip": "Terbalikkan",
         "previous": "Poskad sebelumnya",
         "next": "Poskad seterusnya",
-        "open": "Buka poskad {{state}}"
+        "open": "Buka poskad {{state}}",
+        "eventCount_one": "{{count}} acara",
+        "eventCount_other": "{{count}} acara",
+        "noEvents": "Belum ada acara di sini.",
+        "until": "Hingga {{date}}",
+        "seeInList": "Lihat dalam senarai"
       },
       "filterByCategory": "Tapis mengikut Kategori",
       "clear": "Kosongkan",
@@ -2489,7 +2501,13 @@
       "timeRangeHelp": "Padankan cawangan yang dibuka sepanjang tempoh penuh.",
       "emptyExperienceFilters": "Cuba gabungan lain atau kosongkan penapis anda.",
       "results_one": "{{count}} hasil",
-      "results_other": "{{count}} hasil"
+      "results_other": "{{count}} hasil",
+      "moreAroundMalaysia": "Lagi di sekitar Malaysia",
+      "noEvents": "Tiada acara buat masa ini.",
+      "rangeEmpty": "Tiada acara pada tarikh ini.",
+      "dateFilter": "Tarikh",
+      "allDates": "Semua tarikh",
+      "atEvent": "Di {{event}}"
     },
     "place": {
       "notFound": "Tempat tidak ditemui",
