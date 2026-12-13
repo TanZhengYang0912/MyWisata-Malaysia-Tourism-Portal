@@ -104,7 +104,9 @@ export function LocalizedContent({ entityType, entityId, field, sourceText, clas
   }, [pollPending, currentTranslation?.status, lookupKey, pollCount, checkTranslation]);
 
   const showOriginal = showOriginalKey === lookupKey;
-  const hasTranslation = Boolean(currentTranslation?.translatedText);
+  // Short names are translated even into their own language, so a result that
+  // repeats the source is not a translation and gets no machine-translated note.
+  const hasTranslation = Boolean(currentTranslation?.translatedText) && currentTranslation!.translatedText!.trim() !== sourceText.trim();
   const status = currentTranslation?.status;
   const needsFallback = requireTranslation && !hasTranslation && status !== 'source_matches' && status !== 'no_content';
   const text = hasTranslation && !showOriginal
