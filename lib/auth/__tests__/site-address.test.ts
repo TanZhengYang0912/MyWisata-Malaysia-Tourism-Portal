@@ -29,7 +29,7 @@ describe('separate staff and user addresses', () => {
   });
 
   it('leaves user pages alone on the user address', () => {
-    for (const path of ['/', '/login', '/customer', '/vendor/dashboard', '/event-staff', '/api/auth/me', '/staffing']) {
+    for (const path of ['/', '/login', '/customer', '/vendor/dashboard', '/event-staff', '/api/auth/me', '/staffing', '/sitemap.xml']) {
       expect(siteSplit(at('example.my', path), env), path).toEqual({ adminHost: false, response: undefined });
     }
   });
@@ -49,6 +49,13 @@ describe('separate staff and user addresses', () => {
   it('keeps the admin address out of search engines', async () => {
     const { response } = siteSplit(at('ops.example.my', '/robots.txt'), env);
     expect(await response!.text()).toContain('Disallow: /');
+  });
+
+  it('does not expose the public sitemap on the admin address', () => {
+    const { adminHost, response } = siteSplit(at('ops.example.my', '/sitemap.xml'), env);
+
+    expect(adminHost).toBe(true);
+    expect(response?.headers.get('x-middleware-rewrite')).toContain('/__not-found');
   });
 
   it('recognises the admin address behind the hosting proxy', () => {
