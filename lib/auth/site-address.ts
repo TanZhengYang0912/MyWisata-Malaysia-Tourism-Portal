@@ -119,6 +119,9 @@ export function siteSplit(request: NextRequest, env: Record<string, string | und
     return { response: isStaffSitePath(pathname) ? notFound(request) : undefined, adminHost: false };
   }
 
+  if (pathname === '/sitemap.xml') {
+    return { response: notFound(request), adminHost: true };
+  }
   if (pathname === '/robots.txt') {
     return { response: new NextResponse('User-agent: *\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain' } }), adminHost: true };
   }

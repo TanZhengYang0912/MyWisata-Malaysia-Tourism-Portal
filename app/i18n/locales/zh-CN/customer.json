@@ -1610,6 +1610,7 @@
       "vendorBusinessName": "商家 / 企业名称",
       "descriptionLabel": "描述",
       "descriptionPlaceholder": "描述这个商家的特别之处（至少 20 个字符）…",
+      "minCharactersHint": "至少 20 个字符",
       "why": "为什么推荐这个地点？",
       "whyPlaceholder": "分享旅行者为什么应该探索这个地点…",
       "category": "类别",

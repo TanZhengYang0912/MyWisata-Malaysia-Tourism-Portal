@@ -1610,6 +1610,7 @@
       "vendorBusinessName": "Nama vendor / perniagaan",
       "descriptionLabel": "Penerangan",
       "descriptionPlaceholder": "Terangkan perkara istimewa tentang vendor ini (sekurang-kurangnya 20 aksara)…",
+      "minCharactersHint": "Min 20 aksara",
       "why": "Mengapa anda mengesyorkan tempat ini?",
       "whyPlaceholder": "Kongsi sebab pengembara patut menemui tempat ini…",
       "category": "Kategori",

@@ -1610,6 +1610,7 @@
       "vendorBusinessName": "Vendor / business name",
       "descriptionLabel": "Description",
       "descriptionPlaceholder": "Describe what makes this vendor special (at least 20 characters)…",
+      "minCharactersHint": "Min 20 characters",
       "why": "Why do you recommend this place?",
       "whyPlaceholder": "Share why travellers should discover this place…",
       "category": "Category",

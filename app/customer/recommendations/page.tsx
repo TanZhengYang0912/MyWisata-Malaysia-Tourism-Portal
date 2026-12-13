@@ -237,7 +237,9 @@ function RecommendationsContent() {
   }
 
   async function handlePhotoSelection(event: React.ChangeEvent<HTMLInputElement>) {
-    const selected = Array.from(event.currentTarget.files ?? []);
+    const input = event.currentTarget;
+    const selected = Array.from(input.files ?? []);
+    input.value = "";
     const { accepted, rejected } = partitionRecommendationImages(selected);
     setPhotoError(rejected.length > 0 ? tCustomer("ui.recommendations.photoRejected", { names: rejected.join(", ") }) : "");
     const allowed = await allowRecommendationImageSelection(images.length + retainedImages.length, accepted.length, confirmPhotoReplacement);
@@ -245,7 +247,6 @@ function RecommendationsContent() {
       if (images.length + retainedImages.length + accepted.length > 5) setRetainedImages([]);
       appendSelectedRecommendationImages(accepted, setImages);
     }
-    event.currentTarget.value = "";
   }
 
   const visibleRecs = !loading && !list.error && list.key === requestKey ? recs ?? [] : [];
@@ -303,19 +304,31 @@ function RecommendationsContent() {
             <textarea
               id="recommendation-description"
               required
+              minLength={20}
+              maxLength={2000}
               value={form.description}
               onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
               placeholder={tCustomer("ui.recommendations.descriptionPlaceholder")}
               rows={3}
               className="w-full px-3 py-2.5 text-sm rounded-xl border border-border bg-background text-foreground outline-none focus:ring-2 focus:ring-primary/30 resize-none"
             />
-            <p className="text-[10px] text-muted-foreground text-right">{form.description.length}/2000</p>
+            <div className="flex items-center justify-between text-[11px]">
+              <span className={form.description.trim().length > 0 && form.description.trim().length < 20 ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}>
+                {tCustomer("ui.recommendations.minCharactersHint")}
+              </span>
+              <span className="text-muted-foreground">{form.description.trim().length}/2000</span>
+            </div>
           </div>
 
           <div className="space-y-1">
             <label htmlFor="why-recommend" className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{tCustomer("ui.recommendations.why")}</label>
-            <textarea id="why-recommend" required value={form.whyRecommend} onChange={(e) => setForm((f) => ({ ...f, whyRecommend: e.target.value }))} placeholder={tCustomer("ui.recommendations.whyPlaceholder")} rows={3} className="w-full resize-none rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:ring-2 focus:ring-primary/30" />
-            <p className="text-[10px] text-muted-foreground text-right">{form.whyRecommend.length}/2000</p>
+            <textarea id="why-recommend" required minLength={20} maxLength={2000} value={form.whyRecommend} onChange={(e) => setForm((f) => ({ ...f, whyRecommend: e.target.value }))} placeholder={tCustomer("ui.recommendations.whyPlaceholder")} rows={3} className="w-full resize-none rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:ring-2 focus:ring-primary/30" />
+            <div className="flex items-center justify-between text-[11px]">
+              <span className={form.whyRecommend.trim().length > 0 && form.whyRecommend.trim().length < 20 ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}>
+                {tCustomer("ui.recommendations.minCharactersHint")}
+              </span>
+              <span className="text-muted-foreground">{form.whyRecommend.trim().length}/2000</span>
+            </div>
           </div>
 
           <div className="space-y-1">
