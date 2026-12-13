@@ -5,6 +5,7 @@ import {
   getPlaceActivityFilterCounts,
   getPlaceActivityLabel,
   getPlaceListingCounts,
+  keepBookablePlaces,
   filterPlaceListings,
   parsePlaceAreaIds,
   serializePlaceAreaIds,
@@ -76,5 +77,13 @@ describe("place activity presentation helpers", () => {
     expect(getPlaceActivityFilterCounts(products)).toEqual({ all: 3, admission: 1, guide_service: 1, addon: 1 });
     expect(filterPlaceActivities(products, "all")).toHaveLength(3);
     expect(filterPlaceActivities(products, "guide_service")).toEqual([products[1]]);
+  });
+});
+
+describe("keepBookablePlaces", () => {
+  it("keeps only places with at least one bookable product, in order", () => {
+    const places = [{ id: "a" }, { id: "b" }, { id: "c" }];
+    expect(keepBookablePlaces(places, { a: 2, c: 1 }).map((entry) => entry.id)).toEqual(["a", "c"]);
+    expect(keepBookablePlaces(places, {})).toEqual([]);
   });
 });

@@ -43,10 +43,14 @@ export default async function ExplorePage() {
     loadWithTransientFallback(() => getStatesWithPlaces(db), []),
   ]);
 
+  // States with at least one listed product; the board hides the rest (no new read).
+  const listedStates = [...new Set(activityLoad.value.map((activity) => activity.outlet.state))];
+
   return (
     <ExploreClient
       initialActivities={activityLoad.value}
       statesWithPlaces={stateLoad.value}
+      listedStates={listedStates}
       dataUnavailable={activityLoad.unavailable || stateLoad.unavailable}
     />
   );

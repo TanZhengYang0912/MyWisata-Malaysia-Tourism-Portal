@@ -2443,6 +2443,7 @@
       },
       "noGate": "无门票",
       "freeEntry": "免费入场",
+      "noBookablePlaces": "这里暂时还没有可预订的地方。",
       "referenceEntry": "参考入场费",
       "entryNotSpecified": "入场资料未提供",
       "experienceCount_one": "{{count}} 项体验",

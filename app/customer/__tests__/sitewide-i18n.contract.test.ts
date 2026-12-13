@@ -63,6 +63,7 @@ export const CUSTOMER_I18N_FILES = [
   "app/customer/page.tsx",
   "app/customer/partners/page.tsx",
   "app/customer/place/[slug]/page.tsx",
+  "app/customer/place/[slug]/place-area-hero.tsx",
   "app/customer/phone/page.tsx",
   "app/customer/preferences/page.tsx",
   "app/customer/profile/[userId]/page.tsx",
@@ -328,6 +329,7 @@ const delegatingFiles = new Set([
   "app/customer/trip/[tripId]/use-itinerary-weather.ts",
   "app/customer/trip/[tripId]/use-trip-items.ts",
   "app/customer/trip/[tripId]/use-trip-routes.ts",
+  "app/customer/place/[slug]/place-area-hero.tsx",
 ]);
 
 describe("customer and guest sitewide i18n contract", () => {

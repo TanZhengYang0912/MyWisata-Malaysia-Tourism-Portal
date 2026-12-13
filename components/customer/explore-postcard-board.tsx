@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { activityToMapPlace } from "@/lib/demo-map/adapt";
 import { DEMO_STATES } from "@/lib/demo-map/data";
-import { MALAYSIA_DESTINATIONS, type MalaysiaDestination } from "@/lib/customer/malaysia-destinations";
+import { MALAYSIA_DESTINATIONS, selectListedDestinations, type MalaysiaDestination } from "@/lib/customer/malaysia-destinations";
 import { buildActivityPath } from "@/lib/customer/navigation-context";
 import { assignPostcardSlots, type BoardRegion, getPostcardBoardLayout, regionTransform, slotPin, stringPaths, toBoardPoint } from "@/lib/customer/postcard-board";
 import { getOutletShopHref } from "@/lib/customer/shop-navigation";
@@ -50,11 +50,14 @@ const activityHref = (activity: DiscoveryResult, returnTo: string) =>
  */
 export function ExplorePostcardBoard({
   activities,
+  listedStates,
   statesWithPlaces,
   returnTo,
   onSponsoredClick,
 }: {
   activities: DiscoveryResult[];
+  /** States with a listed product; others get no postcard. Omit to show all. */
+  listedStates?: string[];
   statesWithPlaces: string[];
   returnTo: string;
   onSponsoredClick: (activity: DiscoveryResult) => void;
@@ -72,7 +75,7 @@ export function ExplorePostcardBoard({
       const stateId = activityToMapPlace(activity).stateId;
       byState.set(stateId, [...(byState.get(stateId) ?? []), activity]);
     }
-    const cards = MALAYSIA_DESTINATIONS.flatMap((dest) => {
+    const cards = selectListedDestinations(MALAYSIA_DESTINATIONS, listedStates).flatMap((dest) => {
       const state = DEMO_STATES.find((item) => item.name === dest.state);
       const point = state && stateAnchor(state.id);
       if (!state || !point) return [];
@@ -96,7 +99,7 @@ export function ExplorePostcardBoard({
     // Slots are assigned on the fixed base board, so the card order never changes with the viewport.
     const slots = assignPostcardSlots(cards.map((card) => ({ id: card.stateId, ...toBoardPoint(card.mapPoint, card.region) })));
     return cards.map((card) => ({ ...card, slot: slots[card.stateId] })).sort((a, b) => a.slot - b.slot);
-  }, [activities, statesWithPlaces]);
+  }, [activities, listedStates, statesWithPlaces]);
 
   // The parent gives the viewport its width and height; the board is laid out to fill it (one measure per frame).
   useEffect(() => {

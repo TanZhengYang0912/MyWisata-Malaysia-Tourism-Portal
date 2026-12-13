@@ -2443,6 +2443,7 @@
       },
       "noGate": "No gate",
       "freeEntry": "Free Entry",
+      "noBookablePlaces": "No bookable places here yet.",
       "referenceEntry": "Reference Entry",
       "entryNotSpecified": "Entry Not Specified",
       "experienceCount_one": "{{count}} Experience",

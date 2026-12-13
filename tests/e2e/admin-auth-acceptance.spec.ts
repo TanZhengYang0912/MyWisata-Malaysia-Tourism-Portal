@@ -22,7 +22,7 @@ test('a real password, TOTP and WebAuthn assertion authorize the three admin mod
     const promotionTitle = `Portal QA event ${fixture.runId.slice(0, 8)}`;
     const date = new Date().toISOString().slice(0, 10);
     const promotionId = await fixture.insert('vendor_event_promotions', { vendor_id: vendorId, submitted_by: vendorOwner.id, title: promotionTitle,
-      details: 'Synthetic event advertising detail; never approve, publish or pay this fixture.', poster_url: '/customer/melaka-home-destination.webp', starts_on: date, ends_on: date, status: 'pending' });
+      details: 'Synthetic event advertising detail; never approve, publish or pay this fixture.', poster_url: `${localEnv('NEXT_PUBLIC_SUPABASE_URL')}/storage/v1/object/public/place-images/malaysia/melaka-home.webp`, starts_on: date, ends_on: date, status: 'pending' });
     const session = await authenticateStaff(page, fixture, account);
     evidence.authentication = session.evidence;
     for (const spec of [

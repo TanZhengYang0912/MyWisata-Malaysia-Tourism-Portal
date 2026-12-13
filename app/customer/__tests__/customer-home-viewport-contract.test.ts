@@ -33,10 +33,10 @@ describe("customer home first viewport", () => {
     expect(homeSource).toContain("{activeDestination.state}");
     expect(homeSource).toContain("atlas-hero-photo");
     expect(homeSource).toContain("object-cover");
-    expect(homeSource).toContain('"Kuala Lumpur": "/customer/klcc-home-hero-match.webp"');
-    expect(homeSource).toContain('Penang: "/customer/penang-home-destination.webp"');
-    expect(homeSource).toContain('Sabah: "/customer/sabah-home-destination.webp"');
-    expect(homeSource).toContain('Melaka: "/customer/melaka-home-destination.webp"');
+    expect(homeSource).toContain('"Kuala Lumpur": homeImage("kuala-lumpur")');
+    expect(homeSource).toContain('Penang: homeImage("penang")');
+    expect(homeSource).toContain('Sabah: homeImage("sabah")');
+    expect(homeSource).toContain('Melaka: homeImage("melaka")');
     expect(homeSource).toContain("const activeHeroImage = activeDestination.image;");
     expect(homeSource).not.toContain("object-contain md:object-cover");
     expect(homeSource).toContain('"object-[60%_48%] md:object-center"');
@@ -135,7 +135,7 @@ describe("customer home first viewport", () => {
     expect(homeSource).toContain("atlas-selected-progress");
     expect(homeSource).toContain('aria-label={t("ui.home.destinationCarousel")');
 
-    const cardMappingStart = homeSource.indexOf("HOME_DESTINATIONS.map((destination) => {");
+    const cardMappingStart = homeSource.indexOf("homeDestinations.map((destination) => {");
     const cardMappingEnd = homeSource.indexOf("        </nav>", cardMappingStart);
     const cardMapping = homeSource.slice(cardMappingStart, cardMappingEnd);
     expect(cardMapping).toContain("<SaveToggleButton");
@@ -211,7 +211,7 @@ describe("customer home first viewport", () => {
       expect(homeSource).toContain(token);
     }
     expect(homeSource).not.toContain("changeDestinationPage(direction:");
-    expect(homeSource).not.toContain("HOME_DESTINATIONS.slice(");
+    expect(homeSource).not.toContain("homeDestinations.slice(");
   });
 
   it("keeps the homepage discovery shelf under the Featured Highlights label", () => {
