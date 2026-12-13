@@ -50,14 +50,23 @@
     "Event Promos": "活动广告",
     "Event Registrations": "活动摊位",
     "Announcements": "公告",
-    "System Settings": "系统设置"
+    "System Settings": "系统设置",
+    "Events Hub": "活动中心",
+    "Promotions Hub": "推广中心",
+    "Wallet Hub": "钱包管理",
+    "Finance Reports": "财务报表",
+    "Chat Moderation": "聊天审核",
+    "Affiliate & Bot": "推广与问答"
   },
   "navigationSections": {
     "workspace": "工作区",
     "governance": "治理",
+    "reviews": "审核与信任",
+    "campaigns": "活动与广告",
     "finance": "财务",
-    "support": "支持",
+    "support": "客服与增长",
     "administration": "管理",
+    "system": "系统管理",
     "operations": "运营"
   },
   "sponsoredPlacements": {

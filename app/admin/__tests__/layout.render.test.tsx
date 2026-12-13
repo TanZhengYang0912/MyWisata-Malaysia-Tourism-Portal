@@ -118,6 +118,28 @@ describe("admin navigation role rendering", () => {
     expect(navigationHrefs(renderLayout())).toEqual(SUPER_ADMIN_HREFS);
   });
 
+  it("collapses Hubs in the sidebar while preserving direct route access to every member module and auto-expanding System on /admin/users", () => {
+    mocks.role = "super_admin";
+    mocks.staffModules = [
+      { ...moduleFor("/admin/dashboard", 10), key: "overview", sectionKey: "workspace", sectionLabel: "Workspace", sectionSortOrder: 10 },
+      { ...moduleFor("/admin/promotion-campaigns", 10), key: "promotion_campaigns", sectionKey: "campaigns", sectionLabel: "Campaigns & Ads", sectionSortOrder: 30 },
+      { ...moduleFor("/admin/event-registrations", 20), key: "campaign_registrations", sectionKey: "campaigns", sectionLabel: "Campaigns & Ads", sectionSortOrder: 30 },
+      { ...moduleFor("/admin/users", 10), key: "user_management", sectionKey: "system", sectionLabel: "System", sectionSortOrder: 60 },
+      { ...moduleFor("/admin/ai-assistant", 50), key: "ai_assistant", sectionKey: "system", sectionLabel: "System", sectionSortOrder: 60 },
+    ];
+
+    mocks.pathname = "/admin/event-registrations";
+    const onStallsMarkup = renderLayout();
+    expect(onStallsMarkup).toContain("Protected page content");
+    expect(onStallsMarkup).not.toContain("/admin/users");
+    expect(onStallsMarkup).toContain('href="/admin/ai-assistant"');
+
+    mocks.pathname = "/admin/users";
+    const onUsersMarkup = renderLayout();
+    expect(onUsersMarkup).toContain("Protected page content");
+    expect(onUsersMarkup).toContain("/admin/users");
+  });
+
   it("preserves content admin navigation", () => {
     mocks.role = "admin";
     mocks.pathname = "/admin/dashboard";

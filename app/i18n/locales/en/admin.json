@@ -50,14 +50,23 @@
     "Event Promos": "Event Ads",
     "Event Registrations": "Event Stalls",
     "Announcements": "Announcements",
-    "System Settings": "System Settings"
+    "System Settings": "System Settings",
+    "Events Hub": "Events Hub",
+    "Promotions Hub": "Promotions Hub",
+    "Wallet Hub": "Wallet Hub",
+    "Finance Reports": "Finance Reports",
+    "Chat Moderation": "Chat Moderation",
+    "Affiliate & Bot": "Affiliate & Bot"
   },
   "navigationSections": {
     "workspace": "Workspace",
     "governance": "Governance",
+    "reviews": "Reviews & Trust",
+    "campaigns": "Campaigns & Ads",
     "finance": "Finance",
-    "support": "Support",
+    "support": "Support & Growth",
     "administration": "Administration",
+    "system": "System",
     "operations": "Operations"
   },
   "sponsoredPlacements": {

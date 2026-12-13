@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Pagination } from "@/components/shared/pagination";
 import { AdminFilterBar, adminFilterControlClassName } from "@/components/admin/filter-bar";
 import { AdminMetricGrid, AdminPageHeader, AdminPageShell } from "@/components/admin/admin-page-shell";
+import { AdminHubTabs } from "@/components/admin/hub-tabs";
 import { EmptyState } from "@/components/shared/empty-state";
 import { StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -122,6 +123,7 @@ export default function AdminEventPromotionsPage() {
         eyebrow={<><Megaphone size={18} /> {t("eventPromotions.eyebrow")}</>}
         title={t("eventPromotions.title")}
       />
+      <AdminHubTabs />
       {error && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
 
       <section className="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-4">

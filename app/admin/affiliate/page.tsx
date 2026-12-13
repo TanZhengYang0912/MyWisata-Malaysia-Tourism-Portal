@@ -16,6 +16,7 @@ import { AdminBatchActionBar } from "@/components/admin/batch-action-bar";
 import { AdminMobileRecordCard } from "@/components/admin/admin-mobile-record-card";
 import { AdminFilterBar, adminFilterControlClassName } from "@/components/admin/filter-bar";
 import { AdminMetricGrid, AdminPageHeader, AdminPageShell } from "@/components/admin/admin-page-shell";
+import { AdminHubTabs } from "@/components/admin/hub-tabs";
 import type { Funnel } from "@/lib/affiliate/funnel";
 import type { FraudAnalytics, FraudAnalyticsRange } from "@/lib/affiliate/fraud-analytics";
 import { useTranslation } from "react-i18next";
@@ -640,10 +641,10 @@ export default function AdminAffiliatePage() {
   }
 
   if (stats === undefined) {
-    return <AdminPageShell><AdminPageHeader eyebrow={<span className="flex items-center gap-2"><Share2 size={14} /> {t("affiliate.eyebrow")}</span>} title={t("affiliate.title")} /><p className="text-sm text-muted-foreground">{t("affiliate.loading")}</p></AdminPageShell>;
+    return <AdminPageShell><AdminPageHeader eyebrow={<span className="flex items-center gap-2"><Share2 size={14} /> {t("affiliate.eyebrow")}</span>} title={t("affiliate.title")} /><AdminHubTabs /><p className="text-sm text-muted-foreground">{t("affiliate.loading")}</p></AdminPageShell>;
   }
   if (stats === null) {
-    return <AdminPageShell><AdminPageHeader eyebrow={<span className="flex items-center gap-2"><Share2 size={14} /> {t("affiliate.eyebrow")}</span>} title={t("affiliate.title")} /><EmptyState title={t("affiliate.errors.loadTitle")} description={t("affiliate.errors.loadDescription")} /></AdminPageShell>;
+    return <AdminPageShell><AdminPageHeader eyebrow={<span className="flex items-center gap-2"><Share2 size={14} /> {t("affiliate.eyebrow")}</span>} title={t("affiliate.title")} /><AdminHubTabs /><EmptyState title={t("affiliate.errors.loadTitle")} description={t("affiliate.errors.loadDescription")} /></AdminPageShell>;
   }
 
   return (
@@ -671,6 +672,7 @@ export default function AdminAffiliatePage() {
           </div>
         </div>}
       />
+      <AdminHubTabs />
       <div className="rounded-xl bg-card p-4 mb-6" style={{ boxShadow: "0 1px 10px rgba(1,0,102,0.07)" }}>
         <p className="text-xs font-bold uppercase tracking-wider text-primary mb-3">{t("affiliate.commissionTiers")}</p>
         <div className="space-y-2">
