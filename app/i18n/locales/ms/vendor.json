@@ -2005,7 +2005,8 @@
         "title": "Masukkan nama acara sekurang-kurangnya 3 aksara.",
         "details": "Huraikan acara dengan sekurang-kurangnya 10 aksara.",
         "datesRequired": "Pilih hari pertama dan terakhir promosi pada kalendar.",
-        "datesOrder": "Hari terakhir tidak boleh sebelum hari pertama."
+        "datesOrder": "Hari terakhir tidak boleh sebelum hari pertama.",
+        "titleDuplicate": "Anda sudah mempromosikan acara dengan nama ini untuk tarikh ini."
       },
       "submitError": "Tidak dapat menghantar promosi acara.",
       "errors": {
@@ -2315,6 +2316,7 @@
       "toCollect": "Belum diambil",
       "progress": "{{collected}} daripada {{total}} diambil",
       "progressShort": "{{collected}} / {{total}} diambil",
+      "prepLabel": "Perlu disediakan",
       "showToCollect": "Belum diambil sahaja",
       "showAll": "Semua tempahan",
       "viewFilter": "Paparan tempahan",

@@ -67,6 +67,9 @@ export default function VendorRedemptionsPage() {
   const [kindFilter, setKindFilter] = useState<'all' | 'voucher' | 'ticket' | 'event_pickup' | 'retail_pickup' | 'food_order'>('all');
   const [search, setSearch] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  // Kinds this vendor has any scans for, taken from unfiltered loads so tabs don't vanish while searching.
+  // A bakery never sees Tickets; a tab appears once its first scan exists.
+  const [activeKinds, setActiveKinds] = useState<Set<string>>(new Set());
 
   // Load Outlets for filter
   useEffect(() => {
@@ -109,7 +112,17 @@ export default function VendorRedemptionsPage() {
           setTotalRecords(payload.data.pagination.total);
         }
         if (payload.data?.stats) {
-          setStats(payload.data.stats);
+          const nextStats = payload.data.stats as typeof stats;
+          setStats(nextStats);
+          if (!outletFilter && !search.trim()) {
+            setActiveKinds(new Set(Object.entries({
+              voucher: nextStats.voucherCount,
+              ticket: nextStats.ticketCount,
+              retail_pickup: nextStats.retailCount,
+              event_pickup: nextStats.eventPickupCount,
+              food_order: nextStats.foodOrderCount,
+            }).filter(([, count]) => (count ?? 0) > 0).map(([kind]) => kind)));
+          }
         }
       } catch (err) {
         setError(err instanceof Error ? err.message : t('ui.redemptions.loadFailed', 'Unable to load redemption records.'));
@@ -228,7 +241,7 @@ export default function VendorRedemptionsPage() {
             value: stats.todayCount,
             tone: 'positive',
           },
-          {
+          ...[{
             key: 'ticket',
             label: t('ui.redemptions.ticketsAdmitted'),
             value: stats.ticketCount,
@@ -241,7 +254,7 @@ export default function VendorRedemptionsPage() {
             value: stats.voucherCount,
             active: kindFilter === 'voucher',
             onClick: () => { setKindFilter((current) => (current === 'voucher' ? 'all' : 'voucher')); setPage(1); },
-          },
+          }].filter((item) => activeKinds.has(item.key)),
         ]}
       />
 
@@ -263,7 +276,7 @@ export default function VendorRedemptionsPage() {
               { value: 'retail_pickup', label: t('ui.redemptions.filters.retail', 'Retail pickups'), count: stats.retailCount },
               { value: 'event_pickup', label: t('ui.redemptions.filters.eventPickups', 'Event pickups'), count: stats.eventPickupCount },
               { value: 'food_order', label: t('ui.redemptions.filters.foodOrders', 'Food scans'), count: stats.foodOrderCount },
-            ],
+            ].filter((option) => option.value === 'all' || option.value === kindFilter || activeKinds.has(option.value)),
           }}
           query={search}
           onQueryChange={(value) => {

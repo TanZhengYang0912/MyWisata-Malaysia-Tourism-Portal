@@ -2005,7 +2005,8 @@
         "title": "请输入至少 3 个字符的活动名称。",
         "details": "请用至少 10 个字符描述活动。",
         "datesRequired": "请在日历上选择推广的开始和结束日期。",
-        "datesOrder": "结束日期不能早于开始日期。"
+        "datesOrder": "结束日期不能早于开始日期。",
+        "titleDuplicate": "您在这些日期已有同名活动推广。"
       },
       "submitError": "无法提交活动推广。",
       "errors": {
@@ -2315,6 +2316,7 @@
       "toCollect": "待领取",
       "progress": "已取 {{collected}} / 共 {{total}}",
       "progressShort": "已核销 {{collected}} / {{total}}",
+      "prepLabel": "需准备",
       "showToCollect": "只看待取货",
       "showAll": "全部预订",
       "viewFilter": "预订视图",

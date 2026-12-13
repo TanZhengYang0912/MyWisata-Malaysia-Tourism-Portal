@@ -1,7 +1,7 @@
 import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
 import { eventPromotionSubmitSchema } from '@/lib/validation/vendor-schemas';
 import { authorizeVendor } from '@/lib/vendor-authorization';
-import { getMyEventPromotions, submitEventPromotion } from '@/lib/vendor/event-promotions';
+import { getMyEventPromotions, hasDuplicateEventPromotion, submitEventPromotion } from '@/lib/vendor/event-promotions';
 
 interface Props { params: Promise<{ vendorId: string }> }
 
@@ -36,6 +36,9 @@ export async function POST(request: Request, { params }: Props) {
   if (!parsed.ok) return parsed.response;
 
   try {
+    if (await hasDuplicateEventPromotion(access.access.serviceDb, vendorId, parsed.data)) {
+      return apiFail('DUPLICATE_EVENT_PROMOTION', 'You already promote an event with this name for these dates', 409);
+    }
     const promotion = await submitEventPromotion(access.access.serviceDb, vendorId, access.access.userId, parsed.data);
     return apiOk({ promotion }, { status: 201 });
   } catch (error) {

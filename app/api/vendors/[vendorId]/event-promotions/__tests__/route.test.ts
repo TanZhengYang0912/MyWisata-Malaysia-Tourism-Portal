@@ -31,6 +31,8 @@ describe('/api/vendors/[vendorId]/event-promotions', () => {
   let maybeSingle: ReturnType<typeof vi.fn>;
   let insertSingle: ReturnType<typeof vi.fn>;
   let from: ReturnType<typeof vi.fn>;
+  let ilike: ReturnType<typeof vi.fn>;
+  let limit: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -48,9 +50,16 @@ describe('/api/vendors/[vendorId]/event-promotions', () => {
     });
     eq = vi.fn().mockReturnThis();
     select = vi.fn().mockReturnThis();
+    ilike = vi.fn().mockReturnThis();
+    limit = vi.fn().mockResolvedValue({ data: [], error: null });
     const query = {
       select,
       eq,
+      ilike,
+      in: vi.fn().mockReturnThis(),
+      lte: vi.fn().mockReturnThis(),
+      gte: vi.fn().mockReturnThis(),
+      limit,
       order,
       maybeSingle,
       insert: vi.fn().mockReturnValue({ select: vi.fn().mockReturnValue({ single: insertSingle }) }),
@@ -92,6 +101,22 @@ describe('/api/vendors/[vendorId]/event-promotions', () => {
       const response = await POST(jsonRequest(validSubmission), params());
       expect(response.status).toBe(403);
       expect(insertSingle).not.toHaveBeenCalled();
+    });
+
+    it('rejects a title the vendor already promotes for overlapping dates, ignoring letter case', async () => {
+      limit.mockResolvedValueOnce({ data: [{ id: 'promo-other' }], error: null });
+      const response = await POST(jsonRequest({ ...validSubmission, title: 'PENANG FOOD FAIR' }), params());
+      const body = await response.json();
+      expect(response.status).toBe(409);
+      expect(body.error.code).toBe('DUPLICATE_EVENT_PROMOTION');
+      expect(ilike).toHaveBeenCalledWith('title', 'PENANG FOOD FAIR');
+      expect(eq).toHaveBeenCalledWith('vendor_id', vendorId);
+      expect(insertSingle).not.toHaveBeenCalled();
+    });
+
+    it('matches title wildcards literally', async () => {
+      await POST(jsonRequest({ ...validSubmission, title: '100% Fun_Fair' }), params());
+      expect(ilike).toHaveBeenCalledWith('title', '100\\% Fun\\_Fair');
     });
 
     it('rejects an invalid payload before touching the database', async () => {
