@@ -48,7 +48,7 @@ export function PlaceActivityCard({ translation, title, description, ...props }:
   if (!translation) return card(title);
   return (
     <LocalizedContent entityType={translation.entityType} entityId={translation.entityId} field={translation.titleField} sourceText={title}>
-      {({ text, control }) => card(text, control, sourceDescription && <LocalizedContent entityType={translation.entityType} entityId={translation.entityId} field={translation.descriptionField ?? "description"} sourceText={sourceDescription} />)}
+      {({ text, control }) => card(text, control, sourceDescription && <LocalizedContent entityType={translation.entityType} entityId={translation.entityId} field={translation.descriptionField ?? "description"} sourceText={sourceDescription} requireTranslation={translation.entityType === "product"} />)}
     </LocalizedContent>
   );
 }

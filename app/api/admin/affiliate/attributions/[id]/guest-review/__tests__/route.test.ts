@@ -1,14 +1,10 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
-const getUser = vi.fn();
-const createClient = vi.fn();
-vi.mock('@/lib/supabase/server', () => ({ createClient }));
-
 const createServiceClient = vi.fn();
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient }));
 
-const isSuperAdmin = vi.fn();
-vi.mock('@/lib/affiliate/admin-guard', () => ({ isSuperAdmin }));
+const requireStaffPermission = vi.fn();
+vi.mock('@/lib/staff-permissions/server', () => ({ requireStaffPermission }));
 
 const resolveGuestCommissionReview = vi.fn();
 vi.mock('@/lib/affiliate/clearing', () => ({ resolveGuestCommissionReview }));
@@ -29,22 +25,19 @@ function call(body?: unknown) {
 describe('POST /api/admin/affiliate/attributions/[id]/guest-review', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    getUser.mockResolvedValue({ data: { user: { id: 'admin-1' } } });
-    createClient.mockResolvedValue({ auth: { getUser } });
+    requireStaffPermission.mockResolvedValue({ db: {}, user: { id: 'admin-1' }, response: null });
     createServiceClient.mockReturnValue({});
   });
 
-  it('requires super admin and validates a versioned decision', async () => {
-    isSuperAdmin.mockResolvedValue(false);
+  it('requires staff permission and validates a versioned decision', async () => {
+    requireStaffPermission.mockResolvedValueOnce({ db: {}, user: { id: 'u' }, response: new Response(null, { status: 403 }) });
     expect((await call()).status).toBe(403);
     expect(resolveGuestCommissionReview).not.toHaveBeenCalled();
-    isSuperAdmin.mockResolvedValue(true);
     expect((await call({ action: 'release', version: 0 })).status).toBe(422);
     expect(resolveGuestCommissionReview).not.toHaveBeenCalled();
   });
 
   it('passes the expected version and reports stale concurrent decisions', async () => {
-    isSuperAdmin.mockResolvedValue(true);
     resolveGuestCommissionReview.mockResolvedValue({ outcome: 'stale' });
     const response = await call({ action: 'release', version: 3 });
     expect(response.status).toBe(409);
@@ -52,7 +45,6 @@ describe('POST /api/admin/affiliate/attributions/[id]/guest-review', () => {
   });
 
   it('returns the committed review decision', async () => {
-    isSuperAdmin.mockResolvedValue(true);
     resolveGuestCommissionReview.mockResolvedValue({ outcome: 'resolved', decision: 'reject', version: 2 });
     const response = await call({ action: 'reject', version: 1 });
     expect(response.status).toBe(200);

@@ -15,11 +15,17 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
-import { searchActivities, searchExploreActivities, type SearchFilters } from '@/backend/domains/catalogue';
+import {
+  searchActivities,
+  searchExploreActivities,
+  type DiscoveryActivityData,
+  type SearchFilters,
+} from '@/backend/domains/catalogue';
 import type { RealCategorySlug } from '@/lib/customer/discovery-categories';
 import { STATES_MY } from '@/lib/customer/malaysia-states';
 import { callGemini } from '@/lib/admin-ai/gemini';
 import type { ChatLanguage } from '@/lib/chatbot/language';
+import { prepareExternalText, redactPII } from '@/lib/chatbot/pii';
 import { getTripDayDates } from '@/lib/customer/trip-planner';
 import { getOpenMeteoForecast } from '@/lib/weather/open-meteo';
 import { classifyWeatherSensitivity, evaluateForecastRisk, type WeatherSensitivity } from '@/lib/weather/risk';
@@ -99,8 +105,9 @@ export function resolveTripSuggestionScope(preference: string, tripName: string,
   const preferenceStates = statesMentioned(preference);
   const titleStates = statesMentioned(tripName);
   const mentionedStates = preferenceStates.length ? preferenceStates : titleStates;
-  const state = selectedState && mentionedStates.includes(selectedState)
-    ? selectedState
+  const normalizedSelectedState = selectedState?.trim() || null;
+  const state = normalizedSelectedState && (mentionedStates.length === 0 || mentionedStates.includes(normalizedSelectedState))
+    ? normalizedSelectedState
     : mentionedStates.length === 1 ? mentionedStates[0] : null;
   const categorySlug = categoryMentioned(preference) ?? categoryMentioned(tripName);
   return { state, categorySlug, ambiguousStates: mentionedStates.length > 1 && !state ? mentionedStates : [] };
@@ -125,6 +132,7 @@ function relevanceScore(activity: { name: string; category: string; description:
 export async function getTripCopilotCandidates(
   filters: TripCopilotCandidateFilters,
   db: SupabaseClient,
+  options?: { discoveryData?: DiscoveryActivityData },
 ): Promise<TripCopilotCandidate[]> {
   const searchFilters: SearchFilters = {
     state: filters.state ?? null,
@@ -135,8 +143,12 @@ export async function getTripCopilotCandidates(
   // Scoped discovery keeps the matching outlet attached before products with
   // multiple outlets are collapsed to one representative result.
   const results = filters.state
-    ? await searchExploreActivities(searchFilters, db)
-    : await searchActivities(searchFilters, db);
+    ? options?.discoveryData
+      ? await searchExploreActivities(searchFilters, db, options.discoveryData)
+      : await searchExploreActivities(searchFilters, db)
+    : options?.discoveryData
+      ? await searchActivities(searchFilters, db, undefined, options.discoveryData)
+      : await searchActivities(searchFilters, db);
   const exclude = new Set(filters.excludeProductIds ?? []);
   const keywords = preferenceKeywords(filters.preference ?? "");
 
@@ -286,15 +298,41 @@ Respond with ONLY strict JSON, no markdown, no commentary, in this exact shape:
 {"suggestions": [{"productId": "<one of the candidate ids>", "message": "<why this fits the trip, in the target language>"}]}`;
 }
 
-function validateSuggestions(raw: z.infer<typeof suggestionSchema>[], candidates: TripCopilotCandidate[], limit: number): TripSuggestion[] {
-  const names = new Map(candidates.map((c) => [c.productId, c.name]));
+const STRUCTURED_ADDRESS_PATTERNS = [
+  /\b(?:block|unit|apartment|flat|suite)\s*#?\s*\d{1,4}[A-Za-z-]?\s*,\s*[\p{L}][\p{L} .'-]*\s*,\s*[\p{L}][\p{L} .'-]*/giu,
+  /\b(?:no\.?\s*)?\d{1,5}\s+(?:jalan|jln\.?|lorong|street|st\.?|road|rd\.?|avenue|ave\.?|lane|drive|boulevard)\b/gi,
+  /\b[A-Z][\p{L}.'-]*(?:\s+[A-Z][\p{L}.'-]*){0,3},\s+[A-Z][\p{L}.'-]*(?:\s+[A-Z][\p{L}.'-]*){0,2}\s+\d{5}\b/gu,
+  /[\p{Script=Han}]{2,}(?:市|区|县|镇|路|街|巷)[\p{Script=Han}0-9号弄室-]{0,16}\d{1,5}(?:号|弄|室)/gu,
+];
+const REDACTED_TOKEN_PATTERN = /\[(?:IC|PASSPORT|PHONE|EMAIL|CARD|BANK_ACCOUNT|IBAN|SWIFT)\]/g;
+const NUMERIC_TOKEN_PATTERN = /(?<!\d)\d(?:[\s().-]?\d){4,15}(?!\d)/g;
+
+function sanitizeCandidateDescription(description: string): string {
+  let clean = redactPII(description).clean.replace(REDACTED_TOKEN_PATTERN, " ");
+  for (const pattern of STRUCTURED_ADDRESS_PATTERNS) {
+    clean = clean.replace(pattern, " ");
+  }
+  clean = clean.replace(NUMERIC_TOKEN_PATTERN, (match, offset: number, source: string) => {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(match)) return match;
+    const before = source.slice(Math.max(0, offset - 8), offset);
+    return /\b(?:RM|MYR|USD|EUR|GBP|SGD)\s*$/i.test(before) ? match : " ";
+  });
+  clean = clean.replace(/\s+/g, " ").trim().slice(0, 140).trim();
+  return prepareExternalText(clean).allowed ? clean : "";
+}
+
+function validateSuggestions(
+  raw: z.infer<typeof suggestionSchema>[],
+  candidatesByAlias: Map<string, TripCopilotCandidate>,
+  limit: number,
+): TripSuggestion[] {
   const seen = new Set<string>();
   const validated: TripSuggestion[] = [];
   for (const item of raw) {
-    const productName = names.get(item.productId);
-    if (!productName || seen.has(item.productId)) continue;
-    seen.add(item.productId);
-    validated.push({ productId: item.productId, productName, message: item.message });
+    const candidate = candidatesByAlias.get(item.productId);
+    if (!candidate || seen.has(candidate.productId)) continue;
+    seen.add(candidate.productId);
+    validated.push({ productId: candidate.productId, productName: candidate.name, message: item.message });
   }
   return validated.slice(0, limit);
 }
@@ -357,24 +395,29 @@ export async function generateTripSuggestions(
 
   try {
     options.signal?.throwIfAborted();
+    const aliasEntries = candidates.map((candidate, index) => ({
+      aliasId: String(index + 1),
+      candidate,
+    }));
+    const candidatesByAlias = new Map(aliasEntries.map(({ aliasId, candidate }) => [aliasId, candidate]));
     const payload = {
       trip,
       preference: preference.trim().slice(0, 140),
       weather,
-      candidates: candidates.map((c) => ({
-        productId: c.productId,
-        name: c.name,
-        category: c.category,
-        price: c.price,
-        rating: c.rating,
-        reviews: c.reviews,
-        description: c.description,
-        weatherSensitivity: c.weatherSensitivity,
+      candidates: aliasEntries.map(({ aliasId, candidate }) => ({
+        productId: aliasId,
+        name: candidate.name,
+        category: candidate.category,
+        price: candidate.price,
+        rating: candidate.rating,
+        reviews: candidate.reviews,
+        description: sanitizeCandidateDescription(candidate.description),
+        weatherSensitivity: candidate.weatherSensitivity,
       })),
     };
-    const raw = await callGemini(buildTripCopilotSystemPrompt(lang, limit), JSON.stringify(payload), { temperature: 0.5, maxOutputTokens: limit > 5 ? 900 : 500, signal: options.signal });
+    const raw = await callGemini(buildTripCopilotSystemPrompt(lang, limit), JSON.stringify(payload), { temperature: 0.5, maxOutputTokens: limit > 5 ? 1400 : 500, signal: options.signal });
     const parsed = llmResponseSchema.parse(extractJson(raw));
-    const suggestions = validateSuggestions(parsed.suggestions, candidates, limit);
+    const suggestions = validateSuggestions(parsed.suggestions, candidatesByAlias, limit);
     if (suggestions.length === 0) throw new Error('No suggestions survived grounding validation');
     return { suggestions, mode: 'llm' };
   } catch (error) {

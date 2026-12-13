@@ -4,21 +4,16 @@
 // affiliate_fraud_flags. Gated on super_admin, same as every other
 // route on this admin page (fraud-flags, fraud-sweep, links).
 
-import { createClient } from '@/lib/supabase/server';
+import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { apiOk, apiFail } from '@/lib/validation/schemas';
-import { isSuperAdmin } from '@/lib/affiliate/admin-guard';
 import { getFraudAnalytics, type FraudAnalyticsRange } from '@/lib/affiliate/fraud-analytics';
 
 const VALID_RANGES: FraudAnalyticsRange[] = ['7d', '30d', '90d'];
 
 export async function GET(request: Request) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
-  if (!(await isSuperAdmin(supabase, user.id))) {
-    return apiFail('FORBIDDEN', 'Only Super Admin can view fraud analytics', 403);
-  }
+  const { response } = await requireStaffPermission('admin.affiliate.manage');
+  if (response) return response;
 
   const rangeParam = new URL(request.url).searchParams.get('range');
   const range: FraudAnalyticsRange = VALID_RANGES.includes(rangeParam as FraudAnalyticsRange)

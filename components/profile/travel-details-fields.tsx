@@ -11,6 +11,7 @@ import { CountryCombobox } from "@/components/profile/country-combobox";
 import { InternationalPhoneInput } from "@/components/profile/international-phone-input";
 import { getCountryOptions } from "@/lib/location/countries";
 import { getMalaysiaDateInputValue } from "@/lib/datetime/date-input";
+import { computeAgeYears } from "@/lib/kyc/dob";
 import { TRAVEL_GENDERS, TRAVEL_RELATIONSHIPS, type PersonalTravelDetails } from "@/lib/profile/travel-details";
 
 export type TravelDetailsDraft = PersonalTravelDetails & { contactPhone: string | null; relationship: string | null };
@@ -20,6 +21,7 @@ export function TravelDetailsFields({ value, onChange, traveller = false, disabl
   const { t, i18n } = useTranslation("customer");
   const id = useId();
   const dateInput = useRef<HTMLInputElement>(null);
+  const ageYears = value.dateOfBirth ? computeAgeYears(value.dateOfBirth) : null;
   const countryLabel = getCountryOptions(i18n.resolvedLanguage ?? i18n.language).find((country) => country.code === value.nationalityCode)?.label ?? "";
   function error(field: string) { return fieldErrors[field] ? <p id={`${id}-${field}-error`} role="alert" className="text-sm text-destructive">{t(fieldErrors[field])}</p> : null; }
   function relationSelect(field: string, selected: string | null, onSelect: (next: string | null) => void) {
@@ -33,7 +35,7 @@ export function TravelDetailsFields({ value, onChange, traveller = false, disabl
         <Input id={`${id}-name`} value={value.legalName ?? ""} minLength={2} maxLength={100} required={traveller} onChange={(event) => onChange({ ...value, legalName: event.target.value || null })} />
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-2"><Label htmlFor={`${id}-dob`}>{t("ui.travelDetails.dateOfBirth")}</Label><Input ref={dateInput} id={`${id}-dob`} type="date" min="1900-01-01" max={getMalaysiaDateInputValue()} value={value.dateOfBirth ?? ""} aria-invalid={Boolean(fieldErrors.dateOfBirth)} aria-describedby={fieldErrors.dateOfBirth ? `${id}-dateOfBirth-error` : undefined} className="cursor-pointer" onClick={() => { const input = dateInput.current; if (!input || typeof input.showPicker !== "function") return; try { input.showPicker(); } catch { /* Native click behavior remains the fallback when the picker is already open. */ } }} onChange={(event) => onChange({ ...value, dateOfBirth: event.target.value || null })} />{error("dateOfBirth")}</div>
+        <div className="space-y-2"><Label htmlFor={`${id}-dob`}>{t("ui.travelDetails.dateOfBirth")}</Label><Input ref={dateInput} id={`${id}-dob`} type="date" min="1900-01-01" max={getMalaysiaDateInputValue()} value={value.dateOfBirth ?? ""} aria-invalid={Boolean(fieldErrors.dateOfBirth)} aria-describedby={fieldErrors.dateOfBirth ? `${id}-dateOfBirth-error` : undefined} className="cursor-pointer" onClick={() => { const input = dateInput.current; if (!input || typeof input.showPicker !== "function") return; try { input.showPicker(); } catch { /* Native click behavior remains the fallback when the picker is already open. */ } }} onChange={(event) => onChange({ ...value, dateOfBirth: event.target.value || null })} />{ageYears !== null && <p className="text-xs text-muted-foreground">{t("ui.profileWizard.ageYears", { age: ageYears })}</p>}{error("dateOfBirth")}</div>
         <div className="space-y-2"><Label htmlFor={`${id}-gender`}>{t("ui.travelDetails.gender")}</Label><Select value={value.gender ?? ""} onValueChange={(gender) => onChange({ ...value, gender: (gender || null) as PersonalTravelDetails["gender"] })} disabled={disabled}><SelectTrigger id={`${id}-gender`} className="cursor-pointer" aria-invalid={Boolean(fieldErrors.gender)}><SelectValue placeholder={t("ui.travelDetails.notSet")} /></SelectTrigger><SelectContent>{TRAVEL_GENDERS.map((gender) => <SelectItem key={gender} value={gender}>{t(`ui.travelDetails.genders.${gender}`)}</SelectItem>)}</SelectContent></Select>{error("gender")}</div>
       </div>
       <div className="space-y-2">

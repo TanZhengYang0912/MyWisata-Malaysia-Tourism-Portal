@@ -5,23 +5,18 @@
 // authenticates and authorizes first; service-role access is created only
 // after the Super Admin check for private recommendation evidence.
 
-import { createClient } from '@/lib/supabase/server';
+import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { apiOk, apiFail, parseBody } from '@/lib/validation/schemas';
 import { adminAiModerationReviewSchema } from '@/lib/validation/admin-ai-schemas';
-import { isSuperAdmin } from '@/lib/affiliate/admin-guard';
 import { reviewRecommendation } from '@/lib/admin-ai/moderation';
 
 export async function POST(request: Request) {
   const parsed = await parseBody(request, adminAiModerationReviewSchema);
   if (!parsed.ok) return parsed.response;
 
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
-  if (!(await isSuperAdmin(supabase, user.id))) {
-    return apiFail('FORBIDDEN', 'Admin AI is limited to super admins', 403);
-  }
+  const { response } = await requireStaffPermission('admin.ai_assistant.manage');
+  if (response) return response;
 
   try {
     const service = createServiceClient();

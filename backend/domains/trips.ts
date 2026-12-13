@@ -110,6 +110,15 @@ export async function getTrips(db: SupabaseClient): Promise<Trip[]> {
   return (data ?? []).map((row: DbTrip) => toTrip(row));
 }
 
+export async function getTripCount(db: SupabaseClient): Promise<number> {
+  const ownerId = await requireOwner(db);
+  const { count, error } = await db.from("trips")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", ownerId);
+  throwOnError(error, "Could not load trip count");
+  return count ?? 0;
+}
+
 export async function getTripNameSequence(db: SupabaseClient) {
   return highestDefaultTripNumber(await getTrips(db));
 }
@@ -127,7 +136,7 @@ export async function writeTrip<T>(db: SupabaseClient, tripId: string, expectedV
     const code: TripMutationCode = message.includes("trip_changed") ? "TRIP_CHANGED"
       : /authentication_required/.test(message) || error.code === "42501" ? "TRIP_ACCESS_DENIED"
       : /trip_(not_found|item_not_found|activity_unavailable|outlet_unavailable|schedule_unavailable)/.test(message) ? "TRIP_NOT_AVAILABLE"
-      : /trip_.*(invalid|limit|non_chronological|batch_duplicate)/.test(message) || error.code?.startsWith("22") ? "TRIP_INVALID"
+      : /trip_.*(invalid|limit|non_chronological|batch_duplicate)|trip_activity_already_added/.test(message) || error.code?.startsWith("22") ? "TRIP_INVALID"
       : error.code ? "TRIP_UNAVAILABLE" : "TRIP_RESULT_UNKNOWN";
     Object.assign(failure, { code });
     throw failure;
@@ -195,7 +204,7 @@ export async function addTripItemsBatch(input: AddTripItemsBatchInput, db: Supab
     const code: TripMutationCode = message.includes("trip_changed") ? "TRIP_CHANGED"
       : /authentication_required/.test(message) || error.code === "42501" ? "TRIP_ACCESS_DENIED"
       : /trip_(not_found|activity_unavailable|outlet_unavailable|schedule_unavailable)/.test(message) ? "TRIP_NOT_AVAILABLE"
-      : /trip_.*(invalid|limit|non_chronological|batch_duplicate)/.test(message) || error.code?.startsWith("22") ? "TRIP_INVALID"
+      : /trip_.*(invalid|limit|non_chronological|batch_duplicate)|trip_activity_already_added/.test(message) || error.code?.startsWith("22") ? "TRIP_INVALID"
       : error.code ? "TRIP_UNAVAILABLE" : "TRIP_RESULT_UNKNOWN";
     Object.assign(failure, { code });
     throw failure;

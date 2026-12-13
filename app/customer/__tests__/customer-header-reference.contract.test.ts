@@ -46,7 +46,7 @@ describe("customer header reference contract", () => {
   });
 
   it("keeps the latest commit utility visibility rules", () => {
-    expect(customerLayoutSource).toContain('className="hidden w-28 xl:flex group-data-[layout=single]/header:flex group-data-[layout=stacked]/header:hidden"');
+    expect(customerLayoutSource).toContain('<LanguageSwitcher compact shortLabelOnNarrowMobile className="w-15 min-[420px]:w-20 sm:w-28" />');
     expect(customerLayoutSource).not.toContain('className="hidden md:block"');
     expect(customerLayoutSource).not.toContain("max-md:hidden");
   });

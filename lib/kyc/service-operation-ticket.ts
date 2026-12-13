@@ -2,7 +2,7 @@ import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-export type KycServiceOperation = 'document.view' | 'confirmation.stage' | 'confirmation.lookup' | 'resolution.confirmation.stage' | 'evidence.revision';
+export type KycServiceOperation = 'document.view' | 'liveness.view' | 'confirmation.stage' | 'confirmation.lookup' | 'resolution.confirmation.stage' | 'evidence.revision';
 
 export type KycServiceOperationTicket = {
   ticketId: string;

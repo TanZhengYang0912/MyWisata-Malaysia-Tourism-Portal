@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { WeatherBatchResponse, WeatherTarget } from "@/lib/weather/types";
 
 export type ItineraryWeatherState = {
@@ -14,14 +14,18 @@ function isResults(value: unknown): value is WeatherBatchResponse["results"] {
 
 export function useItineraryWeather(tripId: string, targets: WeatherTarget[], retryToken = 0): ItineraryWeatherState {
   const requestFingerprint = useMemo(
-    () => `${tripId}|${targets.map((target) => `${target.key}@${target.scheduledTime ?? "daily"}`).sort().join("|")}`,
+    () => `${tripId}|${targets.map((target) => `${target.key}@${target.date}@${target.latitude},${target.longitude}@${target.scheduledTime ?? "daily"}`).sort().join("|")}`,
     [targets, tripId],
   );
+  const targetsRef = useRef(targets);
+  useEffect(() => {
+    targetsRef.current = targets;
+  }, [targets]);
   const [state, setState] = useState<ItineraryWeatherState>({ status: "idle", results: {} });
 
   useEffect(() => {
-    if (targets.length === 0) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
+    const currentTargets = targetsRef.current;
+    if (currentTargets.length === 0) {
       setState({ status: "idle", results: {} });
       return;
     }
@@ -34,7 +38,7 @@ export function useItineraryWeather(tripId: string, targets: WeatherTarget[], re
     void fetch("/api/weather/forecast", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ tripId, targets }),
+      body: JSON.stringify({ tripId, targets: currentTargets }),
       cache: "no-store",
       signal: controller.signal,
     })
@@ -55,7 +59,7 @@ export function useItineraryWeather(tripId: string, targets: WeatherTarget[], re
       active = false;
       controller.abort();
     };
-  }, [requestFingerprint, retryToken, targets, tripId]);
+  }, [requestFingerprint, retryToken, tripId]);
 
   return state;
 }

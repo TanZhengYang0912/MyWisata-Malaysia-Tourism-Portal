@@ -1,20 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const USER_ID = '7df122f8-afae-4249-8504-bdd465a78f31';
-const mocks = vi.hoisted(() => ({ getUser: vi.fn(), rpc: vi.fn(), isSuperAdmin: vi.fn() }));
+const mocks = vi.hoisted(() => ({ getUser: vi.fn(), rpc: vi.fn(), requireStaffPermission: vi.fn() }));
 
-vi.mock('@/lib/supabase/server', () => ({
-  createClient: vi.fn(async () => ({ auth: { getUser: mocks.getUser }, rpc: mocks.rpc })),
-}));
-vi.mock('@/lib/affiliate/admin-guard', () => ({ isSuperAdmin: mocks.isSuperAdmin }));
+vi.mock('@/lib/staff-permissions/server', () => ({ requireStaffPermission: mocks.requireStaffPermission }));
 
 import { GET } from '../route';
 
 describe('GET /api/admin/tickets', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.getUser.mockResolvedValue({ data: { user: { id: USER_ID } }, error: null });
-    mocks.isSuperAdmin.mockResolvedValue(true);
+    mocks.requireStaffPermission.mockResolvedValue({
+      db: { rpc: mocks.rpc },
+      user: { id: USER_ID },
+      response: null,
+    });
     mocks.rpc.mockResolvedValue({
       data: {
         tickets: [{
@@ -52,7 +52,7 @@ describe('GET /api/admin/tickets', () => {
   });
 
   it('denies unauthorized requests before invoking the queue RPC', async () => {
-    mocks.isSuperAdmin.mockResolvedValue(false);
+    mocks.requireStaffPermission.mockResolvedValue({ db: {}, user: null, response: new Response(null, { status: 403 }) });
 
     const response = await GET(new Request('http://localhost/api/admin/tickets'));
 

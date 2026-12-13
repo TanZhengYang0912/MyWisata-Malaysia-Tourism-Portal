@@ -5,7 +5,7 @@ export type AiProvider = 'qwencloud' | 'modelscope' | 'gemini';
 export type AiUnavailableReason = 'not_configured' | 'authentication_failed' | 'rate_limited' | 'sensitive_input' | 'unavailable';
 
 export type AiTextResult =
-  | { available: true; provider: AiProvider; model: string; content: string }
+  | { available: true; provider: AiProvider; model: string; content: string; finishReason?: string }
   | { available: false; reason: AiUnavailableReason };
 
 type ProviderConfig = {
@@ -115,15 +115,24 @@ export async function generateAiText(
       }
 
       const payload = await response.json() as {
-        choices?: Array<{ message?: { content?: unknown } }>;
-        candidates?: Array<{ content?: { parts?: Array<{ text?: unknown }> } }>;
+        choices?: Array<{ message?: { content?: unknown }; finish_reason?: unknown }>;
+        candidates?: Array<{ content?: { parts?: Array<{ text?: unknown }> }; finishReason?: unknown }>;
       };
       const geminiParts = payload.candidates?.[0]?.content?.parts;
       const content = config.provider === 'gemini'
         ? geminiParts?.map((part) => typeof part.text === 'string' ? part.text : '').join('')
         : payload.choices?.[0]?.message?.content;
+      const finishReason = config.provider === 'gemini'
+        ? payload.candidates?.[0]?.finishReason
+        : payload.choices?.[0]?.finish_reason;
       if (typeof content === 'string' && content.trim()) {
-        return { available: true, provider: config.provider, model, content: content.trim() };
+        return {
+          available: true,
+          provider: config.provider,
+          model,
+          content: content.trim(),
+          ...(typeof finishReason === 'string' ? { finishReason } : {}),
+        };
       }
     } catch (error) {
       if (options.signal?.aborted) return { available: false, reason: 'unavailable' };

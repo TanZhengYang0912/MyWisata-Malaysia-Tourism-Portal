@@ -11,6 +11,7 @@ import { withPortalWorkload, WorkloadUnavailableError } from '@/lib/operations/w
 import { guestAddressRateKey, reserveGuestRateLimit } from '@/lib/checkout/guest-session';
 import { getRequiredKycDocumentSides, type KycDocumentType } from '@/lib/kyc/document-policy';
 import { buildKycOcrSourceRevision } from '@/lib/kyc/ocr-observation';
+import { resolvePostOcrBirthPreview } from '@/lib/kyc/dob';
 
 const positiveInteger = (name: string) => {
   const value = Number(process.env[name]);
@@ -94,8 +95,22 @@ export async function POST(request: Request) {
       p_failure_code: result.failureCode ?? (result.visualComparisonStatus ? `passport_visual_${result.visualComparisonStatus}` : null),
     });
     if (observationError) return noStore(apiFail('PREVIEW_UNAVAILABLE', 'Document preview could not be saved; enter the details manually', 503));
+    const passportFieldEvidence = draft.document_type === 'passport' && result.passportFieldEvidence ? {
+      ...(result.passportFieldEvidence.holderName && ['matched', 'missing', 'conflict'].includes(result.passportFieldEvidence.holderName)
+        ? { holderName: result.passportFieldEvidence.holderName } : {}),
+      ...(result.passportFieldEvidence.documentNumber && ['matched', 'missing', 'conflict'].includes(result.passportFieldEvidence.documentNumber)
+        ? { documentNumber: result.passportFieldEvidence.documentNumber } : {}),
+    } : undefined;
+    const birthPreview = await resolvePostOcrBirthPreview({
+      service,
+      userId: user.id,
+      documentType: draft.document_type,
+      documentNumber: result.documentNumber,
+      passportBirthDate: result.mrzBirthDate,
+    });
     return noStore(apiOk({ preview: { status: result.status, holderName: result.holderName, documentNumber: result.documentNumber,
-      expiryDate: result.expiryDate, mrzStatus: result.mrzStatus, visualComparisonStatus: result.visualComparisonStatus } }));
+      expiryDate: result.expiryDate, mrzStatus: result.mrzStatus, visualComparisonStatus: result.visualComparisonStatus,
+      ...(passportFieldEvidence ? { passportFieldEvidence } : {}), ...birthPreview } }));
   } catch (error) {
     if (error instanceof Error && error.message === 'duplicate_document_sides') return noStore(apiFail('DUPLICATE_DOCUMENT_SIDES', 'The same photo cannot be used for both sides of a MyKad', 422));
     if (error instanceof Error && error.message === 'clean_source_required') return noStore(apiFail('SOURCE_REQUIRED', 'Re-select the original document photo before running OCR', 409));

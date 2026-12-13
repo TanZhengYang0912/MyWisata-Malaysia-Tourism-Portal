@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { installTestDom, type TestDocument, type TestElement } from './render-test-dom';
+import { findOne, installTestDom, TestEvent, type TestDocument, type TestElement } from './render-test-dom';
 import { renderToStaticMarkup } from 'react-dom/server';
 vi.mock('next/script', async () => {
   const { useEffect, useRef } = await import('react');
@@ -113,6 +113,29 @@ describe('Turnstile render options', () => {
       verification?.onToken('fixture-proof-2');
     });
     expect(status.getAttribute('data-rechecking')).toBe('false');
+  });
+
+  it('renders a manual retry action after Turnstile errors exhaust the automatic retry', async () => {
+    const reset = vi.fn();
+    await act(async () => {
+      root.render(
+        <HumanVerification
+          action="login"
+          resetKey={0}
+          onToken={vi.fn()}
+          manualRefreshAfterUse
+          needsRefresh
+          reset={reset}
+          showDescription={false}
+        />,
+      );
+    });
+
+    const retryButton = findOne(container, (el) => el.tagName === 'BUTTON' && el.textContent === 'humanVerification.retry');
+    await act(async () => {
+      retryButton.dispatchEvent(new TestEvent('click', { bubbles: true }));
+    });
+    expect(reset).toHaveBeenCalledTimes(1);
   });
 });
 

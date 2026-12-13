@@ -3,10 +3,10 @@
 import { useTranslation } from "react-i18next";
 import { useState, useEffect, useCallback, useRef, startTransition, addTransitionType, ViewTransition } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   User, Camera, MessageSquare,
-  Loader2, ArrowLeft, ArrowRight,
+  Loader2, ArrowLeft, ArrowRight, LogOut,
 } from "lucide-react";
 import { useAuth } from "@/components/providers/auth";
 import { useActionFeedback } from "@/components/providers/action-feedback";
@@ -26,6 +26,11 @@ import { PROFILE_BIO_MIN_LENGTH, PROFILE_BIO_MAX_LENGTH } from "@/lib/verificati
 import type { ProfileSummary } from "@/backend/core/types";
 import { AVATAR_MAX_BYTES, formatAvatarFileSize } from "@/lib/profile/avatar-validation";
 import { uploadProfileAvatar } from "@/lib/profile/avatar-upload-client";
+import { createClient } from "@/lib/supabase/client";
+import { computeAgeYears } from "@/lib/kyc/dob";
+import { getMalaysiaDateInputValue } from "@/lib/datetime/date-input";
+import { EMPTY_PERSONAL_DETAILS, type PersonalTravelDetails } from "@/lib/profile/travel-details";
+import { personalTravelDetailsSchema } from "@/lib/validation/travel-details";
 
 export default function ProfilePage() {
   const { currentUser } = useAuth();
@@ -33,8 +38,10 @@ export default function ProfilePage() {
 }
 
 function ProfileWizard({ userId }: { userId: string | null }) {
+  const { t: tCommon } = useTranslation("common");
   const { t: tCustomer } = useTranslation("customer");
   const { currentUser, refreshUser } = useAuth();
+  const router = useRouter();
   const searchParams = useSearchParams();
   const continuation = postLoginPath(searchParams.get("next"));
   const { showFeedback } = useActionFeedback();
@@ -51,8 +58,11 @@ function ProfileWizard({ userId }: { userId: string | null }) {
   const [country,  setCountry]          = useState(currentUser?.country ?? "Malaysia");
   const [cityId, setCityId]             = useState<string | null>(null);
   const [countryCode, setCountryCode]   = useState<string | null>(currentUser?.country === "Malaysia" ? "MY" : null);
+  const [dateOfBirth, setDateOfBirth]   = useState("");
+  const [personalDetails, setPersonalDetails] = useState<PersonalTravelDetails | null>(null);
   const [identityError, setIdentityError] = useState<string | null>(null);
   const [identityBusy,  setIdentityBusy]  = useState(false);
+  const [signingOut,    setSigningOut]    = useState(false);
 
   // ── Avatar ─────────────────────────────────────────────────────────────────
   const [avatarFile,    setAvatarFile]    = useState<File | null>(null);
@@ -92,6 +102,31 @@ function ProfileWizard({ userId }: { userId: string | null }) {
         setCityId(nextProfile.cityId);
         setCountryCode(nextProfile.countryCode);
         setBio(nextProfile.bio ?? "");
+        let hydratedDob = "";
+        try {
+          const detailsRes = await fetch("/api/profile/personal-details", { cache: "no-store" });
+          if (detailsRes.ok) {
+            const detailsBody = await detailsRes.json() as { data?: PersonalTravelDetails };
+            if (mounted.current && requestId === profileRequest.current && detailsBody.data) {
+              setPersonalDetails(detailsBody.data);
+              hydratedDob = detailsBody.data.dateOfBirth ?? "";
+            }
+          }
+        } catch {
+          // Leave personal details optional if unavailable; Step 1 enforces before advancing.
+        }
+        if (!hydratedDob) {
+          try {
+            const { data } = await createClient().auth.getUser();
+            const metaDob = data.user?.user_metadata?.date_of_birth;
+            if (typeof metaDob === "string" && personalTravelDetailsSchema.shape.dateOfBirth.safeParse(metaDob).success) {
+              hydratedDob = metaDob;
+            }
+          } catch {
+            // Ignore metadata lookup errors when Supabase browser client is unavailable in tests.
+          }
+        }
+        if (mounted.current && requestId === profileRequest.current) setDateOfBirth(hydratedDob);
       }
       return nextProfile;
     } catch {
@@ -125,22 +160,47 @@ function ProfileWizard({ userId }: { userId: string | null }) {
   async function submitIdentity() {
     const parsed = identitySchema.safeParse({ fullName, city, country, cityId, countryCode });
     if (!parsed.success) { setIdentityError(tCustomer("ui.profileWizard.fullNameValidation")); return; }
+    const normalizedDob = dateOfBirth.trim();
+    if (!normalizedDob || !personalTravelDetailsSchema.shape.dateOfBirth.safeParse(normalizedDob).success) {
+      setIdentityError(tCustomer("ui.profileWizard.dateOfBirthRequired"));
+      return;
+    }
     setIdentityError(null);
-    if (profile?.verification.completedSteps.includes("identity")
+    const identityUnchanged = Boolean(profile?.verification.completedSteps.includes("identity")
       && parsed.data.fullName === profile.fullName && parsed.data.city === profile.city
-      && parsed.data.country === profile.country && cityId === profile.cityId && countryCode === profile.countryCode) {
+      && parsed.data.country === profile.country && cityId === profile.cityId && countryCode === profile.countryCode);
+    const dobUnchanged = normalizedDob === (personalDetails?.dateOfBirth ?? "");
+    if (identityUnchanged && dobUnchanged) {
       advanceTo("avatar");
       return;
     }
     setIdentityBusy(true);
     try {
-      const res = await fetch("/api/profile/identity", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(parsed.data),
-      });
-      if (!res.ok) {
-        throw new Error(tCustomer("ui.profileWizard.saveDetails"));
+      if (!identityUnchanged) {
+        const res = await fetch("/api/profile/identity", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(parsed.data),
+        });
+        if (!res.ok) {
+          throw new Error(tCustomer("ui.profileWizard.saveDetails"));
+        }
+      }
+      if (!dobUnchanged) {
+        const nextDetails: PersonalTravelDetails = {
+          ...(personalDetails ?? EMPTY_PERSONAL_DETAILS),
+          dateOfBirth: normalizedDob,
+        };
+        const dobRes = await fetch("/api/profile/personal-details", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(nextDetails),
+        });
+        if (!dobRes.ok) {
+          throw new Error(tCustomer("ui.profileWizard.saveDetails"));
+        }
+        const dobBody = await dobRes.json() as { data?: PersonalTravelDetails };
+        if (mounted.current) setPersonalDetails(dobBody.data ?? nextDetails);
       }
       if (!mounted.current) return;
       setSelectedStep("identity");
@@ -150,9 +210,19 @@ function ProfileWizard({ userId }: { userId: string | null }) {
       advanceTo("avatar", savedProfile);
       showFeedback("success", tCustomer("ui.profileWizard.saveDetails"));
     } catch {
-      setIdentityError(tCustomer("ui.profileWizard.saveDetails"));
+      if (mounted.current) setIdentityError(tCustomer("ui.profileWizard.saveDetails"));
     } finally {
-      setIdentityBusy(false);
+      if (mounted.current) setIdentityBusy(false);
+    }
+  }
+
+  async function signOut() {
+    setSigningOut(true);
+    try {
+      const { error } = await createClient().auth.signOut();
+      if (!error) router.replace("/login");
+    } finally {
+      if (mounted.current) setSigningOut(false);
     }
   }
 
@@ -268,6 +338,7 @@ function ProfileWizard({ userId }: { userId: string | null }) {
 
   // ── Progress bar ───────────────────────────────────────────────────────────
   const visibleSteps = WIZARD_STEPS;
+  const identityAge = dateOfBirth ? computeAgeYears(dateOfBirth) : null;
 
   return (
     <>
@@ -275,6 +346,11 @@ function ProfileWizard({ userId }: { userId: string | null }) {
         eyebrow={tCustomer("accountGroups.account")}
         title={tCustomer("ui.profileWizard.completeTitle")}
         description={tCustomer("ui.profileWizard.completeDescription")}
+        actions={(
+          <Button variant="outline" size="sm" disabled={signingOut} onClick={() => void signOut()}>
+            <LogOut size={14} className="mr-1.5" /> {tCommon("actions.signOut")}
+          </Button>
+        )}
       />
       <CustomerPageShell wide className="pt-0 sm:pt-0">
       <BusinessShareBanner />
@@ -343,6 +419,28 @@ function ProfileWizard({ userId }: { userId: string | null }) {
               setIdentityError(null);
             }}
           />
+          <div className="space-y-1.5">
+            <label htmlFor="wizard-dob" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              {tCustomer("ui.travelDetails.dateOfBirth")}
+            </label>
+            <input
+              id="wizard-dob"
+              type="date"
+              min="1900-01-01"
+              max={getMalaysiaDateInputValue()}
+              value={dateOfBirth}
+              disabled={identityBusy}
+              aria-label={tCustomer("ui.travelDetails.dateOfBirth")}
+              onChange={(e) => { setDateOfBirth(e.target.value); setIdentityError(null); }}
+              className="w-full px-3 py-2.5 text-sm rounded-xl border bg-background text-foreground outline-none focus:ring-2 focus:ring-primary/30"
+              style={{ borderColor: identityError ? "var(--destructive)" : "var(--border)" }}
+            />
+            {identityAge !== null && (
+              <p className="text-xs text-muted-foreground">
+                {tCustomer("ui.profileWizard.ageYears", { age: identityAge })}
+              </p>
+            )}
+          </div>
           {identityError && <p className="text-xs text-destructive">{identityError}</p>}
           <Button onClick={submitIdentity} disabled={identityBusy} className="w-full">
             {identityBusy && <Loader2 size={14} className="animate-spin mr-1.5" />}

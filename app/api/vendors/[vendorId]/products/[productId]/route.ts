@@ -9,6 +9,7 @@ import { resolveProductModerationState } from '@/lib/vendor/moderation-policy';
 import { normalizeProductTags } from '@/lib/vendor/product-form-helpers';
 import { getScopedProduct } from '@/lib/vendor/product-scope';
 import { isValidProductTypeSelection } from '@/lib/vendor/taxonomy';
+import { scheduleProductTranslation } from '@/lib/content-translations/worker';
 import {
   DEFAULT_PRODUCT_TICKET_ADMISSION,
   isDefaultProductTicketAdmission,
@@ -313,6 +314,10 @@ export async function PATCH(request: Request, { params }: Props) {
           }
         }
       }
+    }
+
+    if ((body.name !== undefined || body.description !== undefined) && data?.status === 'active' && data?.review_status === 'approved') {
+      scheduleProductTranslation(productId);
     }
 
     return apiOk(data);

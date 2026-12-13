@@ -853,7 +853,7 @@ function VendorFeeTier({ vendorId }: { vendorId: string }) {
       const response = await fetch(`/api/admin/vendors/${vendorId}/fee-tier`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pinnedRank: value ? Number(value) : null }),
+        body: JSON.stringify({ pinnedRank: value ? Number(value) : null, expectedPinnedRank: fee.pinnedRank }),
       });
       const body = await response.json() as { data?: Omit<VendorFee, 'tiers'> };
       if (response.ok && body.data) setFee({ ...fee, ...body.data }); else setFailed(true);

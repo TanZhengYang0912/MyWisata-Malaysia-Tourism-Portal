@@ -12,6 +12,8 @@ const schema = z.object({
   expectedVersion: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   purpose: z.enum(['primary', 'independent_second']).default('primary'),
   documentAccessRefs: z.array(uuid).min(1).max(2),
+  livenessAccessRef: uuid.optional(),
+  livenessConfirmed: z.boolean().optional(),
   actualDocumentType: z.enum(['national_id', 'passport', 'driving_license']),
   issuerCountry: z.string().regex(/^[A-Za-z]{2}$/),
   identifierKind: z.enum(['my_ic', 'passport']),
@@ -66,7 +68,7 @@ export async function POST(request: Request) {
 
   const service = createServiceClient();
   const { data: submission, error: submissionError } = await service
-    .from('kyc_submissions').select('user_id,document_type,review_version').eq('id', value.submissionId).maybeSingle();
+    .from('kyc_submissions').select('user_id,document_type,review_version,liveness_required').eq('id', value.submissionId).maybeSingle();
   if (submissionError || !submission) {
     return apiFail('KYC_CASE_UNAVAILABLE', 'KYC case is temporarily unavailable', 503);
   }
@@ -82,13 +84,21 @@ export async function POST(request: Request) {
   if (value.documentAccessRefs.length !== requiredAccessCount || new Set(value.documentAccessRefs).size !== requiredAccessCount) {
     return apiFail('EVIDENCE_VIEW_REQUIRED', 'Open all required document pages before confirming', 422);
   }
+  const livenessRequired = (submission as { liveness_required?: boolean | null }).liveness_required === true;
+  if (livenessRequired && (!value.livenessAccessRef || value.livenessConfirmed !== true)) {
+    return apiFail('LIVENESS_EVIDENCE_REQUIRED', 'Watch the live verification video and confirm the face and challenge actions match before confirming', 422);
+  }
 
   let fingerprint: Awaited<ReturnType<typeof hashICWithHmac>>;
   try { fingerprint = await hashICWithHmac(value.documentNumber); }
   catch { return apiFail('SERVER_CONFIGURATION', 'KYC review is temporarily unavailable', 503); }
 
-  const { data: confirmationId, error: stageError } = await service.rpc(passportProof?.valid
-    ? 'stage_kyc_manual_passport_confirmation_with_ticket' : 'stage_kyc_identity_confirmation_with_ticket', {
+  const useLivenessRpc = livenessRequired || value.livenessAccessRef !== undefined || value.livenessConfirmed !== undefined;
+  const stageRpcName = passportProof?.valid
+    ? (useLivenessRpc ? 'stage_kyc_manual_passport_confirmation_with_ticket_v2' : 'stage_kyc_manual_passport_confirmation_with_ticket')
+    : (useLivenessRpc ? 'stage_kyc_identity_confirmation_with_ticket_v2' : 'stage_kyc_identity_confirmation_with_ticket');
+
+  const { data: confirmationId, error: stageError } = await service.rpc(stageRpcName, {
     p_ticket_id: ticket.ticketId,
     p_expected_actor_id: user.id,
     p_expected_session_id: sessionId,
@@ -112,11 +122,16 @@ export async function POST(request: Request) {
       p_passport_nationality: passportProof.nationality,
       p_passport_expiry_date: passportProof.expiryDate,
     } : {}),
+    ...(useLivenessRpc ? {
+      p_liveness_access_ref: value.livenessAccessRef ?? null,
+      p_liveness_verified: value.livenessConfirmed === true,
+    } : {}),
   });
   if (stageError || typeof confirmationId !== 'string') {
     const message = stageError?.message ?? '';
     if (message.includes('kyc_case_changed') || message.includes('kyc_evidence_changed')) return apiFail('CONFLICT', 'The evidence changed; reopen both documents and confirm again', 409);
     if (message.includes('kyc_document_review_evidence_required')) return apiFail('EVIDENCE_VIEW_REQUIRED', 'Open all required document pages before confirming', 422);
+    if (message.includes('kyc_liveness_review_evidence_required')) return apiFail('LIVENESS_EVIDENCE_REQUIRED', 'Watch the live verification video and confirm liveness before confirming', 422);
     if (message.includes('kyc_not_assigned')) return apiFail('CONFLICT', 'This case is assigned to another reviewer', 409);
     return apiFail('CONFIRMATION_FAILED', 'Evidence confirmation could not be recorded', 500);
   }

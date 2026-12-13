@@ -264,6 +264,7 @@ export class TestDocument extends TestNode {
   readonly documentElement: TestElement;
   readonly head: TestElement;
   readonly body: TestElement;
+  visibilityState = "visible";
   oninput: ((event: TestEvent) => void) | null = null;
 
   constructor() {

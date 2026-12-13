@@ -98,4 +98,10 @@ describe("journey canvas weather overlay contract", () => {
     expect(source).toContain("data-radar-echo-legend");
     expect(source).toContain("disabled={!radarZoomSupported || radarStatus !== \"ready\"}");
   });
+
+  it("distinguishes past trip dates from general forecast unavailability", () => {
+    const source = fs.readFileSync(path.join(routeDir, "trip-weather-map-overlay.tsx"), "utf8");
+    expect(source).toContain('result?.availability === "unavailable_past"');
+    expect(source).toContain("strictMigration.tripPlanner.weather.forecastUnavailablePast");
+  });
 });

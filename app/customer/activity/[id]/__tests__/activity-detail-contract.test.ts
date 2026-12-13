@@ -78,7 +78,7 @@ describe("product hero image", () => {
   it("resizes the hero instead of downloading the original, through Supabase's resizer for Storage photos", () => {
     expect(source).not.toContain("<img");
     expect(source).toContain("const heroImage = placeBound ? getPlaceActivityImage(activity) : activity.image;");
-    expect(source).toContain('<Image src={heroImage} alt={activity.name} fill sizes="(min-width: 1024px) 820px, 100vw" loading="eager" fetchPriority="high" unoptimized={!isOptimizableImageUrl(heroImage)} loader={storageImageLoader(heroImage)}');
+    expect(source).toContain('<Image src={heroImage} alt={productDisplayName} fill sizes="(min-width: 1024px) 820px, 100vw" loading="eager" fetchPriority="high" unoptimized={!isOptimizableImageUrl(heroImage)} loader={storageImageLoader(heroImage)}');
   });
 });
 

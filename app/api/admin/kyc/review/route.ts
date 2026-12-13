@@ -73,6 +73,8 @@ export async function POST(request: Request) {
     if (message.includes('kyc_confirmation_invalid') || message.includes('kyc_second_confirmation_invalid')
         || message.includes('kyc_case_changed') || message.includes('kyc_evidence_changed'))
       return apiFail('CONFLICT', 'Evidence or review changed; reload this case and confirm again', 409);
+    if (message.includes('kyc_liveness_not_verified') || message.includes('kyc_liveness_review_evidence_required'))
+      return apiFail('LIVENESS_VERIFICATION_REQUIRED', 'Live video verification must be confirmed by both reviewers before approval', 422);
     if (message.includes('kyc_second_confirmation_required') || message.includes('kyc_confirmation_required'))
       return apiFail('VALIDATION_FAILED', 'Current evidence confirmation is required', 422);
     if (message.includes('invalid_action') || message.includes('reason_not_allowed')

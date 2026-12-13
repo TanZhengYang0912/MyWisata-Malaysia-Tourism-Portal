@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useTranslation } from "react-i18next";
+import { localizeMalaysiaState } from "@/lib/i18n/malaysia-states";
 import { Compass, Map, MapPin, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import * as catalogueDomain from "@/backend/domains/catalogue";
@@ -287,7 +288,7 @@ export function ExploreClient({
 
   // One removable chip per applied experience facet; the Filters count is the chip count.
   const experienceChips: { key: string; label: string; icon?: boolean; remove: Partial<DiscoveryQuery> }[] = [
-    ...(filters.state && filters.state !== "All Malaysia" ? [{ key: "state", label: filters.state, icon: true, remove: { state: null } }] : []),
+    ...(filters.state && filters.state !== "All Malaysia" ? [{ key: "state", label: localizeMalaysiaState(filters.state, t), icon: true, remove: { state: null } }] : []),
     ...filters.categories.map((category) => ({
       key: `category-${category}`,
       label: t(`categories.${category}`),

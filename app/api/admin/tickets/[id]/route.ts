@@ -4,11 +4,10 @@
 // CLAUDE-FIXES-2.md item 6 ("AI classification is a helper, not an authority").
 // Gated on super_admin, checked server-side.
 
-import { createClient } from '@/lib/supabase/server';
+import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
 import { updateTicketStatusSchema } from '@/lib/validation/chatbot-schemas';
-import { isSuperAdmin } from '@/lib/affiliate/admin-guard';
 import { databaseUuidSchema } from '@/lib/validation/schemas';
 
 interface Props {
@@ -19,12 +18,8 @@ export async function PATCH(request: Request, { params }: Props) {
   const { id } = await params;
   const parsedId = databaseUuidSchema.safeParse(id);
   if (!parsedId.success) return apiFail('INVALID_ID', 'Ticket id is invalid', 422);
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
-  if (!(await isSuperAdmin(supabase, user.id))) {
-    return apiFail('FORBIDDEN', 'Only Super Admin can update support tickets', 403);
-  }
+  const { db: supabase, response } = await requireStaffPermission('admin.support_tickets.manage');
+  if (response) return response;
 
   const parsed = await parseBody(request, updateTicketStatusSchema);
   if (!parsed.ok) return parsed.response;

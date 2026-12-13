@@ -40,10 +40,43 @@ function hostnameOf(value: string | null | undefined): string {
   return (value ?? '').trim().toLowerCase().replace(/:\d+$/, '');
 }
 
-/** Host's own header, or the last forwarded-host entry (the one our proxy appends). */
+function isInternalUpstreamHost(hostname: string): boolean {
+  return hostname === '' || hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '0.0.0.0' || hostname === '[::1]';
+}
+
+/** Direct Host header; falls back to the last forwarded-host only behind an internal reverse proxy. */
 function isAdminHost(headers: Headers, adminHostname: string): boolean {
-  return [headers.get('host'), headers.get('x-forwarded-host')?.split(',').at(-1)]
-    .some(value => hostnameOf(value) === adminHostname);
+  const host = hostnameOf(headers.get('host'));
+  if (!isInternalUpstreamHost(host)) return host === adminHostname;
+  const forwarded = hostnameOf(headers.get('x-forwarded-host')?.split(',').at(-1));
+  return host === adminHostname || forwarded === adminHostname;
+}
+
+export function resolvePublicSiteOrigin(requestUrl: URL, env: Record<string, string | undefined> = process.env): string {
+  const configured = env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (!configured) return requestUrl.origin;
+
+  let siteUrl: URL;
+  try {
+    siteUrl = new URL(configured);
+  } catch {
+    throw new Error('NEXT_PUBLIC_SITE_URL must be a valid application origin');
+  }
+
+  const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(siteUrl.hostname);
+  const validProtocol = siteUrl.protocol === 'https:' || (siteUrl.protocol === 'http:' && isLocal);
+  if (
+    !validProtocol
+    || siteUrl.username
+    || siteUrl.password
+    || siteUrl.pathname !== '/'
+    || siteUrl.search
+    || siteUrl.hash
+  ) {
+    throw new Error('NEXT_PUBLIC_SITE_URL must be a valid application origin');
+  }
+
+  return siteUrl.origin;
 }
 
 /** The admin origin when this request came in on the admin address, else null. */

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { verifyHumanChallenge } from '@/lib/auth/human-verification';
 import { safeNext } from '@/lib/auth/safe-next';
+import { resolvePublicSiteOrigin } from '@/lib/auth/site-address';
 import { createClient } from '@/lib/supabase/server';
 import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
 
@@ -23,7 +24,12 @@ export async function POST(request: Request) {
   if (!challenge.ok) return apiFail(challenge.code, 'Complete the security check and try again.', challenge.status);
 
   // Started server-side so the PKCE verifier cookie only exists after a passed check.
-  const origin = new URL(request.url).origin;
+  let origin: string;
+  try {
+    origin = resolvePublicSiteOrigin(new URL(request.url));
+  } catch {
+    return apiFail('OAUTH_START_FAILED', 'Google sign-in could not be started.', 502);
+  }
   const db = await createClient();
   const { data, error } = await db.auth.signInWithOAuth({
     provider: 'google',

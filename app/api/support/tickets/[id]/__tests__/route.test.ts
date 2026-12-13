@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ getUser: vi.fn(), sessionFrom: vi.fn(), serviceFrom: vi.fn(), isSuperAdmin: vi.fn() }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn(async () => ({ auth: { getUser: mocks.getUser }, from: mocks.sessionFrom })) }));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: () => ({ from: mocks.serviceFrom }) }));
-vi.mock('@/lib/affiliate/admin-guard', () => ({ isSuperAdmin: mocks.isSuperAdmin }));
+vi.mock('@/lib/staff-permissions/server', () => ({ hasStaffPermission: mocks.isSuperAdmin }));
 
 import { GET } from '../route';
 

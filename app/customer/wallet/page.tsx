@@ -119,6 +119,7 @@ function WalletContent() {
   const [checkingTopUp, setCheckingTopUp] = useState(false);
   const [cancellingTopUp, setCancellingTopUp] = useState(false);
   const topUpRequestInFlight = useRef(false);
+  const topUpPollingPaused = useRef(false);
   const [topUpPollCount, setTopUpPollCount] = useState(0);
 
   // Connect onboarding
@@ -318,17 +319,24 @@ function WalletContent() {
     topUpRequestInFlight.current = true;
     setCheckingTopUp(true);
     try {
+      setTopUpPollCount((count) => count + 1);
       const endpoint = operationId
         ? `/api/wallet/topups/${encodeURIComponent(operationId)}`
         : "/api/wallet/topups/active";
       const response = await fetch(endpoint, { cache: "no-store" });
-      if (!response.ok) throw new Error("wallet_topup_status_unavailable");
+      if (!response.ok) {
+        topUpPollingPaused.current = true;
+        setTopUpError(tCustomer("ui.wallet.walletTopUpUnavailable"));
+        return;
+      }
       const body = await response.json() as { operation?: WalletTopUpStatus | null } & Partial<WalletTopUpStatus>;
       const operation = operationId ? body as WalletTopUpStatus : body.operation ?? null;
       if (operation && operation.operationId) saveTopUpOperation(operation);
       else if (!operationId) saveTopUpOperation(null);
-      setTopUpPollCount((count) => count + 1);
+      setTopUpError("");
+      topUpPollingPaused.current = false;
     } catch {
+      topUpPollingPaused.current = true;
       setTopUpError(tCustomer("ui.wallet.walletTopUpCheckError"));
     } finally {
       topUpRequestInFlight.current = false;
@@ -361,7 +369,7 @@ function WalletContent() {
 
   useEffect(() => {
     const operation = topUpOperation;
-    if (!operation || (operation.state !== "checking" && operation.state !== "paid_pending_credit") || topUpPollCount >= 8) return;
+    if (!operation || topUpPollingPaused.current || (operation.state !== "checking" && operation.state !== "paid_pending_credit") || topUpPollCount >= 8) return;
     const timeout = window.setTimeout(() => void refreshTopUpOperation(operation.operationId), 4_000);
     return () => window.clearTimeout(timeout);
   }, [refreshTopUpOperation, topUpOperation, topUpPollCount]);
@@ -644,14 +652,18 @@ function WalletContent() {
 
   async function handleTopUp(e: React.FormEvent) {
     e.preventDefault();
+    if (toppingUp || topUpRequestInFlight.current) return;
     if (!gate(CUSTOMER_CAPABILITY.WALLET_TOP_UP, "/customer/wallet")) return;
     setTopUpError("");
-    const amount = parseFloat(topUpAmount);
+    const existingOperation = topUpOperation
+      && (topUpOperation.state === "checking" || topUpOperation.state === "open")
+      ? topUpOperation : null;
+    const amount = existingOperation ? existingOperation.amountSen / 100 : parseFloat(topUpAmount);
     if (!amount || amount <= 0 || !Number.isFinite(amount)) { setTopUpError(tCustomer("ui.wallet.validAmount")); return; }
     if (amount < STRIPE_TOP_UP_MINIMUM_RM) { setTopUpError(tCustomer("ui.wallet.minimumTopUp", { amount: formatMYRNumber(STRIPE_TOP_UP_MINIMUM_RM) })); return; }
     if (amount > STRIPE_TOP_UP_MAXIMUM_RM) { setTopUpError(tCustomer("ui.wallet.maximumTopUp", { amount: topUpMaximumAmountLabel })); return; }
     setToppingUp(true);
-    const operationId = window.crypto.randomUUID();
+    const operationId = existingOperation?.operationId ?? window.crypto.randomUUID();
     sessionStorage.setItem(`my-lawatan:wallet-topup:${currentUserId}`, JSON.stringify({ operationId, amountSen: Math.round(amount * 100) }));
     setTopUpOperation({ state: "checking", operationId, amountSen: Math.round(amount * 100) });
     try {
@@ -664,7 +676,9 @@ function WalletContent() {
       const data = await res.json();
       if (!res.ok && res.status !== 202) {
         if (data.activeOperation) saveTopUpOperation(data.activeOperation as WalletTopUpStatus);
-        setTopUpError(data.error ?? tCustomer("ui.wallet.topUpError"));
+        setTopUpError(data.code === "WALLET_TOPUP_UNAVAILABLE"
+          ? tCustomer("ui.wallet.walletTopUpUnavailable")
+          : data.error ?? tCustomer("ui.wallet.topUpError"));
         return;
       }
       saveTopUpOperation(data as WalletTopUpStatus);
@@ -744,7 +758,7 @@ function WalletContent() {
 
       {topUpOperation && topUpOperation.state !== "credited" && (
         <div role="status" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-          <span>{isWalletTopUpPending(topUpOperation)
+          <span>{topUpError || (isWalletTopUpPending(topUpOperation)
             ? tCustomer("ui.wallet.walletTopUpChecking")
             : topUpOperation.state === "open"
               ? tCustomer("ui.wallet.walletTopUpOpen")
@@ -752,7 +766,7 @@ function WalletContent() {
                 ? tCustomer("ui.wallet.walletTopUpCancelled")
                 : topUpOperation.state === "expired"
                   ? tCustomer("ui.wallet.walletTopUpExpired")
-                  : tCustomer("ui.wallet.walletTopUpFailed")}</span>
+                  : tCustomer("ui.wallet.walletTopUpFailed"))}</span>
           <div className="flex gap-2">
             {topUpOperation.state === "open" && (
               <Button type="button" size="sm" onClick={() => { window.location.href = topUpOperation.checkoutUrl; }}>

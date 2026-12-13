@@ -233,7 +233,7 @@ function CustomerLayoutInner({ children }: { children: React.ReactNode }) {
               <CustomerPrimaryNavigation pathname={pathname} layout="single" />
           </div>
           <div className="ml-auto flex shrink-0 items-center gap-0 sm:gap-1">
-            <LanguageSwitcher compact className="hidden w-28 xl:flex group-data-[layout=single]/header:flex group-data-[layout=stacked]/header:hidden" />
+            <LanguageSwitcher compact shortLabelOnNarrowMobile className="w-15 min-[420px]:w-20 sm:w-28" />
             <CurrencySwitcher compact hideFlagOnNarrowMobile className="w-14 min-[360px]:w-16 min-[420px]:w-20 md:w-24" />
             <AppearanceControl />
             {currentUser ? <NotificationBell key={currentUser.id} /> : (

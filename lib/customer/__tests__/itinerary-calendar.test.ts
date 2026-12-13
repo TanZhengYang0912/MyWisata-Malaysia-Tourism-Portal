@@ -150,4 +150,10 @@ describe("itinerary calendar helpers", () => {
     expect(groupBookingsByDay([boundary])).toEqual({ "2026-08-03": [expect.objectContaining({ bookings: [boundary] })] });
     expect(countItineraryGroupsInMonth([boundary], new Date("2026-08-01T00:00:00+08:00"))).toBe(1);
   });
+
+  it("formats booking dates and times explicitly in Asia/Kuala_Lumpur rather than host local time", () => {
+    expect(itineraryCalendar.formatCalendarDate(new Date("2026-08-03T16:30:00.000Z"))).toContain("4 August 2026");
+    expect(itineraryCalendar.formatBookingDate("2026-08-03T16:30:00.000Z")).toContain("4 Aug 2026");
+    expect(itineraryCalendar.formatBookingTime("2026-08-03T16:30:00.000Z")).toMatch(/12:30/i);
+  });
 });

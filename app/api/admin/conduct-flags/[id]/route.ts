@@ -1,10 +1,9 @@
 // P4 — Member 4: mark a staff conduct flag reviewed. CLAUDE-ADMIN-CONDUCT.md.
 // PATCH /api/admin/conduct-flags/[id] — no body. Super-admin only.
 
-import { createClient } from '@/lib/supabase/server';
+import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { apiOk, apiFail } from '@/lib/validation/schemas';
-import { isSuperAdmin } from '@/lib/affiliate/admin-guard';
 import { reviewAdminConductFlag } from '@/lib/moderation/admin-conduct';
 
 interface Props {
@@ -13,12 +12,9 @@ interface Props {
 
 export async function PATCH(_request: Request, { params }: Props) {
   const { id } = await params;
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { user, response } = await requireStaffPermission('admin.staff_conduct.manage');
+  if (response) return response;
   if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
-  if (!(await isSuperAdmin(supabase, user.id))) {
-    return apiFail('FORBIDDEN', 'Staff conduct review is limited to super admins', 403);
-  }
 
   const service = createServiceClient();
   let reviewed: boolean;

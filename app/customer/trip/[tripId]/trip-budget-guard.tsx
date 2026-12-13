@@ -14,7 +14,7 @@
 // server-side re-check happens anyway inside the budget-guard API route
 // once the user actually asks for alternatives.
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, MapPin as MapPinIcon } from "lucide-react";
 import { formatMYR } from "@/lib/i18n/format";
@@ -84,6 +84,17 @@ export function TripBudgetGuard({
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<BudgetGuardApiResult | null>(null);
   const [dataKey, setDataKey] = useState("");
+  const mountedRef = useRef(true);
+  const requestControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      requestControllerRef.current?.abort();
+      requestControllerRef.current = null;
+    };
+  }, []);
 
   const {total,unknownCount}=useMemo(()=>getTripBudgetEstimate(items,new Map((activities ?? []).map(activity=>[activity.id,activity]))),[items,activities]);
   const overBudgetByRM = budget !== null ? Math.max(0, total - budget) : 0;
@@ -118,7 +129,9 @@ export function TripBudgetGuard({
     // cascading-render risk. A manual click is cheap to just re-run for real.
     setLoading(true);
     setError(null);
+    requestControllerRef.current?.abort();
     const controller = new AbortController();
+    requestControllerRef.current = controller;
     const timeout = window.setTimeout(() => controller.abort(), 25_000);
     try {
       const res = await fetch("/api/customer/budget-guard", {
@@ -128,6 +141,7 @@ export function TripBudgetGuard({
         body: JSON.stringify({ lines, budgetRM: budget, lang }),
       });
       const body = (await res.json()) as { data: BudgetGuardApiResult | null; error: { code?: string; message: string } | null };
+      if (!mountedRef.current || controller.signal.aborted) return;
       if (!res.ok || !body.data) {
         setError(res.status === 429 ? t("ui.tripBudget.tryLater") : t("ui.tripBudget.checkFailed"));
         return;
@@ -135,10 +149,12 @@ export function TripBudgetGuard({
       setData(body.data);
       setDataKey(currentDataKey);
     } catch {
+      if (!mountedRef.current) return;
       setError(controller.signal.aborted ? t("ui.tripBudget.timedOut") : t("ui.tripBudget.checkFailed"));
     } finally {
       window.clearTimeout(timeout);
-      setLoading(false);
+      if (requestControllerRef.current === controller) requestControllerRef.current = null;
+      if (mountedRef.current) setLoading(false);
     }
   }
 
@@ -190,7 +206,7 @@ export function TripBudgetGuard({
         </button>
       )}
 
-      {expanded && (
+      {expanded && (loading || Boolean(error) || Boolean(currentData)) && (
         <div className="mt-2">
           {loading && <p className="text-[11px] text-muted-foreground">{t("ui.tripBudget.checking")}</p>}
           {error && !loading && <p role="alert" className="text-[11px] text-destructive">{error}</p>}

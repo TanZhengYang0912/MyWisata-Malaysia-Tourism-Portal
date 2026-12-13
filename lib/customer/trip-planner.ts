@@ -1,6 +1,7 @@
 import type {Activity} from "@/backend/core/types";
 import {resolveCartLinePrice} from "@/backend/core/helpers";
 import type { Trip, TripItem } from "@/backend/domains/trips";
+import { MAX_TRIP_DAYS } from "./trip-name";
 
 export interface TripDayGroup {
   date: string;
@@ -59,6 +60,8 @@ export function getTripDayDates(trip: Pick<Trip, "start_date" | "end_date">): st
   const start = new Date(`${trip.start_date}T00:00:00Z`);
   const end = new Date(`${trip.end_date}T00:00:00Z`);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) return [];
+  const totalDays = Math.floor((end.getTime() - start.getTime()) / 86_400_000) + 1;
+  if (totalDays > MAX_TRIP_DAYS) return [];
 
   const dates: string[] = [];
   for (const cursor = new Date(start); cursor <= end; cursor.setUTCDate(cursor.getUTCDate() + 1)) {

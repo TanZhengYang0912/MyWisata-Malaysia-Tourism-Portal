@@ -1,9 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslation } from "react-i18next";
-import { CheckCircle2, ChevronRight, Loader2, MessageCircle, Trash2 } from "lucide-react";
+import { CheckCircle2, ChevronRight, KeyRound, Loader2, LogOut, MessageCircle, Trash2 } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+import { validatePassword } from "@/lib/auth/password-policy";
+import { PasswordStrengthMeter } from "@/components/shared/password-strength-meter";
 import { HumanVerification, useHumanVerification } from "@/components/shared/human-verification";
 import { useOtpResend } from "@/components/shared/use-otp-resend";
 import { phoneOtpFeedbackKey } from "@/lib/phone/otp-feedback";
@@ -67,8 +71,71 @@ export function ProfileSections({ shellClassName, showHeader = true, wide = fals
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordNotice, setPasswordNotice] = useState<string | null>(null);
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+
+  async function changePassword(event: FormEvent) {
+    event.preventDefault();
+    setPasswordError(null);
+    setPasswordNotice(null);
+    const validation = validatePassword(newPassword);
+    if (!validation.ok) {
+      setPasswordError(tAuth("errors.passwordPolicy"));
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError(tAuth("errors.passwordMismatch"));
+      return;
+    }
+    const accountEmail = summary?.email || currentUser?.email;
+    if (!currentPassword || !accountEmail) {
+      setPasswordError(tCustomer("ui.profileSecurity.wrongCurrentPassword"));
+      return;
+    }
+    setPasswordBusy(true);
+    try {
+      const supabase = createClient();
+      const { error: signInError } = await supabase.auth.signInWithPassword({ email: accountEmail, password: currentPassword });
+      if (signInError) {
+        setPasswordError(tCustomer("ui.profileSecurity.wrongCurrentPassword"));
+        return;
+      }
+      const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
+      if (updateError) {
+        setPasswordError(tAuth("passwordReset.updateError"));
+        return;
+      }
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setChangingPassword(false);
+      setPasswordNotice(tCustomer("ui.profileSecurity.passwordUpdated"));
+    } finally {
+      setPasswordBusy(false);
+    }
+  }
+
+  async function signOut() {
+    setSigningOut(true);
+    try {
+      const { error: signOutError } = await createClient().auth.signOut();
+      if (signOutError) {
+        setError(tCommon("errors.generic"));
+        return;
+      }
+      router.replace("/login");
+    } finally {
+      setSigningOut(false);
+    }
+  }
   const canKeepSavedBio = bio.trim() === (summary?.bio ?? "").trim()
-    && Boolean(summary?.verification.completedSteps.includes("bio"));
+    && Boolean(summary?.verification?.completedSteps.includes("bio"));
   const invalidBio = !canKeepSavedBio && !bioSchema.safeParse({ bio }).success;
   const hasLegacyBio = canKeepSavedBio && bio.trim().length > MAX_BIO_LENGTH;
 
@@ -92,8 +159,17 @@ export function ProfileSections({ shellClassName, showHeader = true, wide = fals
 
   async function savePersonal() {
     const identity = identitySchema.safeParse({ fullName, city, country, cityId, countryCode });
+    if (!identity.success) {
+      const firstPath = identity.error.issues[0]?.path[0];
+      setError(
+        firstPath === "city" || firstPath === "country"
+          ? tCustomer("ui.profileWizard.cityValidation")
+          : tCustomer("ui.profileWizard.fullNameValidation"),
+      );
+      return;
+    }
     const profileBio = bioSchema.safeParse({ bio });
-    if (!identity.success || (!canKeepSavedBio && !profileBio.success)) {
+    if (!canKeepSavedBio && !profileBio.success) {
       setError(tCustomer("ui.profileWizard.bioValidation", { min: MIN_BIO_LENGTH, max: MAX_BIO_LENGTH }));
       return;
     }
@@ -260,6 +336,98 @@ export function ProfileSections({ shellClassName, showHeader = true, wide = fals
           {summary.survey && <p className="text-muted-foreground">{preferenceLabelKey(BUDGET_RANGES, summary.survey.budgetRange) ? tCustomer(preferenceLabelKey(BUDGET_RANGES, summary.survey.budgetRange)!) : tCustomer("ui.profileSections.budgetNotSet")} · {preferenceLabelKey(MOBILITY_NEEDS, summary.survey.mobilityNeeds) ? tCustomer(preferenceLabelKey(MOBILITY_NEEDS, summary.survey.mobilityNeeds)!) : tCustomer("ui.profileSections.mobilityNotSet")}</p>}
           <Button variant="outline" size="sm" className="mt-2" onClick={() => router.push("/customer/preferences")}>{tCustomer("ui.preferencesEditor.save")} <ChevronRight size={14} /></Button>
         </div>
+      </SectionCard>
+
+      <SectionCard id="security" title={tCustomer("ui.profileSecurity.title")}>
+        {passwordNotice && <p className="mb-3 text-sm font-medium text-emerald-600 dark:text-emerald-400">{passwordNotice}</p>}
+        {!changingPassword ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setChangingPassword(true);
+                setPasswordError(null);
+                setPasswordNotice(null);
+              }}
+            >
+              <KeyRound size={14} className="mr-1.5" /> {tCustomer("ui.profileSecurity.changePassword")}
+            </Button>
+            <Button variant="outline" size="sm" disabled={signingOut} onClick={() => void signOut()}>
+              <LogOut size={14} className="mr-1.5" /> {tCommon("actions.signOut")}
+            </Button>
+          </div>
+        ) : (
+          <form onSubmit={(event) => void changePassword(event)} className="space-y-3">
+            <input
+              type="password"
+              autoComplete="current-password"
+              value={currentPassword}
+              onChange={(event) => setCurrentPassword(event.target.value)}
+              aria-label={tCustomer("ui.profileSecurity.currentPassword")}
+              placeholder={tCustomer("ui.profileSecurity.currentPassword")}
+              className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground"
+            />
+            <div>
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(event) => setNewPassword(event.target.value)}
+                aria-label={tCustomer("ui.profileSecurity.newPassword")}
+                placeholder={tCustomer("ui.profileSecurity.newPassword")}
+                className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground"
+              />
+              <PasswordStrengthMeter
+                password={newPassword}
+                labels={{
+                  label: tAuth("passwordStrength.label"),
+                  empty: tAuth("passwordStrength.empty"),
+                  weak: tAuth("passwordStrength.weak"),
+                  medium: tAuth("passwordStrength.medium"),
+                  strong: tAuth("passwordStrength.strong"),
+                }}
+              />
+            </div>
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+              aria-label={tCustomer("ui.profileSecurity.confirmPassword")}
+              placeholder={tCustomer("ui.profileSecurity.confirmPassword")}
+              className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground"
+            />
+            {passwordError && <p className="text-xs text-destructive">{passwordError}</p>}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="submit" size="sm" disabled={passwordBusy}>
+                {passwordBusy ? <Loader2 size={14} className="mr-1.5 animate-spin" /> : null}
+                {tAuth("passwordReset.update")}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={passwordBusy}
+                onClick={() => {
+                  setChangingPassword(false);
+                  setCurrentPassword("");
+                  setNewPassword("");
+                  setConfirmPassword("");
+                  setPasswordError(null);
+                }}
+              >
+                {tCommon("actions.cancel")}
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {tCustomer("ui.profileSecurity.oauthHint")}{" "}
+              <Link href="/reset-password" className="font-medium text-primary underline">
+                {tCustomer("ui.profileSecurity.openResetPassword")}
+              </Link>
+            </p>
+          </form>
+        )}
       </SectionCard>
 
       <SectionCard title={tCustomer("ui.profileSections.support")}>

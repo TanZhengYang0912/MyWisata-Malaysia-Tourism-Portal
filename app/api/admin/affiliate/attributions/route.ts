@@ -1,7 +1,6 @@
-import { createClient } from '@/lib/supabase/server';
+import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { apiOk, apiFail } from '@/lib/validation/schemas';
-import { isSuperAdmin } from '@/lib/affiliate/admin-guard';
 import { getAdminAffiliateAttributionPage } from '@/lib/affiliate/admin-stats';
 import { z } from 'zod';
 
@@ -14,12 +13,8 @@ const sortKeySchema = z.enum(['createdAt', 'userName', 'productName', 'status'])
 const sortDirSchema = z.enum(['asc', 'desc']);
 
 export async function GET(request: Request) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
-  if (!(await isSuperAdmin(supabase, user.id))) {
-    return apiFail('FORBIDDEN', 'Only Super Admin can view affiliate attributions', 403);
-  }
+  const { response } = await requireStaffPermission('admin.affiliate.manage');
+  if (response) return response;
 
   const params = new URL(request.url).searchParams;
   const statusParam = params.get('status') ?? 'all';

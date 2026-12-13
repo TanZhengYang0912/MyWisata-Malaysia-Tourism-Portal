@@ -56,14 +56,35 @@ const staffRoutes: [string, string, Record<string, unknown>?][] = [
   ['payments/simulator/refunds/[refundId]/action', 'POST', { outcome: 'succeeded' }],
 ];
 
-function query(data: unknown) {
-  const result = { data, error: null };
-  const chain = { select: vi.fn(), eq: vi.fn(), is: vi.fn(), maybeSingle: vi.fn(), not: vi.fn(), update: vi.fn(() => { throw reachedBusinessData; }), then: Promise.resolve(result).then.bind(Promise.resolve(result)) };
-  chain.select.mockReturnValue(chain);
-  chain.eq.mockReturnValue(chain);
-  chain.is.mockReturnValue(chain);
-  chain.not.mockReturnValue(chain);
-  chain.maybeSingle.mockResolvedValue(result);
+function query(data: unknown, filterRoles = false) {
+  let current = data;
+  const resolveData = () => (Array.isArray(current) && current.length === 0 ? null : current);
+  const chain: Record<string, unknown> = {
+    select: vi.fn(),
+    eq: vi.fn((col: string, val: unknown) => {
+      if (filterRoles && col === 'roles.name' && Array.isArray(current)) {
+        current = (current as { roles?: { name?: string } }[]).filter((row) => row.roles?.name === val);
+      }
+      return chain;
+    }),
+    in: vi.fn((col: string, vals: unknown[]) => {
+      if (filterRoles && col === 'roles.name' && Array.isArray(current)) {
+        current = (current as { roles?: { name?: string } }[]).filter((row) => vals.includes(row.roles?.name));
+      }
+      return chain;
+    }),
+    is: vi.fn(),
+    limit: vi.fn(),
+    maybeSingle: vi.fn(async () => ({ data: Array.isArray(current) ? (current[0] ?? null) : current, error: null })),
+    not: vi.fn(),
+    update: vi.fn(() => { throw reachedBusinessData; }),
+    then: (onFulfilled: (value: { data: unknown; error: null }) => unknown, onRejected?: (reason: unknown) => unknown) =>
+      Promise.resolve({ data: resolveData(), error: null }).then(onFulfilled, onRejected),
+  };
+  (chain.select as ReturnType<typeof vi.fn>).mockReturnValue(chain);
+  (chain.is as ReturnType<typeof vi.fn>).mockReturnValue(chain);
+  (chain.limit as ReturnType<typeof vi.fn>).mockReturnValue(chain);
+  (chain.not as ReturnType<typeof vi.fn>).mockReturnValue(chain);
   return chain;
 }
 
@@ -87,7 +108,7 @@ beforeEach(() => {
   mocks.getUser.mockResolvedValue({ data: { user: { id: 'actor' } }, error: null });
   mocks.from.mockImplementation((table: string) => {
     if (table === 'users') return query({ id: 'actor', status: 'active' });
-    if (table === 'user_roles') return query(roles.map((name) => ({ roles: { name } })));
+    if (table === 'user_roles') return query(roles.map((name) => ({ roles: { name } })), true);
     throw reachedBusinessData;
   });
   mocks.rpc.mockImplementation((name: string, args?: { p_permission_key?: string }) => {
@@ -113,7 +134,7 @@ describe('Wallet Approver cannot call unrelated management APIs', () => {
   it.each(staffRoutes)('%s %s denies approver before business access', async (path, method, body) => {
     const result = await call(path, method, body);
     expect(result).toMatchObject({ status: 403 });
-    expect(mocks.from.mock.calls.every(([table]) => table === 'user_roles')).toBe(true);
+    expect(mocks.from.mock.calls.every(([table]) => table === 'users' || table === 'user_roles')).toBe(true);
     expect(mocks.service).not.toHaveBeenCalled();
   });
 
@@ -146,13 +167,26 @@ describe('Wallet Approver cannot call unrelated management APIs', () => {
     expect(mocks.getUser).not.toHaveBeenCalled();
     vi.unstubAllEnvs();
   });
+
+  it('does not leak raw database errors from release-expired', async () => {
+    vi.stubEnv('CRON_SECRET', 'test-cron-secret');
+    mocks.service.mockReturnValue({
+      rpc: vi.fn().mockResolvedValue({ data: null, error: { message: 'app_private.secret_table failure' } }),
+    });
+    const { POST } = await import('../checkout/release-expired/route');
+    const response = await POST(new Request('http://localhost/api/checkout/release-expired', { method: 'POST', headers: { authorization: 'Bearer test-cron-secret' } }));
+    expect(response.status).toBe(500);
+    expect(JSON.stringify(await response.json())).not.toContain('app_private.secret_table');
+    vi.unstubAllEnvs();
+  });
 });
 
 describe('shared APIs do not give approver a staff override', () => {
   beforeEach(() => {
     const ticket = { id, user_id: 'someone-else', assigned_to: 'actor', status: 'open', subject: 'Private ticket' };
     mocks.from.mockImplementation((table: string) => {
-      if (table === 'user_roles') return query(roles.map((name) => ({ roles: { name } })));
+      if (table === 'users') return query({ id: 'actor', status: 'active' });
+      if (table === 'user_roles') return query(roles.map((name) => ({ roles: { name } })), true);
       if (table === 'support_tickets') return query(ticket);
       throw reachedBusinessData;
     });

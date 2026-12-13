@@ -420,7 +420,10 @@ describe("Access Control Audit Log", () => {
       permissionKeys: ["admin.withdrawal.approve"],
       isActive: false,
     });
-    expect(sanitizeAuditPayload({ moduleKeys: [{ nested: "secret" }], permissionKeys: ["bad key"] })).toEqual({});
+    expect(sanitizeAuditPayload({ moduleKeys: [{ nested: "secret" }], permissionKeys: ["bad key"], jitPermissionKeys: ["bad key"] })).toEqual({});
+    expect(sanitizeAuditPayload({ jitPermissionKeys: ["admin.kyc.review", "admin.kyc.review"] })).toEqual({
+      jitPermissionKeys: ["admin.kyc.review"],
+    });
     expect(sanitizeAuditPayload({ roleName: "x".repeat(101), isActive: "false" })).toEqual({});
   });
 

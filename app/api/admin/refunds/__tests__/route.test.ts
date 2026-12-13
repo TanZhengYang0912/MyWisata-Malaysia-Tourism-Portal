@@ -20,7 +20,7 @@ function queryResult(data: unknown, error: unknown = null) {
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => ({ auth: { getUser: mocks.getUser }, from: mocks.authFrom })),
 }));
-vi.mock('@/lib/staff-permissions/server', () => ({ requireStaffRoleManagementSuperAdmin: mocks.adminGuard }));
+vi.mock('@/lib/staff-permissions/server', () => ({ requireStaffPermission: mocks.adminGuard }));
 vi.mock('@/lib/supabase/service', () => ({
   createServiceClient: vi.fn(() => ({ from: mocks.serviceFrom, rpc: mocks.serviceRpc })),
 }));
@@ -32,7 +32,12 @@ import { POST } from '../[refundId]/route';
 describe('GET /api/admin/refunds', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.serviceRpc.mockImplementation(async (name: string) => ({ data: name === 'list_staff_review_queue' ? { items: [{ id: REFUND_ID }], page: 1, total: 1 } : { items: [], version: 'a'.repeat(32) }, error: null }));
+    mocks.serviceRpc.mockImplementation(async (name: string) => ({
+      data: name === 'list_staff_review_queue'
+        ? { items: [{ id: REFUND_ID }], page: 1, total: 1 }
+        : { [REFUND_ID]: { items: [], version: 'a'.repeat(32) } },
+      error: null,
+    }));
     mocks.getUser.mockResolvedValue({ data: { user: { id: USER_ID } }, error: null });
     mocks.adminGuard.mockResolvedValue({ db: {}, user: { id: USER_ID }, response: null });
     mocks.authFrom.mockReturnValue(queryResult([{ roles: { name: 'super_admin' } }]));
@@ -88,7 +93,8 @@ describe('GET /api/admin/refunds', () => {
     });
     expect(JSON.stringify(body)).not.toContain('provider_payment_id');
     expect(mocks.serviceFrom.mock.results[0].value.in).toHaveBeenCalledWith('id', [REFUND_ID]);
-    expect(mocks.serviceRpc.mock.calls.filter(([name]) => name === 'get_event_refund_evidence')).toHaveLength(1);
+    expect(mocks.serviceRpc.mock.calls.filter(([name]) => name === 'get_event_refund_evidence_batch')).toHaveLength(1);
+    expect(mocks.serviceRpc.mock.calls.filter(([name]) => name === 'get_event_refund_evidence')).toHaveLength(0);
   });
 
   it('rejects non-admin users before using the service client', async () => {
@@ -103,7 +109,12 @@ describe('GET /api/admin/refunds', () => {
 describe('POST /api/admin/refunds/[refundId]', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.serviceRpc.mockImplementation(async (name: string) => ({ data: name === 'list_staff_review_queue' ? { items: [{ id: REFUND_ID }], page: 1, total: 1 } : { items: [], version: 'a'.repeat(32) }, error: null }));
+    mocks.serviceRpc.mockImplementation(async (name: string) => ({
+      data: name === 'list_staff_review_queue'
+        ? { items: [{ id: REFUND_ID }], page: 1, total: 1 }
+        : { [REFUND_ID]: { items: [], version: 'a'.repeat(32) } },
+      error: null,
+    }));
     mocks.getUser.mockResolvedValue({ data: { user: { id: USER_ID } }, error: null });
     mocks.adminGuard.mockResolvedValue({ db: {}, user: { id: USER_ID }, response: null });
     mocks.authFrom.mockReturnValue(queryResult([{ roles: { name: 'super_admin' } }]));

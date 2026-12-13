@@ -11,6 +11,7 @@ import {
   FileWarning,
   MessageSquare,
   ShieldCheck,
+  Video,
   XCircle,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -23,6 +24,7 @@ import { useActionFeedback } from "@/components/providers/action-feedback";
 import { Button } from "@/components/ui/button";
 import { DEFAULT_LOCALE, isAppLocale } from "@/lib/i18n/locale";
 import { KYC_REVIEW_REASON_CODES, type KycReviewReasonCode } from "@/lib/kyc/types";
+import { normalizeKycLivenessMime } from "@/lib/kyc/liveness-policy";
 
 export type KycReviewDecision = {
   action: "approve" | "reject" | "request_info";
@@ -43,6 +45,12 @@ type KycReviewDetailContentProps = {
   documentPreview?: { side: "front" | "back"; url: string; pdf?: boolean } | null;
   documentLoading?: boolean;
   onCloseDocument?: () => void;
+  onOpenLivenessVideo?: () => void;
+  livenessAccessRef?: string | null;
+  livenessPreview?: { url: string } | null;
+  livenessLoading?: boolean;
+  onCloseLivenessVideo?: () => void;
+  conflictResetCount?: number;
 };
 
 function statusKey(status: AdminKycSubmission["status"]) {
@@ -59,15 +67,29 @@ export function KycReviewDetailContent({
   documentPreview,
   documentLoading,
   onCloseDocument,
+  onOpenLivenessVideo,
+  livenessAccessRef,
+  livenessPreview,
+  livenessLoading,
+  onCloseLivenessVideo,
+  conflictResetCount = 0,
 }: KycReviewDetailContentProps) {
   const { t, i18n } = useTranslation("admin");
   const { t: tCommon } = useTranslation("common");
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
   const currentDocumentAccessRefs = documentAccessRefs ?? {};
   const { customer, submission } = detail;
+  const livenessRequired = submission.liveness?.required === true;
   const requiredDocumentSides = submission.docType === "passport" ? ["front"] as const : ["front", "back"] as const;
   const requiredDocumentRefs = requiredDocumentSides.map((side) => currentDocumentAccessRefs[side]).filter((ref): ref is string => Boolean(ref));
   const hasViewedRequiredDocuments = requiredDocumentRefs.length === requiredDocumentSides.length;
+  const confirmationScope = `${detail.assignment.reviewVersion}:${conflictResetCount}`;
+  const livenessConfirmScope = `${confirmationScope}:${livenessAccessRef ?? ""}`;
+  const [livenessConfirmState, setLivenessConfirmState] = useState<{ scope: string; value: boolean }>({ scope: "", value: false });
+  const livenessConfirmed = livenessConfirmState.scope === livenessConfirmScope && livenessConfirmState.value;
+  const setLivenessConfirmed = (value: boolean) => {
+    setLivenessConfirmState({ scope: livenessConfirmScope, value });
+  };
   const [reasonAction, setReasonAction] = useState<ReasonAction | null>(null);
   const [reasonCode, setReasonCode] = useState<KycReviewReasonCode | "">("");
   const [reasonDetail, setReasonDetail] = useState("");
@@ -83,8 +105,16 @@ export function KycReviewDetailContent({
     mrzLine1: "", mrzLine2: "", nationality: "CN", birthDate: "", expiryDate: "", sex: "<",
     secondaryReviewerId: "",
   });
-  const [primaryConfirmed, setPrimaryConfirmed] = useState(false);
-  const [secondReviewComplete, setSecondReviewComplete] = useState(false);
+  const [primaryConfirmedState, setPrimaryConfirmedState] = useState<{ scope: string; value: boolean }>({ scope: "", value: false });
+  const primaryConfirmed = primaryConfirmedState.scope === confirmationScope && primaryConfirmedState.value;
+  const setPrimaryConfirmed = useCallback((value: boolean) => {
+    setPrimaryConfirmedState({ scope: confirmationScope, value });
+  }, [confirmationScope]);
+  const [secondReviewCompleteState, setSecondReviewCompleteState] = useState<{ scope: string; value: boolean }>({ scope: "", value: false });
+  const secondReviewComplete = secondReviewCompleteState.scope === confirmationScope && secondReviewCompleteState.value;
+  const setSecondReviewComplete = useCallback((value: boolean) => {
+    setSecondReviewCompleteState({ scope: confirmationScope, value });
+  }, [confirmationScope]);
   const [counterSignCandidates, setCounterSignCandidates] = useState<Array<{ id: string; name: string }>>([]);
   const [counterSignCandidatesLoading, setCounterSignCandidatesLoading] = useState(false);
   const [operationId, setOperationId] = useState<string | null>(null);
@@ -121,6 +151,14 @@ export function KycReviewDetailContent({
     setReasonAction(action);
     setReasonCode("");
     setReasonDetail("");
+  }
+
+  function openApproveConfirmation(purpose: "primary" | "independent_second") {
+    setConfirmationPurpose(purpose);
+    setConfirmationError(null);
+    setConfirmationVersion(detail.assignment.reviewVersion);
+    setCounterSignCandidatesLoading(true);
+    setConfirmDecision({ action: "approve" });
   }
 
   function prepareReasonDecision() {
@@ -261,6 +299,10 @@ export function KycReviewDetailContent({
         setConfirmationError(t("kyc.confirm.openBothDocuments"));
         return;
       }
+      if (livenessRequired && (!livenessAccessRef || !livenessConfirmed)) {
+        setConfirmationError(t("kyc.liveness.confirmRequired"));
+        return;
+      }
       if (confirmationPurpose === "independent_second") {
         setConfirmationBusy(true);
         setConfirmationError(null);
@@ -272,6 +314,7 @@ export function KycReviewDetailContent({
               expectedVersion: detail.assignment.reviewVersion,
               purpose: "independent_second",
               documentAccessRefs: requiredDocumentRefs,
+              ...(livenessRequired && livenessAccessRef ? { livenessAccessRef, livenessConfirmed: true } : {}),
               actualDocumentType: manualIdentity.actualDocumentType,
               issuerCountry: manualIdentity.issuerCountry,
               identifierKind: manualIdentity.identifierKind,
@@ -317,6 +360,7 @@ export function KycReviewDetailContent({
               submissionId: submission.id,
               expectedVersion: detail.assignment.reviewVersion,
               documentAccessRefs: requiredDocumentRefs,
+              ...(livenessRequired && livenessAccessRef ? { livenessAccessRef, livenessConfirmed: true } : {}),
               actualDocumentType: manualIdentity.actualDocumentType,
               issuerCountry: manualIdentity.issuerCountry,
               identifierKind: manualIdentity.identifierKind,
@@ -387,7 +431,7 @@ export function KycReviewDetailContent({
       .catch(() => { if (!controller.signal.aborted) setCounterSignCandidates([]); })
       .finally(() => { if (!controller.signal.aborted) setCounterSignCandidatesLoading(false); });
     return () => controller.abort();
-  }, [confirmDecision?.action, confirmationPurpose, submission.id, detail.assignment.reviewVersion, t]);
+  }, [confirmDecision?.action, confirmationPurpose, submission.id, detail.assignment.reviewVersion, t, setPrimaryConfirmed, setSecondReviewComplete]);
 
   return (
     <>
@@ -430,6 +474,72 @@ export function KycReviewDetailContent({
               <Button variant="outline" size="sm" onClick={onCloseDocument}>{t("kyc.detail.closePreview")}</Button>
             </div>}
           </section>
+
+          {livenessRequired && submission.liveness && (
+            <section className="rounded-2xl border border-border bg-card p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-semibold text-foreground">{t("kyc.liveness.title")}</h2>
+                <span className="text-xs font-medium text-muted-foreground">
+                  {submission.liveness.purgedAt
+                    ? t("kyc.liveness.purgedStatus")
+                    : livenessAccessRef
+                      ? t("kyc.liveness.viewedStatus")
+                      : t("kyc.liveness.pendingViewStatus")}
+                </span>
+              </div>
+              {submission.liveness.promptSteps.length > 0 && (
+                <ol className="mt-3 grid gap-2 sm:grid-cols-2" aria-label={t("kyc.liveness.challengeLabel")}>
+                  {submission.liveness.promptSteps.map((step, index) => (
+                    <li key={`${step.type}-${index}`} className="flex items-center gap-2 rounded-xl bg-secondary/60 px-3 py-2 text-sm font-medium text-foreground">
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
+                        {index + 1}
+                      </span>
+                      <span>
+                        {step.type === "turn_head"
+                          ? t(`kyc.liveness.stepTurnHead.${step.direction}`)
+                          : t("kyc.liveness.stepShowFingers", { count: step.count })}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+              <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                {submission.liveness.recordedAt && (
+                  <span>{t("kyc.liveness.recordedAt", { date: new Date(submission.liveness.recordedAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) })}</span>
+                )}
+                {submission.liveness.durationMs && (
+                  <span>{Math.max(2, Math.round(submission.liveness.durationMs / 1000))}s</span>
+                )}
+                {submission.liveness.purgedAt && (
+                  <span>{t("kyc.liveness.purgedAt", { date: new Date(submission.liveness.purgedAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) })}</span>
+                )}
+              </div>
+              {submission.liveness.videoAvailable && onOpenLivenessVideo && (
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <Button variant="outline" size="sm" disabled={busy || livenessLoading} onClick={onOpenLivenessVideo}>
+                    <Video size={14} /> {t("kyc.liveness.openVideo")}
+                  </Button>
+                </div>
+              )}
+              {livenessLoading && <p role="status" className="mt-3 text-sm text-muted-foreground">{t("kyc.detail.loading")}</p>}
+              {livenessPreview && (
+                <div className="mt-4 space-y-3">
+                  <video
+                    src={livenessPreview.url}
+                    controls
+                    controlsList="nodownload"
+                    playsInline
+                    className="max-h-[55dvh] w-full rounded-lg border border-border bg-black"
+                  />
+                  {onCloseLivenessVideo && (
+                    <Button variant="outline" size="sm" onClick={onCloseLivenessVideo}>
+                      {t("kyc.liveness.closeVideo")}
+                    </Button>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
 
 
 
@@ -562,22 +672,23 @@ export function KycReviewDetailContent({
             <section className="rounded-2xl border border-border bg-muted/50 p-5">
               <h2 className="font-semibold text-foreground">{t("kyc.detail.assignedElsewhere")}</h2>
               <p className="mt-1 text-sm text-muted-foreground">{t("kyc.detail.assignedElsewhereDescription")}</p>
-              <Button className="mt-4" variant="outline" disabled={busy} onClick={() => {
-                setConfirmationPurpose("independent_second");
-                setConfirmationError(null);
-                setConfirmationVersion(detail.assignment.reviewVersion);
-                setCounterSignCandidatesLoading(true);
-                setConfirmDecision({ action: "approve" });
-              }}>{t("kyc.confirm.independentReview")}</Button>
+              <Button className="mt-4" variant="outline" disabled={busy} onClick={() => openApproveConfirmation("independent_second")}>
+                {t("kyc.confirm.independentReview")}
+              </Button>
             </section>
           ) : actionable ? (
             <section className="rounded-2xl border border-border bg-card p-5">
               <h2 className="font-semibold text-foreground">{t("kyc.detail.decision")}</h2>
               <p className="mt-1 text-sm text-muted-foreground">{t("kyc.detail.decisionDescription")}</p>
               <div className="mt-4 grid gap-2">
-                <Button disabled={busy} onClick={() => { setConfirmationVersion(detail.assignment.reviewVersion); setCounterSignCandidatesLoading(true); setConfirmDecision({ action: "approve" }); }}><CheckSquare size={14} /> {t("kyc.detail.approve")}</Button>
+                <Button disabled={busy} onClick={() => openApproveConfirmation("primary")}><CheckSquare size={14} /> {t("kyc.detail.approve")}</Button>
                 <Button variant="outline" disabled={busy} onClick={() => beginReasonAction("request_info")}><MessageSquare size={14} /> {t("kyc.detail.requestInfo")}</Button>
                 <Button variant="outline" className="border-destructive text-destructive hover:bg-destructive/10" disabled={busy} onClick={() => beginReasonAction("reject")}><XCircle size={14} /> {t("kyc.detail.reject")}</Button>
+                {Boolean(detail.assignment.assignedTo) && !detail.assignment.isAssignedToCurrentUser && (
+                  <Button variant="outline" disabled={busy} onClick={() => openApproveConfirmation("independent_second")}>
+                    {t("kyc.confirm.independentReview")}
+                  </Button>
+                )}
               </div>
 
               {reasonAction && (
@@ -596,7 +707,7 @@ export function KycReviewDetailContent({
                   >
                     <option value="">{t("kyc.action.selectReason")}</option>
                     {KYC_REVIEW_REASON_CODES
-                      .filter((code) => reasonAction === "reject" || code !== "document_suspected_tampering")
+                      .filter((code) => reasonAction === "reject" || (code !== "document_suspected_tampering" && code !== "liveness_face_mismatch"))
                       .map((code) => <option key={code} value={code}>{t(`kyc.reasons.${code}`)}</option>)}
                   </select>
                   {reasonCode === "other" && (
@@ -722,6 +833,22 @@ export function KycReviewDetailContent({
                 {counterSignCandidates.map((reviewer) => <option key={reviewer.id} value={reviewer.id}>{reviewer.name}</option>)}
               </select>
             </label>}
+            {livenessRequired && (
+              <label className="sm:col-span-2 flex items-start gap-2 rounded-lg border border-border bg-secondary/30 p-2.5 text-xs text-foreground">
+                <input
+                  type="checkbox"
+                  checked={livenessConfirmed}
+                  disabled={!livenessAccessRef}
+                  onChange={(event) => setLivenessConfirmed(event.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-primary"
+                />
+                <span>
+                  {livenessAccessRef
+                    ? t("kyc.liveness.confirmCheckbox")
+                    : t("kyc.liveness.watchFirstHint")}
+                </span>
+              </label>
+            )}
           </div>
           {confirmationError && <p role="alert" className="text-xs text-destructive">{confirmationError}</p>}
           {confirmationPurpose === "primary" && primaryConfirmed && <p className="text-xs text-muted-foreground">{t(secondReviewComplete ? "kyc.confirm.secondReviewReady" : "kyc.confirm.waitingForSecondReview")}</p>}
@@ -741,6 +868,7 @@ export function KycReviewDetail({ submissionId }: { submissionId: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
+  const [conflictResetCount, setConflictResetCount] = useState(0);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [continueNext, setContinueNext] = useState(false);
   const workSequence = useRef(0);
@@ -749,8 +877,20 @@ export function KycReviewDetail({ submissionId }: { submissionId: string }) {
   const [documentAccessRefs, setDocumentAccessRefs] = useState<{ front?: string; back?: string }>({});
   const [documentLoading, setDocumentLoading] = useState(false);
   const documentResource = useRef<{ url: string | null; request: AbortController | null; epoch: number }>({ url: null, request: null, epoch: 0 });
+  const [livenessPreview, setLivenessPreview] = useState<{ url: string; submissionId: string } | null>(null);
+  const [livenessAccessRef, setLivenessAccessRef] = useState<string | null>(null);
+  const [livenessLoading, setLivenessLoading] = useState(false);
+  const livenessResource = useRef<{ url: string | null; request: AbortController | null; epoch: number }>({ url: null, request: null, epoch: 0 });
   const disposeDocument = useCallback(() => {
     const resource = documentResource.current;
+    resource.epoch += 1;
+    resource.request?.abort();
+    resource.request = null;
+    if (resource.url) URL.revokeObjectURL(resource.url);
+    resource.url = null;
+  }, []);
+  const disposeLiveness = useCallback(() => {
+    const resource = livenessResource.current;
     resource.epoch += 1;
     resource.request?.abort();
     resource.request = null;
@@ -762,24 +902,34 @@ export function KycReviewDetail({ submissionId }: { submissionId: string }) {
     setDocumentPreview(null);
     setDocumentLoading(false);
   }, [disposeDocument]);
+  const clearLiveness = useCallback(() => {
+    disposeLiveness();
+    setLivenessPreview(null);
+    setLivenessLoading(false);
+  }, [disposeLiveness]);
+  const clearAllMedia = useCallback(() => {
+    clearDocument();
+    clearLiveness();
+  }, [clearDocument, clearLiveness]);
   const handlePermissionFailure = useCallback((status: number, code?: string) => {
     if (status !== 401 && status !== 403 && code !== "KYC_MFA_REQUIRED") return false;
-    clearDocument();
+    clearAllMedia();
     setDetail(null);
     setRecording(false);
     router.replace(code === "KYC_MFA_REQUIRED" ? `/admin/kyc/mfa?next=${encodeURIComponent(`/admin/kyc/${submissionId}`)}` : "/admin/kyc");
     return true;
-  }, [clearDocument, router, submissionId]);
+  }, [clearAllMedia, router, submissionId]);
   useEffect(() => {
-    const hide = () => { if (document.visibilityState !== "visible") clearDocument(); };
+    const hide = () => { if (document.visibilityState !== "visible") clearAllMedia(); };
     document.addEventListener("visibilitychange", hide);
-    window.addEventListener("pagehide", clearDocument);
+    window.addEventListener("pagehide", clearAllMedia);
     return () => {
       disposeDocument();
+      disposeLiveness();
       document.removeEventListener("visibilitychange", hide);
-      window.removeEventListener("pagehide", clearDocument);
+      window.removeEventListener("pagehide", clearAllMedia);
     };
-  }, [submissionId, clearDocument, disposeDocument]);
+  }, [submissionId, clearAllMedia, disposeDocument, disposeLiveness]);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     if (!signal) setLoading(true);
@@ -851,9 +1001,45 @@ export function KycReviewDetail({ submissionId }: { submissionId: string }) {
     }
   }
 
+  async function openLivenessVideo() {
+    if (!detail || detail.submission.id !== submissionId) return;
+    clearLiveness();
+    const resource = livenessResource.current;
+    const epoch = resource.epoch;
+    const controller = new AbortController();
+    resource.request = controller;
+    setLivenessLoading(true);
+    try {
+      const response = await fetch(`/api/admin/kyc/liveness/${submissionId}`, { cache: "no-store", signal: controller.signal });
+      if (epoch !== resource.epoch) return;
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        if (handlePermissionFailure(response.status, body?.error?.code)) return;
+        throw new Error(t("kyc.liveness.loadFailed"));
+      }
+      const accessId = response.headers.get("x-kyc-liveness-access-id");
+      if (accessId) setLivenessAccessRef(accessId);
+      const blob = await response.blob();
+      if (epoch !== resource.epoch || controller.signal.aborted) return;
+      if (!normalizeKycLivenessMime(blob.type) || blob.size > 8 * 1024 * 1024) {
+        throw new Error(t("kyc.liveness.loadFailed"));
+      }
+      const url = URL.createObjectURL(blob);
+      resource.url = url;
+      setLivenessPreview({ url, submissionId });
+    } catch {
+      if (epoch !== resource.epoch || controller.signal.aborted) return;
+      clearLiveness();
+      setError(t("kyc.liveness.loadFailed"));
+      showFeedback("error", t("kyc.liveness.loadFailed"));
+    } finally {
+      if (epoch === resource.epoch) setLivenessLoading(false);
+    }
+  }
+
   async function review(decision: KycReviewDecision) {
     if (!detail || busy || detail.submission.status !== "pending") return;
-    clearDocument();
+    clearAllMedia();
     setBusy(true);
     setError(null);
     try {
@@ -873,7 +1059,11 @@ export function KycReviewDetail({ submissionId }: { submissionId: string }) {
       const body = await response.json().catch(() => ({}));
       if (handlePermissionFailure(response.status, body?.error?.code)) return;
       if (response.status === 409) {
-        // Refresh in place so the review form retains its draft after a conflict.
+        // Refresh in place so the review form retains its draft after a conflict,
+        // while clearing stale document/liveness review proofs from an older revision.
+        setDocumentAccessRefs({});
+        setLivenessAccessRef(null);
+        setConflictResetCount((value) => value + 1);
         const controller = new AbortController();
         const timeout = window.setTimeout(() => controller.abort(), 15_000);
         try { await load(controller.signal); }
@@ -987,11 +1177,17 @@ export function KycReviewDetail({ submissionId }: { submissionId: string }) {
       documentPreview={documentPreview?.submissionId === submissionId ? documentPreview : null}
       documentLoading={documentLoading}
       onCloseDocument={clearDocument}
+      livenessPreview={livenessPreview?.submissionId === submissionId ? { url: livenessPreview.url } : null}
+      livenessLoading={livenessLoading}
+      livenessAccessRef={livenessAccessRef}
+      onOpenLivenessVideo={() => { void openLivenessVideo(); }}
+      onCloseLivenessVideo={clearLiveness}
       busy={busy}
       error={error}
       onOpenDocument={(side) => { void openDocument(side); }}
       documentAccessRefs={documentAccessRefs}
       onDecision={(decision) => { void review(decision); }}
+      conflictResetCount={conflictResetCount}
       />
     </>
   );

@@ -4,6 +4,7 @@ import { ArrowUpDown, ChevronDown, Clock3, Search as SearchIcon, SlidersHorizont
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { CATEGORIES, STATES_MY } from "@/backend/domains/catalogue";
+import { localizeMalaysiaState } from "@/lib/i18n/malaysia-states";
 import { CategoryIcon } from "@/components/customer/category-icon";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DialogTrigger } from "@/components/ui/dialog";
@@ -364,9 +365,9 @@ export function DiscoveryAdvancedFilters({ value, onChange, showTypeFilters = tr
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <label className="text-sm font-semibold text-foreground">
             <span>{t("ui.discovery.state")}</span>
-            <select aria-label={t("ui.discovery.state")} value={value.state ?? ""} onChange={(event) => onChange({ state: event.target.value || null })} className="mt-2 min-h-10 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm font-normal">
+            <select aria-label={t("ui.discovery.state")} value={value.state ?? ""} onChange={(event) => onChange({ state: event.target.value || null })} className="mt-2 min-h-10 w-full cursor-pointer rounded-xl border border-border bg-background px-3 py-2 text-sm font-normal">
               <option value="">{t("ui.map.allStatesTerritories")}</option>
-              {STATES_MY.filter((state) => state !== "All Malaysia").map((state) => <option key={state} value={state}>{state}</option>)}
+              {STATES_MY.filter((state) => state !== "All Malaysia").map((state) => <option key={state} value={state}>{localizeMalaysiaState(state, t)}</option>)}
             </select>
           </label>
           <label className="text-sm font-semibold text-foreground">
@@ -499,9 +500,9 @@ export function CustomerDiscoveryFilterPanel({
       <div className="space-y-3">
         <label className="block text-sm font-semibold text-foreground">
           <span>{t("ui.discovery.state")}</span>
-          <select aria-label={t("ui.discovery.state")} value={value.state ?? ""} onChange={(event) => onChange({ state: event.target.value || null })} className="mt-2 min-h-10 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm font-normal">
+          <select aria-label={t("ui.discovery.state")} value={value.state ?? ""} onChange={(event) => onChange({ state: event.target.value || null })} className="mt-2 min-h-10 w-full cursor-pointer rounded-xl border border-border bg-background px-3 py-2 text-sm font-normal">
             <option value="">{t("ui.map.allStatesTerritories")}</option>
-            {STATES_MY.filter((state) => state !== "All Malaysia").map((state) => <option key={state} value={state}>{state}</option>)}
+            {STATES_MY.filter((state) => state !== "All Malaysia").map((state) => <option key={state} value={state}>{localizeMalaysiaState(state, t)}</option>)}
           </select>
         </label>
         <div role="separator" aria-orientation="horizontal" className="h-px bg-border" />

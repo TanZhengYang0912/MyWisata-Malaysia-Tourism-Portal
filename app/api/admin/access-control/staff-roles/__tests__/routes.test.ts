@@ -212,6 +212,21 @@ describe("staff role management API", () => {
     expect(await response.json()).toMatchObject({ error: { code: "CONFLICT" } });
   });
 
+  it("maps JIT assurance and JIT validation RPC errors to 403 and 422", async () => {
+    for (const [rpcError, expectedStatus] of [
+      ["staff_jit_admin_assurance_required", 403],
+      ["staff_role_active_required", 422],
+      ["invalid_jit_permission", 422],
+      ["jit_permission_not_allowed", 422],
+    ] as const) {
+      mocks.rpc.mockResolvedValueOnce({ data: null, error: new Error(rpcError) });
+      const response = await roleRoute.PATCH(request("PATCH", updateBody), {
+        params: Promise.resolve({ roleId: ROLE_ID }),
+      });
+      expect(response.status).toBe(expectedStatus);
+    }
+  });
+
   it("assigns and revokes a custom role through governed RPCs", async () => {
     mocks.rpc
       .mockResolvedValueOnce({ data: ASSIGNMENT_ID, error: null })

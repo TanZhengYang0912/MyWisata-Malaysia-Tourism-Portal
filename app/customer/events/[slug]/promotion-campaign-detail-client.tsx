@@ -33,6 +33,7 @@ import {
 } from "@/lib/promotion-campaigns/locations";
 import { isOptimizableImageUrl, storageImageLoader } from "@/lib/storage/optimizable-image";
 import type { PromotionCampaignPublic, PromotionCampaignPublicLocation, PromotionCampaignPublicStall, PromotionCampaignPublicVendor } from "@/lib/promotion-campaigns/types";
+import type { PublicTranslationResult } from "@/lib/content-translations/contract";
 import { EventDateStrip } from "./event-date-strip";
 import { useEventReminders } from "./event-reminders";
 import styles from "./promotion-campaign-detail.module.css";
@@ -41,6 +42,8 @@ type Props = {
   slug: string;
   initialCampaign: PromotionCampaignPublic | null;
   initialError: "load" | "missing" | null;
+  initialContentLocale?: AppLocale;
+  initialTranslations?: Record<string, PublicTranslationResult>;
 };
 
 type StopStall = { vendor: PromotionCampaignPublicVendor; stall: PromotionCampaignPublicStall };
@@ -104,7 +107,21 @@ function Festoon() {
   );
 }
 
-function StallBooth({ campaignSlug, entry, isEnded, locale }: { campaignSlug: string; entry: StopStall; isEnded: boolean; locale: AppLocale }) {
+function StallBooth({
+  campaignSlug,
+  entry,
+  isEnded,
+  locale,
+  initialContentLocale,
+  initialTranslations,
+}: {
+  campaignSlug: string;
+  entry: StopStall;
+  isEnded: boolean;
+  locale: AppLocale;
+  initialContentLocale?: AppLocale;
+  initialTranslations?: Record<string, PublicTranslationResult>;
+}) {
   const { t } = useTranslation("customer");
   const { vendor, stall } = entry;
   const href = `/customer/events/${encodeURIComponent(campaignSlug)}/${encodeURIComponent(vendor.vendorId)}?stop=${encodeURIComponent(stall.locationId)}`;
@@ -133,7 +150,18 @@ function StallBooth({ campaignSlug, entry, isEnded, locale }: { campaignSlug: st
             <ul className="flex flex-col gap-1.5">
               {stall.products.slice(0, MENU_PREVIEW_LINES).map((product) => (
                 <li key={product.id} className="flex items-baseline justify-between gap-3">
-                  <span className="min-w-0">{product.name}</span>
+                  <span className="min-w-0">
+                    <LocalizedContent
+                      entityType="product"
+                      entityId={product.id}
+                      field="name"
+                      sourceText={product.name}
+                      initialLocale={initialContentLocale}
+                      initialResult={initialTranslations?.[`product:${product.id}:name`]}
+                    >
+                      {({ text }) => text}
+                    </LocalizedContent>
+                  </span>
                   <b className="shrink-0 whitespace-nowrap font-semibold tabular-nums text-primary">{product.price === 0 ? t("ui.reserve.free") : formatMYR(product.price, locale)}</b>
                 </li>
               ))}
@@ -160,7 +188,21 @@ function HowToReserve({ isEnded }: { isEnded: boolean }) {
   );
 }
 
-function Stalls({ campaignSlug, stalls, isEnded, locale }: { campaignSlug: string; stalls: StopStall[]; isEnded: boolean; locale: AppLocale }) {
+function Stalls({
+  campaignSlug,
+  stalls,
+  isEnded,
+  locale,
+  initialContentLocale,
+  initialTranslations,
+}: {
+  campaignSlug: string;
+  stalls: StopStall[];
+  isEnded: boolean;
+  locale: AppLocale;
+  initialContentLocale?: AppLocale;
+  initialTranslations?: Record<string, PublicTranslationResult>;
+}) {
   const { t } = useTranslation("customer");
   const [page, setPage] = useState(1);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -189,7 +231,17 @@ function Stalls({ campaignSlug, stalls, isEnded, locale }: { campaignSlug: strin
   return (
     <div ref={gridRef} className={styles.stalls}>
       <ul data-slot="event-stalls" className={styles.grid}>
-        {visible.map((entry) => <StallBooth key={entry.stall.registrationId} campaignSlug={campaignSlug} entry={entry} isEnded={isEnded} locale={locale} />)}
+        {visible.map((entry) => (
+          <StallBooth
+            key={entry.stall.registrationId}
+            campaignSlug={campaignSlug}
+            entry={entry}
+            isEnded={isEnded}
+            locale={locale}
+            initialContentLocale={initialContentLocale}
+            initialTranslations={initialTranslations}
+          />
+        ))}
       </ul>
       {stalls.length > STALL_PAGE_SIZE && (
         <div ref={pagerRef}>
@@ -217,7 +269,13 @@ function RemindButton({ isOn, size, onClick, children }: { isOn: boolean; size: 
   );
 }
 
-export function PromotionCampaignDetailClient({ slug, initialCampaign, initialError }: Props) {
+export function PromotionCampaignDetailClient({
+  slug,
+  initialCampaign,
+  initialError,
+  initialContentLocale,
+  initialTranslations,
+}: Props) {
   const { t, i18n } = useTranslation("customer");
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
   const searchParams = useSearchParams();
@@ -334,7 +392,19 @@ export function PromotionCampaignDetailClient({ slug, initialCampaign, initialEr
     );
   }
 
-  const title = <LocalizedContent entityType="promotion_campaign" entityId={campaign.id} field="title" sourceText={campaign.title} />;
+  const titleTranslation = initialTranslations?.[`promotion_campaign:${campaign.id}:title`];
+  const descriptionTranslation = initialTranslations?.[`promotion_campaign:${campaign.id}:description`];
+  const title = (
+    <LocalizedContent
+      entityType="promotion_campaign"
+      entityId={campaign.id}
+      field="title"
+      sourceText={campaign.title}
+      initialLocale={initialContentLocale}
+      initialResult={titleTranslation}
+      pollPending
+    />
+  );
   const time = (hhmm: string) => formatEventTime(hhmm, locale);
   const longDate = (day: string) => new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
 
@@ -408,7 +478,15 @@ export function PromotionCampaignDetailClient({ slug, initialCampaign, initialEr
             </p>
             {campaign.visibility === "upcoming" && <p className={styles.upcomingNotice}>{t("ui.promotionCampaigns.upcomingNotice")}</p>}
             {campaign.description.trim() && (
-              <LocalizedContent entityType="promotion_campaign" entityId={campaign.id} field="description" sourceText={campaign.description}>
+              <LocalizedContent
+                entityType="promotion_campaign"
+                entityId={campaign.id}
+                field="description"
+                sourceText={campaign.description}
+                initialLocale={initialContentLocale}
+                initialResult={descriptionTranslation}
+                pollPending
+              >
                 {({ text, control }) => <AboutBody text={text} control={control} isOpen={isAboutOpen} onToggle={() => setIsAboutOpen((open) => !open)} />}
               </LocalizedContent>
             )}
@@ -492,7 +570,15 @@ export function PromotionCampaignDetailClient({ slug, initialCampaign, initialEr
                       <div id={`venue-${location.id}`} data-slot="event-stop" className={styles.venueBody}>
                         {facts(location, false)}
                         <HowToReserve isEnded={state === "closed"} />
-                        <Stalls key={location.id} campaignSlug={campaign.slug} stalls={stalls} isEnded={state === "closed"} locale={locale} />
+                        <Stalls
+                          key={location.id}
+                          campaignSlug={campaign.slug}
+                          stalls={stalls}
+                          isEnded={state === "closed"}
+                          locale={locale}
+                          initialContentLocale={initialContentLocale}
+                          initialTranslations={initialTranslations}
+                        />
                       </div>
                     )}
                   </li>
@@ -503,7 +589,14 @@ export function PromotionCampaignDetailClient({ slug, initialCampaign, initialEr
         ) : single && (
           <section data-slot="event-stop" aria-labelledby="event-location-name" className={styles.singleBody}>
             <HowToReserve isEnded={singleEnded} />
-            <Stalls campaignSlug={campaign.slug} stalls={stallsByLocation.get(single.id) ?? []} isEnded={singleEnded} locale={locale} />
+            <Stalls
+              campaignSlug={campaign.slug}
+              stalls={stallsByLocation.get(single.id) ?? []}
+              isEnded={singleEnded}
+              locale={locale}
+              initialContentLocale={initialContentLocale}
+              initialTranslations={initialTranslations}
+            />
           </section>
         )}
       </div>

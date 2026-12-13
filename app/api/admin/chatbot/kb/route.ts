@@ -3,27 +3,25 @@
 // POST /api/admin/chatbot/kb — create a doc, then best-effort embed it inline
 // Gated on super_admin, checked server-side.
 
-import { createClient } from '@/lib/supabase/server';
+import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
 import { createKbDocumentSchema } from '@/lib/validation/chatbot-schemas';
-import { isSuperAdmin } from '@/lib/affiliate/admin-guard';
 import { embedText } from '@/lib/chatbot/embed';
 
 export async function GET() {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
-  if (!(await isSuperAdmin(supabase, user.id))) {
-    return apiFail('FORBIDDEN', 'Only Super Admin can view the knowledge base', 403);
-  }
+  const { response } = await requireStaffPermission('admin.chatbot.manage');
+  if (response) return response;
 
   const service = createServiceClient();
   const { data, error } = await service
     .from('chatbot_kb_documents')
     .select('id, title, body, keywords, category, is_active, embedded_at, updated_at, created_at')
     .order('created_at', { ascending: false });
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) {
+    console.error('[chatbot/kb] list failed:', error);
+    return apiFail('DB_ERROR', 'Unable to load knowledge base documents', 500);
+  }
 
   return apiOk(
     (data ?? []).map((d) => ({
@@ -42,12 +40,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
-  if (!(await isSuperAdmin(supabase, user.id))) {
-    return apiFail('FORBIDDEN', 'Only Super Admin can edit the knowledge base', 403);
-  }
+  const { response } = await requireStaffPermission('admin.chatbot.manage');
+  if (response) return response;
 
   const parsed = await parseBody(request, createKbDocumentSchema);
   if (!parsed.ok) return parsed.response;
@@ -59,7 +53,10 @@ export async function POST(request: Request) {
     .insert({ title, body, keywords, category: category ?? null, is_active: isActive ?? true })
     .select('id')
     .single();
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) {
+    console.error('[chatbot/kb] create failed:', error);
+    return apiFail('DB_ERROR', 'Unable to create knowledge base document', 500);
+  }
 
   // "auto re-embed on save" (CLAUDE-PHASE2.md Feature A) — best-effort. If
   // LLM_API_KEY is missing or the call fails, the doc is still fully usable

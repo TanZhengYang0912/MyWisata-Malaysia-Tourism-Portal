@@ -17,16 +17,16 @@ vi.mock("@/components/providers/auth", () => ({ useAuth: () => ({ currentUser: n
 vi.mock("@/components/providers/cart", () => ({ useCart: () => ({ addItem: vi.fn() }) }));
 vi.mock("@/components/customer/use-customer-capability-gate", () => ({ useCustomerCapabilityGate: () => vi.fn() }));
 vi.mock("@/components/shared/back-link", () => ({ BackLink: () => null }));
-vi.mock("@/components/shared/share-button", () => ({ ShareButton: () => null }));
+vi.mock("@/components/shared/share-button", () => ({ ShareButton: ({ title, leading }: { title: string; leading?: React.ReactNode }) => <span data-share-title={title}>{leading}</span> }));
 vi.mock("@/components/shared/reference-price", () => ({ ReferencePrice: () => null }));
 vi.mock("@/app/customer/activity/[id]/bodies/booking-panel", () => ({ BookingPanel: () => null }));
 vi.mock("@/components/customer/ai-tag", () => ({ AiTag: () => null }));
 vi.mock("@/components/customer/activity-reviews", () => ({ ActivityReviews: () => null }));
 vi.mock("@/components/customer/activity-card", () => ({ ActivityCard: () => null }));
-vi.mock("@/components/customer/product-chat-button", () => ({ ProductChatButton: () => null }));
-vi.mock("@/components/customer/product-save-button", () => ({ ProductSaveButton: () => null }));
+vi.mock("@/components/customer/product-chat-button", () => ({ ProductChatButton: ({ outletId, product, children }: { outletId: string; product: { id: string; name: string }; children: React.ReactNode }) => <span data-chat-outlet={outletId} data-chat-product={product.id} data-chat-name={product.name}>{children}</span> }));
+vi.mock("@/components/customer/product-save-button", () => ({ ProductSaveButton: ({ productId, productName }: { productId: string; productName: string }) => <span data-save-id={productId} data-save-name={productName} /> }));
 vi.mock("@/components/customer/operating-hours-summary", () => ({ OperatingHoursSummary: () => null }));
-vi.mock("@/components/customer/localized-content", () => ({ LocalizedContent: ({ sourceText }: { sourceText: string }) => <span>{sourceText}</span> }));
+vi.mock("@/components/customer/localized-content", () => ({ LocalizedContent: ({ sourceText, initialResult }: { sourceText: string; initialResult?: { translatedText: string | null } }) => <span>{initialResult?.translatedText ?? sourceText}</span> }));
 import { ActivityDetailClient } from "@/app/customer/activity/[id]/activity-detail-client";
 
 function outlet(id: string, price: number): OutletChoice {
@@ -38,15 +38,17 @@ function outlet(id: string, price: number): OutletChoice {
 
 function activity(outletId = "cheap", categorySlug = "activity"): ComputedActivity {
   return {
-    id: "p1", name: "Boat ride", description: "", categorySlug, image: null, price: 5, rating: 0, reviews: 0,
-    variants: [], tags: [], highlights: [], includes: [], outletId,
+    id: "p1", name: "Boat ride", description: "", categorySlug, image: "/boat-ride.jpg", price: 5, rating: 0, reviews: 0,
+    variants: [], tags: [], highlights: [], includes: [], outletId, typeSlugs: [],
     outlet: { id: outletId, name: `Outlet ${outletId}`, city: "Melaka", state: "Melaka", vendorId: "v1", vendorName: "Vendor One", verified: true, badgeSlugs: [], accommodationTypeSlugs: [], hours: "", open: true },
   } as unknown as ComputedActivity;
 }
 
-function render(search: string, choices: OutletChoice[], base = activity()) {
+function render(search: string, choices: OutletChoice[], base = activity(), locale: "en" | "zh-CN" | "ms" = "en") {
   query = search;
-  return renderToStaticMarkup(<ActivityDetailClient initialActivity={base} initialSlots={[]} initialReviews={[]} outletChoices={choices} />);
+  const translatedName = locale === "zh-CN" ? "槟城海上之旅" : locale === "ms" ? "Lawatan Bot" : null;
+  const initialProductTranslations = translatedName ? [{ entityType: "product" as const, entityId: base.id, field: "name" as const, translatedText: translatedName, sourceHash: null, pending: false, status: "translated" as const }] : [];
+  return renderToStaticMarkup(<ActivityDetailClient initialActivity={base} initialSlots={[]} initialReviews={[]} outletChoices={choices} initialContentLocale={locale} initialProductTranslations={initialProductTranslations} />);
 }
 
 const crumbs = (markup: string) => [...markup.matchAll(/<nav[^>]*aria-label="ui\.place\.breadcrumb"[\s\S]*?<\/nav>/g)];
@@ -91,5 +93,18 @@ describe("product breadcrumb context", () => {
   it("renders breadcrumbs without any client fetch", () => {
     render("", [outlet("cheap", 5), outlet("dear", 9)]);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([["zh-CN", "槟城海上之旅"], ["ms", "Lawatan Bot"]] as const)("uses the same %s product name in all detail entry points", (locale, translatedName) => {
+    const markup = render("", [outlet("cheap", 5)], activity(), locale);
+    expect(markup.match(new RegExp(translatedName, "g"))).toHaveLength(6);
+    expect(markup).toContain(`alt="${translatedName}"`);
+    expect(markup).toContain(`data-share-title="${translatedName}"`);
+    expect(markup).toContain(`data-chat-name="${translatedName}"`);
+    expect(markup).toContain(`data-save-name="${translatedName}"`);
+    expect(markup).toContain('data-save-id="p1"');
+    expect(markup).toContain('data-chat-product="p1"');
+    expect(markup).toContain('data-chat-outlet="cheap"');
+    expect(markup).toContain('href="/customer/outlets/cheap"');
   });
 });

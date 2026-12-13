@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { requireStaffRoleManagementSuperAdmin } from '@/lib/staff-permissions/server';
+import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
 import { PLATFORM_OPERATION_KEYS } from '@/lib/platform/operations-settings';
@@ -14,7 +14,7 @@ const patchSchema = z.object({
 }).strict();
 
 export async function GET() {
-  const { response } = await requireStaffRoleManagementSuperAdmin();
+  const { response } = await requireStaffPermission('admin.system_settings.manage');
   if (response) return response;
 
   const service = createServiceClient();
@@ -46,7 +46,7 @@ export async function GET() {
 }
 
 export async function PATCH(request: Request) {
-  const { user, response } = await requireStaffRoleManagementSuperAdmin();
+  const { user, response } = await requireStaffPermission('admin.system_settings.manage');
   if (response) return response;
   if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
 

@@ -51,4 +51,21 @@ describe('KYC photo framing confirmation', () => {
 
     expect(onConfirmationChange).toHaveBeenCalledWith(true);
   });
+
+  it('allows clicking the preview image directly to replace the file', async () => {
+    const onReplace = vi.fn();
+    await act(async () => {
+      root.render(<KycPhotoPreview file={file} label="Passport data page" documentType="passport" confirmed={false} onConfirmationChange={vi.fn()} onReplace={onReplace} />);
+    });
+    await act(async () => { await Promise.resolve(); });
+
+    const replaceButton = findOne(container, (element) => element.tagName === 'BUTTON');
+    const image = findOne(replaceButton, (element) => element.tagName === 'IMG');
+    expect(image.getAttribute('src')).toBe('blob:kyc-photo');
+
+    await act(async () => {
+      replaceButton.dispatchEvent(new TestEvent('click', { bubbles: true }));
+    });
+    expect(onReplace).toHaveBeenCalledTimes(1);
+  });
 });

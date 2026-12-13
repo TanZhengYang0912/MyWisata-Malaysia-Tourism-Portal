@@ -6,39 +6,12 @@ import { postLoginDestination } from "@/lib/auth/post-login-destination";
 import { staffAssurance } from '@/lib/auth/staff-assurance';
 import { staffPasskeyEnforcementEnabled } from '@/lib/auth/staff-passkey-config';
 import { staffMfaRequiredForSession } from '@/lib/auth/staff-mfa';
-import { adminSiteOriginFor } from '@/lib/auth/site-address';
-
-function resolveRedirectOrigin(requestUrl: URL): string {
-  const configured = process.env.NEXT_PUBLIC_SITE_URL?.trim();
-  if (!configured) return requestUrl.origin;
-
-  let siteUrl: URL;
-  try {
-    siteUrl = new URL(configured);
-  } catch {
-    throw new Error("NEXT_PUBLIC_SITE_URL must be a valid application origin");
-  }
-
-  const isLocal = ["localhost", "127.0.0.1", "[::1]"].includes(siteUrl.hostname);
-  const validProtocol = siteUrl.protocol === "https:" || (siteUrl.protocol === "http:" && isLocal);
-  if (
-    !validProtocol
-    || siteUrl.username
-    || siteUrl.password
-    || siteUrl.pathname !== "/"
-    || siteUrl.search
-    || siteUrl.hash
-  ) {
-    throw new Error("NEXT_PUBLIC_SITE_URL must be a valid application origin");
-  }
-
-  return siteUrl.origin;
-}
+import { adminSiteOriginFor, resolvePublicSiteOrigin } from '@/lib/auth/site-address';
 
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
   // Staff sign-ins (e.g. invitations) finish on the admin address, where their session cookie lives.
-  const redirectOrigin = adminSiteOriginFor(request) ?? resolveRedirectOrigin(requestUrl);
+  const redirectOrigin = adminSiteOriginFor(request) ?? resolvePublicSiteOrigin(requestUrl);
   const code = requestUrl.searchParams.get("code");
   const next = safeNext(requestUrl.searchParams.get("next"));
   const supabase = await createClient();

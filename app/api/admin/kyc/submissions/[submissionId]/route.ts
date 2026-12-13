@@ -34,7 +34,15 @@ export async function GET(request: Request, { params }: Props) {
   if (submissionError) return apiFail('SUBMISSION_LOOKUP_FAILED', 'Unable to load KYC submission', 500);
   if (!submissionRow) return apiFail('NOT_FOUND', 'KYC submission not found', 404);
 
-  const submission = mapAdminKycSubmissionDetail(submissionRow as AdminKycSubmissionDetailRow);
+  let livenessSummary: unknown = null;
+  if (submissionRow.liveness_required === true && typeof service.rpc === 'function') {
+    const { data: livenessData } = await service.rpc('get_kyc_submission_liveness_summary', {
+      p_submission_id: submissionId,
+    });
+    livenessSummary = livenessData ?? null;
+  }
+
+  const submission = mapAdminKycSubmissionDetail(submissionRow as AdminKycSubmissionDetailRow, livenessSummary);
   const { data: customerRow, error: customerError } = await service
     .from('users')
     .select('id,email,full_name')

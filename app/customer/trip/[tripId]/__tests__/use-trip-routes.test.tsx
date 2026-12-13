@@ -29,3 +29,37 @@ it("loads only the selected mode, caches switches and aborts obsolete requests",
   expect(signal?.aborted).toBe(true);
   await act(async()=>root.unmount());
 });
+
+it("retries a failed WALKING route when switching away and back to WALKING",async()=>{
+  vi.useFakeTimers();
+  const fetcher=vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({data:{routes:[{durationMin:15,distanceKm:8,geometry:[],hasTolls:false}]}})))
+    .mockRejectedValueOnce(new Error("network"))
+    .mockResolvedValueOnce(new Response(JSON.stringify({data:{routes:[{durationMin:45,distanceKm:4,geometry:[],hasTolls:false}]}})));
+  vi.stubGlobal("fetch",fetcher);
+  let value!:ReturnType<typeof useTripRoutes>;
+  function Probe({mode}:{mode:TravelModeId}){value=useTripRoutes([[3,101],[4,102]],mode,undefined,0);return null;}
+  const container=document.createElement("div");const root=createRoot(container as unknown as Element);
+
+  await act(async()=>root.render(<Probe mode="DRIVING"/>));
+  await act(async()=>vi.advanceTimersByTimeAsync(400));
+  expect(value.status).toBe("ready");
+
+  await act(async()=>root.render(<Probe mode="WALKING"/>));
+  await act(async()=>vi.advanceTimersByTimeAsync(400));
+  expect(value.status).toBe("unavailable");
+  expect(fetcher).toHaveBeenCalledTimes(2);
+
+  await act(async()=>root.render(<Probe mode="DRIVING"/>));
+  await act(async()=>vi.advanceTimersByTimeAsync(400));
+  expect(value.status).toBe("ready");
+  expect(fetcher).toHaveBeenCalledTimes(2);
+
+  await act(async()=>root.render(<Probe mode="WALKING"/>));
+  await act(async()=>vi.advanceTimersByTimeAsync(400));
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  expect(value.status).toBe("ready");
+  expect(value.routes[0].durationMin).toBe(45);
+
+  await act(async()=>root.unmount());
+});

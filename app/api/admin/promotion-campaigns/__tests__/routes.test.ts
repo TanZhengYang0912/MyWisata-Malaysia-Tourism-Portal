@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({ requireStaffPermission: vi.fn(), rpc: vi.fn(),
 function query(result: unknown) {
   const terminal = Promise.resolve(result);
   const builder: Record<string, ReturnType<typeof vi.fn>> = {};
-  for (const method of ["select", "eq", "in", "order"]) builder[method] = vi.fn(() => builder);
+  for (const method of ["select", "eq", "in", "order", "range"]) builder[method] = vi.fn(() => builder);
   builder.then = terminal.then.bind(terminal) as ReturnType<typeof vi.fn>;
   return builder;
 }
@@ -60,16 +60,26 @@ describe("Admin promotion campaign APIs", () => {
     expect(mocks.from).not.toHaveBeenCalled();
   });
 
-  it("lists campaign rows, including poster and operating hours, with no offers/sources fetch", async () => {
-    const response = await collectionRoute.GET();
+  it("lists campaign rows, including poster and operating hours, with bounded pagination and no offers/sources fetch", async () => {
+    mocks.tables.promotion_campaigns = query({
+      data: [{ id: CAMPAIGN_ID, slug: "seasonal-campaign", title: "Seasonal campaign", poster_url: "https://x/poster.jpg", operating_hours: "10:00 AM - 6:00 PM", status: "draft", updated_at: UPDATED_AT }],
+      count: 1,
+      error: null,
+    });
+    const response = await collectionRoute.GET(new Request("http://localhost/api/admin/promotion-campaigns?page=2&pageSize=25"));
     const body = await response.json();
 
     expect(response.status).toBe(200);
+    expect(mocks.tables.promotion_campaigns.range).toHaveBeenCalledWith(25, 49);
+    expect(body.data).toMatchObject({ total: 1, page: 2, pageSize: 25 });
     expect(body.data.campaigns[0]).toMatchObject({ id: CAMPAIGN_ID, status: "draft", poster_url: "https://x/poster.jpg", operating_hours: "10:00 AM - 6:00 PM" });
     expect(body.data.campaigns[0].offers).toBeUndefined();
     expect(body.data.sources).toBeUndefined();
     expect(mocks.requireStaffPermission).toHaveBeenCalledWith("admin.promotion_campaign.manage");
     expect(mocks.rpc).not.toHaveBeenCalled();
+
+    const invalid = await collectionRoute.GET(new Request("http://localhost/api/admin/promotion-campaigns?pageSize=999"));
+    expect(invalid.status).toBe(422);
   });
 
   it("validates campaign drafts and persists only through the database RPC", async () => {
@@ -151,7 +161,7 @@ describe("Admin promotion campaign APIs", () => {
 
   it("returns stable unavailable errors instead of raw database messages", async () => {
     mocks.tables.promotion_campaigns = query({ data: null, error: { message: "secret database detail" } });
-    const response = await collectionRoute.GET();
+    const response = await collectionRoute.GET(request("GET"));
     expect(response.status).toBe(503);
     expect(JSON.stringify(await response.json())).not.toContain("secret database detail");
   });

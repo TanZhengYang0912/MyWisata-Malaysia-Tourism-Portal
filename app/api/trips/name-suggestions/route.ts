@@ -4,8 +4,15 @@ import {
   customerCapabilityFailure,
   resolveServerCustomerCapability,
 } from "@/lib/auth/customer-capabilities.server";
+import { reserveGuestRateLimit } from "@/lib/checkout/guest-session";
+import {
+  fallbackTripNameSuggestions,
+  resolveTripNameLocale,
+  tripDuration,
+} from "@/lib/customer/trip-name";
 import { generateTripNameSuggestions } from "@/lib/customer/trip-name-suggestions.server";
-import { tripDuration } from "@/lib/customer/trip-name";
+import { withPortalWorkload, WorkloadUnavailableError } from "@/lib/operations/workload";
+import { reserveAiQuota } from "@/lib/rate-limit/ai";
 import { createClient } from "@/lib/supabase/server";
 import { apiFail, apiOk, parseBody } from "@/lib/validation/schemas";
 import { consumeTripNameSuggestionRateLimit } from "./route-state";
@@ -52,13 +59,32 @@ export async function POST(request: Request) {
       return privateResponse(apiFail("VALIDATION_FAILED", "Trip date range is invalid", 422));
     }
 
-    const result = await generateTripNameSuggestions({
+    const input = {
       idea: parsed.data.idea,
       startDate: parsed.data.startDate,
       endDate: parsed.data.endDate,
       duration,
       locale: parsed.data.locale,
+    };
+    const fallbackResult = () => ({
+      suggestions: fallbackTripNameSuggestions(
+        input.idea,
+        duration,
+        resolveTripNameLocale(input.idea, input.locale),
+      ),
+      aiAvailable: false,
     });
+    const allowExternal = await reserveAiQuota(request, "trip-name", user.id, 10)
+      && await reserveGuestRateLimit("ai:trip-name:all", 30, 60);
+    let result;
+    try {
+      result = allowExternal
+        ? await withPortalWorkload("trip_ai", () => generateTripNameSuggestions(input), request.signal)
+        : fallbackResult();
+    } catch (error) {
+      if (!(error instanceof WorkloadUnavailableError)) throw error;
+      result = fallbackResult();
+    }
     return privateResponse(apiOk({ ...result, duration }));
   } catch {
     return privateResponse(apiFail("TRIP_NAME_SUGGESTIONS_UNAVAILABLE", "Trip name suggestions are temporarily unavailable", 500));

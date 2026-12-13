@@ -13,6 +13,7 @@ import { FeaturedRecommendationsFrame } from "@/components/customer/featured-rec
 import { formatDate } from "@/lib/i18n/format";
 import { DEFAULT_LOCALE, isAppLocale } from "@/lib/i18n/locale";
 import { LocalizedContent } from "@/components/customer/localized-content";
+import { localizeMalaysiaLocation } from "@/lib/i18n/malaysia-states";
 
 function placementIdFor(advertisement: DiscoveryResult): string | null {
   return advertisement.sponsorship?.placementId ?? null;
@@ -183,7 +184,9 @@ export function SponsoredPartnerRail({ advertisements, eventPromotions = [] }: {
                 </span>
                 <span className="inline-flex min-w-0 items-center gap-2 font-semibold text-foreground">
                   <Building2 size={16} className="shrink-0" aria-hidden="true" />
-                  {t("ui.search.providedBy", { vendor: activeSlide.event.vendorName })}
+                  <LocalizedContent entityType="vendor" entityId={activeSlide.event.vendorId} field="name" sourceText={activeSlide.event.vendorName} pollPending>
+                    {({ text }) => t("ui.search.providedBy", { vendor: text })}
+                  </LocalizedContent>
                 </span>
               </div>
               <span className="mt-auto inline-flex items-center gap-1.5 pt-8 text-sm font-bold text-primary">
@@ -197,7 +200,7 @@ export function SponsoredPartnerRail({ advertisements, eventPromotions = [] }: {
             const productImage = ad.image?.trim() || null;
             const image = productImage || ad.outlet.coverUrl?.trim() || null;
             const imageAlt = productImage ? ad.name : ad.outlet.name;
-            const location = [ad.outlet.city, ad.outlet.state].filter(Boolean).join(", ");
+            const location = localizeMalaysiaLocation(ad.outlet.city, ad.outlet.state, t);
             const categoryKey = getOptionalDiscoveryCategoryLabelKey(ad.categorySlug);
             return (
               <FeaturedSplitCard
@@ -217,7 +220,7 @@ export function SponsoredPartnerRail({ advertisements, eventPromotions = [] }: {
                 )}
               >
                 <h3 className="break-words whitespace-normal font-[family-name:var(--font-display)] text-3xl font-bold leading-tight text-foreground lg:text-4xl">
-                  {ad.name}
+                  <LocalizedContent entityType="product" entityId={ad.id} field="name" sourceText={ad.name} pollPending />
                 </h3>
                 <div className="mt-6 flex flex-wrap items-center justify-between gap-4 text-sm text-muted-foreground">
                   <span className="inline-flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
@@ -231,7 +234,11 @@ export function SponsoredPartnerRail({ advertisements, eventPromotions = [] }: {
                 <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted-foreground">
                   <span className="inline-flex min-w-0 items-start gap-2 break-words whitespace-normal">
                     <Building2 size={16} className="shrink-0" aria-hidden="true" />
-                    {t("ui.search.providedBy", { vendor: ad.outlet.vendorName })}
+                    {ad.outlet.vendorId && ad.outlet.vendorName ? (
+                      <LocalizedContent entityType="vendor" entityId={ad.outlet.vendorId} field="name" sourceText={ad.outlet.vendorName} pollPending>
+                        {({ text }) => t("ui.search.providedBy", { vendor: text })}
+                      </LocalizedContent>
+                    ) : t("ui.search.providedBy", { vendor: ad.outlet.vendorName })}
                   </span>
                   {location && <span className="inline-flex min-w-0 items-start gap-2 break-words whitespace-normal"><MapPin size={15} className="mt-0.5 shrink-0" aria-hidden="true" />{location}</span>}
                 </div>

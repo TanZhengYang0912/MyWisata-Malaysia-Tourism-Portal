@@ -8,7 +8,16 @@ vi.mock("react-i18next", () => ({ useTranslation: () => ({
   t: (key: string, values?: Record<string, unknown>) => values?.date ? `${key} ${String(values.date)}` : key,
   i18n: { resolvedLanguage: "en" },
 }) }));
-vi.mock("@/lib/i18n/server", () => ({ getServerTranslation: vi.fn(async () => ({ t: (key: string) => key })) }));
+vi.mock("@/lib/i18n/server", () => ({
+  getRequestLocale: vi.fn(async () => "en"),
+  getServerTranslation: vi.fn(async () => ({ t: (key: string) => key })),
+}));
+vi.mock("@/lib/supabase/service", () => ({
+  createServiceClient: vi.fn(() => ({})),
+}));
+vi.mock("@/lib/content-translations/server", () => ({
+  readCachedPublicTranslationsFromSources: vi.fn(async () => new Map()),
+}));
 vi.mock("@/components/customer/use-customer-capability-gate", () => ({
   useCustomerCapabilityGate: () => Object.assign(() => true, { handleResponse: vi.fn(async () => false) }),
 }));

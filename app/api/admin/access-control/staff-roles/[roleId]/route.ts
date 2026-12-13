@@ -35,9 +35,15 @@ function staffRoleFailure(message: string) {
   if (message.includes("super_admin_required")) {
     return apiFail("FORBIDDEN", "Super Admin access required", 403);
   }
+  if (message.includes("staff_jit_admin_assurance_required")) {
+    return apiFail("FORBIDDEN", "Recent passkey verification required to update staff roles", 403);
+  }
   if (message.includes("staff_module_not_delegable")) return apiFail("MODULE_NOT_DELEGABLE", "This module is reserved for its existing system role", 422);
   if (message.includes("staff_reason_required") || message.includes("staff_role_name_required")
       || message.includes("staff_role_description_too_long")
+      || message.includes("staff_role_active_required")
+      || message.includes("invalid_jit_permission")
+      || message.includes("jit_permission_not_allowed")
       || message.includes("invalid_module_key") || message.includes("duplicate_module_key")) {
     return apiFail("VALIDATION_FAILED", "Request body failed validation", 422);
   }

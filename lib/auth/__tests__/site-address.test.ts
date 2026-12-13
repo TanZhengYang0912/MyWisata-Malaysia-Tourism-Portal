@@ -56,6 +56,14 @@ describe('separate staff and user addresses', () => {
     expect(siteSplit(at('127.0.0.1:3000', '/admin', { 'x-forwarded-host': 'ops.example.my, example.my' }), env).adminHost).toBe(false);
   });
 
+  it('ignores spoofed x-forwarded-host when a non-loopback user Host header is present', () => {
+    const spoofed = at('example.my', '/admin', { 'x-forwarded-host': 'ops.example.my' });
+    const split = siteSplit(spoofed, env);
+    expect(split.adminHost).toBe(false);
+    expect(split.response?.headers.get('x-middleware-rewrite')).toContain('/__not-found');
+    expect(adminSiteOriginFor(spoofed, env)).toBeNull();
+  });
+
   it('fails closed when the admin address is misconfigured', () => {
     const bad = { ...env, ADMIN_SITE_URL: 'http://ops.example.my/path' };
     expect(() => adminSiteOrigin(bad)).toThrow();
