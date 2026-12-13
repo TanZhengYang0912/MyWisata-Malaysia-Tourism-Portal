@@ -93,7 +93,7 @@ export function TripProvider({ children }: { children: ReactNode }) {
 
   const move = useCallback((from: number, to: number) => {
     setStops((current) => {
-      if (to < 0 || to >= current.length) return current;
+      if (from < 0 || from >= current.length || to < 0 || to >= current.length) return current;
       const next = [...current];
       const [item] = next.splice(from, 1);
       next.splice(to, 0, item);

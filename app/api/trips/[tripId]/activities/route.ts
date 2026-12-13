@@ -15,8 +15,18 @@ function privateResponse(response:Response) {
 export async function GET(request:Request,context:{params:Promise<{tripId:string}>}) {
   const {tripId}=await context.params;
   const query=new URL(request.url).searchParams;
+  const latRaw=query.get("lat")?.trim() ?? "";
+  const lngRaw=query.get("lng")?.trim() ?? "";
   const hasNear=query.has("lat") || query.has("lng");
-  const parsed=inputSchema.safeParse({tripId,near:hasNear ? {lat:query.get("lat") ?? undefined,lng:query.get("lng") ?? undefined} : undefined});
+  const parsed=inputSchema.safeParse({
+    tripId,
+    near:hasNear
+      ? {
+          lat:latRaw.length > 0 ? latRaw : undefined,
+          lng:lngRaw.length > 0 ? lngRaw : undefined,
+        }
+      : undefined,
+  });
   if(!parsed.success) return privateResponse(apiFail("VALIDATION_FAILED","Invalid Trip discovery request",422));
   try {
     // Reuse the owned Trip projection; this read must not queue behind browser mutations.

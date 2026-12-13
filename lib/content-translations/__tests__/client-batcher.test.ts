@@ -79,4 +79,56 @@ describe('content translation client batcher', () => {
 
     expect(JSON.parse(fetcher.mock.calls[0][1].body)).toMatchObject({ locale: 'en', enqueue: false });
   });
+
+  it('reuses session-cached terminal results without sending duplicate POST requests', async () => {
+    const fetcher = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        data: {
+          translations: [
+            { entityType: 'promotion_campaign', entityId: 'camp-1', field: 'title', translatedText: '吉隆坡古迹漫步', pending: false, status: 'translated' },
+          ],
+        },
+      }),
+    });
+    const batcher = createContentTranslationBatcher(fetcher);
+
+    const first = await batcher.lookup('promotion_campaign', 'camp-1', 'title', 'zh-CN');
+    const second = await batcher.lookup('promotion_campaign', 'camp-1', 'title', 'zh-CN');
+
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(second).toEqual(first);
+  });
+
+  it('does not cache pending or unavailable responses across subsequent checks', async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          data: {
+            translations: [
+              { entityType: 'promotion_campaign', entityId: 'camp-1', field: 'description', translatedText: null, pending: true, status: 'pending' },
+            ],
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          data: {
+            translations: [
+              { entityType: 'promotion_campaign', entityId: 'camp-1', field: 'description', translatedText: '漫步吉隆坡老城区。', pending: false, status: 'translated' },
+            ],
+          },
+        }),
+      });
+    const batcher = createContentTranslationBatcher(fetcher);
+
+    const first = await batcher.lookup('promotion_campaign', 'camp-1', 'description', 'zh-CN');
+    const second = await batcher.lookup('promotion_campaign', 'camp-1', 'description', 'zh-CN', { enqueue: false });
+
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(first.status).toBe('pending');
+    expect(second).toEqual({ translatedText: '漫步吉隆坡老城区。', pending: false, status: 'translated' });
+  });
 });

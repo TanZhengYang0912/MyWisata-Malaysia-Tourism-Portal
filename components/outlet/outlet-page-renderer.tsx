@@ -14,9 +14,10 @@ import { MediaGallery } from '@/components/customer/media-gallery';
 import { getOutletTaxonomyLabels } from '@/lib/customer/category-details';
 import { Badge } from '@/components/ui/badge';
 import { canonicalCategorySlug } from '@/lib/customer/discovery-categories';
+import { localizeMalaysiaLocation } from '@/lib/i18n/malaysia-states';
 
-function outletAddress(outlet: OutletPageRendererProps['outlet']) {
-  return outlet.address || [outlet.city, outlet.state].filter(Boolean).join(', ') || 'Malaysia';
+function outletAddress(outlet: OutletPageRendererProps['outlet'], localize: (key: string) => string) {
+  return outlet.address || localizeMalaysiaLocation(outlet.city, outlet.state, localize);
 }
 
 function VisitSummary({
@@ -31,7 +32,7 @@ function VisitSummary({
   primaryHref?: string | null;
 }) {
   const { t } = useTranslation('customer');
-  const address = outletAddress(outlet);
+  const address = outletAddress(outlet, t) || t('ui.labels.malaysia');
   const taxonomyLabels = getOutletTaxonomyLabels(outlet, t);
   const mapHref = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([outlet.name, outlet.address, outlet.city, outlet.state].filter(Boolean).join(', '))}`;
 

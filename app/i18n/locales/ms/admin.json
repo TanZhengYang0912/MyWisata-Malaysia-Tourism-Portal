@@ -50,14 +50,23 @@
     "Event Promos": "Iklan Acara",
     "Event Registrations": "Gerai Acara",
     "Announcements": "Pengumuman",
-    "System Settings": "Tetapan Sistem"
+    "System Settings": "Tetapan Sistem",
+    "Events Hub": "Hab Acara",
+    "Promotions Hub": "Hab Promosi",
+    "Wallet Hub": "Hab Dompet",
+    "Finance Reports": "Laporan Dana",
+    "Chat Moderation": "Kawal Sembang",
+    "Affiliate & Bot": "Afiliasi & Bot"
   },
   "navigationSections": {
     "workspace": "Ruang kerja",
     "governance": "Tadbir urus",
+    "reviews": "Semakan & Amanah",
+    "campaigns": "Kempen & Iklan",
     "finance": "Kewangan",
-    "support": "Sokongan",
+    "support": "Sokongan & Pertumbuhan",
     "administration": "Pentadbiran",
+    "system": "Sistem",
     "operations": "Operasi"
   },
   "sponsoredPlacements": {
@@ -460,7 +469,15 @@
       "update": "Kemas kini modul",
       "create": "Cipta modul",
       "edit": "Sunting",
-      "saveError": "Tidak dapat menyimpan modul."
+      "saveError": "Tidak dapat menyimpan modul.",
+      "systemTag": "Sistem",
+      "customTag": "Tersuai",
+      "systemLockedBadge": "Dikunci",
+      "systemLockNotice": "Modul sistem hanya membenarkan kemas kini paparan (label menu, label bahagian, ikon, susunan, dan penerangan). Laluan, kebenaran teras, gabungan, dan status aktif kekal dikunci.",
+      "confirmTitle": "Sahkan kemas kini modul sistem",
+      "confirmDescription": "Perubahan ini akan mengemas kini menu Admin serta-merta dan direkodkan dalam Log Audit.",
+      "confirmAction": "Sahkan kemas kini",
+      "confirmLockedFields": "Medan terkunci (laluan admin, kebenaran, gabungan, dan status aktif) kekal tidak berubah."
     },
     "confirm": {
       "capabilityTitle": "Sahkan perubahan keupayaan",
@@ -1761,7 +1778,8 @@
         "left": "Palingkan kepala ke kiri",
         "right": "Palingkan kepala ke kanan"
       },
-      "stepShowFingers": "Angkat {{count}} jari",
+      "stepShowFingers_one": "Angkat {{count}} jari",
+      "stepShowFingers_other": "Angkat {{count}} jari",
       "recordedAt": "Dirakam {{date}}",
       "purgedAt": "Dipadam {{date}}",
       "purgedStatus": "Video dipadam",
@@ -2850,6 +2868,14 @@
   "email": {
     "draft": {
       "advisory": "AI merangka mesej di bawah — sunting sebelum menghantar.",
+      "recipientLanguage": "Bahasa penerima: {{language}}",
+      "languageUnavailable": "Masukkan e-mel penerima yang sah untuk menyemak bahasa tersimpan.",
+      "languageReview": "Semak subjek dan mesej dalam bahasa penerima. Menukar alamat mengekalkan suntingan anda; jana semula draf jika perlu. Tanpa pilihan tersimpan, bahasa Inggeris digunakan.",
+      "languages": {
+        "en": "Inggeris",
+        "zh-CN": "Cina",
+        "ms": "Melayu"
+      },
       "close": "Tutup",
       "recipient": "E-mel penerima",
       "recipientPlaceholder": "vendor@example.com",

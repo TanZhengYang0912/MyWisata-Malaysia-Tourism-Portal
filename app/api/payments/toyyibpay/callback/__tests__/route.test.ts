@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
 function queryResult(data: unknown, error: unknown = null) {
   const terminal = Promise.resolve({ data, error });
   const builder: Record<string, unknown> = {};
-  for (const method of ['select', 'eq', 'order']) builder[method] = vi.fn(() => builder);
+  for (const method of ['select', 'eq', 'order', 'limit']) builder[method] = vi.fn(() => builder);
   builder.maybeSingle = vi.fn(() => terminal);
   builder.then = terminal.then.bind(terminal);
   return builder;
@@ -183,5 +183,28 @@ describe('POST /api/payments/toyyibpay/callback', () => {
 
     expect(mocks.rpc).toHaveBeenCalledOnce();
     expect(JSON.stringify(mocks.rpc.mock.calls[0])).not.toContain('attacker.example');
+  });
+
+  it('bounds the latest payment lookup to a single row to avoid PGRST116 on retries', async () => {
+    const paymentsBuilder = queryResult({
+      provider: 'toyyibpay', provider_payment_id: BILL_CODE, amount: 50,
+    });
+    mocks.from.mockImplementation((table: string) => {
+      if (table === 'checkout_sessions') {
+        return queryResult({
+          id: CHECKOUT_ID, order_id: ORDER_ID, user_id: USER_ID,
+          currency: 'MYR', total_amount: 50, status: 'requires_action', payment_method: 'bank_transfer',
+        });
+      }
+      if (table === 'payments') return paymentsBuilder;
+      throw new Error(`unexpected table ${table}`);
+    });
+
+    const response = await POST(callbackRequest());
+
+    expect(response.status).toBe(200);
+    expect(paymentsBuilder.order).toHaveBeenCalledWith('created_at', { ascending: false });
+    expect(paymentsBuilder.limit).toHaveBeenCalledWith(1);
+    expect(paymentsBuilder.maybeSingle).toHaveBeenCalledTimes(1);
   });
 });

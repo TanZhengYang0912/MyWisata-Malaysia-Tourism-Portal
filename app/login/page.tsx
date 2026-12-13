@@ -1,5 +1,6 @@
 "use client";
 
+import { resolveAppLocale } from "@/lib/i18n/locale";
 import { FormEvent, Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Trans, useTranslation } from "react-i18next";
@@ -8,6 +9,8 @@ import { Eye, EyeOff, ArrowRight, Loader2 } from "lucide-react";
 import { useAuth } from "@/components/providers/auth";
 import { createClient } from "@/lib/supabase/client";
 import { validatePassword } from "@/lib/auth/password-policy";
+import { getMalaysiaDateInputValue } from "@/lib/datetime/date-input";
+import { personalTravelDetailsSchema } from "@/lib/validation/travel-details";
 import { postLoginPath } from "@/lib/auth/guest-mode";
 import { demoAccountRoleCategories, filterDemoAccountsByRole } from "@/lib/auth/demo-account-filter";
 import { postLoginDestination } from "@/lib/auth/post-login-destination";
@@ -38,7 +41,7 @@ export default function LoginPage() {
 
 function LoginContent() {
   const { switchUser } = useAuth();
-  const { t: tAuth } = useTranslation("auth");
+  const { t: tAuth, i18n } = useTranslation("auth");
   const { t: tCommon } = useTranslation("common");
   const { t: tCustomer } = useTranslation("customer");
   const GENERIC_ERROR = tAuth("errors.generic");
@@ -59,6 +62,7 @@ function LoginContent() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [dateOfBirth, setDateOfBirth] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [otp, setOtp] = useState("");
@@ -207,6 +211,11 @@ function LoginContent() {
       setError(tAuth("errors.passwordMismatch"));
       return;
     }
+    const trimmedDob = dateOfBirth.trim();
+    if (trimmedDob && !personalTravelDetailsSchema.shape.dateOfBirth.safeParse(trimmedDob).success) {
+      setError(tAuth("errors.invalidDateOfBirth"));
+      return;
+    }
     if (busy) return;
     const captchaToken = human.takeToken();
     if (!captchaToken) { setError(tAuth("humanVerification.required")); return; }
@@ -217,6 +226,10 @@ function LoginContent() {
       password,
       options: {
         captchaToken,
+        data: {
+          preferred_locale: resolveAppLocale({ accountLocale: i18n.resolvedLanguage }),
+          ...(trimmedDob ? { date_of_birth: trimmedDob } : {}),
+        },
         emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`,
       },
     });
@@ -706,6 +719,27 @@ function LoginContent() {
                       <p className="px-1 text-[11px] text-muted-foreground">
                         {tAuth("passwordReset.requirements")}
                       </p>
+                      <div className="space-y-1.5 pt-1">
+                        <label
+                          htmlFor="signup-dob"
+                          className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                        >
+                          {tAuth("fields.dateOfBirthOptional")}
+                        </label>
+                        <input
+                          id="signup-dob"
+                          type="date"
+                          min="1900-01-01"
+                          max={getMalaysiaDateInputValue()}
+                          value={dateOfBirth}
+                          onChange={(event) => {
+                            setDateOfBirth(event.target.value);
+                            setError(null);
+                          }}
+                          aria-label={tAuth("fields.dateOfBirthOptional")}
+                          className="h-12 w-full rounded-xl border border-border bg-card px-4 text-sm sm:text-base text-foreground focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10 transition-all shadow-xs"
+                        />
+                      </div>
                     </div>
                   )}
 

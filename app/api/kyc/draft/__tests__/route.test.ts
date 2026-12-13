@@ -5,9 +5,12 @@ const rpc = vi.fn();
 const upload = vi.fn();
 const download = vi.fn();
 const remove = vi.fn();
+const profileDobMaybeSingle = vi.fn();
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ auth: { getUser } }) }));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: () => ({ rpc,
-  from: () => ({ select: () => ({ in: async () => ({ data: [], error: null }) }) }),
+  from: (table: string) => table === 'profile_personal_details'
+    ? ({ select: () => ({ eq: () => ({ maybeSingle: profileDobMaybeSingle }) }) })
+    : ({ select: () => ({ in: async () => ({ data: [], error: null }) }) }),
   storage: { from: () => ({ upload, remove, download }) } }) }));
 vi.mock('@/lib/checkout/guest-session', () => ({ guestAddressRateKey: () => 'guest-address:127.0.0.1', reserveGuestRateLimit: vi.fn().mockResolvedValue(true) }));
 vi.mock('@/lib/operations/workload', () => ({
@@ -42,6 +45,7 @@ describe('/api/kyc/draft', () => {
     rpc.mockReset().mockImplementation((name: string) => name === 'is_kyc_draft_storage_path_referenced'
       ? Promise.resolve({ data: false, error: null }) : Promise.resolve({ data: [], error: null }));
     upload.mockReset().mockResolvedValue({ error: null }); download.mockReset().mockResolvedValue({ data: null, error: new Error('not found') }); remove.mockReset().mockResolvedValue({ error: null });
+    profileDobMaybeSingle.mockReset().mockResolvedValue({ data: null, error: null });
     vi.mocked(extractKycPreviewFields).mockClear();
   });
 
@@ -194,5 +198,101 @@ describe('/api/kyc/draft', () => {
     form.set('frontFile',new File(['passport page'],'passport.jpg',{type:'image/jpeg'}));
     const response=await POST(new Request('https://example.test/api/kyc/draft',{method:'POST',body:form}));
     expect(response.status).toBe(503); expect(upload).not.toHaveBeenCalled();
+  });
+
+  it('flags post-OCR profile DOB mismatch on national ID draft preview without blocking save', async () => {
+    vi.mocked(extractKycPreviewFields).mockResolvedValueOnce({
+      status: 'extracted',
+      holderName: 'ELDER CITIZEN',
+      documentNumber: '380515-10-5123',
+      expiryDate: null,
+      confidence: 0.9,
+      providerModel: 'local-test',
+    });
+    profileDobMaybeSingle.mockResolvedValueOnce({ data: { date_of_birth: '1992-01-01' }, error: null });
+    rpc.mockResolvedValueOnce({ data: [], error: null })
+      .mockResolvedValueOnce({ data: { status: 'claimed', leaseToken: '33333333-3333-4333-8333-333333333333' }, error: null })
+      .mockResolvedValueOnce({ data: true, error: null })
+      .mockResolvedValueOnce({ data: [{ draft_id: draftId, version: 1, expires_at: '2026-11-02T01:00:00Z', changed: true }], error: null })
+      .mockResolvedValueOnce({ data: { status: 'succeeded', draftVersion: 1 }, error: null });
+
+    const form = new FormData();
+    form.set('intent', 'save_and_recognize');
+    form.set('operationId', '44444444-4444-4444-8444-444444444444');
+    form.set('ocrConsent', 'true');
+    form.set('draftId', draftId);
+    form.set('documentType', 'national_id');
+    form.set('holderName', 'ELDER CITIZEN');
+    form.set('frontFile', new File(['front'], 'front.jpg', { type: 'image/jpeg' }));
+    form.set('backFile', new File(['back'], 'back.jpg', { type: 'image/jpeg' }));
+    const response = await POST(new Request('https://example.test/api/kyc/draft', { method: 'POST', body: form }));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.data.preview).toMatchObject({ dobMatchesProfile: false, extractedAge: expect.any(Number) });
+  });
+
+  it('forwards passport mrzBirthDate into DOB cross-check without leaking it and releases failed ops with saved draft details', async () => {
+    vi.mocked(extractKycPreviewFields).mockResolvedValueOnce({
+      status: 'extracted',
+      holderName: 'LI WEI MING',
+      documentNumber: 'EA1234567',
+      expiryDate: '2030-01-01',
+      mrzBirthDate: '900101',
+      confidence: 0.92,
+      providerModel: 'local-test',
+      issuerCountry: 'CN',
+      nationality: 'CN',
+      mrzStatus: 'valid',
+      visualComparisonStatus: 'consistent',
+      passportFieldEvidence: { holderName: 'matched', documentNumber: 'matched' },
+    });
+    profileDobMaybeSingle.mockResolvedValueOnce({ data: { date_of_birth: '1990-01-01' }, error: null });
+    rpc.mockResolvedValueOnce({ data: [], error: null })
+      .mockResolvedValueOnce({ data: { status: 'claimed', leaseToken: '33333333-3333-4333-8333-333333333333' }, error: null })
+      .mockResolvedValueOnce({ data: true, error: null })
+      .mockResolvedValueOnce({ data: [{ draft_id: draftId, version: 1, expires_at: '2026-11-02T01:00:00Z', changed: true }], error: null })
+      .mockResolvedValueOnce({ data: { status: 'succeeded', draftVersion: 1 }, error: null });
+
+    const form = new FormData();
+    form.set('intent', 'save_and_recognize');
+    form.set('operationId', '44444444-4444-4444-8444-444444444444');
+    form.set('ocrConsent', 'true');
+    form.set('draftId', draftId);
+    form.set('documentType', 'passport');
+    form.set('holderName', 'LI WEI MING');
+    form.set('frontFile', new File(['passport page'], 'passport.jpg', { type: 'image/jpeg' }));
+    const okRes = await POST(new Request('https://example.test/api/kyc/draft', { method: 'POST', body: form }));
+    expect(okRes.status).toBe(200);
+    const okBody = await okRes.json();
+    expect(okBody.data.preview).toMatchObject({ dobMatchesProfile: true, extractedAge: expect.any(Number) });
+    expect(okBody.data.preview).not.toHaveProperty('mrzBirthDate');
+    expect(JSON.stringify(okBody)).not.toContain('900101');
+
+    // Now simulate OCR failure after save_kyc_draft_v2 committed version 2:
+    const { WorkloadUnavailableError } = await import('@/lib/operations/workload');
+    vi.mocked(extractKycPreviewFields).mockRejectedValueOnce(new WorkloadUnavailableError('busy'));
+    rpc.mockReset()
+      .mockResolvedValueOnce({ data: [], error: null })
+      .mockResolvedValueOnce({ data: { status: 'claimed', leaseToken: '33333333-3333-4333-8333-333333333333' }, error: null })
+      .mockResolvedValueOnce({ data: true, error: null })
+      .mockResolvedValueOnce({ data: [{ draft_id: draftId, version: 2, expires_at: '2026-11-02T01:00:00Z', changed: true }], error: null })
+      .mockResolvedValueOnce({ data: true, error: null });
+
+    const failForm = new FormData();
+    failForm.set('intent', 'save_and_recognize');
+    failForm.set('operationId', '55555555-5555-4555-8555-555555555555');
+    failForm.set('ocrConsent', 'true');
+    failForm.set('draftId', draftId);
+    failForm.set('documentType', 'passport');
+    failForm.set('holderName', 'LI WEI MING');
+    failForm.set('frontFile', new File(['passport page'], 'passport.jpg', { type: 'image/jpeg' }));
+    const failRes = await POST(new Request('https://example.test/api/kyc/draft', { method: 'POST', body: failForm }));
+    expect(failRes.status).toBe(429);
+    const failBody = await failRes.json();
+    expect(failBody.error.details.draft).toMatchObject({ id: draftId, version: 2 });
+    expect(rpc).toHaveBeenCalledWith('fail_kyc_draft_ocr_operation', expect.objectContaining({
+      p_operation_id: '55555555-5555-4555-8555-555555555555',
+      p_safe_code: 'workload_busy',
+    }));
   });
 });

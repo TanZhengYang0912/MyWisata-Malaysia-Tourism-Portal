@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Store, MapPin, X } from "lucide-react";
 import type { DiscoveryPin } from "@/lib/demo-map/discovery-pins";
 import { ReferencePrice } from "@/components/shared/reference-price";
+import { localizeMalaysiaState } from "@/lib/i18n/malaysia-states";
 
 /**
  * Renders whatever is selected on the dev discovery map — a single outlet, a
@@ -45,7 +46,7 @@ function OutletCard({ pin }: { pin: Extract<DiscoveryPin, { kind: "outlet" }> })
       </Link>
       <p className="text-xs text-muted-foreground">{pin.outlet.vendorName ?? t("ui.labels.localVendor")}</p>
       <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
-        <MapPin size={11} /> {pin.outlet.city}, {pin.outlet.state}
+        <MapPin size={11} /> {pin.outlet.city}, {localizeMalaysiaState(pin.outlet.state, t)}
       </p>
       <ul className="mt-3 space-y-1.5">
         {pin.products.map((product) => (
@@ -75,7 +76,7 @@ function PinActivityCard({ pin }: { pin: Extract<DiscoveryPin, { kind: "activity
         {pin.activity.typeSlugs?.join(", ") ?? pin.activity.category} · {pin.providerOutlet?.vendorName ?? pin.providerOutlet?.name ?? t("ui.labels.localVendor")}
       </p>
       <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
-        <MapPin size={11} /> {pin.activity.place?.district ? `${pin.activity.place.district}, ${pin.activity.place.state}` : pin.activity.place?.state}
+        <MapPin size={11} /> {pin.activity.place?.state ? (pin.activity.place.district ? `${pin.activity.place.district}, ${localizeMalaysiaState(pin.activity.place.state, t)}` : localizeMalaysiaState(pin.activity.place.state, t)) : null}
       </p>
       <ReferencePrice amountMYR={Number(pin.activity.price)} className="mt-2 font-[family-name:var(--font-mono)] text-sm font-bold text-primary" />
     </div>

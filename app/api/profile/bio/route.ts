@@ -78,16 +78,22 @@ export async function PATCH(request: Request) {
     );
   }
 
-  // Write bio (reset cooldown if it expired naturally)
-  const { data: written, error } = await supabase
+  // Write bio (reset cooldown if it expired naturally). PostgREST `.neq` skips NULL
+  // rows in SQL (`NULL <> bio` is UNKNOWN), so first-time writes match `.is('bio', null)`.
+  const baseUpdate = supabase
     .from('users')
     .update({
       bio,
       bio_cooldown_until: null,
       updated_at: new Date().toISOString(),
     })
-    .eq('id', user.id)
-    .neq('bio', bio)
+    .eq('id', user.id);
+
+  const { data: written, error } = await (
+    profile.bio === null
+      ? baseUpdate.is('bio', null)
+      : baseUpdate.neq('bio', bio)
+  )
     .select('id')
     .maybeSingle();
 

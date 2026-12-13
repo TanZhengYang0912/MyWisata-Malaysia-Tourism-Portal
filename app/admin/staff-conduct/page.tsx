@@ -15,10 +15,13 @@ import { AdminPageHeader, AdminPageShell } from "@/components/admin/admin-page-s
 import { useTranslation } from "react-i18next";
 
 export default function AdminStaffConductPage() {
-  const { currentUser } = useAuth();
+  const { currentUser, staffModules } = useAuth();
   const { t } = useTranslation("admin");
+  const canAccess = !currentUser
+    || currentUser.role === "super_admin"
+    || (currentUser.staffModules ?? staffModules).some((module) => module.permissionKeys.includes("admin.staff_conduct.manage"));
 
-  if (currentUser && currentUser.role !== "super_admin") {
+  if (!canAccess) {
     return (
       <AdminPageShell>
         <div className="flex items-center gap-2 text-sm text-muted-foreground">

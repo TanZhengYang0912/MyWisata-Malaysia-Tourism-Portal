@@ -1,6 +1,6 @@
 "use client";
 
-import {useRef, useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import {useTranslation} from "react-i18next";
 import type {TripItem, TripMutationCode} from "@/backend/domains/trips";
 import type {TripStop} from "./trip-planner-client";
@@ -16,6 +16,14 @@ export function useTripItems(tripId: string, initialItems: TripItem[], initialVe
   const current = useRef(initialItems);
   const version = useRef(initialVersion);
   const blocked = useRef<TripMutationCode | null>(null);
+  const mountedRef = useRef(true);
+  const inFlightProductIds = useRef(new Set<string>());
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   function stored<T>(result:TripMutationResult<T>):T {
     if(!result.ok) {
       if(result.code === "TRIP_CHANGED" || result.code === "TRIP_RESULT_UNKNOWN") blocked.current=result.code;
@@ -29,7 +37,10 @@ export function useTripItems(tripId: string, initialItems: TripItem[], initialVe
   const [error, setError] = useState<string | null>(null);
   const {t} = useTranslation("customer");
   const {alert, confirm} = useAppDialog();
-  function commit(rows: TripItem[]) {current.current = rows; setItems(rows);}
+  function commit(rows: TripItem[]) {
+    current.current = rows;
+    if (mountedRef.current) setItems(rows);
+  }
   function reconcile(row: TripItem) {commit(current.current.map(item=>item.id === row.id ? row : item));}
   async function reconcileFromServer() {
     const result = await getTripItemsStateAction(tripId);
@@ -37,14 +48,14 @@ export function useTripItems(tripId: string, initialItems: TripItem[], initialVe
     commit(result.items);
     version.current=result.version;
     blocked.current=null;
-    setError(null);
+    if (mountedRef.current) setError(null);
     return result.items;
   }
   // One queue per mounted Trip: failed earlier writes cannot roll back later saves.
   function run<T>(operation:()=>Promise<T>):Promise<T | undefined> {
-    setPending(count=>count+1);
+    if (mountedRef.current) setPending(count=>count+1);
     const task = queue.current.then(async()=>{
-      setError(null);
+      if (mountedRef.current) setError(null);
       try {if(blocked.current) throw Object.assign(new Error("Trip requires verification"), {code:blocked.current});return await operation();}
       catch (error) {
         const code = typeof error === "object" && error && "code" in error ? String(error.code) : "TRIP_RESULT_UNKNOWN";
@@ -54,10 +65,12 @@ export function useTripItems(tripId: string, initialItems: TripItem[], initialVe
           : code === "TRIP_ACCESS_DENIED" ? "ui.trip.accessChanged"
           : code === "TRIP_NOT_AVAILABLE" ? "ui.trip.itemUnavailable"
           : code === "TRIP_RESULT_UNKNOWN" ? "ui.trip.resultUnknown" : "ui.trip.serviceUnavailable");
-        setError(message);
-        void alert(message, code === "TRIP_NOT_AVAILABLE" ? {actionAlignment: "center"} : undefined);
+        if (mountedRef.current) {
+          setError(message);
+          void alert(message, code === "TRIP_NOT_AVAILABLE" ? {actionAlignment: "center"} : undefined);
+        }
         return undefined;
-      } finally {setPending(count=>count-1);}
+      } finally {if (mountedRef.current) setPending(count=>count-1);}
     });
     queue.current = task;
     return task;
@@ -70,18 +83,26 @@ export function useTripItems(tripId: string, initialItems: TripItem[], initialVe
     items, stops, origin:resolveTripOrigin(items,null), pending:pending>0,error,
     verify: async () => {
       if (pending > 0) return;
-      setPending(count=>count+1);
+      if (mountedRef.current) setPending(count=>count+1);
       try {
         const items = await reconcileFromServer();
-        if (!items) { setError(t("ui.trip.verifyFailed")); return; }
-      } catch { setError(t("ui.trip.verifyFailed")); }
-      finally { setPending(count=>count-1); }
+        if (!items && mountedRef.current) { setError(t("ui.trip.verifyFailed")); return; }
+      } catch { if (mountedRef.current) setError(t("ui.trip.verifyFailed")); }
+      finally { if (mountedRef.current) setPending(count=>count-1); }
     },
-    has:(id:string)=>items.some(item=>item.id === id || item.experience_id === id),
-    add:(stop:StopInput,schedule?:{date:string | null;time?:string | null})=>run(async()=>{
-      const row=stored(await addTripItemAction(input(stop,schedule?.date,schedule?.time),version.current));
-      commit([...current.current,row]);return row;
-    }),
+    has:(id:string)=>items.some(item=>item.id === id || item.experience_id === id) || inFlightProductIds.current.has(id),
+    add:(stop:StopInput,schedule?:{date:string | null;time?:string | null})=>{
+      const vendorId = stop.source === "vendor" ? stop.id : undefined;
+      if (vendorId && (current.current.some(item=>item.id === vendorId || item.experience_id === vendorId) || inFlightProductIds.current.has(vendorId))) {
+        return Promise.resolve(undefined);
+      }
+      if (vendorId) inFlightProductIds.current.add(vendorId);
+      const task = run(async()=>{
+        const row=stored(await addTripItemAction(input(stop,schedule?.date,schedule?.time),version.current));
+        commit([...current.current,row]);return row;
+      });
+      return vendorId ? task.finally(() => { inFlightProductIds.current.delete(vendorId); }) : task;
+    },
     addBatch:(input:{selections:Array<{productId:string;outletId:string}>;date:string;order:string[]})=>run(async()=>{
       const result=await addTripItemsBatchAction({trip_id:tripId,selections:input.selections.map(({productId,outletId})=>({product_id:productId,outlet_id:outletId})),scheduled_date:input.date,order:input.order},version.current);
       if (!result.ok && result.code === "TRIP_RESULT_UNKNOWN") {
@@ -101,13 +122,16 @@ export function useTripItems(tripId: string, initialItems: TripItem[], initialVe
       commit(current.current.filter(item=>item.id !== target.id));
     }),
     move:(from:number,to:number)=>{
-      const fromId=current.current[from]?.id;
-      const toId=current.current[to]?.id;
+      const orderedAtEnqueue=[...current.current].sort((a,b)=>a.sequence-b.sequence);
+      const fromId=from >= 0 ? orderedAtEnqueue[from]?.id : undefined;
+      const toId=to >= 0 ? orderedAtEnqueue[to]?.id : undefined;
       return run(async()=>{
         const ordered=[...current.current].sort((a,b)=>a.sequence-b.sequence);
-        const sourceIndex=ordered.findIndex(item=>item.id === fromId);
-        const targetIndex=ordered.findIndex(item=>item.id === toId);
-        if (sourceIndex<0 || targetIndex<0) throw new Error("Trip items changed");
+        const sourceIndex=from < 0 ? -1 : fromId ? ordered.findIndex(item=>item.id === fromId) : from;
+        const targetIndex=to < 0 ? -1 : toId ? ordered.findIndex(item=>item.id === toId) : to;
+        if (sourceIndex<0 || sourceIndex>=ordered.length || targetIndex<0 || targetIndex>=ordered.length) {
+          throw Object.assign(new Error("Trip items changed"), {code:"TRIP_INVALID"});
+        }
         const [moved]=ordered.splice(sourceIndex,1);ordered.splice(targetIndex,0,moved);
         const proposed=applyTripOrder(current.current,ordered.map(item=>item.id));
         commit(stored(await reorderTripItemsAction(tripId,proposed.map(item=>item.id),version.current)));
@@ -132,11 +156,11 @@ export function useTripItems(tripId: string, initialItems: TripItem[], initialVe
       const row=stored(await updateTripItemScheduleAction(tripId,id,{scheduled_date:date,scheduled_time:date ? time : null},version.current));reconcile(row);return row;
     }),
     replace:(id:string,stop:StopInput)=>run(async()=>{
-      if (!stop.id) throw new Error("Activity required");
+      if (!stop.id) throw Object.assign(new Error("Activity required"), {code:"TRIP_INVALID"});
       const row=stored(await replaceTripItemAction(tripId,id,{experience_id:stop.id,outlet_id:stop.outletId},version.current));reconcile(row);return row;
     }),
     clear:async()=>{
-      if (!await confirm(t("ui.trip.clearItemsConfirm"))) return;
+      if (!await confirm(t("ui.trip.clearItemsConfirm")) || !mountedRef.current) return;
       return run(async()=>{stored(await clearTripItemsAction(tripId,version.current));commit([]);});
     },
   };

@@ -13,6 +13,7 @@ import { createKycEvidenceRevision } from '@/lib/kyc/submission';
 import { extractKycPreviewFields } from '@/lib/kyc/ocr';
 import { hashICWithHmac } from '@/lib/kyc/hash';
 import { buildKycOcrSourceRevision } from '@/lib/kyc/ocr-observation';
+import { resolvePostOcrBirthPreview } from '@/lib/kyc/dob';
 
 const validDocType = (value: FormDataEntryValue | null): value is 'national_id'|'passport'|'driving_license' =>
   value==='national_id'||value==='passport'||value==='driving_license';
@@ -267,7 +268,7 @@ export async function POST(request:Request) {
   }
   if(!front||(requiredSides.includes('back')&&!back)){await removeOrQueue(newlyUploaded);return privateResponse(apiFail('INVALID_DRAFT','Required document evidence is missing',422));}
   if(!back) back={path:'',inputHash:null,evidenceHash:'',clean:null,cleanSha256:null,mimeType:null};
-  if(intent==='save_and_recognize'&&operationSignal.aborted){await removeOrQueue(newlyUploaded);return privateResponse(apiFail('PREVIEW_UNAVAILABLE','Recognition timed out; check its status before trying again',503));}
+  if(intent==='save_and_recognize'&&operationSignal.aborted){await removeOrQueue(newlyUploaded);await failOperation('operation_aborted');return privateResponse(apiFail('PREVIEW_UNAVAILABLE','Recognition timed out; check its status before trying again',503));}
   const revision=createKycEvidenceRevision(front.evidenceHash,requiredSides.includes('back')?back.evidenceHash:null);
   const {data,error}=await withAbortSignal(operationService.rpc('save_kyc_draft_v2',{
     p_owner_user_id:user.id,p_draft_id:draftId,p_expected_version:version,p_document_type:documentType,p_holder_name:holderName.trim()||null,
@@ -275,15 +276,17 @@ export async function POST(request:Request) {
     p_front_evidence_sha256:front.evidenceHash,p_back_evidence_sha256:requiredSides.includes('back')?back.evidenceHash:null,p_evidence_revision:revision,
     p_idle_ttl_seconds:idle,p_absolute_ttl_seconds:absolute,
   }),operationSignal);
-  if(error){await removeOrQueue(newlyUploaded);const conflict=error.message.includes('kyc_draft_conflict');if(conflict)await failOperation('draft_conflict');const status=conflict?409:503;return privateResponse(apiFail(status===409?'CONFLICT':'DRAFT_SAVE_FAILED',status===409?'Draft changed in another tab; reload the saved draft':'Draft could not be saved',status))}
+  if(error){await removeOrQueue(newlyUploaded);const conflict=error.message.includes('kyc_draft_conflict');await failOperation(conflict?'draft_conflict':'draft_save_failed');const status=conflict?409:503;return privateResponse(apiFail(status===409?'CONFLICT':'DRAFT_SAVE_FAILED',status===409?'Draft changed in another tab; reload the saved draft':'Draft could not be saved',status))}
   const row=Array.isArray(data)?data[0]:data;
-  if(!row||typeof row.draft_id!=='string'){await removeOrQueue(newlyUploaded);return privateResponse(apiFail('DRAFT_SAVE_FAILED','Draft could not be confirmed as saved',503));}
+  if(!row||typeof row.draft_id!=='string'){await removeOrQueue(newlyUploaded);await failOperation('draft_save_failed');return privateResponse(apiFail('DRAFT_SAVE_FAILED','Draft could not be confirmed as saved',503));}
   const draft={id:row.draft_id,version:row.version,documentType,holderName:holderName.trim(),hasFront:true,hasBack:requiredSides.includes('back'),expiresAt:row.expires_at,evidenceRevision:revision,changed:row.changed===true};
   if(intent!=='save_and_recognize'||!operationId||!leaseToken||!operationFingerprint)return privateResponse(apiOk({draft}));
   try{
     operationSignal.throwIfAborted();
-    if(!front.clean||!front.cleanSha256||!front.mimeType||requiredSides.includes('back')&&(!back.clean||!back.cleanSha256||!back.mimeType))
-      return privateResponse(apiFail('SOURCE_REQUIRED','Re-select the original photo for each document side',409));
+    if(!front.clean||!front.cleanSha256||!front.mimeType||requiredSides.includes('back')&&(!back.clean||!back.cleanSha256||!back.mimeType)){
+      await failOperation('clean_source_required');
+      return privateResponse(apiFail('SOURCE_REQUIRED','Re-select the original photo for each document side',409,{draft}));
+    }
     const {result}=await withPortalWorkload('kyc_preview',async(signal)=>{
       signal.throwIfAborted();
       const preview=await extractKycPreviewFields({documentType:documentType as KycDocumentType,
@@ -307,22 +310,34 @@ export async function POST(request:Request) {
       p_mrz_status:result.mrzStatus??null,p_visual_comparison_status:result.visualComparisonStatus??null,p_expiry_date:result.expiryDate??null,
       p_failure_code:result.failureCode??(result.visualComparisonStatus?`passport_visual_${result.visualComparisonStatus}`:null),
     }),operationSignal);
-    if(completeError||completed?.status!=='succeeded')return privateResponse(apiFail('PREVIEW_UNAVAILABLE','Draft was saved; enter document details manually or check recognition status',503));
+    if(completeError||completed?.status!=='succeeded'){
+      await failOperation('observation_save_failed');
+      return privateResponse(apiFail('PREVIEW_UNAVAILABLE','Draft was saved; enter document details manually or check recognition status',503,{draft}));
+    }
     const evidence = documentType === 'passport' ? result.passportFieldEvidence : undefined;
     const passportFieldEvidence = evidence ? {
       ...(evidence.holderName && ['matched', 'missing', 'conflict'].includes(evidence.holderName) ? { holderName: evidence.holderName } : {}),
       ...(evidence.documentNumber && ['matched', 'missing', 'conflict'].includes(evidence.documentNumber) ? { documentNumber: evidence.documentNumber } : {}),
     } : undefined;
+    const birthPreview = await resolvePostOcrBirthPreview({
+      service: operationService,
+      userId: user.id,
+      documentType: documentType as KycDocumentType,
+      documentNumber: result.documentNumber,
+      passportBirthDate: result.mrzBirthDate,
+    });
     return privateResponse(apiOk({draft,preview:{status:result.status,holderName:result.holderName,documentNumber:result.documentNumber,
       expiryDate:result.expiryDate,mrzStatus:result.mrzStatus,visualComparisonStatus:result.visualComparisonStatus,
-      passportFieldEvidence}}));
+      passportFieldEvidence,...birthPreview}}));
   }catch(error){
     if(error instanceof WorkloadUnavailableError){
+      await failOperation(error.code==='busy'?'workload_busy':'preview_failed');
       const status=error.code==='busy'?429:503;
-      const response=privateResponse(apiFail(error.code==='busy'?'PREVIEW_BUSY':'PREVIEW_UNAVAILABLE','Draft was saved; enter document details manually or try recognition again',status));
+      const response=privateResponse(apiFail(error.code==='busy'?'PREVIEW_BUSY':'PREVIEW_UNAVAILABLE','Draft was saved; enter document details manually or try recognition again',status,{draft}));
       if(status===429)response.headers.set('Retry-After','10');return response;
     }
-    return privateResponse(apiFail('PREVIEW_UNAVAILABLE','Draft was saved; enter document details manually or check recognition status',503));
+    await failOperation('preview_failed');
+    return privateResponse(apiFail('PREVIEW_UNAVAILABLE','Draft was saved; enter document details manually or check recognition status',503,{draft}));
   }
 }
 

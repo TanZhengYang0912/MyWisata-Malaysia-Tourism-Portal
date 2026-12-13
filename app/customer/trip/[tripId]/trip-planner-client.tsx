@@ -166,8 +166,15 @@ export function MapClient({
   const [placesCollapsed, setPlacesCollapsed] = useState(false);
   const [aiWidth, setAiWidth] = useState(320);
   const aiResizeRef = useRef(false);
+  const aiResizeCleanupRef = useRef<(() => void) | null>(null);
   const aiRequestRef = useRef<AbortController | null>(null);
-  useEffect(() => () => { aiRequestRef.current?.abort(); aiRequestRef.current = null; }, [tripData.id]);
+  const aiLoadingRef = useRef(false);
+  useEffect(() => () => {
+    aiRequestRef.current?.abort();
+    aiRequestRef.current = null;
+    aiLoadingRef.current = false;
+    aiResizeCleanupRef.current?.();
+  }, [tripData.id]);
   const [timeEditingId, setTimeEditingId] = useState<string | null>(null);
   const [aiPreference, setAiPreference] = useState("");
   const aiInputRef = useRef<HTMLInputElement | null>(null);
@@ -212,9 +219,9 @@ export function MapClient({
       setOverlayHour(requestedHour.hour);
       return;
     }
-    const scheduledTimes = initialItems.filter((item) => item.scheduled_date === selectedDate).map((item) => item.scheduled_time);
+    const scheduledTimes = trip.items.filter((item) => item.scheduled_date === selectedDate).map((item) => item.scheduled_time);
     setOverlayHour(defaultOverlayHour({ date: selectedDate, scheduledTimes, now: new Date() }));
-  }, [initialItems, selectedDate]);
+  }, [selectedDate, trip.items]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setWeatherMapMode("forecast"), 0);
@@ -302,6 +309,7 @@ export function MapClient({
     if (q.length < 3) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setSuggestions([]);
+      setGeoLoading(false);
       setGeoUnavailable(false);
       return;
     }
@@ -325,6 +333,7 @@ export function MapClient({
       cancelled = true;
       clearTimeout(timer);
       controller.abort();
+      setGeoLoading(false);
     };
   }, [startInput, editingStart]);
 
@@ -335,6 +344,7 @@ export function MapClient({
     if (q.length < 3) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setStopSuggestions([]);
+      setStopSearchLoading(false);
       setStopGeoUnavailable(false);
       return;
     }
@@ -358,6 +368,7 @@ export function MapClient({
       cancelled = true;
       clearTimeout(timer);
       controller.abort();
+      setStopSearchLoading(false);
     };
   }, [stopSearchInput, addingStop]);
 
@@ -368,6 +379,7 @@ export function MapClient({
     if (q.length < 3) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setEditStopSuggestions([]);
+      setEditStopLoading(false);
       setEditGeoUnavailable(false);
       return;
     }
@@ -391,6 +403,7 @@ export function MapClient({
       cancelled = true;
       clearTimeout(timer);
       controller.abort();
+      setEditStopLoading(false);
     };
   }, [editStopInput, editingStopId]);
 
@@ -544,6 +557,7 @@ export function MapClient({
     () => new Map([...initialActivities, ...(activities ?? [])].map((activity) => [activity.id, activity])),
     [activities, initialActivities],
   );
+  const budgetActivities = useMemo(() => [...activitiesById.values()], [activitiesById]);
   const [translatedProductNames, setTranslatedProductNames] = useState<Map<string, { locale: AppLocale; sourceName: string; text: string }>>(() => new Map());
   const contentLocale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
   const productTranslationInputs = useMemo(() => {
@@ -617,6 +631,7 @@ export function MapClient({
   }
 
   async function toggleStop(pin: MapPin) {
+    if (trip.pending || aiLoading || checkingOut) return;
     if (pin.replacesId) {
       void swapSuggestedStop(pin, pin.replacesId);
       return;
@@ -637,13 +652,18 @@ export function MapClient({
   // exact day/sequence slot, rather than removing nothing and appending the
   // suggestion as a new unscheduled item.
   async function swapSuggestedStop(pin: MapPin, replacesId: string) {
+    if (trip.pending || aiLoading || checkingOut) return;
     const existing = trip.items.find((item) => item.id === replacesId || item.experience_id === replacesId);
     if (!existing) {
       // The item it was meant to replace isn't in the trip anymore — nothing to swap into, just add it normally.
-      if (!trip.has(pin.id)) trip.add({ id: pin.id, lat: pin.lat, lng: pin.lng, label: pin.label, sublabel: pin.sublabel, source: "vendor", outletId: activitiesById.get(pin.id)?.outlet.id });
+      if (!trip.has(pin.id)) {
+        const added = await trip.add({ id: pin.id, lat: pin.lat, lng: pin.lng, label: pin.label, sublabel: pin.sublabel, source: "vendor", outletId: activitiesById.get(pin.id)?.outlet.id });
+        if (added) setSuggestedPins((current) => current.filter((entry) => entry.id !== pin.id));
+      }
       return;
     }
-    await trip.replace(existing.id, { id: pin.id, lat: pin.lat, lng: pin.lng, label: pin.label, sublabel: pin.sublabel, source: "vendor", outletId: activitiesById.get(pin.id)?.outlet.id });
+    const replaced = await trip.replace(existing.id, { id: pin.id, lat: pin.lat, lng: pin.lng, label: pin.label, sublabel: pin.sublabel, source: "vendor", outletId: activitiesById.get(pin.id)?.outlet.id });
+    if (replaced) setSuggestedPins((current) => current.filter((entry) => entry.id !== pin.id));
   }
   // Checks out every scheduled stop in one go: real vendor items go straight
   // into the cart, a stop that requires booking is only ever matched to a
@@ -651,7 +671,7 @@ export function MapClient({
   // fabricated or shifted one) — anything that can't be matched is reported,
   // not silently dropped or silently mis-booked.
   async function handleCheckout() {
-    if (checkingOut) return;
+    if (checkingOut || trip.pending) return;
     const scheduledItems = trip.items.filter((item) => item.scheduled_date && item.experience_id);
     if (scheduledItems.length === 0) return;
     setCheckingOut(true);
@@ -686,7 +706,18 @@ export function MapClient({
         try {
           addedKeys.push(await cart.addItem({ activityId: line.activityId, variantId: line.variantId, outletId: line.outletId, slotId: line.slotId, qty: line.qty }));
         } catch {
-          const failed = scheduledItems.find((item) => item.experience_id === line.activityId);
+          if (addedKeys.length > 0) cart.setSelectedKeys(addedKeys);
+          const matchedSlot = line.slotId
+            ? (slotsByActivityId.get(line.activityId) ?? []).find((slot) => slot.id === line.slotId)
+            : undefined;
+          const lineScheduledDate = matchedSlot
+            ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur" }).format(new Date(matchedSlot.startsAt))
+            : null;
+          const failed = (lineScheduledDate
+            ? scheduledItems.find((item) => item.experience_id === line.activityId && item.scheduled_date === lineScheduledDate)
+            : undefined)
+            ?? scheduledItems.find((item) => item.experience_id === line.activityId && item.outlet_id === line.outletId)
+            ?? scheduledItems.find((item) => item.experience_id === line.activityId);
           await showAlert(tCustomer("ui.tripCheckout.addFailed", { name: failed?.label ?? "" }));
           return;
         }
@@ -701,6 +732,8 @@ export function MapClient({
       ].filter(Boolean);
       if (notes.length > 0) await showAlert(notes.join(" "));
       router.push("/customer/cart");
+    } catch {
+      await showAlert(tCustomer("ui.states.loadingError"));
     } finally {
       setCheckingOut(false);
     }
@@ -734,7 +767,10 @@ export function MapClient({
   const displayedWeatherOverlayStatus = simulationActive
     ? simulatedWeatherOverlay ? "ready" as const : "missing_coordinates" as const
     : overlayState.status;
-  const radarState = useWeatherRadar(tripData.id, weatherLayerEnabled && activeWeatherMapMode === "now" && liveRadarAvailable);
+  const radarState = useWeatherRadar(
+    tripData.id,
+    weatherLayerEnabled && activeWeatherMapMode === "now" && liveRadarAvailable && selectedRouteStops.length > 0,
+  );
   const weatherTargetsByKey = useMemo(
     () => new Map(weatherPlan.targets.map((target) => [target.key, target])),
     [weatherPlan.targets],
@@ -775,6 +811,7 @@ export function MapClient({
 
   function handleAiResizeStart(event: ReactPointerEvent<HTMLDivElement>) {
     event.preventDefault();
+    aiResizeCleanupRef.current?.();
     aiResizeRef.current = true;
     const startX = event.clientX;
     const startWidth = aiWidth;
@@ -786,7 +823,9 @@ export function MapClient({
       aiResizeRef.current = false;
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      aiResizeCleanupRef.current = null;
     }
+    aiResizeCleanupRef.current = onUp;
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
   }
@@ -799,10 +838,11 @@ export function MapClient({
 
   async function requestAiPlan(event?: ReactFormEvent<HTMLFormElement>, selectedState?: string) {
     event?.preventDefault();
-    if (aiLoading) return;
+    if (aiLoadingRef.current) return;
     const controller = new AbortController();
     aiRequestRef.current?.abort();
     aiRequestRef.current = controller;
+    aiLoadingRef.current = true;
     let timedOut = false;
     const timeout = window.setTimeout(() => { timedOut = true; controller.abort(); }, 50_000);
     setAiLoading(true);
@@ -890,12 +930,15 @@ export function MapClient({
       setAiError(tCustomer("strictMigration.tripPlanner.ai.error"));
     } finally {
       window.clearTimeout(timeout);
-      if (aiRequestRef.current === controller) setAiLoading(false);
+      if (aiRequestRef.current === controller) {
+        aiLoadingRef.current = false;
+        setAiLoading(false);
+      }
     }
   }
 
   function addAiSuggestion(suggestion: TripPlanSuggestion) {
-    if (trip.has(suggestion.productId)) return;
+    if (trip.pending || aiLoading || checkingOut || trip.has(suggestion.productId)) return;
     void trip.add({
       id: suggestion.productId,
       lat: suggestion.lat,
@@ -903,7 +946,7 @@ export function MapClient({
       label: suggestion.productName,
       sublabel: `${formatMYR(suggestion.price)} · ${suggestion.category}`,
       source: "vendor",
-      outletId: activitiesById.get(suggestion.productId)?.outlet.id,
+      outletId: suggestion.outletId ?? activitiesById.get(suggestion.productId)?.outlet.id,
     }, { date: selectedDate });
     setActivePanel("itinerary");
   }
@@ -942,6 +985,7 @@ export function MapClient({
   }
 
   function chooseDayForActivity(activity: ComputedActivity, date: string) {
+    if (trip.pending || aiLoading || checkingOut) return;
     if (!trip.has(activity.id)) trip.add(activityStop(activity), { date });
     setSelectedDate(date);
     setActivePanel("itinerary");
@@ -957,10 +1001,13 @@ export function MapClient({
   }
 
   function handleDropOnDay(date: string | null) {
-    if (!dragPayload) return;
+    if (!dragPayload || trip.pending || aiLoading || checkingOut) {
+      setDragPayload(null);
+      return;
+    }
     if (dragPayload.kind === "item") {
       const item = trip.items.find((entry) => entry.id === dragPayload.itemId);
-      if (item) trip.schedule(item.id, date, item.scheduled_time);
+      if (item && !item.is_day_origin) trip.schedule(item.id, date, item.scheduled_time);
     } else {
       const activity = activitiesById.get(dragPayload.activityId);
       if (activity && !trip.has(activity.id)) trip.add(activityStop(activity), { date });
@@ -970,7 +1017,13 @@ export function MapClient({
   }
 
   function handleDropOnItem(targetId: string) {
-    if (!dragPayload || dragPayload.kind !== "item" || dragPayload.itemId === targetId) {
+    if (!dragPayload || dragPayload.kind !== "item" || dragPayload.itemId === targetId || trip.pending || aiLoading || checkingOut) {
+      setDragPayload(null);
+      return;
+    }
+    const fromItem = trip.items.find((item) => item.id === dragPayload.itemId);
+    const toItem = trip.items.find((item) => item.id === targetId);
+    if (!fromItem || !toItem || fromItem.is_day_origin || toItem.is_day_origin) {
       setDragPayload(null);
       return;
     }
@@ -1014,16 +1067,18 @@ export function MapClient({
     const itemIndex = trip.items.findIndex((candidate) => candidate.id === item.id);
     const sameDayItems = trip.items.filter((candidate) => candidate.scheduled_date === item.scheduled_date).sort((left, right) => left.sequence - right.sequence);
     const sameDayIndex = sameDayItems.findIndex((candidate) => candidate.id === item.id);
-    const earlierIndex = sameDayIndex > 0 ? trip.items.findIndex((candidate) => candidate.id === sameDayItems[sameDayIndex - 1].id) : -1;
+    const earlierItem = sameDayIndex > 0 ? sameDayItems[sameDayIndex - 1] : undefined;
+    const earlierIndex = earlierItem && !earlierItem.is_day_origin ? trip.items.findIndex((candidate) => candidate.id === earlierItem.id) : -1;
     const laterIndex = sameDayIndex >= 0 && sameDayIndex < sameDayItems.length - 1 ? trip.items.findIndex((candidate) => candidate.id === sameDayItems[sameDayIndex + 1].id) : -1;
+    const editDisabled = trip.pending || aiLoading || checkingOut;
 
     return (
       <li
         key={item.id}
-        draggable
-        onDragStart={() => setDragPayload({ kind: "item", itemId: item.id })}
+        draggable={!item.is_day_origin && !editDisabled}
+        onDragStart={() => { if (!item.is_day_origin && !editDisabled) setDragPayload({ kind: "item", itemId: item.id }); }}
         onDragOver={(event) => event.preventDefault()}
-        onDrop={() => handleDropOnItem(item.id)}
+        onDrop={() => { if (!item.is_day_origin) handleDropOnItem(item.id); }}
         onDragEnd={() => setDragPayload(null)}
         className={"rounded-xl border bg-card p-2.5 transition " + (dragPayload?.kind === "item" && dragPayload.itemId === item.id ? "opacity-40" : "border-border hover:border-primary/40")}
       >
@@ -1079,12 +1134,12 @@ export function MapClient({
                   aria-label={tCustomer("strictMigration.tripPlanner.editItem", { item: displayLabel })}
                 ><Pencil size={13} /></button>
               )}
-              <button type="button" onClick={() => trip.remove(item.id)} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive max-md:h-10 max-md:w-10" aria-label={tCustomer("strictMigration.tripPlanner.removeItem", { item: displayLabel })}>
+              <button type="button" disabled={editDisabled} onClick={() => trip.remove(item.id)} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-40 max-md:h-10 max-md:w-10" aria-label={tCustomer("strictMigration.tripPlanner.removeItem", { item: displayLabel })}>
                 <X size={14} />
               </button>
             </div>
             <div data-trip-item-controls="true" className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1.5 pl-0 md:mt-2 md:pl-6">
-              {timeChoices.kind === "free" ? (
+              {!item.is_day_origin && (timeChoices.kind === "free" ? (
               showTimeInput ? (
                 <input
                   type="time"
@@ -1093,7 +1148,7 @@ export function MapClient({
                   min={timeBounds.min}
                   max={timeBounds.max}
                   disabled={timeBounds.disabled}
-                  onChange={(event) => trip.schedule(item.id, item.scheduled_date, event.target.value || null)}
+                  onChange={(event) => { if (!editDisabled && !item.is_day_origin) trip.schedule(item.id, item.scheduled_date, event.target.value || null); }}
                   onBlur={() => setTimeEditingId(null)}
                   aria-label={tCustomer("strictMigration.tripPlanner.timeFor", { item: displayLabel })}
                   className="w-[86px] rounded-lg border border-border bg-background px-1.5 py-1 text-[11px] text-foreground"
@@ -1102,24 +1157,24 @@ export function MapClient({
                 <button
                   type="button"
                   onClick={() => setTimeEditingId(item.id)}
-                  disabled={timeBounds.disabled}
+                  disabled={timeBounds.disabled || editDisabled}
                   aria-label={tCustomer("strictMigration.tripPlanner.timeFor", { item: displayLabel })}
                   className="inline-flex min-h-10 items-center gap-1 rounded-lg px-1.5 py-1 text-[11px] font-semibold text-muted-foreground hover:bg-muted hover:text-primary disabled:opacity-40 md:min-h-0"
                 >
                   <Clock size={12} />{tCustomer("strictMigration.tripPlanner.addTime")}
                 </button>
               )
-            ) : renderTimeChoice(item, timeChoices, showTimeInput)}
+            ) : renderTimeChoice(item, timeChoices, showTimeInput))}
               {item.scheduled_date && <span className="sr-only">{tCustomer("strictMigration.tripPlanner.scheduledFor", { date: item.scheduled_date })}</span>}
               <span className="flex shrink-0 items-center gap-1">
-              <button type="button" onClick={() => trip.move(itemIndex, earlierIndex)} disabled={earlierIndex < 0 || trip.pending} className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-primary disabled:cursor-not-allowed disabled:opacity-30 max-md:h-10 max-md:w-10" aria-label={tCustomer("strictMigration.tripPlanner.moveEarlier", { item: displayLabel })}>
+              <button type="button" onClick={() => { if (!item.is_day_origin && !editDisabled) trip.move(itemIndex, earlierIndex); }} disabled={Boolean(item.is_day_origin) || earlierIndex < 0 || editDisabled} className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-primary disabled:cursor-not-allowed disabled:opacity-30 max-md:h-10 max-md:w-10" aria-label={tCustomer("strictMigration.tripPlanner.moveEarlier", { item: displayLabel })}>
                 <ArrowUp size={13} />
               </button>
-              <button type="button" onClick={() => trip.move(itemIndex, laterIndex)} disabled={laterIndex < 0 || trip.pending} className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-primary disabled:cursor-not-allowed disabled:opacity-30 max-md:h-10 max-md:w-10" aria-label={tCustomer("strictMigration.tripPlanner.moveLater", { item: displayLabel })}>
+              <button type="button" onClick={() => { if (!item.is_day_origin && !editDisabled) trip.move(itemIndex, laterIndex); }} disabled={Boolean(item.is_day_origin) || laterIndex < 0 || editDisabled} className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-primary disabled:cursor-not-allowed disabled:opacity-30 max-md:h-10 max-md:w-10" aria-label={tCustomer("strictMigration.tripPlanner.moveLater", { item: displayLabel })}>
                 <ArrowDown size={13} />
               </button>
               </span>
-              <select value={item.scheduled_date ?? "__unscheduled"} disabled={trip.pending} onChange={(event) => trip.schedule(item.id, event.target.value === "__unscheduled" ? null : event.target.value, item.scheduled_time)} aria-label={tCustomer("strictMigration.tripPlanner.moveToDay", { item: displayLabel })} className="h-8 min-w-28 max-w-full rounded-lg border border-border bg-background px-2 py-1 text-[11px] font-semibold text-muted-foreground max-md:h-10">
+              <select value={item.scheduled_date ?? "__unscheduled"} disabled={editDisabled || Boolean(item.is_day_origin)} onChange={(event) => { if (!item.is_day_origin && !editDisabled) trip.schedule(item.id, event.target.value === "__unscheduled" ? null : event.target.value, item.scheduled_time); }} aria-label={tCustomer("strictMigration.tripPlanner.moveToDay", { item: displayLabel })} className="h-8 min-w-28 max-w-full rounded-lg border border-border bg-background px-2 py-1 text-[11px] font-semibold text-muted-foreground disabled:opacity-40 max-md:h-10">
               <option value="__unscheduled">{tCustomer("strictMigration.tripPlanner.unscheduled")}</option>
               {groupedItems.days.map((day, index) => <option key={day.date} value={day.date}>{tCustomer("strictMigration.tripPlanner.dayNumber", { number: index + 1 })} · {formatTripDay(day.date)}</option>)}
             </select>
@@ -1154,7 +1209,8 @@ export function MapClient({
             data-trip-time-select={choices.kind}
             autoFocus={timeEditingId === item.id}
             value={current}
-            onChange={(event) => trip.schedule(item.id, item.scheduled_date, event.target.value || null)}
+            disabled={trip.pending || aiLoading || checkingOut}
+            onChange={(event) => { if (!trip.pending && !aiLoading && !checkingOut) trip.schedule(item.id, item.scheduled_date, event.target.value || null); }}
             onBlur={() => setTimeEditingId(null)}
             aria-label={ariaLabel}
             className="w-[124px] rounded-lg border border-border bg-background px-1.5 py-1 text-[11px] text-foreground"
@@ -1177,7 +1233,7 @@ export function MapClient({
       <button
         type="button"
         onClick={() => setTimeEditingId(item.id)}
-        disabled={waiting}
+        disabled={waiting || trip.pending || aiLoading || checkingOut}
         title={choices.kind === "needsDay" ? tCustomer("strictMigration.tripPlanner.pickDayFirst") : choices.kind === "loading" ? tCustomer("strictMigration.tripPlanner.loadingTimes") : undefined}
         aria-label={ariaLabel}
         className="inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-[11px] font-semibold text-muted-foreground hover:bg-muted hover:text-primary disabled:opacity-40"
@@ -1300,7 +1356,7 @@ export function MapClient({
             <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 md:space-y-4 md:p-4">
               <form onSubmit={requestAiPlan} className="space-y-2">
                 <label htmlFor="trip-ai-preference" className="text-xs font-semibold text-foreground">{tCustomer("strictMigration.tripPlanner.ai.preferenceLabel")}</label>
-                <input ref={aiInputRef} id="trip-ai-preference" value={aiPreference} onChange={(event) => { setAiPreference(event.target.value); setAiSelectedState(null); setAiSuggestions([]); setAiScope(null); setAiMode(""); }} maxLength={140} placeholder={tCustomer("strictMigration.tripPlanner.ai.preferencePlaceholder")} className="min-h-11 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/10 md:min-h-0" />
+                <input ref={aiInputRef} id="trip-ai-preference" value={aiPreference} onChange={(event) => { aiRequestRef.current?.abort(); aiRequestRef.current = null; aiLoadingRef.current = false; setAiLoading(false); setAiPreference(event.target.value); setAiSelectedState(null); setAiSuggestions([]); setAiScope(null); setAiMode(""); setAiError(""); }} maxLength={140} placeholder={tCustomer("strictMigration.tripPlanner.ai.preferencePlaceholder")} className="min-h-11 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/10 md:min-h-0" />
                 <button type="submit" disabled={aiLoading} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-3 py-2.5 text-xs font-bold text-white transition hover:bg-primary/90 disabled:cursor-wait disabled:opacity-60 md:min-h-0">
                   {aiLoading ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}{aiLoading ? tCustomer("strictMigration.tripPlanner.ai.loading") : tCustomer("strictMigration.tripPlanner.ai.planAction")}
                 </button>
@@ -1318,7 +1374,7 @@ export function MapClient({
                       {suggestion.image ? <Image src={suggestion.image} alt="" width={48} height={48} unoptimized className="h-12 w-12 shrink-0 rounded-lg object-cover" /> : <span className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground"><MapIcon size={16} /></span>}
                       <div className="min-w-0"><h3 className="text-xs font-bold text-foreground">{suggestion.productName}</h3><p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">{suggestion.message}</p><div className="mt-1 flex items-center gap-1.5 text-[10px] text-muted-foreground"><Star size={10} fill="var(--highlight-yellow)" stroke="none" /><span>{suggestion.rating.toFixed(1)}</span><span>{formatMYR(suggestion.price)}</span></div></div>
                     </div>
-                    <button type="button" onClick={() => addAiSuggestion(suggestion)} disabled={added} className="mt-2 w-full rounded-lg bg-secondary px-3 py-1.5 text-[11px] font-bold text-primary transition hover:bg-primary hover:text-white disabled:cursor-default disabled:opacity-60">{added ? tCustomer("ui.map.removeFromTrip") : tCustomer("strictMigration.tripPlanner.ai.addToDay")}</button>
+                    <button type="button" onClick={() => addAiSuggestion(suggestion)} disabled={added || trip.pending || aiLoading || checkingOut} className="mt-2 w-full rounded-lg bg-secondary px-3 py-1.5 text-[11px] font-bold text-primary transition hover:bg-primary hover:text-white disabled:cursor-default disabled:opacity-60">{added ? tCustomer("ui.map.removeFromTrip") : tCustomer("strictMigration.tripPlanner.ai.addToDay")}</button>
                   </article>;
                 })}
               </section>}
@@ -1327,7 +1383,7 @@ export function MapClient({
               {!aiLoading && !aiError && aiSuggestions.length === 0 && aiMode !== "no-candidates" && aiMode !== "needs-destination" && aiMode !== "needs-category" && aiMode !== "needs-day" && <p className="rounded-xl border border-dashed border-border px-3 py-3 text-center text-xs text-muted-foreground md:py-4">{tCustomer("strictMigration.tripPlanner.ai.empty")}</p>}
               <details className="rounded-xl border border-border bg-background px-3 py-2">
                 <summary className="cursor-pointer list-none text-xs font-semibold text-foreground">{tCustomer("strictMigration.tripPlanner.ai.budget")}</summary>
-                <div className="pt-3"><TripBudgetGuard tripId={tripData.id} items={trip.items} activities={[...activitiesById.values()]} onShowOnMap={(pin) => { setSuggestedPins((current) => current.some((existing) => existing.id === pin.id) ? current : [...current, pin]); focusPin(pin); }} /></div>
+                <div className="pt-3"><TripBudgetGuard tripId={tripData.id} items={trip.items} activities={budgetActivities} onShowOnMap={(pin) => { setSuggestedPins((current) => current.some((existing) => existing.id === pin.id) ? current : [...current, pin]); focusPin(pin); }} /></div>
               </details>
             </div>
           </div>
@@ -1344,7 +1400,7 @@ export function MapClient({
               {selectedDay && <label className="sr-only" htmlFor="planner-selected-day">{tCustomer("strictMigration.tripPlanner.selectDay")}</label>}
               {selectedDay && <select id="planner-selected-day" value={selectedDay.date} onChange={(event) => setSelectedDate(event.target.value)} className="min-h-11 min-w-[8rem] flex-1 rounded-lg border border-border bg-background px-2 py-2 text-xs font-semibold text-foreground outline-none focus:border-primary sm:max-w-52 md:min-h-0">{groupedItems.days.map((day, index) => <option key={day.date} value={day.date}>{tCustomer("strictMigration.tripPlanner.dayNumber", { number: index + 1 })} · {formatTripDay(day.date)}</option>)}</select>}
               {selectedDay && <Button type="button" variant="outline" className="min-h-11 shrink-0 px-3 text-xs md:min-h-0 md:h-9" onClick={openAiForSelectedDay}><Sparkles size={14} />{tCustomer("strictMigration.tripPlanner.ai.planThisDay")}</Button>}
-              <button type="button" onClick={handleCheckout} disabled={checkingOut || purchasableCount === 0} aria-label={tCustomer("ui.tripCheckout.button", { count: purchasableCount })} title={tCustomer("ui.tripCheckout.button", { count: purchasableCount })} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-bold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-40 md:min-h-0 md:h-9">{checkingOut ? <Loader2 size={15} className="animate-spin" /> : <ShoppingCart size={15} />}{tCustomer("ui.tripCheckout.buy", { count: purchasableCount })}</button>
+              <button type="button" onClick={handleCheckout} disabled={checkingOut || trip.pending || purchasableCount === 0} aria-label={tCustomer("ui.tripCheckout.button", { count: purchasableCount })} title={tCustomer("ui.tripCheckout.button", { count: purchasableCount })} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-bold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-40 md:min-h-0 md:h-9">{checkingOut ? <Loader2 size={15} className="animate-spin" /> : <ShoppingCart size={15} />}{tCustomer("ui.tripCheckout.buy", { count: purchasableCount })}</button>
             </div>
           </header>
           <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
@@ -1474,7 +1530,7 @@ export function MapClient({
               </div>
             )}
             <button onClick={() => directionsUrl && window.open(directionsUrl, "_blank")} disabled={!directionsUrl} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-border bg-background px-3 py-2.5 text-xs font-bold text-foreground transition hover:border-primary/40 disabled:opacity-40 md:min-h-0"><Navigation size={14} className="text-primary" /> {tCustomer("ui.map.getDirectionsGoogle")}</button>
-            <div className="mt-2 flex items-center justify-between"><button onClick={() => setUrlPreview((current) => current ? null : directionsUrl)} className="min-h-10 px-1 text-[10px] font-bold text-muted-foreground hover:text-foreground md:min-h-0 md:px-0">{urlPreview ? tCustomer("ui.map.hideHandoffUrl") : tCustomer("ui.map.showHandoffUrl")}</button><button onClick={trip.clear} className="min-h-10 px-1 text-[10px] font-bold text-muted-foreground hover:text-destructive md:min-h-0 md:px-0">{tCustomer("ui.trip.clearItems")}</button></div>
+            <div className="mt-2 flex items-center justify-between"><button onClick={() => setUrlPreview((current) => current ? null : directionsUrl)} className="min-h-10 px-1 text-[10px] font-bold text-muted-foreground hover:text-foreground md:min-h-0 md:px-0">{urlPreview ? tCustomer("ui.map.hideHandoffUrl") : tCustomer("ui.map.showHandoffUrl")}</button><button onClick={trip.clear} disabled={trip.pending || aiLoading || checkingOut} className="min-h-10 px-1 text-[10px] font-bold text-muted-foreground hover:text-destructive disabled:opacity-40 md:min-h-0 md:px-0">{tCustomer("ui.trip.clearItems")}</button></div>
             {trip.stops.length > 9 && <p className="mt-1 text-[10px] font-semibold text-destructive">{tCustomer("ui.map.maxStops")}</p>}
             {urlPreview && <code className="mt-2 block max-h-16 overflow-auto break-all rounded-lg bg-muted p-2 text-[10px]">{urlPreview}</code>}
           </footer>
@@ -1559,12 +1615,13 @@ export function MapClient({
                       <div className="col-span-2 mt-1 grid min-w-0 grid-cols-2 gap-2 md:col-start-2 md:col-span-1 md:mt-2 md:flex md:flex-wrap md:items-center md:gap-2">
                         <button
                           type="button"
+                          disabled={trip.pending || aiLoading || checkingOut}
                           onClick={() => { sponsoredClick(); toggleStop({ id: activity.id, lat: activity.outlet.lat, lng: activity.outlet.lng, label: activity.name, sublabel: formatMYR(Number(activity.price)) + " · " + activity.outlet.city }); }}
-                          className={"inline-flex min-h-10 min-w-0 items-center justify-center rounded-lg px-2 py-2 text-xs font-bold md:min-h-0 md:px-2.5 md:py-1 md:text-[11px] " + (added ? "bg-[#16A34A] text-white" : "bg-primary text-white")}
+                          className={"inline-flex min-h-10 min-w-0 items-center justify-center rounded-lg px-2 py-2 text-xs font-bold disabled:opacity-40 md:min-h-0 md:px-2.5 md:py-1 md:text-[11px] " + (added ? "bg-[#16A34A] text-white" : "bg-primary text-white")}
                         >
                           {added ? tCustomer("ui.map.removeFromTrip") : tCustomer("ui.actions.addToTrip")}
                         </button>
-                        {!added && groupedItems.days.length > 0 && <select aria-label={tCustomer("strictMigration.tripPlanner.chooseDay", { item: productDisplayName(activity.id, activity.name) })} defaultValue="" onChange={(event) => { if (event.target.value) { sponsoredClick(); chooseDayForActivity(activity, event.target.value); } event.currentTarget.value = ""; }} className="min-h-10 min-w-0 max-w-full rounded-lg border border-border bg-background px-2 py-2 text-xs font-bold text-primary md:min-h-0 md:max-w-[96px] md:px-1.5 md:py-1 md:text-[10px]"><option value="" disabled>{tCustomer("strictMigration.tripPlanner.chooseDayShort")}</option>{groupedItems.days.map((day, index) => <option key={day.date} value={day.date}>{tCustomer("strictMigration.tripPlanner.dayNumber", { number: index + 1 })}</option>)}</select>}
+                        {!added && groupedItems.days.length > 0 && <select aria-label={tCustomer("strictMigration.tripPlanner.chooseDay", { item: productDisplayName(activity.id, activity.name) })} disabled={trip.pending || aiLoading || checkingOut} defaultValue="" onChange={(event) => { if (event.target.value) { sponsoredClick(); chooseDayForActivity(activity, event.target.value); } event.currentTarget.value = ""; }} className="min-h-10 min-w-0 max-w-full rounded-lg border border-border bg-background px-2 py-2 text-xs font-bold text-primary disabled:opacity-40 md:min-h-0 md:max-w-[96px] md:px-1.5 md:py-1 md:text-[10px]"><option value="" disabled>{tCustomer("strictMigration.tripPlanner.chooseDayShort")}</option>{groupedItems.days.map((day, index) => <option key={day.date} value={day.date}>{tCustomer("strictMigration.tripPlanner.dayNumber", { number: index + 1 })}</option>)}</select>}
                         <a href={"/customer/products/" + activity.id} onClick={sponsoredClick} className="col-span-2 inline-flex min-h-10 items-center justify-center rounded-lg px-2 text-xs font-semibold text-muted-foreground hover:text-primary md:col-span-1 md:min-h-0 md:justify-start md:px-0 md:text-[11px]">{tCustomer("ui.actions.viewDetails")}</a>
                       </div>
                     </div>

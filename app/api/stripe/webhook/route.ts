@@ -134,6 +134,10 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: 'Failed to confirm event promotion payment', requestId }, { status: 500 });
       }
       if (confirmOutcome === 'confirmed' || confirmOutcome === 'already_confirmed') {
+        if (confirmOutcome === 'confirmed') {
+          const { scheduleContentTranslationProcessing } = await import('@/lib/content-translations/worker');
+          scheduleContentTranslationProcessing(4);
+        }
         return NextResponse.json({ received: true });
       }
       // Only a known "cannot apply" outcome triggers a refund. Anything else

@@ -2,11 +2,10 @@
 // PATCH /api/admin/affiliate/tiers/[id] — body { ratePercent?, minReferrals? }
 // Gated on super_admin, checked server-side.
 
-import { createClient } from '@/lib/supabase/server';
+import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
 import { updateTierSchema } from '@/lib/validation/affiliate-schemas';
-import { isSuperAdmin } from '@/lib/affiliate/admin-guard';
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -14,12 +13,8 @@ interface Props {
 
 export async function PATCH(request: Request, { params }: Props) {
   const { id } = await params;
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
-  if (!(await isSuperAdmin(supabase, user.id))) {
-    return apiFail('FORBIDDEN', 'Only Super Admin can edit commission tiers', 403);
-  }
+  const { response } = await requireStaffPermission('admin.affiliate.manage');
+  if (response) return response;
 
   const parsed = await parseBody(request, updateTierSchema);
   if (!parsed.ok) return parsed.response;
@@ -52,7 +47,10 @@ export async function PATCH(request: Request, { params }: Props) {
     .select('id, tier_name, ongoing_rate, min_conversions, min_sales_amount_sen, active_period_days, max_fraud_rate_percent')
     .maybeSingle();
 
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) {
+    console.error('[affiliate/tiers] update failed:', error);
+    return apiFail('DB_ERROR', 'Unable to update tier', 500);
+  }
   if (!data) return apiFail('NOT_FOUND', 'Tier not found', 404);
 
   return apiOk({

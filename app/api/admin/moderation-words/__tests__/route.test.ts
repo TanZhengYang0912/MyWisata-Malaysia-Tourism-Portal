@@ -1,16 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  getUser: vi.fn(),
-  isSuperAdmin: vi.fn(),
+  requireStaffPermission: vi.fn(),
   createServiceClient: vi.fn(),
   listCustomWords: vi.fn(),
   addCustomWord: vi.fn(),
 }));
 
-vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ auth: { getUser: mocks.getUser } }) }));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: mocks.createServiceClient }));
-vi.mock('@/lib/affiliate/admin-guard', () => ({ isSuperAdmin: mocks.isSuperAdmin }));
+vi.mock('@/lib/staff-permissions/server', () => ({ requireStaffPermission: mocks.requireStaffPermission }));
 vi.mock('@/lib/moderation/custom-words', () => ({
   listCustomWords: mocks.listCustomWords,
   addCustomWord: mocks.addCustomWord,
@@ -29,20 +27,19 @@ function postRequest(body: unknown) {
 describe('/api/admin/moderation-words', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.getUser.mockResolvedValue({ data: { user: { id: 'admin-1' } } });
-    mocks.isSuperAdmin.mockResolvedValue(true);
+    mocks.requireStaffPermission.mockResolvedValue({ db: {}, user: { id: 'admin-1' }, response: null });
     mocks.createServiceClient.mockReturnValue({ marker: 'service' });
   });
 
   describe('GET', () => {
     it('requires an authenticated user', async () => {
-      mocks.getUser.mockResolvedValue({ data: { user: null } });
+      mocks.requireStaffPermission.mockResolvedValue({ db: {}, user: null, response: new Response(null, { status: 401 }) });
       const res = await GET();
       expect(res.status).toBe(401);
     });
 
-    it('requires super admin', async () => {
-      mocks.isSuperAdmin.mockResolvedValue(false);
+    it('requires admin.moderation_words.manage', async () => {
+      mocks.requireStaffPermission.mockResolvedValue({ db: {}, user: { id: 'u' }, response: new Response(null, { status: 403 }) });
       const res = await GET();
       expect(res.status).toBe(403);
     });
@@ -56,8 +53,8 @@ describe('/api/admin/moderation-words', () => {
   });
 
   describe('POST', () => {
-    it('requires super admin', async () => {
-      mocks.isSuperAdmin.mockResolvedValue(false);
+    it('requires admin.moderation_words.manage', async () => {
+      mocks.requireStaffPermission.mockResolvedValue({ db: {}, user: { id: 'u' }, response: new Response(null, { status: 403 }) });
       const res = await POST(postRequest({ term: 'x', category: 'profanity' }));
       expect(res.status).toBe(403);
     });

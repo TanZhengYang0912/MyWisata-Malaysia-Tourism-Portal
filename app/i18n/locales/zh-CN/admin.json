@@ -50,14 +50,23 @@
     "Event Promos": "活动广告",
     "Event Registrations": "活动摊位",
     "Announcements": "公告",
-    "System Settings": "系统设置"
+    "System Settings": "系统设置",
+    "Events Hub": "活动中心",
+    "Promotions Hub": "推广中心",
+    "Wallet Hub": "钱包管理",
+    "Finance Reports": "财务报表",
+    "Chat Moderation": "聊天审核",
+    "Affiliate & Bot": "推广与问答"
   },
   "navigationSections": {
     "workspace": "工作区",
     "governance": "治理",
+    "reviews": "审核与信任",
+    "campaigns": "活动与广告",
     "finance": "财务",
-    "support": "支持",
+    "support": "客服与增长",
     "administration": "管理",
+    "system": "系统管理",
     "operations": "运营"
   },
   "sponsoredPlacements": {
@@ -460,7 +469,15 @@
       "update": "更新模块",
       "create": "创建模块",
       "edit": "编辑",
-      "saveError": "无法保存模块。"
+      "saveError": "无法保存模块。",
+      "systemTag": "系统",
+      "customTag": "自定义",
+      "systemLockedBadge": "系统锁定",
+      "systemLockNotice": "系统模块仅支持调整展示属性（菜单名称、分区名称、图标、排序与说明）；后台路径、核心权限、模块组合与启用开关保持锁定。",
+      "confirmTitle": "确认更新系统模块",
+      "confirmDescription": "此变更将立即同步后台菜单并写入审计日志（Audit Log）。",
+      "confirmAction": "确认保存",
+      "confirmLockedFields": "锁定字段（后台路径、核心权限、模块组合与启用状态）保持不变。"
     },
     "confirm": {
       "capabilityTitle": "确认功能权限变更",
@@ -1761,7 +1778,8 @@
         "left": "向左转头",
         "right": "向右转头"
       },
-      "stepShowFingers": "举起 {{count}} 根手指",
+      "stepShowFingers_one": "举起 {{count}} 根手指",
+      "stepShowFingers_other": "举起 {{count}} 根手指",
       "recordedAt": "录制于 {{date}}",
       "purgedAt": "清理于 {{date}}",
       "purgedStatus": "视频已清理",
@@ -2850,6 +2868,14 @@
   "email": {
     "draft": {
       "advisory": "AI 会起草以下消息——发送前请编辑确认。",
+      "recipientLanguage": "收件人语言：{{language}}",
+      "languageUnavailable": "请输入有效收件人邮箱，以检查其已保存的语言。",
+      "languageReview": "请按收件人语言检查主题和正文。更换邮箱会保留你的编辑，需要时请重新生成草稿。没有语言偏好则使用英文。",
+      "languages": {
+        "en": "英文",
+        "zh-CN": "华语",
+        "ms": "马来文"
+      },
       "close": "关闭",
       "recipient": "收件人邮箱",
       "recipientPlaceholder": "vendor@example.com",

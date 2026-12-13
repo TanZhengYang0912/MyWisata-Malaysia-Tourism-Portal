@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { createClient } from '@/lib/supabase/server';
+import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { apiFail, apiOk, databaseUuidSchema } from '@/lib/validation/schemas';
 
@@ -7,11 +7,9 @@ const schema = z.object({ action: z.enum(['claim', 'resolve', 'confirm_no_show']
   dueAt: z.string().datetime({ offset: true }).optional(), note: z.string().trim().min(5).max(500).optional() }).strict().refine(value => value.action !== 'confirm_no_show' || (value.note?.length ?? 0) >= 20, { message: 'A verified no-show explanation of at least 20 characters is required', path: ['note'] });
 
 export async function POST(request: Request, { params }: { params: Promise<{ caseId: string }> }) {
-  const db = await createClient();
-  const { data: { user } } = await db.auth.getUser();
+  const { user, response } = await requireStaffPermission('admin.reconciliation.manage');
+  if (response) return response;
   if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
-  const { data: allowed, error: roleError } = await db.rpc('is_super_admin', { uid: user.id });
-  if (roleError || !allowed) return apiFail('FORBIDDEN', 'Super Admin access required', 403);
   const { caseId } = await params;
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!databaseUuidSchema.safeParse(caseId).success || !parsed.success) return apiFail('VALIDATION_FAILED', 'Invalid case action', 422);

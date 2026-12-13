@@ -110,6 +110,15 @@ function publicSiteUrl() {
   }
 }
 
+const kycOcrTraceFiles = [
+  './lib/kyc/runtime/*.cjs', './node_modules/tesseract.js/src/**/*', './node_modules/tesseract.js/package.json',
+  './node_modules/tesseract.js-core/**/*',
+  './node_modules/@tesseract.js-data/{eng,msa,chi_sim}/4.0.0_best_int/*.traineddata.gz',
+  './node_modules/@tesseract.js-data/{eng,msa,chi_sim}/package.json',
+  // forked CJS is not traversed by webpack: trace the pinned Node dependencies too.
+  './node_modules/{bmp-js,idb-keyval,is-url,node-fetch,whatwg-url,tr46,webidl-conversions,regenerator-runtime,wasm-feature-detect,zlibjs}/**/*',
+];
+
 const nextConfig: NextConfig = {
   // Self-contained server for the Docker image (Dockerfile); Vercel builds it too.
   output: 'standalone',
@@ -149,14 +158,9 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ['pdfkit', 'tesseract.js', 'tesseract.js-core'],
   outputFileTracingIncludes: {
     '/api/**': ['./lib/pdf/fonts/*'],
-    '/api/cron/process-kyc-prescreening': [
-      './lib/kyc/runtime/*.cjs', './node_modules/tesseract.js/src/**/*', './node_modules/tesseract.js/package.json',
-      './node_modules/tesseract.js-core/**/*',
-      './node_modules/@tesseract.js-data/{eng,msa,chi_sim}/4.0.0_best_int/*.traineddata.gz',
-      './node_modules/@tesseract.js-data/{eng,msa,chi_sim}/package.json',
-      // forked CJS is not traversed by webpack: trace the pinned Node dependencies too.
-      './node_modules/{bmp-js,idb-keyval,is-url,node-fetch,whatwg-url,tr46,webidl-conversions,regenerator-runtime,wasm-feature-detect,zlibjs}/**/*',
-    ],
+    '/api/kyc/draft': kycOcrTraceFiles,
+    '/api/kyc/preview': kycOcrTraceFiles,
+    '/api/cron/process-kyc-prescreening': kycOcrTraceFiles,
   },
   experimental: {
     cpus: 2,

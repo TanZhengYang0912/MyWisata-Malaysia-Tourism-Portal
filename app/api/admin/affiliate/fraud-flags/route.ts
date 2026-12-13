@@ -5,11 +5,10 @@
 // by type/severity/status happens client-side, same pattern as the
 // attributions table on this same admin page.
 
-import { createClient } from '@/lib/supabase/server';
+import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { z } from 'zod';
 import { apiOk, apiFail } from '@/lib/validation/schemas';
-import { isSuperAdmin } from '@/lib/affiliate/admin-guard';
 import { getFraudFlagPage, getFraudCounters, getDisabledLinks, type FraudFlagType } from '@/lib/affiliate/fraud';
 
 const fraudFlagTypes = ['self_referral','duplicate_attribution','expired_attribution','click_velocity','zero_conversion','visitor_clustering','click_cap_reached','vendor_ineligible','link_disabled_at_payout'] as const;
@@ -24,12 +23,8 @@ const listSchema = z.object({
 });
 
 export async function GET(request: Request) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
-  if (!(await isSuperAdmin(supabase, user.id))) {
-    return apiFail('FORBIDDEN', 'Only Super Admin can view fraud flags', 403);
-  }
+  const { response } = await requireStaffPermission('admin.affiliate.manage');
+  if (response) return response;
 
   const parsed = listSchema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
   if (!parsed.success) return apiFail('VALIDATION_FAILED', 'Invalid fraud flag filters', 422, parsed.error.flatten());

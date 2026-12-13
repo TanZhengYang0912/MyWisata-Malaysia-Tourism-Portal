@@ -1,6 +1,6 @@
 import type { WeatherEffectCondition } from "@/lib/weather/conditions";
 
-export type ForecastAvailability = "forecast" | "unavailable_yet" | "unavailable";
+export type ForecastAvailability = "forecast" | "unavailable_yet" | "unavailable_past" | "unavailable";
 
 export type ForecastRiskLevel = "none" | "caution" | "high" | "unknown";
 

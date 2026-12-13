@@ -20,11 +20,28 @@ let superAdmin: boolean;
 let ownsOutlet: boolean;
 let managesOutlet: boolean;
 
-function query(data: unknown) {
+function query(data: unknown, filterSuperAdmin = false) {
+  let matched = true;
   const promise = Promise.resolve({ data, error: null });
-  const builder = { select: vi.fn(), eq: vi.fn(), in: vi.fn(), neq: vi.fn(), maybeSingle: vi.fn(), then: promise.then.bind(promise) };
-  for (const method of ['select', 'eq', 'in', 'neq'] as const) builder[method].mockReturnValue(builder);
-  builder.maybeSingle.mockResolvedValue({ data: Array.isArray(data) ? data[0] ?? null : data, error: null });
+  const builder: Record<string, unknown> = {
+    select: vi.fn(),
+    eq: vi.fn((col: string, val: unknown) => {
+      if (filterSuperAdmin && col === 'roles.name' && Array.isArray(data)) {
+        matched = (data as { roles?: { name?: string } }[]).some((row) => row.roles?.name === val);
+      }
+      return builder;
+    }),
+    in: vi.fn(),
+    is: vi.fn(),
+    limit: vi.fn(),
+    neq: vi.fn(),
+    maybeSingle: vi.fn(async () => ({
+      data: !matched ? null : Array.isArray(data) ? data[0] ?? null : data,
+      error: null,
+    })),
+    then: promise.then.bind(promise),
+  };
+  for (const method of ['select', 'in', 'is', 'limit', 'neq'] as const) (builder[method] as ReturnType<typeof vi.fn>).mockReturnValue(builder);
   return builder;
 }
 
@@ -34,7 +51,8 @@ beforeEach(() => {
   mocks.getUser.mockResolvedValue({ data: { user: { id: 'actor' } }, error: null });
   mocks.rpc.mockResolvedValue({ data: 0, error: null });
   mocks.from.mockImplementation((table: string) => {
-    if (table === 'user_roles') return query([{ roles: { name: superAdmin ? 'super_admin' : 'approver' } }]);
+    if (table === 'users') return query({ id: 'actor', status: 'active' });
+    if (table === 'user_roles') return query([{ roles: { name: superAdmin ? 'super_admin' : 'approver' } }], true);
     // Emulate legacy RLS returning an unrelated thread to Wallet Approver.
     if (table === 'chat_threads') return query([{ id, customer_id: customerId, outlet_id: 'outlet' }]);
     if (table === 'outlets') return query(ownsOutlet ? [{ id: 'outlet' }] : []);

@@ -8,6 +8,7 @@ import Map, { Layer, Marker, Popup, Source, type MapRef, type MarkerDragEvent } 
 import type { GeoJSONSource, MapMouseEvent } from "maplibre-gl";
 import type { Feature, FeatureCollection, LineString, Point, Polygon } from "geojson";
 import { ROUTE_TRAFFIC_COLORS, type RouteTrafficSegment } from "@/lib/routing";
+import { applyMapLocaleToStyle, resolveMapLocale } from "@/lib/map-locale";
 import "maplibre-gl/dist/maplibre-gl.css";
 
 export interface MapPin {
@@ -234,7 +235,8 @@ export function MaplibreMap({
   markerStyle?: "default" | "pin";
   children?: ReactNode;
 }) {
-  const { t } = useTranslation("customer");
+  const { t, i18n } = useTranslation("customer");
+  const mapLocale = resolveMapLocale(i18n?.resolvedLanguage ?? i18n?.language);
   const mapRef = useRef<MapRef | null>(null);
   const [mapEpoch, setMapEpoch] = useState(0);
   const [mapFailed, setMapFailed] = useState(false);
@@ -293,6 +295,16 @@ export function MaplibreMap({
       duration: 0,
     });
   }, [routeCoordinates]);
+
+  const syncMapLocale = useCallback(() => {
+    const map = mapRef.current?.getMap();
+    if (!map || typeof map.isStyleLoaded !== "function" || !map.isStyleLoaded()) return;
+    applyMapLocaleToStyle(map, mapLocale);
+  }, [mapLocale]);
+
+  useEffect(() => {
+    syncMapLocale();
+  }, [syncMapLocale]);
 
   // Recenter when `center`/`zoom` change (e.g. switching filters).
   useEffect(() => {
@@ -358,7 +370,8 @@ export function MaplibreMap({
       cursor={disableNavigationGestures ? "default" : cursor}
       onMouseEnter={() => { if (!disableNavigationGestures) setCursor("pointer"); }}
       onMouseLeave={() => { if (!disableNavigationGestures) setCursor("grab"); }}
-      onLoad={() => { onApiLoaded?.(); if (mapEpoch === 0) fitMapToRoute(); }}
+      onLoad={() => { syncMapLocale(); onApiLoaded?.(); if (mapEpoch === 0) fitMapToRoute(); }}
+      onStyleData={syncMapLocale}
       onError={(event) => {
         const resourceError = event as typeof event & {
           sourceId?: string;

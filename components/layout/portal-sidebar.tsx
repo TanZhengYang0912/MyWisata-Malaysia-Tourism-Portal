@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Menu } from "lucide-react";
+import { ChevronDown, Menu } from "lucide-react";
 import { AltArrowRightIcon } from "@solar-icons/react/linear/alt-arrow-right";
 import { HamburgerMenuIcon } from "@solar-icons/react/linear/hamburger-menu";
 import { TransferHorizontalIcon } from "@solar-icons/react/linear/transfer-horizontal";
@@ -19,6 +19,8 @@ import { useVerticalSlider } from "@/components/vendor/use-sliding-indicator";
 export type PortalSidebarItem = {
   href: string;
   activeHref?: string;
+  /** Additional route prefixes represented by this entry (e.g. merged Hub tabs). */
+  activePaths?: string[];
   label: ReactNode;
   icon: NavIcon;
   /** Calm variant only: solid glyph shown while the item is the current page. */
@@ -28,7 +30,10 @@ export type PortalSidebarItem = {
 };
 
 export type PortalSidebarSection = {
+  key?: string;
   label: ReactNode;
+  collapsible?: boolean;
+  defaultCollapsed?: boolean;
   items: PortalSidebarItem[];
 };
 
@@ -40,6 +45,8 @@ export type PortalSidebarProps = {
   contextLabel: ReactNode;
   contextDetail?: ReactNode;
   sections: PortalSidebarSection[];
+  /** Optional localStorage key for persisting collapsible section states across reloads. */
+  storageKey?: string;
   /** Optional cross-portal shortcut pill rendered above the footer in calm mode (e.g. Customer View). */
   portalSwitchLink?: { href: string; label: ReactNode; icon?: NavIcon };
   /** Small links under the menu (e.g. privacy and terms); open in a new tab so the portal stays put. */
@@ -53,13 +60,48 @@ export type PortalSidebarProps = {
   className?: string;
 };
 
-function itemPath(item: PortalSidebarItem) {
-  return (item.activeHref ?? item.href).split("?")[0];
+function itemPaths(item: PortalSidebarItem): string[] {
+  const candidates = item.activePaths && item.activePaths.length > 0
+    ? item.activePaths
+    : [item.activeHref ?? item.href];
+  return candidates.map((candidate) => candidate.split(/[?#]/)[0].replace(/\/+$/, "") || "/");
 }
 
 function isActive(pathname: string, item: PortalSidebarItem) {
-  const path = itemPath(item);
-  return pathname === path || pathname.startsWith(`${path}/`);
+  const cleanPath = pathname.split(/[?#]/)[0].replace(/\/+$/, "") || "/";
+  return itemPaths(item).some((path) => cleanPath === path || cleanPath.startsWith(`${path}/`));
+}
+
+const UNSAFE_STORAGE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+export function sectionStorageKey(section: PortalSidebarSection, index: number): string {
+  const raw = section.key
+    ? section.key
+    : typeof section.label === "string"
+      ? section.label
+      : `section-${index}`;
+  return UNSAFE_STORAGE_KEYS.has(raw) ? `section-${index}` : raw;
+}
+
+export function isSectionCollapsed(
+  section: PortalSidebarSection,
+  index: number,
+  persistedState: Readonly<Record<string, boolean>>,
+  pathname: string,
+): boolean {
+  if (!section.collapsible) return false;
+  if (section.items.some((item) => isActive(pathname, item))) return false;
+  const key = sectionStorageKey(section, index);
+  return Object.prototype.hasOwnProperty.call(persistedState, key)
+    ? persistedState[key]
+    : Boolean(section.defaultCollapsed);
+}
+
+export function collapsedSectionBadgeCount(section: PortalSidebarSection): number {
+  return section.items.reduce(
+    (sum, item) => sum + (typeof item.count === "number" && Number.isFinite(item.count) && item.count > 0 ? Math.trunc(item.count) : 0),
+    0,
+  );
 }
 
 function workspaceInitials(label: ReactNode) {
@@ -74,6 +116,7 @@ function SidebarBody({
   contextLabel,
   contextDetail,
   sections,
+  storageKey,
   portalSwitchLink,
   footerLinks,
   variant = "default",
@@ -86,6 +129,40 @@ function SidebarBody({
   const navRef = useRef<HTMLElement>(null);
   const activeLinkRef = useRef<HTMLAnchorElement>(null);
   const visibleSections = sections.filter((section) => section.items.length > 0);
+  const [persistedCollapsed, setPersistedCollapsed] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    if (!storageKey || typeof window === "undefined") return;
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as unknown;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return;
+      const clean: Record<string, boolean> = {};
+      for (const [key, val] of Object.entries(parsed)) {
+        if (!UNSAFE_STORAGE_KEYS.has(key) && typeof val === "boolean") clean[key] = val;
+      }
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setPersistedCollapsed(clean);
+    } catch {
+      // Ignore corrupt localStorage entries.
+    }
+  }, [storageKey]);
+
+  function toggleSection(section: PortalSidebarSection, index: number) {
+    if (!section.collapsible) return;
+    const key = sectionStorageKey(section, index);
+    const current = isSectionCollapsed(section, index, persistedCollapsed, pathname);
+    const next = { ...persistedCollapsed, [key]: !current };
+    setPersistedCollapsed(next);
+    if (storageKey && typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(storageKey, JSON.stringify(next));
+      } catch {
+        // Ignore storage quota errors.
+      }
+    }
+  }
   // Session data arrives after the first paint and can swap the menu or grow the context block above it,
   // so the "keep the current page in view" pass also reruns when either changes, not only on navigation.
   const menuShapeKey = `${visibleSections.map((section) => section.items.map((item) => item.href).join(",")).join("|")}#${contextDetail ? 1 : 0}`;
@@ -159,9 +236,13 @@ function SidebarBody({
             }}
           />
         )}
-        {visibleSections.map((section, sectionIndex) => (
+        {visibleSections.map((section, sectionIndex) => {
+          const collapsed = isSectionCollapsed(section, sectionIndex, persistedCollapsed, pathname);
+          const sectionKey = sectionStorageKey(section, sectionIndex);
+          const collapsedCount = collapsed ? collapsedSectionBadgeCount(section) : 0;
+          return (
           <div
-            key={sectionIndex}
+            key={sectionKey}
             data-sidebar-section={sectionIndex === 0 ? "first" : "group"}
             className={cn(
               sectionIndex > 0 &&
@@ -180,8 +261,36 @@ function SidebarBody({
                 isCalmDesktop && "pb-1 leading-4",
               )}
             >
-              {section.label}
+              {section.collapsible ? (
+                <button
+                  type="button"
+                  data-sidebar-section-toggle={sectionKey}
+                  aria-expanded={!collapsed}
+                  onClick={() => toggleSection(section, sectionIndex)}
+                  className="flex w-full items-center justify-between gap-2 rounded-md py-0.5 text-left transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span className="truncate">{section.label}</span>
+                  <span className="inline-flex shrink-0 items-center gap-1.5">
+                    {collapsedCount > 0 && (
+                      <span
+                        data-sidebar-section-badge={sectionKey}
+                        className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-secondary px-1.5 text-[10px] font-semibold tabular-nums text-secondary-foreground"
+                      >
+                        {collapsedCount}
+                      </span>
+                    )}
+                    <ChevronDown
+                      size={13}
+                      aria-hidden="true"
+                      className={cn("transition-transform duration-150", collapsed && "-rotate-90")}
+                    />
+                  </span>
+                </button>
+              ) : (
+                section.label
+              )}
             </h2>
+            {!collapsed && (
             <div className={cn("space-y-0.5", isCalmDesktop && "space-y-0.5")}>
               {section.items.map((item) => {
                 const active = isActive(pathname, item);
@@ -260,8 +369,10 @@ function SidebarBody({
                 );
               })}
             </div>
+            )}
           </div>
-        ))}
+          );
+        })}
       </nav>
 
       {isCalm && (

@@ -5,6 +5,7 @@ import { computeEventPromotionAmountSen, payEventPromotionFromWallet } from '@/l
 import { getEventPromotionCostPerDaySen } from '@/lib/admin/event-promotions';
 import { stripe } from '@/lib/stripe';
 import { expireCheckoutFailure, expirePendingPromotionCheckout, recordPendingPromotionCheckout } from '@/lib/vendor/event-promotion-checkout';
+import { scheduleContentTranslationProcessing } from '@/lib/content-translations/worker';
 
 interface Props { params: Promise<{ vendorId: string; id: string }> }
 
@@ -28,6 +29,7 @@ export async function POST(request: Request, { params }: Props) {
 
   const walletResult = await payEventPromotionFromWallet(access.access.authDb, id);
   if (walletResult.ok) {
+    scheduleContentTranslationProcessing(4);
     return apiOk({ paid: true, method: 'wallet', amountSen: walletResult.amountSen });
   }
 

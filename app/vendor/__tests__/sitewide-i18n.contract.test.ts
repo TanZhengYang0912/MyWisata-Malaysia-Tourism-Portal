@@ -155,6 +155,8 @@ const priorTaskFiles = new Set([
   'components/shared/share-button.tsx',
   'components/shared/status-badge.tsx',
   'components/shared/ticket-thread.tsx',
+  // Shared props-driven presentation meter; consumers pass translated labels.
+  'components/shared/password-strength-meter.tsx',
   'components/shared/verified-contributor-badge.tsx',
 ]);
 

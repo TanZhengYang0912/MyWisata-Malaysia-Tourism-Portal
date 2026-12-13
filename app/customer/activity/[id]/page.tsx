@@ -18,8 +18,8 @@ import { buildActivityMetadata } from "@/lib/affiliate/activity-metadata";
 import { getCachedDiscoveryActivityData, getCachedPublicProductPage } from "@/lib/cache/catalogue-cache";
 import { getRequestLocale } from "@/lib/i18n/server";
 import { createServiceClient } from "@/lib/supabase/service";
-import { resolvePublicContentTranslations } from "@/lib/content-translations/server";
-import type { PublicTranslationResult } from "@/lib/content-translations/contract";
+import { readCachedPublicTranslationsFromSources, resolvePublicContentTranslations } from "@/lib/content-translations/server";
+import { translationResultKey, type PublicTranslationResult } from "@/lib/content-translations/contract";
 import { sourceHash } from "@/lib/recommendations/content-localization";
 import { ActivityDetailClient } from "./activity-detail-client";
 
@@ -81,10 +81,12 @@ export default async function ActivityDetailPage({ params, searchParams }: Props
   const relatedScope: "vendor" | "outlet" = isVendorSource && vendorId ? "vendor" : "outlet";
   const locale = await getRequestLocale();
   let initialProductTranslations: PublicTranslationResult[] = [];
+  const initialEntityTranslations: Record<string, PublicTranslationResult> = {};
   if (activity) {
     try {
+      const dbService = createServiceClient();
       const translations = await resolvePublicContentTranslations(
-        createServiceClient(),
+        dbService,
         locale,
         [{ entityType: "product", entityId: activity.id, fields: ["name", "description"] }],
         async () => false,
@@ -95,6 +97,37 @@ export default async function ActivityDetailPage({ params, searchParams }: Props
         if (translation.sourceHash === sourceHash(sourceText)) return translation;
         return { ...translation, translatedText: null, pending: false, status: "unavailable" };
       });
+      const outletMap = new Map<string, string>();
+      if (activity.outlet.id && activity.outlet.name) {
+        outletMap.set(activity.outlet.id, activity.outlet.name);
+      }
+      for (const choice of outletChoices) {
+        if (choice.outletId && choice.outletName && !outletMap.has(choice.outletId)) {
+          outletMap.set(choice.outletId, choice.outletName);
+        }
+      }
+      const vendorIdForCache = activity.outlet.vendorId;
+      const vendorNameForCache = activity.outlet.vendorName;
+      const cachedEntities = await readCachedPublicTranslationsFromSources(dbService, locale, [
+        ...(vendorIdForCache && vendorNameForCache
+          ? [{
+              entityType: "vendor" as const,
+              entityId: vendorIdForCache,
+              fields: [{ field: "name" as const, sourceText: vendorNameForCache }],
+            }]
+          : []),
+        ...[...outletMap.entries()].map(([idKey, name]) => ({
+          entityType: "outlet" as const,
+          entityId: idKey,
+          fields: [{ field: "name" as const, sourceText: name }],
+        })),
+      ]);
+      for (const item of initialProductTranslations) {
+        initialEntityTranslations[translationResultKey(item.entityType, item.entityId, item.field)] = item;
+      }
+      for (const [key, value] of cachedEntities.entries()) {
+        initialEntityTranslations[key] = value;
+      }
     } catch {
       // The catalogue remains available when the translation cache is not.
     }
@@ -111,6 +144,7 @@ export default async function ActivityDetailPage({ params, searchParams }: Props
       relatedScope={relatedScope}
       initialContentLocale={locale}
       initialProductTranslations={initialProductTranslations}
+      initialEntityTranslations={initialEntityTranslations}
     />
   );
 }

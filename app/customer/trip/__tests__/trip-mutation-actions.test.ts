@@ -1,13 +1,62 @@
 import {beforeEach,describe,expect,it,vi} from "vitest";
-const mocks=vi.hoisted(()=>({update:vi.fn(),updateDates:vi.fn(),revalidate:vi.fn()}));
-vi.mock("@/lib/supabase/server",()=>({createClient:async()=>({owned:true})}));
-vi.mock("@/backend/domains/trips",()=>({createTrip:vi.fn(),deleteTrip:vi.fn(),getTripById:vi.fn(),getTripItems:vi.fn(),getTripNameSequence:vi.fn(),updateTripItem:mocks.update,updateTripDates:mocks.updateDates}));
+const mocks=vi.hoisted(()=>({
+  createClient:vi.fn(),
+  createTrip:vi.fn(),
+  deleteTrip:vi.fn(),
+  getTripById:vi.fn(),
+  getTripItems:vi.fn(),
+  getTripNameSequence:vi.fn(),
+  addTripItem:vi.fn(),
+  addTripItemsBatch:vi.fn(),
+  deleteTripItem:vi.fn(),
+  reorderTripItems:vi.fn(),
+  update:vi.fn(),
+  updateLocation:vi.fn(),
+  clearTripItems:vi.fn(),
+  replaceTripItem:vi.fn(),
+  updateDates:vi.fn(),
+  revalidate:vi.fn(),
+  redirect:vi.fn(),
+}));
+vi.mock("@/lib/supabase/server",()=>({createClient:mocks.createClient}));
+vi.mock("@/backend/domains/trips",()=>({
+  createTrip:mocks.createTrip,
+  deleteTrip:mocks.deleteTrip,
+  getTripById:mocks.getTripById,
+  getTripItems:mocks.getTripItems,
+  getTripNameSequence:mocks.getTripNameSequence,
+  addTripItem:mocks.addTripItem,
+  addTripItemsBatch:mocks.addTripItemsBatch,
+  deleteTripItem:mocks.deleteTripItem,
+  reorderTripItems:mocks.reorderTripItems,
+  updateTripItem:mocks.update,
+  updateTripItemLocation:mocks.updateLocation,
+  clearTripItems:mocks.clearTripItems,
+  replaceTripItem:mocks.replaceTripItem,
+  updateTripDates:mocks.updateDates,
+}));
 vi.mock("@/backend/domains/catalogue",()=>({searchTripActivities:vi.fn()}));
 vi.mock("@/lib/cache/catalogue-cache",()=>({getCachedDiscoveryActivityData:vi.fn(async()=>({activities:[],outlets:[]}))}));
 vi.mock("next/cache",()=>({revalidatePath:mocks.revalidate}));
-vi.mock("next/navigation",()=>({redirect:vi.fn()}));
-const {updateTripItemScheduleAction,updateTripDatesAction}=await import("../actions");
-beforeEach(()=>vi.resetAllMocks());
+vi.mock("next/navigation",()=>({redirect:mocks.redirect}));
+const {
+  addTripItemAction,
+  addTripItemsBatchAction,
+  clearTripItemsAction,
+  createTripAction,
+  deleteTripAction,
+  deleteTripItemAction,
+  getTripItemsStateAction,
+  reorderTripItemsAction,
+  replaceTripItemAction,
+  updateTripDatesAction,
+  updateTripItemLocationAction,
+  updateTripItemScheduleAction,
+}=await import("../actions");
+beforeEach(()=>{
+  vi.resetAllMocks();
+  mocks.createClient.mockResolvedValue({owned:true});
+});
 describe("Trip mutation transport",()=>{
  it("returns a safe validation failure rather than throwing into the framework",async()=>{
   mocks.update.mockRejectedValue(Object.assign(new Error("Trip times must follow itinerary order"), {code:"TRIP_INVALID"}));
@@ -48,5 +97,65 @@ describe("Trip date editing transport",()=>{
 
   await expect(updateTripDatesAction("trip",{start_date:"2026-11-20",end_date:"2026-11-22"},"stale")).resolves.toEqual({ok:false,code:"TRIP_CHANGED"});
   expect(mocks.revalidate).not.toHaveBeenCalled();
+ });
+});
+
+describe("Server Action input validation",()=>{
+ it("rejects malformed mutation inputs without touching the database",async()=>{
+  await expect(addTripItemAction(null as never,"v1")).resolves.toEqual({ok:false,code:"TRIP_INVALID"});
+  await expect(addTripItemAction({trip_id:"",source:"location",lat:3,lng:101,label:"Origin"},"v1")).resolves.toEqual({ok:false,code:"TRIP_INVALID"});
+  await expect(addTripItemAction({trip_id:"trip",source:"vendor",lat:3,lng:101,label:"Place"},"v1")).resolves.toEqual({ok:false,code:"TRIP_INVALID"});
+  await expect(updateTripItemScheduleAction("","i",{} as never,"v1")).resolves.toEqual({ok:false,code:"TRIP_INVALID"});
+  await expect(updateTripItemScheduleAction("trip","i",{scheduled_date:"2026-99-99",scheduled_time:"10:00"},"v1")).resolves.toEqual({ok:false,code:"TRIP_INVALID"});
+  await expect(updateTripItemLocationAction("trip","i",{label:"",lat:95,lng:101},"v1")).resolves.toEqual({ok:false,code:"TRIP_INVALID"});
+  await expect(replaceTripItemAction("trip","i",{} as never,"v1")).resolves.toEqual({ok:false,code:"TRIP_INVALID"});
+  await expect(reorderTripItemsAction("trip",[""],"v1")).resolves.toEqual({ok:false,code:"TRIP_INVALID"});
+  await expect(deleteTripItemAction("trip","","v1")).resolves.toEqual({ok:false,code:"TRIP_INVALID"});
+  await expect(clearTripItemsAction("","v1")).resolves.toEqual({ok:false,code:"TRIP_INVALID"});
+  await expect(deleteTripAction("","v1")).resolves.toEqual({ok:false,code:"TRIP_INVALID"});
+  await expect(addTripItemsBatchAction({
+   trip_id:"trip",
+   selections:[{product_id:"11111111-1111-4111-8111-111111111111",outlet_id:"22222222-2222-4222-8222-222222222222"}],
+   scheduled_date:"2026-10-22",
+   order:["product:11111111-1111-4111-8111-111111111111"],
+  },"")).resolves.toEqual({ok:false,code:"TRIP_INVALID"});
+  await expect(getTripItemsStateAction("")).resolves.toEqual({ok:false});
+
+  expect(mocks.createClient).not.toHaveBeenCalled();
+  expect(mocks.addTripItem).not.toHaveBeenCalled();
+  expect(mocks.update).not.toHaveBeenCalled();
+  expect(mocks.updateLocation).not.toHaveBeenCalled();
+  expect(mocks.replaceTripItem).not.toHaveBeenCalled();
+  expect(mocks.reorderTripItems).not.toHaveBeenCalled();
+  expect(mocks.deleteTripItem).not.toHaveBeenCalled();
+  expect(mocks.clearTripItems).not.toHaveBeenCalled();
+  expect(mocks.deleteTrip).not.toHaveBeenCalled();
+  expect(mocks.addTripItemsBatch).not.toHaveBeenCalled();
+  expect(mocks.getTripById).not.toHaveBeenCalled();
+ });
+
+ it("redirects safely on invalid createTripAction dates instead of throwing RangeError",async()=>{
+  const formData=new FormData();
+  formData.set("name","Penang");
+  formData.set("start_date","2026-11-20");
+  formData.set("end_date","2026-11-19");
+
+  await createTripAction(formData);
+
+  expect(mocks.redirect).toHaveBeenCalledWith("/customer/trip?error=invalid_trip");
+  expect(mocks.createTrip).not.toHaveBeenCalled();
+ });
+
+ it("re-throws NEXT_REDIRECT from createTripAction untouched",async()=>{
+  const formData=new FormData();
+  formData.set("name","Penang");
+  formData.set("start_date","2026-11-20");
+  formData.set("end_date","2026-11-22");
+  mocks.createTrip.mockResolvedValue({id:"trip-123"});
+  const redirectError=Object.assign(new Error("NEXT_REDIRECT"),{digest:"NEXT_REDIRECT;replace;/customer/trip/trip-123;307;"});
+  mocks.redirect.mockImplementation(()=>{throw redirectError;});
+
+  await expect(createTripAction(formData)).rejects.toBe(redirectError);
+  expect(mocks.redirect).toHaveBeenCalledWith("/customer/trip/trip-123");
  });
 });

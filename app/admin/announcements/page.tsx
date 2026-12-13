@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Megaphone, Send } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { AdminPageHeader, AdminPageShell } from "@/components/admin/admin-page-shell";
+import { AdminHubTabs } from "@/components/admin/hub-tabs";
 import { adminFilterControlClassName } from "@/components/admin/filter-bar";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -97,6 +98,7 @@ export default function AnnouncementsPage() {
         eyebrow={<><Megaphone size={15} /> {t("announcements.eyebrow")}</>}
         title={t("announcements.title")}
       />
+      <AdminHubTabs />
       {error && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
 
       <form onSubmit={(event) => void submit(event)} className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">

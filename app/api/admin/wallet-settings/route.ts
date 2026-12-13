@@ -1,4 +1,4 @@
-import { createClient } from '@/lib/supabase/server';
+import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { apiFail, apiOk, parseBody, walletSettingsPatchSchema } from '@/lib/validation/schemas';
 import { moderateWalletAction } from '@/lib/wallet/moderation-guard';
@@ -18,15 +18,6 @@ const DEFAULTS: Record<SettingName, number> = {
   escalationHours: 48, holdEscalationHours: 168,
 };
 
-async function requireSuperAdmin() {
-  const db = await createClient();
-  const { data: { user } } = await db.auth.getUser();
-  if (!user) return { db, user: null, response: apiFail('UNAUTHORIZED', 'Sign in required', 401) };
-  const { data, error } = await db.rpc('is_super_admin', { uid: user.id });
-  if (error || !data) return { db, user, response: apiFail('FORBIDDEN', 'Super Admin access required', 403) };
-  return { db, user, response: null };
-}
-
 function mapSettings(rows: Array<{ key: string; value: string; updated_at?: string | null; updated_by?: string | null }>) {
   const result = Object.fromEntries(Object.entries(DEFAULTS).map(([key, value]) => [key, value])) as Record<SettingName, number>;
   let latestUpdatedAt: string | null = null;
@@ -45,7 +36,7 @@ function mapSettings(rows: Array<{ key: string; value: string; updated_at?: stri
 }
 
 export async function GET() {
-  const { response } = await requireSuperAdmin();
+  const { response } = await requireStaffPermission('admin.wallet_settings.manage');
   if (response) return response;
   const service = createServiceClient();
   const { data, error } = await service.from('platform_settings').select('key,value,updated_at,updated_by').in('key', Object.values(KEYS));
@@ -54,7 +45,7 @@ export async function GET() {
 }
 
 export async function PATCH(request: Request) {
-  const { db, user, response } = await requireSuperAdmin();
+  const { db, user, response } = await requireStaffPermission('admin.wallet_settings.manage');
   if (response) return response;
   if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
   const parsed = await parseBody(request, walletSettingsPatchSchema);

@@ -12,7 +12,7 @@ describe("private Trip discovery read",()=>{
   expect(await res.json()).toMatchObject({data:[{id:"saved",variants:[{id:"v"}]}]});
   expect(res.headers.get("cache-control")).toContain("no-store");
  });
- it.each(["?lat=91&lng=101","?lat=3","?lat=wat&lng=101"])("rejects invalid coordinates %s",async query=>{
+ it.each(["?lat=91&lng=101","?lat=3","?lat=wat&lng=101","?lat=&lng=","?lat=&lng=101"])("rejects invalid coordinates %s",async query=>{
   expect((await GET(request(query),context)).status).toBe(422);expect(search).not.toHaveBeenCalled();
  });
  it.each([["Authentication required",401],["Trip not found",404],["private database detail",503]])("does not expose %s",async(message,status)=>{

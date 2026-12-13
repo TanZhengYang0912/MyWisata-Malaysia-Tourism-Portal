@@ -1,3 +1,4 @@
+import { recipientEmailLocale } from '@/lib/email/locale';
 import { vendorInviteCopy } from '@/lib/email/copy';
 import { z } from 'zod';
 import { requireStaffPermission } from '@/lib/staff-permissions/server';
@@ -29,14 +30,23 @@ export async function POST(request: Request) {
   const service = createServiceClient();
 
   const { data: owner, error: ownerError } = await service.from('users').select('id').eq('email', email).maybeSingle();
-  if (ownerError) return apiFail('DB_ERROR', ownerError.message, 500);
+  if (ownerError) {
+    console.error('[event-vendor-invite] owner lookup failed:', ownerError);
+    return apiFail('DB_ERROR', 'Unable to verify recipient email', 500);
+  }
   if (owner) {
     const { data: ownedVendor, error: vendorError } = await service.from('vendors').select('id').eq('owner_id', owner.id).in('status', ['pending', 'approved']).limit(1).maybeSingle();
-    if (vendorError) return apiFail('DB_ERROR', vendorError.message, 500);
+    if (vendorError) {
+      console.error('[event-vendor-invite] owned vendor lookup failed:', vendorError);
+      return apiFail('DB_ERROR', 'Unable to verify recipient email', 500);
+    }
     if (ownedVendor) return apiFail('OWNER_ALREADY_HAS_VENDOR', 'This email already owns a vendor. Event vendors need their own login.', 409);
   }
 
-  const copy = vendorInviteCopy(businessName, true, BRAND_NAME);
+  let locale;
+  try { locale = await recipientEmailLocale(service, email); }
+  catch { return apiFail('EMAIL_LANGUAGE_UNAVAILABLE', 'Unable to resolve recipient language.', 503); }
+  const copy = vendorInviteCopy(businessName, locale, true, BRAND_NAME);
 
   const { token, tokenHash } = createRecommendationInviteToken();
   const origin = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
@@ -49,11 +59,14 @@ export async function POST(request: Request) {
     .insert({ vendor_kind: 'event', business_name: businessName, email, token_hash: tokenHash, subject, body: message ?? null })
     .select('id,expires_at')
     .single();
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) {
+    console.error('[event-vendor-invite] insert failed:', error);
+    return apiFail('DB_ERROR', 'Unable to create event vendor invitation', 500);
+  }
 
   try {
     // Sent synchronously so the raw one-time token lives only in memory and the email.
-    await sendCustomVendorEmail({ to: email, subject, body });
+    await sendCustomVendorEmail({ to: email, subject, body, locale });
   } catch (emailError) {
     console.error('[event-vendor-invite] email delivery failed:', emailError);
     const { error: cancelError } = await service.from('vendor_recommendation_invites').update({ status: 'cancelled' }).eq('id', data.id);

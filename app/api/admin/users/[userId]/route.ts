@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { requireStaffPermission } from "@/lib/staff-permissions/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { apiFail, apiOk } from "@/lib/validation/schemas";
 import { userManagementActionSchema } from "@/lib/validation/user-management-schemas";
@@ -23,30 +23,21 @@ function mapRpcError(message: string) {
   }
   const diagnostic = message.replace(/\s+/g, " ").trim().slice(0, 240);
   console.error("[user-management] account mutation failed", diagnostic);
-  return apiFail("USER_MANAGEMENT_FAILED", `Unable to update this user. Database response: ${diagnostic}`, 500);
-}
-
-async function requireSuperAdmin() {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { supabase, user: null, response: apiFail("UNAUTHORIZED", "Sign in required", 401) };
-  const { data: isSuperAdmin, error } = await supabase.rpc("is_super_admin", { uid: user.id });
-  if (error || !isSuperAdmin) return { supabase, user, response: apiFail("FORBIDDEN", "Super Admin access required", 403) };
-  return { supabase, user, response: null };
+  return apiFail("USER_MANAGEMENT_FAILED", "Unable to update this user", 500);
 }
 
 export async function GET(_request: Request, { params }: Props) {
   const { userId } = await params;
-  const { supabase, response } = await requireSuperAdmin();
+  const { db, response } = await requireStaffPermission("admin.user_management.manage");
   if (response) return response;
-  const { data, error } = await supabase.rpc("admin_get_user", { p_user_id: userId });
+  const { data, error } = await db.rpc("admin_get_user", { p_user_id: userId });
   if (error) return mapRpcError(error.message);
   return apiOk(data);
 }
 
 export async function POST(request: Request, { params }: Props) {
   const { userId } = await params;
-  const { user, response } = await requireSuperAdmin();
+  const { user, response } = await requireStaffPermission("admin.user_management.manage");
   if (response) return response;
   if (!user) return apiFail("UNAUTHORIZED", "Sign in required", 401);
 

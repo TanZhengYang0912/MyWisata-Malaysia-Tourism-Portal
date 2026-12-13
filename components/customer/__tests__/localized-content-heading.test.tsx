@@ -261,5 +261,31 @@ if (!LocalizedContentHeading || !LocalizedContent) {
       expect(container.textContent).toContain("中文译文");
       expect(container.textContent).not.toContain("English translation");
     });
+
+    it("offers immediate manual re-check with enqueue when an initial lookup returns unavailable under pollPending", async () => {
+      localeState.value = "zh-CN";
+      requestContentTranslation
+        .mockResolvedValueOnce({ translatedText: null, pending: false, status: "unavailable" })
+        .mockResolvedValueOnce({ translatedText: "已恢复翻译", pending: false, status: "translated" });
+
+      await act(async () => {
+        root?.render(<LocalizedContent entityType="product" entityId="product-12" field="description" sourceText="Original description" pollPending />);
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(container.textContent).toContain("ui.contentTranslation.unavailable");
+      const retry = findOne(container, (element) => element.tagName === "BUTTON" && element.textContent === "ui.contentTranslation.check");
+
+      await act(async () => {
+        retry.dispatchEvent(new TestEvent("click", { bubbles: true }));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(requestContentTranslation).toHaveBeenLastCalledWith("product", "product-12", "description", "zh-CN", { enqueue: true });
+      expect(container.textContent).toContain("已恢复翻译");
+      expect(container.textContent).toContain("ui.contentTranslation.showOriginal");
+    });
   });
 }

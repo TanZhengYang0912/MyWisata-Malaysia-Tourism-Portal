@@ -45,11 +45,11 @@ export function LocalizedContent({ entityType, entityId, field, sourceText, clas
   const currentStatus = currentTranslation?.status ?? null;
   const checking = checkingState?.key === lookupKey && checkingState.checking;
 
-  const checkTranslation = useCallback(() => {
+  const checkTranslation = useCallback((enqueue = false) => {
     const existing = inFlightRef.current;
     if (existing?.key === lookupKey) return existing.promise;
     setCheckingState({ key: lookupKey, checking: true });
-    const promise = requestContentTranslation(entityType, entityId, field, locale, { enqueue: false })
+    const promise = requestContentTranslation(entityType, entityId, field, locale, { enqueue })
       .then((result) => {
         setTranslation({ key: lookupKey, ...result });
         return result;
@@ -112,22 +112,24 @@ export function LocalizedContent({ entityType, entityId, field, sourceText, clas
     : needsFallback && !showOriginal
       ? ''
       : sourceText;
-  const canManuallyCheck = pollPending && pollCount?.key === lookupKey && pollCount.count >= 3
-    && (status === 'pending' || status === 'unavailable');
+  const canManuallyCheck = pollPending && (
+    status === 'unavailable'
+    || (status === 'pending' && pollCount?.key === lookupKey && pollCount.count >= 3)
+  );
   const manualCheck = canManuallyCheck ? (
-    <button type="button" disabled={checking} onClick={() => { void checkTranslation(); }} className="ml-1 inline text-[11px] font-semibold text-primary underline underline-offset-2 disabled:opacity-60">{t('ui.contentTranslation.check')}</button>
+    <button type="button" disabled={checking} onClick={() => { void checkTranslation(status === 'unavailable'); }} className="ml-1 inline cursor-pointer text-[11px] font-semibold text-primary underline underline-offset-2 disabled:cursor-not-allowed disabled:opacity-60">{t('ui.contentTranslation.check')}</button>
   ) : null;
   const control = hasTranslation ? (
     <>
       {!showOriginal && <span className="ml-1 text-[10px] text-muted-foreground">{t('ui.contentTranslation.machineTranslated')}</span>}{' '}
-      <button type="button" onClick={() => setShowOriginalKey((key) => key === lookupKey ? null : lookupKey)} className="ml-1 inline text-[11px] font-semibold text-primary underline underline-offset-2 hover:text-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
+      <button type="button" onClick={() => setShowOriginalKey((key) => key === lookupKey ? null : lookupKey)} className="ml-1 inline cursor-pointer text-[11px] font-semibold text-primary underline underline-offset-2 hover:text-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
         {t(showOriginal ? 'ui.contentTranslation.showTranslation' : 'ui.contentTranslation.showOriginal')}
       </button>
     </>
   ) : needsFallback ? (
     <>
       {!showOriginal && <span role="status" aria-live="polite" className="ml-1 text-[10px] text-muted-foreground">{t(status === 'unavailable' ? 'ui.contentTranslation.unavailable' : 'ui.contentTranslation.pending')}</span>}{' '}
-      <button type="button" onClick={() => setShowOriginalKey((key) => key === lookupKey ? null : lookupKey)} className="ml-1 inline text-[11px] font-semibold text-primary underline underline-offset-2 hover:text-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
+      <button type="button" onClick={() => setShowOriginalKey((key) => key === lookupKey ? null : lookupKey)} className="ml-1 inline cursor-pointer text-[11px] font-semibold text-primary underline underline-offset-2 hover:text-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
         {t(showOriginal ? 'ui.contentTranslation.showTranslation' : 'ui.contentTranslation.showOriginal')}
       </button>{manualCheck}
     </>

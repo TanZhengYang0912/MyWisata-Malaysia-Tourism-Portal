@@ -45,6 +45,7 @@ describe('legacy Trip recovery is explicit',()=>{
 describe('Trip failure recovery categories',()=>{
   it.each([
     ['trip_invalid','P0001','TRIP_INVALID'],
+    ['trip_activity_already_added','P0001','TRIP_INVALID'],
     ['trip_schedule_unavailable','P0001','TRIP_NOT_AVAILABLE'],
     ['authentication_required','P0001','TRIP_ACCESS_DENIED'],
     ['private database diagnostic','XX000','TRIP_UNAVAILABLE'],
@@ -52,5 +53,35 @@ describe('Trip failure recovery categories',()=>{
   ])('classifies %s safely',async(message,code,expected)=>{
     const db={rpc:vi.fn(async()=>({data:null,error:{message,code}}))} as unknown as SupabaseClient;
     await expect(writeTrip(db,'trip','version','schedule')).rejects.toMatchObject({code:expected,message:'Trip mutation rejected'});
+  });
+});
+
+describe('getTripCount',()=>{
+  it('queries an exact head count scoped to the authenticated owner',async()=>{
+    const {getTripCount}=await import('../trips');
+    const eq=vi.fn(async()=>({count:4,error:null}));
+    const select=vi.fn(()=>({eq}));
+    const from=vi.fn(()=>({select}));
+    const db={
+      auth:{getUser:vi.fn(async()=>({data:{user:{id:'owner-1'}},error:null}))},
+      from,
+    } as unknown as SupabaseClient;
+
+    await expect(getTripCount(db)).resolves.toBe(4);
+    expect(from).toHaveBeenCalledWith('trips');
+    expect(select).toHaveBeenCalledWith('id',{count:'exact',head:true});
+    expect(eq).toHaveBeenCalledWith('user_id','owner-1');
+  });
+
+  it('rejects unauthenticated callers before querying trips',async()=>{
+    const {getTripCount}=await import('../trips');
+    const from=vi.fn();
+    const db={
+      auth:{getUser:vi.fn(async()=>({data:{user:null},error:null}))},
+      from,
+    } as unknown as SupabaseClient;
+
+    await expect(getTripCount(db)).rejects.toThrow('Authentication required');
+    expect(from).not.toHaveBeenCalled();
   });
 });

@@ -1,16 +1,11 @@
-import { createClient } from '@/lib/supabase/server';
+import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { apiOk, apiFail } from '@/lib/validation/schemas';
-import { isSuperAdmin } from '@/lib/affiliate/admin-guard';
 import { supportQueueQuery, supportQueueResponseSchema } from '@/lib/admin/support-queue';
 import { teamForCategory } from '@/lib/support/team-routing';
 
 export async function GET(request: Request) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
-  if (!(await isSuperAdmin(supabase, user.id))) {
-    return apiFail('FORBIDDEN', 'Only Super Admin can view support tickets', 403);
-  }
+  const { db: supabase, response: authResponse } = await requireStaffPermission('admin.support_tickets.manage');
+  if (authResponse) return authResponse;
 
   const parsed = supportQueueQuery(request);
   if (!parsed.success) return apiFail('VALIDATION_FAILED', 'Invalid support queue filters', 422);

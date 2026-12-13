@@ -33,6 +33,17 @@ type TranslationEnvelope = {
 export function createContentTranslationBatcher(fetcher: TranslationFetcher = fetch) {
   let pending: PendingLookup[] = [];
   let flushScheduled = false;
+  const resolvedCache = new Map<string, LookupResult>();
+  const inFlightLookups = new Map<string, Promise<LookupResult>>();
+
+  function cacheKey(
+    entityType: PublicTranslationEntity,
+    entityId: string,
+    field: PublicTranslationField,
+    locale: SupportedTranslationLocale,
+  ): string {
+    return `${entityType}:${entityId}:${field}:${locale}`;
+  }
 
   function flush() {
     flushScheduled = false;
@@ -107,11 +118,15 @@ export function createContentTranslationBatcher(fetcher: TranslationFetcher = fe
         ]));
 
         for (const lookup of chunkLookups) {
-          lookup.resolve(byKey.get(translationResultKey(lookup.entityType, lookup.entityId, lookup.field)) ?? {
+          const result = byKey.get(translationResultKey(lookup.entityType, lookup.entityId, lookup.field)) ?? {
             translatedText: null,
             pending: false,
             status: 'unavailable' as const,
-          });
+          };
+          if (result.status === 'translated' || result.status === 'source_matches' || result.status === 'no_content') {
+            resolvedCache.set(cacheKey(lookup.entityType, lookup.entityId, lookup.field, lookup.locale), result);
+          }
+          lookup.resolve(result);
         }
       } catch {
         for (const lookup of chunkLookups) lookup.resolve({ translatedText: null, pending: false, status: 'unavailable' });
@@ -127,13 +142,34 @@ export function createContentTranslationBatcher(fetcher: TranslationFetcher = fe
       locale: SupportedTranslationLocale,
       options: { enqueue?: boolean } = {},
     ): Promise<LookupResult> {
-      return new Promise((resolve) => {
-        pending.push({ entityType, entityId, field, locale, enqueue: options.enqueue !== false, resolve });
+      const key = cacheKey(entityType, entityId, field, locale);
+      const cached = resolvedCache.get(key);
+      if (cached) return Promise.resolve(cached);
+
+      const enqueue = options.enqueue !== false;
+      const inflightKey = `${key}:${enqueue}`;
+      const existing = inFlightLookups.get(inflightKey);
+      if (existing) return existing;
+
+      const promise = new Promise<LookupResult>((resolve) => {
+        pending.push({
+          entityType,
+          entityId,
+          field,
+          locale,
+          enqueue,
+          resolve: (result) => {
+            inFlightLookups.delete(inflightKey);
+            resolve(result);
+          },
+        });
         if (!flushScheduled) {
           flushScheduled = true;
           queueMicrotask(flush);
         }
       });
+      inFlightLookups.set(inflightKey, promise);
+      return promise;
     },
   };
 }

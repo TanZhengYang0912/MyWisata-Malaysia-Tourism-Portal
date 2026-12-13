@@ -16,9 +16,14 @@ import { selectFeaturedVendorProducts } from '@/lib/customer/vendor-page';
 import { getVendorVisual } from '@/lib/customer/vendor-visual';
 import { resolveOutletImage, type ManagedPlaceImage } from '@/lib/outlet-images';
 import { productImageUrl } from '@/lib/storage/product-image';
-import { getServerTranslation } from '@/lib/i18n/server';
+import { getRequestLocale, getServerTranslation } from '@/lib/i18n/server';
+import { createServiceClient } from '@/lib/supabase/service';
+import { readCachedPublicTranslationsFromSources } from '@/lib/content-translations/server';
+import type { PublicTranslationResult } from '@/lib/content-translations/contract';
+import { localizeMalaysiaLocation } from '@/lib/i18n/malaysia-states';
 import type { OperatingHours } from '@/backend/core/types';
 import { VendorReviewsList } from '@/components/customer/vendor-reviews-list';
+import { LocalizedContent } from '@/components/customer/localized-content';
 import { BRAND_NAME } from '@/lib/i18n/invariant-tokens';
 import { MediaGallery } from '@/components/customer/media-gallery';
 import { selectEntityGallery, selectEntityLogo, type EntityMediaRow } from '@/lib/customer/entity-media';
@@ -175,8 +180,64 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 export default async function VendorBrandPage({ params }: { params: Promise<{ vendorId: string }> }) {
   const [result, publicEvents] = await Promise.all([getVendor((await params).vendorId), getPublicPromotionCampaigns()]);
   if (!result) notFound();
-  const { t } = await getServerTranslation('customer');
+  const [{ t }, locale] = await Promise.all([
+    getServerTranslation('customer'),
+    getRequestLocale().catch(() => 'en' as const),
+  ]);
   const { vendor, vendorGallery, locations, catalogue, listing, outletRatings, reviewSummary, reviews, reviewRatingBuckets } = result;
+  let initialReviewTranslations: Record<string, PublicTranslationResult> | undefined;
+  let initialVendorTranslations: Record<string, PublicTranslationResult> | undefined;
+  try {
+    const productMap = new Map<string, string>();
+    const outletMap = new Map<string, string>();
+    for (const review of reviews) {
+      if (review.productId && review.productName && !productMap.has(review.productId)) {
+        productMap.set(review.productId, review.productName);
+      }
+      if (review.outletId && review.outletName && !outletMap.has(review.outletId)) {
+        outletMap.set(review.outletId, review.outletName);
+      }
+    }
+    const cached = await readCachedPublicTranslationsFromSources(createServiceClient(), locale, [
+      {
+        entityType: 'vendor' as const,
+        entityId: vendor.id,
+        fields: [
+          { field: 'name' as const, sourceText: vendor.name },
+          { field: 'description' as const, sourceText: vendor.description },
+        ],
+      },
+      ...reviews.map((review) => ({
+        entityType: 'review' as const,
+        entityId: review.id,
+        fields: [
+          { field: 'title' as const, sourceText: review.title },
+          { field: 'body' as const, sourceText: review.body },
+        ],
+      })),
+      ...[...productMap.entries()].map(([productId, productName]) => ({
+        entityType: 'product' as const,
+        entityId: productId,
+        fields: [{ field: 'name' as const, sourceText: productName }],
+      })),
+      ...[...outletMap.entries()].map(([outletId, outletName]) => ({
+        entityType: 'outlet' as const,
+        entityId: outletId,
+        fields: [{ field: 'name' as const, sourceText: outletName }],
+      })),
+    ]);
+    if (cached.size > 0) {
+      const entries = Object.fromEntries(cached.entries());
+      initialVendorTranslations = entries;
+      if (reviews.length > 0) {
+        initialReviewTranslations = entries;
+      }
+    }
+  } catch {
+    // Keep vendor page rendering when translation cache read is unavailable.
+  }
+  const vendorNameTranslation = initialVendorTranslations?.[`vendor:${vendor.id}:name`];
+  const vendorDescriptionTranslation = initialVendorTranslations?.[`vendor:${vendor.id}:description`];
   const locationsById = new Map(locations.map((location) => [location.id, location]));
   const vendorVisual = getVendorVisual({ name: vendor.name, coverUrl: vendor.cover_url, logoUrl: vendor.logo_url });
   const heroImage = vendorVisual.coverUrl;
@@ -199,6 +260,7 @@ export default async function VendorBrandPage({ params }: { params: Promise<{ ve
   const locationRows: VendorLocationRow[] = locations.map((location) => ({
     id: location.id,
     name: location.name,
+    vendorId: vendor.id,
     vendorName: vendor.name,
     city: location.city,
     state: location.state,
@@ -220,7 +282,7 @@ export default async function VendorBrandPage({ params }: { params: Promise<{ ve
     <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-6 lg:px-8"><Breadcrumbs label={t('ui.place.breadcrumb')} items={[
       { label: t('navigation.home'), href: '/customer' },
       { label: t('navigation.search'), href: '/customer/vendors' },
-      { label: vendor.name },
+      { label: <LocalizedContent entityType="vendor" entityId={vendor.id} field="name" sourceText={vendor.name} initialLocale={locale} initialResult={vendorNameTranslation} pollPending /> },
     ]} /></div>
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
 
@@ -229,7 +291,7 @@ export default async function VendorBrandPage({ params }: { params: Promise<{ ve
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-primary">{t('ui.vendor.partnerProfile')}</p>
-          <h1 className="mt-1 break-words font-[family-name:var(--font-display)] text-3xl font-bold leading-[1.15] text-foreground sm:text-4xl">{vendor.name}</h1>
+          <h1 className="mt-1 break-words font-[family-name:var(--font-display)] text-3xl font-bold leading-[1.15] text-foreground sm:text-4xl"><LocalizedContent entityType="vendor" entityId={vendor.id} field="name" sourceText={vendor.name} initialLocale={locale} initialResult={vendorNameTranslation} pollPending /></h1>
           <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-1 text-xs font-bold text-primary">
             <CheckCircle2 size={14} aria-hidden="true" />
             {isEventVendor ? t('ui.vendor.eventItems.eventPartner') : t('ui.labels.verifiedVendor')}
@@ -256,7 +318,7 @@ export default async function VendorBrandPage({ params }: { params: Promise<{ ve
         <div className="grid gap-px min-[600px]:grid-cols-2 min-[900px]:grid-cols-[1fr_1.4fr_1fr_1fr]">
           <Fact label={t('ui.labels.location')}>
             <p className="mt-1 break-words text-sm font-bold text-foreground">
-              {hasMultipleLocations ? t('ui.vendor.acrossMalaysia') : [locations[0]?.city, locations[0]?.state].filter(Boolean).join(', ') || t('ui.labels.malaysia')}
+              {hasMultipleLocations ? t('ui.vendor.acrossMalaysia') : localizeMalaysiaLocation(locations[0]?.city, locations[0]?.state, t) || t('ui.labels.malaysia')}
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">{t('ui.vendor.locationCount', { count: locations.length })}</p>
           </Fact>
@@ -318,7 +380,7 @@ export default async function VendorBrandPage({ params }: { params: Promise<{ ve
           <div id="about" className={`rounded-2xl border border-border bg-card p-6 shadow-sm ${sectionScroll}`}>
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">{t('ui.vendor.about')}</p>
             <h2 className="mt-2 text-2xl font-black">{t('ui.vendor.localPartnerTitle')}</h2>
-            <p className="mt-4 text-sm leading-7 text-muted-foreground">{vendor.description || t('ui.vendor.fallbackDescription', { vendor: vendor.name })}</p>
+            <p className="mt-4 text-sm leading-7 text-muted-foreground">{vendor.description ? <LocalizedContent entityType="vendor" entityId={vendor.id} field="description" sourceText={vendor.description} initialLocale={locale} initialResult={vendorDescriptionTranslation} pollPending /> : t('ui.vendor.fallbackDescription', { vendor: vendor.name })}</p>
             <div className="mt-6 flex flex-wrap gap-2">
               <span className="rounded-full bg-secondary px-3 py-1.5 text-xs font-semibold text-primary">{t('ui.vendor.verifiedBusiness')}</span>
               <span className="rounded-full bg-secondary px-3 py-1.5 text-xs font-semibold text-primary">{vendorType}</span>
@@ -365,7 +427,14 @@ export default async function VendorBrandPage({ params }: { params: Promise<{ ve
               </div>
             </div>
 
-            <VendorReviewsList reviews={reviews} ratingBuckets={reviewRatingBuckets} totalReviews={reviewSummary.reviews} vendorId={vendor.id} />
+            <VendorReviewsList
+              reviews={reviews}
+              ratingBuckets={reviewRatingBuckets}
+              totalReviews={reviewSummary.reviews}
+              vendorId={vendor.id}
+              initialContentLocale={locale}
+              initialTranslations={initialReviewTranslations}
+            />
           </section>
         )}
       </div>

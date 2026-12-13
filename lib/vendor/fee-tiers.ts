@@ -62,7 +62,8 @@ export type FeeSettingsInput = z.infer<typeof feeSettingsSchema>;
 
 export const feeTierPinSchema = z.object({
   pinnedRank: z.union([z.literal(1), z.literal(2), z.literal(3)]).nullable(),
-});
+  expectedPinnedRank: z.union([z.literal(1), z.literal(2), z.literal(3)]).nullable().optional(),
+}).strict();
 
 /** Fee of one tier as a short label: "15%" or "RM1.00 / item". */
 export function feeLabel(tier: Pick<FeeTier, 'feeType' | 'percentRate' | 'fixedPerItemSen'>, formatSen: (sen: number) => string, perItem: string): string {

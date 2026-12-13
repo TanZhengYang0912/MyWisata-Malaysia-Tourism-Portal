@@ -17,6 +17,13 @@
   },
   "currency": {
     "label": "Display currency",
+    "options": {
+      "MYR": "MYR",
+      "SGD": "SGD",
+      "USD": "USD",
+      "CNY": "CNY",
+      "EUR": "EUR"
+    },
     "saved": "Display currency updated.",
     "saveError": "Unable to save display currency. Please try again.",
     "rateUnavailable": "The {{currency}} reference rate is temporarily unavailable. Prices are shown in MYR.",
@@ -504,6 +511,7 @@
     "editBack": "Adjust back",
     "swapSides": "Swap front and back",
     "twoSidesFailed": "The two crops overlap, exceed the photo, or could not be prepared. Adjust them or choose two separate photos.",
-    "twoSidesLowResolution": "One of the cropped sides is small and may be hard for automatic recognition to read. Zoom in tighter, upload a clearer photo, or continue and enter details manually."
+    "twoSidesLowResolution": "One of the cropped sides is small and may be hard for automatic recognition to read. Zoom in tighter, upload a clearer photo, or continue and enter details manually.",
+    "dimensions": "{{width}}×{{height}} px"
   }
 }

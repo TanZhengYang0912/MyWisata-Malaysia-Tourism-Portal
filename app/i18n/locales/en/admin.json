@@ -50,14 +50,23 @@
     "Event Promos": "Event Ads",
     "Event Registrations": "Event Stalls",
     "Announcements": "Announcements",
-    "System Settings": "System Settings"
+    "System Settings": "System Settings",
+    "Events Hub": "Events Hub",
+    "Promotions Hub": "Promotions Hub",
+    "Wallet Hub": "Wallet Hub",
+    "Finance Reports": "Finance Reports",
+    "Chat Moderation": "Chat Moderation",
+    "Affiliate & Bot": "Affiliate & Bot"
   },
   "navigationSections": {
     "workspace": "Workspace",
     "governance": "Governance",
+    "reviews": "Reviews & Trust",
+    "campaigns": "Campaigns & Ads",
     "finance": "Finance",
-    "support": "Support",
+    "support": "Support & Growth",
     "administration": "Administration",
+    "system": "System",
     "operations": "Operations"
   },
   "sponsoredPlacements": {
@@ -460,7 +469,15 @@
       "update": "Update module",
       "create": "Create module",
       "edit": "Edit",
-      "saveError": "Unable to save the module."
+      "saveError": "Unable to save the module.",
+      "systemTag": "System",
+      "customTag": "Custom",
+      "systemLockedBadge": "Locked",
+      "systemLockNotice": "System modules only allow display updates (menu label, section label, icon, order, and description). Route path, core permissions, bundle, and active state stay locked.",
+      "confirmTitle": "Confirm system module update",
+      "confirmDescription": "This change updates Admin navigation immediately and writes an Audit Log entry.",
+      "confirmAction": "Confirm update",
+      "confirmLockedFields": "Locked fields (admin path, permissions, bundle, and active status) stay unchanged."
     },
     "confirm": {
       "capabilityTitle": "Confirm capability change",
@@ -1761,7 +1778,8 @@
         "left": "Turn head left",
         "right": "Turn head right"
       },
-      "stepShowFingers": "Hold up {{count}} fingers",
+      "stepShowFingers_one": "Hold up {{count}} finger",
+      "stepShowFingers_other": "Hold up {{count}} fingers",
       "recordedAt": "Recorded {{date}}",
       "purgedAt": "Purged {{date}}",
       "purgedStatus": "Video purged",
@@ -2850,6 +2868,14 @@
   "email": {
     "draft": {
       "advisory": "AI drafts the message below — edit anything before sending.",
+      "recipientLanguage": "Recipient language: {{language}}",
+      "languageUnavailable": "Enter a valid recipient email to check their saved language.",
+      "languageReview": "Review the subject and message in the recipient’s language. Changing the address keeps your edits; regenerate the draft if needed. No saved preference uses English.",
+      "languages": {
+        "en": "English",
+        "zh-CN": "Chinese",
+        "ms": "Malay"
+      },
       "close": "Close",
       "recipient": "Recipient email",
       "recipientPlaceholder": "vendor@example.com",

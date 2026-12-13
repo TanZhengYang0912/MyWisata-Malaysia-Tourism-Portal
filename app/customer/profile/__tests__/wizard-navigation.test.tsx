@@ -5,12 +5,15 @@ import { computeProfileVerification } from '@/lib/verification/eligibility';
 
 const mocks = vi.hoisted(() => ({
   user: { id: 'user-a', name: 'Aisha', email: 'a@example.test', city: 'Kuala Lumpur', country: 'Malaysia' },
-  feedback: vi.fn(), refresh: vi.fn(), push: vi.fn(), addTransitionType: vi.fn(),
+  feedback: vi.fn(), refresh: vi.fn(), push: vi.fn(), replace: vi.fn(), addTransitionType: vi.fn(),
+  getUser: vi.fn(async () => ({ data: { user: { user_metadata: {} } }, error: null })),
+  signOut: vi.fn(async () => ({ error: null })),
 }));
 vi.mock('react', async (importOriginal) => ({ ...(await importOriginal<typeof import('react')>()), addTransitionType: mocks.addTransitionType }));
 vi.mock('@/components/providers/auth', () => ({ useAuth: () => ({ currentUser: mocks.user, refreshUser: mocks.refresh }) }));
 vi.mock('@/components/providers/action-feedback', () => ({ useActionFeedback: () => ({ showFeedback: mocks.feedback }) }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }), useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push, replace: mocks.replace }), useSearchParams: () => new URLSearchParams() }));
+vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ auth: { getUser: mocks.getUser, signOut: mocks.signOut } }) }));
 vi.mock('next/link', () => ({ default: ({ children }: { children: React.ReactNode }) => <span>{children}</span> }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('@/components/profile/business-share-banner', () => ({ BusinessShareBanner: () => null }));
@@ -33,6 +36,7 @@ let root: ReturnType<typeof createRoot>;
 let container: TestElement;
 let fetchMock: ReturnType<typeof vi.fn>;
 let saved: ReturnType<typeof initialProfile>;
+let savedDetails: { legalName: string | null; dateOfBirth: string | null; gender: null; nationalityCode: null; emergencyContact: null };
 let rejectBio: boolean;
 
 function initialProfile(id = 'user-a') {
@@ -77,11 +81,20 @@ describe('Profile wizard navigation and draft ownership', () => {
     mocks.user = { id: 'user-a', name: 'Aisha', email: 'a@example.test', city: 'Kuala Lumpur', country: 'Malaysia' };
     mocks.feedback.mockReset(); mocks.push.mockReset(); mocks.addTransitionType.mockReset();
     mocks.refresh.mockReset().mockImplementation(async () => { mocks.user = { ...mocks.user }; });
+    mocks.replace.mockReset();
+    mocks.getUser.mockReset().mockResolvedValue({ data: { user: { user_metadata: {} } }, error: null });
+    mocks.signOut.mockReset().mockResolvedValue({ error: null });
     saved = initialProfile(); rejectBio = false;
+    savedDetails = { legalName: null, dateOfBirth: '1990-01-15', gender: null, nationalityCode: null, emergencyContact: null };
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:avatar-draft');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
     fetchMock = vi.fn(async (url: string, options?: RequestInit) => {
       if (url === '/api/profile/me') return response(summary());
+      if (url === '/api/profile/personal-details' && (!options?.method || options.method === 'GET')) return response(savedDetails);
+      if (url === '/api/profile/personal-details' && options?.method === 'PUT') {
+        savedDetails = { ...savedDetails, ...JSON.parse(options.body as string) };
+        return response({ ...savedDetails, changed: true });
+      }
       if (url === '/api/profile/identity') { saved = { ...saved, ...JSON.parse(options?.body as string) }; return response({ updated: true }); }
       if (url === '/api/profile/bio') {
         if (rejectBio) return response(null, 503);
@@ -192,5 +205,28 @@ describe('Profile wizard navigation and draft ownership', () => {
     await act(async () => { resolve(response(staleProfile)); await settle(); });
     await step('identity');
     expect(input('ui.profileWizard.fullNamePlaceholder').value).toBe('New account');
+  });
+
+  it('requires a valid date of birth on Step 1 and renders computed age', async () => {
+    savedDetails.dateOfBirth = null;
+    await renderPage();
+    await step('identity');
+    await click(button('ui.profileWizard.continue'));
+    expect(container.textContent).toContain('ui.profileWizard.dateOfBirthRequired');
+    expect(writes('/api/profile/personal-details')).toHaveLength(0);
+
+    const dobInput = findOne(container, (node) => node.tagName === 'INPUT' && node.getAttribute('aria-label') === 'ui.travelDetails.dateOfBirth');
+    await fill(dobInput, '1938-05-15');
+    expect(container.textContent).toContain('ui.profileWizard.ageYears');
+    await click(button('ui.profileWizard.continue'));
+    expect(writes('/api/profile/personal-details')).toHaveLength(1);
+    expect(savedDetails.dateOfBirth).toBe('1938-05-15');
+  });
+
+  it('lets incomplete users sign out from the Profile wizard header', async () => {
+    await renderPage();
+    await click(findOne(container, (node) => visible(node) && node.tagName === 'BUTTON' && node.textContent.trim() === 'actions.signOut'));
+    expect(mocks.signOut).toHaveBeenCalledTimes(1);
+    expect(mocks.replace).toHaveBeenCalledWith('/login');
   });
 });

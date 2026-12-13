@@ -2,6 +2,7 @@ import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
 import { contentReviewSchema } from '@/lib/validation/vendor-schemas';
 import { createServiceClient } from '@/lib/supabase/service';
 import { scheduleEmailDelivery } from '@/lib/email/events';
+import { scheduleProductTranslation } from '@/lib/content-translations/worker';
 import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { revalidateTag } from 'next/cache';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -82,6 +83,9 @@ export async function POST(request: Request) {
   }
   // The review transaction already persisted the owner notification and email.
   if (receipt.vendorId) scheduleEmailDelivery();
+  if (entityType === 'product' && receipt.status === 'approved') {
+    scheduleProductTranslation(entityId);
+  }
 
   return apiOk({ ...receipt, id: entityId, review_status: receipt.status });
 }

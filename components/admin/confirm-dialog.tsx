@@ -19,9 +19,10 @@ type Props = {
   content?: ReactNode;
   confirmationPhrase?: string;
   confirmationResetKey?: string | number;
+  align?: "default" | "center";
 };
 
-export function AdminConfirmDialog({ open, title, titleIsTranslated = false, description, confirmLabel, confirmVariant = "default", busy = false, onCancel, onConfirm, confirmControl, content, confirmationPhrase, confirmationResetKey }: Props) {
+export function AdminConfirmDialog({ open, title, titleIsTranslated = false, description, confirmLabel, confirmVariant = "default", busy = false, onCancel, onConfirm, confirmControl, content, confirmationPhrase, confirmationResetKey, align = "default" }: Props) {
   const { t: tAdmin } = useTranslation("admin");
   const { t: tCommon } = useTranslation("common");
   const resetKey = `${open}:${title}:${confirmationPhrase ?? ""}:${String(confirmationResetKey ?? "")}`;
@@ -36,28 +37,54 @@ export function AdminConfirmDialog({ open, title, titleIsTranslated = false, des
 
   if (!open) return null;
 
+  const centered = align === "center";
+
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/45 p-4" role="presentation">
-      <div className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-5 shadow-2xl" role="alertdialog" aria-modal="true" aria-labelledby="admin-confirm-title" aria-describedby="admin-confirm-description">
-        <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-200">
-            <AlertTriangle size={19} />
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex min-w-0 items-start justify-between gap-3">
-              <h2 id="admin-confirm-title" className="break-words text-base font-semibold text-foreground">{titleIsTranslated ? title : tAdmin(title)}</h2>
-              <button type="button" aria-label={tCommon("accessibility.closeConfirmation")} onClick={onCancel} disabled={busy} className="rounded-md p-1 text-muted-foreground hover:bg-secondary disabled:opacity-50">
-                <X size={17} />
-              </button>
+      <div
+        data-align={align}
+        className={`max-h-[calc(100dvh-2rem)] w-full overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card shadow-2xl ${centered ? "max-w-lg p-6 text-center" : "max-w-md p-5"}`}
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="admin-confirm-title"
+        aria-describedby="admin-confirm-description"
+      >
+        {centered ? (
+          <div className="relative">
+            <button type="button" aria-label={tCommon("accessibility.closeConfirmation")} onClick={onCancel} disabled={busy} className="absolute right-0 top-0 rounded-md p-1 text-muted-foreground hover:bg-secondary disabled:opacity-50">
+              <X size={17} />
+            </button>
+            <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-200">
+              <AlertTriangle size={20} />
             </div>
+            <h2 id="admin-confirm-title" className="break-words px-7 text-base font-semibold text-foreground">{titleIsTranslated ? title : tAdmin(title)}</h2>
             <div id="admin-confirm-description" className="mt-2 text-sm leading-5 text-muted-foreground">
               {typeof description === "string" ? tAdmin(description) : description}
             </div>
-        {content}
+            {content && <div className="text-left">{content}</div>}
           </div>
-        </div>
+        ) : (
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-200">
+              <AlertTriangle size={19} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 items-start justify-between gap-3">
+                <h2 id="admin-confirm-title" className="break-words text-base font-semibold text-foreground">{titleIsTranslated ? title : tAdmin(title)}</h2>
+                <button type="button" aria-label={tCommon("accessibility.closeConfirmation")} onClick={onCancel} disabled={busy} className="rounded-md p-1 text-muted-foreground hover:bg-secondary disabled:opacity-50">
+                  <X size={17} />
+                </button>
+              </div>
+              <div id="admin-confirm-description" className="mt-2 text-sm leading-5 text-muted-foreground">
+                {typeof description === "string" ? tAdmin(description) : description}
+              </div>
+              {content}
+            </div>
+          </div>
+        )}
         <ConfirmationActions
           key={resetKey}
+          align={align}
           phrase={confirmationPhrase}
           confirmLabel={confirmLabel}
           confirmVariant={confirmVariant}
@@ -71,17 +98,25 @@ export function AdminConfirmDialog({ open, title, titleIsTranslated = false, des
   );
 }
 
-function ConfirmationActions({ phrase, confirmLabel, confirmVariant, busy, onCancel, onConfirm, confirmControl }: Pick<Props, "confirmLabel" | "confirmVariant" | "busy" | "onCancel" | "onConfirm" | "confirmControl"> & { phrase?: string }) {
+function ConfirmationActions({ align, phrase, confirmLabel, confirmVariant, busy, onCancel, onConfirm, confirmControl }: Pick<Props, "confirmLabel" | "confirmVariant" | "busy" | "onCancel" | "onConfirm" | "confirmControl"> & { align: "default" | "center"; phrase?: string }) {
   const { t: tAdmin } = useTranslation("admin");
   const { t: tCommon } = useTranslation("common");
   const [typedConfirmation, setTypedConfirmation] = useState("");
+  const centered = align === "center";
 
   return <>
-    {phrase && <label className="mt-5 block text-sm">
+    {phrase && <label className={`mt-5 block text-sm ${centered ? "text-center" : ""}`}>
       <span className="block text-muted-foreground">{tAdmin("accessControl.confirm.typePhrase", { phrase })}</span>
-      <input aria-label={tAdmin("accessControl.confirm.typePhraseLabel")} value={typedConfirmation} onChange={(event) => setTypedConfirmation(event.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2" autoComplete="off" />
+      <input
+        aria-label={tAdmin("accessControl.confirm.typePhraseLabel")}
+        value={typedConfirmation}
+        onChange={(event) => setTypedConfirmation(event.target.value)}
+        placeholder={centered ? phrase : undefined}
+        className={`mt-1.5 rounded-lg border border-border bg-background px-3 py-2 ${centered ? "mx-auto block w-full max-w-[260px] text-center font-semibold tracking-wider" : "w-full"}`}
+        autoComplete="off"
+      />
     </label>}
-    <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-end">
+    <div data-confirm-actions="true" className={`mt-5 flex flex-col gap-2 sm:flex-row ${centered ? "sm:justify-center" : "sm:justify-end"}`}>
       <Button autoFocus variant="outline" onClick={onCancel} disabled={busy}>{tCommon("actions.cancel")}</Button>
       {confirmControl ?? <Button variant={confirmVariant} onClick={onConfirm} disabled={busy || Boolean(phrase && typedConfirmation !== phrase)}>{busy ? tCommon("states.processingEllipsis") : tAdmin(confirmLabel)}</Button>}
     </div>

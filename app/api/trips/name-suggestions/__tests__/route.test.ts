@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CUSTOMER_CAPABILITY } from "@/lib/auth/customer-capabilities";
+import { WorkloadUnavailableError } from "@/lib/operations/workload";
 
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
@@ -7,6 +8,9 @@ const mocks = vi.hoisted(() => ({
   resolveCapability: vi.fn(),
   capabilityFailure: vi.fn(),
   callGemini: vi.fn(),
+  reserveAiQuota: vi.fn(),
+  reserveGuestRateLimit: vi.fn(),
+  withPortalWorkload: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.createClient }));
@@ -15,9 +19,18 @@ vi.mock("@/lib/auth/customer-capabilities.server", () => ({
   customerCapabilityFailure: mocks.capabilityFailure,
 }));
 vi.mock("@/lib/admin-ai/gemini", () => ({ callGemini: mocks.callGemini }));
+vi.mock("@/lib/rate-limit/ai", () => ({ reserveAiQuota: mocks.reserveAiQuota }));
+vi.mock("@/lib/checkout/guest-session", () => ({ reserveGuestRateLimit: mocks.reserveGuestRateLimit }));
+vi.mock("@/lib/operations/workload", async (original) => ({
+  ...await original<typeof import("@/lib/operations/workload")>(),
+  withPortalWorkload: mocks.withPortalWorkload,
+}));
 
 const { POST } = await import("../route");
-const { __resetTripNameSuggestionRouteStateForTests } = await import("../route-state");
+const {
+  consumeTripNameSuggestionRateLimit,
+  __resetTripNameSuggestionRouteStateForTests,
+} = await import("../route-state");
 
 function request(body: unknown = {
   idea: "Penang",
@@ -40,6 +53,9 @@ describe("POST /api/trips/name-suggestions", () => {
     mocks.getUser.mockResolvedValue({ data: { user: { id: "user-1", email: "alice@example.com" } }, error: null });
     mocks.resolveCapability.mockResolvedValue({ allowed: true, blockerCode: null });
     mocks.capabilityFailure.mockReturnValue(null);
+    mocks.reserveAiQuota.mockResolvedValue(true);
+    mocks.reserveGuestRateLimit.mockResolvedValue(true);
+    mocks.withPortalWorkload.mockImplementation(async (_scope: string, work: () => Promise<unknown>) => work());
     mocks.callGemini.mockResolvedValue(JSON.stringify({ suggestions: [
       "Penang 3D2N Escape",
       "Discover Penang",
@@ -199,5 +215,64 @@ describe("POST /api/trips/name-suggestions", () => {
     }
     expect((await POST(request())).status).toBe(429);
     expect(mocks.callGemini).toHaveBeenCalledTimes(10);
+  });
+
+  it("falls back to deterministic naming when shared AI quota is exhausted", async () => {
+    mocks.reserveAiQuota.mockResolvedValueOnce(false);
+
+    const response = await POST(request());
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(mocks.reserveAiQuota).toHaveBeenCalledWith(expect.any(Request), "trip-name", "user-1", 10);
+    expect(mocks.withPortalWorkload).not.toHaveBeenCalled();
+    expect(mocks.callGemini).not.toHaveBeenCalled();
+    expect(body.data).toEqual({
+      suggestions: ["Penang 3D2N", "Penang Escape", "Penang Getaway"],
+      aiAvailable: false,
+      duration: { days: 3, nights: 2 },
+    });
+  });
+
+  it("falls back to deterministic naming when global trip-name quota is exhausted", async () => {
+    mocks.reserveGuestRateLimit.mockResolvedValueOnce(false);
+
+    const response = await POST(request());
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(mocks.reserveGuestRateLimit).toHaveBeenCalledWith("ai:trip-name:all", 30, 60);
+    expect(mocks.withPortalWorkload).not.toHaveBeenCalled();
+    expect(mocks.callGemini).not.toHaveBeenCalled();
+    expect(body.data.aiAvailable).toBe(false);
+    expect(body.data.suggestions).toEqual(["Penang 3D2N", "Penang Escape", "Penang Getaway"]);
+  });
+
+  it("falls back to deterministic naming when trip_ai workload is saturated", async () => {
+    mocks.withPortalWorkload.mockRejectedValueOnce(new WorkloadUnavailableError("busy"));
+
+    const response = await POST(request());
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(mocks.withPortalWorkload).toHaveBeenCalledWith("trip_ai", expect.any(Function), expect.any(AbortSignal));
+    expect(mocks.callGemini).not.toHaveBeenCalled();
+    expect(body.data.aiAvailable).toBe(false);
+    expect(body.data.suggestions).toEqual(["Penang 3D2N", "Penang Escape", "Penang Getaway"]);
+  });
+
+  it("bounds tracked users in rate-limit state with FIFO eviction at 1,000 users", () => {
+    const now = 1_000_000;
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      expect(consumeTripNameSuggestionRateLimit("user-0", now)).toBe(true);
+    }
+    expect(consumeTripNameSuggestionRateLimit("user-0", now)).toBe(false);
+
+    for (let index = 1; index <= 1_000; index += 1) {
+      expect(consumeTripNameSuggestionRateLimit(`user-${index}`, now)).toBe(true);
+    }
+
+    // Adding the 1,001st distinct user evicts user-0 via FIFO.
+    expect(consumeTripNameSuggestionRateLimit("user-0", now)).toBe(true);
   });
 });

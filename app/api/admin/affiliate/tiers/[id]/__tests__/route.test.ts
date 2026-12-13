@@ -1,14 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  getUser: vi.fn(),
-  isSuperAdmin: vi.fn(),
+  requireStaffPermission: vi.fn(),
   createServiceClient: vi.fn(),
 }));
 
-vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ auth: { getUser: mocks.getUser } }) }));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: mocks.createServiceClient }));
-vi.mock('@/lib/affiliate/admin-guard', () => ({ isSuperAdmin: mocks.isSuperAdmin }));
+vi.mock('@/lib/staff-permissions/server', () => ({ requireStaffPermission: mocks.requireStaffPermission }));
 
 const { PATCH } = await import('../route');
 
@@ -37,12 +35,11 @@ function mockUpdateReturns(row: Record<string, unknown> | null, error: { message
 describe('PATCH /api/admin/affiliate/tiers/[id]', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.getUser.mockResolvedValue({ data: { user: { id: 'admin-1' } } });
-    mocks.isSuperAdmin.mockResolvedValue(true);
+    mocks.requireStaffPermission.mockResolvedValue({ db: {}, user: { id: 'admin-1' }, response: null });
   });
 
-  it('requires super admin', async () => {
-    mocks.isSuperAdmin.mockResolvedValue(false);
+  it('requires admin.affiliate.manage permission', async () => {
+    mocks.requireStaffPermission.mockResolvedValue({ db: {}, user: { id: 'u' }, response: new Response(null, { status: 403 }) });
     const res = await callRoute({ activePeriodDays: 30 });
     expect(res.status).toBe(403);
   });

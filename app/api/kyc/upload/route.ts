@@ -224,26 +224,6 @@ export async function POST(request: Request) {
     return apiFail('CONFIRMATION_FAILED', 'Confirmed identity details could not be saved', 503);
   }
 
-  if (livenessChallengeId) {
-    const { error: bindError } = await service.rpc('bind_kyc_liveness_challenge_to_submission', {
-      p_submission_id: submissionId,
-      p_challenge_id: livenessChallengeId,
-      p_owner_user_id: user.id,
-    });
-    if (bindError) {
-      const { data: abandoned } = await authenticated.rpc('abandon_kyc_submission', { p_submission_id: submissionId });
-      if (abandoned !== true) return apiFail('CLEANUP_FAILED', 'KYC submission state could not be safely resolved', 500);
-      const message = bindError.message ?? '';
-      if (message.includes('kyc_liveness_upload_expired')) {
-        return apiFail('LIVENESS_EXPIRED', 'Your live verification video expired; please record again before submitting', 409);
-      }
-      if (message.includes('kyc_liveness_not_ready') || message.includes('kyc_liveness_challenge_not_found')) {
-        return apiFail('LIVENESS_REQUIRED', 'Complete live video verification before submitting KYC', 422);
-      }
-      return apiFail('LIVENESS_BIND_FAILED', 'Live verification video could not be attached to your submission', 503);
-    }
-  }
-
   const paths = buildKycEvidencePaths(user.id, submissionId, operationId, frontMimeType, backMimeType);
   const cleanup = async () => {
     // `abandon_kyc_submission` is the state reconciliation step: it returns
@@ -273,6 +253,27 @@ export async function POST(request: Request) {
       if (backUpload.error) {
         if (!await cleanup()) return apiFail('CLEANUP_FAILED', 'KYC submission state could not be safely resolved', 500);
         return apiFail('UPLOAD_FAILED', 'Unable to upload KYC documents', 502);
+      }
+    }
+
+    // Bind the liveness challenge only after document images are durably staged
+    // so transient Storage failures never consume or orphan an uploaded challenge.
+    if (livenessChallengeId) {
+      const { error: bindError } = await service.rpc('bind_kyc_liveness_challenge_to_submission', {
+        p_submission_id: submissionId,
+        p_challenge_id: livenessChallengeId,
+        p_owner_user_id: user.id,
+      });
+      if (bindError) {
+        if (!await cleanup()) return apiFail('CLEANUP_FAILED', 'KYC submission state could not be safely resolved', 500);
+        const message = bindError.message ?? '';
+        if (message.includes('kyc_liveness_upload_expired')) {
+          return apiFail('LIVENESS_EXPIRED', 'Your live verification video expired; please record again before submitting', 409);
+        }
+        if (message.includes('kyc_liveness_not_ready') || message.includes('kyc_liveness_challenge_not_found')) {
+          return apiFail('LIVENESS_REQUIRED', 'Complete live video verification before submitting KYC', 422);
+        }
+        return apiFail('LIVENESS_BIND_FAILED', 'Live verification video could not be attached to your submission', 503);
       }
     }
 

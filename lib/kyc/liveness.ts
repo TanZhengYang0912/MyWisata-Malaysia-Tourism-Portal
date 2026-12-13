@@ -19,7 +19,7 @@ const DIRECTIONS = ['left', 'right'] as const;
 const FINGER_COUNTS = [2, 3, 4, 5] as const;
 
 export function isKycLivenessRequired(): boolean {
-  return process.env.KYC_LIVENESS_REQUIRED === 'true';
+  return process.env.KYC_LIVENESS_REQUIRED !== 'false';
 }
 
 export function kycLivenessMaxBytes(): number {

@@ -76,6 +76,8 @@ export type KycOcrResult = {
   issuerCountry?: string | null;
   nationality?: string | null;
   mrzStatus?: 'valid' | 'invalid' | 'unreadable' | 'unsupported';
+  /** Bounded server-side YYMMDD used only for post-OCR DOB/age cross-checks; API routes must not emit it. */
+  mrzBirthDate?: string;
   visualComparisonStatus?: 'consistent' | 'conflict' | 'incomplete';
   visualMismatchFields?: string[];
   visualMissingFields?: string[];
@@ -89,6 +91,8 @@ export type KycOcrPreviewResult = {
   issuerCountry?: string | null;
   nationality?: string | null;
   mrzStatus?: 'valid' | 'invalid' | 'unreadable' | 'unsupported';
+  /** Bounded server-side YYMMDD used only for post-OCR DOB/age cross-checks; API routes must not emit it. */
+  mrzBirthDate?: string;
   visualComparisonStatus?: 'consistent' | 'conflict' | 'incomplete';
   /** Reduced, image-bound evidence for fields the customer may compare in the preview. */
   passportFieldEvidence?: { holderName?: 'matched' | 'missing' | 'conflict'; documentNumber?: 'matched' | 'missing' | 'conflict' };
@@ -108,6 +112,7 @@ type ExtractedOcr = {
   issuerCountry?: unknown;
   nationality?: unknown;
   mrzStatus?: unknown;
+  mrzBirthDate?: unknown;
   visualComparisonStatus?: unknown;
   visualMismatchFields?: unknown;
   visualMissingFields?: unknown;
@@ -262,9 +267,11 @@ export async function extractKycPreviewFields(input: Pick<KycOcrInput, 'document
           ? { documentNumber: visualFieldStatuses.document_number as 'matched' | 'missing' | 'conflict' } : {}),
       }
       : undefined;
+    const mrzBirthDate = typeof fields.mrzBirthDate === 'string' && /^\d{6}$/.test(fields.mrzBirthDate)
+      ? fields.mrzBirthDate : undefined;
     return { status: fields.unreadable === true || !documentNumber ? 'unreadable' : 'extracted', holderName, documentNumber,
       expiryDate: nullableDate(fields.expiryDate), issuerCountry: nullableText(fields.issuerCountry, 2)?.toUpperCase() ?? null,
-      nationality: nullableText(fields.nationality, 2)?.toUpperCase() ?? null, mrzStatus, visualComparisonStatus, passportFieldEvidence,
+      nationality: nullableText(fields.nationality, 2)?.toUpperCase() ?? null, mrzStatus, ...(mrzBirthDate ? { mrzBirthDate } : {}), visualComparisonStatus, passportFieldEvidence,
       visualMissingFields: Array.isArray(fields.visualMissingFields) ? fields.visualMissingFields.filter((field): field is string => typeof field === 'string' && /^[a-z_]{1,40}$/.test(field)).slice(0, 8) : undefined,
       confidence, providerModel };
   } catch (error) {

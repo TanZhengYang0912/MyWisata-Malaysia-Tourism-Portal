@@ -67,6 +67,13 @@ describe("trip duration", () => {
     expect(() => tripDuration("2026-02-30", "2026-03-02")).toThrow(RangeError);
     expect(() => tripDuration("2026-09-19", "2026-09-17")).toThrow(RangeError);
   });
+
+  it("rejects trip spans exceeding 90 days to bound itinerary expansion", () => {
+    expect(tripDuration("2026-01-01", "2026-03-31")).toEqual({ days: 90, nights: 89 });
+    expect(() => tripDuration("2026-01-01", "2026-04-01")).toThrow(RangeError);
+    expect(() => tripDuration("2026-01-01", "2026-04-02")).toThrow(RangeError);
+    expect(() => parseSubmittedTripDates("2026-01-01", "2026-04-02")).toThrow(RangeError);
+  });
 });
 
 describe("trip name suggestions", () => {

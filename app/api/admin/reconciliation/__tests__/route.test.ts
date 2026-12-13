@@ -11,6 +11,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => ({ auth: { getUser: mocks.getUser }, rpc: mocks.rpc })),
 }));
+vi.mock('@/lib/auth/staff-assurance', () => ({
+  requireStaffAssurance: vi.fn(async () => null),
+}));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: vi.fn(() => ({ rpc: mocks.serviceRpc })) }));
 vi.mock('@/lib/admin/reconciliation', () => ({ getOrderMoneyReconciliation: mocks.getOrderMoneyReconciliation, getEventReservationOperations: mocks.getEventReservationOperations }));
 

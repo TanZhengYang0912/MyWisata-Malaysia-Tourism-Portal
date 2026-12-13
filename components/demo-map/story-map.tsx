@@ -22,6 +22,7 @@ import type { StateCounts } from "./malaysia-state-map";
 import { MyLawatanExploreMap } from "./mylawatan-explore-map";
 import { MALAYSIA_DESTINATIONS } from "@/lib/customer/malaysia-destinations";
 import { HIDDEN_GEM_SYMBOL } from "@/lib/i18n/invariant-tokens";
+import { localizeMalaysiaDestination, localizeMalaysiaState } from "@/lib/i18n/malaysia-states";
 import { ReferencePrice } from "@/components/shared/reference-price";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -78,7 +79,9 @@ function StateDetailPanel({
 }) {
   const { t } = useTranslation("customer");
   const selectedState = selectedStateId ? getState(selectedStateId) : undefined;
+  const selectedStateLabel = selectedState ? localizeMalaysiaState(selectedState.name, t) : undefined;
   const selectedDestination = selectedState ? MALAYSIA_DESTINATIONS.find((destination) => destination.state === selectedState.name) : undefined;
+  const localizedDestination = selectedDestination ? localizeMalaysiaDestination(selectedDestination, t) : undefined;
   const placeCount = selectedStateId ? (stateCounts[selectedStateId] ?? []).reduce((total, bucket) => total + bucket.count, 0) : 0;
   const highlights = selectedStateId
     ? activities.filter((activity) => activityToMapPlace(activity).stateId === selectedStateId).slice(0, 3)
@@ -96,32 +99,32 @@ function StateDetailPanel({
           <MapPin size={18} className="text-cta-orange" aria-hidden="true" />
         </div>
         <h2 className="mt-3 font-[family-name:var(--font-display)] text-2xl font-bold leading-tight text-foreground sm:text-3xl">
-          {selectedStateId ? selectedState?.name ?? t("ui.map.selectedState") : t("ui.map.selectStateToExplore")}
+          {selectedStateId ? selectedStateLabel ?? t("ui.map.selectedState") : t("ui.map.selectStateToExplore")}
         </h2>
 
         {selectedState ? (
           <>
-            {selectedDestination && (
+            {selectedDestination && localizedDestination && (
               <div data-destination-photo-card className="group relative mt-4 [perspective:1000px]">
                 <div aria-hidden="true" className="absolute inset-2 translate-x-2 translate-y-2 rounded-2xl bg-accent/25 shadow-lg transition-transform duration-500 motion-safe:group-hover:translate-x-3 motion-safe:group-hover:translate-y-3 motion-reduce:transition-none" />
                 <div className="relative h-36 overflow-hidden rounded-2xl border border-border bg-secondary shadow-[0_12px_24px_rgba(1,0,102,0.16)] transition-[transform,box-shadow] duration-500 transform-gpu motion-safe:group-hover:-translate-y-1 motion-safe:group-hover:rotate-[0.35deg] motion-safe:group-hover:shadow-[0_20px_34px_rgba(1,0,102,0.24)] motion-reduce:transform-none motion-reduce:transition-none sm:h-44">
                   <Image
                     src={selectedDestination.image}
-                    alt={selectedDestination.attraction}
+                    alt={localizedDestination.attraction}
                     fill
                     sizes="(max-width: 1024px) 100vw, 280px"
                     className="object-cover transition-transform duration-700 motion-safe:group-hover:scale-[1.04] motion-reduce:transition-none"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-primary/75 via-primary/10 to-transparent" />
                   <div className="absolute inset-x-3 bottom-3">
-                    <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-white/75">{selectedDestination.zone}</p>
-                    <p className="mt-1 text-sm font-bold text-white">{selectedDestination.attraction}</p>
+                    <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-white/75">{localizedDestination.zone}</p>
+                    <p className="mt-1 text-sm font-bold text-white">{localizedDestination.attraction}</p>
                   </div>
                 </div>
               </div>
             )}
             <p className="mt-2 text-sm leading-6 text-muted-foreground">
-              {selectedDestination?.tagline ?? (placeCount > 0 ? t("ui.map.placesReady", { count: placeCount }) : t("ui.map.noPublishedPlaces"))}
+              {localizedDestination?.tagline ?? (placeCount > 0 ? t("ui.map.placesReady", { count: placeCount }) : t("ui.map.noPublishedPlaces"))}
             </p>
             <div className="mt-5 grid grid-cols-2 gap-2">
               <div className="rounded-2xl bg-secondary px-3 py-3">
@@ -199,7 +202,7 @@ function StateDetailPanel({
               </SelectItem>
               {DEMO_STATES.map((state) => (
                 <SelectItem key={state.id} value={state.id} className="min-h-11 rounded-xl px-3 py-2 font-medium data-[highlighted]:bg-secondary data-[highlighted]:text-primary">
-                  <StateOptionContent stateId={state.id} label={state.name} />
+                  <StateOptionContent stateId={state.id} label={localizeMalaysiaState(state.name, t)} />
                 </SelectItem>
               ))}
             </SelectContent>
@@ -211,7 +214,7 @@ function StateDetailPanel({
         {selectedState ? (
           <>
             <button type="button" onClick={() => document.getElementById("explore-experiences")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-primary px-4 py-3 text-xs font-bold text-white transition hover:bg-primary/90">
-              {t("ui.map.viewStatePlaces", { state: selectedState.name })} <ArrowRight size={14} aria-hidden="true" />
+              {t("ui.map.viewStatePlaces", { state: selectedStateLabel ?? selectedState.name })} <ArrowRight size={14} aria-hidden="true" />
             </button>
             <button type="button" onClick={() => onSelectState(null)} className="rounded-full border border-border px-4 py-3 text-xs font-bold text-muted-foreground transition hover:border-primary hover:text-primary">{t("ui.map.allStatesTerritories")}</button>
           </>
@@ -400,7 +403,7 @@ export function StoryMap({
                     {selectedActivity.sponsorship && <span className="rounded-full bg-amber-100 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-amber-900">{t("ui.labels.sponsored")}</span>}
                   </div>
                   <h2 className="mt-2 truncate font-[family-name:var(--font-display)] text-xl font-bold text-foreground">{selectedActivity.name}</h2>
-                  <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground"><MapPin size={12} />{selectedActivity.outlet.city} · {selectedActivity.outlet.state}</p>
+                  <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground"><MapPin size={12} />{selectedActivity.outlet.city} · {localizeMalaysiaState(selectedActivity.outlet.state, t)}</p>
                 </div>
                 <SaveToggleButton appearance="icon" saved={saved} iconSize={17} aria-label={t(saved ? "ui.map.removeSavedPlace" : "ui.map.savePlace")} onClick={() => { if (!gate(CUSTOMER_CAPABILITY.ACCOUNT_MUTATION)) return; void toggleSaved(selectedActivity.id); }} className="p-2" />
                 <button type="button" aria-label={t("ui.actions.cancel")} onClick={() => setSelectedPlaceId(null)} className="rounded-xl bg-secondary p-2 text-primary hover:bg-muted"><X size={17} /></button>

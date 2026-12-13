@@ -51,7 +51,14 @@ function cacheKey(input: { latitude: number; longitude: number; date: string }) 
   return `${rounded(input.latitude)},${rounded(input.longitude)},${input.date}`;
 }
 
+export function isValidIsoCalendarDate(date: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const parsed = new Date(`${date}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
+}
+
 function dayDifference(date: string, now: Date) {
+  if (!isValidIsoCalendarDate(date)) return Number.NaN;
   const target = Date.parse(`${date}T00:00:00Z`);
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kuala_Lumpur",
@@ -62,6 +69,29 @@ function dayDifference(date: string, now: Date) {
   const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
   const today = Date.parse(`${values.year}-${values.month}-${values.day}T00:00:00Z`);
   return Number.isFinite(target) ? Math.round((target - today) / 86_400_000) : Number.NaN;
+}
+
+export function utcDayDifference(date: string, now: Date) {
+  if (!isValidIsoCalendarDate(date)) return Number.NaN;
+  const target = Date.parse(`${date}T00:00:00Z`);
+  const todayUtc = Date.parse(`${now.toISOString().slice(0, 10)}T00:00:00Z`);
+  return Number.isFinite(target) ? Math.round((target - todayUtc) / 86_400_000) : Number.NaN;
+}
+
+export class ForecastOutOfHorizonError extends Error {}
+
+export async function readOpenMeteoResponseText(response: Response, days: number) {
+  if (!response.ok) {
+    if (response.status === 400 && days >= 0) {
+      const errorText = await readResponseTextWithLimit(response).catch(() => "");
+      if (errorText.toLowerCase().includes("out of allowed range")) {
+        throw new ForecastOutOfHorizonError(`Open-Meteo returned ${response.status} out of allowed range`);
+      }
+    }
+    void response.body?.cancel();
+    throw new Error(`Open-Meteo returned ${response.status}`);
+  }
+  return readResponseTextWithLimit(response);
 }
 
 function unavailable(
@@ -125,12 +155,14 @@ export async function getOpenMeteoForecast(
   const now = options?.now?.() ?? new Date();
   const fetchedAt = now.toISOString();
   const days = dayDifference(input.date, now);
+  const utcDays = utcDayDifference(input.date, now);
   if (!Number.isFinite(input.latitude) || !Number.isFinite(input.longitude)
     || input.latitude < -90 || input.latitude > 90 || input.longitude < -180 || input.longitude > 180
-    || !Number.isFinite(days) || days < 0) {
+    || !Number.isFinite(days)) {
     return unavailable(input, fetchedAt);
   }
-  if (days > 15) return unavailable(input, fetchedAt, "unavailable_yet");
+  if (days < 0) return unavailable(input, fetchedAt, "unavailable_past");
+  if (days > 15 || utcDays > 15) return unavailable(input, fetchedAt, "unavailable_yet");
 
   const key = cacheKey(input);
   const cached = completed.get(key);
@@ -172,12 +204,11 @@ export async function getOpenMeteoForecast(
       const signal = options?.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal;
       const text = await withWeatherForecastProviderSlot(async () => {
         const providerResponse = await (options?.fetcher ?? fetch)(url, {
-        cache: "no-store",
-        redirect: "error",
-        signal,
-      });
-      if (!providerResponse.ok) throw new Error(`Open-Meteo returned ${providerResponse.status}`);
-        return readResponseTextWithLimit(providerResponse);
+          cache: "no-store",
+          redirect: "error",
+          signal,
+        });
+        return readOpenMeteoResponseText(providerResponse, days);
       }, signal);
       if (text === null) throw new Error('Weather provider busy');
       const parsed = payloadSchema.safeParse(JSON.parse(text));
@@ -226,7 +257,16 @@ export async function getOpenMeteoForecast(
       });
       pruneCompletedCache();
       return nextValue;
-    } catch {
+    } catch (error) {
+      if (error instanceof ForecastOutOfHorizonError) {
+        return unavailable(input, fetchedAt, "unavailable_yet");
+      }
+      if (!options?.signal?.aborted) {
+        console.warn("[weather] Open-Meteo forecast unavailable", {
+          date: input.date,
+          error: error instanceof Error ? error.message : "unknown",
+        });
+      }
       if (cached && cached.staleUntil > nowMs) return { ...cached.value, stale: true };
       return unavailable(input, fetchedAt);
     } finally {

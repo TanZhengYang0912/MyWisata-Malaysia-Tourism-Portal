@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { processClaimedTranslationJob, splitTranslationText, type TranslationJob } from '../worker';
+import {
+  processClaimedTranslationJob,
+  processEntityTranslationBatch,
+  splitTranslationText,
+  type TranslationJob,
+} from '../worker';
 import { sourceHash } from '@/lib/recommendations/content-localization';
 
 const job: TranslationJob = {
@@ -140,5 +145,95 @@ describe('processClaimedTranslationJob', () => {
       expect(chunks.join('')).toBe(sourceText);
       expect(chunks.at(-1)).toContain('Final restriction');
     }
+  });
+});
+
+describe('processEntityTranslationBatch', () => {
+  it('translates multiple short fields of one entity in a single JSON call and one budget slot', async () => {
+    const titleJob: TranslationJob = {
+      id: 'job-title',
+      entity_type: 'promotion_campaign',
+      entity_key: 'camp-1',
+      field: 'title',
+      locale: 'zh-CN',
+      source_hash: sourceHash('Heritage Walk KL'),
+      attempts: 1,
+      lease_token: 'lease-title',
+    };
+    const descJob: TranslationJob = {
+      id: 'job-desc',
+      entity_type: 'promotion_campaign',
+      entity_key: 'camp-1',
+      field: 'description',
+      locale: 'zh-CN',
+      source_hash: sourceHash('Walk through old town Kuala Lumpur.'),
+      attempts: 1,
+      lease_token: 'lease-desc',
+    };
+    const loadSource = vi.fn(async (target: TranslationJob) => (
+      target.field === 'title'
+        ? { entityType: 'promotion_campaign' as const, entityId: 'camp-1', field: 'title' as const, sourceText: 'Heritage Walk KL' }
+        : { entityType: 'promotion_campaign' as const, entityId: 'camp-1', field: 'description' as const, sourceText: 'Walk through old town Kuala Lumpur.' }
+    ));
+    const complete = vi.fn().mockResolvedValue(true);
+    const deps = dependencies({
+      loadSource,
+      complete,
+      generate: vi.fn().mockResolvedValue({
+        available: true,
+        provider: 'gemini',
+        model: 'gemini-flash-lite-latest',
+        content: '```json\n{"title":"吉隆坡古迹漫步","description":"漫步吉隆坡老城区。"}\n```',
+      }),
+    });
+
+    const outcomes = await processEntityTranslationBatch([titleJob, descJob], deps);
+
+    expect(outcomes).toEqual(['completed', 'completed']);
+    expect(deps.reserveGlobalBudget).toHaveBeenCalledTimes(1);
+    expect(deps.generate).toHaveBeenCalledTimes(1);
+    expect(complete).toHaveBeenCalledTimes(2);
+    expect(complete).toHaveBeenCalledWith(titleJob, '吉隆坡古迹漫步', 'gemini', 'gemini-flash-lite-latest');
+    expect(complete).toHaveBeenCalledWith(descJob, '漫步吉隆坡老城区。', 'gemini', 'gemini-flash-lite-latest');
+  });
+
+  it('falls back to individual field jobs when batch JSON output is malformed', async () => {
+    const titleJob: TranslationJob = {
+      id: 'job-title',
+      entity_type: 'promotion_campaign',
+      entity_key: 'camp-1',
+      field: 'title',
+      locale: 'zh-CN',
+      source_hash: sourceHash('Heritage Walk KL'),
+      attempts: 1,
+      lease_token: 'lease-title',
+    };
+    const summaryJob: TranslationJob = {
+      id: 'job-summary',
+      entity_type: 'promotion_campaign',
+      entity_key: 'camp-1',
+      field: 'summary',
+      locale: 'zh-CN',
+      source_hash: sourceHash('City heritage trail.'),
+      attempts: 1,
+      lease_token: 'lease-summary',
+    };
+    const loadSource = vi.fn(async (target: TranslationJob) => (
+      target.field === 'title'
+        ? { entityType: 'promotion_campaign' as const, entityId: 'camp-1', field: 'title' as const, sourceText: 'Heritage Walk KL' }
+        : { entityType: 'promotion_campaign' as const, entityId: 'camp-1', field: 'summary' as const, sourceText: 'City heritage trail.' }
+    ));
+    const complete = vi.fn().mockResolvedValue(true);
+    const generate = vi.fn()
+      .mockResolvedValueOnce({ available: true, provider: 'gemini', model: 'gemini-flash-lite-latest', content: 'not valid json' })
+      .mockResolvedValueOnce({ available: true, provider: 'gemini', model: 'gemini-flash-lite-latest', content: `吉隆坡古迹漫步${completionMarker}` })
+      .mockResolvedValueOnce({ available: true, provider: 'gemini', model: 'gemini-flash-lite-latest', content: `城市遗产路线。${completionMarker}` });
+    const deps = dependencies({ loadSource, complete, generate });
+
+    const outcomes = await processEntityTranslationBatch([titleJob, summaryJob], deps);
+
+    expect(outcomes).toEqual(['completed', 'completed']);
+    expect(complete).toHaveBeenCalledWith(titleJob, '吉隆坡古迹漫步', 'gemini', 'gemini-flash-lite-latest');
+    expect(complete).toHaveBeenCalledWith(summaryJob, '城市遗产路线。', 'gemini', 'gemini-flash-lite-latest');
   });
 });

@@ -5,6 +5,7 @@ import { useState } from "react";
 import geoJson from "@/lib/demo-map/malaysia-states.json";
 import { DEMO_STATES } from "@/lib/demo-map/data";
 import { featureToPath, geometryBounds, projectPoint, type GeoBounds, type GeoJsonGeometry } from "@/lib/demo-map/geo";
+import { localizeMalaysiaState } from "@/lib/i18n/malaysia-states";
 
 // This plate intentionally follows the supplied reference: the two Malaysian
 // regions are framed independently so both landmasses are immediately legible.
@@ -223,7 +224,7 @@ export function MalaysiaStateMap({
         const region = regionForState(activeState.id);
         const point = projected({ lat: activeState.label[1], lng: activeState.label[0] }, region);
         const placement = visibleStateLabelPlacement(STATE_LABEL_LAYOUT[activeState.id] ?? { region, x: point.x, y: point.y, side: "right" as const, elbowX: point.x });
-        const width = stateLabelWidth(activeState.name);
+        const width = stateLabelWidth(localizeMalaysiaState(activeState.name, t));
         return { point, placement, width };
       })()
     : null;
@@ -299,7 +300,8 @@ export function MalaysiaStateMap({
           const region = regionForState(state.id);
           const point = projected({ lat: state.label[1], lng: state.label[0] }, region);
           const placement = visibleStateLabelPlacement(STATE_LABEL_LAYOUT[state.id] ?? { region, x: point.x, y: point.y, side: "right" as const, elbowX: point.x });
-          const width = stateLabelWidth(state.name);
+          const stateLabel = localizeMalaysiaState(state.name, t);
+          const width = stateLabelWidth(stateLabel);
           const boxX = placement.side === "left" ? placement.x : placement.x - width;
           const places = statePlacesCount(stateCounts, state.id);
           return (
@@ -307,7 +309,7 @@ export function MalaysiaStateMap({
               key={`label-${state.id}`}
               type="button"
               data-state-label={state.id}
-              aria-label={`${t("ui.map.viewDestination")} ${state.name}`}
+              aria-label={`${t("ui.map.viewDestination")} ${stateLabel}`}
               aria-pressed={state.id === selectedStateId}
               onMouseEnter={() => setHoveredStateId(state.id)}
               onMouseLeave={() => setHoveredStateId((current) => (current === state.id ? null : current))}
@@ -315,7 +317,7 @@ export function MalaysiaStateMap({
               className="pointer-events-auto absolute -translate-y-1/2 overflow-hidden rounded-xl border border-[#010066] bg-[#010066] px-3 py-2 text-left text-white shadow-[0_8px_22px_rgba(1,0,102,0.2)] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#010066] focus-visible:ring-offset-1"
               style={{ left: `${(boxX / WIDTH) * 100}%`, top: `${((placement.y - MAP_VIEWBOX_TOP) / MAP_VIEWBOX_HEIGHT) * 100}%`, width: `clamp(128px, ${(width / WIDTH) * 100}%, 240px)` }}
             >
-              <span className="block truncate text-xs font-bold leading-none 2xl:text-sm">{state.name}</span>
+              <span className="block truncate text-xs font-bold leading-none 2xl:text-sm">{stateLabel}</span>
               <span className="mt-1 block truncate text-[10px] leading-none text-white/70">
                 {places} {t(places === 1 ? "ui.labels.place" : "ui.labels.places")}
               </span>

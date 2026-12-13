@@ -53,25 +53,16 @@ type RecorderError =
   | "too_large"
   | "upload_failed";
 
-export function formatKycLivenessStep(
-  step: KycLivenessPromptStep,
-  t: (key: string, opts?: Record<string, unknown>) => string,
-  prefix: "ui.kyc.liveness" | "kyc.liveness",
-): string {
-  if (step.type === "turn_head") {
-    return t(`${prefix}.stepTurnHead.${step.direction}`);
-  }
-  return t(`${prefix}.stepShowFingers`, { count: step.count });
-}
-
 export function KycLivenessRecorderDialog({
   open,
   onOpenChange,
   onVerified,
+  onChallengeIssued,
 }: {
   open: boolean;
   onOpenChange(open: boolean): void;
   onVerified(result: VerifiedLivenessChallenge): void;
+  onChallengeIssued?(challengeId: string): void;
 }) {
   const { t } = useTranslation("customer");
   const liveVideoRef = useRef<HTMLVideoElement>(null);
@@ -84,6 +75,7 @@ export function KycLivenessRecorderDialog({
   const tickTimerRef = useRef<number | null>(null);
   const requestRef = useRef(0);
   const openRef = useRef(open);
+  const onChallengeIssuedRef = useRef(onChallengeIssued);
 
   const [cameraReady, setCameraReady] = useState(false);
   const [challengeLoading, setChallengeLoading] = useState(false);
@@ -129,10 +121,12 @@ export function KycLivenessRecorderDialog({
     setCameraReady(false);
   }, [clearTimers]);
 
-  const loadChallenge = useCallback(async (forceNew = false) => {
+  const loadChallenge = useCallback(async (forceNew = false, options?: { preserveError?: boolean }) => {
     setChallengeLoading(true);
-    setError(null);
-    setServerError(null);
+    if (!options?.preserveError) {
+      setError(null);
+      setServerError(null);
+    }
     try {
       const response = await fetch("/api/kyc/liveness/challenge", {
         method: "POST",
@@ -147,6 +141,7 @@ export function KycLivenessRecorderDialog({
         setChallenge(null);
         return;
       }
+      onChallengeIssuedRef.current?.(body.data.challengeId);
       setChallenge({
         challengeId: body.data.challengeId,
         promptSteps: body.data.promptSteps as KycLivenessPromptStep[],
@@ -167,6 +162,7 @@ export function KycLivenessRecorderDialog({
   }, []);
 
   useEffect(() => { openRef.current = open; }, [open]);
+  useEffect(() => { onChallengeIssuedRef.current = onChallengeIssued; }, [onChallengeIssued]);
 
   useEffect(() => {
     if (!open) return;
@@ -326,7 +322,7 @@ export function KycLivenessRecorderDialog({
         setError("upload_failed");
         if (body.error?.code === "LIVENESS_CHALLENGE_EXPIRED" || body.error?.code === "LIVENESS_CHALLENGE_USED") {
           clearPreview();
-          void loadChallenge(true);
+          void loadChallenge(true, { preserveError: true });
         }
         return;
       }
@@ -353,6 +349,7 @@ export function KycLivenessRecorderDialog({
     clearPreview();
     setError(null);
     setServerError(null);
+    void liveVideoRef.current?.play().catch(() => undefined);
   }
 
   const seconds = Math.min(
@@ -389,7 +386,11 @@ export function KycLivenessRecorderDialog({
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
                   {index + 1}
                 </span>
-                <span>{formatKycLivenessStep(step, t, "ui.kyc.liveness")}</span>
+                <span>
+                  {step.type === "turn_head"
+                    ? t(`ui.kyc.liveness.stepTurnHead.${step.direction}`)
+                    : t("ui.kyc.liveness.stepShowFingers", { count: step.count })}
+                </span>
               </li>
             ))}
           </ol>
@@ -424,7 +425,7 @@ export function KycLivenessRecorderDialog({
               className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-destructive px-3 py-1 text-xs font-semibold text-destructive-foreground"
             >
               <span className="h-2 w-2 rounded-full bg-current" />
-              {seconds}s / {maxSeconds}s
+              {t("ui.kyc.recordingSeconds", { seconds, maxSeconds })}
             </div>
           )}
           {(!cameraReady || challengeLoading) && !error && !previewUrl && (

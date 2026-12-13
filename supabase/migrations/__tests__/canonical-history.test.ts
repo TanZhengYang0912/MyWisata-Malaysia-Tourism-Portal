@@ -20,6 +20,11 @@ const approvedForwardMigrations = [
   "20261118013000_fix_wallet_topup_rpc_parameter_names.sql",
   "20261121175846_catalogue_translation_readiness.sql",
   "20261204214500_kyc_challenge_video_liveness.sql",
+  "20261204235000_restore_localized_email_delivery.sql",
+  "20261205011200_content_translation_priority.sql",
+  "20261205035200_vendor_outlet_content_translations.sql",
+  "20261208133500_kyc_fix_super_admin_and_gate_ready.sql",
+  "20261210162500_kyc_fix_super_admin_countersign_override.sql",
   "20261211235000_catalogue_published_voucher_review.sql",
   "20261212001000_vendor_business_types_array.sql",
   "20261212002000_auto_approve_default_outlet_on_vendor_approval.sql",
@@ -29,6 +34,14 @@ const approvedForwardMigrations = [
   "20261212006000_staff_password_key.sql",
   "20261212040000_promotion_campaign_reminders.sql",
   "20261212090000_concurrency_hardening.sql",
+  "20261212091023_rbac_access_control_hardening.sql",
+  "20261212092823_rbac_reconciliation_filter_permission.sql",
+  "20261212160138_revoke_client_debit_withdrawal.sql",
+  "20261212160143_harden_redemption_rpcs.sql",
+  "20261212181641_harden_wallet_adjustment_and_financial_outcome_audit.sql",
+  "20261212183937_harden_admin_queries_rls_initplan_and_advisors.sql",
+  "20261212191528_harden_trip_planner_bounds.sql",
+  "20261213001500_consolidate_admin_navigation_sections.sql",
 ];
 
 function migrationFiles() {

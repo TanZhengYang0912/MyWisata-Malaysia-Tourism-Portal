@@ -29,7 +29,10 @@ import { NearbyOutlets } from "@/components/customer/nearby-outlets";
 import type { Place } from "@/backend/core/types";
 import { getPlaceHeroImage } from "@/lib/customer/place-hero-image";
 import { getMalaysiaStateTranslationKey } from "@/lib/i18n/malaysia-states";
-import { getServerTranslation } from "@/lib/i18n/server";
+import { getRequestLocale, getServerTranslation } from "@/lib/i18n/server";
+import { createServiceClient } from "@/lib/supabase/service";
+import { readCachedPublicTranslationsFromSources } from "@/lib/content-translations/server";
+import type { PublicTranslationResult } from "@/lib/content-translations/contract";
 import { ReferencePrice } from "@/components/shared/reference-price";
 import { BRAND_NAME, MYR_CODE } from "@/lib/i18n/invariant-tokens";
 import { CustomerSectionHeader } from "@/components/customer/customer-page-shell";
@@ -75,7 +78,8 @@ export default async function PlacePage({ params }: Props) {
   const stateLabel = stateKey ? t(stateKey) : place.state;
   const heroImage = getPlaceHeroImage(place);
 
-  const [trail, children, regionGroups, accesses, informationalActivities, products, nearby, vendors] = await Promise.all([
+  const [locale, trail, children, regionGroups, accesses, informationalActivities, products, nearby, vendors] = await Promise.all([
+    getRequestLocale().catch(() => "en" as const),
     getPlaceAncestors(slug),
     getPlaceChildren(place.id),
     place.level === "state" ? getRegionsWithPois(place.slug) : Promise.resolve([]),
@@ -85,6 +89,26 @@ export default async function PlacePage({ params }: Props) {
     getNearbyOutlets({ lat: place.lat, lng: place.lng }, nearbyRadiusKm(place.level)),
     getVendors(),
   ]);
+
+  let initialPlaceTranslations = new Map<string, PublicTranslationResult>();
+  try {
+    initialPlaceTranslations = await readCachedPublicTranslationsFromSources(createServiceClient(), locale, [
+      {
+        entityType: "place",
+        entityId: place.id,
+        fields: [
+          { field: "name", sourceText: place.name },
+          { field: "tagline", sourceText: place.tagline },
+          { field: "intro", sourceText: place.intro },
+        ],
+      },
+    ]);
+  } catch {
+    // Keep place page rendering when translation cache read is unavailable.
+  }
+  const initialNameTranslation = initialPlaceTranslations.get(`place:${place.id}:name`);
+  const initialTaglineTranslation = initialPlaceTranslations.get(`place:${place.id}:tagline`);
+  const initialIntroTranslation = initialPlaceTranslations.get(`place:${place.id}:intro`);
 
   const operator = place.managedByVendorId ? vendors.find((v) => v.id === place.managedByVendorId) : undefined;
   // Same wording as the place cards (components/customer/place-card.tsx entryLabel).
@@ -140,9 +164,9 @@ export default async function PlacePage({ params }: Props) {
               {t("ui.place.operatedBy", { name: operator.name })}
             </span>}
           </div>
-          <h1 className="mt-4 max-w-4xl font-[family-name:var(--font-display)] text-4xl font-bold tracking-tight text-white sm:text-6xl"><LocalizedContent entityType="place" entityId={place.id} field="name" sourceText={place.name} /></h1>
-          {place.tagline && <p className="mt-2 max-w-2xl text-base font-semibold text-white/90 sm:text-lg"><LocalizedContent entityType="place" entityId={place.id} field="tagline" sourceText={place.tagline} /></p>}
-          {place.intro && <p className="mt-3 max-w-3xl text-sm leading-6 text-white/75 sm:text-base"><LocalizedContent entityType="place" entityId={place.id} field="intro" sourceText={place.intro} /></p>}
+          <h1 className="mt-4 max-w-4xl font-[family-name:var(--font-display)] text-4xl font-bold tracking-tight text-white sm:text-6xl"><LocalizedContent entityType="place" entityId={place.id} field="name" sourceText={place.name} initialLocale={locale} initialResult={initialNameTranslation} pollPending /></h1>
+          {place.tagline && <p className="mt-2 max-w-2xl text-base font-semibold text-white/90 sm:text-lg"><LocalizedContent entityType="place" entityId={place.id} field="tagline" sourceText={place.tagline} initialLocale={locale} initialResult={initialTaglineTranslation} pollPending /></p>}
+          {place.intro && <p className="mt-3 max-w-3xl text-sm leading-6 text-white/75 sm:text-base"><LocalizedContent entityType="place" entityId={place.id} field="intro" sourceText={place.intro} initialLocale={locale} initialResult={initialIntroTranslation} pollPending /></p>}
         </div>
       </header>
 

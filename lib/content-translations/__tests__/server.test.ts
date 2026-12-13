@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { loadPublicContentSources, resolvePublicContentTranslations } from '../server';
+import {
+  enqueuePublicEntityTranslations,
+  enqueuePublicProductTranslations,
+  loadPublicContentSources,
+  readCachedPublicTranslationsFromSources,
+  resolvePublicContentTranslations,
+} from '../server';
 import type { PublicTranslationRequestItem } from '../contract';
 import { sourceHash } from '@/lib/recommendations/content-localization';
 
@@ -98,6 +104,31 @@ describe('loadPublicContentSources', () => {
     expect(sources.get('vendor_event_promotion:event-1:title')?.sourceText).toBe('Food festival');
     expect(sources.get('vendor_event_promotion:event-1:details')?.sourceText).toBe('Local food stalls');
   });
+
+  it('loads approved vendor copy and active outlets whose parent vendor is approved', async () => {
+    const vendorQuery = queryResult([{ id: 'vendor-1', name: 'Ghee Hiang', description: 'Tau sar pneah since 1856.' }]);
+    const outletQuery = queryResult([
+      { id: 'outlet-1', name: 'Ghee Hiang — Lebuh Pantai', vendor_id: 'vendor-1' },
+      { id: 'outlet-hidden', name: 'Hidden Outlet', vendor_id: 'vendor-unapproved' },
+    ]);
+    const from = vi.fn((table: string) => table === 'vendors' ? vendorQuery : outletQuery);
+    const db = { from } as never;
+    const items: PublicTranslationRequestItem[] = [
+      { entityType: 'vendor', entityId: 'vendor-1', fields: ['name', 'description'] },
+      { entityType: 'outlet', entityId: 'outlet-1', fields: ['name'] },
+      { entityType: 'outlet', entityId: 'outlet-hidden', fields: ['name'] },
+    ];
+
+    const sources = await loadPublicContentSources(db, items);
+
+    expect(vendorQuery.eq).toHaveBeenCalledWith('status', 'approved');
+    expect(outletQuery.eq).toHaveBeenCalledWith('status', 'active');
+    expect(outletQuery.eq).toHaveBeenCalledWith('review_status', 'approved');
+    expect(sources.get('vendor:vendor-1:name')?.sourceText).toBe('Ghee Hiang');
+    expect(sources.get('vendor:vendor-1:description')?.sourceText).toBe('Tau sar pneah since 1856.');
+    expect(sources.get('outlet:outlet-1:name')?.sourceText).toBe('Ghee Hiang — Lebuh Pantai');
+    expect(sources.has('outlet:outlet-hidden:name')).toBe(false);
+  });
 });
 
 describe('resolvePublicContentTranslations', () => {
@@ -154,5 +185,91 @@ describe('resolvePublicContentTranslations', () => {
 
     expect(translations).toEqual([expect.objectContaining({ status: 'no_content', translatedText: null, pending: false })]);
     expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('pre-enqueues zh-CN and ms translations for an English product while skipping matching en source', async () => {
+    const productQuery = queryResult([{ id: 'product-1', name: 'Heritage Walking Tour', description: 'Explore historic streets with a local guide.', outlet_id: 'outlet-1', outlet_offers: [] }]);
+    const outletQuery = queryResult([{ id: 'outlet-1' }]);
+    const cacheQuery = queryResult([]);
+    const rpc = vi.fn().mockResolvedValue({ data: 4, error: null });
+    const db = {
+      rpc,
+      from: vi.fn((table: string) => table === 'products' ? productQuery : table === 'outlets' ? outletQuery : cacheQuery),
+    } as never;
+
+    const queued = await enqueuePublicProductTranslations(db, 'product-1');
+
+    expect(queued).toBe(true);
+    expect(rpc).toHaveBeenCalledWith('enqueue_content_translation_jobs', expect.objectContaining({
+      p_jobs: [
+        expect.objectContaining({ entity_type: 'product', entity_key: 'product-1', field: 'name', locale: 'en' }),
+        expect.objectContaining({ entity_type: 'product', entity_key: 'product-1', field: 'name', locale: 'zh-CN' }),
+        expect.objectContaining({ entity_type: 'product', entity_key: 'product-1', field: 'name', locale: 'ms' }),
+        expect.objectContaining({ entity_type: 'product', entity_key: 'product-1', field: 'description', locale: 'zh-CN' }),
+        expect.objectContaining({ entity_type: 'product', entity_key: 'product-1', field: 'description', locale: 'ms' }),
+      ],
+    }));
+  });
+
+  it('pre-enqueues promotion campaign fields without hitting customer read paths', async () => {
+    const rpc = vi.fn()
+      .mockResolvedValueOnce({
+        data: [{ id: 'camp-1', title: 'Heritage Walk KL', summary: 'Old town walk', description: 'Walk historic streets of Kuala Lumpur.' }],
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: 6, error: null });
+    const cacheQuery = queryResult([]);
+    const db = { rpc, from: vi.fn(() => cacheQuery) } as never;
+
+    const queued = await enqueuePublicEntityTranslations(db, [
+      { entityType: 'promotion_campaign', entityId: 'camp-1', fields: ['title', 'description'] },
+    ]);
+
+    expect(queued).toBe(true);
+    expect(rpc).toHaveBeenCalledWith('enqueue_content_translation_jobs', expect.objectContaining({
+      p_jobs: expect.arrayContaining([
+        expect.objectContaining({ entity_type: 'promotion_campaign', entity_key: 'camp-1', field: 'title', locale: 'zh-CN' }),
+        expect.objectContaining({ entity_type: 'promotion_campaign', entity_key: 'camp-1', field: 'description', locale: 'zh-CN' }),
+        expect.objectContaining({ entity_type: 'promotion_campaign', entity_key: 'camp-1', field: 'description', locale: 'ms' }),
+      ]),
+    }));
+  });
+});
+
+describe('readCachedPublicTranslationsFromSources', () => {
+  it('hydrates cached translations and matching-locale source copy while omitting uncached misses', async () => {
+    const title = 'Heritage Walk KL';
+    const description = 'Walk KL old town.';
+    const cacheQuery = queryResult([
+      {
+        entity_type: 'promotion_campaign',
+        entity_key: 'camp-1',
+        field: 'title',
+        source_hash: sourceHash(title),
+        translated_text: '吉隆坡古迹漫步',
+        generation_version: 2,
+        needs_regeneration: false,
+      },
+    ]);
+    const from = vi.fn(() => cacheQuery);
+    const db = { from } as never;
+
+    const hydrated = await readCachedPublicTranslationsFromSources(db, 'zh-CN', [
+      {
+        entityType: 'promotion_campaign',
+        entityId: 'camp-1',
+        fields: [
+          { field: 'title', sourceText: title },
+          { field: 'description', sourceText: description },
+          { field: 'summary', sourceText: '' },
+        ],
+      },
+    ]);
+
+    expect(from).toHaveBeenCalledTimes(1);
+    expect(from).toHaveBeenCalledWith('public_content_translations');
+    expect(hydrated.get('promotion_campaign:camp-1:title')?.translatedText).toBe('吉隆坡古迹漫步');
+    expect(hydrated.get('promotion_campaign:camp-1:summary')?.status).toBe('no_content');
+    expect(hydrated.get('promotion_campaign:camp-1:description')).toBeUndefined();
   });
 });

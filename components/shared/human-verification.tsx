@@ -111,7 +111,25 @@ export function HumanVerification({ action, manualRefreshAfterUse = false, reset
         onError={() => { onToken(""); setFailed(true); }}
       />}
       <div ref={container} />
-      {(!configured || failed) && <p role="alert" className="text-xs text-destructive">{t("humanVerification.unavailable")}</p>}
+      {(!configured || failed || (manualRefreshAfterUse && needsRefresh)) && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-xs text-destructive">
+          <span>{t("humanVerification.unavailable")}</span>
+          {configured && reset && (
+            <button
+              type="button"
+              onClick={() => {
+                automaticRetryCount.current = 0;
+                setFailed(false);
+                setProviderError(null);
+                reset();
+              }}
+              className="font-semibold underline underline-offset-2 hover:text-destructive/80"
+            >
+              {t("humanVerification.retry")}
+            </button>
+          )}
+        </div>
+      )}
       {showDescription && <p className="text-xs text-muted-foreground">{t("humanVerification.description")}</p>}
     </div>
   );

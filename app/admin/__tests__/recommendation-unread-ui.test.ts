@@ -9,7 +9,7 @@ describe('admin recommendation unread state UI', () => {
   it('polls and displays a Super Admin recommendation unread count', () => {
     expect(layout).toContain('/api/admin/recommendations/unread-count');
     expect(layout).toContain('unreadRecommendations');
-    expect(layout).toContain('item.href === "/admin/recommendations"');
+    expect(layout).toContain('href === "/admin/recommendations"');
     expect(layout).toContain('currentUser.role === "super_admin"');
   });
 

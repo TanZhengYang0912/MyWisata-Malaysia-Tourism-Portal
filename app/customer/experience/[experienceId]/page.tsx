@@ -9,12 +9,18 @@ import { getComputedActivity, getBookingSlots, getProductReviews } from "@/backe
 import { ActivityReviews } from "@/components/customer/activity-reviews";
 import { CustomerSectionHeader } from "@/components/customer/customer-page-shell";
 import { ProductChatButton } from "@/components/customer/product-chat-button";
+import { LocalizedContent } from "@/components/customer/localized-content";
 import { formatMYR } from "@/lib/i18n/format";
 import { ExperienceBookingSidebar } from "./experience-booking-sidebar";
-import { getServerTranslation } from "@/lib/i18n/server";
+import { getRequestLocale, getServerTranslation } from "@/lib/i18n/server";
+import { createServiceClient } from "@/lib/supabase/service";
+import { resolvePublicContentTranslations } from "@/lib/content-translations/server";
+import type { PublicTranslationResult } from "@/lib/content-translations/contract";
+import { sourceHash } from "@/lib/recommendations/content-localization";
 import { BRAND_NAME } from "@/lib/i18n/invariant-tokens";
 import { getVendorHref } from "@/lib/customer/navigation-context";
 import { getOutletShopHref } from "@/lib/customer/shop-navigation";
+import { localizeMalaysiaLocation } from "@/lib/i18n/malaysia-states";
 
 export const dynamic = "force-dynamic";
 
@@ -46,10 +52,31 @@ export default async function ExperiencePage({ params }: Props) {
   const { t } = await getServerTranslation("customer");
   const { t: tCommon } = await getServerTranslation("common");
 
-  const [slots, reviews] = await Promise.all([
+  const [slots, reviews, locale] = await Promise.all([
     experience.requiresBooking ? getBookingSlots(experience.id, db) : Promise.resolve([]),
     getProductReviews(experience.id, db, { outletId: experience.outletId }),
+    getRequestLocale(),
   ]);
+
+  let initialProductTranslations: PublicTranslationResult[] = [];
+  try {
+    const translations = await resolvePublicContentTranslations(
+      createServiceClient(),
+      locale,
+      [{ entityType: "product", entityId: experience.id, fields: ["name", "description"] }],
+      async () => false,
+      { enqueue: false, missingJobIsPending: true },
+    );
+    initialProductTranslations = translations.map((translation) => {
+      const sourceText = translation.field === "name" ? experience.name : experience.description;
+      if (translation.sourceHash === sourceHash(sourceText)) return translation;
+      return { ...translation, translatedText: null, pending: false, status: "unavailable" };
+    });
+  } catch {
+    // Keep page available when translation cache is unavailable.
+  }
+  const initialNameTranslation = initialProductTranslations.find((item) => item.field === "name");
+  const initialDescriptionTranslation = initialProductTranslations.find((item) => item.field === "description");
 
   const vendor = {
     id: experience.outlet.vendorId,
@@ -57,7 +84,7 @@ export default async function ExperiencePage({ params }: Props) {
     verified: experience.outlet.verified,
   };
   
-  const location = [experience.outlet.city, experience.outlet.state].filter(Boolean).join(", ") || t("ui.labels.malaysia");
+  const location = localizeMalaysiaLocation(experience.outlet.city, experience.outlet.state, t) || t("ui.labels.malaysia");
 
   return (
     <main className="min-h-screen bg-background">
@@ -65,7 +92,7 @@ export default async function ExperiencePage({ params }: Props) {
         <Breadcrumbs className="mb-4" label={t("ui.place.breadcrumb")} items={[
           { label: t("navigation.home"), href: "/customer" },
           { label: t("navigation.explore"), href: "/customer/explore?tab=experiences" },
-          { label: experience.name },
+          { label: <LocalizedContent entityType="product" entityId={experience.id} field="name" sourceText={experience.name} initialLocale={locale} initialResult={initialNameTranslation} pollPending /> },
         ]} />
         <BackLink
           fallbackHref="/customer/explore"
@@ -104,7 +131,15 @@ export default async function ExperiencePage({ params }: Props) {
                 </p>
               )}
               <h1 className="mt-2 font-[family-name:var(--font-display)] text-3xl font-bold text-foreground sm:text-4xl">
-                {experience.name}
+                <LocalizedContent
+                  entityType="product"
+                  entityId={experience.id}
+                  field="name"
+                  sourceText={experience.name}
+                  initialLocale={locale}
+                  initialResult={initialNameTranslation}
+                  pollPending
+                />
               </h1>
               <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
                 <span className="inline-flex items-center gap-1.5">
@@ -127,7 +162,16 @@ export default async function ExperiencePage({ params }: Props) {
                   {t("ui.experience.about")}
                 </h2>
                 <p className="mt-3 text-sm leading-7 text-muted-foreground whitespace-pre-wrap">
-                  {experience.description}
+                  <LocalizedContent
+                    entityType="product"
+                    entityId={experience.id}
+                    field="description"
+                    sourceText={experience.description}
+                    initialLocale={locale}
+                    initialResult={initialDescriptionTranslation}
+                    requireTranslation
+                    pollPending
+                  />
                 </p>
               </section>
             )}
@@ -165,7 +209,7 @@ export default async function ExperiencePage({ params }: Props) {
                     {vendor.name?.charAt(0) || "V"}
                   </span>
                   <div>
-                    <p className="font-bold text-foreground">{vendor.name || t("ui.experience.verifiedVendorFallback")}</p>
+                    <p className="font-bold text-foreground">{vendor.name ? <LocalizedContent entityType="vendor" entityId={vendor.id} field="name" sourceText={vendor.name} pollPending /> : t("ui.experience.verifiedVendorFallback")}</p>
                     {vendor.verified && (
                       <p className="mt-0.5 flex items-center gap-1 text-xs text-primary">
                         <ShieldCheck size={12} />
@@ -192,9 +236,9 @@ export default async function ExperiencePage({ params }: Props) {
                 href={getOutletShopHref(experience.outletId)}
                 className="mt-2 block hover:opacity-80"
               >
-                <p className="font-semibold text-foreground">{experience.outlet.name}</p>
+                <p className="font-semibold text-foreground"><LocalizedContent entityType="outlet" entityId={experience.outletId} field="name" sourceText={experience.outlet.name} pollPending /></p>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  {[experience.outlet.city, experience.outlet.state].filter(Boolean).join(", ")}
+                  {localizeMalaysiaLocation(experience.outlet.city, experience.outlet.state, t)}
                 </p>
               </Link>
             </section>

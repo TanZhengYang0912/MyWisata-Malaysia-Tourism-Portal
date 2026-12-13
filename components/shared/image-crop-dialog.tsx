@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { getDocumentCaptureTemplate } from "@/lib/kyc/document-capture";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { IMAGE_SHAPES, croppedFileName, croppedOutputSize, croppedOutputType, isValidNonOverlappingCropPair, needsCrop, type ImageShape } from "@/lib/media/image-aspect";
+import { IMAGE_SHAPES, clampCropAreaToBounds, computeTwoSideInitialCropPercentages, croppedFileName, croppedOutputSize, croppedOutputType, isValidNonOverlappingCropPair, needsCrop, type ImageCropArea, type ImageShape } from "@/lib/media/image-aspect";
 
 type CropRequest = { url: string; file: File; shape: ImageShape; resolve: (file: File | null) => void };
 type TwoSideCropRequest = { url: string; file: File; width: number; height: number; resolve: (files: { front: File; back: File } | null) => void };
@@ -188,13 +188,26 @@ function ImageCropDialog({ request, onDone }: { request: CropRequest; onDone: (f
   );
 }
 
+function percentagesToPixels(pct: ImageCropArea, width: number, height: number): Area {
+  return {
+    x: Math.round((pct.x / 100) * width),
+    y: Math.round((pct.y / 100) * height),
+    width: Math.round((pct.width / 100) * width),
+    height: Math.round((pct.height / 100) * height),
+  };
+}
+
 function TwoSideImageCropDialog({ request, onDone }: { request: TwoSideCropRequest; onDone: (files: { front: File; back: File } | null) => void }) {
   const { t } = useTranslation("common");
+  const aspect = getDocumentCaptureTemplate("national_id").aspectRatio;
+  const [initialPresets] = useState(() => computeTwoSideInitialCropPercentages(request.width, request.height, aspect));
   const [step, setStep] = useState<"front" | "back" | "review">("front");
   const [crop, setCrop] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
-  const [frontArea, setFrontArea] = useState<Area | null>(null);
-  const [backArea, setBackArea] = useState<Area | null>(null);
+  const [frontPercentages, setFrontPercentages] = useState<ImageCropArea>(initialPresets.front);
+  const [backPercentages, setBackPercentages] = useState<ImageCropArea>(initialPresets.back);
+  const [frontArea, setFrontArea] = useState<Area | null>(() => percentagesToPixels(initialPresets.front, request.width, request.height));
+  const [backArea, setBackArea] = useState<Area | null>(() => percentagesToPixels(initialPresets.back, request.width, request.height));
   const [files, setFiles] = useState<{ front: File; back: File } | null>(null);
   const [cropDimensions, setCropDimensions] = useState<{ front: { width: number; height: number }; back: { width: number; height: number } } | null>(null);
   const [previewUrls, setPreviewUrls] = useState<{ front: string; back: string } | null>(null);
@@ -202,14 +215,16 @@ function TwoSideImageCropDialog({ request, onDone }: { request: TwoSideCropReque
   const mountedRef = useRef(true);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  useEffect(() => () => {
-    mountedRef.current = false;
-    const urls = previewUrlsRef.current;
-    if (urls) { URL.revokeObjectURL(urls.front); URL.revokeObjectURL(urls.back); }
-    previewUrlsRef.current = null;
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      const urls = previewUrlsRef.current;
+      if (urls) { URL.revokeObjectURL(urls.front); URL.revokeObjectURL(urls.back); }
+      previewUrlsRef.current = null;
+    };
   }, []);
   const area = step === "front" ? frontArea : backArea;
-  const aspect = getDocumentCaptureTemplate("national_id").aspectRatio;
 
   function clearPreview() {
     if (previewUrls) {
@@ -232,14 +247,17 @@ function TwoSideImageCropDialog({ request, onDone }: { request: TwoSideCropReque
   }
 
   async function advance() {
-    if (step === "front") { setStep("back"); setCrop({ x: 0, y: 0 }); setZoom(1); return; }
+    if (step === "front") { setFailed(false); setStep("back"); setCrop({ x: 0, y: 0 }); setZoom(1); return; }
     if (step === "back") {
-      if (!frontArea || !backArea || !isValidNonOverlappingCropPair(frontArea, backArea, request.width, request.height)) { setFailed(true); return; }
+      if (!frontArea || !backArea) { setFailed(true); return; }
+      const boundedFront = clampCropAreaToBounds(frontArea, request.width, request.height);
+      const boundedBack = clampCropAreaToBounds(backArea, request.width, request.height);
+      if (!isValidNonOverlappingCropPair(boundedFront, boundedBack, request.width, request.height)) { setFailed(true); return; }
       setBusy(true);
       try {
         const [frontExport, backExport] = await Promise.all([
-          exportDocumentSide(request, frontArea, "front"),
-          exportDocumentSide(request, backArea, "back"),
+          exportDocumentSide(request, boundedFront, "front"),
+          exportDocumentSide(request, boundedBack, "back"),
         ]);
         if (!mountedRef.current) return;
         const output = { front: frontExport.file, back: backExport.file };
@@ -260,6 +278,7 @@ function TwoSideImageCropDialog({ request, onDone }: { request: TwoSideCropReque
 
   function edit(side: "front" | "back") {
     clearPreview();
+    setFailed(false);
     setStep(side);
     setCrop({ x: 0, y: 0 });
     setZoom(1);
@@ -292,7 +311,7 @@ function TwoSideImageCropDialog({ request, onDone }: { request: TwoSideCropReque
             {(["front", "back"] as const).map((side) => <figure key={side} className="space-y-2">
               <figcaption className="flex items-center justify-between text-sm font-medium">
                 <span>{t(side === "front" ? "imageCrop.front" : "imageCrop.back")}</span>
-                {cropDimensions && <span className="text-xs font-normal text-muted-foreground">{cropDimensions[side].width}×{cropDimensions[side].height}px</span>}
+                {cropDimensions && <span className="text-xs font-normal text-muted-foreground">{t("imageCrop.dimensions", { width: cropDimensions[side].width, height: cropDimensions[side].height })}</span>}
               </figcaption>
               {/* These previews are local object URLs and are revoked when adjusted or closed. */}
               <NextImage src={previewUrls[side]} alt={t(side === "front" ? "imageCrop.front" : "imageCrop.back")} width={480} height={270} unoptimized className="max-h-56 w-full rounded-lg border object-contain" />
@@ -301,10 +320,30 @@ function TwoSideImageCropDialog({ request, onDone }: { request: TwoSideCropReque
           {hasLowResCrop && <p role="status" className="rounded-lg border border-amber-300/60 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">{t("imageCrop.twoSidesLowResolution")}</p>}
         </div> : <>
           <div className="relative h-72 overflow-hidden rounded-xl bg-muted sm:h-80">
-            <Cropper image={request.url} crop={crop} zoom={zoom} maxZoom={5} aspect={aspect} onCropChange={setCrop} onZoomChange={setZoom} onCropComplete={(_, pixels) => step === "front" ? setFrontArea(pixels) : setBackArea(pixels)} />
+            <Cropper
+              key={step}
+              image={request.url}
+              crop={crop}
+              zoom={zoom}
+              maxZoom={8}
+              aspect={aspect}
+              initialCroppedAreaPercentages={step === "front" ? frontPercentages : backPercentages}
+              onCropChange={setCrop}
+              onZoomChange={setZoom}
+              onCropComplete={(percentages, pixels) => {
+                if (step === "front") {
+                  setFrontPercentages(percentages);
+                  setFrontArea(pixels);
+                } else {
+                  setBackPercentages(percentages);
+                  setBackArea(pixels);
+                }
+                setFailed(false);
+              }}
+            />
           </div>
           <label className="flex items-center gap-3 text-sm font-medium text-foreground">{t("imageCrop.zoom")}
-            <input type="range" min={1} max={5} step={0.01} value={zoom} onChange={(event) => setZoom(Number(event.target.value))} disabled={busy} className="flex-1 accent-primary" />
+            <input type="range" min={1} max={8} step={0.01} value={zoom} onChange={(event) => setZoom(Number(event.target.value))} disabled={busy} className="flex-1 accent-primary" />
           </label>
         </>}
         {failed && <p role="alert" className="text-sm text-destructive">{t("imageCrop.twoSidesFailed")}</p>}

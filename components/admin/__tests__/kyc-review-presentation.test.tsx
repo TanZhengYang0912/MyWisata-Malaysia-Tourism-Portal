@@ -14,6 +14,7 @@ const translations: Record<string, string> = {
   "kyc.detail.front": "Front",
   "kyc.detail.back": "Back",
   "kyc.detail.approve": "Approve KYC",
+  "kyc.confirm.independentReview": "Submit independent review",
   "kyc.detail.requestInfo": "Request information",
   "kyc.detail.reject": "Reject KYC",
   "kyc.detail.waitingTitle": "Waiting for customer",
@@ -111,7 +112,12 @@ describe("KYC review presentation", () => {
     expect(markup).not.toContain("Reject");
   });
 
-  async function renderDetail(status: AdminKycSubmission["status"], canDecide = true, overrides: Partial<AdminKycSubmission> = {}) {
+  async function renderDetail(
+    status: AdminKycSubmission["status"],
+    canDecide = true,
+    overrides: Partial<AdminKycSubmission> = {},
+    assignmentOverrides: Partial<{ assignedTo: string | null; isAssignedToCurrentUser: boolean }> = {},
+  ) {
     const detailPath = resolve(process.cwd(), "components/admin/kyc-review-detail.tsx");
     expect(existsSync(detailPath), "dedicated KYC detail component must exist").toBe(true);
     if (!existsSync(detailPath)) return "";
@@ -142,9 +148,11 @@ describe("KYC review presentation", () => {
       },
       assignment: {
         reviewVersion: 7,
-        assignedTo: canDecide ? "33333333-3333-4333-8333-333333333333" : "44444444-4444-4444-8444-444444444444",
+        assignedTo: assignmentOverrides.assignedTo !== undefined
+          ? assignmentOverrides.assignedTo
+          : canDecide ? "33333333-3333-4333-8333-333333333333" : "44444444-4444-4444-8444-444444444444",
         claimedAt: "2026-07-15T08:02:00.000Z",
-        isAssignedToCurrentUser: canDecide,
+        isAssignedToCurrentUser: assignmentOverrides.isAssignedToCurrentUser ?? canDecide,
         canDecide,
       },
       reviewEvents: [{
@@ -181,6 +189,7 @@ describe("KYC review presentation", () => {
     expect(markup).toContain("Automated checks");
     expect(markup).toContain("Document ending: 6789");
     expect(markup).toContain("Approve KYC");
+    expect(markup).not.toContain("Submit independent review");
     expect(markup).toContain("Request information");
     expect(markup).toContain("Reject KYC");
     expect(markup).toContain("Review history");
@@ -207,9 +216,20 @@ describe("KYC review presentation", () => {
     const markup = await renderDetail("pending", false);
 
     expect(markup).toContain("Assigned to another reviewer");
+    expect(markup).toContain("Submit independent review");
     expect(markup).not.toContain("Approve KYC");
     expect(markup).not.toContain("Request information");
     expect(markup).not.toContain("Reject KYC");
+  });
+
+  it("offers independent second review alongside primary actions for super_admin on another reviewer's case", async () => {
+    const markup = await renderDetail("pending", true, {}, {
+      assignedTo: "44444444-4444-4444-8444-444444444444",
+      isAssignedToCurrentUser: false,
+    });
+
+    expect(markup).toContain("Approve KYC");
+    expect(markup).toContain("Submit independent review");
   });
 
   it("makes information-requested submissions read-only while waiting for the customer", async () => {

@@ -61,7 +61,7 @@ describe("reference currency UI contract", () => {
     const switcher = read("components/shared/currency-switcher.tsx");
 
     expect(switcher).toContain("isReferenceRateUnavailable(currency, snapshot)");
-    expect(switcher).toContain('t("currency.rateUnavailable", { currency })');
+    expect(switcher).toContain('t("currency.rateUnavailable", { currency: t(`currency.options.${currency}`) })');
     expect(switcher).toContain('role="status"');
   });
 

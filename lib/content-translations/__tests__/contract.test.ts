@@ -13,6 +13,11 @@ describe('public content translation contract', () => {
 
   it('allowlists only customer-visible fields for each entity type', () => {
     expect(isPublicTranslationField('product', 'description')).toBe(true);
+    expect(isPublicTranslationField('vendor', 'name')).toBe(true);
+    expect(isPublicTranslationField('vendor', 'description')).toBe(true);
+    expect(isPublicTranslationField('vendor', 'status')).toBe(false);
+    expect(isPublicTranslationField('outlet', 'name')).toBe(true);
+    expect(isPublicTranslationField('outlet', 'vendor_id')).toBe(false);
     expect(isPublicTranslationField('review', 'body')).toBe(true);
     expect(isPublicTranslationField('review', 'authorName')).toBe(false);
     expect(isPublicTranslationField('review', 'user_id')).toBe(false);

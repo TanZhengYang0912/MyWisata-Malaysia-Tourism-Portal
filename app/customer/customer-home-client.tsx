@@ -13,6 +13,7 @@ import { useCustomerCapabilityGate } from "@/components/customer/use-customer-ca
 import { VendorCard, type CustomerVendorCardVendor } from "@/components/customer/vendor-card";
 import { useSavedDestinations } from "@/components/providers/saved-destinations";
 import { destinationHref, MALAYSIA_DESTINATIONS } from "@/lib/customer/malaysia-destinations";
+import { localizeMalaysiaState } from "@/lib/i18n/malaysia-states";
 import { CUSTOMER_CAPABILITY } from "@/lib/auth/customer-capabilities";
 import { useCallback, useEffect, useRef, useState, type TransitionEvent } from "react";
 import { useAuth } from "@/components/providers/auth";
@@ -266,7 +267,7 @@ export function CustomerHomeClient({
 
           <header className="atlas-enter atlas-delay-1 absolute left-[6cqw] top-[7.5cqw] z-10">
             <h1 className="atlas-discover-title max-w-[88cqw] font-[family-name:var(--font-discover-title)] text-[8.6cqw] font-normal leading-[1.05] tracking-[-0.025em]">
-              <span className="atlas-discover-title__ending">{activeDestination.state}</span>
+              <span className="atlas-discover-title__ending">{localizeMalaysiaState(activeDestination.state, t)}</span>
             </h1>
             {/* Screen readers and touch turn activation into a plain click, so double-click alone would strand them; this link is their way in, visible only on keyboard focus. */}
             <Link
@@ -301,6 +302,7 @@ export function CustomerHomeClient({
               {HOME_DESTINATIONS.map((destination) => {
                 const isSelected = destination.state === activeState;
                 const isSaved = savedStates.has(destination.state);
+                const stateLabel = localizeMalaysiaState(destination.state, t);
                 const saveLabel = t(isSaved ? "ui.map.savedToAtlas" : "ui.map.saveToAtlas");
                 return (
                   <div key={destination.state} className="atlas-destination-card relative min-w-0">
@@ -316,12 +318,12 @@ export function CustomerHomeClient({
                         }
                       }}
                       aria-pressed={isSelected}
-                      title={t("ui.home.destinationDoubleClick", { state: destination.state })}
-                      className={`group relative block aspect-square w-full overflow-hidden rounded-[14px] border text-left transition duration-300 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#f4bd00]/40 sm:aspect-[4/3] lg:aspect-auto lg:h-[13cqw] ${isSelected ? "border-2 border-[#f4bd00]" : "border-border shadow-[0_4px_14px_rgb(27_35_51/0.12)] lg:border-white/70 lg:shadow-none lg:hover:border-white"}`}
+                      title={t("ui.home.destinationDoubleClick", { state: stateLabel })}
+                      className={`group relative block aspect-square w-full cursor-pointer overflow-hidden rounded-[14px] border text-left transition duration-300 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#f4bd00]/40 sm:aspect-[4/3] lg:aspect-auto lg:h-[13cqw] ${isSelected ? "border-2 border-[#f4bd00]" : "border-border shadow-[0_4px_14px_rgb(27_35_51/0.12)] lg:border-white/70 lg:shadow-none lg:hover:border-white"}`}
                     >
                       <Image src={destination.image} alt="" fill sizes={HOME_DESTINATION_IMAGE_SIZES} className="object-cover" />
                       <span className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-transparent" />
-                      <span className="absolute inset-x-3 bottom-2 truncate font-[family-name:var(--font-display)] text-[15px] font-semibold leading-tight text-white sm:inset-x-4 sm:bottom-3 sm:text-lg lg:text-[1.75cqw]">{destination.state}</span>
+                      <span className="absolute inset-x-3 bottom-2 truncate font-[family-name:var(--font-display)] text-[15px] font-semibold leading-tight text-white sm:inset-x-4 sm:bottom-3 sm:text-lg lg:text-[1.75cqw]">{stateLabel}</span>
                     </button>
                     <SaveToggleButton
                       appearance="icon"

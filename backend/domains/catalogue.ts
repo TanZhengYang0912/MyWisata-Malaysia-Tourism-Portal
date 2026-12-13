@@ -1275,11 +1275,17 @@ export function filterExploreActivities(filters: SearchFilters, activities: Comp
  * Searches Explore with outlet-scoped filters applied before collapsing a
  * shared product to its one representative outlet and offer price.
  */
-export async function searchExploreActivities(filters: SearchFilters, db: SupabaseClient = supabase): Promise<ComputedActivity[]> {
+export async function searchExploreActivities(
+  filters: SearchFilters,
+  db: SupabaseClient = supabase,
+  discoveryData?: DiscoveryActivityData,
+): Promise<ComputedActivity[]> {
   const typeSelections = getExploreTypeSelections(filters);
   const categorySelections = getExploreCategorySelections(filters, typeSelections);
   const badgeSelections = getExploreBadgeSelections(filters);
-  const { activities, outletMap } = await loadDiscoveryActivityData(db, badgeSelections);
+  const { activities, outletMap } = discoveryData
+    ? withOutletMap(discoveryData)
+    : await loadDiscoveryActivityData(db, badgeSelections);
   const matchingActivities = activities.flatMap((activity) => {
     const candidateOutletIds = [...new Set([
       ...(activity.offers ?? []).map((offer) => offer.outletId),
@@ -1363,13 +1369,24 @@ export async function findGlobalSearchCandidates(query: string, db: SupabaseClie
 }
 
 /** `productIds` limits the catalogue read to those products (global search candidates). */
-export async function searchActivities(filters: SearchFilters, db: SupabaseClient = supabase, productIds?: string[]): Promise<ComputedActivity[]> {
+export async function searchActivities(
+  filters: SearchFilters,
+  db: SupabaseClient = supabase,
+  productIds?: string[],
+  discoveryData?: DiscoveryActivityData,
+): Promise<ComputedActivity[]> {
   const selectedBadgeSlugs = [
     ...(filters.hiddenGemOnly ? ["hidden_gem"] : []),
     ...(filters.familyFriendlyOnly ? ["family_friendly"] : []),
     ...(filters.coupleFriendlyOnly ? ["couple_friendly"] : []),
   ];
-  const { activities, outletMap } = await loadDiscoveryActivityData(db, selectedBadgeSlugs, productIds);
+  const loaded = discoveryData
+    ? withOutletMap(discoveryData)
+    : await loadDiscoveryActivityData(db, selectedBadgeSlugs, productIds);
+  const activities = discoveryData && productIds
+    ? loaded.activities.filter((activity) => productIds.includes(activity.id))
+    : loaded.activities;
+  const { outletMap } = loaded;
   const computedActivities = activities
     .map((activity) => toComputed(activity, outletMap, filters.near))
     .filter((activity): activity is ComputedActivity => activity !== null);

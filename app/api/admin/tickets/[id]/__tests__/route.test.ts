@@ -1,30 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  getUser: vi.fn(),
-  isSuperAdmin: vi.fn(),
+  requireStaffPermission: vi.fn(),
   rpc: vi.fn(),
   maybeSingle: vi.fn(),
 }));
 
-vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn(async () => ({
-  auth: { getUser: mocks.getUser },
-  rpc: mocks.rpc,
-})) }));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: vi.fn(() => ({
   from: () => ({
     select: () => ({ eq: () => ({ maybeSingle: mocks.maybeSingle }) }),
   }),
 })) }));
-vi.mock('@/lib/affiliate/admin-guard', () => ({ isSuperAdmin: mocks.isSuperAdmin }));
+vi.mock('@/lib/staff-permissions/server', () => ({ requireStaffPermission: mocks.requireStaffPermission }));
 
 import { PATCH } from '../route';
 
 describe('PATCH /api/admin/tickets/[id]', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.getUser.mockResolvedValue({ data: { user: { id: 'admin-1' } } });
-    mocks.isSuperAdmin.mockResolvedValue(true);
+    mocks.requireStaffPermission.mockResolvedValue({ db: { rpc: mocks.rpc }, user: { id: 'admin-1' }, response: null });
     mocks.maybeSingle.mockResolvedValue({ data: { updated_at: '2026-11-05T10:00:00Z' }, error: null });
     mocks.rpc.mockResolvedValue({ data: { id: '11111111-1111-4111-8111-111111111111', status: 'resolved', category: 'booking', changed: true }, error: null });
   });

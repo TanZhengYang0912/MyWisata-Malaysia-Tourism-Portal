@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -21,19 +21,30 @@ export default function ResetPasswordPage() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+  }, []);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (busy) return;
     setError(null);
     const validation = validatePassword(password);
     if (!validation.ok) { setError(t("errors.passwordPolicy")); return; }
     if (password !== confirm) { setError(t("errors.passwordMismatch")); return; }
     setBusy(true);
     const { error: updateError } = await supabase.auth.updateUser({ password });
+    if (updateError) {
+      setBusy(false);
+      setError(t("passwordReset.updateError"));
+      return;
+    }
+    await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
     setBusy(false);
-    if (updateError) { setError(t("passwordReset.updateError")); return; }
     setMessage(t("passwordReset.updated"));
-    window.setTimeout(() => router.replace("/login"), 900);
+    timerRef.current = window.setTimeout(() => router.replace("/login"), 900);
   }
 
   return (

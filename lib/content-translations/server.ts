@@ -1,5 +1,6 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { APP_LOCALES } from '@/lib/i18n/locale';
 import { sourceHash } from '@/lib/recommendations/content-localization';
 import {
   sourceAlreadyMatchesLocale,
@@ -48,6 +49,8 @@ export async function loadPublicContentSources(
   const reviewIds = requestedIds(items, 'review');
   const campaignIds = requestedIds(items, 'promotion_campaign');
   const eventPromotionIds = requestedIds(items, 'vendor_event_promotion');
+  const vendorIds = requestedIds(items, 'vendor');
+  const outletIds = requestedIds(items, 'outlet');
 
   const tasks: Promise<void>[] = [];
   if (productIds.length) tasks.push((async () => {
@@ -164,6 +167,32 @@ export async function loadPublicContentSources(
     }
   })());
 
+  if (vendorIds.length) tasks.push((async () => {
+    const { data, error } = await db.from('vendors').select('id,name,description')
+      .in('id', vendorIds).eq('status', 'approved');
+    if (error) throw error;
+    for (const row of data ?? []) {
+      addRecord(records, 'vendor', row.id, 'name', row.name);
+      addRecord(records, 'vendor', row.id, 'description', row.description);
+    }
+  })());
+
+  if (outletIds.length) tasks.push((async () => {
+    const { data, error } = await db.from('outlets').select('id,name,vendor_id')
+      .in('id', outletIds).eq('status', 'active').eq('review_status', 'approved');
+    if (error) throw error;
+    const parentVendorIds = [...new Set((data ?? []).map((row) => row.vendor_id).filter((id): id is string => typeof id === 'string' && id.length > 0))];
+    const { data: approvedVendors, error: vendorError } = parentVendorIds.length
+      ? await db.from('vendors').select('id').in('id', parentVendorIds).eq('status', 'approved')
+      : { data: [], error: null };
+    if (vendorError) throw vendorError;
+    const approvedVendorIds = new Set((approvedVendors ?? []).map((vendor) => vendor.id));
+    for (const row of data ?? []) {
+      if (!row.vendor_id || !approvedVendorIds.has(row.vendor_id)) continue;
+      addRecord(records, 'outlet', row.id, 'name', row.name);
+    }
+  })());
+
   await Promise.all(tasks);
   return records;
 }
@@ -268,4 +297,180 @@ export async function resolvePublicContentTranslations(
       status,
     };
   }));
+}
+
+/**
+ * Reads already-cached translations during SSR when trusted source text has
+ * already been fetched by the page, avoiding duplicate source-table/RPC reads.
+ * Only resolved entries (`translated`, `source_matches`, `no_content`) are
+ * returned in the map so true cache misses can still trigger client batch
+ * enqueue and priority promotion cleanly.
+ */
+export async function readCachedPublicTranslationsFromSources(
+  db: SupabaseClient,
+  locale: SupportedTranslationLocale,
+  items: Array<{
+    entityType: PublicTranslationEntity;
+    entityId: string;
+    fields: Array<{ field: PublicTranslationField; sourceText: string | null | undefined }>;
+  }>,
+): Promise<Map<string, PublicTranslationResult>> {
+  const resolved = new Map<string, PublicTranslationResult>();
+  const eligible: PublicSourceRecord[] = [];
+
+  for (const item of items) {
+    for (const entry of item.fields) {
+      const key = translationResultKey(item.entityType, item.entityId, entry.field);
+      if (typeof entry.sourceText !== 'string' || entry.sourceText.trim().length === 0 || entry.sourceText.length > MAX_SOURCE_LENGTH) {
+        resolved.set(key, {
+          entityType: item.entityType,
+          entityId: item.entityId,
+          field: entry.field,
+          translatedText: null,
+          sourceHash: null,
+          pending: false,
+          status: 'no_content',
+        });
+        continue;
+      }
+      if (sourceAlreadyMatchesLocale(entry.sourceText, locale)) {
+        resolved.set(key, {
+          entityType: item.entityType,
+          entityId: item.entityId,
+          field: entry.field,
+          translatedText: null,
+          sourceHash: sourceHash(entry.sourceText),
+          pending: false,
+          status: 'source_matches',
+        });
+        continue;
+      }
+      eligible.push({
+        entityType: item.entityType,
+        entityId: item.entityId,
+        field: entry.field,
+        sourceText: entry.sourceText,
+      });
+    }
+  }
+
+  if (eligible.length === 0) return resolved;
+
+  const entityTypes = [...new Set(eligible.map((item) => item.entityType))];
+  const entityKeys = [...new Set(eligible.map((item) => item.entityId))];
+  const hashByKey = new Map(eligible.map((item) => [
+    translationResultKey(item.entityType, item.entityId, item.field),
+    sourceHash(item.sourceText),
+  ]));
+  const sourceByKey = new Map(eligible.map((item) => [
+    translationResultKey(item.entityType, item.entityId, item.field),
+    item,
+  ]));
+
+  const { data, error } = await db
+    .from('public_content_translations')
+    .select('entity_type,entity_key,field,source_hash,translated_text,generation_version,needs_regeneration')
+    .in('entity_type', entityTypes)
+    .in('entity_key', entityKeys)
+    .eq('locale', locale);
+  if (error) throw error;
+
+  for (const row of data ?? []) {
+    const key = translationResultKey(row.entity_type, row.entity_key, row.field);
+    const source = sourceByKey.get(key);
+    const expectedHash = hashByKey.get(key);
+    if (!source || !expectedHash || row.source_hash !== expectedHash || row.needs_regeneration) continue;
+    const requiresCompleteVersion = source.entityType === 'product' && source.field === 'description' && source.sourceText.length > 2000;
+    if (requiresCompleteVersion && row.generation_version < 2) continue;
+    resolved.set(key, {
+      entityType: source.entityType,
+      entityId: source.entityId,
+      field: source.field,
+      translatedText: row.translated_text,
+      sourceHash: expectedHash,
+      pending: false,
+      status: 'translated',
+    });
+  }
+
+  return resolved;
+}
+
+/** Pre-enqueue translations for all target locales of public entities without waiting for a customer view. */
+export async function enqueuePublicEntityTranslations(
+  db: SupabaseClient,
+  items: PublicTranslationRequestItem[],
+): Promise<boolean> {
+  if (items.length === 0) return false;
+  const sources = await loadPublicContentSources(db, items);
+  const sourceRows = [...sources.values()];
+  if (sourceRows.length === 0) return false;
+
+  const candidatePairs = sourceRows.flatMap((source) =>
+    APP_LOCALES
+      .filter((locale) => !sourceAlreadyMatchesLocale(source.sourceText, locale))
+      .map((locale) => ({
+        entity_type: source.entityType,
+        entity_key: source.entityId,
+        field: source.field,
+        locale,
+        source_hash: sourceHash(source.sourceText),
+        sourceText: source.sourceText,
+      })),
+  );
+  if (candidatePairs.length === 0) return false;
+
+  const entityTypes = [...new Set(candidatePairs.map((pair) => pair.entity_type))];
+  const entityKeys = [...new Set(candidatePairs.map((pair) => pair.entity_key))];
+  const locales = [...new Set(candidatePairs.map((pair) => pair.locale))];
+
+  const { data: cached, error: cacheError } = await db
+    .from('public_content_translations')
+    .select('entity_type,entity_key,field,locale,source_hash,generation_version,needs_regeneration')
+    .in('entity_type', entityTypes)
+    .in('entity_key', entityKeys)
+    .in('locale', locales);
+  if (cacheError) throw cacheError;
+
+  const cachedKeys = new Set<string>();
+  for (const row of cached ?? []) {
+    const candidate = candidatePairs.find((pair) =>
+      pair.entity_type === row.entity_type
+      && pair.entity_key === row.entity_key
+      && pair.field === row.field
+      && pair.locale === row.locale
+    );
+    if (!candidate) continue;
+    const requiresCompleteVersion = candidate.entity_type === 'product' && candidate.field === 'description' && candidate.sourceText.length > 2000;
+    if (
+      candidate.source_hash === row.source_hash
+      && !row.needs_regeneration
+      && (!requiresCompleteVersion || row.generation_version >= 2)
+    ) {
+      cachedKeys.add(`${row.entity_type}:${row.entity_key}:${row.field}:${row.locale}`);
+    }
+  }
+
+  const jobs = candidatePairs
+    .filter((pair) => !cachedKeys.has(`${pair.entity_type}:${pair.entity_key}:${pair.field}:${pair.locale}`))
+    .map(({ sourceText: _sourceText, ...job }) => job);
+  if (jobs.length === 0) return false;
+
+  let anySucceeded = false;
+  for (let i = 0; i < jobs.length; i += 100) {
+    const chunk = jobs.slice(i, i + 100);
+    const { error: enqueueError } = await db.rpc('enqueue_content_translation_jobs', {
+      p_jobs: chunk,
+      p_max_backlog: MAX_QUEUE_BACKLOG,
+    });
+    if (!enqueueError) anySucceeded = true;
+  }
+  return anySucceeded;
+}
+
+/** Pre-enqueue translations for all target locales of a public product without waiting for a customer view. */
+export async function enqueuePublicProductTranslations(db: SupabaseClient, productId: string): Promise<boolean> {
+  return enqueuePublicEntityTranslations(db, [
+    { entityType: 'product', entityId: productId, fields: ['name', 'description'] },
+  ]);
 }

@@ -50,6 +50,7 @@ type KycReviewDetailContentProps = {
   livenessPreview?: { url: string } | null;
   livenessLoading?: boolean;
   onCloseLivenessVideo?: () => void;
+  conflictResetCount?: number;
 };
 
 function statusKey(status: AdminKycSubmission["status"]) {
@@ -71,6 +72,7 @@ export function KycReviewDetailContent({
   livenessPreview,
   livenessLoading,
   onCloseLivenessVideo,
+  conflictResetCount = 0,
 }: KycReviewDetailContentProps) {
   const { t, i18n } = useTranslation("admin");
   const { t: tCommon } = useTranslation("common");
@@ -81,7 +83,13 @@ export function KycReviewDetailContent({
   const requiredDocumentSides = submission.docType === "passport" ? ["front"] as const : ["front", "back"] as const;
   const requiredDocumentRefs = requiredDocumentSides.map((side) => currentDocumentAccessRefs[side]).filter((ref): ref is string => Boolean(ref));
   const hasViewedRequiredDocuments = requiredDocumentRefs.length === requiredDocumentSides.length;
-  const [livenessConfirmed, setLivenessConfirmed] = useState(false);
+  const confirmationScope = `${detail.assignment.reviewVersion}:${conflictResetCount}`;
+  const livenessConfirmScope = `${confirmationScope}:${livenessAccessRef ?? ""}`;
+  const [livenessConfirmState, setLivenessConfirmState] = useState<{ scope: string; value: boolean }>({ scope: "", value: false });
+  const livenessConfirmed = livenessConfirmState.scope === livenessConfirmScope && livenessConfirmState.value;
+  const setLivenessConfirmed = (value: boolean) => {
+    setLivenessConfirmState({ scope: livenessConfirmScope, value });
+  };
   const [reasonAction, setReasonAction] = useState<ReasonAction | null>(null);
   const [reasonCode, setReasonCode] = useState<KycReviewReasonCode | "">("");
   const [reasonDetail, setReasonDetail] = useState("");
@@ -97,8 +105,16 @@ export function KycReviewDetailContent({
     mrzLine1: "", mrzLine2: "", nationality: "CN", birthDate: "", expiryDate: "", sex: "<",
     secondaryReviewerId: "",
   });
-  const [primaryConfirmed, setPrimaryConfirmed] = useState(false);
-  const [secondReviewComplete, setSecondReviewComplete] = useState(false);
+  const [primaryConfirmedState, setPrimaryConfirmedState] = useState<{ scope: string; value: boolean }>({ scope: "", value: false });
+  const primaryConfirmed = primaryConfirmedState.scope === confirmationScope && primaryConfirmedState.value;
+  const setPrimaryConfirmed = useCallback((value: boolean) => {
+    setPrimaryConfirmedState({ scope: confirmationScope, value });
+  }, [confirmationScope]);
+  const [secondReviewCompleteState, setSecondReviewCompleteState] = useState<{ scope: string; value: boolean }>({ scope: "", value: false });
+  const secondReviewComplete = secondReviewCompleteState.scope === confirmationScope && secondReviewCompleteState.value;
+  const setSecondReviewComplete = useCallback((value: boolean) => {
+    setSecondReviewCompleteState({ scope: confirmationScope, value });
+  }, [confirmationScope]);
   const [counterSignCandidates, setCounterSignCandidates] = useState<Array<{ id: string; name: string }>>([]);
   const [counterSignCandidatesLoading, setCounterSignCandidatesLoading] = useState(false);
   const [operationId, setOperationId] = useState<string | null>(null);
@@ -135,6 +151,14 @@ export function KycReviewDetailContent({
     setReasonAction(action);
     setReasonCode("");
     setReasonDetail("");
+  }
+
+  function openApproveConfirmation(purpose: "primary" | "independent_second") {
+    setConfirmationPurpose(purpose);
+    setConfirmationError(null);
+    setConfirmationVersion(detail.assignment.reviewVersion);
+    setCounterSignCandidatesLoading(true);
+    setConfirmDecision({ action: "approve" });
   }
 
   function prepareReasonDecision() {
@@ -407,7 +431,7 @@ export function KycReviewDetailContent({
       .catch(() => { if (!controller.signal.aborted) setCounterSignCandidates([]); })
       .finally(() => { if (!controller.signal.aborted) setCounterSignCandidatesLoading(false); });
     return () => controller.abort();
-  }, [confirmDecision?.action, confirmationPurpose, submission.id, detail.assignment.reviewVersion, t]);
+  }, [confirmDecision?.action, confirmationPurpose, submission.id, detail.assignment.reviewVersion, t, setPrimaryConfirmed, setSecondReviewComplete]);
 
   return (
     <>
@@ -648,22 +672,23 @@ export function KycReviewDetailContent({
             <section className="rounded-2xl border border-border bg-muted/50 p-5">
               <h2 className="font-semibold text-foreground">{t("kyc.detail.assignedElsewhere")}</h2>
               <p className="mt-1 text-sm text-muted-foreground">{t("kyc.detail.assignedElsewhereDescription")}</p>
-              <Button className="mt-4" variant="outline" disabled={busy} onClick={() => {
-                setConfirmationPurpose("independent_second");
-                setConfirmationError(null);
-                setConfirmationVersion(detail.assignment.reviewVersion);
-                setCounterSignCandidatesLoading(true);
-                setConfirmDecision({ action: "approve" });
-              }}>{t("kyc.confirm.independentReview")}</Button>
+              <Button className="mt-4" variant="outline" disabled={busy} onClick={() => openApproveConfirmation("independent_second")}>
+                {t("kyc.confirm.independentReview")}
+              </Button>
             </section>
           ) : actionable ? (
             <section className="rounded-2xl border border-border bg-card p-5">
               <h2 className="font-semibold text-foreground">{t("kyc.detail.decision")}</h2>
               <p className="mt-1 text-sm text-muted-foreground">{t("kyc.detail.decisionDescription")}</p>
               <div className="mt-4 grid gap-2">
-                <Button disabled={busy} onClick={() => { setConfirmationVersion(detail.assignment.reviewVersion); setCounterSignCandidatesLoading(true); setConfirmDecision({ action: "approve" }); }}><CheckSquare size={14} /> {t("kyc.detail.approve")}</Button>
+                <Button disabled={busy} onClick={() => openApproveConfirmation("primary")}><CheckSquare size={14} /> {t("kyc.detail.approve")}</Button>
                 <Button variant="outline" disabled={busy} onClick={() => beginReasonAction("request_info")}><MessageSquare size={14} /> {t("kyc.detail.requestInfo")}</Button>
                 <Button variant="outline" className="border-destructive text-destructive hover:bg-destructive/10" disabled={busy} onClick={() => beginReasonAction("reject")}><XCircle size={14} /> {t("kyc.detail.reject")}</Button>
+                {Boolean(detail.assignment.assignedTo) && !detail.assignment.isAssignedToCurrentUser && (
+                  <Button variant="outline" disabled={busy} onClick={() => openApproveConfirmation("independent_second")}>
+                    {t("kyc.confirm.independentReview")}
+                  </Button>
+                )}
               </div>
 
               {reasonAction && (
@@ -843,6 +868,7 @@ export function KycReviewDetail({ submissionId }: { submissionId: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
+  const [conflictResetCount, setConflictResetCount] = useState(0);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [continueNext, setContinueNext] = useState(false);
   const workSequence = useRef(0);
@@ -1033,7 +1059,11 @@ export function KycReviewDetail({ submissionId }: { submissionId: string }) {
       const body = await response.json().catch(() => ({}));
       if (handlePermissionFailure(response.status, body?.error?.code)) return;
       if (response.status === 409) {
-        // Refresh in place so the review form retains its draft after a conflict.
+        // Refresh in place so the review form retains its draft after a conflict,
+        // while clearing stale document/liveness review proofs from an older revision.
+        setDocumentAccessRefs({});
+        setLivenessAccessRef(null);
+        setConflictResetCount((value) => value + 1);
         const controller = new AbortController();
         const timeout = window.setTimeout(() => controller.abort(), 15_000);
         try { await load(controller.signal); }
@@ -1157,6 +1187,7 @@ export function KycReviewDetail({ submissionId }: { submissionId: string }) {
       onOpenDocument={(side) => { void openDocument(side); }}
       documentAccessRefs={documentAccessRefs}
       onDecision={(decision) => { void review(decision); }}
+      conflictResetCount={conflictResetCount}
       />
     </>
   );

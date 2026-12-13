@@ -6,11 +6,10 @@
 // auto-disable path (lib/affiliate/fraud.ts) or the fraud-flags "Confirm &
 // disable" action, both of which already write their own audit_logs entry.
 
-import { createClient } from '@/lib/supabase/server';
+import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
 import { reactivateLinkSchema } from '@/lib/validation/affiliate-schemas';
-import { isSuperAdmin } from '@/lib/affiliate/admin-guard';
 import { reactivateLink } from '@/lib/affiliate/fraud';
 
 interface Props {
@@ -19,12 +18,9 @@ interface Props {
 
 export async function PATCH(request: Request, { params }: Props) {
   const { id } = await params;
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { user, response } = await requireStaffPermission('admin.affiliate.manage');
+  if (response) return response;
   if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
-  if (!(await isSuperAdmin(supabase, user.id))) {
-    return apiFail('FORBIDDEN', 'Only Super Admin can re-enable an affiliate link', 403);
-  }
 
   const parsed = await parseBody(request, reactivateLinkSchema);
   if (!parsed.ok) return parsed.response;

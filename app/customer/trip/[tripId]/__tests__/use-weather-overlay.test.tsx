@@ -77,4 +77,33 @@ describe("useWeatherOverlay geography refresh", () => {
     await act(async () => root.unmount());
     vi.useRealTimers();
   });
+
+  it("reuses the cached ready state when enabled toggles false then true with the same fingerprint", async () => {
+    let state!: ReturnType<typeof useWeatherOverlay>;
+    function Probe({ enabled }: { enabled: boolean }) {
+      state = useWeatherOverlay("trip-1", "2026-11-17", 10, enabled, true, "5.4141,100.3288");
+      return null;
+    }
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container as unknown as Element);
+    await act(async () => root.render(<Probe enabled />));
+    await act(async () => { await vi.advanceTimersByTimeAsync(220); });
+
+    const fetcher = vi.mocked(fetch);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(state).toMatchObject({ status: "ready", result: overlay });
+
+    await act(async () => root.render(<Probe enabled={false} />));
+    expect(state).toEqual({ status: "idle", result: null });
+
+    await act(async () => root.render(<Probe enabled />));
+    await act(async () => { await vi.advanceTimersByTimeAsync(220); });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(state).toMatchObject({ status: "ready", result: overlay });
+
+    await act(async () => root.unmount());
+    vi.useRealTimers();
+  });
 });

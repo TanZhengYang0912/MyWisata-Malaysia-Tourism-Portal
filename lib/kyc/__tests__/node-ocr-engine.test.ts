@@ -338,6 +338,10 @@ it('rejects malformed IPC and removes unknown metadata before returning it', () 
       models: ['eng', 'msa', 'chi_sim'].map(code => ({ code, version: '1.0.0', sha256: 'a'.repeat(64), path: '/never' })) } } });
   expect(result.ok).toBe(true); expect(JSON.stringify(result)).not.toMatch(/never|rawText|internalPath/);
   if (result.ok) {
+    expect(parseNodeKycOcrOutcome({ ...result, fields: { ...result.fields, mrzBirthDate: '900101' } }))
+      .toMatchObject({ ok: true, fields: { mrzBirthDate: '900101' } });
+    expect(parseNodeKycOcrOutcome({ ...result, fields: { ...result.fields, mrzBirthDate: '1990-01-01' } }))
+      .toMatchObject({ ok: false, failureCode: 'invalid_response' });
     expect(parseNodeKycOcrOutcome({ ...result, fields: { ...result.fields, visualComparisonStatus: 'consistent' } }))
       .toMatchObject({ ok: false, failureCode: 'invalid_response' });
     expect(parseNodeKycOcrOutcome({ ...result, metrics: { ...result.metrics, recognitionPasses: 9 } }))
@@ -409,5 +413,95 @@ it('upscales and reads a small split-cropped MyKad image instead of returning un
     expect(result.fields.unreadable).toBe(false);
     expect(result.fields.documentNumber).toBe('900101145678');
     expect(result.fields.holderName).toBe('TAN ZHENG YANG');
+  }
+}, 20000);
+
+it('extracts both IC number and name from a realistic label-free MyKad card via layout geometry', async () => {
+  const frontSvg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="856" height="540">
+    <rect width="100%" height="100%" fill="#ffffff"/>
+    <text x="260" y="65" font-family="sans-serif" font-size="24" font-weight="bold" fill="#111111">KAD PENGENALAN MALAYSIA</text>
+    <text x="280" y="145" font-family="monospace" font-size="30" font-weight="bold" fill="#111111">780505-14-0005</text>
+    <text x="280" y="235" font-family="sans-serif" font-size="24" font-weight="bold" fill="#111111">MUHAMMAD ASRAF BIN SUKADI</text>
+    <text x="280" y="325" font-family="sans-serif" font-size="18" font-weight="bold" fill="#111111">NO. 20 PERSIARAN PERDANA</text>
+    <text x="280" y="365" font-family="sans-serif" font-size="18" font-weight="bold" fill="#111111">62551 PUTRAJAYA</text>
+    <text x="48" y="470" font-family="sans-serif" font-size="18" font-weight="bold" fill="#111111">WARGANEGARA</text>
+  </svg>`);
+  const backSvg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="856" height="540">
+    <rect width="100%" height="100%" fill="#ffffff"/>
+    <text x="280" y="290" font-family="monospace" font-size="26" font-weight="bold" fill="#111111">780505-14-0005-06-01</text>
+  </svg>`);
+  const front = new Uint8Array(await sharp(frontSvg).png().toBuffer());
+  const back = new Uint8Array(await sharp(backSvg).png().toBuffer());
+  const result = await extractKycFieldsInNode({
+    documentType: 'national_id',
+    front: { mimeType: 'image/png', bytes: front },
+    back: { mimeType: 'image/png', bytes: back },
+  }, 15000);
+  expect(result.ok).toBe(true);
+  if (result.ok) {
+    expect(result.fields.unreadable).toBe(false);
+    expect(result.fields.documentNumber).toBe('780505140005');
+    expect(result.fields.holderName).toBe('MUHAMMAD ASRAF BIN SUKADI');
+  }
+}, 20000);
+
+it('suppresses cyan security-artwork noise behind MyKad names via blue-channel extraction', async () => {
+  const frontSvg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="856" height="540">
+    <rect width="100%" height="100%" fill="#dff2fb"/>
+    <path d="M520 265 Q610 175 700 265 T830 235" fill="none" stroke="#1888c8" stroke-width="10"/>
+    <circle cx="685" cy="228" r="34" fill="#2ea4dc" opacity="0.75"/>
+    <path d="M560 245 Q640 205 745 250" fill="none" stroke="#0e74b8" stroke-width="6"/>
+    <text x="260" y="65" font-family="sans-serif" font-size="24" font-weight="bold" fill="#111111">KAD PENGENALAN MALAYSIA</text>
+    <text x="280" y="145" font-family="monospace" font-size="30" font-weight="bold" fill="#111111">880808-10-1234</text>
+    <text x="280" y="235" font-family="sans-serif" font-size="24" font-weight="bold" fill="#111111">NURUL HIDAYAH BINTI AHMAD</text>
+    <text x="280" y="325" font-family="sans-serif" font-size="18" font-weight="bold" fill="#111111">NO 12 JALAN MERDEKA</text>
+  </svg>`);
+  const backSvg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="856" height="540">
+    <rect width="100%" height="100%" fill="#dff2fb"/>
+    <text x="280" y="290" font-family="monospace" font-size="26" font-weight="bold" fill="#111111">880808-10-1234-01-02</text>
+  </svg>`);
+  const front = new Uint8Array(await sharp(frontSvg).png().toBuffer());
+  const back = new Uint8Array(await sharp(backSvg).png().toBuffer());
+  const result = await extractKycFieldsInNode({
+    documentType: 'national_id',
+    front: { mimeType: 'image/png', bytes: front },
+    back: { mimeType: 'image/png', bytes: back },
+  }, 15000);
+  expect(result.ok).toBe(true);
+  if (result.ok) {
+    expect(result.fields.unreadable).toBe(false);
+    expect(result.fields.documentNumber).toBe('880808101234');
+    expect(result.fields.holderName).toBe('NURUL HIDAYAH BINTI AHMAD');
+  }
+}, 20000);
+
+it('preserves trailing I over a cyan dome curve on padded MyKad crops', async () => {
+  const frontSvg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760">
+    <rect width="100%" height="100%" fill="#e5e7eb"/>
+    <rect x="44" y="36" width="1112" height="688" rx="24" fill="#d9eef8"/>
+    <path d="M510 385 Q605 260 700 385" fill="none" stroke="#1888c8" stroke-width="10"/>
+    <circle cx="595" cy="340" r="32" fill="#2ea4dc" opacity="0.65"/>
+    <text x="360" y="135" font-family="sans-serif" font-size="30" font-weight="bold" fill="#111111">KAD PENGENALAN MALAYSIA</text>
+    <text x="380" y="230" font-family="monospace" font-size="38" font-weight="bold" fill="#111111">840312-10-4321</text>
+    <text x="380" y="340" font-family="sans-serif" font-size="30" font-weight="bold" fill="#111111">ISMAIL BIN SUHAIMI</text>
+    <text x="380" y="450" font-family="sans-serif" font-size="22" font-weight="bold" fill="#111111">NO 8 JALAN MAWAR</text>
+  </svg>`);
+  const backSvg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760">
+    <rect width="100%" height="100%" fill="#e5e7eb"/>
+    <rect x="44" y="36" width="1112" height="688" rx="24" fill="#d9eef8"/>
+    <text x="380" y="400" font-family="monospace" font-size="34" font-weight="bold" fill="#111111">840312-10-4321-01-02</text>
+  </svg>`);
+  const front = new Uint8Array(await sharp(frontSvg).png().toBuffer());
+  const back = new Uint8Array(await sharp(backSvg).png().toBuffer());
+  const result = await extractKycFieldsInNode({
+    documentType: 'national_id',
+    front: { mimeType: 'image/png', bytes: front },
+    back: { mimeType: 'image/png', bytes: back },
+  }, 15000);
+  expect(result.ok).toBe(true);
+  if (result.ok) {
+    expect(result.fields.unreadable).toBe(false);
+    expect(result.fields.documentNumber).toBe('840312104321');
+    expect(result.fields.holderName).toBe('ISMAIL BIN SUHAIMI');
   }
 }, 20000);

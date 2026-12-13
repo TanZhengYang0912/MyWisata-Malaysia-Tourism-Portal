@@ -93,6 +93,7 @@ function visibleRadarTiles(map: NonNullable<ReturnType<typeof useMap>["current"]
   if (candidates.length > MAX_VISIBLE_RADAR_TILES) return null;
   return candidates.map(({ x, y }) => ({
     key: `${zoom}/${x}/${y}`,
+    cacheKey: `${frame.frameTime}:${zoom}/${x}/${y}`,
     radarUrl: radarTileUrl(frame.intensityTileUrlTemplate, zoom, x, y),
     coverageUrl: radarTileUrl(frame.coverageTileUrlTemplate, zoom, x, y),
   }));
@@ -130,7 +131,12 @@ function WeatherMaskCanvas({
   const startAnimationRef = useRef<() => void>(() => {});
   const grayShadeLatitude = grayShadeCenter?.[0];
   const grayShadeLongitude = grayShadeCenter?.[1];
-  const forecastRevision = mode === "forecast" ? `${result?.date ?? ""}:${result?.hour ?? ""}:${result?.fetchedAt ?? ""}` : "";
+  const sampleRevision = result?.samples.length
+    ? `${result.samples.length}:${result.samples[0]?.latitude ?? ""},${result.samples[0]?.longitude ?? ""}:${result.samples.reduce((sum, sample) => sum + sample.precipitationMm, 0).toFixed(2)}`
+    : "0";
+  const forecastRevision = mode === "forecast"
+    ? `${result?.date ?? ""}:${result?.hour ?? ""}:${result?.fetchedAt ?? ""}:${result?.spatialCoverageComplete ? 1 : 0}:${sampleRevision}`
+    : "";
 
   useEffect(() => {
     pausedRef.current = paused;
@@ -142,6 +148,7 @@ function WeatherMaskCanvas({
     const currentResult = resultRef.current;
     if (!map || !active || (mode === "now" && (!frame || !radarZoomSupported))
       || (mode === "forecast" && (!currentResult?.spatialCoverageComplete || !currentResult.samples.some(isForecastRainSample)))) {
+      if (!active || mode !== "now" || !radarZoomSupported) tilesRef.current.clear();
       maskReadyRef.current = false;
       dropsRef.current = [];
       onMaskStatus(mode, "idle");
@@ -157,7 +164,6 @@ function WeatherMaskCanvas({
     let drawPromise: Promise<void> | null = null;
     let redrawAfterDrawing = false;
     let lastStatus: "ready" | "dry" | "insufficient" | "error" = "insufficient";
-    if (mode === "now") tilesRef.current.clear();
     const tileController = new AbortController();
     const canvas = canvasRef.current;
     const context = canvas?.getContext("2d", { alpha: true });
@@ -171,15 +177,15 @@ function WeatherMaskCanvas({
       const visible = visibleRadarTiles(map, frame);
       if (!visible) return null;
       const entries = await Promise.all(visible.map(async (tile) => {
-        let request = tilesRef.current.get(tile.key);
+        let request = tilesRef.current.get(tile.cacheKey);
         if (!request) {
           request = Promise.all([
             readRasterTile(tile.radarUrl, tileController.signal),
             readRasterTile(tile.coverageUrl, tileController.signal),
           ])
             .then(([radar, coverage]) => radar && coverage ? { radar, coverage } : null);
-          tilesRef.current.set(tile.key, request);
-          while (tilesRef.current.size > MAX_VISIBLE_RADAR_TILES * 2) {
+          tilesRef.current.set(tile.cacheKey, request);
+          while (tilesRef.current.size > MAX_VISIBLE_RADAR_TILES * 4) {
             const oldestKey = tilesRef.current.keys().next().value;
             if (!oldestKey) break;
             tilesRef.current.delete(oldestKey);
@@ -644,7 +650,7 @@ export function TripWeatherMapOverlay({
   const showProgressRing = mode === "now"
     ? Boolean(hasRadar && radarFrames.length > 1)
     : rainAnimationAvailable;
-  const forecastMinHour = simulationEnabled ? simulationMinHour : 6;
+  const forecastMinHour = simulationEnabled ? simulationMinHour : Math.min(6, hour);
   const forecastMaxHour = simulationEnabled ? simulationMaxHour : 23;
   const ringProgress = mode === "now" && radarFrames.length > 1
     ? selectedRadarFrameIndex / (radarFrames.length - 1)
@@ -684,9 +690,11 @@ export function TripWeatherMapOverlay({
               ? t("strictMigration.tripPlanner.weather.noRainAtHour", { time: `${String(hour).padStart(2, "0")}:00` })
               : result?.availability === "unavailable_yet"
                 ? t("strictMigration.tripPlanner.weather.forecastAvailableNearerDeparture")
-                : result?.availability === "unavailable"
-                  ? t("strictMigration.tripPlanner.weather.forecastUnavailable")
-                  : t("strictMigration.tripPlanner.weather.mapLayer");
+                : result?.availability === "unavailable_past"
+                  ? t("strictMigration.tripPlanner.weather.forecastUnavailablePast")
+                  : result?.availability === "unavailable"
+                    ? t("strictMigration.tripPlanner.weather.forecastUnavailable")
+                    : t("strictMigration.tripPlanner.weather.mapLayer");
   function toggleSimulation() {
     const next = !simulationEnabled;
     if (next) {
@@ -773,6 +781,7 @@ export function TripWeatherMapOverlay({
                 {activeStatus === "missing_coordinates" && <p className="mt-2 text-[10px] font-semibold text-muted-foreground">{t(simulationEnabled ? "strictMigration.tripPlanner.weather.simulation.missingAnchor" : "strictMigration.tripPlanner.weather.missingCoordinates")}</p>}
                 {status === "error" && <p className="mt-2 text-[10px] font-semibold text-destructive">{t("strictMigration.tripPlanner.weather.mapUnavailable")}</p>}
                 {status === "ready" && hasCurrentResult && result?.availability === "unavailable_yet" && <p className="mt-2 text-[10px] font-semibold text-muted-foreground">{t("strictMigration.tripPlanner.weather.forecastAvailableNearerDeparture")}</p>}
+                {status === "ready" && hasCurrentResult && result?.availability === "unavailable_past" && <p className="mt-2 text-[10px] font-semibold text-muted-foreground">{t("strictMigration.tripPlanner.weather.forecastUnavailablePast")}</p>}
                 {status === "ready" && hasCurrentResult && result?.availability === "unavailable" && <p className="mt-2 text-[10px] font-semibold text-muted-foreground">{t("strictMigration.tripPlanner.weather.forecastUnavailable")}</p>}
                 {status === "ready" && hasCurrentForecast && !result.spatialCoverageComplete && <p className="mt-2 text-[10px] font-semibold text-muted-foreground">{t("strictMigration.tripPlanner.weather.coverageInsufficient")}</p>}
                 {status === "ready" && hasCurrentForecast && result.spatialCoverageComplete && hasUnboundedForecastRain && <p className="mt-2 text-[10px] font-semibold text-muted-foreground">{t("strictMigration.tripPlanner.weather.rainBeyondCoverage")}</p>}
@@ -916,7 +925,7 @@ export function TripWeatherMapOverlay({
                       <span>{t("strictMigration.tripPlanner.weather.forecastHour")}</span>
                       <time>{t("strictMigration.tripPlanner.weather.timeLabel", { hour: String(hour).padStart(2, "0") })}</time>
                     </div>
-                    <input aria-label={t("strictMigration.tripPlanner.weather.forecastHour")} type="range" min={simulationEnabled ? simulationMinHour : 6} max={simulationEnabled ? simulationMaxHour : 23} step={simulationEnabled ? 2 : 1} value={hour} onChange={(event) => { onModeChange("forecast"); onHourChange(Number(event.target.value)); }} className="h-1.5 w-full cursor-pointer accent-emerald-700" />
+                    <input aria-label={t("strictMigration.tripPlanner.weather.forecastHour")} type="range" min={simulationEnabled ? simulationMinHour : Math.min(6, hour)} max={simulationEnabled ? simulationMaxHour : 23} step={simulationEnabled ? 2 : 1} value={hour} onChange={(event) => { onModeChange("forecast"); onHourChange(Number(event.target.value)); }} className="h-1.5 w-full cursor-pointer accent-emerald-700" />
                   </div>
                   {!simulationEnabled && <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="col-span-2 max-w-28 justify-self-end text-right text-[10px] leading-tight font-semibold text-slate-500 underline-offset-2 hover:underline sm:col-span-1">{t("strictMigration.tripPlanner.weather.providerAttribution")}</a>}
                 </>

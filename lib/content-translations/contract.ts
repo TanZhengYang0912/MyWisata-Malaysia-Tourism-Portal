@@ -7,6 +7,8 @@ export const PUBLIC_TRANSLATION_FIELDS = {
   review: ['title', 'body'],
   promotion_campaign: ['title', 'summary', 'description'],
   vendor_event_promotion: ['title', 'details'],
+  vendor: ['name', 'description'],
+  outlet: ['name'],
 } as const;
 
 export type PublicTranslationEntity = keyof typeof PUBLIC_TRANSLATION_FIELDS;

@@ -17,7 +17,7 @@ vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({ auth: { getUser } }),
 }));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient }));
-vi.mock('@/lib/affiliate/admin-guard', () => ({ isSuperAdmin }));
+vi.mock('@/lib/staff-permissions/server', () => ({ hasStaffPermission: isSuperAdmin }));
 vi.mock('@/lib/support/notify', () => ({ notifyTicketReply }));
 vi.mock('@/lib/moderation/flags', () => ({ logModerationFlag }));
 vi.mock('@/lib/moderation/admin-conduct', () => ({ logAdminConductFlagIfNeeded }));

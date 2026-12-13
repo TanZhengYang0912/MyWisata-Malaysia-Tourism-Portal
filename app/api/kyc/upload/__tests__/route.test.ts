@@ -55,6 +55,7 @@ const { POST } = await import('../route');
 
 describe('POST /api/kyc/upload', () => {
   beforeEach(() => {
+    vi.stubEnv('KYC_LIVENESS_REQUIRED', 'false');
     vi.mocked(prepareKycEvidenceImage).mockReset().mockImplementation(async (bytes: Buffer) => ({ ocr: Buffer.from(`clean:${bytes.toString()}`), stored: Buffer.from(`watermarked:${bytes.toString()}`) }));
     vi.mocked(abandonAndRemoveKycEvidence).mockReset().mockResolvedValue({ ok: true });
     activeLookup.mockReset().mockResolvedValue({data:[],error:null});
@@ -85,6 +86,21 @@ describe('POST /api/kyc/upload', () => {
     expect(serviceRpc).not.toHaveBeenCalledWith('record_kyc_ocr_result', expect.anything());
     expect(authenticatedRpc).toHaveBeenCalledWith('finalize_kyc_submission', expect.anything());
     await expect(response.json()).resolves.toMatchObject({ data: { status: 'pending', ocrStatus: 'queued', manualReviewRequired: true } });
+  });
+
+  it('requires live video verification by default when KYC_LIVENESS_REQUIRED is not disabled', async () => {
+    vi.unstubAllEnvs();
+    getUser.mockResolvedValue({ data: { user: { id: '11111111-1111-4111-8111-111111111111' } } });
+    const form = new FormData();
+    form.set('ocrConsent', 'true'); form.set('holderName', 'Example Holder');
+    form.set('operationId', '44444444-4444-4444-8444-444444444444');
+    form.set('icNumber', '900101-14-5678');
+    form.set('docType', 'national_id');
+    form.set('frontFile', new File(['front'], 'front.jpg', { type: 'image/jpeg' }));
+    form.set('backFile', new File(['back'], 'back.jpg', { type: 'image/jpeg' }));
+    const response = await POST(new Request('http://localhost/api/kyc/upload', { method: 'POST', body: form }));
+    expect(response.status).toBe(422);
+    await expect(response.json()).resolves.toMatchObject({ error: { code: 'LIVENESS_REQUIRED' } });
   });
 
   it('rejects identical MyKad sides before beginning a submission', async () => {
@@ -277,6 +293,55 @@ describe('POST /api/kyc/upload', () => {
     vi.mocked(abandonAndRemoveKycEvidence).mockResolvedValue({ok:false,reason:'draft_not_abandoned'});
     const response=await POST(request()); expect(response.status).toBe(500);
     expect(await response.json()).toMatchObject({error:{code:'CLEANUP_FAILED'}});
+  });
+
+  it('does not bind liveness before document upload fails, and cleans up staged documents if liveness bind fails', async () => {
+    const owner = '11111111-1111-4111-8111-111111111111';
+    const submissionId = '33333333-3333-4333-8333-333333333333';
+    const challengeId = '55555555-5555-4555-8555-555555555555';
+    getUser.mockResolvedValue({ data: { user: { id: owner } } });
+    vi.mocked(abandonAndRemoveKycEvidence).mockResolvedValue({ ok: true });
+
+    serviceRpc
+      .mockResolvedValueOnce({ data: { submissionId, state: 'processing' }, error: null })
+      .mockResolvedValue({ error: null });
+    upload.mockResolvedValueOnce({ error: { message: 'storage temporary failure' } });
+
+    const failedUploadInput = request();
+    const failedForm = await failedUploadInput.formData();
+    failedForm.set('livenessChallengeId', challengeId);
+    const uploadFailureResponse = await POST(
+      new Request('http://localhost/api/kyc/upload', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': '44444444-4444-4444-8444-444444444444' },
+        body: failedForm,
+      })
+    );
+    expect(uploadFailureResponse.status).toBe(502);
+    expect(serviceRpc).not.toHaveBeenCalledWith('bind_kyc_liveness_challenge_to_submission', expect.anything());
+
+    vi.clearAllMocks();
+    getUser.mockResolvedValue({ data: { user: { id: owner } } });
+    vi.mocked(abandonAndRemoveKycEvidence).mockResolvedValue({ ok: true });
+    upload.mockResolvedValue({ error: null });
+    serviceRpc
+      .mockResolvedValueOnce({ data: { submissionId, state: 'processing' }, error: null })
+      .mockResolvedValueOnce({ error: null })
+      .mockResolvedValueOnce({ error: { message: 'kyc_liveness_not_ready' } });
+
+    const bindFailureForm = await request().formData();
+    bindFailureForm.set('livenessChallengeId', challengeId);
+    const bindFailureResponse = await POST(
+      new Request('http://localhost/api/kyc/upload', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': '44444444-4444-4444-8444-444444444444' },
+        body: bindFailureForm,
+      })
+    );
+    expect(bindFailureResponse.status).toBe(422);
+    await expect(bindFailureResponse.json()).resolves.toMatchObject({ error: { code: 'LIVENESS_REQUIRED' } });
+    expect(upload).toHaveBeenCalledTimes(2);
+    expect(abandonAndRemoveKycEvidence).toHaveBeenCalledOnce();
   });
 
 });

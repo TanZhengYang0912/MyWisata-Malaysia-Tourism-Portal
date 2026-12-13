@@ -115,7 +115,9 @@ export function TripWeatherHint({ date, anchorLabel, result, loading, onSelectRi
   if (!result || result.forecast.availability !== "forecast" || !result.forecast.evidence) {
     const unavailableKey = result?.forecast.availability === "unavailable_yet"
       ? "forecastAvailableNearerDeparture"
-      : "forecastUnavailable";
+      : result?.forecast.availability === "unavailable_past"
+        ? "forecastUnavailablePast"
+        : "forecastUnavailable";
     return (
       <p className="mt-1 inline-flex items-center gap-1 text-[10px] font-medium text-muted-foreground" aria-live="polite">
         <CloudRain size={11} aria-hidden="true" /> {t(`${key}.${unavailableKey}`)}

@@ -4,6 +4,7 @@ import type { AppLocale } from "@/lib/i18n/locale";
 const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DEFAULT_TRIP_NAME_PATTERN = /^Trip ([1-9]\d*)$/i;
 const MAX_SUGGESTION_LENGTH = 60;
+export const MAX_TRIP_DAYS = 90;
 const UNSAFE_TEXT_PATTERN = /[<>\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/;
 const HAN_SCRIPT_PATTERN = /\p{Script=Han}/u;
 const BM_TRAVEL_MARKERS = /\b(percutian|perjalanan|makanan|keluarga|bersama|jalan-jalan|pergi|saya|kami|untuk|dengan|di|dan|tempat|menjelajah)\b/i;
@@ -132,6 +133,7 @@ export function tripDuration(startDate: string, endDate: string): TripDuration {
   if (end < start) throw new RangeError("Trip end date must not be before its start date");
 
   const days = Math.floor((end - start) / 86_400_000) + 1;
+  if (days > MAX_TRIP_DAYS) throw new RangeError(`Trip cannot exceed ${MAX_TRIP_DAYS} days`);
   return { days, nights: Math.max(days - 1, 0) };
 }
 

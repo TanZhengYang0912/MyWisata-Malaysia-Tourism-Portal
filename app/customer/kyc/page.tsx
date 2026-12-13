@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ShieldCheck, Upload, CheckCircle2, Clock, FileCheck2,
+  ShieldCheck, Upload, CheckCircle2, Clock,
   Info, AlertTriangle, ArrowLeft, Video,
 } from "lucide-react";
 import Link from "next/link";
@@ -15,7 +15,6 @@ import { useActionFeedback } from "@/components/providers/action-feedback";
 import { CustomerPageShell, CustomerPageTitle } from "@/components/customer/customer-page-shell";
 import { validateKycFile, KYC_ACCEPTED_TYPES } from "@/backend/domains/identity";
 import { KycPhotoPreview } from "@/components/customer/kyc-photo-preview";
-import { KycDocumentCameraDialog } from "@/components/customer/kyc-document-camera-dialog";
 import {
   KycLivenessRecorderDialog,
   type VerifiedLivenessChallenge,
@@ -105,9 +104,8 @@ function KycPageContent() {
   const [frontOriginal,     setFrontOriginal]     = useState(false);
   const [backOriginal,      setBackOriginal]      = useState(false);
   const [ocrConsent,        setOcrConsent]        = useState(false);
-  const [cameraSide,        setCameraSide]        = useState<"front" | "back" | null>(null);
   const [livenessDialogOpen, setLivenessDialogOpen] = useState(false);
-  const [livenessRequired,  setLivenessRequired]  = useState(false);
+  const [livenessRequired,  setLivenessRequired]  = useState(true);
   const [livenessVerified,  setLivenessVerified]  = useState<VerifiedLivenessChallenge | null>(null);
   const [withdrawing,       setWithdrawing]       = useState(false);
   const [confirmWithdrawal, setConfirmWithdrawal] = useState(false);
@@ -340,11 +338,21 @@ function KycPageContent() {
       if (!isMountedRef.current) return;
       if (snapshot.generation !== evidenceGenerationRef.current) return;
       if (!response.ok) {
+        const savedDraft = body.error?.details?.draft;
+        if (savedDraft?.id && typeof savedDraft.version === "number") {
+          setDraftId(savedDraft.id);
+          setDraftVersion(savedDraft.version);
+          setDraftBaseline({ documentType: snapshot.documentType, holderName: snapshot.holderName.trim() });
+          setFrontChanged(false);
+          setBackChanged(false);
+        }
+        if (body.error?.code !== "OPERATION_IN_PROGRESS") {
+          recognitionOperationRef.current = null;
+          if (operationKey) window.sessionStorage.removeItem(operationKey);
+        }
         if (body.error?.code === "DUPLICATE_DOCUMENT_SIDES") throw new Error(tCustomer("ui.kyc.duplicateDocumentSides"));
         if (["SOURCE_REQUIRED", "SOURCE_CHANGED"].includes(body.error?.code)) throw new Error(tCustomer("ui.kyc.previewOriginalRequired"));
         if (["OPERATION_COMPLETED", "OPERATION_RECONCILIATION_REQUIRED"].includes(body.error?.code)) {
-          recognitionOperationRef.current = null;
-          if (operationKey) window.sessionStorage.removeItem(operationKey);
           throw new Error(tCustomer("ui.kyc.previewManualEntry"));
         }
         throw new Error(body.error?.message ?? tCustomer("ui.kyc.previewUnavailable"));
@@ -367,6 +375,7 @@ function KycPageContent() {
       }
       setOcrFields({ holderName: preview.holderName ?? null, documentNumber: preview.documentNumber ?? null,
         expiryDate: preview.expiryDate ?? null, mrzStatus: preview.mrzStatus, visualComparisonStatus: preview.visualComparisonStatus,
+        dobMatchesProfile: preview.dobMatchesProfile, extractedAge: preview.extractedAge,
         passportFieldEvidence: preview.passportFieldEvidence, status: preview.status, generation: snapshot.generation });
       if (snapshot.documentType === "passport" && preview.visualComparisonStatus !== "conflict") {
         const nameResult = compareKycOcrField(snapshot.documentType, "holderName", snapshot.holderName, preview);
@@ -476,6 +485,9 @@ function KycPageContent() {
         if (res.status >= 500) setSubmitUncertain(true);
         else { submitOperationIdRef.current = null; window.localStorage.removeItem(`mylawatan:kyc-operation:${currentUser.id}`); }
         const submissionError = body as { error?: { code?: string; message?: string } };
+        if (submissionError.error?.code === "LIVENESS_REQUIRED" || submissionError.error?.code === "LIVENESS_EXPIRED") {
+          setLivenessVerified(null);
+        }
         throw new Error(submissionError.error?.code === "DUPLICATE_DOCUMENT_SIDES"
           ? tCustomer("ui.kyc.duplicateDocumentSides") : submissionError.error?.message ?? tCustomer("ui.kyc.submissionFailed"));
       }
@@ -553,8 +565,8 @@ function KycPageContent() {
 
   function adoptOcrCandidate(field: "holderName" | "documentNumber") {
     const preview = currentOcrPreview;
-    if (!preview || preview !== ocrFields || !frontFile || evidenceGenerationRef.current !== ocrResultCacheRef.current?.generation
-      || previewRequestRef.current || submitting || savingDraft || submitUncertain) return;
+    if (!preview || preview !== ocrFields || !frontFile || preview.generation !== evidenceGenerationRef.current
+      || previewing || previewRequestRef.current || submitting || savingDraft || submitUncertain) return;
     const value = field === "holderName" ? holderName : form.icNumber;
     const comparison = compareKycOcrField(form.docType, field, value, preview);
     if ((comparison.status !== "different" && comparison.status !== "empty") || !comparison.candidate) return;
@@ -723,8 +735,13 @@ function KycPageContent() {
         <Button variant="outline" size="sm" disabled={operationChecking} onClick={() => void refreshOperationStatus()} className="mt-2">{operationChecking ? tCustomer("ui.kyc.checkingStatus") : tCustomer("ui.kyc.checkStatus")}</Button>
         {!form.icNumber && <div className="mt-3 space-y-1"><label htmlFor="kyc-retry-ic-number" className="text-xs font-semibold text-muted-foreground">{tCustomer("ui.kyc.reenterNumberForRetry")}</label>
           <input id="kyc-retry-ic-number" value={form.icNumber} onChange={(event) => { numberEditRevisionRef.current += 1; setForm((value) => ({ ...value, icNumber: event.target.value })); }}
-            className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm" /></div>}
-        <Button variant="outline" size="sm" disabled={submitting || !form.icNumber || !frontFile || (form.docType !== "passport" && !backFile) || !framingConfirmed} onClick={() => void handleSubmit({ preventDefault() {} } as React.FormEvent)} className="mt-2">
+            className="w-full cursor-text rounded-xl border border-border bg-background px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-60" /></div>}
+        {livenessRequired && !livenessVerified && (
+          <Button type="button" variant="outline" size="sm" onClick={() => setLivenessDialogOpen(true)} className="mt-2">
+            {tCustomer("ui.kyc.liveness.recordButton")}
+          </Button>
+        )}
+        <Button variant="outline" size="sm" disabled={submitting || !form.icNumber || !frontFile || (form.docType !== "passport" && !backFile) || !framingConfirmed || (livenessRequired && !livenessVerified)} onClick={() => void handleSubmit({ preventDefault() {} } as React.FormEvent)} className="mt-2">
           {tCustomer("ui.kyc.retrySameOperation")}
         </Button>
       </div>}
@@ -751,7 +768,7 @@ function KycPageContent() {
           <div className="space-y-1">
             <label htmlFor="kyc-holder-name" className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{tCustomer(form.docType === "passport" ? "ui.kyc.passportLatinName" : "ui.kyc.holderName")}</label>
             <input id="kyc-holder-name" ref={holderNameInputRef} value={holderName} disabled={evidenceControlsDisabled} onChange={(event) => { nameEditRevisionRef.current += 1; recognitionOperationRef.current = null; if (currentUser) window.sessionStorage.removeItem(`mylawatan:kyc-preview-operation:${currentUser.id}`); setHolderName(event.target.value); }} maxLength={100}
-              className="w-full px-3 py-2.5 text-sm rounded-xl border border-border bg-background text-foreground outline-none focus:ring-2 focus:ring-primary/30" />
+              className="w-full cursor-text px-3 py-2.5 text-sm rounded-xl border border-border bg-background text-foreground outline-none focus:ring-2 focus:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-60" />
             {nameOcrComparison?.status === "matched" && <p className="text-xs text-muted-foreground" role="status">{tCustomer("ui.kyc.ocrFieldMatched")}</p>}
             {(nameOcrComparison?.status === "different" || nameOcrComparison?.status === "empty") && nameOcrComparison.candidate && <div className="flex flex-wrap items-center gap-2 text-xs" role="status">
               <span className="text-muted-foreground">{tCustomer("ui.kyc.ocrFieldSuggestion", { value: nameOcrComparison.candidate })}</span>
@@ -772,7 +789,7 @@ function KycPageContent() {
               disabled={evidenceControlsDisabled}
               onChange={(e) => { numberEditRevisionRef.current += 1; setForm((f) => ({ ...f, icNumber: e.target.value })); setFormError(null); }}
               placeholder={tCustomer(IC_PATTERNS[form.docType]?.hintKey ?? "ui.kyc.idPlaceholder")}
-              className="w-full px-3 py-2.5 text-sm rounded-xl border bg-background text-foreground outline-none focus:ring-2 focus:ring-primary/30"
+              className="w-full cursor-text px-3 py-2.5 text-sm rounded-xl border bg-background text-foreground outline-none focus:ring-2 focus:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-60"
               style={{ borderColor: formError ? "var(--destructive)" : "var(--border)" }}
             />
             {formError && <p className="text-xs text-destructive">{formError}</p>}
@@ -791,7 +808,7 @@ function KycPageContent() {
               value={form.docType}
               disabled={evidenceControlsDisabled}
               onChange={(e) => handleDocumentTypeChange(e.target.value as typeof form.docType)}
-              className="w-full px-3 py-2.5 text-sm rounded-xl border border-border bg-background text-foreground outline-none focus:ring-2 focus:ring-primary/30"
+              className="w-full cursor-pointer px-3 py-2.5 text-sm rounded-xl border border-border bg-background text-foreground outline-none transition-colors hover:border-primary/50 focus:ring-2 focus:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <option value="national_id">{tCustomer("ui.kyc.myKad")}</option>
               <option value="passport">{tCustomer("ui.kyc.passport")}</option>
@@ -799,15 +816,26 @@ function KycPageContent() {
             </select>
           </div>
 
-          {form.docType === "national_id" && <div className="space-y-2">
-            <input ref={combinedFileInputRef} type="file" accept={KYC_ACCEPTED_TYPES.join(",")} className="sr-only"
-              onChange={(event) => { void splitCombinedMyKadPhoto(event.target.files?.[0] ?? null); event.target.value = ""; }} />
-            <Button type="button" variant="outline" disabled={evidenceControlsDisabled}
-              onClick={() => (combinedSourceFile || (frontFile && frontOriginal))
-                ? void splitCombinedMyKadPhoto(combinedSourceFile ?? frontFile)
-                : combinedFileInputRef.current?.click()}>
-              {(combinedSourceFile || (frontFile && frontOriginal)) ? tCustomer("ui.kyc.splitCurrentMyKadPhoto") : tCustomer("ui.kyc.useCombinedMyKadPhoto")}
-            </Button>
+          {form.docType === "national_id" && <div className="flex flex-wrap gap-2">
+            <input id="kyc-combined-file" ref={combinedFileInputRef} type="file" accept={KYC_ACCEPTED_TYPES.join(",")} className="sr-only"
+              onChange={(event) => { void splitCombinedMyKadPhoto(event.target.files?.[0] ?? null); event.target.value = ""; }} disabled={evidenceControlsDisabled} />
+            {(combinedSourceFile || (frontFile && frontOriginal)) ? (
+              <>
+                <Button type="button" variant="outline" disabled={evidenceControlsDisabled}
+                  onClick={() => void splitCombinedMyKadPhoto(combinedSourceFile ?? frontFile)}>
+                  {tCustomer("ui.kyc.splitCurrentMyKadPhoto")}
+                </Button>
+                <Button type="button" variant="outline" disabled={evidenceControlsDisabled}
+                  onClick={() => combinedFileInputRef.current?.click()}>
+                  {tCustomer("ui.kyc.chooseAnotherCombinedMyKadPhoto")}
+                </Button>
+              </>
+            ) : (
+              <Button type="button" variant="outline" disabled={evidenceControlsDisabled}
+                onClick={() => combinedFileInputRef.current?.click()}>
+                {tCustomer("ui.kyc.useCombinedMyKadPhoto")}
+              </Button>
+            )}
           </div>}
 
           {getRequiredKycDocumentSides(form.docType).map((side) => {
@@ -818,18 +846,29 @@ function KycPageContent() {
             return <div className="space-y-1" key={side}>
               <label htmlFor={`kyc-${side}-file`} className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{sideLabel}</label>
               <input id={`kyc-${side}-file`} ref={inputRef} type="file" accept={KYC_ACCEPTED_TYPES.join(",")} className="sr-only"
-                onChange={(e) => handleFileChange(side, e.target.files?.[0] ?? null)} disabled={evidenceControlsDisabled} />
-              <div className="flex gap-2">
-              {draftCapabilities.documentCapture && <Button type="button" variant="outline" disabled={evidenceControlsDisabled} onClick={() => setCameraSide(side)} className="flex-1">
-                {tCustomer("ui.kyc.cameraOpen")}
-              </Button>}
-              <button type="button" disabled={evidenceControlsDisabled} onClick={() => inputRef.current?.click()}
-                className="w-full flex flex-col items-center justify-center gap-2 p-6 rounded-xl border-2 border-dashed transition-colors"
-                style={{ borderColor: fileError ? "var(--destructive)" : file ? "var(--primary)" : "var(--border)", backgroundColor: file ? "color-mix(in srgb, var(--primary) 6%, transparent)" : "transparent" }}>
-                {file ? <><FileCheck2 size={22} className="text-primary" /><p className="text-sm font-semibold text-primary">{file.name}</p><p className="text-xs text-muted-foreground">{tCustomer("strictMigration.kyc.fileMeta", { size: (file.size / 1024 / 1024).toFixed(2), type: tCustomer("ui.kyc.clickChange") })}</p></>
-                  : <><Upload size={20} className="text-muted-foreground" /><p className="text-sm text-muted-foreground">{tCustomer("ui.kyc.clickUpload", { side: sideLabel })}</p><p className="text-xs text-muted-foreground">{tCustomer("ui.kyc.fileHint")}</p></>}
-              </button>
-              </div>
+                onChange={(e) => { handleFileChange(side, e.target.files?.[0] ?? null); e.target.value = ""; }} disabled={evidenceControlsDisabled} />
+              {(!file || fileError) && (
+                <button
+                  type="button"
+                  disabled={evidenceControlsDisabled}
+                  onClick={() => inputRef.current?.click()}
+                  onDragOver={(e) => {
+                    if (!evidenceControlsDisabled) e.preventDefault();
+                  }}
+                  onDrop={(e) => {
+                    if (evidenceControlsDisabled) return;
+                    e.preventDefault();
+                    const dropped = e.dataTransfer.files?.[0] ?? null;
+                    if (dropped) handleFileChange(side, dropped);
+                  }}
+                  className="w-full cursor-pointer flex flex-col items-center justify-center gap-2 p-6 rounded-xl border-2 border-dashed transition-colors hover:bg-secondary/40 disabled:cursor-not-allowed disabled:opacity-60"
+                  style={{ borderColor: fileError ? "var(--destructive)" : "var(--border)", backgroundColor: "transparent" }}
+                >
+                  <Upload size={20} className="text-muted-foreground" />
+                  <p className="text-sm text-muted-foreground">{tCustomer("ui.kyc.clickUpload", { side: sideLabel })}</p>
+                  <p className="text-xs text-muted-foreground">{tCustomer("ui.kyc.fileHint")}</p>
+                </button>
+              )}
               <KycPhotoPreview
                 file={fileError ? null : file}
                 label={sideLabel}
@@ -837,47 +876,53 @@ function KycPageContent() {
                 confirmed={side === "front" ? frontFramingConfirmed : backFramingConfirmed}
                 disabled={evidenceControlsDisabled}
                 onConfirmationChange={side === "front" ? setFrontFramingConfirmed : setBackFramingConfirmed}
+                onReplace={() => inputRef.current?.click()}
+                onDropFile={(dropped) => handleFileChange(side, dropped)}
               />
               {fileError && <p className="text-xs text-destructive">{fileError}</p>}
             </div>;
           })}
           {duplicateDocumentSides && <p className="text-xs text-amber-700 dark:text-amber-200" role="alert">{tCustomer("ui.kyc.duplicateDocumentSides")}</p>}
 
-          <div className="rounded-xl border border-border bg-secondary/20 p-4 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wide text-foreground">
-                {tCustomer("ui.kyc.liveness.sectionTitle")}
-              </span>
-              <span className={`text-xs font-semibold ${livenessVerified ? "text-primary" : "text-muted-foreground"}`}>
-                {livenessVerified
-                  ? tCustomer("ui.kyc.liveness.recordedBadge")
-                  : tCustomer(livenessRequired ? "ui.kyc.liveness.requiredBadge" : "ui.kyc.liveness.optionalBadge")}
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs text-muted-foreground">
-                {livenessVerified
-                  ? tCustomer("ui.kyc.liveness.recordedMeta", {
-                    seconds: Math.max(2, Math.round(livenessVerified.durationMs / 1000)),
-                    size: (livenessVerified.byteSize / (1024 * 1024)).toFixed(2),
-                  })
-                  : tCustomer("ui.kyc.liveness.sectionHint")}
-              </span>
-              <Button
-                type="button"
-                variant={livenessVerified ? "outline" : "default"}
-                size="sm"
-                disabled={evidenceControlsDisabled}
-                onClick={() => setLivenessDialogOpen(true)}
-              >
-                <Video size={14} />
-                {tCustomer(livenessVerified ? "ui.kyc.liveness.retakeButton" : "ui.kyc.liveness.recordButton")}
-              </Button>
-            </div>
+          <div className="space-y-1">
+            <span className="block text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+              {tCustomer("ui.kyc.liveness.sectionTitle")}
+            </span>
+            <button
+              type="button"
+              disabled={evidenceControlsDisabled}
+              onClick={() => setLivenessDialogOpen(true)}
+              className="w-full cursor-pointer flex flex-col items-center justify-center gap-2 p-6 rounded-xl border-2 border-dashed transition-colors hover:bg-secondary/40 disabled:cursor-not-allowed disabled:opacity-60"
+              style={{
+                borderColor: livenessVerified ? "var(--primary)" : "var(--border)",
+                backgroundColor: livenessVerified ? "color-mix(in srgb, var(--primary) 6%, transparent)" : "transparent",
+              }}
+            >
+              {livenessVerified ? (
+                <>
+                  <CheckCircle2 size={22} className="text-primary" />
+                  <p className="text-sm font-semibold text-primary">{tCustomer("ui.kyc.liveness.recordedBadge")}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {tCustomer("ui.kyc.liveness.recordedMeta", {
+                      seconds: Math.max(2, Math.round(livenessVerified.durationMs / 1000)),
+                      size: (livenessVerified.byteSize / (1024 * 1024)).toFixed(2),
+                    })} · {tCustomer("ui.kyc.liveness.retakeButton")}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <Video size={20} className="text-muted-foreground" />
+                  <p className="text-sm text-muted-foreground">{tCustomer("ui.kyc.liveness.clickRecord")}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {tCustomer("ui.kyc.liveness.sectionHint")} · {tCustomer(livenessRequired ? "ui.kyc.liveness.requiredBadge" : "ui.kyc.liveness.optionalBadge")}
+                  </p>
+                </>
+              )}
+            </button>
           </div>
 
-          <label className="flex items-start gap-3 rounded-xl border border-border p-3 text-xs text-muted-foreground">
-            <input type="checkbox" checked={ocrConsent} disabled={evidenceControlsDisabled} onChange={(e) => setOcrConsent(e.target.checked)} className="mt-0.5 h-4 w-4 accent-primary" />
+          <label className={`flex items-start gap-3 rounded-xl border border-border p-3 text-xs text-muted-foreground transition-colors ${evidenceControlsDisabled ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:bg-secondary/30"}`}>
+            <input type="checkbox" checked={ocrConsent} disabled={evidenceControlsDisabled} onChange={(e) => setOcrConsent(e.target.checked)} className="mt-0.5 h-4 w-4 cursor-pointer accent-primary disabled:cursor-not-allowed" />
             <span>{tCustomer("ui.kyc.consent")}</span>
           </label>
 
@@ -889,9 +934,15 @@ function KycPageContent() {
               {savingDraft ? tCustomer("ui.kyc.savingDraft") : tCustomer("ui.kyc.saveDraft")}
             </Button>
           </div>
-          {currentOcrPreview && <div className="text-xs text-muted-foreground">
+          {currentOcrPreview && <div className="text-xs text-muted-foreground space-y-1">
             {currentOcrPreview.expiryDate && <p>{tCustomer("ui.kyc.expiryDate", { date: currentOcrPreview.expiryDate })}</p>}
             {currentOcrPreview.mrzStatus && <p>{tCustomer("ui.kyc.mrzStatus", { status: currentOcrPreview.mrzStatus })}</p>}
+            {typeof currentOcrPreview.extractedAge === "number" && <p>{tCustomer("ui.kyc.extractedAge", { age: currentOcrPreview.extractedAge })}</p>}
+            {currentOcrPreview.dobMatchesProfile === false && (
+              <p role="alert" className="text-amber-700 dark:text-amber-200">
+                {tCustomer("ui.kyc.dobProfileMismatch")}
+              </p>
+            )}
           </div>}
           {draftNotice && <p className="text-xs text-muted-foreground" role="status">{draftNotice}</p>}
 
@@ -904,12 +955,12 @@ function KycPageContent() {
         </form>
       )}
       </CustomerPageShell>
-      <KycDocumentCameraDialog open={cameraSide !== null} documentType={form.docType} qualityMode={draftCapabilities.qualityMode}
-        onOpenChange={(open) => { if (!open) setCameraSide(null); }}
-        onAccept={(file) => { if (cameraSide) handleFileChange(cameraSide, file); }} />
       <KycLivenessRecorderDialog
         open={livenessDialogOpen}
         onOpenChange={setLivenessDialogOpen}
+        onChallengeIssued={(nextChallengeId) => {
+          setLivenessVerified((prev) => (prev && prev.challengeId !== nextChallengeId ? null : prev));
+        }}
         onVerified={(result) => {
           setLivenessVerified(result);
           setSubmitError(null);

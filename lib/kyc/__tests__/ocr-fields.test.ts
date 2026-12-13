@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractKycFields, extractMykadLayoutFieldsV1, parseTd3Mrz, passportFieldRegions, toOcrLayoutV1, toOcrLines } from '../runtime/ocr-fields.cjs';
+import { extractKycFields, extractMykadLayoutFieldsV1, isValidIcDatePrefix, parseTd3Mrz, passportFieldRegions, toOcrLayoutV1, toOcrLines } from '../runtime/ocr-fields.cjs';
 
 const line = (text: string, confidence: number | null = 90) => ({ text, confidence });
 const mrz = ['P<CHNLI<<WEI<MING'.padEnd(44, '<'), 'EA12345676CHN9001011M3001019<<<<<<<<<<<<<<04'];
@@ -169,5 +169,109 @@ describe('bounded identity fields', () => {
     expect(extractMykadLayoutFieldsV1(separated, options).holderName).toBeNull();
     const malformed = { ...layout, lines: [{ ...layout.lines[1], bbox: { ...layout.lines[1].bbox, x0: Number.NaN } }] };
     expect(extractMykadLayoutFieldsV1(malformed, options).layoutStatus).toBe('unknown');
+  });
+
+  it('filters out 12-digit candidates with impossible calendar prefixes and keeps elderly 1938 ICs', () => {
+    expect(isValidIcDatePrefix('380515')).toBe(true);
+    expect(isValidIcDatePrefix('000229')).toBe(true);
+    expect(isValidIcDatePrefix('991332')).toBe(false);
+    expect(isValidIcDatePrefix('880230')).toBe(false);
+
+    const extracted = extractKycFields({
+      front: [
+        { text: '991332-14-0001', confidence: 92 },
+        { text: '380515-10-5123', confidence: 90 },
+        { text: 'AHMAD BIN ALI', confidence: 90 },
+      ],
+      back: [],
+    }, 'national_id');
+    expect(extracted.documentNumber).toBe('380515105123');
+    expect(extracted.unreadable).toBe(false);
+
+    const onlyBadPrefix = extractMykadLayoutFieldsV1({
+      schemaVersion: 1,
+      width: 1000,
+      height: 600,
+      lines: [
+        { text: '880230-14-0001', confidence: 90, bbox: { x0: 50, y0: 140, x1: 300, y1: 170 } },
+        { text: '380515-10-5123', confidence: 90, bbox: { x0: 50, y0: 180, x1: 300, y1: 210 } },
+        { text: 'AHMAD BIN ALI', confidence: 90, bbox: { x0: 50, y0: 390, x1: 430, y1: 420 } },
+      ],
+    }, { layout: 'mykad-front-reference-v1', alignment: 'manual-card-aligned' });
+    expect(onlyBadPrefix.documentNumber).toBe('380515105123');
+  });
+
+  it('extracts Malaysian 12-digit IC numbers for driving_license while keeping impossible dates out', () => {
+    const extracted = extractKycFields({
+      front: [
+        { text: 'LESEN MEMANDU / DRIVING LICENSE', confidence: 92 },
+        { text: 'NAMA: FARAH BINTI AHMAD', confidence: 91 },
+        { text: '991301-14-0001', confidence: 94 },
+        { text: '920418-10-5432', confidence: 88 },
+      ],
+      back: [],
+    }, 'driving_license');
+    expect(extracted).toEqual({
+      holderName: 'FARAH BINTI AHMAD',
+      documentNumber: '920418105432',
+      expiryDate: null,
+      confidence: 0.88,
+      unreadable: false,
+    });
+  });
+
+  it('includes bounded 6-digit mrzBirthDate on valid Chinese passport extraction without exposing birthDate', () => {
+    const result = extractPassport(passportLayout());
+    expect(result.mrzBirthDate).toBe('900101');
+    expect(result).not.toHaveProperty('birthDate');
+  });
+
+  it('extracts holderName from label-free real MyKad layout strictly below the IC line and above the address', () => {
+    const front = [
+      line('KAD PENGENALAN MALAYSIA', 91),
+      line('780505-14-0005', 95),
+      line('MUHAMMAD ASRAF BIN SUKADI', 90),
+      line('NO. 20', 89),
+      line('PERSIARAN PERDANA', 88),
+      line('62551 W P PUTRAJAYA', 87),
+      line('WARGANEGARA', 92),
+    ];
+    const frontLayout = {
+      schemaVersion: 1 as const,
+      width: 1000,
+      height: 630,
+      lines: [
+        { text: 'KAD PENGENALAN MALAYSIA', confidence: 91, bbox: { x0: 320, y0: 40, x1: 720, y1: 80 } },
+        { text: '780505-14-0005', confidence: 95, bbox: { x0: 330, y0: 140, x1: 600, y1: 175 } },
+        { text: 'MUHAMMAD ASRAF BIN SUKADI', confidence: 90, bbox: { x0: 340, y0: 255, x1: 820, y1: 290 } },
+        { text: 'NO. 20', confidence: 89, bbox: { x0: 345, y0: 350, x1: 450, y1: 375 } },
+        { text: 'PERSIARAN PERDANA', confidence: 88, bbox: { x0: 345, y0: 380, x1: 640, y1: 405 } },
+        { text: '62551 W P PUTRAJAYA', confidence: 87, bbox: { x0: 345, y0: 440, x1: 660, y1: 465 } },
+        { text: 'WARGANEGARA', confidence: 92, bbox: { x0: 60, y0: 520, x1: 260, y1: 545 } },
+      ],
+    };
+    expect(extractKycFields({ front, back: [], frontLayout }, 'national_id')).toEqual({
+      holderName: 'MUHAMMAD ASRAF BIN SUKADI',
+      documentNumber: '780505140005',
+      expiryDate: null,
+      confidence: 0.9,
+      unreadable: false,
+    });
+
+    // Rejects arbitrary unlabelled lines when no MyKad card context exists
+    const nonMyKad = extractKycFields({
+      front: [line('780505-14-0005', 95), line('RANDOM LINE BELOW', 90)],
+      back: [],
+      frontLayout: {
+        schemaVersion: 1,
+        width: 1000,
+        height: 630,
+        lines: [
+          { text: '780505-14-0005', confidence: 95, bbox: { x0: 330, y0: 140, x1: 600, y1: 175 } },
+          { text: 'RANDOM LINE BELOW', confidence: 90, bbox: { x0: 335, y0: 240, x1: 680, y1: 270 } },
+        ],
+      },
+    }, 'national_id');
+    expect(nonMyKad.holderName).toBeNull();
   });
 });

@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 const m=vi.hoisted(()=>({user:vi.fn(),role:vi.fn(),write:vi.fn()}));
 vi.mock('@/lib/supabase/server',()=>({createClient:async()=>({auth:{getUser:m.user},rpc:m.role})}));
+vi.mock('@/lib/auth/staff-assurance',()=>({requireStaffAssurance:vi.fn(async()=>null)}));
 vi.mock('@/lib/supabase/service',()=>({createServiceClient:()=>({rpc:m.write})}));
 import { POST } from '../route';
 const context={params:Promise.resolve({caseId:'33333333-3333-4333-8333-333333333333'})};
