@@ -385,7 +385,8 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
           if (!freshItem || (freshItem.kind === "ticket" && (freshItem.pass.entries_used ?? 0) > (entry.pass.entries_used ?? 0))) {
             return;
           }
-          throw new Error(t("ui.scanner.commitFailed"));
+          // An unchanged count may mean the original check-in transaction is still committing.
+          throw new UncertainScanOutcomeError(t("ui.scanner.uncertainOutcomeVerify"));
         }
         throw new UncertainScanOutcomeError(t("ui.scanner.uncertainOutcomeVerify"));
       }
@@ -446,7 +447,7 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
         const succeededKeys: string[] = [];
         const failedItems: ResolvedCustomerPassItem[] = [];
         const failureMessages: string[] = [];
-        let uncertainAbort = false;
+        let uncertainMessage: string | null = null;
 
         for (const entry of chosenItems) {
           try {
@@ -454,8 +455,7 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
             succeededKeys.push(entry.key);
           } catch (error) {
             if (error instanceof UncertainScanOutcomeError) {
-              uncertainAbort = true;
-              failureMessages.push(error.message);
+              uncertainMessage = error.message || t("ui.scanner.uncertainOutcomeVerify");
               break;
             }
             failedItems.push(entry);
@@ -472,7 +472,7 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
           });
         }
 
-        if (uncertainAbort) {
+        if (uncertainMessage !== null) {
           setResult(null);
           setSelectedPassKeys([]);
           setPassTicketEntries({});
@@ -481,7 +481,11 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
             setMessage(t("ui.scanner.customerPassConfirmed", { count: succeededKeys.length }));
           }
           if (soundEnabled) playBeep(false);
-          setScanError(failureMessages[0] ?? t("ui.scanner.uncertainOutcomeVerify"));
+          setScanError(
+            failureMessages.length > 0
+              ? `${uncertainMessage} (${failureMessages[0]})`
+              : uncertainMessage,
+          );
           void loadStationData();
           return;
         }
@@ -552,9 +556,14 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
                 ? t("ui.scanner.ticketAcceptedCount", { used: progress.entries_used ?? 0, total: progress.entry_limit ?? 1, remaining: progress.remaining ?? 0 })
                 : t("ui.scanner.ticketAccepted");
             } else {
-              setResult(reconciled.data);
+              // An unchanged count may mean the original check-in transaction is still committing.
+              setResult(null);
+              setSelectedPassKeys([]);
+              setPassTicketEntries({});
+              setManualValue("");
               if (soundEnabled) playBeep(false);
-              setScanError(t("ui.scanner.commitFailed"));
+              setScanError(t("ui.scanner.uncertainOutcomeVerify"));
+              void loadStationData();
               return;
             }
           } else {

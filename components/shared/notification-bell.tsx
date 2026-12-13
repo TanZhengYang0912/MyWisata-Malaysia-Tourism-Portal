@@ -123,6 +123,18 @@ export function NotificationBell({ scope = "customer", vendorId = null, allHref,
   const [readFilter, setReadFilter] = useState<"all" | "unread">("all");
   const [total, setTotal] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [markingReadKeys, setMarkingReadKeys] = useState<string[]>([]);
+
+  const itemsRef = useRef<Notification[]>(items);
+  const feedGenerationRef = useRef(0);
+  const markAllGenerationRef = useRef(0);
+  const loadMoreRequestIdRef = useRef(0);
+  const inFlightMarkReadKeysRef = useRef<Set<string>>(new Set());
+  const markedReadKeysRef = useRef<Set<string>>(new Set());
+  const markingAllRef = useRef(false);
+  useLayoutEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
 
   const ref = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -147,6 +159,12 @@ export function NotificationBell({ scope = "customer", vendorId = null, allHref,
   const activeCategoryLabel = labelForCategory(activeCategoryOption);
 
   useEffect(() => {
+    inFlightMarkReadKeysRef.current.clear();
+    markedReadKeysRef.current.clear();
+    markingAllRef.current = false;
+  }, [identityKey]);
+
+  useEffect(() => {
     let cancelled = false;
     let inFlight = false;
     let consecutiveFailures = 0;
@@ -160,10 +178,11 @@ export function NotificationBell({ scope = "customer", vendorId = null, allHref,
       }
       inFlight = true;
       let succeeded = false;
+      const startGeneration = feedGenerationRef.current;
       try {
         const response = await fetch(`/api/notifications?${paramsFor({ scope, vendorId }, "all", "unread", 1, 1, true)}`);
         const body = await response.json() as ApiBody;
-        if (!cancelled && identityRef.current === requestIdentity && response.ok && body.data) {
+        if (!cancelled && identityRef.current === requestIdentity && feedGenerationRef.current === startGeneration && response.ok && body.data) {
           setUnread(body.data.total);
           setUnreadIdentityKey(requestIdentity);
           succeeded = true;
@@ -194,6 +213,7 @@ export function NotificationBell({ scope = "customer", vendorId = null, allHref,
   }, [identityKey, scope, vendorId]);
 
   useEffect(() => {
+    feedGenerationRef.current += 1;
     let cancelled = false;
     let inFlight = false;
     let consecutiveFailures = 0;
@@ -207,10 +227,11 @@ export function NotificationBell({ scope = "customer", vendorId = null, allHref,
       }
       inFlight = true;
       let succeeded = false;
+      const startGeneration = feedGenerationRef.current;
       try {
         const response = await fetch(`/api/notifications?${paramsFor({ scope, vendorId }, category, readFilter)}`);
         const body = await response.json() as ApiBody;
-        if (!cancelled && identityRef.current === requestIdentity && response.ok && body.data) {
+        if (!cancelled && identityRef.current === requestIdentity && feedGenerationRef.current === startGeneration && response.ok && body.data) {
           setItems(body.data.items);
           setFeedIdentityKey(requestIdentity);
           setTotal(body.data.total);
@@ -273,34 +294,67 @@ export function NotificationBell({ scope = "customer", vendorId = null, allHref,
 
   async function markRead(id: string) {
     const requestIdentity = identityKey;
-    const response = await fetch(`/api/notifications/${id}/read?${new URLSearchParams({ scope, ...(scope === "vendor" && vendorId ? { vendorId } : {}) })}`, { method: "PATCH" });
-    if (!response.ok || identityRef.current !== requestIdentity) return;
-    setItems((current) => {
-      if (readFilter === "unread") return current.filter((item) => item.id !== id);
-      return current.map((item) => item.id === id ? { ...item, readAt: new Date().toISOString() } : item);
-    });
-    if (readFilter === "unread") {
-      setTotal((current) => Math.max(0, current - 1));
+    const readKey = `${requestIdentity}:${id}`;
+    if (inFlightMarkReadKeysRef.current.has(readKey) || markedReadKeysRef.current.has(readKey)) return;
+    const existing = itemsRef.current.find((item) => item.id === id);
+    if (existing?.readAt) return;
+    inFlightMarkReadKeysRef.current.add(readKey);
+    setMarkingReadKeys((current) => (current.includes(readKey) ? current : [...current, readKey]));
+    const startMarkAllGeneration = markAllGenerationRef.current;
+    try {
+      const response = await fetch(`/api/notifications/${id}/read?${new URLSearchParams({ scope, ...(scope === "vendor" && vendorId ? { vendorId } : {}) })}`, { method: "PATCH" });
+      if (
+        !response.ok ||
+        identityRef.current !== requestIdentity ||
+        markAllGenerationRef.current !== startMarkAllGeneration ||
+        markedReadKeysRef.current.has(readKey)
+      ) {
+        return;
+      }
+      markedReadKeysRef.current.add(readKey);
+      feedGenerationRef.current += 1;
+      setItems((current) => {
+        if (readFilter === "unread") return current.filter((item) => item.id !== id);
+        return current.map((item) => (item.id === id ? { ...item, readAt: item.readAt ?? new Date().toISOString() } : item));
+      });
+      if (readFilter === "unread") {
+        setTotal((current) => Math.max(0, current - 1));
+      }
+      setFeedIdentityKey(requestIdentity);
+      setUnread((current) => Math.max(0, current - 1));
+      setUnreadIdentityKey(requestIdentity);
+    } finally {
+      inFlightMarkReadKeysRef.current.delete(readKey);
+      setMarkingReadKeys((current) => current.filter((itemKey) => itemKey !== readKey));
     }
-    setFeedIdentityKey(requestIdentity);
-    setUnread((current) => Math.max(0, current - 1));
-    setUnreadIdentityKey(requestIdentity);
   }
 
   async function markAll() {
+    if (markingAllRef.current) return;
+    markingAllRef.current = true;
     const requestIdentity = identityKey;
     const markAllParams = new URLSearchParams();
     if (scope === "vendor") { markAllParams.set("scope", "vendor"); if (vendorId) markAllParams.set("vendorId", vendorId); }
     if (scope === "staff") markAllParams.set("scope", "staff");
-    const response = await fetch(`/api/notifications/read-all${markAllParams.toString() ? `?${markAllParams}` : ""}`, { method: "POST" });
-    if (!response.ok || identityRef.current !== requestIdentity) return;
-    setItems((current) => readFilter === "unread" ? [] : current.map((item) => ({ ...item, readAt: item.readAt ?? new Date().toISOString() })));
-    if (readFilter === "unread") {
-      setTotal(0);
+    try {
+      const response = await fetch(`/api/notifications/read-all${markAllParams.toString() ? `?${markAllParams}` : ""}`, { method: "POST" });
+      if (!response.ok || identityRef.current !== requestIdentity) return;
+      markAllGenerationRef.current += 1;
+      feedGenerationRef.current += 1;
+      for (const item of itemsRef.current) {
+        markedReadKeysRef.current.add(`${requestIdentity}:${item.id}`);
+      }
+      setItems((current) => (readFilter === "unread" ? [] : current.map((item) => ({ ...item, readAt: item.readAt ?? new Date().toISOString() }))));
+      if (readFilter === "unread") {
+        setTotal(0);
+      }
+      setLoadingMore(false);
+      setFeedIdentityKey(requestIdentity);
+      setUnread(0);
+      setUnreadIdentityKey(requestIdentity);
+    } finally {
+      markingAllRef.current = false;
     }
-    setFeedIdentityKey(requestIdentity);
-    setUnread(0);
-    setUnreadIdentityKey(requestIdentity);
   }
 
   async function loadMore() {
@@ -308,10 +362,12 @@ export function NotificationBell({ scope = "customer", vendorId = null, allHref,
     setLoadingMore(true);
     const page = Math.max(1, Math.floor(visibleItems.length / 15) + 1);
     const requestIdentity = identityKey;
+    const startFeedGeneration = feedGenerationRef.current;
+    const requestId = ++loadMoreRequestIdRef.current;
     try {
       const response = await fetch(`/api/notifications?${paramsFor(props, category, readFilter, 15, page)}`);
       const body = await response.json() as ApiBody;
-      if (identityRef.current === requestIdentity && response.ok && body.data) {
+      if (identityRef.current === requestIdentity && feedGenerationRef.current === startFeedGeneration && response.ok && body.data) {
         setItems((current) => {
           const knownIds = new Set(current.map((item) => item.id));
           return [...current, ...body.data!.items.filter((item) => !knownIds.has(item.id))];
@@ -322,7 +378,9 @@ export function NotificationBell({ scope = "customer", vendorId = null, allHref,
     } catch {
       // The existing notifications remain available if the next page cannot load.
     } finally {
-      if (identityRef.current === requestIdentity) setLoadingMore(false);
+      if (identityRef.current === requestIdentity && loadMoreRequestIdRef.current === requestId) {
+        setLoadingMore(false);
+      }
     }
   }
 
@@ -390,7 +448,10 @@ export function NotificationBell({ scope = "customer", vendorId = null, allHref,
                 type="button"
                 role="tab"
                 aria-selected={readFilter === "all"}
-                onClick={() => setReadFilter("all")}
+                onClick={() => {
+                  setLoadingMore(false);
+                  setReadFilter("all");
+                }}
                 className={`relative -mb-px cursor-pointer whitespace-nowrap pb-2.5 pt-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${
                   readFilter === "all"
                     ? "font-semibold text-primary"
@@ -407,7 +468,10 @@ export function NotificationBell({ scope = "customer", vendorId = null, allHref,
                 type="button"
                 role="tab"
                 aria-selected={readFilter === "unread"}
-                onClick={() => setReadFilter("unread")}
+                onClick={() => {
+                  setLoadingMore(false);
+                  setReadFilter("unread");
+                }}
                 className={`relative -mb-px inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap pb-2.5 pt-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${
                   readFilter === "unread"
                     ? "font-semibold text-primary"
@@ -470,6 +534,7 @@ export function NotificationBell({ scope = "customer", vendorId = null, allHref,
                           role="menuitemradio"
                           aria-checked={selected}
                           onClick={() => {
+                            setLoadingMore(false);
                             setCategory(option.value);
                             setCategoryMenuOpen(false);
                           }}
@@ -517,6 +582,7 @@ export function NotificationBell({ scope = "customer", vendorId = null, allHref,
                     markAsReadLabel={t("notifications.markAsRead")}
                     onMarkRead={(id) => void markRead(id)}
                     onNavigate={handleNavigate}
+                    markingRead={markingReadKeys.includes(`${identityKey}:${item.id}`)}
                     variant="popover"
                   />
                 );

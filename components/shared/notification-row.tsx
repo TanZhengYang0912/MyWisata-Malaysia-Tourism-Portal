@@ -70,6 +70,7 @@ export function NotificationRow({
   markAsReadLabel,
   onMarkRead,
   onNavigate,
+  markingRead = false,
   variant = "popover",
 }: {
   item: NotificationRowItem;
@@ -80,6 +81,7 @@ export function NotificationRow({
   markAsReadLabel: string;
   onMarkRead: (id: string) => void;
   onNavigate?: (item: NotificationRowItem) => void;
+  markingRead?: boolean;
   variant?: "popover" | "page";
 }) {
   const isUnread = !item.readAt;
@@ -157,8 +159,9 @@ export function NotificationRow({
       ) : (
         <button
           type="button"
+          disabled={markingRead}
           onClick={() => {
-            if (isUnread) onMarkRead(item.id);
+            if (isUnread && !markingRead) onMarkRead(item.id);
           }}
           className={interactiveClass}
         >
@@ -170,13 +173,14 @@ export function NotificationRow({
         <div className="mt-1 flex shrink-0 items-center self-start pl-0.5">
           <button
             type="button"
+            disabled={markingRead}
             onClick={(event) => {
               event.stopPropagation();
-              onMarkRead(item.id);
+              if (!markingRead) onMarkRead(item.id);
             }}
             title={markAsReadLabel}
             aria-label={markAsReadLabel}
-            className="relative flex size-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+            className="relative flex size-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:pointer-events-none disabled:opacity-50"
           >
             <span
               aria-hidden="true"

@@ -100,6 +100,32 @@ function setInputValue(input: TestElement, value: string) {
   }
 }
 
+function toggleCheckbox(id: string) {
+  const boxes = findElements(container, (el) => el.tagName.toLowerCase() === "input" && el.getAttribute("id") === id);
+  if (boxes.length === 0) throw new Error(`Checkbox "${id}" not found`);
+  const box = boxes[0];
+  const reactPropsKey = Object.keys(box).find((k) => k.startsWith("__reactProps$"));
+  if (reactPropsKey) {
+    const props = (box as unknown as Record<string, { onChange?: () => void }>)[reactPropsKey];
+    props?.onChange?.();
+  }
+}
+
+async function resolveManualCode(code: string) {
+  await act(async () => {
+    findButtonByText("ui.scanner.manualTab").click();
+  });
+  await flush();
+
+  await act(async () => {
+    setInputValue(findManualInput(), code);
+  });
+  await act(async () => {
+    findButtonByText("ui.scanner.checkCode").click();
+  });
+  await flush();
+}
+
 describe("RedemptionScanner uncertain check-in reconciliation", () => {
   beforeAll(async () => {
     document = installTestDom();
@@ -127,6 +153,7 @@ describe("RedemptionScanner uncertain check-in reconciliation", () => {
 
   it("treats customer_pass ticket check-in as succeeded when response is lost but resolve confirms incremented entries_used", async () => {
     let resolveCalls = 0;
+    let checkinCalls = 0;
     mocks.fetch.mockImplementation(async (url: string) => {
       if (url.includes("/redemptions")) {
         return { ok: true, json: async () => ({ data: { stats: {}, items: [] } }) };
@@ -158,6 +185,7 @@ describe("RedemptionScanner uncertain check-in reconciliation", () => {
         };
       }
       if (url.includes("/bookings/b1/checkin")) {
+        checkinCalls += 1;
         throw new TypeError("Failed to fetch");
       }
       throw new Error(`Unexpected fetch: ${url}`);
@@ -168,30 +196,22 @@ describe("RedemptionScanner uncertain check-in reconciliation", () => {
     });
     await flush();
 
-    await act(async () => {
-      findButtonByText("ui.scanner.manualTab").click();
-    });
-    await flush();
-
-    await act(async () => {
-      setInputValue(findManualInput(), "PASS-QR-1");
-    });
-    await act(async () => {
-      findButtonByText("ui.scanner.checkCode").click();
-    });
-    await flush();
+    await resolveManualCode("PASS-QR-1");
 
     await act(async () => {
       findButtonByText("ui.scanner.confirmCustomerPass:1").click();
     });
     await flush();
 
+    expect(checkinCalls).toBe(1);
+    expect(resolveCalls).toBe(2);
     expect(container.textContent).toContain("ui.scanner.customerPassConfirmed:1");
     expect(findElements(container, (el) => el.tagName.toLowerCase() === "button" && (el.textContent ?? "").includes("ui.scanner.confirmCustomerPass"))).toHaveLength(0);
   });
 
   it("treats standalone ticket check-in as succeeded when response is lost and resolve returns TICKET_FULLY_REDEEMED", async () => {
     let resolveCalls = 0;
+    let checkinCalls = 0;
     mocks.fetch.mockImplementation(async (url: string) => {
       if (url.includes("/redemptions")) {
         return { ok: true, json: async () => ({ data: { stats: {}, items: [] } }) };
@@ -224,6 +244,7 @@ describe("RedemptionScanner uncertain check-in reconciliation", () => {
         };
       }
       if (url.includes("/bookings/b1/checkin")) {
+        checkinCalls += 1;
         throw new TypeError("NetworkError when attempting to fetch resource.");
       }
       throw new Error(`Unexpected fetch: ${url}`);
@@ -234,30 +255,22 @@ describe("RedemptionScanner uncertain check-in reconciliation", () => {
     });
     await flush();
 
-    await act(async () => {
-      findButtonByText("ui.scanner.manualTab").click();
-    });
-    await flush();
-
-    await act(async () => {
-      setInputValue(findManualInput(), "TICKET-QR-1");
-    });
-    await act(async () => {
-      findButtonByText("ui.scanner.checkCode").click();
-    });
-    await flush();
+    await resolveManualCode("TICKET-QR-1");
 
     await act(async () => {
       findButtonByText("ui.scanner.confirm").click();
     });
     await flush();
 
+    expect(checkinCalls).toBe(1);
+    expect(resolveCalls).toBe(2);
     expect(container.textContent).toContain("ui.scanner.ticketAcceptedCount:1/1:0");
     expect(findElements(container, (el) => el.tagName.toLowerCase() === "button" && (el.textContent ?? "").includes("ui.scanner.confirm"))).toHaveLength(0);
   });
 
   it("clears selection and displays uncertainOutcomeVerify when both checkin and reconciliation fail", async () => {
     let resolveCalls = 0;
+    let checkinCalls = 0;
     mocks.fetch.mockImplementation(async (url: string) => {
       if (url.includes("/redemptions")) {
         return { ok: true, json: async () => ({ data: { stats: {}, items: [] } }) };
@@ -286,6 +299,7 @@ describe("RedemptionScanner uncertain check-in reconciliation", () => {
         throw new TypeError("Offline");
       }
       if (url.includes("/bookings/b1/checkin")) {
+        checkinCalls += 1;
         return { ok: false, status: 504, json: async () => ({ error: { message: "Gateway Timeout" } }) };
       }
       throw new Error(`Unexpected fetch: ${url}`);
@@ -296,25 +310,280 @@ describe("RedemptionScanner uncertain check-in reconciliation", () => {
     });
     await flush();
 
-    await act(async () => {
-      findButtonByText("ui.scanner.manualTab").click();
-    });
-    await flush();
-
-    await act(async () => {
-      setInputValue(findManualInput(), "TICKET-QR-1");
-    });
-    await act(async () => {
-      findButtonByText("ui.scanner.checkCode").click();
-    });
-    await flush();
+    await resolveManualCode("TICKET-QR-1");
 
     await act(async () => {
       findButtonByText("ui.scanner.confirm").click();
     });
     await flush();
 
+    expect(checkinCalls).toBe(1);
+    expect(resolveCalls).toBe(2);
     expect(container.textContent).toContain("ui.scanner.uncertainOutcomeVerify");
     expect(findElements(container, (el) => el.tagName.toLowerCase() === "button" && (el.textContent ?? "").includes("ui.scanner.confirm"))).toHaveLength(0);
+  });
+
+  it("keeps customer_pass ticket check-in uncertain and clears selection when reconciliation sees unchanged entries_used (delayed commit)", async () => {
+    let resolveCalls = 0;
+    let checkinCalls = 0;
+    mocks.fetch.mockImplementation(async (url: string) => {
+      if (url.includes("/redemptions")) {
+        return { ok: true, json: async () => ({ data: { stats: {}, items: [] } }) };
+      }
+      if (url.includes("/scanner/resolve")) {
+        resolveCalls += 1;
+        // Original transaction has not committed yet, so entries_used is still 0.
+        return {
+          ok: true,
+          json: async () => ({
+            data: {
+              kind: "customer_pass",
+              customerId: "c1",
+              customerName: "Amina",
+              stationName: "Main Gate",
+              pickupDate: null,
+              items: [
+                {
+                  key: "ticket:b1",
+                  kind: "ticket",
+                  bookingId: "b1",
+                  passToken: "tok-1",
+                  productName: "Heritage Park Entry",
+                  pass: { policy: "multi_entry", entry_limit: 3, entries_used: 0, remaining: 3 },
+                },
+              ],
+            },
+          }),
+        };
+      }
+      if (url.includes("/bookings/b1/checkin")) {
+        checkinCalls += 1;
+        throw new TypeError("Failed to fetch");
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    });
+
+    await act(async () => {
+      root?.render(<RedemptionScanner vendorId="v1" outlets={[{ id: "o1", name: "Main Gate" }]} />);
+    });
+    await flush();
+
+    await resolveManualCode("PASS-DELAYED-1");
+
+    await act(async () => {
+      findButtonByText("ui.scanner.confirmCustomerPass:1").click();
+    });
+    await flush();
+
+    expect(checkinCalls).toBe(1);
+    expect(resolveCalls).toBe(2);
+    expect(container.textContent).toContain("ui.scanner.uncertainOutcomeVerify");
+    expect(findElements(container, (el) => el.tagName.toLowerCase() === "button" && (el.textContent ?? "").includes("ui.scanner.confirmCustomerPass"))).toHaveLength(0);
+  });
+
+  it("keeps standalone ticket check-in uncertain and blocks immediate retry when reconciliation sees unchanged entries_used (delayed commit)", async () => {
+    let resolveCalls = 0;
+    let checkinCalls = 0;
+    mocks.fetch.mockImplementation(async (url: string) => {
+      if (url.includes("/redemptions")) {
+        return { ok: true, json: async () => ({ data: { stats: {}, items: [] } }) };
+      }
+      if (url.includes("/scanner/resolve")) {
+        resolveCalls += 1;
+        return {
+          ok: true,
+          json: async () => ({
+            data: {
+              kind: "ticket",
+              bookingId: "b2",
+              passToken: "tok-2",
+              outletId: "o1",
+              outletName: "Main Gate",
+              vendorName: "Museum",
+              status: "confirmed",
+              productName: "Family Pass",
+              quantity: 2,
+              pass: { policy: "multi_entry", entry_limit: 2, entries_used: 0, remaining: 2 },
+            },
+          }),
+        };
+      }
+      if (url.includes("/bookings/b2/checkin")) {
+        checkinCalls += 1;
+        return { ok: false, status: 504, json: async () => ({ error: { message: "Gateway Timeout" } }) };
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    });
+
+    await act(async () => {
+      root?.render(<RedemptionScanner vendorId="v1" outlets={[{ id: "o1", name: "Main Gate" }]} />);
+    });
+    await flush();
+
+    await resolveManualCode("TICKET-DELAYED-2");
+
+    await act(async () => {
+      findButtonByText("ui.scanner.confirm").click();
+    });
+    await flush();
+
+    expect(checkinCalls).toBe(1);
+    expect(resolveCalls).toBe(2);
+    expect(container.textContent).toContain("ui.scanner.uncertainOutcomeVerify");
+    expect(findElements(container, (el) => el.tagName.toLowerCase() === "button" && (el.textContent ?? "").includes("ui.scanner.confirm"))).toHaveLength(0);
+  });
+
+  it("treats malformed JSON on a 200 OK ticket check-in response as uncertain and blocks immediate retry when usage has not yet updated", async () => {
+    let resolveCalls = 0;
+    let checkinCalls = 0;
+    mocks.fetch.mockImplementation(async (url: string) => {
+      if (url.includes("/redemptions")) {
+        return { ok: true, json: async () => ({ data: { stats: {}, items: [] } }) };
+      }
+      if (url.includes("/scanner/resolve")) {
+        resolveCalls += 1;
+        return {
+          ok: true,
+          json: async () => ({
+            data: {
+              kind: "ticket",
+              bookingId: "b3",
+              passToken: "tok-3",
+              outletId: "o1",
+              outletName: "Main Gate",
+              vendorName: "Museum",
+              status: "confirmed",
+              productName: "Gallery Entry",
+              quantity: 2,
+              pass: { policy: "multi_entry", entry_limit: 2, entries_used: 0, remaining: 2 },
+            },
+          }),
+        };
+      }
+      if (url.includes("/bookings/b3/checkin")) {
+        checkinCalls += 1;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => {
+            throw new SyntaxError("Unexpected end of JSON input");
+          },
+        };
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    });
+
+    await act(async () => {
+      root?.render(<RedemptionScanner vendorId="v1" outlets={[{ id: "o1", name: "Main Gate" }]} />);
+    });
+    await flush();
+
+    await resolveManualCode("TICKET-MALFORMED-3");
+
+    await act(async () => {
+      findButtonByText("ui.scanner.confirm").click();
+    });
+    await flush();
+
+    expect(checkinCalls).toBe(1);
+    expect(resolveCalls).toBe(2);
+    expect(container.textContent).toContain("ui.scanner.uncertainOutcomeVerify");
+    expect(findElements(container, (el) => el.tagName.toLowerCase() === "button" && (el.textContent ?? "").includes("ui.scanner.confirm"))).toHaveLength(0);
+  });
+
+  it("surfaces uncertainOutcomeVerify even after an earlier ordinary failure in a partially selected customer_pass batch", async () => {
+    let resolveCalls = 0;
+    let voucherCalls = 0;
+    let ticket1Calls = 0;
+    let ticket2Calls = 0;
+    mocks.fetch.mockImplementation(async (url: string) => {
+      if (url.includes("/redemptions")) {
+        return { ok: true, json: async () => ({ data: { stats: {}, items: [] } }) };
+      }
+      if (url.includes("/scanner/resolve")) {
+        resolveCalls += 1;
+        return {
+          ok: true,
+          json: async () => ({
+            data: {
+              kind: "customer_pass",
+              customerId: "c2",
+              customerName: "Farah",
+              stationName: "Main Gate",
+              pickupDate: null,
+              items: [
+                {
+                  key: "voucher:v1",
+                  kind: "voucher",
+                  claimId: "cl1",
+                  voucherId: "vo1",
+                  voucherToken: "vtok-1",
+                  code: "SAVE10",
+                  name: "RM10 Off",
+                  voucherType: "fixed",
+                  discountValue: 10,
+                  validUntil: null,
+                },
+                {
+                  key: "ticket:b10",
+                  kind: "ticket",
+                  bookingId: "b10",
+                  passToken: "tok-10",
+                  productName: "River Cruise",
+                  pass: { policy: "multi_entry", entry_limit: 2, entries_used: 0, remaining: 2 },
+                },
+                {
+                  key: "ticket:b11",
+                  kind: "ticket",
+                  bookingId: "b11",
+                  passToken: "tok-11",
+                  productName: "Night Safari",
+                  pass: { policy: "multi_entry", entry_limit: 2, entries_used: 0, remaining: 2 },
+                },
+              ],
+            },
+          }),
+        };
+      }
+      if (url.includes("/scanner/redeem-voucher")) {
+        voucherCalls += 1;
+        return { ok: false, status: 400, json: async () => ({ error: { message: "Voucher expired" } }) };
+      }
+      if (url.includes("/bookings/b10/checkin")) {
+        ticket1Calls += 1;
+        throw new TypeError("Failed to fetch");
+      }
+      if (url.includes("/bookings/b11/checkin")) {
+        ticket2Calls += 1;
+        return { ok: true, json: async () => ({ data: {} }) };
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    });
+
+    await act(async () => {
+      root?.render(<RedemptionScanner vendorId="v1" outlets={[{ id: "o1", name: "Main Gate" }]} />);
+    });
+    await flush();
+
+    await resolveManualCode("PASS-BATCH-1");
+
+    // Uncheck ticket:b11 so only voucher:v1 and ticket:b10 are submitted.
+    await act(async () => {
+      toggleCheckbox("pass-item-ticket-b11");
+    });
+    await flush();
+
+    await act(async () => {
+      findButtonByText("ui.scanner.confirmCustomerPass:2").click();
+    });
+    await flush();
+
+    expect(voucherCalls).toBe(1);
+    expect(ticket1Calls).toBe(1);
+    expect(ticket2Calls).toBe(0);
+    expect(resolveCalls).toBe(2);
+    expect(container.textContent).toContain("ui.scanner.uncertainOutcomeVerify");
+    expect(container.textContent).toContain("Voucher expired");
+    expect(findElements(container, (el) => el.tagName.toLowerCase() === "button" && (el.textContent ?? "").includes("ui.scanner.confirmCustomerPass"))).toHaveLength(0);
   });
 });
