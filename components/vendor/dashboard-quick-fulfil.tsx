@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ArrowRightIcon } from '@solar-icons/react/linear/arrow-right';
 import { Bag4Icon } from '@solar-icons/react/linear/bag-4';
@@ -15,7 +15,7 @@ import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
 import type { DashboardPendingItem } from '@/lib/vendor-dashboard';
 
 /**
- * Needs Attention → Orders to Fulfil opens this panel in place so staff can mark items ready or fulfilled
+ * Needs Attention → Orders to Fulfil opens this panel in place so staff can fulfil eligible items
  * without leaving the dashboard. Every action goes through the existing fulfil API (server-side vendor,
  * outlet and state checks); a successful action refreshes the dashboard, so the list and counts update.
  */
@@ -23,40 +23,11 @@ export default function DashboardQuickFulfil({ vendorId, items, className, child
   const { t, i18n } = useTranslation('vendor');
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
   const [open, setOpen] = useState(false);
-  const [rowState, setRowState] = useState<Record<string, 'ready' | 'exiting'>>({});
-  const timersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
-
-  useEffect(() => {
-    const timers = timersRef.current;
-    return () => {
-      Object.values(timers).forEach(clearTimeout);
-    };
-  }, []);
+  const [rowState, setRowState] = useState<Record<string, 'exiting'>>({});
 
   function handleOpenChange(nextOpen: boolean) {
     setOpen(nextOpen);
-    if (!nextOpen) {
-      Object.values(timersRef.current).forEach(clearTimeout);
-      timersRef.current = {};
-      setRowState({});
-    }
-  }
-
-  function handleItemSuccess(itemId: string, nextStatus: 'ready' | 'fulfilled') {
-    if (timersRef.current[itemId]) clearTimeout(timersRef.current[itemId]);
-    if (nextStatus === 'fulfilled') {
-      setRowState((prev) => ({ ...prev, [itemId]: 'exiting' }));
-      return;
-    }
-    setRowState((prev) => ({ ...prev, [itemId]: 'ready' }));
-    timersRef.current[itemId] = setTimeout(() => {
-      setRowState((prev) => {
-        if (prev[itemId] !== 'ready') return prev;
-        const next = { ...prev };
-        delete next[itemId];
-        return next;
-      });
-    }, 650);
+    if (!nextOpen) setRowState({});
   }
 
   const remainingCount = items.filter((item) => rowState[item.id] !== 'exiting').length;
@@ -98,9 +69,7 @@ export default function DashboardQuickFulfil({ vendorId, items, className, child
                       className={`-mx-3 flex items-center justify-between gap-3 rounded-2xl px-3 py-3.5 transition-[opacity,transform,background-color] duration-200 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transform-none ${
                         feedback === 'exiting'
                           ? 'pointer-events-none translate-x-4 opacity-0'
-                          : feedback === 'ready'
-                            ? 'bg-emerald-500/10'
-                            : 'hover:bg-muted/45'
+                          : 'hover:bg-muted/45'
                       }`}
                     >
                       <div className="min-w-0 flex-1">
@@ -126,8 +95,7 @@ export default function DashboardQuickFulfil({ vendorId, items, className, child
                         status={item.fulfilStatus}
                         orderStatus={item.orderStatus}
                         fulfilmentContext={item}
-                        confirmReady={false}
-                        onSuccess={(nextStatus) => handleItemSuccess(item.id, nextStatus)}
+                        onSuccess={() => setRowState((prev) => ({ ...prev, [item.id]: 'exiting' }))}
                       />
                     </li>
                   );

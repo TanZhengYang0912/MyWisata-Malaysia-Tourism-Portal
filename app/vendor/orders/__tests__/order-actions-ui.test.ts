@@ -17,7 +17,8 @@ describe("vendor order actions UI contract", () => {
       'import ActionConfirmationDialog from "@/components/vendor/action-confirmation-dialog";',
     );
     expect(source).toContain('t("ui.orders.viewDetails")');
-    expect(source).toContain('t("ui.orders.markReady")');
+    expect(source).not.toMatch(/mark(?:Order)?Ready/i);
+    expect(source).toContain('t("ui.orders.scanToFulfil")');
     expect(source).toContain('t("ui.orders.fulfil")');
     expect(source).toContain("ActionConfirmationDialog");
     expect(source).toContain('closeLabel={t("ui.orders.close")}');

@@ -176,7 +176,7 @@ export async function POST(request: Request, { params }: Props) {
     if (error) return apiFail('DB_ERROR', 'Failed to batch update vouchers', 500);
     updatedIds = (data || []).map((item: { id: string }) => item.id);
   } else if (input.entity === 'orders') {
-    if (!['ready', 'fulfilled'].includes(input.action)) return apiFail('INVALID_ACTION', 'Orders support ready or fulfilled only', 400);
+    if (input.action !== 'fulfilled') return apiFail('INVALID_ACTION', 'Orders support fulfilment only', 400);
     let itemQuery = db.from('order_items').select('id,order_id,fulfil_status,food_fulfilment_mode,food_qr_scanned_at,retail_qr_scanned_at,event_location_id,event_listing_id,slot_starts_at,products(requires_booking,product_type,categories(slug)),orders!inner(status)').eq('vendor_id', vendorId).in('id', targetIds);
     if (scopedOutletIds) itemQuery = itemQuery.in('outlet_id', scopedOutletIds.length ? scopedOutletIds : ['none']);
     const { data: items, error } = await itemQuery;
@@ -186,8 +186,7 @@ export async function POST(request: Request, { params }: Props) {
       const product = relation(item.products as { requires_booking: boolean | null; product_type: string | null; categories: unknown } | { requires_booking: boolean | null; product_type: string | null; categories: unknown }[] | null);
       const category = relation(product?.categories as { slug: string } | { slug: string }[] | null);
       const categorySlug = item.food_fulfilment_mode ? 'food' : category?.slug;
-      if (input.action === 'ready' && categorySlug === 'food') return false;
-      const allowedByFulfilmentPath = input.action !== 'fulfilled' || canUseGenericFoodFulfilment({
+      const allowedByFulfilmentPath = canUseGenericFoodFulfilment({
         categorySlug,
         scannedAt: item.food_qr_scanned_at,
         retailScannedAt: item.retail_qr_scanned_at,
@@ -195,15 +194,14 @@ export async function POST(request: Request, { params }: Props) {
         productType: product?.product_type,
         isEventPickup: Boolean(item.event_location_id || item.event_listing_id || item.slot_starts_at),
       });
-      return allowedByFulfilmentPath && ['paid', 'completed'].includes(orderStatus || '') && (input.action === 'ready' ? ['pending'].includes(item.fulfil_status) : ['pending', 'ready'].includes(item.fulfil_status));
+      return allowedByFulfilmentPath && ['paid', 'completed'].includes(orderStatus || '') && ['pending', 'ready'].includes(item.fulfil_status);
     }).map((item: { id: string }) => item.id);
     skippedIds = targetIds.filter((id: string) => !valid.includes(id));
-    const updateData: Record<string, unknown> = { fulfil_status: input.action };
-    if (input.action === 'fulfilled') updateData.fulfilled_at = new Date().toISOString();
+    const updateData = { fulfil_status: input.action, fulfilled_at: new Date().toISOString() };
     if (valid.length) {
       let updateQuery = db.from('order_items').update(updateData).in('id', valid);
       if (scopedOutletIds) updateQuery = updateQuery.in('outlet_id', scopedOutletIds.length ? scopedOutletIds : ['none']);
-      updateQuery = updateQuery.in('fulfil_status', input.action === 'ready' ? ['pending'] : ['pending', 'ready']);
+      updateQuery = updateQuery.in('fulfil_status', ['pending', 'ready']);
       const { data, error: updateError } = await updateQuery.select('id');
       if (updateError) return apiFail('DB_ERROR', 'Failed to batch update orders', 500);
       updatedIds = (data || []).map((item: { id: string }) => item.id);

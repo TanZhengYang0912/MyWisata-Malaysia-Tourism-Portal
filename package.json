@@ -4,8 +4,11 @@
   "private": true,
   "scripts": {
     "email:delivery": "node scripts/email-delivery-recovery.mjs",
-    "predev": "node scripts/copy-maplibre-worker.mjs",
-    "dev": "next dev --webpack",
+    "predev:server": "node scripts/copy-maplibre-worker.mjs",
+    "dev:server": "next dev --webpack",
+    "dev": "node scripts/dev-supabase.mjs online",
+    "dev:local": "node scripts/dev-supabase.mjs local",
+    "dev:online": "node scripts/dev-supabase.mjs online",
     "dev:stripe": "node scripts/dev-stripe.mjs",
     "prebuild": "node scripts/copy-maplibre-worker.mjs",
     "build": "next build --webpack",
