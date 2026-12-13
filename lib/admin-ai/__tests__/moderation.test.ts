@@ -1310,4 +1310,83 @@ describe('bounded recommendation photo loading', () => {
     expect(result.images[0]?.data.length).toBeLessThanOrEqual(MAX_GEMINI_IMAGE_PAYLOAD_BYTES);
     expect(result.failures).toEqual([secondId]);
   });
+
+  it('falls back to text-only moderation when image egress is withheld for privacy', async () => {
+    const imageId = '00000000-0000-4000-8000-000000000013';
+    const { service } = makeReviewService([
+      { id: imageId, storage_path: 'private/photo.jpg', sort_order: 0 },
+    ]);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(new Uint8Array([1, 2, 3]), {
+      status: 200,
+      headers: { 'content-type': 'image/jpeg' },
+    })));
+    callGeminiMock
+      .mockRejectedValueOnce(new Error('image_privacy_review_required'))
+      .mockResolvedValueOnce(JSON.stringify({
+        suggestedAction: 'request_changes',
+        confidence: 'high',
+        findings: [{
+          field: 'description',
+          severity: 'high',
+          kind: 'test_content',
+          message: 'Description looks like placeholder text.',
+          evidenceSummary: 'placeholder text',
+        }],
+        feedbackDraft: 'Please provide a real description of the place.',
+        photoAssessments: [],
+      }));
+
+    const result = await reviewRecommendation(service, 'rec-1');
+
+    expect(callGeminiMock).toHaveBeenCalledTimes(2);
+    expect(callGeminiMock.mock.calls[1]?.[2]).toEqual({ temperature: 0, maxOutputTokens: 1200 });
+    expect(result.aiAvailable).toBe(true);
+    expect(result.findings).toHaveLength(1);
+    expect(result.evidenceChecks.find((check) => check.field === 'photos')?.status).toBe('needs_manual_review');
+    expect(result.photoAssessments).toEqual([{
+      imageId,
+      status: 'could_not_analyse',
+      message: 'This photo could not be analysed.',
+    }]);
+  });
+
+  it('ignores model-invented non-UUID photoAssessments during text-only fallback', async () => {
+    const imageId = '00000000-0000-4000-8000-000000000014';
+    const { service } = makeReviewService([
+      { id: imageId, storage_path: 'private/photo.jpg', sort_order: 0 },
+    ]);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(new Uint8Array([1, 2, 3]), {
+      status: 200,
+      headers: { 'content-type': 'image/jpeg' },
+    })));
+    callGeminiMock
+      .mockRejectedValueOnce(new Error('image_privacy_review_required'))
+      .mockResolvedValueOnce(JSON.stringify({
+        suggestedAction: 'reject',
+        confidence: 'high',
+        findings: [{
+          field: 'description',
+          severity: 'high',
+          kind: 'test_content',
+          message: 'Description is gibberish.',
+          evidenceSummary: 'gibberish',
+        }],
+        feedbackDraft: 'Please provide a meaningful description.',
+        photoAssessments: [{
+          imageId: 'photo-1',
+          status: 'unclear',
+          message: 'No photo supplied.',
+        }],
+      }));
+
+    const result = await reviewRecommendation(service, 'rec-1');
+
+    expect(result.aiAvailable).toBe(true);
+    expect(result.findings).toHaveLength(1);
+    expect(result.photoAssessments).toEqual([{
+      imageId,
+      status: 'could_not_analyse',
+      message: 'This photo could not be analysed.',
+    }]);
+  });
 });

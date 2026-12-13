@@ -5,16 +5,16 @@ import { createServiceClient } from '@/lib/supabase/service';
 import { generateAiText } from '@/lib/ai/provider';
 import { buildTranslationPrompt, sourceHash, type TranslationField, type TranslationLocale } from '@/lib/recommendations/content-localization';
 import { selectSuggestedPlace } from '@/lib/recommendations/place-resolution';
-import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
+import { apiFail, apiOk, databaseUuidSchema, parseBody } from '@/lib/validation/schemas';
 import { prepareExternalText } from '@/lib/chatbot/pii';
 
 const requestSchema = z.object({
   action: z.enum(['suggest_place', 'confirm_place', 'clear_place', 'generate']),
-  placeId: z.string().uuid().optional(),
+  placeId: databaseUuidSchema.optional(),
 }).strict();
 
 const reviewSchema = z.object({
-  translationId: z.string().uuid(),
+  translationId: databaseUuidSchema,
   translatedText: z.string().trim().min(1).max(2000),
   status: z.enum(['approved', 'rejected']),
 }).strict();
@@ -34,7 +34,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
-  if (!z.string().uuid().safeParse(id).success) return apiFail('NOT_FOUND', 'Recommendation not found', 404);
+  if (!databaseUuidSchema.safeParse(id).success) return apiFail('NOT_FOUND', 'Recommendation not found', 404);
 
   const db = await createClient();
   const { data: { user } } = await db.auth.getUser();
@@ -189,7 +189,7 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
-  if (!z.string().uuid().safeParse(id).success) return apiFail('NOT_FOUND', 'Recommendation not found', 404);
+  if (!databaseUuidSchema.safeParse(id).success) return apiFail('NOT_FOUND', 'Recommendation not found', 404);
 
   const db = await createClient();
   const { data: { user } } = await db.auth.getUser();

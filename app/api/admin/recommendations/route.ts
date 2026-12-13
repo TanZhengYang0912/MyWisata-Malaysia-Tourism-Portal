@@ -16,6 +16,7 @@ const listSchema = z.object({
     'pageSize must be 10, 25 or 50',
   ).default(10),
   status: z.string().max(40).default('pending'),
+  reviewerId: z.string().regex(UUID_PATTERN).optional(),
   categoryId: z.string().regex(UUID_PATTERN).optional(),
   state: z.string().max(100).optional(),
   search: z.string().max(200).optional(),
@@ -49,7 +50,7 @@ export async function GET(request: Request) {
     return apiFail('VALIDATION_FAILED', 'Invalid query parameters', 422, parsed.error.flatten());
   }
 
-  const { page, pageSize, status, categoryId, state, search } = parsed.data;
+  const { page, pageSize, status, reviewerId, categoryId, state, search } = parsed.data;
   const offset = (page - 1) * pageSize;
   const searchTerm = safeSearchTerm(search);
   const service = createServiceClient();
@@ -58,20 +59,22 @@ export async function GET(request: Request) {
     .from('vendor_recommendations')
     .select(`
       id, recommender_id, vendor_name, status, state, category_id,
-      assigned_to, claimed_at, created_at, categories(name)
+      assigned_to, claimed_at, reviewer_id, reviewed_at, converted_vendor_id,
+      created_at, categories(name)
     `, { count: 'exact' })
     .order('created_at', { ascending: false })
     .range(offset, offset + pageSize - 1);
 
   if (status === 'reviewed') query = query.neq('status', 'pending');
   else if (status !== 'all') query = query.eq('status', status);
+  if (reviewerId) query = query.eq('reviewer_id', reviewerId);
   if (categoryId) query = query.eq('category_id', categoryId);
   if (state) query = query.eq('state', state);
   if (searchTerm) query = query.ilike('vendor_name', `%${searchTerm}%`);
 
   let countQuery = service
     .from('vendor_recommendations')
-    .select('status,state,category_id');
+    .select('status,state,category_id,reviewer_id');
   if (categoryId) countQuery = countQuery.eq('category_id', categoryId);
   if (state) countQuery = countQuery.eq('state', state);
   if (searchTerm) countQuery = countQuery.ilike('vendor_name', `%${searchTerm}%`);
@@ -96,15 +99,34 @@ export async function GET(request: Request) {
     category_id: string | null;
     assigned_to: string | null;
     claimed_at: string | null;
+    reviewer_id: string | null;
+    reviewed_at: string | null;
+    converted_vendor_id: string | null;
     created_at: string;
     categories: { name: string } | Array<{ name: string }> | null;
   }>;
-  const userIds = [...new Set(rows.flatMap((row) => [row.recommender_id, row.assigned_to]).filter(
+  const allCountRows = (countRows ?? []) as Array<{ status: string; state: string | null; reviewer_id: string | null }>;
+  const reviewerFacetIds = [...new Set(allCountRows.map((row) => row.reviewer_id).filter(
     (value): value is string => Boolean(value),
   ))];
-  const { data: users } = userIds.length > 0
-    ? await service.from('users').select('id,full_name,email,kyc_status,email_verified_at,phone_verified_at,profile_completed_at,avatar_url,bio,city,country').in('id', userIds)
-    : { data: [] };
+  const userIds = [...new Set([
+    ...rows.flatMap((row) => [row.recommender_id, row.assigned_to, row.reviewer_id]),
+    ...reviewerFacetIds,
+  ].filter(
+    (value): value is string => Boolean(value),
+  ))];
+  const vendorIds = [...new Set(rows.map((row) => row.converted_vendor_id).filter(
+    (value): value is string => Boolean(value),
+  ))];
+  const [{ data: users }, { data: convertedVendors }] = await Promise.all([
+    userIds.length > 0
+      ? service.from('users').select('id,full_name,email,kyc_status,email_verified_at,phone_verified_at,profile_completed_at,avatar_url,bio,city,country').in('id', userIds)
+      : Promise.resolve({ data: [] }),
+    vendorIds.length > 0
+      ? service.from('vendors').select('id,name').in('id', vendorIds)
+      : Promise.resolve({ data: [] }),
+  ]);
+  const vendorMap = new Map(((convertedVendors ?? []) as Array<{ id: string; name: string | null }>).map((entry) => [entry.id, entry]));
   const userMap = new Map(((users ?? []) as Array<{
     id: string;
     full_name: string | null;
@@ -123,6 +145,8 @@ export async function GET(request: Request) {
     const category = Array.isArray(row.categories) ? row.categories[0] : row.categories;
     const author = userMap.get(row.recommender_id);
     const assignee = row.assigned_to ? userMap.get(row.assigned_to) : null;
+    const reviewer = row.reviewer_id ? userMap.get(row.reviewer_id) : null;
+    const convertedVendor = row.converted_vendor_id ? vendorMap.get(row.converted_vendor_id) : null;
     const canDecide = row.status === 'pending'
       && (row.assigned_to === user.id || isSuperAdmin === true);
     const availableActions = row.status !== 'pending'
@@ -157,12 +181,24 @@ export async function GET(request: Request) {
         name: assignee?.full_name ?? 'Admin',
         claimedAt: row.claimed_at,
       } : null,
+      reviewer: row.reviewer_id ? {
+        id: row.reviewer_id,
+        name: reviewer?.full_name ?? 'Admin',
+        email: reviewer?.email ?? null,
+      } : null,
+      reviewedAt: row.reviewed_at,
+      convertedVendor: row.converted_vendor_id ? {
+        id: row.converted_vendor_id,
+        name: convertedVendor?.name ?? null,
+      } : null,
       availableActions,
     };
   });
 
-  const allCountRows = (countRows ?? []) as Array<{ status: string; state: string | null }>;
-  const counts = allCountRows.reduce<Record<string, number>>((result, row) => {
+  const countSourceRows = reviewerId
+    ? allCountRows.filter((row) => row.reviewer_id === reviewerId)
+    : allCountRows;
+  const counts = countSourceRows.reduce<Record<string, number>>((result, row) => {
     result[row.status] = (result[row.status] ?? 0) + 1;
     return result;
   }, {});
@@ -176,7 +212,7 @@ export async function GET(request: Request) {
     totalPages: Math.ceil(total / pageSize),
     counts: {
       pending: counts.pending ?? 0,
-      reviewed: allCountRows.length - (counts.pending ?? 0),
+      reviewed: countSourceRows.length - (counts.pending ?? 0),
       approved: counts.approved ?? 0,
       rejected: counts.rejected ?? 0,
     },
@@ -185,6 +221,14 @@ export async function GET(request: Request) {
       states: [...new Set(allCountRows.map((row) => row.state).filter(
         (value): value is string => Boolean(value),
       ))].sort(),
+      reviewers: reviewerFacetIds.map((id) => {
+        const reviewerUser = userMap.get(id);
+        return {
+          id,
+          name: reviewerUser?.full_name ?? 'Admin',
+          email: reviewerUser?.email ?? null,
+        };
+      }).sort((a, b) => a.name.localeCompare(b.name)),
     },
   });
 }

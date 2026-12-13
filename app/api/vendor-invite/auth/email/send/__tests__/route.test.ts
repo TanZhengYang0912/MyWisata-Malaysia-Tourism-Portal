@@ -41,7 +41,12 @@ describe('POST /api/vendor-invite/auth/email/send', () => {
     expect(response.status).toBe(200);
     expect(mocks.signInWithOtp).toHaveBeenCalledWith({
       email: 'owner@example.com',
-      options: { shouldCreateUser: true, captchaToken: 'valid-proof', data: { preferred_locale: 'zh-CN' } },
+      options: {
+        shouldCreateUser: true,
+        captchaToken: 'valid-proof',
+        emailRedirectTo: expect.stringContaining('/auth/callback?next=%2Fvendor-invite%3Frecommendation%3Dvalid-invite-token-value'),
+        data: { preferred_locale: 'zh-CN' },
+      },
     });
     expect(body).toEqual({ data: { sent: true }, error: null });
     expect(JSON.stringify(body)).not.toContain('owner@example.com');
@@ -57,7 +62,11 @@ describe('POST /api/vendor-invite/auth/email/send', () => {
     expect(response.status).toBe(200);
     expect(mocks.signInWithOtp).toHaveBeenCalledWith({
       email: 'owner@example.com',
-      options: { shouldCreateUser: false, captchaToken: 'valid-proof' },
+      options: {
+        shouldCreateUser: false,
+        captchaToken: 'valid-proof',
+        emailRedirectTo: expect.stringContaining('/auth/callback?next=%2Fvendor-invite%3Frecommendation%3Dvalid-invite-token-value'),
+      },
     });
   });
 
@@ -73,7 +82,11 @@ describe('POST /api/vendor-invite/auth/email/send', () => {
     expect(mocks.profileExists).toHaveBeenCalledWith('profile_email_exists', { p_email: 'owner@example.com' });
     expect(mocks.signInWithOtp).toHaveBeenCalledWith({
       email: 'Owner@Example.com',
-      options: { shouldCreateUser: false, captchaToken: 'valid-proof' },
+      options: {
+        shouldCreateUser: false,
+        captchaToken: 'valid-proof',
+        emailRedirectTo: expect.stringContaining('/auth/callback?next=%2Fvendor-invite%3Frecommendation%3Dvalid-invite-token-value'),
+      },
     });
   });
 
@@ -89,7 +102,12 @@ describe('POST /api/vendor-invite/auth/email/send', () => {
     expect(response.status).toBe(200);
     expect(mocks.signInWithOtp).toHaveBeenCalledWith({
       email: 'owner@example.com',
-      options: { shouldCreateUser: true, captchaToken: 'valid-proof', data: { preferred_locale: locale } },
+      options: {
+        shouldCreateUser: true,
+        captchaToken: 'valid-proof',
+        emailRedirectTo: expect.stringContaining('/auth/callback?next=%2Fvendor-invite%3Frecommendation%3Dvalid-invite-token-value'),
+        data: { preferred_locale: locale },
+      },
     });
   });
 
