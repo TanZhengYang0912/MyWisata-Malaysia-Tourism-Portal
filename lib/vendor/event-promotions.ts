@@ -84,6 +84,33 @@ export async function getMyEventPromotions(db: SupabaseClient, vendorId: string)
 }
 
 /**
+ * True when another live promotion of the same vendor has the same title,
+ * ignoring letter case, and overlapping dates. Other vendors may promote the
+ * same event name. Titles are trimmed by the schema.
+ * ponytail: check-then-insert, two simultaneous submits can both pass; admin review catches those.
+ */
+export async function hasDuplicateEventPromotion(
+  db: SupabaseClient,
+  vendorId: string,
+  input: Pick<EventPromotionSubmit, 'title' | 'startDate' | 'endDate'>,
+  excludeId?: string,
+): Promise<boolean> {
+  let query = db
+    .from('vendor_event_promotions')
+    .select('id')
+    .eq('vendor_id', vendorId)
+    // Escape ilike wildcards so the title matches literally, case-insensitively.
+    .ilike('title', input.title.replace(/[\\%_]/g, '\\$&'))
+    .in('status', ['pending', 'approved', 'paid', 'changes_requested', 'paused'])
+    .lte('starts_on', input.endDate)
+    .gte('ends_on', input.startDate);
+  if (excludeId) query = query.neq('id', excludeId);
+  const { data, error } = await query.limit(1);
+  if (error) throw new Error(`Failed to check duplicate event promotion: ${error.message}`);
+  return (data ?? []).length > 0;
+}
+
+/**
  * Insert via the service client after authorizeVendor() has already scoped
  * the caller — same pattern as the vendor media upload route. The RLS insert
  * policy on vendor_event_promotions is defense-in-depth, not the primary gate.

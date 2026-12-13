@@ -2005,7 +2005,8 @@
         "title": "Enter an event name of at least 3 characters.",
         "details": "Describe the event in at least 10 characters.",
         "datesRequired": "Pick the first and last day of the promotion on the calendar.",
-        "datesOrder": "The last day can't be before the first day."
+        "datesOrder": "The last day can't be before the first day.",
+        "titleDuplicate": "You already promote an event with this name for these dates."
       },
       "submitError": "Unable to submit the event promotion.",
       "errors": {
@@ -2315,6 +2316,7 @@
       "toCollect": "To Collect",
       "progress": "{{collected}} of {{total}} collected",
       "progressShort": "{{collected}} / {{total}} collected",
+      "prepLabel": "To prepare",
       "showToCollect": "To collect only",
       "showAll": "All Reservations",
       "viewFilter": "Reservation view",
