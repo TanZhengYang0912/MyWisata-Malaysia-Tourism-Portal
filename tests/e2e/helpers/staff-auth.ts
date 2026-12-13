@@ -112,7 +112,7 @@ export async function staffLogin(page: Page, account: PortalAccount, secretFor: 
     const response = await answer;
     if (attempt === 'first') {
       expect(response.status()).toBe(401);
-      await expect(page.getByRole('alert')).toContainText(/incorrect email, password or code/i);
+      await expect(page.getByRole('alert')).toContainText(/incorrect email or password/i);
       continue;
     }
     if (response.ok()) break;
