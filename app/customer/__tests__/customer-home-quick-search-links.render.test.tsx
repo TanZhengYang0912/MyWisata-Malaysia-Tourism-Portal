@@ -54,20 +54,17 @@ describe("customer home state row", () => {
     expect(markup).not.toContain("ui.home.destinationCount");
     expect(markup).not.toContain("ui.home.experienceCount");
 
-    const destinationCarousel = markup.match(
-      /<nav aria-label="ui\.home\.destinationCarousel"[\s\S]*?<\/nav>/,
+    const stateSection = markup.match(
+      /<section aria-labelledby="home-states-heading"[\s\S]*?<\/section>/,
     )?.[0] ?? "";
     const firstPageDestinations = ["Kuala Lumpur", "Penang", "Sabah", "Melaka"];
     const destinationPositions = firstPageDestinations.map((destination) =>
-      destinationCarousel.indexOf(`>${destination}</span>`),
+      stateSection.indexOf(`>${destination}</a>`),
     );
 
-    expect(destinationCarousel).not.toMatch(/>01<\/span> <span[^>]*>\/<\/span> 04/);
-    expect(destinationCarousel).toContain('aria-label="ui.map.previous"');
-    expect(destinationCarousel).toContain('aria-label="ui.map.next"');
-    expect(destinationCarousel).toContain('aria-label="ui.home.destinationCarouselControls"');
-    expect(destinationCarousel).not.toContain('aria-label="ui.home.viewDestination"');
-    expect(destinationCarousel.match(/<a\b(?=[^>]*href="\/customer\/destination\/)(?=[^>]*class="group block)[^>]*>/g)).toHaveLength(MALAYSIA_DESTINATIONS.length);
+    expect(stateSection).toContain('href="/customer/explore"');
+    expect(stateSection).not.toContain('aria-label="ui.home.viewDestination"');
+    expect(stateSection.match(/<a\b(?=[^>]*href="\/customer\/destination\/)(?=[^>]*data-card-link)[^>]*>/g)).toHaveLength(MALAYSIA_DESTINATIONS.length);
     expect(destinationPositions.every((position) => position >= 0)).toBe(true);
     expect(destinationPositions).toEqual([...destinationPositions].sort((left, right) => left - right));
   });
@@ -76,11 +73,11 @@ describe("customer home state row", () => {
     const markup = renderToStaticMarkup(
       <CustomerHomeClient highlightItems={[]} forYouItems={[]} />,
     );
-    const destinationCarousel = markup.match(
-      /<nav aria-label="ui\.home\.destinationCarousel"[\s\S]*?<\/nav>/,
+    const stateSection = markup.match(
+      /<section aria-labelledby="home-states-heading"[\s\S]*?<\/section>/,
     )?.[0] ?? "";
     const saveLabels = Array.from(
-      destinationCarousel.matchAll(/aria-label="(ui\.map\.(?:saveToAtlas|savedToAtlas))"/g),
+      stateSection.matchAll(/aria-label="(ui\.map\.(?:saveToAtlas|savedToAtlas))"/g),
       ([, label]) => label,
     );
 
@@ -115,18 +112,12 @@ describe("customer home state row", () => {
     }
   });
 
-  it("requests every destination card image at its responsive rail width", () => {
+  it("shows a photo on every state card", () => {
     const markup = renderToStaticMarkup(
       <CustomerHomeClient highlightItems={[]} forYouItems={[]} />,
     );
-    const destinationImages = Array.from(
-      markup.matchAll(/<a\b(?=[^>]*href="\/customer\/destination\/)[^>]*><span[^>]*><img\b[^>]*>/g),
-      ([image]) => image,
-    );
+    const stateSection = markup.match(/<section aria-labelledby="home-states-heading"[\s\S]*?<\/section>/)?.[0] ?? "";
 
-    expect(destinationImages).toHaveLength(MALAYSIA_DESTINATIONS.length);
-    expect(destinationImages.every((image) => image.includes(
-      'sizes="(min-width: 1420px) 339px, (min-width: 1024px) calc(25vw - 16px), (min-width: 640px) calc(50vw - 48px), calc(50vw - 32px)"',
-    ))).toBe(true);
+    expect(stateSection.match(/<img\b/g)).toHaveLength(MALAYSIA_DESTINATIONS.length);
   });
 });

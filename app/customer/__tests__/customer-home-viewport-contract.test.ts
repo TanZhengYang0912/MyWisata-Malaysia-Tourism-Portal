@@ -18,75 +18,31 @@ const activityCardSource = readFileSync(
 const eventPartnersSource = readFileSync(resolve(process.cwd(), "components/customer/event-partners-section.tsx"), "utf8");
 
 describe("customer home first viewport", () => {
-  it("uses responsive snap pages of state cards that link to their state page", () => {
+  it("pages the state cards in the shared card carousel, like the other Home rows", () => {
     expect(homeSource).toContain('"Kuala Lumpur", "Penang", "Sabah", "Melaka"');
-    expect(homeSource).toContain("scroll-snap-type: x mandatory");
-    // The browser scrolls the rail under the finger (iPhone Safari cancels JS-only swipes); touch-action must not block it.
-    const pagerRule = homeSource.match(/\.atlas-destination-pager \{([^}]*)\}/)?.[1] ?? "";
-    expect(pagerRule).toContain("overflow-x: auto");
-    expect(pagerRule).not.toMatch(/touch-action/);
-    expect(homeSource).toContain("scroll-snap-align: none");
-    // Four destinations per page from 1024px, three on tablets, two on phones.
-    expect(homeSource).toContain("@media (min-width: 1024px)");
-    expect(homeSource).toContain("@media (min-width: 640px) and (max-width: 1023.98px)");
-    expect(homeSource).toContain("@media (max-width: 639.98px)");
-    for (const perPage of [2, 3, 4]) {
-      expect(homeSource).toContain(`--per-page: ${perPage}`);
-      expect(homeSource).toContain(`nth-child(${perPage}n + 1)`);
-    }
-    expect(homeSource).toContain("scroll-snap-stop: always");
-    // The trailing padding shrinks the content box by one gap, so a page of N cards plus N gaps equals the viewport only
-    // when each card subtracts (N - 1) gaps.
-    expect(homeSource).toContain("flex: 0 0 calc((100% - ((var(--per-page) - 1) * var(--destination-gap))) / var(--per-page));");
-    expect(homeSource).toContain("padding-right: var(--destination-gap)");
-    expect(homeSource).toContain("useHomeDestinationPager(");
-    expect(homeSource).toContain('aria-label={t("ui.home.destinationCarousel")');
-    // A card is a link to its state page: a 16:10 photo that zooms on hover, the state name below it.
-    expect(homeSource).toContain("<Link href={destinationHref(destination.state)}");
-    expect(homeSource).toContain("aspect-[16/10] overflow-hidden rounded-[6px]");
-    expect(homeSource).toContain("group-hover:scale-[1.04]");
-    expect(homeSource).not.toContain("aria-pressed");
-    expect(homeSource).not.toContain("atlas-selected-progress");
-
+    expect(homeSource).toContain('<CardCarousel label={t("ui.home.exploreByState")}>');
     const cardMappingStart = homeSource.indexOf("homeDestinations.map((destination) => {");
-    const cardMappingEnd = homeSource.indexOf("        </nav>", cardMappingStart);
+    const cardMappingEnd = homeSource.indexOf("</CardCarousel>", cardMappingStart);
     const cardMapping = homeSource.slice(cardMappingStart, cardMappingEnd);
+    // A state card is the shared CardFrame: photo, save on the photo, region line and state name linking to the state page.
+    expect(cardMapping).toContain("<CardFrame");
+    expect(cardMapping).toContain("href={destinationHref(destination.state)}");
     expect(cardMapping).toContain("<SaveToggleButton");
     expect(cardMapping).toContain("savedStates.has(destination.state)");
     expect(cardMapping).toContain("toggleSaved(destination.state)");
-    expect(cardMapping).toMatch(/<\/Link>\s*<SaveToggleButton/);
-    expect(homeSource).toContain("sizes={{ dot: 11, pill: 36, gap: 8 }}");
-    expect(homeSource).toContain("sizes={{ dot: 14, pill: 50, gap: 10 }}");
-    // Dots follow the real page count.
-    expect(homeSource.match(/count=\{destinationPager\.pageCount\}/g)).toHaveLength(2);
-  });
-
-  it("renders an Explore by state heading above the state pager", () => {
-    const headingIndex = homeSource.indexOf('t("ui.home.exploreByState")');
-    expect(headingIndex).toBeGreaterThanOrEqual(0);
-    expect(headingIndex).toBeLessThan(homeSource.indexOf("atlas-destination-pager pb-6"));
-    expect(homeSource).toContain('id="home-states-heading"');
-    expect(homeSource.indexOf("<HomeEventHero")).toBeLessThan(headingIndex);
-  });
-
-  it("exposes pager arrows alongside clickable Worm page controls", () => {
-    expect(homeSource).toContain("HomeDestinationWormIndicator");
-    expect(homeSource).toContain('label={t("ui.home.destinationCarouselControls")}');
-    expect(homeSource).toContain('aria-label={t("ui.map.previous")}');
-    expect(homeSource).toContain('aria-label={t("ui.map.next")}');
-    // Arrows sit on the worm's row, right-aligned: transparent, accent on hover/press, dimmed white when disabled.
-    const railSource = homeSource.slice(homeSource.indexOf("atlas-destination-pager pb-6"), homeSource.indexOf("</nav>"));
-    expect(railSource.indexOf("HomeDestinationWormIndicator")).toBeLessThan(railSource.indexOf('aria-label={t("ui.map.previous")}'));
-    // Arrows stay at the right edge (the user chose not to move them clear of the chat button).
-    expect(homeSource).toContain('<div className="ml-auto flex items-center">');
-    expect(homeSource).not.toContain("max-lg:pr-16");
-    // Navy at rest, yellow on hover/press, dimmed when disabled.
-    for (const token of ["text-primary", "hover:bg-transparent", "hover:text-accent", "active:bg-transparent", "active:text-accent", "active:scale-[.94]", "disabled:text-foreground/30", "disabled:opacity-100", "dark:hover:bg-transparent"]) {
-      expect(homeSource).toContain(token);
+    expect(cardMapping).toContain("localizeMalaysiaDestination(destination, t).zone");
+    // The old rail, its worm and its arrows are gone.
+    for (const gone of ["atlas-destination", "HomeDestinationWormIndicator", "useHomeDestinationPager(", "ui.home.destinationCarousel"]) {
+      expect(homeSource).not.toContain(gone);
     }
-    expect(homeSource).not.toContain("lg:text-white");
-    expect(homeSource).not.toContain("changeDestinationPage(direction:");
-    expect(homeSource).not.toContain("homeDestinations.slice(");
+  });
+
+  it("renders an Explore by state section header above the state cards, with See more to the Explore map", () => {
+    const headingIndex = homeSource.indexOf('<CustomerSectionHeader as={StatesHeading} id="home-states-heading" title={t("ui.home.exploreByState")} action={<SeeMoreLink href="/customer/explore" />} />');
+    expect(headingIndex).toBeGreaterThanOrEqual(0);
+    expect(headingIndex).toBeLessThan(homeSource.indexOf('<CardCarousel label={t("ui.home.exploreByState")}>'));
+    expect(homeSource.indexOf("<HomeEventHero")).toBeLessThan(headingIndex);
+    expect(homeSource).toContain('const StatesHeading = hasEventHero ? "h2" : "h1";');
   });
 
   it("keeps the homepage discovery shelf under the Featured Highlights label", () => {
@@ -156,12 +112,12 @@ describe("customer home first viewport", () => {
   it("puts a line under every card-carousel section header, with See more centred on the title", () => {
     // Every Home section uses the shared section header, which centres See more and draws the line.
     expect(shellSource).toContain("mb-5 flex flex-wrap items-center justify-between gap-4 border-b border-border/70 pb-4");
-    expect(homeSource.match(/<CustomerSectionHeader\b/g)).toHaveLength(2);
+    expect(homeSource.match(/<CustomerSectionHeader\b/g)).toHaveLength(3);
     for (const id of ["featured-highlights-heading", "for-you-heading"]) {
       expect(homeSource).toContain(`<CustomerSectionHeader id="${id}"`);
     }
     expect(eventPartnersSource).toContain("<CustomerSectionHeader");
-    expect(homeSource.match(/<CardCarousel /g)).toHaveLength(1);
+    expect(homeSource.match(/<CardCarousel /g)).toHaveLength(2);
     expect(eventPartnersSource).toContain("<CardCarousel ");
   });
 

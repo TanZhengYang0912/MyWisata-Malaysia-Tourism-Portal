@@ -77,15 +77,15 @@ describe("Home state row", () => {
   });
 
   it("pages with the arrows and disables them at the ends", async () => {
-    expect(arrow("ui.map.previous").getAttribute("disabled")).not.toBeNull();
-    await fire(arrow("ui.map.next"), "click");
+    expect(arrow("accessibility.previousPage").getAttribute("disabled")).not.toBeNull();
+    await fire(arrow("accessibility.nextPage"), "click");
     expect(goToPage).toHaveBeenCalledExactlyOnceWith(1);
 
     pager.page = 3;
     const { CustomerHomeClient } = await import("@/app/customer/customer-home-client");
     await act(async () => { root.render(<CustomerHomeClient highlightItems={[]} forYouItems={[]} />); });
-    expect(arrow("ui.map.next").getAttribute("disabled")).not.toBeNull();
-    await fire(arrow("ui.map.previous"), "click");
+    expect(arrow("accessibility.nextPage").getAttribute("disabled")).not.toBeNull();
+    await fire(arrow("accessibility.previousPage"), "click");
     expect(goToPage).toHaveBeenLastCalledWith(2);
   });
 
