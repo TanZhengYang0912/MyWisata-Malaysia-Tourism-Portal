@@ -3,6 +3,7 @@
 import Image from 'next/image';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ArrowRightIcon } from '@solar-icons/react/linear/arrow-right';
 import { MapPointIcon } from '@solar-icons/react/linear/map-point';
 import { RefreshIcon } from '@solar-icons/react/linear/refresh';
 import { ShieldCheckIcon } from '@solar-icons/react/linear/shield-check';
@@ -14,6 +15,22 @@ type LoadState =
   | { status: 'loading' }
   | { status: 'ready'; preview: VendorInvitePreview }
   | { status: 'error'; message: string; retryable: boolean };
+
+const GENERIC_DROPPED_PIN = /^(?:Dropped pin|已放置的图钉|Pin diletakkan)(?:\s*\(.*\))?$/i;
+
+function isGenericDroppedPin(value: string | null | undefined): boolean {
+  return Boolean(value && GENERIC_DROPPED_PIN.test(value.trim()));
+}
+
+function buildInviteMapUrl(rec: VendorInvitePreview['recommendation']): string | null {
+  const query = rec.latitude != null && rec.longitude != null
+    ? `${rec.latitude},${rec.longitude}`
+    : (!isGenericDroppedPin(rec.formattedAddress) ? rec.formattedAddress : null)
+      ?? (!isGenericDroppedPin(rec.locationName) ? rec.locationName : null)
+      ?? rec.resolvedPlaceName;
+  if (!query) return null;
+  return `https://www.google.com/maps/search/?${new URLSearchParams({ api: '1', query }).toString()}`;
+}
 
 export default function VendorInviteClient({ token }: { token: string }) {
   const { t } = useTranslation('vendor');
@@ -74,7 +91,7 @@ export default function VendorInviteClient({ token }: { token: string }) {
           <h1 className="text-xl font-bold text-foreground">{t('invite.title')}</h1>
           <p className="mt-3 text-sm text-muted-foreground">{state.message}</p>
           {state.retryable && (
-            <button type="button" onClick={loadPreview} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white">
+            <button type="button" onClick={loadPreview} className="mt-5 inline-flex cursor-pointer items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary/90">
               <RefreshIcon size={15} /> {t('invite.actions.retry')}
             </button>
           )}
@@ -121,7 +138,6 @@ export default function VendorInviteClient({ token }: { token: string }) {
       <div className="mb-6">
         <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">{t('invite.recommendation.eyebrow')}</p>
         <h1 className="mt-2 text-3xl font-bold text-foreground">{t('invite.recommendation.title')}</h1>
-        <p className="mt-2 text-sm text-muted-foreground">{t('invite.recommendation.description')}</p>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_500px] lg:items-start">
@@ -153,7 +169,56 @@ export default function VendorInviteClient({ token }: { token: string }) {
             </div>
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('invite.fields.googleLocation')}</p>
-              <p className="mt-1 flex items-start gap-2 text-sm text-foreground"><MapPointIcon size={15} className="mt-0.5 shrink-0 text-primary" /> {preview.recommendation.formattedAddress ?? preview.recommendation.locationName ?? t('invite.notProvided')}</p>
+              {(() => {
+                const rec = preview.recommendation;
+                const cleanName = isGenericDroppedPin(rec.locationName) ? null : rec.locationName;
+                const cleanAddress = isGenericDroppedPin(rec.formattedAddress) ? null : rec.formattedAddress;
+                const hasCoordinates = rec.latitude != null && rec.longitude != null;
+                const mapUrl = buildInviteMapUrl(rec);
+                const title = cleanName ?? rec.resolvedPlaceName ?? (hasCoordinates ? t('invite.location.pinTitle') : t('invite.notProvided'));
+                const addressLine = cleanAddress ?? (hasCoordinates ? t('invite.location.noStreetAddress') : null);
+                return (
+                  <div className="mt-1.5 rounded-xl border border-border bg-secondary/40 p-3.5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="flex items-start gap-2 text-sm font-semibold text-foreground">
+                          <MapPointIcon size={15} className="mt-0.5 shrink-0 text-primary" />
+                          <span className="break-words">{title}</span>
+                        </p>
+                        {addressLine && (
+                          <p className="mt-1 pl-6 text-xs leading-5 text-muted-foreground break-words">
+                            {addressLine}
+                          </p>
+                        )}
+                      </div>
+                      {mapUrl && (
+                        <a
+                          href={mapUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-primary/25 bg-primary/10 px-2.5 py-1.5 text-xs font-semibold text-primary transition hover:bg-primary/20"
+                        >
+                          {t('invite.location.openMap')} <ArrowRightIcon size={12} />
+                        </a>
+                      )}
+                    </div>
+                    {(rec.resolvedPlaceName || hasCoordinates) && (
+                      <div className="mt-2.5 flex flex-wrap items-center gap-2 pl-6">
+                        {rec.resolvedPlaceName && (
+                          <span className="rounded-full border border-border bg-background/60 px-2.5 py-0.5 text-[11px] text-muted-foreground">
+                            {t('invite.location.area', { name: rec.resolvedPlaceName })}
+                          </span>
+                        )}
+                        {hasCoordinates && (
+                          <span className="rounded-full border border-border bg-background/60 px-2.5 py-0.5 text-[11px] tabular-nums text-muted-foreground">
+                            {rec.latitude!.toFixed(5)}, {rec.longitude!.toFixed(5)}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
             {preview.recommendation.images.length > 0 && (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">

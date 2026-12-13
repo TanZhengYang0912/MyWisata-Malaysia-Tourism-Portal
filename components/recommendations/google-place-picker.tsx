@@ -39,7 +39,37 @@ export function GooglePlacePicker({ value, onChange }: { value: RecommendationLo
           const droppedPin = t('strictMigration.googleMaps.droppedPin');
           const address = results[0]?.formatted_address ?? `${droppedPin} (${point.lat().toFixed(5)}, ${point.lng().toFixed(5)})`;
           onChange({ placeId: results[0]?.place_id ?? null, name: address.split(',')[0] || droppedPin, formattedAddress: address, latitude: point.lat(), longitude: point.lng() });
-        }).catch(() => { const droppedPin = t('strictMigration.googleMaps.droppedPin'); onChange({ placeId: null, name: droppedPin, formattedAddress: `${droppedPin} (${point.lat().toFixed(5)}, ${point.lng().toFixed(5)})`, latitude: point.lat(), longitude: point.lng() }); });
+        }).catch(async () => {
+          const droppedPin = t('strictMigration.googleMaps.droppedPin');
+          const lat = point.lat();
+          const lng = point.lng();
+          try {
+            const reverseRes = await fetch(
+              `https://nominatim.openstreetmap.org/reverse?lat=${encodeURIComponent(String(lat))}&lon=${encodeURIComponent(String(lng))}&format=jsonv2&addressdetails=1`,
+              { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(4000) },
+            );
+            if (reverseRes.ok) {
+              const reversed = await reverseRes.json() as {
+                display_name?: string;
+                name?: string;
+                address?: { road?: string; suburb?: string; city?: string; town?: string; state?: string };
+              };
+              const fullAddress = reversed.display_name?.trim();
+              if (fullAddress && fullAddress.length >= 5) {
+                const shortName = reversed.name?.trim()
+                  || reversed.address?.road?.trim()
+                  || reversed.address?.suburb?.trim()
+                  || fullAddress.split(',')[0]?.trim()
+                  || droppedPin;
+                onChange({ placeId: null, name: shortName, formattedAddress: fullAddress, latitude: lat, longitude: lng });
+                return;
+              }
+            }
+          } catch {
+            // Fall back to coordinate label when both Google Geocoder and Nominatim are unavailable.
+          }
+          onChange({ placeId: null, name: droppedPin, formattedAddress: `${droppedPin} (${lat.toFixed(5)}, ${lng.toFixed(5)})`, latitude: lat, longitude: lng });
+        });
       });
       const autocomplete = new window.google.maps.places.Autocomplete(input.current, { fields: ['place_id', 'name', 'formatted_address', 'geometry'] });
       autocomplete.addListener('place_changed', () => {

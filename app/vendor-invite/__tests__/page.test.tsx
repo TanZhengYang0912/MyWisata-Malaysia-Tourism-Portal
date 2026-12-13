@@ -14,7 +14,8 @@ describe('public vendor invitation page contract', () => {
   it('shows safe recommendation evidence without recommender identity', () => {
     const source = clientSource();
     expect(source).toContain("t('invite.recommendation.details')");
-    expect(source).toContain("t('invite.recommendation.description')");
+    expect(source).toContain("t('invite.recommendation.title')");
+    expect(source).not.toContain("t('invite.recommendation.description')");
     expect(source).toContain("t('invite.recommendation.prefillNotice')");
     expect(source).toContain('/api/vendor-invite/preview');
     expect(source).toContain('AbortController');

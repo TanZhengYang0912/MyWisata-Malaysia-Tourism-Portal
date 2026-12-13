@@ -39,11 +39,14 @@ export async function POST(request: Request) {
 
   const db = await createClient();
   const locale = checkoutEmailLocale(request);
+  const origin = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
+  const emailRedirectTo = `${origin}/auth/callback?next=${encodeURIComponent(`/vendor-invite?recommendation=${encodeURIComponent(parsed.data.token)}`)}`;
   const { error } = await db.auth.signInWithOtp({
     email: resolution.invite.email,
     options: {
       shouldCreateUser: profileExists !== true,
       captchaToken: parsed.data.captchaToken,
+      emailRedirectTo,
       ...(profileExists === true ? {} : { data: { preferred_locale: locale } }),
     },
   });

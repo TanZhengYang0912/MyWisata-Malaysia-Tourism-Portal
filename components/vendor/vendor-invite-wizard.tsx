@@ -185,7 +185,7 @@ export function VendorInviteWizard({ token, preview, onReload }: VendorInviteWiz
         {preview.vendorKind === 'event' && (
           <>
             <p className="mt-3 text-sm leading-6 text-muted-foreground">{t('invite.event.submittedKyc')}</p>
-            <a href="/customer/kyc" className="mt-4 inline-flex rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground">{t('invite.event.startKyc')}</a>
+            <a href="/customer/kyc" className="mt-4 inline-flex cursor-pointer rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90">{t('invite.event.startKyc')}</a>
           </>
         )}
       </section>
