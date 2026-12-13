@@ -4,6 +4,7 @@ import { MEDIA_RESERVE_FAILED, markVendorMediaObjectStored, reserveVendorMediaOb
 import { authorizeVendor, type VendorAccess } from '@/lib/vendor-authorization';
 import { validateAvatarBytes, validateAvatarFileMetadata } from '@/lib/profile/avatar-validation';
 import { validateVendorGalleryFiles } from '@/lib/vendor/gallery-files';
+import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 const BUCKET = 'vendor-products';
 const IMAGE_EXTENSION: Record<string, 'jpg' | 'png' | 'webp'> = {
@@ -120,7 +121,7 @@ export async function GET(_request: Request, { params }: Props) {
   if (!result.ok) return result.response;
 
   const current = await readGallery(result.access.serviceDb, vendorId);
-  if (current.error) return apiFail('DB_ERROR', current.error.message, 500);
+  if (current.error) return apiFail('DB_ERROR', 'Failed to load gallery media', 500);
   return apiOk(current.rows);
 }
 
@@ -132,7 +133,7 @@ export async function PUT(request: Request, { params }: Props) {
   const prepared = await prepareGalleryFiles(request);
   if (!prepared.ok) return prepared.response;
   const current = await readGallery(result.access.serviceDb, vendorId);
-  if (current.error) return apiFail('DB_ERROR', current.error.message, 500);
+  if (current.error) return apiFail('DB_ERROR', 'Failed to load gallery media', 500);
 
   const uploadedPaths: string[] = [];
   const photos: Array<{ id: string; url: string; altText: string; sortOrder: number }> = [];
@@ -201,6 +202,7 @@ export async function PUT(request: Request, { params }: Props) {
     .map((photo) => managedGalleryPath(photo.url, vendorId, result.access.userId))
     .filter((path): path is string => path !== null && !uploadedPaths.includes(path)))];
   const cleanupWarning = !(await removeObjects(result.access.serviceDb, oldPaths));
+  revalidatePublicCatalogue({ vendorMedia: true, vendors: true });
   return apiOk({ items: photos, cleanupWarning });
 }
 
@@ -210,7 +212,7 @@ export async function DELETE(_request: Request, { params }: Props) {
   if (!result.ok) return result.response;
 
   const current = await readGallery(result.access.serviceDb, vendorId);
-  if (current.error) return apiFail('DB_ERROR', current.error.message, 500);
+  if (current.error) return apiFail('DB_ERROR', 'Failed to load gallery media', 500);
 
   const cleared = await result.access.authDb.rpc('set_vendor_gallery', { p_vendor_id: vendorId, p_gallery: [] });
   if (cleared.error) return apiFail('DB_ERROR', 'Unable to clear the vendor gallery.', 500);
@@ -219,5 +221,6 @@ export async function DELETE(_request: Request, { params }: Props) {
     .map((photo) => managedGalleryPath(photo.url, vendorId, result.access.userId))
     .filter((path): path is string => path !== null))];
   const cleanupWarning = !(await removeObjects(result.access.serviceDb, paths));
+  revalidatePublicCatalogue({ vendorMedia: true, vendors: true });
   return apiOk({ cleared: true, cleanupWarning });
 }

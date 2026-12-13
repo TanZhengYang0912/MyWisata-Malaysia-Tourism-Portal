@@ -26,7 +26,10 @@ export async function POST(request: Request, { params }: Props) {
     .eq("order_id", verification.claims.orderId)
     .eq("vendor_id", vendorId)
     .eq("outlet_id", parsed.data.outletId);
-  if (rowsError) return apiFail("DB_ERROR", rowsError.message, 500);
+  if (rowsError) {
+    console.error("[scanner/fulfil-food-order] rows lookup failed:", rowsError.message);
+    return apiFail("DB_ERROR", "Unable to verify food order", 500);
+  }
   const foodRows = (rows ?? []).filter((row: { fulfil_status: string; products: { categories: { slug: string } | { slug: string }[] | null } | { categories: { slug: string } | { slug: string }[] | null }[] | null }) => {
     const product = Array.isArray(row.products) ? row.products[0] : row.products;
     const category = Array.isArray(product?.categories) ? product.categories[0] : product?.categories;
@@ -46,6 +49,9 @@ export async function POST(request: Request, { params }: Props) {
   if (error) {
     const message = error.message ?? "";
     if (message.includes("food_order_not_paid")) return apiFail("ORDER_NOT_PAID", "This food order has not been paid", 409);
+    if (message.includes("food_vendor_unavailable")) return apiFail("FORBIDDEN", "This merchant is not available for redemptions", 403);
+    if (message.includes("food_outlet_unavailable")) return apiFail("FORBIDDEN", "This outlet is not active for redemptions", 403);
+    if (message.includes("food_refund_active")) return apiFail("FOOD_ORDER_REFUND_PAUSED", "Fulfilment is paused while a refund is under review", 409);
     if (message.includes("food_order_not_found")) return apiFail("FOOD_ORDER_NOT_FOUND", "No food items belong to this order at the selected outlet", 404);
     if (message.includes("food_order_already_fulfilled") || message.includes("food_order_fulfilment_conflict")) return apiFail("FOOD_ORDER_FULFILLED", "This food order has already been fulfilled", 409);
     if (message.includes("food_order_mode_inconsistent")) return apiFail("FOOD_ORDER_INCONSISTENT", "Food items at this outlet have different service modes", 409);

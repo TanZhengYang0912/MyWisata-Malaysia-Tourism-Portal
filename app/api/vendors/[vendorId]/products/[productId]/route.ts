@@ -116,7 +116,7 @@ export async function PATCH(request: Request, { params }: Props) {
   if (body.categoryId !== undefined && body.categoryId !== existingProduct.category_id) {
     const { data: category, error: categoryError } = await access.access.serviceDb
       .from('categories').select('slug').eq('id', body.categoryId).maybeSingle();
-    if (categoryError) return apiFail('DB_ERROR', categoryError.message, 500);
+    if (categoryError) return apiFail('DB_ERROR', 'Unable to verify product category.', 500);
     if (!category) return apiFail('INVALID_CATEGORY', 'Product category was not found', 422);
     categorySlug = category.slug;
   }
@@ -176,7 +176,7 @@ export async function PATCH(request: Request, { params }: Props) {
   const newMedia: Array<{ vendor_id: string; outlet_id: string | null; product_id: string; url: string; alt_text: string; media_type: string; sort_order: number }> = [];
   if (body.gallery?.length) {
     const { data: existingMedia, error: mediaReadError } = await db.from('media_assets').select('url').eq('product_id', productId);
-    if (mediaReadError) return apiFail('DB_ERROR', mediaReadError.message, 500);
+    if (mediaReadError) return apiFail('DB_ERROR', 'Unable to load product gallery.', 500);
     const existingUrls = new Set((existingMedia ?? []).map((media) => media.url));
     for (const media of body.gallery) {
       if (existingUrls.has(media.url)) continue;
@@ -234,7 +234,7 @@ export async function PATCH(request: Request, { params }: Props) {
       .eq('updated_at', existingProduct.updated_at)
       .select()
       .maybeSingle();
-    if (error) return apiFail('DB_ERROR', error.message, 500);
+    if (error) return apiFail('DB_ERROR', 'Failed to update product', 500);
     if (!updated) return apiFail('INVALID_STATE', 'Product changed. Refresh and try again.', 409);
     data = updated;
     didWrite = true;
@@ -243,7 +243,7 @@ export async function PATCH(request: Request, { params }: Props) {
   try {
     if (newMedia.length) {
       const { error: mediaError } = await db.from('media_assets').insert(newMedia);
-      if (mediaError) return apiFail('DB_ERROR', mediaError.message, 500);
+      if (mediaError) return apiFail('DB_ERROR', 'Unable to save product gallery.', 500);
       didWrite = true;
     }
 
@@ -257,7 +257,7 @@ export async function PATCH(request: Request, { params }: Props) {
         .eq('is_default', true)
         .eq('is_active', true)
         .maybeSingle();
-      if (variantError) return apiFail('DB_ERROR', variantError.message, 500);
+      if (variantError) return apiFail('DB_ERROR', 'Unable to load product stock variant.', 500);
 
       let inventoryVariant = variant;
       if (!inventoryVariant && body.availableStock !== undefined) {
@@ -266,7 +266,7 @@ export async function PATCH(request: Request, { params }: Props) {
           .insert({ product_id: productId, name: 'Standard', price_offset: 0, is_default: true, is_active: true })
           .select('id')
           .single();
-        if (createVariantError || !createdVariant) return apiFail('DB_ERROR', createVariantError?.message || 'Unable to create the default stock variant', 500);
+        if (createVariantError || !createdVariant) return apiFail('DB_ERROR', 'Unable to create the default stock variant.', 500);
         inventoryVariant = createdVariant;
       }
 
@@ -281,7 +281,7 @@ export async function PATCH(request: Request, { params }: Props) {
           .eq('variant_id', inventoryVariant.id)
           .eq('outlet_id', productOutlet.id)
           .maybeSingle();
-        if (inventoryReadError) return apiFail('DB_ERROR', inventoryReadError.message, 500);
+        if (inventoryReadError) return apiFail('DB_ERROR', 'Unable to load product inventory.', 500);
         if (!existingInventory && body.availableStock === undefined) {
           return apiFail('INVENTORY_SETUP_REQUIRED', 'Enter the actual stock quantity before configuring inventory.', 400);
         }
@@ -302,7 +302,7 @@ export async function PATCH(request: Request, { params }: Props) {
                 low_stock_threshold: body.lowStockThreshold ?? 5,
               });
           if (inventoryError?.code === '23505') return apiFail('INVALID_STATE', 'Stock was configured concurrently. Refresh and try again.', 409);
-          if (inventoryError) return apiFail('DB_ERROR', inventoryError.message, 500);
+          if (inventoryError) return apiFail('DB_ERROR', 'Unable to update product inventory.', 500);
           didWrite = true;
         }
         if (body.availableStock !== undefined && body.status !== 'inactive' && body.submissionMode !== 'draft') {
@@ -347,7 +347,7 @@ export async function DELETE(_request: Request, { params }: Props) {
     .eq('id', productId)
     .eq('vendor_id', vendorId);
 
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) return apiFail('DB_ERROR', 'Failed to archive product', 500);
   revalidateTag('activities', { expire: 0 });
   return apiOk({ id: productId, status: 'archived' });
 }

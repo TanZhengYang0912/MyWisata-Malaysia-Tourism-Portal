@@ -5,6 +5,7 @@ import { voucherCreateSchema, voucherUpdateSchema } from '@/lib/validation/vendo
 import { authorizeVendor } from '@/lib/vendor-authorization';
 import { resolveVoucherModerationState } from '@/lib/vendor/moderation-policy';
 import { isProductEligibleForVoucherOutlet } from '@/lib/vendor/voucher-scope';
+import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ vendorId: string; voucherId: string }> }
 
@@ -24,7 +25,7 @@ export async function PATCH(request: Request, { params }: Props) {
     .eq('id', voucherId)
     .eq('vendor_id', vendorId)
     .maybeSingle();
-  if (existingError) return apiFail('DB_ERROR', existingError.message, 500);
+  if (existingError) return apiFail('DB_ERROR', 'Failed to load voucher', 500);
   if (!existing) return apiFail('NOT_FOUND', 'Voucher not found', 404);
   if (access.access.isOutletManager && (!existing.outlet_id || !access.access.outletIds.includes(existing.outlet_id))) {
     return apiFail('FORBIDDEN', 'This voucher is outside your assigned outlet scope', 403);
@@ -124,7 +125,8 @@ export async function PATCH(request: Request, { params }: Props) {
     .select()
     .maybeSingle();
 
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) return apiFail('DB_ERROR', 'Failed to update voucher', 500);
   if (!data) return apiFail('INVALID_STATE', 'Voucher changed. Refresh and try again.', 409);
+  revalidatePublicCatalogue({ promotions: true });
   return apiOk(data);
 }

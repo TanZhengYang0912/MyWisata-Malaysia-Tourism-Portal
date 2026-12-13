@@ -37,7 +37,7 @@ export async function GET(request: Request, { params }: Props) {
       .eq("id", vendorId)
       .eq("status", "approved")
       .maybeSingle();
-    if (vendorError) return apiFail("DB_ERROR", vendorError.message, 500);
+    if (vendorError) return apiFail("DB_ERROR", "Could not load vendor reviews", 500);
     if (!vendor) return apiFail("NOT_FOUND", "Vendor not found", 404);
 
     const [reviews, summary] = await Promise.all([
@@ -45,7 +45,7 @@ export async function GET(request: Request, { params }: Props) {
       getReviewRatingSummary("vendor", vendorId, createServiceClient()),
     ]);
     return apiOk({ ...reviews, ratingBuckets: summary.buckets });
-  } catch (error) {
-    return apiFail("DB_ERROR", error instanceof Error ? error.message : "Could not load vendor reviews", 500);
+  } catch {
+    return apiFail("DB_ERROR", "Could not load vendor reviews", 500);
   }
 }

@@ -10,6 +10,7 @@ import { resolveOutletImage, type ManagedPlaceImage } from '@/lib/outlet-images'
 import { selectEntityGallery, type EntityMediaRow } from '@/lib/customer/entity-media';
 import { postgrestSearchTerm } from '@/lib/validation/postgrest-filter';
 import { ACCOMMODATION_CATEGORY_ID } from '@/lib/customer/hotel-outlet';
+import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ vendorId: string }> }
 
@@ -20,8 +21,9 @@ export async function GET(request: Request, { params }: Props) {
   const supabase = access.access.serviceDb;
   const url = new URL(request.url);
   const page = Math.max(1, Number.parseInt(url.searchParams.get('page') || '1', 10) || 1);
-  const pageSize = Math.min(24, Math.max(1, Number.parseInt(url.searchParams.get('pageSize') || '10', 10) || 10));
   const metadataOnly = url.searchParams.get('view') === 'booking_metadata';
+  const maxPageSize = metadataOnly ? 200 : 100;
+  const pageSize = Math.min(maxPageSize, Math.max(1, Number.parseInt(url.searchParams.get('pageSize') || '10', 10) || 10));
   const includeCapabilities = url.searchParams.get('includeCapabilities') === '1';
   const q = url.searchParams.get('q')?.trim() || '';
   const state = url.searchParams.get('state');
@@ -50,7 +52,7 @@ export async function GET(request: Request, { params }: Props) {
   if (metadataOnly) {
     if (!includeCapabilities) {
       const { data, error, count } = await query;
-      if (error) return apiFail('DB_ERROR', error.message, 500);
+      if (error) return apiFail('DB_ERROR', 'Failed to load outlets', 500);
       return apiOk({
         items: data ?? [],
         pagination: { page, pageSize, total: count || 0, totalPages: Math.max(1, Math.ceil((count || 0) / pageSize)) },
@@ -75,7 +77,7 @@ export async function GET(request: Request, { params }: Props) {
         .eq('products.vendor_id', vendorId)
         .eq('products.status', 'active'),
     ]);
-    if (outletsResult.error) return apiFail('DB_ERROR', outletsResult.error.message, 500);
+    if (outletsResult.error) return apiFail('DB_ERROR', 'Failed to load outlets', 500);
 
     const productCategorySlugsByOutlet: Record<string, string[]> = {};
     const productTypesByOutlet: Record<string, string[]> = {};
@@ -130,7 +132,7 @@ export async function GET(request: Request, { params }: Props) {
     supabase.from('outlets').select('state').in('id', access.access.outletIds.length ? access.access.outletIds : ['none']).not('state', 'is', null).order('state'),
     supabase.from('places').select('name,image_url').eq('managed_by_vendor_id', vendorId).eq('level', 'poi').eq('status', 'active'),
   ]);
-  if (error || stateError || managedPlacesError) return apiFail('DB_ERROR', (error || stateError || managedPlacesError)?.message || 'Unknown error', 500);
+  if (error || stateError || managedPlacesError) return apiFail('DB_ERROR', 'Failed to load outlets', 500);
 
   const outletIds = ((data ?? []) as unknown as Array<{ id: string }>).map((outlet) => outlet.id);
   const [
@@ -152,7 +154,7 @@ export async function GET(request: Request, { params }: Props) {
         .order('sort_order'),
     ])
     : [{ data: [], error: null }, { data: [], error: null }];
-  if (listingSummaryError || outletMediaError) return apiFail('DB_ERROR', (listingSummaryError || outletMediaError)?.message || 'Unknown error', 500);
+  if (listingSummaryError || outletMediaError) return apiFail('DB_ERROR', 'Failed to load outlet media and summaries', 500);
 
   const listingSummaryByOutletId = new Map<string, { products_count: number; is_accommodation_outlet: boolean }>(
     (listingSummaries ?? []).map((summary: { outlet_id: string; products_count: number; is_accommodation_outlet: boolean }) => [summary.outlet_id, summary]),
@@ -207,7 +209,7 @@ export async function POST(request: Request, { params }: Props) {
   if (body.accommodationTypeSlugs.length > 0) {
     const { data: accommodationProduct, error: accommodationError } = await supabase.from('products').select('id')
       .eq('vendor_id', vendorId).eq('category_id', ACCOMMODATION_CATEGORY_ID).limit(1).maybeSingle();
-    if (accommodationError) return apiFail('DB_ERROR', accommodationError.message, 500);
+    if (accommodationError) return apiFail('DB_ERROR', 'Unable to verify outlet settings.', 500);
     if (!accommodationProduct) return apiFail('INVALID_PROPERTY_TYPES', 'Accommodation property types require an accommodation product in this vendor', 422);
   }
 
@@ -238,6 +240,7 @@ export async function POST(request: Request, { params }: Props) {
     review_status: 'pending_review',
   }).select().single();
 
-  if (error) return apiFail('DB_ERROR', error.message, 400);
+  if (error) return apiFail('DB_ERROR', 'Failed to create outlet', 400);
+  revalidatePublicCatalogue({ outlets: true, vendors: true });
   return apiOk(data, { status: 201 });
 }

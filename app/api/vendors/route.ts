@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
+import { postgrestSearchTerm } from '@/lib/validation/postgrest-filter';
 import { normalizeVendorBusinessTypes, vendorRegisterSchema } from '@/lib/validation/vendor-schemas';
 import { validateAvatarBytes, validateAvatarFileMetadata } from '@/lib/profile/avatar-validation';
 import { validateVendorGalleryFiles } from '@/lib/vendor/gallery-files';
@@ -33,36 +34,53 @@ async function removeRegistrationImages(serviceDb: ReturnType<typeof createServi
 export async function GET(request: Request) {
   const supabase = await createClient();
   const url = new URL(request.url);
-  const city     = url.searchParams.get('city');
-  const category = url.searchParams.get('category');
-  const status   = url.searchParams.get('status');
-  const q        = url.searchParams.get('q');
+  const city     = postgrestSearchTerm(url.searchParams.get('city'));
+  const category = url.searchParams.get('category')?.trim() || '';
+  const q        = postgrestSearchTerm(url.searchParams.get('q'));
 
-  let query = supabase
-    .from('vendors')
-    .select('id,name,slug,description,logo_url,cover_url,business_type,business_types,status,kind,created_at, outlets!outlets_vendor_id_fkey(id, name, city, lat, lng, status)')
-    .eq('status', status ?? 'approved');
+  let query = city
+    ? supabase
+      .from('vendors')
+      .select('id,name,slug,description,logo_url,cover_url,business_type,business_types,status,kind,created_at, outlets!outlets_vendor_id_fkey!inner(id, name, city, lat, lng, status)')
+      .eq('status', 'approved')
+    : supabase
+      .from('vendors')
+      .select('id,name,slug,description,logo_url,cover_url,business_type,business_types,status,kind,created_at, outlets!outlets_vendor_id_fkey(id, name, city, lat, lng, status)')
+      .eq('status', 'approved');
+
+  query = query
+    .eq('outlets.status', 'active')
+    .eq('outlets.review_status', 'approved');
 
   if (q) query = query.ilike('name', `%${q}%`);
-  if (city) query = query.contains('outlets', [{ city }]);
+  if (city) {
+    query = query.ilike('outlets.city', `%${city}%`);
+  }
 
   const { data, error } = await query.order('created_at', { ascending: false }).limit(50);
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) {
+    console.error('[api/vendors] list failed:', error.message);
+    return apiFail('DB_ERROR', 'Unable to load vendors.', 500);
+  }
 
-  // If category filter, post-filter vendors that have products in that category
+  // If category filter, post-filter vendors that have active products in that category.
   let filtered = data ?? [];
-  if (category) {
+  if (category && filtered.length > 0) {
     const vendorIds = filtered.map((v: { id: string }) => v.id);
-    const { data: products } = await supabase
+    const { data: products, error: productsError } = await supabase
       .from('products')
-      .select('vendor_id, categories(slug)')
-      .in('vendor_id', vendorIds.length ? vendorIds : ['none'])
-      .eq('status', 'active');
+      .select('vendor_id, categories!inner(slug)')
+      .in('vendor_id', vendorIds)
+      .eq('status', 'active')
+      .eq('categories.slug', category);
+
+    if (productsError) {
+      console.error('[api/vendors] category filter failed:', productsError.message);
+      return apiFail('DB_ERROR', 'Unable to load vendors.', 500);
+    }
 
     const matchingVendorIds = new Set(
-      (products ?? [])
-        .filter((p: { categories: unknown; vendor_id: string }) => (p.categories as { slug: string } | null)?.slug === category)
-        .map((p: { vendor_id: string }) => p.vendor_id),
+      (products ?? []).map((p: { vendor_id: string }) => p.vendor_id),
     );
     filtered = filtered.filter((v: { id: string }) => matchingVendorIds.has(v.id));
   }
@@ -283,7 +301,7 @@ export async function POST(request: Request) {
     }
     if (registrationError.message.includes('invalid_business_type')) return apiFail('VALIDATION_ERROR', 'Choose valid business categories', 400);
     if (registrationError.message.includes('invalid_name')) return apiFail('VALIDATION_ERROR', 'Vendor name must contain letters or numbers', 400);
-    return apiFail('DB_ERROR', registrationError.message, 400);
+    return apiFail('DB_ERROR', 'Unable to complete vendor registration.', 400);
   }
 
   const createdRecord = (created ?? {}) as { vendor_id?: string; slug?: string | null };

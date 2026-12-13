@@ -1,5 +1,6 @@
 import { apiOk, apiFail } from '@/lib/validation/schemas';
 import { authorizeVendor } from '@/lib/vendor-authorization';
+import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props {
   params: Promise<{ vendorId: string }>;
@@ -112,7 +113,7 @@ export async function PUT(request: Request, { params }: Props) {
       .in('id', productIds);
 
     if (error) {
-      return apiFail('DB_ERROR', error.message, 500);
+      return apiFail('DB_ERROR', 'Failed to validate selected products', 500);
     }
 
     if (!ownedProducts || ownedProducts.length !== productIds.length) {
@@ -166,5 +167,6 @@ export async function PUT(request: Request, { params }: Props) {
     // Graceful fallback if column not yet added on remote DB
   }
 
+  revalidatePublicCatalogue({ vendors: true, activities: true });
   return apiOk({ success: true, featuredProductIds: productIds });
 }

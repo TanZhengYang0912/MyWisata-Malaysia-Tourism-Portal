@@ -544,12 +544,12 @@ export const voucherValidateSchema = z.object({
 // ── Fulfil ─────────────────────────────────────────────────
 
 export const fulfilSchema = z.object({
-  status: z.enum(['ready', 'fulfilled']),
+  status: z.literal('fulfilled'),
 }).strict();
 
 export const vendorBatchSchema = z.object({
   entity: z.enum(['products', 'outlets', 'vouchers', 'orders', 'bookings', 'slots']),
-  action: z.enum(['archive', 'restore', 'close', 'activate', 'deactivate', 'ready', 'fulfilled', 'check_in', 'cancel']),
+  action: z.enum(['archive', 'restore', 'close', 'activate', 'deactivate', 'fulfilled', 'check_in', 'cancel']),
   ids: z.array(uuid).max(10_000).default([]),
   selectAllFiltered: z.boolean().default(false),
   filters: z.record(z.string(), z.string()).default({}),

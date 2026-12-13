@@ -45,6 +45,8 @@ export async function POST(request: Request, { params }: Props) {
   if (error) {
     const message = error.message ?? "";
     if (message.includes("event_pickup_not_paid")) return apiFail("ORDER_NOT_PAID", "This reservation has not been paid", 409);
+    if (message.includes("event_pickup_vendor_unavailable")) return apiFail("FORBIDDEN", "This merchant is not available for pickups", 403);
+    if (message.includes("event_pickup_refund_active")) return apiFail("EVENT_PICKUP_REFUND_PAUSED", "Collection is paused while a refund is under review", 409);
     if (message.includes("event_pickup_wrong_date")) return apiFail("EVENT_PICKUP_WRONG_DATE", `This pickup is for ${claims.pickupDate}`, 409);
     if (message.includes("event_pickup_not_found")) return apiFail("EVENT_PICKUP_NOT_FOUND", "No reservation matches this pickup code", 404);
     if (message.includes("event_pickup_already_fulfilled")) return apiFail("EVENT_PICKUP_COLLECTED", "This reservation has already been collected", 409);

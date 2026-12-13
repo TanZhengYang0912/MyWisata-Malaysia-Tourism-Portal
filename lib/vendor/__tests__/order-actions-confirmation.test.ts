@@ -1,14 +1,19 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { requiresFulfilmentConfirmation } from '@/lib/vendor/order-actions';
+import { fulfilSchema, vendorBatchSchema } from '@/lib/validation/vendor-schemas';
 
 describe('quick fulfilment confirmation', () => {
-  it('always confirms the hand-over step', () => {
-    expect(requiresFulfilmentConfirmation('fulfilled')).toBe(true);
-    expect(requiresFulfilmentConfirmation('fulfilled', false)).toBe(true);
+  it('always confirms the hand-over step and never offers mark ready', () => {
+    const source = readFileSync('components/vendor/order-quick-action.tsx', 'utf8');
+    expect(source).toContain('onClick={() => setConfirmOpen(true)}');
+    expect(source).toContain('onConfirm={() => { setConfirmOpen(false); void updateStatus(); }}');
+    expect(source).not.toMatch(/markReady|confirmReady/i);
   });
 
-  it('confirms mark-ready by default and lets quick panels skip it', () => {
-    expect(requiresFulfilmentConfirmation('ready')).toBe(true);
-    expect(requiresFulfilmentConfirmation('ready', false)).toBe(false);
+  it('rejects ready writes for both single and batch fulfilment', () => {
+    expect(fulfilSchema.safeParse({ status: 'ready' }).success).toBe(false);
+    expect(vendorBatchSchema.safeParse({ entity: 'orders', action: 'ready' }).success).toBe(false);
+    expect(fulfilSchema.safeParse({ status: 'fulfilled' }).success).toBe(true);
+    expect(vendorBatchSchema.safeParse({ entity: 'orders', action: 'fulfilled' }).success).toBe(true);
   });
 });

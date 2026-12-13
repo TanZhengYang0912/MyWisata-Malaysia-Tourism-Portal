@@ -7,7 +7,7 @@ describe('vendor registration section help', () => {
   it('puts section explanations behind keyboard-operable help summaries', () => {
     expect(form).toContain('<details');
     expect(form).toContain('<summary');
-    expect(form).toContain('CircleHelp');
+    expect(form).toContain('QuestionCircleIcon');
     expect(form).toContain("t('registration.sections.businessProfileDescription')");
     expect(form).toContain("t('registration.sections.legalContactDescription')");
     expect(form).toContain("t('registration.sections.brandAssetsDescription')");

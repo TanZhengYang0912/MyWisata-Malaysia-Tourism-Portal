@@ -8,6 +8,7 @@ import { enqueueUserTransactionEmail } from '@/lib/email/events';
 import { getPaymentEmailType } from '@/lib/email/payment';
 import { emitOrderVendorEvent } from '@/lib/vendor-notifications/order-events';
 import { processQueuedEventRefunds } from '@/lib/refunds/process-queued-event-refunds';
+import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 import { log } from '@/lib/log';
 import { getRequestId } from '@/lib/request-id';
 
@@ -138,6 +139,7 @@ export async function POST(req: Request) {
           const { scheduleContentTranslationProcessing } = await import('@/lib/content-translations/worker');
           scheduleContentTranslationProcessing(4);
         }
+        revalidatePublicCatalogue({ promotions: true, activities: true });
         return NextResponse.json({ received: true });
       }
       // Only a known "cannot apply" outcome triggers a refund. Anything else

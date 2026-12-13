@@ -6,6 +6,7 @@ import { authorizeOutlet, authorizeVendor } from '@/lib/vendor-authorization';
 import { isHotelOutlet } from '@/lib/customer/hotel-outlet';
 import { getPendingHotelProfile, loadLiveHotelProfile, upsertPendingHotelProfile } from '@/lib/vendor/hotel-profile';
 import { recordAudit } from '@/lib/audit';
+import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ vendorId: string; outletId: string }> }
 
@@ -43,7 +44,8 @@ export async function GET(_request: Request, { params }: Props) {
     .single();
 
   if (error || !data) return apiFail('NOT_FOUND', 'Outlet not found', 404);
-  return apiOk(data);
+  const isAccommodationOutlet = await isHotelOutlet(supabase, outletId);
+  return apiOk({ ...data, isAccommodationOutlet });
 }
 
 export async function PATCH(request: Request, { params }: Props) {
@@ -94,7 +96,8 @@ export async function PATCH(request: Request, { params }: Props) {
     if (body.welcomeEnabled !== undefined) directUpdate.welcome_enabled = body.welcomeEnabled;
     if (Object.keys(directUpdate).length) {
       const { error } = await supabase.from('outlets').update(directUpdate).eq('id', outletId).eq('vendor_id', vendorId).select().single();
-      if (error) return apiFail('DB_ERROR', error.message, 500);
+      if (error) return apiFail('DB_ERROR', 'Failed to update outlet details', 500);
+      revalidatePublicCatalogue({ outlets: true, vendors: true, activities: true });
     }
     return apiOk({ pendingReview: true }, { status: 202 });
   }
@@ -153,7 +156,7 @@ export async function PATCH(request: Request, { params }: Props) {
     .select()
     .single();
 
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) return apiFail('DB_ERROR', 'Failed to update outlet details', 500);
 
   if (
     changedCoreColumns.length > 0 &&
@@ -171,6 +174,7 @@ export async function PATCH(request: Request, { params }: Props) {
     }).catch((auditError) => console.error('[outlets] core detail audit failed', auditError));
   }
 
+  revalidatePublicCatalogue({ outlets: true, vendors: true, activities: true });
   return apiOk(data);
 }
 
@@ -191,7 +195,8 @@ export async function DELETE(_request: Request, { params }: Props) {
     .select('id,status')
     .maybeSingle();
 
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) return apiFail('DB_ERROR', 'Failed to close outlet', 500);
   if (!data) return apiFail('NOT_FOUND', 'Outlet not found', 404);
+  revalidatePublicCatalogue({ outlets: true, vendors: true, activities: true });
   return apiOk({ id: data.id, status: data.status });
 }

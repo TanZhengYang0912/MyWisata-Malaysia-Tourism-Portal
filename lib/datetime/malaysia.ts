@@ -1,5 +1,6 @@
 const MALAYSIA_OFFSET_MILLISECONDS = 8 * 60 * 60 * 1000;
 const LOCAL_DATE_TIME_PATTERN = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/;
+const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 type DateTimeParts = {
   year: number;
@@ -68,6 +69,75 @@ export function malaysiaDateTimeLocalToIso(value: string) {
 export function malaysiaCalendarDateToIso(value: string, boundary: "start" | "end") {
   const start = malaysiaTimestamp(`${value}T00:00`);
   return new Date(start + (boundary === "end" ? 24 * 60 * 60 * 1000 - 1 : 0)).toISOString();
+}
+
+/** Returns YYYY-MM-DD in Asia/Kuala_Lumpur (UTC+08:00). */
+export function getMalaysiaTodayDate(date: Date = new Date()): string {
+  return new Date(date.getTime() + MALAYSIA_OFFSET_MILLISECONDS).toISOString().slice(0, 10);
+}
+
+/** Shifts a calendar date in Asia/Kuala_Lumpur by offsetDays and returns YYYY-MM-DD. */
+export function shiftMalaysiaDate(offsetDays: number, baseDate: Date = new Date()): string {
+  return getMalaysiaTodayDate(new Date(baseDate.getTime() + offsetDays * 86_400_000));
+}
+
+/** Converts bare YYYY-MM-DD into inclusive MYT day-start ISO; passes full timestamps through. */
+export function malaysiaDateStartIso(value: string): string {
+  const trimmed = value.trim();
+  if (!DATE_ONLY_PATTERN.test(trimmed)) return trimmed;
+  return malaysiaCalendarDateToIso(trimmed, "start");
+}
+
+/** Converts bare YYYY-MM-DD into inclusive MYT day-end ISO; passes full timestamps through. */
+export function malaysiaDateEndIso(value: string): string {
+  const trimmed = value.trim();
+  if (!DATE_ONLY_PATTERN.test(trimmed)) return trimmed;
+  return malaysiaCalendarDateToIso(trimmed, "end");
+}
+
+export type MalaysiaDateFilterResult =
+  | { ok: true; iso: string | null }
+  | { ok: false };
+
+const ISO_TIMESTAMP_WITH_OFFSET_PATTERN =
+  /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:\d{2})$/i;
+
+/**
+ * Validates and normalizes a query-string date filter (`YYYY-MM-DD` or ISO-8601
+ * timestamp with timezone offset) into a UTC ISO string using Malaysia calendar
+ * day boundaries for bare dates. Rejects impossible dates and malformed inputs.
+ */
+export function parseMalaysiaDateFilterParam(
+  value: string | null | undefined,
+  boundary: "start" | "end",
+): MalaysiaDateFilterResult {
+  const trimmed = value?.trim() ?? "";
+  if (!trimmed) return { ok: true, iso: null };
+
+  if (DATE_ONLY_PATTERN.test(trimmed)) {
+    try {
+      return { ok: true, iso: malaysiaCalendarDateToIso(trimmed, boundary) };
+    } catch {
+      return { ok: false };
+    }
+  }
+
+  const isoMatch = ISO_TIMESTAMP_WITH_OFFSET_PATTERN.exec(trimmed);
+  if (!isoMatch) return { ok: false };
+  const year = Number(isoMatch[1]);
+  const month = Number(isoMatch[2]);
+  const day = Number(isoMatch[3]);
+  const calendarCheck = new Date(Date.UTC(year, month - 1, day));
+  if (
+    calendarCheck.getUTCFullYear() !== year
+    || calendarCheck.getUTCMonth() !== month - 1
+    || calendarCheck.getUTCDate() !== day
+  ) {
+    return { ok: false };
+  }
+  const timestamp = Date.parse(trimmed);
+  if (!Number.isFinite(timestamp)) return { ok: false };
+  return { ok: true, iso: new Date(timestamp).toISOString() };
 }
 
 export function isInvalidMalaysiaDateRange(startsOn: string, endsOn: string) {

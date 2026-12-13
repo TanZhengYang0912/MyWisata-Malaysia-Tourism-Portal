@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Pagination } from '@/components/shared/pagination';
 import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
 import { formatDateTime } from '@/lib/i18n/format';
+import { getMalaysiaTodayDate } from '@/lib/datetime/malaysia';
 import { BoxMinimalisticIcon } from '@solar-icons/react/linear/box-minimalistic';
 import { CheckIcon } from '@solar-icons/react/linear/check';
 import { ClipboardCheckIcon } from '@solar-icons/react/linear/clipboard-check';
@@ -155,7 +156,7 @@ export default function VendorRedemptionsPage() {
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `redemptions-report-${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute('download', `redemptions-report-${getMalaysiaTodayDate()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

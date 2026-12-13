@@ -11,13 +11,11 @@ import ActionConfirmationDialog from '@/components/vendor/action-confirmation-di
 import { useTranslation } from 'react-i18next';
 import {
   getItemFulfilmentAction,
-  requiresFulfilmentConfirmation,
   requiresQrScanBeforeFulfilment,
   type FulfilmentContext,
 } from '@/lib/vendor/order-actions';
 
-/** `confirmReady={false}` skips the dialog for the low-risk "mark ready" step (quick panels); fulfilment always confirms. */
-export default function OrderQuickAction({ vendorId, itemId, status, orderStatus, fulfilmentContext, confirmReady = true, onSuccess }: { vendorId: string; itemId: string; status: string; orderStatus: string; fulfilmentContext?: FulfilmentContext; confirmReady?: boolean; onSuccess?: (nextStatus: 'ready' | 'fulfilled') => void }) {
+export default function OrderQuickAction({ vendorId, itemId, status, orderStatus, fulfilmentContext, onSuccess }: { vendorId: string; itemId: string; status: string; orderStatus: string; fulfilmentContext?: FulfilmentContext; onSuccess?: () => void }) {
   const router = useRouter();
   const { showFeedback } = useActionFeedback();
   const { t } = useTranslation('vendor');
@@ -47,8 +45,8 @@ export default function OrderQuickAction({ vendorId, itemId, status, orderStatus
     });
     setLoading(false);
     if (response.ok) {
-      if (nextStatus === 'ready' || nextStatus === 'fulfilled') onSuccess?.(nextStatus);
-      showFeedback('success', nextStatus === 'ready' ? t('order.itemMarkedReady') : t('order.itemFulfilled'));
+      onSuccess?.();
+      showFeedback('success', t('order.itemFulfilled'));
       router.refresh();
     } else {
       const payload = await response.json().catch(() => ({}));
@@ -56,17 +54,14 @@ export default function OrderQuickAction({ vendorId, itemId, status, orderStatus
     }
   }
 
-  const actionLabel = nextStatus === 'ready' ? t('order.markReady') : t('order.fulfil');
-  const description = nextStatus === 'ready' ? t('ui.orders.confirmItemMarkReadyDescription') : t('ui.orders.confirmItemFulfilDescription');
-  const toneClass =
-    nextStatus === 'fulfilled'
-      ? 'bg-emerald-500/12 text-emerald-700 hover:bg-emerald-500/20 hover:shadow-[0_4px_12px_-4px_rgba(16,185,129,0.24)] dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25'
-      : 'bg-secondary/90 text-primary hover:bg-primary/[0.14] hover:shadow-[0_4px_12px_-4px_rgba(1,0,102,0.18)] dark:bg-secondary dark:text-secondary-foreground dark:hover:bg-primary/25';
+  const actionLabel = t('order.fulfil');
+  const description = t('ui.orders.confirmItemFulfilDescription');
+  const toneClass = 'bg-emerald-500/12 text-emerald-700 hover:bg-emerald-500/20 hover:shadow-[0_4px_12px_-4px_rgba(16,185,129,0.24)] dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25';
 
   return <>
     <button
       type="button"
-      onClick={() => { if (requiresFulfilmentConfirmation(nextStatus, confirmReady)) setConfirmOpen(true); else void updateStatus(); }}
+      onClick={() => setConfirmOpen(true)}
       disabled={loading}
       aria-label={actionLabel}
       aria-busy={loading}
@@ -82,6 +77,6 @@ export default function OrderQuickAction({ vendorId, itemId, status, orderStatus
         </span>
       )}
     </button>
-    <ActionConfirmationDialog open={confirmOpen} title={nextStatus === 'ready' ? t('ui.orders.confirmMarkReadyTitle') : t('ui.orders.confirmFulfilTitle')} description={description} confirmLabel={actionLabel} busy={loading} onCancel={() => { if (!loading) setConfirmOpen(false); }} onConfirm={() => { setConfirmOpen(false); void updateStatus(); }} />
+    <ActionConfirmationDialog open={confirmOpen} title={t('ui.orders.confirmFulfilTitle')} description={description} confirmLabel={actionLabel} busy={loading} onCancel={() => { if (!loading) setConfirmOpen(false); }} onConfirm={() => { setConfirmOpen(false); void updateStatus(); }} />
   </>;
 }

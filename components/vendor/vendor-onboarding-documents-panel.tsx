@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ExternalLink, FileCheck2, FileText, Loader2, Upload } from 'lucide-react';
+import { DocumentTextIcon } from '@solar-icons/react/linear/document-text';
+import { RestartIcon } from '@solar-icons/react/linear/restart';
+import { SquareArrowRightUpIcon } from '@solar-icons/react/linear/square-arrow-right-up';
+import { UploadMinimalisticIcon } from '@solar-icons/react/linear/upload-minimalistic';
 import { Button } from '@/components/ui/button';
 
 export const ONBOARDING_DOCUMENT_ACCEPTED_TYPES = [
@@ -139,7 +142,7 @@ export default function VendorOnboardingDocumentsPanel({ vendorId, readOnly = fa
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
         <div className="flex items-center gap-3">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary">
-            <FileCheck2 size={18} aria-hidden="true" />
+            <DocumentTextIcon size={18} aria-hidden="true" />
           </span>
           <h2 className="text-base font-bold text-foreground">{t('registration.documents.panelTitle')}</h2>
         </div>
@@ -161,7 +164,7 @@ export default function VendorOnboardingDocumentsPanel({ vendorId, readOnly = fa
               disabled={uploading}
               onClick={() => fileInputRef.current?.click()}
             >
-              {uploading ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Upload size={14} aria-hidden="true" />}
+              {uploading ? <RestartIcon size={14} className="animate-spin" aria-hidden="true" /> : <UploadMinimalisticIcon size={14} aria-hidden="true" />}
               {uploading ? t('registration.documents.uploading') : t('registration.documents.uploadNew')}
             </Button>
           </div>
@@ -190,7 +193,7 @@ export default function VendorOnboardingDocumentsPanel({ vendorId, readOnly = fa
           {documents.map((doc) => (
             <li key={doc.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
               <div className="flex min-w-0 items-center gap-2.5">
-                <FileText size={16} className="shrink-0 text-primary" aria-hidden="true" />
+                <DocumentTextIcon size={16} className="shrink-0 text-primary" aria-hidden="true" />
                 <div className="min-w-0">
                   <p className="truncate font-semibold text-foreground">{doc.original_name}</p>
                   <p className="text-xs text-muted-foreground">
@@ -206,7 +209,7 @@ export default function VendorOnboardingDocumentsPanel({ vendorId, readOnly = fa
                   className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-primary hover:bg-secondary"
                 >
                   {t('registration.documents.view')}
-                  <ExternalLink size={12} aria-hidden="true" />
+                  <SquareArrowRightUpIcon size={12} aria-hidden="true" />
                 </a>
               )}
             </li>

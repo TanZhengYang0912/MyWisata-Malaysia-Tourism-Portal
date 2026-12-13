@@ -20,13 +20,13 @@ export async function PATCH(request: Request, { params }: Props) {
     .eq('id', productId)
     .eq('vendor_id', vendorId)
     .maybeSingle();
-  if (productError) return apiFail('DB_ERROR', productError.message, 500);
+  if (productError) return apiFail('DB_ERROR', 'Unable to load product.', 500);
   if (!product) return apiFail('NOT_FOUND', 'Product not found', 404);
 
   const { data: category, error: categoryError } = product.category_id
     ? await db.from('categories').select('slug').eq('id', product.category_id).maybeSingle()
     : { data: null, error: null };
-  if (categoryError) return apiFail('DB_ERROR', categoryError.message, 500);
+  if (categoryError) return apiFail('DB_ERROR', 'Unable to load product category.', 500);
   if (!isValidProductTypeSelection(category?.slug, parsed.data.typeSlugs)) {
     return apiFail('INVALID_PRODUCT_TYPES', 'One or more product types do not match the product category', 422);
   }
@@ -37,7 +37,7 @@ export async function PATCH(request: Request, { params }: Props) {
     .eq('vendor_id', vendorId)
     .select('id,type_slugs')
     .single();
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) return apiFail('DB_ERROR', 'Failed to update product taxonomy', 500);
 
   revalidateTag('activities', { expire: 0 });
   return apiOk(data);

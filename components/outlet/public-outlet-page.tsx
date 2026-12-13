@@ -317,8 +317,8 @@ export async function renderPublicOutletPage({ params, searchParams }: PublicOut
     "@type": "LocalBusiness",
     name: outlet.name,
     description: publicDocument.seoDescription || profile.introBody,
-    telephone: profile.phone,
-    email: profile.email,
+    ...(profile.phone ? { telephone: profile.phone } : {}),
+    ...(profile.email ? { email: profile.email } : {}),
     address: { "@type": "PostalAddress", streetAddress: profile.address, addressLocality: profile.city, addressRegion: profile.state, addressCountry: profile.country === "Malaysia" ? "MY" : profile.country },
     url: `${process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"}/customer/outlets/${outlet.id}`,
   };

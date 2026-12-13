@@ -7,6 +7,7 @@ import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { parseBody, apiOk, apiFail, databaseUuidSchema } from '@/lib/validation/schemas';
 import { vendorApproveSchema } from '@/lib/validation/vendor-schemas';
 import { emitVendorNotification } from '@/lib/vendor-notifications/emit';
+import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ id: string }> }
 
@@ -156,6 +157,7 @@ export async function POST(request: Request, { params }: Props) {
       serviceDb: createServiceClient(),
     }).catch((notificationError) => console.error('[vendor-notifications] approval event failed', notificationError));
 
+    revalidatePublicCatalogue({ vendors: true, outlets: true, activities: true });
     return apiOk({
       id: vendorId,
       status: 'approved',
@@ -192,6 +194,7 @@ export async function POST(request: Request, { params }: Props) {
       serviceDb: createServiceClient(),
     }).catch((notificationError) => console.error('[vendor-notifications] rejection event failed', notificationError));
 
+    revalidatePublicCatalogue({ vendors: true, outlets: true, activities: true });
     return apiOk({ id: vendorId, status: 'rejected' });
   }
 

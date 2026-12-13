@@ -37,6 +37,7 @@ import { useAppDialog } from '@/components/providers/app-dialog';
 import { ShareButton } from '@/components/shared/share-button';
 import { productImageUrl } from '@/lib/storage/product-image';
 import { exportToCsv, type CsvColumn } from '@/lib/export-csv';
+import { getMalaysiaTodayDate } from '@/lib/datetime/malaysia';
 
 interface ProductData {
   id: string;
@@ -382,7 +383,7 @@ export default function VendorProductsPage() {
       { header: 'Stock / Booking', accessor: (p) => p.requires_booking ? 'Booking' : p.inventoryConfigured === false ? t('ui.products.inventorySetupNeeded') : String(p.availableStock ?? 0) },
       { header: 'Status', accessor: (p) => p.status },
     ];
-    exportToCsv(`products-${new Date().toISOString().slice(0, 10)}`, columns, products);
+    exportToCsv(`products-${getMalaysiaTodayDate()}`, columns, products);
   }
 
   function clearFilters() { setFilters({ q: '', productType: '', status: '', outletId: '', sort: 'newest', featured: false }); }

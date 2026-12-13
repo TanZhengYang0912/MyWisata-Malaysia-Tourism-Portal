@@ -1,6 +1,6 @@
 import { canUseGenericFoodFulfilment } from '@/lib/food/generic-fulfil-policy';
 
-export type FulfilmentAction = 'ready' | 'fulfilled';
+export type FulfilmentAction = 'fulfilled';
 export type OrderLevelAction = FulfilmentAction | 'review' | null;
 
 export type FulfilmentContext = {
@@ -35,7 +35,7 @@ export function requiresQrScanBeforeFulfilment(
   if (!['pending', 'ready'].includes(fulfilStatus)) return null;
   if (canFulfilDirectly(context)) return null;
   if (context?.categorySlug === 'food') return 'food';
-  if (context?.categorySlug === 'retail' && (fulfilStatus === 'ready' || orderStatus === 'completed')) {
+  if (context?.categorySlug === 'retail') {
     return 'retail';
   }
   return null;
@@ -47,17 +47,8 @@ export function getItemFulfilmentAction(
   context?: FulfilmentContext,
 ): FulfilmentAction | null {
   if (!PAYABLE_ORDER_STATES.has(orderStatus)) return null;
-  if (context?.categorySlug === 'food') {
-    return context.foodQrScannedAt && ['pending', 'ready'].includes(fulfilStatus) ? 'fulfilled' : null;
-  }
-  if (fulfilStatus === 'pending') {
-    if (orderStatus === 'paid') return 'ready';
-    return canFulfilDirectly(context) ? 'fulfilled' : null;
-  }
-  if (fulfilStatus === 'ready') {
-    return canFulfilDirectly(context) ? 'fulfilled' : null;
-  }
-  return null;
+  if (!['pending', 'ready'].includes(fulfilStatus)) return null;
+  return canFulfilDirectly(context) ? 'fulfilled' : null;
 }
 
 export function getOrderFulfilmentAction(
@@ -65,16 +56,15 @@ export function getOrderFulfilmentAction(
   items: Array<string | FulfilmentItem>,
 ): OrderLevelAction {
   if (!items.length) return null;
-  const actions = new Set(
-    items
-      .map((item) => typeof item === 'string'
-        ? getItemFulfilmentAction(orderStatus, item)
-        : getItemFulfilmentAction(orderStatus, item.fulfilStatus, item))
-      .filter((action): action is FulfilmentAction => Boolean(action)),
-  );
-  if (actions.size === 1) return [...actions][0];
-  if (actions.size > 1) return 'review';
-  return null;
+  let eligible = 0;
+  let needsScan = false;
+  for (const item of items) {
+    const context = typeof item === 'string' ? { fulfilStatus: item } : item;
+    if (getItemFulfilmentAction(orderStatus, context.fulfilStatus, context)) eligible++;
+    else if (requiresQrScanBeforeFulfilment(orderStatus, context.fulfilStatus, context)) needsScan = true;
+  }
+  if (!eligible) return null;
+  return needsScan ? 'review' : 'fulfilled';
 }
 
 export function getBatchFulfilmentActions(
@@ -86,11 +76,6 @@ export function getBatchFulfilmentActions(
       if (action) counts[action] += 1;
       return counts;
     },
-    { ready: 0, fulfilled: 0 },
+    { fulfilled: 0 },
   );
-}
-
-/** Fulfilment hands goods over and always asks first; quick panels may skip the dialog for "mark ready". */
-export function requiresFulfilmentConfirmation(action: FulfilmentAction, confirmReady = true): boolean {
-  return action === 'fulfilled' || confirmReady;
 }

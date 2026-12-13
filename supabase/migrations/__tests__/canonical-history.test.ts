@@ -36,12 +36,13 @@ const approvedForwardMigrations = [
   "20261212090000_concurrency_hardening.sql",
   "20261212091023_rbac_access_control_hardening.sql",
   "20261212092823_rbac_reconciliation_filter_permission.sql",
-  "20261212160138_revoke_client_debit_withdrawal.sql",
-  "20261212160143_harden_redemption_rpcs.sql",
+  "20261212100000_revoke_client_debit_withdrawal.sql",
+  "20261212100100_harden_redemption_rpcs.sql",
   "20261212181641_harden_wallet_adjustment_and_financial_outcome_audit.sql",
   "20261212183937_harden_admin_queries_rls_initplan_and_advisors.sql",
   "20261212191528_harden_trip_planner_bounds.sql",
   "20261213001500_consolidate_admin_navigation_sections.sql",
+  "20261213090000_complete_food_at_handover.sql",
 ];
 
 function migrationFiles() {

@@ -1171,7 +1171,7 @@
       "multiEntryPass": "Pas berbilang masuk",
       "oneEntryPerScan": "Satu lawatan akan diterima untuk imbasan ini.",
       "confirm": "Sahkan penebusan",
-      "confirmFoodOrder": "Sahkan pesanan makanan",
+      "confirmFoodOrder": "Sahkan penyerahan makanan",
       "cancel": "Batal",
       "countersLabel": "Pembilang stesen",
       "scopeToday": "Hari ini",
@@ -2355,6 +2355,12 @@
       "scan": {
         "back": "Kembali ke acara"
       }
+    },
+    "fallbacks": {
+      "unknownOutlet": "Cawangan tidak diketahui",
+      "unassignedOutlet": "Cawangan belum ditetapkan",
+      "unnamedExperience": "Pengalaman tanpa nama",
+      "noPriorPeriodData": "Tiada data tempoh sebelumnya"
     }
   },
   "address": {
@@ -3391,7 +3397,24 @@
       "canvas": "Kanvas",
       "inspector": "Inspektor",
       "removed": "Dibuang",
-      "undo": "Buat asal"
+      "undo": "Buat asal",
+      "saving": "Menyimpan...",
+      "unsavedChanges": "Perubahan belum disimpan",
+      "publishedStatus": "Diterbitkan",
+      "draftSaved": "Draf disimpan",
+      "readOnlyStatus": "Baca sahaja",
+      "readOnlyBanner": "Pratonton baca sahaja. Hanya Pengurus Cawangan yang ditetapkan boleh menyunting dan menerbitkan halaman kedai ini.",
+      "collapseSidebar": "Lipat bar sisi",
+      "expandSidebar": "Kembang bar sisi",
+      "viewportDesktop": "Desktop",
+      "viewportTablet": "Tablet",
+      "viewportMobile": "Mudah alih",
+      "photoUploaded": "Foto dimuat naik ke blok.",
+      "imageUploadFailed": "Muat naik imej gagal",
+      "restoredPublished": "Susun atur diterbitkan dipulihkan ke draf.",
+      "resetTitle": "Tetapkan semula draf kepada versi diterbitkan?",
+      "resetBody": "Suntingan semasa anda yang belum disimpan akan digantikan dengan susun atur kedai langsung.",
+      "resetConfirm": "Tetapkan semula draf"
     },
     "palette": {
       "storefrontTemplates": "Templat halaman kedai",
@@ -3499,6 +3522,7 @@
       "addBlock": "Tambah blok",
       "newSection": "+ Bahagian baharu",
       "quickInsertBlock": "Masukkan blok pantas"
-    }
+    },
+    "backToOutlets": "Kembali ke Cawangan"
   }
 }

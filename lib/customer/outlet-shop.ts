@@ -26,9 +26,9 @@ export interface PublicOutletProfile {
   city: string;
   state: string;
   country: string;
-  phone: string;
-  email: string;
-  operatingHours: unknown;
+  phone: string | null;
+  email: string | null;
+  operatingHours: unknown | null;
   introTitle: string;
   introBody: string;
 }
@@ -101,16 +101,6 @@ export interface OutletNavigationModel {
   hasMultipleOutlets: boolean;
 }
 
-const DEFAULT_OPERATING_HOURS = {
-  mon: { open: '09:00', close: '18:00' },
-  tue: { open: '09:00', close: '18:00' },
-  wed: { open: '09:00', close: '18:00' },
-  thu: { open: '09:00', close: '18:00' },
-  fri: { open: '09:00', close: '20:00' },
-  sat: { open: '09:00', close: '20:00' },
-  sun: { open: '10:00', close: '18:00' },
-};
-
 function clean(value?: string | null) {
   return value?.trim() || '';
 }
@@ -152,13 +142,6 @@ export function getSelectedOutletStock(activity: SelectedOutletStockInput | null
   return activity.outletId === outletId ? activity.availableStock : undefined;
 }
 
-function slugify(value: string) {
-  return value
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
-}
-
 export function buildPublicOutletProfile(input: PublicOutletProfileInput): PublicOutletProfile {
   const city = clean(input.city) || 'Malaysia';
   const state = clean(input.state) || city;
@@ -171,11 +154,11 @@ export function buildPublicOutletProfile(input: PublicOutletProfileInput): Publi
     city,
     state,
     country,
-    phone: clean(input.phone) || '+60 3-5555 0199',
-    email: clean(input.email) || `hello+${slugify(input.outletName) || 'mylawatan-outlet'}@demo.local`,
+    phone: clean(input.phone) || null,
+    email: clean(input.email) || null,
     operatingHours: input.operatingHours && typeof input.operatingHours === 'object'
       ? input.operatingHours
-      : DEFAULT_OPERATING_HOURS,
+      : null,
     introTitle: clean(input.introTitle) || 'A local day, made memorable',
     introBody: clean(input.introBody) || `Discover ${vendorName} in ${city}: local favourites, thoughtful hosts and experiences designed around this place.`,
   };

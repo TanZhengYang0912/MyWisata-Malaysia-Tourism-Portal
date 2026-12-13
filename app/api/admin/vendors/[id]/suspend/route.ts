@@ -6,6 +6,7 @@ import { vendorSuspendSchema } from '@/lib/validation/vendor-schemas';
 import { createServiceClient } from '@/lib/supabase/service';
 import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { emitVendorNotification } from '@/lib/vendor-notifications/emit';
+import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ id: string }> }
 
@@ -81,5 +82,6 @@ export async function POST(request: Request, { params }: Props) {
     serviceDb: createServiceClient(),
   }).catch((notificationError) => console.error('[vendor-notifications] vendor status event failed', notificationError));
 
+  revalidatePublicCatalogue({ vendors: true, outlets: true, activities: true });
   return apiOk({ id: vendorId, status: newStatus });
 }

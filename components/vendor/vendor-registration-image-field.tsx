@@ -1,7 +1,10 @@
 'use client';
 
 import { useEffect, useMemo, useRef } from 'react';
-import { FileUp, Image as ImageIcon, RefreshCw, Trash2 } from 'lucide-react';
+import { GalleryIcon } from '@solar-icons/react/linear/gallery';
+import { RefreshIcon } from '@solar-icons/react/linear/refresh';
+import { TrashBinTrashIcon } from '@solar-icons/react/linear/trash-bin-trash';
+import { UploadMinimalisticIcon } from '@solar-icons/react/linear/upload-minimalistic';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { ImageShapeHint, useImageCrop } from '@/components/shared/image-crop-dialog';
@@ -97,7 +100,7 @@ export default function VendorRegistrationImageField({
             <p className="mt-0.5 text-xs text-muted-foreground">{t('registration.images.selected')}</p>
             <div className="mt-2 flex flex-wrap gap-2">
               <Button type="button" variant="outline" size="sm" onClick={() => inputRef.current?.click()} disabled={disabled}>
-                <RefreshCw aria-hidden="true" /> {t('registration.images.replace')}
+                <RefreshIcon aria-hidden="true" /> {t('registration.images.replace')}
               </Button>
               <Button
                 type="button"
@@ -107,7 +110,7 @@ export default function VendorRegistrationImageField({
                 disabled={disabled}
                 aria-label={t('registration.images.removeLabel', { label })}
               >
-                <Trash2 aria-hidden="true" /> {t('registration.images.remove')}
+                <TrashBinTrashIcon aria-hidden="true" /> {t('registration.images.remove')}
               </Button>
             </div>
           </div>
@@ -115,7 +118,7 @@ export default function VendorRegistrationImageField({
       ) : (
         <div className="flex min-h-24 items-center gap-3">
           <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary">
-            <ImageIcon size={20} />
+            <GalleryIcon size={20} />
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-foreground">{t('registration.images.emptyTitle')}</p>
@@ -125,7 +128,7 @@ export default function VendorRegistrationImageField({
             <ImageShapeHint shape={shape} className="mt-1 text-xs leading-5 text-muted-foreground" />
           </div>
           <Button type="button" variant="outline" size="sm" onClick={() => inputRef.current?.click()} disabled={disabled}>
-            <FileUp aria-hidden="true" /> {t('registration.images.choose')}
+            <UploadMinimalisticIcon aria-hidden="true" /> {t('registration.images.choose')}
           </Button>
         </div>
       )}

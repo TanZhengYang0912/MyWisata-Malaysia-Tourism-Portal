@@ -4,6 +4,7 @@ import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
 import { variantUpdateSchema } from '@/lib/validation/vendor-schemas';
 import { authorizeVendorProductWrite } from '@/lib/vendor-authorization';
 import { getScopedProduct, scopeVariantInventory } from '@/lib/vendor/product-scope';
+import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ vendorId: string; productId: string; variantId: string }> }
 
@@ -24,8 +25,10 @@ async function refreshStockStatus(serviceDb: any, vendorId: string, productId: s
     .from('product_variants')
     .select('id,is_active,inventory(quantity,reserved)')
     .eq('product_id', productId);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const available = (variants || []).some((variant: any) => variant.is_active && Number(variant.inventory?.[0]?.quantity || 0) - Number(variant.inventory?.[0]?.reserved || 0) > 0);
+  const available = (variants || []).some((variant: { is_active?: boolean; inventory?: Array<{ quantity?: number | string | null; reserved?: number | string | null }> | null }) =>
+    Boolean(variant.is_active)
+    && (variant.inventory || []).some((row) => Number(row.quantity || 0) - Number(row.reserved || 0) > 0)
+  );
   const { data: product } = await serviceDb.from('products').select('requires_booking,review_status').eq('id', productId).eq('vendor_id', vendorId).maybeSingle();
   if (!product?.requires_booking) {
     await serviceDb
@@ -65,7 +68,10 @@ export async function PATCH(request: Request, { params }: Props) {
 
   if (Object.keys(variantUpdate).length) {
     const { error } = await serviceDb.from('product_variants').update(variantUpdate).eq('id', variantId).eq('product_id', productId);
-    if (error) return apiFail('DB_ERROR', error.message, 500);
+    if (error) {
+      console.error('[variants] update failed:', error.message);
+      return apiFail('DB_ERROR', 'Unable to update variant.', 500);
+    }
   }
 
   if (body.quantity !== undefined) {
@@ -88,7 +94,10 @@ export async function PATCH(request: Request, { params }: Props) {
     const { data: updatedInventory, error: invUpdateError } = await invUpdateQuery
       .select('variant_id,outlet_id,quantity,reserved,updated_at')
       .maybeSingle();
-    if (invUpdateError) return apiFail('DB_ERROR', invUpdateError.message, 500);
+    if (invUpdateError) {
+      console.error('[variants] inventory update failed:', invUpdateError.message);
+      return apiFail('DB_ERROR', 'Unable to update inventory.', 500);
+    }
 
     if (!updatedInventory) {
       const { data: currentInventory, error: currentReadError } = await serviceDb
@@ -97,7 +106,10 @@ export async function PATCH(request: Request, { params }: Props) {
         .eq('variant_id', variantId)
         .eq('outlet_id', productOutlet.id)
         .maybeSingle();
-      if (currentReadError) return apiFail('DB_ERROR', currentReadError.message, 500);
+      if (currentReadError) {
+        console.error('[variants] inventory read failed:', currentReadError.message);
+        return apiFail('DB_ERROR', 'Unable to verify inventory.', 500);
+      }
 
       if (currentInventory) {
         const currentReserved = Number(currentInventory.reserved || 0);
@@ -121,14 +133,23 @@ export async function PATCH(request: Request, { params }: Props) {
       if (insertError?.code === '23505') {
         return apiFail('INVENTORY_CONFLICT', 'Stock was initialized concurrently. Refresh and try again.', 409);
       }
-      if (insertError) return apiFail('DB_ERROR', insertError.message, 500);
+      if (insertError) {
+        console.error('[variants] inventory insert failed:', insertError.message);
+        return apiFail('DB_ERROR', 'Unable to initialize inventory.', 500);
+      }
     }
 
+    await refreshStockStatus(serviceDb, vendorId, productId);
+  } else if (body.isActive !== undefined) {
     await refreshStockStatus(serviceDb, vendorId, productId);
   }
 
   const { data: updated, error } = await serviceDb.from('product_variants').select('*, inventory(*)').eq('id', variantId).single();
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) {
+    console.error('[variants] reload failed:', error.message);
+    return apiFail('DB_ERROR', 'Unable to load updated variant.', 500);
+  }
+  revalidatePublicCatalogue({ activities: true, outlets: true });
   return apiOk(updated ? scopeVariantInventory(updated, access.access.outletIds) : updated);
 }
 
@@ -141,7 +162,11 @@ export async function DELETE(_request: Request, { params }: Props) {
   if (!product) return apiFail('NOT_FOUND', 'Product not found', 404);
 
   const { error } = await serviceDb.from('product_variants').update({ is_active: false }).eq('id', variantId).eq('product_id', productId);
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) {
+    console.error('[variants] delete failed:', error.message);
+    return apiFail('DB_ERROR', 'Unable to deactivate variant.', 500);
+  }
   await refreshStockStatus(serviceDb, vendorId, productId);
+  revalidatePublicCatalogue({ activities: true, outlets: true });
   return apiOk({ id: variantId, is_active: false });
 }

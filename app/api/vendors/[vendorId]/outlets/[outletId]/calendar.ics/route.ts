@@ -1,5 +1,7 @@
 import { createServiceClient } from '@/lib/supabase/service';
 import { generateOutletIcalFeed } from '@/lib/integrations/ical-generator';
+import { verifyOutletIcalToken } from '@/lib/integrations/ical-token';
+import { authorizeOutlet } from '@/lib/vendor-authorization';
 
 interface Props {
   params: Promise<{ vendorId: string; outletId: string }>;
@@ -7,14 +9,26 @@ interface Props {
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(_request: Request, { params }: Props) {
+export async function GET(request: Request, { params }: Props) {
   const { vendorId, outletId } = await params;
-  const supabase = createServiceClient();
+  const token = new URL(request.url).searchParams.get('token')?.trim() ?? '';
 
-  // Load outlet
+  let supabase;
+  if (token) {
+    if (!verifyOutletIcalToken(token, vendorId, outletId)) {
+      return new Response('Unauthorized', { status: 401 });
+    }
+    supabase = createServiceClient();
+  } else {
+    const access = await authorizeOutlet(vendorId, outletId, undefined, { requireApproved: true });
+    if (!access.ok) return access.response;
+    supabase = access.access.serviceDb;
+  }
+
+  // Load outlet and verify both merchant and outlet are active/approved.
   const { data: outlet, error: outletError } = await supabase
     .from('outlets')
-    .select('id, name, vendor_id')
+    .select('id, name, vendor_id, status, vendors!outlets_vendor_id_fkey(status)')
     .eq('id', outletId)
     .eq('vendor_id', vendorId)
     .maybeSingle();
@@ -22,12 +36,17 @@ export async function GET(_request: Request, { params }: Props) {
   if (outletError || !outlet) {
     return new Response('Outlet not found', { status: 404 });
   }
+  const vendorRelation = Array.isArray(outlet.vendors) ? outlet.vendors[0] : outlet.vendors;
+  if (outlet.status !== 'active' || vendorRelation?.status !== 'approved') {
+    return new Response('Outlet calendar unavailable', { status: 404 });
+  }
 
-  // Load upcoming and active slots
+  // Load upcoming and active slots (exclude cancelled slots)
   const { data: slots, error: slotsError } = await supabase
     .from('booking_slots')
     .select('id, starts_at, ends_at, capacity, booked, status, products(name)')
     .eq('outlet_id', outletId)
+    .neq('status', 'cancelled')
     .order('starts_at', { ascending: true })
     .limit(200);
 
@@ -50,13 +69,15 @@ export async function GET(_request: Request, { params }: Props) {
   });
 
   const icalContent = generateOutletIcalFeed(outlet.name, mappedSlots);
+  const safeSlug = outlet.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'outlet';
 
   return new Response(icalContent, {
     status: 200,
     headers: {
       'Content-Type': 'text/calendar; charset=utf-8',
-      'Content-Disposition': `inline; filename="${outlet.name.toLowerCase().replace(/[^a-z0-9]/g, '_')}_calendar.ics"`,
-      'Cache-Control': 'public, max-age=300',
+      'Content-Disposition': `inline; filename="${safeSlug}_calendar.ics"`,
+      'Cache-Control': 'private, no-store',
+      'Referrer-Policy': 'no-referrer',
     },
   });
 }

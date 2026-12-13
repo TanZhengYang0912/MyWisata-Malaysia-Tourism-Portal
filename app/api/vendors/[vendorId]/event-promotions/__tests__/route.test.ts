@@ -66,7 +66,7 @@ describe('/api/vendors/[vendorId]/event-promotions', () => {
     it('lists the vendor\'s own promotions after authorization', async () => {
       const response = await GET(new Request('http://localhost'), params());
       expect(response.status).toBe(200);
-      expect(mocks.authorizeVendor).toHaveBeenCalledWith(vendorId);
+      expect(mocks.authorizeVendor).toHaveBeenCalledWith(vendorId, ['vendor_owner']);
       expect(from).toHaveBeenCalledWith('vendor_event_promotions');
     });
 

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { apiFail, apiOk, databaseUuidSchema, parseBody } from '@/lib/validation/schemas';
 import { authorizeOutlet, authorizeVendor } from '@/lib/vendor-authorization';
 import { generateContentDraft } from '@/lib/ai/content-assistant';
+import { reserveAiQuota } from '@/lib/rate-limit/ai';
 
 interface Props { params: Promise<{ vendorId: string }> }
 
@@ -54,6 +55,9 @@ export async function POST(request: Request, { params }: Props) {
       : await authorizeVendor(vendorId);
   if (!access.ok) return access.response;
 
+  const hasQuota = await reserveAiQuota(request, 'vendor-content', access.access.userId);
+  if (!hasQuota) return providerError('rate_limited');
+
   let context: Record<string, unknown>;
   if (parsed.data.surface === 'business_profile') {
     context = { name: parsed.data.name, businessType: parsed.data.businessType || undefined, description: parsed.data.description || undefined };
@@ -76,8 +80,10 @@ export async function POST(request: Request, { params }: Props) {
         .order('created_at', { ascending: false })
         .limit(24),
     ]);
-    if (outletError) return apiFail('DB_ERROR', outletError.message, 500);
-    if (productError) return apiFail('DB_ERROR', productError.message, 500);
+    if (outletError || productError) {
+      console.error('[ai/content] outlet facts lookup failed:', (outletError || productError)?.message);
+      return apiFail('DB_ERROR', 'Unable to load outlet details', 500);
+    }
     if (!outlet) return apiFail('NOT_FOUND', 'Outlet not found in your assigned scope', 404);
     const facts = outlet as OutletFactsRow;
     const products = ((productRows ?? []) as OutletProductRow[])
@@ -100,7 +106,10 @@ export async function POST(request: Request, { params }: Props) {
       .eq('id', parsed.data.threadId)
       .in('outlet_id', access.access.outletIds)
       .maybeSingle();
-    if (threadError) return apiFail('DB_ERROR', threadError.message, 500);
+    if (threadError) {
+      console.error('[ai/content] thread lookup failed:', threadError.message);
+      return apiFail('DB_ERROR', 'Unable to load conversation', 500);
+    }
     if (!thread) return apiFail('NOT_FOUND', 'Conversation not found in your assigned scope', 404);
 
     const { data: messages, error: messagesError } = await access.access.serviceDb
@@ -109,7 +118,10 @@ export async function POST(request: Request, { params }: Props) {
       .eq('thread_id', thread.id)
       .order('created_at', { ascending: false })
       .limit(12);
-    if (messagesError) return apiFail('DB_ERROR', messagesError.message, 500);
+    if (messagesError) {
+      console.error('[ai/content] messages lookup failed:', messagesError.message);
+      return apiFail('DB_ERROR', 'Unable to load conversation messages', 500);
+    }
     if (!messages?.length) return apiFail('EMPTY_CONVERSATION', 'This conversation has no messages to reply to', 422);
 
     context = {
