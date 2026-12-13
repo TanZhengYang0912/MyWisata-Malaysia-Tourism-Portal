@@ -51,7 +51,10 @@ describe('GET /api/notifications', () => {
     expect(response.status).toBe(200);
     expect(mocks.getClaims).toHaveBeenCalled();
     expect(mocks.getUser).not.toHaveBeenCalled();
-    expect(mocks.from.mock.results[0]?.value.eq).toHaveBeenCalledWith('user_id', userId);
+    const query = mocks.from.mock.results[0]?.value;
+    expect(query.eq).toHaveBeenCalledWith('user_id', userId);
+    expect(query.is).toHaveBeenCalledWith('vendor_id', null);
+    expect(query.not).toHaveBeenCalledWith('category', 'in', '(vendor_orders,vendor_bookings,vendor_products,vendor_wallet,vendor_account)');
   });
 
   it('keeps the Auth server check for the staff inbox', async () => {

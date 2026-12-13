@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'next/navigation';
 import { AddCircleIcon } from '@solar-icons/react/linear/add-circle';
@@ -48,6 +48,7 @@ import { VendorPageHeader } from '@/components/vendor/vendor-page-header';
 import {
   MobilePageSelectionBar,
   PageSelectionCheckbox,
+  VendorCopyButton,
   VendorMetricStrip,
   VendorSlideOver,
 } from '@/components/vendor/vendor-primitives';
@@ -138,21 +139,31 @@ export default function VendorVouchersPage() {
     revenueImpact: totals.revenueImpact + item.revenueImpact,
   }), { views: 0, entries: 0, applies: 0, redemptions: 0, uniqueCustomers: 0, discount: 0, revenue: 0, revenueImpact: 0 });
 
+  const vouchersAbortRef = useRef<AbortController | null>(null);
+
   const loadVouchers = useCallback(async (page = 1) => {
     if (!vendorId) return;
+    vouchersAbortRef.current?.abort();
+    const controller = new AbortController();
+    vouchersAbortRef.current = controller;
     setLoading(true); setError('');
     try {
       const params = new URLSearchParams({ page: String(page), pageSize: '10', q, status });
-      const response = await fetch(`/api/vendors/${vendorId}/vouchers?${params}`, { cache: 'no-store' });
+      const response = await fetch(`/api/vendors/${vendorId}/vouchers?${params}`, { cache: 'no-store', signal: controller.signal });
       const payload = await response.json();
+      if (controller.signal.aborted) return;
       if (!response.ok) throw new Error(payload.error?.message || t('ui.vouchers.loadFailed'));
       setVouchers(payload.data?.items || []); setPagination(payload.data?.pagination || { page, pageSize: 10, total: 0, totalPages: 1 }); setStats(payload.data?.stats || {});
-    } catch (requestError) { setError(requestError instanceof Error ? requestError.message : t('ui.vouchers.loadFailed')); }
-    finally { setLoading(false); }
+    } catch (requestError) {
+      if (controller.signal.aborted) return;
+      setError(requestError instanceof Error ? requestError.message : t('ui.vouchers.loadFailed'));
+    } finally {
+      if (!controller.signal.aborted) setLoading(false);
+    }
   }, [q, status, t, vendorId]);
 
   // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { loadVouchers(1); }, [loadVouchers]);
+  useEffect(() => { setSelectedIds([]); setAllFilteredSelected(false); loadVouchers(1); return () => { vouchersAbortRef.current?.abort(); }; }, [loadVouchers]);
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { if (requestedCreate && vendorId) setShowForm(true); }, [requestedCreate, vendorId]);
   useEffect(() => {
@@ -470,7 +481,7 @@ export default function VendorVouchersPage() {
     : [];
 
   return (
-    <div className="min-w-0 space-y-6 overflow-x-clip text-foreground">
+    <div className="min-w-0 space-y-7 overflow-x-clip text-foreground">
       <VendorPageHeader
         title={t('ui.vouchers.title')}
         actions={(
@@ -484,12 +495,12 @@ export default function VendorVouchersPage() {
                 title={t('ui.vouchers.uploadCsv')}
                 className="size-9 p-0 text-xs font-semibold sm:h-10 sm:w-auto sm:px-4 sm:text-sm"
               >
-                <UploadMinimalisticIcon size={16} aria-hidden="true" />
+                <UploadMinimalisticIcon size={16} className="vp-ico-tilt" aria-hidden="true" />
                 <span className="hidden sm:inline">{t('ui.vouchers.uploadCsv')}</span>
               </Button>
             )}
             <Button type="button" onClick={() => setShowForm(true)} className="h-9 gap-1.5 px-3 text-xs font-semibold sm:h-10 sm:px-4 sm:text-sm">
-              <AddCircleIcon size={16} aria-hidden="true" /> {t('ui.vouchers.createVoucher')}
+              <AddCircleIcon size={16} className="vp-ico-plus" aria-hidden="true" /> {t('ui.vouchers.createVoucher')}
             </Button>
           </>
         )}
@@ -500,7 +511,7 @@ export default function VendorVouchersPage() {
         <VendorMetricStrip ariaLabel={t('ui.vouchers.title')} items={summaryStripItems} />
       </div>
 
-      {isVendorOwner && <BatchActionBar selectedCount={selectedIds.length} total={pagination.total} allFilteredSelected={allFilteredSelected} onSelectAllFiltered={() => { setAllFilteredSelected(true); setSelectedIds(vouchers.map((voucher) => voucher.id)); }} onClear={() => { setSelectedIds([]); setAllFilteredSelected(false); setBatchMessage(''); }} onApply={requestBatchAction} actions={[{ value: 'activate', label: t('ui.vouchers.activateSelected') }, { value: 'deactivate', label: t('ui.vouchers.deactivateSelected') }]} busy={batchBusy || actionBusy} message={batchMessage} />}
+      {isVendorOwner && <BatchActionBar dock selectedCount={selectedIds.length} total={pagination.total} allFilteredSelected={allFilteredSelected} onSelectAllFiltered={() => { setAllFilteredSelected(true); setSelectedIds(vouchers.map((voucher) => voucher.id)); }} onClear={() => { setSelectedIds([]); setAllFilteredSelected(false); setBatchMessage(''); }} onApply={requestBatchAction} actions={[{ value: 'activate', label: t('ui.vouchers.activateSelected') }, { value: 'deactivate', label: t('ui.vouchers.deactivateSelected') }]} busy={batchBusy || actionBusy} message={batchMessage} />}
 
       {error && <div className="rounded-xl border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-200">{error}</div>}
 
@@ -569,25 +580,26 @@ export default function VendorVouchersPage() {
                   <article
                     key={voucher.id}
                     onClick={() => setSelectedVoucher(voucher)}
-                    className="group grid cursor-pointer gap-3 px-2 py-3.5 transition-colors duration-150 hover:bg-muted/60 dark:hover:bg-secondary/40 lg:grid-cols-[32px_minmax(160px,1fr)_minmax(200px,1.8fr)_140px_145px_116px_52px] lg:items-center lg:gap-4"
+                    className="group vp-row-interactive grid cursor-pointer gap-3 px-2 py-4.5 lg:grid-cols-[32px_minmax(160px,1fr)_minmax(200px,1.8fr)_140px_145px_116px_52px] lg:items-center lg:gap-4"
                   >
                     <div onClick={(event) => event.stopPropagation()}>
                       <input type="checkbox" checked={selectedIds.includes(voucher.id)} onChange={() => toggleSelected(voucher.id)} aria-label={t('ui.vouchers.selectVoucher', { code: voucher.code })} />
                     </div>
 
                     <div className="flex items-center gap-1.5" onClick={(event) => event.stopPropagation()}>
-                      <span className="whitespace-nowrap rounded-lg bg-primary/[0.06] px-2.5 py-1 font-mono text-xs font-semibold tracking-wide text-primary dark:bg-secondary dark:text-foreground">
+                      <span className="vp-ticket-stub whitespace-nowrap rounded-lg bg-primary/[0.08] px-3 py-1 font-mono text-xs font-semibold tracking-[0.06em] text-primary transition-colors group-hover:bg-primary/[0.13] dark:bg-white/[0.09] dark:text-foreground">
                         {voucher.code}
                       </span>
-                      <button
-                        type="button"
-                        title={copiedCode === voucher.code ? t('ui.vouchers.copied') : t('ui.vouchers.copyCode')}
-                        aria-label={copiedCode === voucher.code ? t('ui.vouchers.codeCopied', { code: voucher.code }) : t('ui.vouchers.copyCodeValue', { code: voucher.code })}
-                        onClick={() => void copyCode(voucher.code)}
-                        className={`inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full p-1.5 text-muted-foreground transition-[opacity,background-color,color] hover:bg-primary/[0.08] hover:text-primary focus-visible:opacity-100 ${copiedCode === voucher.code ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
-                      >
-                        {copiedCode === voucher.code ? <CheckIcon size={13} className="text-emerald-600 dark:text-emerald-300" /> : <CopyIcon size={13} />}
-                      </button>
+                      <VendorCopyButton
+                        value={voucher.code}
+                        label={t('ui.vouchers.copyCodeValue', { code: voucher.code })}
+                        copiedLabel={t('ui.vouchers.codeCopied', { code: voucher.code })}
+                        onCopied={(code) => showFeedback('success', t('ui.vouchers.codeCopied', { code }))}
+                        onCopyError={() => {
+                          setError(t('ui.vouchers.copyManual'));
+                          showFeedback('error', t('ui.vouchers.copyFailed'));
+                        }}
+                      />
                     </div>
 
                     <div className="min-w-0">
@@ -609,8 +621,8 @@ export default function VendorVouchersPage() {
                     <div className="text-xs tabular-nums text-muted-foreground">
                       {voucher.uses_count} {voucher.max_uses ? `/ ${voucher.max_uses}` : t('ui.vouchers.uses')}
                       {voucher.max_uses ? (
-                        <div className="mt-1.5 h-1.5 w-24 overflow-hidden rounded-full bg-primary/[0.08] dark:bg-secondary">
-                          <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${Math.min(100, Math.round((voucher.uses_count / voucher.max_uses) * 100))}%` }} />
+                        <div className="vp-progress-rail mt-1.5 max-w-24">
+                          <div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${Math.min(100, Math.round((voucher.uses_count / voucher.max_uses) * 100))}%` }} />
                         </div>
                       ) : null}
                       <span className="mt-1 block text-muted-foreground/80">
@@ -653,9 +665,9 @@ export default function VendorVouchersPage() {
       </section>
 
       {isVendorOwner && (
-        <section data-voucher-workspace="performance" className="overflow-hidden rounded-2xl border border-border bg-card shadow-none">
-          <div className="flex flex-col gap-3 border-b border-border px-5 py-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
-            <h2 className="text-base font-semibold tracking-[-0.01em] text-foreground">{t('ui.vouchers.performance')}</h2>
+        <section data-voucher-workspace="performance" className="vp-stage-tint overflow-hidden rounded-[22px] p-6">
+          <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <h2 className="text-[1.0625rem] font-semibold leading-6 tracking-[-0.018em] text-foreground">{t('ui.vouchers.performance')}</h2>
             <div className="hidden flex-wrap items-center gap-2 lg:flex">
               <select
                 value={analyticsRange}
@@ -714,38 +726,39 @@ export default function VendorVouchersPage() {
           </div>
 
           {!hasPerformanceConversions ? (
-            <div className="px-6 py-10 text-center text-sm text-muted-foreground">
+            <div className="py-8 text-center text-sm text-muted-foreground">
               {t('ui.vouchers.noAnalyticsMatches')}
             </div>
           ) : (
             <>
-              {/* Flat 4-metric borderless strip aligned with Dashboard & Analytics */}
-              <div className="grid grid-cols-2 sm:grid-cols-4">
-                <div className="px-5 py-4 sm:px-6 sm:py-5">
-                  <p className="text-xs font-medium text-muted-foreground">{t('ui.vouchers.metrics.redemptions')}</p>
-                  <p className="mt-1.5 text-2xl font-bold leading-none tracking-[-0.025em] tabular-nums text-foreground sm:text-[1.625rem]">{analyticsTotals.redemptions}</p>
+              {/* Airy 4-metric borderless strip aligned with Dashboard & Analytics */}
+              <div className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4 sm:gap-x-8">
+                <div>
+                  <p className="text-[12.5px] font-medium text-muted-foreground">{t('ui.vouchers.metrics.redemptions')}</p>
+                  <p className="mt-1.5 text-[1.625rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground sm:text-[1.75rem]">{analyticsTotals.redemptions}</p>
                 </div>
-                <div className="relative px-5 py-4 before:pointer-events-none before:absolute before:inset-y-4 before:left-0 before:w-px before:bg-border before:content-[''] sm:px-6 sm:py-5">
-                  <p className="text-xs font-medium text-muted-foreground">{t('ui.vouchers.salesGenerated')}</p>
-                  <p className="mt-1.5 text-2xl font-bold leading-none tracking-[-0.025em] tabular-nums text-primary sm:text-[1.625rem]">{formatMYR(analyticsTotals.revenue)}</p>
+                <div>
+                  <p className="text-[12.5px] font-medium text-muted-foreground">{t('ui.vouchers.salesGenerated')}</p>
+                  <p className="mt-1.5 text-[1.625rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-primary sm:text-[1.75rem]">{formatMYR(analyticsTotals.revenue)}</p>
                 </div>
-                <div className="relative border-t border-border px-5 py-4 sm:border-t-0 sm:px-6 sm:py-5 sm:before:pointer-events-none sm:before:absolute sm:before:inset-y-4 sm:before:left-0 sm:before:w-px sm:before:bg-border sm:before:content-['']">
-                  <p className="text-xs font-medium text-muted-foreground">{t('ui.vouchers.discountCost')}</p>
-                  <p className="mt-1.5 text-2xl font-bold leading-none tracking-[-0.025em] tabular-nums text-muted-foreground sm:text-[1.625rem]">{formatMYR(analyticsTotals.discount)}</p>
+                <div>
+                  <p className="text-[12.5px] font-medium text-muted-foreground">{t('ui.vouchers.discountCost')}</p>
+                  <p className="mt-1.5 text-[1.625rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-muted-foreground sm:text-[1.75rem]">{formatMYR(analyticsTotals.discount)}</p>
                 </div>
-                <div className="relative border-t border-border px-5 py-4 before:pointer-events-none before:absolute before:inset-y-4 before:left-0 before:w-px before:bg-border before:content-[''] sm:border-t-0 sm:px-6 sm:py-5">
-                  <p className="text-xs font-medium text-muted-foreground">{t('ui.vouchers.netRevenueImpact')}</p>
-                  <p className={`mt-1.5 text-2xl font-bold leading-none tracking-[-0.025em] tabular-nums sm:text-[1.625rem] ${analyticsTotals.revenueImpact > 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-foreground'}`}>
+                <div>
+                  <p className="text-[12.5px] font-medium text-muted-foreground">{t('ui.vouchers.netRevenueImpact')}</p>
+                  <p className={`mt-1.5 text-[1.625rem] font-semibold leading-none tracking-[-0.03em] tabular-nums sm:text-[1.75rem] ${analyticsTotals.revenueImpact > 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-foreground'}`}>
                     {formatMYR(analyticsTotals.revenueImpact)}
                   </p>
                 </div>
               </div>
 
               {bestVoucher && (
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-3.5 text-xs text-muted-foreground sm:px-6">
+                <div className="vp-ticket-rule mt-6 flex flex-wrap items-center justify-between gap-3 pt-4 text-xs text-muted-foreground">
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <span className="font-semibold uppercase tracking-[0.05em] text-primary">{bestPerformingHeading}</span>
-                    <span className="whitespace-nowrap rounded-md bg-primary/[0.06] px-2 py-0.5 font-mono font-semibold text-foreground dark:bg-secondary">
+                    <span className="vp-live-dot" aria-hidden="true" />
+                    <span className="font-semibold text-primary">{bestPerformingHeading}</span>
+                    <span className="vp-ticket-stub whitespace-nowrap rounded-lg bg-primary/[0.08] px-2.5 py-0.5 font-mono font-semibold tracking-[0.05em] text-foreground dark:bg-white/[0.1]">
                       {bestVoucher.code}
                     </span>
                     <span className="font-medium text-foreground">{bestVoucher.name}</span>
@@ -766,6 +779,7 @@ export default function VendorVouchersPage() {
       )}
 
       <VendorSlideOver
+        inspector
         open={Boolean(showForm && vendorId)}
         onClose={() => setShowForm(false)}
         title={t('voucher.form.create')}
@@ -838,7 +852,7 @@ export default function VendorVouchersPage() {
                 className="vp-btn-secondary group inline-flex size-9 shrink-0 cursor-pointer items-center justify-center outline-none"
                 aria-label={t('ui.vouchers.closeCsvUpload')}
               >
-                <CloseIcon size={17} className="transition-transform duration-150 group-hover:rotate-90 motion-reduce:transform-none" />
+                <CloseIcon size={17} className="vp-ico-close" />
               </button>
             </div>
 
@@ -846,7 +860,7 @@ export default function VendorVouchersPage() {
               <button
                 type="button"
                 onClick={openCsvBuilder}
-                className="flex w-full cursor-pointer items-center justify-between gap-4 rounded-xl border border-border bg-muted px-4 py-3.5 text-left transition-[background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-foreground/20 hover:bg-secondary active:scale-[0.99] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:bg-secondary/60 dark:hover:bg-secondary"
+                className="vp-stage-tint vp-card-interactive flex w-full cursor-pointer items-center justify-between gap-4 rounded-[18px] px-4 py-3.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span className="min-w-0">
                   <span className="block text-sm font-semibold text-foreground">{t('ui.vouchers.createCsvHere')}</span>

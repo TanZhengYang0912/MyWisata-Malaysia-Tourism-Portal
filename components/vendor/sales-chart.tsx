@@ -56,11 +56,6 @@ function MetricDelta({ value, label, zeroLabel, emptyLabel, noBaselineLabel, has
   );
 }
 
-const INSET_LEFT_DIVIDER =
-  "before:content-[''] before:pointer-events-none before:absolute before:left-0 before:inset-y-4 before:w-px before:bg-[#F1F3F7] dark:before:bg-border";
-const INSET_LEFT_DIVIDER_SM =
-  "sm:before:content-[''] sm:before:pointer-events-none sm:before:absolute sm:before:left-0 sm:before:inset-y-4 sm:before:w-px sm:before:bg-[#F1F3F7] dark:sm:before:bg-border";
-
 export default function SalesChart({
   data,
   salesMode = 'live',
@@ -94,13 +89,13 @@ export default function SalesChart({
     <div className="flex flex-col">
       <style>{`@keyframes sc-view-in{from{opacity:0;transform:translate3d(0,4px,0)}to{opacity:1;transform:translate3d(0,0,0)}}`}</style>
 
-      {/* Stripe/Vercel-style unified Metric Strip header when metrics are provided */}
+      {/* Clean borderless KPI strip above the trend chart */}
       {metrics && (
         <div
           ref={metricStripRef}
           role="group"
           aria-label={t('ui.dashboard.overview')}
-          className="relative -mx-6 -mt-6 mb-4 grid grid-cols-2 border-b border-[#F1F3F7] sm:grid-cols-4 dark:border-border"
+          className="relative mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4"
         >
           <button
             type="button"
@@ -108,19 +103,19 @@ export default function SalesChart({
             aria-controls={panelId}
             data-no-press="true"
             onClick={() => setMetric('revenue')}
-            className={`group relative flex cursor-pointer flex-col items-start px-5 py-4 text-left transition-[background-color,transform] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.988] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40 motion-reduce:transform-none sm:px-6 sm:py-5 ${metric === 'revenue' ? 'bg-primary/[0.025] dark:bg-primary/10' : 'bg-white hover:bg-[#F8FAFC] dark:bg-card dark:hover:bg-secondary/35'}`}
+            className={`group relative flex cursor-pointer flex-col items-start rounded-2xl px-4 py-3.5 text-left transition-[background-color,transform] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.988] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 motion-reduce:transform-none ${metric === 'revenue' ? 'bg-background/90 shadow-[0_1px_4px_rgba(15,27,76,0.05)] dark:bg-white/[0.07]' : 'bg-transparent hover:bg-background/60 dark:hover:bg-white/[0.04]'}`}
           >
-            <span className={`text-xs transition-colors duration-150 ${metric === 'revenue' ? 'font-semibold text-[#0F1B4C] dark:text-primary' : 'font-medium text-muted-foreground group-hover:text-foreground/80'}`}>
+            <span className={`text-xs transition-colors duration-150 ${metric === 'revenue' ? 'font-semibold text-primary' : 'font-medium text-muted-foreground group-hover:text-foreground/80'}`}>
               {metrics.revenueLabel}
             </span>
-            <span className="mt-1.5 text-2xl font-bold leading-none tracking-[-0.025em] tabular-nums text-foreground transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-[1px] motion-reduce:transform-none sm:text-[1.625rem]">
+            <span className="mt-1.5 text-[1.375rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-[1px] motion-reduce:transform-none sm:text-[1.625rem]">
               {formatMYR(metrics.totalRevenue, locale)}
             </span>
             <span className="mt-2">
               <MetricDelta value={metrics.revenueGrowth} label={vsPrevious} zeroLabel={zeroPercent} emptyLabel={t('ui.dashboard.home.kpi.noActivityInRange')} noBaselineLabel={noPriorPeriod} hasActivity={metrics.totalRevenue > 0} />
             </span>
             {metric === 'revenue' && !metricSlider.ready && (
-              <span aria-hidden="true" className="absolute inset-x-5 -bottom-px h-[2px] rounded-full bg-[#0F1B4C] dark:bg-primary sm:inset-x-6" />
+              <span aria-hidden="true" className="absolute inset-x-4 bottom-0 h-[2px] rounded-full bg-primary" />
             )}
           </button>
 
@@ -130,25 +125,25 @@ export default function SalesChart({
             aria-controls={panelId}
             data-no-press="true"
             onClick={() => setMetric('orders')}
-            className={`group relative flex cursor-pointer flex-col items-start px-5 py-4 text-left transition-[background-color,transform] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.988] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40 motion-reduce:transform-none sm:px-6 sm:py-5 ${metric === 'orders' ? 'bg-primary/[0.025] dark:bg-primary/10' : 'bg-white hover:bg-[#F8FAFC] dark:bg-card dark:hover:bg-secondary/35'} ${INSET_LEFT_DIVIDER}`}
+            className={`group relative flex cursor-pointer flex-col items-start rounded-2xl px-4 py-3.5 text-left transition-[background-color,transform] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.988] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 motion-reduce:transform-none ${metric === 'orders' ? 'bg-background/90 shadow-[0_1px_4px_rgba(15,27,76,0.05)] dark:bg-white/[0.07]' : 'bg-transparent hover:bg-background/60 dark:hover:bg-white/[0.04]'}`}
           >
-            <span className={`text-xs transition-colors duration-150 ${metric === 'orders' ? 'font-semibold text-[#0F1B4C] dark:text-primary' : 'font-medium text-muted-foreground group-hover:text-foreground/80'}`}>
+            <span className={`text-xs transition-colors duration-150 ${metric === 'orders' ? 'font-semibold text-primary' : 'font-medium text-muted-foreground group-hover:text-foreground/80'}`}>
               {t('ui.dashboard.home.kpi.orders')}
             </span>
-            <span className="mt-1.5 text-2xl font-bold leading-none tracking-[-0.025em] tabular-nums text-foreground transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-[1px] motion-reduce:transform-none sm:text-[1.625rem]">
+            <span className="mt-1.5 text-[1.375rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-[1px] motion-reduce:transform-none sm:text-[1.625rem]">
               {formatNumber(metrics.totalOrders, locale)}
             </span>
             <span className="mt-2">
               <MetricDelta value={metrics.ordersGrowth} label={vsPrevious} zeroLabel={zeroPercent} emptyLabel={t('ui.dashboard.home.kpi.noOrdersInRange')} noBaselineLabel={noPriorPeriod} hasActivity={metrics.totalOrders > 0} />
             </span>
             {metric === 'orders' && !metricSlider.ready && (
-              <span aria-hidden="true" className="absolute inset-x-5 -bottom-px h-[2px] rounded-full bg-[#0F1B4C] dark:bg-primary sm:inset-x-6" />
+              <span aria-hidden="true" className="absolute inset-x-4 bottom-0 h-[2px] rounded-full bg-primary" />
             )}
           </button>
 
-          <div className={`relative flex flex-col items-start border-t border-[#F1F3F7] bg-white px-5 py-4 dark:border-border dark:bg-card sm:border-t-0 sm:px-6 sm:py-5 ${INSET_LEFT_DIVIDER_SM}`}>
+          <div className="relative flex flex-col items-start rounded-2xl px-4 py-3.5">
             <span className="text-xs font-medium text-muted-foreground">{t('ui.dashboard.home.kpi.averageOrder')}</span>
-            <span className="mt-1.5 text-2xl font-bold leading-none tracking-[-0.025em] tabular-nums text-foreground sm:text-[1.625rem]">
+            <span className="mt-1.5 text-[1.375rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground sm:text-[1.625rem]">
               {hasPaidOrders ? formatMYR(metrics.averageOrder, locale) : '—'}
             </span>
             <span className="mt-2">
@@ -156,9 +151,9 @@ export default function SalesChart({
             </span>
           </div>
 
-          <div className={`relative flex flex-col items-start border-t border-[#F1F3F7] bg-white px-5 py-4 dark:border-border dark:bg-card sm:border-t-0 sm:px-6 sm:py-5 ${INSET_LEFT_DIVIDER}`}>
+          <div className="relative flex flex-col items-start rounded-2xl px-4 py-3.5">
             <span className="text-xs font-medium text-muted-foreground">{t('ui.dashboard.home.kpi.repeatCustomers')}</span>
-            <span className="mt-1.5 text-2xl font-bold leading-none tracking-[-0.025em] tabular-nums text-foreground sm:text-[1.625rem]">
+            <span className="mt-1.5 text-[1.375rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground sm:text-[1.625rem]">
               {metrics.repeatCustomerShare === null ? '—' : `${metrics.repeatCustomerShare}%`}
             </span>
             <span className="mt-2 text-xs text-muted-foreground">
@@ -169,10 +164,10 @@ export default function SalesChart({
           {metricSlider.ready && (
             <span
               aria-hidden="true"
-              className={`pointer-events-none absolute -bottom-px left-0 h-[2.5px] rounded-full bg-[#0F1B4C] dark:bg-primary ${metricSlider.animate ? 'vp-glide-bar' : ''}`}
+              className={`pointer-events-none absolute bottom-0 left-0 h-[2px] rounded-full bg-primary ${metricSlider.animate ? 'vp-glide-bar' : ''}`}
               style={{
-                transform: `translate3d(${metricSlider.left + 20}px, 0, 0)`,
-                width: `${Math.max(0, metricSlider.width - 40)}px`,
+                transform: `translate3d(${metricSlider.left + 16}px, 0, 0)`,
+                width: `${Math.max(0, metricSlider.width - 32)}px`,
               }}
             />
           )}

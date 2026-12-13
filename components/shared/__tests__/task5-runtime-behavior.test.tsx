@@ -78,10 +78,14 @@ const translations: Record<string, string> = {
   "common:chatbot.wantTicket": "Translated ticket offer",
   "common:chatbot.yes": "Yes translated",
   "common:filters.filter": "Translated filter",
+  "common:notifications.all": "All translated",
+  "common:notifications.allCategories": "All categories translated",
   "common:notifications.categories.wallet": "Wallet translated",
+  "common:notifications.filterByCategory": "Filter by category translated",
   "common:notifications.loadError": "Translated notification fallback",
   "common:notifications.loadMore": "Load more translated",
   "common:notifications.markAllAsRead": "Mark all translated",
+  "common:notifications.markAsRead": "Mark as read translated",
   "common:notifications.noNotificationsFound": "No notifications translated",
   "common:notifications.open": "Open translated",
   "common:notifications.unread": "Unread translated",
@@ -328,6 +332,48 @@ describe("Task 5 shared runtime behavior", () => {
 
     expect(document.body.textContent).toContain("Vendor notice 20");
     expect(mocks.fetch.mock.calls.some(([url]) => String(url).includes("page=2") && String(url).includes("scope=vendor"))).toBe(true);
+  });
+
+  it("combines unread tab and category dropdown filters orthogonally and humanizes raw UUIDs in notification copy", async () => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    mocks.fetch.mockImplementation(async (url: string) => {
+      const params = new URL(url, "http://localhost").searchParams;
+      if (params.get("countOnly") === "1") {
+        return response({ data: { items: [], page: 1, pageSize: 1, total: 2, totalPages: 2 } });
+      }
+      return response({
+        data: {
+          items: [{
+            id: "n-uuid",
+            title: "New order received",
+            body: "Order 82ae26c2-dad6-4ce5-a3f0-904368db41f6 has been paid.",
+            link: "/customer/orders/82ae26c2-dad6-4ce5-a3f0-904368db41f6",
+            category: "wallet",
+            readAt: null,
+            createdAt: "2026-03-05T14:06:00.000Z",
+          }],
+          page: 1,
+          pageSize: 15,
+          total: 1,
+          totalPages: 1,
+        },
+      });
+    });
+
+    await render(<NotificationBell />);
+    await click(findOne(container, (element) => element.getAttribute("aria-label") === "accessibility.notifications"));
+
+    expect(document.body.textContent).toContain("Order #82AE26C2 has been paid.");
+    expect(document.body.textContent).not.toContain("82ae26c2-dad6-4ce5-a3f0-904368db41f6");
+    expect(document.body.textContent).not.toContain("Open translated");
+
+    await click(findOne(document.body, (element) => element.getAttribute("role") === "tab" && element.textContent.includes("Unread translated")));
+    await click(findOne(document.body, (element) => element.getAttribute("aria-label") === "Filter by category translated"));
+    await click(findOne(document.body, (element) => element.getAttribute("role") === "menuitemradio" && element.textContent.includes("Wallet translated")));
+
+    expect(
+      mocks.fetch.mock.calls.some(([url]) => String(url).includes("category=wallet") && String(url).includes("read=unread")),
+    ).toBe(true);
   });
 
   it("keeps ChatLanguage/answer metadata and dynamic ticket subjects independent from UI translation", () => {

@@ -149,6 +149,8 @@ const priorTaskFiles = new Set([
   'components/shared/mylawatan-logo.tsx',
   'components/shared/notification-bell.tsx',
   'components/shared/notification-center.tsx',
+  // Shared props-driven notification row; consumers pass translated title, body, and labels.
+  'components/shared/notification-row.tsx',
   'components/shared/reference-price.tsx',
   'components/shared/resilient-image.tsx',
   'components/shared/report-chat-button.tsx',

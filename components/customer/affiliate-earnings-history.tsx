@@ -98,18 +98,17 @@ export function AffiliateEarningsHistory({
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-[0_8px_24px_rgba(1,0,102,0.06)]">
-      <div className="px-4 py-2.5 bg-muted flex items-center justify-between flex-wrap gap-2">
-        <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">{tCustomer("strictMigration.affiliate.earningsHistory")}</p>
-        {viewAllHref && (
-          <SeeMoreLink href={viewAllHref} ariaLabel={tCustomer("strictMigration.affiliate.earningsHistory")} />
-        )}
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
-        <p className="text-[0.6875rem] text-muted-foreground">
-          {limit && (historyPage?.totalCount ?? inRange.length) > limit ? tCustomer("strictMigration.affiliate.earnings.latest", { shown: limit, total: historyPage?.totalCount ?? inRange.length }) : null}
-        </p>
-        <div className="flex items-center gap-2">
+    <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:border-border dark:bg-card dark:shadow-none">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 dark:border-border">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h3 className="text-sm font-semibold text-foreground">{tCustomer("strictMigration.affiliate.earningsHistory")}</h3>
+          {limit && (historyPage?.totalCount ?? inRange.length) > limit ? (
+            <span className="text-xs text-muted-foreground">
+              {tCustomer("strictMigration.affiliate.earnings.latest", { shown: limit, total: historyPage?.totalCount ?? inRange.length })}
+            </span>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
           <select
             value={range}
             onChange={(e) => {
@@ -121,19 +120,29 @@ export function AffiliateEarningsHistory({
               setCursorHistory([null]);
             }}
             aria-label={tCustomer("strictMigration.affiliate.earnings.period")}
-            className="h-7 rounded-lg border border-border px-2 text-[0.6875rem] bg-background text-foreground"
+            className="h-8 rounded-full border border-slate-200/90 bg-white px-3 text-xs font-medium text-foreground outline-none transition hover:border-slate-300 focus-visible:border-primary/60 focus-visible:ring-4 focus-visible:ring-primary/10 dark:border-border dark:bg-background"
           >
             <option value="month">{tCustomer("strictMigration.affiliate.thisMonth")}</option>
             <option value="year">{tCustomer("strictMigration.affiliate.thisYear")}</option>
             <option value="all">{tCustomer("strictMigration.affiliate.allTime")}</option>
           </select>
-          <Button size="sm" variant="outline" className="h-7 text-[0.6875rem] px-2" onClick={downloadEarnings} disabled={exporting}>
-            <Download size={12} /> {exporting ? tCustomer("strictMigration.affiliate.earnings.exporting") : tCustomer("strictMigration.affiliate.earnings.download")}
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-8 rounded-full border-slate-200/90 bg-white px-3 text-xs font-medium hover:bg-slate-50 dark:border-border dark:bg-card"
+            onClick={downloadEarnings}
+            disabled={exporting}
+          >
+            <Download size={12} aria-hidden="true" />{" "}
+            {exporting ? tCustomer("strictMigration.affiliate.earnings.exporting") : tCustomer("strictMigration.affiliate.earnings.download")}
           </Button>
+          {viewAllHref && (
+            <SeeMoreLink href={viewAllHref} ariaLabel={tCustomer("strictMigration.affiliate.earningsHistory")} />
+          )}
         </div>
       </div>
       {!limit && historyPage && historyPage.totalCount > 0 && (
-        <div className="border-b border-border px-4 py-2">
+        <div className="border-b border-slate-100 px-5 py-2.5 dark:border-border">
           <Pagination
             stepOnly
             className="mt-0"
@@ -151,29 +160,29 @@ export function AffiliateEarningsHistory({
         </div>
       )}
       {shown.some((commission) => commission.status === "pending") ? (
-        <p role="status" className="border-b border-border bg-muted/40 px-4 py-2.5 text-xs text-muted-foreground">
+        <p role="status" className="border-b border-slate-100 bg-slate-50/70 px-5 py-2.5 text-xs text-muted-foreground dark:border-border dark:bg-muted/35">
           {tCustomer("strictMigration.affiliate.earnings.pendingNotice")}
         </p>
       ) : null}
-      <div className="divide-y divide-border">
+      <div className="divide-y divide-slate-100 dark:divide-border">
         {!historyPage && !historyUnavailable ? (
-          <p className="px-4 py-8 text-center text-sm text-muted-foreground">{tCustomer("ui.loading")}</p>
+          <p className="px-5 py-8 text-center text-sm text-muted-foreground">{tCustomer("ui.loading")}</p>
         ) : historyUnavailable ? (
-          <p role="alert" className="px-4 py-8 text-center text-sm text-muted-foreground">{tCustomer("strictMigration.affiliate.earnings.exportFailed")}</p>
+          <p role="alert" className="px-5 py-8 text-center text-sm text-muted-foreground">{tCustomer("strictMigration.affiliate.earnings.exportFailed")}</p>
         ) : shown.length === 0 ? (
-          <p className="px-4 py-8 text-center text-sm text-muted-foreground">
+          <p className="px-5 py-8 text-center text-sm text-muted-foreground">
             {(limit ? commissions : historyPage?.totalCount ? [1] : []).length === 0 ? tCustomer("strictMigration.affiliate.noCommissions") : tCustomer("strictMigration.affiliate.earnings.noneInRange")}
           </p>
         ) : (
           shown.map((c) => (
-            <div key={c.id} className="px-4 py-3 flex items-center justify-between gap-3">
+            <div key={c.id} className="flex items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-slate-50/60 dark:hover:bg-muted/30">
               <div className="min-w-0">
                 <p className="break-words whitespace-normal text-sm font-medium text-foreground">{c.productName ?? tCustomer("strictMigration.affiliate.earnings.referral")}</p>
-                <p className="text-xs text-muted-foreground">
+                <p className="mt-0.5 text-xs text-muted-foreground">
                   {new Date(c.createdAt).toLocaleDateString()}
                   {c.orderAmount !== null && ` · ${tCustomer("strictMigration.affiliate.earnings.order", { amount: formatMYR(c.orderAmount) })}`} · {tCustomer("strictMigration.affiliate.rate", { percent: (c.rate * 100).toFixed(0) })}
                 </p>
-                <p className="text-xs text-muted-foreground">
+                <p className="mt-0.5 text-xs text-muted-foreground">
                   {c.status === "confirmed" && tCustomer("strictMigration.affiliate.earnings.cleared")}
                   {c.status === "pending" &&
                     (c.clearsInDays === 0 ? tCustomer("strictMigration.affiliate.earnings.pendingToday") : tCustomer("strictMigration.affiliate.earnings.pendingIn", { count: c.clearsInDays ?? 0 }))}
@@ -182,7 +191,7 @@ export function AffiliateEarningsHistory({
                 </p>
               </div>
               <p
-                className={`shrink-0 font-bold tabular-nums ${c.status === "reversed" || c.status === "rejected" ? "text-muted-foreground line-through" : "text-foreground"}`}
+                className={`shrink-0 text-sm font-semibold tabular-nums ${c.status === "reversed" || c.status === "rejected" ? "text-muted-foreground line-through" : "text-foreground"}`}
               >
                 {formatMYR(c.amount)}
               </p>

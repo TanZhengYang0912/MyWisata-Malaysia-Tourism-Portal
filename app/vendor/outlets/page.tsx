@@ -5,7 +5,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowRightUpIcon } from '@solar-icons/react/linear/arrow-right-up';
 import { AddCircleIcon } from '@solar-icons/react/linear/add-circle';
-import { CopyIcon } from '@solar-icons/react/linear/copy';
 import { EyeIcon } from '@solar-icons/react/linear/eye';
 import { Routing2Icon } from '@solar-icons/react/linear/routing-2';
 import { Pen2Icon } from '@solar-icons/react/linear/pen-2';
@@ -24,7 +23,7 @@ const OutletPageBuilder = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex min-h-[24rem] items-center justify-center rounded-2xl border border-border bg-card p-8 text-sm text-muted-foreground">
+      <div className="flex min-h-[24rem] items-center justify-center rounded-[20px] bg-[var(--vp-surface-tint,rgba(15,27,76,0.026))] p-8 text-sm text-muted-foreground dark:bg-white/[0.032]">
         <span className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
       </div>
     ),
@@ -38,7 +37,7 @@ const HotelProfileEditor = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex min-h-[24rem] items-center justify-center rounded-2xl border border-border bg-card p-8 text-sm text-muted-foreground">
+      <div className="flex min-h-[24rem] items-center justify-center rounded-[20px] bg-[var(--vp-surface-tint,rgba(15,27,76,0.026))] p-8 text-sm text-muted-foreground dark:bg-white/[0.032]">
         <span className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
       </div>
     ),
@@ -49,6 +48,7 @@ import CenteredDetailModal from '@/components/ui/centered-detail-modal';
 import OutletActionGroup from '@/components/vendor/outlet-action-group';
 import { VendorMobileRecordCard } from '@/components/vendor/mobile-record-card';
 import { VendorPageHeader } from '@/components/vendor/vendor-page-header';
+import { VendorCopyButton } from '@/components/vendor/vendor-primitives';
 import ActionConfirmationDialog from '@/components/vendor/action-confirmation-dialog';
 import {
   outletLocation,
@@ -186,45 +186,47 @@ export default function VendorOutletsPage() {
 
   if (managerShopMode && loading)
     return (
-      <div className="rounded-2xl border border-gray-100 dark:border-border bg-card p-8 text-sm text-gray-500 dark:text-muted-foreground">
+      <div className="rounded-[20px] bg-[var(--vp-surface-tint,rgba(15,27,76,0.026))] p-8 text-sm text-muted-foreground dark:bg-white/[0.032]">
         {t('ui.outlets.loadingShop')}
       </div>
     );
   if (managerShopMode && error)
     return (
-      <div className="rounded-2xl border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-200">
+      <div className="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-200">
         {error}
       </div>
     );
   if (managerShopMode && !outlets[0])
     return (
-      <div className="rounded-2xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 p-6">
-        <h1 className="text-xl font-bold text-gray-950 dark:text-foreground">
+      <div className="rounded-[20px] bg-amber-50/80 p-7 dark:bg-amber-500/10">
+        <h1 className="text-[1.625rem] font-semibold leading-[1.16] tracking-[-0.03em] text-foreground sm:text-[1.875rem]">
           {t('ui.outlets.shopUnavailable')}
         </h1>
-        <p className="mt-2 text-sm text-gray-600 dark:text-muted-foreground">
+        <p className="mt-2.5 text-sm leading-6 text-muted-foreground">
           {t('ui.outlets.noAssignedOutlet')}
         </p>
       </div>
     );
   if (managerShopMode && vendorId && outlets[0] && managerShopEditMode)
     return (
-      <HotelProfileEditor vendorId={vendorId} outletId={outlets[0].id} outletName={outletShortName(outlets[0].name)} onClose={() => router.push('/vendor/outlets?mode=shop')}>
-        {(builderOnClose) => <OutletPageBuilder
-          vendorId={vendorId}
-          outletId={outlets[0].id}
-          outletName={outletShortName(outlets[0].name)}
-          outletAddress={outlets[0].address}
-          outletCity={outlets[0].city}
-          outletState={outlets[0].state}
-          outletPhone={outlets[0].phone}
-          outletEmail={outlets[0].email}
-          outletOperatingHours={outlets[0].operating_hours}
-          outletWheelchairAccessible={outlets[0].wheelchair_accessible}
-          outletPetFriendly={outlets[0].pet_friendly}
-          onClose={builderOnClose}
-        />}
-      </HotelProfileEditor>
+      <div data-vp-solid-surface="true">
+        <HotelProfileEditor vendorId={vendorId} outletId={outlets[0].id} outletName={outletShortName(outlets[0].name)} onClose={() => router.push('/vendor/outlets?mode=shop')}>
+          {(builderOnClose) => <OutletPageBuilder
+            vendorId={vendorId}
+            outletId={outlets[0].id}
+            outletName={outletShortName(outlets[0].name)}
+            outletAddress={outlets[0].address}
+            outletCity={outlets[0].city}
+            outletState={outlets[0].state}
+            outletPhone={outlets[0].phone}
+            outletEmail={outlets[0].email}
+            outletOperatingHours={outlets[0].operating_hours}
+            outletWheelchairAccessible={outlets[0].wheelchair_accessible}
+            outletPetFriendly={outlets[0].pet_friendly}
+            onClose={builderOnClose}
+          />}
+        </HotelProfileEditor>
+      </div>
     );
   if (managerShopMode && vendorId && outlets[0])
     return (
@@ -376,9 +378,6 @@ export default function VendorOutletsPage() {
   function clearFilters() {
     setFilters({ q: '', state: '', status: '' });
   }
-  async function copyOutletId(outletId: string) {
-    await navigator.clipboard?.writeText(outletId);
-  }
   function toggleSelected(outletId: string) {
     setAllFilteredSelected(false);
     setSelectedIds((current) =>
@@ -422,7 +421,7 @@ export default function VendorOutletsPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-7">
       <VendorPageHeader
         title={t('ui.outlets.title')}
         actions={isOwner && (
@@ -431,13 +430,14 @@ export default function VendorOutletsPage() {
             onClick={() => openEdit(null)}
             className="vp-btn-primary group inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 px-3 text-xs font-semibold outline-none sm:min-h-10 sm:gap-2 sm:px-4 sm:py-2 sm:text-sm"
           >
-            <AddCircleIcon size={16} aria-hidden="true" className="transition-transform duration-150 group-hover:scale-110 motion-reduce:transform-none" /> {t('ui.outlets.add')}
+            <AddCircleIcon size={16} aria-hidden="true" className="vp-ico-plus" /> {t('ui.outlets.add')}
           </button>
         )}
       />
 
       {isOwner && (
         <BatchActionBar
+          dock
           selectedCount={selectedIds.length}
           total={pagination.total}
           allFilteredSelected={allFilteredSelected}
@@ -557,7 +557,7 @@ export default function VendorOutletsPage() {
                     if ((event.target as HTMLElement).closest('button, a, input, select, textarea, label')) return;
                     openDetails(outlet);
                   }}
-                  className={`grid cursor-pointer items-center gap-4 border-b border-border px-2 py-3.5 text-sm transition-colors duration-150 last:border-0 hover:bg-muted/60 dark:hover:bg-secondary/40 ${selectedIds.includes(outlet.id) ? 'bg-primary/[0.045]' : ''} ${isOwner ? 'grid-cols-[1.25rem_minmax(0,2.2fr)_minmax(0,1.2fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_auto]' : 'grid-cols-[minmax(0,2.2fr)_minmax(0,1.2fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_auto]'}`}
+                  className={`group vp-row-interactive grid cursor-pointer items-center gap-4 border-b border-border px-2 py-4.5 text-sm last:border-0 ${selectedIds.includes(outlet.id) ? 'bg-primary/[0.045]' : ''} ${isOwner ? 'grid-cols-[1.25rem_minmax(0,2.2fr)_minmax(0,1.2fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_auto]' : 'grid-cols-[minmax(0,2.2fr)_minmax(0,1.2fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_auto]'}`}
                 >
                   {isOwner && (
                     <input
@@ -572,20 +572,26 @@ export default function VendorOutletsPage() {
                     <div className="min-w-0">
                       <button
                         type="button"
+                        data-vp-no-lift="true"
                         onClick={() => openDetails(outlet)}
                         className="block max-w-full truncate text-left font-semibold text-foreground hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
                       >
                         {outletShortName(outlet.name)}
                       </button>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {outletLocation(outlet.city, outlet.state)}
-                        <span className="whitespace-nowrap font-mono"> · {outlet.display_id || outletIdLabel(outlet.id)}</span>
-                      </p>
+                      <div className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                        <span className="truncate">{outletLocation(outlet.city, outlet.state)}</span>
+                        <span className="shrink-0 whitespace-nowrap font-mono">· {outlet.display_id || outletIdLabel(outlet.id)}</span>
+                        <VendorCopyButton
+                          value={outlet.display_id || outlet.id}
+                          label={t('ui.outlets.copyOutletId')}
+                        />
+                      </div>
                     </div>
                   </div>
                   <div className="min-w-0 truncate">{managerSummary(outlet)}</div>
                   <div className="min-w-0">{listingSummary(outlet)}</div>
                   <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                    {outlet.status === 'active' && <span className="vp-live-dot" aria-hidden="true" />}
                     <StatusBadge status={outlet.status} label={statusLabel(outlet.status)} />
                     {outlet.review_status === 'pending_review' && <span className="text-xs text-muted-foreground">{t('ui.outlets.inReview')}</span>}
                   </div>
@@ -769,24 +775,18 @@ export default function VendorOutletsPage() {
               </p>
               <div className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
                 <span className="break-all font-mono">{selectedOutlet.display_id || selectedOutlet.id}</span>
-                <button
-                  type="button"
-                  aria-label={t('ui.outlets.copyOutletId')}
-                  onClick={() =>
-                    copyOutletId(selectedOutlet.display_id || selectedOutlet.id)
-                  }
-                  title={t('ui.outlets.copyOutletId')}
-                  className="group inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:bg-muted hover:text-primary active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <CopyIcon size={14} aria-hidden="true" className="transition-transform duration-150 group-hover:scale-110 motion-reduce:transform-none" />
-                </button>
+                <VendorCopyButton
+                  value={selectedOutlet.display_id || selectedOutlet.id}
+                  label={t('ui.outlets.copyOutletId')}
+                  alwaysVisible
+                />
               </div>
             </div>
           </div>
 
           <section aria-labelledby="outlet-details-heading" className="mt-5">
-            <h3 id="outlet-details-heading" className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">{t('ui.outlets.sectionDetails')}</h3>
-            <dl className="mt-2 divide-y divide-border rounded-2xl border border-border bg-muted text-sm">
+            <h3 id="outlet-details-heading" className="text-[11.5px] font-medium tracking-[0.02em] text-muted-foreground/75">{t('ui.outlets.sectionDetails')}</h3>
+            <dl className="vp-stage-tint mt-2 divide-y divide-border/50 rounded-2xl text-sm">
               <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-3 px-3 py-2.5">
                 <dt className="text-muted-foreground">{t('ui.outlets.addressLabel')}</dt>
                 <dd className="break-words text-foreground">{selectedOutlet.address || <span className="text-muted-foreground">{t('ui.outlets.noAddress')}</span>}</dd>
@@ -818,7 +818,7 @@ export default function VendorOutletsPage() {
               >
                 <Routing2Icon size={15} aria-hidden="true" />
                 {t('ui.outlets.getDirections')}
-                <ArrowRightUpIcon size={14} aria-hidden="true" className="transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 motion-reduce:transform-none" />
+                <ArrowRightUpIcon size={14} aria-hidden="true" className="vp-ico-arrow-ur" />
               </a>
             )}
           </section>
@@ -930,22 +930,24 @@ export default function VendorOutletsPage() {
         onConfirm={() => void reopenOutlet()}
       />
       {builderOutlet && vendorId && isOutletManager && (
-        <HotelProfileEditor vendorId={vendorId} outletId={builderOutlet.id} outletName={outletShortName(builderOutlet.name)} onClose={() => setBuilderOutlet(null)}>
-          {(builderOnClose) => <OutletPageBuilder
-            vendorId={vendorId}
-            outletId={builderOutlet.id}
-            outletName={outletShortName(builderOutlet.name)}
-            outletAddress={builderOutlet.address}
-            outletCity={builderOutlet.city}
-            outletState={builderOutlet.state}
-            outletPhone={builderOutlet.phone}
-            outletEmail={builderOutlet.email}
-            outletOperatingHours={builderOutlet.operating_hours}
-            outletWheelchairAccessible={builderOutlet.wheelchair_accessible}
-            outletPetFriendly={builderOutlet.pet_friendly}
-            onClose={builderOnClose}
-          />}
-        </HotelProfileEditor>
+        <div data-vp-solid-surface="true">
+          <HotelProfileEditor vendorId={vendorId} outletId={builderOutlet.id} outletName={outletShortName(builderOutlet.name)} onClose={() => setBuilderOutlet(null)}>
+            {(builderOnClose) => <OutletPageBuilder
+              vendorId={vendorId}
+              outletId={builderOutlet.id}
+              outletName={outletShortName(builderOutlet.name)}
+              outletAddress={builderOutlet.address}
+              outletCity={builderOutlet.city}
+              outletState={builderOutlet.state}
+              outletPhone={builderOutlet.phone}
+              outletEmail={builderOutlet.email}
+              outletOperatingHours={builderOutlet.operating_hours}
+              outletWheelchairAccessible={builderOutlet.wheelchair_accessible}
+              outletPetFriendly={builderOutlet.pet_friendly}
+              onClose={builderOnClose}
+            />}
+          </HotelProfileEditor>
+        </div>
       )}
     </div>
   );

@@ -84,9 +84,9 @@ function PodiumStage({ rows, mode }: { rows: DashboardProductRow[]; mode: Podium
         <div className="relative z-10 flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-xs font-bold tracking-wide text-[#0F1B4C] shadow-sm">
             {isRated ? (
-              <StarDuotone size={14} className="text-amber-500" aria-hidden="true" />
+              <StarDuotone size={14} className="vp-ico-tilt text-amber-500" aria-hidden="true" />
             ) : (
-              <CrownIcon size={14} className="text-amber-500" aria-hidden="true" />
+              <CrownIcon size={14} className="vp-ico-tilt text-amber-500" aria-hidden="true" />
             )}
             <span>{t('ui.dashboard.home.products.rank', { rank: 1 })}</span>
           </span>
@@ -132,27 +132,27 @@ function PodiumStage({ rows, mode }: { rows: DashboardProductRow[]; mode: Podium
               </div>
             )}
 
-            <span className="inline-flex size-8 items-center justify-center rounded-full bg-white/18 text-white backdrop-blur-sm transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5 group-hover:bg-white/28 motion-reduce:transform-none">
-              <ArrowRightIcon size={15} aria-hidden="true" />
+            <span className="inline-flex size-8 items-center justify-center rounded-full bg-white/18 text-white backdrop-blur-sm transition-colors duration-200 group-hover:bg-white/28">
+              <ArrowRightIcon size={15} className="vp-ico-arrow-r" aria-hidden="true" />
             </span>
           </div>
         </div>
       </Link>
 
-      {/* Right Stage: Clean hairline-divided runner-up list (#2 to #5) */}
+      {/* Right Stage: Clean open runner-up list (#2 to #5) */}
       {runnersUp.length > 0 && (
-        <div className="flex flex-col divide-y divide-primary/[0.06] dark:divide-border/70">
+        <div className="flex flex-col gap-1">
           {runnersUp.map((row, index) => {
             const rank = String(index + 2).padStart(2, '0');
             const stock = stockLabel(row, t);
 
             return (
-              <div key={row.productId ?? row.name} className="py-1 first:pt-0 last:pb-0">
+              <div key={row.productId ?? row.name}>
                 <Link
                   href="/vendor/products"
-                  className="group -mx-2.5 flex min-w-0 items-center gap-3 rounded-xl px-2.5 py-2.5 transition-colors duration-150 hover:bg-primary/[0.03] dark:hover:bg-secondary/35"
+                  className="vp-row-interactive group -mx-2.5 flex min-w-0 items-center gap-3 rounded-xl px-2.5 py-2.5"
                 >
-                  <span className="w-5 shrink-0 text-xs font-semibold tabular-nums text-muted-foreground/80">
+                  <span className="w-5 shrink-0 text-xs font-semibold tabular-nums text-muted-foreground/75">
                     {rank}
                   </span>
 
@@ -212,7 +212,7 @@ function PodiumStage({ rows, mode }: { rows: DashboardProductRow[]; mode: Podium
                   <ArrowRightIcon
                     size={14}
                     aria-hidden="true"
-                    className="shrink-0 text-muted-foreground/45 transition-[color,transform] duration-150 group-hover:translate-x-0.5 group-hover:text-primary motion-reduce:transform-none"
+                    className="vp-ico-arrow-r shrink-0 text-muted-foreground/45 group-hover:text-primary"
                   />
                 </Link>
               </div>
@@ -224,26 +224,24 @@ function PodiumStage({ rows, mode }: { rows: DashboardProductRow[]; mode: Podium
   );
 }
 
-/** Products ranked for the selected period: editorial #1 spotlight + hairline-divided gallery. */
+/** Products ranked for the selected period: editorial #1 spotlight + open gallery. */
 export default function DashboardProductsCard({ topSelling, topRated }: { topSelling: DashboardProductRow[]; topRated: DashboardProductRow[] }) {
   const { t } = useTranslation('vendor');
   const [mode, setMode] = useState<PodiumMode>(() => (topSelling.length === 0 && topRated.length > 0 ? 'rated' : 'selling'));
 
   return (
-    <section className={`${DASHBOARD_CARD} flex flex-col overflow-hidden`} aria-labelledby="dashboard-products-title">
-      <div className="flex flex-wrap items-stretch justify-between gap-x-4 gap-y-1 border-b border-[#F1F3F7] px-6 dark:border-border">
-        <div className="flex min-w-0 flex-wrap items-stretch gap-x-6 gap-y-1">
-          <h2 id="dashboard-products-title" className={`${DASHBOARD_SECTION_TITLE} flex items-center py-4`}>
+    <section className={`${DASHBOARD_CARD} flex flex-col overflow-hidden p-6`} aria-labelledby="dashboard-products-title">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2">
+          <h2 id="dashboard-products-title" className={DASHBOARD_SECTION_TITLE}>
             {t('ui.dashboard.home.products.title')}
           </h2>
           <UnderlineTabs
-            size="md"
+            size="sm"
             borderless
             ariaLabel={t('ui.dashboard.home.products.title')}
             value={mode}
             onChange={setMode}
-            className="self-stretch"
-            tabClassName="py-4"
             options={[
               { value: 'selling', label: t('ui.dashboard.home.products.topSelling') },
               { value: 'rated', label: t('ui.dashboard.home.products.highestRated') },
@@ -251,7 +249,7 @@ export default function DashboardProductsCard({ topSelling, topRated }: { topSel
           />
         </div>
 
-        <Link href="/vendor/products" className={`${DASHBOARD_TEXT_LINK} shrink-0 self-center py-4`}>
+        <Link href="/vendor/products" className={`${DASHBOARD_TEXT_LINK} shrink-0`}>
           {t('ui.dashboard.home.links.products')}
           <ArrowRightIcon
             size={14}
@@ -261,7 +259,7 @@ export default function DashboardProductsCard({ topSelling, topRated }: { topSel
         </Link>
       </div>
 
-      <div className="flex flex-1 flex-col p-6">
+      <div className="flex flex-1 flex-col">
         <PodiumStage key={mode} rows={mode === 'selling' ? topSelling : topRated} mode={mode} />
       </div>
     </section>

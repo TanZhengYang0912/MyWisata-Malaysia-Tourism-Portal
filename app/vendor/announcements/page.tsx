@@ -133,7 +133,7 @@ export default function VendorAnnouncementsPage() {
   };
 
   return (
-    <div className="w-full space-y-5">
+    <div className="w-full space-y-7">
       <VendorPageHeader
         title={<>{t('ui.announcements.title')}{unreadCount > 0 && <span className="mt-1 block text-base font-semibold text-primary sm:ml-2 sm:mt-0 sm:inline">{t('ui.announcements.unreadCount', { count: unreadCount })}</span>}</>}
       />
@@ -156,6 +156,7 @@ export default function VendorAnnouncementsPage() {
 
       {(visibleAnnouncements.length > 0 || batchMessage) && (
         <BatchActionBar
+          dock
           selectedCount={selectedIds.length}
           total={visibleAnnouncements.length}
           allFilteredSelected={allFilteredSelected}
@@ -194,90 +195,91 @@ export default function VendorAnnouncementsPage() {
           <p className="text-sm text-muted-foreground">{t('ui.announcements.empty')}</p>
         </div>
       ) : (
-        <div
-          key={filter}
-          className="vp-panel-enter divide-y divide-border border-t border-border"
-        >
-          {visibleAnnouncements.map((announcement) => {
-            const isSelected = selectedIds.includes(announcement.id);
-            const isActive = activeAnnouncement?.id === announcement.id;
-            return (
-              <article
-                key={announcement.id}
-                className={`group flex items-start gap-3.5 px-2 py-4 transition-colors duration-200 sm:px-3 sm:py-5 ${
-                  isActive
-                    ? 'bg-secondary dark:bg-primary/15'
-                    : announcement.isRead
-                      ? 'hover:bg-muted/60 dark:hover:bg-secondary/40'
-                      : 'bg-muted/70 hover:bg-secondary/70 dark:bg-primary/10 dark:hover:bg-primary/15'
-                }`}
-              >
-                <div className="flex shrink-0 items-center gap-2.5 pt-1">
-                  <input
-                    type="checkbox"
-                    checked={isSelected}
-                    disabled={batchBusy}
-                    onChange={() => toggleSelected(announcement.id)}
-                    aria-label={t('ui.announcements.selectAnnouncement', { title: announcement.title })}
-                    className="size-4 cursor-pointer rounded accent-primary"
-                  />
-                  <span
-                    className={`size-2 rounded-full transition-opacity duration-200 ${
-                      announcement.isRead ? 'opacity-0' : 'bg-accent shadow-[0_0_0_3px_rgba(255,204,0,0.22)]'
-                    }`}
-                    aria-hidden="true"
-                  />
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => void openAnnouncement(announcement)}
-                  className="min-w-0 flex-1 cursor-pointer text-left focus-visible:outline-none"
+        <div key={filter} className="vp-panel-enter">
+          <div className="vp-dispatch-rule mb-1" aria-hidden="true" />
+          <div className="divide-y divide-border">
+            {visibleAnnouncements.map((announcement) => {
+              const isSelected = selectedIds.includes(announcement.id);
+              const isActive = activeAnnouncement?.id === announcement.id;
+              return (
+                <article
+                  key={announcement.id}
+                  className={`vp-row-interactive group flex items-start gap-3.5 px-2 py-4 sm:px-3 sm:py-5 ${
+                    isActive
+                      ? 'bg-secondary dark:bg-primary/15'
+                      : announcement.isRead
+                        ? ''
+                        : 'bg-primary/[0.025] dark:bg-primary/10'
+                  }`}
                 >
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <h2 className={`text-sm sm:text-[15px] leading-snug transition-colors group-hover:text-primary ${announcement.isRead ? 'font-medium text-muted-foreground' : 'font-semibold text-foreground'}`}>
-                      <span className="sr-only">{announcement.isRead ? t('ui.announcements.readStatus') : t('ui.announcements.unreadStatus')} </span>
-                      {announcement.title}
-                    </h2>
-                    <time
-                      dateTime={announcement.createdAt}
-                      className="shrink-0 text-xs tabular-nums text-muted-foreground"
-                    >
-                      {formatDateTime(announcement.createdAt, locale, { timeZone: 'Asia/Kuala_Lumpur' })}
-                    </time>
-                  </div>
-                  {announcement.body && (
-                    <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground sm:text-[13px]">
-                      {announcement.body}
-                    </p>
-                  )}
-                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center rounded-full bg-secondary px-2.5 py-0.5 text-[11px] font-semibold text-foreground">
-                      {announcement.senderCode}
-                    </span>
-                    {announcement.campaignId && (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary">
-                        {t('ui.announcements.viewEvent')}
-                      </span>
+                  <div className="flex shrink-0 items-center gap-2.5 pt-1">
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      disabled={batchBusy}
+                      onChange={() => toggleSelected(announcement.id)}
+                      aria-label={t('ui.announcements.selectAnnouncement', { title: announcement.title })}
+                      className="size-4 cursor-pointer rounded accent-primary"
+                    />
+                    {announcement.isRead ? (
+                      <span className="size-2 rounded-full opacity-0" aria-hidden="true" />
+                    ) : (
+                      <span className="vp-live-dot" data-tone="amber" aria-hidden="true" />
                     )}
                   </div>
-                </button>
 
-                <Link
-                  href={`/vendor/announcements/${announcement.id}`}
-                  aria-label={`${t('ui.announcements.openFullPage')}: ${announcement.title}`}
-                  title={t('ui.announcements.openFullPage')}
-                  className="vp-btn-secondary mt-1 hidden size-9 shrink-0 items-center justify-center outline-none sm:inline-flex"
-                >
-                  <ArrowRightIcon size={15} className="transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transform-none" aria-hidden="true" />
-                </Link>
-              </article>
-            );
-          })}
+                  <button
+                    type="button"
+                    data-vp-no-lift="true"
+                    onClick={() => void openAnnouncement(announcement)}
+                    className="min-w-0 flex-1 cursor-pointer text-left focus-visible:outline-none"
+                  >
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <h2 className={`text-sm sm:text-[15px] leading-snug transition-colors group-hover:text-primary ${announcement.isRead ? 'font-medium text-muted-foreground' : 'font-semibold text-foreground'}`}>
+                        <span className="sr-only">{announcement.isRead ? t('ui.announcements.readStatus') : t('ui.announcements.unreadStatus')} </span>
+                        {announcement.title}
+                      </h2>
+                      <time
+                        dateTime={announcement.createdAt}
+                        className="shrink-0 text-xs tabular-nums text-muted-foreground"
+                      >
+                        {formatDateTime(announcement.createdAt, locale, { timeZone: 'Asia/Kuala_Lumpur' })}
+                      </time>
+                    </div>
+                    {announcement.body && (
+                      <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground sm:text-[13px]">
+                        {announcement.body}
+                      </p>
+                    )}
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center rounded-full bg-secondary px-2.5 py-0.5 text-[11px] font-semibold text-foreground">
+                        {announcement.senderCode}
+                      </span>
+                      {announcement.campaignId && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary">
+                          {t('ui.announcements.viewEvent')}
+                        </span>
+                      )}
+                    </div>
+                  </button>
+
+                  <Link
+                    href={`/vendor/announcements/${announcement.id}`}
+                    aria-label={`${t('ui.announcements.openFullPage')}: ${announcement.title}`}
+                    title={t('ui.announcements.openFullPage')}
+                    className="vp-btn-secondary mt-1 hidden size-9 shrink-0 items-center justify-center outline-none sm:inline-flex"
+                  >
+                    <ArrowRightIcon size={15} className="vp-ico-arrow-r" aria-hidden="true" />
+                  </Link>
+                </article>
+              );
+            })}
+          </div>
         </div>
       )}
 
       <VendorSlideOver
+        inspector
         open={Boolean(activeAnnouncement)}
         onClose={() => setActiveAnnouncement(null)}
         title={activeAnnouncement?.title ?? ''}
@@ -288,19 +290,19 @@ export default function VendorAnnouncementsPage() {
           </span>
         ) : undefined}
         footer={activeAnnouncement ? (
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="vp-action-group flex flex-wrap items-center justify-between gap-3">
             <Link
               href={`/vendor/announcements/${activeAnnouncement.id}`}
-              className="vp-btn-secondary inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold outline-none"
+              className="vp-btn-secondary group inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold outline-none"
             >
-              {t('ui.announcements.openFullPage')} <ArrowRightIcon size={14} aria-hidden="true" />
+              {t('ui.announcements.openFullPage')} <ArrowRightIcon size={14} className="vp-ico-arrow-r" aria-hidden="true" />
             </Link>
             {activeAnnouncement.campaignId && (
               <Link
                 href={`/vendor/events/${activeAnnouncement.campaignId}`}
                 className="vp-btn-primary group inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold outline-none"
               >
-                {t('ui.announcements.viewEvent')} <ArrowRightIcon size={14} className="transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
+                {t('ui.announcements.viewEvent')} <ArrowRightIcon size={14} className="vp-ico-arrow-r" aria-hidden="true" />
               </Link>
             )}
           </div>

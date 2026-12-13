@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock3, Filter, MapPin, ReceiptText, X } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock3, Filter, MapPin, X } from "lucide-react";
 import { DiscoverySearchField } from "@/components/customer/discovery-filters";
 import { useAuth } from "@/components/providers/auth";
 import { getSettledBookingsForUser } from "@/backend/domains/commerce";
@@ -135,6 +135,11 @@ export default function CustomerCalendarPage() {
     return Array.from({ length: 42 }, (_, index) => { const day = new Date(gridStart); day.setDate(gridStart.getDate() + index); return day; });
   }, [monthStart]);
 
+  const todayKey = useMemo(() => {
+    const today = now !== null ? new Date(now) : new Date();
+    return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  }, [now]);
+
   const monthOptions = useMemo(() => Array.from({ length: 12 }, (_, month) => new Intl.DateTimeFormat(locale, { month: "long" }).format(new Date(2024, month, 1))), [locale]);
   const weekdayOptions = useMemo(() => Array.from({ length: 7 }, (_, index) => new Intl.DateTimeFormat(locale, { weekday: "short" }).format(new Date(2024, 0, 1 + index))), [locale]);
   const localizedViewCopy = {
@@ -143,7 +148,6 @@ export default function CustomerCalendarPage() {
     description: scope === "upcoming" ? undefined : tCustomer(`ui.calendar.scopeDescriptions.${scope}`),
   };
   const monthItineraryGroupCount = useMemo(() => monthStart ? countItineraryGroupsInMonth(filteredBookings, monthStart) : 0, [filteredBookings, monthStart]);
-  const shouldPromoteOtherBookings = monthItineraryGroupCount === 0 && otherItineraryGroups.length > 0;
   const calendarYearOptions = useMemo(() => {
     const currentYear = new Date(now ?? monthStart!).getFullYear();
     const years = Array.from({ length: 9 }, (_, index) => currentYear - 2 + index);
@@ -171,19 +175,25 @@ export default function CustomerCalendarPage() {
       : `${bookingDate(group.slotStartsAt)} · ${bookingTime(group.slotStartsAt)}`;
 
     return (
-      <article key={group.key} className="block w-full rounded-2xl border border-border bg-secondary/50 p-4 text-left">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-sm font-bold text-foreground">{group.activityName}</p>
-            <p className="mt-1 text-xs font-semibold text-primary">{dateLabel}</p>
+      <article key={group.key} className="flex flex-col gap-2.5 py-3.5 text-left first:pt-1 last:pb-1 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-sm font-semibold text-foreground">{group.activityName}</p>
+            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${statusClass(group.status)}`}>{statusLabel(group.status)}</span>
           </div>
-          <span className={`rounded-full px-2 py-1 text-[10px] font-bold ${statusClass(group.status)}`}>{statusLabel(group.status)}</span>
+          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+            <span className="font-medium text-primary">{dateLabel}</span>
+            <span aria-hidden="true">·</span>
+            <span className="inline-flex items-center gap-1"><MapPin size={12} className="shrink-0" /> {outletMap.get(group.outletId)?.name || tCustomer("ui.labels.mylawatanOutlet")}</span>
+            <span aria-hidden="true">·</span>
+            <span>{tCustomer("ui.calendar.paxCount", { count: group.totalQty })} · {tCustomer("ui.calendar.bookingCount", { count: group.bookings.length })}</span>
+          </p>
         </div>
-        <p className="mt-3 flex items-center gap-1 text-xs text-muted-foreground"><MapPin size={13} /> {outletMap.get(group.outletId)?.name || tCustomer("ui.labels.mylawatanOutlet")} · {tCustomer("ui.calendar.paxCount", { count: group.totalQty })} · {tCustomer("ui.calendar.bookingCount", { count: group.bookings.length })}</p>
-        <div className="mt-3 space-y-2 border-t border-border/70 pt-3">
-          {group.bookings.map((booking) => <Link key={booking.id} href={`/customer/bookings/${booking.id}`} aria-label={`${tCustomer("ui.actions.viewBooking")} ${tCustomer("ui.labels.bookingReference")} ${booking.id}`} className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs font-semibold text-primary hover:underline focus:outline-none focus:ring-2 focus:ring-primary/30">
-            <span className="inline-flex shrink-0 items-center gap-1"><Clock3 size={12} /> {tCustomer("ui.actions.viewBooking")}</span>
-            <span className="break-all font-mono text-[10px] font-normal text-muted-foreground">{booking.id}</span>
+        <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5">
+          {group.bookings.map((booking) => <Link key={booking.id} href={`/customer/bookings/${booking.id}`} aria-label={`${tCustomer("ui.actions.viewBooking")} ${tCustomer("ui.labels.bookingReference")} ${booking.id}`} className="inline-flex items-center gap-1 rounded text-xs font-semibold text-primary transition hover:underline focus:outline-none focus:ring-2 focus:ring-primary/30">
+            <Clock3 size={12} className="shrink-0" />
+            <span>{tCustomer("ui.actions.viewBooking")}</span>
+            <span className="font-mono text-[11px] font-medium text-muted-foreground">#{booking.id.slice(0, 8).toUpperCase()}</span>
           </Link>)}
         </div>
       </article>
@@ -203,15 +213,15 @@ export default function CustomerCalendarPage() {
         className="mb-6"
       />
       <CustomerPageShell wide className="pt-0 sm:pt-0">
-        <section aria-label={tCustomer("ui.booking.calendar")} className="overflow-hidden rounded-3xl border border-border bg-card shadow-sm">
-          <div className="border-b border-border">
-            <div className="flex items-center justify-between px-4 py-3 sm:px-6 sm:py-4">
-              <button type="button" onClick={() => { setSelectedDayKey(null); setMonthStart(addMonths(monthStart, -1)); }} aria-label={tCustomer("ui.map.previous")} className="rounded-xl p-2 text-slate-500 dark:text-muted-foreground hover:bg-secondary hover:text-primary"><ChevronLeft size={20} /></button>
+        <section aria-label={tCustomer("ui.booking.calendar")} className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:border-border dark:bg-card">
+          <div className="border-b border-slate-200/80 dark:border-border">
+            <div className="flex items-center justify-between px-4 py-3.5 sm:px-6 sm:py-4">
+              <button type="button" onClick={() => { setSelectedDayKey(null); setMonthStart(addMonths(monthStart, -1)); }} aria-label={tCustomer("ui.map.previous")} className="rounded-xl p-2 text-slate-500 transition hover:bg-secondary hover:text-primary dark:text-muted-foreground"><ChevronLeft size={20} /></button>
               <div className="relative text-center">
-                <button type="button" onClick={() => setMonthPickerOpen((open) => !open)} aria-expanded={monthPickerOpen} aria-haspopup="dialog" aria-controls="calendar-month-picker" className="inline-flex items-center gap-1 rounded-xl px-2 py-1 font-[family-name:var(--font-display)] text-xl font-bold text-foreground transition hover:bg-secondary focus:outline-none focus:ring-2 focus:ring-primary/30">
-                  {formatDate(monthStart, locale, { month: "long", year: "numeric" })} <ChevronDown size={17} aria-hidden="true" />
+                <button type="button" onClick={() => setMonthPickerOpen((open) => !open)} aria-expanded={monthPickerOpen} aria-haspopup="dialog" aria-controls="calendar-month-picker" className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1 font-[family-name:var(--font-display)] text-xl font-bold text-foreground transition hover:bg-secondary focus:outline-none focus:ring-2 focus:ring-primary/30">
+                  {new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(monthStart)} <ChevronDown size={17} aria-hidden="true" />
                 </button>
-                <p className="mt-1 text-xs text-slate-400 dark:text-muted-foreground">{monthItineraryGroupCount === itineraryGroups.length ? tCustomer("ui.calendar.itineraryItems", { count: itineraryGroups.length }) : tCustomer("ui.calendar.inMonth", { monthCount: monthItineraryGroupCount, totalCount: itineraryGroups.length })}</p>
+                <p className="mt-0.5 text-xs text-slate-400 dark:text-muted-foreground">{monthItineraryGroupCount === itineraryGroups.length ? tCustomer("ui.calendar.itineraryItems", { count: itineraryGroups.length }) : tCustomer("ui.calendar.inMonth", { monthCount: monthItineraryGroupCount, totalCount: itineraryGroups.length })}</p>
                 {monthPickerOpen && <div id="calendar-month-picker" role="dialog" aria-label={tCustomer("ui.booking.chooseDateTime")} className="absolute left-1/2 top-full z-30 mt-2 w-[min(22rem,calc(100vw-2rem))] -translate-x-1/2 rounded-2xl border border-border bg-card p-4 text-left shadow-xl">
                   <div className="flex items-center justify-between gap-3">
                     <p className="text-xs font-bold uppercase tracking-[0.12em] text-primary">{tCustomer("ui.booking.calendar")}</p>
@@ -228,16 +238,24 @@ export default function CustomerCalendarPage() {
                   <button type="button" onClick={() => setMonthPickerOpen(false)} className="mt-3 w-full rounded-lg border border-primary/20 px-3 py-2 text-sm font-bold text-primary transition hover:bg-secondary focus:outline-none focus:ring-2 focus:ring-primary/30">{tCustomer("actions.confirm", { ns: "common" })}</button>
                 </div>}
               </div>
-              <button type="button" onClick={() => { setSelectedDayKey(null); setMonthStart(addMonths(monthStart, 1)); }} aria-label={tCustomer("ui.map.next")} className="rounded-xl p-2 text-slate-500 dark:text-muted-foreground hover:bg-secondary hover:text-primary"><ChevronRight size={20} /></button>
+              <button type="button" onClick={() => { setSelectedDayKey(null); setMonthStart(addMonths(monthStart, 1)); }} aria-label={tCustomer("ui.map.next")} className="rounded-xl p-2 text-slate-500 transition hover:bg-secondary hover:text-primary dark:text-muted-foreground"><ChevronRight size={20} /></button>
             </div>
-            <div aria-label={tCustomer("ui.calendar.actions")} className="flex items-center justify-between gap-3 border-t border-border px-4 py-2.5 sm:px-6">
-              <Link href={activityHref("orders")} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-primary/20 bg-card px-3 text-xs font-bold text-primary hover:bg-secondary"><ReceiptText size={14} /> {tCustomer("ui.labels.orders")}</Link>
-              <div className="flex items-center justify-end gap-2">
-                <Button variant="outline" onClick={goToToday} className="h-9 rounded-full border-primary/20 bg-card px-3 text-xs text-primary hover:bg-secondary">{tCustomer("ui.calendar.today")}</Button>
-                <button type="button" onClick={() => setFiltersOpen((open) => !open)} aria-expanded={filtersOpen} aria-controls="calendar-filters" className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-primary/20 ${filtersOpen || hasFilters ? "border-primary bg-secondary text-primary" : "border-border bg-card text-muted-foreground hover:border-primary/30 hover:text-primary"}`}><Filter size={14} /> {tCustomer("ui.calendar.filters")} {activeFilterCount > 0 && <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[10px] text-white">{activeFilterCount}</span>}</button>
+            <nav aria-label={tCustomer("ui.calendar.actions")} className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/80 px-4 pt-2 sm:px-6 dark:border-border">
+              <div className="flex items-center gap-6 overflow-x-auto hide-scrollbar">
+                <span aria-current="page" className="relative shrink-0 pb-3 text-sm font-semibold text-primary">
+                  {tCustomer("ui.calendar.calendarTab")}
+                  <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-primary" aria-hidden="true" />
+                </span>
+                <Link href={activityHref("orders")} className="relative shrink-0 pb-3 text-sm font-medium text-muted-foreground transition hover:text-foreground">
+                  {tCustomer("ui.calendar.ordersTab")}
+                </Link>
               </div>
-            </div>
-            {filtersOpen && <div id="calendar-filters" className="border-t border-border px-4 py-3 sm:px-6">
+              <div className="flex items-center justify-end gap-2 pb-2">
+                <Button variant="outline" onClick={goToToday} className="h-8 rounded-full border-slate-200/90 bg-white px-3 text-xs font-semibold text-primary hover:bg-secondary dark:border-border dark:bg-card">{tCustomer("ui.calendar.today")}</Button>
+                <button type="button" onClick={() => setFiltersOpen((open) => !open)} aria-expanded={filtersOpen} aria-controls="calendar-filters" className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition focus:outline-none focus:ring-2 focus:ring-primary/20 ${filtersOpen || hasFilters ? "border-primary bg-secondary text-primary" : "border-slate-200/90 bg-white text-muted-foreground hover:border-primary/30 hover:text-primary dark:border-border dark:bg-card"}`}><Filter size={13} /> {tCustomer("ui.calendar.filters")} {activeFilterCount > 0 && <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] text-white">{activeFilterCount}</span>}</button>
+              </div>
+            </nav>
+            {filtersOpen && <div id="calendar-filters" className="border-t border-slate-200/80 bg-slate-50/40 px-4 py-3 sm:px-6 dark:border-border dark:bg-secondary/20">
               <div className="grid grid-cols-2 gap-2 lg:grid-cols-7">
                 <div className="col-span-2 flex min-w-0 lg:col-span-2">
                   <DiscoverySearchField value={query} onChange={(next) => { setSelectedDayKey(null); setQuery(next); }} placeholder={tCustomer("ui.calendar.searchBookings")} ariaLabel={tCustomer("ui.calendar.searchActivity")} />
@@ -269,22 +287,25 @@ export default function CustomerCalendarPage() {
             </div>}
           </div>
           {error && <div role="alert" className="m-4 rounded-xl border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-200 sm:m-5">{error}</div>}
-          <div className="flex flex-col">
-            <div aria-hidden={shouldPromoteOtherBookings} className={shouldPromoteOtherBookings ? "order-2 md:order-1" : "order-1"}>
-              <div className="grid grid-cols-7 border-b border-border bg-secondary/50">
+          <div>
+            <div>
+              <div className="grid grid-cols-7 border-b border-slate-200/80 bg-slate-50/70 dark:border-border dark:bg-secondary/50">
                 {weekdayOptions.map((day) => <div key={day} className="px-1 py-2 text-center text-[10px] font-bold uppercase tracking-[0.08em] text-muted-foreground md:px-3 md:py-2.5 md:text-left md:text-xs md:tracking-[0.12em]">{day}</div>)}
               </div>
               <div className="grid grid-cols-7">
                 {calendarDays.map((day) => {
                   const key = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
                   const inMonth = day.getMonth() === monthStart.getMonth() && day.getFullYear() === monthStart.getFullYear();
+                  const isToday = key === todayKey;
                   const dayGroups = inMonth ? bookingsByDay[key] || [] : [];
                   const hiddenCount = getHiddenItineraryGroupCount(dayGroups);
                   const fullDateLabel = formatDate(day, locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-                  return <div key={key} className={`min-h-[56px] border-b border-r border-border p-1 md:min-h-[104px] md:p-2 ${inMonth ? "bg-card" : "bg-secondary/20"}`}>
-                    <p className={`mb-1.5 hidden text-xs font-bold md:block ${inMonth ? "text-foreground" : "text-muted-foreground/50"}`}>{day.getDate()}</p>
-                    <button type="button" onClick={() => setSelectedDayKey(key)} disabled={dayGroups.length === 0} aria-label={dayGroups.length > 0 ? `${fullDateLabel} · ${tCustomer("ui.calendar.itineraryItems", { count: dayGroups.length })}` : fullDateLabel} className={`mb-1 flex w-full items-center justify-between rounded px-0.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-primary/30 md:hidden ${inMonth ? "text-foreground" : "text-muted-foreground/50"} disabled:cursor-default`}>
-                    <span>{day.getDate()}</span>
+                  return <div key={key} className={`min-h-[56px] border-b border-r border-border p-1 md:min-h-[104px] md:p-2 ${isToday ? "bg-primary/[0.04]" : inMonth ? "bg-white dark:bg-card" : "bg-slate-50/40 dark:bg-secondary/20"}`}>
+                    <p className={`mb-1.5 hidden text-xs font-bold md:flex md:items-center md:gap-1.5 ${inMonth ? "text-foreground" : "text-muted-foreground/45"}`}>
+                      <span className={isToday ? "inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary text-white" : undefined}>{day.getDate()}</span>
+                    </p>
+                    <button type="button" onClick={() => setSelectedDayKey(key)} disabled={dayGroups.length === 0} aria-label={dayGroups.length > 0 ? `${fullDateLabel} · ${tCustomer("ui.calendar.itineraryItems", { count: dayGroups.length })}` : fullDateLabel} className={`mb-1 flex w-full items-center justify-between rounded px-0.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-primary/30 md:hidden ${inMonth ? "text-foreground" : "text-muted-foreground/45"} disabled:cursor-default`}>
+                    <span className={isToday ? "inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary text-white" : undefined}>{day.getDate()}</span>
                     {dayGroups.length > 0 && <span aria-hidden="true" className="inline-flex min-h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[9px] leading-none text-white">{dayGroups.length}</span>}
                     </button>
                     <div className="hidden space-y-1 md:block">{dayGroups.slice(0, 3).map((group) => <button key={group.key} type="button" onClick={() => setSelectedDayKey(key)} className="block w-full rounded-lg border-l-2 border-primary bg-secondary px-2 py-1 text-left transition hover:bg-secondary/70 focus:outline-none focus:ring-2 focus:ring-primary/30" aria-label={tCustomer("ui.calendar.showItinerary", { activity: group.activityName })}><p className="break-words whitespace-normal text-[11px] font-bold text-primary">{group.activityName}</p><p className="mt-0.5 text-[10px] text-primary">{group.slotStartsAt && group.bookings[0]?.categorySlug === "accommodation" ? formatStayRange(group.slotStartsAt, group.bookings[0]?.nights ?? 1, locale) : bookingTime(group.slotStartsAt)} · {tCustomer("ui.calendar.paxCount", { count: group.totalQty })}</p></button>)}{hiddenCount > 0 && <button type="button" onClick={() => setSelectedDayKey(key)} aria-label={tCustomer("ui.calendar.showMore", { count: hiddenCount, date: fullDateLabel })} className="px-2 text-left text-[10px] font-bold text-primary underline-offset-2 hover:underline focus:outline-none focus:ring-2 focus:ring-primary/30">{tCustomer("ui.calendar.more", { count: hiddenCount })}</button>}</div>
@@ -292,9 +313,14 @@ export default function CustomerCalendarPage() {
                 })}
               </div>
             </div>
-            {otherItineraryGroups.length > 0 && <section aria-label={tCustomer("ui.calendar.otherBookings")} className={`space-y-3 border-t border-border p-4 ${shouldPromoteOtherBookings ? "order-1 md:order-2" : "order-2"}`}>
-              <h2 className="text-sm font-bold text-foreground">{tCustomer("ui.calendar.otherBookings")}</h2>
-              {visibleOtherItineraryGroups.map(renderItineraryCard)}
+            {otherItineraryGroups.length > 0 && <section aria-label={tCustomer("ui.calendar.otherBookings")} className="space-y-4 border-t border-slate-200/80 p-4 sm:p-6 dark:border-border">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="font-[family-name:var(--font-display)] text-base font-bold text-foreground">{tCustomer("ui.calendar.otherBookings")}</h2>
+                <span className="text-xs font-medium text-muted-foreground">{otherItineraryGroups.length}</span>
+              </div>
+              <div className="divide-y divide-slate-200/70 dark:divide-border/70">
+                {visibleOtherItineraryGroups.map(renderItineraryCard)}
+              </div>
               <Pagination
                 ariaLabel={tCustomer("ui.calendar.otherBookings")}
                 currentPage={otherBookingsPage}

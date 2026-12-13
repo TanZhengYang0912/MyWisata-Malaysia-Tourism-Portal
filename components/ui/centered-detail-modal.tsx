@@ -21,12 +21,17 @@ interface Props {
 
 export default function CenteredDetailModal({ eyebrow, title, subtitle, closeLabel, labelledBy, onClose, children, size = 'md', layout = 'scroll', headerClassName, className, overlayClassName }: Props) {
   const dialogRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
   const titleId = useId();
   const sizeClassName = size === 'xl' ? 'max-w-5xl' : size === 'lg' ? 'max-w-2xl' : 'max-w-lg';
   const titleColorClassName = 'text-gray-950 dark:text-foreground';
   const layoutClassName = layout === 'fixed'
     ? `vp-sheet-up-in flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden rounded-none bg-card p-4 shadow-2xl ring-1 ring-primary/[0.08] outline-none dark:ring-border sm:h-[90vh] sm:max-h-[90vh] sm:rounded-[24px] ${sizeClassName}`
     : `vp-sheet-up-in max-h-[90vh] w-full overscroll-contain overflow-y-auto rounded-[24px] bg-card p-6 shadow-2xl ring-1 ring-primary/[0.08] outline-none dark:ring-border ${sizeClassName}`;
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     const previousActiveElement = document.activeElement as HTMLElement | null;
@@ -39,7 +44,7 @@ export default function CenteredDetailModal({ eyebrow, title, subtitle, closeLab
 
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        onClose();
+        onCloseRef.current();
         return;
       }
 
@@ -67,7 +72,7 @@ export default function CenteredDetailModal({ eyebrow, title, subtitle, closeLab
       document.removeEventListener('keydown', onKeyDown);
       previousActiveElement?.focus();
     };
-  }, [onClose]);
+  }, []);
 
   return (
     <div

@@ -116,7 +116,7 @@
   },
   "shell": {
     "portal": "Portal Vendor",
-    "brand": "Pelancongan Malaysia",
+    "brand": "MYLawatan",
     "navigation": "Navigasi portal",
     "outletOperations": "Operasi outlet",
     "loadingWorkspace": "Memuatkan ruang kerja…",
@@ -937,6 +937,8 @@
       }
     },
     "bookings": {
+      "reduceTransparency": "Kurangkan ketelusan",
+      "addSlotCompact": "Tambah slot",
       "csv": {
         "reference": "Rujukan",
         "customer": "Pelanggan",
@@ -972,7 +974,7 @@
       "allVendorOutlets": "Semua cawangan vendor",
       "reservations": "Tempahan",
       "operatingHours": "Waktu operasi",
-      "searchPlaceholder": "Cari ID tempahan, tetamu atau pengalaman",
+      "searchPlaceholder": "Cari tempahan",
       "searchOperatingPlaceholder": "Cari pengalaman atau cawangan",
       "allOutlets": "Semua cawangan",
       "allStatuses": "Semua status",
@@ -996,6 +998,9 @@
       "quantityDate": "Kuantiti {{quantity}} · {{date}}",
       "noTime": "Tiada masa",
       "bookingId": "ID tempahan",
+      "copyBookingId": "Salin ID tempahan {{id}}",
+      "bookingIdCopied": "ID tempahan {{id}} disalin.",
+      "bookingIdCopyFailed": "Tidak dapat menyalin ID tempahan {{id}}.",
       "viewReservation": "Lihat tempahan",
       "checkIn": "Daftar masuk",
       "noMatches": "Tiada tempahan yang sepadan dengan penapis ini.",
@@ -1212,7 +1217,17 @@
       "foodOrders": "Imbasan pesanan makanan",
       "allTimeNote": "Sepanjang masa",
       "counterPending": "Belum dilaporkan",
-      "statsFailed": "Kiraan tidak dapat dikemas kini. Angka di bawah mungkin tidak terkini."
+      "statsFailed": "Kiraan tidak dapat dikemas kini. Angka di bawah mungkin tidak terkini.",
+      "customerPassKind": "Pas pelanggan",
+      "customerPassSelectedCount": "{{selected}} daripada {{total}} dipilih",
+      "customerPassSelectAll": "Pilih semua",
+      "customerPassClearSelection": "Kosongkan pilihan",
+      "confirmCustomerPass_one": "Sahkan {{count}} pilihan",
+      "confirmCustomerPass_other": "Sahkan {{count}} pilihan",
+      "customerPassConfirmed_one": "{{count}} item daripada pas pelanggan berjaya ditebus.",
+      "customerPassConfirmed_other": "{{count}} item daripada pas pelanggan berjaya ditebus.",
+      "customerPassPartialSuccess": "{{succeeded}} item ditebus; {{failed}} item masih memerlukan semakan.",
+      "uncertainOutcomeVerify": "Sambungan terganggu semasa merekod daftar masuk. Imbas semula atau semak log penebusan sebelum mencuba lagi."
     },
     "redemptions": {
       "eyebrow": "Penebusan kedai",
@@ -1386,7 +1401,16 @@
       "itemCount_one": "{{count}} item",
       "itemCount_other": "{{count}} item",
       "readyCount": "Sedia",
-      "pageOrderTotal": "Jumlah pesanan"
+      "pageOrderTotal": "Jumlah pesanan",
+      "progress": {
+        "completedSummary": "{{percent}}% selesai",
+        "progressAriaLabel": "Kemajuan pemenuhan pesanan: {{completed}} daripada {{total}} selesai ({{percent}}%)",
+        "helpAriaLabel": "Terangkan bar kemajuan pemenuhan pesanan",
+        "legendTitle": "Pecahan pemenuhan",
+        "legendSubtitle": "{{completed}} daripada {{total}} pesanan selesai",
+        "segmentRatio": "{{value}} ({{percent}}%)",
+        "liveDotNote": "Titik status bertukar kuning ambar apabila ada pesanan perlu perhatian, dan hijau zamrud apabila semuanya lancar."
+      }
     },
     "outlets": {
       "loading": "Memuatkan outlet",
@@ -2005,7 +2029,8 @@
         "title": "Masukkan nama acara sekurang-kurangnya 3 aksara.",
         "details": "Huraikan acara dengan sekurang-kurangnya 10 aksara.",
         "datesRequired": "Pilih hari pertama dan terakhir promosi pada kalendar.",
-        "datesOrder": "Hari terakhir tidak boleh sebelum hari pertama."
+        "datesOrder": "Hari terakhir tidak boleh sebelum hari pertama.",
+        "titleDuplicate": "Anda sudah mempromosikan acara dengan nama ini untuk tarikh ini."
       },
       "submitError": "Tidak dapat menghantar promosi acara.",
       "errors": {
@@ -2315,6 +2340,7 @@
       "toCollect": "Belum diambil",
       "progress": "{{collected}} daripada {{total}} diambil",
       "progressShort": "{{collected}} / {{total}} diambil",
+      "prepLabel": "Perlu disediakan",
       "showToCollect": "Belum diambil sahaja",
       "showAll": "Semua tempahan",
       "viewFilter": "Paparan tempahan",

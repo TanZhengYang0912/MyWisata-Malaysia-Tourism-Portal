@@ -38,11 +38,6 @@ type PeriodFilter = '7d' | '30d' | '12m';
 const FILTER_PILL_CLASS =
   'vp-select-pill h-9 w-auto min-w-[9.5rem] px-3.5 text-[13px] font-medium text-foreground';
 
-const INSET_LEFT_DIVIDER =
-  "before:content-[''] before:pointer-events-none before:absolute before:left-0 before:inset-y-4 before:w-px before:bg-border";
-const INSET_LEFT_DIVIDER_SM =
-  "sm:before:content-[''] sm:before:pointer-events-none sm:before:absolute sm:before:left-0 sm:before:inset-y-4 sm:before:w-px sm:before:bg-border";
-
 const TOOLTIP_STYLE = {
   borderRadius: 12,
   border: '1px solid var(--border)',
@@ -117,15 +112,15 @@ export function VendorAnalyticsWorkspace({ data, generatedAt }: { data: VendorAn
   return (
     <div
       aria-busy={isPending}
-      className={`mx-auto max-w-[1680px] space-y-6 transition-opacity duration-200 ${isPending ? 'opacity-70' : 'opacity-100'}`}
+      className={`mx-auto max-w-[1680px] space-y-8 transition-opacity duration-200 ${isPending ? 'opacity-70' : 'opacity-100'}`}
     >
-      {/* Unified Dashboard-style Header: H1 + subtitle on left, pill filters + DataFreshness on right */}
+      {/* Unified Apple-grade Page Header */}
       <header className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
         <div className="min-w-0">
-          <h1 className="text-[1.625rem] font-semibold leading-8 tracking-[-0.015em] text-foreground">
+          <h1 className="text-[1.625rem] font-semibold leading-[1.16] tracking-[-0.03em] text-foreground sm:text-[1.875rem]">
             {t('ui.analytics.title')}
           </h1>
-          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-muted-foreground">
+          <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13.5px] text-muted-foreground">
             <span>{currentPeriodLabel}</span>
             {currentOutletName ? (
               <>
@@ -146,8 +141,8 @@ export function VendorAnalyticsWorkspace({ data, generatedAt }: { data: VendorAn
         </div>
       </header>
 
-      {/* Unified Dashboard-style KPI Strip with inset hairline dividers and clean sentence-case labels */}
-      <section className={`${DASHBOARD_CARD} grid grid-cols-2 overflow-hidden sm:grid-cols-4`}>
+      {/* Open borderless KPI row resting directly on the canvas */}
+      <section className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4 sm:gap-x-8">
         <MetricCard
           label={t('ui.analytics.metrics.revenuePerOutlet')}
           value={money(data.metrics.revenuePerOutlet)}
@@ -157,19 +152,16 @@ export function VendorAnalyticsWorkspace({ data, generatedAt }: { data: VendorAn
           label={t('ui.analytics.metrics.topProductShare')}
           value={`${data.metrics.topProductShare}%`}
           note={t('ui.analytics.metricNotes.topProductShare')}
-          className={INSET_LEFT_DIVIDER}
         />
         <MetricCard
           label={t('ui.analytics.metrics.productsWithSales')}
           value={formatNumber(data.metrics.productsWithSales, locale)}
           note={t('ui.analytics.metricNotes.productsWithSales')}
-          className={`border-t border-border sm:border-t-0 ${INSET_LEFT_DIVIDER_SM}`}
         />
         <MetricCard
           label={t('ui.analytics.metrics.peakWindowOrders')}
           value={formatNumber(data.metrics.peakWindowOrders, locale)}
           note={t('ui.analytics.metricNotes.peakWindowOrders')}
-          className={`border-t border-border sm:border-t-0 ${INSET_LEFT_DIVIDER}`}
         />
       </section>
 
@@ -240,7 +232,7 @@ export function VendorAnalyticsWorkspace({ data, generatedAt }: { data: VendorAn
       </div>
 
       {/* Trend & Booking Mix */}
-      <section className="grid items-stretch gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,0.65fr)]">
+      <section className="grid items-stretch gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,0.65fr)]">
         <Panel
           eyebrow={t('ui.analytics.revenueQuality.eyebrow')}
           title={t('ui.analytics.revenueQuality.title')}
@@ -297,25 +289,33 @@ export function VendorAnalyticsWorkspace({ data, generatedAt }: { data: VendorAn
 
         <Panel title={t('ui.analytics.bookingMix.title')}>
           <div className="flex h-full min-h-[184px] flex-col justify-between gap-5">
-            <div className="my-auto flex justify-center py-1">
-              <div
-                className="relative flex h-36 w-36 items-center justify-center rounded-full"
-                style={{ background: `conic-gradient(${NAVY} ${data.bookingMix.bookingShare}%, #E8ECF2 0)` }}
-              >
-                <div className="flex h-26 w-26 flex-col items-center justify-center rounded-full bg-card text-center">
-                  <span className="text-2xl font-bold tabular-nums text-foreground">{data.bookingMix.bookingShare}%</span>
-                  <span className="text-xs text-muted-foreground">{t('ui.analytics.bookingMix.booked')}</span>
+            <div className="my-auto flex justify-center py-2">
+              <div className="relative flex size-40 items-center justify-center rounded-full p-2 shadow-[0_14px_34px_-16px_rgba(15,27,76,0.22)] ring-1 ring-primary/[0.08] dark:shadow-[0_14px_34px_-14px_rgba(0,0,0,0.5)] dark:ring-white/10">
+                <div
+                  className="relative flex h-36 w-36 items-center justify-center rounded-full transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.03] motion-reduce:transform-none"
+                  style={{ background: `conic-gradient(${NAVY} ${data.bookingMix.bookingShare}%, rgba(148,163,184,0.2) 0)` }}
+                >
+                  <div className="flex h-26 w-26 flex-col items-center justify-center rounded-full bg-card text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_4px_14px_-4px_rgba(15,27,76,0.12)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
+                    <span className="text-2xl font-bold tracking-[-0.03em] tabular-nums text-foreground">{data.bookingMix.bookingShare}%</span>
+                    <span className="mt-0.5 text-[11px] font-medium text-muted-foreground">{t('ui.analytics.bookingMix.booked')}</span>
+                  </div>
                 </div>
               </div>
             </div>
-            <div className="grid grid-cols-2 divide-x divide-border border-t border-border pt-3.5 text-center text-xs">
-              <div className="px-3">
-                <p className="text-base font-semibold tabular-nums text-foreground">{data.bookingMix.bookedOrders}</p>
-                <p className="mt-0.5 text-muted-foreground">{t('ui.analytics.bookingMix.booked')}</p>
+            <div className="space-y-3 pt-1">
+              <div className="vp-progress-rail" aria-hidden="true">
+                <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${data.bookingMix.bookingShare}%` }} />
+                <div className="h-full flex-1 rounded-full bg-slate-300/70 dark:bg-white/15" />
               </div>
-              <div className="px-3">
-                <p className="text-base font-semibold tabular-nums text-foreground">{data.bookingMix.nonBookedOrders}</p>
-                <p className="mt-0.5 text-muted-foreground">{t('ui.analytics.bookingMix.nonBooked')}</p>
+              <div className="grid grid-cols-2 gap-4 text-center text-xs">
+                <div>
+                  <p className="text-base font-semibold tabular-nums text-foreground">{data.bookingMix.bookedOrders}</p>
+                  <p className="mt-0.5 text-muted-foreground">{t('ui.analytics.bookingMix.booked')}</p>
+                </div>
+                <div>
+                  <p className="text-base font-semibold tabular-nums text-foreground">{data.bookingMix.nonBookedOrders}</p>
+                  <p className="mt-0.5 text-muted-foreground">{t('ui.analytics.bookingMix.nonBooked')}</p>
+                </div>
               </div>
             </div>
           </div>
@@ -339,7 +339,7 @@ export function VendorAnalyticsWorkspace({ data, generatedAt }: { data: VendorAn
                     <div
                       key={hour}
                       title={`${day} ${hour}:00 · ${value} ${t('ui.analytics.demandHeatmap.orders')}`}
-                      className="h-7 rounded-md border border-card transition-transform duration-150 hover:scale-105"
+                      className="h-7 rounded-md transition-transform duration-150 hover:scale-105"
                       style={{ backgroundColor: value ? `color-mix(in srgb, ${NAVY} ${22 + Math.round((value / maxDemand) * 78)}%, white)` : 'var(--muted)' }}
                     />
                   );
@@ -358,7 +358,7 @@ export function VendorAnalyticsWorkspace({ data, generatedAt }: { data: VendorAn
       </Panel>
 
       {/* Product Portfolio & Outlet Performance */}
-      <section className="grid items-stretch gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
+      <section className="grid items-stretch gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
         <Panel
           title={t('ui.analytics.productPortfolio.title')}
           headerTabs={
@@ -410,9 +410,9 @@ export function VendorAnalyticsWorkspace({ data, generatedAt }: { data: VendorAn
             )}
           </div>
           {localizedProducts.length > 0 && (
-            <div className="mt-4 divide-y divide-border border-t border-border">
+            <div className="mt-5 space-y-1">
               {localizedProducts.slice(0, 5).map((product, index) => (
-                <div key={product.id} className="flex items-center gap-3 py-2.5 text-sm">
+                <div key={product.id} className="vp-row-interactive -mx-2 flex items-center gap-3 rounded-xl px-2 py-2 text-sm">
                   <span className={`w-5 text-xs font-semibold tabular-nums ${index === 0 ? 'text-primary' : 'text-muted-foreground'}`}>0{index + 1}</span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold text-foreground">{product.name}</p>
@@ -442,9 +442,9 @@ export function VendorAnalyticsWorkspace({ data, generatedAt }: { data: VendorAn
             )}
           </div>
           {localizedOutlets.length > 0 && (
-            <div className="mt-4 divide-y divide-border border-t border-border">
+            <div className="mt-5 space-y-1">
               {localizedOutlets.slice(0, 4).map((outlet) => (
-                <div key={outlet.id} className="flex items-center gap-3 py-2.5 text-xs">
+                <div key={outlet.id} className="vp-row-interactive -mx-2 flex items-center gap-3 rounded-xl px-2 py-2 text-xs">
                   <span className="min-w-0 flex-1 truncate font-semibold text-foreground">{outlet.name}</span>
                   <span className="tabular-nums text-muted-foreground">{outlet.orders} {t('ui.analytics.outletPerformance.orders')}</span>
                   <span className="w-12 text-right font-semibold tabular-nums text-primary">{outlet.revenueShare}%</span>
@@ -456,7 +456,7 @@ export function VendorAnalyticsWorkspace({ data, generatedAt }: { data: VendorAn
       </section>
 
       {/* Customer Signal & Action Queue */}
-      <section className="grid items-stretch gap-5 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+      <section className="grid items-stretch gap-6 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
         <Panel title={t('ui.analytics.customerSignal.title')}>
           <div className={data.metrics.reviewCount ? 'h-[220px]' : ''}>
             {data.metrics.reviewCount ? (
@@ -477,7 +477,7 @@ export function VendorAnalyticsWorkspace({ data, generatedAt }: { data: VendorAn
               <ChartEmptyState text={t('ui.analytics.empty.reviews')} icon={StarIcon} compact />
             )}
           </div>
-          <div className="mt-4 flex items-center justify-between border-t border-border pt-3.5 text-xs">
+          <div className="mt-4 flex items-center justify-between pt-2 text-xs">
             <span className="text-muted-foreground">{t('ui.analytics.metrics.averageRating')}</span>
             <span className="inline-flex items-center gap-1 font-semibold tabular-nums text-foreground">
               <StarBoldIcon size={14} className="text-amber-500 dark:text-amber-400" />
@@ -488,7 +488,7 @@ export function VendorAnalyticsWorkspace({ data, generatedAt }: { data: VendorAn
 
         <Panel title={t('ui.analytics.actionQueue.title')}>
           {data.insights.length > 0 ? (
-            <div className="flex h-full flex-col justify-between divide-y divide-border">
+            <div className="flex h-full flex-col justify-between gap-2">
               {data.insights.map((insight) => {
                 const peakProduct = localizedProducts[0];
                 const peakOutlet = localizedOutlets[0];
@@ -526,12 +526,12 @@ export function VendorAnalyticsWorkspace({ data, generatedAt }: { data: VendorAn
                 return (
                   <div
                     key={insight.kind}
-                    className="flex items-center justify-between gap-4 py-4 first:pt-1 last:pb-1"
+                    className="vp-row-interactive group -mx-2 flex items-center justify-between gap-4 rounded-xl px-2 py-3"
                   >
                     <div className="flex min-w-0 items-center gap-3.5">
                       <span
                         aria-hidden="true"
-                        className={`inline-flex size-10 shrink-0 items-center justify-center rounded-xl ${iconTone}`}
+                        className={`inline-flex size-10 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:-rotate-6 group-hover:scale-105 motion-reduce:transform-none ${iconTone}`}
                       >
                         <Icon size={18} />
                       </span>
@@ -561,15 +561,15 @@ export function VendorAnalyticsWorkspace({ data, generatedAt }: { data: VendorAn
       </section>
 
       {isVendorOwner && (
-        <section className={`${DASHBOARD_CARD} overflow-hidden`}>
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-4">
+        <section className={`${DASHBOARD_CARD} overflow-hidden p-6`}>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <h2 className={DASHBOARD_SECTION_TITLE}>{t('ui.analytics.marketingAttribution.title')}</h2>
           </div>
           <VendorShareAnalytics />
         </section>
       )}
 
-      <div className="flex items-start gap-2.5 border-t border-border pt-4 text-xs text-muted-foreground">
+      <div className="flex items-start gap-2.5 pt-2 text-xs text-muted-foreground">
         <StarsMinimalisticIcon className="mt-0.5 shrink-0 text-muted-foreground" size={15} />
         <p>
           <strong className="font-semibold text-foreground">{t('ui.analytics.dataNote.title')}</strong>{' '}
@@ -592,12 +592,12 @@ function Panel({
   children: ReactNode;
 }) {
   return (
-    <section className={`${DASHBOARD_CARD} flex flex-col overflow-hidden`}>
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-border px-6 py-3.5">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-1">
+    <section className={`${DASHBOARD_CARD} flex flex-col overflow-hidden p-6`}>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-1.5">
           <div>
             {eyebrow && (
-              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+              <p className="text-[11.5px] font-medium tracking-[0.02em] text-muted-foreground/75">
                 {eyebrow}
               </p>
             )}
@@ -606,7 +606,7 @@ function Panel({
           {headerTabs}
         </div>
       </div>
-      <div className="flex-1 p-6">{children}</div>
+      <div className="flex-1">{children}</div>
     </section>
   );
 }
@@ -625,10 +625,10 @@ function MetricCard({
   return (
     <article
       title={note}
-      className={`relative flex flex-col items-start px-5 py-4 sm:px-6 sm:py-5 ${className}`}
+      className={`vp-stage-tint vp-card-interactive relative flex flex-col items-start rounded-[20px] px-5 py-4 ${className}`}
     >
-      <span className="text-xs font-medium text-muted-foreground">{label}</span>
-      <p className="mt-1.5 text-2xl font-bold leading-none tracking-[-0.025em] tabular-nums text-foreground sm:text-[1.625rem]">
+      <span className="text-[12px] font-medium text-muted-foreground">{label}</span>
+      <p className="mt-2 text-[1.625rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground sm:text-[1.875rem]">
         {value}
       </p>
     </article>

@@ -39,24 +39,32 @@ export function VendorSettlementPanel() {
   };
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-none">
-      <div className="flex items-center gap-2.5 border-b border-[#F1F3F7] px-5 py-4 dark:border-border sm:px-6">
-        <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-muted text-primary dark:bg-secondary dark:text-foreground">
+    <section className="vp-stage-tint overflow-hidden rounded-[22px] p-6">
+      <div className="flex items-center gap-2.5 pb-4">
+        <span className="flex size-8 items-center justify-center rounded-xl bg-primary/[0.08] text-primary dark:bg-primary/20 dark:text-secondary-foreground">
           <BillListIcon size={16} />
         </span>
         <div>
-          <h2 className="text-sm font-bold text-foreground">{t("ui.settlement.title")}</h2>
+          <h2 className="text-[1.0625rem] font-semibold tracking-[-0.018em] text-foreground">{t("ui.settlement.title")}</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">{t("ui.settlement.description")}</p>
         </div>
       </div>
 
       {data.fee && (
-        <div className="border-b border-[#F1F3F7] px-5 py-4 text-sm dark:border-border sm:px-6">
+        <div className="pb-5 text-sm">
           <p className="text-xs font-medium text-muted-foreground">{t("ui.settlement.yourFee")}</p>
-          <p className="mt-1 font-bold text-foreground">
+          <p className="mt-1 font-semibold text-foreground">
             {data.fee.tier.name} · {feeLabel(data.fee.tier, (sen) => formatMYRFromSen(sen), perItem)}
           </p>
-          <p className="mt-1 text-xs text-muted-foreground">
+          {!data.fee.pinned && data.fee.next && data.fee.next.minSalesSen > 0 && (
+            <div className="vp-progress-rail mt-2.5 max-w-md" aria-hidden="true">
+              <div
+                className="h-full rounded-full bg-primary transition-[width] duration-300"
+                style={{ width: `${Math.min(100, Math.max(4, Math.round((data.fee.salesSen / data.fee.next.minSalesSen) * 100)))}%` }}
+              />
+            </div>
+          )}
+          <p className="mt-1.5 text-xs text-muted-foreground">
             {t("ui.settlement.tierSales", { amount: formatMYRFromSen(data.fee.salesSen) })}
             {" "}
             {data.fee.pinned
@@ -70,33 +78,33 @@ export function VendorSettlementPanel() {
       )}
 
       {data.settlements.length > 0 && <>
-      <div className="grid grid-cols-1 sm:grid-cols-3">
-        <div className="px-5 py-4 sm:px-6 sm:py-5">
+      <div className="grid grid-cols-1 gap-4 pb-5 sm:grid-cols-3 sm:gap-6">
+        <div>
           <p className="text-xs font-medium text-muted-foreground">{t("ui.settlement.pending")}</p>
-          <p className="mt-1.5 text-2xl font-bold leading-none tracking-[-0.025em] tabular-nums text-foreground sm:text-[1.625rem]">{formatMYRFromSen(data.totals.pendingSen)}</p>
+          <p className="mt-1.5 text-[1.5rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">{formatMYRFromSen(data.totals.pendingSen)}</p>
         </div>
-        <div className="relative border-t border-[#F1F3F7] px-5 py-4 dark:border-border sm:border-t-0 sm:px-6 sm:py-5 sm:before:pointer-events-none sm:before:absolute sm:before:inset-y-4 sm:before:left-0 sm:before:w-px sm:before:bg-[#F1F3F7] sm:before:content-[''] dark:sm:before:bg-border">
+        <div>
           <p className="text-xs font-medium text-muted-foreground">{t("ui.settlement.cleared")}</p>
-          <p className="mt-1.5 text-2xl font-bold leading-none tracking-[-0.025em] tabular-nums text-foreground sm:text-[1.625rem]">{formatMYRFromSen(data.totals.clearedSen)}</p>
+          <p className="mt-1.5 text-[1.5rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">{formatMYRFromSen(data.totals.clearedSen)}</p>
         </div>
-        <div className="relative border-t border-[#F1F3F7] px-5 py-4 dark:border-border sm:border-t-0 sm:px-6 sm:py-5 sm:before:pointer-events-none sm:before:absolute sm:before:inset-y-4 sm:before:left-0 sm:before:w-px sm:before:bg-[#F1F3F7] sm:before:content-[''] dark:sm:before:bg-border">
+        <div>
           <p className="text-xs font-medium text-muted-foreground">{t("ui.settlement.lifetimeFees")}</p>
-          <p className="mt-1.5 text-2xl font-bold leading-none tracking-[-0.025em] tabular-nums text-foreground sm:text-[1.625rem]">{formatMYRFromSen(data.totals.lifetimePlatformFeesSen)}</p>
+          <p className="mt-1.5 text-[1.5rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">{formatMYRFromSen(data.totals.lifetimePlatformFeesSen)}</p>
         </div>
       </div>
 
-      <div className="overflow-x-auto border-t border-border">
+      <div className="overflow-x-auto border-t border-border/60 pt-2">
         <table className="w-full min-w-[560px] text-left">
-          <thead className="border-b border-border bg-muted text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground dark:bg-muted/50">
+          <thead className="border-b border-border/60 bg-transparent text-[12px] font-medium text-muted-foreground">
             <tr>
-              <th className="px-5 py-3">{t("ui.settlement.orderColumn")}</th>
-              <th className="px-5 py-3 text-right">{t("ui.settlement.grossColumn")}</th>
-              <th className="px-5 py-3 text-right">{t("ui.settlement.feeColumn")}</th>
-              <th className="px-5 py-3 text-right">{t("ui.settlement.netColumn")}</th>
-              <th className="px-5 py-3">{t("ui.settlement.statusColumn")}</th>
+              <th className="py-2.5 pr-4 font-medium">{t("ui.settlement.orderColumn")}</th>
+              <th className="px-4 py-2.5 text-right font-medium">{t("ui.settlement.grossColumn")}</th>
+              <th className="px-4 py-2.5 text-right font-medium">{t("ui.settlement.feeColumn")}</th>
+              <th className="px-4 py-2.5 text-right font-medium">{t("ui.settlement.netColumn")}</th>
+              <th className="py-2.5 pl-4 font-medium">{t("ui.settlement.statusColumn")}</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-border">
+          <tbody className="divide-y divide-border/50">
             {data.settlements.map((s) => {
               const statusLine = s.isSimulated ? t("ui.settlement.simulated") :
                 s.status === "confirmed"
@@ -107,16 +115,16 @@ export function VendorSettlementPanel() {
                       ? t("ui.settlement.clearsToday")
                       : t("ui.settlement.clearsInDays", { count: s.clearsInDays ?? 0 });
               return (
-                <tr key={s.id} className={`transition-colors hover:bg-muted/60 dark:hover:bg-secondary/40 ${s.status === "reversed" ? "text-muted-foreground" : ""}`}>
-                  <td className="px-5 py-3 text-xs text-muted-foreground">
-                    <span className="whitespace-nowrap font-mono">{s.orderDisplayId ?? s.orderId.slice(0, 8)}</span>
+                <tr key={s.id} className={`vp-row-interactive ${s.status === "reversed" ? "text-muted-foreground" : ""}`}>
+                  <td className="py-3 pr-4 text-xs text-muted-foreground">
+                    <span className="whitespace-nowrap font-medium tabular-nums text-foreground">{s.orderDisplayId ?? s.orderId.slice(0, 8)}</span>
                     <span className="ml-2 text-[11px]">{feeBasis(s)}</span>
                     {s.payoutFloorApplied && <span className="ml-2 text-[11px]">{t("ui.settlement.floorApplied")}</span>}
                   </td>
-                  <td className="whitespace-nowrap px-5 py-3 text-right tabular-nums font-[family-name:var(--font-mono)] text-sm">{formatMYRFromSen(s.grossSen)}</td>
-                  <td className="whitespace-nowrap px-5 py-3 text-right tabular-nums font-[family-name:var(--font-mono)] text-sm text-muted-foreground">−{formatMYRFromSen(s.platformFeeSen)}</td>
-                  <td className={`whitespace-nowrap px-5 py-3 text-right font-bold tabular-nums font-[family-name:var(--font-mono)] text-sm ${s.status === "reversed" ? "line-through" : "text-foreground"}`}>{formatMYRFromSen(s.vendorNetSen)}</td>
-                  <td className="whitespace-nowrap px-5 py-3 text-xs text-muted-foreground">{statusLine}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-sm">{formatMYRFromSen(s.grossSen)}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-sm text-muted-foreground">−{formatMYRFromSen(s.platformFeeSen)}</td>
+                  <td className={`whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-sm ${s.status === "reversed" ? "line-through" : "text-foreground"}`}>{formatMYRFromSen(s.vendorNetSen)}</td>
+                  <td className="whitespace-nowrap py-3 pl-4 text-xs text-muted-foreground">{statusLine}</td>
                 </tr>
               );
             })}

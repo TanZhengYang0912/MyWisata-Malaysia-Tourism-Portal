@@ -8,13 +8,35 @@
 // switch, same as most admin shells), so its trigger uses the sidebar's own
 // white/10 hover style instead of the light-shell token classes.
 
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Laptop, Moon, Palette, Sun } from "lucide-react";
 import { useTheme } from "@/components/providers/theme";
 import { useFontSize, type FontSize } from "@/components/providers/font-size";
 import { useViewportClampedPopoverPosition } from "@/components/shared/use-viewport-clamped-popover-position";
+
+export interface AppearanceTransparencyOption {
+  label: string;
+  reduced: boolean;
+  onChange?: (next: boolean) => void;
+}
+
+const AppearanceTransparencyContext = createContext<AppearanceTransparencyOption | undefined>(undefined);
+
+export function AppearanceTransparencyProvider({
+  value,
+  children,
+}: {
+  value: AppearanceTransparencyOption | undefined;
+  children: React.ReactNode;
+}) {
+  return (
+    <AppearanceTransparencyContext.Provider value={value}>
+      {children}
+    </AppearanceTransparencyContext.Provider>
+  );
+}
 
 const THEME_OPTIONS = [
   { value: "light", icon: Sun },
@@ -28,7 +50,12 @@ const FONT_SIZE_OPTIONS: { value: FontSize }[] = [
   { value: "larger" },
 ];
 
-export function AppearanceControl({ variant = "light" }: { variant?: "light" | "sidebar-dark" }) {
+export function AppearanceControl({ variant = "light", transparency }: {
+  variant?: "light" | "sidebar-dark";
+  transparency?: AppearanceTransparencyOption;
+}) {
+  const contextTransparency = useContext(AppearanceTransparencyContext);
+  const resolvedTransparency = transparency ?? contextTransparency;
   const { t } = useTranslation("common");
   const { theme, setTheme } = useTheme();
   const { fontSize, setFontSize } = useFontSize();
@@ -120,6 +147,22 @@ export function AppearanceControl({ variant = "light" }: { variant?: "light" | "
               </button>
             ))}
           </div>
+
+          {resolvedTransparency && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={resolvedTransparency.reduced}
+              disabled={!resolvedTransparency.onChange}
+              onClick={() => resolvedTransparency.onChange?.(!resolvedTransparency.reduced)}
+              className="mt-3 flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-1 py-2 text-left text-sm font-medium disabled:cursor-default"
+            >
+              {resolvedTransparency.label}
+              <span aria-hidden="true" className={`flex h-6 w-10 shrink-0 rounded-full p-0.5 ${resolvedTransparency.reduced ? "bg-emerald-700" : "bg-slate-500"}`}>
+                <span className={`size-5 rounded-full bg-white motion-safe:transition-transform ${resolvedTransparency.reduced ? "translate-x-4" : ""}`} />
+              </span>
+            </button>
+          )}
 
           <p className="mt-3.5 px-1 pb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{t("appearance.textSize")}</p>
           <div className="grid grid-cols-3 gap-1.5">

@@ -116,7 +116,7 @@
   },
   "shell": {
     "portal": "商家门户",
-    "brand": "马来西亚旅游",
+    "brand": "MYLawatan",
     "navigation": "门户导航",
     "outletOperations": "门店运营",
     "loadingWorkspace": "正在加载工作区…",
@@ -937,6 +937,8 @@
       }
     },
     "bookings": {
+      "reduceTransparency": "降低透明度",
+      "addSlotCompact": "添加时段",
       "csv": {
         "reference": "预订编号",
         "customer": "顾客",
@@ -972,7 +974,7 @@
       "allVendorOutlets": "所有供应商门店",
       "reservations": "预约",
       "operatingHours": "营业时间",
-      "searchPlaceholder": "搜索预订编号、访客或体验",
+      "searchPlaceholder": "搜索预约",
       "searchOperatingPlaceholder": "搜索体验或门店",
       "allOutlets": "所有门店",
       "allStatuses": "所有状态",
@@ -996,6 +998,9 @@
       "quantityDate": "数量 {{quantity}} · {{date}}",
       "noTime": "无时间",
       "bookingId": "预订编号",
+      "copyBookingId": "复制预订编号 {{id}}",
+      "bookingIdCopied": "预订编号 {{id}} 已复制。",
+      "bookingIdCopyFailed": "无法复制预订编号 {{id}}。",
       "viewReservation": "查看预约",
       "checkIn": "签到",
       "noMatches": "没有符合筛选条件的预约。",
@@ -1212,7 +1217,17 @@
       "foodOrders": "餐食订单扫码",
       "allTimeNote": "累计",
       "counterPending": "暂未提供",
-      "statsFailed": "计数刷新失败，下方数字可能不是最新。"
+      "statsFailed": "计数刷新失败，下方数字可能不是最新。",
+      "customerPassKind": "客户通行码",
+      "customerPassSelectedCount": "已选 {{selected}} / {{total}} 项",
+      "customerPassSelectAll": "全选",
+      "customerPassClearSelection": "取消全选",
+      "confirmCustomerPass_one": "确认核销已选（{{count}}）",
+      "confirmCustomerPass_other": "确认核销已选（{{count}}）",
+      "customerPassConfirmed_one": "已成功从客户通行码核销 {{count}} 项。",
+      "customerPassConfirmed_other": "已成功从客户通行码核销 {{count}} 项。",
+      "customerPassPartialSuccess": "已核销 {{succeeded}} 项，另有 {{failed}} 项需要重试。",
+      "uncertainOutcomeVerify": "核销请求中断，无法确认结果。请重新扫码或查看核销记录后再试。"
     },
     "redemptions": {
       "eyebrow": "门店核销",
@@ -1386,7 +1401,16 @@
       "itemCount_one": "{{count}} 个项目",
       "itemCount_other": "{{count}} 个项目",
       "readyCount": "待取货",
-      "pageOrderTotal": "订单总额"
+      "pageOrderTotal": "订单总额",
+      "progress": {
+        "completedSummary": "已完成 {{percent}}%",
+        "progressAriaLabel": "订单履约进度：已完成 {{completed}} / {{total}} 单（{{percent}}%）",
+        "helpAriaLabel": "查看订单履约进度条说明",
+        "legendTitle": "履约进度明细",
+        "legendSubtitle": "已完成 {{completed}} / {{total}} 单",
+        "segmentRatio": "{{value}} 单（{{percent}}%）",
+        "liveDotNote": "金额左侧圆点：有待处理订单时显示琥珀色，全部正常时显示青绿色。"
+      }
     },
     "outlets": {
       "loading": "正在加载 Outlet",
@@ -2005,7 +2029,8 @@
         "title": "请输入至少 3 个字符的活动名称。",
         "details": "请用至少 10 个字符描述活动。",
         "datesRequired": "请在日历上选择推广的开始和结束日期。",
-        "datesOrder": "结束日期不能早于开始日期。"
+        "datesOrder": "结束日期不能早于开始日期。",
+        "titleDuplicate": "您在这些日期已有同名活动推广。"
       },
       "submitError": "无法提交活动推广。",
       "errors": {
@@ -2315,6 +2340,7 @@
       "toCollect": "待领取",
       "progress": "已取 {{collected}} / 共 {{total}}",
       "progressShort": "已核销 {{collected}} / {{total}}",
+      "prepLabel": "需准备",
       "showToCollect": "只看待取货",
       "showAll": "全部预订",
       "viewFilter": "预订视图",

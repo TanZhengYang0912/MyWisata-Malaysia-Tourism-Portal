@@ -153,6 +153,7 @@ export const CUSTOMER_I18N_FILES = [
   "components/customer/home-event-hero.tsx",
   "components/customer/kyc-liveness-recorder-dialog.tsx",
   "components/customer/media-gallery.tsx",
+  "components/customer/my-pass-dialog.tsx",
   "components/customer/localized-content.tsx",
   "components/customer/nearby-outlets.tsx",
   "components/customer/outlet-card.tsx",

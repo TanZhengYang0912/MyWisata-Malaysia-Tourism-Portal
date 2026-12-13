@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Expand } from "lucide-react";
+import { CheckCircle2, Expand } from "lucide-react";
 import Image from "next/image";
 import QRCode from "qrcode";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -159,6 +159,7 @@ export function BookingQrCode({
   const progress = typeof policy === "string" && typeof entryLimit === "number" && typeof liveEntriesUsed === "number"
     ? ticketProgress(policy, entryLimit, liveEntriesUsed)
     : null;
+  const isFullyRedeemed = Boolean(progress && progress.remaining === 0);
   const entryUnitLabel = progress?.unit === "entry"
     ? t("ui.booking.entryUnits.entry")
     : progress?.unit === "visits"
@@ -188,14 +189,23 @@ export function BookingQrCode({
               {t("ui.booking.qrEnlargeAction")}
             </span>
           </button>
+        ) : isFullyRedeemed ? (
+          <div className="flex flex-col items-center gap-1.5 py-1.5 text-center">
+            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+              <CheckCircle2 size={18} aria-hidden="true" />
+            </span>
+            <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+              {t("ui.booking.allEntriesUsed")}
+            </span>
+          </div>
         ) : (
-          <span className="text-center text-[10px] text-muted-foreground">
+          <span className="text-center text-[11px] text-muted-foreground">
             {refreshing ? t("ui.booking.qrPreparing") : t("ui.booking.qrUnavailable")}
           </span>
         )}
         {progress && (
           <div className="flex flex-col items-center gap-0.5 text-center">
-            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+            <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${isFullyRedeemed ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : "bg-primary/10 text-primary"}`}>
               {t("ui.booking.entryProgress", { used: progress.used, total: progress.total, unit: entryUnitLabel })}
             </span>
             <span className="text-[10px] text-muted-foreground">
@@ -208,7 +218,7 @@ export function BookingQrCode({
             )}
           </div>
         )}
-        {orderId && !refreshManagedByParent && (
+        {orderId && !refreshManagedByParent && !isFullyRedeemed && (
           <button type="button" onClick={() => void refreshPass()} disabled={refreshing} className="text-[10px] font-medium text-primary underline disabled:opacity-50">
             {t("ui.booking.refreshPass")}
           </button>

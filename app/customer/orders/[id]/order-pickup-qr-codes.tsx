@@ -2,10 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
-import { CalendarDays, CheckCircle2, Clock3, RefreshCw } from "lucide-react";
+import { CalendarDays, CheckCircle2, Clock3, RefreshCw, ShoppingBag, Ticket } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { CustomerQrPassCard } from "@/components/customer/customer-qr-pass-card";
 import { BookingQrCode } from "@/components/customer/booking-qr-code";
 import { CustomerQrPassSection } from "@/components/customer/customer-qr-pass-section";
@@ -119,77 +117,185 @@ export function OrderPickupQrCodes({ orderId, tickets: ticketPresentations = [] 
   const hasError = errorOwnerKey === ownerKey;
   const isLoading = loading || (!currentData && !hasError);
 
-  if (hasError) return <div role="alert" className="mt-6 rounded-2xl border border-border bg-card p-5 text-sm text-muted-foreground">
-    <p>{t("ui.pickupPasses.loadError")}</p>
-    <Button type="button" variant="outline" onClick={() => void refresh()} className="mt-3"><RefreshCw size={14} />{t("ui.pickupPasses.retry")}</Button>
-  </div>;
-  if (isLoading && !currentData) return <div role="status" className="mt-6 rounded-2xl border border-border bg-card px-5 py-4 text-sm text-muted-foreground">{t("ui.pickupPasses.loading")}</div>;
+  if (hasError) return (
+    <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white px-5 py-4 text-sm text-muted-foreground dark:border-border dark:bg-card">
+      <p>{t("ui.pickupPasses.loadError")}</p>
+      <button
+        type="button"
+        onClick={() => void refresh()}
+        className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-slate-200/90 bg-white px-3.5 text-xs font-medium text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition hover:border-slate-300 hover:bg-slate-50 dark:border-border dark:bg-secondary/60"
+      >
+        <RefreshCw size={13} aria-hidden="true" />
+        <span>{t("ui.pickupPasses.retry")}</span>
+      </button>
+    </div>
+  );
+  if (isLoading && !currentData) return (
+    <div role="status" className="rounded-2xl border border-slate-200/80 bg-white px-5 py-4 text-sm text-muted-foreground dark:border-border dark:bg-card">
+      {t("ui.pickupPasses.loading")}
+    </div>
+  );
   if (!currentData) return null;
+
   const refreshedTicketByBookingId = new Map(currentData.tickets.map((ticket) => [ticket.bookingId, ticket]));
   const visibleTickets = ticketPresentations.map((presentation) => {
     const refreshedTicket = refreshedTicketByBookingId.get(presentation.bookingId);
     return { ...presentation, ...(refreshedTicket ?? {}) };
   });
-  const hasPasses = visibleTickets.length + currentData.foodOrders.length + currentData.eventPickups.length + currentData.retailPickups.length > 0;
-  if (!hasPasses) return null;
 
-  const refreshAction = (heading: string) => <Button type="button" variant="outline" size="sm" aria-label={`${t("ui.pickupPasses.refresh")} ${heading}`} onClick={() => void refresh()} disabled={loading}>
-    <RefreshCw size={14} aria-hidden="true" />{t("ui.pickupPasses.refresh")}
-  </Button>;
+  const hasTickets = visibleTickets.length > 0;
+  const hasFood = currentData.foodOrders.length > 0;
+  const hasEvents = currentData.eventPickups.length > 0;
+  const hasRetail = currentData.retailPickups.length > 0;
+  if (!hasTickets && !hasFood && !hasEvents && !hasRetail) return null;
 
-  return <div className="space-y-4">
-    {visibleTickets.length > 0 && <CustomerQrPassSection headingId="entry-pass-heading" title={t("ui.booking.entryPass")} action={refreshAction(t("ui.booking.entryPass"))}>
-      {visibleTickets.map((ticket) => {
-        const ticketCode = ticket.status === "active" ? ticket.ticketCode ?? null : null;
-        return <CustomerQrPassCard
-          key={ticket.bookingId}
-          title={ticket.activityName}
-          merchantLabel={ticket.vendorName ? t("ui.labels.providedBy", { vendor: ticket.vendorName }) : undefined}
-          outletLabel={ticket.outletName ? `${t("ui.labels.outlet")}: ${ticket.outletName}` : undefined}
-          mobileStacked
-          qr={<BookingQrCode
-            className="w-full"
-            bookingId={ticket.bookingId}
-            orderId={orderId}
-            size={176}
-            passToken={ticket.passToken}
-            policy={ticket.policy}
-            entryLimit={ticket.entryLimit}
-            entriesUsed={ticket.entriesUsed}
-            validUntil={ticket.validUntil ?? undefined}
-            qrPayload={ticketCode?.replace(/-/g, "")}
-            refreshManagedByParent
-          />}
+  // Render ONE single refresh action on the first visible pass group so the page
+  // never repeats three identical Refresh buttons that call the same handler.
+  const firstGroup: "tickets" | "food" | "events" | "retail" = hasTickets
+    ? "tickets"
+    : hasFood
+      ? "food"
+      : hasEvents
+        ? "events"
+        : "retail";
+
+  const refreshAction = (heading: string) => (
+    <button
+      type="button"
+      aria-label={`${t("ui.pickupPasses.refresh")} ${heading}`}
+      onClick={() => void refresh()}
+      disabled={loading}
+      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-slate-200/90 bg-white px-3 text-xs font-medium text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition hover:border-slate-300 hover:bg-slate-50 active:scale-[0.98] disabled:opacity-50 dark:border-border dark:bg-secondary/60 dark:hover:bg-secondary"
+    >
+      <RefreshCw size={13} aria-hidden="true" className={loading ? "animate-spin" : ""} />
+      <span>{t("ui.pickupPasses.refresh")}</span>
+    </button>
+  );
+
+  return (
+    <div className="space-y-5">
+      {hasTickets && (
+        <CustomerQrPassSection
+          headingId="entry-pass-heading"
+          title={t("ui.booking.entryPass")}
+          tone="ticket"
+          icon={<Ticket size={16} aria-hidden="true" />}
+          count={visibleTickets.length}
+          action={firstGroup === "tickets" ? refreshAction(t("ui.booking.entryPass")) : undefined}
         >
-          {ticket.slotLabel && <p className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-muted-foreground">
-            <CalendarDays size={14} className="shrink-0 text-primary" aria-hidden="true" />
-            <span>{ticket.slotLabel}</span>
-          </p>}
-          {ticketCode && <PickupCodeCopy code={ticketCode} />}
-        </CustomerQrPassCard>;
-      })}
-    </CustomerQrPassSection>}
-    {currentData.foodOrders.length > 0 && <FoodOrderQrCodes orderId={orderId} passes={currentData.foodOrders} onRefresh={() => void refresh()} parentRefreshing={loading} />}
-    {currentData.eventPickups.length > 0 && <EventPickupQrCodes orderId={orderId} passes={currentData.eventPickups} onRefresh={() => void refresh()} parentRefreshing={loading} />}
-    {currentData.retailPickups.length > 0 && <CustomerQrPassSection headingId="retail-pickup-qr-heading" title={t("ui.pickupPasses.retailTitle")} action={refreshAction(t("ui.pickupPasses.retailTitle"))}>
-      {currentData.retailPickups.map((pass) => {
-        const collectible = pass.status === "pending" && Boolean(pass.retailToken && pass.retailCode);
-        const complete = pass.status === "collected" || pass.status === "legacy_completed";
-        const tone = complete ? "border-emerald-300 bg-emerald-50 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200"
-          : collectible ? "border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200"
-            : "border-slate-300 bg-slate-50 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200";
-        return <CustomerQrPassCard key={pass.orderItemId} title={pass.name} outletLabel={`${t("ui.labels.outlet")}: ${pass.outletName}`} mobileStacked qr={collectible && pass.qr
-          ? <EnlargeableQrCode src={pass.qr} alt={t("ui.pickupPasses.retailQrAlt", { product: pass.name })} />
-          : <div className="grid aspect-square w-full place-items-center rounded-lg bg-muted text-center text-xs text-muted-foreground">{t("ui.pickupPasses.noActiveQr")}</div>}>
-          {pass.variant && <p className="text-sm font-semibold text-foreground">{pass.variant}</p>}
-          <p className="mt-1 text-sm text-muted-foreground">{t("ui.pickupPasses.quantity", { count: pass.quantity })}</p>
-          {collectible && pass.retailCode && <PickupCodeCopy code={pass.retailCode} />}
-          <Badge variant="outline" role="status" className={`mt-5 max-w-full justify-start gap-2 whitespace-normal rounded-xl px-3 py-2 text-left text-sm font-bold leading-snug [&>svg]:size-4 ${tone}`}>
-            {complete ? <CheckCircle2 aria-hidden="true" /> : <Clock3 aria-hidden="true" />}
-            <span>{t(`ui.pickupPasses.status.${pass.status}`)}</span>
-          </Badge>
-        </CustomerQrPassCard>;
-      })}
-    </CustomerQrPassSection>}
-  </div>;
+          {visibleTickets.map((ticket) => {
+            const ticketCode = ticket.status === "active" ? ticket.ticketCode ?? null : null;
+            return (
+              <CustomerQrPassCard
+                key={ticket.bookingId}
+                title={ticket.activityName}
+                merchantLabel={ticket.vendorName ? t("ui.labels.providedBy", { vendor: ticket.vendorName }) : undefined}
+                outletLabel={ticket.outletName ? `${t("ui.labels.outlet")}: ${ticket.outletName}` : undefined}
+                mobileStacked
+                qr={
+                  <BookingQrCode
+                    className="w-full"
+                    bookingId={ticket.bookingId}
+                    orderId={orderId}
+                    size={176}
+                    passToken={ticket.passToken}
+                    policy={ticket.policy}
+                    entryLimit={ticket.entryLimit}
+                    entriesUsed={ticket.entriesUsed}
+                    validUntil={ticket.validUntil ?? undefined}
+                    qrPayload={ticketCode?.replace(/-/g, "")}
+                    refreshManagedByParent
+                  />
+                }
+              >
+                {ticket.slotLabel && (
+                  <p className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                    <CalendarDays size={13} className="shrink-0 text-primary" aria-hidden="true" />
+                    <span>{ticket.slotLabel}</span>
+                  </p>
+                )}
+                {ticketCode && <PickupCodeCopy code={ticketCode} />}
+              </CustomerQrPassCard>
+            );
+          })}
+        </CustomerQrPassSection>
+      )}
+
+      {hasFood && (
+        <FoodOrderQrCodes
+          orderId={orderId}
+          passes={currentData.foodOrders}
+          onRefresh={() => void refresh()}
+          parentRefreshing={loading}
+          hideAction={firstGroup !== "food"}
+        />
+      )}
+
+      {hasEvents && (
+        <EventPickupQrCodes
+          orderId={orderId}
+          passes={currentData.eventPickups}
+          onRefresh={() => void refresh()}
+          parentRefreshing={loading}
+          hideAction={firstGroup !== "events"}
+        />
+      )}
+
+      {hasRetail && (
+        <CustomerQrPassSection
+          headingId="retail-pickup-qr-heading"
+          title={t("ui.pickupPasses.retailTitle")}
+          tone="retail"
+          icon={<ShoppingBag size={16} aria-hidden="true" />}
+          count={currentData.retailPickups.length}
+          action={firstGroup === "retail" ? refreshAction(t("ui.pickupPasses.retailTitle")) : undefined}
+        >
+          {currentData.retailPickups.map((pass) => {
+            const collectible = pass.status === "pending" && Boolean(pass.retailToken && pass.retailCode);
+            const complete = pass.status === "collected" || pass.status === "legacy_completed";
+            const statusTone = complete
+              ? { dot: "bg-emerald-500", bg: "bg-emerald-50/90 dark:bg-emerald-950/40", text: "text-emerald-700 dark:text-emerald-300" }
+              : collectible
+                ? { dot: "bg-amber-500", bg: "bg-amber-50/90 dark:bg-amber-950/40", text: "text-amber-700 dark:text-amber-300" }
+                : { dot: "bg-slate-400", bg: "bg-slate-100/90 dark:bg-muted", text: "text-muted-foreground" };
+
+            return (
+              <CustomerQrPassCard
+                key={pass.orderItemId}
+                title={pass.name}
+                outletLabel={`${t("ui.labels.outlet")}: ${pass.outletName}`}
+                mobileStacked
+                qr={
+                  collectible && pass.qr ? (
+                    <EnlargeableQrCode src={pass.qr} alt={t("ui.pickupPasses.retailQrAlt", { product: pass.name })} />
+                  ) : (
+                    <div className="flex w-full flex-col items-center justify-center gap-1.5 py-6 text-center text-xs text-muted-foreground">
+                      {complete
+                        ? <CheckCircle2 size={18} aria-hidden="true" className="text-emerald-600 dark:text-emerald-400" />
+                        : <Clock3 size={18} aria-hidden="true" className="text-muted-foreground" />}
+                      <span className="max-w-[12ch] leading-snug">{t("ui.pickupPasses.noActiveQr")}</span>
+                    </div>
+                  )
+                }
+              >
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
+                  {pass.variant && <span className="font-medium text-foreground">{pass.variant}</span>}
+                  {pass.variant && <span className="text-muted-foreground/40">·</span>}
+                  <span className="text-muted-foreground">{t("ui.pickupPasses.quantity", { count: pass.quantity })}</span>
+                </div>
+                {collectible && pass.retailCode && <PickupCodeCopy code={pass.retailCode} />}
+                <div
+                  role="status"
+                  className={`mt-4 inline-flex max-w-full items-center gap-2 rounded-full px-3 py-1 text-xs font-medium ${statusTone.bg} ${statusTone.text}`}
+                >
+                  <span className={`size-1.5 shrink-0 rounded-full ${statusTone.dot}`} aria-hidden="true" />
+                  <span>{t(`ui.pickupPasses.status.${pass.status}`)}</span>
+                </div>
+              </CustomerQrPassCard>
+            );
+          })}
+        </CustomerQrPassSection>
+      )}
+    </div>
+  );
 }

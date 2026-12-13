@@ -604,6 +604,7 @@
       "selectSlot": "Pilih slot masa untuk teruskan.",
       "qrUnavailable": "QR tidak tersedia",
       "qrPreparing": "Sedang menyediakan pas QR…",
+      "allEntriesUsed": "Semua kemasukan digunakan",
       "qrCodeLabel": "Kod QR tempahan",
       "qrEnlargeAction": "Besarkan",
       "qrEnlargeDescription": "Tunjukkan kod yang lebih besar ini di outlet untuk menggunakan pas anda.",
@@ -945,7 +946,15 @@
       "saveExperiences": "Simpan makanan, aktiviti dan produk lain untuk dilihat di sini nanti.",
       "empty": "Belum ada apa-apa yang disimpan",
       "saveBoth": "Simpan tempat dan produk untuk membina senarai pilihan anda.",
-      "savedHotels": "Hotel disimpan"
+      "savedHotels": "Hotel disimpan",
+      "placesTab": "Tempat",
+      "searchPlaceholder": "Cari tempat atau produk disimpan…",
+      "searchAria": "Cari tempat dan produk disimpan",
+      "noSearchMatches": "Tiada item disimpan sepadan dengan carian anda.",
+      "clearSearch": "Kosongkan carian",
+      "placesPages": "Halaman tempat disimpan",
+      "hotelsPages": "Halaman hotel disimpan",
+      "itemsPages": "Halaman produk disimpan"
     },
     "activity": {
       "noReviewsYet": "Belum ada ulasan",
@@ -1020,6 +1029,8 @@
       "underReview": "Dilaporkan — pasukan kami sedang menyemak perbualan ini."
     },
     "calendar": {
+      "calendarTab": "Kalendar",
+      "ordersTab": "Pesanan",
       "today": "Hari ini",
       "closeBookingList": "Tutup senarai tempahan",
       "actions": "Tindakan kalendar",
@@ -3153,6 +3164,38 @@
       "savedPlaces": "Tempat disimpan",
       "approvedVendors_one": "{{count}} vendor diluluskan",
       "approvedVendors_other": "{{count}} vendor diluluskan"
+    },
+    "myPass": {
+      "openButton": "Pas Saya",
+      "eyebrow": "Pas MYLawatan",
+      "title": "Pas Saya",
+      "subtitle": "Tunjukkan satu kod QR ini di mana-mana kaunter untuk menebus tiket, pesanan dan baucar anda.",
+      "close": "Tutup Pas Saya",
+      "loadFailed": "Tidak dapat memuatkan Pas Saya buat masa ini.",
+      "retry": "Cuba lagi",
+      "qrAlt": "Kod QR pas pelanggan dinamik MYLawatan",
+      "generating": "Menyediakan pas anda...",
+      "expiresIn": "Segar semula automatik · {{seconds}}s lagi",
+      "expired": "Menyegarkan kod...",
+      "refresh": "Segar semula",
+      "copyCode": "Salin kod imbasan",
+      "copiedCode": "Kod imbasan disalin",
+      "readyItemsHeading_one": "Sedia ditebus ({{count}})",
+      "readyItemsHeading_other": "Sedia ditebus ({{count}})",
+      "viewAllOrders": "Lihat semua pesanan",
+      "loadingItems": "Menyemak pas aktif anda...",
+      "emptyState": "Tiada tiket, pengambilan atau baucar kedai yang aktif buat masa ini. Tempahan berbayar atau baucar baharu akan dipaparkan di sini secara automatik.",
+      "kinds": {
+        "ticket": "Tiket",
+        "foodOrder": "Pesanan makanan",
+        "retailPickup": "Pengambilan runcit",
+        "eventPickup": "Pengambilan acara",
+        "voucher": "Baucar"
+      },
+      "foodModes": {
+        "dineIn": "Makan di kedai",
+        "takeaway": "Bawa pulang"
+      }
     },
     "voucherHub": {
       "eyebrow": "Baucar MYLawatan",

@@ -1,4 +1,4 @@
-import { STAFF_NOTIFICATION_TYPES, STAFF_NOTIFICATION_FILTER, CUSTOMER_LEGACY_NOTIFICATION_FILTER } from '@/lib/notifications/scope';
+import { STAFF_NOTIFICATION_TYPES, STAFF_NOTIFICATION_FILTER, CUSTOMER_LEGACY_NOTIFICATION_FILTER, VENDOR_NOTIFICATION_CATEGORIES } from '@/lib/notifications/scope';
 import { createClient } from '@/lib/supabase/server';
 import { authorizeVendor } from '@/lib/vendor-authorization';
 import { requireStaffNotificationAccess } from '@/lib/notifications/staff-access';
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
   }
   let query = queryDb.from('notifications').update({ read_at: new Date().toISOString() }).eq('user_id', user.id).is('read_at', null);
   if (scope === 'staff') query = query.or(STAFF_NOTIFICATION_FILTER);
-  if (scope === 'customer') query = query.not('type','in',`(${STAFF_NOTIFICATION_TYPES})`).or(CUSTOMER_LEGACY_NOTIFICATION_FILTER);
+  if (scope === 'customer') query = query.is('vendor_id', null).not('category', 'in', `(${VENDOR_NOTIFICATION_CATEGORIES})`).not('type', 'in', `(${STAFF_NOTIFICATION_TYPES})`).or(CUSTOMER_LEGACY_NOTIFICATION_FILTER);
   if (scope === 'vendor' && access?.ok) {
     query = query.eq('vendor_id', access.access.vendorId);
     if (access.access.isOutletManager) {

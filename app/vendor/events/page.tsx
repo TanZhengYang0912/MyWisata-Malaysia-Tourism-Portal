@@ -93,8 +93,8 @@ export default function VendorEventsPage() {
             const date = eventDateParts(campaign.startsAt, locale);
             return (
               <li key={campaign.id}>
-                <Link href={`/vendor/events/${campaign.id}`} className="group flex min-w-0 flex-wrap items-center gap-4 px-2 py-4.5 transition-colors duration-150 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:flex-nowrap sm:gap-5 sm:px-3 dark:hover:bg-secondary/40">
-                  <div className="flex size-16 shrink-0 flex-col items-center justify-center rounded-xl bg-primary/[0.05] text-primary dark:bg-secondary/70" aria-hidden="true">
+                <Link href={`/vendor/events/${campaign.id}`} className="vp-row-interactive group flex min-w-0 flex-wrap items-center gap-4 px-2 py-4.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:flex-nowrap sm:gap-5 sm:px-3">
+                  <div className="vp-ticket-stub flex size-16 shrink-0 flex-col items-center justify-center rounded-xl bg-primary/[0.06] text-primary dark:bg-secondary/75" aria-hidden="true">
                     <span className="text-[11px] font-semibold uppercase tracking-[0.12em]">{date.month}</span>
                     <span className="text-2xl font-bold leading-none tabular-nums">{date.day}</span>
                   </div>
@@ -107,9 +107,14 @@ export default function VendorEventsPage() {
                   </div>
                   <div className="ml-auto flex shrink-0 items-center gap-2.5 pl-1">
                     {joined > 0
-                      ? <span className="rounded-full bg-primary/[0.08] px-3 py-1 text-xs font-semibold text-primary">{t('ui.events.locations.joined', { joined, total: campaign.locations.length })}</span>
+                      ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/[0.08] px-3 py-1 text-xs font-semibold text-primary">
+                          <span className="vp-live-dot" aria-hidden="true" />
+                          <span>{t('ui.events.locations.joined', { joined, total: campaign.locations.length })}</span>
+                        </span>
+                      )
                       : <span className="vp-btn-row-action inline-flex items-center px-3.5 py-1.5 text-xs font-semibold">{t('ui.events.registerCta')}</span>}
-                    <AltArrowRightIcon size={18} className="text-muted-foreground transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-1 group-hover:text-primary motion-reduce:transform-none" aria-hidden="true" />
+                    <AltArrowRightIcon size={18} className="vp-ico-arrow-r text-muted-foreground group-hover:text-primary" aria-hidden="true" />
                   </div>
                 </Link>
               </li>

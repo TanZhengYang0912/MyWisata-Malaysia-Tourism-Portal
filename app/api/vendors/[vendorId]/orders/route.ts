@@ -59,7 +59,7 @@ export async function GET(request: Request, { params }: Props) {
     .from('orders')
     .select(`
       id, display_id, user_id, contact_name, contact_email, status, paid_at, completed_at, created_at,
-      users(full_name, email),
+      users(full_name, email, avatar_url),
       order_items!inner(
         id, order_id, product_name, variant_name, slot_starts_at, nights, quantity, line_total, fulfil_status, food_fulfilment_mode, food_qr_scanned_at, retail_qr_scanned_at, event_location_id, event_listing_id, created_at, vendor_id, stay_details,
         outlets(id, name, city, state),
@@ -189,7 +189,7 @@ export async function GET(request: Request, { params }: Props) {
       ...order,
       // Do not leak the unfiltered nested relation through the spread above.
       order_items: vendorItems,
-      users: order.users ?? { full_name: order.contact_name ?? "Guest", email: order.contact_email ?? null },
+      users: order.users ?? { full_name: order.contact_name ?? "Guest", email: order.contact_email ?? null, avatar_url: null },
       vendor_total: total,
       vendor_items: vendorItems,
       outlets_summary: uniqueOutlets.length > 1 ? 'Multiple outlets' : (uniqueOutlets[0] || 'Unknown outlet'),

@@ -98,15 +98,19 @@ test.describe('Vendor notification journeys', () => {
     await expect(page.getByRole('button', { name: 'Mark all as read', exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: 'View all notifications' })).toHaveCount(0);
     await expect(page.getByText('Vendor notification 1', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Vendor notification \d+/ })).toHaveCount(15);
+    await expect(page.locator('[data-notification-item="true"]')).toHaveCount(15);
 
-    await page.getByRole('button', { name: 'Orders', exact: true }).first().click();
+    const categoryTrigger = page.getByRole('button', { name: 'Filter by category' });
+    await categoryTrigger.click();
+    await page.getByRole('menuitemradio', { name: 'Orders', exact: true }).click();
     await expect.poll(() => mock.requests.some((url) => url.searchParams.get('category') === 'vendor_orders')).toBe(true);
-    await page.getByRole('button', { name: 'Wallet', exact: true }).first().click();
+    await categoryTrigger.click();
+    await page.getByRole('menuitemradio', { name: 'Wallet', exact: true }).click();
     await expect.poll(() => mock.requests.some((url) => url.searchParams.get('category') === 'vendor_wallet')).toBe(true);
-    await page.getByRole('button', { name: 'Orders', exact: true }).first().click();
+    await categoryTrigger.click();
+    await page.getByRole('menuitemradio', { name: 'Orders', exact: true }).click();
 
-    await page.getByRole('button', { name: /^Vendor notification 1\b/ }).click();
+    await page.locator('[data-notification-item="true"]').first().getByRole('button', { name: 'Mark as read' }).click();
     await expect.poll(() => mock.readIds).toContain('vendor-notification-1');
 
     await page.getByRole('button', { name: 'Mark all as read', exact: true }).click();
@@ -114,7 +118,7 @@ test.describe('Vendor notification journeys', () => {
 
     await page.getByRole('button', { name: 'Load more', exact: true }).click();
     await expect(page.getByText('Vendor notification 16')).toBeVisible();
-    await expect(page.getByRole('button', { name: /Vendor notification \d+/ })).toHaveCount(20);
+    await expect(page.locator('[data-notification-item="true"]')).toHaveCount(20);
     await expect.poll(() => mock.requests.some((url) => url.searchParams.get('page') === '2')).toBe(true);
   });
 
