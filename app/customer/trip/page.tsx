@@ -19,8 +19,8 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function TripPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ error?: string | string[] }>;
-} = {}) {
+  searchParams: Promise<{ error?: string | string[] }>;
+}) {
   const db = await createClient();
   // Sign-in redirect only; getTrips still checks the owner with getUser().
   const userId = await getClaimsUserId(db);

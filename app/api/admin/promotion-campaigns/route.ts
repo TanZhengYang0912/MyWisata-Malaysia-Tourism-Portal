@@ -27,11 +27,11 @@ function databaseFailure(error: { message?: string; code?: string } | null, fall
   return apiFail("CAMPAIGN_UNAVAILABLE", fallback, 503);
 }
 
-export async function GET(request?: Request) {
+export async function GET(request: Request) {
   const auth = await requireStaffPermission("admin.promotion_campaign.manage");
   if (auth.response) return auth.response;
 
-  const rawParams = request ? Object.fromEntries(new URL(request.url).searchParams) : {};
+  const rawParams = Object.fromEntries(new URL(request.url).searchParams);
   const parsed = listQuerySchema.safeParse(rawParams);
   if (!parsed.success) return apiFail("VALIDATION_FAILED", "Invalid campaign pagination filters", 422, parsed.error.flatten());
   const { page, pageSize } = parsed.data;

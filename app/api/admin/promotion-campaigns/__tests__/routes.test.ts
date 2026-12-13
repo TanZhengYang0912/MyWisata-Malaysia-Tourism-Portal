@@ -161,7 +161,7 @@ describe("Admin promotion campaign APIs", () => {
 
   it("returns stable unavailable errors instead of raw database messages", async () => {
     mocks.tables.promotion_campaigns = query({ data: null, error: { message: "secret database detail" } });
-    const response = await collectionRoute.GET();
+    const response = await collectionRoute.GET(request("GET"));
     expect(response.status).toBe(503);
     expect(JSON.stringify(await response.json())).not.toContain("secret database detail");
   });
