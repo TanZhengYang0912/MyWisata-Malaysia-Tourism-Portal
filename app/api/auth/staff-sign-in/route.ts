@@ -26,7 +26,7 @@ const schema = z.object({
 }).strict();
 
 // One message for every failure so a response never says which part was wrong.
-const invalid = () => noStore(apiFail('INVALID_CREDENTIALS', 'Incorrect email, password or code', 401));
+const invalid = () => noStore(apiFail('INVALID_CREDENTIALS', 'Incorrect email or password', 401));
 
 function noStore(response: Response) {
   response.headers.set('Cache-Control', 'private, no-store');
