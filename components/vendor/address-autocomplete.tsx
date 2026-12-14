@@ -95,9 +95,9 @@ export default function AddressAutocomplete({ value = '', onChange, onSelect, pl
   return (
     <div className="relative">
       <div className="relative">
-        <MapPointIcon className="absolute left-3 top-1/2 -translate-y-1/2 text-primary" size={16} />
-        <Input value={value} onChange={(event) => onChange(event.target.value)} onFocus={() => suggestions.length && setOpen(true)} placeholder={placeholder || t('address.placeholder')} className={cn('pl-9 pr-9', inputClassName)} autoComplete="off" />
-        {loading ? <RefreshIcon className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-muted-foreground" size={16} /> : <MagnifierIcon className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground/60" size={16} />}
+        <MapPointIcon className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-primary" size={16} />
+        <Input value={value} onChange={(event) => onChange(event.target.value)} onFocus={() => suggestions.length && setOpen(true)} placeholder={placeholder || t('address.placeholder')} className={cn(inputClassName, 'pl-10 pr-10')} autoComplete="off" />
+        {loading ? <RefreshIcon className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 animate-spin text-muted-foreground" size={16} /> : <MagnifierIcon className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground/60" size={16} />}
       </div>
       {serviceError && <p className="mt-1 text-xs text-amber-700 dark:text-amber-200">{serviceError} {t('address.manualEntryHint')}</p>}
       {open && suggestions.length > 0 && (
