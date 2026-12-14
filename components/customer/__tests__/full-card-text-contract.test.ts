@@ -59,7 +59,12 @@ describe("full user-facing card content contract", () => {
       const source = read(file);
       const cardSource = file === "app/customer/vouchers/voucher-hub-client.tsx"
         ? source.replace('<span className="max-w-24 truncate">{activeFilterLabel}</span>', "")
-        : source;
+        // Place cards in state/region listings clamp the place description to two lines, so a long description
+        // cannot push the photo's event out of line (approved 2026-12-14, plan place-cards-events D6). The full
+        // description is on the place page; everything else on the card still wraps in full.
+        : file === "components/customer/place-activity-card.tsx"
+          ? source.replace('<span className="line-clamp-2">{body}</span>', "")
+          : source;
       expect(cardSource, file).not.toMatch(/line-clamp-[1-6]/);
       expect(cardSource, file).not.toMatch(/\btruncate\b/);
     }

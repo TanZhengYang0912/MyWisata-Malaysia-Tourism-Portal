@@ -23,6 +23,7 @@ export function CardFrame({
   imageAlt,
   fallback,
   topLeft,
+  photoBottom,
   brandMark,
   actions,
   rating,
@@ -46,6 +47,8 @@ export function CardFrame({
   fallback?: ReactNode;
   /** A static tag on the photo's top-left corner (e.g. Free Entry, Event partner). */
   topLeft?: ReactNode;
+  /** Static content along the photo's bottom edge (e.g. a place card's nearest event); it sits under the photo actions. */
+  photoBottom?: ReactNode;
   /** A vendor's logo or initials on the photo's bottom-left corner. */
   brandMark?: ReactNode;
   actions?: ReactNode;
@@ -76,6 +79,7 @@ export function CardFrame({
         {src && !imageFailed
           ? <Image src={src} alt={imageAlt} fill sizes={place ? "(min-width: 768px) 45vw, 100vw" : "(min-width: 1280px) 300px, (min-width: 1024px) 33vw, 50vw"} unoptimized={!isOptimizableImageUrl(src)} loader={storageImageLoader(src)} onError={() => setImageFailed(true)} className={`h-full w-full object-cover ${href ? "transition-transform duration-[450ms] ease-out motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:group-hover/card:scale-[1.04] motion-reduce:group-hover/card:scale-100" : ""}`} />
           : fallback ?? <div role="img" aria-label={imageAlt} className="h-full w-full bg-secondary" />}
+        {photoBottom && <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10">{photoBottom}</div>}
         {topLeft && <div className="pointer-events-none absolute left-3 top-3 z-10">{topLeft}</div>}
         {brandMark && <div aria-hidden="true" className="pointer-events-none absolute bottom-[11px] left-3 z-10 grid size-[38px] place-items-center overflow-hidden rounded-[10px] border-[3px] border-background bg-primary text-xs font-bold text-primary-foreground">{brandMark}</div>}
         {actions && <div className="absolute right-3 top-3 z-20 flex flex-col gap-2 max-sm:right-2.5">{actions}</div>}

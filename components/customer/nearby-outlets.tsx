@@ -3,14 +3,12 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MapPin } from "lucide-react";
-import { Pagination } from "@/components/shared/pagination";
 import { DISCOVERY_CATEGORIES } from "@/lib/customer/discovery-categories";
 import { getOutletShopHref } from "@/lib/customer/shop-navigation";
 import type { Outlet } from "@/backend/core/types";
+import { CardCarousel } from "@/components/customer/card-carousel";
 import { OutletCard } from "@/components/customer/outlet-card";
 import { CustomerSectionHeader } from "@/components/customer/customer-page-shell";
-
-const PAGE_SIZE = 8;
 
 // Real categories only — "Hidden Gem" is a collection, not something an
 // outlet carries, so it never applies here.
@@ -34,7 +32,6 @@ export function NearbyOutlets({
   const defaultRadius = Math.min(3, maxRadiusKm);
   const [radius, setRadius] = useState(Math.min(3, maxRadiusKm));
   const [category, setCategory] = useState<string | null>(null);
-  const [page, setPage] = useState(1);
 
   const categoriesPresent = useMemo(
     () => CATEGORY_LABELS.filter((label) => outlets.some((entry) => entry.outlet.category === label)),
@@ -45,14 +42,9 @@ export function NearbyOutlets({
     (entry) => entry.km <= radius && (!category || entry.outlet.category === category),
   );
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages);
-  const pageStart = (safePage - 1) * PAGE_SIZE;
-
   function clearFilters() {
     setCategory(null);
     setRadius(defaultRadius);
-    setPage(1);
   }
 
   return (
@@ -80,10 +72,7 @@ export function NearbyOutlets({
             <button
               type="button"
               aria-pressed={category === null}
-              onClick={() => {
-                setCategory(null);
-                setPage(1);
-              }}
+              onClick={() => setCategory(null)}
               className={`rounded-full px-3 py-1.5 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${
                 category === null ? "bg-primary text-white" : "bg-secondary text-muted-foreground hover:text-foreground"
               }`}
@@ -95,10 +84,7 @@ export function NearbyOutlets({
                 key={label}
                 type="button"
                 aria-pressed={category === label}
-                onClick={() => {
-                  setCategory(category === label ? null : label);
-                  setPage(1);
-                }}
+                onClick={() => setCategory(category === label ? null : label)}
                 className={`rounded-full px-3 py-1.5 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${
                   category === label ? "bg-primary text-white" : "bg-secondary text-muted-foreground hover:text-foreground"
                 }`}
@@ -114,10 +100,7 @@ export function NearbyOutlets({
                   key={km}
                   type="button"
                   aria-pressed={radius === km}
-                  onClick={() => {
-                    setRadius(km);
-                    setPage(1);
-                  }}
+                  onClick={() => setRadius(km)}
                   className={`min-w-[64px] shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${
                     radius === km ? "bg-primary text-white" : "bg-secondary text-muted-foreground hover:text-foreground"
                   }`}
@@ -154,30 +137,29 @@ export function NearbyOutlets({
           </button>
         </div>
       ) : (
-        <>
-          <div className="mt-6 grid grid-cols-2 items-start gap-3 sm:gap-5 lg:grid-cols-4">
-            {filtered.slice(pageStart, pageStart + PAGE_SIZE).map(({ outlet }) => (
-              <OutletCard
-                key={outlet.id}
-                href={getOutletShopHref(outlet.id)}
-                outlet={{
-                  id: outlet.id, name: outlet.name, vendorName: outlet.vendorName, city: outlet.city, state: outlet.state,
-                  imageUrl: outlet.coverUrl || outlet.vendorLogoUrl,
-                  rating: outlet.reviews ? { value: outlet.rating, count: outlet.reviews } : undefined,
-                  openNow: outlet.currentlyOpen ?? outlet.open,
-                }}
-              />
-            ))}
-          </div>
-          <Pagination
-            ariaLabel={t("ui.nearbyOutlets.paginationLabel")}
-            currentPage={safePage}
-            onPageChange={setPage}
-            pageSize={PAGE_SIZE}
-            totalItems={filtered.length}
-            totalPages={totalPages}
+        <div className="mt-6">
+          {/* Remounted per filter, so a filter change starts again at the first page. */}
+          <CardCarousel
+            key={`${category ?? "all"}-${radius}`}
+            label={t("ui.nearbyOutlets.title")}
+            itemCount={filtered.length}
+            itemKey={(index) => filtered[index].outlet.id}
+            renderItem={(index) => {
+              const { outlet } = filtered[index];
+              return (
+                <OutletCard
+                  href={getOutletShopHref(outlet.id)}
+                  outlet={{
+                    id: outlet.id, name: outlet.name, vendorName: outlet.vendorName, city: outlet.city, state: outlet.state,
+                    imageUrl: outlet.coverUrl || outlet.vendorLogoUrl,
+                    rating: outlet.reviews ? { value: outlet.rating, count: outlet.reviews } : undefined,
+                    openNow: outlet.currentlyOpen ?? outlet.open,
+                  }}
+                />
+              );
+            }}
           />
-        </>
+        </div>
       )}
 
       <p className="mt-4 flex items-start gap-1.5 text-[11px] leading-5 text-muted-foreground">

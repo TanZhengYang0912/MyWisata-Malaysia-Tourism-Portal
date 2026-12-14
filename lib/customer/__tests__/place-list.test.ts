@@ -86,4 +86,9 @@ describe("keepBookablePlaces", () => {
     expect(keepBookablePlaces(places, { a: 2, c: 1 }).map((entry) => entry.id)).toEqual(["a", "c"]);
     expect(keepBookablePlaces(places, {})).toEqual([]);
   });
+
+  it("also keeps places that only have an event, in input order", () => {
+    const places = [{ id: "a" }, { id: "b" }, { id: "c" }];
+    expect(keepBookablePlaces(places, { a: 2 }, new Set(["c"])).map((entry) => entry.id)).toEqual(["a", "c"]);
+  });
 });

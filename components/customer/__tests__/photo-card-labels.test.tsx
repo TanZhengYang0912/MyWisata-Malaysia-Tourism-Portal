@@ -7,7 +7,7 @@ vi.mock("lucide-react", () => ({
   Megaphone: () => <svg data-icon="megaphone" />,
   Sparkles: ({ className }: { className?: string }) => <svg data-icon="sparkles" className={className} />,
 }));
-import { PhotoCardLabels, PhotoRatingBadge } from "@/components/customer/photo-rating-badge";
+import { PhotoCardLabels, PhotoLabel, PhotoRatingBadge } from "@/components/customer/photo-rating-badge";
 
 const GLASS = "bg-[rgba(15,15,30,.6)] text-white backdrop-blur-[8px]";
 
@@ -24,6 +24,13 @@ describe("PhotoCardLabels", () => {
     expect(markup.split(GLASS)).toHaveLength(3);
     expect(markup).toContain("flex-wrap");
     expect(markup).toContain("right-14");
+  });
+
+  it("renders a single photo label with its icon on the same glass", () => {
+    const markup = renderToStaticMarkup(<PhotoLabel icon={<svg data-icon="calendar" />}>3 events</PhotoLabel>);
+    expect(markup).toContain('data-icon="calendar"');
+    expect(markup).toContain("3 events");
+    expect(markup).toContain(GLASS);
   });
 
   it("shares the glass with the rating badge", () => {

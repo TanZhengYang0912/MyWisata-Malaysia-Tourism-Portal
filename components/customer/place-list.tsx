@@ -7,6 +7,7 @@ import { PlaceCard } from "@/components/customer/place-card";
 import { Pagination } from "@/components/shared/pagination";
 import { CustomerSectionHeader } from "@/components/customer/customer-page-shell";
 import type { Place } from "@/backend/core/types";
+import type { PlaceEvent } from "@/lib/customer/promotion-campaigns";
 import { filterPlaceListings, getPlaceListingCounts, parsePlaceAreaIds, serializePlaceAreaIds, type PlaceAvailabilityFilter } from "@/lib/customer/place-list";
 
 type Area = { id: string; name: string };
@@ -60,11 +61,14 @@ function AreaPicker({ areas, selected, onChange }: { areas: Area[]; selected: Re
 export function PlaceList({
   pois,
   productCounts,
+  events,
   regions,
   regionByPoi,
 }: {
   pois: Place[];
   productCounts: Record<string, number>;
+  /** Each POI's nearest event and event count, when it has any. */
+  events: Record<string, { nearest: PlaceEvent; count: number }>;
   regions: { id: string; name: string }[];
   regionByPoi: Record<string, string>;
 }) {
@@ -167,7 +171,7 @@ export function PlaceList({
         <>
           <div className="mt-6 grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
             {filtered.slice(pageStart, pageStart + PAGE_SIZE).map((poi) => (
-              <PlaceCard key={poi.id} place={poi} productCount={productCounts[poi.id] ?? 0} />
+              <PlaceCard key={poi.id} place={poi} productCount={productCounts[poi.id] ?? 0} events={events[poi.id]} />
             ))}
           </div>
           <Pagination ariaLabel={t("ui.place.placesToVisit", { count: filtered.length })} currentPage={safePage} onPageChange={setPage} pageSize={PAGE_SIZE} totalItems={filtered.length} totalPages={totalPages} />

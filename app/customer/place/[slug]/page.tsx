@@ -21,7 +21,7 @@ import { keepBookablePlaces } from "@/lib/customer/place-list";
 import { PlaceActivitySection } from "@/components/customer/place-activity-section";
 import { PlaceEventsSection } from "@/components/customer/place-events-section";
 import { SeeMoreLink } from "@/components/customer/see-more-link";
-import { selectPlaceEvents } from "@/lib/customer/promotion-campaigns";
+import { selectPlaceEvents, type PlaceEvent } from "@/lib/customer/promotion-campaigns";
 import { getPublicPromotionCampaigns } from "@/lib/promotion-campaigns/public";
 import { PlaceCommunitySection } from "@/components/customer/place-community-section";
 import { LocalizedContent } from "@/components/customer/localized-content";
@@ -86,11 +86,13 @@ export default async function PlacePage({ params }: Props) {
     place.level === "state" ? getRegionsWithPois(place.slug) : Promise.resolve([]),
     place.level === "poi" ? getPlaceProducts(place.id) : Promise.resolve([]),
     getNearbyOutlets({ lat: place.lat, lng: place.lng }, nearbyRadiusKm(place.level)),
-    // Events are the priority content on a place page. This is the same bounded read Home makes (every live public
-    // event, about ten today); if it fails the events section is simply left out.
-    place.level === "poi" ? getPublicPromotionCampaigns() : Promise.resolve(null),
+    // Events are the priority content on every place page: listed on a POI, shown on state and region cards. This is
+    // the same bounded read Home makes (every live public event, about ten today); if it fails, events are left out.
+    getPublicPromotionCampaigns(),
   ]);
-  const placeEvents = publicCampaigns && !publicCampaigns.error ? selectPlaceEvents(publicCampaigns.campaigns, place, new Date()) : [];
+  const requestTime = new Date();
+  const campaigns = publicCampaigns.error ? [] : publicCampaigns.campaigns;
+  const placeEvents = place.level === "poi" ? selectPlaceEvents(campaigns, place, requestTime) : [];
 
   let initialPlaceTranslations = new Map<string, PublicTranslationResult>();
   try {
@@ -117,10 +119,16 @@ export default async function PlacePage({ params }: Props) {
   const poisShown = place.level === "state" ? regionGroups.flatMap((group) => group.pois) : place.level === "region" ? children : [];
   const productsByPlace = await getPlaceProductsForPlaces(poisShown.map((poi) => poi.id));
   const productCounts = new Map(poisShown.map((poi) => [poi.id, productsByPlace.get(poi.id)?.length ?? 0] as const));
-  // Rule A: state and region pages list only places with a bookable product.
-  // Computed per request, so a place reappears once a product is linked.
+  // Each listed POI's events, by the POI page's own rule: the nearest goes on its card photo with the count.
+  const eventsByPoi: Record<string, { nearest: PlaceEvent; count: number }> = {};
+  for (const poi of poisShown) {
+    const poiEvents = selectPlaceEvents(campaigns, poi, requestTime);
+    if (poiEvents.length) eventsByPoi[poi.id] = { nearest: poiEvents[0], count: poiEvents.length };
+  }
+  // Rule A: state and region pages list places with a bookable product or an event.
+  // Computed per request, so a place reappears once a product is linked or an event is nearby.
   const productCountsById = Object.fromEntries(productCounts);
-  const bookablePois = place.level === "poi" ? [] : keepBookablePlaces(poisShown, productCountsById);
+  const bookablePois = place.level === "poi" ? [] : keepBookablePlaces(poisShown, productCountsById, new Set(Object.keys(eventsByPoi)));
   const bookablePoiIds = new Set(bookablePois.map((poi) => poi.id));
   const bookableChildren = place.level === "region" ? bookablePois : [];
   // Only regions that still have a listed place, so a stale ?area= id is ignored.
@@ -184,6 +192,7 @@ export default async function PlacePage({ params }: Props) {
         <PlaceList
           pois={bookablePois}
           productCounts={productCountsById}
+          events={eventsByPoi}
           regions={listedRegions}
           regionByPoi={regionByPoi}
         />
@@ -195,7 +204,7 @@ export default async function PlacePage({ params }: Props) {
           <CustomerSectionHeader title={t("ui.place.placesToVisit", { count: bookableChildren.length })} />
           <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
             {bookableChildren.map((child) => (
-              <PlaceCard key={child.id} place={child} productCount={productCounts.get(child.id) ?? 0} />
+              <PlaceCard key={child.id} place={child} productCount={productCounts.get(child.id) ?? 0} events={eventsByPoi[child.id]} />
             ))}
           </div>
         </section>

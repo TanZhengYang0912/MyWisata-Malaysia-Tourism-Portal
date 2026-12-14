@@ -1,4 +1,5 @@
 import { useId } from "react";
+import type { ReactNode } from "react";
 import { Megaphone, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/components/utils";
@@ -51,12 +52,17 @@ export function PhotoRatingBadge({ rating, reviews, className, compactOnPhone }:
 
 const photoLabelClass = `inline-flex items-center gap-1 whitespace-nowrap rounded-full px-[9px] py-[3px] text-[10px] font-bold ${PHOTO_GLASS}`;
 
+/** One label on a card photo (e.g. an event count), on the same glass as the rating badge. */
+export function PhotoLabel({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
+  return <span className={photoLabelClass}>{icon}{children}</span>;
+}
+
 /** Paid placement and merchant ⭐ labels for a card photo's top-left; they wrap rather than run under the save/share buttons. */
 export function PhotoCardLabels({ sponsored, featured }: { sponsored?: boolean; featured?: boolean }) {
   const { t } = useTranslation("customer");
   if (!sponsored && !featured) return null;
   return <div className="pointer-events-none absolute left-3 right-14 top-3 z-10 flex flex-wrap gap-1">
-    {sponsored && <span className={photoLabelClass}><Megaphone size={11} aria-hidden="true" />{t("ui.labels.sponsored")}</span>}
-    {featured && <span className={photoLabelClass}><Sparkles size={11} className="text-[#ffcc00]" aria-hidden="true" />{t("ui.labels.featured")}</span>}
+    {sponsored && <PhotoLabel icon={<Megaphone size={11} aria-hidden="true" />}>{t("ui.labels.sponsored")}</PhotoLabel>}
+    {featured && <PhotoLabel icon={<Sparkles size={11} className="text-[#ffcc00]" aria-hidden="true" />}>{t("ui.labels.featured")}</PhotoLabel>}
   </div>;
 }

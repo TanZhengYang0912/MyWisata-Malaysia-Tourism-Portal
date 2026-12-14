@@ -14,7 +14,9 @@ describe("place page layout and copy", () => {
   });
 
   it("puts events first, then bookable experiences, and no informational activity blocks", () => {
-    expect(pageSource).toContain('place.level === "poi" ? getPublicPromotionCampaigns() : Promise.resolve(null)');
+    // Every level reads events: POI pages list them, state and region cards show them (events-first).
+    expect(pageSource).toContain("getPublicPromotionCampaigns(),");
+    expect(pageSource).not.toContain('place.level === "poi" ? getPublicPromotionCampaigns()');
     expect(pageSource).toContain("selectPlaceEvents(");
     const eventsAt = pageSource.indexOf("<PlaceEventsSection");
     const productsAt = pageSource.indexOf("<PlaceActivitySection");
@@ -82,8 +84,10 @@ describe("place page discovery controls", () => {
     expect(pageSource).toContain('<CustomerSectionHeader title={t("ui.place.placesToVisit", { count: bookableChildren.length })} />\n          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">');
   });
 
-  it("lists only bookable places on state and region pages, with an empty line otherwise", () => {
-    expect(pageSource).toContain("keepBookablePlaces(");
+  it("lists places with a bookable product or an event on state and region pages, with an empty line otherwise", () => {
+    expect(pageSource).toContain("keepBookablePlaces(poisShown, productCountsById, new Set(Object.keys(eventsByPoi)))");
+    expect(pageSource).toContain("events={eventsByPoi[child.id]}");
+    expect(pageSource).toContain("events={eventsByPoi}");
     expect(pageSource).toContain('t("ui.place.noBookablePlaces")');
     const regionFilterAt = pageSource.indexOf("regionGroups.filter(");
     expect(regionFilterAt).toBeGreaterThan(-1);
