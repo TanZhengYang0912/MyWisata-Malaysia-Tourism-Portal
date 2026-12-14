@@ -43,6 +43,7 @@ const approvedForwardMigrations = [
   "20261212191528_harden_trip_planner_bounds.sql",
   "20261213001500_consolidate_admin_navigation_sections.sql",
   "20261213090000_complete_food_at_handover.sql",
+  "20261214160000_event_location_place.sql",
 ];
 
 function migrationFiles() {

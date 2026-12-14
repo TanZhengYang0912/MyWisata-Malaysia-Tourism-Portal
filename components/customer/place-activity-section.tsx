@@ -10,6 +10,7 @@ import { CustomerSectionHeader } from "@/components/customer/customer-page-shell
 import { ProductSaveButton } from "@/components/customer/product-save-button";
 import { PhotoRatingBadge } from "@/components/customer/photo-rating-badge";
 import { ShareButton } from "@/components/shared/share-button";
+import { Pagination, getPageRange } from "@/components/shared/pagination";
 import { canonicalCategorySlug, getDiscoveryCategoryLabelKey } from "@/lib/customer/discovery-categories";
 import { buildActivityPath } from "@/lib/customer/navigation-context";
 import {
@@ -25,11 +26,18 @@ const FILTERS: { value: PlaceActivityFilter; key: string }[] = [
   { value: "addon", key: "ui.placeActivity.filters.addon" },
 ];
 
+/** Long cards, two per row: page only above six. */
+const PAGE_SIZE = 6;
+
 export function PlaceActivitySection({ products, returnTo }: { products: PlaceProduct[]; returnTo: string }) {
   const { t } = useTranslation("customer");
   const [filter, setFilter] = useState<PlaceActivityFilter>("all");
   const counts = getPlaceActivityFilterCounts(products);
   const filtered = filterPlaceActivities(products, filter);
+  const [page, setPage] = useState(1);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const { from, to } = getPageRange(currentPage, PAGE_SIZE, filtered.length);
   const providerCount = new Set(products.map(({ vendor }) => vendor.id)).size;
 
   return (
@@ -48,7 +56,7 @@ export function PlaceActivitySection({ products, returnTo }: { products: PlacePr
                   key={value}
                   type="button"
                   aria-pressed={isActive}
-                  onClick={() => setFilter(value)}
+                  onClick={() => { setFilter(value); setPage(1); }}
                   className={`rounded-full px-3 py-2 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 sm:px-3.5 ${
                     isActive ? "bg-primary text-white shadow-sm" : "text-muted-foreground hover:bg-secondary hover:text-foreground"
                   }`}
@@ -74,7 +82,7 @@ export function PlaceActivitySection({ products, returnTo }: { products: PlacePr
         </div>
       ) : (
         <div className="mt-6 grid items-start gap-6 lg:gap-8 lg:grid-cols-2">
-          {filtered.map(({ product, vendor }) => {
+          {filtered.slice(from - 1, to).map(({ product, vendor }) => {
             const activityHref = buildActivityPath(product.id, returnTo);
             return (
               <PlaceActivityCard
@@ -100,6 +108,7 @@ export function PlaceActivitySection({ products, returnTo }: { products: PlacePr
           })}
         </div>
       )}
+      {totalPages > 1 && <Pagination ariaLabel={t("ui.placeActivity.title")} currentPage={currentPage} onPageChange={setPage} pageSize={PAGE_SIZE} totalItems={filtered.length} totalPages={totalPages} />}
     </section>
   );
 }

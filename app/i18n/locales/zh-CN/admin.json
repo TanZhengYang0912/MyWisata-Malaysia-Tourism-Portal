@@ -4060,6 +4060,8 @@
       "intakeScheduleHint": "报名截止 → 审批截止 → 布展开始 → 首日开门。关闭报名不会暂停顾客预订。",
       "placePin": "放置标记后，请拖动到准确场地",
       "placeHeading": "1. 场地与地图",
+      "place": "所在景点",
+      "placeNone": "不在已列出的景点",
       "scheduleHeading": "2. 日期与每日营业时间",
       "intakeHeading": "3. 商家报名与准备安排",
       "missingFields": "请补充或检查：{{fields}}"

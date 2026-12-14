@@ -4,26 +4,25 @@
 // differ by level. See docs/plans/2026-08-12-2152-penang-place-model-and-data-reset.md §5.
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ArrowUpRight, Clock, Compass, MapPin, Mountain, Route } from "lucide-react";
+import { Clock, Compass, Mountain, Route } from "lucide-react";
 import {
   getPlaceBySlug,
   getPlaceChildren,
   getPlaceAncestors,
-  getPlaceAccesses,
-  getPlaceInformationalActivities,
   getRegionsWithPois,
   getPlaceProducts,
   getPlaceProductsForPlaces,
   getNearbyOutlets,
 } from "@/backend/domains/places";
-import { getVendors } from "@/backend/domains/catalogue";
 import { PlaceBreadcrumb } from "@/components/customer/place-breadcrumb";
 import { PlaceCard } from "@/components/customer/place-card";
 import { PlaceList } from "@/components/customer/place-list";
 import { keepBookablePlaces } from "@/lib/customer/place-list";
 import { PlaceActivitySection } from "@/components/customer/place-activity-section";
-import { PlaceAccessSection } from "@/components/customer/place-access-section";
-import { PlaceInformationalActivitySection } from "@/components/customer/place-informational-activity-section";
+import { PlaceEventsSection } from "@/components/customer/place-events-section";
+import { SeeMoreLink } from "@/components/customer/see-more-link";
+import { selectPlaceEvents } from "@/lib/customer/promotion-campaigns";
+import { getPublicPromotionCampaigns } from "@/lib/promotion-campaigns/public";
 import { PlaceCommunitySection } from "@/components/customer/place-community-section";
 import { LocalizedContent } from "@/components/customer/localized-content";
 import { NearbyOutlets } from "@/components/customer/nearby-outlets";
@@ -36,8 +35,7 @@ import { getRequestLocale, getServerTranslation } from "@/lib/i18n/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { readCachedPublicTranslationsFromSources } from "@/lib/content-translations/server";
 import type { PublicTranslationResult } from "@/lib/content-translations/contract";
-import { ReferencePrice } from "@/components/shared/reference-price";
-import { BRAND_NAME, MYR_CODE } from "@/lib/i18n/invariant-tokens";
+import { BRAND_NAME } from "@/lib/i18n/invariant-tokens";
 import { CustomerSectionHeader } from "@/components/customer/customer-page-shell";
 
 export const dynamic = "force-dynamic";
@@ -81,17 +79,18 @@ export default async function PlacePage({ params }: Props) {
   const stateLabel = stateKey ? t(stateKey) : place.state;
   const heroImage = getPlaceHeroImage(place);
 
-  const [locale, trail, children, regionGroups, accesses, informationalActivities, products, nearby, vendors] = await Promise.all([
+  const [locale, trail, children, regionGroups, products, nearby, publicCampaigns] = await Promise.all([
     getRequestLocale().catch(() => "en" as const),
     getPlaceAncestors(slug),
     getPlaceChildren(place.id),
     place.level === "state" ? getRegionsWithPois(place.slug) : Promise.resolve([]),
-    place.level === "poi" ? getPlaceAccesses(place.id) : Promise.resolve([]),
-    place.level === "poi" ? getPlaceInformationalActivities(place.id) : Promise.resolve([]),
     place.level === "poi" ? getPlaceProducts(place.id) : Promise.resolve([]),
     getNearbyOutlets({ lat: place.lat, lng: place.lng }, nearbyRadiusKm(place.level)),
-    getVendors(),
+    // Events are the priority content on a place page. This is the same bounded read Home makes (every live public
+    // event, about ten today); if it fails the events section is simply left out.
+    place.level === "poi" ? getPublicPromotionCampaigns() : Promise.resolve(null),
   ]);
+  const placeEvents = publicCampaigns && !publicCampaigns.error ? selectPlaceEvents(publicCampaigns.campaigns, place, new Date()) : [];
 
   let initialPlaceTranslations = new Map<string, PublicTranslationResult>();
   try {
@@ -112,14 +111,6 @@ export default async function PlacePage({ params }: Props) {
   const initialNameTranslation = initialPlaceTranslations.get(`place:${place.id}:name`);
   const initialTaglineTranslation = initialPlaceTranslations.get(`place:${place.id}:tagline`);
   const initialIntroTranslation = initialPlaceTranslations.get(`place:${place.id}:intro`);
-
-  const operator = place.managedByVendorId ? vendors.find((v) => v.id === place.managedByVendorId) : undefined;
-  // Same wording as the place cards (components/customer/place-card.tsx entryLabel).
-  const entry = place.entryFee === null
-    ? { text: t("ui.place.entryNotSpecified"), tone: "bg-muted text-muted-foreground" }
-    : place.entryFee === 0
-      ? { text: t("ui.place.freeEntry"), tone: "bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-200" }
-      : { text: <><ReferencePrice amountMYR={place.entryFee} /> {t("ui.place.referenceEntry")}</>, tone: "bg-amber-100 dark:bg-amber-500/15 text-amber-900 dark:text-amber-200" };
 
   // Load all visible POI product counts together instead of rescanning the
   // entire catalogue once per PlaceCard.
@@ -167,65 +158,16 @@ export default async function PlacePage({ params }: Props) {
       <PlaceBreadcrumb trail={trail} />
 
       {place.level === "poi" ? (
-        <>
-          {/* Hero — keep the place identity and first decision in one visual frame. */}
-          <header className="relative mt-3 min-h-[330px] overflow-hidden rounded-[1.75rem] border border-border bg-primary shadow-lg sm:min-h-[390px]">
-            {heroImage ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={heroImage} alt={place.name} className="absolute inset-0 h-full w-full object-cover" />
-            ) : (
-              <div className="absolute inset-0 bg-gradient-to-br from-primary via-primary/90 to-slate-700" aria-hidden="true" />
-            )}
-            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/30 to-slate-950/5" aria-hidden="true" />
-            <div className="relative flex min-h-[330px] flex-col justify-end p-5 sm:min-h-[390px] sm:p-8">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-white/90 dark:bg-card/90 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-primary">
-                  {t(`ui.place.levels.${place.level}`)}
-                </span>
-                <span className={`rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] ${entry.tone}`}>
-                  {entry.text}
-                </span>
-                {operator && <span className="rounded-full bg-white/15 dark:bg-card/15 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-white backdrop-blur-sm">
-                  {t("ui.place.operatedBy", { name: operator.name })}
-                </span>}
-              </div>
-              <h1 className="mt-4 max-w-4xl font-[family-name:var(--font-display)] text-4xl font-bold tracking-tight text-white sm:text-6xl"><LocalizedContent entityType="place" entityId={place.id} field="name" sourceText={place.name} initialLocale={locale} initialResult={initialNameTranslation} pollPending /></h1>
-              {place.tagline && <p className="mt-2 max-w-2xl text-base font-semibold text-white/90 sm:text-lg"><LocalizedContent entityType="place" entityId={place.id} field="tagline" sourceText={place.tagline} initialLocale={locale} initialResult={initialTaglineTranslation} pollPending /></p>}
-              {place.intro && <p className="mt-3 max-w-3xl text-sm leading-6 text-white/75 sm:text-base"><LocalizedContent entityType="place" entityId={place.id} field="intro" sourceText={place.intro} initialLocale={locale} initialResult={initialIntroTranslation} pollPending /></p>}
-            </div>
-          </header>
-
-          <section className="-mt-5 relative mx-3 rounded-2xl border border-border bg-card p-4 shadow-md sm:mx-6 sm:p-5" aria-label={`${place.name} visitor information`}>
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className={`grid gap-4 text-sm sm:gap-8 ${operator ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
-                <div className="flex items-start gap-2.5">
-                  <MapPin size={18} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
-                  <div>
-                    <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">{t("ui.labels.location")}</p>
-                    <p className="mt-1 font-semibold text-foreground">{place.district ? `${place.district}, ${stateLabel}` : stateLabel}</p>
-                  </div>
-                </div>
-                <div className="flex items-start gap-2.5">
-                  <span className="mt-0.5 text-base font-bold text-primary" aria-hidden="true">{MYR_CODE}</span>
-                  <div>
-                    <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">{t("strictMigration.place.entry")}</p>
-                    <p className="mt-1 font-semibold text-foreground">{entry.text}</p>
-                  </div>
-                </div>
-                {operator && <div className="flex items-start gap-2.5">
-                  <span className="mt-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500" aria-hidden="true" />
-                  <div>
-                    <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">{t("ui.search.localPartner")}</p>
-                    <p className="mt-1 font-semibold text-foreground">{operator.name}</p>
-                  </div>
-                </div>}
-              </div>
-              <a href={directionsHref} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full border border-primary/20 px-4 py-2.5 text-sm font-bold text-primary transition hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
-                {t("ui.actions.getDirections")} <ArrowUpRight size={15} aria-hidden="true" />
-              </a>
-            </div>
-          </section>
-        </>
+        <PlaceAreaHero
+          title={<LocalizedContent entityType="place" entityId={place.id} field="name" sourceText={place.name} initialLocale={locale} initialResult={initialNameTranslation} pollPending />}
+          intro={place.tagline
+            ? <LocalizedContent entityType="place" entityId={place.id} field="tagline" sourceText={place.tagline} initialLocale={locale} initialResult={initialTaglineTranslation} pollPending />
+            : place.intro ? <LocalizedContent entityType="place" entityId={place.id} field="intro" sourceText={place.intro} initialLocale={locale} initialResult={initialIntroTranslation} pollPending /> : null}
+          image={heroImage}
+          imageAlt={place.name}
+          focusX={getPlaceHeroFocusX(place)}
+          actions={<SeeMoreLink outlined href={directionsHref} label={t("ui.actions.getDirections")} className="text-white" />}
+        />
       ) : (
         <PlaceAreaHero
           kicker={heroKicker}
@@ -264,6 +206,10 @@ export default async function PlacePage({ params }: Props) {
           <p className="text-sm text-muted-foreground">{t("ui.place.noBookablePlaces")}</p>
         </section>
       )}
+
+      {/* POI: events first (the platform's priority), then what can be booked here. */}
+      {place.level === "poi" && <PlaceEventsSection events={placeEvents} placeName={place.name} />}
+      {place.level === "poi" && products.length > 0 && <PlaceActivitySection products={products} returnTo={`/customer/place/${slug}`} />}
 
       {/* POI: know-before-you-go detail. */}
       {place.detail && (
@@ -308,33 +254,6 @@ export default async function PlacePage({ params }: Props) {
             )}
           </dl>
         </section>
-      )}
-
-      {/* POI: vendor options, grouped by relation type through the filterable section. */}
-      {place.level === "poi" && (
-        accesses.length > 0 || informationalActivities.length > 0 || products.length > 0 ? (
-          <>
-            <PlaceAccessSection
-              accesses={accesses}
-              title={t("ui.place.activitiesHere")}
-              freeLabel={t("ui.place.freeEntry")}
-            />
-            <PlaceInformationalActivitySection
-              activities={informationalActivities}
-              eyebrow={t("ui.outlet.planVisit")}
-              title={t("ui.placeActivity.title")}
-              ticketLabel={t("ui.placeActivity.ticketRequired")}
-              informationLabel={t("ui.placeActivity.venueInformation")}
-              officialInformationLabel={t("ui.placeActivity.officialInformation")}
-            />
-            {products.length > 0 && <PlaceActivitySection products={products} returnTo={`/customer/place/${slug}`} />}
-          </>
-        ) : (
-          <section className="mt-10 rounded-2xl border border-dashed border-border p-8 text-center">
-            <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold text-foreground">{t("ui.place.activitiesHere")}</h2>
-            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">{t("ui.place.freeUnmanaged")}</p>
-          </section>
-        )
       )}
 
       <PlaceCommunitySection placeId={place.id} placeName={place.name} />

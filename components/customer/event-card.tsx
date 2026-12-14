@@ -7,21 +7,28 @@ import { LocalizedContent } from "@/components/customer/localized-content";
 import { DEFAULT_LOCALE, isAppLocale, type AppLocale } from "@/lib/i18n/locale";
 import { getMalaysiaDateInputValue } from "@/lib/datetime/date-input";
 import { countLocationStalls, formatEventDateRange, formatEventHours, getEventSessionOn } from "@/lib/promotion-campaigns/locations";
-import type { PromotionCampaignPublic } from "@/lib/promotion-campaigns/types";
+import type { ReactNode } from "react";
+import type { PromotionCampaignPublic, PromotionCampaignPublicLocation } from "@/lib/promotion-campaigns/types";
 
 /**
  * One event on the Events page (place layout: photo left from md up).
  * - With a `day`: the session running that day (dates, hours, place), then its stall count and, on today only,
  *   Open now / Closed now. Renders nothing when the event does not run that day.
  * - With no day (all events): the whole run, the number of stops, every stall, and Live now / Coming soon.
+ * - With a `location` (place pages): that one stop, its stall count, and Open now / Closed now when it runs today
+ *   or Coming soon before it starts. `meta` adds a line above the title (e.g. the distance).
  * `now` is null until the page has mounted, so the server and client markup agree.
  */
-export function EventCard({ campaign, day, now }: { campaign: PromotionCampaignPublic; day: string | null; now: Date | null }) {
+export function EventCard({ campaign, day, now, location: stop, meta }: { campaign: PromotionCampaignPublic; day: string | null; now: Date | null; location?: PromotionCampaignPublicLocation; meta?: ReactNode }) {
   const { t, i18n } = useTranslation("customer");
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
-  const session = day ? getEventSessionOn(campaign.locations, day, now ?? undefined) : null;
-  if (day && !session) return null;
-  const location = session?.location;
+  const today = stop && now ? getMalaysiaDateInputValue(now) : null;
+  const session = stop
+    ? (today ? getEventSessionOn([stop], today, now ?? undefined) : null)
+    : day ? getEventSessionOn(campaign.locations, day, now ?? undefined) : null;
+  if (!stop && day && !session) return null;
+  const location = stop ?? session?.location;
+  const comingSoon = Boolean(stop && today && today < stop.startsOn);
 
   return (
     <LocalizedContent entityType="promotion_campaign" entityId={campaign.id} field="title" sourceText={campaign.title}>
@@ -36,6 +43,7 @@ export function EventCard({ campaign, day, now }: { campaign: PromotionCampaignP
               <CalendarDays size={72} strokeWidth={1} aria-hidden="true" />
             </div>
           }
+          meta={meta}
           title={text}
           titleControl={control}
           info={location ? (
@@ -50,7 +58,12 @@ export function EventCard({ campaign, day, now }: { campaign: PromotionCampaignP
           ) : (
             <EventRunInfo campaign={campaign} locale={locale} />
           )}
-          footer={location ? (
+          footer={location && comingSoon ? (
+            <div className="flex min-w-0 items-center justify-between gap-2 text-[13px] text-muted-foreground max-sm:gap-1 max-sm:text-[11px]">
+              <CardLocation icon={<Tent size={13} aria-hidden="true" />}>{t("ui.promotionCampaigns.stallCount", { count: countLocationStalls(campaign, location.id) })}</CardLocation>
+              <span className="shrink-0 whitespace-nowrap font-semibold">{t("ui.promotionCampaigns.upcoming")}</span>
+            </div>
+          ) : location ? (
             <div className="text-[13px] text-muted-foreground max-sm:text-[11px]">
               <CardLocationStatus
                 location={t("ui.promotionCampaigns.stallCount", { count: countLocationStalls(campaign, location.id) })}
