@@ -106,15 +106,15 @@ export default function AnnouncementsPage() {
         <div className="grid gap-4 md:grid-cols-2">
           <label className="text-sm font-semibold text-foreground md:col-span-2">
             {t("announcements.form.announcementTitle")}
-            <Input required minLength={3} maxLength={160} value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} className="mt-2" />
+            <Input required minLength={3} maxLength={160} value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} className="mt-2 border-border" />
           </label>
           <label className="text-sm font-semibold text-foreground md:col-span-2">
             {t("announcements.form.body")}
-            <Textarea required minLength={10} maxLength={5000} rows={5} value={form.body} onChange={(event) => setForm({ ...form, body: event.target.value })} className="mt-2" />
+            <Textarea required minLength={10} maxLength={5000} rows={5} value={form.body} onChange={(event) => setForm({ ...form, body: event.target.value })} className="mt-2 border-border" />
           </label>
           <label className="text-sm font-semibold text-foreground">
             {t("announcements.form.senderCode")}
-            <Input maxLength={20} value={form.senderCode} onChange={(event) => setForm({ ...form, senderCode: event.target.value })} className="mt-2" />
+            <Input maxLength={20} value={form.senderCode} onChange={(event) => setForm({ ...form, senderCode: event.target.value })} className="mt-2 border-border" />
           </label>
           {campaigns.length > 0 && (
             <label className="text-sm font-semibold text-foreground">
