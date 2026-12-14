@@ -18,13 +18,14 @@ import { addCustomWordSchema } from '@/lib/validation/moderation-schemas';
 import { createHotelAmenitySchema, toggleHotelAmenitySchema } from '@/lib/validation/hotel-amenity-schemas';
 import { contentReviewSchema } from '@/lib/validation/vendor-schemas';
 import { vendorAnnouncementCreateSchema } from '@/lib/validation/schemas';
+import { databaseUuidSchema } from '@/lib/validation/uuid';
 
 const LIST_LIMIT = 20;
 const THREAD_REPLIES = 6;
 const WITHHELD = '[withheld: may contain personal details]';
 /** Date only: a time's digits ("2026-11-10 07:12") read as a phone number to the privacy check. Lists are already ordered. */
 const day = (iso: string | null) => (iso ? iso.slice(0, 10) : null);
-const uuid = z.string().uuid();
+const uuid = databaseUuidSchema;
 
 /** Free text from the database goes to Gemini only if it passes the staff privacy check. */
 function safe(text: string | null | undefined): string | null {

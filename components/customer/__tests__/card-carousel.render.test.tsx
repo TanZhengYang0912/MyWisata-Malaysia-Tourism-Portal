@@ -16,12 +16,29 @@ describe("CardCarousel", () => {
     expect(markup).not.toContain("<button");
   });
 
-  it("keeps arrows navy at rest, yellow on hover, beside the photos from 1360px, and uses the dots worm", () => {
+  it("windows large renderItem carousels so offscreen slides stay lightweight", () => {
+    const markup = renderToStaticMarkup(
+      <CardCarousel
+        label="Saved Items"
+        itemCount={24}
+        renderItem={(index) => <article>Card {index + 1}</article>}
+      />,
+    );
+    expect(markup.match(/<article>/g)).toHaveLength(8);
+    expect(markup).toContain("Card 1");
+    expect(markup).toContain("Card 8");
+    expect(markup).not.toContain("Card 9");
+    expect(markup.match(/aria-hidden="true"/g)).toHaveLength(16);
+  });
+
+  it("keeps arrows navy at rest, yellow on hover, beside the photos from 1360px, uses dots for short rails and centered Pagination for long rails", () => {
     const source = readFileSync(resolve(process.cwd(), "components/customer/card-carousel.tsx"), "utf8");
     expect(source).toContain("hover:text-accent");
     expect(source).toContain("disabled:text-primary/20");
     expect(source).toContain("min-[1360px]:absolute");
     expect(source).toContain('appearance="dots"');
+    expect(source).toContain("<Pagination");
+    expect(source).toContain("centered");
     expect(source).toContain("{ verticalWheel: false }");
   });
 });

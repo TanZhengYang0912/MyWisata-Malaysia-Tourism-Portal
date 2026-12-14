@@ -1,5 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
+import { databaseUuidSchema } from '@/lib/validation/schemas';
 
 const failureSchema = z.object({
   code: z.string().trim().min(1).max(120).regex(/^[A-Za-z0-9_.:-]+$/).optional(),
@@ -9,7 +10,7 @@ const failureSchema = z.object({
 const tngWebhookPayloadSchema = z.object({
   eventId: z.string().trim().min(1).max(255),
   payoutId: z.string().trim().min(1).max(255),
-  withdrawalId: z.uuid(),
+  withdrawalId: databaseUuidSchema,
   status: z.enum(['paid', 'failed']),
   amountSen: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
   currency: z.literal('MYR'),

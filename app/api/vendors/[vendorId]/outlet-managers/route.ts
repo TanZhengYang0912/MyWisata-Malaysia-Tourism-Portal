@@ -1,11 +1,11 @@
 import { z } from 'zod';
-import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
+import { apiFail, apiOk, parseBody, databaseUuidSchema } from '@/lib/validation/schemas';
 import { authorizeVendor } from '@/lib/vendor-authorization';
 import { emitVendorNotification } from '@/lib/vendor-notifications/emit';
 
 interface Props { params: Promise<{ vendorId: string }> }
 
-const assignmentSchema = z.object({ outletId: z.string().uuid(), userId: z.string().uuid() }).strict();
+const assignmentSchema = z.object({ outletId: databaseUuidSchema, userId: databaseUuidSchema }).strict();
 
 type RawUser = { id: string; full_name: string; email: string } | { id: string; full_name: string; email: string }[] | null | undefined;
 

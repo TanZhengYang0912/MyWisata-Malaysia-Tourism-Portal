@@ -19,8 +19,8 @@ describe('vendor-primitives accessibility and mobile selection', () => {
         value="paid"
         onChange={() => undefined}
         options={[
-          { value: 'all', label: 'All' },
-          { value: 'paid', label: 'Paid' },
+          { value: 'all', label: 'All', count: 12 },
+          { value: 'paid', label: 'Paid', count: 5 },
         ]}
       />,
     );
@@ -29,6 +29,7 @@ describe('vendor-primitives accessibility and mobile selection', () => {
     expect(markup).toContain('aria-label="Order status filter"');
     expect(markup).toContain('aria-pressed="true"');
     expect(markup).toContain('aria-pressed="false"');
+    expect(markup).toContain('data-vp-tab-count=""');
     expect(markup).not.toContain('role="tablist"');
     expect(markup).not.toContain('role="tab"');
   });

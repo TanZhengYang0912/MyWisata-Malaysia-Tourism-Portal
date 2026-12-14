@@ -3,14 +3,14 @@ import { z } from 'zod';
 import { requireKycReviewer } from '@/lib/kyc/reviewer-auth';
 import { hashICWithHmac } from '@/lib/kyc/hash';
 import { createServiceClient } from '@/lib/supabase/service';
-import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
+import { apiFail, apiOk, parseBody, DATABASE_UUID_REGEX, databaseUuidSchema } from '@/lib/validation/schemas';
 import { issueKycServiceOperationTicket } from '@/lib/kyc/service-operation-ticket';
 
 type Props = { params: Promise<{ resolutionId: string }> };
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID = DATABASE_UUID_REGEX;
 const schema = z.object({
   version: z.number().int().positive(),
-  documentAccessRefs: z.array(z.string().uuid()).length(2),
+  documentAccessRefs: z.array(databaseUuidSchema).length(2),
   actualDocumentType: z.enum(['national_id', 'driving_license']),
   issuerCountry: z.string().regex(/^[A-Za-z]{2}$/),
   identifierKind: z.literal('my_ic'),
@@ -44,7 +44,7 @@ export async function POST(request: Request, { params }: Props) {
   if (!Number.isInteger(ttl) || ttl <= 0) return apiFail('KYC_UNAVAILABLE', 'KYC review is temporarily unavailable', 503);
   const { data: claims, error: claimsError } = await db.auth.getClaims();
   const sessionId = claims?.claims?.session_id;
-  if (claimsError || typeof sessionId !== 'string' || !z.string().uuid().safeParse(sessionId).success) {
+  if (claimsError || typeof sessionId !== 'string' || !databaseUuidSchema.safeParse(sessionId).success) {
     return apiFail('AUTHORIZATION_UNAVAILABLE', 'Unable to verify reviewer session', 503);
   }
   const service = createServiceClient();

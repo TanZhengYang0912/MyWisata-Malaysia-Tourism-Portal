@@ -1,6 +1,6 @@
 import { privateCheckoutJson } from '@/lib/checkout/guest-session';
 import { authorizeCheckoutSession } from '@/lib/checkout/order-access';
-import { z } from 'zod';
+import { databaseUuidSchema } from '@/lib/validation/schemas';
 import { isSimulatorCheckoutProvider } from '@/lib/payments/providers';
 import { isPaymentSimulatorEnabled } from '@/lib/payments/simulator-config';
 import { createServiceClient } from '@/lib/supabase/service';
@@ -15,7 +15,7 @@ export async function GET(request: Request, { params }: RouteContext) {
   }
 
   const { sessionId } = await params;
-  if (!z.uuid().safeParse(sessionId).success) {
+  if (!databaseUuidSchema.safeParse(sessionId).success) {
     return privateCheckoutJson({ error: 'Invalid simulator session' }, { status: 400 });
   }
   const access = await authorizeCheckoutSession(request,sessionId);

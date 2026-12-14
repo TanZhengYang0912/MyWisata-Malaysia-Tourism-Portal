@@ -27,13 +27,19 @@ export async function POST(request: Request, { params }: Props) {
   if (refund.status !== 'pending') return apiFail('INVALID_STATE', 'Refund is already processed', 409);
   if (parsed.data.action === 'reject') {
     const { error } = await service.rpc('reject_order_refund_review', { p_refund: refundId, p_actor: user.id, p_note: parsed.data.note ?? null });
-    if (error) return apiFail('REVIEW_CONFLICT', 'This refund is already being processed or requires reimbursement.', 409);
+    if (error) {
+      if (error.message?.includes('super_admin_required')) return apiFail('FORBIDDEN', 'Super Admin access required', 403);
+      return apiFail('REVIEW_CONFLICT', 'This refund is already being processed or requires reimbursement.', 409);
+    }
     return apiOk({ refundId, status: 'rejected' });
   }
   const { error: reviewError } = await service.rpc('claim_event_refund_review', {
     p_refund: refundId, p_actor: user.id, p_version: parsed.data.evidenceVersion ?? null, p_note: parsed.data.note ?? null,
   });
-  if (reviewError) return apiFail('REVIEW_CONFLICT', 'Pickup evidence changed or a review explanation is required. Refresh the request.', 409);
+  if (reviewError) {
+    if (reviewError.message?.includes('super_admin_required')) return apiFail('FORBIDDEN', 'Super Admin access required', 403);
+    return apiFail('REVIEW_CONFLICT', 'Pickup evidence changed or a review explanation is required. Refresh the request.', 409);
+  }
   const result = await processRefund({ service, walletDb: db, refundId, actorId: user.id, note: parsed.data.note ?? null, manualReference: parsed.data.manualReference ?? null });
   if (!result.ok) {
     await service.from('refunds').update({ auto_process: false, provider_failure_code: result.code,

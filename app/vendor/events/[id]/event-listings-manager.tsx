@@ -82,7 +82,7 @@ export function EventListingsManager({ vendorId, listings, onSaved }: Props) {
         </h3>
       </div>
 
-      <ul className="divide-y divide-[#F1F3F7] dark:divide-border">
+      <ul className="divide-y divide-border/60">
         {listings.map((listing) => {
           const draft = quantities[listing.id];
           const hasDraftChange = draft !== undefined && draft.trim() !== String(listing.dailyQuantity);
@@ -92,19 +92,29 @@ export function EventListingsManager({ vendorId, listings, onSaved }: Props) {
               key={listing.id}
               className="flex flex-col gap-3 py-3.5 first:pt-1 last:pb-1 sm:flex-row sm:items-center sm:justify-between sm:gap-5"
             >
-              <div className="min-w-0 flex-1">
-                <p
-                  className={
-                    listing.active
-                      ? 'truncate text-sm font-semibold text-foreground'
-                      : 'truncate text-sm font-medium text-muted-foreground line-through'
-                  }
-                >
-                  {listing.name}
-                </p>
-                <p className="mt-0.5 text-xs font-medium tabular-nums text-muted-foreground">
-                  {listing.price === 0 ? t('ui.events.listing.free') : formatMYR(listing.price)}
-                </p>
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                {listing.imageUrl && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={listing.imageUrl}
+                    alt=""
+                    className={`size-10 shrink-0 rounded-xl object-cover ${listing.active ? '' : 'opacity-50 grayscale'}`}
+                  />
+                )}
+                <div className="min-w-0 flex-1">
+                  <p
+                    className={
+                      listing.active
+                        ? 'truncate text-sm font-semibold text-foreground'
+                        : 'truncate text-sm font-medium text-muted-foreground line-through'
+                    }
+                  >
+                    {listing.name}
+                  </p>
+                  <p className="mt-0.5 text-xs font-medium tabular-nums text-muted-foreground">
+                    {listing.price === 0 ? t('ui.events.listing.free') : formatMYR(listing.price)}
+                  </p>
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-4 sm:shrink-0 sm:justify-end">
@@ -118,7 +128,7 @@ export function EventListingsManager({ vendorId, listings, onSaved }: Props) {
                       step={1}
                       value={draft ?? String(listing.dailyQuantity)}
                       onChange={(e) => setQuantities((prev) => ({ ...prev, [listing.id]: e.target.value }))}
-                      className="h-9 w-24 rounded-lg border-[#D1D5DB] bg-card px-2.5 text-right text-sm font-medium tabular-nums text-foreground shadow-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 dark:border-border dark:bg-card"
+                      className="h-9 w-22 rounded-lg border-border/75 bg-background/75 px-2.5 text-right text-sm font-semibold tabular-nums text-foreground shadow-none transition-colors hover:border-border focus-visible:border-primary focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-primary/20 dark:bg-white/[0.04]"
                       aria-label={t('ui.events.listing.perDayFor', { name: listing.name })}
                     />
                   </label>
@@ -127,7 +137,7 @@ export function EventListingsManager({ vendorId, listings, onSaved }: Props) {
                       type="button"
                       size="sm"
                       disabled={busy}
-                      className="h-9 px-3.5"
+                      className="h-9 rounded-full px-3.5"
                       onClick={() => void save(listing, { dailyQuantity: draft.trim() === '' ? Number.NaN : Number(draft) })}
                     >
                       {t('ui.events.listing.save')}

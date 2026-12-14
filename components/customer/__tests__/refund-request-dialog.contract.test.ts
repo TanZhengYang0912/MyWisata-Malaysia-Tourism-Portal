@@ -23,8 +23,11 @@ describe("shared customer refund request dialog", () => {
 
   it("is reused by order and booking details instead of native prompt", () => {
     expect(orderSource).toContain("RefundRequestDialog");
+    expect(orderSource).toContain("error={refundDialogError}");
     expect(bookingSource).toContain("RefundRequestDialog");
     expect(bookingSource).toContain("setRefundModalOpen(false)");
+    expect(bookingSource).toContain("reasonCode");
+    expect(bookingSource).toContain("error={refundDialogError}");
     expect(bookingSource).not.toContain("window.prompt");
     expect(bookingSource).not.toContain("prompt(");
   });

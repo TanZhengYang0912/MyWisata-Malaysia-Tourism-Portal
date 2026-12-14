@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { databaseUuidSchema } from "@/lib/validation/uuid";
 import { isCountryCode } from "@/lib/location/countries";
 import { getMalaysiaDateInputValue } from "@/lib/datetime/date-input";
 import { malaysiaCalendarDateToIso } from "@/lib/datetime/malaysia";
@@ -49,4 +50,4 @@ export function createSavedTravellerSchema(options: { relationship: string | nul
 export const personalTravelDetailsSchema = createPersonalTravelDetailsSchema();
 export const savedTravellerSchema = createSavedTravellerSchema();
 export const travellerPageSchema = z.object({ page: z.coerce.number().int().min(1).max(1_000_000).default(1) }).strict();
-export const travellerIdSchema = z.string().uuid();
+export const travellerIdSchema = databaseUuidSchema;

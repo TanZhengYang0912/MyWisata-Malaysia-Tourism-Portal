@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Bookmark, Compass, FileText, Gift, Home, Inbox, Map, ReceiptText, ShieldCheck, SlidersHorizontal, Star, Store, Tag, WalletCards } from "lucide-react";
+import { ArrowRightLeft, Bookmark, Compass, FileText, Gift, Home, Inbox, Map, ReceiptText, ShieldCheck, SlidersHorizontal, Star, Store, Tag, WalletCards } from "lucide-react";
 import type { Role } from "@/backend/core/types";
 import { canAccessVendorPortal, getVendorPortalDestination } from "@/lib/auth/role-helpers";
 
@@ -67,35 +67,46 @@ export const PARTNER_MENU_ITEMS: CustomerAccountItem[] = [
 
 const VENDOR_PORTAL_MENU_ITEM: CustomerAccountItem = {
   href: "/vendor/dashboard",
-  label: "Vendor Portal",
+  label: "Switch to Vendor Portal",
   labelKey: "accountItems.vendorPortal",
   description: "Manage your business and outlets",
-  icon: Store,
+  icon: ArrowRightLeft,
 };
 
 const EVENT_VENDOR_PORTAL_MENU_ITEM: CustomerAccountItem = {
   href: "/vendor/events",
-  label: "Event Vendor Portal",
+  label: "Switch to Event Vendor Portal",
   labelKey: "accountItems.eventVendorPortal",
   description: "Manage your event stalls and bookings",
-  icon: Store,
+  icon: ArrowRightLeft,
 };
 
 /**
+ * Returns the workspace switcher item for the customer avatar menu when the
+ * signed-in user can access a vendor portal (null for guests, pure customers,
+ * and internal staff).
+ */
+export function getVendorPortalMenuItem(
+  roles: readonly Role[] = [],
+  vendorKind?: "shop" | "event" | null,
+): CustomerAccountItem | null {
+  if (!canAccessVendorPortal(roles)) return null;
+  const destination = getVendorPortalDestination(roles, vendorKind);
+  return destination === "/vendor/events" ? EVENT_VENDOR_PORTAL_MENU_ITEM : VENDOR_PORTAL_MENU_ITEM;
+}
+
+/**
  * Returns Store dropdown items tailored to the signed-in user's roles.
- * Dual-role vendors see a direct portal link instead of "Become a Vendor",
- * while pure customers, guests, and internal staff do not see vendor portal links.
+ * Dual-role vendors hide "Become a Vendor" (since one account can only own one vendor)
+ * while keeping the Store dropdown purely C-side growth/community.
  */
 export function getPartnerMenuItems(
   roles: readonly Role[] = [],
-  vendorKind?: "shop" | "event" | null,
 ): CustomerAccountItem[] {
   if (!canAccessVendorPortal(roles)) return PARTNER_MENU_ITEMS;
-  const destination = getVendorPortalDestination(roles, vendorKind);
-  const portalItem = destination === "/vendor/events" ? EVENT_VENDOR_PORTAL_MENU_ITEM : VENDOR_PORTAL_MENU_ITEM;
-  return PARTNER_MENU_ITEMS.map((item) => (
-    item.href === "/customer/profile/register-vendor" ? portalItem : item
-  ));
+  return PARTNER_MENU_ITEMS.filter(
+    (item) => item.href !== "/customer/profile/register-vendor",
+  );
 }
 
 export function getAllAccountRoutes(): string[] {

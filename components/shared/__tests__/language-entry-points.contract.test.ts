@@ -8,7 +8,6 @@ function source(path: string) {
 
 const entryPoints = [
   "app/login/page.tsx",
-  "app/customer/layout.tsx",
   "app/guest/layout.tsx",
   "components/layout/vendor-header.tsx",
   "app/admin/layout.tsx",
@@ -24,6 +23,12 @@ describe("shared language entry points", () => {
       const contents = source(path);
       expect(renderedLanguageSwitcher(contents), path).toHaveLength(1);
     }
+    const customer = source("app/customer/layout.tsx");
+    expect(customer.match(/<CustomerPreferencesMenu\b[^>]*\/>/g) ?? []).toHaveLength(1);
+    const customerPrefs = source("components/customer/customer-preferences-menu.tsx");
+    expect(customerPrefs).toContain('from "@/components/shared/language-switcher"');
+    expect(customerPrefs).toContain("LANGUAGE_OPTIONS");
+    expect(customerPrefs).toContain("saveLocalePreference");
   });
 
   it("keeps each placement relationship in rendered JSX", () => {
@@ -31,7 +36,7 @@ describe("shared language entry points", () => {
     expect(login).toMatch(/<LanguageSwitcher compact \/>[\s\S]*?<Card/);
 
     const customer = source("app/customer/layout.tsx");
-    expect(customer).toMatch(/<LanguageSwitcher compact shortLabelOnNarrowMobile className="w-15 min-\[420px\]:w-20 sm:w-28" \/>[\s\S]*?<AppearanceControl \/>/);
+    expect(customer).toContain("<CustomerPreferencesMenu />");
     expect(customer).not.toMatch(/<div className="mt-2 border-t border-border pt-2">\s*<LanguageSwitcher compact/);
     expect(source("app/customer/preferences/page.tsx")).toContain("<LanguageSwitcher />");
 
@@ -56,11 +61,12 @@ describe("shared language entry points", () => {
   });
 
   it("uses one shared native-label source instead of shell-owned option lists", () => {
-    for (const path of entryPoints) {
+    for (const path of [...entryPoints, "app/customer/layout.tsx"]) {
       const contents = source(path);
       expect(contents, path).not.toMatch(/English|简体中文|Bahasa Melayu/);
       expect(contents, path).not.toMatch(/APP_LOCALES|LANGUAGE_OPTIONS/);
     }
+    expect(source("components/customer/customer-preferences-menu.tsx")).not.toMatch(/English|简体中文|Bahasa Melayu/);
   });
 
   it("renders customer navigation and account copy from declared translation keys", () => {

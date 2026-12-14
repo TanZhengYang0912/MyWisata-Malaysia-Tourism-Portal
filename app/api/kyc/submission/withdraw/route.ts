@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
-import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
+import { apiFail, apiOk, parseBody, databaseUuidSchema } from '@/lib/validation/schemas';
 
 const schema = z.object({
-  submissionId: z.string().uuid(),
+  submissionId: databaseUuidSchema,
   expectedVersion: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
-  operationId: z.string().uuid(),
+  operationId: databaseUuidSchema,
 }).strict();
 
 export async function POST(request: Request) {

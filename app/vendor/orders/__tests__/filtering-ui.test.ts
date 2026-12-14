@@ -28,4 +28,10 @@ describe("vendor order filtering UI", () => {
       /fulfilStatus === ['"]attention['"][\s\S]+\.in\(['"]order_items\.fulfil_status['"], \[['"]pending['"], ['"]ready['"]\]\)/,
     );
   });
+
+  it("hides the retired ready tab, filter option, and progress segment", () => {
+    expect(pageSource).not.toContain('value: "ready"');
+    expect(pageSource).not.toContain('ui.orders.readyCount');
+    expect(pageSource).toMatch(/FULFILMENT_STATUS_OPTIONS\s*=\s*\[\s*"pending",\s*"fulfilled",\s*"cancelled",\s*\]/);
+  });
 });

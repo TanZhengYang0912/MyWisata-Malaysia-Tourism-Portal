@@ -4,7 +4,6 @@ import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ArrowRightIcon } from '@solar-icons/react/linear/arrow-right';
 import { Bag4Icon } from '@solar-icons/react/linear/bag-4';
-import { BagCheckIcon } from '@solar-icons/react/linear/bag-check';
 import { CheckCircleIcon } from '@solar-icons/react/linear/check-circle';
 import { ClockCircleIcon } from '@solar-icons/react/linear/clock-circle';
 import { useTranslation } from 'react-i18next';
@@ -62,7 +61,6 @@ export default function DashboardQuickFulfil({ vendorId, items, className, child
               <ul className="divide-y divide-border/60">
                 {items.map((item) => {
                   const feedback = rowState[item.id];
-                  const isReady = item.fulfilStatus === 'ready';
                   return (
                     <li
                       key={item.id}
@@ -78,11 +76,7 @@ export default function DashboardQuickFulfil({ vendorId, items, className, child
                         </p>
                         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                           <span className="inline-flex items-center gap-1 font-medium text-foreground/85">
-                            {isReady ? (
-                              <BagCheckIcon size={13} className="shrink-0 text-primary dark:text-secondary-foreground" aria-hidden="true" />
-                            ) : (
-                              <ClockCircleIcon size={13} className="shrink-0 text-muted-foreground" aria-hidden="true" />
-                            )}
+                            <ClockCircleIcon size={13} className="shrink-0 text-muted-foreground" aria-hidden="true" />
                             <span className="font-mono">{item.orderReference}</span>
                           </span>
                           <span className="truncate">{item.outletName}</span>

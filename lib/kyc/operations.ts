@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { databaseUuidSchema } from '@/lib/validation/uuid';
 import type { AdminKycSubmission, User } from '@/backend/core/types';
 
 export const KYC_PAGE_SIZES = [10, 25, 50] as const;
@@ -32,9 +33,9 @@ export type KycQueueResult = {
 
 export const kycWorkSchema = z.object({
   action: z.enum(['next', 'release', 'start', 'pause']),
-  submissionId: z.string().uuid().optional(),
+  submissionId: databaseUuidSchema.optional(),
   expectedVersion: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
-  sessionId: z.string().uuid().optional(),
+  sessionId: databaseUuidSchema.optional(),
 }).strict().refine((value) => value.action === 'next' || (Boolean(value.submissionId) && value.expectedVersion !== undefined))
   .refine((value) => value.action !== 'pause' || Boolean(value.sessionId));
 

@@ -9,12 +9,16 @@ import { createRequestId } from '@/lib/request-id';
 import { validateReviewReason } from '@/lib/kyc/review-reasons';
 import { KYC_REVIEW_REASON_CODES } from '@/lib/kyc/types';
 
+import {
+  DATABASE_UUID_PATTERN,
+  DATABASE_UUID_REGEX,
+  databaseUuidSchema,
+  isDatabaseUuid,
+} from '@/lib/validation/uuid';
+
 // ── Common building blocks ─────────────────────────────────
 
-export const databaseUuidSchema = z.string().regex(
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
-  'Invalid UUID',
-);
+export { DATABASE_UUID_PATTERN, DATABASE_UUID_REGEX, databaseUuidSchema, isDatabaseUuid };
 const uuid = databaseUuidSchema;
 const rmMoney = z.number().finite().min(0.01).max(100_000).multipleOf(0.01);
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -189,7 +193,7 @@ export const walletApproverPatchSchema = z.object({
 
 // ── Idempotency ────────────────────────────────────────────
 
-export const idempotencyHeaderSchema = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i).or(z.string().min(16).max(128));
+export const idempotencyHeaderSchema = z.string().regex(DATABASE_UUID_REGEX).or(z.string().min(16).max(128));
 
 /** Reserve-now checkout for one event item: price, stock and slot are decided in SQL. */
 export const eventCheckoutSchema = z.object({

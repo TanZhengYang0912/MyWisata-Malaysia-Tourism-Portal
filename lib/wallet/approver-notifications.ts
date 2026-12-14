@@ -2,6 +2,7 @@ import { emailLocale } from '@/lib/email/copy';
 import { createServiceClient } from '@/lib/supabase/service';
 import { enqueueEmail } from '@/lib/email/outbox';
 import { z } from 'zod';
+import { databaseUuidSchema } from '@/lib/validation/schemas';
 
 export type ApproverNotificationInput = {
   withdrawalId: string;
@@ -20,11 +21,11 @@ export async function notifyWithdrawalApprovers(input: ApproverNotificationInput
 }
 
 const jobSchema = z.object({
-  withdrawalId: z.string().uuid(), cycle: z.number().int().positive(), stage: z.enum(['pending', 'pending_second_approval', 'overdue']), cursor: z.string().uuid().nullable(),
-  token: z.string().uuid(), customerUserId: z.string().uuid(),
+  withdrawalId: databaseUuidSchema, cycle: z.number().int().positive(), stage: z.enum(['pending', 'pending_second_approval', 'overdue']), cursor: databaseUuidSchema.nullable(),
+  token: databaseUuidSchema, customerUserId: databaseUuidSchema,
 });
 const recipientsSchema = z.array(z.object({
-  id: z.string().uuid(), email: z.string().nullable(), full_name: z.string().nullable(), preferred_locale: z.string().nullable(),
+  id: databaseUuidSchema, email: z.string().nullable(), full_name: z.string().nullable(), preferred_locale: z.string().nullable(),
 })).max(25);
 const deliveryBatchSchema = z.object({ stale: z.boolean(), recipients: recipientsSchema });
 

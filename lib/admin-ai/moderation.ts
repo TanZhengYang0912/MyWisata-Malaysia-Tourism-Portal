@@ -7,6 +7,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
+import { databaseUuidSchema } from '@/lib/validation/uuid';
 import { prepareExternalText, redactPII } from '@/lib/chatbot/pii';
 import { callGemini, type GeminiInlineImage } from './gemini';
 
@@ -137,7 +138,7 @@ export const aiResultSchema = z.object({
   }).strict()).max(20),
   feedbackDraft: z.string().trim().max(500).nullable(),
   photoAssessments: z.array(z.object({
-    imageId: z.string().uuid(),
+    imageId: databaseUuidSchema,
     status: z.enum(['appears_relevant', 'possible_conflict', 'unclear', 'could_not_analyse']),
     message: z.string().trim().min(1).max(300),
   }).strict()).max(5),

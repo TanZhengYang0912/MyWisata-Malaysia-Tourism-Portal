@@ -1,8 +1,9 @@
 import { z } from "zod";
+import { databaseUuidSchema } from "@/lib/validation/schemas";
 
 import { CAPABILITY_KEYS } from "@/lib/entitlements/types";
 
-const uuidSchema = z.string().uuid();
+const uuidSchema = databaseUuidSchema;
 const reasonSchema = z.string().trim().min(10).max(2000);
 const timestampSchema = z.string().datetime({ offset: true });
 const nullableTimestampSchema = timestampSchema.nullable();

@@ -115,7 +115,6 @@ const ORDER_STATUS_OPTIONS = [
 
 const FULFILMENT_STATUS_OPTIONS = [
   "pending",
-  "ready",
   "fulfilled",
   "cancelled",
 ] as const;
@@ -172,16 +171,20 @@ function fulfilmentItemFor(item: OrderItemData) {
   };
 }
 
+function displayFulfilStatus(status: string) {
+  return status === "ready" ? "pending" : status;
+}
+
 function isPreparingFoodOrder(order: VendorOrderData) {
-  if (order.status !== "paid" || order.vendor_fulfil_status !== "pending") return false;
-  const pendingItems = order.vendor_items.filter((item) => item.fulfil_status === "pending");
+  if (order.status !== "paid" || displayFulfilStatus(order.vendor_fulfil_status) !== "pending") return false;
+  const pendingItems = order.vendor_items.filter((item) => displayFulfilStatus(item.fulfil_status) === "pending");
   return pendingItems.length > 0 && pendingItems.every((item) => fulfilmentItemFor(item).categorySlug === "food");
 }
 
 function OrderFulfilmentHeader({
   stats,
 }: {
-  stats: { attention: number; ready: number; fulfilled: number; totalSales: number };
+  stats: { attention: number; fulfilled: number; totalSales: number };
 }) {
   const { t } = useTranslation("vendor");
   const popoverId = useId();
@@ -190,7 +193,7 @@ function OrderFulfilmentHeader({
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
 
-  const total = stats.attention + stats.ready + stats.fulfilled;
+  const total = stats.attention + stats.fulfilled;
 
   const cancelClose = useCallback(() => {
     if (closeTimerRef.current) {
@@ -242,7 +245,6 @@ function OrderFulfilmentHeader({
   }, [cancelClose, open]);
 
   const fulfilledPercent = total > 0 ? Math.round((stats.fulfilled / total) * 100) : 0;
-  const readyPercent = total > 0 ? Math.round((stats.ready / total) * 100) : 0;
   const attentionPercent = total > 0 ? Math.round((stats.attention / total) * 100) : 0;
 
   const segments = [
@@ -254,15 +256,6 @@ function OrderFulfilmentHeader({
       width: total > 0 ? (stats.fulfilled / total) * 100 : 0,
       barClass: "bg-emerald-500/85",
       dotClass: "bg-emerald-500",
-    },
-    {
-      key: "ready",
-      label: t("ui.orders.readyCount"),
-      count: stats.ready,
-      percent: readyPercent,
-      width: total > 0 ? (stats.ready / total) * 100 : 0,
-      barClass: "bg-primary/80",
-      dotClass: "bg-primary",
     },
     {
       key: "attention",
@@ -510,7 +503,6 @@ export default function VendorOrdersPage() {
   const [error, setError] = useState("");
   const [serverStats, setServerStats] = useState<{
     attention: number;
-    ready: number;
     fulfilled: number;
     totalSales: number;
   } | null>(null);
@@ -630,16 +622,15 @@ export default function VendorOrdersPage() {
 
   const pageStats = useMemo(() => {
     let attention = 0;
-    let ready = 0;
     let fulfilled = 0;
     let totalSales = 0;
     for (const order of items) {
-      if (order.vendor_fulfil_status === 'pending' || order.status === 'pending_payment') attention++;
-      else if (order.vendor_fulfil_status === 'ready') ready++;
-      else if (order.vendor_fulfil_status === 'fulfilled') fulfilled++;
+      const fulfilStatus = displayFulfilStatus(order.vendor_fulfil_status);
+      if (fulfilStatus === 'pending' || order.status === 'pending_payment') attention++;
+      else if (fulfilStatus === 'fulfilled') fulfilled++;
       totalSales += Number(order.vendor_total) || 0;
     }
-    return { attention, ready, fulfilled, totalSales };
+    return { attention, fulfilled, totalSales };
   }, [items]);
 
   const stats = serverStats ?? pageStats;
@@ -1000,12 +991,11 @@ export default function VendorOrdersPage() {
           embedded
           tabs={{
             ariaLabel: t("ui.listFilters.quickStatus"),
-            value: filters.fulfilStatus === "pending" ? "attention" : filters.fulfilStatus,
+            value: filters.fulfilStatus === "pending" || filters.fulfilStatus === "ready" ? "attention" : filters.fulfilStatus,
             onChange: applyQuickFilter,
             options: [
               { value: "", label: t("ui.orders.allOrders") },
               { value: "attention", label: t("ui.orders.needsAttention"), count: stats.attention },
-              { value: "ready", label: t("ui.status.ready"), count: stats.ready },
               { value: "fulfilled", label: t("ui.orders.completed"), count: stats.fulfilled },
               { value: "cancelled", label: t("ui.status.cancelled") },
             ],
@@ -1189,7 +1179,7 @@ export default function VendorOrdersPage() {
                             </div>
                           </div>
                         </div>
-                        <StatusBadge status={order.vendor_fulfil_status} label={isPreparingFoodOrder(order) ? t("ui.orders.preparing") : undefined} />
+                        <StatusBadge status={displayFulfilStatus(order.vendor_fulfil_status)} label={isPreparingFoodOrder(order) ? t("ui.orders.preparing") : undefined} />
                       </>
                     }
                     footer={
@@ -1409,7 +1399,7 @@ export default function VendorOrdersPage() {
                           {formatMYR(Number(order.vendor_total))}
                         </p>
                         <div>
-                          <StatusBadge status={order.vendor_fulfil_status} label={isPreparingFoodOrder(order) ? t("ui.orders.preparing") : undefined} />
+                          <StatusBadge status={displayFulfilStatus(order.vendor_fulfil_status)} label={isPreparingFoodOrder(order) ? t("ui.orders.preparing") : undefined} />
                           {secondaryStatus && (
                             <span className="mt-1 block text-[11px] text-muted-foreground">
                               {secondaryStatus}
@@ -1509,7 +1499,7 @@ export default function VendorOrdersPage() {
                   {t("ui.orders.overallFulfilment")}
                 </span>
                 <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
-                  <StatusBadge status={selectedItem.vendor_fulfil_status} label={isPreparingFoodOrder(selectedItem) ? t("ui.orders.preparing") : undefined} />
+                  <StatusBadge status={displayFulfilStatus(selectedItem.vendor_fulfil_status)} label={isPreparingFoodOrder(selectedItem) ? t("ui.orders.preparing") : undefined} />
                   {selectedOrderAction && selectedOrderAction !== "review" ? (
                     <button
                       type="button"
@@ -1587,8 +1577,8 @@ export default function VendorOrdersPage() {
                       </div>
                       <div className="flex items-center gap-3">
                         <StatusBadge
-                          status={item.fulfil_status}
-                          label={selectedItem.status === "paid" && item.fulfil_status === "pending" && fulfilmentItemFor(item).categorySlug === "food" ? t("ui.orders.preparing") : undefined}
+                          status={displayFulfilStatus(item.fulfil_status)}
+                          label={selectedItem.status === "paid" && displayFulfilStatus(item.fulfil_status) === "pending" && fulfilmentItemFor(item).categorySlug === "food" ? t("ui.orders.preparing") : undefined}
                         />
                         {itemAction && selectedOrderAction === "review" && (
                           <button

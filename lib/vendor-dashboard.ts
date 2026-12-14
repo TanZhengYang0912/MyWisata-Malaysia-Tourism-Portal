@@ -417,7 +417,7 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
     .map((order) => ({
       ...order,
       product_name: order.item_count > 1 ? order.product_name + ' + ' + (order.item_count - 1) + ' more' : order.product_name,
-      fulfil_status: order.fulfil_statuses.includes('pending') ? 'pending' : order.fulfil_statuses.includes('ready') ? 'ready' : order.fulfil_statuses.every((status) => status === 'fulfilled') ? 'fulfilled' : order.fulfil_statuses[0] || 'pending',
+      fulfil_status: order.fulfil_statuses.includes('pending') || order.fulfil_statuses.includes('ready') ? 'pending' : order.fulfil_statuses.every((status) => status === 'fulfilled') ? 'fulfilled' : order.fulfil_statuses[0] || 'pending',
     }));
   const totalRevenue = sumRevenue(currentItems, salesMode);
   const previousRevenue = sumRevenue(previousItems, salesMode);

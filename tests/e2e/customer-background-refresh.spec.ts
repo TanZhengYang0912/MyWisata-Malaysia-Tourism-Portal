@@ -367,7 +367,7 @@ test("keeps profile drafts while two tabs refresh saved cards and mocked affilia
     const profileProbe = await readProbe(pageA);
 
     await pageA.goto(new URL("/customer/saved", baseURL!).href, { waitUntil: "domcontentloaded" });
-    await expect(pageA.getByRole("heading", { name: "Saved places & items", exact: true })).toBeVisible({ timeout: 60_000 });
+    await expect(pageA.getByRole("heading", { name: "Saved Places & Items", exact: true })).toBeVisible({ timeout: 60_000 });
     const placesTab = pageA.getByRole("tab", { name: /^places\s+\d+$/i });
     await placesTab.click();
     await expect(placesTab).toHaveAttribute("aria-selected", "true");

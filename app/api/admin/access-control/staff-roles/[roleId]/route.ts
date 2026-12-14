@@ -2,11 +2,11 @@ import { z } from "zod";
 
 import { mutationReceipt } from "@/app/api/admin/access-control/_shared";
 import { requireStaffRoleManagementSuperAdmin } from "@/lib/staff-permissions/server";
-import { apiFail, parseBody } from "@/lib/validation/schemas";
+import { apiFail, parseBody, databaseUuidSchema } from "@/lib/validation/schemas";
 
 type Context = { params: Promise<{ roleId: string }> };
 
-const roleIdSchema = z.string().uuid();
+const roleIdSchema = databaseUuidSchema;
 const updateStaffRoleSchema = z.object({
   name: z.string().trim().min(1).max(20),
   description: z.string().trim().max(100).nullable().optional().default(null),

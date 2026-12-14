@@ -2,11 +2,11 @@ import { z } from 'zod';
 import { requireKycReviewer } from '@/lib/kyc/reviewer-auth';
 import { createServiceClient } from '@/lib/supabase/service';
 import { hashICWithHmac } from '@/lib/kyc/hash';
-import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
+import { apiFail, apiOk, parseBody, databaseUuidSchema } from '@/lib/validation/schemas';
 import { issueKycServiceOperationTicket } from '@/lib/kyc/service-operation-ticket';
 import { verifyManualPassportFields } from '@/lib/kyc/ocr';
 
-const uuid = z.string().uuid();
+const uuid = databaseUuidSchema;
 const schema = z.object({
   submissionId: uuid,
   expectedVersion: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
@@ -54,7 +54,7 @@ export async function POST(request: Request) {
 
   const { data: claims, error: claimsError } = await db.auth.getClaims();
   const sessionId = claims?.claims?.session_id;
-  if (claimsError || typeof sessionId !== 'string' || !z.string().uuid().safeParse(sessionId).success) {
+  if (claimsError || typeof sessionId !== 'string' || !databaseUuidSchema.safeParse(sessionId).success) {
     return apiFail('AUTHORIZATION_UNAVAILABLE', 'Unable to verify reviewer session', 503);
   }
 

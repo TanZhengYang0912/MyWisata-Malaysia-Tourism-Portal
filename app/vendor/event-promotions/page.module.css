@@ -7,8 +7,10 @@
 }
 
 .calendar :global(.mw-customer-calendar) {
-  padding: 0.75rem;
-  border-radius: 1rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   box-shadow: none;
 }
 
@@ -194,7 +196,7 @@
   }
 
   .calendar :global(.mw-customer-calendar) {
-    padding: 0.5rem;
+    padding: 0;
   }
 
   .calendar :global(.fc .fc-daygrid-day-frame) {

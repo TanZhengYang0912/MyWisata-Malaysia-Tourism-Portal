@@ -121,11 +121,11 @@
       "description": "Dasar privasi, terma dan data anda"
     },
     "vendorPortal": {
-      "label": "Portal Vendor",
+      "label": "Tukar ke Portal Vendor",
       "description": "Urus perniagaan dan outlet anda"
     },
     "eventVendorPortal": {
-      "label": "Portal Vendor Acara",
+      "label": "Tukar ke Portal Vendor Acara",
       "description": "Urus gerai acara dan tempahan anda"
     }
   },
@@ -1298,6 +1298,9 @@
       "unavailableProductHelp": "Buangnya daripada troli untuk meneruskan. Item dan pilihan lain dikekalkan.",
       "availabilityLoadError": "Ketersediaan item ini tidak dapat diperiksa",
       "availabilityLoadHelp": "Troli anda tidak berubah. Cuba semak ketersediaan sekali lagi sebelum membuang item.",
+      "loadingItems": "Menyemak item troli anda…",
+      "removeAllUnavailable": "Buang semua tidak tersedia",
+      "removingUnavailable": "Membuang…",
       "explore": "Teroka pengalaman",
       "continueShopping": "Teruskan membeli-belah",
       "title": "Troli anda",
@@ -2273,8 +2276,9 @@
       "refundReasonOther": "Sebab lain",
       "refundDetailsLabel": "Penerangan lanjut",
       "refundDetailsPlaceholder": "Sila berikan maklumat lanjut tentang permohonan bayaran balik anda (minimum 5 aksara)...",
+      "refundDetailsOptionalPlaceholder": "Pilihan: tambah butiran lanjut untuk membantu pasukan kami menyemak permohonan anda...",
       "refundDetailsRequired": "Untuk “Sebab lain”, masukkan sekurang-kurangnya 5 aksara supaya pasukan kami boleh menyemak permohonan anda.",
-      "refundPolicyNotice": "Permohonan bayaran balik tertakluk kepada polisi vendor dan akan disemak dalam tempoh 1-3 hari bekerja.",
+      "refundPolicyNotice": "Permohonan bayaran balik merangkumi keseluruhan pesanan dan menjeda pas aktif semasa disemak oleh pasukan MYLawatan dalam tempoh 1-3 hari bekerja (tertakluk kepada polisi vendor).",
       "submitRefund": "Hantar Permohonan Bayaran Balik",
       "taxInvoice": "Invois Cukai & Resit Rasmi",
       "issuedTo": "Dibilkan kepada",
@@ -3173,6 +3177,7 @@
       "retry": "Cuba lagi",
       "qrAlt": "Kod QR pas pelanggan dinamik MYLawatan",
       "generating": "Menyediakan pas anda...",
+      "qrUnavailable": "Kod QR pas tidak tersedia",
       "expiresIn": "Segar semula automatik · {{seconds}}s lagi",
       "expired": "Menyegarkan kod...",
       "refresh": "Segar semula",
@@ -3180,8 +3185,11 @@
       "copiedCode": "Kod imbasan disalin",
       "readyItemsHeading_one": "Sedia ditebus ({{count}})",
       "readyItemsHeading_other": "Sedia ditebus ({{count}})",
+      "readyItemsHeadingPending": "Sedia ditebus",
       "viewAllOrders": "Lihat semua pesanan",
       "loadingItems": "Menyemak pas aktif anda...",
+      "itemsLoadFailed": "Tidak dapat menyemak pas aktif anda buat masa ini. Pesanan berbayar anda masih tersedia di Pesanan Saya.",
+      "emptyTitle": "Tiada item sedia ditebus lagi",
       "emptyState": "Tiada tiket, pengambilan atau baucar kedai yang aktif buat masa ini. Tempahan berbayar atau baucar baharu akan dipaparkan di sini secara automatik.",
       "kinds": {
         "ticket": "Tiket",
@@ -3284,7 +3292,21 @@
       "productsAvailable_other": "{{count}} produk tersedia",
       "moreProducts_one": "+{{count}} lagi",
       "moreProducts_other": "+{{count}} lagi",
-      "endsShort": "Tamat"
+      "endsShort": "Tamat",
+      "voucherCount_one": "{{count}} baucar",
+      "voucherCount_other": "{{count}} baucar",
+      "branchCount_one": "{{count}} cawangan",
+      "branchCount_other": "{{count}} cawangan",
+      "viewVouchers": "Lihat baucar",
+      "upToPercentOff": "Sehingga {{value}}% diskaun",
+      "upToFixedOff": "Sehingga RM{{value}} diskaun",
+      "allBranches": "Semua cawangan",
+      "activeVouchers_one": "Sedia digunakan ({{count}})",
+      "activeVouchers_other": "Sedia digunakan ({{count}})",
+      "pastVouchers_one": "Baucar terdahulu ({{count}})",
+      "pastVouchers_other": "Baucar terdahulu ({{count}})",
+      "redemptionFilterLabel": "Cara penebusan",
+      "locationFilterLabel": "Lokasi"
     },
     "promotionCampaigns": {
       "locationVendorSummary": "{{locations}} · {{vendors}}",

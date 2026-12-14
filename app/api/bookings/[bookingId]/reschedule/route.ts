@@ -1,10 +1,10 @@
 import { authorizeOrder } from '@/lib/checkout/order-access';
-import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
+import { apiFail, apiOk, parseBody, databaseUuidSchema } from '@/lib/validation/schemas';
 import { z } from 'zod';
 import { createServiceClient } from '@/lib/supabase/service';
 import { emitVendorNotification } from '@/lib/vendor-notifications/emit';
 
-const schema = z.object({ slotId: z.string().uuid() }).strict();
+const schema = z.object({ slotId: databaseUuidSchema }).strict();
 interface Props { params: Promise<{ bookingId: string }> }
 
 export async function POST(request: Request, { params }: Props) {

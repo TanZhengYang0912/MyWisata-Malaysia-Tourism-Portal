@@ -5,6 +5,26 @@ import { useTranslation } from "react-i18next";
 import { AlertCircle, Check, RotateCcw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
+export type PublicRefundStatus = {
+  status: "pending" | "approved" | "processed" | "rejected" | "failed" | "unknown";
+  amount: number;
+  createdAt: string;
+  processedAt: string | null;
+};
+
+export function pendingRefundStatus(
+  data: { amount?: number | string; created_at?: string } | null | undefined,
+  orderTotal: number,
+): PublicRefundStatus {
+  const amount = Number(data?.amount);
+  return {
+    status: "pending",
+    amount: Number.isFinite(amount) && amount > 0 ? amount : orderTotal,
+    createdAt: data?.created_at || new Date().toISOString(),
+    processedAt: null,
+  };
+}
+
 export type RefundRequestItem = {
   qty: number;
   label: string;
@@ -15,6 +35,7 @@ type RefundRequestDialogProps = {
   summary?: string;
   items?: readonly RefundRequestItem[];
   submitting?: boolean;
+  error?: string | null;
   onCancel: () => void;
   onConfirm: (reason: string, reasonCode?: string) => void;
 };
@@ -27,15 +48,43 @@ const REFUND_REASON_OPTIONS = [
   { value: "other", key: "ui.orders.refundReasonOther" },
 ];
 
+const MAX_REFUND_REASON_LENGTH = 500;
+
+export function formatRefundItemLabel(activityName: string, variantLabel?: string | null): string {
+  const name = activityName.trim();
+  const variant = variantLabel?.trim() ?? "";
+  if (!variant) return name;
+
+  const lowerName = name.toLowerCase();
+  const lowerVariant = variant.toLowerCase();
+  if (
+    lowerName === lowerVariant ||
+    lowerName.endsWith(`(${lowerVariant})`) ||
+    lowerName.endsWith(` ${lowerVariant}`) ||
+    lowerName.endsWith(`-${lowerVariant}`)
+  ) {
+    return name;
+  }
+  return `${name} (${variant})`;
+}
+
 export function createRefundReasonSubmission(
   reasonType: string,
   customReason: string,
   translate: (key: string) => string,
 ): { reason: string; reasonCode: string } | null {
   const details = customReason.trim();
-  if (reasonType === "other") return details.length >= 5 ? { reason: details, reasonCode: "other" } : null;
+  if (reasonType === "other") {
+    return details.length >= 5
+      ? { reason: details.slice(0, MAX_REFUND_REASON_LENGTH), reasonCode: "other" }
+      : null;
+  }
   const option = REFUND_REASON_OPTIONS.find((candidate) => candidate.value === reasonType) ?? REFUND_REASON_OPTIONS[0];
-  return { reason: translate(option.key), reasonCode: option.value };
+  const label = translate(option.key).trim();
+  const reason = details.length > 0
+    ? `${label}: ${details}`.slice(0, MAX_REFUND_REASON_LENGTH)
+    : label.slice(0, MAX_REFUND_REASON_LENGTH);
+  return { reason, reasonCode: option.value };
 }
 
 export function RefundRequestDialog({
@@ -43,6 +92,7 @@ export function RefundRequestDialog({
   summary,
   items = [],
   submitting = false,
+  error = null,
   onCancel,
   onConfirm,
 }: RefundRequestDialogProps) {
@@ -58,6 +108,17 @@ export function RefundRequestDialog({
     setCustomReason("");
     setValidationMessage(null);
   }, [open, summary]);
+
+  useEffect(() => {
+    if (!open) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape" && !submitting) {
+        onCancel();
+      }
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [open, submitting, onCancel]);
 
   if (!open) return null;
 
@@ -78,9 +139,15 @@ export function RefundRequestDialog({
       role="dialog"
       aria-modal="true"
       aria-labelledby="refund-request-dialog-title"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !submitting) onCancel();
+      }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/50 p-4 backdrop-blur-sm animate-in fade-in duration-200"
     >
-      <div className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-border bg-card p-6 shadow-2xl animate-in zoom-in-95 duration-200 sm:p-7">
+      <div
+        onMouseDown={(event) => event.stopPropagation()}
+        className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-border bg-card p-6 shadow-2xl animate-in zoom-in-95 duration-200 sm:p-7"
+      >
         <button
           type="button"
           onClick={onCancel}
@@ -92,8 +159,8 @@ export function RefundRequestDialog({
         </button>
 
         <div className="flex items-start gap-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-300">
-            <RotateCcw size={22} />
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-primary/[0.08] text-primary dark:bg-primary/20 dark:text-foreground">
+            <RotateCcw size={20} />
           </div>
           <div className="pr-6">
             <h2 id="refund-request-dialog-title" className="text-xl font-bold tracking-tight text-foreground">
@@ -104,7 +171,7 @@ export function RefundRequestDialog({
         </div>
 
         {items.length > 0 && (
-          <div className="mt-5 rounded-xl border border-border bg-secondary/30 p-3.5">
+          <div className="mt-5 rounded-xl border border-border bg-secondary/35 p-3.5">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               {t("ui.orders.refundableItems")}
             </p>
@@ -139,7 +206,10 @@ export function RefundRequestDialog({
                     name="refundReason"
                     value={option.value}
                     checked={reasonType === option.value}
-                    onChange={() => setReasonType(option.value)}
+                    onChange={() => {
+                      setReasonType(option.value);
+                      if (validationMessage) setValidationMessage(null);
+                    }}
                     className="sr-only"
                   />
                   {reasonType === option.value && <Check size={14} className="text-primary" />}
@@ -155,27 +225,42 @@ export function RefundRequestDialog({
             <textarea
               id="refund-request-details"
               rows={3}
+              maxLength={450}
               value={customReason}
               onChange={(event) => {
                 setCustomReason(event.target.value);
                 if (validationMessage) setValidationMessage(null);
               }}
-              placeholder={t("ui.orders.refundDetailsPlaceholder")}
+              placeholder={
+                reasonType === "other"
+                  ? t("ui.orders.refundDetailsPlaceholder")
+                  : t("ui.orders.refundDetailsOptionalPlaceholder")
+              }
               className="mt-2 w-full rounded-xl border border-border bg-background p-3 text-xs text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
             />
-            {validationMessage && <p role="alert" className="mt-2 text-sm text-destructive">{validationMessage}</p>}
+            {validationMessage && <p role="alert" className="mt-2 text-xs font-medium text-destructive">{validationMessage}</p>}
           </div>
 
-          <div className="flex gap-2.5 rounded-xl border border-amber-200 bg-amber-50/70 dark:bg-amber-500/10 p-3 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-300">
-            <AlertCircle size={16} className="mt-0.5 shrink-0" />
+          {error && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200"
+            >
+              <AlertCircle size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <div className="flex gap-2.5 rounded-xl border border-border bg-secondary/45 p-3 text-xs text-muted-foreground">
+            <AlertCircle size={15} className="mt-0.5 shrink-0 text-primary/70" aria-hidden="true" />
             <p>{t("ui.orders.refundPolicyNotice")}</p>
           </div>
 
-          <div className="flex items-center justify-end gap-3 border-t border-border pt-3">
-            <Button type="button" variant="outline" className="rounded-xl" onClick={onCancel} disabled={submitting}>
+          <div className="flex items-center justify-end gap-2.5 border-t border-border pt-3.5">
+            <Button type="button" variant="outline" className="rounded-full" onClick={onCancel} disabled={submitting}>
               {t("ui.actions.cancel")}
             </Button>
-            <Button type="submit" disabled={submitting} className="rounded-xl bg-primary font-semibold text-white hover:bg-primary/90">
+            <Button type="submit" disabled={submitting} className="rounded-full bg-primary font-semibold text-primary-foreground hover:bg-primary/90">
               {submitting ? t("ui.states.submitting") : t("ui.orders.submitRefund")}
             </Button>
           </div>

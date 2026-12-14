@@ -123,6 +123,7 @@ export const CUSTOMER_I18N_FILES = [
   "components/customer/customer-capability-gate-dialog.tsx",
   "components/customer/customer-page-shell.tsx",
   "components/customer/customer-breadcrumbs.tsx",
+  "components/customer/customer-preferences-menu.tsx",
   "components/customer/customer-primary-navigation.tsx",
   "components/customer/kyc-photo-preview.tsx",
   "components/customer/kyc-document-camera-dialog.tsx",

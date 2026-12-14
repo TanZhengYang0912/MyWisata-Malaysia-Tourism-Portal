@@ -2147,7 +2147,7 @@ input[type="checkbox"]:disabled {
 }
 
 /* Unified calm filter-count pills & clean tabular sans across ALL opted-in workspaces */
-[data-vp-shell] [role="group"] button .tabular-nums {
+[data-vp-shell] [role="group"] button [data-vp-tab-count] {
   background: var(--vp-soft);
   border-radius: 7px;
   color: var(--muted-foreground);
@@ -2155,12 +2155,16 @@ input[type="checkbox"]:disabled {
   font-size: 0.72rem;
   font-weight: 600;
 }
-[data-vp-shell] [role="group"] button[aria-pressed="true"] .tabular-nums {
+[data-vp-shell] [role="group"] button[aria-pressed="true"] [data-vp-tab-count] {
   background: color-mix(in srgb, var(--primary) 11%, var(--vp-sheet));
   color: var(--primary);
 }
 [data-vp-shell] .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+.vp-chart-empty-grid {
+  -webkit-mask-image: radial-gradient(ellipse 34% 62% at 50% 50%, transparent 0%, rgba(0, 0, 0, 0.14) 58%, #000 100%);
+  mask-image: radial-gradient(ellipse 34% 62% at 50% 50%, transparent 0%, rgba(0, 0, 0, 0.14) 58%, #000 100%);
 }
 
 /* Level 0 — Pure Neutral Ambient Environment (zero blue color-cast, subtle white top sheen in Glass mode) */

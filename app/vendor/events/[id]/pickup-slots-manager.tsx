@@ -37,7 +37,7 @@ const ERROR_KEYS: Record<string, string> = {
 };
 
 const FIELD_CLASS =
-  'mt-1.5 h-10 w-full rounded-lg border border-[#D1D5DB] bg-card px-3 text-sm text-foreground shadow-none outline-none transition-[border-color,box-shadow] focus:outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 dark:border-border dark:bg-card';
+  'mt-1.5 h-10 w-full rounded-lg border border-border/75 bg-background/75 px-3 text-sm text-foreground shadow-none outline-none transition-[border-color,background-color,box-shadow] hover:border-border focus:outline-none focus-visible:border-primary focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-primary/20 dark:bg-white/[0.04]';
 
 /** Pickup windows customers choose from: the same every day, plus extras on chosen dates. */
 export function PickupSlotsManager({ vendorId, registrationId, slots, location, onSaved }: Props) {
@@ -119,9 +119,9 @@ export function PickupSlotsManager({ vendorId, registrationId, slots, location, 
             size="sm"
             variant="outline"
             onClick={() => setShowAddForm(true)}
-            className="h-9 shrink-0 px-3.5 text-xs font-semibold"
+            className="h-8 shrink-0 rounded-full px-3.5 text-xs font-semibold"
           >
-            <AddCircleIcon size={15} aria-hidden="true" />
+            <AddCircleIcon size={14} aria-hidden="true" />
             {t('ui.events.pickup.addSlot')}
           </Button>
         )}
@@ -132,7 +132,7 @@ export function PickupSlotsManager({ vendorId, registrationId, slots, location, 
           {t('ui.events.pickup.none')}
         </p>
       ) : (
-        <ul className="divide-y divide-[#F1F3F7] dark:divide-border">
+        <ul className="divide-y divide-border/60">
           {orderedSlots.map((slot) => (
             <li key={slot.id} className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1 text-sm">
               <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">

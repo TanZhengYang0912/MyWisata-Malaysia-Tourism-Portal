@@ -2,7 +2,6 @@
 
 import { useState, type ReactNode } from 'react';
 import { AltArrowRightIcon } from '@solar-icons/react/linear/alt-arrow-right';
-import { BagCheckIcon } from '@solar-icons/react/linear/bag-check';
 import { CheckCircleIcon } from '@solar-icons/react/linear/check-circle';
 import { ClockCircleIcon } from '@solar-icons/react/linear/clock-circle';
 import { CloseCircleIcon } from '@solar-icons/react/linear/close-circle';
@@ -47,13 +46,11 @@ function matchesTab(order: RecentOrder, tab: OrderTab) {
 function FulfilmentGlyph({ status }: { status: string }) {
   if (status === 'fulfilled') return <CheckCircleIcon size={14} className="shrink-0 text-muted-foreground" aria-hidden="true" />;
   if (status === 'cancelled') return <CloseCircleIcon size={14} className="shrink-0 text-muted-foreground" aria-hidden="true" />;
-  if (status === 'ready') return <BagCheckIcon size={14} className="shrink-0 text-primary dark:text-foreground" aria-hidden="true" />;
   return <ClockCircleIcon size={14} className="shrink-0 text-muted-foreground" aria-hidden="true" />;
 }
 
 function fulfilmentLabelKey(status: string) {
   if (status === 'fulfilled') return 'ui.dashboard.home.orders.fulfilled';
-  if (status === 'ready') return 'ui.dashboard.home.orders.ready';
   if (status === 'cancelled') return 'ui.dashboard.home.orders.cancelled';
   return 'ui.dashboard.home.orders.pending';
 }

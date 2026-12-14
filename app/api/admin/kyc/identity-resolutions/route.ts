@@ -2,14 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 
 import { requireKycReviewer } from '@/lib/kyc/reviewer-auth';
-import { apiFail, parseBody } from '@/lib/validation/schemas';
+import { apiFail, parseBody, databaseUuidSchema } from '@/lib/validation/schemas';
 
 export async function GET(request: Request) {
   const { db, user, response } = await requireKycReviewer();
   if (response) return response;
   if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
   const submissionId = new URL(request.url).searchParams.get('submissionId');
-  if (!submissionId || !z.string().uuid().safeParse(submissionId).success) return apiFail('VALIDATION_FAILED', 'A valid KYC case is required', 422);
+  if (!submissionId || !databaseUuidSchema.safeParse(submissionId).success) return apiFail('VALIDATION_FAILED', 'A valid KYC case is required', 422);
   const { data, error } = await db.rpc('get_my_kyc_identity_resolution_for_case', { p_submission_id: submissionId });
   if (error) {
     if (error.message.includes('permission_required')) return apiFail('FORBIDDEN', 'Identity resolution permission required', 403);
@@ -33,11 +33,11 @@ export async function GET(request: Request) {
 }
 
 const schema = z.object({
-  submissionId: z.string().uuid(),
+  submissionId: databaseUuidSchema,
   kind: z.enum(['replacement', 'legacy_conflict', 'ownership_correction']),
   reasonCode: z.enum(['legacy_resolution', 'identity_replacement']),
   supportTicketRef: z.string().trim().regex(/^[A-Za-z0-9_-]{1,80}$/).optional(),
-  operationId: z.string().uuid().optional(),
+  operationId: databaseUuidSchema.optional(),
 }).strict();
 
 export async function POST(request: Request) {

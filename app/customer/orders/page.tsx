@@ -54,11 +54,11 @@ function OrderStatusDot({ status, refundedLabel }: { status: string; refundedLab
     ? refundedLabel
     : (STATUS_LABEL_KEYS[status] ? t(STATUS_LABEL_KEYS[status]) : status);
   const tone = status === "PAID" || status === "COMPLETED"
-    ? { dot: "bg-emerald-500", text: "text-emerald-700 dark:text-emerald-300" }
+    ? { dot: "bg-emerald-600/80 dark:bg-emerald-400", text: "text-emerald-800/90 dark:text-emerald-300" }
     : status === "PENDING_PAYMENT"
-      ? { dot: "bg-amber-500", text: "text-amber-700 dark:text-amber-300" }
+      ? { dot: "bg-amber-500/85 dark:bg-amber-400", text: "text-amber-800/90 dark:text-amber-300" }
       : status === "CANCELLED"
-        ? { dot: "bg-rose-500", text: "text-rose-700 dark:text-rose-300" }
+        ? { dot: "bg-rose-500/75 dark:bg-rose-400", text: "text-rose-800/80 dark:text-rose-300" }
         : { dot: "bg-slate-400", text: "text-muted-foreground" };
 
   return (

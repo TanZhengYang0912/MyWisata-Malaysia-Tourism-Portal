@@ -61,9 +61,45 @@ describe("VoucherTicket", () => {
     expect(html).toContain("Ends 10 Oct 2026");
   });
 
-  it("renders the eligible-products strip under the ticket", () => {
+  it("renders the eligible-products strip under the ticket without extra divider or notch clutter", () => {
     const html = render({ strip: <section aria-label="All eligible products">5 products available</section> });
     expect(html).toContain('aria-label="All eligible products"');
+    expect(html).toContain("5 products available");
+    expect(html).not.toContain("data-ticket-notch");
+  });
+
+  it("supports muted inactive styling and omits an empty availability label", () => {
+    const html = render({ muted: true, availabilityLabel: "" });
+    expect(html).toContain('data-muted="true"');
+    expect(html).not.toContain("1 remaining");
+  });
+
+  it("renders the voucher code in a compact copyable box with accessible copy label", () => {
+    const html = render({
+      code: "MYW-OUTLET-MELAKARIVE-814905D8",
+      codeLabel: "Voucher code",
+      codeCopyLabels: { copy: "Copy voucher code", copied: "Copied!" },
+    });
+    expect(html).toContain("MYW-OUTLET-MELAKARIVE-814905D8");
+    expect(html).toContain('aria-label="Copy voucher code"');
+  });
+
+  it("omits the left cover photo column in compact drawer mode while keeping offer, stub, and strip", () => {
+    const html = renderToStaticMarkup(
+      <VoucherTicket
+        compact
+        offer={{
+          ...base,
+          strip: <section aria-label="All eligible products">5 products available</section>,
+        }}
+      >
+        <button type="button">Claim</button>
+      </VoucherTicket>,
+    );
+    expect(html).toContain('data-compact="true"');
+    expect(html).not.toContain('src="/outlet.jpg"');
+    expect(html).toContain("RM0.01 off");
+    expect(html).toContain(">Claim<");
     expect(html).toContain("5 products available");
   });
 });

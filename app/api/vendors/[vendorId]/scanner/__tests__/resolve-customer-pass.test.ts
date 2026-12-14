@@ -647,4 +647,24 @@ describe("POST /api/vendors/[vendorId]/scanner/resolve — unified customer pass
     expect(failResponse.status).toBe(500);
     await expect(failResponse.json()).resolves.toMatchObject({ error: { code: "SCAN_NOT_RECORDED" } });
   });
+
+  it("returns 503 PASS_CONFIG_UNAVAILABLE instead of throwing when signing secret is missing in production", async () => {
+    const token = issueCustomerPassToken(customerUserId, { secret: passSecret }).token;
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("CUSTOMER_PASS_QR_SECRET", "");
+    vi.stubEnv("TICKET_QR_SECRET", "");
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      const response = await resolveScan({ rawValue: token, outletId });
+      expect(response.status).toBe(503);
+      await expect(response.json()).resolves.toMatchObject({
+        error: { code: "PASS_CONFIG_UNAVAILABLE" },
+      });
+      const loggedLines = errorSpy.mock.calls.map((args) => String(args[0]));
+      expect(loggedLines.some((line) => line.includes("scanner_customer_pass_signing_config_missing"))).toBe(true);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
 });

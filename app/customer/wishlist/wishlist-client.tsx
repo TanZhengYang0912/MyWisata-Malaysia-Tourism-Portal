@@ -2,17 +2,17 @@
 
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
-import { useEffect, useRef, useState, useTransition, type RefObject } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/providers/auth";
 import { Bookmark, Compass, Search, X } from "lucide-react";
 import type { ComputedActivity } from "@/backend/core/types";
 import { ActivityCard } from "@/components/customer/activity-card";
+import { CardCarousel } from "@/components/customer/card-carousel";
 import { ProductCard } from "@/components/customer/product-card";
 import { toDiscoveryCatalogueCard } from "@/lib/customer/product-catalogue";
 import { CustomerPageHeader, CustomerPageShell } from "@/components/customer/customer-page-shell";
 import { SavedDestinationCard } from "@/components/customer/saved-destination-card";
-import { Pagination } from "@/components/shared/pagination";
 import { useSavedDestinations } from "@/components/providers/saved-destinations";
 import { useWishlist } from "@/components/providers/wishlist";
 import { groupAccommodationByProperty } from "@/lib/customer/discovery-ranking";
@@ -20,10 +20,6 @@ import { MALAYSIA_DESTINATIONS } from "@/lib/customer/malaysia-destinations";
 
 type SavedDestinationRow = { state: string; savedAt: string };
 type SavedTab = "all" | "places" | "experiences";
-
-const PLACES_PAGE_SIZE = 6;
-const HOTELS_PAGE_SIZE = 12;
-const EXPERIENCES_PAGE_SIZE = 12;
 
 function matchesSearch(fields: Array<string | null | undefined>, query: string): boolean {
   if (!query) return true;
@@ -71,23 +67,17 @@ function EmptySearchState({ onClear }: { onClear: () => void }) {
 export function SavedHubClient({ ownerId, activities, destinations, hotelRooms = [] }: { ownerId: string; activities: ComputedActivity[]; destinations: SavedDestinationRow[]; hotelRooms?: ComputedActivity[] }) {
   const { t: tCustomer } = useTranslation("customer");
   const { currentUser, loading: authLoading } = useAuth();
-  const { savedStates, savedAt, hydrated: placesHydrated, denied: placesDenied } = useSavedDestinations();
+  const { savedStates, hydrated: placesHydrated, denied: placesDenied } = useSavedDestinations();
   const { savedIds, hydrated: productsHydrated, savedOutletIds, outletHydrated, denied, outletDenied, revision } = useWishlist();
   const router = useRouter();
   const [refreshingCards, startRefresh] = useTransition();
   const attemptedRefresh = useRef("");
-  const placesSectionRef = useRef<HTMLElement>(null);
-  const hotelsSectionRef = useRef<HTMLElement>(null);
-  const experiencesSectionRef = useRef<HTMLElement>(null);
   const owned = !authLoading && currentUser?.id === ownerId;
   const needsOwnerSnapshot = !authLoading && Boolean(currentUser) && !owned;
   useEffect(() => { attemptedRefresh.current = ""; }, [currentUser?.id, ownerId]);
 
   const [tab, setTab] = useState<SavedTab>("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [placesPage, setPlacesPage] = useState(1);
-  const [hotelsPage, setHotelsPage] = useState(1);
-  const [experiencesPage, setExperiencesPage] = useState(1);
 
   // Server snapshots remain useful after an initial read failure, but never
   // after denial or for a different authenticated owner.
@@ -98,7 +88,7 @@ export function SavedHubClient({ ownerId, activities, destinations, hotelRooms =
   const effectiveSavedIds = denied ? new Set<string>() : productsHydrated ? savedIds : initialProductIds;
   const savedProducts = activities.filter((activity) => effectiveSavedIds.has(activity.id));
   const destinationRows = placesHydrated
-    ? [...savedStates].map((state) => ({ state, savedAt: savedAt.get(state) ?? "" }))
+    ? [...savedStates].map((state) => ({ state, savedAt: "" }))
     : destinations;
   const savedPlaces = destinationRows
     .filter((destination) => effectiveSavedStates.has(destination.state))
@@ -132,41 +122,6 @@ export function SavedHubClient({ ownerId, activities, destinations, hotelRooms =
   const showPlaces = tab === "all" || tab === "places";
   const showExperiences = tab === "all" || tab === "experiences";
   const hasVisibleContent = (showPlaces && filteredPlaces.length > 0) || (showExperiences && (filteredHotels.length > 0 || filteredProducts.length > 0));
-
-  const placesTotalPages = Math.max(1, Math.ceil(filteredPlaces.length / PLACES_PAGE_SIZE));
-  const safePlacesPage = Math.min(placesPage, placesTotalPages);
-  const pagedPlaces = filteredPlaces.slice((safePlacesPage - 1) * PLACES_PAGE_SIZE, safePlacesPage * PLACES_PAGE_SIZE);
-
-  const hotelsTotalPages = Math.max(1, Math.ceil(filteredHotels.length / HOTELS_PAGE_SIZE));
-  const safeHotelsPage = Math.min(hotelsPage, hotelsTotalPages);
-  const pagedHotels = filteredHotels.slice((safeHotelsPage - 1) * HOTELS_PAGE_SIZE, safeHotelsPage * HOTELS_PAGE_SIZE);
-
-  const experiencesTotalPages = Math.max(1, Math.ceil(filteredProducts.length / EXPERIENCES_PAGE_SIZE));
-  const safeExperiencesPage = Math.min(experiencesPage, experiencesTotalPages);
-  const pagedProducts = filteredProducts.slice((safeExperiencesPage - 1) * EXPERIENCES_PAGE_SIZE, safeExperiencesPage * EXPERIENCES_PAGE_SIZE);
-
-  function resetPages() {
-    setPlacesPage(1);
-    setHotelsPage(1);
-    setExperiencesPage(1);
-  }
-
-  function handleTabChange(nextTab: SavedTab) {
-    setTab(nextTab);
-    resetPages();
-  }
-
-  function handleSearchChange(nextQuery: string) {
-    setSearchQuery(nextQuery);
-    resetPages();
-  }
-
-  function scrollSectionIntoView(ref: RefObject<HTMLElement | null>) {
-    const element = ref.current;
-    if (element && typeof element.scrollIntoView === "function") {
-      element.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-  }
 
   const availableOutlets = new Set(hotelRooms.map((room) => room.outlet.id));
   const missingCards = owned ? [
@@ -204,9 +159,36 @@ export function SavedHubClient({ ownerId, activities, destinations, hotelRooms =
 
   return (
     <CustomerPageShell wide>
-      <CustomerPageHeader icon={<Bookmark size={15} fill="currentColor" aria-hidden="true" />} eyebrow={tCustomer("ui.wishlist.shortlist")} title={tCustomer("ui.wishlist.title")} />
+      <CustomerPageHeader icon={<Bookmark size={15} fill="currentColor" aria-hidden="true" />}
+        eyebrow={tCustomer("ui.wishlist.shortlist")}
+        title={tCustomer("ui.wishlist.title")}
+        className="mb-5 gap-4 border-b-0 pb-0 sm:flex-row sm:items-end sm:justify-between"
+        actions={totalSaved > 0 ? (
+          <div className="relative w-full sm:w-64 md:w-72">
+            <Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder={tCustomer("ui.wishlist.searchPlaceholder")}
+              aria-label={tCustomer("ui.wishlist.searchAria")}
+              className="h-10 w-full rounded-full border border-transparent bg-secondary/70 pl-9.5 pr-8 text-sm text-foreground placeholder:text-muted-foreground transition-colors hover:bg-secondary focus:border-primary/35 focus:bg-background focus:outline-none focus:ring-2 focus:ring-primary/15 [&::-webkit-search-cancel-button]:hidden"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                aria-label={tCustomer("ui.wishlist.clearSearch")}
+                className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition hover:bg-background/80 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
+              >
+                <X size={13} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        ) : undefined}
+      />
 
-      <div className="flex flex-col gap-3 border-b border-border sm:flex-row sm:items-end sm:justify-between">
+      <div className="border-b border-border/70">
         <div className="-mb-px flex items-center gap-6 overflow-x-auto" role="tablist" aria-label={tCustomer("ui.wishlist.savedContent")}>
           {tabs.map((item) => {
             const active = tab === item.id;
@@ -216,7 +198,7 @@ export function SavedHubClient({ ownerId, activities, destinations, hotelRooms =
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => handleTabChange(item.id)}
+                onClick={() => setTab(item.id)}
                 className={`relative shrink-0 cursor-pointer whitespace-nowrap border-b-2 pb-3 pt-1 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 ${
                   active
                     ? "border-primary font-semibold text-primary"
@@ -231,36 +213,12 @@ export function SavedHubClient({ ownerId, activities, destinations, hotelRooms =
             );
           })}
         </div>
-
-        {totalSaved > 0 && (
-          <div className="relative mb-2.5 w-full sm:w-64 md:w-72">
-            <Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(event) => handleSearchChange(event.target.value)}
-              placeholder={tCustomer("ui.wishlist.searchPlaceholder")}
-              aria-label={tCustomer("ui.wishlist.searchAria")}
-              className="h-9 w-full rounded-lg border border-border bg-background pl-9 pr-8 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 [&::-webkit-search-cancel-button]:hidden"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => handleSearchChange("")}
-                aria-label={tCustomer("ui.wishlist.clearSearch")}
-                className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
-              >
-                <X size={13} aria-hidden="true" />
-              </button>
-            )}
-          </div>
-        )}
       </div>
 
       {!hasVisibleContent ? (
         <div className="mt-8">
           {hasSearchQuery && totalSaved > 0 ? (
-            <EmptySearchState onClear={() => handleSearchChange("")} />
+            <EmptySearchState onClear={() => setSearchQuery("")} />
           ) : (
             <EmptySavedState tab={tab} />
           )}
@@ -268,7 +226,7 @@ export function SavedHubClient({ ownerId, activities, destinations, hotelRooms =
       ) : (
         <div className="mt-8 space-y-12">
           {showPlaces && filteredPlaces.length > 0 && (
-            <section ref={placesSectionRef} aria-labelledby="saved-places-heading" className="scroll-mt-24">
+            <section aria-labelledby="saved-places-heading" className="scroll-mt-24">
               <div className="mb-5 flex items-baseline justify-between gap-4">
                 <h2 id="saved-places-heading" className="font-[family-name:var(--font-display)] text-2xl font-bold text-foreground">
                   {tCustomer("ui.wishlist.savedPlaces")}
@@ -277,29 +235,16 @@ export function SavedHubClient({ ownerId, activities, destinations, hotelRooms =
                   {tCustomer("ui.wishlist.placeCount", { count: filteredPlaces.length })}
                 </span>
               </div>
-              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                {pagedPlaces.map(({ record, destination }) => (
-                  <SavedDestinationCard key={record.state} destination={destination} savedAt={savedAt.get(record.state) ?? record.savedAt} />
+              <CardCarousel key={normalizedQuery} label={tCustomer("ui.wishlist.savedPlaces")}>
+                {filteredPlaces.map(({ record, destination }) => (
+                  <SavedDestinationCard key={record.state} destination={destination} />
                 ))}
-              </div>
-              {placesTotalPages > 1 && (
-                <Pagination
-                  currentPage={safePlacesPage}
-                  totalPages={placesTotalPages}
-                  totalItems={filteredPlaces.length}
-                  pageSize={PLACES_PAGE_SIZE}
-                  ariaLabel={tCustomer("ui.wishlist.placesPages")}
-                  onPageChange={(page) => {
-                    setPlacesPage(page);
-                    scrollSectionIntoView(placesSectionRef);
-                  }}
-                />
-              )}
+              </CardCarousel>
             </section>
           )}
 
           {showExperiences && filteredHotels.length > 0 && (
-            <section ref={hotelsSectionRef} aria-labelledby="saved-hotels-heading" className="scroll-mt-24">
+            <section aria-labelledby="saved-hotels-heading" className="scroll-mt-24">
               <div className="mb-5 flex items-baseline justify-between gap-4">
                 <h2 id="saved-hotels-heading" className="font-[family-name:var(--font-display)] text-2xl font-bold text-foreground">
                   {tCustomer("ui.wishlist.savedHotels")}
@@ -308,29 +253,21 @@ export function SavedHubClient({ ownerId, activities, destinations, hotelRooms =
                   {tCustomer("ui.wishlist.experienceCount", { count: filteredHotels.length })}
                 </span>
               </div>
-              <div className="grid grid-cols-2 gap-4 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
-                {pagedHotels.map((hotel) => (
-                  <ActivityCard key={hotel.outlet.id} activity={hotel} returnTo="/customer/saved" />
-                ))}
-              </div>
-              {hotelsTotalPages > 1 && (
-                <Pagination
-                  currentPage={safeHotelsPage}
-                  totalPages={hotelsTotalPages}
-                  totalItems={filteredHotels.length}
-                  pageSize={HOTELS_PAGE_SIZE}
-                  ariaLabel={tCustomer("ui.wishlist.hotelsPages")}
-                  onPageChange={(page) => {
-                    setHotelsPage(page);
-                    scrollSectionIntoView(hotelsSectionRef);
-                  }}
-                />
-              )}
+              <CardCarousel
+                key={normalizedQuery}
+                label={tCustomer("ui.wishlist.savedHotels")}
+                itemCount={filteredHotels.length}
+                itemKey={(index) => filteredHotels[index].outlet.id}
+                renderItem={(index) => {
+                  const hotel = filteredHotels[index];
+                  return <ActivityCard key={hotel.outlet.id} activity={hotel} returnTo="/customer/saved" />;
+                }}
+              />
             </section>
           )}
 
           {showExperiences && filteredProducts.length > 0 && (
-            <section ref={experiencesSectionRef} aria-labelledby="saved-experiences-heading" className="scroll-mt-24">
+            <section aria-labelledby="saved-experiences-heading" className="scroll-mt-24">
               <div className="mb-5 flex items-baseline justify-between gap-4">
                 <h2 id="saved-experiences-heading" className="font-[family-name:var(--font-display)] text-2xl font-bold text-foreground">
                   {tCustomer("ui.wishlist.savedExperiences")}
@@ -339,24 +276,16 @@ export function SavedHubClient({ ownerId, activities, destinations, hotelRooms =
                   {tCustomer("ui.wishlist.experienceCount", { count: filteredProducts.length })}
                 </span>
               </div>
-              <div className="grid grid-cols-2 gap-4 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
-                {pagedProducts.map((activity) => (
-                  <ProductCard key={activity.id} listing={toDiscoveryCatalogueCard(activity, { labels: false })} returnTo="/customer/wishlist" />
-                ))}
-              </div>
-              {experiencesTotalPages > 1 && (
-                <Pagination
-                  currentPage={safeExperiencesPage}
-                  totalPages={experiencesTotalPages}
-                  totalItems={filteredProducts.length}
-                  pageSize={EXPERIENCES_PAGE_SIZE}
-                  ariaLabel={tCustomer("ui.wishlist.itemsPages")}
-                  onPageChange={(page) => {
-                    setExperiencesPage(page);
-                    scrollSectionIntoView(experiencesSectionRef);
-                  }}
-                />
-              )}
+              <CardCarousel
+                key={normalizedQuery}
+                label={tCustomer("ui.wishlist.savedExperiences")}
+                itemCount={filteredProducts.length}
+                itemKey={(index) => filteredProducts[index].id}
+                renderItem={(index) => {
+                  const activity = filteredProducts[index];
+                  return <ProductCard key={activity.id} listing={toDiscoveryCatalogueCard(activity, { labels: false })} returnTo="/customer/wishlist" />;
+                }}
+              />
             </section>
           )}
         </div>
