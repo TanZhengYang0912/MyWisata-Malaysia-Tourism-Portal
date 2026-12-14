@@ -75,7 +75,7 @@ export default function VendorEventsPage() {
         <div role="status" aria-live="polite" aria-label={t('ui.events.loading')} className="border-t border-border divide-y divide-border">
           {Array.from({ length: 3 }).map((_, idx) => (
             <div key={idx} className="flex items-center gap-4 px-2 py-5 animate-pulse sm:px-3">
-              <div className="size-16 shrink-0 rounded-xl bg-muted" />
+              <div className="size-16 shrink-0 rounded-[14px] bg-muted" />
               <div className="flex-1 space-y-2.5">
                 <div className="h-4 w-52 rounded bg-muted" />
                 <div className="h-3.5 w-72 rounded bg-muted" />
@@ -94,9 +94,9 @@ export default function VendorEventsPage() {
             return (
               <li key={campaign.id}>
                 <Link href={`/vendor/events/${campaign.id}`} className="vp-row-interactive group flex min-w-0 flex-wrap items-center gap-4 px-2 py-4.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:flex-nowrap sm:gap-5 sm:px-3">
-                  <div className="vp-ticket-stub flex size-16 shrink-0 flex-col items-center justify-center rounded-xl bg-primary/[0.06] text-primary dark:bg-secondary/75" aria-hidden="true">
-                    <span className="text-[11px] font-semibold uppercase tracking-[0.12em]">{date.month}</span>
-                    <span className="text-2xl font-bold leading-none tabular-nums">{date.day}</span>
+                  <div className="vp-calendar-leaf size-16 shrink-0" aria-hidden="true">
+                    <span className="vp-calendar-leaf__month">{date.month}</span>
+                    <span className="vp-calendar-leaf__day">{date.day}</span>
                   </div>
                   <div className="min-w-0 flex-1">
                     <h2 className="break-words text-base font-semibold leading-snug text-foreground transition-colors duration-150 group-hover:text-primary">{campaign.title}</h2>

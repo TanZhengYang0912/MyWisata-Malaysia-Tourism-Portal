@@ -792,10 +792,10 @@ export default function VendorProductsPage() {
       {/* Covered Outlets Modal */}
       {viewingOutletsProduct && (
         <div
-          className="vp-scrim-in fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-[2px] dark:bg-black/55"
+          className="vp-scrim-in fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-[2px] dark:bg-black/60"
           onClick={(event) => { if (event.target === event.currentTarget) setViewingOutletsProduct(null); }}
         >
-          <div className="vp-sheet-up-in w-full max-w-lg overflow-hidden rounded-[24px] border border-border bg-card shadow-[0_24px_60px_-18px_rgba(15,23,42,0.22)] dark:shadow-2xl">
+          <div role="dialog" aria-modal="true" className="vp-sheet-up-in w-full max-w-lg overflow-hidden rounded-[24px] border border-border bg-card shadow-[0_24px_60px_-18px_rgba(15,23,42,0.22)] dark:shadow-2xl">
             <div className="flex items-center justify-between border-b border-border bg-muted px-6 py-4 dark:bg-muted/50">
               <div className="flex items-center gap-2.5">
                 <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-200">

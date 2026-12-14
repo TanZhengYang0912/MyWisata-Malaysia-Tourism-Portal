@@ -6,6 +6,7 @@ import { RefreshIcon } from '@solar-icons/react/linear/refresh';
 import { MapPointIcon } from '@solar-icons/react/linear/map-point';
 import { MagnifierIcon } from '@solar-icons/react/linear/magnifier';
 import { Input } from '@/components/ui/input';
+import { cn } from '@/components/utils';
 import { useTranslation } from 'react-i18next';
 
 export interface AddressSelection {
@@ -32,9 +33,10 @@ interface Props {
   onChange: (value: string) => void;
   onSelect: (value: AddressSelection) => void;
   placeholder?: string;
+  inputClassName?: string;
 }
 
-export default function AddressAutocomplete({ value = '', onChange, onSelect, placeholder }: Props) {
+export default function AddressAutocomplete({ value = '', onChange, onSelect, placeholder, inputClassName }: Props) {
   const { t } = useTranslation('vendor');
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [open, setOpen] = useState(false);
@@ -94,7 +96,7 @@ export default function AddressAutocomplete({ value = '', onChange, onSelect, pl
     <div className="relative">
       <div className="relative">
         <MapPointIcon className="absolute left-3 top-1/2 -translate-y-1/2 text-primary" size={16} />
-        <Input value={value} onChange={(event) => onChange(event.target.value)} onFocus={() => suggestions.length && setOpen(true)} placeholder={placeholder || t('address.placeholder')} className="pl-9 pr-9" autoComplete="off" />
+        <Input value={value} onChange={(event) => onChange(event.target.value)} onFocus={() => suggestions.length && setOpen(true)} placeholder={placeholder || t('address.placeholder')} className={cn('pl-9 pr-9', inputClassName)} autoComplete="off" />
         {loading ? <RefreshIcon className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-muted-foreground" size={16} /> : <MagnifierIcon className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground/60" size={16} />}
       </div>
       {serviceError && <p className="mt-1 text-xs text-amber-700 dark:text-amber-200">{serviceError} {t('address.manualEntryHint')}</p>}

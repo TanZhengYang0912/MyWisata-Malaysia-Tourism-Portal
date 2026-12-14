@@ -615,7 +615,7 @@ export default function VendorInboxPage() {
       </div>
 
       {orderPicker.open && (
-        <div className="vp-scrim-in fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-[2px] dark:bg-black/55" onClick={() => setOrderPicker((p) => ({ ...p, open: false }))}>
+        <div className="vp-scrim-in fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-[2px] dark:bg-black/60" onClick={() => setOrderPicker((p) => ({ ...p, open: false }))}>
           <div role="dialog" aria-modal="true" className="vp-sheet-up-in w-full max-w-md rounded-2xl border border-border bg-card p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-sm font-bold text-foreground">{t('ui.inbox.attachOrder.title')}</h2>

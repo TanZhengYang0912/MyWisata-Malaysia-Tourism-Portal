@@ -2235,10 +2235,9 @@ input[type="checkbox"]:disabled {
   color: var(--muted-foreground);
 }
 
-/* Level 1 — Single Inset Floating Studio Canvas (never applies filter/transform to preserve sticky/fixed) */
+/* Level 1 — Single Inset Floating Studio Canvas (never applies filter/transform/isolation so fixed modals stack above PortalSidebar) */
 [data-vp-shell] [data-vendor-canvas] {
   position: relative;
-  isolation: isolate;
   background: var(--vp-sheet);
 }
 [data-vp-shell][data-vp-material="glass"] [data-vendor-canvas] {
@@ -2914,6 +2913,90 @@ body:has([data-vp-material="glass"]) :is(.vp-inspector-overlay, .vp-command-over
   border-top-color: rgb(255 255 255 / 0.14);
 }
 
+/* 4D-2. Sculpted Mini Calendar-Leaf Date Tile (Events) */
+[data-vp-shell] .vp-calendar-leaf {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 1px rgb(17 24 39 / 0.09),
+    0 3px 10px -4px rgb(15 27 76 / 0.14),
+    0 1px 2px rgb(17 24 39 / 0.05);
+  transition: transform 200ms var(--vp-ease), box-shadow 200ms var(--vp-ease);
+}
+[data-vp-shell] .vp-calendar-leaf__month {
+  display: flex;
+  height: 21px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, #1b2d74 0%, #0f1b4c 100%);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22);
+}
+[data-vp-shell] .vp-calendar-leaf__day {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  background: #ffffff;
+  color: #0f1b4c;
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  box-shadow: inset 0 1px 0 rgb(15 27 76 / 0.06);
+}
+.dark [data-vp-shell] .vp-calendar-leaf {
+  background: #1b1e28;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.11),
+    0 4px 12px -4px rgb(0 0 0 / 0.45);
+}
+.dark [data-vp-shell] .vp-calendar-leaf__month {
+  background: linear-gradient(180deg, #324a96 0%, #223572 100%);
+  color: #f8fafc;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16);
+}
+.dark [data-vp-shell] .vp-calendar-leaf__day {
+  background: #1b1e28;
+  color: #f3f4f6;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+}
+[data-vp-shell][data-vp-material="solid"] .vp-calendar-leaf {
+  box-shadow: 0 0 0 1px var(--vp-line);
+}
+[data-vp-shell][data-vp-material="solid"] .vp-calendar-leaf__month {
+  background: #0f1b4c;
+  box-shadow: none;
+}
+.dark [data-vp-shell][data-vp-material="solid"] .vp-calendar-leaf__month {
+  background: #273b7d;
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-vp-shell] .group:hover .vp-calendar-leaf {
+    transform: translateY(-1.5px);
+    box-shadow:
+      0 0 0 1px rgb(15 27 76 / 0.16),
+      0 8px 18px -6px rgb(15 27 76 / 0.22),
+      0 2px 4px rgb(17 24 39 / 0.06);
+  }
+  .dark [data-vp-shell] .group:hover .vp-calendar-leaf {
+    box-shadow:
+      0 0 0 1px rgb(143 157 255 / 0.28),
+      0 10px 20px -6px rgb(0 0 0 / 0.6);
+  }
+}
+
 /* 4E. Editorial Dispatch Double-Rule (Announcements & Reading Masthead) */
 [data-vp-shell] .vp-dispatch-rule {
   height: 5px;
@@ -2980,6 +3063,7 @@ body:has([data-vp-material="glass"]) :is(.vp-inspector-overlay, .vp-command-over
     .vp-btn-primary, .vp-btn-secondary, .vp-btn-secondary-active, .vp-btn-row-action, .vp-btn-danger,
     .vp-toolbar-trigger, .vp-toolbar-trigger-active, [data-slot="button"], .vp-card-interactive
   ):is(:hover, :active),
+  [data-vp-shell] .group:hover .vp-calendar-leaf,
   :is([data-vp-shell], [data-vp-inspector]) svg {
     transform: none !important;
   }

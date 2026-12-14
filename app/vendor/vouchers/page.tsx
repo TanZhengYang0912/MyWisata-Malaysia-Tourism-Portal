@@ -837,12 +837,12 @@ export default function VendorVouchersPage() {
       {uploadOpen && (
         <div
           className="vp-scrim-in fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-[2px] dark:bg-black/60"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="voucher-upload-title"
           onClick={() => { if (!uploadBusy) { setIsDraggingCsv(false); closeUploadDialog(); } }}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="voucher-upload-title"
             className="vp-sheet-up-in max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-[24px] border border-border bg-card p-6 shadow-[0_24px_60px_-18px_rgba(15,23,42,0.22)] dark:shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           >

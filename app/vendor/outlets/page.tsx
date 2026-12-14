@@ -698,11 +698,12 @@ export default function VendorOutletsPage() {
           subtitle={editingOutlet ? outletShortName(editingOutlet.name) : undefined}
           closeLabel={t('ui.outlets.close')}
           onClose={requestCloseForm}
-          size="xl"
+          size="lg"
           layout="fixed"
-          headerClassName="shrink-0 border-b border-border px-4 pb-3 pt-4 sm:px-6 sm:pt-5"
-          className="!p-0"
-          overlayClassName="z-50 !p-0 sm:!p-4"
+          solidSurface
+          headerClassName="shrink-0 border-b border-border px-5 py-4 sm:px-6 sm:py-5"
+          className="!p-0 sm:max-w-3xl"
+          overlayClassName="z-[60] !p-0 sm:!p-4"
         >
           <OutletForm
             vendorId={vendorId}
