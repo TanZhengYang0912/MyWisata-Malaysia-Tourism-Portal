@@ -2,10 +2,17 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, BellOff, CheckCheck, MessageCircle, Search, SlidersHorizontal, UserRound, X } from 'lucide-react';
+import { ArrowLeftIcon } from '@solar-icons/react/linear/arrow-left';
+import { BellOffIcon } from '@solar-icons/react/linear/bell-off';
+import { ChatRoundDotsIcon } from '@solar-icons/react/linear/chat-round-dots';
+import { CheckReadIcon } from '@solar-icons/react/linear/check-read';
+import { CloseIcon } from '@solar-icons/react/linear/close';
+import { MagnifierIcon } from '@solar-icons/react/linear/magnifier';
 import { formatMYR } from '@/lib/i18n/format';
 import { useAuth } from '@/hooks/use-auth';
+import { StatusBadge } from '@/components/ui/badge';
 import { VendorPageHeader } from '@/components/vendor/vendor-page-header';
+import { UnderlineTabs } from '@/components/vendor/vendor-primitives';
 import { useActionFeedback } from '@/components/providers/action-feedback';
 import { ChatThreadPanel } from '@/components/customer/chat-thread-panel';
 import { createClient } from '@/lib/supabase/client';
@@ -29,10 +36,6 @@ interface Thread {
 }
 interface RawMessage { id: string; sender_id: string; body: string; created_at: string; attachment_url?: string | null; reply_to_message_id?: string | null; context_product_id?: string | null; context_snapshot?: ChatMessage['context'] | null }
 
-const STATUS_CHIP_STYLES: Record<string, string> = {
-  archived: 'bg-gray-100 dark:bg-muted text-gray-500 dark:text-muted-foreground',
-  closed: 'bg-gray-200 dark:bg-secondary text-gray-400 dark:text-muted-foreground',
-};
 
 type InboxFilter = 'all' | 'unread' | 'needs_reply';
 const FILTERS: { value: InboxFilter; translationKey: string }[] = [
@@ -382,6 +385,15 @@ export default function VendorInboxPage() {
     () => new Map(threads.map((thread) => [thread.id, thread.unread_count ?? 0])),
     [threads],
   );
+  const filterCounts = useMemo(() => {
+    let unread = 0;
+    let needsReply = 0;
+    for (const thread of threads) {
+      if ((unreadByThread.get(thread.id) ?? 0) > 0) unread++;
+      if (thread.latest_message && thread.latest_message.sender_id === thread.customer_id) needsReply++;
+    }
+    return { all: threads.length, unread, needs_reply: needsReply };
+  }, [threads, unreadByThread]);
 
   const visibleThreads = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
@@ -451,89 +463,105 @@ export default function VendorInboxPage() {
   }
 
   return (
-    <div className="space-y-4">
-      <VendorPageHeader eyebrow={<><MessageCircle size={15} aria-hidden="true" /> {t('ui.inbox.travellerConversations')}</>} title={t('ui.inbox.title')} />
-      <div className="flex h-[calc(100dvh-15rem)] min-h-[480px] overflow-hidden rounded-2xl border border-gray-200 dark:border-border bg-card shadow-sm">
+    <div className="space-y-6">
+      <VendorPageHeader
+        title={t('ui.inbox.title')}
+      />
+      <UnderlineTabs
+        ariaLabel={t('ui.inbox.title')}
+        value={filter}
+        onChange={setFilter}
+        options={filters.map((option) => ({
+          value: option.value,
+          label: option.label,
+          count: filterCounts[option.value],
+        }))}
+      />
+      <div className="vp-stage-tint flex h-[calc(100dvh-13.5rem)] min-h-[540px] overflow-hidden rounded-[22px]">
         {/* Phones show the list or the open conversation, one at a time; md and up show both. */}
-        <div className={`flex shrink-0 flex-col border-r border-gray-200 dark:border-border md:w-80 ${selected ? 'max-md:hidden' : 'max-md:w-full max-md:border-r-0'}`}>
-          <div className="shrink-0 border-b border-gray-100 dark:border-border p-4">
+        <div className={`flex shrink-0 flex-col border-r border-border/60 bg-transparent md:w-80 lg:w-[336px] ${selected ? 'max-md:hidden' : 'max-md:w-full max-md:border-r-0'}`}>
+          <div className="shrink-0 px-3.5 pb-2.5 pt-3.5">
             <div className="relative">
-              <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-muted-foreground" />
+              <MagnifierIcon size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <label className="sr-only" htmlFor="vendor-inbox-search">{t('ui.inbox.searchConversations')}</label>
               <input
                 id="vendor-inbox-search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder={t('ui.inbox.searchConversations')}
-                className="h-9 w-full rounded-xl border border-gray-200 dark:border-border bg-gray-50 dark:bg-muted/50 pl-9 pr-3 text-xs text-gray-900 dark:text-foreground outline-none transition-colors placeholder:text-gray-400 dark:placeholder:text-muted-foreground focus:border-primary"
+                className="vp-search-pill h-9.5 w-full pl-9.5 pr-3.5 text-xs outline-none placeholder:text-muted-foreground"
               />
             </div>
-            <div className="mt-2 flex items-center gap-1.5 overflow-x-auto pb-0.5 hide-scrollbar">
-              <SlidersHorizontal size={13} className="shrink-0 text-gray-400 dark:text-muted-foreground" />
-              {filters.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  onClick={() => setFilter(option.value)}
-                  className={`whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                    filter === option.value ? 'bg-primary text-white' : 'bg-gray-100 dark:bg-muted text-gray-500 dark:text-muted-foreground hover:text-gray-900 dark:hover:text-foreground'
-                  }`}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-2">
             {loadError ? (
-              <div className="px-4 py-10 text-center text-xs text-red-600 dark:text-red-300">
+              <div className="px-4 py-10 text-center text-xs text-destructive">
                 <p>{loadError}</p>
-                <button type="button" onClick={() => void loadThreads()} className="mt-3 font-semibold text-primary hover:underline">{t('ui.common.tryAgain')}</button>
+                <button type="button" onClick={() => void loadThreads()} className="vp-btn-secondary mt-3 inline-flex cursor-pointer items-center justify-center px-3.5 py-1.5 text-xs font-semibold outline-none">{t('ui.common.tryAgain')}</button>
               </div>
             ) : loading ? (
-              <p className="px-4 py-10 text-center text-xs text-gray-400 dark:text-muted-foreground">{t('ui.inbox.loading')}</p>
+              <div className="space-y-2 p-2">
+                {Array.from({ length: 5 }).map((_, index) => (
+                  <div key={index} className="h-16 animate-pulse rounded-2xl bg-muted/80" />
+                ))}
+              </div>
             ) : visibleThreads.length === 0 ? (
-              <p className="px-4 py-10 text-center text-xs text-gray-400 dark:text-muted-foreground">{threads.length === 0 ? t('ui.inbox.noConversations') : t('ui.inbox.noMatchingConversations')}</p>
+              <p className="px-4 py-10 text-center text-xs text-muted-foreground">{threads.length === 0 ? t('ui.inbox.noConversations') : t('ui.inbox.noMatchingConversations')}</p>
             ) : visibleThreads.map((thread) => {
               const latest = thread.latest_message;
               const unreadCount = unreadByThread.get(thread.id) ?? 0;
               const name = thread.customer?.full_name || t('ui.inbox.traveller');
+              const initial = name.trim().slice(0, 1).toUpperCase() || '?';
+              const isCurrent = active === thread.id;
+              const lastFromVendor = Boolean(latest && latest.sender_id !== thread.customer_id);
               return (
-                <button key={thread.id} type="button" onClick={() => setActive(thread.id)} className={`w-full border-b border-gray-100 dark:border-border px-4 py-4 text-left transition hover:bg-secondary ${active === thread.id ? 'bg-secondary' : ''}`}>
+                <button
+                  key={thread.id}
+                  type="button"
+                  data-vp-no-lift="true"
+                  onClick={() => setActive(thread.id)}
+                  className={`relative w-full cursor-pointer rounded-2xl px-3.5 py-3 text-left transition-colors duration-150 ${
+                    isCurrent
+                      ? 'bg-card/90 shadow-[0_1px_2px_rgba(15,27,76,0.05)] dark:bg-white/[0.08] dark:shadow-none'
+                      : 'vp-row-interactive'
+                  }`}
+                >
                   <div className="flex items-start gap-3">
-                    <span className="relative shrink-0 rounded-full bg-secondary p-2 text-primary">
-                      <UserRound size={16} />
-                      {unreadCount > 0 && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-primary" />}
-                      {onlineCustomerIds.has(thread.customer_id) && <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500" title={t('ui.inbox.online')} />}
+                    <span
+                      className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${
+                        isCurrent
+                          ? 'bg-primary text-primary-foreground'
+                          : 'bg-muted/85 text-foreground/80 dark:bg-white/[0.08]'
+                      }`}
+                    >
+                      {initial}
+                      {unreadCount > 0 && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-card bg-accent" />}
+                      {onlineCustomerIds.has(thread.customer_id) && <span className="vp-live-dot absolute bottom-0 right-0 ring-2 ring-card" title={t('ui.inbox.online')} />}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="flex items-start justify-between gap-2">
-                        <span className={`flex min-w-0 items-center gap-1 truncate text-sm text-gray-900 dark:text-foreground ${unreadCount > 0 ? 'font-bold' : 'font-semibold'}`}>
+                      <span className="flex items-center justify-between gap-2">
+                        <span className={`flex min-w-0 items-center gap-1 truncate text-sm text-foreground ${unreadCount > 0 ? 'font-bold' : 'font-semibold'}`}>
                           <span className="truncate">{name}</span>
-                          {mutedThreadIds.has(thread.id) && <BellOff size={12} className="shrink-0 text-gray-400 dark:text-muted-foreground" aria-label={t('ui.inbox.muted')} />}
+                          {mutedThreadIds.has(thread.id) && <BellOffIcon size={12} className="shrink-0 text-muted-foreground" aria-label={t('ui.inbox.muted')} />}
                         </span>
-                        <span className="shrink-0 text-[11px] text-gray-400 dark:text-muted-foreground">{thread.last_message_at ? formatChatTimestamp(thread.last_message_at) : t('ui.inbox.newConversation')}</span>
+                        <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{thread.last_message_at ? formatChatTimestamp(thread.last_message_at) : t('ui.inbox.newConversation')}</span>
                       </span>
                       <span className="mt-0.5 flex items-center gap-1.5">
-                        <span className="block truncate text-xs text-gray-500 dark:text-muted-foreground">{thread.outlets?.name || t('ui.inbox.malaysiaOutlet')}</span>
+                        <span className="block truncate text-xs text-muted-foreground">{thread.outlets?.name || t('ui.inbox.malaysiaOutlet')}</span>
                         {thread.status !== 'open' && (
-                          <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${STATUS_CHIP_STYLES[thread.status] ?? 'bg-gray-100 dark:bg-muted text-gray-500 dark:text-muted-foreground'}`}>
-                            {thread.status}
-                          </span>
+                          <StatusBadge status={thread.status} />
                         )}
                       </span>
-                      <span className={`mt-1 block truncate text-xs ${unreadCount > 0 ? 'font-medium text-gray-900 dark:text-foreground' : 'text-gray-500 dark:text-muted-foreground'}`}>
-                        {latest ? truncateChatMessage(latest.body, 58) : t('ui.inbox.noMessages')}
-                      </span>
-                      {(unreadCount > 0 || (latest && latest.sender_id === user?.id)) && (
-                        <span className="mt-2 flex items-center justify-end">
-                          {unreadCount > 0 ? (
-                            <span className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-white">{unreadCount}</span>
-                          ) : (
-                            <CheckCheck size={13} className="text-primary" aria-label={t('ui.inbox.lastMessage')} />
-                          )}
+                      <span className="mt-1 flex items-center justify-between gap-2">
+                        <span className={`block min-w-0 flex-1 truncate text-xs ${unreadCount > 0 ? 'font-medium text-foreground' : 'text-muted-foreground'}`}>
+                          {latest ? truncateChatMessage(latest.body, 58) : t('ui.inbox.noMessages')}
                         </span>
-                      )}
+                        {unreadCount > 0 ? (
+                          <span className="shrink-0 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-primary-foreground">{unreadCount}</span>
+                        ) : lastFromVendor ? (
+                          <CheckReadIcon size={13} className="shrink-0 text-primary/80" aria-label={t('ui.inbox.lastMessage')} />
+                        ) : null}
+                      </span>
                     </span>
                   </div>
                 </button>
@@ -541,21 +569,23 @@ export default function VendorInboxPage() {
             })}
           </div>
         </div>
-        <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${selected ? '' : 'max-md:hidden'}`}>
+        <div className={`flex min-h-0 min-w-0 flex-1 flex-col bg-card/55 dark:bg-transparent ${selected ? '' : 'max-md:hidden'}`}>
           {selected && (
-            <button type="button" onClick={() => setActive(null)} className="flex shrink-0 items-center gap-1.5 border-b border-gray-100 dark:border-border px-4 py-2.5 text-xs font-semibold text-primary md:hidden">
-              <ArrowLeft size={14} aria-hidden="true" /> {tCommon('actions.back')}
+            <button type="button" data-vp-no-lift="true" onClick={() => setActive(null)} className="group flex shrink-0 items-center gap-1.5 border-b border-border/60 px-4 py-2.5 text-xs font-semibold text-primary transition-colors duration-150 hover:bg-muted/50 md:hidden">
+              <ArrowLeftIcon size={14} className="vp-ico-arrow-l" aria-hidden="true" /> {tCommon('actions.back')}
             </button>
           )}
           {!selected ? (
-            <div className="flex flex-1 flex-col items-center justify-center text-gray-400 dark:text-muted-foreground">
-              <MessageCircle size={34} className="mb-3 opacity-30" />
-              <p className="text-sm">{t('ui.inbox.selectConversation')}</p>
+            <div className="flex flex-1 flex-col items-center justify-center px-6 text-center text-muted-foreground">
+              <div className="mb-3 flex size-13 items-center justify-center rounded-full bg-[var(--vp-surface-tint,rgba(15,27,76,0.045))] text-primary/75 dark:bg-white/[0.06] dark:text-muted-foreground">
+                <ChatRoundDotsIcon size={24} aria-hidden="true" />
+              </div>
+              <p className="text-sm font-medium text-foreground/80">{t('ui.inbox.selectConversation')}</p>
             </div>
           ) : (
-            <>
+            <div key={selected.id} className="vp-panel-enter flex min-h-0 flex-1 flex-col">
             {hasOlder && activeLoadedFor === selected.id && (
-              <button type="button" onClick={() => void loadOlder()} disabled={loadingOlder} className="shrink-0 border-b border-gray-100 py-2 text-xs font-semibold text-primary hover:bg-secondary/60 disabled:opacity-60 dark:border-border">
+              <button type="button" onClick={() => void loadOlder()} disabled={loadingOlder} className="shrink-0 border-b border-border/60 bg-transparent py-2 text-xs font-semibold text-primary transition-colors duration-150 hover:bg-muted/50 disabled:opacity-60">
                 {t('ui.inbox.loadOlder')}
               </button>
             )}
@@ -564,8 +594,10 @@ export default function VendorInboxPage() {
               threadId={selected.id}
               messages={activeLoadedFor === selected.id ? toChatMessages(selected, activeMessages) : []}
               currentUserId={user?.id ?? ""}
+              viewerRole="vendor"
               counterpart={{
                 name: selected.customer?.full_name || t('ui.inbox.traveller'),
+                subtitle: selected.outlets?.name,
                 online: onlineCustomerIds.has(selected.customer_id),
               }}
               onSend={(text, replyToId) => sendReply(text, replyToId).catch((error) => { handleSendError(); throw error; })}
@@ -577,17 +609,17 @@ export default function VendorInboxPage() {
               isMuted={mutedThreadIds.has(selected.id)}
               onToggleMute={() => void toggleMute(selected.id)}
             />
-            </>
+            </div>
           )}
         </div>
       </div>
 
       {orderPicker.open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }} onClick={() => setOrderPicker((p) => ({ ...p, open: false }))}>
-          <div className="w-full max-w-md rounded-2xl bg-card p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="vp-scrim-in fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-[2px] dark:bg-black/60" onClick={() => setOrderPicker((p) => ({ ...p, open: false }))}>
+          <div role="dialog" aria-modal="true" className="vp-sheet-up-in w-full max-w-md rounded-2xl border border-border bg-card p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-sm font-bold text-foreground">{t('ui.inbox.attachOrder.title')}</h2>
-              <button type="button" onClick={() => setOrderPicker((p) => ({ ...p, open: false }))} aria-label={t('ui.inbox.attachOrder.close')} className="text-muted-foreground hover:text-foreground"><X size={16} /></button>
+              <button type="button" onClick={() => setOrderPicker((p) => ({ ...p, open: false }))} aria-label={t('ui.inbox.attachOrder.close')} className="vp-btn-secondary inline-flex size-8 cursor-pointer items-center justify-center outline-none"><CloseIcon size={16} className="vp-ico-close" /></button>
             </div>
             {orderPicker.loading ? (
               <p className="py-8 text-center text-sm text-muted-foreground">{t('ui.inbox.attachOrder.loading')}</p>
@@ -596,12 +628,15 @@ export default function VendorInboxPage() {
             ) : (
               <div className="max-h-80 space-y-2 overflow-y-auto">
                 {orderPicker.orders.map((order) => (
-                  <button key={order.id} type="button" onClick={() => void attachOrder(order.id)} className="flex w-full items-start justify-between gap-3 rounded-xl border border-border p-3 text-left transition hover:bg-secondary">
+                  <button key={order.id} type="button" data-vp-no-lift="true" onClick={() => void attachOrder(order.id)} className="vp-row-interactive flex w-full cursor-pointer items-start justify-between gap-3 rounded-xl px-3.5 py-3 text-left">
                     <span className="min-w-0">
-                      <span className="block text-xs font-semibold text-foreground">{order.displayId ?? order.id.slice(0, 8)}</span>
-                      <span className="block truncate text-[0.6875rem] text-muted-foreground">{t('ui.inbox.attachOrder.itemCount', { count: order.items.length })} · {order.status}</span>
+                      <span className="flex items-center gap-2">
+                        <span className="whitespace-nowrap font-mono text-xs font-semibold text-foreground">{order.displayId ?? order.id.slice(0, 8)}</span>
+                        <StatusBadge status={order.status} />
+                      </span>
+                      <span className="mt-0.5 block truncate text-[0.6875rem] text-muted-foreground">{t('ui.inbox.attachOrder.itemCount', { count: order.items.length })}</span>
                     </span>
-                    <span className="shrink-0 font-[family-name:var(--font-mono)] text-xs font-bold text-foreground">{formatMYR(order.totalAmount)}</span>
+                    <span className="shrink-0 text-xs font-semibold tabular-nums text-foreground">{formatMYR(order.totalAmount)}</span>
                   </button>
                 ))}
               </div>

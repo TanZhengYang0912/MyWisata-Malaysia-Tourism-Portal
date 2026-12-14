@@ -317,7 +317,7 @@ async function loadEventPickups(db: SupabaseClient, orderId: string): Promise<Ev
 export async function loadOrderPickupPasses(db: SupabaseClient, orderId: string): Promise<{ foodOrders: FoodOrderPass[]; eventPickups: EventPickupPass[]; retailPickups: RetailPickupPass[] }> {
   const { data: orderItems, error } = await db
     .from("order_items")
-    .select("id,vendor_id,outlet_id,product_name,variant_name,quantity,food_fulfilment_mode,food_qr_scanned_at,retail_qr_scanned_at,fulfil_status,event_location_id,event_listing_id,slot_starts_at,products(requires_booking,product_type,categories(slug)),outlets(id,name,status,vendor_id,vendors(id,name,status))")
+    .select("id,vendor_id,outlet_id,product_name,variant_name,quantity,food_fulfilment_mode,food_qr_scanned_at,retail_qr_scanned_at,fulfil_status,event_location_id,event_listing_id,slot_starts_at,products(requires_booking,product_type,categories(slug)),outlets(id,name,status,vendor_id,vendors!outlets_vendor_id_fkey(id,name,status))")
     .eq("order_id", orderId);
   if (isMissingFoodFulfilmentColumn(error)) {
     return { foodOrders: [], eventPickups: await loadEventPickups(db, orderId), retailPickups: [] };

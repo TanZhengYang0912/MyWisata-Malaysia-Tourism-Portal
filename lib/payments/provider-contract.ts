@@ -10,6 +10,7 @@ export type CheckoutPaymentRequest = {
   };
   returnUrl: string;
   callbackUrl: string;
+  expiresAt?: string | null;
 };
 
 export type CheckoutPaymentSession = {

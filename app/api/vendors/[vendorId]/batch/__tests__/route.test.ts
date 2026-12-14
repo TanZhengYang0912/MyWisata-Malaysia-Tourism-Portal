@@ -74,3 +74,57 @@ it('batch updates a shared product offered by the assigned outlet', async () => 
   expect(mocks.mutations).toEqual([sharedProduct]);
   expect((await response.json()).data.updated).toBe(1);
 });
+
+it.each([
+  { entity: 'outlets', action: 'activate' },
+  { entity: 'products', action: 'restore' },
+  { entity: 'vouchers', action: 'activate' },
+])('updates only approved $entity on $action', async ({ entity, action }) => {
+  if (entity === 'products') {
+    mocks.authorizeVendor.mockResolvedValue({ ok: true, access: {
+      userId: 'manager', isOwner: false, isOutletManager: true, outletIds: [assigned], serviceDb: db(),
+    } });
+    mocks.getOutletProductIds.mockResolvedValue(new Set([assigned, foreign]));
+  }
+  mocks.rows[entity] = [
+    { id: assigned, vendor_id: 'vendor', review_status: 'approved', vendor_review_status: 'approved' },
+    { id: foreign, vendor_id: 'vendor', review_status: 'pending_review', vendor_review_status: 'approved' },
+  ];
+
+  const response = await request(entity, action, [assigned, foreign]);
+
+  expect(response.status).toBe(200);
+  expect(mocks.mutations).toEqual([assigned]);
+  expect((await response.json()).data).toMatchObject({
+    requested: 2, updated: 1, skipped: 1, skippedIds: [foreign],
+  });
+});
+
+it('skips voucher activation without owner approval even if Admin approved it', async () => {
+  mocks.rows.vouchers = [
+    { id: assigned, vendor_id: 'vendor', review_status: 'approved', vendor_review_status: 'pending' },
+  ];
+
+  const response = await request('vouchers', 'activate', [assigned]);
+
+  expect(response.status).toBe(200);
+  expect(mocks.mutations).toEqual([]);
+  expect((await response.json()).data).toMatchObject({
+    requested: 1, updated: 0, skipped: 1, skippedIds: [assigned],
+  });
+});
+
+it('allows closing a pending outlet while preserving vendor scope', async () => {
+  mocks.rows.outlets = [
+    { id: assigned, vendor_id: 'vendor', review_status: 'pending_review' },
+    { id: foreign, vendor_id: 'other', review_status: 'approved' },
+  ];
+
+  const response = await request('outlets', 'close', [assigned, foreign]);
+
+  expect(response.status).toBe(200);
+  expect(mocks.mutations).toEqual([assigned]);
+  expect((await response.json()).data).toMatchObject({
+    requested: 2, updated: 1, skipped: 1, skippedIds: [foreign],
+  });
+});

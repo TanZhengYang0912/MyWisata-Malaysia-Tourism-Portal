@@ -7,6 +7,7 @@ import { CalendarClock, ImagePlus, Loader2, MapPin, Megaphone, RefreshCw, Save, 
 import { useTranslation } from "react-i18next";
 import { AdminMobileRecordCard } from "@/components/admin/admin-mobile-record-card";
 import { AdminPageHeader, AdminPageShell } from "@/components/admin/admin-page-shell";
+import { AdminHubTabs } from "@/components/admin/hub-tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -27,7 +28,7 @@ type LocationRow = {
   id: string; name: string; address: string | null; lat: number | null; lng: number | null;
   starts_on: string; ends_on: string; opens_at: string; closes_at: string; status?: string; updated_at?: string;
   max_stalls?: number | null; applications_open?: boolean; applications_close_at?: string | null;
-  approvals_close_at?: string | null; setup_starts_at?: string | null; registrations?: { status: string }[];
+  approvals_close_at?: string | null; setup_starts_at?: string | null; place_id?: string | null; registrations?: { status: string }[];
 };
 type CampaignRow = {
   id: string; slug: string; title: string; summary: string; description: string;
@@ -46,7 +47,7 @@ function toEditableLocations(rows: LocationRow[] | undefined): EditableLocation[
       status: row.status === "cancelled" ? "cancelled" as const : "active" as const,
       updatedAt: row.updated_at,
       maxStalls: row.max_stalls ?? null, applicationsOpen: row.applications_open ?? false,
-      applicationsCloseAt: row.applications_close_at ?? null, approvalsCloseAt: row.approvals_close_at ?? null, setupStartsAt: row.setup_starts_at ?? null,
+      applicationsCloseAt: row.applications_close_at ?? null, approvalsCloseAt: row.approvals_close_at ?? null, setupStartsAt: row.setup_starts_at ?? null, placeId: row.place_id ?? null,
       occupiedStalls: row.registrations?.filter((r) => r.status === "approved").length ?? 0,
       pendingReviewCount: row.registrations?.filter((r) => r.status === "pending").length ?? 0,
       changesRequestedCount: row.registrations?.filter((r) => r.status === "changes_requested").length ?? 0,
@@ -424,6 +425,7 @@ export default function PromotionCampaignsPage() {
         title={t("promotionCampaigns.title")}
         actions={<Button type="button" variant="outline" onClick={() => void reload()} disabled={loading || refreshing || busy || childEditing}><RefreshCw size={15} /> {t("promotionCampaigns.refresh")}</Button>}
       />
+      <AdminHubTabs />
 
       {loading ? <p role="status" className="text-sm text-muted-foreground">{t("promotionCampaigns.states.loading")}</p> : forbidden ? (
         <div role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/10 p-5 text-sm text-destructive">{t("promotionCampaigns.errors.forbidden")}</div>

@@ -8,16 +8,15 @@ export function canVendorOwnerReviewVoucher(input: {
   vendorOwnerId: string;
   reviewStatus: string | null | undefined;
   vendorReviewStatus: string | null | undefined;
-  createdBy?: string | null;
 }): boolean {
   return input.actorId === input.vendorOwnerId
-    && input.reviewStatus === "pending_review"
-    && input.vendorReviewStatus === "pending"
-    && (!input.createdBy || input.createdBy !== input.actorId);
+    && (input.reviewStatus === "pending_review" || input.reviewStatus === "approved")
+    && input.vendorReviewStatus === "pending";
 }
 
 export function getVendorReviewUpdate(input: {
   action: VoucherReviewAction;
+  reviewStatus?: string | null;
   reviewerId: string;
   note?: string | null;
 }) {
@@ -25,7 +24,7 @@ export function getVendorReviewUpdate(input: {
     vendor_review_status: input.action === "approve" ? "approved" : "rejected",
     vendor_review_note: input.note?.trim() || null,
     vendor_reviewed_by: input.reviewerId,
-    is_active: false,
+    is_active: input.action === "approve" && input.reviewStatus === "approved",
   } as const;
 }
 

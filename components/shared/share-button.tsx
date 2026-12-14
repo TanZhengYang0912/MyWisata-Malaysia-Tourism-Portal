@@ -9,6 +9,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Share2, ImageDown } from "lucide-react";
+import { ShareIcon } from "@solar-icons/react/linear/share";
 import { useAuth } from "@/components/providers/auth";
 import { createClient } from "@/lib/supabase/client";
 import { isAffiliateEligible } from "@/lib/affiliate/verification";
@@ -42,6 +43,8 @@ interface ShareButtonProps {
    * room to reserve for it without causing layout shift.
    */
   compact?: boolean;
+  /** Visual style for compact icon-only triggers: translucent card chip (default) or borderless table ghost button. */
+  variant?: "card" | "ghost";
   /**
    * Forces plain-link behaviour regardless of the CURRENT USER's own
    * affiliate eligibility — for shares where the viewer is the content's
@@ -84,7 +87,7 @@ const SHARE_IMAGE_TYPES: Partial<Record<ShareType, "product" | "vendor" | "outle
   outlet: "outlet",
 };
 
-export function ShareButton({ shareType, contentId, title, slug, compact = false, plainOnly = false, leading }: ShareButtonProps) {
+export function ShareButton({ shareType, contentId, title, slug, compact = false, variant = "card", plainOnly = false, leading }: ShareButtonProps) {
   const { t } = useTranslation("admin");
   const { currentUser } = useAuth();
   const { showFeedback } = useActionFeedback();
@@ -255,6 +258,21 @@ export function ShareButton({ shareType, contentId, title, slug, compact = false
   }
 
   if (compact) {
+    if (variant === "ghost") {
+      return (
+        <button
+          type="button"
+          onClick={handleShare}
+          disabled={status === "working"}
+          aria-label={t("share.actions.shareTitle", { title })}
+          title={t("share.actions.share")}
+          data-no-press="true"
+          className="group inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-full p-2 text-muted-foreground transition-[background-color,color,transform] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-secondary hover:text-primary active:scale-[0.92] disabled:cursor-wait disabled:opacity-60 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <ShareIcon size={16} className="transition-transform duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-110 motion-reduce:transform-none" aria-hidden="true" />
+        </button>
+      );
+    }
     return (
       <button
         type="button"
@@ -262,9 +280,10 @@ export function ShareButton({ shareType, contentId, title, slug, compact = false
         disabled={status === "working"}
         aria-label={t("share.actions.shareTitle", { title })}
         title={t("share.actions.share")}
-        className="flex h-8 w-8 items-center justify-center rounded-full bg-white/90 dark:bg-card/90 transition disabled:cursor-wait disabled:opacity-70"
+        data-no-press="true"
+        className="group flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/90 shadow-xs transition-[background-color,box-shadow,transform] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-white hover:shadow-sm active:scale-[0.92] disabled:cursor-wait disabled:opacity-70 motion-reduce:transform-none dark:bg-card/90 dark:hover:bg-card"
       >
-        <Share2 size={14} stroke="#334155" />
+        <Share2 size={14} stroke="#334155" className="transition-transform duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-110 motion-reduce:transform-none" />
       </button>
     );
   }

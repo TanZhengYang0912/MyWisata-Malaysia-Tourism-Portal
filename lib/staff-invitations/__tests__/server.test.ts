@@ -29,6 +29,10 @@ describe("staff invitation server helpers", () => {
     expect(() => staffInvitationOrigin({ NEXT_PUBLIC_SITE_URL: "http://mylawatan.example" })).toThrow("HTTPS");
   });
 
+  it("opens invitations on the separate admin address when one is set", () => {
+    expect(staffInvitationOrigin({ NEXT_PUBLIC_SITE_URL: "https://mylawatan.example", ADMIN_SITE_URL: "https://ops.mylawatan.example" })).toBe("https://ops.mylawatan.example");
+  });
+
   it("reuses the existing trusted application origin when the dedicated setting is absent", () => {
     expect(staffInvitationOrigin({ NEXT_PUBLIC_APP_URL: "http://localhost:3000" })).toBe(
       "http://localhost:3000",

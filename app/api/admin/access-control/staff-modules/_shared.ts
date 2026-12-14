@@ -34,6 +34,9 @@ export function moduleFailure(message: string) {
   if (message.includes("system_module_group_protected")) {
     return apiFail("SYSTEM_GROUP_PROTECTED", "The system Module group cannot be changed", 409);
   }
+  if (message.includes("system_module_protected")) {
+    return apiFail("SYSTEM_MODULE_PROTECTED", "System module routes, permissions, groups, and active state cannot be changed", 409);
+  }
   if (message.includes("invalid_staff_module") || message.includes("invalid_permission_key")
       || message.includes("duplicate_permission_key") || message.includes("staff_reason_required")) {
     return apiFail("VALIDATION_FAILED", "Request body failed validation", 422);

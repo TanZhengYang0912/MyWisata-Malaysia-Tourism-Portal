@@ -7,14 +7,16 @@ function source(path: string) {
 }
 
 describe("Super Admin narrow dialogs and detail values", () => {
-  it.each([
-    "components/admin/confirm-dialog.tsx",
-    "components/admin/vendor-reason-modal.tsx",
-  ])("bounds %s to the dynamic viewport and stacks its actions on phones", (path) => {
-    const modalSource = source(path);
-    expect(modalSource).toContain("max-h-[calc(100dvh-2rem)]");
-    expect(modalSource).toContain("overflow-y-auto overscroll-contain");
-    expect(modalSource).toContain("flex flex-col gap-2 sm:flex-row sm:justify-end");
+  it("bounds components/admin/confirm-dialog.tsx and components/admin/vendor-reason-modal.tsx to the dynamic viewport and stacks actions on phones", () => {
+    const confirmDialog = source("components/admin/confirm-dialog.tsx");
+    const vendorReason = source("components/admin/vendor-reason-modal.tsx");
+    for (const modalSource of [confirmDialog, vendorReason]) {
+      expect(modalSource).toContain("max-h-[calc(100dvh-2rem)]");
+      expect(modalSource).toContain("overflow-y-auto overscroll-contain");
+      expect(modalSource).toContain("flex flex-col gap-2 sm:flex-row");
+      expect(modalSource).toContain("sm:justify-end");
+    }
+    expect(confirmDialog).toContain("sm:justify-center");
   });
 
   it("uses a dynamic scrolling viewport for user and vendor drawers", () => {

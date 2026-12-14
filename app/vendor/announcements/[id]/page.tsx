@@ -3,7 +3,8 @@
 import { use, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, ArrowRight, Bell } from 'lucide-react';
+import { ArrowLeftIcon } from '@solar-icons/react/linear/arrow-left';
+import { ArrowRightIcon } from '@solar-icons/react/linear/arrow-right';
 import { useAuth } from '@/hooks/use-auth';
 import { formatDateTime } from '@/lib/i18n/format';
 import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
@@ -70,30 +71,31 @@ export default function VendorAnnouncementDetailPage({ params }: { params: Promi
 
   return (
     <div className="w-full space-y-6">
-      <Link href="/vendor/announcements" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground">
-        <ArrowLeft size={16} aria-hidden="true" /> {t('ui.announcements.backToInbox')}
+      <Link href="/vendor/announcements" className="vp-btn-secondary group inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold outline-none">
+        <ArrowLeftIcon size={15} className="vp-ico-arrow-l" aria-hidden="true" /> {t('ui.announcements.backToInbox')}
       </Link>
 
       <VendorPageHeader
-        eyebrow={<><Bell size={15} aria-hidden="true" /> {t('navigationSections.communication')}</>}
         title={announcement?.title ?? t('ui.announcements.title')}
         description={announcement ? `${announcement.senderCode} · ${formatDateTime(announcement.createdAt, locale, { timeZone: 'Asia/Kuala_Lumpur' })}` : undefined}
       />
 
+      <div className="vp-dispatch-rule" aria-hidden="true" />
+
       {loading ? (
-        <p className="text-sm text-muted-foreground">{t('ui.announcements.loading')}</p>
+        <div className="vp-stage-tint h-44 animate-pulse rounded-[22px]" />
       ) : error || !announcement ? (
-        <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error ?? t('ui.announcements.notFound')}</p>
+        <p role="alert" className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error ?? t('ui.announcements.notFound')}</p>
       ) : (
-        <article className="rounded-xl border border-border bg-card p-6">
-          {readError && <p role="alert" className="mt-4 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{readError}</p>}
-          <p className="mt-4 whitespace-pre-wrap text-sm leading-relaxed text-foreground">{announcement.body}</p>
+        <article className="vp-stage-tint rounded-[22px] p-6 sm:p-8">
+          {readError && <p role="alert" className="mb-4 rounded-xl bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">{readError}</p>}
+          <p className="whitespace-pre-wrap text-[15px] leading-7 text-foreground">{announcement.body}</p>
           {announcement.campaignId && (
             <Link
               href={`/vendor/events/${announcement.campaignId}`}
-              className="mt-6 inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+              className="vp-btn-primary group mt-7 inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-semibold outline-none"
             >
-              {t('ui.announcements.viewEvent')} <ArrowRight size={15} aria-hidden="true" />
+              {t('ui.announcements.viewEvent')} <ArrowRightIcon size={15} className="vp-ico-arrow-r" aria-hidden="true" />
             </Link>
           )}
         </article>

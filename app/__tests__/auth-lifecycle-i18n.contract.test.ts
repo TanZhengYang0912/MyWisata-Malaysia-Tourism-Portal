@@ -138,14 +138,14 @@ describe("authentication, invitation, lifecycle, and development i18n contract",
 
   it("preserves auth, invitation, and development flow contracts while copy moves to resources", () => {
     const login = source("app/login/page.tsx");
-    expect(login).toContain('provider: "google"');
+    expect(login).toContain('startGoogleSignIn({ captchaToken, action: "login"');
     expect(login).toContain("/auth/callback?next=");
     expect(login).toContain("verifyOtp");
 
     const invitation = source("app/outlet-manager-invitations/[token]/page.tsx");
     expect(invitation).toContain("encodeURIComponent(params.token)");
     expect(invitation).toContain('method: "POST"');
-    expect(invitation).toContain('router.push("/vendor/announcements")');
+    expect(invitation).toContain('router.push("/vendor/dashboard")');
 
     const wizard = source("components/vendor/vendor-invite-wizard.tsx");
     expect(wizard).toContain("submitGuidedVendorClaim");

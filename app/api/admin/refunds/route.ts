@@ -1,7 +1,7 @@
 import { apiFail, apiOk } from '@/lib/validation/schemas';
 import { createServiceClient } from '@/lib/supabase/service';
 import { readReviewQueue, reviewQueueQuery } from '@/lib/admin/review-queue';
-import { requireStaffRoleManagementSuperAdmin } from '@/lib/staff-permissions/server';
+import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import type { Json } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
@@ -28,7 +28,7 @@ type RefundQueryRow = {
 };
 
 export async function GET(request: Request) {
-  const { response } = await requireStaffRoleManagementSuperAdmin();
+  const { response } = await requireStaffPermission('admin.refunds.manage');
   if (response) return response;
 
   const filters = reviewQueueQuery(request, 'refunds');
@@ -46,36 +46,36 @@ export async function GET(request: Request) {
     .order('id', { ascending: false });
   if (error) return apiFail('DB_ERROR', 'Unable to load refund requests', 500);
 
-  try {
-    const refunds = await Promise.all(((data ?? []) as unknown as RefundQueryRow[]).map(async (refund) => {
-      const { data: evidenceData, error: evidenceError } = await service.rpc('get_event_refund_evidence', { p_refund: refund.id });
-      if (evidenceError) throw new Error('refund_evidence_unavailable');
-      const payment = Array.isArray(refund.payments) ? refund.payments[0] : refund.payments;
-      const order = Array.isArray(refund.orders) ? refund.orders[0] : refund.orders;
-      return {
-        id: refund.id,
-        orderId: refund.order_id,
-        orderNumber: order?.display_id ?? null,
-        amountRm: Number(refund.amount),
-        reason: refund.reason ?? null,
-        reasonCode: refund.reason_code ?? null,
-        evidence: evidenceData as Json,
-        status: refund.status,
-        provider: payment?.provider ?? null,
-        method: payment?.method ?? null,
-        providerRefundId: refund.provider_refund_id ?? null,
-        manualReference: refund.manual_reference ?? null,
-        walletTopupSen: Number(refund.wallet_topup_sen ?? 0),
-        walletEarningsSen: Number(refund.wallet_earnings_sen ?? 0),
-        externalAmountSen: Number(refund.external_amount_sen ?? Math.round(Number(refund.amount) * 100)),
-        failureCode: refund.provider_failure_code ?? null,
-        failureMessage: refund.provider_failure_message ?? null,
-        attemptCount: refund.attempt_count ?? 0,
-        createdAt: refund.created_at,
-        updatedAt: refund.updated_at,
-      };
-    }));
+  const { data: evidenceById, error: evidenceError } = await service.rpc('get_event_refund_evidence_batch', { p_refunds: ids });
+  if (evidenceError) return apiFail('DB_ERROR', 'Unable to load refund evidence', 500);
+  const evidenceMap = (evidenceById ?? {}) as Record<string, Json>;
 
-    return apiOk({ ...queue, refunds });
-  } catch { return apiFail('DB_ERROR', 'Unable to load refund evidence', 500); }
+  const refunds = ((data ?? []) as unknown as RefundQueryRow[]).map((refund) => {
+    const payment = Array.isArray(refund.payments) ? refund.payments[0] : refund.payments;
+    const order = Array.isArray(refund.orders) ? refund.orders[0] : refund.orders;
+    return {
+      id: refund.id,
+      orderId: refund.order_id,
+      orderNumber: order?.display_id ?? null,
+      amountRm: Number(refund.amount),
+      reason: refund.reason ?? null,
+      reasonCode: refund.reason_code ?? null,
+      evidence: (evidenceMap[refund.id] ?? { items: [], version: null }) as Json,
+      status: refund.status,
+      provider: payment?.provider ?? null,
+      method: payment?.method ?? null,
+      providerRefundId: refund.provider_refund_id ?? null,
+      manualReference: refund.manual_reference ?? null,
+      walletTopupSen: Number(refund.wallet_topup_sen ?? 0),
+      walletEarningsSen: Number(refund.wallet_earnings_sen ?? 0),
+      externalAmountSen: Number(refund.external_amount_sen ?? Math.round(Number(refund.amount) * 100)),
+      failureCode: refund.provider_failure_code ?? null,
+      failureMessage: refund.provider_failure_message ?? null,
+      attemptCount: refund.attempt_count ?? 0,
+      createdAt: refund.created_at,
+      updatedAt: refund.updated_at,
+    };
+  });
+
+  return apiOk({ ...queue, refunds });
 }

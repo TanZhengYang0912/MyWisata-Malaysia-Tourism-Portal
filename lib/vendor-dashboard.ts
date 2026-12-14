@@ -4,6 +4,8 @@ import type { RecentOrder } from '@/components/vendor/recent-transactions';
 import { outletLocation, outletShortName } from '@/lib/outlet-display';
 import { isInventoryConfiguredForOutlets, isRatingEligibleProduct, isVisibleActiveProduct, resolveProductOutlet } from '@/lib/vendor/product-scope';
 import { productImageUrl } from '@/lib/storage/product-image';
+import { isOperatingHoursOpenNow } from '@/lib/customer/operating-hours';
+import type { OperatingHours } from '@/backend/core/types';
 import { allocateDashboardRevenue, classifyDashboardSale, matchesDashboardSalesMode, summarizeDashboardPayments, type DashboardPayment, type DashboardSaleClass, type DashboardSalesMode } from '@/lib/vendor/dashboard-metrics';
 
 export type DashboardFilter = 'today' | '7d' | '30d' | '12m' | 'custom';
@@ -29,7 +31,8 @@ type DashboardRow = {
   product_type?: string | null;
   requires_booking?: boolean | null;
   rating?: number;
-  orders?: { display_id?: string | null; status?: string | null; subtotal?: number | string | null; total_amount?: number | string | null; paid_at?: string | null; completed_at?: string | null; payments?: DashboardPayment[] | null };
+  operating_hours?: OperatingHours | null;
+  orders?: { display_id?: string | null; user_id?: string | null; status?: string | null; subtotal?: number | string | null; total_amount?: number | string | null; paid_at?: string | null; completed_at?: string | null; payments?: DashboardPayment[] | null };
 };
 
 type DashboardProduct = {
@@ -52,8 +55,13 @@ type DashboardReviewMetric = {
 };
 
 type RecentOrderDraft = RecentOrder & { display_id?: string | null; fulfil_statuses: string[] };
-export type StockAlert = { variantId: string; productId: string; productName: string; variantName: string; outletId: string; quantity: number; reserved: number; available: number; threshold: number; coverUrl: string | null };
+export type StockAlert = { variantId: string; productId: string; productName: string; variantName: string; outletId: string; quantity: number; reserved: number; available: number; threshold: number; updatedAt?: string | null; coverUrl: string | null };
 export type InventorySetupItem = { productId: string; productName: string; outletId: string; outletName: string; coverUrl: string | null };
+export type DashboardProductRow = { productId: string | null; name: string; coverUrl: string | null; quantity: number; revenue: number; rating: number | null; reviews: number; stock: number | null; isLowStock: boolean };
+export type DashboardOutletRow = { id: string; name: string; location: string; revenue: number; orders: number; share: number; isOpen: boolean | null; isActive: boolean };
+/** One order line waiting for the vendor, for the dashboard's quick-fulfil panel (oldest first). */
+export type DashboardPendingItem = { id: string; orderId: string; orderReference: string; productName: string; quantity: number; fulfilStatus: string; orderStatus: string; categorySlug?: string; foodQrScannedAt?: string | null; retailQrScannedAt?: string | null; productType?: string | null; requiresBooking?: boolean | null; isEventPickup?: boolean; outletName: string; createdAt: string };
+export type DashboardReview = { id: string; productName: string; rating: number; body: string; createdAt: string };
 
 const TIME_ZONE = 'Asia/Kuala_Lumpur';
 const REVIEW_PRODUCT_ID_BATCH_SIZE = 100;
@@ -97,6 +105,10 @@ function rangeFor(filter: DashboardFilter, customRange?: DashboardCustomRange) {
     start = new Date(Date.UTC(Number(local.year), Number(local.month) - 11, 1) - 8 * 60 * 60 * 1000);
   }
   const duration = Math.max(1, end.getTime() - start.getTime());
+  if (filter === 'today') {
+    const previousStart = new Date(start.getTime() - 86400000);
+    return { now: end, start, previousStart, previousEnd: new Date(previousStart.getTime() + duration) };
+  }
   return { now: end, start, previousStart: new Date(start.getTime() - duration), previousEnd: start };
 }
 
@@ -134,8 +146,8 @@ function sumClassRevenue(items: DashboardRow[], target: DashboardSaleClass) {
   return [...allocateDashboardRevenue(scopedItems)].reduce((total, [, amount]) => total + amount, 0);
 }
 
-function percentChange(current: number, previous: number) {
-  if (!previous) return current ? 100 : 0;
+function percentChange(current: number, previous: number): number | null {
+  if (!previous) return current ? null : 0;
   return Math.round(((current - previous) / previous) * 1000) / 10;
 }
 
@@ -184,7 +196,7 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
   const db = createServiceClient();
 
   const { data: outlets, error: outletError } = await db
-    .from('outlets').select('id,name,city,state,status').eq('vendor_id', vendor.id).order('name');
+    .from('outlets').select('id,name,city,state,status,operating_hours').eq('vendor_id', vendor.id).order('name');
   if (outletError) throw outletError;
   const outletRows = ((scopedOutletIds ? (outlets || []).filter((outlet: { id: string }) => scopedOutletIds?.includes(outlet.id)) : outlets || [])) as unknown as DashboardRow[];
   const outletIds = outletRows.map((outlet) => outlet.id);
@@ -192,17 +204,17 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
 
   const [itemsResult, productsResult, pendingResult, inventoryResult] = await Promise.all([
     outletIds.length
-      ? db.from('order_items').select('id,order_id,outlet_id,product_id,product_name,quantity,line_total,fulfil_status,slot_id,slot_starts_at,created_at,orders!inner(display_id,status,subtotal,total_amount,created_at,paid_at,completed_at,payments(status,provider,is_live))').in('outlet_id', outletIds).gte('created_at', previousStart.toISOString()).lte('created_at', now.toISOString()).order('created_at', { ascending: false }).limit(10000)
+      ? db.from('order_items').select('id,order_id,outlet_id,product_id,product_name,quantity,line_total,fulfil_status,slot_id,slot_starts_at,created_at,orders!inner(display_id,user_id,status,subtotal,total_amount,created_at,paid_at,completed_at,payments(status,provider,is_live))').in('outlet_id', outletIds).gte('created_at', previousStart.toISOString()).lte('created_at', now.toISOString()).order('created_at', { ascending: false }).limit(10000)
       : Promise.resolve({ data: [], error: null }),
     outletIds.length
       ? db.from('products').select('id,name,base_price,product_type,requires_booking,status,outlet_id,cover_url,outlet_offers(outlet_id,status),product_variants(id,is_active,inventory(outlet_id))').eq('vendor_id', vendor.id).or(`outlet_id.in.(${outletIds.join(',')}),outlet_id.is.null`)
       : Promise.resolve({ data: [], error: null }),
     outletIds.length
-      ? db.from('order_items').select('order_id,orders!inner(status)').in('outlet_id', outletIds).in('fulfil_status', ['pending', 'ready']).eq('orders.status', 'paid')
+      ? db.from('order_items').select('id,order_id,product_name,quantity,fulfil_status,outlet_id,created_at,food_fulfilment_mode,food_qr_scanned_at,retail_qr_scanned_at,event_location_id,event_listing_id,slot_starts_at,products(product_type,requires_booking,categories(slug)),orders!inner(display_id,status)').in('outlet_id', outletIds).in('fulfil_status', ['pending', 'ready']).eq('orders.status', 'paid').order('created_at', { ascending: true })
       : Promise.resolve({ data: [], error: null }),
     // Scoped in the database: the service client must never scan every vendor's stock rows.
     outletIds.length
-      ? db.from('inventory').select('variant_id,outlet_id,quantity,reserved,low_stock_threshold,product_variants!inner(id,name,product_id,is_active,products!inner(id,name,status,outlet_id,cover_url,outlet_offers(outlet_id,status)))').in('outlet_id', outletIds)
+      ? db.from('inventory').select('variant_id,outlet_id,quantity,reserved,low_stock_threshold,updated_at,product_variants!inner(id,name,product_id,is_active,products!inner(id,name,status,outlet_id,cover_url,outlet_offers(outlet_id,status)))').in('outlet_id', outletIds)
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (itemsResult.error) throw itemsResult.error;
@@ -210,11 +222,31 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
   if (pendingResult.error) throw pendingResult.error;
   if (inventoryResult.error) throw inventoryResult.error;
 
+  // Latest visible reviews in the caller's scope; read-only (vendors cannot reply yet).
+  let reviewsQuery = db.from('reviews').select('id,product_id,rating,title,body,created_at')
+    .eq('vendor_id', vendor.id).eq('is_visible', true);
+  if (scopedOutletIds) reviewsQuery = reviewsQuery.in('outlet_id', outletIds);
+  const [latestReviewsResult, unreadMessages] = await Promise.all([
+    outletIds.length ? reviewsQuery.order('created_at', { ascending: false }).limit(3) : Promise.resolve({ data: [], error: null }),
+    // The caller's own unread chat count (user session, same RPC as the sidebar badge). A failure hides the tile.
+    (async () => {
+      try {
+        const { data, error } = await authDb.rpc('get_chat_unread_count');
+        return !error && typeof data === 'number' ? data : null;
+      } catch {
+        return null;
+      }
+    })(),
+  ]);
+  if (latestReviewsResult.error) throw latestReviewsResult.error;
+
   const allItems = (itemsResult.data || []) as DashboardRow[];
   const currentItems = allItems.filter((item) => new Date(item.created_at) >= start);
   const previousItems = allItems.filter((item) => new Date(item.created_at) >= previousStart && new Date(item.created_at) < previousEnd);
   const currentOrderIds = new Set(currentItems.map((item) => item.order_id));
-  const pendingOrdersCount = new Set((pendingResult.data || []).map((item: { order_id: string }) => item.order_id)).size;
+  type PendingRow = { food_fulfilment_mode: string | null; food_qr_scanned_at: string | null; retail_qr_scanned_at: string | null; event_location_id: string | null; event_listing_id: string | null; slot_starts_at: string | null; products: { product_type?: string | null; requires_booking?: boolean | null; categories: { slug: string } | Array<{ slug: string }> | null } | Array<{ product_type?: string | null; requires_booking?: boolean | null; categories: { slug: string } | Array<{ slug: string }> | null }> | null; id: string; order_id: string; product_name: string; quantity: number | string; fulfil_status: string; outlet_id: string; created_at: string; orders: { display_id?: string | null; status?: string | null } | Array<{ display_id?: string | null; status?: string | null }> | null };
+  const pendingRows = (pendingResult.data || []) as unknown as PendingRow[];
+  const pendingOrdersCount = new Set(pendingRows.map((item) => item.order_id)).size;
   const previousOrderIds = new Set(previousItems.map((item) => item.order_id));
   const products = (productsResult.data || []) as unknown as DashboardProduct[];
   const ratingScopeType = role === 'outlet_manager' ? 'product_outlet' : 'product';
@@ -280,7 +312,8 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
     const outlet = resolveProductOutlet(product, outletIds);
     return outlet ? [[product.id, outlet.id]] : [];
   }));
-  const stockAlerts = ((inventoryResult.data || []) as Array<{ outlet_id: string; product_variants: unknown; quantity: number | string | null; reserved: number | string | null; low_stock_threshold: number | string | null; variant_id: string }>).flatMap((row) => {
+  const productStock = new Map<string, number>();
+  const allStockAlerts = ((inventoryResult.data || []) as Array<{ outlet_id: string; product_variants: unknown; quantity: number | string | null; reserved: number | string | null; low_stock_threshold: number | string | null; updated_at?: string | null; variant_id: string }>).flatMap((row) => {
     const variant = Array.isArray(row.product_variants) ? row.product_variants[0] : row.product_variants;
     const product = Array.isArray(variant?.products) ? variant.products[0] : variant?.products;
     const resolvedOutlet = product && outletIds.includes(row.outlet_id) ? resolveProductOutlet(product, [row.outlet_id]) : null;
@@ -289,8 +322,10 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
     const reserved = number(row.reserved);
     const available = Math.max(0, quantity - reserved);
     const threshold = Math.max(0, number(row.low_stock_threshold ?? 5));
-    return available <= threshold ? [{ variantId: row.variant_id, productId: product.id, productName: product.name, variantName: variant.name, outletId: resolvedOutlet.id, quantity, reserved, available, threshold, coverUrl: productImageUrl(product.cover_url) || null }] : [];
-  }).sort((a, b) => a.available - b.available).slice(0, 12) as StockAlert[];
+    productStock.set(product.id, (productStock.get(product.id) ?? 0) + available);
+    return available <= threshold ? [{ variantId: row.variant_id, productId: product.id, productName: product.name, variantName: variant.name, outletId: resolvedOutlet.id, quantity, reserved, available, threshold, updatedAt: row.updated_at ?? null, coverUrl: productImageUrl(product.cover_url) || null }] : [];
+  }).sort((a, b) => a.available - b.available) as StockAlert[];
+  const stockAlerts = allStockAlerts.slice(0, 12);
 
   const chartMap = new Map<string, { revenue: number; orders: Set<string> }>();
   const selectedSalesItems = currentItems.filter((item) => matchesDashboardSalesMode(saleClass(item), salesMode));
@@ -321,7 +356,6 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
     product.revenue += salesRevenueByItem.get(item.id) ?? 0;
     productMap.set(key, product);
   }
-  const topSelling = [...productMap.values()].sort((a, b) => b.quantity - a.quantity).slice(0, 5).map((product) => ({ ...product, revenue: Math.round(product.revenue * 100) / 100 }));
 
   const ratingMap = new Map<string, { total: number; count: number }>();
   for (const review of reviewMetrics) {
@@ -339,6 +373,27 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
   const topRated = [...ratingMap.entries()].sort(([, a], [, b]) => (b.total / b.count) - (a.total / a.count) || b.count - a.count).slice(0, 5).map(([productId, rating]) => ({
     name: productNames[productId] || 'Unnamed experience', coverUrl: productImageUrl(productById[productId]?.cover_url) || null, rating: Math.round((rating.total / rating.count) * 10) / 10, reviews: rating.count, outletName: outletShortNames[productOutletIds[productId] || ''] || 'Unknown outlet',
   }));
+
+  const lowStockProductIds = new Set(allStockAlerts.map((alert) => alert.productId));
+  const productRow = (productId: string | null, fallbackName: string): DashboardProductRow => {
+    const sales = productMap.get(productId || fallbackName);
+    const rating = productId ? ratingMap.get(productId) : undefined;
+    return {
+      productId,
+      name: (productId && productNames[productId]) || sales?.name || fallbackName,
+      coverUrl: sales?.coverUrl ?? (productId ? productImageUrl(productById[productId]?.cover_url) || null : null),
+      quantity: sales?.quantity ?? 0,
+      revenue: Math.round((sales?.revenue ?? 0) * 100) / 100,
+      rating: rating ? Math.round((rating.total / rating.count) * 10) / 10 : null,
+      reviews: rating?.count ?? 0,
+      stock: productId && productStock.has(productId) ? productStock.get(productId)! : null,
+      isLowStock: Boolean(productId && lowStockProductIds.has(productId)),
+    };
+  };
+  const topSelling = [...productMap.entries()].sort(([, a], [, b]) => b.quantity - a.quantity).slice(0, 6)
+    .map(([key, product]) => productRow(productById[key] ? key : null, product.name));
+  const topRatedProducts = [...ratingMap.entries()].sort(([, a], [, b]) => (b.total / b.count) - (a.total / a.count) || b.count - a.count).slice(0, 6)
+    .map(([productId]) => productRow(productId, 'Unnamed experience'));
 
   const recentOrderMap = new Map<string, RecentOrderDraft>();
   for (const item of currentItems) {
@@ -358,11 +413,11 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
   }
   const recentTransactions = [...recentOrderMap.values()]
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-    .slice(0, 5)
+    .slice(0, 8)
     .map((order) => ({
       ...order,
       product_name: order.item_count > 1 ? order.product_name + ' + ' + (order.item_count - 1) + ' more' : order.product_name,
-      fulfil_status: order.fulfil_statuses.includes('pending') ? 'pending' : order.fulfil_statuses.includes('ready') ? 'ready' : order.fulfil_statuses.every((status) => status === 'fulfilled') ? 'fulfilled' : order.fulfil_statuses[0] || 'pending',
+      fulfil_status: order.fulfil_statuses.includes('pending') || order.fulfil_statuses.includes('ready') ? 'pending' : order.fulfil_statuses.every((status) => status === 'fulfilled') ? 'fulfilled' : order.fulfil_statuses[0] || 'pending',
     }));
   const totalRevenue = sumRevenue(currentItems, salesMode);
   const previousRevenue = sumRevenue(previousItems, salesMode);
@@ -372,8 +427,78 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
   const unverifiedOrderIds = new Set(unverifiedItems.map((item) => item.order_id));
   const activeProducts = products.filter((product) => isVisibleActiveProduct(product, outletIds)).length;
   const activeOutlets = outletRows.filter((outlet) => outlet.status === 'active').length;
-  const bookingItems = currentItems.filter((item) => item.slot_id || item.slot_starts_at).length;
+  const bookingItems = selectedSalesItems.filter((item) => item.slot_id || item.slot_starts_at).length;
   const totalOutletSales = salesByOutlet.reduce((total, outlet) => total + outlet.revenue, 0);
+
+  const selectedOrderIds = new Set(selectedSalesItems.map((item) => item.order_id));
+  const previousSelectedOrderIds = new Set(previousItems.filter((item) => matchesDashboardSalesMode(saleClass(item), salesMode)).map((item) => item.order_id));
+  const averageOrder = selectedOrderIds.size ? totalRevenue / selectedOrderIds.size : 0;
+  const previousAverageOrder = previousSelectedOrderIds.size ? previousRevenue / previousSelectedOrderIds.size : 0;
+  const averageOrderGrowth = selectedOrderIds.size && previousSelectedOrderIds.size
+    ? percentChange(averageOrder, previousAverageOrder)
+    : null;
+  // Repeat customers: share of this period's buyers (selected sales) with more than one order in the period.
+  const ordersByCustomer = new Map<string, Set<string>>();
+  for (const item of selectedSalesItems) {
+    const customerId = item.orders?.user_id;
+    if (!customerId) continue;
+    const customerOrders = ordersByCustomer.get(customerId) ?? new Set<string>();
+    customerOrders.add(item.order_id);
+    ordersByCustomer.set(customerId, customerOrders);
+  }
+  const repeatCustomers = [...ordersByCustomer.values()].filter((orders) => orders.size > 1).length;
+  const repeatCustomerShare = ordersByCustomer.size ? Math.round((repeatCustomers / ordersByCustomer.size) * 100) : null;
+
+  const outletOrderIds = new Map<string, Set<string>>();
+  for (const item of selectedSalesItems) {
+    const ids = outletOrderIds.get(item.outlet_id) ?? new Set<string>();
+    ids.add(item.order_id);
+    outletOrderIds.set(item.outlet_id, ids);
+  }
+  const outletSummaries: DashboardOutletRow[] = outletRows.map((outlet) => {
+    const revenue = Math.round((outletMap.get(outlet.id) ?? 0) * 100) / 100;
+    return {
+      id: outlet.id,
+      name: outletShortNames[outlet.id] || outlet.name || 'Unknown outlet',
+      location: outletLocations[outlet.id] || 'Malaysia',
+      revenue,
+      orders: outletOrderIds.get(outlet.id)?.size ?? 0,
+      share: totalOutletSales > 0 ? Math.round((revenue / totalOutletSales) * 100) : 0,
+      isOpen: outlet.operating_hours ? outlet.status === 'active' && isOperatingHoursOpenNow(outlet.operating_hours) : null,
+      isActive: outlet.status === 'active',
+    };
+  }).sort((a, b) => b.revenue - a.revenue || a.name.localeCompare(b.name)).slice(0, 6);
+
+  const pendingItems: DashboardPendingItem[] = pendingRows.slice(0, 20).map((row) => {
+    const order = Array.isArray(row.orders) ? row.orders[0] : row.orders;
+    const product = Array.isArray(row.products) ? row.products[0] : row.products;
+    const category = Array.isArray(product?.categories) ? product.categories[0] : product?.categories;
+    return {
+      id: row.id,
+      orderId: row.order_id,
+      orderReference: order?.display_id || `#${row.order_id.slice(0, 8)}`,
+      productName: row.product_name,
+      quantity: number(row.quantity),
+      fulfilStatus: row.fulfil_status,
+      orderStatus: order?.status || 'paid',
+      categorySlug: row.food_fulfilment_mode ? 'food' : category?.slug,
+      foodQrScannedAt: row.food_qr_scanned_at,
+      retailQrScannedAt: row.retail_qr_scanned_at,
+      productType: product?.product_type ?? null,
+      requiresBooking: product?.requires_booking ?? null,
+      isEventPickup: Boolean(row.event_location_id || row.event_listing_id || row.slot_starts_at),
+      outletName: outletShortNames[row.outlet_id] || outletNames[row.outlet_id] || 'Unknown outlet',
+      createdAt: row.created_at,
+    };
+  });
+
+  const latestReviews: DashboardReview[] = ((latestReviewsResult.data || []) as Array<{ id: string; product_id: string | null; rating: number | string; title: string | null; body: string | null; created_at: string }>).map((review) => ({
+    id: review.id,
+    productName: (review.product_id && productNames[review.product_id]) || '',
+    rating: number(review.rating),
+    body: (review.body || review.title || '').trim(),
+    createdAt: review.created_at,
+  }));
 
   const salesByProduct = [...productMap.entries()]
     .sort(([, a], [, b]) => b.revenue - a.revenue)
@@ -394,6 +519,7 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
     stats: {
       totalRevenue: Math.round(totalRevenue * 100) / 100,
       totalOrders: currentOrderIds.size,
+      salesOrders: selectedOrderIds.size,
       simulatedRevenue: Math.round(sumClassRevenue(currentItems, 'simulated') * 100) / 100,
       simulatedOrders: simulatedOrderIds.size,
       unverifiedRevenue: Math.round(sumClassRevenue(currentItems, 'unverified') * 100) / 100,
@@ -404,7 +530,17 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
       bookingItems,
       revenueGrowth: percentChange(totalRevenue, previousRevenue),
       ordersGrowth: percentChange(currentOrderIds.size, previousOrderIds.size),
+      salesOrdersGrowth: percentChange(selectedOrderIds.size, previousSelectedOrderIds.size),
+      averageOrder: Math.round(averageOrder * 100) / 100,
+      averageOrderGrowth,
+      repeatCustomerShare,
+      unreadMessages,
+      lowStockCount: allStockAlerts.length,
     },
+    outlets: outletSummaries,
+    pendingItems,
+    latestReviews,
+    topRatedProducts,
     chart,
     salesByOutlet,
     totalOutletSales: Math.round(totalOutletSales * 100) / 100,
@@ -419,6 +555,7 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
   };
 }
 
-export function formatGrowth(value: number) {
+export function formatGrowth(value: number | null) {
+  if (value === null) return 'No prior period data';
   return `${value >= 0 ? '+' : ''}${value}% vs previous period`;
 }

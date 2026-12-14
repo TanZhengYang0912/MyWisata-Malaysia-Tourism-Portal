@@ -41,13 +41,18 @@ describe('POST /api/vendor-invite/auth/email/send', () => {
     expect(response.status).toBe(200);
     expect(mocks.signInWithOtp).toHaveBeenCalledWith({
       email: 'owner@example.com',
-      options: { shouldCreateUser: true, captchaToken: 'valid-proof' },
+      options: {
+        shouldCreateUser: true,
+        captchaToken: 'valid-proof',
+        emailRedirectTo: expect.stringContaining('/auth/callback?next=%2Fvendor-invite%3Frecommendation%3Dvalid-invite-token-value'),
+        data: { preferred_locale: 'zh-CN' },
+      },
     });
     expect(body).toEqual({ data: { sent: true }, error: null });
     expect(JSON.stringify(body)).not.toContain('owner@example.com');
   });
 
-  it('does not create a second account for an existing profile', async () => {
+  it('does not replace an existing profile preference with the current browser language', async () => {
     mocks.profileExists.mockResolvedValue({ data: true, error: null });
     const inviteRequest = request({ token: 'valid-invite-token-value', captchaToken: 'valid-proof' });
     inviteRequest.headers.set('cookie', 'NEXT_LOCALE=ms');
@@ -57,7 +62,11 @@ describe('POST /api/vendor-invite/auth/email/send', () => {
     expect(response.status).toBe(200);
     expect(mocks.signInWithOtp).toHaveBeenCalledWith({
       email: 'owner@example.com',
-      options: { shouldCreateUser: false, captchaToken: 'valid-proof' },
+      options: {
+        shouldCreateUser: false,
+        captchaToken: 'valid-proof',
+        emailRedirectTo: expect.stringContaining('/auth/callback?next=%2Fvendor-invite%3Frecommendation%3Dvalid-invite-token-value'),
+      },
     });
   });
 
@@ -73,7 +82,32 @@ describe('POST /api/vendor-invite/auth/email/send', () => {
     expect(mocks.profileExists).toHaveBeenCalledWith('profile_email_exists', { p_email: 'owner@example.com' });
     expect(mocks.signInWithOtp).toHaveBeenCalledWith({
       email: 'Owner@Example.com',
-      options: { shouldCreateUser: false, captchaToken: 'valid-proof' },
+      options: {
+        shouldCreateUser: false,
+        captchaToken: 'valid-proof',
+        emailRedirectTo: expect.stringContaining('/auth/callback?next=%2Fvendor-invite%3Frecommendation%3Dvalid-invite-token-value'),
+      },
+    });
+  });
+
+  it.each([
+    ['NEXT_LOCALE=ms', 'ms'],
+    ['NEXT_LOCALE=invalid', 'en'],
+    ['', 'en'],
+  ])('uses validated cookie locale %s for a new invited user', async (cookie, locale) => {
+    const inviteRequest = request({ token: 'valid-invite-token-value', captchaToken: 'valid-proof' });
+    if (cookie) inviteRequest.headers.set('cookie', cookie);
+    const response = await POST(inviteRequest);
+
+    expect(response.status).toBe(200);
+    expect(mocks.signInWithOtp).toHaveBeenCalledWith({
+      email: 'owner@example.com',
+      options: {
+        shouldCreateUser: true,
+        captchaToken: 'valid-proof',
+        emailRedirectTo: expect.stringContaining('/auth/callback?next=%2Fvendor-invite%3Frecommendation%3Dvalid-invite-token-value'),
+        data: { preferred_locale: locale },
+      },
     });
   });
 

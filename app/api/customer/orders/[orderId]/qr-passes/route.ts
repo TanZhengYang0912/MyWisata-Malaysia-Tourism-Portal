@@ -55,7 +55,7 @@ export async function GET(request: Request, { params }: Props) {
 
   const { data: bookings, error: bookingError } = await db
     .from("bookings")
-    .select("id,status,order_items!inner(outlet_id,vendor_id,products(requires_booking,product_places(relation_type)),outlets(id,name,vendor_id,vendors(id,name))),ticket_passes(id,policy,entry_limit,entries_used,status,valid_from,valid_until)")
+    .select("id,status,order_items!inner(outlet_id,vendor_id,products(requires_booking,product_places(relation_type)),outlets(id,name,vendor_id,vendors!outlets_vendor_id_fkey(id,name))),ticket_passes(id,policy,entry_limit,entries_used,status,valid_from,valid_until)")
     .eq("order_items.order_id", orderId);
   if (bookingError) return apiFail("DB_ERROR", bookingError.message, 500);
 

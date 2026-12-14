@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { useActionFeedback } from "@/components/providers/action-feedback";
 import { AdminPageHeader, AdminPageShell } from "@/components/admin/admin-page-shell";
+import { AdminHubTabs } from "@/components/admin/hub-tabs";
 import { AdminMobileRecordCard } from "@/components/admin/admin-mobile-record-card";
 import { adminFilterControlClassName } from "@/components/admin/filter-bar";
 import { APP_LOCALES, isAppLocale } from "@/lib/i18n/locale";
@@ -106,6 +107,7 @@ export default function ModerationWordsPage() {
         eyebrow={<span className="flex items-center gap-2"><ShieldBan size={14} /> {t("moderationWords.eyebrow")}</span>}
         title={t("moderationWords.title")}
       />
+      <AdminHubTabs />
 
       <section className="rounded-2xl border border-border bg-card p-4 sm:p-5">
         <div className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr_auto] sm:items-end">
@@ -159,7 +161,7 @@ export default function ModerationWordsPage() {
           <>
           <div className="space-y-3 lg:hidden">
             {words.map((word) => <AdminMobileRecordCard key={word.id} header={<div className="min-w-0"><p className="break-words font-semibold">{word.term}</p><p className="mt-1 text-sm text-muted-foreground">{t(`moderationWords.category.${word.category}`)}</p></div>}>
-              <div className="flex flex-wrap items-center justify-between gap-3"><span className="text-sm text-muted-foreground">{t("moderationWords.table.language")}: {languageLabel(word.language)}</span><button type="button" onClick={() => void toggleActive(word)} className={`rounded-full px-2.5 py-1 text-xs font-medium ${word.isActive ? "bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-200" : "bg-secondary text-muted-foreground"}`}>{word.isActive ? t("moderationWords.status.active") : t("moderationWords.status.inactive")}</button></div>
+              <div className="flex flex-wrap items-center justify-between gap-3"><span className="text-sm text-muted-foreground">{t("common:format.label", { text: t("moderationWords.table.language") })} {languageLabel(word.language)}</span><button type="button" onClick={() => void toggleActive(word)} className={`rounded-full px-2.5 py-1 text-xs font-medium ${word.isActive ? "bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-200" : "bg-secondary text-muted-foreground"}`}>{word.isActive ? t("moderationWords.status.active") : t("moderationWords.status.inactive")}</button></div>
               <div className="flex justify-end"><button type="button" onClick={() => void removeWord(word)} aria-label={t("moderationWords.table.remove")} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border px-3 text-sm text-muted-foreground hover:bg-destructive/10 hover:text-destructive"><Trash2 size={15} />{t("moderationWords.table.remove")}</button></div>
             </AdminMobileRecordCard>)}
           </div>

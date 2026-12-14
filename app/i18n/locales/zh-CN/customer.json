@@ -119,6 +119,14 @@
     "privacyTerms": {
       "label": "隐私与条款",
       "description": "隐私政策、服务条款与您的数据"
+    },
+    "vendorPortal": {
+      "label": "切换至商家门户",
+      "description": "管理您的业务和门店"
+    },
+    "eventVendorPortal": {
+      "label": "切换至活动商家门户",
+      "description": "管理您的活动摊位和预订"
     }
   },
   "categories": {
@@ -186,7 +194,21 @@
     }
   },
   "ui": {
-    "breadcrumbs": { "calendar": "日历", "phone": "手机", "kyc": "身份验证", "forYou": "为你推荐", "orderAccess": "访问订单", "orderDetails": "订单详情", "bookingDetails": "预订详情", "withdrawalDetails": "提现详情", "supportDetails": "支持详情", "recommendationDetails": "推荐详情", "earnings": "收益", "publicProfile": "公开资料", "eventPromotion": "活动推广" },
+    "breadcrumbs": {
+      "calendar": "日历",
+      "phone": "手机",
+      "kyc": "身份验证",
+      "forYou": "为你推荐",
+      "orderAccess": "访问订单",
+      "orderDetails": "订单详情",
+      "bookingDetails": "预订详情",
+      "withdrawalDetails": "提现详情",
+      "supportDetails": "支持详情",
+      "recommendationDetails": "推荐详情",
+      "earnings": "收益",
+      "publicProfile": "公开资料",
+      "eventPromotion": "活动推广"
+    },
     "backgroundRefresh": {
       "staleData": "暂时无法更新，当前显示上次的数据。"
     },
@@ -195,7 +217,9 @@
       "machineTranslated": "机器翻译",
       "showOriginal": "显示原文",
       "showTranslation": "显示译文",
-      "pending": "正在准备翻译"
+      "pending": "正在准备翻译",
+      "unavailable": "暂无此语言的介绍",
+      "check": "检查翻译"
     },
     "accessibility": {
       "carousel": "轮播图",
@@ -328,7 +352,8 @@
       "bookNow": "立即预订",
       "buyNow": "立即购买",
       "viewDetails": "查看详情",
-      "viewAll": "查看全部",      "seeMore": "查看更多",
+      "viewAll": "查看全部",
+      "seeMore": "查看更多",
       "viewBooking": "查看预订",
       "openBooking": "打开预订",
       "retry": "重试",
@@ -550,14 +575,15 @@
       "orderSummary": "订单总览",
       "instantAllocation": "名额即时锁定 · 无需任何支付",
       "foodServiceModeTitle": "您希望如何享用餐食？",
-      "foodServiceModeDescription": "每个餐饮门店都要选择堂食或打包。付款后会生成该门店的订单二维码：打包扫码后完成取餐；堂食扫码只确认到店，餐食仍在准备中。",
+      "foodServiceModeDescription": "请为每家门店选择堂食或打包。收到餐食时再出示二维码。",
       "foodServiceModeRequired": "请为每个餐饮门店选择堂食或打包后继续。",
       "foodServiceOutletUnavailable": "餐饮门店",
       "foodServiceModeUnavailable": "此门店尚未设置餐食服务方式，请先联系门店。",
       "foodModes": {
         "dine_in": "堂食",
         "takeaway": "打包"
-      }
+      },
+      "holdDurationNotice": "开始付款后商品将保留 15 分钟，超时未付款将自动释放。"
     },
     "booking": {
       "notFound": "找不到预订",
@@ -578,6 +604,7 @@
       "selectSlot": "请选择时段继续。",
       "qrUnavailable": "二维码不可用",
       "qrPreparing": "正在准备二维码凭证…",
+      "allEntriesUsed": "已全部核销",
       "qrCodeLabel": "预订二维码",
       "qrEnlargeAction": "放大查看",
       "qrEnlargeDescription": "到店使用凭证时，请出示此二维码。",
@@ -597,9 +624,9 @@
       "passExpires": "有效期至 {{date}}",
       "refreshPass": "刷新凭证状态",
       "foodOrderQrTitle": "餐食订单",
-      "foodOrderQrDescription": "此二维码绑定下方显示的商家和门店。打包：取餐时由该门店扫码，完成交付。堂食：到店时由该门店扫码确认到店，餐食送达前仍显示处理中。",
+      "foodOrderQrDescription": "收到餐食时，请向对应门店出示此二维码。扫码确认后，该门店的餐饮订单即完成。",
       "takeawayScanHint": "在此门店取餐时出示二维码；扫码后完成交付。",
-      "dineInScanHint": "到此门店后出示二维码；扫码确认到店，门店随后准备餐食。",
+      "dineInScanHint": "上餐时请出示二维码。",
       "foodOrderQrAlt": "{{outlet}} 餐食订单二维码",
       "foodOrderStatus": {
         "pending": "等待门店处理订单",
@@ -640,6 +667,7 @@
       "ticketReopened": "工单已重新开启。",
       "reopenRetry": "无法重新开启工单，请重试。",
       "ticketLoadError": "无法加载此工单",
+      "ticketLoadRetry": "暂时无法连接工单，请重试。",
       "ticketNotFound": "该工单可能不存在，或不属于你。",
       "opened": "创建于",
       "reopening": "正在重新开启…",
@@ -885,7 +913,11 @@
         "approved": "已批准",
         "rejected": "已拒绝",
         "suspended": "已暂停"
-      }
+      },
+      "openEventVendorPortal": "打开活动商家后台",
+      "singleAccountNote": "您将继续使用同一个 MYLawatan 账号进行日常消费和商家管理，无需另行注册独立登录账号。",
+      "singleAccountPendingNote": "在商家申请审核期间，您的 MYLawatan 顾客账号仍可正常使用。",
+      "singleAccountApprovedNote": "您原有的顾客账号依然保持可用，使用同一账号即可随时在顾客端与商家门户之间自由切换。"
     },
     "wishlist": {
       "shortlist": "你的旅行收藏",
@@ -914,7 +946,15 @@
       "saveExperiences": "收藏美食、活动和其他商品，之后可在这里查看。",
       "empty": "还没有保存任何内容",
       "saveBoth": "收藏地点和商品，建立您的旅行清单。",
-      "savedHotels": "收藏的酒店"
+      "savedHotels": "收藏的酒店",
+      "placesTab": "地点",
+      "searchPlaceholder": "搜索已收藏地点或商品…",
+      "searchAria": "搜索已收藏地点与商品",
+      "noSearchMatches": "没有符合搜索条件的收藏。",
+      "clearSearch": "清除搜索",
+      "placesPages": "已保存地点分页",
+      "hotelsPages": "已收藏酒店分页",
+      "itemsPages": "已收藏商品分页"
     },
     "activity": {
       "noReviewsYet": "暂无评价",
@@ -989,6 +1029,8 @@
       "underReview": "已举报——我们的团队正在审核此对话。"
     },
     "calendar": {
+      "calendarTab": "日历",
+      "ordersTab": "订单",
       "today": "今天",
       "closeBookingList": "关闭预订列表",
       "actions": "日历操作",
@@ -1108,7 +1150,23 @@
         "socialProof": "口碑证明",
         "hero": "主视觉横幅",
         "custom": "{{type}}"
-      }
+      },
+      "spacerLabel": "间距 · {{height}}px",
+      "unknownBlock": "区块类型 <blockType>{{type}}</blockType> 已安全保留，不会影响您的页面布局。",
+      "writeDetailsPlaceholder": "为旅客撰写简洁的介绍内容...",
+      "replacePhoto": "更换照片",
+      "chooseOrDropImage": "从店铺图库选择或拖放图片",
+      "imageFormatsShort": "PNG、JPG 或 WebP",
+      "previousPhoto": "上一张照片",
+      "nextPhoto": "下一张照片",
+      "watchShortVideo": "观看短视频",
+      "pasteVideoLinkHint": "请在右侧属性栏粘贴 YouTube、TikTok 或 Instagram Reels 链接",
+      "checkIn": "入住时间",
+      "checkOut": "退房时间",
+      "amenitiesSyncedHint": "保存店铺基本信息后，设施将自动同步至此。",
+      "amenitiesAutoHint": "店铺基本信息中配置的设施将自动显示在此处。",
+      "reviewsCount_one": "({{count}} 条评价)",
+      "reviewsCount_other": "({{count}} 条评价)"
     },
     "feedback": {
       "openReview": "查看 {{author}} 的完整评价",
@@ -1240,6 +1298,9 @@
       "unavailableProductHelp": "移除这件商品后即可继续；其他商品和选择会保留。",
       "availabilityLoadError": "暂时无法确认这件商品是否有货",
       "availabilityLoadHelp": "购物车没有更改。请先重试库存检查，再决定是否移除。",
+      "loadingItems": "正在检查购物车商品…",
+      "removeAllUnavailable": "一键移除不可用商品",
+      "removingUnavailable": "正在移除…",
       "explore": "探索体验",
       "continueShopping": "继续购物",
       "title": "您的购物车",
@@ -1425,18 +1486,20 @@
       "cameraCapture": "拍摄",
       "cameraOpen": "打开相机",
       "cameraStarting": "正在启动相机…",
+      "recordingSeconds": "{{seconds}} 秒 / {{maxSeconds}} 秒",
       "cameraTitle": "拍摄证件",
       "cameraPreview": "已拍摄的证件照片",
       "cameraQualityUnknown": "无法检查照片质量。",
       "recognizeDocument": "识别证件",
       "useCombinedMyKadPhoto": "用一张合照拆分正反面",
       "splitCurrentMyKadPhoto": "拆分这张照片里的证件正反面",
+      "chooseAnotherCombinedMyKadPhoto": "重新选择合照拆分",
       "duplicateDocumentSides": "正反面选择了同一张照片。请用合照分别框选两面，或替换其中一张。",
       "combinedPhotoFailed": "无法从这张照片生成正反面，请换一张清晰照片或分别上传两面。",
       "passportDataPage": "护照资料页",
       "previewing": "正在识别…",
       "previewOriginalRequired": "已保存的照片受到保护。若要使用 OCR，请重新选择原始照片；也可以继续手动填写。",
-      "previewUnavailable": "暂时无法识别证件。您可以手动填写资料。",
+      "previewUnavailable": "浏览器无法显示此照片。你可以更换照片；提交时服务器仍会进行校验。",
       "previewManualEntry": "无法清晰识别证件，请手动填写资料。",
       "ocrEditableNotice": "提交前请检查并修正识别出的姓名和号码。",
       "ocrFieldMatched": "与证件文字一致。",
@@ -1456,7 +1519,7 @@
       "documentType": "文件类型",
       "frontOf": "文件正面",
       "backOf": "文件背面",
-      "clickUpload": "点击上传文件{{side}}",
+      "clickUpload": "点击或拖拽上传{{side}}",
       "fileHint": "JPG、PNG 或 WebP · 最大 5 MB",
       "clickChange": "点击更换",
       "consent": "我同意为 KYC 进行私有证件处理。证件不会发送至外部 AI 服务，最终决定由有权限的人工审核者作出。",
@@ -1478,6 +1541,8 @@
       "invalidFileType": "每份文件必须是 JPG、PNG 或 WebP 照片",
       "fileTooLarge": "文件必须小于 5 MB（当前：{{size}} MB）",
       "consentRequired": "请先同意私有 KYC 证件处理再提交。",
+      "dobProfileMismatch": "此证件上的出生日期与您个人资料中的出生日期不一致，请核对照片清晰度或身份证号码。",
+      "extractedAge": "证件识别年龄：{{age}} 岁",
       "tiers": {
         "emailVerified": "邮箱已验证",
         "phoneVerified": "电话已验证",
@@ -1490,15 +1555,54 @@
         "document_mismatch": "证件资料无法匹配，请确认该证件属于你本人。",
         "document_expired": "你的证件似乎已过期，请提交当前有效的证件。",
         "document_suspected_tampering": "我们无法通过此次提交完成验证。如需帮助，请联系支持团队。",
+        "liveness_challenge_failed": "活体视频动作与提示不符，请按两个步骤重新录制短视频。",
+        "liveness_face_mismatch": "我们无法通过此次活体身份验证。如需帮助，请联系支持团队。",
+        "liveness_video_unusable": "你的验证视频过暗、模糊或画面不完整，请在光线充足处重新录制。",
         "other": "我们需要更多资料才能完成验证，请查看下方审核备注。",
         "default": "我们无法通过此次提交完成验证，请检查证件并重新提交。"
+      },
+      "liveness": {
+        "sectionTitle": "活体视频验证",
+        "clickRecord": "点击录制活体验证视频",
+        "sectionHint": "5–7 秒 · 两个屏幕动作提示",
+        "requiredBadge": "必填",
+        "optionalBadge": "建议完成",
+        "recordedBadge": "已录制",
+        "recordedMeta": "视频已就绪（{{seconds}} 秒 · {{size}} MB）",
+        "recordButton": "录制视频",
+        "retakeButton": "重新录制",
+        "dialogTitle": "活体视频验证",
+        "dialogGuide": "保持人脸居中，在录制期间依次完成以下两个动作。",
+        "stepsLabel": "验证动作",
+        "stepTurnHead": {
+          "left": "向左转头",
+          "right": "向右转头"
+        },
+        "stepShowFingers_one": "举起 {{count}} 根手指",
+        "stepShowFingers_other": "举起 {{count}} 根手指",
+        "newChallenge": "换一组提示",
+        "startRecording": "开始录制",
+        "stopRecording": "停止",
+        "retake": "重录",
+        "useVideo": "使用视频",
+        "uploading": "上传中...",
+        "errors": {
+          "unsupported": "当前浏览器不支持活体视频录制，请改用手机或现代浏览器。",
+          "permission_denied": "摄像头权限被拒绝，请允许使用前置摄像头后重试。",
+          "not_found": "此设备未检测到前置摄像头。",
+          "startup_failed": "无法启动摄像头，请关闭其他占用摄像头的应用后重试。",
+          "challenge_failed": "无法获取验证动作提示，请重试。",
+          "recording_failed": "视频录制失败，请重试。",
+          "too_short": "视频时长过短，请至少录制 2 秒。",
+          "too_large": "视频超过 4 MB 限制，请录制 4–5 秒的短视频。",
+          "upload_failed": "活体视频上传失败，请重试。"
+        }
       },
       "previewAlt": "已选择的{{side}}照片",
       "previewGuidance": "请确认照片只有一张证件、四角完整，姓名和号码清楚可读。避免反光、手指遮字及拼图。此预览不会验证身份。",
       "confirmDocumentFrame": "我已确认整张证件边缘和所有文字均完整可见。",
       "confirmPassportFrame": "我已确认护照资料页完整，底部两行机读区（MRZ）清晰可见。",
-      "framingConfirmationRequired": "请检查照片，并确认所需证件面均完整可见。",
-      "previewUnavailable": "浏览器无法显示此照片。你可以更换照片；提交时服务器仍会进行校验。"
+      "framingConfirmationRequired": "请检查照片，并确认所需证件面均完整可见。"
     },
     "recommendations": {
       "vendorNameMin": "请输入至少 3 个字符的商家或企业名称。",
@@ -1668,6 +1772,8 @@
       "cityPlaceholder": "例如：吉隆坡",
       "countryPlaceholder": "例如：马来西亚",
       "bioPlaceholder": "例如：喜欢美食、文化与周末短途旅行。",
+      "dateOfBirthRequired": "请选择您的出生日期。",
+      "ageYears": "年龄：{{age}} 岁",
       "steps": {
         "phone": "电话",
         "identity": "身份",
@@ -1682,7 +1788,11 @@
         "bio": "关于您",
         "city": "居住城市",
         "country": "居住国家"
-      }
+      },
+      "vendorPortalPrompt": "管理您的业务",
+      "vendorPortalDescription": "进入商家门户，管理门店、商品与订单",
+      "eventVendorPortalPrompt": "管理您的活动参展",
+      "eventVendorPortalDescription": "进入活动商家门户，管理摊位与活动预订"
     },
     "profileLocation": {
       "countrySearchPlaceholder": "搜索国家或地区",
@@ -1830,7 +1940,6 @@
         "eventPartner": "活动商家",
         "eyebrow": "活动中",
         "title": "活动商品",
-        "description": "该商家在每个活动地点提供的商品，以及领取日期和时间。",
         "caption": "按地点、日期和时间列出的活动商品",
         "item": "商品",
         "location": "地点",
@@ -1856,6 +1965,7 @@
       "topupSuccess": "充值已发起！支付完成后余额会更新（通常在一分钟内）。",
       "walletTopUpChecking": "正在确认充值状态。确认完成前请勿再次付款。",
       "walletTopUpCheckError": "暂时无法查询这笔充值；请求已保留，请稍后重新查询。",
+      "walletTopUpUnavailable": "充值服务暂时无法连接，你的充值请求已保留。",
       "walletTopUpOpen": "充值付款尚未完成，可以继续付款。",
       "walletTopUpResume": "继续付款",
       "walletTopUpCheck": "查询状态",
@@ -2022,6 +2132,17 @@
         "next": "下一页"
       }
     },
+    "profileSecurity": {
+      "title": "账户安全",
+      "changePassword": "修改密码",
+      "currentPassword": "当前密码",
+      "newPassword": "新密码",
+      "confirmPassword": "确认新密码",
+      "wrongCurrentPassword": "当前密码不正确。",
+      "passwordUpdated": "密码已更新。",
+      "oauthHint": "您的账户使用 Google 登录，如需设置密码请前往重置密码页面。",
+      "openResetPassword": "设置密码"
+    },
     "profileSections": {
       "contact": "联系方式",
       "identityVerification": "身份验证",
@@ -2155,8 +2276,9 @@
       "refundReasonOther": "其他原因",
       "refundDetailsLabel": "补充说明",
       "refundDetailsPlaceholder": "请提供更详细的退款原因说明（至少 5 个字符）...",
+      "refundDetailsOptionalPlaceholder": "选填：可补充更多说明，方便 MYLawatan 团队审核...",
       "refundDetailsRequired": "选择“其他原因”时，请至少填写 5 个字，方便我们审核。",
-      "refundPolicyNotice": "退款申请受商家政策约束，平台与商家将在 1-3 个工作日内完成审核。",
+      "refundPolicyNotice": "退款申请针对整笔订单，审核期间将暂停该订单下待核销的票券与自提码；平台将在 1-3 个工作日内按商家政策完成审核。",
       "submitRefund": "提交退款申请",
       "taxInvoice": "税务发票与官方收据",
       "issuedTo": "账单抬头",
@@ -2173,7 +2295,10 @@
       "found_other": "找到 {{count}} 个订单",
       "moreItems_one": "，另有 {{count}} 项",
       "moreItems_other": "，另有 {{count}} 项",
-      "details": "订单详情"
+      "askSupport": "咨询此订单",
+      "details": "订单详情",
+      "holdExpired": "保留已过期 · 商品已释放",
+      "holdRemaining": "为您保留 {{time}}"
     },
     "outletMenu": {
       "moreFromOutlet": "门店更多商品",
@@ -2276,7 +2401,15 @@
       "chooseAnEvent": "选择活动",
       "eventCalendarAsideTitle": "先选时间，再选分店",
       "eventCalendarAsideDescription": "选择活动后查看分店、时间和剩余名额。",
-      "eventCalendarLoadFailed": "活动日历加载失败。"
+      "eventCalendarLoadFailed": "活动日历加载失败。",
+      "eventHero": {
+        "openUntil": "今天开放 · 至 {{date}}",
+        "startsOn": "即将开始 · {{date}} 起",
+        "viewEvent": "查看活动",
+        "pause": "暂停",
+        "play": "播放"
+      },
+      "exploreByState": "按州探索"
     },
     "destination": {
       "notFound": "未找到目的地",
@@ -2348,13 +2481,15 @@
       "postcard": {
         "greetingsFrom": "寄自",
         "wishYouWereHere": "真希望你也在这里！",
-        "seeAll_one": "查看{{state}}全部 {{count}} 个",
-        "seeAll_other": "查看{{state}}全部 {{count}} 个",
-        "ps": "附言：试试{{name}}",
         "flip": "翻面",
         "previous": "上一张明信片",
         "next": "下一张明信片",
-        "open": "打开{{state}}明信片"
+        "open": "打开{{state}}明信片",
+        "eventCount_one": "{{count}} 个活动",
+        "eventCount_other": "{{count}} 个活动",
+        "noEvents": "这里暂时没有活动。",
+        "seeInList": "在列表中查看",
+        "visitState": "前往{{state}}"
       },
       "filterByCategory": "按类别筛选",
       "clear": "清除",
@@ -2371,14 +2506,20 @@
       "sortNameAsc": "名称（A–Z）",
       "sortPriceAsc": "价格：从低到高",
       "sortRatingDesc": "评分最高",
-      "maximumPrice": "最高价格（MYR）",
+      "maximumPrice": "最高价格（令吉）",
       "showMore": "再显示 {{count}} 个体验",
       "timeFrom": "可用开始时间",
       "timeTo": "可用结束时间",
       "timeRangeHelp": "只显示整个时间段都营业的分店。",
       "emptyExperienceFilters": "试试其他筛选组合，或清除筛选条件。",
       "results_one": "{{count}} 个结果",
-      "results_other": "{{count}} 个结果"
+      "results_other": "{{count}} 个结果",
+      "moreAroundMalaysia": "更多马来西亚好去处",
+      "noEvents": "目前没有活动。",
+      "rangeEmpty": "这几天没有活动。",
+      "dateFilter": "日期",
+      "allDates": "所有日期",
+      "atEvent": "在 {{event}}"
     },
     "place": {
       "notFound": "未找到地点",
@@ -2392,6 +2533,7 @@
       },
       "noGate": "无门票",
       "freeEntry": "免费入场",
+      "noBookablePlaces": "这里暂时还没有可预订的地方。",
       "referenceEntry": "参考入场费",
       "entryNotSpecified": "入场资料未提供",
       "experienceCount_one": "{{count}} 项体验",
@@ -2411,13 +2553,15 @@
       "duration": "时长",
       "bestTime": "最佳时间",
       "gettingThere": "前往方式",
-      "activitiesHere": "这里的活动",
+      "eventsNearby": "附近活动",
+      "withinKm": "{{distance}} 公里内",
+      "eventAtPlace": "在 {{place}}",
+      "eventDistance": "距离 {{place}} {{distance}} 公里",
       "activityCount": "{{count}} 项活动",
       "activityCount_other": "{{count}} 项活动",
       "fromLabel": "来自",
       "vendorCount": "{{count}} 个商家",
       "vendorCount_other": "{{count}} 个商家",
-      "freeUnmanaged": "免费且无人管理 — 这里还没有商家提供服务。",
       "breadcrumb": "面包屑导航",
       "explorePlace": "探索 {{name}}",
       "cardFallback": "发现值得停留的本地故事、地点与体验。",
@@ -2511,6 +2655,11 @@
       "aiNamePhoneRequired": "验证手机后即可使用 AI 命名；你仍然可以使用自己的名称创建行程。",
       "startDate": "开始日期",
       "endDate": "结束日期",
+      "editDates": "修改行程日期",
+      "saveDates": "保存日期",
+      "savingDates": "正在保存…",
+      "dateRangeConflict": "部分已安排的项目超出了新日期范围。请延长行程，或先调整这些项目的日期。",
+      "dateUpdateFailed": "无法修改行程日期，已保留原有安排。",
       "createAndStart": "创建并开始规划",
       "emptyTitle": "暂无行程",
       "emptyDescription": "你还没有创建任何行程。开始规划下一次冒险吧！",
@@ -2588,6 +2737,7 @@
       "previousPage": "上一页{{item}}",
       "nextPage": "下一页{{item}}",
       "experiencePages": "体验分页",
+      "eventPages": "活动页",
       "experienceItems": "体验",
       "pages": "目的地分页"
     },
@@ -2627,6 +2777,221 @@
       "kualaLumpur": "吉隆坡",
       "putrajaya": "布城",
       "labuan": "纳闽"
+    },
+    "malaysiaCities": {
+      "alorSetar": "亚罗士打",
+      "ayerItam": "亚依淡",
+      "ayerKeroh": "爱极乐",
+      "bachok": "万捷",
+      "balikPulau": "浮罗山背",
+      "bandarHilir": "怡力",
+      "batuFerringhi": "峇都丁宜",
+      "batuGajah": "华都牙也",
+      "bayanLepas": "峇六拜",
+      "brinchang": "碧兰璋",
+      "cameronHighlands": "金马仑高原",
+      "cherating": "珍拉丁",
+      "dangaBay": "金海湾",
+      "desaru": "迪沙鲁",
+      "frasersHill": "福隆港",
+      "gentingHighlands": "云顶高原",
+      "georgeTown": "乔治市",
+      "ipoh": "怡保",
+      "johorBahru": "新山",
+      "kakiBukit": "加基武吉",
+      "kangar": "加央",
+      "kilim": "基林",
+      "klang": "巴生",
+      "klebangPulauMelaka": "吉里望与马六甲岛",
+      "kotaBharu": "哥打峇鲁",
+      "kotaKinabalu": "亚庇",
+      "kotaTinggi": "哥打丁宜",
+      "kuah": "瓜镇",
+      "kualaLumpur": "吉隆坡",
+      "kualaPilah": "瓜拉庇劳",
+      "kualaSelangor": "瓜拉雪兰莪",
+      "kualaTahan": "瓜拉大汉",
+      "kualaTerengganu": "瓜拉登嘉楼",
+      "kuantan": "关丹",
+      "kuching": "古晋",
+      "layangLayang": "拉央拉央",
+      "legoland": "马来西亚乐高乐园",
+      "melaka": "马六甲",
+      "melakaRiver": "马六甲河",
+      "merang": "墨浪",
+      "mersing": "丰盛港",
+      "muar": "麻坡",
+      "orientalVillage": "东方村",
+      "padangBesar": "巴东勿刹",
+      "pantaiCenang": "珍南海滩",
+      "pohonBatu": "波洪峇都",
+      "portDickson": "波德申",
+      "pulauWanMan": "万曼岛",
+      "putrajaya": "布城",
+      "ranau": "兰瑙",
+      "santubong": "山都望",
+      "seberangJaya": "诗布朗再也",
+      "semenggoh": "实蒙谷",
+      "seremban": "芙蓉",
+      "shahAlam": "莎阿南",
+      "sungaiLabu": "双溪拉布",
+      "sungaiLembing": "林明",
+      "taiping": "太平",
+      "tamanNegara": "国家公园",
+      "tanahRata": "丹那拉打",
+      "tanjungAru": "丹绒亚路",
+      "tanjungRhu": "丹绒鲁",
+      "telukBahang": "直落巴巷",
+      "tiomanIsland": "刁曼岛",
+      "tuaran": "斗亚兰",
+      "tumpat": "道北",
+      "victoria": "维多利亚镇"
+    },
+    "destinations": {
+      "kualaLumpur": {
+        "zone": "联邦直辖区",
+        "attraction": "国油双峰塔",
+        "tagline": "一眼尽览马来西亚现代天际线。",
+        "intro": "充满活力的马来西亚首都，将现代天际线、地道街区美食、购物与都市文化融为一体。",
+        "highlight1": "都市生活",
+        "highlight2": "美食",
+        "highlight3": "购物"
+      },
+      "penang": {
+        "zone": "北马地区",
+        "attraction": "乔治市",
+        "tagline": "街头壁画、百年老屋与地道小贩风味。",
+        "intro": "深受喜爱的文化与美食胜地，乔治市遗产古迹与创意街巷、海岸风光交相辉映。",
+        "highlight1": "文化遗产",
+        "highlight2": "美食",
+        "highlight3": "街头艺术"
+      },
+      "kedah": {
+        "zone": "北马地区",
+        "attraction": "兰卡威天空之桥",
+        "tagline": "俯瞰安达曼海的绝美海岛视野。",
+        "intro": "拥有壮丽海岸线、海风吹拂与高空观景台的海岛度假胜地。",
+        "highlight1": "海岛",
+        "highlight2": "观景",
+        "highlight3": "海岸"
+      },
+      "sabah": {
+        "zone": "东马婆罗洲",
+        "attraction": "京那巴鲁山（神山）",
+        "tagline": "婆罗洲高原地标与自然山林步道。",
+        "intro": "被高山空气、纯净海岛水域与婆罗洲野生动物围绕的自然天堂。",
+        "highlight1": "高山",
+        "highlight2": "海岛",
+        "highlight3": "野生生态"
+      },
+      "melaka": {
+        "zone": "南马地区",
+        "attraction": "圣地亚哥古城门（A Famosa）",
+        "tagline": "厚重历史、世界遗产与河畔夜色。",
+        "intro": "历史层层叠加的河畔古城，适合漫步品味南洋娘惹风味与悠闲夜景。",
+        "highlight1": "历史遗产",
+        "highlight2": "美食",
+        "highlight3": "河畔漫步"
+      },
+      "pahang": {
+        "zone": "东海岸地区",
+        "attraction": "金马仑高原",
+        "tagline": "茶山梯田、清凉山风与慢节奏清晨。",
+        "intro": "凉爽高原与青翠山景，让彭亨成为放慢脚步、亲近自然的度假去处。",
+        "highlight1": "高原",
+        "highlight2": "茶园",
+        "highlight3": "自然生态"
+      },
+      "terengganu": {
+        "zone": "东海岸地区",
+        "attraction": "停泊岛",
+        "tagline": "澄澈海水、珊瑚礁与海岛慢时光。",
+        "intro": "清澈见底的海水、珊瑚生态与东海岸热情，勾勒出轻松惬意的海洋假期。",
+        "highlight1": "海岛",
+        "highlight2": "潜水",
+        "highlight3": "海岸"
+      },
+      "sarawak": {
+        "zone": "东马婆罗洲",
+        "attraction": "姆禄国家公园",
+        "tagline": "热带雨林洞穴与壮观石灰岩尖峰。",
+        "intro": "以喀斯特地貌、天然巨型洞穴和深厚原住民文化著称的雨林目的地。",
+        "highlight1": "热带雨林",
+        "highlight2": "溶洞探索",
+        "highlight3": "民俗文化"
+      },
+      "selangor": {
+        "zone": "中马地区",
+        "attraction": "黑风洞",
+        "tagline": "吉隆坡近郊色彩鲜明的文化地标。",
+        "intro": "环绕吉隆坡的热闹门户地带，汇聚文化地标、石灰岩洞穴与地道美食。",
+        "highlight1": "文化",
+        "highlight2": "地标",
+        "highlight3": "美食"
+      },
+      "johor": {
+        "zone": "南马地区",
+        "attraction": "迪沙鲁海岸",
+        "tagline": "碧海阳光与南马海岸假期。",
+        "intro": "阳光充沛的南马度假区，适合海岸休闲、亲子同游与海岛之旅。",
+        "highlight1": "海岸",
+        "highlight2": "亲子",
+        "highlight3": "海鲜"
+      },
+      "putrajaya": {
+        "zone": "联邦直辖区",
+        "attraction": "布特拉清真寺（粉红清真寺）",
+        "tagline": "粉色穹顶、湖畔风光与开阔大道。",
+        "intro": "以粉色清真寺穹顶、宽阔人工湖景和静谧林荫大道闻名的花园城市。",
+        "highlight1": "建筑艺术",
+        "highlight2": "湖景",
+        "highlight3": "静谧"
+      },
+      "perak": {
+        "zone": "北马地区",
+        "attraction": "凯利古堡",
+        "tagline": "环绕在石灰岩山峦间的神秘古迹。",
+        "intro": "石灰岩山洞、怀旧老镇与人文故事，让霹雳格外适合细细慢游。",
+        "highlight1": "石灰岩",
+        "highlight2": "历史古迹",
+        "highlight3": "自然风光"
+      },
+      "kelantan": {
+        "zone": "东海岸地区",
+        "attraction": "西蒂卡迪查大巴刹",
+        "tagline": "斑斓传统市集与地道吉兰丹风味。",
+        "intro": "色彩缤纷的东海岸州属，充满传统市集烟火气、手作工艺与风味美食。",
+        "highlight1": "传统市集",
+        "highlight2": "手工艺",
+        "highlight3": "美食"
+      },
+      "negeriSembilan": {
+        "zone": "中马地区",
+        "attraction": "斯里申达央清真寺",
+        "tagline": "瞩目建筑美学与森美兰淳朴风情。",
+        "intro": "融合特色建筑、米南加保传统风俗与轻松慢旅行体验的友好目的地。",
+        "highlight1": "建筑",
+        "highlight2": "文化",
+        "highlight3": "慢旅行"
+      },
+      "perlis": {
+        "zone": "北马地区",
+        "attraction": "旺吉辇观景台",
+        "tagline": "边境山岭、日出云海与户外漫游。",
+        "intro": "马来西亚面积最小的州属，坐拥开阔田园、边境山脊与舒心户外时光。",
+        "highlight1": "山岭",
+        "highlight2": "日出",
+        "highlight3": "户外"
+      },
+      "labuan": {
+        "zone": "联邦直辖区",
+        "attraction": "峇都马尼卡海滩",
+        "tagline": "宁静岛屿海岸与海洋风情之旅。",
+        "intro": "安静清幽的免税离岛，享受细软海滩、海景与悠闲的海岛节奏。",
+        "highlight1": "海滩",
+        "highlight2": "海洋生态",
+        "highlight3": "海岛时光"
+      }
     },
     "discovery": {
       "searchLabel": "搜索地点和体验",
@@ -2679,7 +3044,7 @@
       "unavailable": "营业时间未提供"
     },
     "placeActivity": {
-      "title": "这里可做的活动",
+      "title": "预订体验",
       "summary": "{{providers}} 提供 {{experiences}}",
       "filterLabel": "按类型筛选体验",
       "empty": "此类别暂时没有体验。",
@@ -2804,6 +3169,42 @@
       "approvedVendors_one": "{{count}} 家已批准商家",
       "approvedVendors_other": "{{count}} 家已批准商家"
     },
+    "myPass": {
+      "openButton": "我的通行码",
+      "eyebrow": "MYLawatan 通行码",
+      "title": "我的通行码",
+      "subtitle": "在任意柜台出示这一个二维码，即可核销您的门票、餐饮、自提商品与优惠券。",
+      "close": "关闭我的通行码",
+      "loadFailed": "暂时无法加载通行码，请稍后再试。",
+      "retry": "重试",
+      "qrAlt": "MYLawatan 动态客户通行码二维码",
+      "generating": "正在生成通行码...",
+      "qrUnavailable": "暂时无法生成通行码",
+      "expiresIn": "自动安全刷新 · 剩余 {{seconds}} 秒",
+      "expired": "正在刷新...",
+      "refresh": "手动刷新",
+      "copyCode": "复制核销码",
+      "copiedCode": "已复制核销码",
+      "readyItemsHeading_one": "待核销项目（{{count}}）",
+      "readyItemsHeading_other": "待核销项目（{{count}}）",
+      "readyItemsHeadingPending": "待核销项目",
+      "viewAllOrders": "查看全部订单",
+      "loadingItems": "正在检查有效票券与订单...",
+      "itemsLoadFailed": "暂时无法获取待核销项目，您已付款的订单仍可在“我的订单”中查看。",
+      "emptyTitle": "暂无待核销项目",
+      "emptyState": "当前没有待核销的门票、订单或门店优惠券。完成付款或领取优惠券后会自动显示在这里。",
+      "kinds": {
+        "ticket": "门票",
+        "foodOrder": "餐饮订单",
+        "retailPickup": "零售自提",
+        "eventPickup": "活动自提",
+        "voucher": "优惠券"
+      },
+      "foodModes": {
+        "dineIn": "堂食",
+        "takeaway": "外带"
+      }
+    },
     "voucherHub": {
       "eyebrow": "MYLawatan 优惠券",
       "dealsTitle": "用更少预算探索更多",
@@ -2892,7 +3293,22 @@
       "productsAvailable_one": "{{count}} 件商品适用",
       "productsAvailable_other": "{{count}} 件商品适用",
       "moreProducts_one": "另有 {{count}} 件",
-      "moreProducts_other": "另有 {{count}} 件"
+      "moreProducts_other": "另有 {{count}} 件",
+      "endsShort": "截止",
+      "voucherCount_one": "{{count}} 张优惠券",
+      "voucherCount_other": "{{count}} 张优惠券",
+      "branchCount_one": "{{count}} 家分店",
+      "branchCount_other": "{{count}} 家分店",
+      "viewVouchers": "查看优惠券",
+      "upToPercentOff": "最高 {{value}}% 折扣",
+      "upToFixedOff": "最高减 RM{{value}}",
+      "allBranches": "全部分店",
+      "activeVouchers_one": "可使用（{{count}}）",
+      "activeVouchers_other": "可使用（{{count}}）",
+      "pastVouchers_one": "历史优惠券（{{count}}）",
+      "pastVouchers_other": "历史优惠券（{{count}}）",
+      "redemptionFilterLabel": "使用方式",
+      "locationFilterLabel": "地点"
     },
     "promotionCampaigns": {
       "locationVendorSummary": "{{locations}} · {{vendors}}",
@@ -2908,7 +3324,7 @@
       "moreLocations_other": "另有 {{count}} 处",
       "viewAllStalls": "查看全部",
       "operating": "营业中",
-      "betweenSessions": "非营业时段",
+      "ongoing": "进行中",
       "eyebrow": "限时活动",
       "homeEyebrow": "精选活动",
       "live": "正在进行",
@@ -2967,6 +3383,44 @@
       "locationEnded": "已结束",
       "noStallsAtStop": "这一站还没有摊位。",
       "stallPages": "摊位分页",
+      "detailEyebrow": "快闪市集",
+      "todayOpen": "今天开放中",
+      "todayOpenMany_one": "今天 {{count}} 个地点开放中",
+      "todayOpenMany_other": "今天 {{count}} 个地点开放中",
+      "todayOpensAt": "今天 {{time}} 开门",
+      "todayNext": "下一场 {{date}}",
+      "todayNextTomorrow": "下一场 {{date}}（明天）",
+      "eventOver": "活动已结束",
+      "untilTime": "到 {{time}}",
+      "whichDay": "哪天去？",
+      "jumpToday": "今天",
+      "jumpNext": "下一个有场次的日子",
+      "earlierDates": "往前看",
+      "laterDates": "往后看",
+      "dayLabel_one": "{{date}}，{{count}} 个地点",
+      "dayLabel_other": "{{date}}，{{count}} 个地点",
+      "dayLabelNone": "{{date}}，没有场次",
+      "tomorrow": "明天",
+      "locationsOpenOnDay_one": "{{count}} 个地点开放",
+      "locationsOpenOnDay_other": "{{count}} 个地点开放",
+      "thisDayOnly": "只开这一天",
+      "opensAtTime": "{{time}} 开门",
+      "reserveAhead": "可预订",
+      "howToReserve": "提前付款预订 · 到场出示 QR 取货",
+      "howToEnded": "这一站已结束，下面是当时的摊位",
+      "reservableCount_one": "{{count}} 件可预订",
+      "reservableCount_other": "{{count}} 件可预订",
+      "viewAllItems_one": "查看全部 {{count}} 件",
+      "viewAllItems_other": "查看全部 {{count}} 件",
+      "remindAll": "新地点开始前提醒我",
+      "remindAllOn": "已订阅：每个地点开始前提醒",
+      "remindOne": "开始前提醒我",
+      "remindOneOn": "已提醒",
+      "remindAllSaved": "已订阅：每个新地点开始前一天提醒你",
+      "remindOneSaved": "已设置：{{name}} 开始前一天提醒你",
+      "remindRemoved": "已取消提醒",
+      "remindCovered": "你已订阅整个活动，这个地点会自动提醒",
+      "remindFailed": "提醒没能保存，请再试一次",
       "map": {
         "mapRegion": "马来西亚活动地图",
         "loadingMap": "正在加载马来西亚地图…",
@@ -2991,12 +3445,38 @@
         "unlocatedCount_other": "有 {{count}} 个活动无法对应到具体州。",
         "emptyStateTitle": "{{state}}暂时没有即将开始的活动",
         "emptyMalaysiaTitle": "目前没有即将开始的活动",
-        "emptyDescription": "请选择其他州，或查看全马活动。"
+        "emptyDescription": "请选择其他州，或查看全马活动。",
+        "peninsularLabel": "马来西亚半岛",
+        "eastLabel": "东马来西亚",
+        "seaLabel": "南中国海",
+        "northLabel": "北",
+        "regions": {
+          "north": {
+            "name": "北部",
+            "title": "北部地区"
+          },
+          "central": {
+            "name": "中部",
+            "title": "中部地区"
+          },
+          "south": {
+            "name": "南部",
+            "title": "南部地区"
+          },
+          "east-coast": {
+            "name": "东海岸",
+            "title": "东海岸"
+          },
+          "east-malaysia": {
+            "name": "东马",
+            "title": "东马"
+          }
+        }
       },
       "views": {
         "label": "选择活动查看方式",
         "list": "列表",
-        "map": "地图与活动",
+        "map": "地图",
         "unpinned_one": "{{count}} 个地点尚未设置地图标记，请在列表视图中查看地址。",
         "unpinned_other": "{{count}} 个地点尚未设置地图标记，请在列表视图中查看地址。"
       },
@@ -3163,7 +3643,16 @@
       "emergencyRelationship": "与紧急联系人的关系（选填）",
       "legacyRelationship": "原有关系：{{value}}",
       "saved": "已保存",
-      "relationships": { "spouse": "配偶", "parent": "父母", "child": "子女", "sibling": "兄弟姐妹", "relative": "其他亲属", "friend": "朋友", "colleague": "同事", "other": "其他" },
+      "relationships": {
+        "spouse": "配偶",
+        "parent": "父母",
+        "child": "子女",
+        "sibling": "兄弟姐妹",
+        "relative": "其他亲属",
+        "friend": "朋友",
+        "colleague": "同事",
+        "other": "其他"
+      },
       "noPersonalDetails": "暂未保存补充资料。",
       "noTravellers": "暂未保存常用旅客。",
       "loading": "正在加载资料…",
@@ -3394,7 +3883,8 @@
         "shortTitle": "AI 规划",
         "label": "使用 AI 规划",
         "preferenceLabel": "你想体验什么？",
-        "preferencePlaceholder": "本地美食、文化、轻松的一天…",
+        "preferencePlaceholder": "第二天安排三个景点，再加两家顺路美食…",
+        "planThisDay": "帮我安排这一天",
         "planAction": "查找灵感",
         "loading": "正在查找灵感…",
         "calculating": "正在计算路线…",
@@ -3404,6 +3894,24 @@
         "empty": "你的旅程灵感会显示在这里。",
         "suggestions": "旅程推荐",
         "addToDay": "添加到当前日期",
+        "batchAdded": "已将 {{count}} 个地点加入 {{date}}：{{names}}。排序依据：{{order}}。",
+        "batchAddedPartial": "已将目前可用的 {{count}} 个地点加入 {{date}}：{{names}}。排序依据：{{order}}。",
+        "batchAddedByCategory_one": "已将 {{count}} 个地点加入 {{date}}：{{names}}。类别数量：{{categories}}。排序依据：{{order}}。",
+        "batchAddedByCategory_other": "已将 {{count}} 个地点加入 {{date}}：{{names}}。类别数量：{{categories}}。排序依据：{{order}}。",
+        "batchAddedPartialByCategory_one": "已将目前找到的 {{count}} 个地点加入 {{date}}：{{names}}。类别数量：{{categories}}。排序依据：{{order}}。",
+        "batchAddedPartialByCategory_other": "已将目前找到的 {{count}} 个地点加入 {{date}}：{{names}}。类别数量：{{categories}}。排序依据：{{order}}。",
+        "batchAlreadyPresent": "匹配的地点已经在这趟行程里了。",
+        "batchReconciled_one": "已核对：{{count}} 个地点已保存到 {{date}}。类别数量：{{categories}}。",
+        "batchReconciled_other": "已核对：{{count}} 个地点已保存到 {{date}}。类别数量：{{categories}}。",
+        "batchVerified_one": "保存响应延迟后，行程已重新核对。请求的 {{count}} 个地点已存在；重试前请先检查行程。",
+        "batchVerified_other": "保存响应延迟后，行程已重新核对。请求的 {{count}} 个地点已存在；重试前请先检查行程。",
+        "matrixOrder": "道路行驶时间",
+        "approximateOrder": "附近位置估算",
+        "needsDay": "请先选择行程日期，再加入地点。",
+        "invalidDay": "指定日期不在这趟行程内，请选择行程日期范围中的一天。",
+        "needsCategory": "想加入哪类地点：美食、活动、住宿还是购物？",
+        "limitExceeded": "一次最多安排 10 个地点。请把更多地点分成几次安排。",
+        "needsDestination": "请在请求中注明城市或州属，我才能查找附近地点。",
         "showMap": "显示地图",
         "hideMap": "隐藏地图",
         "budget": "旅程预算",
@@ -3495,8 +4003,11 @@
         "loading": "正在载入天气预报…",
         "basedOnForecast": "根据天气预报",
         "forecastUnavailable": "暂时无法取得天气预报",
+        "forecastUnavailablePast": "行程日期已过，仅提供当前与未来天气预报",
         "coverageInsufficient": "天气覆盖不足，无法准确定位降雨区域",
-        "rainBeyondCoverage": "降雨信号延伸到采样范围之外，无法确认完整雨区",
+        "rainBeyondCoverage": "部分地区预计有雨，雨区可能延伸到预报范围外",
+        "hourlyRainProbability": "降雨概率 {{value}}",
+        "hourlyRainAmount": "预报雨量 {{value}}",
         "forecastAvailableNearerDeparture": "临近出发日期后可查看天气预报",
         "stale": "正在显示最近取得的预报",
         "lastRetrieved": "取得时间：{{date}}",
@@ -3517,6 +4028,12 @@
         "forecast": "天气预报",
         "rainOnRoute": "行程路线有降雨",
         "rainAreaLegend": "预报降雨范围",
+        "viewNearbyRadar": "查看附近雷达",
+        "backToTripMap": "返回行程地图",
+        "nearbyRadarNeedsStop": "添加有坐标的停靠点后可查看附近雷达",
+        "radarEchoStrength": "雷达回波强度",
+        "radarEchoWeak": "弱",
+        "radarEchoStrong": "强",
         "centerWeather": "定位天气区域",
         "showControls": "展开天气控制",
         "hideControls": "收起天气控制",
@@ -4061,6 +4578,10 @@
       "contact": {
         "heading": "获取帮助",
         "body": "如有咨询、协助或合作需求，请访问我们的帮助中心，或通过 MYLawatan 平台联系我们的支持团队。\n我们欢迎活动主办方、商家、企业和潜在合作伙伴加入 MYLawatan 生态系统。"
+      },
+      "credits": {
+        "heading": "致谢",
+        "body": "界面图标：Solar Icons，由 480 Design 设计，采用 CC BY 4.0 许可（creativecommons.org/licenses/by/4.0）。"
       },
       "helpCta": "访问帮助中心",
       "supportCta": "联系客服"

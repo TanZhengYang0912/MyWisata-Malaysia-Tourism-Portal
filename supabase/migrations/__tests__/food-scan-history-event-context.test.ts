@@ -26,3 +26,16 @@ describe("food scan history migration contract", () => {
     expect(sql).toContain("p_kind IN ('all', 'food_order')");
   });
 });
+
+describe("food handover", () => {
+  const handover = readFileSync(resolve(migrationsDirectory, "20261213090000_complete_food_at_handover.sql"), "utf8");
+
+  it("completes both service modes atomically and reports the same status in history and the response", () => {
+    expect(handover).toContain("v_mode NOT IN ('dine_in', 'takeaway')");
+    expect(handover).toMatch(/food_qr_scanned_at = v_now,\s+fulfil_status = 'fulfilled',\s+fulfilled_at = v_now/);
+    expect(handover.match(/'status', 'fulfilled'/g)).toHaveLength(2);
+    expect(handover).toContain("food_refund_active");
+    expect(handover).toContain("food_order_already_fulfilled");
+    expect(handover).toContain("FROM PUBLIC, anon, authenticated");
+  });
+});

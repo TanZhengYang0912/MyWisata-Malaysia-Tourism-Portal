@@ -1,7 +1,7 @@
 import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
 import { eventPromotionResubmitSchema } from '@/lib/validation/vendor-schemas';
 import { authorizeVendor } from '@/lib/vendor-authorization';
-import { resubmitEventPromotion } from '@/lib/vendor/event-promotions';
+import { hasDuplicateEventPromotion, resubmitEventPromotion } from '@/lib/vendor/event-promotions';
 import { expireCheckoutFailure, expirePendingPromotionCheckout } from '@/lib/vendor/event-promotion-checkout';
 
 interface Props { params: Promise<{ vendorId: string; id: string }> }
@@ -12,11 +12,20 @@ interface Props { params: Promise<{ vendorId: string; id: string }> }
 // even if called directly.
 export async function PATCH(request: Request, { params }: Props) {
   const { vendorId, id } = await params;
-  const access = await authorizeVendor(vendorId);
+  const access = await authorizeVendor(vendorId, ['vendor_owner'], { requireApproved: true });
   if (!access.ok) return access.response;
 
   const parsed = await parseBody(request, eventPromotionResubmitSchema);
   if (!parsed.ok) return parsed.response;
+
+  try {
+    if (await hasDuplicateEventPromotion(access.access.serviceDb, vendorId, parsed.data, id)) {
+      return apiFail('DUPLICATE_EVENT_PROMOTION', 'You already promote an event with this name for these dates', 409);
+    }
+  } catch (error) {
+    console.error('[event-promotions] duplicate check failed:', error instanceof Error ? error.message : error);
+    return apiFail('DB_ERROR', 'Failed to resubmit event promotion', 500);
+  }
 
   // Resubmitting can change the dates and so the fee: close any open Checkout
   // first. A late payment on it is refunded by the webhook ("superseded").

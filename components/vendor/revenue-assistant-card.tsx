@@ -7,11 +7,14 @@
 // dashboard page itself has already redirected any non-vendor to /login, and
 // the API route independently re-checks vendor scope server-side anyway.
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Sparkles, RefreshCw } from "lucide-react";
+import { ArrowRightIcon } from "@solar-icons/react/linear/arrow-right";
+import { RefreshIcon } from "@solar-icons/react/linear/refresh";
+import { StarsMinimalisticIcon } from "@solar-icons/react/linear/stars-minimalistic";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/components/providers/auth";
-import { Button } from "@/components/ui/button";
+import { DASHBOARD_CARD, DASHBOARD_SECTION_TITLE } from "@/components/vendor/dashboard-styles";
 import { DEFAULT_LOCALE, isAppLocale, type AppLocale } from "@/lib/i18n/locale";
 
 type VendorRevenueMode = "llm" | "rule-based" | "no-data";
@@ -32,7 +35,7 @@ interface CachedResult {
 const LOCALE_TO_LANG: Record<AppLocale, "en" | "bm" | "zh"> = { en: "en", ms: "bm", "zh-CN": "zh" };
 
 function storageKey(userId: string): string {
-  return `mw_vendor_revenue_assistant_${userId}`;
+  return `mw_vendor_revenue_assistant_v2_${userId}`;
 }
 
 function readCached(userId: string): CachedResult | null {
@@ -43,6 +46,16 @@ function readCached(userId: string): CachedResult | null {
   } catch {
     return null;
   }
+}
+
+function actionDestination(action: VendorRevenueAction): { href: string; labelKey: string } {
+  if (action.kind === "promo_timing") {
+    return { href: "/vendor/bookings", labelKey: "ui.revenueAssistant.actions.openBookings" };
+  }
+  if (action.kind === "quality_attention") {
+    return { href: "/vendor/analytics", labelKey: "ui.revenueAssistant.actions.reviewFeedback" };
+  }
+  return { href: "/vendor/products", labelKey: "ui.revenueAssistant.actions.editListing" };
 }
 
 export function VendorRevenueAssistantCard() {
@@ -90,37 +103,68 @@ export function VendorRevenueAssistantCard() {
   const hasActions = Boolean(cached && cached.mode !== "no-data" && cached.actions.length > 0);
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-gray-100 dark:border-border bg-card shadow-sm">
-      <div className="flex flex-col gap-2 border-b border-gray-100 dark:border-border bg-gray-50/60 dark:bg-muted/60 p-5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-2">
-          <Sparkles size={18} className="text-primary" />
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-foreground">{t("ui.revenueAssistant.title")}</h2>
+    <section className={`${DASHBOARD_CARD} p-6`}>
+      <div className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-2.5">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/[0.08] text-primary shadow-[inset_0_1px_0_rgba(255,255,255,0.7)] dark:bg-primary/20 dark:text-secondary-foreground dark:shadow-none" aria-hidden="true">
+            <StarsMinimalisticIcon size={17} />
+          </span>
+          <h2 className={DASHBOARD_SECTION_TITLE}>{t("ui.revenueAssistant.title")}</h2>
         </div>
-        <Button size="sm" variant="outline" onClick={generate} disabled={loading}>
-          <RefreshCw size={12} className={loading ? "animate-spin" : ""} /> {loading ? t("ui.revenueAssistant.generating") : t("ui.revenueAssistant.regenerate")}
-        </Button>
+        <button
+          type="button"
+          onClick={generate}
+          disabled={loading}
+          aria-busy={loading}
+          className="vp-btn-secondary group inline-flex min-h-8 shrink-0 cursor-pointer items-center justify-center self-start px-3.5 py-1.5 text-xs font-medium outline-none disabled:cursor-not-allowed disabled:opacity-70 sm:self-auto"
+        >
+          <span className="inline-grid items-center justify-items-center">
+            <span
+              className={`col-start-1 row-start-1 inline-flex items-center gap-1.5 transition-opacity duration-150 ${loading ? "opacity-0" : "opacity-100"}`}
+              aria-hidden={loading}
+            >
+              <RefreshIcon size={14} className="vp-ico-spin" aria-hidden="true" />
+              <span>{t("ui.revenueAssistant.regenerate")}</span>
+            </span>
+            <span
+              className={`col-start-1 row-start-1 inline-flex items-center gap-1.5 transition-opacity duration-150 ${loading ? "opacity-100" : "opacity-0"}`}
+              aria-hidden={!loading}
+            >
+              <RefreshIcon size={14} className={loading ? "animate-spin motion-reduce:animate-none" : ""} aria-hidden="true" />
+              <span>{t("ui.revenueAssistant.generating")}</span>
+            </span>
+          </span>
+        </button>
       </div>
 
-      <div className="p-5">
-        {error && !cached && <p className="text-sm text-red-600 dark:text-red-300">{error}</p>}
-        {!error && !cached && loading && <p className="text-sm text-gray-500 dark:text-muted-foreground">{t("ui.revenueAssistant.generatingActions")}</p>}
+      <div className="pt-2">
+        {error && !cached && <p className="text-sm text-destructive">{error}</p>}
+        {!error && !cached && loading && <p className="text-sm text-muted-foreground">{t("ui.revenueAssistant.generatingActions")}</p>}
         {cached && (
           <div>
             {hasActions ? (
-              <ul className="flex flex-col gap-2">
-                {cached.actions.map((action, index) => (
-                  <li key={`${action.productId ?? "action"}-${index}`} className="rounded-xl border border-gray-100 dark:border-border p-3">
-                    <p className="text-sm leading-relaxed text-gray-900 dark:text-foreground">{action.message}</p>
-                  </li>
-                ))}
+              <ul className="space-y-1">
+                {cached.actions.map((action, index) => {
+                  const destination = actionDestination(action);
+                  return (
+                    <li
+                      key={`${action.productId ?? "action"}-${index}`}
+                      className="vp-row-interactive -mx-2.5 flex flex-col gap-3 rounded-2xl px-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <p className="text-sm leading-relaxed text-foreground">{action.message}</p>
+                      <Link
+                        href={destination.href}
+                        className="vp-btn-secondary group inline-flex min-h-8 shrink-0 items-center gap-1.5 self-start px-3.5 py-1 text-xs font-medium outline-none sm:self-center"
+                      >
+                        {t(destination.labelKey)}
+                        <ArrowRightIcon size={13} className="vp-ico-arrow-r" aria-hidden="true" />
+                      </Link>
+                    </li>
+                  );
+                })}
               </ul>
             ) : (
-              <p className="text-sm text-gray-500 dark:text-muted-foreground">{t("ui.revenueAssistant.noData")}</p>
-            )}
-            {hasActions && (
-              <p className="mt-2 text-[0.625rem] text-gray-500 dark:text-muted-foreground">
-                {cached.mode === "rule-based" ? t("ui.revenueAssistant.ruleBased") : t("ui.revenueAssistant.aiGenerated")}
-              </p>
+              <p className="text-sm text-muted-foreground">{t("ui.revenueAssistant.noData")}</p>
             )}
           </div>
         )}

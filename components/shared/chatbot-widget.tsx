@@ -30,9 +30,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronLeft, HelpCircle, MessageCircle, Mic, MicOff, Minimize2, Maximize2, Send, X } from "lucide-react";
+import { ChevronLeft, HelpCircle, MessageCircle, Mic, MicOff, Minimize2, Maximize2, Reply, Send, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { StatusBadge } from "@/components/shared/status-badge";
 import type { FaqCategory } from "@/app/api/chatbot/faq/route";
 import type { ChatLanguage } from "@/lib/chatbot/language";
 import { useAuth } from "@/components/providers/auth";
@@ -83,8 +84,12 @@ type FeedbackStage =
 interface ChatMessage {
   role: "user" | "bot";
   text: string;
-  /** Bot messages only — ties this reply to its chatbot_feedback row. */
+  /** The saved chatbot_messages id: ties a bot reply to its feedback row, and lets either side be quoted. */
   messageId?: string;
+  /** User messages only: matches the server's id to this message once the reply arrives. */
+  clientId?: string;
+  /** User messages only: the earlier message this one replies to. */
+  quote?: ChatQuote;
   /** Bot messages only — the user's question this reply answers, used as the ticket subject/body if one gets opened. */
   question?: string;
   /** Bot messages only — answer language returned by the chatbot API. */
@@ -96,11 +101,17 @@ interface ChatMessage {
   listings?: ChatListing[];
   comparison?: ChatListing[] | null;
   refunds?: RefundProposal[];
+  orderContext?: { id: string; displayId: string | null; status: string; checkedAt: string } | null;
   ticketId?: string;
   ticketError?: string;
 }
 
-type ChatbotAnswerData = Pick<ChatMessage, "text" | "messageId" | "language" | "privacyBlocked" | "listings" | "comparison" | "refunds"> & {
+interface ChatQuote {
+  role: "user" | "bot";
+  text: string;
+}
+
+type ChatbotAnswerData = Pick<ChatMessage, "text" | "messageId" | "language" | "privacyBlocked" | "listings" | "comparison" | "refunds" | "orderContext"> & {
   botAnswered: boolean;
 };
 
@@ -115,6 +126,7 @@ export function createBotMessage(data: ChatbotAnswerData, question: string): Cha
     listings: data.listings,
     comparison: data.comparison,
     refunds: data.refunds,
+    orderContext: data.orderContext,
     feedbackStage: data.botAnswered ? "awaiting_helpful" : "awaiting_ticket",
   };
 }
@@ -124,6 +136,9 @@ export function resolveTicketSubject(question: string | undefined, fallback: str
 }
 
 const SESSION_STORAGE_KEY = "mw_chatbot_session";
+export function chatSessionStorageKey(userId: string | null): string {
+  return `${SESSION_STORAGE_KEY}:${userId ?? "guest"}`;
+}
 
 async function postFeedback(payload: Record<string, unknown>) {
   try {
@@ -140,7 +155,7 @@ async function postFeedback(payload: Record<string, unknown>) {
 export function ChatbotWidget(props: { hideLauncherOnMobile?: boolean }) {
   const { currentUser } = useAuth();
   if (currentUser && currentUser.role !== "customer") return null;
-  return <CustomerChatbotWidget {...props} />;
+  return <CustomerChatbotWidget key={currentUser?.id ?? "guest"} {...props} />;
 }
 
 function CustomerChatbotWidget({ hideLauncherOnMobile = false }: { hideLauncherOnMobile?: boolean }) {
@@ -148,16 +163,16 @@ function CustomerChatbotWidget({ hideLauncherOnMobile = false }: { hideLauncherO
   // entry points — the profile page's "Contact Support" button, outlet and
   // activity page "Message vendor" buttons — can open this same widget
   // instance instead of building a second chat surface.
-  const { open, setOpen, selected, selectChat, unreadChatCount } = useSupportChat();
+  const { open, setOpen, selected, selectChat, pendingContext, clearPendingContext, unreadChatCount } = useSupportChat();
   const { currentUser } = useAuth();
-  const { t } = useTranslation("common");
+  const { t, i18n } = useTranslation("common");
   const { t: tCustomer } = useTranslation("customer");
   // Lazy initializer, not an effect: reading localStorage here is
   // synchronous and doesn't need a render cycle. Guarded for SSR, where
   // `window` doesn't exist — sessionKey is never rendered into JSX, so a
   // server/client value mismatch here can't cause a hydration warning.
   const [sessionKey, setSessionKey] = useState<string | null>(() =>
-    typeof window === "undefined" ? null : window.localStorage.getItem(SESSION_STORAGE_KEY),
+    typeof window === "undefined" ? null : window.localStorage.getItem(chatSessionStorageKey(currentUser?.id ?? null)),
   );
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
@@ -180,6 +195,8 @@ function CustomerChatbotWidget({ hideLauncherOnMobile = false }: { hideLauncherO
   const [sidebarWidth, setSidebarWidth] = useState(256);
   const resizingRef = useRef(false);
   const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [replyTo, setReplyTo] = useState<(ChatQuote & { messageId: string }) | null>(null);
 
   function startSidebarResize(event: React.PointerEvent) {
     event.preventDefault();
@@ -264,20 +281,25 @@ function CustomerChatbotWidget({ hideLauncherOnMobile = false }: { hideLauncherO
   async function sendMessage(explicitQuestion?: string) {
     const question = (explicitQuestion ?? input).trim();
     if (!question || sending) return;
+    const selectedOrderId = pendingContext?.type === "order" ? pendingContext.orderId : undefined;
+    const quoting = replyTo;
+    const clientId = crypto.randomUUID();
     setSending(true);
-    setMessages((m) => [...m, { role: "user", text: question }]);
+    setReplyTo(null);
+    setMessages((m) => [...m, { role: "user", text: question, clientId, quote: quoting ? { role: quoting.role, text: quoting.text } : undefined }]);
     if (explicitQuestion === undefined) setInput("");
 
     try {
       const res = await fetch("/api/chatbot/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionKey: sessionKey ?? undefined, question }),
+        body: JSON.stringify({ sessionKey: sessionKey ?? undefined, question, orderId: selectedOrderId, replyToMessageId: quoting?.messageId }),
       });
       const body = (await res.json()) as {
         data: {
-          sessionKey: string; answer: string; botAnswered: boolean; messageId: string; language: ChatLanguage; privacyBlocked: boolean;
+          sessionKey: string; answer: string; botAnswered: boolean; messageId: string; userMessageId?: string; language: ChatLanguage; privacyBlocked: boolean;
           listings?: ChatListing[]; comparison?: ChatListing[] | null; refunds?: RefundProposal[];
+          orderContext?: ChatMessage["orderContext"];
         } | null;
         error: { message: string } | null;
       };
@@ -285,15 +307,20 @@ function CustomerChatbotWidget({ hideLauncherOnMobile = false }: { hideLauncherO
         setMessages((m) => [...m, { role: "bot", text: t("chatbot.somethingWrong") }]);
         return;
       }
-      const { answer, botAnswered, messageId, language, privacyBlocked, listings, comparison, refunds } = body.data;
+      const { answer, botAnswered, messageId, language, privacyBlocked, listings, comparison, refunds, orderContext } = body.data;
       let effectiveSessionKey = sessionKey;
       if (body.data.sessionKey && body.data.sessionKey !== sessionKey) {
         effectiveSessionKey = body.data.sessionKey;
         setSessionKey(body.data.sessionKey);
-        window.localStorage.setItem(SESSION_STORAGE_KEY, body.data.sessionKey);
+        window.localStorage.setItem(chatSessionStorageKey(currentUser?.id ?? null), body.data.sessionKey);
       }
 
-      setMessages((m) => [...m, createBotMessage({ text: answer, messageId, language, privacyBlocked, botAnswered, listings, comparison, refunds }, question)]);
+      const userMessageId = body.data.userMessageId;
+      setMessages((m) => [
+        ...m.map((msg) => (msg.clientId === clientId && userMessageId ? { ...msg, messageId: userMessageId } : msg)),
+        createBotMessage({ text: answer, messageId, language, privacyBlocked, botAnswered, listings, comparison, refunds, orderContext }, question),
+      ]);
+      if (selectedOrderId) clearPendingContext();
 
       // Flow 2: the bot already knows it didn't help — there's no yes/no
       // helpfulness question to ask, so this is recorded automatically
@@ -325,6 +352,10 @@ function CustomerChatbotWidget({ hideLauncherOnMobile = false }: { hideLauncherO
   async function createTicket(index: number) {
     const msg = messages[index];
     if (!msg.messageId || creatingTicketFor) return;
+    if (!currentUser) {
+      setMessages((prev) => prev.map((m, i) => (i === index ? { ...m, feedbackStage: "ticket_declined" } : m)));
+      return;
+    }
     setCreatingTicketFor(msg.messageId);
     setMessages((prev) => prev.map((m, i) => (i === index ? { ...m, ticketError: undefined } : m)));
 
@@ -333,7 +364,7 @@ function CustomerChatbotWidget({ hideLauncherOnMobile = false }: { hideLauncherO
       const res = await fetch("/api/support/tickets", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionKey: sessionKey ?? undefined, subject, body: subject }),
+        body: JSON.stringify({ sessionKey: sessionKey ?? undefined, messageId: msg.messageId, subject, body: subject, orderId: msg.orderContext?.id }),
       });
       const result = (await res.json()) as { data: { id: string; category: string } | null };
       const ticketErrorText = t("chatbot.ticketError");
@@ -370,7 +401,7 @@ function CustomerChatbotWidget({ hideLauncherOnMobile = false }: { hideLauncherO
               <button onClick={() => setExpanded((current) => !current)} aria-label={expanded ? t("chatbot.collapseChat") : t("chatbot.expandChat")}>
                 {expanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
               </button>
-              <button onClick={() => { setOpen(false); setExpanded(false); }} aria-label={t("chatbot.closeChat")}>
+              <button onClick={() => { selectChat(null); setOpen(false); setExpanded(false); }} aria-label={t("chatbot.closeChat")}>
                 <X size={16} />
               </button>
             </div>
@@ -402,6 +433,9 @@ function CustomerChatbotWidget({ hideLauncherOnMobile = false }: { hideLauncherO
                 </button>
 
                 <div ref={listRef} className="flex-1 overflow-y-auto px-3 py-3 space-y-2">
+                  {pendingContext?.type === "order" && (
+                    <div className="rounded-lg border border-border bg-muted/50 px-3 py-2 text-xs text-muted-foreground">{t("chatbot.agent.order.contextPrompt")}</div>
+                  )}
                   {messages.length === 0 && (
                     <div className="mt-8 flex flex-col items-center gap-2.5">
                       <p className="text-xs text-muted-foreground text-center">
@@ -424,11 +458,37 @@ function CustomerChatbotWidget({ hideLauncherOnMobile = false }: { hideLauncherO
                       <div
                         className={`max-w-[85%] rounded-xl px-3 py-2 text-sm ${m.role === "user" ? "ml-auto bg-primary text-primary-foreground" : "bg-muted text-foreground"}`}
                       >
+                        {m.quote && (
+                          <div className="mb-1.5 border-l-2 border-current/40 pl-2 text-xs opacity-80">
+                            <p className="font-semibold">{t(m.quote.role === "bot" ? "chatbot.reply.quotedBot" : "chatbot.reply.quotedYou")}</p>
+                            <p className="line-clamp-2 whitespace-pre-line">{m.quote.text}</p>
+                          </div>
+                        )}
                         {m.text}
                       </div>
+                      {m.messageId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReplyTo({ messageId: m.messageId!, role: m.role, text: m.text });
+                            inputRef.current?.focus();
+                          }}
+                          className={`mt-0.5 flex items-center gap-1 rounded px-1 text-[0.6875rem] text-muted-foreground transition-colors hover:text-foreground ${m.role === "user" ? "ml-auto" : ""}`}
+                        >
+                          <Reply size={11} aria-hidden="true" /> {t("chatbot.reply.action")}
+                        </button>
+                      )}
                       {m.listings && m.listings.length > 0 && <ChatbotListingLinks listings={m.listings} />}
                       {m.comparison && <ChatbotComparisonTable rows={m.comparison} />}
                       {m.refunds?.map((refund) => <ChatbotRefundCard key={refund.id} refund={refund} />)}
+                      {m.orderContext && (
+                        <div className="mt-2 max-w-[85%] rounded-lg border border-border bg-background px-3 py-2 text-xs">
+                          <p className="font-semibold">{t("common:format.label", { text: t("chatbot.agent.order.title") })} {m.orderContext.displayId ?? m.orderContext.id.slice(0, 8).toUpperCase()}</p>
+                          <p className="mt-1 text-muted-foreground">{t("common:format.label", { text: t("chatbot.agent.order.status") })} <StatusBadge status={m.orderContext.status} label={m.orderContext.status === "REFUNDED" ? t("statuses.refunded") : undefined} /></p>
+                          <p className="mt-1 text-muted-foreground">{t("chatbot.agent.order.checked", { time: new Date(m.orderContext.checkedAt).toLocaleTimeString(i18n.resolvedLanguage ?? undefined, { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kuala_Lumpur" }) })}</p>
+                          <Link href={`/customer/orders/${m.orderContext.id}`} className="mt-1 inline-block text-primary underline">{t("chatbot.agent.order.open")}</Link>
+                        </div>
+                      )}
                       {m.role === "bot" && m.privacyBlocked && (
                         <p role="status" className="mt-1 max-w-[85%] rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-2 text-xs leading-5 text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
                           {t("chatbot.privacyBlocked")}
@@ -452,7 +512,7 @@ function CustomerChatbotWidget({ hideLauncherOnMobile = false }: { hideLauncherO
                             <div className="rounded-lg border border-border bg-background px-2.5 py-1.5">
                               <div className="flex items-center gap-2">
                                 <span className="text-xs text-muted-foreground flex-1">{t("chatbot.wantTicket")}</span>
-                                <Button
+                                {currentUser ? <><Button
                                   size="sm"
                                   variant="outline"
                                   className="h-7 px-2.5 text-xs"
@@ -469,8 +529,10 @@ function CustomerChatbotWidget({ hideLauncherOnMobile = false }: { hideLauncherO
                                   disabled={creatingTicketFor === m.messageId}
                                 >
                                   {t("chatbot.no")}
-                                </Button>
+                                </Button></> : <Link href="/login?next=%2Fcustomer%2Fsupport" className="text-xs text-primary underline">{t("chatbot.signIn")}</Link>}
                               </div>
+                              {m.orderContext && <p className="mt-1 text-[0.6875rem] text-muted-foreground">{t("chatbot.agent.order.ticketDisclosure", { reference: m.orderContext.displayId ?? m.orderContext.id.slice(0, 8).toUpperCase() })}</p>}
+                              {!currentUser && <p className="mt-1 text-[0.6875rem] text-muted-foreground">{t("chatbot.ticketSignInRequired")}</p>}
                               {m.ticketError && <p className="text-[0.6875rem] text-destructive mt-1">{m.ticketError}</p>}
                             </div>
                           )}
@@ -556,9 +618,27 @@ function CustomerChatbotWidget({ hideLauncherOnMobile = false }: { hideLauncherO
                   </div>
                 )}
 
+                {replyTo && (
+                  <div className="flex items-start gap-2 border-t border-border bg-muted/40 px-3 py-2">
+                    <div className="min-w-0 flex-1 border-l-2 border-primary pl-2 text-xs">
+                      <p className="font-semibold text-foreground">{t(replyTo.role === "bot" ? "chatbot.reply.replyingToBot" : "chatbot.reply.replyingToYou")}</p>
+                      <p className="line-clamp-2 text-muted-foreground">{replyTo.text}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setReplyTo(null)}
+                      aria-label={t("chatbot.reply.cancel")}
+                      title={t("chatbot.reply.cancel")}
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                )}
                 {speech.error && <p className="px-3 pt-1.5 text-[0.6875rem] text-destructive border-t border-border">{SPEECH_ERROR_TEXT[speech.error]}</p>}
                 <div className={`flex items-center gap-2 px-3 py-3 ${speech.error ? "" : "border-t border-border"}`}>
                   <input
+                    ref={inputRef}
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
                     onKeyDown={(e) => {
@@ -618,7 +698,7 @@ function CustomerChatbotWidget({ hideLauncherOnMobile = false }: { hideLauncherO
         <Button size="icon" className={`relative h-14 w-14 rounded-full shadow-lg ${hideLauncherOnMobile ? "max-md:hidden" : ""}`} onClick={() => setOpen(true)} title={t("chatbot.openChat")} aria-label={t("accessibility.openChat")}>
           <MessageCircle size={22} />
           {unreadChatCount > 0 && (
-            <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-destructive px-1 text-center text-[0.5625rem] font-bold leading-4 text-white">
+            <span className="absolute -right-1 -top-1 min-w-5 rounded-full border border-primary/15 bg-white px-1.5 text-center text-[0.625rem] font-bold leading-4 text-primary shadow-sm dark:border-border dark:bg-card dark:text-foreground">
               {unreadChatCount > 99 ? "99+" : unreadChatCount}
             </span>
           )}

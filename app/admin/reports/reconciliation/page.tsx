@@ -10,6 +10,7 @@ import { formatMYRFromSen } from "@/lib/i18n/format";
 import { csvRow } from "@/lib/admin/csv";
 import { AdminFilterBar, adminFilterControlClassName } from "@/components/admin/filter-bar";
 import { AdminPageHeader, AdminPageShell } from "@/components/admin/admin-page-shell";
+import { AdminHubTabs } from "@/components/admin/hub-tabs";
 import { AdminMobileRecordCard } from "@/components/admin/admin-mobile-record-card";
 import { malaysiaDateTimeLocalToIso } from '@/lib/datetime/malaysia';
 import { filterOrderReconciliationRows, summarizeOrderReconciliationRows, formatReconciliationSen, type ReconciliationFilters } from '@/lib/admin/reconciliation-filtering';
@@ -177,6 +178,7 @@ export default function ReconciliationPage() {
         eyebrow={<span className="flex items-center gap-2"><Scale size={14} /> {t("reconciliation.eyebrow")}</span>}
         title={t("reconciliation.title")}
       />
+      <AdminHubTabs />
 
       <PlatformFundsPanel />
 
@@ -228,7 +230,7 @@ export default function ReconciliationPage() {
               <p className="text-sm">{t(`eventOperations.filters.caseHandling.${row.handling}`)}</p>
               <p className="text-sm">{row.kind === 'payment_unfulfillable' ? t('eventOperations.paymentException') : row.kind === 'pickup_overdue' ? t('eventOperations.pickupOverdue') : t('eventOperations.refundAttention')}</p>
               {['checkout_eligibility_lost', 'checkout_hold_expired'].includes(row.reasonCode) && <p className="text-sm text-muted-foreground">{t(`eventOperations.${row.reasonCode}`)}</p>}
-              <p className="text-sm text-muted-foreground">{t('eventOperations.owner')}: {row.assignedName ?? t('eventOperations.unassigned')}
+              <p className="text-sm text-muted-foreground">{t("common:format.label", { text: t('eventOperations.owner') })} {row.assignedName ?? t('eventOperations.unassigned')}
                 {' · '}{row.dueAt ? new Intl.DateTimeFormat(locale, { timeZone: 'Asia/Kuala_Lumpur', dateStyle: 'short', timeStyle: 'short' }).format(new Date(row.dueAt)) : t('eventOperations.undated')}
                 {row.overdue && <span className="ml-2 text-destructive">{t('eventOperations.overdue')}</span>}
               </p>

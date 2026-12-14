@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
+import { apiFail, apiOk, parseBody, databaseUuidSchema } from '@/lib/validation/schemas';
 import { authorizeVendor } from '@/lib/vendor-authorization';
 import { normalizeVoucherCsvDraft, type VoucherCsvDraftDocument } from '@/lib/vendor/voucher-csv-draft';
 
@@ -30,7 +30,7 @@ const documentSchema = z.object({
 }).strict();
 
 const saveSchema = z.object({
-  id: z.string().uuid().optional(),
+  id: databaseUuidSchema.optional(),
   document: documentSchema,
   expectedDraftVersion: z.number().int().min(1).optional(),
 }).strict();
@@ -62,12 +62,12 @@ export async function GET(request: Request, { params }: Props) {
   if (access.access.isOutletManager) baseQuery = baseQuery.eq('created_by', access.access.userId);
   if (draftId) {
     const { data, error } = await baseQuery.eq('id', draftId).maybeSingle();
-    if (error) return apiFail('DB_ERROR', error.message, 500);
+    if (error) return apiFail('DB_ERROR', 'Failed to load voucher draft', 500);
     if (!data) return apiFail('NOT_FOUND', 'Voucher CSV draft not found', 404);
     return apiOk(draftResponse(data as Record<string, unknown>));
   }
   const { data, error } = await baseQuery;
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) return apiFail('DB_ERROR', 'Failed to load voucher drafts', 500);
   return apiOk((data || []).map((row) => draftResponse(row as Record<string, unknown>)));
 }
 
@@ -96,7 +96,7 @@ export async function POST(request: Request, { params }: Props) {
       .eq('vendor_id', vendorId);
     if (access.access.isOutletManager) existingQuery = existingQuery.eq('created_by', access.access.userId);
     const { data: existing, error: existingError } = await existingQuery.maybeSingle();
-    if (existingError) return apiFail('DB_ERROR', existingError.message, 500);
+    if (existingError) return apiFail('DB_ERROR', 'Failed to load voucher draft', 500);
     if (!existing) return apiFail('NOT_FOUND', 'Voucher CSV draft not found', 404);
     const currentVersion = Number(existing.draft_version || 1);
     if (parsed.data.expectedDraftVersion !== undefined && parsed.data.expectedDraftVersion !== currentVersion) {
@@ -109,7 +109,7 @@ export async function POST(request: Request, { params }: Props) {
       .eq('vendor_id', vendorId);
     if (access.access.isOutletManager) updateQuery = updateQuery.eq('created_by', access.access.userId);
     const { data, error } = await updateQuery.select('id,title,document,draft_version,created_at,updated_at').single();
-    if (error) return apiFail('DB_ERROR', error.message, 500);
+    if (error) return apiFail('DB_ERROR', 'Failed to save voucher draft', 500);
     return apiOk(draftResponse(data as Record<string, unknown>));
   }
 
@@ -118,7 +118,7 @@ export async function POST(request: Request, { params }: Props) {
     .insert({ vendor_id: vendorId, created_by: access.access.userId, title: document.title, document })
     .select('id,title,document,draft_version,created_at,updated_at')
     .single();
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) return apiFail('DB_ERROR', 'Failed to create voucher draft', 500);
   return apiOk(draftResponse(data as Record<string, unknown>), { status: 201 });
 }
 
@@ -129,7 +129,7 @@ export async function DELETE(request: Request, { params }: Props) {
   const managerOutletId = access.access.isOutletManager && access.access.outletIds.length === 1 ? access.access.outletIds[0] : null;
   if (access.access.isOutletManager && !managerOutletId) return apiFail('FORBIDDEN', 'Outlet managers must have exactly one assigned outlet to manage voucher CSV drafts.', 403);
   const draftId = new URL(request.url).searchParams.get('id');
-  if (!draftId || !z.string().uuid().safeParse(draftId).success) return apiFail('INVALID_DRAFT', 'A valid draft id is required', 400);
+  if (!draftId || !databaseUuidSchema.safeParse(draftId).success) return apiFail('INVALID_DRAFT', 'A valid draft id is required', 400);
   let deleteQuery = access.access.serviceDb
     .from('vendor_voucher_csv_drafts')
     .delete()
@@ -137,6 +137,6 @@ export async function DELETE(request: Request, { params }: Props) {
     .eq('vendor_id', vendorId);
   if (access.access.isOutletManager) deleteQuery = deleteQuery.eq('created_by', access.access.userId);
   const { error } = await deleteQuery;
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) return apiFail('DB_ERROR', 'Failed to delete voucher draft', 500);
   return apiOk({ id: draftId, deleted: true });
 }

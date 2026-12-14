@@ -38,6 +38,7 @@ type ProfileRow = {
   profile_completed_at: string | null;
   city: string | null;
   country: string | null;
+  preferred_locale: string | null;
   phone: string | null;
   status: string | null;
 };
@@ -48,7 +49,7 @@ export async function GET() {
   if (!authUser) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
 
   const [{ data: profile, error: profileError }, { data: roleRows, error: rolesError }, { data: managerRows, error: managerError }] = await Promise.all([
-    supabase.from('users').select('id,email,full_name,avatar_url,bio,kyc_status,tier,email_verified_at,phone_verified_at,profile_completed_at,city,country,phone,status').eq('id', authUser.id).maybeSingle(),
+    supabase.from('users').select('id,email,full_name,avatar_url,bio,kyc_status,tier,email_verified_at,phone_verified_at,profile_completed_at,city,country,preferred_locale,phone,status').eq('id', authUser.id).maybeSingle(),
     supabase.from('user_roles').select('vendor_id,outlet_id,roles(name),outlets(vendor_id,name)').eq('user_id', authUser.id),
     supabase.from('outlet_managers').select('outlet_id,outlets(vendor_id,name)').eq('user_id', authUser.id),
   ]);
@@ -112,13 +113,21 @@ export async function GET() {
   ].filter((id): id is string => Boolean(id)))];
   const activeVendorId = vendorIds[0] || null;
   let activeVendorName: string | null = null;
-  if (activeVendorId && roles.some((role) => role === 'vendor_owner' || role === 'event_vendor')) {
-    const { data: activeVendor } = await supabase
+  let activeVendorKind: 'shop' | 'event' | null = null;
+  if (activeVendorId) {
+    const { data: activeVendor, error: activeVendorError } = await supabase
       .from('vendors')
-      .select('name')
+      .select('name, kind')
       .eq('id', activeVendorId)
       .maybeSingle();
-    activeVendorName = activeVendor?.name || null;
+    if (activeVendorError) {
+      console.error('[auth/me] active vendor lookup failed', { vendorId: activeVendorId });
+      return NextResponse.json({ error: 'Unable to load account details right now. Please retry.' }, { status: 503 });
+    }
+    if (roles.some((role) => role === 'vendor_owner' || role === 'event_vendor')) {
+      activeVendorName = activeVendor?.name || null;
+    }
+    activeVendorKind = activeVendor?.kind === 'event' ? 'event' : activeVendor?.kind === 'shop' ? 'shop' : null;
   }
   const outletIds = [...new Set(managerAssignments.map((row) => row.outlet_id))];
   const assignedOutletRelation = managerAssignments[0] ? (Array.isArray(managerAssignments[0].outlets) ? managerAssignments[0].outlets[0] : managerAssignments[0].outlets) : null;
@@ -163,10 +172,12 @@ export async function GET() {
       roles,
       activeVendorId,
       activeVendorName,
+      activeVendorKind,
       activeOutletIds: outletIds,
       activeOutletName: assignedOutletRelation?.name || null,
       city: profileRow?.city || null,
       country: profileRow?.country || null,
+      preferredLocale: profileRow?.preferred_locale || null,
       phone: profileRow?.phone || null,
       status: verificationFacts.accountStatus,
       capabilities,

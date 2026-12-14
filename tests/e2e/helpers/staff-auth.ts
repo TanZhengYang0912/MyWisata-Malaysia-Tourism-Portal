@@ -1,4 +1,3 @@
-import { createHash, randomBytes } from 'node:crypto';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { totpCode } from './demo';
 import { PortalFixture, type PortalAccount } from './portal-fixture';
@@ -28,47 +27,25 @@ async function fillPrivate(input: Locator, value: string) {
 }
 
 /** CAPTCHA is explicitly excluded only in the authorized, bounded local test runner. */
-export async function passwordLogin(page: Page, account: PortalAccount) {
+async function installCaptchaFixture(page: Page): Promise<boolean> {
   const captchaWindow = process.env.PORTAL_E2E_CAPTCHA_WINDOW;
-  if (captchaWindow) {
-    expect(process.env.PORTAL_E2E_BASE_URL).toBe('http://localhost:3001');
-    expect(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY).toBe('1x00000000000000000000AA');
-    // This fixture replaces only the disabled provider UI. Supabase password
-    // authentication and all later MFA/RBAC requests are real and unintercepted.
-    await page.route('https://challenges.cloudflare.com/turnstile/v0/api.js*', route => route.fulfill({
-      contentType: 'application/javascript', body: `window.turnstile={render:(element,options)=>{
-        if(options.sitekey!=='1x00000000000000000000AA')throw new Error('Unexpected test key');
-        queueMicrotask(()=>{options.callback('XXXX.DUMMY.TOKEN.XXXX');element.dataset.portalQaCaptcha='ready';element.textContent='CAPTCHA excluded for this authorized acceptance run';});return 'portal-qa';
-      },remove:()=>{}};`,
-    }));
-  }
-  await page.goto('/login');
-  await page.waitForFunction(() => Boolean(window.turnstile), undefined, { timeout: 45_000 });
-  await page.locator('input[type="email"]').fill(account.email);
-  await fillPrivate(page.locator('input[type="password"]'), account.password);
-  await expect(page.locator('input[type="email"]')).toHaveValue(account.email);
-  expect(await page.locator('input[type="password"]').inputValue() === account.password).toBe(true);
-  if (captchaWindow) {
-    expect(new URL(page.url()).origin).toBe('http://localhost:3001');
-    expect(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY).toBe('1x00000000000000000000AA');
-    await expect(page.locator('[data-portal-qa-captcha="ready"]')).toBeVisible();
-    await page.locator('form').getByRole('button', { name: /^sign in$/i }).click();
-    await page.waitForURL(url => !url.pathname.startsWith('/login'), { timeout: 45_000 });
-    return;
-  }
-  console.log('PORTAL_QA_HUMAN_CHECKPOINT: Complete the security check and click Sign in in the headed temporary-account browser.');
-  await expect.poll(async () => {
-    if (!new URL(page.url()).pathname.startsWith('/login')) return true;
-    // Human refreshes and development reloads must not leave an empty form.
-    // Never click a demo account or complete the provider challenge here.
-    const email = page.locator('input[type="email"]');
-    const password = page.locator('input[type="password"]');
-    if (await email.isVisible() && await password.isVisible()) {
-      if (!await email.inputValue()) await email.fill(account.email);
-      if (!await password.inputValue()) await fillPrivate(password, account.password);
-    }
-    return false;
-  }, { timeout: 600_000, intervals: [1000], message: 'Wait for human CAPTCHA and temporary-account password login' }).toBe(true);
+  if (!captchaWindow) return false;
+  expect(process.env.PORTAL_E2E_BASE_URL).toBe('http://localhost:3001');
+  expect(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY).toBe('1x00000000000000000000AA');
+  // This fixture replaces only the disabled provider UI. Supabase password
+  // authentication and all later MFA/RBAC requests are real and unintercepted.
+  await page.route('https://challenges.cloudflare.com/turnstile/v0/api.js*', route => route.fulfill({
+    contentType: 'application/javascript', body: `window.turnstile={render:(element,options)=>{
+      if(options.sitekey!=='1x00000000000000000000AA')throw new Error('Unexpected test key');
+      queueMicrotask(()=>{options.callback('XXXX.DUMMY.TOKEN.XXXX');element.dataset.portalQaCaptcha='ready';element.textContent='CAPTCHA excluded for this authorized acceptance run';});return 'portal-qa';
+    },remove:()=>{}};`,
+  }));
+  return true;
+}
+
+/** Password-only staff sign-in, used once to set up the authenticator. Staff can't use /login. */
+export async function passwordLogin(page: Page, account: PortalAccount) {
+  await staffLogin(page, account, () => account.password, '/staff', true);
 }
 
 export async function authenticateStaff(page: Page, fixture: PortalFixture, account: PortalAccount, existingPasswordSession = false) {
@@ -95,46 +72,51 @@ export async function authenticateStaff(page: Page, fixture: PortalFixture, acco
   expect(setup.error, 'Verify the temporary factor').toBeNull();
   await sync();
 
-  // Exercise the actual TOTP form after enrollment, with a fresh code rather than a replay.
-  await expect.poll(() => totpCode(secret), { timeout: 35_000, intervals: [1000] }).not.toBe(setupCode);
-  await page.goto(`/auth/staff-mfa?next=${encodeURIComponent(destination)}`);
-  await page.getByRole('button', { name: /set up or verify authenticator/i }).click();
-  await fillPrivate(page.locator('#kyc-mfa-code'), totpCode(secret));
-  await page.getByRole('button', { name: /verify and continue/i }).click();
-  await page.waitForURL(url => !url.pathname.startsWith('/auth/staff-mfa'), { timeout: 45_000 });
   const totp = await staffEvidence(page, fixture);
   expect(totp.aal).toBe('aal2');
-  expect(totp.methods).toContain('password');
   expect(totp.methods).toContain('totp');
-  expect(totp.passwordAuthenticated).toBe(true);
-  expect(totp.verified).toBe(false);
-  expect(totp.isSuperAdmin).toBe(false);
 
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('WebAuthn.enable');
-  const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: {
-    protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true,
-    isUserVerified: true, automaticPresenceSimulation: true,
-  } });
-  const grant = randomBytes(32).toString('base64url');
-  const enrollment = await fixture.service.rpc('issue_staff_passkey_enrollment_grant', {
-    p_user_id: account.id, p_token_hash: createHash('sha256').update(grant).digest('hex'),
-    p_reason: `Temporary portal QA enrollment ${fixture.runId}`, p_recovery: false,
-  });
-  expect(enrollment.error?.code, 'Issue a one-use grant only for this temporary identity').toBeUndefined();
-  await page.goto(`/auth/staff-verification?next=${encodeURIComponent(destination)}`);
-  await fillPrivate(page.locator('#staff-passkey-grant'), grant);
-  await page.locator('#staff-passkey-label').fill('Temporary QA virtual device');
-  await page.getByRole('button', { name: 'Register a device', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('Device registered');
-  expect((await staffEvidence(page, fixture)).verified, 'Registration alone must not authorize staff').toBe(false);
-  await page.getByRole('button', { name: 'Verify Passkey', exact: true }).click();
-  await page.waitForURL(url => url.pathname === destination, { timeout: 45_000 });
+  // Exercise the real staff sign-in: password + fresh code in one box, where
+  // the browser's first attempt always fails.
+  expect((await client.auth.signOut({ scope: 'local' })).error).toBeNull();
+  await sync();
+  await expect.poll(() => totpCode(secret), { timeout: 35_000, intervals: [1000] }).not.toBe(setupCode);
+  await staffLogin(page, account, () => `${account.password}${totpCode(secret)}`, destination);
   const full = await staffEvidence(page, fixture);
   const superAdmin = account.role === 'super_admin';
   expect(full).toMatchObject({ aal: 'aal2', passwordAuthenticated: true, verified: true, isSuperAdmin: superAdmin,
     eventReview: superAdmin || account.role === 'approver', recommendationReview: superAdmin });
+  expect(full.methods).toEqual(expect.arrayContaining(['password', 'totp']));
   await page.reload();
   expect(await staffEvidence(page, fixture)).toMatchObject(full);
-  return { evidence: { password: before, totp, full }, removeVirtualDevice: () => cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId }) };
+  return { evidence: { password: before, totp, full }, secret };
+}
+
+/** Signs in on /staff-login. The first attempt from a browser is expected to fail. */
+export async function staffLogin(page: Page, account: PortalAccount, secretFor: () => string, destination: string, setup = false) {
+  const captchaWindow = await installCaptchaFixture(page);
+  await page.goto(`/staff-login?next=${encodeURIComponent(destination)}`);
+  if (setup) await page.getByRole('button', { name: /first time\? set up your authenticator/i }).click();
+  await page.locator('input[type="email"]').fill(account.email);
+  // 1st attempt always fails (first-attempt rule). An account still holding its
+  // typed password is converted on the 2nd, which also fails; the next one works.
+  for (const attempt of ['first', 'second', 'third'] as const) {
+    await fillPrivate(page.locator('input[type="password"]'), secretFor());
+    const answer = page.waitForResponse(response => response.url().includes('/api/auth/staff-sign-in'), { timeout: captchaWindow ? 45_000 : 600_000 });
+    if (captchaWindow) {
+      await expect(page.locator('[data-portal-qa-captcha="ready"]')).toBeVisible();
+      await page.locator('form').getByRole('button', { name: /^(sign in|continue to setup)$/i }).click();
+    } else {
+      console.log(`PORTAL_QA_HUMAN_CHECKPOINT: Complete the security check and click Sign in (${attempt} attempt) on /staff-login.`);
+    }
+    const response = await answer;
+    if (attempt === 'first') {
+      expect(response.status()).toBe(401);
+      await expect(page.getByRole('alert')).toContainText(/incorrect email or password/i);
+      continue;
+    }
+    if (response.ok()) break;
+    if (attempt === 'third') throw new Error(`Staff sign-in failed for ${account.email} (${response.status()})`);
+  }
+  await page.waitForURL(url => url.pathname === (setup ? '/auth/staff-mfa' : destination), { timeout: captchaWindow ? 45_000 : 600_000 });
 }

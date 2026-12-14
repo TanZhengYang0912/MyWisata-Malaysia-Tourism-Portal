@@ -74,4 +74,26 @@ describe("cart voucher outlet validation", () => {
     expect(source).toContain("updateStayDetails(index, details)");
     localeSources.forEach((localeSource) => expect(localeSource).toContain('"completeStayDetails"'));
   });
+
+  it("keeps unavailable cart items visible in a trailing unavailable group instead of silently dropping them", () => {
+    const groupsBlock = source.match(/const outletGroups = useMemo\([\s\S]*?\n  \}, \[items, activities, outlets, selectableKeys, selectedKeys, linePriceFor\]\);/);
+    expect(groupsBlock?.[0]).toBeTruthy();
+    expect(groupsBlock?.[0]).not.toContain("if (!activity) return;");
+    expect(groupsBlock?.[0]).toContain('const outletId = activity ? (item.outletId ?? activity.outletId) : "unavailable";');
+    expect(groupsBlock?.[0]).toContain('Number(a.outletId === "unavailable") - Number(b.outletId === "unavailable")');
+  });
+
+  it("waits for activitiesReady before rendering cart groups and offers bulk removal only when lookup succeeded", () => {
+    expect(source).toContain("{!activitiesReady ? (");
+    expect(source).toContain('tCustomer("ui.cart.loadingItems")');
+    expect(source).toContain("const unavailableKeys = useMemo(() => {");
+    expect(source).toContain("if (!activitiesReady || activitiesFailed) return [];");
+    expect(source).toContain("!activitiesFailed && unavailableKeys.length > 0");
+    expect(source).toContain("await removeItems(unavailableKeys)");
+    localeSources.forEach((localeSource) => {
+      expect(localeSource).toContain('"loadingItems"');
+      expect(localeSource).toContain('"removeAllUnavailable"');
+      expect(localeSource).toContain('"removingUnavailable"');
+    });
+  });
 });

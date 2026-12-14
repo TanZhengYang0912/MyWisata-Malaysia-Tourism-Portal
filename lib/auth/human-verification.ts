@@ -1,4 +1,5 @@
 import 'server-only';
+import { adminSiteOrigin } from '@/lib/auth/site-address';
 
 type ChallengeResult = { ok: true } | {
   ok: false;
@@ -15,9 +16,12 @@ export async function verifyHumanChallenge(
   const secret = process.env.TURNSTILE_SECRET_KEY?.trim();
   let hostnames: string[];
   try {
+    // Default: the user site plus the separate admin address, if set.
+    const siteHosts = () => [process.env.NEXT_PUBLIC_SITE_URL ?? '', adminSiteOrigin() ?? '']
+      .filter((url, index) => index === 0 || url).map((url) => new URL(url).hostname.toLowerCase());
     hostnames = process.env.TURNSTILE_ALLOWED_HOSTNAMES?.split(',').map((host) => host.trim().toLowerCase()).filter(Boolean)
-      ?? [new URL(process.env.NEXT_PUBLIC_SITE_URL ?? '').hostname.toLowerCase()];
-    if (!hostnames.length) hostnames = [new URL(process.env.NEXT_PUBLIC_SITE_URL ?? '').hostname.toLowerCase()];
+      ?? siteHosts();
+    if (!hostnames.length) hostnames = siteHosts();
   } catch {
     return { ok: false, code: 'HUMAN_VERIFICATION_UNAVAILABLE', status: 503 };
   }

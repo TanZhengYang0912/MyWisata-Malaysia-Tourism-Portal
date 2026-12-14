@@ -10,7 +10,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
   try {
-    return NextResponse.json(await processContentTranslationJobs(4));
+    return NextResponse.json(await processContentTranslationJobs(8, { includeMaintenance: true }));
   } catch {
     return NextResponse.json({ error: 'content_translation_processing_unavailable' }, { status: 503 });
   }

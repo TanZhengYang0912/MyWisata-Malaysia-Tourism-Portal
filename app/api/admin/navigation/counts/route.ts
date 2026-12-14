@@ -57,8 +57,6 @@ export async function GET(request: Request) {
   }
 
   const permissions = new Set<string>(staffAccess.permissionKeys);
-  // An inactive profile has no effective permissions even if its coarse role remains.
-  const canReviewSystemContent = permissions.size > 0 && roleNames.some((name) => name === 'admin' || name === 'super_admin');
   const canReviewVendors = permissions.has('admin.vendor.manage');
   const canReviewCatalogue = permissions.has('admin.catalogue.review');
   let canReviewKyc = permissions.has('admin.kyc.review');
@@ -74,9 +72,10 @@ export async function GET(request: Request) {
     }
   }
   const canReviewWithdrawals = permissions.has('admin.withdrawal.approve');
+  const canReviewRefunds = permissions.has('admin.refunds.manage');
+  const canReviewChatReports = permissions.has('admin.chat_reports.manage');
   const canReviewRecommendations = permissions.has('admin.recommendation.review');
-  // The current Admin tickets endpoint requires Super Admin, not a coarse admin role.
-  const canReadSupport = permissions.size > 0 && roleNames.includes('super_admin');
+  const canReadSupport = permissions.has('admin.support_tickets.manage');
   const service = createServiceClient();
   const [vendors, outlets, products, vouchers, kyc, withdrawals, refunds, chatReports, recommendations, support] = await Promise.all([
     canReviewVendors ? service.from('vendors').select('id', { count: 'exact', head: true }).eq('status', 'pending') : null,
@@ -85,8 +84,8 @@ export async function GET(request: Request) {
     canReviewCatalogue ? service.from('vouchers').select('id', { count: 'exact', head: true }).eq('review_status', 'pending_review').eq('vendor_review_status', 'approved') : null,
     canReviewKyc ? service.from('kyc_submissions').select('id', { count: 'exact', head: true }).in('status', ['pending', 'info_requested']) : null,
     canReviewWithdrawals ? service.from('withdrawal_requests').select('id', { count: 'exact', head: true }).in('status', [...WITHDRAWAL_REVIEW_STATUSES]) : null,
-    canReviewSystemContent ? service.from('refunds').select('id', { count: 'exact', head: true }).eq('status', 'pending') : null,
-    canReviewSystemContent ? service.from('chat_reports').select('id', { count: 'exact', head: true }).eq('status', 'open') : null,
+    canReviewRefunds ? service.from('refunds').select('id', { count: 'exact', head: true }).eq('status', 'pending') : null,
+    canReviewChatReports ? service.from('chat_reports').select('id', { count: 'exact', head: true }).eq('status', 'open') : null,
     canReviewRecommendations ? service.from('vendor_recommendations').select('id', { count: 'exact', head: true }).eq('status', 'pending') : null,
     canReadSupport ? service.from('support_tickets').select('id', { count: 'exact', head: true }).eq('status', 'open') : null,
   ]);

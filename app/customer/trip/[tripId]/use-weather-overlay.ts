@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { WeatherOverlayResult } from "@/lib/weather/types";
 
 export type WeatherOverlayStatus = "idle" | "loading" | "ready" | "error" | "missing_coordinates";
@@ -19,11 +19,16 @@ export function useWeatherOverlay(
   hasCoordinates: boolean,
   geographyKey: string,
 ): Omit<OverlayState, "requestFingerprint"> {
-  const requestFingerprint = useMemo(() => `${tripId}|${date ?? ""}|${hour}|${enabled}|${hasCoordinates}|${geographyKey}`, [date, enabled, geographyKey, hasCoordinates, hour, tripId]);
+  const requestFingerprint = useMemo(() => `${tripId}|${date ?? ""}|${hour}|${hasCoordinates}|${geographyKey}`, [date, geographyKey, hasCoordinates, hour, tripId]);
   const [state, setState] = useState<OverlayState>({ status: "idle", result: null, requestFingerprint: "" });
+  const stateRef = useRef(state);
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
 
   useEffect(() => {
     if (!enabled || !date || !hasCoordinates) return;
+    if (stateRef.current.requestFingerprint === requestFingerprint && stateRef.current.status === "ready") return;
 
     const controller = new AbortController();
     let active = true;

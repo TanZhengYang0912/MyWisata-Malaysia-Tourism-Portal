@@ -106,4 +106,34 @@ describe('POST /api/checkout/confirm-stripe', () => {
     expect(mocks.emitOrderVendorEvent).not.toHaveBeenCalled();
   });
 
+  it('rejects invalid Stripe session IDs before calling Stripe', async () => {
+    const response = await POST(new Request('http://localhost/api/checkout/confirm-stripe', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ stripeSessionId: 'not_a_stripe_session' }),
+    }));
+    expect(response.status).toBe(400);
+    expect(mocks.retrieve).not.toHaveBeenCalled();
+  });
+
+  it('returns 502 without leaking SDK details when Stripe retrieval fails', async () => {
+    mocks.retrieve.mockRejectedValueOnce(new Error('Invalid API Key provided: sk_live_secret'));
+    const response = await POST(request());
+    expect(response.status).toBe(502);
+    expect(JSON.stringify(await response.json())).not.toContain('sk_live_secret');
+  });
+
+  it('sanitizes Postgres RPC errors through getCheckoutErrorMessage instead of returning raw error.message', async () => {
+    mocks.service.rpc.mockImplementation(async (name: string) => (
+      name === 'settle_provider_checkout'
+        ? { data: null, error: { message: 'relation "app_private.ledger" violates constraint' } }
+        : { data: null, error: null }
+    ));
+    const response = await POST(request());
+    expect(response.status).toBe(409);
+    const body = await response.json();
+    expect(JSON.stringify(body)).not.toContain('app_private.ledger');
+    expect(body.error.code).toBeDefined();
+  });
+
 });

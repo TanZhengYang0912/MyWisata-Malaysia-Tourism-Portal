@@ -18,6 +18,19 @@ type StaffPermissionResult = {
   response: Response;
 };
 
+export async function hasStaffPermission(
+  db: SupabaseClient,
+  userId: string,
+  permission: StaffPermissionKey,
+): Promise<boolean> {
+  if (await requireStaffAssurance(db)) return false;
+  const { data: allowed, error } = await db.rpc("has_staff_permission", {
+    p_user_id: userId,
+    p_permission_key: permission,
+  });
+  return !error && allowed === true;
+}
+
 export async function requireStaffPermission(
   permission: StaffPermissionKey,
 ): Promise<StaffPermissionResult> {

@@ -1,14 +1,15 @@
 import { z } from "zod";
+import { databaseUuidSchema } from "@/lib/validation/schemas";
 
 export const staffJitRequestSchema = z.object({
-  requestKey: z.string().uuid(),
+  requestKey: databaseUuidSchema,
   permissionKey: z.literal("admin.kyc.review"),
   durationMinutes: z.union([z.literal(30), z.literal(60)]),
   reason: z.string().trim().min(10).max(500),
 }).strict();
 
 export const staffJitActionSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("activate"), proofId: z.string().uuid() }).strict(),
+  z.object({ action: z.literal("activate"), proofId: databaseUuidSchema }).strict(),
   z.object({ action: z.literal("withdraw"), reason: z.string().trim().min(10).max(500) }).strict(),
   z.object({ action: z.literal("end"), reason: z.string().trim().min(10).max(500) }).strict(),
 ]);

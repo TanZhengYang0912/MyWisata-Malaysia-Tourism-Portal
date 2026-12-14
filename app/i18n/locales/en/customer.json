@@ -119,6 +119,14 @@
     "privacyTerms": {
       "label": "Privacy & Terms",
       "description": "Privacy policy, terms and your data"
+    },
+    "vendorPortal": {
+      "label": "Switch to Vendor Portal",
+      "description": "Manage your business and outlets"
+    },
+    "eventVendorPortal": {
+      "label": "Switch to Event Vendor Portal",
+      "description": "Manage your event stalls and bookings"
     }
   },
   "categories": {
@@ -131,7 +139,12 @@
     "hidden_gem": "Hidden Gem"
   },
   "preferences": {
-    "travelStyles": { "solo": "Solo", "couple": "Couple", "family": "Family", "group": "Group" },
+    "travelStyles": {
+      "solo": "Solo",
+      "couple": "Couple",
+      "family": "Family",
+      "group": "Group"
+    },
     "budgetRanges": {
       "budget": "Budget (< RM100.00/day)",
       "mid_range": "Mid-range (RM100.00–RM500.00/day)",
@@ -181,7 +194,21 @@
     }
   },
   "ui": {
-    "breadcrumbs": { "calendar": "Calendar", "phone": "Phone", "kyc": "Identity verification", "forYou": "For You", "orderAccess": "Order access", "orderDetails": "Order details", "bookingDetails": "Booking details", "withdrawalDetails": "Withdrawal details", "supportDetails": "Support details", "recommendationDetails": "Recommendation details", "earnings": "Earnings", "publicProfile": "Public profile", "eventPromotion": "Event promotion" },
+    "breadcrumbs": {
+      "calendar": "Calendar",
+      "phone": "Phone",
+      "kyc": "Identity verification",
+      "forYou": "For You",
+      "orderAccess": "Order access",
+      "orderDetails": "Order details",
+      "bookingDetails": "Booking details",
+      "withdrawalDetails": "Withdrawal details",
+      "supportDetails": "Support details",
+      "recommendationDetails": "Recommendation details",
+      "earnings": "Earnings",
+      "publicProfile": "Public profile",
+      "eventPromotion": "Event promotion"
+    },
     "backgroundRefresh": {
       "staleData": "Unable to refresh. Showing the last update."
     },
@@ -190,7 +217,9 @@
       "machineTranslated": "Machine translated",
       "showOriginal": "Show original",
       "showTranslation": "Show translation",
-      "pending": "Translation is being prepared"
+      "pending": "Translation is being prepared",
+      "unavailable": "Translation unavailable",
+      "check": "Check translation"
     },
     "accessibility": {
       "carousel": "carousel",
@@ -323,7 +352,8 @@
       "bookNow": "Book Now",
       "buyNow": "Buy Now",
       "viewDetails": "View Details",
-      "viewAll": "View all",      "seeMore": "See More",
+      "viewAll": "View all",
+      "seeMore": "See More",
       "viewBooking": "View booking",
       "openBooking": "Open a booking",
       "retry": "Retry",
@@ -545,21 +575,22 @@
       "orderSummary": "Order Summary",
       "instantAllocation": "Instant slot reservation · No payment required",
       "foodServiceModeTitle": "How would you like your food order?",
-      "foodServiceModeDescription": "Choose dine-in or takeaway for each food outlet. After payment, the order QR is used at that outlet: takeaway scans complete pickup; dine-in scans confirm arrival while the meal is prepared.",
+      "foodServiceModeDescription": "Choose dine-in or takeaway for each outlet. Show your QR code when you receive your food.",
       "foodServiceModeRequired": "Choose dine-in or takeaway for every food outlet before continuing.",
       "foodServiceOutletUnavailable": "Food outlet",
       "foodServiceModeUnavailable": "This outlet has not configured a food service option. Contact the outlet before ordering.",
       "foodModes": {
         "dine_in": "Dine in",
         "takeaway": "Takeaway"
-      }
+      },
+      "holdDurationNotice": "Items are held for 15 minutes once payment starts, then automatically released if unpaid."
     },
     "booking": {
       "notFound": "Booking not found",
       "unavailable": "Unavailable",
       "details": "Booking details",
       "confirmedInfo": "Your confirmed experience information",
-      "entryPass": "Entry pass",
+      "entryPass": "Entry Pass",
       "scanAtOutlet": "Scan this booking pass at the outlet when you arrive.",
       "dayItinerary": "Day itinerary",
       "itemsOnDay": "{{count}} itinerary item",
@@ -573,6 +604,7 @@
       "selectSlot": "Select a time slot to continue.",
       "qrUnavailable": "QR unavailable",
       "qrPreparing": "Preparing QR pass…",
+      "allEntriesUsed": "All entries used",
       "qrCodeLabel": "Booking QR code",
       "qrEnlargeAction": "Enlarge",
       "qrEnlargeDescription": "Show this larger code at the outlet to use your pass.",
@@ -591,10 +623,10 @@
       },
       "passExpires": "Valid until {{date}}",
       "refreshPass": "Refresh pass status",
-      "foodOrderQrTitle": "Food order",
-      "foodOrderQrDescription": "This QR belongs to the named vendor and outlet. Takeaway: the outlet scans it when handing over your order. Dine in: the outlet scans it to confirm arrival; service remains pending until your meal is served.",
+      "foodOrderQrTitle": "Food Order",
+      "foodOrderQrDescription": "Show this QR code to the named outlet when you receive your food. The scan completes your order at this outlet.",
       "takeawayScanHint": "Show this QR at this outlet when collecting your order; scanning completes pickup.",
-      "dineInScanHint": "Show this QR at this outlet on arrival; scanning checks you in while your meal is prepared.",
+      "dineInScanHint": "Show your QR code when your meal is served.",
       "foodOrderQrAlt": "Food order QR for {{outlet}}",
       "foodOrderStatus": {
         "pending": "Waiting for outlet fulfilment",
@@ -635,6 +667,7 @@
       "ticketReopened": "Ticket reopened.",
       "reopenRetry": "Could not reopen ticket. Please try again.",
       "ticketLoadError": "Couldn't load this ticket",
+      "ticketLoadRetry": "The ticket could not be reached. Try again.",
       "ticketNotFound": "It may not exist, or it is not yours.",
       "opened": "opened",
       "reopening": "Reopening…",
@@ -880,17 +913,21 @@
         "approved": "Approved",
         "rejected": "Rejected",
         "suspended": "Suspended"
-      }
+      },
+      "openEventVendorPortal": "Open event vendor portal",
+      "singleAccountNote": "You will use the same MYLawatan account for both shopping and managing your business. No separate sign-in is required.",
+      "singleAccountPendingNote": "Your MYLawatan customer account remains active while your vendor application is being reviewed.",
+      "singleAccountApprovedNote": "Your customer account stays active with the same sign-in. You can switch between Customer and Vendor views anytime."
     },
     "wishlist": {
       "shortlist": "Your travel shortlist",
-      "title": "Saved places & items",
+      "title": "Saved Places & Items",
       "explore": "Explore Malaysia",
       "keepClose": "Keep this one close",
-      "savedPlaces": "Saved places",
+      "savedPlaces": "Saved Places",
       "ready": "Ready when you are",
-      "savedExperiences": "Saved items",
-      "allSaved": "All saved",
+      "savedExperiences": "Saved Items",
+      "allSaved": "All Saved",
       "savedContent": "Saved content",
       "placeCount": "{{count}} places",
       "experienceCount": "{{count}} items",
@@ -909,7 +946,15 @@
       "saveExperiences": "Save food, activities, and other products to find them here.",
       "empty": "Nothing saved yet",
       "saveBoth": "Save places and products to build your shortlist.",
-      "savedHotels": "Saved hotels"
+      "savedHotels": "Saved Hotels",
+      "placesTab": "Places",
+      "searchPlaceholder": "Search saved places or items…",
+      "searchAria": "Search saved places and items",
+      "noSearchMatches": "No saved items match your search.",
+      "clearSearch": "Clear search",
+      "placesPages": "Saved places pages",
+      "hotelsPages": "Saved hotels pages",
+      "itemsPages": "Saved items pages"
     },
     "activity": {
       "noReviewsYet": "No reviews yet",
@@ -984,6 +1029,8 @@
       "underReview": "Reported — our team is reviewing this conversation."
     },
     "calendar": {
+      "calendarTab": "Calendar",
+      "ordersTab": "Orders",
       "today": "Today",
       "closeBookingList": "Close booking list",
       "actions": "Calendar actions",
@@ -1103,7 +1150,23 @@
         "socialProof": "Social proof",
         "hero": "Hero banner",
         "custom": "{{type}}"
-      }
+      },
+      "spacerLabel": "Spacer · {{height}}px",
+      "unknownBlock": "Block type <blockType>{{type}}</blockType> is preserved safely without affecting your layout.",
+      "writeDetailsPlaceholder": "Write concise details for travellers...",
+      "replacePhoto": "Replace photo",
+      "chooseOrDropImage": "Choose from Shop library or drop image",
+      "imageFormatsShort": "PNG, JPG or WebP",
+      "previousPhoto": "Previous photo",
+      "nextPhoto": "Next photo",
+      "watchShortVideo": "Watch short video",
+      "pasteVideoLinkHint": "Paste a YouTube, TikTok, or Instagram Reels link in Inspector",
+      "checkIn": "Check-in",
+      "checkOut": "Check-out",
+      "amenitiesSyncedHint": "Synced from Shop basic info once amenities are saved.",
+      "amenitiesAutoHint": "Amenities configured in Shop basic info appear here automatically.",
+      "reviewsCount_one": "({{count}} review)",
+      "reviewsCount_other": "({{count}} reviews)"
     },
     "feedback": {
       "openReview": "Read full review by {{author}}",
@@ -1235,6 +1298,9 @@
       "unavailableProductHelp": "Remove it from your cart to continue. Your other cart items and selections are kept.",
       "availabilityLoadError": "We couldn't check this item's availability",
       "availabilityLoadHelp": "Your cart is unchanged. Retry the availability check before removing it.",
+      "loadingItems": "Checking your cart items…",
+      "removeAllUnavailable": "Remove all unavailable",
+      "removingUnavailable": "Removing…",
       "explore": "Explore experiences",
       "continueShopping": "Continue shopping",
       "title": "Your cart",
@@ -1420,18 +1486,20 @@
       "cameraCapture": "Take photo",
       "cameraOpen": "Open camera",
       "cameraStarting": "Starting camera…",
+      "recordingSeconds": "{{seconds}}s / {{maxSeconds}}s",
       "cameraTitle": "Camera",
       "cameraPreview": "The captured document photo",
       "cameraQualityUnknown": "Quality advice could not be checked.",
       "recognizeDocument": "Read document",
       "useCombinedMyKadPhoto": "Use one photo for both sides",
       "splitCurrentMyKadPhoto": "Split this photo into both sides",
+      "chooseAnotherCombinedMyKadPhoto": "Choose another photo to split",
       "duplicateDocumentSides": "The same photo is selected for both sides. Use one combined photo and crop each side, or replace one photo.",
       "combinedPhotoFailed": "Could not prepare both sides from this photo. Choose a clearer image or upload the sides separately.",
       "passportDataPage": "Passport biodata page",
       "previewing": "Reading…",
       "previewOriginalRequired": "This saved photo is protected. Select the original photo again to use OCR, or continue with manual entry.",
-      "previewUnavailable": "Document reading is unavailable. You can enter the details yourself.",
+      "previewUnavailable": "This browser could not display the photo. You may replace it; the server will still validate your submission.",
       "previewManualEntry": "The document could not be read clearly. Enter the details yourself.",
       "ocrEditableNotice": "Check and correct the detected name and number before submitting.",
       "ocrFieldMatched": "Matches the document text.",
@@ -1451,7 +1519,7 @@
       "documentType": "Document type",
       "frontOf": "front of document",
       "backOf": "back of document",
-      "clickUpload": "Click to upload {{side}} of document",
+      "clickUpload": "Click or drag to upload {{side}}",
       "fileHint": "JPG, PNG or WebP · max 5 MB",
       "clickChange": "click to change",
       "consent": "I agree to private document processing for KYC. Evidence is not sent to external AI services. An authorised human makes the final decision.",
@@ -1473,6 +1541,8 @@
       "invalidFileType": "Each document must be a JPG, PNG, or WebP photo",
       "fileTooLarge": "File must be under 5 MB (current: {{size}} MB)",
       "consentRequired": "Please consent to private KYC document processing before submitting.",
+      "dobProfileMismatch": "The birth date on this document does not match your profile birth date. Check the scanned photo or IC number.",
+      "extractedAge": "Age from document: {{age}}",
       "tiers": {
         "emailVerified": "Email Verified",
         "phoneVerified": "Phone Verified",
@@ -1485,15 +1555,54 @@
         "document_mismatch": "The document details could not be matched. Please check that the document belongs to you.",
         "document_expired": "Your document appears to be expired. Please submit a current, valid document.",
         "document_suspected_tampering": "We could not complete verification with this submission. Please contact support if you need help.",
+        "liveness_challenge_failed": "The live verification actions did not match the prompt. Please record a new short video following both steps.",
+        "liveness_face_mismatch": "We could not complete live identity verification with this submission. Please contact support if you need help.",
+        "liveness_video_unusable": "Your verification video was too dark, blurry, or cut off. Please record again in good lighting.",
         "other": "We need more information to complete verification. Please review the reviewer note below.",
         "default": "We could not complete verification with this submission. Please review your documents and submit a new one."
+      },
+      "liveness": {
+        "sectionTitle": "Live video verification",
+        "clickRecord": "Click to record live verification video",
+        "sectionHint": "5–7 seconds · two on-screen actions",
+        "requiredBadge": "Required",
+        "optionalBadge": "Recommended",
+        "recordedBadge": "Recorded",
+        "recordedMeta": "Video ready ({{seconds}}s · {{size}} MB)",
+        "recordButton": "Record video",
+        "retakeButton": "Record again",
+        "dialogTitle": "Live verification video",
+        "dialogGuide": "Keep your face centered and perform both steps during recording.",
+        "stepsLabel": "Verification actions",
+        "stepTurnHead": {
+          "left": "Turn your head left",
+          "right": "Turn your head right"
+        },
+        "stepShowFingers_one": "Hold up {{count}} finger",
+        "stepShowFingers_other": "Hold up {{count}} fingers",
+        "newChallenge": "New prompt",
+        "startRecording": "Start recording",
+        "stopRecording": "Stop",
+        "retake": "Retake",
+        "useVideo": "Use video",
+        "uploading": "Uploading...",
+        "errors": {
+          "unsupported": "Live video recording is not supported in this browser. Switch to a mobile or modern browser.",
+          "permission_denied": "Camera permission was denied. Allow front camera access and try again.",
+          "not_found": "No front camera was found on this device.",
+          "startup_failed": "Could not start the camera. Close other apps using the camera and try again.",
+          "challenge_failed": "Could not load a verification prompt. Try again.",
+          "recording_failed": "Video recording failed. Please try again.",
+          "too_short": "Video was too short. Record for at least 2 seconds.",
+          "too_large": "Video exceeded the 4 MB limit. Record a shorter 4–5 second clip.",
+          "upload_failed": "Could not upload the verification video. Please try again."
+        }
       },
       "previewAlt": "Selected {{side}} photo",
       "previewGuidance": "Check that this photo shows one document, all four corners, and a readable name and number. Avoid glare, fingers covering text, and collages. This preview does not verify your identity.",
       "confirmDocumentFrame": "I checked that all document edges and text are visible.",
       "confirmPassportFrame": "I checked the full passport data page and both MRZ lines are visible.",
-      "framingConfirmationRequired": "Review the photo and confirm that the required document sides are complete.",
-      "previewUnavailable": "This browser could not display the photo. You may replace it; the server will still validate your submission."
+      "framingConfirmationRequired": "Review the photo and confirm that the required document sides are complete."
     },
     "recommendations": {
       "vendorNameMin": "Please enter a vendor or business name with at least 3 characters.",
@@ -1663,6 +1772,8 @@
       "cityPlaceholder": "e.g. Kuala Lumpur",
       "countryPlaceholder": "e.g. Malaysia",
       "bioPlaceholder": "e.g. I enjoy food and culture.",
+      "dateOfBirthRequired": "Choose your date of birth.",
+      "ageYears": "Age: {{age}}",
       "steps": {
         "phone": "Phone",
         "identity": "Identity",
@@ -1677,7 +1788,11 @@
         "bio": "about you",
         "city": "City of residence",
         "country": "Country of residence"
-      }
+      },
+      "vendorPortalPrompt": "Manage your business",
+      "vendorPortalDescription": "Open the Vendor Portal to manage outlets, listings, and orders",
+      "eventVendorPortalPrompt": "Manage your event participation",
+      "eventVendorPortalDescription": "Open the Event Vendor Portal to manage stalls and event bookings"
     },
     "profileLocation": {
       "countrySearchPlaceholder": "Search for a country or region",
@@ -1825,7 +1940,6 @@
         "eventPartner": "Event vendor",
         "eyebrow": "At events",
         "title": "Event items",
-        "description": "What this vendor offers at each event location, with the dates and hours to collect it.",
         "caption": "Event items by location, date and time",
         "item": "Item",
         "location": "Location",
@@ -1851,6 +1965,7 @@
       "topupSuccess": "Top-up initiated! Your balance will update once the payment clears (usually within a minute).",
       "walletTopUpChecking": "Checking your top-up status. Do not start another payment while we confirm it.",
       "walletTopUpCheckError": "We could not check this top-up yet. Your request is saved; try checking again.",
+      "walletTopUpUnavailable": "Top-up service is temporarily unavailable. Your request is saved.",
       "walletTopUpOpen": "Your top-up is ready to continue.",
       "walletTopUpResume": "Continue payment",
       "walletTopUpCheck": "Check status",
@@ -2017,6 +2132,17 @@
         "next": "Next"
       }
     },
+    "profileSecurity": {
+      "title": "Account security",
+      "changePassword": "Change password",
+      "currentPassword": "Current password",
+      "newPassword": "New password",
+      "confirmPassword": "Confirm new password",
+      "wrongCurrentPassword": "Current password is incorrect.",
+      "passwordUpdated": "Password updated.",
+      "oauthHint": "Your account uses Google sign-in. Set a password via password reset if needed.",
+      "openResetPassword": "Set password"
+    },
     "profileSections": {
       "contact": "Contact details",
       "identityVerification": "Identity verification",
@@ -2150,8 +2276,9 @@
       "refundReasonOther": "Other reason",
       "refundDetailsLabel": "Additional explanation",
       "refundDetailsPlaceholder": "Please provide more details regarding your refund request (minimum 5 characters)...",
+      "refundDetailsOptionalPlaceholder": "Optional: add any extra details to help our team review your request...",
       "refundDetailsRequired": "For “Other”, add at least 5 characters so the team can review your request.",
-      "refundPolicyNotice": "Refund requests are subject to vendor policy and will be reviewed within 1-3 business days.",
+      "refundPolicyNotice": "Refund requests cover the full order and pause active passes while reviewed by the MYLawatan team within 1-3 business days (subject to vendor policy).",
       "submitRefund": "Submit Refund Request",
       "taxInvoice": "Tax Invoice & Official Receipt",
       "issuedTo": "Billed to",
@@ -2168,7 +2295,10 @@
       "found_other": "{{count}} orders found",
       "moreItems_one": " +{{count}} more",
       "moreItems_other": " +{{count}} more",
-      "details": "Order details"
+      "askSupport": "Ask about this order",
+      "details": "Order details",
+      "holdExpired": "Hold expired · Items released",
+      "holdRemaining": "Reserved for {{time}}"
     },
     "outletMenu": {
       "moreFromOutlet": "More from this outlet",
@@ -2271,7 +2401,15 @@
       "destinationCarouselControls": "Destination carousel controls",
       "explorationPrompt": "Choose a destination to start exploring",
       "swipeDestinations_one": "Swipe to explore all {{count}} states.",
-      "swipeDestinations_other": "Swipe to explore all {{count}} states."
+      "swipeDestinations_other": "Swipe to explore all {{count}} states.",
+      "eventHero": {
+        "openUntil": "Open today · until {{date}}",
+        "startsOn": "Coming soon · from {{date}}",
+        "viewEvent": "View event",
+        "pause": "Pause",
+        "play": "Play"
+      },
+      "exploreByState": "Explore by state"
     },
     "destination": {
       "notFound": "Destination not found",
@@ -2343,13 +2481,15 @@
       "postcard": {
         "greetingsFrom": "Greetings from",
         "wishYouWereHere": "Wish you were here!",
-        "seeAll_one": "See {{count}} in {{state}}",
-        "seeAll_other": "See all {{count}} in {{state}}",
-        "ps": "P.S. Try {{name}}",
         "flip": "Flip",
         "previous": "Previous postcard",
         "next": "Next postcard",
-        "open": "Open the {{state}} postcard"
+        "open": "Open the {{state}} postcard",
+        "eventCount_one": "{{count}} event",
+        "eventCount_other": "{{count}} events",
+        "noEvents": "No events here yet.",
+        "seeInList": "See in list",
+        "visitState": "Visit {{state}}"
       },
       "filterByCategory": "Filter by Category",
       "clear": "Clear",
@@ -2373,7 +2513,13 @@
       "timeRangeHelp": "Matches outlets open for the full time range.",
       "emptyExperienceFilters": "Try a different combination or clear your filters.",
       "results_one": "{{count}} results",
-      "results_other": "{{count}} results"
+      "results_other": "{{count}} results",
+      "moreAroundMalaysia": "More around Malaysia",
+      "noEvents": "No events right now.",
+      "rangeEmpty": "No events on these dates.",
+      "dateFilter": "Date",
+      "allDates": "All dates",
+      "atEvent": "At {{event}}"
     },
     "place": {
       "notFound": "Place not found",
@@ -2387,6 +2533,7 @@
       },
       "noGate": "No gate",
       "freeEntry": "Free Entry",
+      "noBookablePlaces": "No bookable places here yet.",
       "referenceEntry": "Reference Entry",
       "entryNotSpecified": "Entry Not Specified",
       "experienceCount_one": "{{count}} Experience",
@@ -2406,13 +2553,15 @@
       "duration": "Duration",
       "bestTime": "Best time",
       "gettingThere": "Getting there",
-      "activitiesHere": "Activities here",
+      "eventsNearby": "Events nearby",
+      "withinKm": "Within {{distance}} km",
+      "eventAtPlace": "At {{place}}",
+      "eventDistance": "{{distance}} km from {{place}}",
       "activityCount": "{{count}} activity",
       "activityCount_other": "{{count}} activities",
       "fromLabel": "from",
       "vendorCount": "{{count}} vendor",
       "vendorCount_other": "{{count}} vendors",
-      "freeUnmanaged": "Free and unmanaged — nobody sells anything here yet.",
       "breadcrumb": "Breadcrumb",
       "explorePlace": "Explore {{name}}",
       "cardFallback": "Discover local stories, places and experiences worth the stop.",
@@ -2506,6 +2655,11 @@
       "aiNamePhoneRequired": "Verify your phone to use AI naming. You can still create this trip with your own name.",
       "startDate": "Start Date",
       "endDate": "End Date",
+      "editDates": "Change trip dates",
+      "saveDates": "Save dates",
+      "savingDates": "Saving…",
+      "dateRangeConflict": "Some planned stops would fall outside these dates. Choose a longer range or reschedule those stops first.",
+      "dateUpdateFailed": "Trip dates could not be updated. Your saved plan is unchanged.",
       "createAndStart": "Create & Start Planning",
       "emptyTitle": "No trips yet",
       "emptyDescription": "You haven't created any trips. Start planning your next adventure!",
@@ -2583,6 +2737,7 @@
       "previousPage": "Previous {{item}} page",
       "nextPage": "Next {{item}} page",
       "experiencePages": "Experience pages",
+      "eventPages": "Event pages",
       "experienceItems": "experiences",
       "pages": "Destination pages"
     },
@@ -2622,6 +2777,221 @@
       "kualaLumpur": "Kuala Lumpur",
       "putrajaya": "Putrajaya",
       "labuan": "Labuan"
+    },
+    "malaysiaCities": {
+      "alorSetar": "Alor Setar",
+      "ayerItam": "Ayer Itam",
+      "ayerKeroh": "Ayer Keroh",
+      "bachok": "Bachok",
+      "balikPulau": "Balik Pulau",
+      "bandarHilir": "Bandar Hilir",
+      "batuFerringhi": "Batu Ferringhi",
+      "batuGajah": "Batu Gajah",
+      "bayanLepas": "Bayan Lepas",
+      "brinchang": "Brinchang",
+      "cameronHighlands": "Cameron Highlands",
+      "cherating": "Cherating",
+      "dangaBay": "Danga Bay",
+      "desaru": "Desaru",
+      "frasersHill": "Fraser's Hill",
+      "gentingHighlands": "Genting Highlands",
+      "georgeTown": "George Town",
+      "ipoh": "Ipoh",
+      "johorBahru": "Johor Bahru",
+      "kakiBukit": "Kaki Bukit",
+      "kangar": "Kangar",
+      "kilim": "Kilim",
+      "klang": "Klang",
+      "klebangPulauMelaka": "Klebang & Pulau Melaka",
+      "kotaBharu": "Kota Bharu",
+      "kotaKinabalu": "Kota Kinabalu",
+      "kotaTinggi": "Kota Tinggi",
+      "kuah": "Kuah",
+      "kualaLumpur": "Kuala Lumpur",
+      "kualaPilah": "Kuala Pilah",
+      "kualaSelangor": "Kuala Selangor",
+      "kualaTahan": "Kuala Tahan",
+      "kualaTerengganu": "Kuala Terengganu",
+      "kuantan": "Kuantan",
+      "kuching": "Kuching",
+      "layangLayang": "Layang-Layang",
+      "legoland": "Legoland",
+      "melaka": "Melaka",
+      "melakaRiver": "Melaka River",
+      "merang": "Merang",
+      "mersing": "Mersing",
+      "muar": "Muar",
+      "orientalVillage": "Oriental Village",
+      "padangBesar": "Padang Besar",
+      "pantaiCenang": "Pantai Cenang",
+      "pohonBatu": "Pohon Batu",
+      "portDickson": "Port Dickson",
+      "pulauWanMan": "Pulau Wan Man",
+      "putrajaya": "Putrajaya",
+      "ranau": "Ranau",
+      "santubong": "Santubong",
+      "seberangJaya": "Seberang Jaya",
+      "semenggoh": "Semenggoh",
+      "seremban": "Seremban",
+      "shahAlam": "Shah Alam",
+      "sungaiLabu": "Sungai Labu",
+      "sungaiLembing": "Sungai Lembing",
+      "taiping": "Taiping",
+      "tamanNegara": "Taman Negara",
+      "tanahRata": "Tanah Rata",
+      "tanjungAru": "Tanjung Aru",
+      "tanjungRhu": "Tanjung Rhu",
+      "telukBahang": "Teluk Bahang",
+      "tiomanIsland": "Tioman Island",
+      "tuaran": "Tuaran",
+      "tumpat": "Tumpat",
+      "victoria": "Victoria"
+    },
+    "destinations": {
+      "kualaLumpur": {
+        "zone": "Federal Territory",
+        "attraction": "Petronas Twin Towers",
+        "tagline": "Malaysia's modern skyline in one glance.",
+        "intro": "Malaysia's energetic capital pairs a modern skyline with neighbourhood food, shopping and city culture.",
+        "highlight1": "City life",
+        "highlight2": "Food",
+        "highlight3": "Shopping"
+      },
+      "penang": {
+        "zone": "Northern Malaysia",
+        "attraction": "George Town",
+        "tagline": "Street art, heritage shophouses and hawker flavours.",
+        "intro": "A culture-and-food favourite where George Town heritage meets creative streets and coastal escapes.",
+        "highlight1": "Heritage",
+        "highlight2": "Food",
+        "highlight3": "Street art"
+      },
+      "kedah": {
+        "zone": "Northern Malaysia",
+        "attraction": "Langkawi Sky Bridge",
+        "tagline": "Island views above the Andaman Sea.",
+        "intro": "An island-view escape with dramatic coastlines, sea air and elevated viewpoints.",
+        "highlight1": "Islands",
+        "highlight2": "Views",
+        "highlight3": "Coast"
+      },
+      "sabah": {
+        "zone": "Borneo Malaysia",
+        "attraction": "Mount Kinabalu",
+        "tagline": "Borneo's highland icon and nature trails.",
+        "intro": "A nature-rich destination shaped by mountain air, island waters and Borneo wildlife.",
+        "highlight1": "Mountains",
+        "highlight2": "Islands",
+        "highlight3": "Wildlife"
+      },
+      "melaka": {
+        "zone": "Southern Malaysia",
+        "attraction": "A Famosa",
+        "tagline": "History, heritage and riverside evenings.",
+        "intro": "A riverside heritage city where layered history meets local flavours and evening walks.",
+        "highlight1": "Heritage",
+        "highlight2": "Food",
+        "highlight3": "Riverside"
+      },
+      "pahang": {
+        "zone": "East Coast Malaysia",
+        "attraction": "Cameron Highlands",
+        "tagline": "Tea hills, cool air and slow mornings.",
+        "intro": "Cooler highlands and green landscapes make Pahang a slower, nature-led escape.",
+        "highlight1": "Highlands",
+        "highlight2": "Tea",
+        "highlight3": "Nature"
+      },
+      "terengganu": {
+        "zone": "East Coast Malaysia",
+        "attraction": "Perhentian Islands",
+        "tagline": "Clear water, coral reefs and island time.",
+        "intro": "Clear water, island time and east-coast warmth define this relaxed marine destination.",
+        "highlight1": "Islands",
+        "highlight2": "Diving",
+        "highlight3": "Coast"
+      },
+      "sarawak": {
+        "zone": "Borneo Malaysia",
+        "attraction": "Mulu National Park",
+        "tagline": "Rainforest caves and dramatic pinnacles.",
+        "intro": "A rainforest destination known for limestone landscapes, caves and deep local culture.",
+        "highlight1": "Rainforest",
+        "highlight2": "Caves",
+        "highlight3": "Culture"
+      },
+      "selangor": {
+        "zone": "Central Malaysia",
+        "attraction": "Batu Caves",
+        "tagline": "A vivid cultural landmark outside Kuala Lumpur.",
+        "intro": "A lively gateway around Kuala Lumpur with cultural landmarks, caves and local food.",
+        "highlight1": "Culture",
+        "highlight2": "Landmarks",
+        "highlight3": "Food"
+      },
+      "johor": {
+        "zone": "Southern Malaysia",
+        "attraction": "Desaru Coast",
+        "tagline": "Sea, sun and coastal adventures.",
+        "intro": "A sunny southern getaway for coastlines, family days and easy island-facing escapes.",
+        "highlight1": "Coast",
+        "highlight2": "Family",
+        "highlight3": "Seafood"
+      },
+      "putrajaya": {
+        "zone": "Federal Territory",
+        "attraction": "Putra Mosque",
+        "tagline": "Pink domes, lakeside views and calm boulevards.",
+        "intro": "A calm planned city of pink domes, lakeside views and spacious boulevards.",
+        "highlight1": "Architecture",
+        "highlight2": "Lakes",
+        "highlight3": "Calm"
+      },
+      "perak": {
+        "zone": "Northern Malaysia",
+        "attraction": "Kellie's Castle",
+        "tagline": "A mysterious landmark surrounded by limestone country.",
+        "intro": "Limestone country, heritage towns and quiet stories make Perak rewarding to explore slowly.",
+        "highlight1": "Limestone",
+        "highlight2": "Heritage",
+        "highlight3": "Nature"
+      },
+      "kelantan": {
+        "zone": "East Coast Malaysia",
+        "attraction": "Siti Khadijah Market",
+        "tagline": "Colourful market life and Kelantanese flavours.",
+        "intro": "A colourful east-coast state full of market life, craft traditions and bold local flavours.",
+        "highlight1": "Markets",
+        "highlight2": "Craft",
+        "highlight3": "Food"
+      },
+      "negeriSembilan": {
+        "zone": "Central Malaysia",
+        "attraction": "Masjid Sri Sendayan",
+        "tagline": "Striking architecture and Negeri Sembilan warmth.",
+        "intro": "A welcoming destination for distinctive architecture, local traditions and relaxed escapes.",
+        "highlight1": "Architecture",
+        "highlight2": "Culture",
+        "highlight3": "Slow travel"
+      },
+      "perlis": {
+        "zone": "Northern Malaysia",
+        "attraction": "Puncak Wang Kelian",
+        "tagline": "Border hills, sunrise and open-air adventure.",
+        "intro": "Malaysia's smallest state offers open landscapes, border hills and unhurried outdoor moments.",
+        "highlight1": "Hills",
+        "highlight2": "Sunrise",
+        "highlight3": "Outdoors"
+      },
+      "labuan": {
+        "zone": "Federal Territory",
+        "attraction": "Batu Manikar Beach",
+        "tagline": "Quiet island shores and marine escapes.",
+        "intro": "A quiet island escape for beaches, marine views and a slower coastal rhythm.",
+        "highlight1": "Beaches",
+        "highlight2": "Marine life",
+        "highlight3": "Island time"
+      }
     },
     "discovery": {
       "searchLabel": "Search places and experiences",
@@ -2674,7 +3044,7 @@
       "unavailable": "Hours unavailable"
     },
     "placeActivity": {
-      "title": "Things to do here",
+      "title": "Book an experience",
       "summary": "{{experiences}} from {{providers}}",
       "filterLabel": "Filter experiences by type",
       "empty": "No experiences in this category yet.",
@@ -2799,13 +3169,49 @@
       "approvedVendors_one": "{{count}} approved vendors",
       "approvedVendors_other": "{{count}} approved vendors"
     },
+    "myPass": {
+      "openButton": "My Pass",
+      "eyebrow": "MYLawatan Pass",
+      "title": "My Pass",
+      "subtitle": "Show this one QR code at any counter to redeem your tickets, orders, and vouchers.",
+      "close": "Close My Pass",
+      "loadFailed": "Unable to load My Pass right now.",
+      "retry": "Try again",
+      "qrAlt": "MYLawatan dynamic customer pass QR code",
+      "generating": "Preparing your pass...",
+      "qrUnavailable": "Pass QR unavailable",
+      "expiresIn": "Refreshes automatically · {{seconds}}s left",
+      "expired": "Refreshing code...",
+      "refresh": "Refresh",
+      "copyCode": "Copy scan code",
+      "copiedCode": "Scan code copied",
+      "readyItemsHeading_one": "Ready to redeem ({{count}})",
+      "readyItemsHeading_other": "Ready to redeem ({{count}})",
+      "readyItemsHeadingPending": "Ready to redeem",
+      "viewAllOrders": "View all orders",
+      "loadingItems": "Checking your active passes...",
+      "itemsLoadFailed": "We couldn't check your active passes right now. Your paid orders are still safe in My Orders.",
+      "emptyTitle": "Nothing ready to redeem yet",
+      "emptyState": "No active tickets, pickups, or in-store vouchers right now. Any new paid booking or claimed voucher will appear here automatically.",
+      "kinds": {
+        "ticket": "Ticket",
+        "foodOrder": "Food Order",
+        "retailPickup": "Retail Pickup",
+        "eventPickup": "Event Pickup",
+        "voucher": "Voucher"
+      },
+      "foodModes": {
+        "dineIn": "Dine in",
+        "takeaway": "Takeaway"
+      }
+    },
     "voucherHub": {
       "eyebrow": "MYLawatan vouchers",
       "dealsTitle": "Discover more for less",
-      "mineTitle": "Your vouchers",
+      "mineTitle": "Your Vouchers",
       "viewsLabel": "Voucher views",
-      "browseDeals": "Browse deals",
-      "myVouchers": "My vouchers",
+      "browseDeals": "Browse Deals",
+      "myVouchers": "My Vouchers",
       "howItWorks": "How it works",
       "helpTitle": "Using a voucher",
       "helpStep1": "Choose an offer and claim it.",
@@ -2887,7 +3293,22 @@
       "productsAvailable_one": "{{count}} products available",
       "productsAvailable_other": "{{count}} products available",
       "moreProducts_one": "+{{count}} more",
-      "moreProducts_other": "+{{count}} more"
+      "moreProducts_other": "+{{count}} more",
+      "endsShort": "Ends",
+      "voucherCount_one": "{{count}} voucher",
+      "voucherCount_other": "{{count}} vouchers",
+      "branchCount_one": "{{count}} branch",
+      "branchCount_other": "{{count}} branches",
+      "viewVouchers": "View vouchers",
+      "upToPercentOff": "Up to {{value}}% off",
+      "upToFixedOff": "Up to RM{{value}} off",
+      "allBranches": "All branches",
+      "activeVouchers_one": "Ready to use ({{count}})",
+      "activeVouchers_other": "Ready to use ({{count}})",
+      "pastVouchers_one": "Past vouchers ({{count}})",
+      "pastVouchers_other": "Past vouchers ({{count}})",
+      "redemptionFilterLabel": "Redemption",
+      "locationFilterLabel": "Location"
     },
     "promotionCampaigns": {
       "locationVendorSummary": "{{locations}} · {{vendors}}",
@@ -2903,7 +3324,7 @@
       "moreLocations_other": "+{{count}} more",
       "viewAllStalls": "View all",
       "operating": "Open now",
-      "betweenSessions": "Between opening sessions",
+      "ongoing": "On now",
       "eyebrow": "Limited-time events",
       "homeEyebrow": "Featured campaign",
       "live": "Live now",
@@ -2962,6 +3383,44 @@
       "locationEnded": "Ended",
       "noStallsAtStop": "No stalls at this stop yet.",
       "stallPages": "Stall pages",
+      "detailEyebrow": "Pop-up market",
+      "todayOpen": "Open today",
+      "todayOpenMany_one": "{{count}} location open today",
+      "todayOpenMany_other": "{{count}} locations open today",
+      "todayOpensAt": "Opens today at {{time}}",
+      "todayNext": "Next: {{date}}",
+      "todayNextTomorrow": "Next: {{date}} (tomorrow)",
+      "eventOver": "Event ended",
+      "untilTime": "until {{time}}",
+      "whichDay": "Which day?",
+      "jumpToday": "Today",
+      "jumpNext": "Next open day",
+      "earlierDates": "Earlier dates",
+      "laterDates": "Later dates",
+      "dayLabel_one": "{{date}}, {{count}} location",
+      "dayLabel_other": "{{date}}, {{count}} locations",
+      "dayLabelNone": "{{date}}, no sessions",
+      "tomorrow": "Tomorrow",
+      "locationsOpenOnDay_one": "{{count}} location open",
+      "locationsOpenOnDay_other": "{{count}} locations open",
+      "thisDayOnly": "This day only",
+      "opensAtTime": "Opens {{time}}",
+      "reserveAhead": "Reserve ahead",
+      "howToReserve": "Pay ahead to reserve · show your QR code to collect",
+      "howToEnded": "This location has ended. These were its stalls.",
+      "reservableCount_one": "{{count}} item to reserve",
+      "reservableCount_other": "{{count}} items to reserve",
+      "viewAllItems_one": "View {{count}} item",
+      "viewAllItems_other": "View all {{count}} items",
+      "remindAll": "Remind me before each new location",
+      "remindAllOn": "Subscribed: reminder before each location",
+      "remindOne": "Remind me before it starts",
+      "remindOneOn": "Reminder set",
+      "remindAllSaved": "We'll remind you the day before each new location starts.",
+      "remindOneSaved": "We'll remind you the day before {{name}} starts.",
+      "remindRemoved": "Reminder removed.",
+      "remindCovered": "You're subscribed to every location of this event, so this one is included.",
+      "remindFailed": "The reminder could not be saved. Please try again.",
       "map": {
         "mapRegion": "Events across Malaysia map",
         "loadingMap": "Loading Malaysia map…",
@@ -2986,12 +3445,38 @@
         "unlocatedCount_other": "{{count}} events could not be matched to a state.",
         "emptyStateTitle": "No upcoming events in {{state}}",
         "emptyMalaysiaTitle": "No upcoming events to show",
-        "emptyDescription": "Choose another state or view all Malaysia."
+        "emptyDescription": "Choose another state or view all Malaysia.",
+        "peninsularLabel": "PENINSULAR MALAYSIA",
+        "eastLabel": "EAST MALAYSIA",
+        "seaLabel": "South China Sea",
+        "northLabel": "N",
+        "regions": {
+          "north": {
+            "name": "Northern",
+            "title": "Northern region"
+          },
+          "central": {
+            "name": "Central",
+            "title": "Central region"
+          },
+          "south": {
+            "name": "Southern",
+            "title": "Southern region"
+          },
+          "east-coast": {
+            "name": "East Coast",
+            "title": "East Coast"
+          },
+          "east-malaysia": {
+            "name": "East Malaysia",
+            "title": "East Malaysia"
+          }
+        }
       },
       "views": {
         "label": "Choose how to view events",
         "list": "List",
-        "map": "Map & events",
+        "map": "Map",
         "unpinned_one": "{{count}} location has no map pin yet. See the List view for its address.",
         "unpinned_other": "{{count}} locations have no map pin yet. See the List view for their addresses."
       },
@@ -3061,7 +3546,7 @@
       }
     },
     "eventPickup": {
-      "title": "Event pickup",
+      "title": "Event Pickup",
       "description": "Show this code at the stall on your pickup date.",
       "qrAlt": "Pickup code for {{date}}",
       "validOn": "Valid only on {{date}}",
@@ -3075,7 +3560,7 @@
       "loadError": "Pickup codes could not be refreshed. Try again.",
       "retry": "Try again",
       "refresh": "Refresh",
-      "retailTitle": "Retail collection",
+      "retailTitle": "Retail Collection",
       "retailDescription": "Show the code at the named outlet. One scan collects the full quantity shown.",
       "retailQrAlt": "Collection QR for {{product}}",
       "pickupCode": "Pickup code",
@@ -3158,7 +3643,16 @@
       "emergencyRelationship": "Relationship to emergency contact (optional)",
       "legacyRelationship": "Previous relationship: {{value}}",
       "saved": "Saved",
-      "relationships": { "spouse": "Spouse", "parent": "Parent", "child": "Child", "sibling": "Sibling", "relative": "Other relative", "friend": "Friend", "colleague": "Colleague", "other": "Other" },
+      "relationships": {
+        "spouse": "Spouse",
+        "parent": "Parent",
+        "child": "Child",
+        "sibling": "Sibling",
+        "relative": "Other relative",
+        "friend": "Friend",
+        "colleague": "Colleague",
+        "other": "Other"
+      },
       "noPersonalDetails": "No additional details saved yet.",
       "noTravellers": "No saved travellers yet.",
       "loading": "Loading details…",
@@ -3389,7 +3883,8 @@
         "shortTitle": "AI planner",
         "label": "PLAN WITH AI",
         "preferenceLabel": "What would you like to do?",
-        "preferencePlaceholder": "Local food, culture, a relaxed day…",
+        "preferencePlaceholder": "Day two: three attractions and two nearby food stops…",
+        "planThisDay": "Plan this day",
         "planAction": "Find ideas",
         "loading": "Finding ideas…",
         "calculating": "Calculating route…",
@@ -3399,6 +3894,24 @@
         "empty": "Your trip ideas will appear here.",
         "suggestions": "Ideas for your trip",
         "addToDay": "Add to selected day",
+        "batchAdded": "Added {{count}} places to {{date}}: {{names}}. Order uses {{order}}.",
+        "batchAddedPartial": "Added {{count}} available places to {{date}}: {{names}}. Order uses {{order}}.",
+        "batchAddedByCategory_one": "Added {{count}} place to {{date}}: {{names}}. By category: {{categories}}. Order uses {{order}}.",
+        "batchAddedByCategory_other": "Added {{count}} places to {{date}}: {{names}}. By category: {{categories}}. Order uses {{order}}.",
+        "batchAddedPartialByCategory_one": "Added {{count}} available place to {{date}}: {{names}}. By category: {{categories}}. Order uses {{order}}.",
+        "batchAddedPartialByCategory_other": "Added {{count}} available places to {{date}}: {{names}}. By category: {{categories}}. Order uses {{order}}.",
+        "batchAlreadyPresent": "Those matching places are already in this trip.",
+        "batchReconciled_one": "Verified: {{count}} place is saved on {{date}}. By category: {{categories}}.",
+        "batchReconciled_other": "Verified: {{count}} places are saved on {{date}}. By category: {{categories}}.",
+        "batchVerified_one": "Trip refreshed after a delayed save response. {{count}} requested place is already present; check the itinerary before trying again.",
+        "batchVerified_other": "Trip refreshed after a delayed save response. {{count}} requested places are already present; check the itinerary before trying again.",
+        "matrixOrder": "road travel times",
+        "approximateOrder": "nearby locations; approximate",
+        "needsDay": "Select a trip day before adding places.",
+        "invalidDay": "That day is outside this trip. Choose a day within its dates.",
+        "needsCategory": "What kind of places should I add: food, activities, stays, or shopping?",
+        "limitExceeded": "Arrange up to 10 places at a time. Split a larger request into a few requests.",
+        "needsDestination": "Add a city or state to your request so I can find nearby places.",
         "showMap": "Show map",
         "hideMap": "Hide map",
         "budget": "Trip budget",
@@ -3490,8 +4003,11 @@
         "loading": "Loading forecast…",
         "basedOnForecast": "Based on forecast",
         "forecastUnavailable": "Forecast unavailable",
+        "forecastUnavailablePast": "Trip date has passed; forecasts are only available for current and upcoming dates",
         "coverageInsufficient": "Coverage is too limited to locate rain accurately",
-        "rainBeyondCoverage": "Rain extends beyond the sampled area; its full extent is unknown",
+        "rainBeyondCoverage": "Rain expected in some areas. The forecast covers only part of the rain area.",
+        "hourlyRainProbability": "{{value}} chance of rain",
+        "hourlyRainAmount": "{{value}} of rain",
         "forecastAvailableNearerDeparture": "Forecast available nearer departure",
         "stale": "Showing the last available forecast",
         "lastRetrieved": "Retrieved {{date}}",
@@ -3512,6 +4028,12 @@
         "forecast": "Forecast",
         "rainOnRoute": "Rain on your route",
         "rainAreaLegend": "Forecast rain area",
+        "viewNearbyRadar": "View nearby radar",
+        "backToTripMap": "Back to trip map",
+        "nearbyRadarNeedsStop": "Add a mapped stop to view nearby radar.",
+        "radarEchoStrength": "Radar echo strength",
+        "radarEchoWeak": "Weak",
+        "radarEchoStrong": "Strong",
         "centerWeather": "Center weather area",
         "showControls": "Show weather controls",
         "hideControls": "Hide weather controls",
@@ -4056,6 +4578,10 @@
       "contact": {
         "heading": "Getting Help",
         "body": "For enquiries, assistance or partnership opportunities, please visit our Help Center or contact our support team through the MYLawatan platform.\nWe welcome event organisers, vendors, businesses and potential partners to be part of the MYLawatan ecosystem."
+      },
+      "credits": {
+        "heading": "Credits",
+        "body": "Interface icons: Solar Icons by 480 Design, licensed under CC BY 4.0 (creativecommons.org/licenses/by/4.0)."
       },
       "helpCta": "Visit Help Center",
       "supportCta": "Contact support"

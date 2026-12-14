@@ -10,10 +10,10 @@ import { DEFAULT_LOCALE, isAppLocale, type AppLocale } from "@/lib/i18n/locale";
 import { APP_NAMESPACES, loadLocaleResources } from "@/lib/i18n/resources";
 
 export const LANGUAGE_OPTIONS = [
-  { locale: "en", label: "English" },
-  { locale: "zh-CN", label: "简体中文" },
-  { locale: "ms", label: "Bahasa Melayu" },
-] as const satisfies readonly { locale: AppLocale; label: string }[];
+  { locale: "en", label: "English", shortLabel: "EN" },
+  { locale: "zh-CN", label: "简体中文", shortLabel: "中文" },
+  { locale: "ms", label: "Bahasa Melayu", shortLabel: "BM" },
+] as const satisfies readonly { locale: AppLocale; label: string; shortLabel: string }[];
 
 type LocaleFetcher = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
@@ -29,7 +29,15 @@ export async function saveLocalePreference(locale: AppLocale, fetcher: LocaleFet
   }
 }
 
-export function LanguageSwitcher({ compact = false, className }: { compact?: boolean; className?: string }) {
+export function LanguageSwitcher({
+  compact = false,
+  shortLabelOnNarrowMobile = false,
+  className,
+}: {
+  compact?: boolean;
+  shortLabelOnNarrowMobile?: boolean;
+  className?: string;
+}) {
   const { t, i18n } = useTranslation("common");
   const { showFeedback } = useActionFeedback();
   const router = useRouter();
@@ -74,15 +82,34 @@ export function LanguageSwitcher({ compact = false, className }: { compact?: boo
           aria-label={t("language.label")}
           aria-busy={saving}
           className={cn(
-            "rounded-xl border border-border bg-background text-sm text-foreground transition focus-visible:border-primary focus-visible:ring-4 focus-visible:ring-primary/10 disabled:cursor-wait disabled:opacity-60",
-            compact ? "h-9 min-w-0 flex-1 px-3" : "h-10 min-w-44 px-3",
+            "text-foreground transition disabled:cursor-wait disabled:opacity-60 focus-visible:border-primary focus-visible:ring-4 focus-visible:ring-primary/10",
+            compact
+              ? cn(
+                  "h-9 min-w-0 flex-1 rounded-full border border-slate-200/90 bg-white text-xs font-medium shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-slate-300 hover:bg-slate-50/80 dark:border-border dark:bg-secondary/65 dark:shadow-none dark:hover:bg-secondary",
+                  shortLabelOnNarrowMobile ? "px-2 sm:px-3" : "px-3",
+                )
+              : "h-10 min-w-44 rounded-xl border border-input bg-card px-3 text-sm dark:border-border dark:bg-background",
           )}
         >
-          <SelectValue />
+          {shortLabelOnNarrowMobile ? (
+            <SelectValue>
+              {(() => {
+                const selected = LANGUAGE_OPTIONS.find((option) => option.locale === resolvedLocale) ?? LANGUAGE_OPTIONS[0];
+                return (
+                  <>
+                    <span className="sm:hidden">{selected.shortLabel}</span>
+                    <span className="hidden sm:inline">{selected.label}</span>
+                  </>
+                );
+              })()}
+            </SelectValue>
+          ) : (
+            <SelectValue />
+          )}
         </SelectTrigger>
         <SelectContent
           align="end"
-          className="min-w-[var(--radix-select-trigger-width)] rounded-xl border-border shadow-[0_12px_32px_rgba(1,0,102,0.14)]"
+          className="min-w-[10.5rem] rounded-xl border-border shadow-[0_12px_32px_rgba(1,0,102,0.14)]"
         >
           {LANGUAGE_OPTIONS.map(({ locale, label }) => (
             <SelectItem key={locale} value={locale} className="rounded-lg py-2">

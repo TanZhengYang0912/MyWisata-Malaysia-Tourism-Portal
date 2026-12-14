@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import { MapPin } from "lucide-react";
-import { isOptimizableImageUrl } from "@/lib/storage/optimizable-image";
+import { isOptimizableImageUrl, storageImageLoader } from "@/lib/storage/optimizable-image";
 
 /**
  * The look shared by every discovery card (product, vendor, outlet, place activity): photo with
@@ -53,7 +53,7 @@ export function CardFrame({
   meta?: ReactNode;
   /** The title text (plain text keeps the native tooltip). */
   title: ReactNode;
-  /** Sits beside the title above the card link, e.g. the translation toggle. */
+  /** Sits directly below the title above the card link, e.g. the translation toggle. */
   titleControl?: ReactNode;
   description?: ReactNode;
   info?: ReactNode;
@@ -74,7 +74,7 @@ export function CardFrame({
     >
       <div className={`relative overflow-hidden rounded-[6px] bg-secondary ${place ? "aspect-[4/3]" : "aspect-[1.3]"}`}>
         {src && !imageFailed
-          ? <Image src={src} alt={imageAlt} fill sizes={place ? "(min-width: 768px) 45vw, 100vw" : "(min-width: 1280px) 300px, (min-width: 1024px) 33vw, 50vw"} unoptimized={!isOptimizableImageUrl(src)} onError={() => setImageFailed(true)} className={`h-full w-full object-cover ${href ? "transition-transform duration-[450ms] ease-out motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:group-hover/card:scale-[1.04] motion-reduce:group-hover/card:scale-100" : ""}`} />
+          ? <Image src={src} alt={imageAlt} fill sizes={place ? "(min-width: 768px) 45vw, 100vw" : "(min-width: 1280px) 300px, (min-width: 1024px) 33vw, 50vw"} unoptimized={!isOptimizableImageUrl(src)} loader={storageImageLoader(src)} onError={() => setImageFailed(true)} className={`h-full w-full object-cover ${href ? "transition-transform duration-[450ms] ease-out motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:group-hover/card:scale-[1.04] motion-reduce:group-hover/card:scale-100" : ""}`} />
           : fallback ?? <div role="img" aria-label={imageAlt} className="h-full w-full bg-secondary" />}
         {topLeft && <div className="pointer-events-none absolute left-3 top-3 z-10">{topLeft}</div>}
         {brandMark && <div aria-hidden="true" className="pointer-events-none absolute bottom-[11px] left-3 z-10 grid size-[38px] place-items-center overflow-hidden rounded-[10px] border-[3px] border-background bg-primary text-xs font-bold text-primary-foreground">{brandMark}</div>}
@@ -83,19 +83,21 @@ export function CardFrame({
       </div>
       <div className={`flex min-w-0 flex-1 flex-col pt-3.5 ${place ? "max-sm:pt-3.5 md:pl-6 md:pt-0" : ""}`}>
         {meta && <p className="mb-1 truncate text-xs text-muted-foreground max-sm:text-[11px]">{meta}</p>}
-        <div className="flex min-w-0 items-start gap-1">
-          <h3
-            className="line-clamp-2 h-[2.36em] min-w-0 flex-1 font-[family-name:var(--font-display)] text-[21px] font-semibold leading-[1.18] tracking-[-0.01em] text-primary max-sm:text-base"
-            title={typeof title === "string" ? title : undefined}
-          >
-            {href ? (
-              <Link href={href} onClick={onNavigate} data-card-link="" className="bg-[linear-gradient(currentColor,currentColor)] bg-[length:0_2px] bg-[position:0_100%] bg-no-repeat transition-[background-size] duration-[250ms] after:absolute after:inset-0 after:z-[1] after:rounded-[6px] after:content-[''] hover:bg-[length:100%_2px] focus-visible:bg-[length:100%_2px] focus-visible:outline-none motion-reduce:transition-none">
-                {title}
-              </Link>
-            ) : title}
-          </h3>
-          {titleControl && <div className="relative z-20 shrink-0">{titleControl}</div>}
-        </div>
+        <h3
+          className="line-clamp-2 h-[2.36em] min-w-0 font-[family-name:var(--font-display)] text-[21px] font-semibold leading-[1.18] tracking-[-0.01em] text-primary max-sm:text-base"
+          title={typeof title === "string" ? title : undefined}
+        >
+          {href ? (
+            <Link href={href} onClick={onNavigate} data-card-link="" className="bg-[linear-gradient(currentColor,currentColor)] bg-[length:0_2px] bg-[position:0_100%] bg-no-repeat transition-[background-size] duration-[250ms] after:absolute after:inset-0 after:z-[1] after:rounded-[6px] after:content-[''] hover:bg-[length:100%_2px] focus-visible:bg-[length:100%_2px] focus-visible:outline-none motion-reduce:transition-none">
+              {title}
+            </Link>
+          ) : title}
+        </h3>
+        {titleControl && (
+          <div className="relative z-20 mt-1 flex w-fit max-w-full flex-wrap items-baseline gap-x-1.5 gap-y-0.5 leading-tight [&>*]:ml-0">
+            {titleControl}
+          </div>
+        )}
         {description && <div className={`mt-2 text-xs leading-[1.65] text-muted-foreground ${place ? "max-sm:text-sm max-sm:leading-[1.7]" : "max-sm:text-[11px]"}`}>{description}</div>}
         {info && (footer ? <div className={`mt-2.5 ${INFO_TEXT}`}>{info}</div> : <LastRow className={INFO_TEXT}>{info}</LastRow>)}
         {footer && <LastRow>{footer}</LastRow>}

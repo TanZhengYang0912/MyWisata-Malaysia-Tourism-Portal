@@ -50,14 +50,23 @@
     "Event Promos": "Event Ads",
     "Event Registrations": "Event Stalls",
     "Announcements": "Announcements",
-    "System Settings": "System Settings"
+    "System Settings": "System Settings",
+    "Events Hub": "Events Hub",
+    "Promotions Hub": "Promotions Hub",
+    "Wallet Hub": "Wallet Hub",
+    "Finance Reports": "Finance Reports",
+    "Chat Moderation": "Chat Moderation",
+    "Affiliate & Bot": "Affiliate & Bot"
   },
   "navigationSections": {
     "workspace": "Workspace",
     "governance": "Governance",
+    "reviews": "Reviews & Trust",
+    "campaigns": "Campaigns & Ads",
     "finance": "Finance",
-    "support": "Support",
+    "support": "Support & Growth",
     "administration": "Administration",
+    "system": "System",
     "operations": "Operations"
   },
   "sponsoredPlacements": {
@@ -460,7 +469,15 @@
       "update": "Update module",
       "create": "Create module",
       "edit": "Edit",
-      "saveError": "Unable to save the module."
+      "saveError": "Unable to save the module.",
+      "systemTag": "System",
+      "customTag": "Custom",
+      "systemLockedBadge": "Locked",
+      "systemLockNotice": "System modules only allow display updates (menu label, section label, icon, order, and description). Route path, core permissions, bundle, and active state stay locked.",
+      "confirmTitle": "Confirm system module update",
+      "confirmDescription": "This change updates Admin navigation immediately and writes an Audit Log entry.",
+      "confirmAction": "Confirm update",
+      "confirmLockedFields": "Locked fields (admin path, permissions, bundle, and active status) stay unchanged."
     },
     "confirm": {
       "capabilityTitle": "Confirm capability change",
@@ -637,11 +654,21 @@
         "staffPasskeyEnrollmentGrant": "Granted Passkey enrollment",
         "staffPasskeyFraudOverride": "Verified a Passkey for a fraud override",
         "staffPasskeyLogin": "Signed in with a Passkey",
+        "staffLogin": "Signed in with password and authenticator code",
+        "staffLoginFailed": "Failed staff sign-in (wrong password or code)",
+        "staffLoginRateLimited": "Staff sign-in blocked after too many attempts",
+        "staffLoginSetup": "Signed in with password to set up an authenticator",
         "staffPasskeyManage": "Verified a Passkey for staff security management",
         "staffPasskeyRecoveryGrant": "Granted Passkey recovery",
         "staffPasskeyRegister": "Registered a Passkey",
         "staffPasskeyRetryPayout": "Verified a Passkey to retry a payout",
         "staffPasskeyRevoked": "Revoked a Passkey",
+        "staffStepUpApprove": "Confirmed password and code for an approval",
+        "staffStepUpFraudOverride": "Confirmed password and code for a fraud override",
+        "staffStepUpJitActivate": "Confirmed password and code to activate temporary access",
+        "staffStepUpManage": "Confirmed password and code for staff security management",
+        "staffStepUpPasswordFailed": "Entered a wrong password when confirming an action",
+        "staffStepUpRetryPayout": "Confirmed password and code to retry a payout",
         "staffRoleAssigned": "Assigned a staff role",
         "staffRoleCreated": "Created a staff role",
         "staffRoleRevoked": "Revoked a staff role assignment",
@@ -1114,6 +1141,13 @@
     }
   },
   "catalogue": {
+    "voucherLookup": {
+      "code": "Approved voucher code",
+      "search": "Find voucher",
+      "searching": "Searching…",
+      "notFound": "No approved voucher matches that code.",
+      "failed": "Could not look up the voucher."
+    },
     "accessibility": {
       "itemType": "Catalogue item type",
       "selectAll": "Select all visible catalogue items",
@@ -1553,16 +1587,16 @@
       "numberMismatch": "Number differs from OCR",
       "ocrUnavailable": "OCR unavailable",
       "ocrUnreadable": "OCR unreadable",
-        "ocrSourceUnavailable": "OCR source unavailable",
-        "ocrVisibleFieldsIncomplete": "Visible fields incomplete",
-        "ocrTranscriptionError": "MRZ transcription error",
-        "transcriptionCorrection": "What was corrected from the OCR result?",
-        "nationality": "Nationality",
-        "birthDate": "Birth date",
-        "expiryDate": "Expiry date",
-        "sex": "Sex",
-        "mrzLine1": "MRZ line 1",
-        "mrzLine2": "MRZ line 2",
+      "ocrSourceUnavailable": "OCR source unavailable",
+      "ocrVisibleFieldsIncomplete": "Visible fields incomplete",
+      "ocrTranscriptionError": "MRZ transcription error",
+      "transcriptionCorrection": "What was corrected from the OCR result?",
+      "nationality": "Nationality",
+      "birthDate": "Birth date",
+      "expiryDate": "Expiry date",
+      "sex": "Sex",
+      "mrzLine1": "MRZ line 1",
+      "mrzLine2": "MRZ line 2",
       "openBothDocuments": "Open both the front and back images before confirming.",
       "secondaryReviewer": "Independent second reviewer",
       "secondaryReviewerRequired": "Select an eligible second reviewer first.",
@@ -1732,7 +1766,31 @@
       "document_mismatch": "Document details do not match",
       "document_suspected_tampering": "Document is suspected of tampering",
       "document_unreadable": "Document is unreadable",
+      "liveness_challenge_failed": "Live challenge actions did not match prompt",
+      "liveness_face_mismatch": "Person in video does not match ID photo",
+      "liveness_video_unusable": "Live verification video is unusable",
       "other": "Other (add details)"
+    },
+    "liveness": {
+      "title": "Live verification video",
+      "challengeLabel": "Assigned challenge actions",
+      "stepTurnHead": {
+        "left": "Turn head left",
+        "right": "Turn head right"
+      },
+      "stepShowFingers_one": "Hold up {{count}} finger",
+      "stepShowFingers_other": "Hold up {{count}} fingers",
+      "recordedAt": "Recorded {{date}}",
+      "purgedAt": "Purged {{date}}",
+      "purgedStatus": "Video purged",
+      "viewedStatus": "Video viewed",
+      "pendingViewStatus": "Not viewed yet",
+      "openVideo": "Open verification video",
+      "closeVideo": "Close video",
+      "loadFailed": "Could not load the live verification video.",
+      "confirmCheckbox": "I watched the live video, verified both challenge actions, and confirmed the person matches the ID photo.",
+      "watchFirstHint": "Open and watch the live verification video before confirming.",
+      "confirmRequired": "Watch the live verification video and confirm liveness before submitting."
     },
     "status": {
       "approved": "Approved",
@@ -2159,15 +2217,20 @@
     },
     "recommendations": {
       "allCategories": "All categories",
+      "allReviewers": "All reviewers",
       "allStates": "All states",
       "allStatuses": "All statuses",
+      "approvedBy": "Approved by {{name}}",
       "assignedTo": "Assigned to {{name}}",
+      "linkedVendor": "Vendor: {{name}}",
       "loadError": "Unable to load recommendations.",
       "noResults": "No recommendations match these filters",
       "queueItems": "recommendations",
       "queueTitle": "Moderation queue ({{count}})",
       "queueTitle_one": "Moderation queue ({{count}})",
       "queueTitle_other": "Moderation queue ({{count}})",
+      "rejectedBy": "Rejected by {{name}}",
+      "reviewedBy": "Reviewed by {{name}}",
       "unassigned": "Unassigned — opening the detail claims this review",
       "sla": {
         "due_soon": "Due soon · {{hours}}h",
@@ -2418,7 +2481,8 @@
       },
       "confirm": {
         "approve": "Approve {{name}}?",
-        "reactivate": "Reactivate {{name}}?"
+        "reactivate": "Reactivate {{name}}?",
+        "overrideMissingDocumentsPrompt": "{{name}} has no uploaded business documents. Enter a reason (at least 5 characters) to approve with a document exception:"
       },
       "details": {
         "approvedOn": "Approved on",
@@ -2449,7 +2513,9 @@
       "errors": {
         "action": "Action failed",
         "load": "Unable to load vendors",
-        "ownerKycRequired": "The owner must pass identity verification (KYC) before an event vendor can be approved."
+        "ownerKycRequired": "The owner must pass identity verification (KYC) before an event vendor can be approved.",
+        "businessDocumentRequired": "This shop vendor must upload at least one supporting business document before approval.",
+        "overrideReasonRequired": "Enter a reason of at least 5 characters to approve without business documents."
       },
       "export": "Export view",
       "eyebrow": "Malaysia vendor network",
@@ -2546,6 +2612,15 @@
         "ownerHasVendor": "This email already owns a vendor. Event vendors need their own login.",
         "emailFailed": "The invitation email could not be sent. Please try again.",
         "error": "Could not create the event vendor invite."
+      },
+      "documents": {
+        "title": "Supporting documents",
+        "loading": "Loading documents...",
+        "empty": "No supporting documents uploaded.",
+        "loadError": "Unable to load supporting documents.",
+        "view": "View",
+        "unavailable": "Unavailable",
+        "refreshError": "Unable to refresh the document link. Please try again."
       }
     },
     "walletApprovers": {
@@ -2798,6 +2873,14 @@
   "email": {
     "draft": {
       "advisory": "AI drafts the message below — edit anything before sending.",
+      "recipientLanguage": "Recipient language: {{language}}",
+      "languageUnavailable": "Enter a valid recipient email to check their saved language.",
+      "languageReview": "Review the subject and message in the recipient’s language. Changing the address keeps your edits; regenerate the draft if needed. No saved preference uses English.",
+      "languages": {
+        "en": "English",
+        "zh-CN": "Chinese",
+        "ms": "Malay"
+      },
       "close": "Close",
       "recipient": "Recipient email",
       "recipientPlaceholder": "vendor@example.com",
@@ -3977,6 +4060,8 @@
       "intakeScheduleHint": "Applications close → approvals close → setup starts → first opening. Closing applications does not pause customer reservations.",
       "placePin": "Place a pin, then drag to the exact venue",
       "placeHeading": "1. Venue and map",
+      "place": "Listed place",
+      "placeNone": "Not at a listed place",
       "scheduleHeading": "2. Dates and daily hours",
       "intakeHeading": "3. Vendor applications and preparation",
       "missingFields": "Complete or correct: {{fields}}"
@@ -4327,30 +4412,6 @@
       "matching_other": "{{count}} matching exceptions · Outstanding {{amount}}"
     }
   },
-  "passkey": {
-    "title": "Staff security verification",
-    "description": "Use your registered device to verify with face recognition, fingerprint or device PIN. Your biometric data stays on your device.",
-    "verify": "Verify Passkey",
-    "verifyAndConfirm": "Verify and confirm",
-    "working": "Verifying…",
-    "grantLabel": "One-time enrollment code",
-    "grantHint": "Setting up a new device for this account? Enter the one-time enrollment code you were given. To add a backup device, leave it blank and verify with an existing passkey.",
-    "deviceLabel": "Device name",
-    "defaultDevice": "My device",
-    "register": "Register a device",
-    "registered": "Device registered. Verify your Passkey to continue.",
-    "enrollmentRequired": "Ask an authorized administrator for a one-time enrollment code. If setup is cancelled, request a new code.",
-    "passwordRequired": "Sign in with your account password before verifying your device.",
-    "passwordLogin": "Return to password login",
-    "manage": "Security and devices",
-    "remove": "Remove device",
-    "recovery": "Register a backup device. If all devices are lost, contact an authorized administrator for identity-checked recovery.",
-    "rateLimited": "Too many attempts. Wait a few minutes before trying again.",
-    "unsupported": "This browser or connection does not support Passkeys. Use a compatible device and a secure connection.",
-    "retryRequired": "The device or withdrawal details changed. Reload the page and verify again.",
-    "unavailable": "Security verification is unavailable. Contact an administrator before continuing.",
-    "failed": "Verification was cancelled or failed. Please try again."
-  },
   "staffMfa": {
     "eyebrow": "Staff security",
     "title": "Verify your authenticator",
@@ -4424,5 +4485,16 @@
     "changed": "This task changed. Review the current details before confirming.",
     "stale": "Refresh failed. Showing the last loaded data.",
     "denied": "Your review access is no longer available."
+  },
+  "stepUp": {
+    "title": "Confirm it's you",
+    "description": "Enter your password followed by your 6-digit authenticator code.",
+    "label": "Password + 6-digit code",
+    "confirm": "Confirm",
+    "working": "Checking…",
+    "failed": "Incorrect password or code.",
+    "rateLimited": "Too many attempts. Wait 15 minutes before trying again.",
+    "retryRequired": "The details changed. Reload the page and try again.",
+    "unavailable": "Verification is unavailable. Try again shortly."
   }
 }

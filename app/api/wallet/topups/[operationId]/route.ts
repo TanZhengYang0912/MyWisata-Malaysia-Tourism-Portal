@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { parseBody, databaseUuidSchema } from '@/lib/validation/schemas';
 import { cancelWalletTopUp, getWalletTopUp } from '@/lib/wallet/topup-operations';
+import { log } from '@/lib/log';
+import { getRequestId } from '@/lib/request-id';
 
 export const dynamic = 'force-dynamic';
 type RouteContext = { params: Promise<{ operationId: string }> };
@@ -21,19 +23,26 @@ async function ownerId() {
 }
 
 export async function GET(_request: Request, context: RouteContext) {
+  const requestId = getRequestId(_request);
   const userId = await ownerId();
   if (!userId) return privateJson({ error: 'Sign in required' }, 401);
   const { operationId } = await context.params;
   if (!databaseUuidSchema.safeParse(operationId).success) return privateJson({ error: 'Top-up not found' }, 404);
   try {
-    const operation = await getWalletTopUp(userId, operationId);
+    const operation = await getWalletTopUp(userId, operationId, { requestId });
     return operation ? privateJson(operation) : privateJson({ error: 'Top-up not found' }, 404);
-  } catch {
-    return privateJson({ error: 'Unable to check this top-up yet' }, 503);
+  } catch (error) {
+    const code = error instanceof Error && error.message.startsWith('wallet_topup_')
+      ? error.message : 'wallet_topup_status_unavailable';
+    log('error', '[wallet-topup] status route failed', { requestId, code });
+    const response = privateJson({ error: 'Unable to check this top-up yet', code: 'WALLET_TOPUP_UNAVAILABLE' }, 503);
+    response.headers.set('X-Request-Id', requestId);
+    return response;
   }
 }
 
 export async function POST(request: Request, context: RouteContext) {
+  const requestId = getRequestId(request);
   const userId = await ownerId();
   if (!userId) return privateJson({ error: 'Sign in required' }, 401);
   const { operationId } = await context.params;
@@ -43,7 +52,12 @@ export async function POST(request: Request, context: RouteContext) {
   try {
     const operation = await cancelWalletTopUp(userId, operationId);
     return operation ? privateJson(operation) : privateJson({ error: 'Top-up not found' }, 404);
-  } catch {
-    return privateJson({ error: 'Unable to check this top-up yet' }, 503);
+  } catch (error) {
+    const code = error instanceof Error && error.message.startsWith('wallet_topup_')
+      ? error.message : 'wallet_topup_status_unavailable';
+    log('error', '[wallet-topup] cancel route failed', { requestId, code });
+    const response = privateJson({ error: 'Unable to check this top-up yet', code: 'WALLET_TOPUP_UNAVAILABLE' }, 503);
+    response.headers.set('X-Request-Id', requestId);
+    return response;
   }
 }

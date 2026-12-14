@@ -15,6 +15,8 @@ export type KycOcrPreviewValues = {
   documentNumber: string | null;
   mrzStatus?: string;
   visualComparisonStatus?: string;
+  dobMatchesProfile?: boolean;
+  extractedAge?: number;
   passportFieldEvidence?: {
     holderName?: 'matched' | 'missing' | 'conflict';
     documentNumber?: 'matched' | 'missing' | 'conflict';

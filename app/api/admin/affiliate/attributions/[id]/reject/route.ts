@@ -3,11 +3,10 @@
 // Gated on super_admin, checked server-side, matching every other
 // admin route in this module.
 
-import { createClient } from '@/lib/supabase/server';
+import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
 import { rejectAttributionSchema } from '@/lib/validation/affiliate-schemas';
-import { isSuperAdmin } from '@/lib/affiliate/admin-guard';
 import { rejectAttribution } from '@/lib/affiliate/clearing';
 
 interface Props {
@@ -16,12 +15,9 @@ interface Props {
 
 export async function POST(request: Request, { params }: Props) {
   const { id } = await params;
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { user, response } = await requireStaffPermission('admin.affiliate.manage');
+  if (response) return response;
   if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
-  if (!(await isSuperAdmin(supabase, user.id))) {
-    return apiFail('FORBIDDEN', 'Only Super Admin can review commissions', 403);
-  }
 
   const parsed = await parseBody(request, rejectAttributionSchema);
   if (!parsed.ok) return parsed.response;

@@ -1,6 +1,9 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import enCommon from "@/app/i18n/locales/en/common.json";
+import msCommon from "@/app/i18n/locales/ms/common.json";
+import zhCommon from "@/app/i18n/locales/zh-CN/common.json";
 import { REFERENCE_CURRENCIES } from "@/lib/currency/reference";
 import {
   CURRENCY_FLAG_ASSETS,
@@ -66,9 +69,34 @@ describe("currency switcher mobile label", () => {
     expect(source).toContain("hideFlagOnNarrowMobile?: boolean");
     expect(source).toContain('hideFlagOnNarrowMobile ? "max-[419px]:hidden" : undefined');
     expect(source).toContain("<CurrencyOption currency={currency} hideFlagOnNarrowMobile={hideFlagOnNarrowMobile} />");
+    expect(source).toContain("t(`currency.options.${currency}`)");
     expect(source).not.toContain("codeHiddenOnMobile");
     expect(source).not.toContain("max-md:sr-only");
     // The dropdown list always shows flag + code.
     expect(source).toContain("<CurrencyOption currency={code} />");
+  });
+
+  it("localizes currency option labels in zh-CN while preserving codes in en and ms", () => {
+    expect(zhCommon.currency.options).toEqual({
+      MYR: "令吉",
+      SGD: "新元",
+      USD: "美元",
+      CNY: "人民币",
+      EUR: "欧元",
+    });
+    expect(enCommon.currency.options).toEqual({
+      MYR: "MYR",
+      SGD: "SGD",
+      USD: "USD",
+      CNY: "CNY",
+      EUR: "EUR",
+    });
+    expect(msCommon.currency.options).toEqual({
+      MYR: "MYR",
+      SGD: "SGD",
+      USD: "USD",
+      CNY: "CNY",
+      EUR: "EUR",
+    });
   });
 });

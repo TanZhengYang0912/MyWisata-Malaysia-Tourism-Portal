@@ -9,7 +9,7 @@ vi.mock('@/lib/supabase/service', () => ({ createServiceClient: () => ({ from })
 
 const { GET, PATCH } = await import('../route');
 
-const promotionId = 'promo-1';
+const promotionId = '11111111-1111-4111-8111-111111111111';
 function params() { return { params: Promise.resolve({ id: promotionId }) }; }
 
 const row = {
@@ -21,7 +21,7 @@ const row = {
 };
 
 function reviewRequest(body: unknown) {
-  return new Request('http://localhost/api/admin/event-promotions/promo-1', {
+  return new Request(`http://localhost/api/admin/event-promotions/${promotionId}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -47,6 +47,12 @@ describe('/api/admin/event-promotions/[id]', () => {
       });
       const response = await GET(new Request('http://localhost'), params());
       expect(response.status).toBe(403);
+      expect(from).not.toHaveBeenCalled();
+    });
+
+    it('rejects non-UUID promotion IDs before querying', async () => {
+      const response = await GET(new Request('http://localhost'), { params: Promise.resolve({ id: 'promo-1' }) });
+      expect(response.status).toBe(422);
       expect(from).not.toHaveBeenCalled();
     });
 

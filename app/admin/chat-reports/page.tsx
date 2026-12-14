@@ -12,6 +12,7 @@ import { AdminBatchActionBar } from "@/components/admin/batch-action-bar";
 import { AdminMobileRecordCard } from "@/components/admin/admin-mobile-record-card";
 import { AdminFilterBar, adminFilterControlClassName } from "@/components/admin/filter-bar";
 import { AdminMetricGrid, AdminPageHeader, AdminPageShell } from "@/components/admin/admin-page-shell";
+import { AdminHubTabs } from "@/components/admin/hub-tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AdminSegmentedFilter } from "@/components/admin/segmented-filter";
 import { Textarea } from "@/components/ui/textarea";
@@ -296,6 +297,7 @@ export default function AdminChatReportsPage() {
   return (
     <AdminPageShell>
       <AdminPageHeader eyebrow={<span className="flex items-center gap-2"><Flag size={14} /> {t("chatReports.eyebrow")}</span>} title={t("chatReports.title")} />
+      <AdminHubTabs />
 
       <AdminMetricGrid items={[
         { label: t("chatReports.tabs.pending"), value: openCount },
@@ -401,7 +403,7 @@ export default function AdminChatReportsPage() {
                         </p>
                         <p className="mt-1 break-words text-xs text-muted-foreground">
                           {t("chatReports.reportedBy", { name: reporterName, date: new Date(report.created_at).toLocaleDateString(locale) })}
-                          {isRepeatFalseReporter && <span className="font-medium text-destructive"> · {t("chatReports.dismissedHistory", { dismissed: report.reporterStats.dismissed, total: report.reporterStats.total })}</span>}
+                          {isRepeatFalseReporter && <span className="font-medium text-destructive"> <span aria-hidden="true">·</span> {t("chatReports.dismissedHistory", { dismissed: report.reporterStats.dismissed, total: report.reporterStats.total })}</span>}
                         </p>
                       </div>
                     </div>
@@ -444,7 +446,7 @@ export default function AdminChatReportsPage() {
                       {t("chatReports.reportedBy", { name: reporterName, date: new Date(r.created_at).toLocaleDateString(locale) })}
                       {isRepeatFalseReporter && (
                         <span className="ml-1.5 text-destructive font-medium">
-                          · {t("chatReports.dismissedHistory", { dismissed: r.reporterStats.dismissed, total: r.reporterStats.total })}
+                          <span aria-hidden="true">·</span> {t("chatReports.dismissedHistory", { dismissed: r.reporterStats.dismissed, total: r.reporterStats.total })}
                         </span>
                       )}
                     </p>

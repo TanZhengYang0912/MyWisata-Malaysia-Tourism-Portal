@@ -1,6 +1,6 @@
 import React, { act } from 'react';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { installTestDom, TestEvent, type TestNode, type TestDocument } from '@/components/shared/__tests__/render-test-dom';
+import { findOne, installTestDom, TestEvent, type TestNode, type TestDocument } from '@/components/shared/__tests__/render-test-dom';
 const state = vi.hoisted(() => ({
   user: { id: 'A' } as { id: string } | null,
   refresh: vi.fn(),
@@ -25,7 +25,9 @@ let createRoot: typeof import('react-dom/client').createRoot;
 let root: ReturnType<typeof createRoot>;
 let container: HTMLElement;
 const activities = [{ id: 'old' }] as ComputedActivity[];
-async function render(ownerId = 'A') { await act(async () => root.render(<SavedHubClient ownerId={ownerId} activities={activities} destinations={[]} />)); }
+async function render(ownerId = 'A', customActivities = activities) {
+  await act(async () => root.render(<SavedHubClient ownerId={ownerId} activities={customActivities} destinations={[]} />));
+}
 beforeAll(async () => { document = installTestDom(); ({ createRoot } = await import('react-dom/client')); });
 beforeEach(() => {
   vi.useFakeTimers(); state.refresh.mockReset(); state.user = { id: 'A' };
@@ -73,4 +75,77 @@ it('defers a hidden owner-snapshot request until the window returns', async () =
   await act(async () => document.dispatchEvent(new TestEvent('visibilitychange')));
   await act(async () => { await vi.advanceTimersByTimeAsync(250); });
   expect(state.refresh).toHaveBeenCalledTimes(1);
+});
+it('renders saved items in a single-row carousel and windows large collections without multi-row pagination', async () => {
+  const many = Array.from({ length: 20 }, (_, index) => ({
+    id: `item-${String(index + 1).padStart(2, '0')}`,
+    name: `Experience ${index + 1}`,
+    category: 'Activity',
+    outlet: { id: `outlet-${index + 1}`, name: 'Vendor', city: 'George Town', state: 'Penang' },
+  })) as ComputedActivity[];
+  state.wishlist.savedIds = new Set(many.map((item) => item.id));
+  await render('A', many);
+
+  const carouselTrack = findOne(
+    container as unknown as TestNode,
+    (el) => Boolean(el.getAttribute('class')?.includes('mw-card-carousel')) && el.getAttribute('aria-label') === 'ui.wishlist.savedExperiences',
+  );
+  expect(carouselTrack.children).toHaveLength(20);
+  expect(container.textContent).toContain('card:item-01');
+  expect(container.textContent).toContain('card:item-08');
+  expect(container.textContent).not.toContain('card:item-20');
+  expect(container.textContent).not.toContain('ui.wishlist.itemsPages');
+});
+it('renders all saved places in a single-row carousel instead of multi-row pagination', async () => {
+  const sevenStates = ['Kuala Lumpur', 'Sabah', 'Johor', 'Penang', 'Kedah', 'Sarawak', 'Perak'];
+  state.wishlist.savedIds = new Set();
+  state.destinations.savedStates = new Set(sevenStates);
+  await render('A', []);
+
+  const carouselTrack = findOne(
+    container as unknown as TestNode,
+    (el) => Boolean(el.getAttribute('class')?.includes('mw-card-carousel')) && el.getAttribute('aria-label') === 'ui.wishlist.savedPlaces',
+  );
+  expect(carouselTrack).toBeTruthy();
+  for (const name of sevenStates) {
+    expect(container.textContent).toContain(`destination:${name}`);
+  }
+  expect(container.textContent).not.toContain('ui.wishlist.placesPages');
+});
+it('filters saved places and items with search and restores results when cleared', async () => {
+  const sample = [
+    { id: 'kl-tour', name: 'Jalan Alor Food Crawl', category: 'Activity', outlet: { id: 'o1', name: 'KL Eats', city: 'Kuala Lumpur', state: 'Kuala Lumpur' } },
+    { id: 'sabah-box', name: 'Sabah Gift Box', category: 'Retail', outlet: { id: 'o2', name: 'Salt x Paper', city: 'Kota Kinabalu', state: 'Sabah' } },
+  ] as ComputedActivity[];
+  state.wishlist.savedIds = new Set(sample.map((item) => item.id));
+  state.destinations.savedStates = new Set(['Penang', 'Sabah']);
+  await render('A', sample);
+
+  const searchInput = findOne(
+    container as unknown as TestNode,
+    (el) => el.tagName === 'INPUT' && el.getAttribute('aria-label') === 'ui.wishlist.searchAria',
+  );
+  const setValue = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(searchInput), 'value')?.set;
+  await act(async () => {
+    setValue?.call(searchInput, 'sabah');
+    searchInput.dispatchEvent(new TestEvent('input', { bubbles: true }));
+  });
+  expect(container.textContent).toContain('destination:Sabah');
+  expect(container.textContent).toContain('card:sabah-box');
+  expect(container.textContent).not.toContain('destination:Penang');
+  expect(container.textContent).not.toContain('card:kl-tour');
+
+  await act(async () => {
+    setValue?.call(searchInput, 'does-not-exist');
+    searchInput.dispatchEvent(new TestEvent('input', { bubbles: true }));
+  });
+  expect(container.textContent).toContain('ui.wishlist.noSearchMatches');
+
+  const clearButton = findOne(
+    container as unknown as TestNode,
+    (el) => el.tagName === 'BUTTON' && el.textContent === 'ui.wishlist.clearSearch',
+  );
+  await act(async () => clearButton.click());
+  expect(container.textContent).toContain('destination:Penang');
+  expect(container.textContent).toContain('card:kl-tour');
 });

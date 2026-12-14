@@ -20,6 +20,7 @@ import { PhotoRatingBadge } from "@/components/customer/photo-rating-badge";
 import { ProductSaveButton } from "@/components/customer/product-save-button";
 import { getVendorProductTypeLabel, type VendorProductCardData } from "@/lib/customer/vendor-page";
 import { toVendorCatalogueCard, type ProductCatalogueCardData } from "@/lib/customer/product-catalogue";
+import { localizeMalaysiaLocation } from "@/lib/i18n/malaysia-states";
 
 type ActivityCardItem = ComputedActivity & {
   sponsorship?: { placementId: string; label: "Sponsored" } | null;
@@ -40,7 +41,7 @@ export function CardPrice({ amount, from, perNight }: { amount: number; from?: b
     <p className="flex items-baseline justify-end gap-1 text-[10px] text-muted-foreground">
       {from && <span>{t("ui.vendor.from")}</span>}
       <ReferencePrice amountMYR={amount} className={CARD_PRICE_CLASS} />
-      {perNight && <span>/ {t("ui.activityDetail.priceUnits.perNight")}</span>}
+      {perNight && <span>{t("common:format.rate", { unit: t("ui.activityDetail.priceUnits.perNight") })}</span>}
     </p>
   );
 }
@@ -60,15 +61,25 @@ function CatalogueProductCard({ listing: product, returnTo, source, onSponsoredC
   const typeLabel = typeKey ? t(typeKey) : getVendorProductTypeLabel(product.productType);
   const locationCount = product.openNowSummary?.totalOutletCount ?? product.sales.outletCount;
   const location = product.pinnedOutletName
-    ? <CardLocation icon={<Store size={13} aria-hidden="true" />}>{product.pinnedOutletName}</CardLocation>
+    ? <CardLocation icon={<Store size={13} aria-hidden="true" />}>{product.pinnedOutletId ? <LocalizedContent entityType="outlet" entityId={product.pinnedOutletId} field="name" sourceText={product.pinnedOutletName} pollPending>{({ text }) => text}</LocalizedContent> : product.pinnedOutletName}</CardLocation>
     : locationCount > 1
       ? <CardLocation icon={<MapIcon size={13} aria-hidden="true" />}>{t("ui.vendor.locationCount", { count: locationCount })}</CardLocation>
       : product.singleOutlet && [product.singleOutlet.city, product.singleOutlet.state].some(Boolean)
-        ? <CardLocation>{[product.singleOutlet.city, product.singleOutlet.state].filter(Boolean).join(", ")}</CardLocation>
+        ? <CardLocation>{localizeMalaysiaLocation(product.singleOutlet.city, product.singleOutlet.state, t)}</CardLocation>
         : null;
 
+  const meta = product.vendorName ? (
+    <>
+      {typeLabel} · {product.vendorId ? (
+        <LocalizedContent entityType="vendor" entityId={product.vendorId} field="name" sourceText={product.vendorName} pollPending>
+          {({ text }) => text}
+        </LocalizedContent>
+      ) : product.vendorName}
+    </>
+  ) : typeLabel;
+
   return (
-    <LocalizedContent entityType="product" entityId={product.id} field="name" sourceText={product.name}>
+    <LocalizedContent entityType="product" entityId={product.id} field="name" sourceText={product.name} pollPending>
       {({ text, control }) => (
         <CardFrame
           href={href}
@@ -81,7 +92,7 @@ function CatalogueProductCard({ listing: product, returnTo, source, onSponsoredC
             {wishlist && <ShareButton compact shareType="product" contentId={product.id} title={product.name} />}
           </>}
           rating={product.ratingKnown !== false && <PhotoRatingBadge rating={product.rating} reviews={product.reviews} />}
-          meta={[typeLabel, product.vendorName].filter(Boolean).join(" · ")}
+          meta={meta}
           title={text}
           titleControl={control}
           info={location}
@@ -104,8 +115,17 @@ function DiscoveryActivityCard({ activity, returnTo, outletId, source, onSponsor
   const imageSrc = isProperty ? activity.outlet.coverUrl || activity.image : activity.image;
   const activityHref = isProperty ? getOutletShopHref(activity.outlet.id) : buildActivityPath(activity.id, returnTo, outletId, source);
   const categorySlug = canonicalCategorySlug(activity.categorySlug) ?? "activity";
-  const meta = [t(getDiscoveryCategoryLabelKey(categorySlug)), activity.outlet.vendorName].filter(Boolean).join(" · ");
-  const location = [activity.outlet.city, activity.outlet.state].filter(Boolean).join(", ");
+  const categoryLabel = t(getDiscoveryCategoryLabelKey(categorySlug));
+  const meta = activity.outlet.vendorName ? (
+    <>
+      {categoryLabel} · {activity.outlet.vendorId ? (
+        <LocalizedContent entityType="vendor" entityId={activity.outlet.vendorId} field="name" sourceText={activity.outlet.vendorName} pollPending>
+          {({ text }) => text}
+        </LocalizedContent>
+      ) : activity.outlet.vendorName}
+    </>
+  ) : categoryLabel;
+  const location = localizeMalaysiaLocation(activity.outlet.city, activity.outlet.state, t);
 
   async function handleSave(event: MouseEvent<HTMLButtonElement>) {
     event.preventDefault();
@@ -160,6 +180,6 @@ function DiscoveryActivityCard({ activity, returnTo, outletId, source, onSponsor
   );
 
   return isProperty
-    ? frame(cardName)
-    : <LocalizedContent entityType="product" entityId={activity.id} field="name" sourceText={activity.name}>{({ text, control }) => frame(text, control)}</LocalizedContent>;
+    ? <LocalizedContent entityType="outlet" entityId={activity.outlet.id} field="name" sourceText={cardName} pollPending>{({ text, control }) => frame(text, control)}</LocalizedContent>
+    : <LocalizedContent entityType="product" entityId={activity.id} field="name" sourceText={activity.name} pollPending>{({ text, control }) => frame(text, control)}</LocalizedContent>;
 }

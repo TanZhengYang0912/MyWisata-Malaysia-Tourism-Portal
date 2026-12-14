@@ -1,4 +1,10 @@
 {
+  "format": {
+    "label": "{{text}}：",
+    "rate": "/ {{unit}}",
+    "aside": "（{{text}}）",
+    "total": "{{text}}（{{total}}）"
+  },
   "language": {
     "label": "语言",
     "andRegion": "语言和地区",
@@ -11,13 +17,20 @@
   },
   "currency": {
     "label": "显示货币",
+    "options": {
+      "MYR": "令吉",
+      "SGD": "新元",
+      "USD": "美元",
+      "CNY": "人民币",
+      "EUR": "欧元"
+    },
     "saved": "显示货币已更新。",
     "saveError": "无法保存显示货币，请重试。",
-    "rateUnavailable": "{{currency}} 参考汇率暂时不可用，当前价格以 MYR 显示。",
+    "rateUnavailable": "{{currency}} 参考汇率暂时不可用，当前价格以令吉显示。",
     "referenceOnly": "换算金额仅为估算，供参考使用。",
     "rateDate": "参考汇率日期：{{date}}。",
     "settlementAmount": "实际以 {{amount}} 结算",
-    "chargedInMYR": "最终将以马来西亚令吉（MYR）收费。"
+    "chargedInMYR": "最终将以马来西亚令吉结算。"
   },
   "conductReport": {
     "submitFailed": "无法提交举报。",
@@ -98,6 +111,7 @@
     "approved": "已批准",
     "rejected": "已拒绝",
     "completed": "已完成",
+    "refunded": "已退款",
     "cancelled": "已取消",
     "failed": "失败"
   },
@@ -134,9 +148,14 @@
     "label": "通知",
     "all": "全部",
     "unread": "未读",
+    "allCategories": "全部分类",
+    "filterByCategory": "按分类筛选",
+    "markAsRead": "标为已读",
     "markAllAsRead": "全部标为已读",
     "noNotificationsYet": "暂无通知。",
+    "noUnread": "已全部阅读。",
     "noNotificationsFound": "未找到通知。",
+    "caughtUp": "已全部看完",
     "viewAll": "查看所有通知",
     "loadMore": "加载更多",
     "open": "打开",
@@ -305,6 +324,14 @@
     "loadingAttachment": "加载中…"
   },
   "chatbot": {
+    "reply": {
+      "action": "回复",
+      "replyingToBot": "回复助手",
+      "replyingToYou": "回复你的消息",
+      "quotedBot": "助手",
+      "quotedYou": "你",
+      "cancel": "取消回复"
+    },
     "title": "聊天",
     "myTickets": "我的工单",
     "closeChat": "关闭聊天",
@@ -323,6 +350,8 @@
     "ticketCreatedSuffix": " 已创建。我们的团队会回复；你可以在“我的工单”中查看。",
     "viewMyTickets": "查看我的工单",
     "ticketError": "暂时无法创建工单，请重试。",
+    "ticketSignInRequired": "登录后才能创建支持工单。",
+    "signIn": "登录",
     "somethingWrong": "抱歉，出了点问题，请重试。",
     "privacyBlocked": "这条完整消息可能含有电话号码、邮箱、身份证件、银行资料或私人地址，因此没有发送给 AI。请删除这些资料后重新提问；也可以继续使用本地常见问题，不调用 AI。",
     "supportRequest": "支持请求",
@@ -365,6 +394,14 @@
         "done": "已申请退款，可在订单页面查看进度。",
         "cancelled": "已取消",
         "failed": "失败"
+      },
+      "order": {
+        "contextPrompt": "你可以询问这笔订单；系统会查询最新状态。",
+        "title": "订单",
+        "status": "状态",
+        "checked": "查询时间：{{time}}",
+        "open": "查看订单",
+        "ticketDisclosure": "工单会附上订单 {{reference}} 和你的问题。"
       }
     }
   },
@@ -478,6 +515,8 @@
     "editFront": "调整正面",
     "editBack": "调整背面",
     "swapSides": "交换正反面",
-    "twoSidesFailed": "两块区域有重叠、超出照片范围或无法生成。请调整选区，或分别上传两张照片。"
+    "twoSidesFailed": "两块区域有重叠、超出照片范围或无法生成。请调整选区，或分别上传两张照片。",
+    "twoSidesLowResolution": "其中一面裁剪后的分辨率偏低，可能影响自动识别。建议放大后重裁、改传更清晰的照片，或直接确认后手动填写资料。",
+    "dimensions": "{{width}}×{{height}} px"
   }
 }

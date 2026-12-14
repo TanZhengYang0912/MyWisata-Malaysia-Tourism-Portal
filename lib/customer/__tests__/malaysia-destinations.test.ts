@@ -4,6 +4,7 @@ import {
   getVisibleDestinationQueue,
   MALAYSIA_DESTINATIONS,
   rotateDestinationQueue,
+  selectListedDestinations,
 } from "@/lib/customer/malaysia-destinations";
 
 describe("MALAYSIA_DESTINATIONS", () => {
@@ -43,6 +44,18 @@ describe("MALAYSIA_DESTINATIONS", () => {
       ),
     ).toBe(true);
   });
+
+  it("gives every state except Putrajaya and Labuan a landscape hero from storage", () => {
+    for (const destination of MALAYSIA_DESTINATIONS) {
+      if (destination.state === "Putrajaya" || destination.state === "Labuan") {
+        expect(destination.heroImage).toBeUndefined();
+        continue;
+      }
+      const slug = destination.state.toLowerCase().replace(/\s+/g, "-");
+      expect(destination.heroImage).toContain(`/storage/v1/object/public/place-images/malaysia/${slug}-wide.webp`);
+      expect(destination.heroFocusX).toMatch(/^\d{1,3}%$/);
+    }
+  });
 });
 
 describe("getVisibleDestinationQueue", () => {
@@ -80,5 +93,14 @@ describe("rotateDestinationQueue", () => {
     const items = ["Kuala Lumpur", "Sabah"];
     expect(rotateDestinationQueue(items, -1)).toBe(items);
     expect(rotateDestinationQueue(items, 2)).toBe(items);
+  });
+});
+
+describe("selectListedDestinations", () => {
+  it("keeps listed states in curated order and falls back to every state when nothing matches", () => {
+    expect(selectListedDestinations(MALAYSIA_DESTINATIONS)).toHaveLength(16);
+    expect(selectListedDestinations(MALAYSIA_DESTINATIONS, ["Sabah", "Penang"]).map((d) => d.state)).toEqual(["Penang", "Sabah"]);
+    expect(selectListedDestinations(MALAYSIA_DESTINATIONS, ["Atlantis"])).toHaveLength(16);
+    expect(selectListedDestinations(MALAYSIA_DESTINATIONS, [])).toHaveLength(16);
   });
 });

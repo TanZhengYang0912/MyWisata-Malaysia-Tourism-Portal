@@ -24,6 +24,7 @@ export interface CustomerVoucher {
   productName: string | null;
   eligibleProductCount: number;
   eligibleProductNames: string[];
+  eligibleProducts: Array<{ name: string; imageUrl: string | null }>;
   code: string;
   name: string;
   voucherType: "percent" | "fixed" | "bogo";
@@ -33,6 +34,7 @@ export interface CustomerVoucher {
   validUntil: string | null;
   maxUses: number | null;
   usesCount: number;
+  reservedUses?: number;
   redemptionMode: "online" | "in_store" | "both";
   claim: CustomerVoucherClaim | null;
 }

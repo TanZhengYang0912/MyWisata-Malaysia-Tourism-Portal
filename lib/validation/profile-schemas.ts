@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { databaseUuidSchema } from '@/lib/validation/uuid';
 import { INTEREST_SLUGS, TRAVEL_STYLES } from '@/backend/domains/preferences';
 import { isCountryCode } from '@/lib/location/countries';
 import { PROFILE_BIO_MIN_LENGTH, PROFILE_BIO_MAX_LENGTH } from '@/lib/verification/eligibility';
@@ -8,7 +9,7 @@ export const identitySchema = z.object({
   fullName: z.string().trim().min(2).max(100),
   city:     z.string().trim().min(1).max(100),
   country:  z.string().trim().min(1).max(100).default('Malaysia'),
-  cityId: z.string().uuid().nullable().optional(),
+  cityId: databaseUuidSchema.nullable().optional(),
   countryCode: z.string().trim().regex(/^[A-Za-z]{2}$/).transform((value) => value.toUpperCase()).nullable().optional(),
 }).strict().superRefine((value, context) => {
   if (value.countryCode && !isCountryCode(value.countryCode)) {

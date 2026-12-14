@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { databaseUuidSchema } from '@/lib/validation/schemas';
 import { createClient } from '@/lib/supabase/server';
 import { mapOrder } from '@/backend/domains/commerce';
 import { malaysiaCalendarDateToIso } from '@/lib/datetime/malaysia';
@@ -8,7 +9,7 @@ const filters = z.object({
   query: z.string().trim().max(200).default(''),
   status: z.enum(['all','PAID','COMPLETED','CANCELLED','REFUNDED','PENDING_PAYMENT']).default('all'),
   type: z.enum(['all','booking','product','mixed']).default('all'),
-  outletId: z.union([z.literal('all'),z.string().uuid()]).default('all'),
+  outletId: z.union([z.literal('all'),databaseUuidSchema]).default('all'),
   from: z.string().default(''), to: z.string().default(''),
 }).strict();
 const headers = { 'Cache-Control': 'private, no-store' };

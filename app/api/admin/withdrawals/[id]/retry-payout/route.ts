@@ -9,12 +9,12 @@ import { createClient } from '@/lib/supabase/server';
 import { moderateWalletAction } from '@/lib/wallet/moderation-guard';
 import { requestIp } from '@/lib/wallet/request-ip';
 import { walletReasonSchema } from '@/lib/validation/wallet-reason-schemas';
-import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
+import { apiFail, apiOk, parseBody, databaseUuidSchema } from '@/lib/validation/schemas';
 
 export const dynamic = 'force-dynamic';
 
 const retrySchema = z.object({
-  proofId: z.string().uuid(),
+  proofId: databaseUuidSchema,
   note: z.string().trim().min(10).max(500),
   reasonCategory: z.string().trim().min(1),
 }).strict();
@@ -71,7 +71,7 @@ export async function POST(
   }
 
   const sessionId = await withdrawalSessionId(authDb);
-  if (!sessionId) return apiFail('WITHDRAWAL_PASSKEY_REQUIRED', 'Verify your Passkey again for this withdrawal', 403);
+  if (!sessionId) return apiFail('WITHDRAWAL_PASSKEY_REQUIRED', 'Enter your password and authenticator code again for this withdrawal', 403);
   const { error: retryError } = await db.rpc('authorize_staff_withdrawal_action', {
     p_withdrawal_id: withdrawalId,
     p_action: 'retry-payout',

@@ -6,7 +6,11 @@ import { generateListingSuggestion } from '@/lib/ai/listing-suggestions';
 interface Props { params: Promise<{ vendorId: string }> }
 
 const suggestionSchema = z.object({
-  name: z.string().trim().min(2).max(255),
+  name: z
+    .string('Enter a product name of at least 2 characters before requesting AI suggestions.')
+    .trim()
+    .min(2, 'Enter a product name of at least 2 characters before requesting AI suggestions.')
+    .max(255, 'Product name must be 255 characters or fewer.'),
   productType: z.string().trim().min(2).max(30),
   location: z.string().trim().max(255).optional(),
   description: z.string().trim().max(2000).optional(),
@@ -30,7 +34,17 @@ export async function POST(request: Request, { params }: Props) {
   if (!access.ok) return access.response;
 
   const parsed = await parseBody(request, suggestionSchema);
-  if (!parsed.ok) return parsed.response;
+  if (!parsed.ok) {
+    if (parsed.response.status === 422) {
+      const body = await parsed.response.clone().json().catch(() => null);
+      const fieldErrors = body?.error?.details?.fieldErrors as Record<string, string[] | undefined> | undefined;
+      const firstFieldMessage = fieldErrors && Object.values(fieldErrors).flat().find(Boolean);
+      if (firstFieldMessage) {
+        return apiFail('VALIDATION_FAILED', String(firstFieldMessage), 422, body.error.details);
+      }
+    }
+    return parsed.response;
+  }
 
   const { outletId: requestedOutletId, ...listing } = parsed.data;
   const scopedOutletIds = access.access.outletIds;
@@ -49,7 +63,7 @@ export async function POST(request: Request, { params }: Props) {
       .eq('id', outletId)
       .eq('vendor_id', vendorId)
       .maybeSingle();
-    if (outletError) return apiFail('DB_ERROR', outletError.message, 500);
+    if (outletError) return apiFail('DB_ERROR', 'Unable to verify outlet.', 500);
     if (!outlet) return apiFail('NOT_FOUND', 'Outlet not found in your assigned scope', 404);
     const row = outlet as OutletContextRow;
     outletName = row.name?.trim() || undefined;
@@ -63,7 +77,7 @@ export async function POST(request: Request, { params }: Props) {
     .eq('is_active', true)
     .order('sort_order')
     .limit(60);
-  if (categoryError) return apiFail('DB_ERROR', categoryError.message, 500);
+  if (categoryError) return apiFail('DB_ERROR', 'Unable to load categories.', 500);
   const allowedCategories = ((categoryRows ?? []) as CategoryRow[])
     .map((row) => row.name?.trim())
     .filter((name): name is string => Boolean(name));

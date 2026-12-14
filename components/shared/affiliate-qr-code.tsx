@@ -15,7 +15,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import QRCode from "qrcode";
 import { Download, QrCode as QrCodeIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -59,9 +58,18 @@ export function AffiliateQrCode({ resolveUrl, label, variant = "text" }: Affilia
 
   useEffect(() => {
     if (!open || !url || !canvasRef.current) return;
-    QRCode.toCanvas(canvasRef.current, url, { width: 240, margin: 2 }).catch(() => {
-      setError(t("affiliate.qr.errors.render"));
-    });
+    let cancelled = false;
+    // Loaded on first open: share buttons sit on every browse card, the QR is rarely drawn.
+    import("qrcode")
+      .then(({ default: QRCode }) => {
+        const canvas = canvasRef.current;
+        if (cancelled || !canvas) return;
+        return QRCode.toCanvas(canvas, url, { width: 240, margin: 2 });
+      })
+      .catch(() => {
+        if (!cancelled) setError(t("affiliate.qr.errors.render"));
+      });
+    return () => { cancelled = true; };
   }, [open, t, url]);
 
   function download() {
@@ -99,8 +107,13 @@ export function AffiliateQrCode({ resolveUrl, label, variant = "text" }: Affilia
         </Button>
       )}
       {variant === "text" && (
-        <Button variant="outline" size="sm" onClick={handleOpen}>
-          <QrCodeIcon size={14} /> {t("affiliate.qr.showShort")}
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={handleOpen}
+          className="h-9 rounded-full border-slate-200/90 bg-white px-3.5 text-xs font-medium hover:bg-slate-50 dark:border-border dark:bg-card"
+        >
+          <QrCodeIcon size={14} aria-hidden="true" /> {t("affiliate.qr.showShort")}
         </Button>
       )}
 
@@ -113,11 +126,11 @@ export function AffiliateQrCode({ resolveUrl, label, variant = "text" }: Affilia
 
           <div className="flex flex-col items-center gap-3 py-2">
             {error && <p className="text-sm text-destructive">{error}</p>}
-            {!error && !url && <p className="text-sm text-muted-foreground py-10">{t("affiliate.qr.generating")}</p>}
-            <canvas ref={canvasRef} className={url ? "rounded-lg border border-border" : "hidden"} />
+            {!error && !url && <p className="py-10 text-sm text-muted-foreground">{t("affiliate.qr.generating")}</p>}
+            <canvas ref={canvasRef} className={url ? "rounded-xl border border-slate-200/80 dark:border-border" : "hidden"} />
             {url && <p className="max-w-full break-all text-center text-xs text-muted-foreground">{url}</p>}
-            <Button onClick={download} disabled={!url} className="w-full">
-              <Download size={14} /> {t("affiliate.qr.downloadPng")}
+            <Button onClick={download} disabled={!url} className="h-10 w-full rounded-full font-semibold">
+              <Download size={14} aria-hidden="true" /> {t("affiliate.qr.downloadPng")}
             </Button>
           </div>
         </DialogContent>

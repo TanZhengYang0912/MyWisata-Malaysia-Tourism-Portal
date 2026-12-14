@@ -1,43 +1,38 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const getUser = vi.fn();
-const isSuperAdmin = vi.fn();
+const requireStaffPermission = vi.fn();
 const getAdminConductFlags = vi.fn();
 
-vi.mock('@/lib/supabase/server', () => ({
-  createClient: async () => ({ auth: { getUser } }),
-}));
-vi.mock('@/lib/affiliate/admin-guard', () => ({ isSuperAdmin }));
+vi.mock('@/lib/staff-permissions/server', () => ({ requireStaffPermission }));
 vi.mock('@/lib/moderation/admin-conduct', () => ({ getAdminConductFlags }));
 
 const { GET } = await import('../route');
 
 describe('GET /api/admin/conduct-flags', () => {
   beforeEach(() => {
-    getUser.mockReset();
-    isSuperAdmin.mockReset();
+    requireStaffPermission.mockReset();
     getAdminConductFlags.mockReset();
-    getUser.mockResolvedValue({ data: { user: { id: 'admin-1' } } });
-    isSuperAdmin.mockResolvedValue(true);
+    requireStaffPermission.mockResolvedValue({ db: {}, user: { id: 'admin-1' }, response: null });
     getAdminConductFlags.mockResolvedValue([]);
   });
 
   it('requires an authenticated user', async () => {
-    getUser.mockResolvedValue({ data: { user: null } });
+    requireStaffPermission.mockResolvedValue({ db: {}, user: null, response: new Response(null, { status: 401 }) });
     const response = await GET();
     expect(response.status).toBe(401);
   });
 
-  it('requires super_admin — approver alone is not enough', async () => {
-    isSuperAdmin.mockResolvedValue(false);
+  it('requires admin.staff_conduct.manage permission — approver alone is not enough', async () => {
+    requireStaffPermission.mockResolvedValue({ db: {}, user: { id: 'approver-1' }, response: new Response(null, { status: 403 }) });
     const response = await GET();
     expect(response.status).toBe(403);
   });
 
-  it('returns the flag list for a super admin', async () => {
+  it('returns the flag list for an authorized staff member', async () => {
     getAdminConductFlags.mockResolvedValue([{ id: 'flag-1' }]);
     const response = await GET();
     expect(response.status).toBe(200);
+    expect(requireStaffPermission).toHaveBeenCalledWith('admin.staff_conduct.manage');
     await expect(response.json()).resolves.toMatchObject({ data: [{ id: 'flag-1' }] });
   });
 });

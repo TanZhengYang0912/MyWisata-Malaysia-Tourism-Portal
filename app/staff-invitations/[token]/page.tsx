@@ -1,5 +1,6 @@
 "use client";
 
+import { resolveAppLocale } from "@/lib/i18n/locale";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { CheckCircle2, Eye, EyeOff, Globe, LockKeyhole, Mail, ShieldCheck } from "lucide-react";
@@ -9,7 +10,9 @@ import { useAuth } from "@/components/providers/auth";
 import { AppearanceControl } from "@/components/shared/appearance-control";
 import { LanguageSwitcher } from "@/components/shared/language-switcher";
 import { HumanVerification, useHumanVerification } from "@/components/shared/human-verification";
+import { PasswordStrengthMeter } from "@/components/shared/password-strength-meter";
 import { Button } from "@/components/ui/button";
+import { startGoogleSignIn } from "@/lib/auth/google-sign-in";
 import { validatePassword } from "@/lib/auth/password-policy";
 import { BRAND_NAME } from "@/lib/i18n/invariant-tokens";
 import { createClient } from "@/lib/supabase/client";
@@ -85,7 +88,7 @@ export default function StaffInvitationPage() {
         password,
         options: {
           captchaToken,
-          data: { full_name: fullName.trim() },
+          data: { full_name: fullName.trim(), preferred_locale: resolveAppLocale({ accountLocale: i18n.resolvedLanguage }) },
           emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(invitationPath)}`,
         },
       });
@@ -101,12 +104,11 @@ export default function StaffInvitationPage() {
   }
 
   async function continueWithGoogle() {
+    const captchaToken = human.takeToken();
+    if (!captchaToken) { setError(t("humanVerification.required")); return; }
     setBusy(true); setError("");
-    const { error: oauthError } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(invitationPath)}` },
-    });
-    if (oauthError) { setBusy(false); setError(oauthError.message); }
+    const result = await startGoogleSignIn({ captchaToken, action: "invitation_auth", next: invitationPath });
+    if (result !== "started") { setBusy(false); setError(t(result === "captcha" ? "humanVerification.invalid" : "errors.generic")); }
   }
 
   async function resendVerification() {
@@ -194,6 +196,7 @@ export default function StaffInvitationPage() {
                 {mode === "register" && <input required value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder={t("fields.fullName")} aria-label={t("fields.fullName")} className="h-11 w-full rounded-xl border border-border bg-background px-3 text-sm" />}
                 <div className="flex items-center gap-2 rounded-xl border border-border bg-secondary/30 px-3"><Mail size={15} className="text-muted-foreground" /><input readOnly value={invitation?.email ?? ""} aria-label={t("fields.email")} className="h-11 min-w-0 flex-1 bg-transparent text-sm" /></div>
                 <div className="flex items-center gap-2 rounded-xl border border-border bg-secondary/30 px-3"><LockKeyhole size={15} className="text-muted-foreground" /><input required type={showPassword ? "text" : "password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder={t("fields.password")} aria-label={t("fields.password")} className="h-11 min-w-0 flex-1 bg-transparent text-sm" /><button type="button" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword} className="shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50">{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></div>
+                {mode === "register" && <PasswordStrengthMeter password={password} labels={{ label: t("passwordStrength.label"), empty: t("passwordStrength.empty"), weak: t("passwordStrength.weak"), medium: t("passwordStrength.medium"), strong: t("passwordStrength.strong") }} />}
                 <Button type="submit" disabled={busy} className="w-full">{busy ? t("staffInvitation.waiting") : mode === "register" ? t("staffInvitation.register") : t("staffInvitation.signIn")}</Button>
               </form>
               <div className="flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border" />{t("actions.or")}<span className="h-px flex-1 bg-border" /></div>

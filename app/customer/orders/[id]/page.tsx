@@ -13,9 +13,9 @@ import {
   Copy,
   CreditCard,
   MapPin,
+  MessageCircle,
   Package,
   Printer,
-  ReceiptText,
   RefreshCw,
   RotateCcw,
   X,
@@ -23,17 +23,21 @@ import {
 
 import { getOutlets } from "@/backend/domains/catalogue";
 import { formatStayRange } from "@/lib/customer/booking-view";
-import { StatusBadge } from "@/components/shared/status-badge";
+import { STATUS_LABEL_KEYS } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
 import { OrderPickupQrCodes } from "@/app/customer/orders/[id]/order-pickup-qr-codes";
 import { Button } from "@/components/ui/button";
 import type { Booking, Order, Outlet } from "@/backend/core/types";
 import { productImageUrl } from "@/lib/storage/product-image";
 import { formatMYR } from "@/lib/i18n/format";
-import { CustomerPageShell, CustomerPageTitle } from "@/components/customer/customer-page-shell";
-import { RefundRequestDialog } from "@/components/customer/refund-request-dialog";
+import { CustomerPageShell } from "@/components/customer/customer-page-shell";
+import { MyPassTrigger } from "@/components/customer/my-pass-dialog";
+import { HoldCountdown } from "@/components/customer/hold-countdown";
+import { formatRefundItemLabel, pendingRefundStatus, type PublicRefundStatus, RefundRequestDialog } from "@/components/customer/refund-request-dialog";
 import { useAuth } from "@/components/providers/auth";
+import { useSupportChat } from "@/components/providers/support-chat";
 import { formatOrderReference } from "@/lib/checkout/order-reference";
+import { clearAllCheckoutIdempotencyKeys } from "@/lib/checkout/client-idempotency";
 
 function dateLabel(value: string, locale: string) {
   return new Date(value).toLocaleDateString(locale === "en" ? "en-MY" : locale, {
@@ -55,13 +59,6 @@ function dateTimeLabel(value: string, locale: string) {
   });
 }
 
-type PublicRefundStatus = {
-  status: "pending" | "approved" | "processed" | "rejected" | "failed" | "unknown";
-  amount: number;
-  createdAt: string;
-  processedAt: string | null;
-};
-
 function orderType(order: Order): "booking" | "product" | "mixed" {
   const hasBooking = order.items.some((item) => Boolean(item.slotStartsAt));
   const hasProduct = order.items.some((item) => !item.slotStartsAt);
@@ -79,6 +76,8 @@ function typeLabelKey(type: "booking" | "product" | "mixed") {
 type PaymentResumeResult = {
   canResume: boolean;
   url?: string;
+  expiresAt?: string;
+  serverNow?: string;
   reason?: "expired" | "processing" | "unsupported";
 };
 
@@ -113,11 +112,23 @@ function isTrustedPaymentRedirect(value: string): boolean {
   }
 }
 
-function OrderStatusBadge({ status, refundedLabel }: { status: string; refundedLabel: string }) {
-  if (status !== "REFUNDED") return <StatusBadge status={status} />;
+function OrderStatusDot({ status, refundedLabel }: { status: string; refundedLabel: string }) {
+  const { t } = useTranslation("common");
+  const label = status === "REFUNDED"
+    ? refundedLabel
+    : (STATUS_LABEL_KEYS[status] ? t(STATUS_LABEL_KEYS[status]) : status);
+  const tone = status === "PAID" || status === "COMPLETED"
+    ? { dot: "bg-emerald-600/80 dark:bg-emerald-400", text: "text-emerald-800/90 dark:text-emerald-300" }
+    : status === "PENDING_PAYMENT"
+      ? { dot: "bg-amber-500/85 dark:bg-amber-400", text: "text-amber-800/90 dark:text-amber-300" }
+      : status === "CANCELLED"
+        ? { dot: "bg-rose-500/75 dark:bg-rose-400", text: "text-rose-800/80 dark:text-rose-300" }
+        : { dot: "bg-slate-400", text: "text-muted-foreground" };
+
   return (
-    <span className="rounded-full bg-muted px-2.5 py-1 text-[0.625rem] font-bold text-muted-foreground">
-      {refundedLabel}
+    <span className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap ${tone.text}`}>
+      <span className={`size-1.5 shrink-0 rounded-full ${tone.dot}`} aria-hidden="true" />
+      <span>{label}</span>
     </span>
   );
 }
@@ -127,6 +138,7 @@ export default function OrderDetailPage() {
   const { t: tCustomer, i18n } = useTranslation("customer");
   const params = useParams<{ id: string }>();
   const { currentUser } = useAuth();
+  const { selectChat } = useSupportChat();
 
   const [order, setOrder] = useState<Order | null | undefined>(undefined);
   const [orderLoadError, setOrderLoadError] = useState(false);
@@ -136,14 +148,19 @@ export default function OrderDetailPage() {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [copiedId, setCopiedId] = useState(false);
-  const [paymentResume, setPaymentResume] = useState<{ orderId: string; state: PaymentResumeState }>({
+  const [paymentResume, setPaymentResume] = useState<{ orderId: string; state: PaymentResumeState; expiresAt: string | null; serverNow: string | null }>({
     orderId: "",
     state: "checking",
+    expiresAt: null,
+    serverNow: null,
   });
+  const paymentActionRef = useRef(false);
+  const awaitingNavRef = useRef(false);
+  const navTimerRef = useRef<number | null>(null);
 
-  // Refund Modal State (Figure 3 upgrade)
   const [refundModalOpen, setRefundModalOpen] = useState(false);
   const [refundMessage, setRefundMessage] = useState<string | null>(null);
+  const [refundDialogError, setRefundDialogError] = useState<string | null>(null);
   const [requestingRefund, setRequestingRefund] = useState(false);
   const [refundStatus, setRefundStatus] = useState<PublicRefundStatus | null>(null);
   const [refundStatusUnavailable, setRefundStatusUnavailable] = useState(false);
@@ -184,7 +201,6 @@ export default function OrderDetailPage() {
       setBookingsUnavailable(Boolean(payload.data.bookingsUnavailable));
       setRefundStatus(payload.data.refundStatus ?? null);
       setRefundStatusUnavailable(payload.data.refundStatusUnavailable ?? false);
-      // The outlet directory is optional context. Its outage must not hide a valid order.
       try {
         setOutlets(await getOutlets());
         setOutletsUnavailable(false);
@@ -200,7 +216,6 @@ export default function OrderDetailPage() {
   }, [params.id]);
 
   useEffect(() => {
-    // Start the async request and show its loading state.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadOrder();
     return () => { orderLoadGeneration.current += 1; };
@@ -210,15 +225,48 @@ export default function OrderDetailPage() {
     if (!order || order.status !== "PENDING_PAYMENT") return;
 
     let active = true;
-    fetchPaymentResume(order.id)
-      .then((result) => {
-        if (active) setPaymentResume({ orderId: order.id, state: mapPaymentResumeState(result) });
-      })
-      .catch(() => {
-        if (active) setPaymentResume({ orderId: order.id, state: "error" });
-      });
+    const refreshResume = () => {
+      fetchPaymentResume(order.id)
+        .then((result) => {
+          if (active) {
+            setPaymentResume({
+              orderId: order.id,
+              state: mapPaymentResumeState(result),
+              expiresAt: result.expiresAt ?? null,
+              serverNow: result.serverNow ?? null,
+            });
+          }
+        })
+        .catch(() => {
+          if (active) setPaymentResume({ orderId: order.id, state: "error", expiresAt: null, serverNow: null });
+        });
+    };
+    refreshResume();
+    const releaseNavLock = () => {
+      if (navTimerRef.current !== null) {
+        window.clearTimeout(navTimerRef.current);
+        navTimerRef.current = null;
+      }
+      awaitingNavRef.current = false;
+      paymentActionRef.current = false;
+      refreshResume();
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted || awaitingNavRef.current) releaseNavLock();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible" && awaitingNavRef.current) releaseNavLock();
+    };
+    window.addEventListener("pageshow", onPageShow);
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       active = false;
+      window.removeEventListener("pageshow", onPageShow);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      if (navTimerRef.current !== null) {
+        window.clearTimeout(navTimerRef.current);
+        navTimerRef.current = null;
+      }
     };
   }, [order]);
 
@@ -237,7 +285,9 @@ export default function OrderDetailPage() {
     if (reasonCode !== "other" && fullReason.length < 1) return;
     if (reasonCode === "other" && fullReason.length < 5) return;
 
+    const generation = orderLoadGeneration.current;
     setRequestingRefund(true);
+    setRefundDialogError(null);
     setRefundMessage(null);
 
     try {
@@ -247,44 +297,92 @@ export default function OrderDetailPage() {
         body: JSON.stringify({ reason: fullReason, ...(reasonCode ? { reasonCode } : {}) }),
       });
       const payload = await response.json().catch(() => ({}));
+      if (generation !== orderLoadGeneration.current) return;
       if (response.ok) {
+        setRefundDialogError(null);
         setRefundMessage(tCustomer("ui.orders.refundSubmitted"));
         setRefundModalOpen(false);
+        setRefundStatus(pendingRefundStatus(payload?.data, order.total));
+        setRefundStatusUnavailable(false);
         const refreshed = await fetch(`/api/customer/orders/${order.id}`, { cache: "no-store" }).then(async (result) => result.ok ? (await result.json()).data as { refundStatus: PublicRefundStatus | null; refundStatusUnavailable: boolean } : null).catch(() => null);
-        if (refreshed) {
+        if (generation === orderLoadGeneration.current && refreshed?.refundStatus && !refreshed.refundStatusUnavailable) {
           setRefundStatus(refreshed.refundStatus);
-          setRefundStatusUnavailable(refreshed.refundStatusUnavailable);
         }
       } else {
-        setRefundMessage(payload.error?.message ?? tCustomer("ui.orders.refundError"));
+        setRefundDialogError(payload.error?.message ?? tCustomer("ui.orders.refundError"));
       }
     } catch {
-      setRefundMessage(tCustomer("ui.orders.refundError"));
+      setRefundDialogError(tCustomer("ui.orders.refundError"));
     } finally {
       setRequestingRefund(false);
     }
   }
 
+  const currentOrderId = order?.id ?? null;
+  const handleHoldExpired = useCallback(() => {
+    if (!currentOrderId) return;
+    clearAllCheckoutIdempotencyKeys();
+    setPaymentResume((prev) =>
+      prev.orderId === currentOrderId && prev.state === "ready"
+        ? { ...prev, state: "expired" }
+        : prev,
+    );
+  }, [currentOrderId]);
+
+  function armPaymentNavLock() {
+    awaitingNavRef.current = true;
+    if (navTimerRef.current !== null) window.clearTimeout(navTimerRef.current);
+    navTimerRef.current = window.setTimeout(() => {
+      if (document.visibilityState === "visible" && awaitingNavRef.current) {
+        awaitingNavRef.current = false;
+        paymentActionRef.current = false;
+      }
+    }, 8_000);
+  }
+
   async function handleContinuePayment() {
-    if (!order || order.status !== "PENDING_PAYMENT") return;
-    setPaymentResume({ orderId: order.id, state: "checking" });
+    if (!order || order.status !== "PENDING_PAYMENT" || paymentActionRef.current) return;
+    paymentActionRef.current = true;
+    let redirecting = false;
+    setPaymentResume((prev) => ({
+      orderId: order.id,
+      state: "checking",
+      expiresAt: prev.orderId === order.id ? prev.expiresAt : null,
+      serverNow: prev.orderId === order.id ? prev.serverNow : null,
+    }));
     try {
       const result = await fetchPaymentResume(order.id);
       const nextState = mapPaymentResumeState(result);
-      setPaymentResume({ orderId: order.id, state: nextState });
+      setPaymentResume({
+        orderId: order.id,
+        state: nextState,
+        expiresAt: result.expiresAt ?? null,
+        serverNow: result.serverNow ?? null,
+      });
       if (nextState === "ready" && result.url && isTrustedPaymentRedirect(result.url)) {
+        redirecting = true;
+        armPaymentNavLock();
         window.location.assign(result.url);
       } else if (nextState === "ready") {
-        setPaymentResume({ orderId: order.id, state: "unavailable" });
+        setPaymentResume({ orderId: order.id, state: "unavailable", expiresAt: null, serverNow: null });
       }
     } catch {
-      setPaymentResume({ orderId: order.id, state: "error" });
+      setPaymentResume({ orderId: order.id, state: "error", expiresAt: null, serverNow: null });
+    } finally {
+      if (!redirecting) paymentActionRef.current = false;
     }
   }
 
   async function handleReviewCart(explicitCancel = false) {
-    if (!order || order.status !== "PENDING_PAYMENT") return;
-    setPaymentResume({ orderId: order.id, state: "checking" });
+    if (!order || order.status !== "PENDING_PAYMENT" || paymentActionRef.current) return;
+    paymentActionRef.current = true;
+    let redirecting = false;
+    setPaymentResume((prev) => ({
+      orderId: order.id,
+      state: "checking",
+      expiresAt: prev.orderId === order.id ? prev.expiresAt : null,
+      serverNow: prev.orderId === order.id ? prev.serverNow : null,
+    }));
     try {
       const response = await fetch(`/api/customer/orders/${encodeURIComponent(order.id)}/payment-session${explicitCancel ? '?cancel=1' : ''}`, {
         method: "POST",
@@ -293,26 +391,41 @@ export default function OrderDetailPage() {
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error("payment_session_close_failed");
       if (body.data?.canReviewCart) {
+        clearAllCheckoutIdempotencyKeys();
+        redirecting = true;
+        armPaymentNavLock();
         router.push("/customer/cart");
         return;
       }
       if (body.data?.reason === "processing") {
-        setPaymentResume({ orderId: order.id, state: "processing" });
+        setPaymentResume({ orderId: order.id, state: "processing", expiresAt: null, serverNow: null });
         return;
       }
       if (body.data?.reason === "active") {
         const result = await fetchPaymentResume(order.id);
-        setPaymentResume({ orderId: order.id, state: mapPaymentResumeState(result) });
+        setPaymentResume({
+          orderId: order.id,
+          state: mapPaymentResumeState(result),
+          expiresAt: result.expiresAt ?? null,
+          serverNow: result.serverNow ?? null,
+        });
         return;
       }
-      setPaymentResume({ orderId: order.id, state: "unavailable" });
+      setPaymentResume({ orderId: order.id, state: "unavailable", expiresAt: null, serverNow: null });
     } catch {
-      setPaymentResume({ orderId: order.id, state: "error" });
+      setPaymentResume({ orderId: order.id, state: "error", expiresAt: null, serverNow: null });
+    } finally {
+      if (!redirecting) paymentActionRef.current = false;
     }
   }
 
   if (order === undefined && orderLoadError) {
-    return <div className="mx-auto max-w-5xl px-4 py-16 text-center sm:px-6"><p role="alert" className="text-sm text-destructive">{tCustomer("ui.orders.detailLoadError")}</p><Button className="mt-4" variant="outline" onClick={() => void loadOrder()}>{tCustomer("ui.actions.retry")}</Button></div>;
+    return (
+      <div className="mx-auto max-w-5xl px-4 py-16 text-center sm:px-6">
+        <p role="alert" className="text-sm text-destructive">{tCustomer("ui.orders.detailLoadError")}</p>
+        <Button className="mt-4 rounded-full" variant="outline" onClick={() => void loadOrder()}>{tCustomer("ui.actions.retry")}</Button>
+      </div>
+    );
   }
 
   if (order === undefined) {
@@ -336,103 +449,140 @@ export default function OrderDetailPage() {
   const paymentResumeState = paymentResume.orderId === order.id ? paymentResume.state : "checking";
   const primaryOutlet = order.items.length > 0 ? outletMap.get(order.items[0].outletId) : undefined;
   const receiptNumber = `REC-${order.id.slice(0, 8).toUpperCase()}-${new Date(order.createdAt).toISOString().slice(0, 10).replace(/-/g, "")}`;
+  const totalQty = order.items.reduce((sum, item) => sum + item.qty, 0);
 
   return (
     <div className="min-h-full bg-background text-foreground">
       {/* ========================================================================= */}
-      {/* 1. INTERACTIVE WEB VIEW (Figure 1 & Figure 2 Consistent Layout)          */}
+      {/* 1. INTERACTIVE WEB VIEW                                                   */}
       {/* ========================================================================= */}
       <div className="print:hidden">
-        <CustomerPageTitle
-          eyebrow={tCustomer("ui.labels.history")}
-          title={tCustomer("ui.orders.details")}
-          icon={<ReceiptText size={14} />}
-          actions={
-            <>
+        <CustomerPageShell wide className="pt-6 sm:pt-8">
+          {/* Calm Page Header with inline metadata (replaces redundant metadata banner card) */}
+          <header className="pb-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <BackLink fallbackHref="/customer/orders">
-                <Button variant="outline" className="rounded-full border-primary/20 text-primary hover:bg-secondary">
-                  <ArrowLeft size={14} className="mr-1.5" />
-                  {tCustomer("actions.back", { ns: "common" })}
-                </Button>
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-primary">
+                  <ArrowLeft size={14} aria-hidden="true" />
+                  <span>{tCustomer("actions.back", { ns: "common" })}</span>
+                </span>
               </BackLink>
-              <Link href="/customer">
-                <Button className="rounded-full bg-primary px-5 hover:bg-primary/90">
-                  {tCustomer("ui.actions.continueExploring")}
-                </Button>
-              </Link>
-            </>
-          }
-          className="mb-0"
-        />
 
-        <CustomerPageShell wide className="pt-4 sm:pt-6">
-          {(bookingsUnavailable || outletsUnavailable) && <div role="status" className="mb-4 rounded-xl border border-border bg-muted/40 p-3 text-sm text-muted-foreground"><p>{tCustomer("ui.orders.relatedDetailsUnavailable")}</p><Button className="mt-2" size="sm" variant="outline" onClick={() => void loadOrder()}>{tCustomer("ui.actions.retry")}</Button></div>}
+              <div className="flex flex-wrap items-center gap-2">
+                {currentUser && isPaid && <MyPassTrigger />}
+                {currentUser?.role === "customer" && order && (
+                  <button
+                    type="button"
+                    onClick={() => selectChat({ kind: "support" }, { type: "order", orderId: order.id })}
+                    className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-slate-200/90 bg-white px-4 text-xs font-medium text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition hover:border-slate-300 hover:bg-slate-50 active:scale-[0.98] dark:border-border dark:bg-secondary/60 dark:hover:bg-secondary"
+                  >
+                    <MessageCircle size={14} aria-hidden="true" className="text-muted-foreground" />
+                    <span>{tCustomer("ui.orders.askSupport")}</span>
+                  </button>
+                )}
+                <Link
+                  href="/customer"
+                  className="inline-flex h-9 items-center rounded-full bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-[0_4px_12px_-4px_rgba(1,0,102,0.35)] transition hover:bg-primary/90 active:scale-[0.98]"
+                >
+                  {tCustomer("ui.actions.continueExploring")}
+                </Link>
+              </div>
+            </div>
+
+            <h1 className="mt-4 font-[family-name:var(--font-display)] text-3xl font-bold leading-tight tracking-tight text-foreground sm:text-4xl">
+              {tCustomer("ui.orders.details")}
+            </h1>
+
+            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
+              <button
+                type="button"
+                onClick={copyOrderId}
+                title={tCustomer("ui.orders.copyOrderId")}
+                className="group inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border border-slate-200/90 bg-white px-2.5 font-[family-name:var(--font-mono)] text-xs font-semibold text-primary shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition hover:border-primary/30 hover:bg-slate-50 active:scale-[0.98] dark:border-border dark:bg-secondary/60"
+              >
+                <span>{formatOrderReference(order.id, order.displayId)}</span>
+                {copiedId
+                  ? <Check size={12} className="text-emerald-600 dark:text-emerald-400" />
+                  : <Copy size={12} className="text-muted-foreground transition-colors group-hover:text-primary" />}
+              </button>
+
+              <OrderStatusDot status={order.status} refundedLabel={tCustomer("ui.orders.refunded")} />
+              <span className="text-muted-foreground/40" aria-hidden="true">·</span>
+              <span className="font-medium text-foreground/80">{tCustomer(typeLabelKey(kind))}</span>
+              <span className="text-muted-foreground/40" aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1.5">
+                <CalendarDays size={13} aria-hidden="true" className="text-muted-foreground" />
+                <span>{dateTimeLabel(order.createdAt, locale)}</span>
+              </span>
+            </div>
+          </header>
+
+          {/* Status banners */}
+          {(bookingsUnavailable || outletsUnavailable) && (
+            <div role="status" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white px-5 py-3.5 text-sm text-muted-foreground dark:border-border dark:bg-card">
+              <p>{tCustomer("ui.orders.relatedDetailsUnavailable")}</p>
+              <Button size="sm" variant="outline" className="rounded-full" onClick={() => void loadOrder()}>{tCustomer("ui.actions.retry")}</Button>
+            </div>
+          )}
+
           {refundMessage && (
-            <div className="mb-6 flex items-center justify-between rounded-2xl border border-primary/20 bg-secondary/80 px-4 py-3 text-sm font-semibold text-primary shadow-sm">
+            <div className="mb-5 flex items-center justify-between gap-3 rounded-2xl border border-primary/15 bg-primary/[0.04] px-5 py-3.5 text-sm font-medium text-primary">
               <span>{refundMessage}</span>
               <button
                 type="button"
                 onClick={() => setRefundMessage(null)}
-                className="rounded-lg p-1 text-primary/70 hover:bg-primary/10 hover:text-primary"
+                className="rounded-full p-1 text-primary/70 transition hover:bg-primary/10 hover:text-primary"
               >
                 <X size={15} />
               </button>
             </div>
           )}
-          {refundStatusUnavailable && <p role="status" className="mb-4 rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">{tCustomer("ui.orders.refundStatusUnavailable")}</p>}
-          {refundStatus && <section aria-label={tCustomer("ui.orders.refundStatusTitle")} className="mb-4 rounded-2xl border border-border bg-card px-4 py-3 shadow-sm">
-            <h2 className="text-sm font-bold text-foreground">{tCustomer("ui.orders.refundStatusTitle")}: {tCustomer(`ui.orders.refundStatuses.${refundStatus.status}`)}</h2>
-            <p className="mt-1 text-xs text-muted-foreground">{tCustomer("ui.orders.refundStatusDetail", { amount: formatMYR(refundStatus.amount), date: dateTimeLabel(refundStatus.createdAt, locale) })}</p>
-            {refundStatus.processedAt && <p className="mt-1 text-xs text-muted-foreground">{tCustomer("ui.orders.refundProcessedAt", { date: dateTimeLabel(refundStatus.processedAt, locale) })}</p>}
-          </section>}
 
-          {/* Top Order Metadata Banner Card (Consistent with Figure 1 styling) */}
-          <div className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={copyOrderId}
-                  title={tCustomer("ui.orders.copyOrderId")}
-                  className="group inline-flex items-center gap-1.5 rounded-lg border border-border bg-secondary/50 px-2.5 py-1 font-[family-name:var(--font-mono)] text-xs font-bold text-primary transition hover:border-primary/40 hover:bg-secondary"
-                >
-                  <span>{formatOrderReference(order.id, order.displayId)}</span>
-                  {copiedId ? (
-                    <Check size={12} className="text-primary" />
-                  ) : (
-                    <Copy size={12} className="text-muted-foreground group-hover:text-primary" />
-                  )}
-                </button>
-                <span className="rounded-full bg-secondary px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-primary">
-                  {tCustomer(typeLabelKey(kind))}
-                </span>
-                <OrderStatusBadge status={order.status} refundedLabel={tCustomer("ui.orders.refunded")} />
-              </div>
-              <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                <CalendarDays size={14} className="text-primary" />
-                <span>{dateTimeLabel(order.createdAt, locale)}</span>
-              </div>
-            </div>
-          </div>
+          {refundStatusUnavailable && (
+            <p role="status" className="mb-5 rounded-2xl border border-slate-200/80 bg-white px-5 py-3.5 text-sm text-muted-foreground dark:border-border dark:bg-card">
+              {tCustomer("ui.orders.refundStatusUnavailable")}
+            </p>
+          )}
 
-          <div className="mt-6 grid gap-6 lg:grid-cols-3">
-            {/* Left Column: Order Items & Experience Details (2 Cols) */}
-            <div className="space-y-6 lg:col-span-2">
-              <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-                <div className="border-b border-border bg-secondary/40 px-5 py-4 sm:px-6">
-                  <h2 className="text-sm font-bold uppercase tracking-[0.14em] text-primary">
+          {refundStatus && (
+            <section aria-label={tCustomer("ui.orders.refundStatusTitle")} className="mb-5 rounded-2xl border border-slate-200/80 bg-white px-5 py-4 dark:border-border dark:bg-card">
+              <h2 className="text-sm font-semibold text-foreground">
+                {tCustomer("ui.orders.refundStatusTitle")}: {tCustomer(`ui.orders.refundStatuses.${refundStatus.status}`)}
+              </h2>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {tCustomer("ui.orders.refundStatusDetail", { amount: formatMYR(refundStatus.amount), date: dateTimeLabel(refundStatus.createdAt, locale) })}
+              </p>
+              {refundStatus.processedAt && (
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {tCustomer("ui.orders.refundProcessedAt", { date: dateTimeLabel(refundStatus.processedAt, locale) })}
+                </p>
+              )}
+            </section>
+          )}
+
+          {/* Main 2-column layout with Sticky Order Summary */}
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-8">
+            {/* Left Column: Purchased Items, Stay Details & Unified QR Passes */}
+            <div className="min-w-0 space-y-6">
+              <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white dark:border-border dark:bg-card">
+                <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 dark:border-border/60 sm:px-6">
+                  <h2 className="text-sm font-semibold tracking-tight text-foreground">
                     {tCustomer("ui.orders.orderItems")}
                   </h2>
+                  <span className="tabular-nums text-xs text-muted-foreground">
+                    {totalQty} {tCustomer("ui.labels.items")}
+                  </span>
                 </div>
-                <div className="divide-y divide-gray-100 dark:divide-border/60">
+
+                <div className="divide-y divide-slate-100 dark:divide-border/60">
                   {order.items.map((item, index) => {
                     const itemOutlet = outletMap.get(item.outletId);
                     return (
                       <article
                         key={index}
-                        className="grid grid-cols-[3.5rem_minmax(0,1fr)] items-start gap-x-3 gap-y-2 p-3 transition hover:bg-secondary/20 sm:flex sm:items-center sm:gap-5 sm:p-5"
+                        className="grid grid-cols-[4rem_minmax(0,1fr)] items-start gap-x-4 gap-y-2 px-5 py-4 transition-colors hover:bg-slate-50/60 dark:hover:bg-muted/20 sm:flex sm:items-center sm:gap-5 sm:px-6 sm:py-5"
                       >
-                        <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-secondary text-primary shadow-sm sm:h-24 sm:w-24">
+                        <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-slate-100 text-primary dark:bg-secondary sm:h-[72px] sm:w-[72px]">
                           {item.imageUrl ? (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img
@@ -441,29 +591,27 @@ export default function OrderDetailPage() {
                               className="h-full w-full object-cover"
                             />
                           ) : (
-                            <div className="flex h-full w-full items-center justify-center bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-primary/10 via-transparent to-transparent">
+                            <div className="flex h-full w-full items-center justify-center text-muted-foreground">
                               {item.slotStartsAt ? (
-                                <CalendarDays size={26} className="opacity-80" />
+                                <CalendarDays size={22} className="opacity-70" />
                               ) : (
-                                <Package size={26} className="opacity-80" />
+                                <Package size={22} className="opacity-70" />
                               )}
                             </div>
                           )}
                         </div>
 
                         <div className="min-w-0 flex-1">
-                          <h3 className="break-words text-base font-bold text-foreground sm:text-lg">
+                          <h3 className="break-words text-[15px] font-semibold leading-snug text-foreground sm:text-base">
                             {item.activityName}
                           </h3>
-                          <p className="mt-1 text-xs font-semibold text-muted-foreground">
-                            <span className="rounded-md bg-secondary px-2 py-0.5 text-primary">
-                              {item.qty}×{item.variantLabel ? ` ${item.variantLabel}` : ""}
-                            </span>
+                          <p className="mt-1 text-xs font-medium text-muted-foreground">
+                            {item.qty}×{item.variantLabel ? ` ${item.variantLabel}` : ""}
                           </p>
                           {itemOutlet && (
-                            <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
-                              <MapPin size={13} className="shrink-0 text-primary" />
-                              <span className="break-words whitespace-normal font-medium">{itemOutlet.name}</span>
+                            <p className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                              <MapPin size={12} className="shrink-0 text-muted-foreground/80" aria-hidden="true" />
+                              <span className="break-words whitespace-normal">{itemOutlet.name}</span>
                               {(itemOutlet.city || itemOutlet.state) && (
                                 <span className="break-words whitespace-normal text-muted-foreground/70">
                                   · {itemOutlet.city || itemOutlet.state}
@@ -472,20 +620,26 @@ export default function OrderDetailPage() {
                             </p>
                           )}
                           {item.slotStartsAt && (
-                            <p className="mt-1 flex items-center gap-1.5 text-xs text-primary font-medium">
-                              <Clock3 size={13} className="shrink-0" />
-                              <span>{item.categorySlug === "accommodation" ? `${formatStayRange(item.slotStartsAt, item.nights ?? 1, locale)} · ${tCustomer("ui.property.nightsSummary", { count: item.nights ?? 1 })}` : dateTimeLabel(item.slotStartsAt, locale)}</span>
+                            <p className="mt-1 flex items-center gap-1.5 text-xs font-medium text-primary">
+                              <Clock3 size={12} className="shrink-0" aria-hidden="true" />
+                              <span>
+                                {item.categorySlug === "accommodation"
+                                  ? `${formatStayRange(item.slotStartsAt, item.nights ?? 1, locale)} · ${tCustomer("ui.property.nightsSummary", { count: item.nights ?? 1 })}`
+                                  : dateTimeLabel(item.slotStartsAt, locale)}
+                              </span>
                             </p>
                           )}
                         </div>
 
-                        <div className="col-start-2 flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-left sm:ml-auto sm:block sm:text-right">
-                          <span className="tabular-nums text-base font-bold text-foreground sm:text-lg">
+                        <div className="col-start-2 flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-left sm:ml-auto sm:block sm:shrink-0 sm:text-right">
+                          <span className="tabular-nums text-[15px] font-semibold text-foreground sm:text-base">
                             {formatMYR(item.unitPrice * item.qty)}
                           </span>
-                          <span className="block text-[11px] text-muted-foreground">
-                            {item.qty} × {formatMYR(item.unitPrice)}
-                          </span>
+                          {item.qty > 1 && (
+                            <span className="block tabular-nums text-[11px] text-muted-foreground">
+                              {item.qty} × {formatMYR(item.unitPrice)}
+                            </span>
+                          )}
                         </div>
                       </article>
                     );
@@ -494,31 +648,65 @@ export default function OrderDetailPage() {
               </section>
 
               {hasStayDetails && (
-                <section className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6" aria-labelledby="stay-order-details-heading">
-                  <h2 id="stay-order-details-heading" className="text-sm font-bold uppercase tracking-[0.14em] text-primary">
-                    {tCustomer("ui.property.stayDetails")}
-                  </h2>
-                  <div className="mt-4 space-y-4">
+                <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white dark:border-border dark:bg-card" aria-labelledby="stay-order-details-heading">
+                  <div className="border-b border-slate-100 px-5 py-4 dark:border-border/60 sm:px-6">
+                    <h2 id="stay-order-details-heading" className="text-sm font-semibold tracking-tight text-foreground">
+                      {tCustomer("ui.property.stayDetails")}
+                    </h2>
+                  </div>
+                  <div className="divide-y divide-slate-100 dark:divide-border/60">
                     {order.items.filter((item) => item.categorySlug === "accommodation").map((item, index) => {
                       const details = item.stayDetails ?? order.stayDetails;
                       if (!details) return null;
                       return (
-                        <div key={`${item.activityId}-${index}`} className="rounded-xl bg-secondary/30 p-4">
-                          <p className="font-semibold text-foreground">{item.activityName}</p>
-                          <dl className="mt-3 grid gap-4 text-sm sm:grid-cols-2">
-                            <div><dt className="text-muted-foreground">{tCustomer("ui.property.nameOnId")}</dt><dd className="mt-1 font-semibold text-foreground">{"primaryGuestName" in details ? details.primaryGuestName : order.contact?.name || "—"}</dd></div>
+                        <div key={`${item.activityId}-${index}`} className="px-5 py-4 sm:px-6 sm:py-5">
+                          <p className="text-sm font-semibold text-foreground">{item.activityName}</p>
+                          <dl className="mt-3 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+                            <div>
+                              <dt className="text-xs text-muted-foreground">{tCustomer("ui.property.nameOnId")}</dt>
+                              <dd className="mt-0.5 font-medium text-foreground">{"primaryGuestName" in details ? details.primaryGuestName : order.contact?.name || "—"}</dd>
+                            </div>
                             {"primaryGuestName" in details ? (
-                              details.additionalGuestNames?.map((name, guestIndex) => <div key={`${name}-${guestIndex}`}><dt className="text-muted-foreground">{tCustomer("ui.property.additionalGuestName", { number: guestIndex + 1 })}</dt><dd className="mt-1 font-semibold text-foreground">{name}</dd></div>)
+                              details.additionalGuestNames?.map((name, guestIndex) => (
+                                <div key={`${name}-${guestIndex}`}>
+                                  <dt className="text-xs text-muted-foreground">{tCustomer("ui.property.additionalGuestName", { number: guestIndex + 1 })}</dt>
+                                  <dd className="mt-0.5 font-medium text-foreground">{name}</dd>
+                                </div>
+                              ))
                             ) : (
                               <>
-                                <div><dt className="text-muted-foreground">{tCustomer("ui.property.email")}</dt><dd className="mt-1 break-all font-semibold text-foreground">{order.contact?.email || "—"}</dd></div>
-                                {order.contact?.phone && <div><dt className="text-muted-foreground">{tCustomer("ui.property.phone")}</dt><dd className="mt-1 font-semibold text-foreground">{order.contact.phone}</dd></div>}
-                                {details.secondGuestName && <div><dt className="text-muted-foreground">{tCustomer("ui.property.secondGuestName")}</dt><dd className="mt-1 font-semibold text-foreground">{details.secondGuestName}</dd></div>}
+                                <div>
+                                  <dt className="text-xs text-muted-foreground">{tCustomer("ui.property.email")}</dt>
+                                  <dd className="mt-0.5 break-all font-medium text-foreground">{order.contact?.email || "—"}</dd>
+                                </div>
+                                {order.contact?.phone && (
+                                  <div>
+                                    <dt className="text-xs text-muted-foreground">{tCustomer("ui.property.phone")}</dt>
+                                    <dd className="mt-0.5 font-medium text-foreground">{order.contact.phone}</dd>
+                                  </div>
+                                )}
+                                {details.secondGuestName && (
+                                  <div>
+                                    <dt className="text-xs text-muted-foreground">{tCustomer("ui.property.secondGuestName")}</dt>
+                                    <dd className="mt-0.5 font-medium text-foreground">{details.secondGuestName}</dd>
+                                  </div>
+                                )}
                               </>
                             )}
-                            <div><dt className="text-muted-foreground">{tCustomer("ui.property.adults")}</dt><dd className="mt-1 font-semibold text-foreground">{details.adults}</dd></div>
-                            <div><dt className="text-muted-foreground">{tCustomer("ui.property.estimatedArrival")}</dt><dd className="mt-1 font-semibold text-foreground">{tCustomer(`ui.property.arrivalLabels.${details.estimatedArrival}`)}</dd></div>
-                            {details.specialRequest && <div className="sm:col-span-2"><dt className="text-muted-foreground">{tCustomer("ui.property.specialRequest")}</dt><dd className="mt-1 whitespace-pre-wrap text-foreground">{details.specialRequest}</dd></div>}
+                            <div>
+                              <dt className="text-xs text-muted-foreground">{tCustomer("ui.property.adults")}</dt>
+                              <dd className="mt-0.5 font-medium text-foreground">{details.adults}</dd>
+                            </div>
+                            <div>
+                              <dt className="text-xs text-muted-foreground">{tCustomer("ui.property.estimatedArrival")}</dt>
+                              <dd className="mt-0.5 font-medium text-foreground">{tCustomer(`ui.property.arrivalLabels.${details.estimatedArrival}`)}</dd>
+                            </div>
+                            {details.specialRequest && (
+                              <div className="sm:col-span-2">
+                                <dt className="text-xs text-muted-foreground">{tCustomer("ui.property.specialRequest")}</dt>
+                                <dd className="mt-0.5 whitespace-pre-wrap text-foreground">{details.specialRequest}</dd>
+                              </div>
+                            )}
                           </dl>
                         </div>
                       );
@@ -527,89 +715,92 @@ export default function OrderDetailPage() {
                 </section>
               )}
 
-              {isPaid && <OrderPickupQrCodes
-                key={`${order.id}:${currentUser?.id ?? "guest-session"}`}
-                orderId={order.id}
-                tickets={bookings.map((booking) => ({
-                  bookingId: booking.id,
-                  activityName: booking.activityName,
-                  vendorName: outletMap.get(booking.outletId)?.vendorName ?? null,
-                  outletName: outletMap.get(booking.outletId)?.name ?? null,
-                  slotLabel: booking.slotStartsAt
-                    ? booking.categorySlug === "accommodation"
-                      ? `${formatStayRange(booking.slotStartsAt, booking.nights ?? 1, locale)} · ${tCustomer("ui.property.nightsSummary", { count: booking.nights ?? 1 })}`
-                      : dateTimeLabel(booking.slotStartsAt, locale)
-                    : null,
-                  passToken: booking.passToken,
-                  policy: booking.policy,
-                  entryLimit: booking.entryLimit,
-                  entriesUsed: booking.entriesUsed,
-                  validUntil: booking.validUntil ?? null,
-                }))}
-              />}
+              {isPaid && (
+                <OrderPickupQrCodes
+                  key={`${order.id}:${currentUser?.id ?? "guest-session"}`}
+                  orderId={order.id}
+                  tickets={bookings.map((booking) => ({
+                    bookingId: booking.id,
+                    activityName: booking.activityName,
+                    vendorName: outletMap.get(booking.outletId)?.vendorName ?? null,
+                    outletName: outletMap.get(booking.outletId)?.name ?? null,
+                    slotLabel: booking.slotStartsAt
+                      ? booking.categorySlug === "accommodation"
+                        ? `${formatStayRange(booking.slotStartsAt, booking.nights ?? 1, locale)} · ${tCustomer("ui.property.nightsSummary", { count: booking.nights ?? 1 })}`
+                        : dateTimeLabel(booking.slotStartsAt, locale)
+                      : null,
+                    passToken: booking.passToken,
+                    policy: booking.policy,
+                    entryLimit: booking.entryLimit,
+                    entriesUsed: booking.entriesUsed,
+                    validUntil: booking.validUntil ?? null,
+                  }))}
+                />
+              )}
             </div>
 
-            {/* Right Column: Order Summary & Quick Action Card (1 Col) */}
-            <div className="space-y-6">
-              <section className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
-                <h2 className="text-sm font-bold uppercase tracking-[0.14em] text-primary border-b border-border pb-3">
+            {/* Right Column: Sticky Receipt & Actions */}
+            <aside className="lg:sticky lg:top-24">
+              <section className="rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-border dark:bg-card sm:p-6">
+                <h2 className="text-sm font-semibold tracking-tight text-foreground">
                   {tCustomer("ui.checkout.orderSummary")}
                 </h2>
-                <div className="mt-4 space-y-3 text-sm">
-                  <div className="flex justify-between text-muted-foreground">
+
+                <div className="mt-4 space-y-2.5 text-sm">
+                  <div className="flex items-center justify-between text-muted-foreground">
                     <span>{tCustomer("ui.checkout.subtotal")}</span>
-                    <span className="tabular-nums font-semibold text-foreground">
+                    <span className="tabular-nums font-medium text-foreground">
                       {formatMYR(order.subtotal)}
                     </span>
                   </div>
 
                   {order.discount > 0 && (
-                    <div className="flex justify-between text-nature-green">
-                      <span>
-                        {tCustomer("ui.checkout.discount")}{" "}
+                    <div className="flex items-center justify-between gap-2 text-emerald-700 dark:text-emerald-400">
+                      <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                        <span>{tCustomer("ui.checkout.discount")}</span>
                         {order.voucherCode && (
-                          <span className="rounded bg-nature-green/10 px-1.5 py-0.5 text-xs font-semibold">
+                          <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
                             {order.voucherCode}
                           </span>
                         )}
                       </span>
-                      <span className="tabular-nums font-semibold">
-                        -{formatMYR(order.discount)}
+                      <span className="shrink-0 tabular-nums font-medium">
+                        −{formatMYR(order.discount)}
                       </span>
                     </div>
                   )}
 
-                  <div className="border-t border-border pt-3">
+                  <div className="border-t border-slate-100 pt-3.5 dark:border-border/60">
                     <div className="flex items-baseline justify-between">
-                      <span className="text-base font-bold text-foreground">{tCustomer("ui.checkout.total")}</span>
-                      <span className="tabular-nums text-2xl font-bold text-primary">
+                      <span className="text-sm font-semibold text-foreground">{tCustomer("ui.checkout.total")}</span>
+                      <span className="tabular-nums text-2xl font-bold tracking-tight text-primary">
                         {formatMYR(order.total)}
                       </span>
                     </div>
                   </div>
                 </div>
 
-                {/* Payment Metadata */}
-                <div className="mt-5 rounded-xl bg-secondary/50 p-3.5 text-xs text-muted-foreground space-y-1.5 border border-border/50">
+                {/* Payment Metadata — flat hairline section (no card-in-card box) */}
+                <dl className="mt-5 space-y-2 border-t border-slate-100 pt-4 text-xs dark:border-border/60">
                   {order.paymentMethod && (
-                    <div className="flex justify-between">
-                      <span>{tCustomer("ui.checkout.paymentMethod")}</span>
-                      <span className="font-semibold text-foreground">{paymentMethodLabel(order.paymentMethod)}</span>
+                    <div className="flex items-center justify-between gap-3">
+                      <dt className="text-muted-foreground">{tCustomer("ui.checkout.paymentMethod")}</dt>
+                      <dd className="font-medium text-foreground">{paymentMethodLabel(order.paymentMethod)}</dd>
                     </div>
                   )}
-                  <div className="flex justify-between">
-                    <span>{tCustomer("ui.labels.status")}</span>
-                    <OrderStatusBadge status={order.status} refundedLabel={tCustomer("ui.orders.refunded")} />
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="text-muted-foreground">{tCustomer("ui.labels.status")}</dt>
+                    <dd><OrderStatusDot status={order.status} refundedLabel={tCustomer("ui.orders.refunded")} /></dd>
                   </div>
-                </div>
+                </dl>
 
                 {order.status === "PENDING_PAYMENT" && (
                   <section
                     data-payment-resume-panel="true"
                     aria-labelledby="pending-payment-heading"
-                    className="mt-4 rounded-xl border border-amber-200 bg-amber-50/80 dark:bg-amber-500/10 p-4 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950/25 dark:text-amber-100"
+                    className="mt-5 rounded-xl bg-amber-50/80 p-4 text-sm text-amber-950 dark:bg-amber-950/30 dark:text-amber-100"
                   >
-                    <h3 id="pending-payment-heading" className="font-semibold">
+                    <h3 id="pending-payment-heading" className="text-sm font-semibold">
                       {tCustomer("ui.orders.pendingPayment")}
                     </h3>
                     <p className="mt-1 text-xs leading-relaxed text-amber-900/80 dark:text-amber-100/80">
@@ -621,10 +812,18 @@ export default function OrderDetailPage() {
                         {tCustomer("ui.orders.checkingPayment")}
                       </p>
                     )}
+                    {paymentResumeState === "ready" && paymentResume.orderId === order.id && paymentResume.expiresAt && (
+                      <HoldCountdown
+                        expiresAt={paymentResume.expiresAt}
+                        serverNow={paymentResume.serverNow}
+                        onExpired={handleHoldExpired}
+                        className="mt-2.5"
+                      />
+                    )}
                     {paymentResumeState === "ready" && (
                       <Button
                         type="button"
-                        className="mt-3 w-full gap-2 rounded-xl"
+                        className="mt-3 h-10 w-full gap-2 rounded-full"
                         onClick={handleContinuePayment}
                       >
                         <CreditCard size={15} />
@@ -637,7 +836,7 @@ export default function OrderDetailPage() {
                         <Button
                           type="button"
                           variant="outline"
-                          className="mt-3 w-full gap-2 rounded-xl border-amber-300 text-amber-950 hover:bg-amber-100 dark:border-amber-800 dark:text-amber-100 dark:hover:bg-amber-900/40"
+                          className="mt-3 h-10 w-full gap-2 rounded-full border-amber-300 text-amber-950 hover:bg-amber-100 dark:border-amber-800 dark:text-amber-100 dark:hover:bg-amber-900/40"
                           onClick={() => void handleReviewCart()}
                         >
                           {tCustomer("ui.orders.reviewCart")}
@@ -650,7 +849,7 @@ export default function OrderDetailPage() {
                         <Button
                           type="button"
                           variant="outline"
-                          className="mt-3 w-full gap-2 rounded-xl border-amber-300 text-amber-950 hover:bg-amber-100 dark:border-amber-800 dark:text-amber-100 dark:hover:bg-amber-900/40"
+                          className="mt-3 h-10 w-full gap-2 rounded-full border-amber-300 text-amber-950 hover:bg-amber-100 dark:border-amber-800 dark:text-amber-100 dark:hover:bg-amber-900/40"
                           onClick={() => window.location.reload()}
                         >
                           <RefreshCw size={14} />
@@ -664,7 +863,7 @@ export default function OrderDetailPage() {
                         <Button
                           type="button"
                           variant="outline"
-                          className="mt-3 w-full gap-2 rounded-xl border-amber-300 text-amber-950 hover:bg-amber-100 dark:border-amber-800 dark:text-amber-100 dark:hover:bg-amber-900/40"
+                          className="mt-3 h-10 w-full gap-2 rounded-full border-amber-300 text-amber-950 hover:bg-amber-100 dark:border-amber-800 dark:text-amber-100 dark:hover:bg-amber-900/40"
                           onClick={handleContinuePayment}
                         >
                           <RefreshCw size={14} />
@@ -672,67 +871,81 @@ export default function OrderDetailPage() {
                         </Button>
                       </>
                     )}
-                    <p className="mt-3 text-xs">{tCustomer('checkoutSafety.cancelHelp')}</p>
-                    <Button type="button" variant="outline" className="mt-2 w-full" disabled={paymentResumeState === 'checking' || paymentResumeState === 'processing'} onClick={() => void handleReviewCart(true)}>{tCustomer('checkoutSafety.cancelCheckout')}</Button>
-                  </section>
-                )}
-
-                {/* Actions */}
-                <div className="mt-6 flex flex-col gap-2.5">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="w-full gap-2 rounded-xl"
-                    onClick={() => window.print()}
-                  >
-                    <Printer size={15} />
-                    {tCustomer("ui.actions.printReceipt")}
-                  </Button>
-
-                  {isPaid && !["pending", "approved", "processed"].includes(refundStatus?.status ?? "") && (
+                    <p className="mt-3 text-xs opacity-80">{tCustomer('checkoutSafety.cancelHelp')}</p>
                     <Button
                       type="button"
                       variant="outline"
-                      className="w-full gap-2 rounded-xl text-amber-700 hover:bg-amber-50 hover:border-amber-300 dark:hover:border-amber-500/30 dark:text-amber-400 dark:hover:bg-amber-950/40"
-                      onClick={() => setRefundModalOpen(true)}
+                      className="mt-2 h-9 w-full rounded-full border-amber-300/80 text-xs"
+                      disabled={paymentResumeState === 'checking' || paymentResumeState === 'processing'}
+                      onClick={() => void handleReviewCart(true)}
                     >
-                      <RotateCcw size={15} />
-                      {tCustomer("ui.actions.requestRefund")}
+                      {tCustomer('checkoutSafety.cancelCheckout')}
                     </Button>
+                  </section>
+                )}
+
+                {/* Unified Sculpted Pill Actions */}
+                <div className="mt-6 space-y-2.5 border-t border-slate-100 pt-5 dark:border-border/60">
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-slate-200/90 bg-white px-4 text-sm font-medium text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition hover:border-slate-300 hover:bg-slate-50 active:scale-[0.985] dark:border-border dark:bg-secondary/60 dark:hover:bg-secondary"
+                  >
+                    <Printer size={15} aria-hidden="true" className="text-muted-foreground" />
+                    <span>{tCustomer("ui.actions.printReceipt")}</span>
+                  </button>
+
+                  {isPaid && !["pending", "approved", "processed"].includes(refundStatus?.status ?? "") && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRefundMessage(null);
+                        setRefundDialogError(null);
+                        setRefundModalOpen(true);
+                      }}
+                      className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-slate-200/85 bg-white px-4 text-sm font-medium text-muted-foreground shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition hover:border-slate-300 hover:bg-slate-50 hover:text-foreground active:scale-[0.985] dark:border-border dark:bg-secondary/40 dark:hover:bg-secondary dark:hover:text-foreground"
+                    >
+                      <RotateCcw size={14} aria-hidden="true" />
+                      <span>{tCustomer("ui.actions.requestRefund")}</span>
+                    </button>
                   )}
 
-                  <Link href="/customer/activity" className="w-full">
-                    <Button variant="ghost" className="w-full rounded-xl text-muted-foreground hover:text-foreground">
-                      {tCustomer("navigation.activity")}
-                    </Button>
+                  <Link
+                    href="/customer/activity"
+                    className="block pt-1 text-center text-xs font-medium text-muted-foreground transition-colors hover:text-primary"
+                  >
+                    {tCustomer("navigation.activity")}
                   </Link>
                 </div>
               </section>
-            </div>
+            </aside>
           </div>
         </CustomerPageShell>
       </div>
 
       {/* ========================================================================= */}
-      {/* 2. MODERN REFUND REQUEST MODAL (Figure 3 Upgrade)                         */}
+      {/* 2. REFUND REQUEST MODAL                                                   */}
       {/* ========================================================================= */}
       <RefundRequestDialog
         open={refundModalOpen}
         summary={`${formatOrderReference(order.id, order.displayId)} · ${formatMYR(order.total)}`}
         items={order.items.map((item) => ({
           qty: item.qty,
-          label: `${item.activityName}${item.variantLabel ? ` (${item.variantLabel})` : ""}`,
+          label: formatRefundItemLabel(item.activityName, item.variantLabel),
         }))}
         submitting={requestingRefund}
-        onCancel={() => setRefundModalOpen(false)}
+        error={refundDialogError}
+        onCancel={() => {
+          setRefundDialogError(null);
+          setRefundModalOpen(false);
+        }}
         onConfirm={(reason, code) => void handleRefundSubmit(reason, code)}
       />
 
       {/* ========================================================================= */}
-      {/* 3. DEDICATED OFFICIAL PRINTABLE RECEIPT (Figure 4 Optimization)            */}
+      {/* 3. DEDICATED OFFICIAL PRINTABLE RECEIPT                                   */}
       {/* ========================================================================= */}
       <div className="hidden print:block p-8 bg-white dark:bg-card text-gray-900 dark:text-foreground font-sans max-w-4xl mx-auto leading-normal">
-        {/* Official Header */}
         <div className="flex items-start justify-between border-b-2 border-gray-900 pb-6">
           <div>
             <div className="flex items-center gap-2">
@@ -759,7 +972,6 @@ export default function OrderDetailPage() {
           </div>
         </div>
 
-        {/* Parties Grid (Merchant & Customer) */}
         <div className="grid grid-cols-2 gap-8 py-6 border-b border-gray-200 dark:border-border text-xs">
           <div>
             <p className="font-bold uppercase tracking-wider text-gray-400 dark:text-muted-foreground">
@@ -785,7 +997,6 @@ export default function OrderDetailPage() {
           </div>
         </div>
 
-        {/* Itemized Table */}
         <div className="py-6">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
@@ -819,7 +1030,6 @@ export default function OrderDetailPage() {
           </table>
         </div>
 
-        {/* Totals Breakdown */}
         <div className="border-t border-gray-900 pt-4 flex justify-end">
           <div className="w-64 space-y-2 text-xs">
             <div className="flex justify-between text-gray-600 dark:text-muted-foreground">
@@ -839,7 +1049,6 @@ export default function OrderDetailPage() {
           </div>
         </div>
 
-        {/* Legal & Support Footer */}
         <div className="mt-12 border-t border-gray-200 dark:border-border pt-4 text-center text-[10px] text-gray-400 dark:text-muted-foreground">
           <p>{tCustomer("ui.orders.printNotice")}</p>
         </div>

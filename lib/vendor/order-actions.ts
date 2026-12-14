@@ -1,42 +1,81 @@
-export type FulfilmentAction = 'ready' | 'fulfilled';
+import { canUseGenericFoodFulfilment } from '@/lib/food/generic-fulfil-policy';
+
+export type FulfilmentAction = 'fulfilled';
 export type OrderLevelAction = FulfilmentAction | 'review' | null;
 
+export type FulfilmentContext = {
+  categorySlug?: string | null;
+  foodQrScannedAt?: string | null;
+  retailQrScannedAt?: string | null;
+  productType?: string | null;
+  requiresBooking?: boolean | null;
+  isEventPickup?: boolean | null;
+};
+type FulfilmentItem = FulfilmentContext & { fulfilStatus: string };
+
 const PAYABLE_ORDER_STATES = new Set(['paid', 'completed']);
+
+function canFulfilDirectly(context?: FulfilmentContext): boolean {
+  return canUseGenericFoodFulfilment({
+    categorySlug: context?.categorySlug,
+    scannedAt: context?.foodQrScannedAt,
+    retailScannedAt: context?.retailQrScannedAt,
+    productType: context?.productType,
+    requiresBooking: context?.requiresBooking,
+    isEventPickup: context?.isEventPickup,
+  });
+}
+
+export function requiresQrScanBeforeFulfilment(
+  orderStatus: string,
+  fulfilStatus: string,
+  context?: FulfilmentContext,
+): 'food' | 'retail' | null {
+  if (!PAYABLE_ORDER_STATES.has(orderStatus)) return null;
+  if (!['pending', 'ready'].includes(fulfilStatus)) return null;
+  if (canFulfilDirectly(context)) return null;
+  if (context?.categorySlug === 'food') return 'food';
+  if (context?.categorySlug === 'retail') {
+    return 'retail';
+  }
+  return null;
+}
 
 export function getItemFulfilmentAction(
   orderStatus: string,
   fulfilStatus: string,
+  context?: FulfilmentContext,
 ): FulfilmentAction | null {
   if (!PAYABLE_ORDER_STATES.has(orderStatus)) return null;
-  if (fulfilStatus === 'pending') return orderStatus === 'paid' ? 'ready' : 'fulfilled';
-  if (fulfilStatus === 'ready') return 'fulfilled';
-  return null;
+  if (!['pending', 'ready'].includes(fulfilStatus)) return null;
+  return canFulfilDirectly(context) ? 'fulfilled' : null;
 }
 
 export function getOrderFulfilmentAction(
   orderStatus: string,
-  fulfilStatuses: string[],
+  items: Array<string | FulfilmentItem>,
 ): OrderLevelAction {
-  if (!fulfilStatuses.length) return null;
-  const actions = new Set(
-    fulfilStatuses
-      .map((status) => getItemFulfilmentAction(orderStatus, status))
-      .filter((action): action is FulfilmentAction => Boolean(action)),
-  );
-  if (actions.size === 1) return [...actions][0];
-  if (actions.size > 1) return 'review';
-  return null;
+  if (!items.length) return null;
+  let eligible = 0;
+  let needsScan = false;
+  for (const item of items) {
+    const context = typeof item === 'string' ? { fulfilStatus: item } : item;
+    if (getItemFulfilmentAction(orderStatus, context.fulfilStatus, context)) eligible++;
+    else if (requiresQrScanBeforeFulfilment(orderStatus, context.fulfilStatus, context)) needsScan = true;
+  }
+  if (!eligible) return null;
+  return needsScan ? 'review' : 'fulfilled';
 }
 
 export function getBatchFulfilmentActions(
-  items: Array<{ orderStatus: string; fulfilStatus: string }>,
+  items: Array<FulfilmentItem & { orderStatus: string }>,
 ) {
   return items.reduce(
     (counts, item) => {
-      const action = getItemFulfilmentAction(item.orderStatus, item.fulfilStatus);
+      const action = getItemFulfilmentAction(item.orderStatus, item.fulfilStatus, item);
       if (action) counts[action] += 1;
       return counts;
     },
-    { ready: 0, fulfilled: 0 },
+    { fulfilled: 0 },
   );
 }

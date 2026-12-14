@@ -14,7 +14,9 @@ vi.mock("@/components/customer/use-customer-capability-gate", () => ({
 }));
 vi.mock("@/lib/promotion-campaigns/public", () => ({ getPublicPromotionCampaigns: mocks.getPublicPromotionCampaigns }));
 
-import CustomerEventsPage from "@/app/customer/events/page";
+// /customer/events now redirects into Explore; the list client is still tested directly until it is removed (plan F1).
+import { PromotionCampaignsClient } from "@/app/customer/events/promotion-campaigns-client";
+import { getPublicPromotionCampaigns } from "@/lib/promotion-campaigns/public";
 
 const vendor: PromotionCampaignPublicVendor = {
   vendorId: "4f774340-2bce-de7d-dc27-8208f1286b59",
@@ -65,7 +67,10 @@ const endedCampaign: PromotionCampaignPublic = {
   locations: [{ ...campaign.locations[0], id: "77777777-7777-4777-8777-777777777777", startsOn: "2026-10-01", endsOn: "2026-11-10" }],
 };
 
-const render = async (date?: string) => renderToStaticMarkup(await CustomerEventsPage({ searchParams: Promise.resolve(date === undefined ? {} : { date }) }));
+const render = async (date?: string) => {
+  const result = await getPublicPromotionCampaigns();
+  return renderToStaticMarkup(<PromotionCampaignsClient initialCampaigns={result.campaigns} initialError={result.error} initialDate={date ?? null} />);
+};
 const titlesIn = (markup: string) => [...markup.matchAll(/<a [^>]*href="\/customer\/events\/([^"]+)"/g)].map((match) => match[1]);
 
 describe("customer promotion campaign listing", () => {
@@ -78,14 +83,17 @@ describe("customer promotion campaign listing", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it("titles the page with the standard header, a calendar button and no date heading or List/Map switch", async () => {
+  it("titles the page with the standard header, a List/Map switch on List, a calendar button and no map", async () => {
     const markup = await render();
 
     expect(markup).toMatch(/<h1 [^>]*>ui\.promotionCampaigns\.pageTitle<\/h1>/);
     expect(markup.match(/<h1 /g)).toHaveLength(1);
     expect(markup).toContain('aria-label="ui.promotionCampaigns.datePicker.openCalendar"');
     expect(markup).not.toContain("ui.promotionCampaigns.datePicker.previousDay");
-    expect(markup).not.toContain("ui.promotionCampaigns.views.");
+    expect(markup).toContain('role="group" aria-label="ui.promotionCampaigns.views.label"');
+    expect(markup).toMatch(/<button type="button" aria-pressed="true"[^>]*>.*?ui\.promotionCampaigns\.views\.list<\/button>/);
+    expect(markup).toMatch(/<button type="button" aria-pressed="false"[^>]*>.*?ui\.promotionCampaigns\.views\.map<\/button>/);
+    expect(markup).not.toContain("ui.promotionCampaigns.map.mapRegion");
     expect(mocks.getPublicPromotionCampaigns).toHaveBeenCalledOnce();
   });
 
@@ -132,8 +140,9 @@ describe("customer promotion campaign listing", () => {
     expect(markup).not.toContain("ui.promotionCampaigns.datePicker.backToToday");
   });
 
-  it("falls back to all events for an invalid or past ?date=", async () => {
-    for (const date of ["2026-02-30", "tomorrow", "2026-11-01"]) {
+  // Malformed ?date= values are dropped by the redirect (app/customer/__tests__/explore-redirects.test.ts).
+  it("falls back to all events for a past date", async () => {
+    for (const date of ["2026-11-01"]) {
       const markup = await render(date);
       expect(markup, date).toContain("ui.promotionCampaigns.allEvents");
       expect(markup, date).not.toContain("ui.promotionCampaigns.datePicker.previousDay");

@@ -73,6 +73,14 @@ export function filterPlaceListings(
 }
 
 /** Keeps URL-driven area selection stable as a state grows beyond a few chips. */
+/** Rule A: a place is listed only while it has at least one bookable product. */
+export function keepBookablePlaces<T extends { id: string }>(
+  places: readonly T[],
+  productCounts: Readonly<Record<string, number>>,
+): T[] {
+  return places.filter((place) => (productCounts[place.id] ?? 0) > 0);
+}
+
 export function parsePlaceAreaIds(values: readonly string[], supportedAreaIds: ReadonlySet<string>): Set<string> {
   return new Set(values.filter((value) => supportedAreaIds.has(value)));
 }

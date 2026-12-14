@@ -10,6 +10,7 @@ import { reserveGuestRateLimit } from '@/lib/checkout/guest-session';
 import { createHash } from 'node:crypto';
 import { normalizeIC } from '@/lib/kyc/hash';
 import { getRequiredKycDocumentSides, isSupportedDocumentNumber, type KycDocumentType } from '@/lib/kyc/document-policy';
+import { isKycLivenessRequired } from '@/lib/kyc/liveness';
 
 const IC_PATTERNS: Record<string, RegExp> = {
   national_id: /^\d{6}-?\d{2}-?\d{4}$/,
@@ -60,10 +61,20 @@ async function prepareUpload(request: Request, signal: AbortSignal, ownerId: str
   const operationId = formData.get('operationId');
   const draftId = formData.get('draftId');
   const draftVersion = formData.get('draftVersion');
+  const livenessChallengeIdRaw = formData.get('livenessChallengeId');
   const frontFile = formData.get('frontFile');
   const backFile = formData.get('backFile');
   const requiredSides = typeof docType === 'string' && ['national_id', 'passport', 'driving_license'].includes(docType)
     ? getRequiredKycDocumentSides(docType as KycDocumentType) : ['front', 'back'];
+  const livenessChallengeId = typeof livenessChallengeIdRaw === 'string' && livenessChallengeIdRaw.trim()
+    ? livenessChallengeIdRaw.trim()
+    : null;
+  if (livenessChallengeId !== null && !/^[0-9a-f-]{36}$/i.test(livenessChallengeId)) {
+    return apiFail('INVALID_LIVENESS_CHALLENGE', 'Live verification reference is invalid', 422);
+  }
+  if (isKycLivenessRequired() && !livenessChallengeId) {
+    return apiFail('LIVENESS_REQUIRED', 'Live video verification is required before submitting KYC', 422);
+  }
   if (typeof icNumber !== 'string' || typeof holderName !== 'string' || holderName.trim().length < 2 || holderName.trim().length > 100
     || typeof docType !== 'string' || typeof operationId !== 'string' || !/^[0-9a-f-]{36}$/i.test(operationId)
     || draftId !== null && (typeof draftId !== 'string' || !/^[0-9a-f-]{36}$/i.test(draftId))
@@ -122,7 +133,7 @@ async function prepareUpload(request: Request, signal: AbortSignal, ownerId: str
     return apiFail('INVALID_DOCUMENT_EVIDENCE', 'KYC document evidence is invalid', 422);
   }
   return { icNumber, holderName: holderName.trim(), docType, operationId, draftId: typeof draftId === 'string' ? draftId : null,
-    draftOcrSourceRevision, draftEvidenceRevision, frontMimeType, backMimeType, images };
+    livenessChallengeId, draftOcrSourceRevision, draftEvidenceRevision, frontMimeType, backMimeType, images };
 }
 
 export async function POST(request: Request) {
@@ -167,7 +178,7 @@ export async function POST(request: Request) {
     return response;
   }
   if (prepared instanceof Response) return prepared;
-  const { icNumber, holderName, docType, operationId, draftId, frontMimeType, backMimeType, images } = prepared;
+  const { icNumber, holderName, docType, operationId, draftId, livenessChallengeId, frontMimeType, backMimeType, images } = prepared;
   if (idempotencyKey && idempotencyKey !== operationId) return apiFail('IDEMPOTENCY_KEY_MISMATCH', 'Submission operation could not be matched', 409);
 
   let fingerprint: { algorithm: 'hmac_sha256_v1'; value: string };
@@ -242,6 +253,27 @@ export async function POST(request: Request) {
       if (backUpload.error) {
         if (!await cleanup()) return apiFail('CLEANUP_FAILED', 'KYC submission state could not be safely resolved', 500);
         return apiFail('UPLOAD_FAILED', 'Unable to upload KYC documents', 502);
+      }
+    }
+
+    // Bind the liveness challenge only after document images are durably staged
+    // so transient Storage failures never consume or orphan an uploaded challenge.
+    if (livenessChallengeId) {
+      const { error: bindError } = await service.rpc('bind_kyc_liveness_challenge_to_submission', {
+        p_submission_id: submissionId,
+        p_challenge_id: livenessChallengeId,
+        p_owner_user_id: user.id,
+      });
+      if (bindError) {
+        if (!await cleanup()) return apiFail('CLEANUP_FAILED', 'KYC submission state could not be safely resolved', 500);
+        const message = bindError.message ?? '';
+        if (message.includes('kyc_liveness_upload_expired')) {
+          return apiFail('LIVENESS_EXPIRED', 'Your live verification video expired; please record again before submitting', 409);
+        }
+        if (message.includes('kyc_liveness_not_ready') || message.includes('kyc_liveness_challenge_not_found')) {
+          return apiFail('LIVENESS_REQUIRED', 'Complete live video verification before submitting KYC', 422);
+        }
+        return apiFail('LIVENESS_BIND_FAILED', 'Live verification video could not be attached to your submission', 503);
       }
     }
 

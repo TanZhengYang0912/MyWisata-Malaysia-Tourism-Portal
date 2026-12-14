@@ -9,35 +9,13 @@ const exploreSource = read("app/customer/explore/explore-client.tsx");
 const vendorCardSource = read("components/customer/vendor-card.tsx");
 const catalogueSource = read("backend/domains/catalogue.ts");
 const filterSource = read("components/customer/discovery-filters.tsx");
+const directorySource = read("lib/customer/partner-directory.ts");
 
 describe("customer vendor search contract", () => {
-  it("reuses the directory catalogue for the no-query recommendation feed", () => {
-    expect(pageSource).toContain("const resultsPromise = getCachedComputedActivities()");
-    expect(pageSource).toContain("filterComputedActivities({ q: q || undefined }");
-    expect(pageSource).toContain("resultsPromise.then((results) => getRecommendedFeed");
-    expect(pageSource).toContain("candidates: results");
-  });
-
-  it("loads outlet-owned gallery photos for sponsored outlets even when a Hero exists", () => {
-    expect(pageSource).toContain("attachSponsoredOutletGalleryCovers");
-    expect(pageSource).toContain('.from("media_assets")');
-    expect(pageSource).toContain('.in("outlet_id", sponsoredOutletIds)');
-    expect(pageSource).toContain('.is("product_id", null)');
-  });
-
-  it("provides approved vendors with a safe sponsored placement projection", () => {
-    expect(pageSource).toContain("getVendors(db)");
-    expect(pageSource).toContain("getRecommendedFeed");
-    expect(pageSource).toContain("rankVendorsByPersonalizedFeed");
-    expect(pageSource).toContain('rpc("list_active_sponsored_discovery_placements")');
-    expect(pageSource).toContain("initialResults={partnerResults}");
-    expect(pageSource).toContain("initialVendors=");
-    expect(pageSource).toContain("recommendedVendors=");
-    expect(pageSource).toContain("sponsoredPlacements=");
-    expect(pageSource).not.toContain("review_note");
-    expect(pageSource).not.toContain("approved_by");
-    expect(clientSource).toContain("<SponsoredPartnerRail");
-    expect(filterSource).toContain("categoryOptions.map");
+  // The Partners route only redirects now (vendor search lives in Explore); it keeps the visitor's search and state.
+  it("redirects Partners to Explore List with only the search and state", () => {
+    expect(pageSource).toContain('redirect(appendCustomerQuery("/customer/explore", { tab: "experiences", q, state }))');
+    expect(pageSource).not.toContain("getVendors(");
   });
 
   it("renders vendors as the primary search result", () => {
@@ -75,8 +53,8 @@ describe("customer vendor search contract", () => {
     expect(clientSource).toContain("timeTo");
     expect(filterSource).toContain('type="time"');
     expect(filterSource).toContain('t("ui.labels.openNow")');
-    expect(clientSource).toContain("isOperatingHoursWindowAvailable");
-    expect(clientSource).toContain("operatingHours");
+    expect(directorySource).toContain("isOperatingHoursWindowAvailable");
+    expect(directorySource).toContain("operatingHours");
   });
 
   it("uses the same customer discovery filter panel as Explore", () => {
@@ -150,8 +128,8 @@ describe("customer vendor search contract", () => {
 
   it("uses vendor media and never turns a destination photo into a vendor cover", () => {
     // Vendor cards still read the vendor's own logo and cover (the select also asks for outlet badges when available).
-    expect(catalogueSource).toContain('"id,name,status,kind,logo_url,cover_url,outlets(id,name,city,state,status,review_status,operating_hours,badge_slugs)"');
-    expect(catalogueSource).toContain('"id,name,status,kind,logo_url,cover_url,outlets(id,name,city,state,status,review_status,operating_hours)"');
+    expect(catalogueSource).toContain('"id,name,status,kind,logo_url,cover_url,outlets!outlets_vendor_id_fkey(id,name,city,state,status,review_status,operating_hours,badge_slugs)"');
+    expect(catalogueSource).toContain('"id,name,status,kind,logo_url,cover_url,outlets!outlets_vendor_id_fkey(id,name,city,state,status,review_status,operating_hours)"');
     expect(vendorCardSource).toContain("getVendorVisual");
     // The shared card shows the vendor cover (or initials); the logo tile was dropped with the caption card.
     expect(vendorCardSource).toContain("visual.coverUrl");

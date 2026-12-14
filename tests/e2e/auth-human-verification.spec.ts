@@ -42,11 +42,11 @@ test('login shows the security verification screen until the first proof and kee
       __challengeCallbacks: Record<string, { appearance?: string }>;
     }).__challengeCallbacks);
     return options[0]?.appearance;
-  })).toBe('interaction-only');
+  })).toBeUndefined();
 
   await page.getByRole('button', { name: 'Complete fixture security check' }).click();
   await expect(page.locator('form')).toBeVisible();
-  await expect(page.locator('[data-human-verification="login"]')).toBeHidden();
+  await expect(page.locator('[data-human-verification="login"]')).toBeVisible();
   await expect.poll(() => demoUserLoads).toBe(1);
   await page.getByPlaceholder('Email address').fill('fixture@example.com');
   await page.getByPlaceholder('Password', { exact: true }).fill('FixturePassword1');
@@ -66,6 +66,34 @@ test('login shows the security verification screen until the first proof and kee
   await expect.poll(() => proofs.length).toBe(2);
   expect(proofs[1]).toContain('fixture-proof-');
   expect(proofs[1]).not.toBe(proofs[0]);
+});
+
+test('Google sign-in needs a fresh proof and sends it to the server before leaving for Google', async ({ page }) => {
+  await fixtures(page);
+  const starts: Record<string, unknown>[] = [];
+  await page.route('**/auth/v1/token*', (route) => route.fulfill({ status: 400, json: { code: 'invalid_credentials', message: 'Invalid login credentials' } }));
+  await page.route('**/api/auth/google', async (route) => {
+    starts.push(route.request().postDataJSON());
+    await route.fulfill({ json: { data: { url: 'https://accounts.google.test/fixture' }, error: null } });
+  });
+  await page.route('https://accounts.google.test/**', (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Google fixture</h1>' }));
+
+  await page.goto('/login?next=%2Fcustomer%2Forders');
+  await page.getByRole('button', { name: 'Complete fixture security check' }).click();
+  await page.getByPlaceholder('Email address').fill('fixture@example.com');
+  await page.getByPlaceholder('Password', { exact: true }).fill('FixturePassword1');
+  await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
+
+  // The password attempt used the proof, so Google must not start without a new one.
+  await page.getByRole('button', { name: 'Continue with Google' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Complete the security check' })).toBeVisible();
+  expect(starts).toHaveLength(0);
+
+  await page.getByRole('button', { name: 'Complete fixture security check' }).click();
+  await page.getByRole('button', { name: 'Continue with Google' }).click();
+  await expect(page.getByRole('heading', { name: 'Google fixture' })).toBeVisible();
+  expect(starts).toHaveLength(1);
+  expect(starts[0]).toMatchObject({ action: 'login', next: '/customer/orders', captchaToken: expect.stringContaining('fixture-proof-') });
 });
 
 test('a provider failure clears the proof and retains only its public error code', async ({ page }) => {

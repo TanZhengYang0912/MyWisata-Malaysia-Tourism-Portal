@@ -1,8 +1,15 @@
 'use client';
 
+import NextImage from "next/image";
+
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CalendarDays, Check, Clock3, ImageIcon, ImagePlus, Loader2, RefreshCw, Trash2 } from 'lucide-react';
+import { CalendarIcon } from '@solar-icons/react/linear/calendar';
+import { CheckIcon } from '@solar-icons/react/linear/check';
+import { GalleryIcon } from '@solar-icons/react/linear/gallery';
+import { GalleryAddIcon } from '@solar-icons/react/linear/gallery-add';
+import { RefreshIcon } from '@solar-icons/react/linear/refresh';
+import { TrashBinTrashIcon } from '@solar-icons/react/linear/trash-bin-trash';
 import { useAuth } from '@/hooks/use-auth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,6 +23,7 @@ import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
 import { VendorPageHeader } from '@/components/vendor/vendor-page-header';
 import { EVENT_PROMOTION_LIMITS, eventPromotionSubmitSchema } from '@/lib/validation/vendor-schemas';
 import { eventPromotionFormErrors, type EventPromotionFormField } from '@/lib/vendor/event-promotion-form-errors';
+import { ImageUploadError, POSTER_IMAGE_TYPES, uploadVendorEventPoster } from '@/lib/media/prepare-image-upload';
 import styles from './page.module.css';
 
 interface EventPromotion {
@@ -42,7 +50,7 @@ const TITLE_MAX = EVENT_PROMOTION_LIMITS.titleMax;
 const DETAILS_MAX = EVENT_PROMOTION_LIMITS.detailsMax;
 // Focus order for the first invalid field after a blocked submit.
 const FIELD_INPUT_IDS: Array<[EventPromotionFormField, string | null]> = [['title', 'event-title'], ['details', 'event-details'], ['dates', null], ['posterUrl', 'event-image']];
-const POSTER_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const POSTER_TYPES = POSTER_IMAGE_TYPES;
 
 function dayCount(startDate: string, endDate: string): number {
   if (!startDate || !endDate) return 0;
@@ -118,19 +126,25 @@ export default function VendorEventPromotionsPage() {
     clearFieldError(field);
   }
 
+  function uploadErrorMessage(err: unknown): string {
+    if (err instanceof ImageUploadError) {
+      if (err.code === 'invalid_type') return t('ui.eventPromotions.uploadInvalidType');
+      if (err.code === 'too_large') return t('ui.eventPromotions.uploadTooLarge');
+      if (err.code === 'timeout') return t('ui.eventPromotions.uploadTimeout');
+      return err.message || t('ui.eventPromotions.uploadError');
+    }
+    return err instanceof Error && err.message ? err.message : t('ui.eventPromotions.uploadError');
+  }
+
   // Click-to-choose and drag-and-drop share this single upload request.
   async function uploadPoster(file: File) {
     if (!vendorId || uploading) return;
     setUploading(true);
     try {
-      const formData = new FormData();
-      formData.append('file', file);
-      const response = await fetch(`/api/vendors/${vendorId}/event-promotions/upload`, { method: 'POST', body: formData });
-      const body = await response.json() as { data?: { url?: string }; error?: { message?: string } };
-      if (!response.ok || !body.data?.url) throw new Error(body.error?.message ?? t('ui.eventPromotions.uploadError'));
-      updateField('posterUrl', body.data.url);
+      const result = await uploadVendorEventPoster(vendorId, file);
+      updateField('posterUrl', result.url);
     } catch (err) {
-      showFeedback('error', err instanceof Error ? err.message : t('ui.eventPromotions.uploadError'));
+      showFeedback('error', uploadErrorMessage(err));
     } finally {
       setUploading(false);
     }
@@ -145,13 +159,9 @@ export default function VendorEventPromotionsPage() {
   function handlePosterDrop(event: React.DragEvent<HTMLDivElement>) {
     event.preventDefault();
     setIsDragging(false);
+    if (uploading) return;
     const file = event.dataTransfer.files?.[0];
     if (!file) return;
-    // The server validates the type too; this only skips an upload that cannot succeed.
-    if (!POSTER_TYPES.includes(file.type)) {
-      showFeedback('error', t('ui.eventPromotions.uploadError'));
-      return;
-    }
     void uploadPoster(file);
   }
 
@@ -197,6 +207,12 @@ export default function VendorEventPromotionsPage() {
       // A proxy or crash page can return HTML; treat an unreadable body as a generic failure.
       const body = await response.json().catch(() => ({})) as { error?: { code?: string; message?: string; details?: unknown } };
       if (!response.ok) {
+        if (body.error?.code === 'DUPLICATE_EVENT_PROMOTION') {
+          setFieldErrors({ title: 'ui.eventPromotions.validation.titleDuplicate' });
+          document.getElementById('event-title')?.focus();
+          showFeedback('error', t('ui.eventPromotions.errors.fixFields'));
+          return;
+        }
         if (body.error?.code === 'VALIDATION_FAILED') {
           // A 422 that slipped past the browser check still names its fields; show them in place.
           const details = body.error.details as { fieldErrors?: Record<string, string[]> } | undefined;
@@ -261,33 +277,22 @@ export default function VendorEventPromotionsPage() {
   const submitLabel = submitting ? t('ui.eventPromotions.loading') : editingId ? t('ui.eventPromotions.actions.resubmit') : t('ui.eventPromotions.actions.submit');
   const dayCountLabel = t('ui.eventPromotions.dayCount', { count: days });
 
-  const checklist = [
-    { key: 'event', label: t('ui.eventPromotions.checkEvent'), done: isEventReady },
-    { key: 'dates', label: t('ui.eventPromotions.checkDates'), done: isDatesReady },
-    { key: 'poster', label: t('ui.eventPromotions.posterHeading'), done: isPosterReady },
-  ];
-
   const sectionStatus = (done: boolean, label: string) => done && (
     <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-      <Check size={14} aria-hidden="true" />{label}
+      <CheckIcon size={14} aria-hidden="true" />{label}
     </span>
   );
 
-  const submitIcon = submitting ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Check aria-hidden="true" />;
+  const submitIcon = submitting ? <RefreshIcon className="animate-spin" aria-hidden="true" /> : <CheckIcon aria-hidden="true" />;
 
   return (
     <div className="w-full space-y-6 pb-28 xl:pb-8">
-      <VendorPageHeader
-        title={t('ui.eventPromotions.title')}
-        titleClassName="text-3xl sm:text-4xl"
-        // Wrapped so the header's full-width mobile action rule stretches the wrapper, not the pill.
-        actions={<div><span className="inline-flex items-center rounded-full bg-secondary px-3 py-1.5 text-sm font-bold tabular-nums text-primary">{t('ui.eventPromotions.ratePerDay', { rate: formatMYR(costPerDaySen / 100) })}</span></div>}
-      />
+      <VendorPageHeader title={t('ui.eventPromotions.title')} />
 
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_22.5rem] xl:gap-6">
-        <form id={FORM_ID} onSubmit={handleSubmit} noValidate className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22.5rem]">
+        <form id={FORM_ID} onSubmit={handleSubmit} noValidate className="vp-stage-tint min-w-0 overflow-hidden rounded-[22px]">
           {editingId && (
-            <div className="flex items-center justify-between gap-3 border-b border-border bg-secondary/50 px-5 py-2.5 sm:px-7">
+            <div className="flex items-center justify-between gap-3 bg-primary/[0.05] px-5 py-2.5 sm:px-7 dark:bg-primary/15">
               <p className="text-sm font-semibold text-primary">{t('ui.eventPromotions.editHeading')}</p>
               <Button type="button" variant="outline" size="sm" onClick={cancelEdit}>{t('ui.eventPromotions.actions.cancel')}</Button>
             </div>
@@ -295,7 +300,7 @@ export default function VendorEventPromotionsPage() {
 
           <section aria-labelledby="promotion-event-heading" className="px-5 py-6 sm:px-7">
             <div className="mb-4 flex items-baseline justify-between gap-3">
-              <h2 id="promotion-event-heading" className="text-lg font-bold text-foreground">{t('ui.eventPromotions.eventHeading')}</h2>
+              <h2 id="promotion-event-heading" className="text-[1.0625rem] font-semibold leading-6 tracking-[-0.018em] text-foreground">{t('ui.eventPromotions.eventHeading')}</h2>
               {sectionStatus(isEventReady, t('ui.eventPromotions.sectionDone'))}
             </div>
             <div className="space-y-4">
@@ -304,7 +309,7 @@ export default function VendorEventPromotionsPage() {
                   <label htmlFor="event-title" className="text-sm font-semibold text-foreground">{t('ui.eventPromotions.fields.title')}</label>
                   <span className={`text-xs tabular-nums ${form.title.length > TITLE_MAX - 20 ? 'text-amber-700 dark:text-amber-300' : 'text-muted-foreground'}`}>{t('ui.eventPromotions.charCount', { current: form.title.length, max: TITLE_MAX })}</span>
                 </div>
-                <Input id="event-title" className="h-12 rounded-xl border-primary/20 bg-card hover:border-primary/40" placeholder={t('ui.eventPromotions.titlePlaceholder')} value={form.title} onChange={(e) => updateField('title', e.target.value)} maxLength={TITLE_MAX} minLength={EVENT_PROMOTION_LIMITS.titleMin} aria-invalid={Boolean(fieldError('title'))} aria-describedby={fieldError('title') ? 'event-title-error' : undefined} required />
+                <Input id="event-title" className="h-11 rounded-xl border-border/75 bg-background/75 shadow-none transition-colors hover:border-border focus-visible:border-primary focus-visible:bg-background dark:bg-white/[0.04]" placeholder={t('ui.eventPromotions.titlePlaceholder')} value={form.title} onChange={(e) => updateField('title', e.target.value)} maxLength={TITLE_MAX} minLength={EVENT_PROMOTION_LIMITS.titleMin} aria-invalid={Boolean(fieldError('title'))} aria-describedby={fieldError('title') ? 'event-title-error' : undefined} required />
                 {fieldError('title') && <p id="event-title-error" role="alert" className="mt-1.5 text-xs font-medium text-destructive">{fieldError('title')}</p>}
               </div>
               <div>
@@ -312,18 +317,18 @@ export default function VendorEventPromotionsPage() {
                   <label htmlFor="event-details" className="text-sm font-semibold text-foreground">{t('ui.eventPromotions.fields.details')}</label>
                   <span className={`text-xs tabular-nums ${form.details.length > DETAILS_MAX - 200 ? 'text-amber-700 dark:text-amber-300' : 'text-muted-foreground'}`}>{t('ui.eventPromotions.charCount', { current: form.details.length, max: DETAILS_MAX })}</span>
                 </div>
-                <Textarea id="event-details" className="min-h-28 rounded-xl border-primary/20 bg-card hover:border-primary/40" placeholder={t('ui.eventPromotions.detailsPlaceholder')} value={form.details} onChange={(e) => updateField('details', e.target.value)} maxLength={DETAILS_MAX} minLength={EVENT_PROMOTION_LIMITS.detailsMin} aria-invalid={Boolean(fieldError('details'))} aria-describedby={fieldError('details') ? 'event-details-error' : undefined} rows={4} required />
+                <Textarea id="event-details" className="min-h-24 rounded-xl border-border/75 bg-background/75 shadow-none transition-colors hover:border-border focus-visible:border-primary focus-visible:bg-background dark:bg-white/[0.04]" placeholder={t('ui.eventPromotions.detailsPlaceholder')} value={form.details} onChange={(e) => updateField('details', e.target.value)} maxLength={DETAILS_MAX} minLength={EVENT_PROMOTION_LIMITS.detailsMin} aria-invalid={Boolean(fieldError('details'))} aria-describedby={fieldError('details') ? 'event-details-error' : undefined} rows={4} required />
                 {fieldError('details') && <p id="event-details-error" role="alert" className="mt-1.5 text-xs font-medium text-destructive">{fieldError('details')}</p>}
               </div>
             </div>
           </section>
 
-          <section aria-labelledby="promotion-dates-heading" className="border-t border-border px-5 py-6 sm:px-7">
+          <section aria-labelledby="promotion-dates-heading" className="border-t border-border/50 px-5 py-6 sm:px-7">
             <div className="mb-4 flex items-baseline justify-between gap-3">
-              <h2 id="promotion-dates-heading" className="text-lg font-bold text-foreground">{t('ui.eventPromotions.datesHeading')}</h2>
+              <h2 id="promotion-dates-heading" className="text-[1.0625rem] font-semibold leading-6 tracking-[-0.018em] text-foreground">{t('ui.eventPromotions.datesHeading')}</h2>
               {sectionStatus(isDatesReady, dayCountLabel)}
             </div>
-            <div className="grid items-start gap-4 sm:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+            <div className="grid items-start gap-6 sm:grid-cols-[minmax(0,25rem)_minmax(0,1fr)]">
               <div className={styles.calendar}>
                 <EventPromotionAvailabilityCalendar
                   vendorId={vendorId}
@@ -336,36 +341,38 @@ export default function VendorEventPromotionsPage() {
                   onCostPerDayChange={setCostPerDaySen}
                 />
               </div>
-              <div className="space-y-3">
-                <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-1" aria-live="polite">
+              <div className="space-y-4 sm:border-l sm:border-border/50 sm:pl-6">
+                <dl className="grid grid-cols-2 gap-4 sm:grid-cols-1 sm:divide-y sm:divide-border/50 sm:gap-0" aria-live="polite">
                   {[
-                    { key: 'start', label: t('ui.eventPromotions.startDate'), value: form.startDate, isNext: !form.startDate },
-                    { key: 'end', label: t('ui.eventPromotions.endDate'), value: form.endDate, isNext: false },
+                    { key: 'start', label: t('ui.eventPromotions.startDate'), value: form.startDate },
+                    { key: 'end', label: t('ui.eventPromotions.endDate'), value: form.endDate },
                   ].map((item) => (
-                    <div key={item.key} className={`rounded-xl border px-3.5 py-2.5 ${item.isNext ? 'border-primary ring-3 ring-primary/15' : 'border-border'}`}>
-                      <dt className="text-xs font-semibold text-muted-foreground">{item.label}</dt>
-                      <dd className={`text-[15px] ${item.value ? 'font-bold text-foreground' : 'text-muted-foreground'}`}>{item.value ? formatDay(item.value) : t('ui.eventPromotions.pickDate')}</dd>
+                    <div key={item.key} className="sm:py-3 sm:first:pt-0 sm:last:pb-0">
+                      <dt className="text-xs font-medium text-muted-foreground">{item.label}</dt>
+                      <dd className={`mt-0.5 text-sm tabular-nums ${item.value ? 'font-semibold text-foreground' : 'text-muted-foreground/80'}`}>
+                        {item.value ? formatDay(item.value) : t('ui.eventPromotions.pickDate')}
+                      </dd>
                     </div>
                   ))}
                 </dl>
                 {dateError && <p role="alert" className="text-xs font-medium text-destructive">{dateError}</p>}
-                <p className="text-sm text-muted-foreground">{t('ui.eventPromotions.availabilityNote')}</p>
+                <p className="text-xs leading-relaxed text-muted-foreground">{t('ui.eventPromotions.availabilityNote')}</p>
               </div>
             </div>
           </section>
 
-          <section aria-labelledby="promotion-poster-heading" className="border-t border-border px-5 py-6 sm:px-7">
+          <section aria-labelledby="promotion-poster-heading" className="border-t border-border/50 px-5 py-6 sm:px-7">
             <div className="mb-4 flex items-baseline justify-between gap-3">
-              <h2 id="promotion-poster-heading" className="text-lg font-bold text-foreground">{t('ui.eventPromotions.posterHeading')}</h2>
+              <h2 id="promotion-poster-heading" className="text-[1.0625rem] font-semibold leading-6 tracking-[-0.018em] text-foreground">{t('ui.eventPromotions.posterHeading')}</h2>
               {sectionStatus(isPosterReady, t('ui.eventPromotions.sectionAdded'))}
             </div>
-            <div className="grid items-start gap-4 sm:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+            <div className={isPosterReady ? 'grid items-start gap-4 sm:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]' : 'space-y-2'}>
               <div
-                onDragEnter={(e) => { e.preventDefault(); setIsDragging(true); }}
+                onDragEnter={(e) => { e.preventDefault(); if (!uploading) setIsDragging(true); }}
                 onDragOver={(e) => e.preventDefault()}
                 onDragLeave={() => setIsDragging(false)}
                 onDrop={handlePosterDrop}
-                className={`relative aspect-[4/3] w-full overflow-hidden rounded-2xl border-[1.5px] transition-colors ${isPosterReady ? 'border-solid border-border bg-secondary/60' : isDragging ? 'border-dashed border-primary bg-secondary' : 'border-dashed border-primary/25 bg-muted hover:border-primary hover:bg-secondary'} focus-within:ring-2 focus-within:ring-primary`}
+                className={`relative w-full overflow-hidden rounded-2xl transition-[background-color,border-color,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${isPosterReady ? 'aspect-[4/3] border border-border/60 bg-foreground/[0.03]' : isDragging ? 'min-h-[124px] scale-[1.005] border-2 border-primary/50 bg-primary/[0.05]' : 'min-h-[124px] border border-dashed border-border bg-foreground/[0.02] hover:border-primary/40 hover:bg-foreground/[0.035] dark:bg-white/[0.02]'} focus-within:ring-2 focus-within:ring-primary`}
               >
                 {isPosterReady && (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -381,26 +388,33 @@ export default function VendorEventPromotionsPage() {
                   disabled={uploading}
                 />
                 {!isPosterReady && (
-                  <div className="pointer-events-none absolute inset-0 grid place-content-center justify-items-center gap-2 p-4 text-center">
-                    <span className="grid size-12 place-items-center rounded-xl bg-card text-primary shadow-sm"><ImagePlus size={22} aria-hidden="true" /></span>
-                    <span className="text-sm font-semibold text-foreground">{t('ui.eventPromotions.dropPoster')}</span>
-                    <span className="text-xs text-muted-foreground">{t('ui.eventPromotions.posterFormats')}</span>
+                  <div
+                    aria-hidden={uploading || undefined}
+                    className={`pointer-events-none flex min-h-[124px] flex-col items-center justify-center gap-1.5 px-6 py-5 text-center transition-opacity duration-150 sm:flex-row sm:gap-4 sm:text-left ${uploading ? 'opacity-0' : 'opacity-100'}`}
+                  >
+                    <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/8 text-primary">
+                      <GalleryAddIcon size={20} aria-hidden="true" />
+                    </span>
+                    <div className="space-y-0.5">
+                      <p className="text-sm font-semibold text-foreground">{t('ui.eventPromotions.dropPoster')}</p>
+                      <p className="text-xs text-muted-foreground">{t('ui.eventPromotions.posterFormats')}</p>
+                    </div>
                   </div>
                 )}
                 {uploading && (
-                  <div className="absolute inset-0 grid place-items-center bg-card/75 text-sm font-semibold text-foreground" role="status">
-                    <span className="inline-flex items-center gap-2"><Loader2 className="animate-spin" size={16} aria-hidden="true" />{t('ui.eventPromotions.uploading')}</span>
+                  <div className="absolute inset-0 grid place-items-center bg-card/90 text-sm font-semibold text-foreground backdrop-blur-[2px]" role="status">
+                    <span className="inline-flex items-center gap-2"><RefreshIcon className="animate-spin" size={16} aria-hidden="true" />{t('ui.eventPromotions.uploading')}</span>
                   </div>
                 )}
               </div>
-              {fieldError('posterUrl') && !isPosterReady && <p role="alert" className="text-xs font-medium text-destructive sm:col-span-2">{fieldError('posterUrl')}</p>}
+              {fieldError('posterUrl') && !isPosterReady && <p role="alert" className="text-xs font-medium text-destructive">{fieldError('posterUrl')}</p>}
               {isPosterReady && (
-                <div className="flex flex-wrap gap-2">
-                  <label htmlFor="event-image" className="inline-flex min-h-10 grow cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-border bg-card px-3 text-sm font-semibold text-foreground hover:bg-secondary sm:grow-0">
-                    <RefreshCw size={15} aria-hidden="true" />{t('ui.eventPromotions.replaceImage')}
+                <div className="vp-action-group flex flex-wrap gap-2">
+                  <label htmlFor="event-image" className="vp-btn-secondary group inline-flex min-h-9 grow cursor-pointer items-center justify-center gap-2 whitespace-nowrap px-4 text-xs font-semibold outline-none sm:grow-0">
+                    <RefreshIcon size={14} className="vp-ico-spin" aria-hidden="true" />{t('ui.eventPromotions.replaceImage')}
                   </label>
-                  <Button type="button" variant="ghost" className="h-10 grow text-destructive hover:bg-destructive/10 hover:text-destructive sm:grow-0" onClick={removeImage}>
-                    <Trash2 size={15} aria-hidden="true" />{t('ui.eventPromotions.fields.removeImage')}
+                  <Button type="button" variant="ghost" className="h-9 grow rounded-full text-xs text-destructive hover:bg-destructive/10 hover:text-destructive sm:grow-0" onClick={removeImage}>
+                    <TrashBinTrashIcon size={14} className="vp-ico-tilt" aria-hidden="true" />{t('ui.eventPromotions.fields.removeImage')}
                   </Button>
                 </div>
               )}
@@ -409,69 +423,64 @@ export default function VendorEventPromotionsPage() {
         </form>
 
         <aside className="min-w-0 space-y-5 xl:sticky xl:top-6 xl:self-start">
-          <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm" aria-labelledby="submission-summary-title">
+          <section className="vp-stage-tint overflow-hidden rounded-[22px]" aria-labelledby="submission-summary-title">
             <div className="flex items-center justify-between gap-3 px-5 pt-5">
-              <h2 id="submission-summary-title" className="text-lg font-bold text-foreground">{t('ui.eventPromotions.summaryHeading')}</h2>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800 dark:bg-amber-900/30 dark:text-amber-200"><Clock3 size={14} aria-hidden="true" />{editingId ? t('ui.eventPromotions.editHeading') : t('ui.eventPromotions.draft')}</span>
+              <h2 id="submission-summary-title" className="text-[1.0625rem] font-semibold leading-6 tracking-[-0.018em] text-foreground">{t('ui.eventPromotions.summaryHeading')}</h2>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/12 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:text-amber-200">
+                <span className="vp-live-dot" data-tone={isReady ? undefined : 'amber'} aria-hidden="true" />
+                <span>{editingId ? t('ui.eventPromotions.editHeading') : t('ui.eventPromotions.draft')}</span>
+              </span>
             </div>
 
             <div className="px-5 pt-4">
-              <div className="overflow-hidden rounded-2xl border border-border">
-                <div className="relative aspect-[4/3] bg-secondary/60">
-                  {isPosterReady ? (
-                    <button type="button" onClick={() => setPreviewUrl(form.posterUrl)} aria-label={t('ui.eventPromotions.previewImage')} className="absolute inset-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={form.posterUrl} alt="" className="size-full object-contain" />
-                    </button>
-                  ) : (
-                    <div className="absolute inset-0 grid place-items-center text-muted-foreground/70"><ImageIcon size={28} aria-hidden="true" /></div>
-                  )}
-                  <span className="pointer-events-none absolute left-3 top-3 rounded-md bg-highlight-yellow px-2 py-0.5 text-[11px] font-extrabold text-highlight-yellow-foreground">{t('ui.eventPromotions.previewTag')}</span>
-                </div>
-                <div className="px-4 py-3">
-                  <p className={`break-words text-[15px] font-bold leading-snug ${form.title.trim() ? 'text-foreground' : 'font-medium text-muted-foreground'}`}>{form.title.trim() || t('ui.eventPromotions.fields.title')}</p>
-                  <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground"><CalendarDays size={14} aria-hidden="true" className="shrink-0" />{isDatesReady ? formatRange(form.startDate, form.endDate) : t('ui.eventPromotions.datesHeading')}</p>
-                </div>
+              <div className="relative aspect-[16/10] overflow-hidden rounded-2xl bg-foreground/[0.04] dark:bg-white/[0.05]">
+                {isPosterReady ? (
+                  <button type="button" data-vp-no-lift="true" onClick={() => setPreviewUrl(form.posterUrl)} aria-label={t('ui.eventPromotions.previewImage')} className="absolute inset-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary">
+                    <NextImage unoptimized width={800} height={800} src={form.posterUrl} alt="" className="size-full object-contain" />
+                  </button>
+                ) : (
+                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 px-4 text-center text-muted-foreground">
+                    <GalleryIcon size={24} aria-hidden="true" />
+                    <span className="text-[11px] font-medium">{t('ui.eventPromotions.previewCaption')}</span>
+                  </div>
+                )}
+                {isPosterReady && (
+                  <span className="pointer-events-none absolute left-2.5 top-2.5 rounded-md bg-highlight-yellow px-2 py-0.5 text-[11px] font-extrabold text-highlight-yellow-foreground shadow-xs">{t('ui.eventPromotions.previewTag')}</span>
+                )}
               </div>
-              <p className="mt-2 text-xs text-muted-foreground">{t('ui.eventPromotions.previewCaption')}</p>
+              <div className="mt-3">
+                <p className={`break-words text-sm font-semibold leading-snug ${form.title.trim() ? 'text-foreground' : 'font-medium text-muted-foreground'}`}>{form.title.trim() || t('ui.eventPromotions.fields.title')}</p>
+                <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground"><CalendarIcon size={13} aria-hidden="true" className="shrink-0" />{isDatesReady ? formatRange(form.startDate, form.endDate) : t('ui.eventPromotions.datesHeading')}</p>
+              </div>
             </div>
 
-            <ul className="space-y-2 px-5 pt-4 text-sm">
-              {checklist.map((item) => (
-                <li key={item.key} className={`flex items-center gap-2 ${item.done ? 'text-foreground' : 'text-muted-foreground'}`}>
-                  <span className={`grid size-5 shrink-0 place-items-center rounded-full border-[1.5px] transition-colors ${item.done ? 'border-emerald-600 bg-emerald-600 text-white dark:border-emerald-400 dark:bg-emerald-400 dark:text-emerald-950' : 'border-primary/25'}`}>
-                    {item.done && <Check size={12} strokeWidth={3} aria-hidden="true" />}
-                  </span>
-                  {item.label}
-                  <span className="sr-only">{item.done ? t('ui.eventPromotions.sectionDone') : ''}</span>
-                </li>
-              ))}
-            </ul>
-
-            <dl className="mx-5 mt-4 space-y-1.5 border-t border-border pt-4 text-sm tabular-nums">
+            <dl className="mx-5 mt-4 space-y-1.5 border-t border-border/50 pt-4 text-sm tabular-nums">
               <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{t('ui.eventPromotions.rate')}</dt><dd className="font-semibold text-foreground">{t('ui.eventPromotions.ratePerDay', { rate: formatMYR(costPerDaySen / 100) })}</dd></div>
               <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{t('ui.eventPromotions.days')}</dt><dd className="font-semibold text-foreground">{days ? `× ${days}` : '—'}</dd></div>
-              <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-dashed border-primary/20 pt-3"><dt className="font-bold text-foreground">{t('ui.eventPromotions.estimatedTotal')}</dt><dd className="text-2xl font-extrabold tracking-tight text-foreground">{totalLabel}</dd></div>
+              <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-border/50 pt-3"><dt className="font-semibold text-foreground">{t('ui.eventPromotions.estimatedTotal')}</dt><dd className="text-2xl font-semibold tracking-[-0.025em] text-foreground">{totalLabel}</dd></div>
             </dl>
 
             <div className="space-y-2 px-5 pb-5 pt-4">
-              <Button type="submit" form={FORM_ID} size="lg" className="hidden min-h-12 w-full rounded-xl xl:inline-flex" disabled={isSubmitDisabled}>{submitIcon}{submitLabel}</Button>
+              <Button type="submit" form={FORM_ID} size="lg" className="hidden min-h-11 w-full rounded-full xl:inline-flex" disabled={isSubmitDisabled}>{submitIcon}{submitLabel}</Button>
               <p className="text-center text-xs text-muted-foreground">{t('ui.eventPromotions.finalAmountNote')}</p>
             </div>
           </section>
 
-          <section className="rounded-2xl border border-border bg-card p-5 shadow-sm" aria-labelledby="my-promotions-title">
-            <h2 id="my-promotions-title" className="mb-4 text-lg font-bold text-foreground">{t('ui.eventPromotions.myPromotions')}</h2>
+          <section className="vp-stage-tint rounded-[22px] p-5" aria-labelledby="my-promotions-title">
+            <h2 id="my-promotions-title" className="mb-4 text-[1.0625rem] font-semibold leading-6 tracking-[-0.018em] text-foreground">{t('ui.eventPromotions.myPromotions')}</h2>
             {loading ? (
-              <p className="text-sm text-muted-foreground">{t('ui.eventPromotions.loading')}</p>
+              <div className="space-y-3 animate-pulse">
+                <div className="h-16 rounded-2xl bg-muted/80" />
+                <div className="h-16 rounded-2xl bg-muted/80" />
+              </div>
             ) : error ? (
               <p role="alert" className="text-sm text-destructive">{error}</p>
             ) : promotions.length === 0 ? (
-              <p className="rounded-xl bg-secondary/50 p-5 text-center text-sm text-muted-foreground">{t('ui.eventPromotions.empty')}</p>
+              <p className="py-6 text-center text-sm text-muted-foreground">{t('ui.eventPromotions.empty')}</p>
             ) : (
-              <ul className="space-y-3">
+              <ul className="divide-y divide-border/50">
                 {promotions.map((promotion) => (
-                  <li key={promotion.id} className="rounded-xl border border-border p-4">
+                  <li key={promotion.id} className="py-3.5 first:pt-0 last:pb-0">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="truncate font-semibold text-foreground">{promotion.title}</p>
@@ -494,7 +503,7 @@ export default function VendorEventPromotionsPage() {
                     )}
 
                     {promotion.status === 'approved' && (
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <div className="vp-action-group mt-2 flex flex-wrap items-center gap-2">
                         <p className="w-full text-xs text-muted-foreground">
                           {t('ui.eventPromotions.fields.costPreview', {
                             days: dayCount(promotion.startDate, promotion.endDate),
@@ -527,13 +536,13 @@ export default function VendorEventPromotionsPage() {
       </div>
 
       {/* Below xl the summary sits after the form, so total + Submit stay reachable here. */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 px-4 py-3 shadow-[0_-8px_20px_-16px_rgba(1,0,102,0.35)] backdrop-blur-sm supports-[backdrop-filter]:bg-card/85 sm:px-6 lg:left-60 xl:hidden">
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 px-4 py-3 shadow-[0_-8px_20px_-16px_rgba(15,23,42,0.12)] backdrop-blur-sm supports-[backdrop-filter]:bg-card/85 sm:px-6 lg:left-60 xl:hidden">
         <div className="flex items-center gap-3">
           <div className="min-w-0 leading-tight">
             <p className="text-xs text-muted-foreground">{t('ui.eventPromotions.estimatedTotal')}</p>
             <p className="text-lg font-extrabold tabular-nums text-foreground">{totalLabel}</p>
           </div>
-          <Button type="submit" form={FORM_ID} className="ml-auto min-h-11 rounded-xl px-4" disabled={isSubmitDisabled}>{submitIcon}{submitLabel}</Button>
+          <Button type="submit" form={FORM_ID} className="ml-auto min-h-11 px-4" disabled={isSubmitDisabled}>{submitIcon}{submitLabel}</Button>
         </div>
       </div>
 

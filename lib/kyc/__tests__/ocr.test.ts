@@ -82,7 +82,8 @@ describe('runKycOcr', () => {
 
     const result = await extractKycPreviewFields(input({ documentType: 'passport', back: undefined }));
 
-    expect(result).toMatchObject({ passportFieldEvidence: { holderName: 'matched', documentNumber: 'matched' } });
+    expect(result).toMatchObject({ passportFieldEvidence: { holderName: 'matched', documentNumber: 'matched' }, mrzBirthDate: '900101' });
+    expect(result).not.toHaveProperty('birthDate');
     expect(result).not.toHaveProperty('visualFieldStatuses');
     expect(result).not.toHaveProperty('mrzLine1');
     expect(result).not.toHaveProperty('passportLayout');

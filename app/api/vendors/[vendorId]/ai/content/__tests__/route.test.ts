@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   authorizeVendor: vi.fn(),
   authorizeOutlet: vi.fn(),
   generateContentDraft: vi.fn(),
+  reserveAiQuota: vi.fn(),
 }));
 
 vi.mock('@/lib/vendor-authorization', () => ({
@@ -11,6 +12,7 @@ vi.mock('@/lib/vendor-authorization', () => ({
   authorizeOutlet: mocks.authorizeOutlet,
 }));
 vi.mock('@/lib/ai/content-assistant', () => ({ generateContentDraft: mocks.generateContentDraft }));
+vi.mock('@/lib/rate-limit/ai', () => ({ reserveAiQuota: mocks.reserveAiQuota }));
 
 import { POST } from '../route';
 
@@ -58,6 +60,7 @@ describe('POST /api/vendors/[vendorId]/ai/content', () => {
     vi.clearAllMocks();
     mocks.authorizeVendor.mockResolvedValue(ownerAccess);
     mocks.authorizeOutlet.mockResolvedValue(ownerAccess);
+    mocks.reserveAiQuota.mockResolvedValue(true);
     mocks.generateContentDraft.mockResolvedValue({ available: true, provider: 'modelscope', model: 'test-model', draft: 'A polished draft.' });
   });
 

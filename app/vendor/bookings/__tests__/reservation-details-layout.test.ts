@@ -12,16 +12,10 @@ const apiSource = readFileSync(
 );
 
 describe('vendor reservation details layout', () => {
-  it('centers reservation details as a modal instead of a right drawer', () => {
-    expect(source).toMatch(
-      /<div[\s\S]*className="fixed inset-0 z-40 flex items-center justify-center bg-gray-950\/20 p-4"/,
-    );
-    expect(source).toMatch(
-      /<aside[\s\S]*onClick=\{\(event\) => event\.stopPropagation\(\)\}[\s\S]*className="relative max-h-\[90vh\] w-full max-w-lg overflow-y-auto rounded-2xl bg-card p-6 shadow-2xl"/,
-    );
-    expect(source).not.toContain(
-      'className="absolute right-0 top-0 h-full w-full max-w-md overflow-y-auto',
-    );
+  it('opens reservation details in the smooth VendorSlideOver panel', () => {
+    expect(source).toContain('VendorSlideOver');
+    expect(source).toContain('open={Boolean(selectedBooking)}');
+    expect(source).toContain('onClose={() => setSelectedBooking(null)}');
   });
 
   it('renders the existing product cover in the reservation list and details modal', () => {

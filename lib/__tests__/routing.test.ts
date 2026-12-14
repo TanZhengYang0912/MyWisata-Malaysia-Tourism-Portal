@@ -110,6 +110,7 @@ describe("Mapbox traffic normalization", () => {
   it("uses the earliest future Malaysia itinerary time and a noon fallback", () => {
     const now = new Date("2026-09-15T00:00:00.000Z");
     expect(buildRouteDepartureTime("2026-09-16", ["16:00", "09:30"], now)).toBe("2026-09-16T01:30:00Z");
+    expect(buildRouteDepartureTime("2026-09-16", ["16:00:00", "09:30:00"], now)).toBe("2026-09-16T01:30:00Z");
     expect(buildRouteDepartureTime("2026-09-16", [null, ""], now)).toBe("2026-09-16T04:00:00Z");
     expect(buildRouteDepartureTime("2026-09-14", ["09:30"], now)).toBeUndefined();
   });

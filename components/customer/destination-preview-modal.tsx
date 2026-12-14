@@ -8,6 +8,7 @@ import { useCustomerCapabilityGate } from "@/components/customer/use-customer-ca
 import { SaveToggleButton } from "@/components/customer/save-toggle-button";
 import { CUSTOMER_CAPABILITY } from "@/lib/auth/customer-capabilities";
 import type { MalaysiaDestination } from "@/lib/customer/malaysia-destinations";
+import { localizeMalaysiaDestination } from "@/lib/i18n/malaysia-states";
 
 export type DestinationPreviewModalProps = {
   destination: MalaysiaDestination | null;
@@ -37,6 +38,7 @@ export function DestinationPreviewModal({ destination, onClose, onExplore }: Des
   }, [destination, onClose]);
 
   if (!destination) return null;
+  const localized = localizeMalaysiaDestination(destination, t);
 
   return (
     <div
@@ -56,11 +58,11 @@ export function DestinationPreviewModal({ destination, onClose, onExplore }: Des
       >
         <div className="relative h-56 overflow-hidden sm:h-64">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={destination.image} alt={`${destination.attraction}, ${destination.state}`} className="h-full w-full object-cover object-top saturate-[1.2] contrast-[1.04]" />
+          <img src={destination.image} alt={`${localized.attraction}, ${localized.state}`} className="h-full w-full object-cover object-top saturate-[1.2] contrast-[1.04]" />
           <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(2,6,23,0.02),rgba(2,6,23,0.72))]" />
           <div className="absolute inset-x-0 bottom-0 p-6 text-white sm:p-8">
-            <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.18em] text-accent"><MapPin size={13} /> {destination.zone}</p>
-            <h2 id="destination-preview-title" className="mt-2 font-[family-name:var(--font-display)] text-4xl font-bold tracking-tight sm:text-5xl">{destination.state}</h2>
+            <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.18em] text-accent"><MapPin size={13} /> {localized.zone}</p>
+            <h2 id="destination-preview-title" className="mt-2 font-[family-name:var(--font-display)] text-4xl font-bold tracking-tight sm:text-5xl">{localized.state}</h2>
           </div>
           <button
             type="button"
@@ -74,11 +76,11 @@ export function DestinationPreviewModal({ destination, onClose, onExplore }: Des
         </div>
 
         <div className="p-6 sm:p-8">
-          <p className="text-sm font-bold uppercase tracking-[0.16em] text-primary">{destination.attraction}</p>
-          <p id="destination-preview-description" className="mt-3 max-w-xl text-base leading-7 text-slate-600 dark:text-muted-foreground">{destination.intro}</p>
+          <p className="text-sm font-bold uppercase tracking-[0.16em] text-primary">{localized.attraction}</p>
+          <p id="destination-preview-description" className="mt-3 max-w-xl text-base leading-7 text-slate-600 dark:text-muted-foreground">{localized.intro}</p>
 
-          <div className="mt-6 flex flex-wrap gap-2" aria-label={`${destination.state} highlights`}>
-            {destination.highlights.map((highlight) => (
+          <div className="mt-6 flex flex-wrap gap-2" aria-label={`${localized.state} highlights`}>
+            {localized.highlights.map((highlight) => (
               <span key={highlight} className="rounded-full border border-[#d8def2] bg-[#f4f6ff] px-3 py-1.5 text-xs font-semibold text-primary">{highlight}</span>
             ))}
           </div>
@@ -96,7 +98,7 @@ export function DestinationPreviewModal({ destination, onClose, onExplore }: Des
               {savedStates.has(destination.state) ? t("ui.map.savedToAtlas") : t("ui.map.saveToAtlas")}
             </SaveToggleButton>
             <button type="button" onClick={() => onExplore(destination.state)} className="inline-flex items-center justify-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-bold text-white transition hover:bg-[#101b66] focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2">
-              <span>{t("ui.map.exploreState", { state: destination.state })}</span>
+              <span>{t("ui.map.exploreState", { state: localized.state })}</span>
               <ArrowRight size={15} />
             </button>
           </div>

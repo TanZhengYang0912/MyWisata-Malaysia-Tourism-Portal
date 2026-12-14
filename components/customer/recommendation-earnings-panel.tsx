@@ -60,7 +60,16 @@ export function RecommendationEarningsPanel({ recommendationId, showEmpty = fals
     return () => { loadGeneration.current += 1; };
   }, [recommendationId, cursor, retryCount]);
 
-  if (loadError) return <div role="alert" className="mb-6 rounded-2xl border border-destructive/20 bg-card p-5 text-sm"><p className="text-destructive">{t("ui.recommendationEarnings.loadError")}</p><Button className="mt-3" size="sm" variant="outline" onClick={() => setRetryCount((count) => count + 1)}>{t("ui.actions.retry")}</Button></div>;
+  if (loadError) {
+    return (
+      <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/25 bg-white px-5 py-4 text-sm dark:bg-card">
+        <p className="text-destructive">{t("ui.recommendationEarnings.loadError")}</p>
+        <Button size="sm" variant="outline" className="rounded-full" onClick={() => setRetryCount((count) => count + 1)}>
+          {t("ui.actions.retry")}
+        </Button>
+      </div>
+    );
+  }
   if (data === undefined || data === null) return null;
 
   const commissions = data.commissions;
@@ -68,8 +77,9 @@ export function RecommendationEarningsPanel({ recommendationId, showEmpty = fals
   if (commissions.length === 0) {
     if (!showEmpty) return null;
     return (
-      <div className="mb-6 rounded-2xl border border-border bg-card p-5 text-sm text-muted-foreground shadow-[0_8px_24px_rgba(1,0,102,0.06)]">
-        {t("ui.recommendationEarnings.empty")}
+      <div className="mb-5 flex items-center gap-2.5 rounded-xl border border-slate-200/80 bg-white/85 px-4 py-3 text-sm text-muted-foreground dark:border-border dark:bg-card/85">
+        <Sparkles size={15} className="shrink-0 text-primary/70" aria-hidden="true" />
+        <p className="leading-relaxed">{t("ui.recommendationEarnings.empty")}</p>
       </div>
     );
   }
@@ -79,32 +89,32 @@ export function RecommendationEarningsPanel({ recommendationId, showEmpty = fals
   const lifetime = data.totals.lifetimeCleared;
 
   return (
-    <div className="mb-6 overflow-hidden rounded-2xl border border-border bg-card shadow-[0_8px_24px_rgba(1,0,102,0.06)]">
-      <div className="flex items-center gap-2 border-b border-border px-5 py-4">
-        <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary/10 text-primary">
-          <Sparkles size={15} />
+    <div className="mb-6 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:border-border dark:bg-card dark:shadow-none">
+      <div className="flex items-center gap-2.5 border-b border-slate-100 px-5 py-4 dark:border-border">
+        <span className="flex size-8 items-center justify-center rounded-xl bg-slate-100 text-primary dark:bg-secondary">
+          <Sparkles size={15} aria-hidden="true" />
         </span>
-        <h2 className="text-sm font-bold text-foreground">{t("ui.recommendationEarnings.title")}</h2>
+        <h2 className="text-sm font-semibold text-foreground">{t("ui.recommendationEarnings.title")}</h2>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 px-5 py-4 sm:grid-cols-3">
-        <div>
-          <p className="text-[0.6875rem] uppercase tracking-wide text-muted-foreground">{t("ui.recommendationEarnings.pending")}</p>
+      <div className="grid grid-cols-2 divide-x divide-slate-100 sm:grid-cols-3 dark:divide-border">
+        <div className="px-5 py-4">
+          <p className="text-xs font-medium text-muted-foreground">{t("ui.recommendationEarnings.pending")}</p>
           <p className="mt-1 text-lg font-bold text-foreground tabular-nums">{formatMYR(pending)}</p>
         </div>
-        <div>
-          <p className="text-[0.6875rem] uppercase tracking-wide text-muted-foreground">{t("ui.recommendationEarnings.lifetime")}</p>
+        <div className="px-5 py-4">
+          <p className="text-xs font-medium text-muted-foreground">{t("ui.recommendationEarnings.lifetime")}</p>
           <p className="mt-1 text-lg font-bold text-foreground tabular-nums">{formatMYR(lifetime)}</p>
         </div>
         {!scoped && (
-          <div>
-            <p className="text-[0.6875rem] uppercase tracking-wide text-muted-foreground">{t("ui.recommendationEarnings.convertedVendors")}</p>
+          <div className="col-span-2 border-t border-slate-100 px-5 py-4 sm:col-span-1 sm:border-t-0 dark:border-border">
+            <p className="text-xs font-medium text-muted-foreground">{t("ui.recommendationEarnings.convertedVendors")}</p>
             <p className="mt-1 text-lg font-bold text-foreground tabular-nums">{data.totals.convertedVendors}</p>
           </div>
         )}
       </div>
 
-      <div className="divide-y divide-border border-t border-border">
+      <div className="divide-y divide-slate-100 border-t border-slate-100 dark:divide-border dark:border-border">
         {commissions.map((c) => {
           const inactive = c.status === "reversed";
           const statusLine =
@@ -118,7 +128,7 @@ export function RecommendationEarningsPanel({ recommendationId, showEmpty = fals
           const label = c.type === "bonus" ? t("ui.recommendationEarnings.bonusLabel") : t("ui.recommendationEarnings.ongoingLabel");
           const name = c.vendorName ?? label;
           return (
-            <div key={c.id} className="flex items-center justify-between gap-3 px-5 py-3">
+            <div key={c.id} className="flex items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-slate-50/60 dark:hover:bg-muted/30">
               <div className="min-w-0">
                 {c.recommendationId ? (
                   <Link href={`/customer/recommendations/${c.recommendationId}`} className="break-words whitespace-normal text-sm font-medium text-foreground hover:text-primary hover:underline">
@@ -127,15 +137,15 @@ export function RecommendationEarningsPanel({ recommendationId, showEmpty = fals
                 ) : (
                   <p className="break-words whitespace-normal text-sm font-medium text-foreground">{name}</p>
                 )}
-                <p className="text-xs text-muted-foreground">
+                <p className="mt-0.5 text-xs text-muted-foreground">
                   {label}
                   {c.type === "ongoing" && c.rate !== null && ` · ${(c.rate * 100).toFixed(0)}%`}
                   {" · "}
                   {new Date(c.createdAt).toLocaleDateString()}
                 </p>
-                <p className="text-xs text-muted-foreground">{statusLine}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">{statusLine}</p>
               </div>
-              <p className={`shrink-0 font-bold tabular-nums ${inactive ? "text-muted-foreground line-through" : "text-foreground"}`}>
+              <p className={`shrink-0 text-sm font-semibold tabular-nums ${inactive ? "text-muted-foreground line-through" : "text-foreground"}`}>
                 {formatMYR(c.amount)}
               </p>
             </div>
@@ -143,7 +153,7 @@ export function RecommendationEarningsPanel({ recommendationId, showEmpty = fals
         })}
       </div>
       {data.totalCount > 10 && (
-        <div className="border-t border-border px-5 pb-3">
+        <div className="border-t border-slate-100 px-5 pb-3 dark:border-border">
           <Pagination
             stepOnly
             ariaLabel={t("ui.recommendationEarnings.title")}

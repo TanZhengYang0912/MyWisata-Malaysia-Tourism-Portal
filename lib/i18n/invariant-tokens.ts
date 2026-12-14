@@ -25,3 +25,7 @@ export const FONT_FAMILY_LABELS = {
   ibmPlexMono: "IBM Plex Mono",
   georgia: "Georgia",
 } as const;
+
+export const MY_PASS_BADGE_LABEL = "MY · PASS";
+export const POSTMARK_RING_LABEL = "MYLAWATAN · MALAYSIA · POS ·";
+export const STAMP_COUNTRY_LABEL = "Malaysia";

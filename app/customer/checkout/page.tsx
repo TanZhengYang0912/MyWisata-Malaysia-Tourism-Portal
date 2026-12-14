@@ -5,8 +5,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { BackLink } from "@/components/shared/back-link";
-import { CustomerPageHeader } from "@/components/customer/customer-page-shell";
-import { AlertCircle, CalendarClock, ImageOff, ShieldCheck, Ticket } from "lucide-react";
+import { CustomerPageShell } from "@/components/customer/customer-page-shell";
+import { AlertCircle, ArrowLeft, CalendarClock, Check, ChevronRight, ImageOff, ShieldCheck, ShoppingBag, Ticket, UtensilsCrossed } from "lucide-react";
 import { useAuth } from "@/components/providers/auth";
 import { useCart } from "@/components/providers/cart";
 import { getBookingSlots, getOutlets, getVoucherByCode } from "@/backend/domains/catalogue";
@@ -29,6 +29,12 @@ import {getSelectedOutletStock} from "@/lib/customer/outlet-shop";
 import {getCartLineAvailability,resolveBookingSlotLookupStatus,type BookingSlotLookupState} from "@/lib/customer/cart-availability";
 import { PAYMENT_CHOICES as METHODS, TOYYIBPAY_SANDBOX } from "@/lib/checkout/payment-choices";
 import { NAV_FORWARD } from "@/lib/customer/page-transitions";
+import {
+  CHECKOUT_IDEMPOTENCY_STORAGE_KEY,
+  clearClientIdempotencyKey,
+  getOrCreateClientIdempotencyKey,
+  rotateClientIdempotencyKey,
+} from "@/lib/checkout/client-idempotency";
 
 type WalletSummary = {
   topupSen: number;
@@ -48,10 +54,12 @@ export default function CheckoutPage() {
   const [voucher, setVoucher] = useState<Voucher | undefined>(undefined);
   const [methodId, setMethodId] = useState("stripe_card");
   const [paying, setPaying] = useState(false);
+  const payingRef = useRef(false);
+  const awaitingNavRef = useRef(false);
+  const navTimerRef = useRef<number | null>(null);
   const [checkoutError, setCheckoutError] = useState<CheckoutErrorCode | null>(null);
   const emailInputRef = useRef<HTMLInputElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
-  const checkoutAttemptRef = useRef<{ fingerprint: string; idempotencyKey: string } | null>(null);
   const checkoutRecovery = checkoutError ? getCheckoutErrorRecovery(checkoutError) : null;
   const checkoutErrorText = checkoutError ? tCustomer(getCheckoutErrorTranslationKey(checkoutError)) : null;
   const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
@@ -97,6 +105,9 @@ export default function CheckoutPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    if (params.get("stripe_cancelled") === "1") {
+      clearClientIdempotencyKey(CHECKOUT_IDEMPOTENCY_STORAGE_KEY);
+    }
     // The query string initializes checkout state after the client can read the current URL.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setVoucherCode(params.get("voucher"));
@@ -124,6 +135,34 @@ export default function CheckoutPage() {
       });
     return () => { cancelled = true; };
   }, [checkoutAllowed, currentUser]);
+
+  useEffect(() => {
+    const releaseNavLock = () => {
+      if (navTimerRef.current !== null) {
+        window.clearTimeout(navTimerRef.current);
+        navTimerRef.current = null;
+      }
+      awaitingNavRef.current = false;
+      payingRef.current = false;
+      setPaying(false);
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted || awaitingNavRef.current) releaseNavLock();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible" && awaitingNavRef.current) releaseNavLock();
+    };
+    window.addEventListener("pageshow", onPageShow);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("pageshow", onPageShow);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      if (navTimerRef.current !== null) {
+        window.clearTimeout(navTimerRef.current);
+        navTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     // Stripe sessions created before the success route was added still return
@@ -223,7 +262,7 @@ export default function CheckoutPage() {
   }
 
   async function handlePay() {
-    if (paying || !pricingReady || !gate(CUSTOMER_CAPABILITY.CHECKOUT, "/customer/checkout")) return;
+    if (payingRef.current || paying || !pricingReady || !gate(CUSTOMER_CAPABILITY.CHECKOUT, "/customer/checkout")) return;
     const contactInput = { email: contactEmail.trim(), name: contactName.trim() || null, phone: contactPhone.trim() || null };
     const contactValidation = checkoutContactSchema.safeParse(contactInput);
     if (!contactValidation.success) {
@@ -238,8 +277,22 @@ export default function CheckoutPage() {
       reportCheckoutError('FOOD_SERVICE_MODE_REQUIRED');
       return;
     }
+    const armNavigationLock = () => {
+      redirecting = true;
+      awaitingNavRef.current = true;
+      if (navTimerRef.current !== null) window.clearTimeout(navTimerRef.current);
+      navTimerRef.current = window.setTimeout(() => {
+        if (document.visibilityState === "visible" && awaitingNavRef.current) {
+          awaitingNavRef.current = false;
+          payingRef.current = false;
+          setPaying(false);
+        }
+      }, 8_000);
+    };
+    payingRef.current = true;
     setPaying(true);
     setCheckoutError(null);
+    let redirecting = false;
     try {
       const paymentMethod = isFreeReservation ? "free_reservation" : selectedMethod.paymentMethod;
       const paymentProvider = isFreeReservation ? null : selectedMethod.paymentProvider;
@@ -252,11 +305,8 @@ export default function CheckoutPage() {
         paymentMethod,
         paymentProvider,
       };
-      const fingerprint = JSON.stringify(checkoutRequest);
-      if (checkoutAttemptRef.current?.fingerprint !== fingerprint) {
-        checkoutAttemptRef.current = { fingerprint, idempotencyKey: crypto.randomUUID() };
-      }
-      const idempotencyKey = checkoutAttemptRef.current.idempotencyKey;
+      const fingerprint = JSON.stringify({ subjectId: currentUser?.id ?? "guest", ...checkoutRequest });
+      let idempotencyKey = getOrCreateClientIdempotencyKey(CHECKOUT_IDEMPOTENCY_STORAGE_KEY, fingerprint);
 
       if (!currentUser) {
         const ready = await fetch("/api/guest/session", { method: "POST" });
@@ -265,38 +315,56 @@ export default function CheckoutPage() {
           return;
         }
       }
-      const prepareResponse = await fetch("/api/checkout/prepare", {
+      const submitPrepare = (key: string) => fetch("/api/checkout/prepare", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
-        body: JSON.stringify({ ...checkoutRequest, idempotencyKey }),
+        headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+        body: JSON.stringify({ ...checkoutRequest, idempotencyKey: key }),
       });
+      let prepareResponse = await submitPrepare(idempotencyKey);
       if (await gate.handleResponse(prepareResponse, "/customer/checkout")) {
-        setPaying(false);
         return;
       }
-      const prepared = await prepareResponse.json() as { data?: { checkout_session_id?: string; order_id?: string; stripeUrl?: string; simulatorUrl?: string; toyyibpayUrl?: string; externalAmountSen?: number }; error?: CheckoutErrorPayload };
+      type PreparedBody = { data?: { checkout_session_id?: string; order_id?: string; stripeUrl?: string; simulatorUrl?: string; toyyibpayUrl?: string; externalAmountSen?: number }; error?: CheckoutErrorPayload };
+      let prepared = await prepareResponse.json() as PreparedBody;
+      // If the stored idempotency key belongs to a cancelled/expired session, rotate once and retry cleanly.
+      if (!prepareResponse.ok && prepareResponse.status === 409 && getCheckoutErrorCode(prepared.error) === 'CHECKOUT_CLOSED') {
+        idempotencyKey = rotateClientIdempotencyKey(CHECKOUT_IDEMPOTENCY_STORAGE_KEY, fingerprint);
+        prepareResponse = await submitPrepare(idempotencyKey);
+        if (await gate.handleResponse(prepareResponse, "/customer/checkout")) {
+          return;
+        }
+        prepared = await prepareResponse.json() as PreparedBody;
+      }
       if (!prepareResponse.ok || !prepared.data?.checkout_session_id) {
         const pendingId = typeof prepared.error === 'object' && prepared.error?.code === 'ACTIVE_CHECKOUT_EXISTS' ? prepared.error.activeOrderId : null;
         setActiveOrderId(pendingId && /^[0-9a-f-]{36}$/i.test(pendingId) ? pendingId : null);
         const code = getCheckoutErrorCode(prepared.error);
+        if (prepareResponse.status >= 400 && prepareResponse.status < 500 && prepareResponse.status !== 429 && code !== 'ACTIVE_CHECKOUT_EXISTS') {
+          clearClientIdempotencyKey(CHECKOUT_IDEMPOTENCY_STORAGE_KEY);
+        }
         reportCheckoutError(prepareResponse.status === 429 ? 'CHECKOUT_RATE_LIMITED' : code === 'CHECKOUT_FAILED' && prepareResponse.status >= 500 ? 'CHECKOUT_SERVICE_UNAVAILABLE' : code);
         return;
       }
       if (isFreeReservation) {
         if (!prepared.data.order_id) { reportCheckoutError('CHECKOUT_FAILED'); return; }
+        clearClientIdempotencyKey(CHECKOUT_IDEMPOTENCY_STORAGE_KEY);
         if (currentUser) attributeCheckout(prepared.data.order_id);
+        armNavigationLock();
         router.push(`/customer/orders/${prepared.data.order_id}`, { transitionTypes: [NAV_FORWARD] });
         return;
       }
       if (prepared.data.stripeUrl) {
+        armNavigationLock();
         window.location.assign(prepared.data.stripeUrl);
         return;
       }
       if (prepared.data.toyyibpayUrl) {
+        armNavigationLock();
         window.location.assign(prepared.data.toyyibpayUrl);
         return;
       }
       if (prepared.data.simulatorUrl) {
+        armNavigationLock();
         window.location.assign(prepared.data.simulatorUrl);
         return;
       }
@@ -313,7 +381,6 @@ export default function CheckoutPage() {
         body: JSON.stringify({ checkoutSessionId: prepared.data.checkout_session_id, outcome: "succeeded" }),
       });
       if (await gate.handleResponse(finalizeResponse, "/customer/checkout")) {
-        setPaying(false);
         return;
       }
       const finalized = await finalizeResponse.json() as { data?: { order_id?: string }; error?: CheckoutErrorPayload };
@@ -321,143 +388,322 @@ export default function CheckoutPage() {
         reportCheckoutError(finalized.error);
         return;
       }
+      clearClientIdempotencyKey(CHECKOUT_IDEMPOTENCY_STORAGE_KEY);
       attributeCheckout(finalized.data.order_id);
+      armNavigationLock();
       router.push(`/customer/orders/${finalized.data.order_id}`, { transitionTypes: [NAV_FORWARD] });
     } catch (err) {
       reportCheckoutError(err instanceof TypeError ? 'CHECKOUT_CONNECTION_FAILED' : 'CHECKOUT_FAILED');
       await findCurrentGuestOrder();
     } finally {
-      setPaying(false);
+      if (!redirecting) {
+        payingRef.current = false;
+        setPaying(false);
+      }
     }
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <BackLink fallbackHref="/customer/cart" sameOriginOnly className="mb-4 inline-flex items-center text-sm font-semibold text-primary hover:underline">
-        ← {tCommon("actions.back")}
-      </BackLink>
-      <div className="mb-6">
-        <CustomerPageHeader title={tCustomer("ui.checkout.title")} className="mb-4" />
-        <nav aria-label={tCustomer("ui.checkout.progress")} className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
-          <Link href="/customer/cart" className="text-primary hover:underline">{tCustomer("ui.cart.title")}</Link>
-          <span aria-hidden="true">→</span>
-          <span className="text-foreground" aria-current="step">{tCustomer("ui.checkout.title")}</span>
-          <span aria-hidden="true">→</span>
-          <span>{tCustomer("ui.checkout.confirmation")}</span>
-        </nav>
-      </div>
+    <CustomerPageShell wide className="pt-6 sm:pt-8">
+      {/* Calm Header with Inline Progress Breadcrumb */}
+      <header className="mb-6 border-b border-slate-200/80 pb-5 dark:border-border">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <BackLink
+            fallbackHref="/customer/cart"
+            sameOriginOnly
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-primary"
+          >
+            <ArrowLeft size={14} aria-hidden="true" />
+            <span>{tCommon("actions.back")}</span>
+          </BackLink>
 
-      <section className="mb-6 space-y-3 rounded-2xl border border-border bg-card p-5">
-        <h2 className="font-semibold">{!currentUser ? tCustomer("guestCheckout.title") : tCustomer("ui.property.contactDetails")}</h2>
-        <p className="text-sm text-muted-foreground">{currentUser ? tCustomer("ui.property.prefilledHint") : tCustomer("guestCheckout.hint")}</p>
-        <label className="block text-sm">{tCustomer("guestCheckout.email")}<Input ref={emailInputRef} id="checkout-contact-email" type="email" autoComplete="email" required aria-invalid={checkoutRecovery === 'email'} aria-describedby={checkoutRecovery === 'email' ? 'checkout-email-error' : undefined} value={contactEmail} onChange={event => { setContactEmail(event.target.value); if (checkoutRecovery === 'email') setCheckoutError(null); }} /></label>
-        {checkoutRecovery === 'email' && <p id="checkout-email-error" role="alert" className="text-sm text-destructive">{checkoutErrorText}</p>}
-        <label className="block text-sm">{tCustomer("guestCheckout.name")}<Input ref={nameInputRef} id="checkout-contact-name" autoComplete="name" aria-invalid={checkoutRecovery === 'name'} aria-describedby={checkoutRecovery === 'name' ? 'checkout-name-error' : undefined} value={contactName} onChange={event => { setContactName(event.target.value); if (checkoutRecovery === 'name') setCheckoutError(null); }} /></label>
-        {checkoutRecovery === 'name' && <p id="checkout-name-error" role="alert" className="text-sm text-destructive">{checkoutErrorText}</p>}
-        {(showPhone || checkoutRecovery === 'phone' || typedPhone !== null) && <label className="block text-sm">{tCustomer("guestCheckout.phone")}<InternationalPhoneInput id="checkout-contact-phone" value={contactPhone} error={checkoutRecovery === 'phone'} ariaDescribedBy={checkoutRecovery === 'phone' ? 'checkout-phone-error' : undefined} onChange={value => { setContactPhone(value); if (checkoutRecovery === 'phone') setCheckoutError(null); }} /></label>}
-        {checkoutRecovery === 'phone' && <p id="checkout-phone-error" role="alert" className="text-sm text-destructive">{checkoutErrorText}</p>}
-      </section>
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Main Column */}
-        <div className="lg:col-span-7 xl:col-span-8 space-y-6">
+          <nav aria-label={tCustomer("ui.checkout.progress")} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Link href="/customer/cart" className="font-medium text-muted-foreground transition-colors hover:text-primary">
+              {tCustomer("ui.cart.title")}
+            </Link>
+            <ChevronRight size={13} aria-hidden="true" className="text-muted-foreground/45" />
+            <span className="font-semibold text-primary" aria-current="step">
+              {tCustomer("ui.checkout.title")}
+            </span>
+            <ChevronRight size={13} aria-hidden="true" className="text-muted-foreground/45" />
+            <span className="text-muted-foreground/70">{tCustomer("ui.checkout.confirmation")}</span>
+          </nav>
+        </div>
+
+        <h1 className="mt-3 font-[family-name:var(--font-display)] text-3xl font-bold leading-tight tracking-tight text-foreground sm:text-4xl">
+          {tCustomer("ui.checkout.title")}
+        </h1>
+      </header>
+
+      {/* Unified 2-Column Layout from Top */}
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-8">
+        {/* Left Column: Contact -> Food Mode -> Items -> Payment */}
+        <div className="min-w-0 space-y-6">
+          {/* 1. Contact Details (Desktop 2-col inputs, crisp hairline white fields) */}
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-border dark:bg-card sm:p-6">
+            <h2 className="text-sm font-semibold tracking-tight text-foreground">
+              {!currentUser ? tCustomer("guestCheckout.title") : tCustomer("ui.property.contactDetails")}
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+              {currentUser ? tCustomer("ui.property.prefilledHint") : tCustomer("guestCheckout.hint")}
+            </p>
+
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-medium text-foreground" htmlFor="checkout-contact-email">
+                  {tCustomer("guestCheckout.email")}
+                </label>
+                <Input
+                  ref={emailInputRef}
+                  id="checkout-contact-email"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  aria-invalid={checkoutRecovery === "email"}
+                  aria-describedby={checkoutRecovery === "email" ? "checkout-email-error" : undefined}
+                  value={contactEmail}
+                  onChange={(event) => {
+                    setContactEmail(event.target.value);
+                    if (checkoutRecovery === "email") setCheckoutError(null);
+                  }}
+                  className="mt-1.5 h-10 rounded-xl border-slate-200/90 bg-white px-3.5 text-sm shadow-none transition focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 dark:border-border dark:bg-secondary/40"
+                />
+                {checkoutRecovery === "email" && (
+                  <p id="checkout-email-error" role="alert" className="mt-1.5 text-xs font-medium text-destructive">
+                    {checkoutErrorText}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-foreground" htmlFor="checkout-contact-name">
+                  {tCustomer("guestCheckout.name")}
+                </label>
+                <Input
+                  ref={nameInputRef}
+                  id="checkout-contact-name"
+                  autoComplete="name"
+                  aria-invalid={checkoutRecovery === "name"}
+                  aria-describedby={checkoutRecovery === "name" ? "checkout-name-error" : undefined}
+                  value={contactName}
+                  onChange={(event) => {
+                    setContactName(event.target.value);
+                    if (checkoutRecovery === "name") setCheckoutError(null);
+                  }}
+                  className="mt-1.5 h-10 rounded-xl border-slate-200/90 bg-white px-3.5 text-sm shadow-none transition focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 dark:border-border dark:bg-secondary/40"
+                />
+                {checkoutRecovery === "name" && (
+                  <p id="checkout-name-error" role="alert" className="mt-1.5 text-xs font-medium text-destructive">
+                    {checkoutErrorText}
+                  </p>
+                )}
+              </div>
+
+              {(showPhone || checkoutRecovery === "phone" || typedPhone !== null) && (
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-foreground" htmlFor="checkout-contact-phone">
+                    {tCustomer("guestCheckout.phone")}
+                  </label>
+                  <div className="mt-1.5">
+                    <InternationalPhoneInput
+                      id="checkout-contact-phone"
+                      value={contactPhone}
+                      error={checkoutRecovery === "phone"}
+                      ariaDescribedBy={checkoutRecovery === "phone" ? "checkout-phone-error" : undefined}
+                      onChange={(value) => {
+                        setContactPhone(value);
+                        if (checkoutRecovery === "phone") setCheckoutError(null);
+                      }}
+                    />
+                  </div>
+                  {checkoutRecovery === "phone" && (
+                    <p id="checkout-phone-error" role="alert" className="mt-1.5 text-xs font-medium text-destructive">
+                      {checkoutErrorText}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* 2. Food Service Mode (Clean single-layer white card with tactile tile radios) */}
           {foodOutletGroups.length > 0 && (
-            <section className="rounded-2xl border border-primary/25 bg-primary/5 p-5 shadow-sm sm:p-6" aria-labelledby="food-service-mode-heading">
-              <h2 id="food-service-mode-heading" className="text-base font-bold text-foreground">{tCustomer("ui.checkout.foodServiceModeTitle")}</h2>
-              <p className="mt-1 text-sm text-muted-foreground">{tCustomer("ui.checkout.foodServiceModeDescription")}</p>
-              <div className="mt-4 space-y-4">
+            <section
+              className={`overflow-hidden rounded-2xl border bg-white dark:bg-card ${
+                foodModeMissing
+                  ? "border-amber-300/90 dark:border-amber-500/40"
+                  : "border-slate-200/80 dark:border-border"
+              }`}
+              aria-labelledby="food-service-mode-heading"
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 dark:border-border/60 sm:px-6">
+                <div>
+                  <h2 id="food-service-mode-heading" className="flex items-center gap-2 text-sm font-semibold tracking-tight text-foreground">
+                    <UtensilsCrossed size={15} className="shrink-0 text-primary" aria-hidden="true" />
+                    <span>{tCustomer("ui.checkout.foodServiceModeTitle")}</span>
+                  </h2>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {tCustomer("ui.checkout.foodServiceModeDescription")}
+                  </p>
+                </div>
+                {foodModeMissing && (
+                  <span className="mt-0.5 size-2 shrink-0 rounded-full bg-amber-500" aria-hidden="true" />
+                )}
+              </div>
+
+              <div className="divide-y divide-slate-100 dark:divide-border/60">
                 {foodOutletGroups.map(({ outletId, outlet }) => {
                   const supportedModes = outlet?.foodServiceModes ?? [];
                   return (
-                    <fieldset key={outletId} className="rounded-xl border border-border bg-card p-4">
-                      <legend className="px-1 text-sm font-semibold text-foreground">{outlet?.name ?? tCustomer("ui.checkout.foodServiceOutletUnavailable")}</legend>
-                      <div className="mt-1 flex flex-wrap gap-4">
-                        {supportedModes.map((mode) => (
-                          <label key={mode} className="inline-flex min-h-10 items-center gap-2 text-sm text-foreground">
-                            <input
-                              type="radio"
-                              name={`food-mode-${outletId}`}
-                              value={mode}
-                              checked={foodModeByOutlet[outletId] === mode}
-                              onChange={() => setFoodModeByOutlet((current) => ({ ...current, [outletId]: mode }))}
-                              className="h-4 w-4 accent-primary"
-                            />
-                            {mode === "dine_in" ? tCustomer("ui.checkout.foodModes.dine_in") : tCustomer("ui.checkout.foodModes.takeaway")}
-                          </label>
-                        ))}
+                    <fieldset key={outletId} className="border-0 px-5 py-4 sm:px-6">
+                      <legend className="text-xs font-semibold text-foreground">
+                        {outlet?.name ?? tCustomer("ui.checkout.foodServiceOutletUnavailable")}
+                      </legend>
+                      <div className="mt-3 grid grid-cols-2 gap-2.5 sm:max-w-md">
+                        {supportedModes.map((mode) => {
+                          const selected = foodModeByOutlet[outletId] === mode;
+                          return (
+                            <label
+                              key={mode}
+                              className={`flex min-h-11 cursor-pointer items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm transition-all active:scale-[0.985] ${
+                                selected
+                                  ? "border-primary bg-primary/[0.045] font-semibold text-primary shadow-[0_1px_2px_rgba(1,0,102,0.06)]"
+                                  : "border-slate-200/90 bg-white font-medium text-foreground hover:border-slate-300 hover:bg-slate-50/70 dark:border-border dark:bg-secondary/30 dark:hover:bg-secondary/50"
+                              }`}
+                            >
+                              <input
+                                type="radio"
+                                name={`food-mode-${outletId}`}
+                                value={mode}
+                                checked={selected}
+                                onChange={() => setFoodModeByOutlet((current) => ({ ...current, [outletId]: mode }))}
+                                className="sr-only"
+                              />
+                              <span className="flex items-center gap-2">
+                                {mode === "dine_in"
+                                  ? <UtensilsCrossed size={14} aria-hidden="true" className={selected ? "text-primary" : "text-muted-foreground"} />
+                                  : <ShoppingBag size={14} aria-hidden="true" className={selected ? "text-primary" : "text-muted-foreground"} />}
+                                <span>{mode === "dine_in" ? tCustomer("ui.checkout.foodModes.dine_in") : tCustomer("ui.checkout.foodModes.takeaway")}</span>
+                              </span>
+                              <span
+                                aria-hidden="true"
+                                className={`flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                                  selected
+                                    ? "border-primary bg-primary text-primary-foreground"
+                                    : "border-slate-300 dark:border-border"
+                                }`}
+                              >
+                                {selected && <Check size={10} strokeWidth={3} />}
+                              </span>
+                            </label>
+                          );
+                        })}
                       </div>
-                      {supportedModes.length === 0 && <p className="mt-2 text-xs text-destructive">{tCustomer("ui.checkout.foodServiceModeUnavailable")}</p>}
+                      {supportedModes.length === 0 && (
+                        <p className="mt-2 text-xs text-destructive">{tCustomer("ui.checkout.foodServiceModeUnavailable")}</p>
+                      )}
                     </fieldset>
                   );
                 })}
               </div>
             </section>
           )}
-          {/* Reservation Items Card */}
-          <section className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
-            <h2 className="text-base font-bold text-foreground mb-4 flex items-center gap-2">
-              <Ticket size={18} className="text-primary" />
-              <span>{tCustomer("ui.checkout.itemsToReserve", "Items in Reservation")} ({selectedItems.length})</span>
-            </h2>
-            <div className="space-y-3">
+
+          {/* 3. Items to Reserve (Flat single-layer white card with hairline dividers) */}
+          <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white dark:border-border dark:bg-card">
+            <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 dark:border-border/60 sm:px-6">
+              <h2 className="text-sm font-semibold tracking-tight text-foreground">
+                {tCustomer("ui.checkout.itemsToReserve", "Items in Reservation")}
+              </h2>
+              <span className="tabular-nums text-xs text-muted-foreground">{selectedItems.length}</span>
+            </div>
+
+            <div className="divide-y divide-slate-100 dark:divide-border/60">
               {selectedItems.map((item) => {
                 const activity = activities.find((candidate) => candidate.id === item.activityId);
                 const outlet = outlets.find((candidate) => candidate.id === (item.outletId ?? activity?.outletId));
                 const variant = activity?.variants.find((candidate) => candidate.id === item.variantId);
                 const slot = item.slotId ? slotsById.get(item.slotId) : undefined;
-                const resolved=activity ? resolveCartLinePrice(activity,item,{now:new Date(),productIds:selectedItems.map(line=>line.activityId),slotPriceOverride:slot?.priceOverride}) : null;
-                const price=resolved?.available ? resolved.unitPrice : 0;
+                const resolved = activity
+                  ? resolveCartLinePrice(activity, item, { now: new Date(), productIds: selectedItems.map((line) => line.activityId), slotPriceOverride: slot?.priceOverride })
+                  : null;
+                const price = resolved?.available ? resolved.unitPrice : 0;
                 const lineTotal = price * item.qty;
+                const priceReady = Boolean(resolved?.available && !(item.slotId && bookingSlotsStatus !== "loaded"));
+
                 return (
-                  <div key={`${item.activityId}-${item.variantId}-${item.slotId ?? ""}`} className="flex items-start gap-4 p-4 rounded-xl border border-border bg-secondary/15 transition-colors">
+                  <div
+                    key={`${item.activityId}-${item.variantId}-${item.slotId ?? ""}`}
+                    className="flex items-start gap-4 px-5 py-4 sm:px-6"
+                  >
                     {activity?.image ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={activity.image} alt={activity.name} className="w-16 h-16 rounded-xl object-cover shrink-0" />
+                      <img src={activity.image} alt={activity.name} className="h-14 w-14 shrink-0 rounded-xl object-cover sm:h-16 sm:w-16" />
                     ) : (
-                      <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-secondary text-muted-foreground">
-                        <ImageOff size={20} strokeWidth={1.5} aria-hidden="true" />
+                      <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-muted-foreground dark:bg-secondary sm:h-16 sm:w-16">
+                        <ImageOff size={18} strokeWidth={1.5} aria-hidden="true" />
                       </div>
                     )}
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-start justify-between gap-2">
-                        <h3 className="break-words whitespace-normal text-sm font-bold text-foreground">{activity?.name ?? tCustomer("ui.states.loading")}</h3>
-                        <span className="text-sm font-bold text-foreground tabular-nums shrink-0">
-                          {!resolved?.available || (item.slotId && bookingSlotsStatus !== "loaded") ? tCustomer("ui.cart.checkingAvailability") : <ReferencePrice amountMYR={lineTotal} />}
-                        </span>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <h3 className="break-words whitespace-normal text-[15px] font-semibold leading-snug text-foreground">
+                            {activity?.name ?? tCustomer("ui.states.loading")}
+                          </h3>
+                          <p className="mt-0.5 text-xs text-muted-foreground">
+                            {[outlet?.name, variant?.label].filter(Boolean).join(" · ")}
+                          </p>
+                        </div>
+
+                        <div className="shrink-0 text-right">
+                          <span className="tabular-nums text-[15px] font-semibold text-foreground">
+                            {!priceReady ? tCustomer("ui.cart.checkingAvailability") : <ReferencePrice amountMYR={lineTotal} />}
+                          </span>
+                          {priceReady && item.qty > 1 && (
+                            <p className="mt-0.5 tabular-nums text-[11px] text-muted-foreground">
+                              <span className="sr-only">{tCustomer("ui.checkout.linePriceBreakdown")}: </span>
+                              <ReferencePrice amountMYR={price} /> × {item.qty} = <ReferencePrice amountMYR={lineTotal} />
+                            </p>
+                          )}
+                        </div>
                       </div>
-                      <p className="text-xs text-muted-foreground mt-0.5">{outlet?.name ?? ""} {variant?.label ? `· ${variant.label}` : ""}</p>
+
                       {slot && isStayItem(item) ? (
-                        <div className="mt-2 grid grid-cols-2 gap-2 rounded-lg border border-border bg-card p-2.5 text-xs">
+                        <div className="mt-2.5 grid grid-cols-2 gap-3 rounded-xl bg-slate-50/90 px-3.5 py-2.5 text-xs dark:bg-secondary/40">
                           <div>
-                            <p className="font-semibold uppercase tracking-wide text-muted-foreground">{tCustomer("ui.property.checkIn")}</p>
-                            <p className="font-semibold text-foreground">{myDate(Date.parse(slot.startsAt))}</p>
+                            <p className="text-[11px] font-medium text-muted-foreground">{tCustomer("ui.property.checkIn")}</p>
+                            <p className="mt-0.5 font-semibold text-foreground">{myDate(Date.parse(slot.startsAt))}</p>
                           </div>
                           <div>
-                            <p className="font-semibold uppercase tracking-wide text-muted-foreground">{tCustomer("ui.property.checkOut")}</p>
-                            <p className="font-semibold text-foreground">{myDate(Date.parse(slot.endsAt ?? slot.startsAt) + ((item.nights ?? 1) - 1) * 86_400_000)}</p>
+                            <p className="text-[11px] font-medium text-muted-foreground">{tCustomer("ui.property.checkOut")}</p>
+                            <p className="mt-0.5 font-semibold text-foreground">{myDate(Date.parse(slot.endsAt ?? slot.startsAt) + ((item.nights ?? 1) - 1) * 86_400_000)}</p>
                           </div>
                         </div>
                       ) : slot && (
-                        <p className="flex items-center gap-1.5 text-xs text-muted-foreground mt-1.5">
-                          <CalendarClock size={13} className="text-primary" />
-                          <span>{(item.nights ?? 1) > 1 || activity?.categorySlug === "accommodation" ? `${formatStayRange(slot.startsAt, item.nights ?? 1)} · ${tCustomer("ui.property.nightsSummary", { count: item.nights ?? 1 })}` : new Date(slot.startsAt).toLocaleString("en-MY", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span>
+                        <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-primary">
+                          <CalendarClock size={12} aria-hidden="true" className="shrink-0" />
+                          <span>
+                            {(item.nights ?? 1) > 1 || activity?.categorySlug === "accommodation"
+                              ? `${formatStayRange(slot.startsAt, item.nights ?? 1)} · ${tCustomer("ui.property.nightsSummary", { count: item.nights ?? 1 })}`
+                              : new Date(slot.startsAt).toLocaleString("en-MY", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                          </span>
                         </p>
                       )}
-                      <div className="mt-2 flex items-center gap-2">
-                        <span className="inline-flex items-center rounded-md bg-secondary px-2 py-0.5 text-xs font-semibold text-secondary-foreground">
-                          {isStayItem(item) ? `${tCustomer("ui.property.nightsSummary", { count: item.nights ?? 1 })} · ${tCustomer("ui.property.roomsCount", { count: item.qty })}` : `${tCustomer('ui.booking.qtyLabel')} ${item.qty}`}
+
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        <span>
+                          {isStayItem(item)
+                            ? `${tCustomer("ui.property.nightsSummary", { count: item.nights ?? 1 })} · ${tCustomer("ui.property.roomsCount", { count: item.qty })}`
+                            : `${tCustomer("ui.booking.qtyLabel")} ${item.qty}`}
                         </span>
                         {pricingReady && lineTotal === 0 && (
-                          <span className="inline-flex items-center rounded-md bg-emerald-500/10 px-2 py-0.5 text-xs font-bold text-emerald-600 dark:text-emerald-300">
-                            {tCustomer('ui.booking.freeAdmission')}
+                          <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-300">
+                            <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                            <span>{tCustomer("ui.booking.freeAdmission")}</span>
                           </span>
                         )}
                       </div>
-                      {resolved?.available && !(item.slotId && bookingSlotsStatus !== "loaded") && (
-                        <p className="mt-2 text-xs text-muted-foreground">
-                          <span className="sr-only">{tCustomer("ui.checkout.linePriceBreakdown")}: </span>
-                          <ReferencePrice amountMYR={price} /> × {item.qty} = <ReferencePrice amountMYR={lineTotal} />
-                        </p>
-                      )}
                     </div>
                   </div>
                 );
@@ -465,118 +711,184 @@ export default function CheckoutPage() {
             </div>
           </section>
 
-          {/* Payment or Free Reservation Card */}
-          <section className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
+          {/* 4. Payment Method (Unified single-layer white radio ledger) */}
+          <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white dark:border-border dark:bg-card">
             {isFreeReservation ? (
-              <div className="rounded-xl border border-primary/20 bg-primary/5 p-4">
-                <div className="flex items-start gap-3">
-                  <Ticket size={20} className="text-primary shrink-0 mt-0.5" />
-                  <div>
-                    <p className="text-sm font-semibold text-foreground">
-                      {tCustomer("ui.checkout.freeReservationTitle")}
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
-                      {tCustomer("ui.checkout.freeReservationNotice")}
-                    </p>
-                  </div>
+              <div className="flex items-start gap-3 px-5 py-5 sm:px-6">
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/8 text-primary">
+                  <Ticket size={17} aria-hidden="true" />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-foreground">
+                    {tCustomer("ui.checkout.freeReservationTitle")}
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                    {tCustomer("ui.checkout.freeReservationNotice")}
+                  </p>
                 </div>
               </div>
             ) : (
               <>
-                <p className="text-xs font-semibold text-muted-foreground mb-3">{tCustomer("ui.checkout.paymentMethod")}</p>
-                <div className="space-y-2 mb-4">
-                  {availableMethods.map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      disabled={m.id === "wallet" && walletInsufficient}
-                      onClick={() => setMethodId(m.id)}
-                      className="w-full flex items-center gap-3 p-3 rounded-xl border text-left disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
-                      style={{ borderColor: methodId === m.id ? "var(--primary)" : "var(--border)", backgroundColor: methodId === m.id ? "color-mix(in srgb, var(--primary) 8%, transparent)" : "transparent" }}
-                    >
-                      <m.icon size={16} className="text-teal shrink-0" />
-                      <span className="text-sm font-medium text-foreground flex-1">{tCustomer(m.labelKey)}</span>
-                      {m.id === "wallet" && walletSummaryLoaded && (
-                        <span className="text-xs text-muted-foreground tabular-nums">
-                          {formatMYRFromSen(walletSpendableSen)}
-                        </span>
-                      )}
-                    </button>
-                  ))}
+                <div className="border-b border-slate-100 px-5 py-4 dark:border-border/60 sm:px-6">
+                  <h2 className="text-sm font-semibold tracking-tight text-foreground">
+                    {tCustomer("ui.checkout.paymentMethod")}
+                  </h2>
                 </div>
 
-                {walletInsufficient && (
-                  <p className="text-xs text-muted-foreground mb-4">
-                    {tCustomer("ui.checkout.walletInsufficient")}
-                  </p>
-                )}
+                <div className="divide-y divide-slate-100 dark:divide-border/60">
+                  {availableMethods.map((m) => {
+                    const selected = methodId === m.id;
+                    const disabled = m.id === "wallet" && walletInsufficient;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => setMethodId(m.id)}
+                        className={`flex w-full cursor-pointer items-center gap-3.5 px-5 py-3.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 sm:px-6 ${
+                          selected
+                            ? "bg-primary/[0.035] dark:bg-primary/[0.08]"
+                            : "hover:bg-slate-50/80 dark:hover:bg-muted/20"
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`flex size-4 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
+                            selected
+                              ? "border-primary"
+                              : "border-slate-300 dark:border-muted-foreground/40"
+                          }`}
+                        >
+                          {selected && <span className="size-2 rounded-full bg-primary" />}
+                        </span>
 
-                <p className="text-xs text-muted-foreground flex items-center gap-1.5">
-                  <ShieldCheck size={13} /> {tCustomer("ui.checkout.paymentNotice")}
-                </p>
+                        <m.icon
+                          size={16}
+                          aria-hidden="true"
+                          className={`shrink-0 transition-colors ${selected ? "text-primary" : "text-muted-foreground"}`}
+                        />
+
+                        <span className={`min-w-0 flex-1 text-sm ${selected ? "font-semibold text-foreground" : "font-medium text-foreground/90"}`}>
+                          {tCustomer(m.labelKey)}
+                        </span>
+
+                        {m.id === "wallet" && walletSummaryLoaded && (
+                          <span className="shrink-0 tabular-nums text-xs font-medium text-muted-foreground">
+                            {formatMYRFromSen(walletSpendableSen)}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="space-y-1.5 border-t border-slate-100 bg-slate-50/40 px-5 py-3.5 dark:border-border/60 dark:bg-muted/15 sm:px-6">
+                  {walletInsufficient && (
+                    <p className="text-xs text-muted-foreground">
+                      {tCustomer("ui.checkout.walletInsufficient")}
+                    </p>
+                  )}
+                  <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <ShieldCheck size={13} aria-hidden="true" className="shrink-0 text-emerald-600 dark:text-emerald-400" />
+                    <span>{tCustomer("ui.checkout.paymentNotice")}</span>
+                  </p>
+                </div>
               </>
             )}
           </section>
 
-          {checkoutError && !['email', 'phone', 'name'].includes(checkoutRecovery ?? '') && (
-            <div role="alert" className="rounded-xl bg-destructive/10 p-4 text-sm text-destructive">
-              <div className="flex items-start gap-2">
+          {/* 5. Error Banner (Stays in left column before primary Pay CTA) */}
+          {checkoutError && !["email", "phone", "name"].includes(checkoutRecovery ?? "") && (
+            <div role="alert" className="rounded-2xl border border-destructive/25 bg-destructive/5 p-4 text-sm text-destructive">
+              <div className="flex items-start gap-2.5">
                 <AlertCircle size={16} className="mt-0.5 shrink-0" />
                 <span>{checkoutErrorText}</span>
               </div>
-              {activeOrderId && <Button type="button" variant="outline" className="mt-2" onClick={() => router.push(`/customer/orders/${activeOrderId}`)}>{tCustomer('checkoutSafety.reviewExisting')}</Button>}
-              {checkoutRecovery === 'orders' && !activeOrderId && <Button type="button" variant="outline" className="mt-2" onClick={() => router.push(currentUser ? '/customer/orders' : '/customer/orders/access')}>{tCustomer('checkoutErrors.reviewOrder')}</Button>}
-              {checkoutRecovery === 'cart' && <button
-                type="button"
-                onClick={() => router.push("/customer/cart")}
-                className="mt-2 pl-6 text-xs font-semibold underline underline-offset-2"
-              >
-                {tCustomer("strictMigration.checkout.returnToCart")}
-              </button>}
-              {checkoutRecovery === 'wallet' && (
+              {activeOrderId && (
+                <Button type="button" variant="outline" size="sm" className="mt-3 rounded-full" onClick={() => router.push(`/customer/orders/${activeOrderId}`)}>
+                  {tCustomer("checkoutSafety.reviewExisting")}
+                </Button>
+              )}
+              {checkoutRecovery === "orders" && !activeOrderId && (
+                <Button type="button" variant="outline" size="sm" className="mt-3 rounded-full" onClick={() => router.push(currentUser ? "/customer/orders" : "/customer/orders/access")}>
+                  {tCustomer("checkoutErrors.reviewOrder")}
+                </Button>
+              )}
+              {checkoutRecovery === "cart" && (
+                <button
+                  type="button"
+                  onClick={() => router.push("/customer/cart")}
+                  className="mt-2.5 pl-6 text-xs font-semibold underline underline-offset-2"
+                >
+                  {tCustomer("strictMigration.checkout.returnToCart")}
+                </button>
+              )}
+              {checkoutRecovery === "wallet" && (
                 <div className="mt-3 flex gap-2 pl-6">
-                  <Button type="button" size="sm" onClick={() => router.push("/customer/wallet?topup=1")}>{tCustomer("ui.wallet.topUp")}</Button>
-                  <Button type="button" size="sm" variant="outline" onClick={() => { setMethodId("stripe_card"); setCheckoutError(null); }}>{tCustomer("strictMigration.checkout.payByCard")}</Button>
+                  <Button type="button" size="sm" className="rounded-full" onClick={() => router.push("/customer/wallet?topup=1")}>
+                    {tCustomer("ui.wallet.topUp")}
+                  </Button>
+                  <Button type="button" size="sm" variant="outline" className="rounded-full" onClick={() => { setMethodId("stripe_card"); setCheckoutError(null); }}>
+                    {tCustomer("strictMigration.checkout.payByCard")}
+                  </Button>
                 </div>
               )}
             </div>
           )}
         </div>
 
-        {/* Sidebar Column */}
-        <div className="lg:col-span-5 xl:col-span-4 sticky top-24 space-y-6">
-          <div className="rounded-2xl border border-border bg-card p-6 shadow-sm space-y-4">
-            <h2 className="text-base font-bold text-foreground">
+        {/* Right Column: Sticky Order Summary */}
+        <aside className="lg:sticky lg:top-24">
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-border dark:bg-card sm:p-6">
+            <h2 className="text-base font-semibold tracking-tight text-foreground">
               {tCustomer("ui.checkout.orderSummary", "Order Summary")}
             </h2>
-            {!pricingReady && <p role="status" className="text-sm text-muted-foreground">{tCustomer(bookingSlotsStatus === "loading" ? "ui.cart.checkingAvailability" : "ui.cart.availabilityCheckFailed")}</p>}
-            <div className="space-y-2 border-b border-border pb-4 text-sm">
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">{tCustomer("ui.checkout.subtotal")}</span>
-                <ReferencePrice amountMYR={subtotal} className="font-semibold text-foreground tabular-nums" />
+
+            {!pricingReady && (
+              <p role="status" className="mt-3 text-xs text-muted-foreground">
+                {tCustomer(bookingSlotsStatus === "loading" ? "ui.cart.checkingAvailability" : "ui.cart.availabilityCheckFailed")}
+              </p>
+            )}
+
+            <div className="mt-4 space-y-2.5 text-sm">
+              <div className="flex items-center justify-between text-muted-foreground">
+                <span>{tCustomer("ui.checkout.subtotal")}</span>
+                <ReferencePrice amountMYR={subtotal} className="tabular-nums font-medium text-foreground" />
               </div>
               {discount > 0 && (
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">{tCustomer("strictMigration.checkout.discountWithCode", { code: voucherCode })}</span>
-                  <span className="font-semibold text-primary tabular-nums">−<ReferencePrice amountMYR={discount} /></span>
+                <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-400">
+                  <span>{tCustomer("strictMigration.checkout.discountWithCode", { code: voucherCode })}</span>
+                  <span className="tabular-nums font-medium">−<ReferencePrice amountMYR={discount} /></span>
                 </div>
               )}
-            </div>
-            <div className="flex justify-between text-lg font-bold">
-              <span className="text-foreground">{tCustomer("ui.checkout.total")}</span>
-              <ReferencePrice amountMYR={total} showSettlementMYR className="text-primary tabular-nums" />
+
+              <div className="flex items-baseline justify-between border-t border-slate-100 pt-3.5 dark:border-border/60">
+                <span className="text-sm font-semibold text-foreground">{tCustomer("ui.checkout.total")}</span>
+                <ReferencePrice amountMYR={total} showSettlementMYR className="tabular-nums text-2xl font-bold tracking-tight text-primary" />
+              </div>
             </div>
 
             {!isFreeReservation && (
-              <p className="text-xs font-semibold text-foreground">{tCommon("currency.chargedInMYR")}</p>
+              <p className="mt-2 text-xs text-muted-foreground">{tCommon("currency.chargedInMYR")}</p>
             )}
             {currency !== "MYR" && snapshot && (
-              <p className="text-xs leading-5 text-muted-foreground">
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">
                 {tCommon("currency.referenceOnly")} {tCommon("currency.rateDate", { date: snapshot.date })}
               </p>
             )}
 
-            <Button className="h-12 w-full rounded-full text-base font-semibold shadow-md" disabled={paying || Boolean(activeOrderId) || foodModeMissing || !pricingReady} onClick={() => void handlePay()}>
+            {foodModeMissing && (
+              <p className="mt-4 flex items-start gap-2 rounded-xl bg-amber-50/90 px-3.5 py-2.5 text-xs font-medium text-amber-800 dark:bg-amber-950/35 dark:text-amber-200">
+                <UtensilsCrossed size={13} aria-hidden="true" className="mt-0.5 shrink-0" />
+                <span>{tCustomer("ui.checkout.foodServiceModeTitle")}</span>
+              </p>
+            )}
+
+            <Button
+              className="mt-5 h-12 w-full rounded-full text-sm font-semibold shadow-[0_6px_18px_-6px_rgba(1,0,102,0.45)]"
+              disabled={paying || Boolean(activeOrderId) || foodModeMissing || !pricingReady}
+              onClick={() => void handlePay()}
+            >
               {paying
                 ? tCustomer("ui.states.preparingPayment")
                 : isFreeReservation
@@ -590,15 +902,21 @@ export default function CheckoutPage() {
                 : tCustomer("ui.checkout.continueStripe")}
             </Button>
 
-            <div className="pt-2 border-t border-border/60 text-xs text-muted-foreground space-y-2">
-              <div className="flex items-center gap-2">
-                <ShieldCheck size={14} className="text-emerald-600 dark:text-emerald-300 shrink-0" />
-                <span>{isFreeReservation ? tCustomer("ui.checkout.instantAllocation", "Instant slot reservation · No payment required") : "Secure encryption and fraud protection"}</span>
+            <div className="mt-5 space-y-2.5 border-t border-slate-100 pt-4 text-xs text-muted-foreground dark:border-border/60">
+              {!isFreeReservation && (
+                <div className="flex items-start gap-2">
+                  <CalendarClock size={14} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
+                  <span className="leading-relaxed">{tCustomer("ui.checkout.holdDurationNotice", "Items are held for 15 minutes once payment starts, then automatically released if unpaid.")}</span>
+                </div>
+              )}
+              <div className="flex items-start gap-2">
+                <ShieldCheck size={14} className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                <span className="leading-relaxed">{isFreeReservation ? tCustomer("ui.checkout.instantAllocation", "Instant slot reservation · No payment required") : "Secure encryption and fraud protection"}</span>
               </div>
             </div>
-          </div>
-        </div>
+          </section>
+        </aside>
       </div>
-    </div>
+    </CustomerPageShell>
   );
 }

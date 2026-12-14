@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
+import { isUserAffiliatedWithVendorOrOutlet } from "@/lib/auth/vendor-self-interaction";
 import { getProductReviewEligibility, getProductReviewsPage } from "@/backend/domains/catalogue";
 import { getReviewRatingSummary } from "@/backend/domains/vendor-reviews";
 import { cleanUserContent } from "@/lib/moderation/clean";
@@ -42,9 +43,30 @@ export async function GET(request: Request, { params }: Props) {
       getProductReviewsPage(productId, { page, pageSize, outletId: outletIdParam ?? undefined, rating }, db),
       getReviewRatingSummary(outletIdParam ? "product_outlet" : "product", productId, service, outletIdParam ?? undefined),
     ]);
-    const viewer = user
+    let viewer = user
       ? await getProductReviewEligibility(productId, user.id, { outletId: outletIdParam ?? undefined }, service)
       : { state: "signed_out" as const, canReview: false, orderItemId: null };
+    if (user && viewer.canReview && viewer.orderItemId) {
+      const { data: eligibleItem, error: eligibleItemError } = await service
+        .from("order_items")
+        .select("vendor_id,outlet_id")
+        .eq("id", viewer.orderItemId)
+        .maybeSingle();
+      if (eligibleItemError) {
+        return apiFail("DB_ERROR", eligibleItemError.message, 500);
+      }
+      if (eligibleItem) {
+        const isOwnBusiness = await isUserAffiliatedWithVendorOrOutlet(
+          service,
+          user.id,
+          eligibleItem.vendor_id,
+          eligibleItem.outlet_id,
+        );
+        if (isOwnBusiness) {
+          viewer = { state: "not_purchased" as const, canReview: false, orderItemId: null };
+        }
+      }
+    }
     return apiOk({ ...data, ratingBuckets: ratingSummary.buckets, viewer });
   } catch (error) {
     return apiFail("DB_ERROR", error instanceof Error ? error.message : "Could not load reviews", 500);
@@ -82,6 +104,16 @@ export async function POST(request: Request, { params }: Props) {
       .maybeSingle();
     if (orderItemError) return apiFail("DB_ERROR", orderItemError.message, 500);
     if (!orderItem) return apiFail("NOT_ELIGIBLE", "Complete a purchase before reviewing this listing", 403);
+
+    const isOwnBusiness = await isUserAffiliatedWithVendorOrOutlet(
+      service,
+      user.id,
+      orderItem.vendor_id,
+      orderItem.outlet_id,
+    );
+    if (isOwnBusiness) {
+      return apiFail("SELF_REVIEW_FORBIDDEN", "You cannot review products from your own business", 403);
+    }
 
     const { data: existingReview, error: existingReviewError } = await service
       .from("reviews")

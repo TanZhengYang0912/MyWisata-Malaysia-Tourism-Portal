@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   adminGuard: vi.fn(),
 }));
 
-vi.mock('@/lib/staff-permissions/server', () => ({ requireStaffRoleManagementSuperAdmin: mocks.adminGuard }));
+vi.mock('@/lib/staff-permissions/server', () => ({ requireStaffPermission: mocks.adminGuard }));
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => ({

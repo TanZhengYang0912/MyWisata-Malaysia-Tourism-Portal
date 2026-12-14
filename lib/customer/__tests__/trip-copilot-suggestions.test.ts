@@ -43,9 +43,9 @@ function realForecast(date: string, weatherCode: number): NormalizedForecast {
 }
 
 const CANDIDATES: TripCopilotCandidate[] = [
-  { productId: 'p1', name: 'Penang Hill Funicular', category: 'Activity', price: 30, rating: 4.6, reviews: 120, description: 'Ride to the summit.', image: null, requiresBooking: true, state: 'Penang', isHiddenGem: false, lat: 5.4141, lng: 100.3288, weatherSensitivity: 'weather_sensitive' },
-  { productId: 'p2', name: 'Asam Laksa', category: 'Food', price: 8, rating: 4.8, reviews: 300, description: 'Tangy fish broth noodles.', image: null, requiresBooking: false, state: 'Penang', isHiddenGem: false, lat: 5.42, lng: 100.33, weatherSensitivity: 'not_weather_sensitive' },
-  { productId: 'p3', name: 'Kek Lok Si Temple', category: 'Activity', price: 0, rating: 4.5, reviews: 50, description: 'A large Buddhist temple.', image: null, requiresBooking: false, state: 'Penang', isHiddenGem: true, lat: 5.4, lng: 100.27, weatherSensitivity: 'unknown' },
+  { productId: 'p1', outletId: 'o1', name: 'Penang Hill Funicular', category: 'Activity', price: 30, rating: 4.6, reviews: 120, description: 'Ride to the summit.', image: null, requiresBooking: true, state: 'Penang', isHiddenGem: false, lat: 5.4141, lng: 100.3288, weatherSensitivity: 'weather_sensitive' },
+  { productId: 'p2', outletId: 'o2', name: 'Asam Laksa', category: 'Food', price: 8, rating: 4.8, reviews: 300, description: 'Tangy fish broth noodles.', image: null, requiresBooking: false, state: 'Penang', isHiddenGem: false, lat: 5.42, lng: 100.33, weatherSensitivity: 'not_weather_sensitive' },
+  { productId: 'p3', outletId: 'o3', name: 'Kek Lok Si Temple', category: 'Activity', price: 0, rating: 4.5, reviews: 50, description: 'A large Buddhist temple.', image: null, requiresBooking: false, state: 'Penang', isHiddenGem: true, lat: 5.4, lng: 100.27, weatherSensitivity: 'unknown' },
 ];
 
 describe('generateTripSuggestions', () => {
@@ -73,8 +73,8 @@ describe('generateTripSuggestions', () => {
   it('accepts a well-formed LLM response and attaches the real product name', async () => {
     mocks.callGemini.mockResolvedValue(JSON.stringify({
       suggestions: [
-        { productId: 'p1', message: 'Great views and a short ride up Penang Hill.' },
-        { productId: 'p2', message: 'A must-try local dish, cheap and highly rated.' },
+        { productId: '1', message: 'Great views and a short ride up Penang Hill.' },
+        { productId: '2', message: 'A must-try local dish, cheap and highly rated.' },
       ],
     }));
 
@@ -90,7 +90,7 @@ describe('generateTripSuggestions', () => {
   it('drops a suggestion citing a productId not in the candidates (hallucination guard)', async () => {
     mocks.callGemini.mockResolvedValue(JSON.stringify({
       suggestions: [
-        { productId: 'p1', message: 'Real candidate.' },
+        { productId: '1', message: 'Real candidate.' },
         { productId: 'does-not-exist', message: 'Invented listing.' },
       ],
     }));
@@ -140,19 +140,20 @@ describe('generateTripSuggestions', () => {
 
   it('caps at 5 suggestions even if the model returns more', async () => {
     const manyCandidates: TripCopilotCandidate[] = Array.from({ length: 8 }, (_, i) => ({
-      productId: `p${i}`, name: `Listing ${i}`, category: 'Activity', price: 10, rating: 4.5, reviews: 10, description: '', image: null, requiresBooking: false, state: 'Penang', isHiddenGem: false, lat: 5.4, lng: 100.3, weatherSensitivity: 'unknown' as const,
+      productId: `p${i}`, outletId: `o${i}`, name: `Listing ${i}`, category: 'Activity', price: 10, rating: 4.5, reviews: 10, description: '', image: null, requiresBooking: false, state: 'Penang', isHiddenGem: false, lat: 5.4, lng: 100.3, weatherSensitivity: 'unknown' as const,
     }));
     mocks.callGemini.mockResolvedValue(JSON.stringify({
-      suggestions: manyCandidates.map((c) => ({ productId: c.productId, message: 'fits' })),
+      suggestions: manyCandidates.map((_, index) => ({ productId: String(index + 1), message: 'fits' })),
     }));
 
     const result = await generateTripSuggestions(TRIP, manyCandidates, 'en');
 
+    expect(result.mode).toBe('llm');
     expect(result.suggestions).toHaveLength(5);
   });
 
   it('passes the requested language name into the system prompt', async () => {
-    mocks.callGemini.mockResolvedValue(JSON.stringify({ suggestions: [{ productId: 'p1', message: '槟城山很美' }] }));
+    mocks.callGemini.mockResolvedValue(JSON.stringify({ suggestions: [{ productId: '1', message: '槟城山很美' }] }));
 
     await generateTripSuggestions(TRIP, CANDIDATES, 'zh');
 
@@ -160,7 +161,7 @@ describe('generateTripSuggestions', () => {
   });
 
   it('passes the traveller preference as bounded planning context', async () => {
-    mocks.callGemini.mockResolvedValue(JSON.stringify({ suggestions: [{ productId: 'p2', message: 'Try a local meal.' }] }));
+    mocks.callGemini.mockResolvedValue(JSON.stringify({ suggestions: [{ productId: '2', message: 'Try a local meal.' }] }));
 
     await generateTripSuggestions(TRIP, CANDIDATES, 'en', 'local food and relaxed afternoons');
 
@@ -179,7 +180,7 @@ describe('generateTripSuggestions', () => {
     expect(payload.trip).toEqual(TRIP);
     expect(payload.weather).toEqual({ days: [], hasHighRiskDay: false }); // no forecast mocked -> honestly empty
     expect(payload.candidates).toHaveLength(3);
-    expect(payload.candidates[0].productId).toBe('p1');
+    expect(payload.candidates[0].productId).toBe('1');
     expect(payload.candidates[0].weatherSensitivity).toBe('weather_sensitive');
   });
 
@@ -187,7 +188,7 @@ describe('generateTripSuggestions', () => {
     mocks.getOpenMeteoForecast.mockImplementation(async (input: { date: string }) => (
       input.date === '2026-08-16' ? realForecast(input.date, 95) : noForecast(input.date)
     ));
-    mocks.callGemini.mockResolvedValue(JSON.stringify({ suggestions: [{ productId: 'p2', message: 'Indoor-friendly pick given the forecast.' }] }));
+    mocks.callGemini.mockResolvedValue(JSON.stringify({ suggestions: [{ productId: '2', message: 'Indoor-friendly pick given the forecast.' }] }));
 
     await generateTripSuggestions(TRIP, CANDIDATES, 'en');
 
@@ -203,7 +204,7 @@ describe('generateTripSuggestions', () => {
 
   it('continues generating without weather info if the weather fetch throws', async () => {
     mocks.getOpenMeteoForecast.mockRejectedValue(new Error('network down'));
-    mocks.callGemini.mockResolvedValue(JSON.stringify({ suggestions: [{ productId: 'p1', message: 'Still works.' }] }));
+    mocks.callGemini.mockResolvedValue(JSON.stringify({ suggestions: [{ productId: '1', message: 'Still works.' }] }));
 
     const result = await generateTripSuggestions(TRIP, CANDIDATES, 'en');
 
@@ -234,7 +235,7 @@ describe('ruleBasedTripSuggestions', () => {
 
   it('caps at 5 even with more candidates', () => {
     const manyCandidates: TripCopilotCandidate[] = Array.from({ length: 8 }, (_, i) => ({
-      productId: `p${i}`, name: `Listing ${i}`, category: 'Activity', price: 10, rating: 4.5, reviews: 10, description: '', image: null, requiresBooking: false, state: 'Penang', isHiddenGem: false, lat: 5.4, lng: 100.3, weatherSensitivity: 'unknown' as const,
+      productId: `p${i}`, outletId: `o${i}`, name: `Listing ${i}`, category: 'Activity', price: 10, rating: 4.5, reviews: 10, description: '', image: null, requiresBooking: false, state: 'Penang', isHiddenGem: false, lat: 5.4, lng: 100.3, weatherSensitivity: 'unknown' as const,
     }));
 
     expect(ruleBasedTripSuggestions(manyCandidates)).toHaveLength(5);

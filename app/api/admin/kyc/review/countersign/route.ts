@@ -1,13 +1,13 @@
 import { z } from 'zod';
 import { requireKycReviewer } from '@/lib/kyc/reviewer-auth';
 import { createServiceClient } from '@/lib/supabase/service';
-import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
+import { apiFail, apiOk, parseBody, databaseUuidSchema } from '@/lib/validation/schemas';
 import { issueKycServiceOperationTicket } from '@/lib/kyc/service-operation-ticket';
 
 const schema = z.object({
-  submissionId: z.string().uuid(),
+  submissionId: databaseUuidSchema,
   expectedVersion: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
-  secondaryReviewerId: z.string().uuid(),
+  secondaryReviewerId: databaseUuidSchema,
 }).strict();
 
 export async function POST(request: Request) {

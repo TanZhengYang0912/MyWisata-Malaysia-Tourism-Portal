@@ -18,11 +18,16 @@ export async function GET() {
   if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
 
   const service = createServiceClient();
-  const [costPerDaySen, maxConcurrent] = await Promise.all([
-    getEventPromotionCostPerDaySen(service),
-    getEventPromotionMaxConcurrent(service),
-  ]);
-  return apiOk({ costPerDaySen, maxConcurrent });
+  try {
+    const [costPerDaySen, maxConcurrent] = await Promise.all([
+      getEventPromotionCostPerDaySen(service),
+      getEventPromotionMaxConcurrent(service),
+    ]);
+    return apiOk({ costPerDaySen, maxConcurrent });
+  } catch (error) {
+    console.error('[event-promotion-settings] load failed:', error);
+    return apiFail('DB_ERROR', 'Unable to load event promotion settings', 500);
+  }
 }
 
 export async function PATCH(request: Request) {
@@ -34,11 +39,16 @@ export async function PATCH(request: Request) {
   if (!parsed.ok) return parsed.response;
 
   const service = createServiceClient();
-  if (parsed.data.costPerDaySen !== undefined) {
-    await setEventPromotionCostPerDaySen(service, parsed.data.costPerDaySen, user.id);
+  try {
+    if (parsed.data.costPerDaySen !== undefined) {
+      await setEventPromotionCostPerDaySen(service, parsed.data.costPerDaySen, user.id);
+    }
+    if (parsed.data.maxConcurrent !== undefined) {
+      await setEventPromotionMaxConcurrent(service, parsed.data.maxConcurrent, user.id);
+    }
+    return apiOk(parsed.data);
+  } catch (error) {
+    console.error('[event-promotion-settings] update failed:', error);
+    return apiFail('DB_ERROR', 'Unable to update event promotion settings', 500);
   }
-  if (parsed.data.maxConcurrent !== undefined) {
-    await setEventPromotionMaxConcurrent(service, parsed.data.maxConcurrent, user.id);
-  }
-  return apiOk(parsed.data);
 }

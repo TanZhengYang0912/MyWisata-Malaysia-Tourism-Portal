@@ -49,7 +49,7 @@ export async function GET(_request: Request, { params }: Props) {
     .select("*")
     .eq("outlet_id", outletId)
     .maybeSingle();
-  if (error) return apiFail("DB_ERROR", error.message, 500);
+  if (error) return apiFail("DB_ERROR", "Failed to load outlet page", 500);
   return apiOk(pageResponse(data as Record<string, unknown> | null));
 }
 
@@ -73,7 +73,7 @@ export async function PATCH(request: Request, { params }: Props) {
     .select("draft_version")
     .eq("outlet_id", outletId)
     .maybeSingle();
-  if (existingError) return apiFail("DB_ERROR", existingError.message, 500);
+  if (existingError) return apiFail("DB_ERROR", "Failed to load outlet page draft", 500);
   const currentVersion = Number(existing?.draft_version || 0);
   if (
     parsed.data.expectedDraftVersion !== undefined &&
@@ -96,8 +96,8 @@ export async function PATCH(request: Request, { params }: Props) {
     let sellable: Set<string>;
     try {
       sellable = await getOutletProductIds(access.access.serviceDb, outletId, [...productIds]);
-    } catch (error) {
-      return apiFail("DB_ERROR", error instanceof Error ? error.message : "Unable to verify products", 500);
+    } catch {
+      return apiFail("DB_ERROR", "Unable to verify products", 500);
     }
     if (sellable.size !== productIds.size)
       return apiFail(
@@ -119,7 +119,7 @@ export async function PATCH(request: Request, { params }: Props) {
     )
     .select("*")
     .single();
-  if (error) return apiFail("DB_ERROR", error.message, 500);
+  if (error) return apiFail("DB_ERROR", "Failed to save outlet page draft", 500);
   return apiOk(pageResponse(data as Record<string, unknown>));
 }
 
@@ -133,7 +133,7 @@ export async function DELETE(_request: Request, { params }: Props) {
     .select("*")
     .eq("outlet_id", outletId)
     .maybeSingle();
-  if (existingError) return apiFail("DB_ERROR", existingError.message, 500);
+  if (existingError) return apiFail("DB_ERROR", "Failed to load outlet page", 500);
   if (!existing) return apiOk(pageResponse(null));
 
   const resetDocument = selectPublicDocument(existing as Record<string, unknown>);
@@ -146,6 +146,6 @@ export async function DELETE(_request: Request, { params }: Props) {
     .eq("outlet_id", outletId)
     .select("*")
     .single();
-  if (error) return apiFail("DB_ERROR", error.message, 500);
+  if (error) return apiFail("DB_ERROR", "Failed to reset outlet page draft", 500);
   return apiOk(pageResponse(data as Record<string, unknown>));
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { BackLink } from "@/components/shared/back-link";
 import { Breadcrumbs } from "@/components/shared/breadcrumbs";
@@ -26,6 +27,7 @@ import { getOutletShopHref } from "@/lib/customer/shop-navigation";
 import { getActivityCommerceMode, getCategoryChips, getPriceUnit, isPlaceBound } from "@/lib/customer/category-details";
 import { outletRepeatsVendor, outletShortName } from "@/lib/outlet-display";
 import { getPlaceActivityImage } from "@/lib/customer/place-activity";
+import { isOptimizableImageUrl, storageImageLoader } from "@/lib/storage/optimizable-image";
 import { buildActivityPath, getCustomerReturnPath } from "@/lib/customer/navigation-context";
 import { getEffectiveOutletCount } from "@/lib/customer/activity-commerce";
 import { getSelectedOutletStock } from "@/lib/customer/outlet-shop";
@@ -34,9 +36,14 @@ import { getDetailBody } from "./bodies";
 import { ReferencePrice } from "@/components/shared/reference-price";
 import { useCustomerCapabilityGate } from "@/components/customer/use-customer-capability-gate";
 import { CUSTOMER_CAPABILITY } from "@/lib/auth/customer-capabilities";
+import type { AppLocale } from "@/lib/i18n/locale";
+import type { PublicTranslationResult } from "@/lib/content-translations/contract";
+import { requestContentTranslation } from "@/lib/content-translations/client-batcher";
+import { isAppLocale } from "@/lib/i18n/locale";
 import { ProductChatButton } from "@/components/customer/product-chat-button";
 import { LocalizedContent } from "@/components/customer/localized-content";
 import { OperatingHoursSummary } from "@/components/customer/operating-hours-summary";
+import { localizeMalaysiaCity, localizeMalaysiaLocation } from "@/lib/i18n/malaysia-states";
 import { ProductSaveButton } from "@/components/customer/product-save-button";
 import { useOutletOpenStatus } from "@/components/customer/vendor-location-list";
 
@@ -44,7 +51,7 @@ import { useOutletOpenStatus } from "@/components/customer/vendor-location-list"
 function OutletChoiceStatus({ choice, status }: { choice: OutletChoice; status: ReturnType<typeof useOutletOpenStatus> }) {
   const { t } = useTranslation("customer");
   const live = choice.operatingHours ? status(choice.operatingHours) : null;
-  return <>{choice.city}{live ? <> · {live}</> : !choice.open && ` · ${t("ui.labels.currentlyClosed")}`}</>;
+  return <>{localizeMalaysiaCity(choice.city, t)}{live ? <> · {live}</> : !choice.open && ` · ${t("ui.labels.currentlyClosed")}`}</>;
 }
 
 export function ActivityDetailClient({
@@ -54,6 +61,9 @@ export function ActivityDetailClient({
   outletChoices = [],
   relatedProducts = [],
   relatedScope = "outlet",
+  initialContentLocale = "en",
+  initialProductTranslations = [],
+  initialEntityTranslations = {},
 }: {
   initialActivity: ComputedActivity | null;
   initialSlots: BookingSlot[];
@@ -63,8 +73,11 @@ export function ActivityDetailClient({
   relatedProducts?: ComputedActivity[];
   /** "vendor" when the visitor arrived from a vendor page; "outlet" otherwise. */
   relatedScope?: "vendor" | "outlet";
+  initialContentLocale?: AppLocale;
+  initialProductTranslations?: PublicTranslationResult[];
+  initialEntityTranslations?: Record<string, PublicTranslationResult>;
 }) {
-  const { t } = useTranslation("customer");
+  const { t, i18n } = useTranslation("customer");
   const outletStatus = useOutletOpenStatus();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -80,7 +93,25 @@ export function ActivityDetailClient({
     : initialActivity?.outletId ?? "";
 
   const [activity] = useState<ComputedActivity | null>(initialActivity);
+  const initialNameTranslation = initialProductTranslations.find((item) => item.field === "name");
+  const initialDescriptionTranslation = initialProductTranslations.find((item) => item.field === "description");
   const [reviews] = useState<ProductReview[]>(initialReviews);
+  const locale = isAppLocale(i18n?.resolvedLanguage) ? i18n.resolvedLanguage : initialContentLocale;
+  const [translatedName, setTranslatedName] = useState<{ locale: AppLocale; text: string } | null>(() => (
+    initialNameTranslation?.translatedText
+      ? { locale: initialContentLocale, text: initialNameTranslation.translatedText }
+      : null
+  ));
+  useEffect(() => {
+    if (!activity) return;
+    let active = true;
+    void requestContentTranslation("product", activity.id, "name", locale).then((result) => {
+      if (active) setTranslatedName(result.translatedText ? { locale, text: result.translatedText } : null);
+    });
+    return () => { active = false; };
+  }, [activity, locale]);
+  const productDisplayName = translatedName?.locale === locale ? translatedName.text : activity?.name ?? "";
+
   const [variantId, setVariantId] = useState<string>(initialActivity?.variants[0]?.id ?? "");
   const [slotId, setSlotId] = useState<string>("");
   const [qty, setQty] = useState(1);
@@ -107,6 +138,28 @@ export function ActivityDetailClient({
   }, [activity, currentUser]);
 
   const selectedChoice = outletChoices.find((choice) => choice.outletId === outletId);
+  const selectedVendorId = selectedChoice?.vendorId ?? activity?.outlet.vendorId ?? "";
+  const initialVendorNameTranslation = selectedVendorId ? initialEntityTranslations[`vendor:${selectedVendorId}:name`] : undefined;
+  const [translatedVendorState, setTranslatedVendorState] = useState<{ locale: AppLocale; vendorId: string; text: string } | null>(() => (
+    initialVendorNameTranslation?.translatedText && selectedVendorId
+      ? { locale: initialContentLocale, vendorId: selectedVendorId, text: initialVendorNameTranslation.translatedText }
+      : null
+  ));
+  useEffect(() => {
+    if (!selectedVendorId) return;
+    let active = true;
+    void requestContentTranslation("vendor", selectedVendorId, "name", locale).then((result) => {
+      if (active && result.translatedText) {
+        setTranslatedVendorState({ locale, vendorId: selectedVendorId, text: result.translatedText });
+      }
+    });
+    return () => { active = false; };
+  }, [selectedVendorId, locale]);
+  const translatedVendorName = translatedVendorState?.locale === locale && translatedVendorState.vendorId === selectedVendorId
+    ? translatedVendorState.text
+    : undefined;
+  const outletNameTranslation = (targetOutletId?: string | null) =>
+    targetOutletId ? initialEntityTranslations[`outlet:${targetOutletId}:name`] : undefined;
   // Every outlet-scoped display (city, rating, verified badge, reviews…) reads
   // from this, not from activity.outlet — activity.outlet is frozen to
   // whichever outlet toComputed() picked (nearest, or cheapest), not the one
@@ -200,12 +253,29 @@ export function ActivityDetailClient({
   }
 
 
+  const heroImage = placeBound ? getPlaceActivityImage(activity) : activity.image;
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-7">
       <Breadcrumbs className="mb-3" label={t("ui.place.breadcrumb")} items={[
         { label: t("navigation.home"), href: "/customer" },
-        ...getProductBreadcrumbAncestors({ vendorId: selectedOutlet?.vendorId ?? "", vendorName: selectedOutlet?.vendorName ?? t("ui.labels.localVendor"), outletId: selectedOutlet?.outletId ?? "", outletName: selectedOutlet?.outletName ?? "" }, publicPlace).map((item, index) => ({ ...item, label: index === 0 ? t(publicPlace ? "navigation.explore" : "navigation.search") : item.label })),
-        { label: <LocalizedContent entityType="product" entityId={activity.id} field="name" sourceText={activity.name} /> },
+        ...getProductBreadcrumbAncestors({ vendorId: selectedOutlet?.vendorId ?? "", vendorName: selectedOutlet?.vendorName ?? t("ui.labels.localVendor"), outletId: selectedOutlet?.outletId ?? "", outletName: selectedOutlet?.outletName ?? "" }, publicPlace).map((item, index) => {
+          if (index === 0) return { ...item, label: t(publicPlace ? "navigation.explore" : "navigation.search") };
+          if (!publicPlace && index === 1 && selectedOutlet?.vendorId && selectedOutlet?.vendorName) {
+            return {
+              ...item,
+              label: <LocalizedContent entityType="vendor" entityId={selectedOutlet.vendorId} field="name" sourceText={selectedOutlet.vendorName} initialLocale={initialContentLocale} initialResult={initialVendorNameTranslation}>{({ text }) => text}</LocalizedContent>,
+            };
+          }
+          if (!publicPlace && index === 2 && selectedOutlet?.outletId && selectedOutlet?.outletName) {
+            return {
+              ...item,
+              label: <LocalizedContent entityType="outlet" entityId={selectedOutlet.outletId} field="name" sourceText={selectedOutlet.outletName} initialLocale={initialContentLocale} initialResult={outletNameTranslation(selectedOutlet.outletId)}>{({ text }) => text}</LocalizedContent>,
+            };
+          }
+          return item;
+        }),
+        { label: <LocalizedContent entityType="product" entityId={activity.id} field="name" sourceText={activity.name} initialLocale={initialContentLocale} initialResult={initialNameTranslation} /> },
       ]} />
       <div className="mb-4">
         <BackLink fallbackHref={returnTo} className="inline-flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-semibold text-primary transition hover:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-primary/30">
@@ -216,16 +286,15 @@ export function ActivityDetailClient({
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(340px,0.65fr)]">
       <div className="min-w-0">
       <div className="relative mb-4 h-44 shrink-0 overflow-hidden rounded-2xl sm:h-52 lg:h-64">
-        {placeBound || activity.image ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={placeBound ? getPlaceActivityImage(activity) : activity.image!} alt={activity.name} className="w-full h-full object-cover" />
+        {heroImage ? (
+          <Image src={heroImage} alt={productDisplayName} fill sizes="(min-width: 1024px) 820px, 100vw" loading="eager" fetchPriority="high" unoptimized={!isOptimizableImageUrl(heroImage)} loader={storageImageLoader(heroImage)} className="w-full h-full object-cover" />
         ) : (
           <div className="flex h-full w-full items-center justify-center bg-secondary text-muted-foreground">
             <ImageOff size={32} strokeWidth={1.5} aria-hidden="true" />
           </div>
         )}
         <div className="absolute inset-0" style={{ background: "linear-gradient(to top, rgba(36,49,58,0.65) 0%, transparent 50%)" }} />
-        <ProductSaveButton productId={activity.id} productName={activity.name} className="absolute right-3 top-3 z-10" />
+        <ProductSaveButton productId={activity.id} productName={productDisplayName} className="absolute right-3 top-3 z-10" />
         {selectedOutlet?.badgeSlugs.includes("hidden_gem") && (
           <div className="absolute top-4 left-5 flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-semibold text-white" style={{ backgroundColor: "var(--highlight-yellow, #D97706)" }}>
             <Sparkles size={13} /> {t("ui.labels.hiddenGem")}
@@ -246,29 +315,51 @@ export function ActivityDetailClient({
       <section className="min-w-0">
           <div className="flex items-start justify-between gap-4 mb-4 flex-wrap shrink-0">
             <div>
-              <h1 className="text-2xl sm:text-3xl font-bold leading-tight mb-2 text-foreground font-[family-name:var(--font-display)]"><LocalizedContent entityType="product" entityId={activity.id} field="name" sourceText={activity.name} /></h1>
+              <h1 className="text-2xl sm:text-3xl font-bold leading-tight mb-2 text-foreground font-[family-name:var(--font-display)]"><LocalizedContent entityType="product" entityId={activity.id} field="name" sourceText={activity.name} initialLocale={initialContentLocale} initialResult={initialNameTranslation} /></h1>
               {placeBound ? (
                 <p className="mb-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm font-semibold text-primary">
-                  <MapPin size={14} /> {publicPlace ? t("ui.labels.publicPlace") : t("ui.labels.placeBasedExperience")} · {[selectedOutlet!.city, selectedOutlet!.state].filter(Boolean).join(", ") || t("ui.labels.malaysia")}
-                  {vendorBacked && selectedOutlet!.vendorName ? <span className="font-normal text-muted-foreground">{t("ui.labels.guidedBy", { vendor: selectedOutlet!.vendorName })}</span> : null}
+                  <MapPin size={14} /> {publicPlace ? t("ui.labels.publicPlace") : t("ui.labels.placeBasedExperience")} · {localizeMalaysiaLocation(selectedOutlet!.city, selectedOutlet!.state, t) || t("ui.labels.malaysia")}
+                  {vendorBacked && selectedOutlet!.vendorName ? (
+                    <span className="font-normal text-muted-foreground">
+                      {selectedOutlet!.vendorId ? (
+                        <LocalizedContent entityType="vendor" entityId={selectedOutlet!.vendorId} field="name" sourceText={selectedOutlet!.vendorName} initialLocale={initialContentLocale} initialResult={initialVendorNameTranslation} pollPending>
+                          {({ text }) => t("ui.labels.guidedBy", { vendor: text })}
+                        </LocalizedContent>
+                      ) : t("ui.labels.guidedBy", { vendor: selectedOutlet!.vendorName })}
+                    </span>
+                  ) : null}
                 </p>
               ) : vendorDiscovery ? (
                 <p className="mb-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm font-semibold text-primary">
-                  <Store size={14} /> {t("ui.labels.offeredThrough", { vendor: selectedOutlet!.vendorName ?? t("ui.labels.localVendor") })}
+                  <Store size={14} />{" "}
+                  {selectedOutlet!.vendorId && selectedOutlet!.vendorName ? (
+                    <LocalizedContent entityType="vendor" entityId={selectedOutlet!.vendorId} field="name" sourceText={selectedOutlet!.vendorName} initialLocale={initialContentLocale} initialResult={initialVendorNameTranslation} pollPending>
+                      {({ text }) => t("ui.labels.offeredThrough", { vendor: text })}
+                    </LocalizedContent>
+                  ) : t("ui.labels.offeredThrough", { vendor: selectedOutlet!.vendorName ?? t("ui.labels.localVendor") })}
                 </p>
               ) : (
                 <p className="mb-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm font-semibold text-primary">
-                  <Store size={14} /> {t("ui.labels.providedBy", { vendor: selectedOutlet!.vendorName ?? t("ui.labels.localVendor") })}
+                  <Store size={14} />{" "}
+                  {selectedOutlet!.vendorId && selectedOutlet!.vendorName ? (
+                    <LocalizedContent entityType="vendor" entityId={selectedOutlet!.vendorId} field="name" sourceText={selectedOutlet!.vendorName} initialLocale={initialContentLocale} initialResult={initialVendorNameTranslation} pollPending>
+                      {({ text }) => t("ui.labels.providedBy", { vendor: text })}
+                    </LocalizedContent>
+                  ) : t("ui.labels.providedBy", { vendor: selectedOutlet!.vendorName ?? t("ui.labels.localVendor") })}
                   {namesOutlet && (
                     <>
-                      {" — "}{outletShortName(selectedOutlet!.outletName, selectedOutlet!.vendorName)} {t("ui.map.outlet")}
+                      {" — "}
+                      <LocalizedContent entityType="outlet" entityId={selectedOutlet!.outletId} field="name" sourceText={selectedOutlet!.outletName} initialLocale={initialContentLocale} initialResult={outletNameTranslation(selectedOutlet!.outletId)} pollPending>
+                        {({ text }) => outletShortName(text, translatedVendorName ?? selectedOutlet!.vendorName)}
+                      </LocalizedContent>{" "}
+                      {t("ui.map.outlet")}
                       <SeeMoreLink href={getOutletShopHref(selectedOutlet!.outletId)} ariaLabel={t("ui.actions.visitOutlet")} />
                     </>
                   )}
                 </p>
               )}
               <div className="flex items-center gap-4 flex-wrap text-sm">
-                <div className="flex items-center gap-1.5 text-muted-foreground"><MapPin size={13} /> {selectedOutlet!.city}, {selectedOutlet!.state}</div>
+                <div className="flex items-center gap-1.5 text-muted-foreground"><MapPin size={13} /> {localizeMalaysiaLocation(selectedOutlet!.city, selectedOutlet!.state, t)}</div>
                 {publicPlace ? <div className="font-semibold text-primary">{t("ui.labels.publicAccess")}</div> : <>
                   <div className="flex items-center gap-1.5">
                     <Star size={13} fill="var(--highlight-yellow)" stroke="none" />
@@ -280,7 +371,7 @@ export function ActivityDetailClient({
                        <span className="h-2 w-2 rounded-full" style={{ backgroundColor: (selectedOutlet!.currentlyOpen ?? selectedOutlet!.open) ? "var(--nature-green)" : "#94a3b8" }} />
                        {(selectedOutlet!.currentlyOpen ?? selectedOutlet!.open) ? t("ui.labels.openNow") : t("ui.labels.currentlyClosed")}
                      </div>
-                     {selectedOutlet!.hours && <div className="flex items-center gap-1.5 text-muted-foreground"><Clock3 size={13} /> <span><span className="font-semibold text-foreground">{t("ui.labels.operatingHours")}:</span> {selectedOutlet!.hours}</span></div>}
+                     {selectedOutlet!.hours && <div className="flex items-center gap-1.5 text-muted-foreground"><Clock3 size={13} /> <span><span className="font-semibold text-foreground">{t("common:format.label", { text: t("ui.labels.operatingHours") })}</span> {selectedOutlet!.hours}</span></div>}
                    </>}
                  </>}
               </div>
@@ -291,7 +382,7 @@ export function ActivityDetailClient({
         <div className="shrink-0">
           {activity.aiTag && <div className="mb-4"><AiTag text={activity.aiTag} /></div>}
 
-          <p className="text-sm leading-relaxed mb-6 text-foreground/80"><LocalizedContent entityType="product" entityId={activity.id} field="description" sourceText={activity.description} /></p>
+              <p className="text-sm leading-relaxed mb-6 text-foreground/80"><LocalizedContent entityType="product" entityId={activity.id} field="description" sourceText={activity.description} initialLocale={initialContentLocale} initialResult={initialDescriptionTranslation} requireTranslation pollPending /></p>
         </div>
 
         <div>
@@ -317,7 +408,13 @@ export function ActivityDetailClient({
            <div className="mb-4 flex flex-wrap items-start justify-between gap-2 border-b border-border pb-4 text-xs">
              <span className="min-w-0 break-words whitespace-normal text-muted-foreground">
                {placeBound ? <MapPin size={12} className="mr-1 inline align-[-1px]" /> : <Store size={12} className="mr-1 inline align-[-1px]" />}
-               {publicPlace ? t("strictMigration.activityDetail.noVendorRequired") : placeBound ? t("strictMigration.activityDetail.placeDetails") : (selectedOutlet!.vendorName ?? t("strictMigration.activityDetail.localVendor"))}
+               {publicPlace
+                 ? t("strictMigration.activityDetail.noVendorRequired")
+                 : placeBound
+                   ? t("strictMigration.activityDetail.placeDetails")
+                   : selectedOutlet!.vendorId && selectedOutlet!.vendorName
+                     ? <LocalizedContent entityType="vendor" entityId={selectedOutlet!.vendorId} field="name" sourceText={selectedOutlet!.vendorName} initialLocale={initialContentLocale} initialResult={initialVendorNameTranslation} pollPending />
+                     : (selectedOutlet!.vendorName ?? t("strictMigration.activityDetail.localVendor"))}
              </span>
              {!placeBound && <SeeMoreLink href={`/customer/vendors/${selectedOutlet!.vendorId}`} ariaLabel={t("ui.actions.visitVendor")} />}
            </div>
@@ -344,7 +441,19 @@ export function ActivityDetailClient({
                       }}
                     >
                       <span className="min-w-0">
-                        <span className="block break-words whitespace-normal text-sm font-semibold text-foreground">{outletShortName(choice.outletName, choice.vendorName)}</span>
+                        <span className="block break-words whitespace-normal text-sm font-semibold text-foreground">
+                          <LocalizedContent
+                            entityType="outlet"
+                            entityId={choice.outletId}
+                            field="name"
+                            sourceText={choice.outletName}
+                            initialLocale={initialContentLocale}
+                            initialResult={outletNameTranslation(choice.outletId)}
+                            pollPending
+                          >
+                            {({ text }) => outletShortName(text, translatedVendorName ?? choice.vendorName)}
+                          </LocalizedContent>
+                        </span>
                         <span className="text-xs text-muted-foreground">
                           <OutletChoiceStatus choice={choice} status={outletStatus} />
                         </span>
@@ -433,12 +542,12 @@ export function ActivityDetailClient({
               <ShareButton
                 shareType="product"
                 contentId={activity.id}
-                title={activity.name}
+                title={productDisplayName}
                 leading={
                   vendorBacked ? (
                     <ProductChatButton
                       outletId={selectedOutlet!.outletId}
-                      product={{ id: activity.id, name: activity.name, priceLabel: formatMYR(activity.price), imageUrl: activity.image ?? null }}
+                      product={{ id: activity.id, name: productDisplayName, priceLabel: formatMYR(activity.price), imageUrl: activity.image ?? null }}
                       className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-border text-foreground transition hover:bg-secondary"
                     >
                       <MessageCircle size={18} />
@@ -486,7 +595,20 @@ export function ActivityDetailClient({
               ? <SeeMoreLink href={returnTo !== "/customer" ? returnTo : `/customer/vendors/${selectedOutlet.vendorId}`} ariaLabel={t("ui.actions.visitVendor")} />
               : <SeeMoreLink href={getOutletShopHref(selectedOutlet.outletId)} ariaLabel={t("ui.actions.visitOutlet")} />}
           >
-            {relatedScope !== "vendor" && <p className="mt-1 text-sm text-muted-foreground">{t("ui.activity.chooseOutletForMoreProducts", { outlet: selectedOutlet.outletName })}</p>}
+            {relatedScope !== "vendor" && (
+              <p className="mt-1 text-sm text-muted-foreground">
+                <LocalizedContent
+                  entityType="outlet"
+                  entityId={selectedOutlet.outletId}
+                  field="name"
+                  sourceText={selectedOutlet.outletName}
+                  initialLocale={initialContentLocale}
+                  initialResult={outletNameTranslation(selectedOutlet.outletId)}
+                >
+                  {({ text }) => t("ui.activity.chooseOutletForMoreProducts", { outlet: text })}
+                </LocalizedContent>
+              </p>
+            )}
           </CustomerSectionHeader>
           <div className="grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-4">
             {relatedProducts.map((product) => (

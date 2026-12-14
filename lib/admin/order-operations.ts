@@ -2,14 +2,15 @@ import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
+import { databaseUuidSchema } from '@/lib/validation/schemas';
 
 const PAGE_SIZE = 25;
 const CURSOR_VERSION = 1;
 const timelineCursorSchema = z.object({
   version: z.literal(CURSOR_VERSION),
-  orderId: z.string().uuid(),
+  orderId: databaseUuidSchema,
   beforeAt: z.string().datetime({ offset: true }),
-  beforeKey: z.string().regex(/^[a-z0-9_]+:[0-9a-f-]{36}$/).max(120),
+  beforeKey: z.string().regex(/^[a-z0-9_]+:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i).max(120),
   watermark: z.string().datetime({ offset: true }),
 }).strict();
 

@@ -1,0 +1,109 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { authorizeVendor, from, auditAndNotify } = vi.hoisted(() => ({
+  authorizeVendor: vi.fn(), from: vi.fn(), auditAndNotify: vi.fn(),
+}));
+vi.mock('@/lib/vendor-authorization', () => ({ authorizeVendor }));
+vi.mock('@/lib/audit', () => ({ auditAndNotify }));
+
+import { POST } from '../route';
+import { PATCH } from '../[voucherId]/route';
+import { PATCH as reviewVoucher } from '../[voucherId]/review/route';
+
+const vendorId = 'd7a1f5fb-716a-4b4c-bd0d-288b51d88d63';
+const outletId = 'c64a457a-d4a7-4432-91b8-c9786683283e';
+const voucherId = 'b162faca-1400-4fe2-aab8-441934862b02';
+const version = '2026-12-11T10:00:00Z';
+
+function query(data?: unknown) {
+  return {
+    eq: vi.fn().mockReturnThis(), select: vi.fn().mockReturnThis(),
+    single: vi.fn().mockResolvedValue({ data, error: null }),
+    maybeSingle: vi.fn().mockResolvedValue({ data, error: null }),
+    insert: vi.fn().mockReturnThis(), update: vi.fn().mockReturnThis(),
+  };
+}
+
+function access(isOutletManager: boolean) {
+  authorizeVendor.mockResolvedValue({
+    ok: true,
+    access: { userId: isOutletManager ? 'manager' : 'owner', isOutletManager, outletIds: [outletId], serviceDb: { from } },
+  });
+}
+
+function request(method: string, data: unknown) {
+  return new Request('http://localhost', { method, body: JSON.stringify(data) });
+}
+
+const voucherSnapshot = {
+  id: voucherId, code: 'FOOD10', name: 'Meal discount', voucher_type: 'percent', discount_value: 10,
+  min_spend: 0, is_claimable: true, redemption_mode: 'online', outlet_id: outletId, product_id: null,
+  review_status: 'approved', vendor_review_status: 'approved', is_active: true, updated_at: version,
+};
+
+describe('regular voucher moderation through vendor routes', () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  it.each([false, true])('sets initial moderation for isOutletManager=%s', async (isOutletManager) => {
+    access(isOutletManager);
+    const insert = query({ id: voucherId });
+    from.mockReturnValueOnce(query({ owner_id: 'owner', status: 'approved' }))
+      .mockReturnValueOnce(query({ id: outletId })).mockReturnValueOnce(insert);
+    const response = await POST(request('POST', {
+      code: 'FOOD10', name: 'Meal discount', voucherType: 'percent', discountValue: 10, outletId,
+    }), { params: Promise.resolve({ vendorId }) });
+    expect(response.status).toBe(201);
+    expect(insert.insert).toHaveBeenCalledWith(expect.objectContaining({
+      is_active: !isOutletManager, review_status: 'approved', vendor_review_status: isOutletManager ? 'pending' : 'approved',
+    }));
+  });
+
+  it('skips scope lookups and writes for an unchanged edit', async () => {
+    access(true);
+    const read = query(voucherSnapshot);
+    from.mockReturnValueOnce(read);
+    const response = await PATCH(request('PATCH', { name: 'Meal discount', discountValue: 10 }), { params: Promise.resolve({ vendorId, voucherId }) });
+    expect(response.status).toBe(200);
+    expect(from).toHaveBeenCalledTimes(1);
+    expect(read.update).not.toHaveBeenCalled();
+  });
+
+  it('keeps invalid merged terms and manager activation out of the live catalogue', async () => {
+    access(false);
+    from.mockReturnValueOnce(query(voucherSnapshot)).mockReturnValueOnce(query({ id: outletId }));
+    const response = await PATCH(request('PATCH', { discountValue: 110 }), { params: Promise.resolve({ vendorId, voucherId }) });
+    expect(response.status).toBe(422);
+    expect(from).toHaveBeenCalledTimes(2);
+
+    access(true);
+    from.mockReturnValueOnce(query(voucherSnapshot));
+    const activation = await PATCH(request('PATCH', { isActive: true }), { params: Promise.resolve({ vendorId, voucherId }) });
+    expect(activation.status).toBe(403);
+  });
+
+  it('returns an Admin-restricted voucher to review on owner edit', async () => {
+    access(false);
+    const update = query({ id: voucherId });
+    from.mockReturnValueOnce(query({ ...voucherSnapshot, review_status: 'rejected', reviewed_by: 'admin', is_active: false }))
+      .mockReturnValueOnce(query({ id: outletId })).mockReturnValueOnce(update);
+    const response = await PATCH(request('PATCH', { name: 'Updated terms' }), { params: Promise.resolve({ vendorId, voucherId }) });
+    expect(response.status).toBe(200);
+    expect(update.update).toHaveBeenCalledWith(expect.objectContaining({ review_status: 'pending_review', is_active: false }));
+    expect(update.eq).toHaveBeenCalledWith('updated_at', version);
+  });
+
+  it('lets the Vendor Owner publish the reviewed version of a manager voucher', async () => {
+    access(false);
+    const update = query({ id: voucherId, is_active: true });
+    from.mockReturnValueOnce(query({ owner_id: 'owner' }))
+      .mockReturnValueOnce(query({ ...voucherSnapshot, vendor_review_status: 'pending', is_active: false }))
+      .mockReturnValueOnce(update)
+      .mockReturnValueOnce(query());
+    const response = await reviewVoucher(request('PATCH', { action: 'approve' }), { params: Promise.resolve({ vendorId, voucherId }) });
+    expect(response.status).toBe(200);
+    expect(authorizeVendor).toHaveBeenCalledWith(vendorId, ['vendor_owner'], { requireApproved: true });
+    expect(update.update).toHaveBeenCalledWith(expect.objectContaining({ vendor_review_status: 'approved', is_active: true }));
+    expect(update.eq).toHaveBeenCalledWith('updated_at', version);
+    expect(auditAndNotify).toHaveBeenCalledOnce();
+  });
+});

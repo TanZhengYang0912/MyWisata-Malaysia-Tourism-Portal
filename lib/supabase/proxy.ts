@@ -3,7 +3,10 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { LOCALE_COOKIE, resolveAppLocale } from '@/lib/i18n/locale';
 import { staffAssurance } from '@/lib/auth/staff-assurance';
 import { staffPasskeyEnforcementEnabled } from '@/lib/auth/staff-passkey-config';
+import { STAFF_ACTIVE_COOKIE, STAFF_ACTIVITY_PATH, staffActiveCookieOptions, staffIdleExpired } from '@/lib/auth/staff-idle';
 import { isStaffProtectedPath, staffMfaDestination, staffVerificationDestination } from '@/lib/auth/staff-route-boundaries';
+import { pickDemoRole } from '@/lib/auth/demo-user-role';
+import { roleHomePath } from '@/lib/auth/post-login-destination';
 
 const localeCookieOptions = {
   path: '/',
@@ -12,8 +15,8 @@ const localeCookieOptions = {
   secure: process.env.NODE_ENV === 'production',
 };
 
-const ADMIN_PAGE = /^\/admin(\/|$)/;
-const ADMIN_API = /^\/api\/admin(-ai)?(\/|$)/;
+const ADMIN_PAGE = /^\/(admin|staff)(\/|$)/;
+const ADMIN_API = /^\/api\/(admin(-ai)?|staff)(\/|$)/;
 const MFA_SETUP_PAGES = ['/admin/security', '/admin/kyc/mfa'];
 
 /**
@@ -28,6 +31,22 @@ export function adminAssuranceGate(pathname: string, claims: { sub?: unknown; aa
   if (ADMIN_API.test(pathname)) return 'api';
   if (ADMIN_PAGE.test(pathname) && !MFA_SETUP_PAGES.some((page) => pathname === page || pathname.startsWith(`${page}/`))) return 'page';
   return null;
+}
+
+/**
+ * Where `/` sends a visitor, or null to fall through to the client fallback in
+ * app/page.tsx. `roleRows` is null when the role lookup failed. Matches that
+ * fallback and the auth callback: guests and role-less accounts browse
+ * /customer; everyone else goes to the home of their highest-priority role.
+ */
+export function rootEntryDestination(
+  isSignedIn: boolean,
+  roleRows: Array<{ role_name?: string | null }> | null,
+): string | null {
+  if (!isSignedIn) return '/customer';
+  if (!roleRows) return null;
+  if (roleRows.length === 0) return '/customer';
+  return roleHomePath(pickDemoRole(roleRows.map((row) => ({ roles: { name: row.role_name } }))));
 }
 
 /**
@@ -68,9 +87,42 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   const { data: claimsData } = await supabase.auth.getClaims();
   const claims = claimsData?.claims;
 
-  // The page language is this browser's choice: the locale cookie, then the browser language.
+  const fetchDestination = request.headers.get('sec-fetch-dest');
+  const isPageRead = request.method === 'GET'
+    && !request.nextUrl.pathname.startsWith('/api/')
+    && (fetchDestination === 'document' || !fetchDestination || request.headers.get('rsc') === '1');
+  const isPrefetch = request.headers.has('next-router-prefetch') || request.headers.get('purpose') === 'prefetch';
+  const isDocumentNavigation = isPageRead && !isPrefetch && fetchDestination === 'document';
+  const gate = adminAssuranceGate(request.nextUrl.pathname, claims);
+  const isRootEntry = !gate && request.nextUrl.pathname === '/' && (request.method === 'GET' || request.method === 'HEAD');
+  const isLegacyVendorRegister = !gate
+    && request.nextUrl.pathname.replace(/\/+$/, '') === '/vendor/register'
+    && (request.method === 'GET' || request.method === 'HEAD');
+  if (isLegacyVendorRegister) {
+    const inviteUrl = new URL(`/vendor-invite${request.nextUrl.search}`, request.url);
+    const redirectResponse = NextResponse.redirect(inviteUrl);
+    redirectResponse.headers.set('Cache-Control', 'private, no-store');
+    responseHeaders.forEach((value, key) => redirectResponse.headers.set(key, value));
+    pendingCookies.forEach(({ name, value, options }) =>
+      redirectResponse.cookies.set(name, value, options as Parameters<typeof redirectResponse.cookies.set>[2]),
+    );
+    return redirectResponse;
+  }
   const cookieLocale = request.cookies.get(LOCALE_COOKIE)?.value;
+  let accountLocale: unknown;
+  // The account language is read once per full page load, which also writes it to
+  // the locale cookie; in-app navigations then use that cookie, and a change saved
+  // on this device sets the cookie itself. `/` only redirects, so it never needs it.
+  if (typeof claims?.sub === 'string' && claims.sub && claims.is_anonymous !== true && isDocumentNavigation && !isRootEntry) {
+    try {
+      const { data, error } = await supabase.rpc('get_my_preferred_locale');
+      if (!error) accountLocale = data;
+    } catch {
+      // Keep navigation available if the account preference cannot be read.
+    }
+  }
   const locale = resolveAppLocale({
+    accountLocale,
     cookieLocale,
     acceptLanguage: request.headers.get('accept-language'),
   });
@@ -78,7 +130,6 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   forwardedHeaders.set('x-app-locale', locale);
   // The root layout picks which translations to inline from this; set, never trust the client's.
   forwardedHeaders.set('x-app-pathname', request.nextUrl.pathname);
-  const gate = adminAssuranceGate(request.nextUrl.pathname, claims);
   let supabaseResponse = gate === 'api'
     ? NextResponse.json({ data: null, error: { code: 'MFA_REQUIRED', message: 'Authenticator verification required' } }, { status: 403 })
     : gate === 'page'
@@ -89,8 +140,17 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
       const status = claims?.sub ? await staffAssurance(supabase) : null;
       if (!status?.required || !status.verified) {
         supabaseResponse = request.nextUrl.pathname.startsWith('/api/')
-          ? NextResponse.json({ data: null, error: { code: 'STAFF_PASSKEY_REQUIRED', message: 'Password and Passkey verification required' } }, { status: claims?.sub ? 403 : 401 })
-          : NextResponse.redirect(new URL(claims?.sub ? staffVerificationDestination(request.nextUrl.pathname + request.nextUrl.search) : '/login', request.url));
+          ? NextResponse.json({ data: null, error: { code: 'STAFF_PASSKEY_REQUIRED', message: 'Password and authenticator code required' } }, { status: claims?.sub ? 403 : 401 })
+          : NextResponse.redirect(new URL(staffVerificationDestination(request.nextUrl.pathname + request.nextUrl.search), request.url));
+      } else if (staffIdleExpired(request.cookies.get(STAFF_ACTIVE_COOKIE)?.value)) {
+        // 15 minutes without input (or no record of any): end this session.
+        await supabase.auth.signOut({ scope: 'local' });
+        supabaseResponse = request.nextUrl.pathname.startsWith('/api/')
+          ? NextResponse.json({ data: null, error: { code: 'STAFF_IDLE_TIMEOUT', message: 'Signed out after 15 minutes of inactivity' } }, { status: 401 })
+          : NextResponse.redirect(new URL(`${staffVerificationDestination(request.nextUrl.pathname + request.nextUrl.search)}&reason=idle`, request.url));
+        supabaseResponse.cookies.delete(STAFF_ACTIVE_COOKIE);
+      } else if (isDocumentNavigation || (request.nextUrl.pathname === STAFF_ACTIVITY_PATH && request.method === 'POST')) {
+        supabaseResponse.cookies.set(STAFF_ACTIVE_COOKIE, String(Date.now()), staffActiveCookieOptions());
       }
     } catch {
       supabaseResponse = request.nextUrl.pathname.startsWith('/api/')
@@ -98,6 +158,23 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
         : NextResponse.redirect(new URL(staffVerificationDestination(request.nextUrl.pathname + request.nextUrl.search), request.url));
     }
     supabaseResponse.headers.set('Cache-Control', 'private, no-store');
+  }
+  // `/` is redirected here rather than with redirect() in app/page.tsx: the root
+  // loading.tsx makes a page redirect a streamed client-side meta refresh, while
+  // this is a 307 sent before any HTML or JavaScript.
+  if (isRootEntry) {
+    const isSignedIn = typeof claims?.sub === 'string' && claims.sub.length > 0;
+    let roleRows: Array<{ role_name?: string | null }> | null = null;
+    if (isSignedIn) {
+      const { data, error } = await supabase.rpc('get_my_roles');
+      roleRows = error ? null : (data ?? []) as Array<{ role_name?: string | null }>;
+    }
+    const destination = rootEntryDestination(isSignedIn, roleRows);
+    if (destination) {
+      supabaseResponse = NextResponse.redirect(new URL(destination, request.url));
+      // The destination depends on the session cookie; never let a shared cache keep it.
+      supabaseResponse.headers.set('Cache-Control', 'private, no-store');
+    }
   }
 
 
@@ -108,9 +185,6 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   // Background responses may finish after /api/locale saves a newer preference.
   // Only full document navigations initialize/sync this cookie; RSC and API
   // reads still receive x-app-locale without persisting an older request snapshot.
-  const isDocumentNavigation = request.method === 'GET'
-    && request.headers.get('sec-fetch-dest') === 'document'
-    && !request.nextUrl.pathname.startsWith('/api/');
   if (isDocumentNavigation && cookieLocale !== locale) {
     supabaseResponse.cookies.set(LOCALE_COOKIE, locale, localeCookieOptions);
   }

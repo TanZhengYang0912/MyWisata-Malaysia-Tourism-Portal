@@ -22,7 +22,7 @@ export async function GET(request: Request, { params }: Props) {
     .select('order_id, product_name, quantity, outlet_id, orders!inner(id, display_id, status, total_amount, user_id, created_at)')
     .in('outlet_id', outletIds)
     .eq('orders.user_id', customerId);
-  if (itemsError) return apiFail('DB_ERROR', itemsError.message, 500);
+  if (itemsError) return apiFail('DB_ERROR', 'Unable to load customer orders.', 500);
 
   type OrderEmbed = { id: string; display_id: string | null; status: string; total_amount: number; created_at: string };
   type ItemRow = { product_name: string; quantity: number; orders: OrderEmbed | OrderEmbed[] | null };

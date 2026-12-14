@@ -22,7 +22,8 @@ describe("calendar-first My Activity flow", () => {
     expect(calendarSource).toContain('aria-expanded={filtersOpen}');
     expect(calendarSource).toContain('id="calendar-filters"');
     expect(calendarSource).toContain('aria-label={tCustomer("ui.booking.calendar"');
-    expect(calendarSource).toContain('tCustomer("ui.labels.orders")');
+    expect(calendarSource).toContain('tCustomer("ui.calendar.calendarTab")');
+    expect(calendarSource).toContain('tCustomer("ui.calendar.ordersTab")');
 
     expect(calendarSource).not.toContain("ui.map.searchExperience");
     expect(calendarSource).toContain('aria-label={tCustomer("ui.calendar.actions")}');
@@ -66,10 +67,8 @@ describe("calendar-first My Activity flow", () => {
     expect(calendarSource).toContain("visibleOtherItineraryGroups.map(renderItineraryCard)");
     expect(calendarSource).toContain("BookingDayDrawer date={selectedDayDate} groups={selectedDayGroups}");
     expect(calendarSource).not.toContain("itineraryGroups.map(renderItineraryCard)");
-    expect(calendarSource).toContain('const shouldPromoteOtherBookings = monthItineraryGroupCount === 0 && otherItineraryGroups.length > 0;');
-    expect(calendarSource).toContain('shouldPromoteOtherBookings ? "order-2 md:order-1" : "order-1"');
-    expect(calendarSource).toContain('shouldPromoteOtherBookings ? "order-1 md:order-2" : "order-2"');
-    expect(calendarSource).toContain("aria-hidden={shouldPromoteOtherBookings}");
+    expect(calendarSource).not.toContain("shouldPromoteOtherBookings");
+    expect(calendarSource.indexOf("calendarDays.map")).toBeLessThan(calendarSource.indexOf('aria-label={tCustomer("ui.calendar.otherBookings")}'));
   });
 
   it("shows the month calendar on mobile and keeps outside-month bookings labeled", () => {
@@ -79,8 +78,9 @@ describe("calendar-first My Activity flow", () => {
     expect(calendarSource).toContain('setSelectedDayKey(key)');
     expect(calendarSource).toContain('<BookingDayDrawer date={selectedDayDate} groups={selectedDayGroups}');
     expect(calendarSource).toContain("const dayGroups = inMonth ? bookingsByDay[key] || [] : [];");
-    expect(calendarSource).toContain('className={`space-y-3 border-t border-border p-4 ${shouldPromoteOtherBookings');
+    expect(calendarSource).toContain('className="space-y-4 border-t border-slate-200/80 p-4 sm:p-6 dark:border-border"');
     expect(calendarSource).not.toContain('className="hidden space-y-3 border-t border-border p-4 md:block"');
+    expect(calendarSource).toContain('divide-y divide-slate-200/70 dark:divide-border/70');
     expect(calendarSource).toContain('visibleOtherItineraryGroups.map(renderItineraryCard)');
   });
 

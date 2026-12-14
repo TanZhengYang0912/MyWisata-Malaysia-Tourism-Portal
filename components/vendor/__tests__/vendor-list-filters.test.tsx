@@ -7,6 +7,7 @@ vi.mock("react-i18next", () => ({
     t: (key: string, options?: { label?: string }) => options?.label ? `Remove filter: ${options.label}` : ({
       "ui.listFilters.filters": "Filters",
       "ui.listFilters.sortBy": "Sort by",
+      "actions.close": "Close",
       "ui.listFilters.clear": "Clear filters",
       "ui.listFilters.showResults": "Show results",
       "ui.discovery.searchLabel": "Search",
@@ -23,7 +24,16 @@ vi.mock("@/components/ui/dialog", () => {
       const dialog = useContext(DialogState);
       return React.cloneElement(children, { onClick: () => dialog.onOpenChange(true) });
     },
-    DialogContent: ({ children, ...props }: React.ComponentProps<"div">) => useContext(DialogState).open ? <div {...props}>{children}</div> : null,
+    DialogContent: ({
+      children,
+      hideCloseButton: _hideCloseButton,
+      overlayClassName: _overlayClassName,
+      ...props
+    }: React.ComponentProps<"div"> & { hideCloseButton?: boolean; overlayClassName?: string }) => {
+      void _hideCloseButton;
+      void _overlayClassName;
+      return useContext(DialogState).open ? <div {...props}>{children}</div> : null;
+    },
     DialogHeader: ({ children, ...props }: React.ComponentProps<"div">) => <div {...props}>{children}</div>,
     DialogTitle: ({ children, ...props }: React.ComponentProps<"h2">) => <h2 {...props}>{children}</h2>,
     DialogDescription: ({ children, ...props }: React.ComponentProps<"p">) => <p {...props}>{children}</p>,
@@ -76,7 +86,12 @@ describe("VendorListFilters", () => {
     expect(container.textContent).not.toContain("Drawer controls");
     await act(async () => { findButton("Filters")?.dispatchEvent(new TestEvent("click", { bubbles: true })); });
     expect(container.textContent).toContain("Drawer controls");
+    expect(findElements(container, (element) => element.getAttribute("data-vp-filter-sheet") !== null)).toHaveLength(1);
     await act(async () => { findButton("Show results")?.dispatchEvent(new TestEvent("click", { bubbles: true })); });
+    expect(container.textContent).not.toContain("Drawer controls");
+    await act(async () => { findButton("Filters")?.dispatchEvent(new TestEvent("click", { bubbles: true })); });
+    expect(container.textContent).toContain("Drawer controls");
+    await act(async () => { buttons().find((button) => button.getAttribute("aria-label") === "Close")?.dispatchEvent(new TestEvent("click", { bubbles: true })); });
     expect(container.textContent).not.toContain("Drawer controls");
   });
 });

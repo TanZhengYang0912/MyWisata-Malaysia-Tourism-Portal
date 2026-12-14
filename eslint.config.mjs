@@ -20,6 +20,7 @@ const eslintConfig = defineConfig([
     "vendor/braces/**",
     "next-env.d.ts",
     "Docs/**",
+    ".ai-context/**",
   ]),
   {
     rules: {

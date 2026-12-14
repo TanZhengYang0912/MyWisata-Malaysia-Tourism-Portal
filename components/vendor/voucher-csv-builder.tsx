@@ -1,14 +1,23 @@
 'use client';
 
-import { AlertCircle, Check, CheckCircle2, ChevronDown, Copy, Eye, Loader2, Plus, Save, Trash2, X } from 'lucide-react';
+import { AddCircleIcon } from '@solar-icons/react/linear/add-circle';
+import { CheckIcon } from '@solar-icons/react/linear/check';
+import { CheckCircleIcon } from '@solar-icons/react/linear/check-circle';
+import { CloseIcon } from '@solar-icons/react/linear/close';
+import { CopyIcon } from '@solar-icons/react/linear/copy';
+import { DangerCircleIcon } from '@solar-icons/react/linear/danger-circle';
+import { DisketteIcon } from '@solar-icons/react/linear/diskette';
+import { EyeIcon } from '@solar-icons/react/linear/eye';
+import { RefreshIcon } from '@solar-icons/react/linear/refresh';
+import { TrashBinTrashIcon } from '@solar-icons/react/linear/trash-bin-trash';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { formatNumber } from '@/lib/i18n/format';
 import { DEFAULT_LOCALE, isAppLocale, type AppLocale } from '@/lib/i18n/locale';
 import { DEMO_VOUCHER_PREFIX } from '@/lib/i18n/invariant-tokens';
-import type { TFunction } from 'i18next';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
 import {
   emptyVoucherCsvDraft,
   previewVoucherCodes,
@@ -21,18 +30,13 @@ import {
   summarizeVoucherCsvDraft,
   type VoucherCsvDraftDocument,
 } from '@/lib/vendor/voucher-csv-draft';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { getMalaysiaDateTimeRangeDefaults } from '@/lib/datetime/date-input';
 import { useAppDialog } from '@/components/providers/app-dialog';
 
-interface Option { id: string; name: string }
+interface Option {
+  id: string;
+  name: string;
+}
 
 export interface VoucherCsvDraftRecord {
   id: string;
@@ -57,9 +61,16 @@ interface Props {
   onUseCsv: (document: VoucherCsvDraftDocument, draftId?: string) => void;
 }
 
-const tableColumns = 'grid-cols-[40px_115px_210px_135px_130px_100px_110px_115px_115px_150px_150px_140px_140px_80px_80px]';
-const inputClass = 'h-9 w-full rounded-lg border border-gray-200 dark:border-border bg-card px-2.5 text-xs text-gray-800 dark:text-foreground outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100';
-const selectClass = `${inputClass} appearance-none pr-7`;
+// 15 spreadsheet columns summing to exactly 1882px (unclipped selects & datetimes).
+const tableColumns = 'grid-cols-[52px_120px_216px_164px_162px_90px_90px_94px_94px_172px_172px_148px_148px_80px_80px]';
+const cellInputClass =
+  'h-11 w-full bg-transparent px-2.5 text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground/65 hover:bg-primary/[0.02] focus-visible:bg-[#F3F6FD] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/35 disabled:cursor-not-allowed disabled:bg-muted/45 disabled:text-muted-foreground dark:focus-visible:bg-primary/15';
+const cellSelectClass =
+  'h-11 w-full cursor-pointer bg-transparent pl-2.5 text-xs text-foreground outline-none transition-colors hover:bg-primary/[0.02] focus-visible:bg-[#F3F6FD] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/35 dark:focus-visible:bg-primary/15';
+const mobileInputClass =
+  'mt-1.5 h-10 w-full rounded-lg border border-[#D1D5DB] bg-card px-3 text-sm text-foreground outline-none transition-colors hover:border-[#9CA3AF] focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 disabled:bg-muted/50 disabled:text-muted-foreground dark:border-border';
+const mobileSelectClass =
+  'mt-1.5 h-10 w-full rounded-lg border border-[#D1D5DB] bg-card pl-3 text-sm text-foreground outline-none transition-colors hover:border-[#9CA3AF] focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 dark:border-border';
 export const VOUCHER_CSV_AUTOSAVE_DELAY_MS = 8000;
 
 function blankDocument(title: string): VoucherCsvDraftDocument {
@@ -99,7 +110,9 @@ export default function VoucherCsvBuilder({
   const { t, i18n } = useTranslation('vendor');
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
   const assignedOutlet = outlets.find((outlet) => outlet.id === assignedOutletId);
-  const [document, setDocument] = useState<VoucherCsvDraftDocument>(() => scopeDocument(initialDraft?.document || blankDocument(t('voucher.csv.untitledBatch')), isOutletManager, assignedOutletId));
+  const [document, setDocument] = useState<VoucherCsvDraftDocument>(() =>
+    scopeDocument(initialDraft?.document || blankDocument(t('voucher.csv.untitledBatch')), isOutletManager, assignedOutletId),
+  );
   const [draftId, setDraftId] = useState(initialDraft?.id);
   const [draftVersion, setDraftVersion] = useState(initialDraft?.draftVersion);
   const [savedAt, setSavedAt] = useState(initialDraft?.updatedAt);
@@ -114,30 +127,51 @@ export default function VoucherCsvBuilder({
   const [previewOpen, setPreviewOpen] = useState(false);
 
   const summary = useMemo(() => summarizeVoucherCsvDraft(document), [document]);
+  const liveErrors = useMemo(() => validateVoucherCsvDrafts(document.rows), [document.rows]);
   const codePreview = useMemo(() => {
     if (!document.autoGenerate || !document.codePrefix || summary.blankCodes === 0) return null;
-    try { return previewVoucherCodes(document.rows, document.codePrefix); } catch { return null; }
+    try {
+      return previewVoucherCodes(document.rows, document.codePrefix);
+    } catch {
+      return null;
+    }
   }, [document, summary.blankCodes]);
 
-  const updateDocument = useCallback((update: (current: VoucherCsvDraftDocument) => VoucherCsvDraftDocument) => {
-    setDocument((current) => scopeDocument(update(current), isOutletManager, assignedOutletId));
-    setDirty(true);
-    setMessage('');
-  }, [assignedOutletId, isOutletManager]);
+  const updateDocument = useCallback(
+    (update: (current: VoucherCsvDraftDocument) => VoucherCsvDraftDocument) => {
+      setDocument((current) => scopeDocument(update(current), isOutletManager, assignedOutletId));
+      setDirty(true);
+      setMessage('');
+    },
+    [assignedOutletId, isOutletManager],
+  );
 
   function updateRow(index: number, field: keyof VoucherCsvDraft, value: string) {
-    updateDocument((current) => ({ ...current, rows: current.rows.map((row, rowIndex) => rowIndex === index ? { ...row, [field]: value } : row) }));
-    setRowErrors((current) => { const next = { ...current }; delete next[index]; return next; });
+    updateDocument((current) => ({
+      ...current,
+      rows: current.rows.map((row, rowIndex) => (rowIndex === index ? { ...row, [field]: value } : row)),
+    }));
+    setRowErrors((current) => {
+      const next = { ...current };
+      delete next[index];
+      return next;
+    });
   }
 
   function addRow(copyFrom?: VoucherCsvDraft) {
-    updateDocument((current) => ({ ...current, rows: [...current.rows, copyFrom ? { ...copyFrom, code: '' } : defaultVoucherCsvDraft()] }));
+    updateDocument((current) => ({
+      ...current,
+      rows: [...current.rows, copyFrom ? { ...copyFrom, code: '' } : defaultVoucherCsvDraft()],
+    }));
   }
 
   function removeRows(indexes: number[]) {
     if (!indexes.length || document.rows.length <= 1) return;
     const removeSet = new Set(indexes);
-    updateDocument((current) => ({ ...current, rows: current.rows.filter((_, index) => !removeSet.has(index)) }));
+    updateDocument((current) => ({
+      ...current,
+      rows: current.rows.filter((_, index) => !removeSet.has(index)),
+    }));
     setSelectedRows([]);
     setRowErrors({});
   }
@@ -163,33 +197,67 @@ export default function VoucherCsvBuilder({
     }
   }
 
-  const saveDraft = useCallback(async (exitAfterSave = false) => {
-    setSaving(true);
-    setError('');
-    try {
-      const saved = await onSaveDraft({ id: draftId, document: normalizeVoucherCsvDraft(scopeDocument(document, isOutletManager, assignedOutletId)), expectedDraftVersion: draftVersion });
-      if (!saved) return false;
-      setDocument(scopeDocument(saved.document, isOutletManager, assignedOutletId));
-      setDraftId(saved.id);
-      setDraftVersion(saved.draftVersion);
-      setSavedAt(saved.updatedAt);
-      setDirty(false);
-      setMessage(t('voucher.csv.draftSaved'));
-      if (exitAfterSave) onBack();
-      return true;
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t('voucher.csv.saveFailed'));
-      return false;
-    } finally {
-      setSaving(false);
-    }
-  }, [assignedOutletId, document, draftId, draftVersion, isOutletManager, onBack, onSaveDraft, t]);
+  const saveDraft = useCallback(
+    async (exitAfterSave = false) => {
+      setSaving(true);
+      setError('');
+      try {
+        const saved = await onSaveDraft({
+          id: draftId,
+          document: normalizeVoucherCsvDraft(scopeDocument(document, isOutletManager, assignedOutletId)),
+          expectedDraftVersion: draftVersion,
+        });
+        if (!saved) return false;
+        setDocument(scopeDocument(saved.document, isOutletManager, assignedOutletId));
+        setDraftId(saved.id);
+        setDraftVersion(saved.draftVersion);
+        setSavedAt(saved.updatedAt);
+        setDirty(false);
+        setMessage(t('voucher.csv.draftSaved'));
+        if (exitAfterSave) onBack();
+        return true;
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : t('voucher.csv.saveFailed'));
+        return false;
+      } finally {
+        setSaving(false);
+      }
+    },
+    [assignedOutletId, document, draftId, draftVersion, isOutletManager, onBack, onSaveDraft, t],
+  );
+
+  const closeBuilder = useCallback(async () => {
+    if (dirty && !(await confirm(t('voucher.csv.leaveUnsavedConfirm')))) return;
+    onBack();
+  }, [confirm, dirty, onBack, t]);
 
   useEffect(() => {
     if (!open || !dirty || saving || previewOpen) return;
-    const timeout = window.setTimeout(() => { void saveDraft(); }, VOUCHER_CSV_AUTOSAVE_DELAY_MS);
+    const timeout = window.setTimeout(() => {
+      void saveDraft();
+    }, VOUCHER_CSV_AUTOSAVE_DELAY_MS);
     return () => window.clearTimeout(timeout);
   }, [dirty, open, previewOpen, saveDraft, saving]);
+
+  useEffect(() => {
+    if (!open) return;
+    const previousOverflow = window.document.body.style.overflow;
+    window.document.body.style.overflow = 'hidden';
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      if (previewOpen) {
+        setPreviewOpen(false);
+      } else {
+        void closeBuilder();
+      }
+    }
+    window.document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.document.body.style.overflow = previousOverflow;
+      window.document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [closeBuilder, open, previewOpen]);
 
   function requestPreview() {
     const nextErrors = validateVoucherCsvDrafts(document.rows);
@@ -199,15 +267,13 @@ export default function VoucherCsvBuilder({
       return;
     }
     const blockingError = getVoucherCsvDraftBlockingError(document);
-    if (blockingError) { setError(blockingError); return; }
+    if (blockingError) {
+      setError(blockingError);
+      return;
+    }
     setRowErrors({});
     setError('');
     setPreviewOpen(true);
-  }
-
-  async function closeBuilder() {
-    if (dirty && !(await confirm(t('voucher.csv.leaveUnsavedConfirm')))) return;
-    onBack();
   }
 
   async function discardDraft() {
@@ -223,95 +289,781 @@ export default function VoucherCsvBuilder({
   }
 
   function renderSelectOptions(options: Option[], emptyLabel: string) {
-    return <><option value="">{emptyLabel}</option>{options.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}</>;
+    return (
+      <>
+        <option value="">{emptyLabel}</option>
+        {options.map((option) => (
+          <option key={option.id} value={option.id}>
+            {option.name}
+          </option>
+        ))}
+      </>
+    );
   }
 
   function rowStatus(index: number) {
-    return rowErrors[index]?.length ? <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-600 dark:text-red-300"><AlertCircle size={13} /> {t('voucher.csv.fixRow')}</span> : <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-300"><CheckCircle2 size={13} /> {t('voucher.csv.ready')}</span>;
+    if (rowErrors[index]?.length) {
+      return (
+        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 dark:text-rose-300">
+          <DangerCircleIcon size={13} /> {t('voucher.csv.fixRow')}
+        </span>
+      );
+    }
+    if (!liveErrors[index]?.length) {
+      return (
+        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-300">
+          <CheckCircleIcon size={13} /> {t('voucher.csv.ready')}
+        </span>
+      );
+    }
+    return null;
   }
 
   function renderMobileRow(row: VoucherCsvDraft, index: number) {
     const errors = rowErrors[index] || [];
-    return <article key={`mobile-${index}`} className="rounded-2xl border border-amber-100 dark:border-amber-500/30 bg-amber-50/40 dark:bg-amber-500/10 p-4">
-      <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold text-amber-700 dark:text-amber-200">{t('voucher.csv.voucherNumber', { number: index + 1 })}</p><div className="mt-1">{rowStatus(index)}</div></div><input type="checkbox" checked={selectedRows.includes(index)} onChange={() => setSelectedRows((current) => current.includes(index) ? current.filter((item) => item !== index) : [...current, index])} aria-label={t('voucher.csv.selectVoucher', { number: index + 1 })} /></div>
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <label className="text-xs font-semibold text-gray-700 dark:text-foreground sm:col-span-2">{t('voucher.csv.voucherName')} *<Input value={row.name} onChange={(event) => updateRow(index, 'name', event.target.value)} placeholder={t('voucher.csv.exampleVoucher')} className="mt-1 bg-card" /></label>
-        <label className="text-xs font-semibold text-gray-700 dark:text-foreground">{t('voucher.csv.code')}<Input value={row.code} onChange={(event) => updateRow(index, 'code', event.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 50))} placeholder={t('voucher.csv.autoGenerated')} className="mt-1 bg-card font-mono uppercase" /></label>
-        <label className="text-xs font-semibold text-gray-700 dark:text-foreground">{t('voucher.csv.type')}<select value={row.voucherType} onChange={(event) => updateRow(index, 'voucherType', event.target.value as VoucherCsvDraft['voucherType'])} className={`mt-1 ${selectClass}`}>{renderSelectOptions([{ id: 'fixed', name: t('voucher.form.fixedAmount') }, { id: 'percent', name: t('voucher.form.percentage') }, { id: 'bogo', name: t('voucher.form.buyOneGetOne') }], '')}</select></label>
-        <label className="text-xs font-semibold text-gray-700 dark:text-foreground">{t('voucher.csv.redemptionMode')}<select value={row.redemptionMode ?? 'online'} onChange={(event) => updateRow(index, 'redemptionMode', event.target.value as NonNullable<VoucherCsvDraft['redemptionMode']>)} className={`mt-1 ${selectClass}`}><option value="online">{t('voucher.form.onlineCheckout')}</option><option value="both">{t('voucher.form.onlineOrInStore')}</option><option value="in_store">{t('voucher.form.inStoreOnly')}</option></select></label>
-        {row.voucherType !== 'bogo' && <label className="text-xs font-semibold text-gray-700 dark:text-foreground">{t('voucher.csv.discountValue')} *<Input value={row.discountValue} onChange={(event) => updateRow(index, 'discountValue', event.target.value)} type="number" min="0.01" step="0.01" placeholder="10" className="mt-1 bg-card" /></label>}
-        <label className="text-xs font-semibold text-gray-700 dark:text-foreground">{t('voucher.csv.minimumSpend')}<Input value={row.minSpend} onChange={(event) => updateRow(index, 'minSpend', event.target.value)} type="number" min="0" step="0.01" className="mt-1 bg-card" /></label>
-        <label className="text-xs font-semibold text-gray-700 dark:text-foreground">{t('voucher.csv.totalUses')}<Input value={row.maxUses} onChange={(event) => updateRow(index, 'maxUses', event.target.value)} type="number" min="1" placeholder={t('voucher.csv.unlimited')} className="mt-1 bg-card" /></label>
-        <label className="text-xs font-semibold text-gray-700 dark:text-foreground">{t('voucher.csv.perCustomer')}<Input value={row.perCustomerLimit} onChange={(event) => updateRow(index, 'perCustomerLimit', event.target.value)} type="number" min="1" placeholder={t('voucher.csv.unlimited')} className="mt-1 bg-card" /></label>
-        <label className="text-xs font-semibold text-gray-700 dark:text-foreground">{t('voucher.csv.validFrom')}<input value={row.validFrom} onChange={(event) => updateRow(index, 'validFrom', event.target.value)} type="datetime-local" className={inputClass} /></label>
-        <label className="text-xs font-semibold text-gray-700 dark:text-foreground">{t('voucher.csv.validUntil')}<input value={row.validUntil} min={row.validFrom || undefined} onChange={(event) => updateRow(index, 'validUntil', event.target.value)} type="datetime-local" className={inputClass} /></label>
-        <label className="text-xs font-semibold text-gray-700 dark:text-foreground">{t('voucher.csv.outlet')}{isOutletManager ? <span className={`${inputClass} mt-1 flex items-center bg-gray-50 dark:bg-muted/50 text-gray-600 dark:text-muted-foreground`}>{assignedOutlet?.name || t('voucher.form.assignedOutlet')}</span> : <select value={row.outletId} onChange={(event) => updateRow(index, 'outletId', event.target.value)} className={selectClass}>{renderSelectOptions(outlets, t('voucher.csv.allOutlets'))}</select>}</label>
-        <label className="text-xs font-semibold text-gray-700 dark:text-foreground">{t('voucher.csv.product')}<select value={row.productId} onChange={(event) => updateRow(index, 'productId', event.target.value)} className={selectClass}>{renderSelectOptions(products, t('voucher.csv.allProducts'))}</select></label>
-        {row.voucherType === 'bogo' && <><label className="text-xs font-semibold text-gray-700 dark:text-foreground">{t('voucher.csv.buy')} *<Input value={row.buyQuantity} onChange={(event) => updateRow(index, 'buyQuantity', event.target.value)} type="number" min="1" step="1" className="mt-1 bg-card" /></label><label className="text-xs font-semibold text-gray-700 dark:text-foreground">{t('voucher.csv.free')} *<Input value={row.freeQuantity} onChange={(event) => updateRow(index, 'freeQuantity', event.target.value)} type="number" min="1" step="1" className="mt-1 bg-card" /></label></>}
-      </div>
-      {errors.length > 0 && <div role="alert" className="mt-3 rounded-lg border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-200">{errors.join(' ')}</div>}
-    </article>;
+    const statusBadge = rowStatus(index);
+    return (
+      <article
+        key={`mobile-${index}`}
+        className={`rounded-2xl border bg-card p-4 dark:border-border ${errors.length ? 'border-rose-300 dark:border-rose-500/40' : 'border-[#E2E6F0]'}`}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold text-primary">{t('voucher.csv.voucherNumber', { number: index + 1 })}</p>
+            {statusBadge && <div className="mt-1">{statusBadge}</div>}
+          </div>
+          <input
+            type="checkbox"
+            checked={selectedRows.includes(index)}
+            onChange={() =>
+              setSelectedRows((current) =>
+                current.includes(index) ? current.filter((item) => item !== index) : [...current, index],
+              )
+            }
+            aria-label={t('voucher.csv.selectVoucher', { number: index + 1 })}
+          />
+        </div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <label className="text-xs font-semibold text-foreground sm:col-span-2">
+            {t('voucher.csv.voucherName')} *
+            <input
+              value={row.name}
+              onChange={(event) => updateRow(index, 'name', event.target.value)}
+              placeholder={t('voucher.csv.exampleVoucher')}
+              className={mobileInputClass}
+            />
+          </label>
+          <label className="text-xs font-semibold text-foreground">
+            {t('voucher.csv.code')}
+            <input
+              value={row.code}
+              onChange={(event) =>
+                updateRow(index, 'code', event.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 50))
+              }
+              placeholder={t('voucher.csv.autoGenerated')}
+              className={`${mobileInputClass} font-mono uppercase`}
+            />
+          </label>
+          <label className="text-xs font-semibold text-foreground">
+            {t('voucher.csv.type')}
+            <select
+              value={row.voucherType}
+              onChange={(event) => updateRow(index, 'voucherType', event.target.value as VoucherCsvDraft['voucherType'])}
+              className={mobileSelectClass}
+            >
+              <option value="fixed">{t('voucher.form.fixedAmount')}</option>
+              <option value="percent">{t('voucher.form.percentage')}</option>
+              <option value="bogo">{t('voucher.form.buyOneGetOne')}</option>
+            </select>
+          </label>
+          <label className="text-xs font-semibold text-foreground">
+            {t('voucher.csv.redemptionMode')}
+            <select
+              value={row.redemptionMode ?? 'online'}
+              onChange={(event) =>
+                updateRow(index, 'redemptionMode', event.target.value as NonNullable<VoucherCsvDraft['redemptionMode']>)
+              }
+              className={mobileSelectClass}
+            >
+              <option value="online">{t('voucher.form.onlineCheckout')}</option>
+              <option value="both">{t('voucher.form.onlineOrInStore')}</option>
+              <option value="in_store">{t('voucher.form.inStoreOnly')}</option>
+            </select>
+          </label>
+          {row.voucherType !== 'bogo' && (
+            <label className="text-xs font-semibold text-foreground">
+              {t('voucher.csv.discountValue')} *
+              <input
+                value={row.discountValue}
+                onChange={(event) => updateRow(index, 'discountValue', event.target.value)}
+                type="number"
+                min="0.01"
+                step="0.01"
+                placeholder="10"
+                className={`${mobileInputClass} tabular-nums`}
+              />
+            </label>
+          )}
+          <label className="text-xs font-semibold text-foreground">
+            {t('voucher.csv.minimumSpend')}
+            <input
+              value={row.minSpend}
+              onChange={(event) => updateRow(index, 'minSpend', event.target.value)}
+              type="number"
+              min="0"
+              step="0.01"
+              className={`${mobileInputClass} tabular-nums`}
+            />
+          </label>
+          <label className="text-xs font-semibold text-foreground">
+            {t('voucher.csv.totalUses')}
+            <input
+              value={row.maxUses}
+              onChange={(event) => updateRow(index, 'maxUses', event.target.value)}
+              type="number"
+              min="1"
+              placeholder={t('voucher.csv.unlimited')}
+              className={`${mobileInputClass} tabular-nums`}
+            />
+          </label>
+          <label className="text-xs font-semibold text-foreground">
+            {t('voucher.csv.perCustomer')}
+            <input
+              value={row.perCustomerLimit}
+              onChange={(event) => updateRow(index, 'perCustomerLimit', event.target.value)}
+              type="number"
+              min="1"
+              placeholder={t('voucher.csv.unlimited')}
+              className={`${mobileInputClass} tabular-nums`}
+            />
+          </label>
+          <label className="text-xs font-semibold text-foreground">
+            {t('voucher.csv.validFrom')}
+            <input
+              value={row.validFrom}
+              onChange={(event) => updateRow(index, 'validFrom', event.target.value)}
+              type="datetime-local"
+              className={`${mobileInputClass} tabular-nums`}
+            />
+          </label>
+          <label className="text-xs font-semibold text-foreground">
+            {t('voucher.csv.validUntil')}
+            <input
+              value={row.validUntil}
+              min={row.validFrom || undefined}
+              onChange={(event) => updateRow(index, 'validUntil', event.target.value)}
+              type="datetime-local"
+              className={`${mobileInputClass} tabular-nums`}
+            />
+          </label>
+          <label className="text-xs font-semibold text-foreground">
+            {t('voucher.csv.outlet')}
+            {isOutletManager ? (
+              <span className={`${mobileInputClass} flex items-center bg-muted/45 text-muted-foreground`}>
+                {assignedOutlet?.name || t('voucher.form.assignedOutlet')}
+              </span>
+            ) : (
+              <select
+                value={row.outletId}
+                onChange={(event) => updateRow(index, 'outletId', event.target.value)}
+                className={mobileSelectClass}
+              >
+                {renderSelectOptions(outlets, t('voucher.csv.allOutlets'))}
+              </select>
+            )}
+          </label>
+          <label className="text-xs font-semibold text-foreground">
+            {t('voucher.csv.product')}
+            <select
+              value={row.productId}
+              onChange={(event) => updateRow(index, 'productId', event.target.value)}
+              className={mobileSelectClass}
+            >
+              {renderSelectOptions(products, t('voucher.csv.allProducts'))}
+            </select>
+          </label>
+          {row.voucherType === 'bogo' && (
+            <>
+              <label className="text-xs font-semibold text-foreground">
+                {t('voucher.csv.buy')} *
+                <input
+                  value={row.buyQuantity}
+                  onChange={(event) => updateRow(index, 'buyQuantity', event.target.value)}
+                  type="number"
+                  min="1"
+                  step="1"
+                  className={`${mobileInputClass} tabular-nums`}
+                />
+              </label>
+              <label className="text-xs font-semibold text-foreground">
+                {t('voucher.csv.free')} *
+                <input
+                  value={row.freeQuantity}
+                  onChange={(event) => updateRow(index, 'freeQuantity', event.target.value)}
+                  type="number"
+                  min="1"
+                  step="1"
+                  className={`${mobileInputClass} tabular-nums`}
+                />
+              </label>
+            </>
+          )}
+        </div>
+        {errors.length > 0 && (
+          <div
+            role="alert"
+            className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200"
+          >
+            {errors.join(' ')}
+          </div>
+        )}
+      </article>
+    );
   }
 
-  return <Dialog open={open} onOpenChange={(nextOpen) => { if (!nextOpen) closeBuilder(); }}>
-    <DialogContent className="min-w-0 max-h-[96vh] w-[96vw] !max-w-[1800px] overflow-hidden rounded-2xl border-amber-100 dark:border-amber-500/30 p-0">
-      <div className="flex min-w-0 max-h-[96vh] flex-col">
-        <DialogHeader className="min-w-0 border-b border-gray-100 dark:border-border px-6 py-5">
-          <div className="flex flex-wrap items-start justify-between gap-4 pr-8">
-            <div><DialogTitle className="text-xl text-gray-950 dark:text-foreground">{t('voucher.csv.title')}</DialogTitle><DialogDescription className="mt-1 max-w-3xl leading-6 text-gray-600 dark:text-muted-foreground">{t('voucher.csv.description')}</DialogDescription></div>
-            <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-muted-foreground"><span className={dirty ? 'text-amber-700 dark:text-amber-200' : 'text-emerald-700 dark:text-emerald-200'}>{dirty ? t('voucher.csv.unsavedChanges') : <><Check size={13} className="mr-1 inline" />{formatSavedAt(savedAt, locale, t)}</>}</span><span className="rounded-full bg-gray-100 dark:bg-muted px-2.5 py-1 font-semibold text-gray-600 dark:text-muted-foreground">{t('voucher.csv.rows', { count: formatNumber(summary.total, locale) })}</span></div>
-          </div>
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <Input value={document.title} onChange={(event) => updateDocument((current) => ({ ...current, title: event.target.value }))} placeholder={t('voucher.csv.campaignName')} className="h-9 w-64 border-amber-200 dark:border-amber-500/30 text-sm font-semibold" aria-label={t('voucher.csv.draftName')} />
-            {drafts.length > 0 && <label className="relative"><span className="sr-only">{t('voucher.csv.openSavedDraft')}</span><select disabled={loadingDraft} value={draftId || ''} onChange={(event) => { if (event.target.value) void loadDraft(event.target.value); }} className="h-9 appearance-none rounded-lg border border-gray-200 dark:border-border bg-card pl-3 pr-8 text-xs font-semibold text-gray-700 dark:text-foreground"><option value="">{t('voucher.csv.openDraft')}</option>{drafts.map((draft) => <option key={draft.id} value={draft.id}>{draft.title} · {formatSavedAt(draft.updatedAt, locale, t)}</option>)}</select><ChevronDown size={14} className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 dark:text-muted-foreground" /></label>}
-            <label className="ml-auto inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-foreground"><input type="checkbox" checked={document.autoGenerate} onChange={(event) => updateDocument((current) => ({ ...current, autoGenerate: event.target.checked }))} /> {t('voucher.csv.generateBlankCodes')}</label>
-            {document.autoGenerate && <label className="flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-foreground">{t('voucher.csv.prefix')}<input value={document.codePrefix} onChange={(event) => updateDocument((current) => ({ ...current, codePrefix: event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20) }))} className="h-9 w-28 rounded-lg border border-amber-200 dark:border-amber-500/30 bg-card px-2 font-mono text-xs uppercase outline-none focus:ring-2 focus:ring-amber-100" placeholder={DEMO_VOUCHER_PREFIX} /></label>}
-          </div>
-        </DialogHeader>
+  if (!open) return null;
 
-        {error && <div role="alert" className="mx-6 mt-4 flex items-start gap-2 rounded-xl border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-3 py-2.5 text-sm text-red-700 dark:text-red-200"><AlertCircle size={16} className="mt-0.5 shrink-0" />{error}</div>}
-        {message && <div className="mx-6 mt-4 rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 px-3 py-2.5 text-sm text-emerald-700 dark:text-emerald-200"><CheckCircle2 size={16} className="mr-1 inline" />{message}</div>}
-
-        <div className="min-w-0 flex-1 overflow-y-auto px-6 py-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div className="flex flex-wrap items-center gap-2"><p className="text-xs text-gray-500 dark:text-muted-foreground"><span className="font-semibold text-gray-800 dark:text-foreground">{t('voucher.csv.readyCount', { count: formatNumber(summary.valid, locale) })}</span> · <span className={summary.errors ? 'font-semibold text-red-600 dark:text-red-300' : ''}>{t('voucher.csv.attentionCount', { count: formatNumber(summary.errors, locale) })}</span> · {t('voucher.csv.blankCodesCount', { count: formatNumber(summary.blankCodes, locale) })}</p><p className="hidden text-[11px] text-gray-400 dark:text-muted-foreground md:block">{t('voucher.csv.scrollFields')}</p></div><div className="flex flex-wrap gap-2"><Button type="button" variant="outline" size="sm" onClick={() => addRow()}><Plus size={14} /> {t('voucher.csv.addRow')}</Button><Button type="button" variant="outline" size="sm" disabled={!selectedRows.length} onClick={() => addRow(document.rows[selectedRows[0]])}><Copy size={14} /> {t('voucher.csv.duplicate')}</Button><Button type="button" variant="outline" size="sm" disabled={!selectedRows.length || document.rows.length <= 1} onClick={() => removeRows(selectedRows)}><Trash2 size={14} /> {t('voucher.csv.delete')}</Button></div></div>
-
-          <div className="hidden overflow-x-auto rounded-xl border border-gray-200 dark:border-border md:block" role="region" aria-label={t('voucher.csv.spreadsheet')} tabIndex={0}>
-            <div className={`grid min-w-[1882px] ${tableColumns} gap-1 border-b border-gray-200 dark:border-border bg-gray-50/90 dark:bg-muted/90 px-2 py-3 text-[10px] font-bold text-gray-500 dark:text-muted-foreground`}>
-              <span className="sticky left-0 z-10 bg-gray-50/90 dark:bg-muted/90">#</span><span className="sticky left-[40px] z-10 bg-gray-50/90 dark:bg-muted/90">{t('voucher.csv.code')}</span><span className="sticky left-[155px] z-10 bg-gray-50/90 dark:bg-muted/90">{t('voucher.csv.voucherName')} *</span><span>{t('voucher.csv.type')}</span><span>{t('voucher.csv.redemptionMode')}</span><span>{t('voucher.csv.value')} *</span><span>{t('voucher.csv.minimumSpend')}</span><span>{t('voucher.csv.totalUses')}</span><span>{t('voucher.csv.perCustomer')}</span><span>{t('voucher.csv.validFrom')}</span><span>{t('voucher.csv.validUntil')}</span><span>{t('voucher.csv.outlet')}</span><span>{t('voucher.csv.product')}</span><span>{t('voucher.csv.buy')}</span><span>{t('voucher.csv.free')}</span>
+  return (
+    <div
+      className="vp-scrim-in fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/35 p-3 backdrop-blur-[2px] sm:p-5 dark:bg-black/60"
+      onClick={() => {
+        if (!previewOpen) void closeBuilder();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="voucher-csv-builder-title"
+        data-vp-solid-surface="true"
+        className="vp-sheet-up-in relative flex min-w-0 max-h-[96vh] w-[96vw] !max-w-[1800px] flex-col overflow-hidden rounded-[24px] border border-border bg-card shadow-[0_24px_64px_-18px_rgba(15,23,42,0.22)] dark:shadow-2xl"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="min-w-0 border-b border-border px-5 py-4 sm:px-6 sm:py-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <h2 id="voucher-csv-builder-title" className="text-xl font-bold tracking-[-0.015em] text-foreground">
+                {t('voucher.csv.title')}
+              </h2>
+              <p className="mt-1 max-w-3xl text-sm leading-5 text-muted-foreground">{t('voucher.csv.description')}</p>
             </div>
-            {document.rows.map((row, index) => <div key={index} className={`grid min-w-[1882px] ${tableColumns} items-start gap-1 border-b border-gray-100 dark:border-border px-2 py-2 last:border-0 ${rowErrors[index]?.length ? 'bg-red-50/30 dark:bg-red-500/10' : 'bg-card'}`}>
-              <div className="sticky left-0 z-10 flex items-center gap-1 bg-inherit pt-2"><input type="checkbox" checked={selectedRows.includes(index)} onChange={() => setSelectedRows((current) => current.includes(index) ? current.filter((item) => item !== index) : [...current, index])} aria-label={t('voucher.csv.selectRow', { number: index + 1 })} /><span className="text-xs font-semibold text-gray-500 dark:text-muted-foreground">{index + 1}</span></div>
-              <div className="sticky left-[40px] z-10 bg-inherit"><Input value={row.code} onChange={(event) => updateRow(index, 'code', event.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 50))} placeholder={t('voucher.csv.auto')} className={`${inputClass} font-mono uppercase`} /></div>
-              <div className="sticky left-[155px] z-10 bg-inherit"><Input value={row.name} onChange={(event) => updateRow(index, 'name', event.target.value)} placeholder={t('voucher.csv.exampleVoucher')} className={inputClass} />{rowErrors[index]?.length ? <p className="mt-1 text-[10px] text-red-600 dark:text-red-300">{rowErrors[index].join(' ')}</p> : <p className="mt-1 text-[10px] text-emerald-600 dark:text-emerald-300">{t('voucher.csv.ready')}</p>}</div>
-              <select value={row.voucherType} onChange={(event) => updateRow(index, 'voucherType', event.target.value as VoucherCsvDraft['voucherType'])} className={selectClass}><option value="fixed">{t('voucher.form.fixedAmount')}</option><option value="percent">{t('voucher.form.percentage')}</option><option value="bogo">{t('voucher.form.buyOneGetOneShort')}</option></select>
-              <select aria-label={t('voucher.csv.redemptionMode')} value={row.redemptionMode ?? 'online'} onChange={(event) => updateRow(index, 'redemptionMode', event.target.value as NonNullable<VoucherCsvDraft['redemptionMode']>)} className={selectClass}><option value="online">{t('voucher.form.onlineCheckout')}</option><option value="both">{t('voucher.form.onlineOrInStore')}</option><option value="in_store">{t('voucher.form.inStoreOnly')}</option></select>
-              <Input value={row.discountValue} onChange={(event) => updateRow(index, 'discountValue', event.target.value)} disabled={row.voucherType === 'bogo'} type="number" min="0.01" step="0.01" placeholder={row.voucherType === 'percent' ? '15%' : row.voucherType === 'bogo' ? t('voucher.csv.auto') : '10'} className={`${inputClass} disabled:bg-gray-100 dark:disabled:bg-muted disabled:text-gray-400 dark:disabled:text-muted-foreground`} />
-              <Input value={row.minSpend} onChange={(event) => updateRow(index, 'minSpend', event.target.value)} type="number" min="0" step="0.01" className={inputClass} />
-              <Input value={row.maxUses} onChange={(event) => updateRow(index, 'maxUses', event.target.value)} type="number" min="1" placeholder={t('voucher.csv.unlimited')} className={inputClass} />
-              <Input value={row.perCustomerLimit} onChange={(event) => updateRow(index, 'perCustomerLimit', event.target.value)} type="number" min="1" placeholder={t('voucher.csv.unlimited')} className={inputClass} />
-              <input value={row.validFrom} onChange={(event) => updateRow(index, 'validFrom', event.target.value)} type="datetime-local" className={inputClass} />
-              <input value={row.validUntil} min={row.validFrom || undefined} onChange={(event) => updateRow(index, 'validUntil', event.target.value)} type="datetime-local" className={inputClass} />
-              {isOutletManager ? <div className={`${inputClass} flex items-center bg-gray-50 dark:bg-muted/50 text-gray-600 dark:text-muted-foreground`}>{assignedOutlet?.name || t('voucher.form.assignedOutlet')}</div> : <select value={row.outletId} onChange={(event) => updateRow(index, 'outletId', event.target.value)} className={selectClass}>{renderSelectOptions(outlets, t('voucher.csv.allOutlets'))}</select>}
-              <select value={row.productId} onChange={(event) => updateRow(index, 'productId', event.target.value)} className={selectClass}>{renderSelectOptions(products, t('voucher.csv.allProducts'))}</select>
-              <Input value={row.buyQuantity} onChange={(event) => updateRow(index, 'buyQuantity', event.target.value)} disabled={row.voucherType !== 'bogo'} type="number" min="1" className={`${inputClass} disabled:bg-gray-100 dark:disabled:bg-muted`} />
-              <Input value={row.freeQuantity} onChange={(event) => updateRow(index, 'freeQuantity', event.target.value)} disabled={row.voucherType !== 'bogo'} type="number" min="1" className={`${inputClass} disabled:bg-gray-100 dark:disabled:bg-muted`} />
-            </div>)}
+            <div className="flex items-center gap-2.5 text-xs">
+              <span
+                className={
+                  dirty
+                    ? 'inline-flex items-center gap-1.5 font-medium text-muted-foreground'
+                    : 'inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-300'
+                }
+              >
+                {dirty ? (
+                  <>
+                    <span className="size-1.5 rounded-full bg-primary/50" aria-hidden="true" />
+                    {t('voucher.csv.unsavedChanges')}
+                  </>
+                ) : (
+                  <>
+                    <CheckIcon size={13} aria-hidden="true" />
+                    {formatSavedAt(savedAt, locale, t)}
+                  </>
+                )}
+              </span>
+              <span className="rounded-full bg-[#F1F3F9] px-2.5 py-1 font-semibold tabular-nums text-foreground dark:bg-secondary">
+                {t('voucher.csv.rows', { count: formatNumber(summary.total, locale) })}
+              </span>
+              <button
+                type="button"
+                onClick={() => void closeBuilder()}
+                className="group inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-input bg-card text-muted-foreground shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-[background-color,border-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-border hover:bg-muted hover:text-primary active:scale-[0.95] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:border-border dark:bg-secondary dark:shadow-none dark:hover:text-foreground"
+                aria-label={t('actions.close')}
+              >
+                <CloseIcon size={17} className="transition-transform duration-150 group-hover:rotate-90 motion-reduce:transform-none" />
+              </button>
+            </div>
           </div>
-          <div className="space-y-3 md:hidden">{document.rows.map(renderMobileRow)}</div>
-          <button type="button" onClick={() => addRow()} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-amber-300 dark:border-amber-500/30 bg-amber-50/40 dark:bg-amber-500/10 py-3 text-sm font-semibold text-amber-700 dark:text-amber-200 hover:bg-amber-50 dark:hover:bg-amber-500/10"><Plus size={15} /> {t('voucher.csv.addAnotherRow')}</button>
+
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <input
+              value={document.title}
+              onChange={(event) => updateDocument((current) => ({ ...current, title: event.target.value }))}
+              placeholder={t('voucher.csv.campaignName')}
+              className="h-9 w-full rounded-lg border border-[#D1D5DB] bg-card px-3 text-sm font-semibold text-foreground outline-none transition-colors hover:border-[#9CA3AF] focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 sm:w-64 dark:border-border"
+              aria-label={t('voucher.csv.draftName')}
+            />
+            {drafts.length > 0 && (
+              <label className="relative">
+                <span className="sr-only">{t('voucher.csv.openSavedDraft')}</span>
+                <select
+                  disabled={loadingDraft}
+                  value={draftId || ''}
+                  onChange={(event) => {
+                    if (event.target.value) void loadDraft(event.target.value);
+                  }}
+                  className="h-9 rounded-lg border border-[#D1D5DB] bg-card pl-3 text-xs font-semibold text-foreground outline-none transition-colors hover:border-[#9CA3AF] focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 dark:border-border"
+                >
+                  <option value="">{t('voucher.csv.openDraft')}</option>
+                  {drafts.map((draft) => (
+                    <option key={draft.id} value={draft.id}>
+                      {draft.title} · {formatSavedAt(draft.updatedAt, locale, t)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            <div className="flex flex-wrap items-center gap-3 sm:ml-auto">
+              <div className="inline-flex items-center gap-2.5 text-xs font-semibold text-foreground">
+                <Switch
+                  checked={document.autoGenerate}
+                  onCheckedChange={(checked) => updateDocument((current) => ({ ...current, autoGenerate: checked }))}
+                  aria-label={t('voucher.csv.generateBlankCodes')}
+                />
+                <span>{t('voucher.csv.generateBlankCodes')}</span>
+              </div>
+              {document.autoGenerate && (
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-foreground">
+                  <span className="text-muted-foreground">{t('voucher.csv.prefix')}</span>
+                  <input
+                    value={document.codePrefix}
+                    onChange={(event) =>
+                      updateDocument((current) => ({
+                        ...current,
+                        codePrefix: event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20),
+                      }))
+                    }
+                    className="h-9 w-28 rounded-lg border border-[#D1D5DB] bg-card px-2.5 font-mono text-xs font-medium uppercase text-foreground outline-none transition-colors hover:border-[#9CA3AF] focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 dark:border-border"
+                    placeholder={DEMO_VOUCHER_PREFIX}
+                  />
+                </label>
+              )}
+            </div>
+          </div>
         </div>
 
-        <div className="min-w-0 flex flex-wrap items-center gap-2 border-t border-gray-100 dark:border-border bg-card px-6 py-4">
-          <Button type="button" variant="outline" onClick={closeBuilder}>{t('actions.back')}</Button>
-          {draftId && <Button type="button" variant="ghost" className="text-red-600 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-200" disabled={saving} onClick={() => void discardDraft()}>{t('voucher.csv.discardDraft')}</Button>}
-            <span className="ml-auto text-xs text-gray-500 dark:text-muted-foreground">{saving ? <><Loader2 size={13} className="mr-1 inline animate-spin" />{t('actions.saving')}</> : dirty ? t('voucher.csv.autosaveNotice') : formatSavedAt(savedAt, locale, t)}</span>
-          <Button type="button" variant="outline" disabled={saving || !dirty} onClick={() => void saveDraft()}><Save size={15} /> {saving ? t('actions.saving') : t('actions.saveDraft')}</Button>
-          <Button type="button" variant="outline" disabled={saving || !dirty} onClick={() => void saveDraft(true)}>{t('actions.saveAndExit')}</Button>
-          <Button type="button" onClick={requestPreview} disabled={saving || loadingDraft}><Eye size={15} /> {t('actions.previewUpload')}</Button>
+        {error && (
+          <div
+            role="alert"
+            className="mx-5 mt-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700 sm:mx-6 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200"
+          >
+            <DangerCircleIcon size={16} className="mt-0.5 shrink-0" />
+            {error}
+          </div>
+        )}
+        {message && (
+          <div className="mx-5 mt-4 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-700 sm:mx-6 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
+            <CheckCircleIcon size={16} className="shrink-0" />
+            {message}
+          </div>
+        )}
+
+        <div className="min-w-0 flex-1 overflow-y-auto px-5 py-4 sm:px-6">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <p className="text-xs tabular-nums text-muted-foreground">
+                <span className="font-semibold text-foreground">{t('voucher.csv.readyCount', { count: formatNumber(summary.valid, locale) })}</span>
+                {' · '}
+                <span className={summary.errors ? 'font-semibold text-rose-600 dark:text-rose-300' : ''}>
+                  {t('voucher.csv.attentionCount', { count: formatNumber(summary.errors, locale) })}
+                </span>
+                {' · '}
+                {t('voucher.csv.blankCodesCount', { count: formatNumber(summary.blankCodes, locale) })}
+              </p>
+              <p className="hidden text-[11px] text-muted-foreground/80 md:block">{t('voucher.csv.scrollFields')}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => addRow()}>
+                <AddCircleIcon size={14} /> {t('voucher.csv.addRow')}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!selectedRows.length}
+                onClick={() => addRow(document.rows[selectedRows[0]])}
+              >
+                <CopyIcon size={14} /> {t('voucher.csv.duplicate')}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!selectedRows.length || document.rows.length <= 1}
+                onClick={() => removeRows(selectedRows)}
+              >
+                <TrashBinTrashIcon size={14} /> {t('voucher.csv.delete')}
+              </Button>
+            </div>
+          </div>
+
+          <div
+            className="hidden overflow-hidden rounded-xl border border-[#DCE1EE] bg-card dark:border-border md:block"
+            role="region"
+            aria-label={t('voucher.csv.spreadsheet')}
+          >
+            <div className="overflow-x-auto" tabIndex={0}>
+              <div
+                className={`grid min-w-[1882px] ${tableColumns} divide-x divide-[#E8ECF4] border-b border-[#DCE1EE] bg-[#F8F9FC] text-[11px] font-semibold text-slate-500 dark:divide-border dark:border-border dark:bg-muted/80 dark:text-muted-foreground`}
+              >
+                <span className="sticky left-0 z-20 flex items-center bg-[#F8F9FC] px-2.5 py-2.5 dark:bg-muted/80">#</span>
+                <span className="sticky left-[52px] z-20 flex items-center bg-[#F8F9FC] px-2.5 py-2.5 dark:bg-muted/80">{t('voucher.csv.code')}</span>
+                <span className="sticky left-[172px] z-20 flex items-center border-r border-[#DCE1EE] bg-[#F8F9FC] px-2.5 py-2.5 shadow-[4px_0_10px_-6px_rgba(15,23,42,0.12)] dark:border-border dark:bg-muted/80">
+                  {t('voucher.csv.voucherName')} *
+                </span>
+                <span className="flex items-center px-2.5 py-2.5">{t('voucher.csv.type')}</span>
+                <span className="flex items-center px-2.5 py-2.5">{t('voucher.csv.redemptionMode')}</span>
+                <span className="flex items-center px-2.5 py-2.5">{t('voucher.csv.value')} *</span>
+                <span className="flex items-center px-2.5 py-2.5">{t('voucher.csv.minimumSpend')}</span>
+                <span className="flex items-center px-2.5 py-2.5">{t('voucher.csv.totalUses')}</span>
+                <span className="flex items-center px-2.5 py-2.5">{t('voucher.csv.perCustomer')}</span>
+                <span className="flex items-center px-2.5 py-2.5">{t('voucher.csv.validFrom')}</span>
+                <span className="flex items-center px-2.5 py-2.5">{t('voucher.csv.validUntil')}</span>
+                <span className="flex items-center px-2.5 py-2.5">{t('voucher.csv.outlet')}</span>
+                <span className="flex items-center px-2.5 py-2.5">{t('voucher.csv.product')}</span>
+                <span className="flex items-center px-2.5 py-2.5">{t('voucher.csv.buy')}</span>
+                <span className="flex items-center px-2.5 py-2.5">{t('voucher.csv.free')}</span>
+              </div>
+
+              {document.rows.map((row, index) => {
+                const hasSubmittedError = Boolean(rowErrors[index]?.length);
+                const isRowReady = !hasSubmittedError && !liveErrors[index]?.length;
+                const rowBg = hasSubmittedError ? 'bg-rose-50/45 dark:bg-rose-500/10' : 'bg-card';
+                const stickyBg = hasSubmittedError ? 'bg-[#FFF5F6] dark:bg-[#24141B]' : 'bg-card';
+                return (
+                  <div key={index} className={`border-b border-[#ECEFF6] last:border-b-0 dark:border-border ${rowBg}`}>
+                    <div className={`grid min-w-[1882px] ${tableColumns} divide-x divide-[#ECEFF6] dark:divide-border`}>
+                      <div className={`sticky left-0 z-10 flex items-center gap-1.5 px-2.5 ${stickyBg}`}>
+                        <input
+                          type="checkbox"
+                          checked={selectedRows.includes(index)}
+                          onChange={() =>
+                            setSelectedRows((current) =>
+                              current.includes(index) ? current.filter((item) => item !== index) : [...current, index],
+                            )
+                          }
+                          aria-label={t('voucher.csv.selectRow', { number: index + 1 })}
+                        />
+                        <span className="text-xs font-semibold tabular-nums text-muted-foreground">{index + 1}</span>
+                      </div>
+
+                      <div className={`sticky left-[52px] z-10 ${stickyBg}`}>
+                        <input
+                          value={row.code}
+                          onChange={(event) =>
+                            updateRow(index, 'code', event.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 50))
+                          }
+                          placeholder={t('voucher.csv.auto')}
+                          className={`${cellInputClass} font-mono uppercase`}
+                        />
+                      </div>
+
+                      <div
+                        className={`sticky left-[172px] z-10 flex items-center border-r border-[#DCE1EE] shadow-[4px_0_10px_-6px_rgba(15,23,42,0.12)] dark:border-border ${stickyBg}`}
+                      >
+                        <input
+                          value={row.name}
+                          onChange={(event) => updateRow(index, 'name', event.target.value)}
+                          placeholder={t('voucher.csv.exampleVoucher')}
+                          className={cellInputClass}
+                        />
+                        {isRowReady && (
+                          <span
+                            title={t('voucher.csv.ready')}
+                            aria-label={t('voucher.csv.ready')}
+                            className="mr-2 inline-flex shrink-0 text-emerald-600 dark:text-emerald-300"
+                          >
+                            <CheckCircleIcon size={14} />
+                          </span>
+                        )}
+                      </div>
+
+                      <select
+                        value={row.voucherType}
+                        onChange={(event) =>
+                          updateRow(index, 'voucherType', event.target.value as VoucherCsvDraft['voucherType'])
+                        }
+                        className={cellSelectClass}
+                      >
+                        <option value="fixed">{t('voucher.form.fixedAmount')}</option>
+                        <option value="percent">{t('voucher.form.percentage')}</option>
+                        <option value="bogo">{t('voucher.form.buyOneGetOneShort')}</option>
+                      </select>
+
+                      <select
+                        aria-label={t('voucher.csv.redemptionMode')}
+                        value={row.redemptionMode ?? 'online'}
+                        onChange={(event) =>
+                          updateRow(
+                            index,
+                            'redemptionMode',
+                            event.target.value as NonNullable<VoucherCsvDraft['redemptionMode']>,
+                          )
+                        }
+                        className={cellSelectClass}
+                      >
+                        <option value="online">{t('voucher.form.onlineCheckout')}</option>
+                        <option value="both">{t('voucher.form.onlineOrInStore')}</option>
+                        <option value="in_store">{t('voucher.form.inStoreOnly')}</option>
+                      </select>
+
+                      <input
+                        value={row.discountValue}
+                        onChange={(event) => updateRow(index, 'discountValue', event.target.value)}
+                        disabled={row.voucherType === 'bogo'}
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                        placeholder={
+                          row.voucherType === 'percent' ? '15%' : row.voucherType === 'bogo' ? t('voucher.csv.auto') : '10'
+                        }
+                        className={`${cellInputClass} tabular-nums`}
+                      />
+
+                      <input
+                        value={row.minSpend}
+                        onChange={(event) => updateRow(index, 'minSpend', event.target.value)}
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        className={`${cellInputClass} tabular-nums`}
+                      />
+
+                      <input
+                        value={row.maxUses}
+                        onChange={(event) => updateRow(index, 'maxUses', event.target.value)}
+                        type="number"
+                        min="1"
+                        placeholder={t('voucher.csv.unlimited')}
+                        className={`${cellInputClass} tabular-nums`}
+                      />
+
+                      <input
+                        value={row.perCustomerLimit}
+                        onChange={(event) => updateRow(index, 'perCustomerLimit', event.target.value)}
+                        type="number"
+                        min="1"
+                        placeholder={t('voucher.csv.unlimited')}
+                        className={`${cellInputClass} tabular-nums`}
+                      />
+
+                      <input
+                        value={row.validFrom}
+                        onChange={(event) => updateRow(index, 'validFrom', event.target.value)}
+                        type="datetime-local"
+                        className={`${cellInputClass} tabular-nums`}
+                      />
+
+                      <input
+                        value={row.validUntil}
+                        min={row.validFrom || undefined}
+                        onChange={(event) => updateRow(index, 'validUntil', event.target.value)}
+                        type="datetime-local"
+                        className={`${cellInputClass} tabular-nums`}
+                      />
+
+                      {isOutletManager ? (
+                        <div className="flex h-11 items-center truncate bg-muted/35 px-2.5 text-xs text-muted-foreground">
+                          {assignedOutlet?.name || t('voucher.form.assignedOutlet')}
+                        </div>
+                      ) : (
+                        <select
+                          value={row.outletId}
+                          onChange={(event) => updateRow(index, 'outletId', event.target.value)}
+                          className={cellSelectClass}
+                        >
+                          {renderSelectOptions(outlets, t('voucher.csv.allOutlets'))}
+                        </select>
+                      )}
+
+                      <select
+                        value={row.productId}
+                        onChange={(event) => updateRow(index, 'productId', event.target.value)}
+                        className={cellSelectClass}
+                      >
+                        {renderSelectOptions(products, t('voucher.csv.allProducts'))}
+                      </select>
+
+                      <input
+                        value={row.buyQuantity}
+                        onChange={(event) => updateRow(index, 'buyQuantity', event.target.value)}
+                        disabled={row.voucherType !== 'bogo'}
+                        type="number"
+                        min="1"
+                        className={`${cellInputClass} tabular-nums`}
+                      />
+
+                      <input
+                        value={row.freeQuantity}
+                        onChange={(event) => updateRow(index, 'freeQuantity', event.target.value)}
+                        disabled={row.voucherType !== 'bogo'}
+                        type="number"
+                        min="1"
+                        className={`${cellInputClass} tabular-nums`}
+                      />
+                    </div>
+
+                    {hasSubmittedError && (
+                      <div
+                        role="alert"
+                        className="sticky left-0 flex items-center gap-1.5 border-t border-rose-200/70 bg-rose-50/75 px-3 py-1.5 text-[11px] font-medium text-rose-700 dark:border-rose-500/25 dark:bg-rose-500/15 dark:text-rose-200"
+                      >
+                        <DangerCircleIcon size={13} className="shrink-0" />
+                        <span>{rowErrors[index].join(' ')}</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => addRow()}
+              className="flex w-full cursor-pointer items-center gap-2 border-t border-[#E2E6F0] bg-[#FAFBFD] px-3.5 py-2.5 text-xs font-semibold text-primary transition-colors hover:bg-[#F2F5FC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:border-border dark:bg-muted/30 dark:hover:bg-muted/50"
+            >
+              <AddCircleIcon size={15} /> {t('voucher.csv.addAnotherRow')}
+            </button>
+          </div>
+
+          <div className="space-y-3 md:hidden">
+            {document.rows.map(renderMobileRow)}
+            <Button type="button" variant="outline" onClick={() => addRow()} className="w-full justify-center">
+              <AddCircleIcon size={15} /> {t('voucher.csv.addAnotherRow')}
+            </Button>
+          </div>
         </div>
+
+        <div className="min-w-0 flex flex-wrap items-center gap-2 border-t border-border bg-card px-5 py-4 sm:px-6">
+          <Button type="button" variant="outline" onClick={() => void closeBuilder()}>
+            {t('actions.back')}
+          </Button>
+          {draftId && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-300 dark:hover:bg-rose-500/10 dark:hover:text-rose-200"
+              disabled={saving}
+              onClick={() => void discardDraft()}
+            >
+              {t('voucher.csv.discardDraft')}
+            </Button>
+          )}
+          <span className="ml-auto text-xs text-muted-foreground">
+            {saving ? (
+              <>
+                <RefreshIcon size={13} className="mr-1 inline animate-spin" />
+                {t('actions.saving')}
+              </>
+            ) : dirty ? (
+              t('voucher.csv.autosaveNotice')
+            ) : (
+              formatSavedAt(savedAt, locale, t)
+            )}
+          </span>
+          <Button type="button" variant="outline" disabled={saving || !dirty} onClick={() => void saveDraft()}>
+            <DisketteIcon size={15} /> {saving ? t('actions.saving') : t('actions.saveDraft')}
+          </Button>
+          <Button type="button" variant="outline" disabled={saving || !dirty} onClick={() => void saveDraft(true)}>
+            {t('actions.saveAndExit')}
+          </Button>
+          <Button type="button" onClick={requestPreview} disabled={saving || loadingDraft}>
+            <EyeIcon size={15} /> {t('actions.previewUpload')}
+          </Button>
+        </div>
+
+        {previewOpen && (
+          <div
+            className="vp-scrim-in absolute inset-0 z-30 flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-[2px] dark:bg-black/60"
+            onClick={() => setPreviewOpen(false)}
+          >
+            <div
+              className="vp-sheet-up-in w-full max-w-xl rounded-[24px] border border-border bg-card p-6 shadow-[0_24px_60px_-18px_rgba(15,23,42,0.22)] dark:shadow-2xl"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.07em] text-primary">
+                    {t('voucher.csv.finalReview')}
+                  </p>
+                  <h3 className="mt-1 text-xl font-bold tracking-[-0.015em] text-foreground">
+                    {t('voucher.csv.readyToUpload')}
+                  </h3>
+                  <p className="mt-1.5 text-sm leading-6 text-muted-foreground">
+                    {t('voucher.csv.uploadConfirmationNotice')}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPreviewOpen(false)}
+                  className="group inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-input bg-card text-muted-foreground shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-[background-color,border-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-border hover:bg-muted hover:text-primary active:scale-[0.95] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:border-border dark:bg-secondary dark:shadow-none dark:hover:text-foreground"
+                  aria-label={t('actions.close')}
+                >
+                  <CloseIcon size={17} className="transition-transform duration-150 group-hover:rotate-90 motion-reduce:transform-none" />
+                </button>
+              </div>
+
+              <div className="mt-5 grid grid-cols-2 divide-y divide-[#F1F3F7] rounded-xl border border-[#E5E8F0] sm:grid-cols-4 sm:divide-x sm:divide-y-0 dark:divide-border dark:border-border">
+                <div className="px-3.5 py-3">
+                  <p className="text-xs text-muted-foreground">{t('voucher.csv.rowsLabel')}</p>
+                  <p className="mt-1 text-lg font-bold tabular-nums text-foreground">
+                    {formatNumber(summary.total, locale)}
+                  </p>
+                </div>
+                <div className="px-3.5 py-3">
+                  <p className="text-xs text-muted-foreground">{t('voucher.csv.ready')}</p>
+                  <p className="mt-1 text-lg font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
+                    {formatNumber(summary.valid, locale)}
+                  </p>
+                </div>
+                <div className="px-3.5 py-3">
+                  <p className="text-xs text-muted-foreground">{t('voucher.csv.blankCodes')}</p>
+                  <p className="mt-1 text-lg font-bold tabular-nums text-foreground">
+                    {formatNumber(summary.blankCodes, locale)}
+                  </p>
+                </div>
+                <div className="px-3.5 py-3">
+                  <p className="text-xs text-muted-foreground">{t('voucher.csv.prefix')}</p>
+                  <p className="mt-1 truncate font-mono text-sm font-bold text-primary">
+                    {document.autoGenerate ? document.codePrefix : t('voucher.csv.off')}
+                  </p>
+                </div>
+              </div>
+
+              {codePreview && (
+                <div className="mt-4 rounded-xl border border-[#E5E8F0] bg-[#F6F8FC] p-4 dark:border-border dark:bg-secondary/40">
+                  <p className="text-xs font-semibold text-foreground">
+                    {t('voucher.csv.generatedPreview', { count: formatNumber(codePreview.generated, locale) })}
+                  </p>
+                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    {codePreview.sampleCodes.slice(0, 8).map((code, index) => (
+                      <span
+                        key={`${code}-${index}`}
+                        className="rounded-md border border-[#E2E6F0] bg-card px-2 py-1 font-mono text-xs font-semibold text-primary dark:border-border"
+                      >
+                        {code}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <p className="mt-4 text-xs leading-5 text-muted-foreground">{t('voucher.csv.apiValidationNotice')}</p>
+
+              <div className="mt-6 flex items-center justify-end gap-2.5 border-t border-[#F1F3F7] pt-4 dark:border-border">
+                <Button type="button" variant="outline" onClick={() => setPreviewOpen(false)}>
+                  {t('voucher.csv.backToEdit')}
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    setPreviewOpen(false);
+                    onUseCsv(normalizeVoucherCsvDraft(scopeDocument(document, isOutletManager, assignedOutletId)), draftId);
+                  }}
+                >
+                  {t('voucher.csv.continueUpload')}
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
-
-      {previewOpen && <div className="absolute inset-0 z-20 flex items-center justify-center bg-gray-950/35 p-4"><div className="w-full max-w-xl rounded-2xl bg-card p-6 shadow-2xl"><div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold text-amber-700 dark:text-amber-200">{t('voucher.csv.finalReview')}</p><h2 className="mt-1 text-xl font-bold text-gray-950 dark:text-foreground">{t('voucher.csv.readyToUpload')}</h2><p className="mt-2 text-sm leading-6 text-gray-600 dark:text-muted-foreground">{t('voucher.csv.uploadConfirmationNotice')}</p></div><button type="button" onClick={() => setPreviewOpen(false)} className="rounded-lg p-2 text-gray-400 dark:text-muted-foreground hover:bg-gray-100 dark:hover:bg-muted" aria-label={t('actions.close')}><X size={18} /></button></div><div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4"><div className="rounded-xl bg-gray-50 dark:bg-muted/50 p-3"><p className="text-xs text-gray-500 dark:text-muted-foreground">{t('voucher.csv.rowsLabel')}</p><p className="mt-1 text-lg font-bold text-gray-950 dark:text-foreground">{formatNumber(summary.total, locale)}</p></div><div className="rounded-xl bg-emerald-50 dark:bg-emerald-500/10 p-3"><p className="text-xs text-emerald-700 dark:text-emerald-200">{t('voucher.csv.ready')}</p><p className="mt-1 text-lg font-bold text-emerald-800 dark:text-emerald-200">{formatNumber(summary.valid, locale)}</p></div><div className="rounded-xl bg-amber-50 dark:bg-amber-500/10 p-3"><p className="text-xs text-amber-700 dark:text-amber-200">{t('voucher.csv.blankCodes')}</p><p className="mt-1 text-lg font-bold text-amber-800 dark:text-amber-200">{formatNumber(summary.blankCodes, locale)}</p></div><div className="rounded-xl bg-gray-50 dark:bg-muted/50 p-3"><p className="text-xs text-gray-500 dark:text-muted-foreground">{t('voucher.csv.prefix')}</p><p className="mt-1 font-mono text-sm font-bold text-gray-950 dark:text-foreground">{document.autoGenerate ? document.codePrefix : t('voucher.csv.off')}</p></div></div>{codePreview && <div className="mt-4 rounded-xl border border-amber-100 dark:border-amber-500/30 bg-amber-50/50 dark:bg-amber-500/10 p-4"><p className="text-xs font-semibold text-amber-800 dark:text-amber-200">{t('voucher.csv.generatedPreview', { count: formatNumber(codePreview.generated, locale) })}</p><div className="mt-2 flex flex-wrap gap-2">{codePreview.sampleCodes.slice(0, 8).map((code, index) => <span key={`${code}-${index}`} className="rounded-md bg-card px-2 py-1 font-mono text-xs font-semibold text-amber-800 dark:text-amber-200">{code}</span>)}</div></div>}<p className="mt-4 text-xs leading-5 text-gray-500 dark:text-muted-foreground">{t('voucher.csv.apiValidationNotice')}</p><DialogFooter className="mt-6"><Button type="button" variant="outline" onClick={() => setPreviewOpen(false)}>{t('voucher.csv.backToEdit')}</Button><Button type="button" onClick={() => { setPreviewOpen(false); onUseCsv(normalizeVoucherCsvDraft(scopeDocument(document, isOutletManager, assignedOutletId)), draftId); }}>{t('voucher.csv.continueUpload')}</Button></DialogFooter></div></div>}
-    </DialogContent>
-  </Dialog>;
+    </div>
+  );
 }

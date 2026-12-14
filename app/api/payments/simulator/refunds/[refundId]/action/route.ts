@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { databaseUuidSchema } from '@/lib/validation/schemas';
 import { isSimulatorCheckoutProvider } from '@/lib/payments/providers';
 import { isPaymentSimulatorEnabled } from '@/lib/payments/simulator-config';
 import { settleSimulatorEvent } from '@/lib/payments/settle-simulator-event';
@@ -18,7 +19,7 @@ export async function POST(request: Request, { params }: RouteContext) {
   }
 
   const { refundId } = await params;
-  if (!z.uuid().safeParse(refundId).success) {
+  if (!databaseUuidSchema.safeParse(refundId).success) {
     return NextResponse.json({ error: 'Invalid refund' }, { status: 400 });
   }
   const parsed = actionSchema.safeParse(await request.json().catch(() => null));

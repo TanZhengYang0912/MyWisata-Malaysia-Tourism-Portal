@@ -12,23 +12,18 @@
 // same as the support ticket page already treats its own classification as
 // "a helper, not an authority."
 
-import { createClient } from '@/lib/supabase/server';
+import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
 import { draftKbEntrySchema } from '@/lib/validation/chatbot-schemas';
-import { isSuperAdmin } from '@/lib/affiliate/admin-guard';
 import { draftKbEntry } from '@/lib/chatbot/kb-draft';
 import { answerQuestion as matchKeyword, type KbDoc } from '@/lib/chatbot/match';
 import { classifyTicket } from '@/lib/chatbot/classify';
 import { prepareExternalText } from '@/lib/chatbot/pii';
 
 export async function POST(request: Request) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
-  if (!(await isSuperAdmin(supabase, user.id))) {
-    return apiFail('FORBIDDEN', 'Only Super Admin can draft KB entries', 403);
-  }
+  const { response } = await requireStaffPermission('admin.chatbot.manage');
+  if (response) return response;
 
   const parsed = await parseBody(request, draftKbEntrySchema);
   if (!parsed.ok) return parsed.response;

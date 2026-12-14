@@ -124,13 +124,13 @@ export function sortBookingsForCalendar(bookings: Booking[], scope: BookingCalen
 }
 
 export function formatCalendarDate(date: Date) {
-  return date.toLocaleDateString("en-MY", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  return date.toLocaleDateString("en-MY", { timeZone: MALAYSIA_TIME_ZONE, weekday: "long", day: "numeric", month: "long", year: "numeric" });
 }
 
 export function formatBookingTime(value?: string) {
-  return value ? new Date(value).toLocaleTimeString("en-MY", { hour: "numeric", minute: "2-digit" }) : "Time pending";
+  return value ? new Date(value).toLocaleTimeString("en-MY", { timeZone: MALAYSIA_TIME_ZONE, hour: "numeric", minute: "2-digit" }) : "Time pending";
 }
 
 export function formatBookingDate(value?: string) {
-  return value ? new Date(value).toLocaleDateString("en-MY", { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : "Date to be confirmed";
+  return value ? new Date(value).toLocaleDateString("en-MY", { timeZone: MALAYSIA_TIME_ZONE, weekday: "short", day: "numeric", month: "short", year: "numeric" }) : "Date to be confirmed";
 }

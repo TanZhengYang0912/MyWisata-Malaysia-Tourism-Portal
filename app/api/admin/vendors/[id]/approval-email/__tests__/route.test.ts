@@ -39,19 +39,44 @@ function callRoute(body: Record<string, unknown>) {
 
 const VALID_BODY = { email: 'owner@example.com', subject: 'Congratulations!', body: 'Welcome aboard.' };
 
-function mockVendorRow(overrides: Record<string, unknown> = {}) {
+function mockVendorRow(
+  overrides: Record<string, unknown> = {},
+  options: { claimed?: { id: string } | null; claimError?: unknown; rollbackError?: unknown } = {},
+) {
   const maybeSingle = vi.fn().mockResolvedValue({
     data: { id: VENDOR_ID, status: 'approved', approval_email_sent_at: null, ...overrides },
     error: null,
   });
-  const update = vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) });
+  const claimMaybeSingle = vi.fn().mockResolvedValue({
+    data: options.claimed === undefined ? { id: VENDOR_ID } : options.claimed,
+    error: options.claimError ?? null,
+  });
+  const rollbackEqSentAt = vi.fn().mockResolvedValue({ error: options.rollbackError ?? null });
+  const update = vi.fn((payload: Record<string, unknown>) => {
+    if (payload.approval_email_sent_at === null) {
+      return {
+        eq: vi.fn().mockReturnValue({ eq: rollbackEqSentAt }),
+      };
+    }
+    return {
+      eq: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          is: vi.fn().mockReturnValue({
+            select: vi.fn().mockReturnValue({
+              maybeSingle: claimMaybeSingle,
+            }),
+          }),
+        }),
+      }),
+    };
+  });
   createServiceClient.mockReturnValue({
     from: () => ({
       select: () => ({ eq: () => ({ maybeSingle }) }),
       update,
     }),
   });
-  return { update };
+  return { update, rollbackEqSentAt };
 }
 
 describe('POST /api/admin/vendors/[id]/approval-email', () => {
@@ -106,14 +131,33 @@ describe('POST /api/admin/vendors/[id]/approval-email', () => {
     expect(sendCustomVendorEmail).not.toHaveBeenCalled();
   });
 
-  it('does not write to the database when the email send fails', async () => {
-    const { update } = mockVendorRow();
+  it('rejects non-UUID vendor IDs before querying', async () => {
+    const response = await POST(request(VALID_BODY), { params: Promise.resolve({ id: 'bad-id' }) });
+    expect(response.status).toBe(422);
+    expect(createServiceClient).not.toHaveBeenCalled();
+  });
+
+  it('returns 409 ALREADY_SENT when another concurrent request claimed the send', async () => {
+    mockVendorRow({}, { claimed: null });
+    const response = await callRoute(VALID_BODY);
+    expect(response.status).toBe(409);
+    expect(sendCustomVendorEmail).not.toHaveBeenCalled();
+  });
+
+  it('rolls back the claimed sent timestamp when email send fails', async () => {
+    const { update, rollbackEqSentAt } = mockVendorRow();
     sendCustomVendorEmail.mockRejectedValue(new Error('SMTP down'));
 
     const response = await callRoute(VALID_BODY);
 
     expect(response.status).toBe(502);
-    expect(update).not.toHaveBeenCalled();
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(update).toHaveBeenLastCalledWith({
+      approval_email_sent_at: null,
+      approval_email_subject: null,
+      approval_email_body: null,
+    });
+    expect(rollbackEqSentAt).toHaveBeenCalledTimes(1);
   });
 
   it('sends the email, appends the dashboard link, then persists the audit columns', async () => {

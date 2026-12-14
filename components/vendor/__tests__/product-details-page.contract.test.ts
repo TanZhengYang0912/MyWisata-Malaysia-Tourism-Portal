@@ -22,4 +22,11 @@ describe('vendor product detail workspace contract', () => {
     expect(pageSource.match(/<StatusBadge/g)).toHaveLength(1);
     expect(pageSource).not.toContain("t('productDetails.status')");
   });
+
+  it('keeps sticky local navigation free of relative overrides and syncs hash navigation', () => {
+    expect(pageSource).not.toMatch(/cn\(\s*layout\.localNav\s*,\s*['"][^'"]*\brelative\b/);
+    expect(pageSource).toContain('bg-background/95');
+    expect(pageSource).toContain('hashchange');
+    expect(pageSource).toContain('scroll-mt-44');
+  });
 });

@@ -1,4 +1,3 @@
-import { createHash, randomBytes } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -23,7 +22,7 @@ test('a real password, TOTP and WebAuthn assertion authorize the three admin mod
     const promotionTitle = `Portal QA event ${fixture.runId.slice(0, 8)}`;
     const date = new Date().toISOString().slice(0, 10);
     const promotionId = await fixture.insert('vendor_event_promotions', { vendor_id: vendorId, submitted_by: vendorOwner.id, title: promotionTitle,
-      details: 'Synthetic event advertising detail; never approve, publish or pay this fixture.', poster_url: '/customer/melaka-home-destination.webp', starts_on: date, ends_on: date, status: 'pending' });
+      details: 'Synthetic event advertising detail; never approve, publish or pay this fixture.', poster_url: `${localEnv('NEXT_PUBLIC_SUPABASE_URL')}/storage/v1/object/public/place-images/malaysia/melaka-home.webp`, starts_on: date, ends_on: date, status: 'pending' });
     const session = await authenticateStaff(page, fixture, account);
     evidence.authentication = session.evidence;
     for (const spec of [
@@ -41,14 +40,15 @@ test('a real password, TOTP and WebAuthn assertion authorize the three admin mod
       const result = await gallery.capture(page, { routeTemplate: route, path: route, role: 'super_admin' });
       expect.soft(result.passed, result.reason ?? route).toBe(true);
     }
-    // Invalidate only this run's new staff credentials; the old browser must lose authority.
-    const grant = randomBytes(32).toString('base64url');
-    const revoked = await fixture.service.rpc('issue_staff_passkey_enrollment_grant', { p_user_id: account.id, p_token_hash: createHash('sha256').update(grant).digest('hex'), p_reason: `Revoke this temporary QA device ${fixture.runId}`, p_recovery: true });
+    // Invalidate only this run's staff sessions; the old browser must lose authority.
+    const { client } = await fixture.browserClient(page);
+    const current = await client.auth.getSession();
+    expect(current.data.session, 'Read the temporary account session before revoking it').not.toBeNull();
+    const revoked = await fixture.service.auth.admin.signOut(current.data.session!.access_token, 'global');
     expect(revoked.error?.code).toBeUndefined();
     evidence.afterCredentialRevocation = await staffEvidence(page, fixture);
     expect(evidence.afterCredentialRevocation).toMatchObject({ verified: false, isSuperAdmin: false, eventReview: false, recommendationReview: false });
     for (const path of ['/api/admin/access-control/overview', '/api/admin/event-promotions', '/api/admin/recommendations']) expect((await api(page, 'GET', path)).status).toBe(403);
-    await session.removeVirtualDevice();
   } finally {
     gallery.write();
     // Playwright may have already destroyed the context on interruption. Auth

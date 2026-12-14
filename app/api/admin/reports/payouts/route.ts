@@ -1,4 +1,4 @@
-import { createClient } from '@/lib/supabase/server';
+import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { apiFail, apiOk } from '@/lib/validation/schemas';
 
@@ -12,11 +12,8 @@ function malaysiaMonthStart(value: string | null) {
 }
 
 export async function GET(request: Request) {
-  const db = await createClient();
-  const { data: { user } } = await db.auth.getUser();
-  if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
-  const { data: isSuperAdmin, error: roleError } = await db.rpc('is_super_admin', { uid: user.id });
-  if (roleError || !isSuperAdmin) return apiFail('FORBIDDEN', 'Super Admin access required', 403);
+  const { response } = await requireStaffPermission('admin.payout_reports.read');
+  if (response) return response;
   const periodStart = malaysiaMonthStart(new URL(request.url).searchParams.get('period'));
   if (!periodStart) return apiFail('VALIDATION_FAILED', 'period must use YYYY-MM format', 422);
   const service = createServiceClient();

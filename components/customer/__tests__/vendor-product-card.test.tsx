@@ -53,7 +53,7 @@ describe("vendor product cards", () => {
     const markup = renderToStaticMarkup(<ActivityCard listing={toVendorCatalogueCard({ ...product, soldAt: [{ ...product.soldAt[0], operatingHours: closedAllWeek }] })} source="home" returnTo="/customer" />);
     expect(markup).toContain("RM12");
     expect(markup).not.toContain("ui.vendor.from");
-    expect(markup).toContain("Melaka, Melaka");
+    expect(markup).toContain("Melaka");
     expect(markup).not.toContain("hours-summary");
     expect(markup).not.toContain("ui.labels.closed");
     expect(markup).toContain("outletId=o1");

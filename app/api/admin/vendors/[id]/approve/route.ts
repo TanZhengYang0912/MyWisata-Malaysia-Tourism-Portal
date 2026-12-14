@@ -4,9 +4,10 @@
 import { createServiceClient } from '@/lib/supabase/service';
 import { sendNotification } from '@/lib/audit';
 import { requireStaffPermission } from '@/lib/staff-permissions/server';
-import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
+import { parseBody, apiOk, apiFail, databaseUuidSchema } from '@/lib/validation/schemas';
 import { vendorApproveSchema } from '@/lib/validation/vendor-schemas';
 import { emitVendorNotification } from '@/lib/vendor-notifications/emit';
+import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ id: string }> }
 
@@ -16,10 +17,14 @@ export async function POST(request: Request, { params }: Props) {
   if (response) return response;
   if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
 
+  if (!databaseUuidSchema.safeParse(vendorId).success) {
+    return apiFail('VALIDATION_FAILED', 'vendorId must be a valid UUID', 400);
+  }
+
   // Parse body
   const parsed = await parseBody(request, vendorApproveSchema);
   if (!parsed.ok) return parsed.response;
-  const { action, reason } = parsed.data;
+  const { action, reason, overrideMissingDocuments } = parsed.data;
 
   // Fetch current vendor
   const { data: vendor, error: fetchErr } = await supabase
@@ -33,15 +38,56 @@ export async function POST(request: Request, { params }: Props) {
     return apiFail('INVALID_STATE', `Vendor is already ${vendor.status}`, 400);
   }
 
+  if (action === 'approve' && vendor.kind === 'shop' && !overrideMissingDocuments) {
+    const serviceDb = createServiceClient();
+    const [documentsResult, claimsResult] = await Promise.all([
+      serviceDb
+        .from('vendor_documents')
+        .select('id', { count: 'exact', head: true })
+        .eq('vendor_id', vendorId),
+      serviceDb
+        .from('vendor_recommendation_claims')
+        .select('vendor_id', { count: 'exact', head: true })
+        .eq('vendor_id', vendorId),
+    ]);
+    if (documentsResult.error || claimsResult.error) {
+      return apiFail('DB_ERROR', 'Unable to verify supporting vendor documents', 500);
+    }
+    const hasDocuments = (documentsResult.count ?? 0) > 0;
+    const isClaimedRecommendation = (claimsResult.count ?? 0) > 0;
+    if (!hasDocuments && !isClaimedRecommendation) {
+      return apiFail(
+        'BUSINESS_DOCUMENT_REQUIRED',
+        'Upload at least one supporting business document before approving this shop vendor.',
+        422,
+      );
+    }
+  }
+
   const { data: reviewData, error: reviewError } = await supabase.rpc('staff_review_vendor', {
     p_vendor_id: vendorId,
     p_action: action,
-    p_reason: reason ?? null,
+    p_reason: reason?.trim() || null,
+    p_override_missing_documents: Boolean(overrideMissingDocuments),
   });
   if (reviewError) {
     const message = reviewError.message ?? '';
     if (message.includes('vendor_permission_required') || message.includes('admin_required')) return apiFail('FORBIDDEN', 'Vendor management permission required', 403);
     if (message.includes('vendor_not_found')) return apiFail('NOT_FOUND', 'Vendor not found', 404);
+    if (message.includes('business_document_required')) {
+      return apiFail(
+        'BUSINESS_DOCUMENT_REQUIRED',
+        'Upload at least one supporting business document before approving this shop vendor.',
+        422,
+      );
+    }
+    if (message.includes('override_reason_required')) {
+      return apiFail(
+        'VALIDATION_FAILED',
+        'Overriding missing business documents requires a reason of at least 5 characters.',
+        422,
+      );
+    }
     if (message.includes('vendor_not_approvable') || message.includes('vendor_invalid_state')) return apiFail('INVALID_STATE', 'Vendor is not in a valid state for this action', 409);
     if (message.includes('self_dealing')) return apiFail('FORBIDDEN', 'You cannot approve a vendor from your own recommendation', 403);
     if (message.includes('recommendation_not_ready_for_conversion') || message.includes('claim_link_not_found')) return apiFail('INVALID_RECOMMENDATION_STATE', 'The claimed recommendation is not ready for conversion', 409);
@@ -58,23 +104,42 @@ export async function POST(request: Request, { params }: Props) {
     converted?: boolean;
     recommendation_id?: string | null;
     conversion_id?: string | null;
+    approved_outlet_id?: string | null;
+    document_exception_recorded?: boolean;
   } | null;
   if (!review) return apiFail('RPC_ERROR', 'Vendor review returned no result', 500);
 
+  const isEventVendor = vendor.kind === 'event';
+  const vendorLink = isEventVendor ? '/vendor/events' : '/vendor/dashboard';
+  const applicationLink = '/customer/profile/register-vendor';
+
   if (action === 'request_information') {
-    await sendNotification({ userId: vendor.owner_id, type: 'vendor_information_requested', title: `More information is needed for "${vendor.name}"`, body: reason ?? 'Please update your vendor application.', link: '/vendor/dashboard', metadata: { vendorName: vendor.name } });
+    if (vendor.owner_id) {
+      await sendNotification({
+        userId: vendor.owner_id,
+        type: 'vendor_information_requested',
+        title: `More information is needed for "${vendor.name}"`,
+        body: reason ?? 'Please update your vendor application.',
+        link: applicationLink,
+        metadata: { vendorName: vendor.name },
+      });
+    }
     return apiOk({ id: vendorId, status: vendor.status, onboardingStatus: 'needs_information' });
   }
 
   if (action === 'approve') {
-    await sendNotification({
-      userId: vendor.owner_id,
-      type: 'vendor_approved',
-      title: `Your vendor "${vendor.name}" has been approved!`,
-      body: 'You can now manage your outlets and products.',
-      link: '/vendor/dashboard',
-      metadata: { vendorName: vendor.name },
-    });
+    if (vendor.owner_id) {
+      await sendNotification({
+        userId: vendor.owner_id,
+        type: 'vendor_approved',
+        title: `Your vendor "${vendor.name}" has been approved!`,
+        body: isEventVendor
+          ? 'You can now join events and manage your stall reservations.'
+          : 'You can now manage your outlets and products.',
+        link: vendorLink,
+        metadata: { vendorName: vendor.name },
+      });
+    }
     void emitVendorNotification({
       eventKey: `vendor:approved:${vendorId}`,
       vendorId,
@@ -82,30 +147,38 @@ export async function POST(request: Request, { params }: Props) {
       category: 'vendor_account',
       type: 'vendor_approved',
       title: `Vendor "${vendor.name}" approved`,
-      body: 'Your vendor account is approved and ready to manage.',
-      link: '/vendor/dashboard',
+      body: isEventVendor
+        ? 'Your event vendor account is approved and ready to join events.'
+        : 'Your vendor account is approved and ready to manage.',
+      link: vendorLink,
       email: true,
       reference: vendorId,
       metadata: { vendorName: vendor.name, status: 'approved' },
       serviceDb: createServiceClient(),
     }).catch((notificationError) => console.error('[vendor-notifications] approval event failed', notificationError));
 
+    revalidatePublicCatalogue({ vendors: true, outlets: true, activities: true });
     return apiOk({
       id: vendorId,
       status: 'approved',
       converted: review.converted ?? false,
       recommendationId: review.recommendation_id ?? null,
       conversionId: review.conversion_id ?? null,
+      approvedOutletId: review.approved_outlet_id ?? null,
     });
-  } else {
-    await sendNotification({
-      userId: vendor.owner_id,
-      type: 'vendor_rejected',
-      title: `Your vendor "${vendor.name}" was rejected`,
-      body: reason ?? 'No reason provided.',
-      link: '/vendor/dashboard',
-      metadata: { vendorName: vendor.name },
-    });
+  }
+
+  if (action === 'reject') {
+    if (vendor.owner_id) {
+      await sendNotification({
+        userId: vendor.owner_id,
+        type: 'vendor_rejected',
+        title: `Your vendor "${vendor.name}" was rejected`,
+        body: reason ?? 'No reason provided.',
+        link: applicationLink,
+        metadata: { vendorName: vendor.name },
+      });
+    }
     void emitVendorNotification({
       eventKey: `vendor:rejected:${vendorId}`,
       vendorId,
@@ -114,13 +187,16 @@ export async function POST(request: Request, { params }: Props) {
       type: 'vendor_rejected',
       title: `Vendor "${vendor.name}" rejected`,
       body: reason ?? 'Your vendor application was rejected.',
-      link: '/vendor/dashboard',
+      link: applicationLink,
       email: true,
       reference: vendorId,
       metadata: { vendorName: vendor.name, status: 'rejected' },
       serviceDb: createServiceClient(),
     }).catch((notificationError) => console.error('[vendor-notifications] rejection event failed', notificationError));
 
+    revalidatePublicCatalogue({ vendors: true, outlets: true, activities: true });
     return apiOk({ id: vendorId, status: 'rejected' });
   }
+
+  return apiFail('VALIDATION_FAILED', 'Vendor review action is invalid', 422);
 }

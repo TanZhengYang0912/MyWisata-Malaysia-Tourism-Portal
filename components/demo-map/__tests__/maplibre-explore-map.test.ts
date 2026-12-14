@@ -51,7 +51,7 @@ describe("production Explore MapLibre map", () => {
   it("keeps the selected map region and detail photo on the same destination record", () => {
     expect(storySource).toContain("MALAYSIA_DESTINATIONS.find");
     expect(storySource).toContain("selectedDestination.image");
-    expect(storySource).toContain("selectedDestination.attraction");
+    expect(storySource).toContain("localizedDestination.attraction");
     expect(storySource).toContain("<Image");
     expect(storySource).toContain("<MyLawatanExploreMap");
   });
@@ -62,5 +62,11 @@ describe("production Explore MapLibre map", () => {
     expect(storySource).toContain('motion-safe:group-hover:-translate-y-1');
     expect(storySource).toContain('motion-safe:group-hover:scale-[1.04]');
     expect(storySource).toContain('motion-reduce:transform-none');
+  });
+
+  it("localizes explore basemap labels using the active i18n language", () => {
+    expect(mapSource).toContain('from "@/lib/map-locale"');
+    expect(mapSource).toContain("resolveMapLocale(i18n?.resolvedLanguage ?? i18n?.language)");
+    expect(mapSource).toContain("applyMapLocaleToStyle(");
   });
 });

@@ -67,6 +67,7 @@ export function useHomeDestinationPager(
     const { pageStep, pageCount } = metricsRef.current;
     if (!viewport || pageStep === 0) return;
 
+    const currentPage = railPosition(viewport).page;
     const page = Math.min(Math.max(requestedPage, 0), pageCount - 1);
     touchStartPageRef.current = null;
     pendingPageRef.current = page;
@@ -76,8 +77,12 @@ export function useHomeDestinationPager(
       pendingPageTimerRef.current = null;
     }, 350);
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    viewport.scrollTo({ left: page * pageStep, behavior: reducedMotion ? "auto" : "smooth" });
-  }, [viewportRef]);
+    const behavior: ScrollBehavior = reducedMotion || Math.abs(page - currentPage) > 2 ? "auto" : "smooth";
+    viewport.scrollTo({ left: page * pageStep, behavior });
+    if (behavior === "auto") {
+      sync();
+    }
+  }, [sync, viewportRef]);
 
   useEffect(() => {
     const viewport = viewportRef.current;
@@ -142,17 +147,20 @@ export function useHomeDestinationPager(
       if (!touchScrolledRef.current) touchStartPageRef.current = null;
       else scheduleTouchSettle();
     };
-    const observer = new ResizeObserver(sync);
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(sync) : null;
+    const mutationObserver = typeof MutationObserver === "function" ? new MutationObserver(sync) : null;
 
     sync();
-    observer.observe(viewport);
+    observer?.observe(viewport);
+    mutationObserver?.observe(viewport, { childList: true });
     viewport.addEventListener("scroll", scheduleSync, { passive: true });
     viewport.addEventListener("wheel", onWheel, { passive: false });
     viewport.addEventListener("touchstart", onTouchStart, { passive: true });
     viewport.addEventListener("touchend", onTouchEnd, { passive: true });
     viewport.addEventListener("touchcancel", onTouchEnd, { passive: true });
     return () => {
-      observer.disconnect();
+      observer?.disconnect();
+      mutationObserver?.disconnect();
       viewport.removeEventListener("scroll", scheduleSync);
       viewport.removeEventListener("wheel", onWheel);
       viewport.removeEventListener("touchstart", onTouchStart);

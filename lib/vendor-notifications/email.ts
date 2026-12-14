@@ -1,4 +1,6 @@
 import { enqueueVendorEmail as enqueueDurableVendorEmail } from '@/lib/email/events';
+import type { VendorAccountEmailStatus } from '@/lib/email/templates';
+import type { VendorEmailActionPath } from '@/lib/email/vendor-action-paths';
 
 /**
  * Stable adapter for the vendor notification emitter. The implementation is
@@ -12,6 +14,8 @@ export type VendorEmailEnqueueInput = {
   reason: string;
   reference?: string | null;
   occurredAt: string;
+  actionPath?: VendorEmailActionPath | null;
+  accountStatus?: VendorAccountEmailStatus | null;
 };
 
 export async function enqueueVendorEmail(input: VendorEmailEnqueueInput): Promise<void> {

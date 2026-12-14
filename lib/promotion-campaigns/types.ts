@@ -34,6 +34,8 @@ export type PromotionCampaignPublicLocation = {
   /** HH:MM, Malaysia local time. */
   opensAt: string;
   closesAt: string;
+  /** The listed place (POI) this location runs at; null or absent when it is not at one. */
+  placeId?: string | null;
   intake?: { maxStalls: number | null; occupiedStalls: number; remainingStalls: number | null; applicationsOpen: boolean;
     applicationsCloseAt: string | null; approvalsCloseAt: string | null; setupStartsAt: string | null };
 };

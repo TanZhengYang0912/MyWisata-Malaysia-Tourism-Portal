@@ -62,8 +62,8 @@ async function readInBatches<T>(ids: string[], read: (batch: string[]) => Promis
 export async function getVendors(db: SupabaseClient = supabase, vendorIds?: string[]): Promise<VendorSummary[]> {
   const selectVendors = async (includeOutletBadges: boolean) => {
     const select = () => db.from("vendors").select(includeOutletBadges
-      ? "id,name,status,kind,logo_url,cover_url,outlets(id,name,city,state,status,review_status,operating_hours,badge_slugs)"
-      : "id,name,status,kind,logo_url,cover_url,outlets(id,name,city,state,status,review_status,operating_hours)");
+      ? "id,name,status,kind,logo_url,cover_url,outlets!outlets_vendor_id_fkey(id,name,city,state,status,review_status,operating_hours,badge_slugs)"
+      : "id,name,status,kind,logo_url,cover_url,outlets!outlets_vendor_id_fkey(id,name,city,state,status,review_status,operating_hours)");
     const { data, error } = vendorIds
       ? await readInBatches<VendorWithOutletsRow>(vendorIds, (batch) => select().in("id", batch))
       : await select();
@@ -145,10 +145,10 @@ function getVendorLogoUrl(slug: string | null | undefined): string | null {
   return vendorImageUrl(path);
 }
 
-const OUTLET_SELECT = "id,vendor_id,name,address,city,state,lat,lng,operating_hours,phone,status,wheelchair_accessible,pet_friendly,food_service_modes,badge_slugs,accommodation_type_slugs,outlet_pages(hero_url),vendors(name,slug,status,products(categories(name,slug)))";
+const OUTLET_SELECT = "id,vendor_id,name,address,city,state,lat,lng,operating_hours,phone,status,wheelchair_accessible,pet_friendly,food_service_modes,badge_slugs,accommodation_type_slugs,outlet_pages(hero_url),vendors!outlets_vendor_id_fkey(name,slug,status,products(categories(name,slug)))";
 const OUTLET_SELECT_WITHOUT_TAXONOMY = OUTLET_SELECT.replace(",badge_slugs,accommodation_type_slugs", "");
 const LEGACY_OUTLET_SELECT = OUTLET_SELECT_WITHOUT_TAXONOMY.replace(",food_service_modes", "");
-const DISCOVERY_OUTLET_SELECT = "id,vendor_id,name,city,state,lat,lng,operating_hours,status,wheelchair_accessible,pet_friendly,food_service_modes,badge_slugs,accommodation_type_slugs,vendors(name,slug,status)";
+const DISCOVERY_OUTLET_SELECT = "id,vendor_id,name,city,state,lat,lng,operating_hours,status,wheelchair_accessible,pet_friendly,food_service_modes,badge_slugs,accommodation_type_slugs,vendors!outlets_vendor_id_fkey(name,slug,status)";
 const DISCOVERY_OUTLET_SELECT_WITHOUT_TAXONOMY = DISCOVERY_OUTLET_SELECT.replace(",badge_slugs,accommodation_type_slugs", "");
 const LEGACY_DISCOVERY_OUTLET_SELECT = DISCOVERY_OUTLET_SELECT_WITHOUT_TAXONOMY.replace(",food_service_modes", "");
 
@@ -1275,11 +1275,17 @@ export function filterExploreActivities(filters: SearchFilters, activities: Comp
  * Searches Explore with outlet-scoped filters applied before collapsing a
  * shared product to its one representative outlet and offer price.
  */
-export async function searchExploreActivities(filters: SearchFilters, db: SupabaseClient = supabase): Promise<ComputedActivity[]> {
+export async function searchExploreActivities(
+  filters: SearchFilters,
+  db: SupabaseClient = supabase,
+  discoveryData?: DiscoveryActivityData,
+): Promise<ComputedActivity[]> {
   const typeSelections = getExploreTypeSelections(filters);
   const categorySelections = getExploreCategorySelections(filters, typeSelections);
   const badgeSelections = getExploreBadgeSelections(filters);
-  const { activities, outletMap } = await loadDiscoveryActivityData(db, badgeSelections);
+  const { activities, outletMap } = discoveryData
+    ? withOutletMap(discoveryData)
+    : await loadDiscoveryActivityData(db, badgeSelections);
   const matchingActivities = activities.flatMap((activity) => {
     const candidateOutletIds = [...new Set([
       ...(activity.offers ?? []).map((offer) => offer.outletId),
@@ -1363,13 +1369,24 @@ export async function findGlobalSearchCandidates(query: string, db: SupabaseClie
 }
 
 /** `productIds` limits the catalogue read to those products (global search candidates). */
-export async function searchActivities(filters: SearchFilters, db: SupabaseClient = supabase, productIds?: string[]): Promise<ComputedActivity[]> {
+export async function searchActivities(
+  filters: SearchFilters,
+  db: SupabaseClient = supabase,
+  productIds?: string[],
+  discoveryData?: DiscoveryActivityData,
+): Promise<ComputedActivity[]> {
   const selectedBadgeSlugs = [
     ...(filters.hiddenGemOnly ? ["hidden_gem"] : []),
     ...(filters.familyFriendlyOnly ? ["family_friendly"] : []),
     ...(filters.coupleFriendlyOnly ? ["couple_friendly"] : []),
   ];
-  const { activities, outletMap } = await loadDiscoveryActivityData(db, selectedBadgeSlugs, productIds);
+  const loaded = discoveryData
+    ? withOutletMap(discoveryData)
+    : await loadDiscoveryActivityData(db, selectedBadgeSlugs, productIds);
+  const activities = discoveryData && productIds
+    ? loaded.activities.filter((activity) => productIds.includes(activity.id))
+    : loaded.activities;
+  const { outletMap } = loaded;
   const computedActivities = activities
     .map((activity) => toComputed(activity, outletMap, filters.near))
     .filter((activity): activity is ComputedActivity => activity !== null);

@@ -238,6 +238,11 @@ function AffiliateDashboardOwner() {
     .filter((c) => c.status === "pending" && c.clearsInDays !== null)
     .reduce((min, c) => Math.min(min, c.clearsInDays as number), Infinity);
 
+  const tierPercent = Math.min(
+    100,
+    (stats.tier.referralCount / (stats.tier.referralCount + (stats.tier.referralsToNext ?? 0) || 1)) * 100,
+  );
+
   return (
     <>
       <CustomerPageTitle
@@ -247,253 +252,291 @@ function AffiliateDashboardOwner() {
       />
 
       <CustomerPageShell wide className="pt-0 sm:pt-0">
-
-      {statsRefresh.hasRefreshError && <div role="status" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">
-        <p>{tCustomer('ui.backgroundRefresh.staleData')}</p>
-        <Button variant="outline" onClick={statsRefresh.refresh}>{tCustomer('ui.actions.retry')}</Button>
-      </div>}
-
-      {!capabilities.affiliate_full.allowed && (
-        <div className="mb-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-primary/20 bg-primary/[0.04] p-5">
-          <p className="max-w-2xl text-sm text-muted-foreground">{tCustomer("strictMigration.affiliate.verifyUnlock")}</p>
-          <Button variant="outline" onClick={() => gate(CUSTOMER_CAPABILITY.AFFILIATE_FULL, "/customer/affiliate")}>{tCustomer("strictMigration.affiliate.verifyAccount")}</Button>
-        </div>
-      )}
-
-      <div className="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <div className="flex min-h-[104px] flex-col rounded-2xl border border-border bg-card p-5 shadow-[0_8px_24px_rgba(1,0,102,0.06)]">
-          <p className="text-[0.6875rem] uppercase tracking-wide text-muted-foreground mb-1">{tCustomer("ui.affiliate.clicks")}</p>
-          <p className="text-xl font-bold text-foreground tabular-nums">{stats.totals.clicks}</p>
-        </div>
-        <div className="flex min-h-[104px] flex-col rounded-2xl border border-border bg-card p-5 shadow-[0_8px_24px_rgba(1,0,102,0.06)]">
-          <p className="text-[0.6875rem] uppercase tracking-wide text-muted-foreground mb-1">{tCustomer("strictMigration.affiliate.peopleOrdered")}</p>
-          <p className="text-xl font-bold text-foreground tabular-nums">{stats.totals.referrals}</p>
-        </div>
-        <div className="flex min-h-[104px] flex-col rounded-2xl border border-border bg-card p-5 shadow-[0_8px_24px_rgba(1,0,102,0.06)]">
-          <p className="text-[0.6875rem] uppercase tracking-wide text-muted-foreground mb-1">{tCustomer("ui.wallet.destinationStatus.pending")}</p>
-          <p className="text-xl font-bold text-foreground tabular-nums">
-            {formatMYR(stats.totals.pendingEarnings)}
-          </p>
-          {Number.isFinite(nearestClearsInDays) && (
-            <p className="text-[0.625rem] text-muted-foreground mt-0.5">
-              {tCustomer("strictMigration.affiliate.clearsIn", { count: nearestClearsInDays })}
-            </p>
-          )}
-        </div>
-        <div className="flex min-h-[104px] flex-col rounded-2xl border border-border bg-card p-5 shadow-[0_8px_24px_rgba(1,0,102,0.06)]">
-          <p className="text-[0.6875rem] uppercase tracking-wide text-muted-foreground mb-1">{tCustomer("ui.booking.available")}</p>
-          <p className="text-xl font-bold text-foreground tabular-nums">
-            {formatMYR(stats.totals.availableToWithdraw)}
-          </p>
-          <p className="mb-1.5 text-[0.625rem] text-muted-foreground">{tCustomer("strictMigration.affiliate.withdrawableSpans")}</p>
-          {stats.totals.availableToWithdraw > 0 ? (
-            <Button size="sm" asChild className="h-6 text-[0.6875rem] px-2">
-              <Link href="/customer/wallet">
-                <Wallet size={11} /> {tCustomer("strictMigration.affiliate.cashOut")}
-              </Link>
+        {statsRefresh.hasRefreshError && (
+          <div role="status" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white px-5 py-4 text-sm text-muted-foreground dark:border-border dark:bg-card">
+            <p>{tCustomer('ui.backgroundRefresh.staleData')}</p>
+            <Button size="sm" variant="outline" className="rounded-full" onClick={statsRefresh.refresh}>
+              {tCustomer('ui.actions.retry')}
             </Button>
-          ) : (
-            <p className="text-[0.625rem] text-muted-foreground">{tCustomer("strictMigration.affiliate.earnToWithdraw")}</p>
-          )}
-        </div>
-        <div className="flex min-h-[104px] flex-col rounded-2xl border border-border bg-card p-5 shadow-[0_8px_24px_rgba(1,0,102,0.06)]">
-          <p className="text-[0.6875rem] uppercase tracking-wide text-muted-foreground mb-1">{tCustomer("strictMigration.affiliate.totalEarnings")}</p>
-          <p className="text-xl font-bold text-foreground tabular-nums">
-            {formatMYR(stats.totals.totalEarnings)}
-          </p>
-        </div>
-      </div>
-
-      <div className="mb-8 rounded-2xl border border-border bg-card p-5 shadow-[0_8px_24px_rgba(1,0,102,0.06)] sm:p-6">
-        <div className="flex items-center justify-between gap-3 mb-2">
-          <p className="text-sm font-bold text-foreground capitalize">{stats.tier.tierName} · {(stats.tier.rate * 100).toFixed(0)}%</p>
-        </div>
-        <p className="text-xs text-muted-foreground mb-2">
-          {tCustomer("strictMigration.affiliate.confirmedReferrals", { count: stats.tier.referralCount })}
-          {stats.tier.nextTier
-            ? tCustomer("strictMigration.affiliate.nextTier", { count: stats.tier.referralsToNext, tier: stats.tier.nextTier.tierName, percent: (stats.tier.nextTier.rate * 100).toFixed(0) })
-            : tCustomer("strictMigration.affiliate.topTier")}
-        </p>
-        {stats.tier.nextTier && (
-          <div className="h-1.5 rounded-full bg-muted overflow-hidden">
-            <div
-              className="h-full bg-teal"
-              style={{
-                width: `${Math.min(
-                  100,
-                  (stats.tier.referralCount / (stats.tier.referralCount + (stats.tier.referralsToNext ?? 0) || 1)) * 100,
-                )}%`,
-              }}
-            />
           </div>
         )}
-      </div>
 
-      <AffiliateRankCard />
-
-      <RecommendationEarningsPanel />
-
-      <div className="mb-8 rounded-2xl border border-border bg-card p-5 shadow-[0_8px_24px_rgba(1,0,102,0.06)] sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-2 min-w-0">
-            <Link2 size={16} className="text-teal shrink-0" />
-            {stats.affiliateCode ? (
-              <span className="break-all whitespace-normal text-sm font-semibold text-foreground font-[family-name:var(--font-mono)]">
-                {stats.affiliateUrl}
-              </span>
-            ) : (
-              <span className="text-sm text-muted-foreground">{tCustomer("strictMigration.affiliate.noLink")}</span>
-            )}
+        {!capabilities.affiliate_full.allowed && (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-primary/20 bg-primary/[0.04] px-5 py-4">
+            <p className="max-w-2xl text-sm text-muted-foreground">{tCustomer("strictMigration.affiliate.verifyUnlock")}</p>
+            <Button
+              size="sm"
+              variant="outline"
+              className="rounded-full border-primary/30 bg-white px-4 font-medium hover:bg-primary/5 dark:bg-card"
+              onClick={() => gate(CUSTOMER_CAPABILITY.AFFILIATE_FULL, "/customer/affiliate")}
+            >
+              {tCustomer("strictMigration.affiliate.verifyAccount")}
+            </Button>
           </div>
-          {stats.affiliateCode ? (
-            <div className="flex items-center gap-2 shrink-0">
-              <Button size="sm" onClick={copyLink}>
-                <Copy size={14} /> {copied ? tCustomer("strictMigration.affiliate.copied") : tCustomer("strictMigration.affiliate.copy")}
-              </Button>
-              {/* CLAUDE-P4-EXTRAS-2.md Extra 4: the generic "my code" QR — no
-                  slug, same URL the Copy button copies. Eligibility is already
-                  enforced by this page's own gate above (an ineligible user
-                  never reaches this section), unlike the per-product QR on
-                  ShareButton, which has to resolve eligibility itself. */}
-              <AffiliateQrCode resolveUrl={() => stats.affiliateUrl!} label={tCustomer("strictMigration.affiliate.myLink")} />
+        )}
+
+        {/* Unified 5-column KPI strip — eliminates the 4+1 orphan card hole */}
+        <section className="mb-6 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:border-border dark:bg-card dark:shadow-none">
+          <div className="grid grid-cols-2 divide-y divide-slate-100 sm:grid-cols-3 lg:grid-cols-5 lg:divide-y-0 lg:divide-x dark:divide-border">
+            <div className="flex flex-col justify-between p-5">
+              <p className="text-xs font-medium text-muted-foreground">{tCustomer("ui.affiliate.clicks")}</p>
+              <p className="mt-2 text-2xl font-bold tracking-tight text-foreground tabular-nums">{stats.totals.clicks}</p>
             </div>
-          ) : (
-            <Button size="sm" onClick={generateLink} disabled={generating} className="shrink-0">
-              {generating ? tCustomer("strictMigration.affiliate.generating") : tCustomer("strictMigration.affiliate.generateLink")}
-            </Button>
-          )}
-        </div>
-        {/* The link only does anything when someone else clicks it (redirect +
-            attribution cookie at app/r/[code]) — opening it yourself is a
-            no-op, so say what it's for rather than leaving that implicit. */}
-        {stats.affiliateCode && <p className="mt-2 text-xs text-muted-foreground">{tCustomer("strictMigration.affiliate.linkHint")}</p>}
-      </div>
-
-      {/* CLAUDE-CAMPAIGN-CLEARING-TRANSLATE.md Feature 1: campaign/UTM tagging.
-          Only shown once the affiliate has a link to tag — matches the "My
-          link" section's own gating just above. */}
-      {stats.affiliateCode && (
-        <div className="mb-8 rounded-2xl border border-border bg-card p-5 shadow-[0_8px_24px_rgba(1,0,102,0.06)] sm:p-6">
-          <p className="text-xs font-bold uppercase tracking-wider text-primary mb-3 flex items-center gap-1.5">
-            <Megaphone size={13} /> {tCustomer("ui.affiliate.campaigns.title")}
-          </p>
-          <p className="text-xs text-muted-foreground mb-3">
-            {tCustomer("ui.affiliate.campaigns.description")}
-          </p>
-          <div className="flex flex-wrap items-center gap-2 mb-2">
-            <input
-              type="text"
-              value={campaignInput}
-              onChange={(e) => setCampaignInput(e.target.value)}
-              placeholder={tCustomer("ui.affiliate.campaigns.namePlaceholder")}
-              maxLength={50}
-              className="h-9 min-w-0 flex-1 rounded-xl border border-border bg-background px-3 text-sm text-foreground"
-            />
-            <Button size="sm" onClick={() => copyCampaignLink(campaignInput)} disabled={!sanitizeCampaign(campaignInput)}>
-              <Copy size={14} /> {campaignCopied ? tCustomer("ui.affiliate.campaigns.copied") : tCustomer("ui.affiliate.campaigns.getLink")}
-            </Button>
+            <div className="flex flex-col justify-between border-l border-slate-100 p-5 lg:border-l-0 dark:border-border">
+              <p className="text-xs font-medium text-muted-foreground">{tCustomer("strictMigration.affiliate.peopleOrdered")}</p>
+              <p className="mt-2 text-2xl font-bold tracking-tight text-foreground tabular-nums">{stats.totals.referrals}</p>
+            </div>
+            <div className="flex flex-col justify-between p-5 sm:border-l sm:border-slate-100 lg:border-l-0 dark:sm:border-border">
+              <p className="text-xs font-medium text-muted-foreground">{tCustomer("ui.wallet.destinationStatus.pending")}</p>
+              <div className="mt-2">
+                <p className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
+                  {formatMYR(stats.totals.pendingEarnings)}
+                </p>
+                {Number.isFinite(nearestClearsInDays) && (
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    {tCustomer("strictMigration.affiliate.clearsIn", { count: nearestClearsInDays })}
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="flex flex-col justify-between border-l border-slate-100 p-5 sm:border-l-0 dark:border-border">
+              <p className="text-xs font-medium text-muted-foreground">{tCustomer("ui.booking.available")}</p>
+              <div className="mt-2">
+                <p className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
+                  {formatMYR(stats.totals.availableToWithdraw)}
+                </p>
+                <p className="mt-1 text-[11px] text-muted-foreground">{tCustomer("strictMigration.affiliate.withdrawableSpans")}</p>
+                {stats.totals.availableToWithdraw > 0 ? (
+                  <Button size="sm" asChild className="mt-2.5 h-7 rounded-full px-3 text-xs font-semibold shadow-sm">
+                    <Link href="/customer/wallet">
+                      <Wallet size={12} aria-hidden="true" /> {tCustomer("strictMigration.affiliate.cashOut")}
+                    </Link>
+                  </Button>
+                ) : (
+                  <p className="mt-1 text-[11px] text-muted-foreground">{tCustomer("strictMigration.affiliate.earnToWithdraw")}</p>
+                )}
+              </div>
+            </div>
+            <div className="col-span-2 flex flex-col justify-between p-5 sm:col-span-2 sm:border-l sm:border-slate-100 lg:col-span-1 lg:border-l-0 dark:sm:border-border">
+              <p className="text-xs font-medium text-muted-foreground">{tCustomer("strictMigration.affiliate.totalEarnings")}</p>
+              <p className="mt-2 text-2xl font-bold tracking-tight text-primary tabular-nums">
+                {formatMYR(stats.totals.totalEarnings)}
+              </p>
+            </div>
           </div>
-          {recentCampaigns.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 mb-4">
-              {recentCampaigns.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setCampaignInput(c)}
-                  className="rounded-full border border-border bg-muted px-2.5 py-1 text-[0.6875rem] text-muted-foreground hover:text-foreground"
+        </section>
+
+        {/* Balanced 2-column hero: Referral Link + Tier Progress paired with Monthly Rank */}
+        <div className="mb-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-stretch">
+          <div className="flex flex-col justify-between divide-y divide-slate-100 rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:divide-border dark:border-border dark:bg-card dark:shadow-none">
+            <div className="p-5 sm:p-6">
+              <div className="mb-3 flex items-center gap-2.5">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-primary dark:bg-secondary">
+                  <Link2 size={15} aria-hidden="true" />
+                </span>
+                <h2 className="text-sm font-semibold text-foreground">{tCustomer("strictMigration.affiliate.myLink")}</h2>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 dark:border-border dark:bg-muted/30">
+                <div className="min-w-0 flex-1">
+                  {stats.affiliateCode ? (
+                    <span className="break-all whitespace-normal text-sm font-medium text-foreground font-[family-name:var(--font-mono)]">
+                      {stats.affiliateUrl}
+                    </span>
+                  ) : (
+                    <span className="text-sm text-muted-foreground">{tCustomer("strictMigration.affiliate.noLink")}</span>
+                  )}
+                </div>
+                {stats.affiliateCode ? (
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Button size="sm" onClick={copyLink} className="h-9 rounded-full px-4 text-xs font-semibold shadow-sm">
+                      <Copy size={13} aria-hidden="true" /> {copied ? tCustomer("strictMigration.affiliate.copied") : tCustomer("strictMigration.affiliate.copy")}
+                    </Button>
+                    <AffiliateQrCode resolveUrl={() => stats.affiliateUrl!} label={tCustomer("strictMigration.affiliate.myLink")} />
+                  </div>
+                ) : (
+                  <Button size="sm" onClick={generateLink} disabled={generating} className="h-9 shrink-0 rounded-full px-4 text-xs font-semibold shadow-sm">
+                    {generating ? tCustomer("strictMigration.affiliate.generating") : tCustomer("strictMigration.affiliate.generateLink")}
+                  </Button>
+                )}
+              </div>
+              {stats.affiliateCode && (
+                <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">{tCustomer("strictMigration.affiliate.linkHint")}</p>
+              )}
+            </div>
+
+            <div className="p-5 sm:p-6">
+              <div className="mb-2 flex items-center justify-between gap-3">
+                <p className="text-sm font-semibold capitalize text-foreground">
+                  {stats.tier.tierName}
+                </p>
+                <span className="rounded-full bg-primary/[0.08] px-2.5 py-0.5 text-xs font-semibold tabular-nums text-primary">
+                  {(stats.tier.rate * 100).toFixed(0)}%
+                </span>
+              </div>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {tCustomer("strictMigration.affiliate.confirmedReferrals", { count: stats.tier.referralCount })}
+                {stats.tier.nextTier
+                  ? tCustomer("strictMigration.affiliate.nextTier", { count: stats.tier.referralsToNext, tier: stats.tier.nextTier.tierName, percent: (stats.tier.nextTier.rate * 100).toFixed(0) })
+                  : tCustomer("strictMigration.affiliate.topTier")}
+              </p>
+              {stats.tier.nextTier && (
+                <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-muted">
+                  <div
+                    className="h-full rounded-full bg-primary transition-all"
+                    style={{ width: `${tierPercent}%` }}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+
+          <AffiliateRankCard className="mb-0 h-full" />
+        </div>
+
+        <RecommendationEarningsPanel />
+
+        {/* Campaigns + Share Funnel side-by-side */}
+        <div className={`mb-6 grid gap-6 ${stats.affiliateCode ? "xl:grid-cols-2" : ""} xl:items-start`}>
+          {stats.affiliateCode && (
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-6 dark:border-border dark:bg-card dark:shadow-none">
+              <div className="mb-3 flex items-center gap-2.5">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-primary dark:bg-secondary">
+                  <Megaphone size={15} aria-hidden="true" />
+                </span>
+                <h2 className="text-sm font-semibold text-foreground">{tCustomer("ui.affiliate.campaigns.title")}</h2>
+              </div>
+              <p className="mb-4 text-xs leading-relaxed text-muted-foreground">
+                {tCustomer("ui.affiliate.campaigns.description")}
+              </p>
+              <div className="mb-3 flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={campaignInput}
+                  onChange={(e) => setCampaignInput(e.target.value)}
+                  placeholder={tCustomer("ui.affiliate.campaigns.namePlaceholder")}
+                  maxLength={50}
+                  className="h-10 min-w-0 flex-1 rounded-xl border border-slate-200/90 bg-white px-3.5 text-sm text-foreground outline-none transition focus:border-primary/60 focus:ring-4 focus:ring-primary/10 dark:border-border dark:bg-background"
+                />
+                <Button
+                  size="sm"
+                  onClick={() => copyCampaignLink(campaignInput)}
+                  disabled={!sanitizeCampaign(campaignInput)}
+                  className="h-10 rounded-full px-4 text-xs font-semibold shadow-sm"
                 >
-                  {c}
-                </button>
-              ))}
-            </div>
-          )}
-          {stats.byCampaign.length > 0 && (
-            <div className="overflow-x-auto rounded-xl border border-border">
-              <table className="w-full text-xs">
-                <thead className="bg-muted text-muted-foreground uppercase tracking-wide">
-                  <tr>
-                    <th className="text-left px-3 py-2 font-semibold">{tCustomer("ui.affiliate.campaigns.columns.campaign")}</th>
-                    <th className="text-right px-3 py-2 font-semibold">{tCustomer("ui.affiliate.campaigns.columns.clicks")}</th>
-                    <th className="text-right px-3 py-2 font-semibold">{tCustomer("ui.affiliate.campaigns.columns.orders")}</th>
-                    <th className="text-right px-3 py-2 font-semibold">{tCustomer("ui.affiliate.campaigns.columns.earned")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {stats.byCampaign.map((row) => (
-                    <tr key={row.campaign ?? "untagged"} className="border-t border-border">
-                      <td className="px-3 py-2 font-medium text-foreground">{row.campaign ?? tCustomer("ui.affiliate.campaigns.untagged")}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{row.clicks}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{row.referrals}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{formatMYR(row.earnings)}</td>
-                    </tr>
+                  <Copy size={13} aria-hidden="true" /> {campaignCopied ? tCustomer("ui.affiliate.campaigns.copied") : tCustomer("ui.affiliate.campaigns.getLink")}
+                </Button>
+              </div>
+              {recentCampaigns.length > 0 && (
+                <div className="mb-4 flex flex-wrap gap-1.5">
+                  {recentCampaigns.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setCampaignInput(c)}
+                      className="rounded-full border border-slate-200/80 bg-slate-50 px-2.5 py-1 text-xs font-medium text-muted-foreground transition hover:border-slate-300 hover:bg-slate-100 hover:text-foreground dark:border-border dark:bg-muted/50"
+                    >
+                      {c}
+                    </button>
                   ))}
-                </tbody>
-              </table>
+                </div>
+              )}
+              {stats.byCampaign.length > 0 && (
+                <div className="overflow-x-auto rounded-xl border border-slate-200/80 dark:border-border">
+                  <table className="w-full text-xs">
+                    <thead className="bg-slate-50/80 text-muted-foreground dark:bg-muted/60">
+                      <tr>
+                        <th className="px-3.5 py-2.5 text-left font-medium">{tCustomer("ui.affiliate.campaigns.columns.campaign")}</th>
+                        <th className="px-3.5 py-2.5 text-right font-medium">{tCustomer("ui.affiliate.campaigns.columns.clicks")}</th>
+                        <th className="px-3.5 py-2.5 text-right font-medium">{tCustomer("ui.affiliate.campaigns.columns.orders")}</th>
+                        <th className="px-3.5 py-2.5 text-right font-medium">{tCustomer("ui.affiliate.campaigns.columns.earned")}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-border">
+                      {stats.byCampaign.map((row) => (
+                        <tr key={row.campaign ?? "untagged"} className="transition-colors hover:bg-slate-50/60 dark:hover:bg-muted/30">
+                          <td className="px-3.5 py-2.5 font-medium text-foreground">{row.campaign ?? tCustomer("ui.affiliate.campaigns.untagged")}</td>
+                          <td className="px-3.5 py-2.5 text-right tabular-nums text-foreground">{row.clicks}</td>
+                          <td className="px-3.5 py-2.5 text-right tabular-nums text-foreground">{row.referrals}</td>
+                          <td className="px-3.5 py-2.5 text-right font-medium tabular-nums text-foreground">{formatMYR(row.earnings)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           )}
+
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-6 dark:border-border dark:bg-card dark:shadow-none">
+            <div className="mb-4 flex items-center gap-2.5">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-primary dark:bg-secondary">
+                <Share2 size={15} aria-hidden="true" />
+              </span>
+              <h2 className="text-sm font-semibold text-foreground">{tCustomer("strictMigration.affiliate.funnel")}</h2>
+            </div>
+            <AffiliateFunnelSection funnel={stats.funnel} conversionLabel={tCustomer("ui.labels.bookings")} />
+          </div>
         </div>
-      )}
 
-      <div className="mb-8 rounded-2xl border border-border bg-card p-5 shadow-[0_8px_24px_rgba(1,0,102,0.06)] sm:p-6">
-        <p className="text-xs font-bold uppercase tracking-wider text-primary mb-3 flex items-center gap-1.5">
-          <Share2 size={13} /> {tCustomer("strictMigration.affiliate.funnel")}
-        </p>
-        <AffiliateFunnelSection funnel={stats.funnel} conversionLabel={tCustomer("ui.labels.bookings")} />
-      </div>
+        {/* AI Insights + Copilot side-by-side */}
+        <div className="mb-6 grid gap-6 lg:grid-cols-2 lg:items-stretch">
+          <AffiliateInsightCard scope="user" requiredCapability="affiliate.earn_commission" nextPath="/customer/affiliate" />
+          <AffiliateCopilotCard />
+        </div>
 
-      <div className="mb-8">
-        <AffiliateInsightCard scope="user" requiredCapability="affiliate.earn_commission" nextPath="/customer/affiliate" />
-      </div>
-
-      <div className="mb-8">
-        <AffiliateCopilotCard />
-      </div>
-
-      <div className="overflow-x-auto rounded-2xl border border-border bg-card shadow-[0_8px_24px_rgba(1,0,102,0.06)]">
-        <table className="w-full text-sm">
-          <thead className="bg-muted text-muted-foreground text-xs uppercase tracking-wide">
-            <tr>
-              <th className="text-left px-4 py-2.5 font-semibold">{tCustomer("categories.activity")}</th>
-              {(["shares", "clicks", "referrals", "earnings"] as SortKey[]).map((key) => (
-                <th key={key} className="text-right px-4 py-2.5 font-semibold">
-                  <button onClick={() => toggleSort(key)} className="uppercase tracking-wide">
-                    {key === "earnings" ? "Earned" : key === "referrals" ? "Orders" : key}
-                    {sortKey === key ? (sortDir === "asc" ? " ↑" : " ↓") : ""}
-                  </button>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {sortedProducts.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-sm text-muted-foreground">
-                  {tCustomer("strictMigration.affiliate.noSharedActivity")}
-                </td>
-              </tr>
-            ) : (
-              sortedProducts.map((p) => (
-                <tr key={p.productId} className="border-t border-border">
-                  <td className="px-4 py-2.5 font-medium text-foreground">{p.productName}</td>
-                  <td className="px-4 py-2.5 text-right text-foreground">{p.shares}</td>
-                  <td className="px-4 py-2.5 text-right text-foreground">{p.clicks}</td>
-                  <td className="px-4 py-2.5 text-right text-foreground">{p.referrals}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums text-foreground">
-                    {formatMYR(p.earnings)}
-                  </td>
+        {/* Activity performance + 30-day clicks chart */}
+        <div className="mb-6 grid gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] xl:items-start">
+          <div className="overflow-x-auto rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:border-border dark:bg-card dark:shadow-none">
+            <table className="w-full text-sm">
+              <thead className="border-b border-slate-100 bg-slate-50/80 text-xs text-muted-foreground dark:border-border dark:bg-muted/60">
+                <tr>
+                  <th className="px-5 py-3 text-left font-medium">{tCustomer("categories.activity")}</th>
+                  {(["shares", "clicks", "referrals", "earnings"] as SortKey[]).map((key) => (
+                    <th key={key} className="px-4 py-3 text-right font-medium">
+                      <button
+                        type="button"
+                        onClick={() => toggleSort(key)}
+                        className="cursor-pointer font-medium capitalize transition-colors hover:text-foreground"
+                      >
+                        {key === "earnings" ? "Earned" : key === "referrals" ? "Orders" : key}
+                        {sortKey === key ? (sortDir === "asc" ? " ↑" : " ↓") : ""}
+                      </button>
+                    </th>
+                  ))}
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-border">
+                {sortedProducts.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-5 py-10 text-center text-sm text-muted-foreground">
+                      {tCustomer("strictMigration.affiliate.noSharedActivity")}
+                    </td>
+                  </tr>
+                ) : (
+                  sortedProducts.map((p) => (
+                    <tr key={p.productId} className="transition-colors hover:bg-slate-50/60 dark:hover:bg-muted/30">
+                      <td className="px-5 py-3.5 font-medium text-foreground">{p.productName}</td>
+                      <td className="px-4 py-3.5 text-right tabular-nums text-foreground">{p.shares}</td>
+                      <td className="px-4 py-3.5 text-right tabular-nums text-foreground">{p.clicks}</td>
+                      <td className="px-4 py-3.5 text-right tabular-nums text-foreground">{p.referrals}</td>
+                      <td className="px-4 py-3.5 text-right font-medium tabular-nums text-foreground">
+                        {formatMYR(p.earnings)}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
 
-      <div className="my-8 rounded-2xl border border-border bg-card p-5 shadow-[0_8px_24px_rgba(1,0,102,0.06)] sm:p-6">
-        <p className="text-xs font-bold uppercase tracking-wider text-primary mb-3">{tCustomer("strictMigration.affiliate.clicksLast30Days")}</p>
-        <AffiliateClicksChart data={stats.clicksByDay} />
-      </div>
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-6 dark:border-border dark:bg-card dark:shadow-none">
+            <h2 className="mb-4 text-sm font-semibold text-foreground">{tCustomer("strictMigration.affiliate.clicksLast30Days")}</h2>
+            <AffiliateClicksChart data={stats.clicksByDay} />
+          </div>
+        </div>
 
-      <AffiliateEarningsHistory commissions={stats.commissions} limit={5} viewAllHref="/customer/affiliate/earnings" returnPath="/customer/affiliate" />
+        <AffiliateEarningsHistory commissions={stats.commissions} limit={5} viewAllHref="/customer/affiliate/earnings" returnPath="/customer/affiliate" />
       </CustomerPageShell>
     </>
   );

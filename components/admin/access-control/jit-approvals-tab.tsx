@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { AdminFilterBar, adminFilterControlClassName } from "@/components/admin/filter-bar";
 import { Button } from "@/components/ui/button";
-import { runStaffPasskey } from "@/lib/auth/staff-passkey-browser";
+import { useStaffStepUp } from "@/components/admin/staff-step-up";
 
 type JitRequest = {
   id: string;
@@ -21,6 +21,7 @@ type JitRequest = {
 
 export function JitApprovalsTab() {
   const { t } = useTranslation("admin");
+  const { requestStepUp, stepUpDialog } = useStaffStepUp();
   const [items, setItems] = useState<JitRequest[]>([]);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
@@ -62,7 +63,7 @@ export function JitApprovalsTab() {
     setNotice(null);
     setError(false);
     try {
-      await runStaffPasskey({ operation: "manage" });
+      if (!(await requestStepUp({ operation: "manage" }))) return;
       const response = await fetch(`/api/admin/access-control/jit/${item.id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
@@ -80,6 +81,7 @@ export function JitApprovalsTab() {
   }
 
   return <section className="space-y-4">
+    {stepUpDialog}
     <header className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">{t("accessControl.jit.title")}</h2><p className="text-sm text-muted-foreground">{t("accessControl.jit.description")}</p></div><Button type="button" variant="outline" size="sm" onClick={() => void refresh()} disabled={loading}>{t("accessControl.actions.refresh")}</Button></header>
     <label className="grid max-w-2xl gap-1.5 text-sm font-medium">{t("accessControl.jit.decisionReason")}<textarea className="min-h-20 rounded-md border border-input bg-background px-3 py-2" value={reason} maxLength={500} onChange={(event) => setReason(event.target.value)} /></label>
     {error && <p role="alert" className="text-sm text-destructive">{t("accessControl.jit.error")}</p>}

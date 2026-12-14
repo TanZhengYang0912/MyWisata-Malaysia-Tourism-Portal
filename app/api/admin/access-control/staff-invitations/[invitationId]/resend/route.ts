@@ -11,12 +11,12 @@ import {
 } from "@/lib/staff-invitations/server";
 import { mutationReceipt } from "@/app/api/admin/access-control/_shared";
 import { requireStaffRoleManagementSuperAdmin } from "@/lib/staff-permissions/server";
-import { apiFail, parseBody } from "@/lib/validation/schemas";
+import { apiFail, parseBody, databaseUuidSchema } from "@/lib/validation/schemas";
 
 export const dynamic = "force-dynamic";
 
 const bodySchema = z.object({}).strict();
-const idSchema = z.string().uuid();
+const idSchema = databaseUuidSchema;
 
 export async function POST(request: Request, context: { params: Promise<{ invitationId: string }> }) {
   const { db, user, response } = await requireStaffRoleManagementSuperAdmin();

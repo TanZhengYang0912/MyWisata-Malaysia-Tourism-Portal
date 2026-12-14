@@ -247,6 +247,38 @@ describe("Open-Meteo spatial overlay adapter", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
+  it("returns unavailable_past without calling the provider for past Malaysia dates", async () => {
+    const fetcher = vi.fn();
+    const past = await getOpenMeteoOverlay(
+      { coordinates, date: "2026-09-14", hour: 16 },
+      { fetcher: fetcher as typeof fetch, now: () => new Date("2026-09-14T16:30:00.000Z") },
+    );
+    expect(past.availability).toBe("unavailable_past");
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("returns unavailable_yet when Malaysia is +15 days ahead but Open-Meteo UTC date is +16 days", async () => {
+    const fetcher = vi.fn();
+    const result = await getOpenMeteoOverlay(
+      { coordinates, date: "2026-12-28", hour: 12 },
+      { fetcher: fetcher as typeof fetch, now: () => new Date("2026-12-12T19:36:00.000Z") },
+    );
+    expect(result.availability).toBe("unavailable_yet");
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("maps an Open-Meteo out-of-range 400 response on a future date to unavailable_yet", async () => {
+    const fetcher = vi.fn(async () => new Response(
+      JSON.stringify({ error: true, reason: "Parameter 'start_date' is out of allowed range from 2026-09-10 to 2026-12-27" }),
+      { status: 400 },
+    ));
+    const result = await getOpenMeteoOverlay(
+      { coordinates, date: "2026-12-27", hour: 12 },
+      { fetcher: fetcher as typeof fetch, now: () => new Date("2026-12-13T01:00:00.000Z") },
+    );
+    expect(result.availability).toBe("unavailable_yet");
+  });
+
   it("rejects more than the bounded 48 server-derived coordinates", async () => {
     const fetcher = vi.fn();
     const tooMany = Array.from({ length: 49 }, (_, index) => ({ latitude: 5.3, longitude: 100.2 + index * 0.001 }));

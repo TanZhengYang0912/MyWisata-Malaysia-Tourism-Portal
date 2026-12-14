@@ -1,14 +1,13 @@
 import { z } from "zod";
-import { apiFail, apiOk, parseBody } from "@/lib/validation/schemas";
+import { apiFail, apiOk, parseBody, databaseUuidSchema } from "@/lib/validation/schemas";
 import { authorizeVendor } from "@/lib/vendor-authorization";
 import { verifyEventPickupToken } from "@/lib/events/event-pickup-token";
-import { isEventLocationInCampaigns } from "@/lib/events/event-staff";
 
 interface Props { params: Promise<{ vendorId: string }> }
 
 const fulfilSchema = z.object({
   eventToken: z.string().trim().min(1).max(2_000),
-  eventLocationId: z.string().uuid(),
+  eventLocationId: databaseUuidSchema,
   pickupDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 }).strict();
 
@@ -29,10 +28,10 @@ export async function POST(request: Request, { params }: Props) {
     return apiFail("EVENT_CONTEXT_MISMATCH", "This pickup code belongs to a different event location or date", 409);
   }
   if (access.access.role === "event_staff") {
-    // The signed location is mapped to its campaign; staff collect only for their own events.
-    const scope = await isEventLocationInCampaigns(access.access.serviceDb, claims.locationId, access.access.eventCampaignIds);
-    if (scope.error) return apiFail("DB_ERROR", "Unable to verify your event access", 500);
-    if (!scope.inScope) return apiFail("FORBIDDEN", "This location is outside your event", 403);
+    // Staff collect only at the stalls they joined (the signed location is checked directly).
+    if (!access.access.eventLocationIds.includes(claims.locationId)) {
+      return apiFail("FORBIDDEN", "This location is outside your stall", 403);
+    }
   }
 
   const { data, error } = await access.access.serviceDb.rpc("fulfil_event_pickup", {
@@ -46,6 +45,8 @@ export async function POST(request: Request, { params }: Props) {
   if (error) {
     const message = error.message ?? "";
     if (message.includes("event_pickup_not_paid")) return apiFail("ORDER_NOT_PAID", "This reservation has not been paid", 409);
+    if (message.includes("event_pickup_vendor_unavailable")) return apiFail("FORBIDDEN", "This merchant is not available for pickups", 403);
+    if (message.includes("event_pickup_refund_active")) return apiFail("EVENT_PICKUP_REFUND_PAUSED", "Collection is paused while a refund is under review", 409);
     if (message.includes("event_pickup_wrong_date")) return apiFail("EVENT_PICKUP_WRONG_DATE", `This pickup is for ${claims.pickupDate}`, 409);
     if (message.includes("event_pickup_not_found")) return apiFail("EVENT_PICKUP_NOT_FOUND", "No reservation matches this pickup code", 404);
     if (message.includes("event_pickup_already_fulfilled")) return apiFail("EVENT_PICKUP_COLLECTED", "This reservation has already been collected", 409);

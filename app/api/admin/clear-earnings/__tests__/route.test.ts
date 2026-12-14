@@ -14,7 +14,21 @@ vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => ({
     rpc: mocks.rpc,
     auth: { getUser: mocks.getUser, getClaims: async () => ({ data: { claims: { sub: 'super-admin', aal: 'aal2' } }, error: null }) },
-    from: () => ({ select: () => ({ eq: async () => ({ data: [{ roles: { name: 'super_admin' } }], error: null }) }) }),
+    from: (table: string) => {
+      const builder: Record<string, unknown> = {
+        select: vi.fn(() => builder),
+        eq: vi.fn(() => builder),
+        is: vi.fn(() => builder),
+        limit: vi.fn(() => builder),
+        maybeSingle: vi.fn(async () => ({
+          data: table === 'users'
+            ? { id: 'super-admin', status: 'active' }
+            : { role_id: 'role-super', vendor_id: null, outlet_id: null },
+          error: null,
+        })),
+      };
+      return builder;
+    },
   })),
 }));
 

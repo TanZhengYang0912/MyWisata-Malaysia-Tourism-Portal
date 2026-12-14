@@ -3,21 +3,15 @@
 // activity, current commission rate, and the full attribution list. See
 // CLAUDE.md Step 9. Gated on super_admin, checked server-side.
 
-import { createClient } from '@/lib/supabase/server';
+import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { apiOk, apiFail } from '@/lib/validation/schemas';
-import { isSuperAdmin } from '@/lib/affiliate/admin-guard';
 import { getAffiliateAdminStats } from '@/lib/affiliate/admin-stats';
 import { getFinancialOperationsHealth } from '@/lib/operations/queue-health';
 
 export async function GET() {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
-
-  if (!(await isSuperAdmin(supabase, user.id))) {
-    return apiFail('FORBIDDEN', 'Only Super Admin can view affiliate oversight', 403);
-  }
+  const { response } = await requireStaffPermission('admin.affiliate.manage');
+  if (response) return response;
 
   // The service-only review/exposure reads are reachable only after the
   // Super Admin check above; keep their database ACL narrow.

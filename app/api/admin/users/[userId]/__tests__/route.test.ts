@@ -11,6 +11,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({ auth: { getUser: mocks.getUser }, rpc: mocks.authRpc }),
 }));
+vi.mock("@/lib/auth/staff-assurance", () => ({
+  requireStaffAssurance: vi.fn(async () => null),
+}));
 vi.mock("@/lib/supabase/service", () => ({
   createServiceClient: () => ({ rpc: mocks.serviceRpc }),
 }));
@@ -107,7 +110,7 @@ describe("POST /api/admin/users/[userId]", () => {
     expect(body.error.message).not.toMatch(/supabase\/migrations|schema|database/i);
   });
 
-  it("includes a sanitized unknown database reason for admin debugging", async () => {
+  it("does not return raw database errors for unknown RPC failures", async () => {
     mocks.serviceRpc.mockResolvedValue({
       data: null,
       error: { message: 'column "closed_at" does not exist' },
@@ -117,7 +120,7 @@ describe("POST /api/admin/users/[userId]", () => {
     const body = await response.json();
 
     expect(response.status).toBe(500);
-    expect(body.error.message).not.toMatch(/closed_at|database response|column/i);
+    expect(body.error.message).toBe("Unable to update this user");
   });
 
   it("explains when the lifecycle-context migration has not been applied", async () => {

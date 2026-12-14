@@ -28,8 +28,9 @@ describe("saved hub UI contract", () => {
     const designDemo = readFileSync(designDemoPath, "utf8");
     const activityCard = readFileSync(activityCardPath, "utf8");
     expect(client).toContain('tCustomer("ui.wishlist.allSaved")');
-    expect(client).toContain('tCustomer("ui.labels.places")');
+    expect(client).toContain('tCustomer("ui.wishlist.placesTab")');
     expect(client).toContain('tCustomer("ui.wishlist.savedExperiences")');
+    expect(client).not.toContain("ui.cart.selected");
     expect(client).toContain("useSavedDestinations");
     // Canonical page is /customer/saved
     expect(savedPage).toContain("SavedHubClient");
@@ -51,6 +52,24 @@ describe("saved hub UI contract", () => {
       const messages = JSON.parse(readFileSync(resolve(process.cwd(), `app/i18n/locales/${locale}/customer.json`), "utf8")) as { ui: { wishlist: Record<string, unknown> } };
       expect(messages.ui.wishlist).not.toHaveProperty("description");
     }
+  });
+
+  it("renders Saved Places, Saved Hotels, and Saved Items as single-row CardCarousels with Title Case English headings", () => {
+    const client = readFileSync(clientPath, "utf8");
+    const destinationCard = readFileSync(savedDestinationCardPath, "utf8");
+    const enMessages = JSON.parse(readFileSync(resolve(process.cwd(), "app/i18n/locales/en/customer.json"), "utf8")) as { ui: { wishlist: Record<string, string> } };
+
+    expect(client.match(/<CardCarousel\b/g)).toHaveLength(3);
+    expect(client).not.toContain("<Pagination");
+    expect(client).not.toContain("PLACES_PAGE_SIZE");
+    expect(client).not.toContain("HOTELS_PAGE_SIZE");
+    expect(client).not.toContain("EXPERIENCES_PAGE_SIZE");
+    expect(destinationCard).toContain("<CardFrame");
+    expect(enMessages.ui.wishlist.title).toBe("Saved Places & Items");
+    expect(enMessages.ui.wishlist.allSaved).toBe("All Saved");
+    expect(enMessages.ui.wishlist.savedPlaces).toBe("Saved Places");
+    expect(enMessages.ui.wishlist.savedHotels).toBe("Saved Hotels");
+    expect(enMessages.ui.wishlist.savedExperiences).toBe("Saved Items");
   });
 
   it("uses the unified, unlabelled product card for Saved experiences", () => {

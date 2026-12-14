@@ -95,4 +95,67 @@ describe('/api/vendors/[vendorId]/event-promotions/upload', () => {
     expect(response.status).toBe(503);
     expect(upload).not.toHaveBeenCalled();
   });
+
+  it('skips loading outlets during vendor authorization', async () => {
+    const file = new File([pngBytes], 'poster.png', { type: 'image/png' });
+    await POST(requestWithFile(file), params());
+    expect(mocks.authorizeVendor).toHaveBeenCalledWith(vendorId, ['vendor_owner'], {
+      allowEventVendor: true,
+      includeOutlets: false,
+    });
+  });
+
+  it('rejects an oversized multipart request at the bounded body limit with 413', async () => {
+    const request = new Request('http://localhost/api/vendors/vendor-1/event-promotions/upload', {
+      method: 'POST',
+      headers: {
+        'content-type': 'multipart/form-data; boundary=----test',
+        'content-length': String(11 * 1024 * 1024),
+      },
+      body: '------test--',
+    });
+    const response = await POST(request, params());
+    const body = await response.json();
+    expect(response.status).toBe(413);
+    expect(body.error.code).toBe('FILE_TOO_LARGE');
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it('rejects a non-multipart request with 400', async () => {
+    const request = new Request('http://localhost/api/vendors/vendor-1/event-promotions/upload', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    });
+    const response = await POST(request, params());
+    const body = await response.json();
+    expect(response.status).toBe(400);
+    expect(body.error.code).toBe('INVALID_FORM_DATA');
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it('returns 504 when storage upload times out', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      let uploadStarted!: () => void;
+      const started = new Promise<void>((resolve) => {
+        uploadStarted = resolve;
+      });
+      upload.mockImplementation(() => {
+        uploadStarted();
+        return new Promise(() => {});
+      });
+      const file = new File([pngBytes], 'poster.png', { type: 'image/png' });
+      const responsePromise = POST(requestWithFile(file), params());
+      await started;
+      await vi.advanceTimersByTimeAsync(25_000);
+      const response = await responsePromise;
+      const body = await response.json();
+      expect(response.status).toBe(504);
+      expect(body.error.code).toBe('UPLOAD_TIMEOUT');
+      expect(mediaMocks.markStored).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

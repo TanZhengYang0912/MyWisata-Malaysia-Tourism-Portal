@@ -9,7 +9,7 @@ interface VendorPageHeaderProps {
   titleClassName?: string;
 }
 
-/** Shared responsive heading for Vendor Portal routes. */
+/** Calm Apple-inspired editorial heading unified across all Vendor & Outlet Portal routes. */
 export function VendorPageHeader({
   title,
   eyebrow,
@@ -19,15 +19,27 @@ export function VendorPageHeader({
   titleClassName = '',
 }: VendorPageHeaderProps) {
   return (
-    <header className={`flex min-w-0 flex-col gap-4 md:flex-row md:items-end md:justify-between ${className}`}>
-      <div className="min-w-0">
-        {/* Quiet context line; icons passed by callers are hidden so titles carry no decoration. */}
-        {eyebrow && <div className="mb-1.5 flex flex-wrap items-center gap-2 text-sm font-medium text-muted-foreground [&_svg]:hidden">{eyebrow}</div>}
-        {/* Title scale follows the Events / Promote Event headings. */}
-        <h1 className={`break-words text-3xl font-bold tracking-tight text-foreground sm:text-4xl ${titleClassName}`}>{title}</h1>
-        {description && <p className="mt-2 max-w-2xl text-sm leading-6 text-gray-500 dark:text-muted-foreground">{description}</p>}
+    <header className={`grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 md:flex md:flex-row md:items-end md:justify-between md:gap-6 ${className}`}>
+      <div className="contents md:block md:min-w-0 md:flex-1">
+        {eyebrow && (
+          <div className="order-1 col-span-2 flex flex-wrap items-center gap-1.5 text-[11.5px] font-medium tracking-[0.02em] text-muted-foreground/75 [&_svg]:hidden md:mb-1">
+            {eyebrow}
+          </div>
+        )}
+        <h1 className={`order-2 min-w-0 break-words text-[1.625rem] font-semibold leading-[1.16] tracking-[-0.03em] text-foreground sm:text-[1.875rem] ${titleClassName}`}>
+          {title}
+        </h1>
+        {description && (
+          <div className="order-4 col-span-2 max-w-2xl text-[13.5px] leading-5 text-muted-foreground sm:text-[14px] sm:leading-6 md:mt-1.5">
+            {description}
+          </div>
+        )}
       </div>
-      {actions && <div className="flex w-full flex-col gap-2 md:w-auto md:flex-row md:flex-wrap md:items-center md:justify-end [&>*]:w-full md:[&>*]:w-auto">{actions}</div>}
+      {actions && (
+        <div className="vp-action-group order-3 flex shrink-0 flex-wrap items-center justify-end gap-2 md:order-none md:gap-2.5">
+          {actions}
+        </div>
+      )}
     </header>
   );
 }

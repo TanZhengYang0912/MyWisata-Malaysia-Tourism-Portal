@@ -141,6 +141,27 @@ describe('POST /api/admin/recommendations/:id/localization', () => {
     expect(response.status).toBe(422);
     expect(mocks.generateAiText).not.toHaveBeenCalled();
   });
+
+  it('accepts deterministic non-RFC4122 Postgres place UUIDs when confirming a suggested place', async () => {
+    mocks.getUser.mockResolvedValue({ data: { user: { id: 'super-admin-1' } }, error: null });
+    mocks.rpc.mockImplementation(async (name: string) => name === 'is_super_admin'
+      ? { data: true, error: null }
+      : { data: null, error: null });
+    const deterministicPlaceId = '5f7c0e77-b4b3-e310-64e8-541cf801f48c';
+
+    const response = await POST(new Request(`http://localhost/api/admin/recommendations/${recommendationId}/localization`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'confirm_place', placeId: deterministicPlaceId }),
+    }), { params: Promise.resolve({ id: recommendationId }) });
+
+    expect(response.status).toBe(200);
+    expect(mocks.rpc).toHaveBeenCalledWith('admin_resolve_recommendation_place', {
+      p_rec_id: recommendationId,
+      p_action: 'confirm',
+      p_place_id: deterministicPlaceId,
+    });
+  });
 });
 
 describe('PATCH /api/admin/recommendations/:id/localization', () => {

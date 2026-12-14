@@ -1,5 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
+import { databaseUuidSchema } from '@/lib/validation/schemas';
 
 const simulatorProviderSchema = z.enum([
   'tng_ewallet_simulator',
@@ -24,7 +25,7 @@ const paymentEventSchema = z.object({
   kind: z.literal('payment'),
   ...commonSchema,
   providerPaymentId: z.string().trim().min(1).max(255).regex(/^sim_pay_[0-9a-f]+$/),
-  checkoutSessionId: z.uuid(),
+  checkoutSessionId: databaseUuidSchema,
   eventType: z.enum([
     'payment.succeeded',
     'payment.failed',
@@ -38,7 +39,7 @@ const refundEventSchema = z.object({
   kind: z.literal('refund'),
   ...commonSchema,
   providerRefundId: z.string().trim().min(1).max(255).regex(/^sim_refund_[0-9a-f]+$/),
-  refundId: z.uuid(),
+  refundId: databaseUuidSchema,
   eventType: z.enum(['refund.succeeded', 'refund.failed']),
   failure: failureSchema.optional(),
 }).strict();

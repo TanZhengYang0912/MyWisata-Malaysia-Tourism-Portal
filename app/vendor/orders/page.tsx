@@ -1,17 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
-import {
-  Check,
-  Copy,
-  Download,
-  Eye,
-  MoreHorizontal,
-  PackageCheck,
-  ShoppingBag,
-} from "lucide-react";
+import { BoxMinimalisticIcon } from "@solar-icons/react/linear/box-minimalistic";
+import { CheckIcon } from "@solar-icons/react/linear/check";
+import { CopyIcon } from "@solar-icons/react/linear/copy";
+import { EyeIcon } from "@solar-icons/react/linear/eye";
+import { QuestionCircleIcon } from "@solar-icons/react/linear/question-circle";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { StatusBadge } from "@/components/ui/badge";
@@ -25,19 +22,25 @@ import { exportToCsv, generateCsvContent, downloadCsvFile, type CsvColumn } from
 import { productImageUrl } from "@/lib/storage/product-image";
 import { formatMYR } from "@/lib/i18n/format";
 import { formatDateTime } from "@/lib/i18n/format";
+import { getMalaysiaTodayDate } from "@/lib/datetime/malaysia";
 import { DEFAULT_LOCALE, isAppLocale } from "@/lib/i18n/locale";
 import type { StayBookingDetails } from "@/backend/core/types";
 import CenteredDetailModal from "@/components/ui/centered-detail-modal";
 import { VendorPageHeader } from "@/components/vendor/vendor-page-header";
-import { VendorMetricCard } from "@/components/vendor/vendor-metric-card";
+import {
+  MobilePageSelectionBar,
+  PageSelectionCheckbox,
+  VendorCustomerAvatar,
+  VendorExportMenu,
+} from "@/components/vendor/vendor-primitives";
 import { FilterDateRange, FilterSegmented, isInvalidDateRange } from "@/components/vendor/compact-filter-bar";
 import { VendorListFilters } from "@/components/vendor/vendor-list-filters";
-import { SelectPageBar } from "@/components/vendor/select-page-bar";
 import { VendorMobileRecordCard } from "@/components/vendor/mobile-record-card";
 import {
   getBatchFulfilmentActions,
   getItemFulfilmentAction,
   getOrderFulfilmentAction,
+  requiresQrScanBeforeFulfilment,
   type FulfilmentAction,
 } from "@/lib/vendor/order-actions";
 
@@ -52,13 +55,16 @@ interface OrderItemData {
   fulfil_status: string;
   food_fulfilment_mode?: "dine_in" | "takeaway" | null;
   food_qr_scanned_at?: string | null;
+  retail_qr_scanned_at?: string | null;
+  event_location_id?: string | null;
+  event_listing_id?: string | null;
   stay_details?: StayBookingDetails | null;
   nights?: number | null;
   created_at: string;
   outlets?: { id?: string; name?: string; city?: string; state?: string };
   products?:
-    | { cover_url?: string | null; categories?: { slug?: string } | { slug?: string }[] | null }
-    | Array<{ cover_url?: string | null; categories?: { slug?: string } | { slug?: string }[] | null }>;
+    | { cover_url?: string | null; product_type?: string | null; requires_booking?: boolean | null; categories?: { slug?: string } | { slug?: string }[] | null }
+    | Array<{ cover_url?: string | null; product_type?: string | null; requires_booking?: boolean | null; categories?: { slug?: string } | { slug?: string }[] | null }>;
 }
 interface VendorOrderData {
   id: string;
@@ -68,8 +74,8 @@ interface VendorOrderData {
   completed_at?: string | null;
   created_at: string;
   users?:
-    | { full_name?: string; email?: string }
-    | Array<{ full_name?: string; email?: string }>;
+    | { full_name?: string; email?: string; avatar_url?: string | null }
+    | Array<{ full_name?: string; email?: string; avatar_url?: string | null }>;
   vendor_total: number;
   vendor_items: OrderItemData[];
   outlets_summary: string;
@@ -109,7 +115,6 @@ const ORDER_STATUS_OPTIONS = [
 
 const FULFILMENT_STATUS_OPTIONS = [
   "pending",
-  "ready",
   "fulfilled",
   "cancelled",
 ] as const;
@@ -152,6 +157,296 @@ function categorySlugFor(item: OrderItemData) {
   return category?.slug;
 }
 
+function fulfilmentItemFor(item: OrderItemData) {
+  const product = Array.isArray(item.products) ? item.products[0] : item.products;
+  return {
+    fulfilStatus: item.fulfil_status,
+    categorySlug: item.food_fulfilment_mode ? "food" : categorySlugFor(item),
+    foodQrScannedAt: item.food_qr_scanned_at,
+    retailQrScannedAt: item.retail_qr_scanned_at,
+    productType: product?.product_type,
+    requiresBooking: product?.requires_booking,
+    eventLocationId: item.event_location_id,
+    eventListingId: item.event_listing_id,
+  };
+}
+
+function displayFulfilStatus(status: string) {
+  return status === "ready" ? "pending" : status;
+}
+
+function isPreparingFoodOrder(order: VendorOrderData) {
+  if (order.status !== "paid" || displayFulfilStatus(order.vendor_fulfil_status) !== "pending") return false;
+  const pendingItems = order.vendor_items.filter((item) => displayFulfilStatus(item.fulfil_status) === "pending");
+  return pendingItems.length > 0 && pendingItems.every((item) => fulfilmentItemFor(item).categorySlug === "food");
+}
+
+function OrderFulfilmentHeader({
+  stats,
+}: {
+  stats: { attention: number; fulfilled: number; totalSales: number };
+}) {
+  const { t } = useTranslation("vendor");
+  const popoverId = useId();
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [open, setOpen] = useState(false);
+  const [pinned, setPinned] = useState(false);
+
+  const total = stats.attention + stats.fulfilled;
+
+  const cancelClose = useCallback(() => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleClose = useCallback(() => {
+    if (pinned) return;
+    cancelClose();
+    closeTimerRef.current = setTimeout(() => {
+      setOpen(false);
+      closeTimerRef.current = null;
+    }, 180);
+  }, [cancelClose, pinned]);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+
+    function handlePointerDown(event: PointerEvent) {
+      if (!containerRef.current?.contains(event.target as Node)) {
+        cancelClose();
+        setPinned(false);
+        setOpen(false);
+      }
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        cancelClose();
+        setPinned(false);
+        setOpen(false);
+      }
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [cancelClose, open]);
+
+  const fulfilledPercent = total > 0 ? Math.round((stats.fulfilled / total) * 100) : 0;
+  const attentionPercent = total > 0 ? Math.round((stats.attention / total) * 100) : 0;
+
+  const segments = [
+    {
+      key: "fulfilled",
+      label: t("ui.orders.completed"),
+      count: stats.fulfilled,
+      percent: fulfilledPercent,
+      width: total > 0 ? (stats.fulfilled / total) * 100 : 0,
+      barClass: "bg-emerald-500/85",
+      dotClass: "bg-emerald-500",
+    },
+    {
+      key: "attention",
+      label: t("ui.orders.needsAttention"),
+      count: stats.attention,
+      percent: attentionPercent,
+      width: total > 0 ? (stats.attention / total) * 100 : 0,
+      barClass: "bg-amber-400",
+      dotClass: "bg-amber-400",
+    },
+  ];
+
+  return (
+    <div
+      ref={containerRef}
+      className="relative w-full max-w-[25rem] space-y-2"
+      onBlur={(event) => {
+        if (!containerRef.current?.contains(event.relatedTarget as Node | null)) {
+          cancelClose();
+          setPinned(false);
+          setOpen(false);
+        }
+      }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <span className="inline-flex flex-wrap items-center gap-2 tabular-nums">
+          <span
+            className="vp-live-dot"
+            data-tone={stats.attention > 0 ? "amber" : undefined}
+            aria-hidden="true"
+          />
+          <span>{t("ui.orders.pageOrderTotal")}</span>
+          <span aria-hidden="true" className="text-muted-foreground/60">·</span>
+          <span className="font-semibold text-foreground">{formatMYR(stats.totalSales)}</span>
+        </span>
+
+        {total > 0 && (
+          <span className="inline-flex items-center gap-1 text-xs font-medium tabular-nums text-muted-foreground">
+            <span className="whitespace-nowrap">
+              {t("ui.orders.progress.completedSummary", { percent: fulfilledPercent })}
+            </span>
+            <button
+              type="button"
+              aria-label={t("ui.orders.progress.helpAriaLabel")}
+              aria-expanded={open}
+              aria-controls={popoverId}
+              data-vp-no-lift=""
+              onPointerEnter={(event) => {
+                if (event.pointerType === "mouse") {
+                  cancelClose();
+                  setOpen(true);
+                }
+              }}
+              onPointerLeave={(event) => {
+                if (event.pointerType === "mouse") {
+                  scheduleClose();
+                }
+              }}
+              onFocus={() => {
+                cancelClose();
+                setOpen(true);
+              }}
+              onClick={() => {
+                cancelClose();
+                setPinned((current) => {
+                  const next = !current;
+                  setOpen(next);
+                  return next;
+                });
+              }}
+              className={`inline-flex size-5 items-center justify-center rounded-full transition-colors ${
+                open
+                  ? "bg-secondary text-foreground"
+                  : "text-muted-foreground/75 hover:bg-secondary/80 hover:text-foreground"
+              }`}
+            >
+              <QuestionCircleIcon size={14} aria-hidden="true" />
+            </button>
+          </span>
+        )}
+      </div>
+
+      {total > 0 && (
+        <div
+          role="progressbar"
+          aria-label={t("ui.orders.progress.progressAriaLabel", {
+            completed: stats.fulfilled,
+            total,
+            percent: fulfilledPercent,
+          })}
+          aria-valuemin={0}
+          aria-valuemax={total}
+          aria-valuenow={stats.fulfilled}
+          onPointerEnter={(event) => {
+            if (open && event.pointerType === "mouse") {
+              cancelClose();
+            }
+          }}
+          onPointerLeave={(event) => {
+            if (open && event.pointerType === "mouse") {
+              scheduleClose();
+            }
+          }}
+          className="vp-progress-rail"
+        >
+          {segments.map((segment) =>
+            segment.count > 0 ? (
+              <span
+                key={segment.key}
+                title={`${segment.label}: ${t("ui.orders.progress.segmentRatio", {
+                  value: segment.count,
+                  percent: segment.percent,
+                })}`}
+                className={`h-full rounded-full transition-[width] duration-500 ${segment.barClass}`}
+                style={{ width: `${segment.width}%` }}
+              />
+            ) : null,
+          )}
+        </div>
+      )}
+
+      {open && total > 0 && (
+        <div
+          id={popoverId}
+          role="region"
+          aria-label={t("ui.orders.progress.legendTitle")}
+          onPointerEnter={(event) => {
+            if (event.pointerType === "mouse") {
+              cancelClose();
+            }
+          }}
+          onPointerLeave={(event) => {
+            if (event.pointerType === "mouse") {
+              scheduleClose();
+            }
+          }}
+          className="absolute left-0 top-full z-40 w-[min(18.5rem,calc(100vw-2rem))] pt-2 sm:left-auto sm:right-0"
+        >
+          <div className="vp-pop-in rounded-2xl border border-[var(--vp-line)] bg-[var(--vp-pane)] p-3.5 text-left shadow-[var(--vp-lift)] backdrop-blur-xl">
+            <p className="text-xs font-semibold text-foreground">
+              {t("ui.orders.progress.legendTitle")}
+            </p>
+            <p className="mt-0.5 text-[11.5px] tabular-nums text-muted-foreground">
+              {t("ui.orders.progress.legendSubtitle", {
+                completed: stats.fulfilled,
+                total,
+              })}
+            </p>
+
+            <ul className="mt-2.5 space-y-1.5">
+              {segments.map((segment) => (
+                <li
+                  key={segment.key}
+                  className="flex items-center justify-between gap-3 text-xs"
+                >
+                  <span className="inline-flex min-w-0 items-center gap-2 text-foreground/90">
+                    <span
+                      className={`size-2 shrink-0 rounded-full ${segment.dotClass}`}
+                      aria-hidden="true"
+                    />
+                    <span className="truncate">{segment.label}</span>
+                  </span>
+                  <span
+                    className={`shrink-0 font-medium tabular-nums ${
+                      segment.count > 0 ? "text-foreground" : "text-muted-foreground"
+                    }`}
+                  >
+                    {t("ui.orders.progress.segmentRatio", {
+                      value: segment.count,
+                      percent: segment.percent,
+                    })}
+                  </span>
+                </li>
+              ))}
+            </ul>
+
+            <div className="mt-2.5 flex items-start gap-2 border-t border-[var(--vp-line)] pt-2.5 text-[11px] leading-4 text-muted-foreground">
+              <span
+                className="vp-live-dot mt-1 shrink-0"
+                data-tone={stats.attention > 0 ? "amber" : undefined}
+                aria-hidden="true"
+              />
+              <span>{t("ui.orders.progress.liveDotNote")}</span>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function VendorOrdersPage() {
   const { t, i18n } = useTranslation("vendor");
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
@@ -161,9 +456,28 @@ export default function VendorOrdersPage() {
   const { user } = useAuth();
   const { showFeedback } = useActionFeedback();
 
+  const [copiedOrderId, setCopiedOrderId] = useState<string | null>(null);
+  const copiedOrderTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copiedOrderTimerRef.current !== null) {
+        window.clearTimeout(copiedOrderTimerRef.current);
+      }
+    };
+  }, []);
+
   async function copyOrderId(orderId: string) {
     try {
       await navigator.clipboard.writeText(orderId);
+      setCopiedOrderId(orderId);
+      if (copiedOrderTimerRef.current !== null) {
+        window.clearTimeout(copiedOrderTimerRef.current);
+      }
+      copiedOrderTimerRef.current = window.setTimeout(() => {
+        setCopiedOrderId(null);
+        copiedOrderTimerRef.current = null;
+      }, 1600);
       showFeedback("success", t("ui.orders.orderIdCopied", { id: orderId }));
     } catch {
       showFeedback("error", t("ui.orders.orderIdCopyFailed", { id: orderId }));
@@ -187,6 +501,12 @@ export default function VendorOrdersPage() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [serverStats, setServerStats] = useState<{
+    attention: number;
+    fulfilled: number;
+    totalSales: number;
+  } | null>(null);
+  const [outletCount, setOutletCount] = useState<number>(1);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [allFilteredSelected, setAllFilteredSelected] = useState(false);
   const [batchMessage, setBatchMessage] = useState("");
@@ -195,10 +515,14 @@ export default function VendorOrdersPage() {
   const [confirmationBusy, setConfirmationBusy] = useState(false);
 
   const debouncedQ = useDebounce(filters.q, 300);
+  const ordersAbortRef = useRef<AbortController | null>(null);
 
   const loadOrders = useCallback(
     async (page = 1) => {
       if (!vendorId) return;
+      ordersAbortRef.current?.abort();
+      const controller = new AbortController();
+      ordersAbortRef.current = controller;
       setLoading(true);
       setError("");
       try {
@@ -214,12 +538,17 @@ export default function VendorOrdersPage() {
         if (linkedOrderId) params.set("orderId", linkedOrderId);
         const response = await fetch(
           `/api/vendors/${vendorId}/orders?${params}`,
-          { cache: "no-store" },
+          { cache: "no-store", signal: controller.signal },
         );
         const payload = await response.json();
+        if (controller.signal.aborted) return;
         if (!response.ok)
           throw new Error(payload.error?.message || t("ui.orders.loadFailed"));
         setItems(payload.data?.items || []);
+        if (payload.data?.stats) setServerStats(payload.data.stats);
+        if (typeof payload.data?.outletCount === "number") {
+          setOutletCount(payload.data.outletCount);
+        }
         setPagination(
           payload.data?.pagination || {
             page,
@@ -229,13 +558,14 @@ export default function VendorOrdersPage() {
           },
         );
       } catch (requestError) {
+        if (controller.signal.aborted) return;
         setError(
           requestError instanceof Error
             ? requestError.message
             : t("ui.orders.loadFailed"),
         );
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     },
     [
@@ -253,6 +583,9 @@ export default function VendorOrdersPage() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadOrders(1);
+    return () => {
+      ordersAbortRef.current?.abort();
+    };
   }, [loadOrders]);
 
   useEffect(() => {
@@ -287,19 +620,47 @@ export default function VendorOrdersPage() {
     clearSelectionAfterFilterChange();
   }
 
-  const stats = useMemo(() => {
+  const pageStats = useMemo(() => {
     let attention = 0;
-    let ready = 0;
     let fulfilled = 0;
     let totalSales = 0;
     for (const order of items) {
-      if (order.vendor_fulfil_status === 'pending' || order.status === 'pending_payment') attention++;
-      else if (order.vendor_fulfil_status === 'ready') ready++;
-      else if (order.vendor_fulfil_status === 'fulfilled') fulfilled++;
+      const fulfilStatus = displayFulfilStatus(order.vendor_fulfil_status);
+      if (fulfilStatus === 'pending' || order.status === 'pending_payment') attention++;
+      else if (fulfilStatus === 'fulfilled') fulfilled++;
       totalSales += Number(order.vendor_total) || 0;
     }
-    return { attention, ready, fulfilled, totalSales };
+    return { attention, fulfilled, totalSales };
   }, [items]);
+
+  const stats = serverStats ?? pageStats;
+  const showOutletColumn = outletCount > 1;
+  const pageIds = items.map((order) => order.id);
+  const selectedOnPageCount = pageIds.filter((id) => selectedIds.includes(id)).length;
+  const allOnPageSelected = pageIds.length > 0 && selectedOnPageCount === pageIds.length;
+  const someOnPageSelected = selectedOnPageCount > 0 && !allOnPageSelected;
+
+  function toggleSelectCurrentPage() {
+    setAllFilteredSelected(false);
+    if (allOnPageSelected) {
+      setSelectedIds((current) => current.filter((id) => !pageIds.includes(id)));
+    } else {
+      setSelectedIds((current) => [...new Set([...current, ...pageIds])]);
+    }
+  }
+  const tableGridClass = showOutletColumn
+    ? "xl:grid-cols-[32px_minmax(145px,1.1fr)_minmax(190px,1.5fr)_minmax(115px,0.9fr)_112px_112px_170px]"
+    : "xl:grid-cols-[32px_minmax(140px,1.2fr)_minmax(230px,1.8fr)_116px_116px_170px]";
+
+  function secondaryOrderStatusLabel(order: VendorOrderData): string | null {
+    if (order.status === "pending_payment" || order.status === "refunded") {
+      return i18n.exists(`ui.status.${order.status}`) ? t(`ui.status.${order.status}`) : order.status;
+    }
+    if (order.status === "cancelled" && order.vendor_fulfil_status !== "cancelled") {
+      return i18n.exists("ui.status.cancelled") ? t("ui.status.cancelled") : "Cancelled";
+    }
+    return null;
+  }
 
   const selectedOrders = useMemo(
     () => items.filter((order) => selectedIds.includes(order.id)),
@@ -310,7 +671,7 @@ export default function VendorOrdersPage() {
       selectedOrders.flatMap((order) =>
         order.vendor_items.map((item) => ({
           orderStatus: order.status,
-          fulfilStatus: item.fulfil_status,
+          ...fulfilmentItemFor(item),
         })),
       ),
     [selectedOrders],
@@ -320,33 +681,7 @@ export default function VendorOrdersPage() {
     [selectedEntries],
   );
   const batchActions = useMemo(() => {
-    if (allFilteredSelected)
-      return [
-        {
-          value: "ready",
-          label: t("ui.orders.batchActionCount", {
-            action: t("ui.orders.markReady"),
-            count: batchCounts.ready,
-          }),
-        },
-        {
-          value: "fulfilled",
-          label: t("ui.orders.batchActionCount", {
-            action: t("ui.orders.fulfilSelected"),
-            count: batchCounts.fulfilled,
-          }),
-        },
-      ];
     return [
-      batchCounts.ready > 0
-        ? {
-            value: "ready",
-            label: t("ui.orders.batchActionCount", {
-              action: t("ui.orders.markReady"),
-              count: batchCounts.ready,
-            }),
-          }
-        : null,
       batchCounts.fulfilled > 0
         ? {
             value: "fulfilled",
@@ -359,7 +694,7 @@ export default function VendorOrdersPage() {
     ].filter((action): action is { value: string; label: string } =>
       Boolean(action),
     );
-  }, [allFilteredSelected, batchCounts.fulfilled, batchCounts.ready, t]);
+  }, [batchCounts.fulfilled, t]);
 
   function handleExportOrders() {
     if (!items.length) return;
@@ -384,7 +719,7 @@ export default function VendorOrdersPage() {
       },
     ];
     exportToCsv(
-      `orders-${new Date().toISOString().split("T")[0]}`,
+      `orders-${getMalaysiaTodayDate()}`,
       columns,
       items,
     );
@@ -403,13 +738,13 @@ export default function VendorOrdersPage() {
       { header: t("ui.orders.csv.orderStatus"), accessor: (o) => i18n.exists(`ui.status.${o.status}`) ? t(`ui.status.${o.status}`) : o.status },
       { header: t("ui.orders.csv.date"), accessor: (o) => formatDateTime(o.created_at, locale, { timeZone: "Asia/Kuala_Lumpur" }) },
     ];
-    downloadCsvFile(`orders-${new Date().toISOString().slice(0, 10)}-${locale}`, generateCsvContent(columns, items));
+    downloadCsvFile(`orders-${getMalaysiaTodayDate()}-${locale}`, generateCsvContent(columns, items));
   }
 
   function eligibleItemsFor(order: VendorOrderData, action: FulfilmentAction) {
     return order.vendor_items.filter(
       (item) =>
-        getItemFulfilmentAction(order.status, item.fulfil_status) === action,
+        getItemFulfilmentAction(order.status, item.fulfil_status, fulfilmentItemFor(item)) === action,
     );
   }
 
@@ -436,7 +771,7 @@ export default function VendorOrdersPage() {
     item: OrderItemData,
     action: FulfilmentAction,
   ) {
-    if (getItemFulfilmentAction(order.status, item.fulfil_status) !== action) {
+    if (getItemFulfilmentAction(order.status, item.fulfil_status, fulfilmentItemFor(item)) !== action) {
       showFeedback("error", t("ui.orders.noEligibleAction"));
       return;
     }
@@ -444,10 +779,10 @@ export default function VendorOrdersPage() {
   }
 
   function requestBatchAction(action: string) {
-    if (action !== "ready" && action !== "fulfilled") return;
+    if (action !== "fulfilled") return;
     const eligibleCount = selectedEntries.filter(
       (item) =>
-        getItemFulfilmentAction(item.orderStatus, item.fulfilStatus) === action,
+        getItemFulfilmentAction(item.orderStatus, item.fulfilStatus, item) === action,
     ).length;
     if (!eligibleCount && !allFilteredSelected) {
       showFeedback("error", t("ui.orders.noEligibleAction"));
@@ -512,12 +847,7 @@ export default function VendorOrdersPage() {
           (target.kind === "order" ? target.skippedCount : 0),
       );
       if (target.kind === "item") {
-        showFeedback(
-          "success",
-          target.action === "ready"
-            ? t("ui.orders.itemMarkedReady")
-            : t("ui.orders.itemFulfilled"),
-        );
+        showFeedback("success", t("ui.orders.itemFulfilled"));
         setSelectedItem((current) =>
           current && current.id === target.orderId
             ? {
@@ -542,9 +872,7 @@ export default function VendorOrdersPage() {
         const summary =
           target.kind === "batch"
             ? t("ui.orders.batchSummary", { count: updated })
-            : target.action === "ready"
-              ? t("ui.orders.orderMarkedReady")
-              : t("ui.orders.orderFulfilled");
+            : t("ui.orders.orderFulfilled");
         showFeedback("success", summary);
         if (target.kind === "batch") setBatchMessage(summary);
         if (target.kind === "order") setSelectedItem(null);
@@ -582,17 +910,13 @@ export default function VendorOrdersPage() {
   const selectedOrderAction = selectedItem
     ? getOrderFulfilmentAction(
         selectedItem.status,
-        selectedItem.vendor_items.map((item) => item.fulfil_status),
+        selectedItem.vendor_items.map(fulfilmentItemFor),
       )
     : null;
   const confirmationTitle =
     pendingConfirmation?.kind === "batch"
-      ? pendingConfirmation.action === "ready"
-        ? t("ui.orders.confirmBatchMarkReadyTitle")
-        : t("ui.orders.confirmBatchFulfilTitle")
-      : pendingConfirmation?.action === "ready"
-        ? t("ui.orders.confirmMarkReadyTitle")
-        : t("ui.orders.confirmFulfilTitle");
+      ? t("ui.orders.confirmBatchFulfilTitle")
+      : t("ui.orders.confirmFulfilTitle");
   const confirmationDescription =
     pendingConfirmation?.kind === "batch"
       ? pendingConfirmation.allFilteredSelected
@@ -604,152 +928,37 @@ export default function VendorOrdersPage() {
             eligible: pendingConfirmation.eligibleCount,
           })
       : pendingConfirmation?.kind === "item"
-        ? pendingConfirmation.action === "ready"
-          ? t("ui.orders.confirmItemMarkReadyDescription")
-          : t("ui.orders.confirmItemFulfilDescription")
-        : pendingConfirmation?.action === "ready"
-          ? t("ui.orders.confirmMarkReadyDescription")
-          : t("ui.orders.confirmFulfilDescription");
-  const confirmationLabel =
-    pendingConfirmation?.action === "ready"
-      ? t("ui.orders.markReady")
-      : t("ui.orders.fulfil");
+        ? t("ui.orders.confirmItemFulfilDescription")
+        : t("ui.orders.confirmFulfilDescription");
+  const confirmationLabel = t("ui.orders.fulfil");
 
   return (
-    <div className="space-y-5 pb-0 lg:pb-24">
+    <div className="space-y-7 pb-0 lg:pb-24">
       <VendorPageHeader
-        eyebrow={<><ShoppingBag size={15} aria-hidden="true" /> {t("ui.orders.fulfilmentDesk")}</>}
         title={t("ui.orders.title")}
-        actions={<div className="hidden w-full flex-col gap-2 md:flex md:w-auto md:flex-row">
-        <button
-          type="button"
-          onClick={handleExportOrders}
-          disabled={loading || items.length === 0}
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-gray-200 dark:border-border bg-card px-3.5 py-2.5 text-sm font-semibold text-gray-700 dark:text-foreground shadow-sm hover:bg-gray-50 dark:hover:bg-muted/50 disabled:opacity-40"
-        >
-          <Download size={16} aria-hidden="true" /> {t("actions.exportCsv")}
-        </button>
-        <button type="button" onClick={handleExportReadableOrders} disabled={loading || items.length === 0} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-gray-200 dark:border-border bg-card px-3.5 py-2.5 text-sm font-semibold text-gray-700 dark:text-foreground shadow-sm hover:bg-gray-50 dark:hover:bg-muted/50 disabled:opacity-40">
-          <Download size={16} aria-hidden="true" /> {t("actions.exportReadableCsv")}
-        </button>
-        </div>}
+        description={<OrderFulfilmentHeader stats={stats} />}
+        actions={
+          <VendorExportMenu
+            label={t("actions.export")}
+            disabled={loading || items.length === 0}
+            options={[
+              {
+                key: "readable",
+                label: t("actions.exportReadableCsv"),
+                onSelect: handleExportReadableOrders,
+              },
+              {
+                key: "raw",
+                label: t("actions.exportCsv"),
+                onSelect: handleExportOrders,
+              },
+            ]}
+          />
+        }
       />
 
-      {/* Same card for every figure; only work that is waiting gets a colour. */}
-      <section aria-label={t("ui.orders.title")} className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
-        <VendorMetricCard label={t("ui.orders.needsAttention")} value={stats.attention} tone={stats.attention > 0 ? "attention" : "default"} note={t("ui.products.currentPage")} />
-        <VendorMetricCard label={t("ui.orders.readyCount")} value={stats.ready} note={t("ui.products.currentPage")} />
-        <VendorMetricCard label={t("ui.orders.completed")} value={stats.fulfilled} note={t("ui.products.currentPage")} />
-        <VendorMetricCard label={t("ui.orders.pageOrderTotal")} value={formatMYR(stats.totalSales)} note={t("ui.products.currentPage")} />
-      </section>
-
-      <div className="flex justify-end md:hidden">
-        <details className="group relative">
-          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center justify-center gap-2 rounded-xl border border-gray-200 dark:border-border bg-card px-3.5 text-sm font-semibold text-gray-700 dark:text-foreground shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 [&::-webkit-details-marker]:hidden">
-            <MoreHorizontal size={17} aria-hidden="true" /> {t("actions.moreActions")}
-          </summary>
-          <div className="absolute right-0 z-20 mt-2 flex w-60 flex-col gap-1 rounded-xl border border-gray-200 dark:border-border bg-card p-2 shadow-xl">
-            <button type="button" onClick={handleExportOrders} disabled={loading || items.length === 0} className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-left text-sm font-semibold text-gray-700 dark:text-foreground hover:bg-gray-50 dark:hover:bg-muted/50 disabled:opacity-40">
-              <Download size={16} aria-hidden="true" /> {t("actions.exportCsv")}
-            </button>
-            <button type="button" onClick={handleExportReadableOrders} disabled={loading || items.length === 0} className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-left text-sm font-semibold text-gray-700 dark:text-foreground hover:bg-gray-50 dark:hover:bg-muted/50 disabled:opacity-40">
-              <Download size={16} aria-hidden="true" /> {t("actions.exportReadableCsv")}
-            </button>
-          </div>
-        </details>
-      </div>
-
-      <VendorListFilters
-        query={filters.q}
-        onQueryChange={(q) => {
-          setFilters((current) => ({ ...current, q }));
-          setDraftFilters((current) => ({ ...current, q }));
-        }}
-        placeholder={t("ui.orders.searchPlaceholder")}
-        chips={[
-          ...(filters.fulfilStatus ? [{
-            key: "fulfilStatus",
-            label: filters.fulfilStatus === "attention" ? t("ui.orders.needsAttention") : filters.fulfilStatus === "fulfilled" ? t("ui.orders.completed") : t(`ui.status.${filters.fulfilStatus}`),
-            onRemove: () => applyQuickFilter(""),
-          }] : []),
-          ...(filters.orderStatus ? [{
-            key: "orderStatus",
-            label: t(`ui.status.${filters.orderStatus}`),
-            onRemove: () => {
-              const nextFilters = { ...filters, orderStatus: "" };
-              setFilters(nextFilters);
-              setDraftFilters(nextFilters);
-              clearSelectionAfterFilterChange();
-            },
-          }] : []),
-          ...(filters.from || filters.to ? [{
-            key: "dateRange",
-            label: `${t("ui.orders.dateRange")}: ${filters.from || "…"} – ${filters.to || "…"}`,
-            onRemove: () => {
-              const nextFilters = { ...filters, from: "", to: "" };
-              setFilters(nextFilters);
-              setDraftFilters(nextFilters);
-              clearSelectionAfterFilterChange();
-            },
-          }] : []),
-        ]}
-        onClearAll={clearFilters}
-        drawerTitle={t("ui.orders.advancedFilters")}
-        open={filtersOpen}
-        onOpenChange={(open) => {
-          if (open) setDraftFilters(filters);
-          setFiltersOpen(open);
-        }}
-        onApply={applyAdvancedFilters}
-        applyDisabled={isInvalidDateRange(draftFilters)}
-        resultCountLabel={t("ui.orders.applyFilters")}
-      >
-        <div className="space-y-2">
-          <p className="text-sm font-semibold text-foreground">{t("ui.listFilters.quickStatus")}</p>
-          <FilterSegmented
-            layout="grid"
-            ariaLabel={t("ui.listFilters.quickStatus")}
-            options={[
-              { value: "", label: t("ui.orders.allOrders") },
-              { value: "attention", label: t("ui.orders.needsAttention") },
-              { value: "fulfilled", label: t("ui.orders.completed") },
-              { value: "cancelled", label: t("ui.status.cancelled") },
-            ]}
-            value={draftFilters.fulfilStatus === "pending" || draftFilters.fulfilStatus === "ready" ? "attention" : draftFilters.fulfilStatus}
-            onChange={(fulfilStatus) => setDraftFilters((current) => ({ ...current, fulfilStatus }))}
-          />
-        </div>
-        <label className="block space-y-2 text-sm font-semibold text-foreground">
-          <span>{t("ui.orders.fulfilmentStatus")}</span>
-          <select
-            value={draftFilters.fulfilStatus}
-            onChange={(event) => setDraftFilters((current) => ({ ...current, fulfilStatus: event.target.value }))}
-            className="h-11 w-full rounded-xl border border-border bg-background px-3 text-sm font-normal outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
-          >
-            <option value="">{t("ui.orders.allItems")}</option>
-            <option value="attention">{t("ui.orders.needsAttention")}</option>
-            {FULFILMENT_STATUS_OPTIONS.map((status) => <option key={status} value={status}>{t(`ui.status.${status}`)}</option>)}
-          </select>
-        </label>
-        <label className="block space-y-2 text-sm font-semibold text-foreground">
-          <span>{t("ui.orders.orderStatusFilter")}</span>
-          <select
-            value={draftFilters.orderStatus}
-            onChange={(event) => setDraftFilters((current) => ({ ...current, orderStatus: event.target.value }))}
-            className="h-11 w-full rounded-xl border border-border bg-background px-3 text-sm font-normal outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
-          >
-            <option value="">{t("ui.orders.allOrderStates")}</option>
-            {ORDER_STATUS_OPTIONS.map((status) => <option key={status} value={status}>{t(`ui.status.${status}`)}</option>)}
-          </select>
-        </label>
-        <FilterDateRange
-          legend={t("ui.orders.dateRange")}
-          value={{ from: draftFilters.from, to: draftFilters.to }}
-          onChange={(range) => setDraftFilters((current) => ({ ...current, ...range }))}
-        />
-      </VendorListFilters>
-
       <BatchActionBar
+        dock
         selectedCount={selectedIds.length}
         total={pagination.total}
         allFilteredSelected={allFilteredSelected}
@@ -777,19 +986,118 @@ export default function VendorOrdersPage() {
           {error}
         </div>
       )}
-      <section className="overflow-hidden rounded-2xl border border-gray-100 dark:border-border bg-card shadow-sm">
+      <section className="min-w-0">
+        <VendorListFilters
+          embedded
+          tabs={{
+            ariaLabel: t("ui.listFilters.quickStatus"),
+            value: filters.fulfilStatus === "pending" || filters.fulfilStatus === "ready" ? "attention" : filters.fulfilStatus,
+            onChange: applyQuickFilter,
+            options: [
+              { value: "", label: t("ui.orders.allOrders") },
+              { value: "attention", label: t("ui.orders.needsAttention"), count: stats.attention },
+              { value: "fulfilled", label: t("ui.orders.completed"), count: stats.fulfilled },
+              { value: "cancelled", label: t("ui.status.cancelled") },
+            ],
+          }}
+          query={filters.q}
+          onQueryChange={(q) => {
+            setFilters((current) => ({ ...current, q }));
+            setDraftFilters((current) => ({ ...current, q }));
+            clearSelectionAfterFilterChange();
+          }}
+          placeholder={t("ui.orders.searchPlaceholder")}
+          chips={[
+            ...(filters.orderStatus ? [{
+              key: "orderStatus",
+              label: t(`ui.status.${filters.orderStatus}`),
+              onRemove: () => {
+                const nextFilters = { ...filters, orderStatus: "" };
+                setFilters(nextFilters);
+                setDraftFilters(nextFilters);
+                clearSelectionAfterFilterChange();
+              },
+            }] : []),
+            ...(filters.from || filters.to ? [{
+              key: "dateRange",
+              label: `${t("ui.orders.dateRange")}: ${filters.from || "…"} – ${filters.to || "…"}`,
+              onRemove: () => {
+                const nextFilters = { ...filters, from: "", to: "" };
+                setFilters(nextFilters);
+                setDraftFilters(nextFilters);
+                clearSelectionAfterFilterChange();
+              },
+            }] : []),
+          ]}
+          onClearAll={clearFilters}
+          drawerTitle={t("ui.orders.advancedFilters")}
+          open={filtersOpen}
+          onOpenChange={(open) => {
+            if (open) setDraftFilters(filters);
+            setFiltersOpen(open);
+          }}
+          onApply={applyAdvancedFilters}
+          applyDisabled={isInvalidDateRange(draftFilters)}
+          resultCountLabel={t("ui.orders.applyFilters")}
+        >
+          <div className="space-y-2">
+            <p className="text-xs font-semibold text-foreground">{t("ui.listFilters.quickStatus")}</p>
+            <FilterSegmented
+              layout="grid"
+              ariaLabel={t("ui.listFilters.quickStatus")}
+              options={[
+                { value: "", label: t("ui.orders.allOrders") },
+                { value: "attention", label: t("ui.orders.needsAttention") },
+                { value: "fulfilled", label: t("ui.orders.completed") },
+                { value: "cancelled", label: t("ui.status.cancelled") },
+              ]}
+              value={draftFilters.fulfilStatus === "pending" || draftFilters.fulfilStatus === "ready" ? "attention" : draftFilters.fulfilStatus}
+              onChange={(fulfilStatus) => setDraftFilters((current) => ({ ...current, fulfilStatus }))}
+            />
+          </div>
+          <label className="block space-y-2 text-xs font-semibold text-foreground">
+            <span>{t("ui.orders.fulfilmentStatus")}</span>
+            <select
+              value={draftFilters.fulfilStatus}
+              onChange={(event) => setDraftFilters((current) => ({ ...current, fulfilStatus: event.target.value }))}
+              className="vp-filter-field font-normal outline-none"
+            >
+              <option value="">{t("ui.orders.allItems")}</option>
+              <option value="attention">{t("ui.orders.needsAttention")}</option>
+              {FULFILMENT_STATUS_OPTIONS.map((status) => <option key={status} value={status}>{t(`ui.status.${status}`)}</option>)}
+            </select>
+          </label>
+          <label className="block space-y-2 text-xs font-semibold text-foreground">
+            <span>{t("ui.orders.orderStatusFilter")}</span>
+            <select
+              value={draftFilters.orderStatus}
+              onChange={(event) => setDraftFilters((current) => ({ ...current, orderStatus: event.target.value }))}
+              className="vp-filter-field font-normal outline-none"
+            >
+              <option value="">{t("ui.orders.allOrderStates")}</option>
+              {ORDER_STATUS_OPTIONS.map((status) => <option key={status} value={status}>{t(`ui.status.${status}`)}</option>)}
+            </select>
+          </label>
+          <div className="border-t border-border/70 pt-4">
+            <FilterDateRange
+              legend={t("ui.orders.dateRange")}
+              value={{ from: draftFilters.from, to: draftFilters.to }}
+              onChange={(range) => setDraftFilters((current) => ({ ...current, ...range }))}
+            />
+          </div>
+        </VendorListFilters>
         {loading ? (
-          <div className="space-y-3 p-5">
+          <div className="grid gap-3 py-3 sm:grid-cols-2 xl:grid-cols-1 xl:gap-3 xl:p-5">
             {Array.from({ length: 6 }).map((_, index) => (
               <div
                 key={index}
-                className="h-16 animate-pulse rounded-xl bg-gray-100 dark:bg-muted"
+                className="h-40 animate-pulse rounded-2xl bg-gray-100 dark:bg-muted xl:h-16 xl:rounded-xl"
               />
             ))}
           </div>
         ) : items.length === 0 ? (
-          <div className="px-6 py-16 text-center text-sm text-gray-400 dark:text-muted-foreground">
-            <PackageCheck
+          <div className="px-6 py-16 text-center text-sm text-muted-foreground">
+            <BoxMinimalisticIcon
               className="mx-auto mb-3 opacity-30"
               size={34}
               aria-hidden="true"
@@ -798,115 +1106,148 @@ export default function VendorOrdersPage() {
           </div>
         ) : (
           <>
-            <SelectPageBar
-              pageIds={items.map((order) => order.id)}
-              selectedIds={selectedIds}
-              onChange={setSelectedIds}
-              label={t('ui.orders.selectCurrentPage')}
-              summary={t("ui.orders.pageSummary", {
-                count: pagination.total.toLocaleString(),
-                perPage: 10,
-              })}
+            <MobilePageSelectionBar
+              checked={allOnPageSelected}
+              indeterminate={someOnPageSelected}
+              onChange={() => toggleSelectCurrentPage()}
+              label={t("ui.orders.selectCurrentPage")}
+              selectedCount={selectedOnPageCount}
+              pageCount={items.length}
             />
-            <div data-mobile-order-list className="space-y-3 p-3 xl:hidden">
+            <div data-mobile-order-list className="grid gap-3 py-3 sm:grid-cols-2 xl:hidden">
               {items.map((order) => {
                 const customer = customerFor(order);
                 const displayOrderId = order.display_id || `#${order.id.slice(0, 8)}`;
+                const primaryItem = order.vendor_items[0];
+                const secondaryStatus = secondaryOrderStatusLabel(order);
+                const isSelected = selectedIds.includes(order.id);
                 const orderAction = getOrderFulfilmentAction(
                   order.status,
-                  order.vendor_items.map((item) => item.fulfil_status),
+                  order.vendor_items.map(fulfilmentItemFor),
                 );
                 const actionLabel =
                   orderAction === "review"
                     ? t("ui.orders.reviewItems")
-                    : orderAction === "ready"
-                      ? t("ui.orders.markReady")
-                      : orderAction === "fulfilled"
-                        ? t("ui.orders.fulfil")
-                        : "";
+                  : orderAction === "fulfilled"
+                    ? t("ui.orders.fulfil")
+                    : "";
+                const handleCardClick = (event: React.MouseEvent<HTMLElement>) => {
+                  if ((event.target as HTMLElement).closest("button, a, input, select, textarea, label")) return;
+                  setSelectedItem(order);
+                };
 
                 return (
                   <VendorMobileRecordCard
                     key={order.id}
+                    onClick={handleCardClick}
+                    className={
+                      isSelected
+                        ? "cursor-pointer border-primary/35 bg-primary/[0.025] dark:bg-primary/[0.06]"
+                        : "cursor-pointer hover:border-foreground/15"
+                    }
                     header={
                       <>
                         <div className="flex min-w-0 flex-1 items-start gap-2">
-                          <label className="flex size-11 shrink-0 items-center justify-center">
+                          <label
+                            onClick={(event) => event.stopPropagation()}
+                            className="-ml-1.5 -mt-0.5 flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg hover:bg-muted/60"
+                          >
                             <input
                               type="checkbox"
-                              checked={selectedIds.includes(order.id)}
+                              checked={isSelected}
                               onChange={() => toggleSelected(order.id)}
                               aria-label={t("ui.orders.selectOrder", {
                                 id: order.id,
                               })}
-                              className="size-5"
                             />
                           </label>
-                          <div className="min-w-0 flex-1 pt-1">
-                            <p className="truncate text-sm font-semibold text-foreground">
-                              {customer.full_name || t("ui.orders.guest")}
-                            </p>
-                            <div className="mt-1 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-                              <span className="truncate font-mono">{displayOrderId}</span>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                aria-label={t("ui.orders.copyOrderId", { id: displayOrderId })}
-                                title={t("ui.orders.copyOrderId", { id: displayOrderId })}
-                                onClick={() => void copyOrderId(displayOrderId)}
-                                className="size-9 shrink-0 rounded-md text-muted-foreground hover:bg-secondary hover:text-primary focus-visible:ring-2 focus-visible:ring-primary/40"
-                              >
-                                <Copy size={13} aria-hidden="true" />
-                              </Button>
+                          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                            <VendorCustomerAvatar
+                              name={customer.full_name || t("ui.orders.guest")}
+                              src={customer.avatar_url}
+                              size="sm"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm font-semibold text-foreground">
+                                {customer.full_name || t("ui.orders.guest")}
+                              </p>
+                              <div className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                                <span className="truncate font-mono">{displayOrderId}</span>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  data-vp-copy-btn=""
+                                  data-copied={copiedOrderId === displayOrderId ? "true" : undefined}
+                                  aria-label={t("ui.orders.copyOrderId", { id: displayOrderId })}
+                                  title={t("ui.orders.copyOrderId", { id: displayOrderId })}
+                                  onClick={() => void copyOrderId(displayOrderId)}
+                                  className="size-6 shrink-0 rounded-md text-muted-foreground hover:bg-secondary hover:text-primary focus-visible:ring-2 focus-visible:ring-primary/40"
+                                >
+                                  {copiedOrderId === displayOrderId ? (
+                                    <CheckIcon size={13} className="text-emerald-600 dark:text-emerald-300" aria-hidden="true" />
+                                  ) : (
+                                    <CopyIcon size={13} className="vp-ico-tilt" aria-hidden="true" />
+                                  )}
+                                </Button>
+                              </div>
                             </div>
                           </div>
                         </div>
-                        <StatusBadge status={order.vendor_fulfil_status} />
+                        <div className="shrink-0 pt-0.5">
+                          <StatusBadge status={displayFulfilStatus(order.vendor_fulfil_status)} label={isPreparingFoodOrder(order) ? t("ui.orders.preparing") : undefined} />
+                        </div>
                       </>
                     }
                     footer={
-                      // Same rule as the desktop row: one primary next step, details as a
-                      // square icon. "Review items" already opens the details, so it stands alone.
-                      <div className="flex items-center gap-2">
-                        {orderAction ? (
-                          <Button
-                            type="button"
-                            onClick={() =>
-                              orderAction === "review"
-                                ? setSelectedItem(order)
-                                : requestOrderAction(order, orderAction)
-                            }
-                            aria-label={`${actionLabel} ${displayOrderId}`}
-                            className="min-h-11 min-w-0 flex-1 gap-1.5 whitespace-nowrap px-3 text-xs"
-                          >
-                            {orderAction === "ready" ? (
-                              <Check size={15} aria-hidden="true" />
-                            ) : orderAction === "review" ? (
-                              <Eye size={15} aria-hidden="true" />
-                            ) : (
-                              <PackageCheck size={15} aria-hidden="true" />
-                            )}
-                            <span className="truncate">{actionLabel}</span>
-                          </Button>
-                        ) : null}
-                        {orderAction !== "review" && (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => setSelectedItem(order)}
-                            aria-label={`${t("ui.orders.viewDetails")} ${displayOrderId}`}
-                            title={t("ui.orders.viewDetails")}
-                            className={orderAction ? "size-11 shrink-0 p-0" : "min-h-11 w-full gap-1.5 px-3 text-xs"}
-                          >
-                            <Eye size={15} aria-hidden="true" />
-                            {!orderAction && <span className="truncate">{t("ui.orders.viewDetails")}</span>}
-                          </Button>
-                        )}
+                      <div className="flex items-center justify-between gap-2.5">
+                        <div className="min-w-0">
+                          <p className="whitespace-nowrap text-[15px] font-semibold tabular-nums text-foreground">
+                            {formatMYR(Number(order.vendor_total))}
+                          </p>
+                          {secondaryStatus && (
+                            <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
+                              {secondaryStatus}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {orderAction ? (
+                            <Button
+                              type="button"
+                              onClick={() =>
+                                orderAction === "review"
+                                  ? setSelectedItem(order)
+                                  : requestOrderAction(order, orderAction)
+                              }
+                              aria-label={`${actionLabel} ${displayOrderId}`}
+                              className="h-9 gap-1.5 whitespace-nowrap px-3.5 text-xs font-semibold"
+                            >
+                              {orderAction === "review" ? (
+                                <EyeIcon size={14} aria-hidden="true" />
+                              ) : (
+                                <BoxMinimalisticIcon size={14} aria-hidden="true" />
+                              )}
+                              <span>{actionLabel}</span>
+                            </Button>
+                          ) : null}
+                          {orderAction !== "review" && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              onClick={() => setSelectedItem(order)}
+                              aria-label={`${t("ui.orders.viewDetails")} ${displayOrderId}`}
+                              title={t("ui.orders.viewDetails")}
+                              className="h-9 shrink-0 whitespace-nowrap px-3 text-xs font-medium"
+                            >
+                              <span>{t("ui.orders.viewDetails")}</span>
+                            </Button>
+                          )}
+                        </div>
                       </div>
                     }
                   >
-                    <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex min-w-0 items-center gap-3 rounded-xl bg-[var(--vp-soft,#f3f4f6)] px-3 py-2.5 dark:bg-white/[0.04]">
                       <div className="flex shrink-0 items-center gap-1">
                         {order.vendor_items.slice(0, 2).map((item, index) => (
                           <CompactThumbnail
@@ -922,75 +1263,73 @@ export default function VendorOrdersPage() {
                           </span>
                         )}
                       </div>
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <button
                           type="button"
                           onClick={() => setSelectedItem(order)}
-                          className="block max-w-full text-left text-xs font-semibold text-primary hover:underline"
+                          className="line-clamp-2 text-left text-[13.5px] font-semibold leading-snug text-foreground transition-colors hover:text-primary"
                         >
-                          {t("ui.orders.itemCount", {
-                            count: order.vendor_items.length,
-                          })}
+                          {primaryItem?.product_name || order.product_summary}
                         </button>
-                        <p className="mt-0.5 line-clamp-2 text-sm font-medium text-foreground">
-                          {order.product_summary}
+                        <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                          {order.vendor_items.length > 1
+                            ? `+${order.vendor_items.length - 1} · ${t("ui.orders.itemCount", { count: order.vendor_items.length })}`
+                            : `${primaryItem?.quantity ?? 1}×${primaryItem?.variant_name ? ` ${primaryItem.variant_name}` : ""}`}
                         </p>
                       </div>
                     </div>
-                    <div className="flex min-w-0 items-center justify-between gap-3 border-t border-border pt-3">
-                      <p className="min-w-0 truncate text-xs text-muted-foreground">
+                    {showOutletColumn && (
+                      <p className="truncate text-xs text-muted-foreground">
                         {order.outlets_summary}
                       </p>
-                      <div className="shrink-0 text-right">
-                        <p className="text-sm font-bold text-foreground">
-                          {formatMYR(Number(order.vendor_total))}
-                        </p>
-                        <span className="mt-0.5 block text-[11px] text-muted-foreground">
-                          {t("ui.orders.orderStatus", {
-                            status: order.status || t("ui.orders.unknown"),
-                          })}
-                        </span>
-                      </div>
-                    </div>
+                    )}
                   </VendorMobileRecordCard>
                 );
               })}
             </div>
             <div className="hidden overflow-x-auto xl:block">
               <div className="xl:min-w-[1000px]">
-                <div className="hidden grid-cols-[32px_minmax(140px,1.2fr)_minmax(190px,1.6fr)_minmax(100px,1fr)_90px_110px_170px] gap-4 border-b border-gray-100 dark:border-border bg-gray-50/60 dark:bg-muted/60 px-5 py-3 text-xs font-semibold text-gray-500 dark:text-muted-foreground xl:grid">
-                  <span></span>
+                <div className={`hidden ${tableGridClass} items-center gap-4 border-b border-border bg-transparent px-2 py-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground xl:grid`}>
+                  <div className="flex items-center">
+                    <PageSelectionCheckbox
+                      checked={allOnPageSelected}
+                      indeterminate={someOnPageSelected}
+                      onChange={() => toggleSelectCurrentPage()}
+                      ariaLabel={t('ui.orders.selectCurrentPage')}
+                    />
+                  </div>
                   <span>{t('ui.orders.customerColumn')}</span>
                   <span>{t("ui.orders.itemsColumn")}</span>
-                  <span>{t("ui.orders.outletColumn")}</span>
-                  <span>{t("ui.orders.totalColumn")}</span>
+                  {showOutletColumn && <span>{t("ui.orders.outletColumn")}</span>}
+                  <span className="text-right">{t("ui.orders.totalColumn")}</span>
                   <span>{t("ui.orders.statusColumn")}</span>
                   <span className="text-right">
                     {t("ui.orders.actionColumn")}
                   </span>
                 </div>
-                <div className="divide-y divide-gray-100 dark:divide-border">
+                <div className="divide-y divide-border">
                   {items.map((order) => {
                     const customer = customerFor(order);
                     const displayOrderId = order.display_id || `#${order.id.slice(0, 8)}`;
+                    const primaryItem = order.vendor_items[0];
+                    const secondaryStatus = secondaryOrderStatusLabel(order);
                     const orderAction = getOrderFulfilmentAction(
                       order.status,
-                      order.vendor_items.map((item) => item.fulfil_status),
+                      order.vendor_items.map(fulfilmentItemFor),
                     );
                     const actionLabel =
                       orderAction === "review"
                         ? t("ui.orders.reviewItems")
-                        : orderAction === "ready"
-                          ? t("ui.orders.markReady")
-                          : orderAction === "fulfilled"
-                            ? t("ui.orders.fulfil")
-                            : "";
+                      : orderAction === "fulfilled"
+                        ? t("ui.orders.fulfil")
+                        : "";
                     return (
                       <article
                         key={order.id}
-                        className="grid gap-3 px-4 py-4 transition hover:bg-secondary/30 xl:grid-cols-[32px_minmax(140px,1.2fr)_minmax(190px,1.6fr)_minmax(100px,1fr)_90px_110px_170px] xl:items-center xl:gap-4 xl:px-5"
+                        onClick={() => setSelectedItem(order)}
+                        className={`group vp-row-interactive grid cursor-pointer gap-3 px-2 py-4.5 ${tableGridClass} xl:items-center xl:gap-4`}
                       >
-                        <div>
+                        <div onClick={(event) => event.stopPropagation()}>
                           <input
                             type="checkbox"
                             checked={selectedIds.includes(order.id)}
@@ -1000,31 +1339,49 @@ export default function VendorOrdersPage() {
                             })}
                           />
                         </div>
-                        <div className="min-w-0">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedItem(order)}
-                            className="block max-w-full truncate text-left font-medium text-gray-800 dark:text-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 rounded-sm"
-                          >
-                            {customer.full_name || t("ui.orders.guest")}
-                          </button>
-                          <div className="mt-1 flex min-w-0 items-center gap-1 text-xs text-gray-500 dark:text-muted-foreground">
-                            <span className="truncate font-mono">{displayOrderId}</span>
-                            <Button
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <VendorCustomerAvatar
+                            name={customer.full_name || t("ui.orders.guest")}
+                            src={customer.avatar_url}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <button
                               type="button"
-                              variant="ghost"
-                              size="icon"
-                              aria-label={t("ui.orders.copyOrderId", { id: displayOrderId })}
-                              title={t("ui.orders.copyOrderId", { id: displayOrderId })}
-                              onClick={() => void copyOrderId(displayOrderId)}
-                              className="size-7 shrink-0 rounded-md text-gray-400 hover:bg-secondary hover:text-primary focus-visible:ring-2 focus-visible:ring-primary/40"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setSelectedItem(order);
+                              }}
+                              className="block max-w-full truncate text-left text-sm font-semibold text-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 rounded-sm"
                             >
-                              <Copy size={13} aria-hidden="true" />
-                            </Button>
+                              {customer.full_name || t("ui.orders.guest")}
+                            </button>
+                            <div className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                              <span className="whitespace-nowrap font-mono">{displayOrderId}</span>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                data-vp-copy-btn=""
+                                data-copied={copiedOrderId === displayOrderId ? "true" : undefined}
+                                aria-label={t("ui.orders.copyOrderId", { id: displayOrderId })}
+                                title={t("ui.orders.copyOrderId", { id: displayOrderId })}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  void copyOrderId(displayOrderId);
+                                }}
+                                className="vp-copy-trigger size-6 shrink-0 rounded-md text-muted-foreground hover:bg-secondary hover:text-primary focus-visible:ring-2 focus-visible:ring-primary/40"
+                              >
+                                {copiedOrderId === displayOrderId ? (
+                                  <CheckIcon size={13} className="text-emerald-600 dark:text-emerald-300" aria-hidden="true" />
+                                ) : (
+                                  <CopyIcon size={13} className="vp-ico-tilt" aria-hidden="true" />
+                                )}
+                              </Button>
+                            </div>
                           </div>
                         </div>
                         <div className="flex min-w-0 items-center gap-3">
-                          <div className="flex items-center gap-1">
+                          <div className="flex shrink-0 items-center gap-1">
                             {order.vendor_items.slice(0, 2).map((item, i) => (
                               <CompactThumbnail
                                 key={i}
@@ -1034,42 +1391,39 @@ export default function VendorOrdersPage() {
                               />
                             ))}
                             {order.vendor_items.length > 2 && (
-                              <span className="ml-1 text-xs font-medium text-gray-400 dark:text-muted-foreground">
+                              <span className="ml-1 text-xs font-medium text-muted-foreground">
                                 +{order.vendor_items.length - 2}
                               </span>
                             )}
                           </div>
                           <div className="min-w-0">
-                            <button
-                              type="button"
-                              onClick={() => setSelectedItem(order)}
-                              className="block max-w-full truncate text-left font-semibold text-gray-900 dark:text-foreground hover:text-primary"
-                            >
-                              {t("ui.orders.itemCount", {
-                                count: order.vendor_items.length,
-                              })}
-                            </button>
-                            <p className="mt-1 truncate text-xs text-gray-500 dark:text-muted-foreground">
-                              {order.product_summary}
+                            <p className="truncate text-sm font-semibold text-foreground">
+                              {primaryItem?.product_name || order.product_summary}
+                            </p>
+                            <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                              {order.vendor_items.length > 1
+                                ? `+${order.vendor_items.length - 1} · ${t("ui.orders.itemCount", { count: order.vendor_items.length })}`
+                                : `${primaryItem?.quantity ?? 1}×${primaryItem?.variant_name ? ` ${primaryItem.variant_name}` : ""}`}
                             </p>
                           </div>
                         </div>
-                        <p className="text-xs text-gray-600 dark:text-muted-foreground">
-                          {order.outlets_summary}
-                        </p>
-                        <p className="text-sm font-semibold text-gray-900 dark:text-foreground">
+                        {showOutletColumn && (
+                          <p className="truncate text-xs text-muted-foreground">
+                            {order.outlets_summary}
+                          </p>
+                        )}
+                        <p className="whitespace-nowrap text-right text-sm font-semibold tabular-nums text-foreground">
                           {formatMYR(Number(order.vendor_total))}
                         </p>
                         <div>
-                          <StatusBadge status={order.vendor_fulfil_status} />
-                          <span className="mt-1 block text-[11px] text-gray-400 dark:text-muted-foreground">
-                            {t("ui.orders.orderStatus", {
-                              status: order.status || t("ui.orders.unknown"),
-                            })}
-                          </span>
+                          <StatusBadge status={displayFulfilStatus(order.vendor_fulfil_status)} label={isPreparingFoodOrder(order) ? t("ui.orders.preparing") : undefined} />
+                          {secondaryStatus && (
+                            <span className="mt-1 block text-[11px] text-muted-foreground">
+                              {secondaryStatus}
+                            </span>
+                          )}
                         </div>
-                        {/* One primary next step per row; details stay one click away as a quiet icon button. */}
-                        <div className="flex items-center justify-end gap-2">
+                        <div className="flex items-center justify-end gap-2" onClick={(event) => event.stopPropagation()}>
                           {orderAction ? (
                             <button
                               type="button"
@@ -1079,29 +1433,25 @@ export default function VendorOrdersPage() {
                                   : requestOrderAction(order, orderAction)
                               }
                               aria-label={`${actionLabel} ${displayOrderId}`}
-                              className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-1"
+                              className="vp-btn-row-action inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap px-3.5 text-xs font-semibold outline-none"
                             >
-                              {orderAction === "ready" ? (
-                                <Check size={14} aria-hidden="true" />
-                              ) : orderAction === "review" ? (
-                                <Eye size={14} aria-hidden="true" />
+                              {orderAction === "review" ? (
+                                <EyeIcon size={14} className="vp-ico-tilt" aria-hidden="true" />
                               ) : (
-                                <PackageCheck size={14} aria-hidden="true" />
+                                <BoxMinimalisticIcon size={14} className="vp-ico-tilt" aria-hidden="true" />
                               )}
                               <span>{actionLabel}</span>
                             </button>
-                          ) : null}
-                          {orderAction !== "review" && <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => setSelectedItem(order)}
-                            aria-label={`${t("ui.orders.viewDetails")} ${displayOrderId}`}
-                            title={t("ui.orders.viewDetails")}
-                            className="size-9 shrink-0 rounded-lg border border-border text-muted-foreground hover:border-primary/30 hover:bg-secondary hover:text-primary"
-                          >
-                            <Eye size={15} aria-hidden="true" />
-                          </Button>}
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedItem(order)}
+                              aria-label={`${t("ui.orders.viewDetails")} ${displayOrderId}`}
+                              className="inline-flex h-9 shrink-0 cursor-pointer items-center justify-center rounded-full px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                            >
+                              {t("ui.orders.viewDetails")}
+                            </button>
+                          )}
                         </div>
                       </article>
                     );
@@ -1117,7 +1467,7 @@ export default function VendorOrdersPage() {
               onPageChange={(page) => {
                 setPagination((current) => ({ ...current, page }));
                 loadOrders(page);
-              }} className="mt-0 border-t border-border px-4 py-3" />
+              }} className="mt-0 border-t border-border px-0 py-3" />
           </>
         )}
       </section>
@@ -1132,68 +1482,71 @@ export default function VendorOrdersPage() {
         >
             <div className="mt-6 flex flex-col gap-4">
               <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-xl bg-gray-50 dark:bg-muted/50 p-4">
-                  <p className="text-xs text-gray-500 dark:text-muted-foreground">
+                <div className="vp-stage-tint rounded-[18px] p-4">
+                  <p className="text-xs text-muted-foreground">
                     {t('ui.orders.customerColumn')}
                   </p>
-                  <p className="mt-1 font-semibold text-gray-900 dark:text-foreground">
-                    {customerFor(selectedItem).full_name ||
-                      t("ui.orders.guest")}
-                  </p>
-                  <p className="text-xs text-gray-500 dark:text-muted-foreground">
-                    {customerFor(selectedItem).email || t("ui.orders.noEmail")}
-                  </p>
+                  <div className="mt-2 flex min-w-0 items-center gap-2.5">
+                    <VendorCustomerAvatar
+                      name={customerFor(selectedItem).full_name || t("ui.orders.guest")}
+                      src={customerFor(selectedItem).avatar_url}
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-foreground">
+                        {customerFor(selectedItem).full_name ||
+                          t("ui.orders.guest")}
+                      </p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {customerFor(selectedItem).email || t("ui.orders.noEmail")}
+                      </p>
+                    </div>
+                  </div>
                 </div>
-                <div className="rounded-xl bg-gray-50 dark:bg-muted/50 p-4">
-                  <p className="text-xs text-gray-500 dark:text-muted-foreground">
+                <div className="vp-stage-tint rounded-[18px] p-4">
+                  <p className="text-xs text-muted-foreground">
                     {t("ui.orders.totalYourItems")}
                   </p>
-                  <p className="mt-1 font-semibold text-gray-900 dark:text-foreground">
+                  <p className="mt-1 font-semibold tabular-nums text-foreground">
                     {formatMYR(Number(selectedItem.vendor_total))}
                   </p>
                 </div>
               </div>
-              <div className="flex flex-col gap-3 rounded-xl border border-gray-100 dark:border-border p-4 sm:flex-row sm:items-center sm:justify-between">
-                <span className="text-gray-500 dark:text-muted-foreground text-sm">
+              <div className="vp-stage-tint flex flex-col gap-3 rounded-[18px] p-4 sm:flex-row sm:items-center sm:justify-between">
+                <span className="text-sm text-muted-foreground">
                   {t("ui.orders.overallFulfilment")}
                 </span>
                 <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
-                  <StatusBadge status={selectedItem.vendor_fulfil_status} />
+                  <StatusBadge status={displayFulfilStatus(selectedItem.vendor_fulfil_status)} label={isPreparingFoodOrder(selectedItem) ? t("ui.orders.preparing") : undefined} />
                   {selectedOrderAction && selectedOrderAction !== "review" ? (
                     <button
                       type="button"
                       onClick={() =>
                         requestOrderAction(selectedItem, selectedOrderAction)
                       }
-                      className="inline-flex min-w-[13rem] flex-none items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white"
+                      className="vp-btn-primary inline-flex min-w-[13rem] flex-none cursor-pointer items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold outline-none"
                     >
-                      {selectedOrderAction === "ready" ? (
-                        <Check size={15} aria-hidden="true" />
-                      ) : (
-                        <PackageCheck size={15} aria-hidden="true" />
-                      )}{" "}
-                      {selectedOrderAction === "ready"
-                        ? t("ui.orders.markOrderReady")
-                        : t("ui.orders.fulfilOrder")}
+                      <BoxMinimalisticIcon size={15} className="vp-ico-tilt" aria-hidden="true" />{" "}
+                      {t("ui.orders.fulfilOrder")}
                     </button>
                   ) : null}
                 </div>
               </div>
             </div>
             <div className="mt-6">
-              <h3 className="mb-3 text-sm font-semibold text-gray-900 dark:text-foreground">
+              <h3 className="mb-3 text-sm font-semibold text-foreground">
                 {t("ui.orders.orderItems")}
               </h3>
-              <div className="space-y-3">
+              <div className="divide-y divide-border/70">
                 {selectedItem.vendor_items.map((item) => {
                   const itemAction = getItemFulfilmentAction(
                     selectedItem.status,
                     item.fulfil_status,
+                    fulfilmentItemFor(item),
                   );
                   return (
                     <div
                       key={item.id}
-                      className="flex flex-col gap-3 rounded-xl border border-gray-100 dark:border-border p-4 sm:flex-row sm:items-center sm:justify-between"
+                      className="vp-row-interactive flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between"
                     >
                       <div className="flex items-center gap-3">
                         <CompactThumbnail
@@ -1219,7 +1572,10 @@ export default function VendorOrdersPage() {
                               })}
                             </p>
                           )}
-                          {item.food_fulfilment_mode === "dine_in" && item.food_qr_scanned_at && (
+                          {requiresQrScanBeforeFulfilment(selectedItem.status, item.fulfil_status, fulfilmentItemFor(item)) && (
+                            <Link href="/vendor/scanner" className="mt-1 inline-block text-xs font-medium text-primary underline">{t("ui.orders.scanToFulfil")}</Link>
+                          )}
+                          {item.food_fulfilment_mode === "dine_in" && item.food_qr_scanned_at && (item.fulfil_status === "pending" || item.fulfil_status === "ready") && (
                             <p className="mt-1 text-xs font-semibold text-emerald-700 dark:text-emerald-200">{t("ui.orders.dineInArrivalConfirmed")}</p>
                           )}
                           {categorySlugFor(item) === "accommodation" && item.stay_details && (
@@ -1237,30 +1593,21 @@ export default function VendorOrdersPage() {
                         </div>
                       </div>
                       <div className="flex items-center gap-3">
-                        <StatusBadge status={item.fulfil_status} />
+                        <StatusBadge
+                          status={displayFulfilStatus(item.fulfil_status)}
+                          label={selectedItem.status === "paid" && displayFulfilStatus(item.fulfil_status) === "pending" && fulfilmentItemFor(item).categorySlug === "food" ? t("ui.orders.preparing") : undefined}
+                        />
                         {itemAction && selectedOrderAction === "review" && (
                           <button
                             type="button"
                             onClick={() =>
                               requestItemAction(selectedItem, item, itemAction)
                             }
-                            aria-label={
-                              itemAction === "ready"
-                                ? t("ui.orders.markReady")
-                                : t("ui.orders.fulfil")
-                            }
-                            className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-primary px-2.5 py-2 text-xs font-semibold text-white hover:bg-primary/90"
+                            aria-label={t("ui.orders.fulfil")}
+                            className="vp-btn-row-action inline-flex min-h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap px-3.5 py-2 text-xs font-semibold outline-none"
                           >
-                            {itemAction === "ready" ? (
-                              <Check size={14} aria-hidden="true" />
-                            ) : (
-                              <PackageCheck size={14} aria-hidden="true" />
-                            )}
-                            <span>
-                              {itemAction === "ready"
-                                ? t("ui.orders.markReady")
-                                : t("ui.orders.fulfil")}
-                            </span>
+                            <BoxMinimalisticIcon size={14} aria-hidden="true" />
+                            <span>{t("ui.orders.fulfil")}</span>
                           </button>
                         )}
                       </div>

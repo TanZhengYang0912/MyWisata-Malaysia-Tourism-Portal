@@ -18,6 +18,14 @@ const PLATFORM_KEY: Record<string, string> = {
   unknown: "affiliate.platforms.unknown",
 };
 
+function humanizePlatform(platform: string): string {
+  return platform
+    .split(/[_-]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
 interface AffiliateFunnelSectionProps {
   funnel: Funnel;
   /** "Bookings" on the user dashboard, "Conversions" platform-wide — same data, different framing. */
@@ -31,9 +39,10 @@ export function AffiliateFunnelSection({ funnel, conversionLabel = "Bookings" }:
     : conversionLabel === "Bookings"
       ? t("affiliate.bookings")
       : conversionLabel;
-  const platformLabel = (platform: string) => PLATFORM_KEY[platform] ? t(PLATFORM_KEY[platform]) : platform;
+  const platformLabel = (platform: string) =>
+    PLATFORM_KEY[platform] ? t(PLATFORM_KEY[platform]) : humanizePlatform(platform);
   if (funnel.shares === 0) {
-    return <p className="text-sm text-muted-foreground py-6 text-center">{t('affiliate.funnelEmpty')}</p>;
+    return <p className="py-8 text-center text-sm text-muted-foreground">{t('affiliate.funnelEmpty')}</p>;
   }
 
   const chartData = [
@@ -43,58 +52,67 @@ export function AffiliateFunnelSection({ funnel, conversionLabel = "Bookings" }:
   ];
 
   return (
-    <div>
-      <div className="grid grid-cols-3 gap-2 mb-4">
-        <div className="text-center">
-          <p className="text-2xl font-bold text-foreground tabular-nums">{funnel.shares}</p>
-          <p className="text-[0.6875rem] uppercase tracking-wide text-muted-foreground font-semibold">{t("affiliate.shares")}</p>
+    <div className="space-y-5">
+      <div className="grid grid-cols-3 divide-x divide-slate-100 rounded-xl border border-slate-100 bg-slate-50/50 py-3 dark:divide-border dark:border-border dark:bg-muted/25">
+        <div className="px-3 text-center">
+          <p className="text-xl font-bold text-foreground tabular-nums sm:text-2xl">{funnel.shares}</p>
+          <p className="mt-0.5 text-xs font-medium text-muted-foreground">{t("affiliate.shares")}</p>
         </div>
-        <div className="text-center">
-          <p className="text-2xl font-bold text-foreground tabular-nums">{funnel.clicks}</p>
-          <p className="text-[0.6875rem] uppercase tracking-wide text-muted-foreground font-semibold">{t("affiliate.clicks")}</p>
-          <p className="text-[0.6875rem] text-primary font-semibold">{pct(funnel.shareToClickRate)}</p>
+        <div className="px-3 text-center">
+          <p className="text-xl font-bold text-foreground tabular-nums sm:text-2xl">{funnel.clicks}</p>
+          <p className="mt-0.5 text-xs font-medium text-muted-foreground">{t("affiliate.clicks")}</p>
+          <p className="mt-1 inline-flex rounded-full bg-primary/[0.08] px-2 py-0.5 text-[11px] font-semibold tabular-nums text-primary">{pct(funnel.shareToClickRate)}</p>
         </div>
-        <div className="text-center">
-          <p className="text-2xl font-bold text-foreground tabular-nums">{funnel.conversions}</p>
-          <p className="text-[0.6875rem] uppercase tracking-wide text-muted-foreground font-semibold">{resolvedConversionLabel}</p>
-          <p className="text-[0.6875rem] text-primary font-semibold">{pct(funnel.clickToConversionRate)}</p>
+        <div className="px-3 text-center">
+          <p className="text-xl font-bold text-foreground tabular-nums sm:text-2xl">{funnel.conversions}</p>
+          <p className="mt-0.5 text-xs font-medium text-muted-foreground">{resolvedConversionLabel}</p>
+          <p className="mt-1 inline-flex rounded-full bg-primary/[0.08] px-2 py-0.5 text-[11px] font-semibold tabular-nums text-primary">{pct(funnel.clickToConversionRate)}</p>
         </div>
       </div>
 
-      <ResponsiveContainer width="100%" height={140}>
-        <BarChart data={chartData} margin={{ top: 4, right: 12, left: 0, bottom: 0 }}>
-          <CartesianGrid stroke="var(--border)" strokeDasharray="4 4" vertical={false} />
+      <ResponsiveContainer width="100%" height={160}>
+        <BarChart data={chartData} margin={{ top: 8, right: 12, left: -12, bottom: 0 }} barSize={44} maxBarSize={56}>
+          <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" strokeOpacity={0.6} vertical={false} />
           <XAxis dataKey="stage" axisLine={false} tickLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} />
           <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} />
-          <Tooltip />
-          <Bar dataKey="value" fill="var(--primary)" radius={[6, 6, 0, 0]} />
+          <Tooltip
+            cursor={{ fill: "rgba(15, 23, 42, 0.04)" }}
+            contentStyle={{
+              borderRadius: "12px",
+              border: "1px solid var(--border)",
+              backgroundColor: "var(--card)",
+              fontSize: "12px",
+              boxShadow: "0 8px 24px rgba(15, 23, 42, 0.08)",
+            }}
+          />
+          <Bar dataKey="value" fill="var(--primary)" radius={[8, 8, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>
 
       {funnel.byPlatform.length > 0 && (
-        <div className="mt-4 rounded-xl border border-border overflow-hidden">
+        <div className="overflow-hidden rounded-xl border border-slate-200/80 dark:border-border">
           <table className="w-full text-xs">
-            <thead className="bg-muted text-muted-foreground uppercase tracking-wide">
+            <thead className="bg-slate-50/80 text-muted-foreground dark:bg-muted/60">
               <tr>
-                <th className="text-left px-3 py-2 font-semibold">{t('affiliate.platform')}</th>
-                <th className="text-right px-3 py-2 font-semibold">{t('affiliate.shares')}</th>
-                <th className="text-right px-3 py-2 font-semibold">{t('affiliate.clicks')}</th>
-                <th className="text-right px-3 py-2 font-semibold">{resolvedConversionLabel}</th>
+                <th className="px-3.5 py-2.5 text-left font-medium">{t('affiliate.platform')}</th>
+                <th className="px-3.5 py-2.5 text-right font-medium">{t('affiliate.shares')}</th>
+                <th className="px-3.5 py-2.5 text-right font-medium">{t('affiliate.clicks')}</th>
+                <th className="px-3.5 py-2.5 text-right font-medium">{resolvedConversionLabel}</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-slate-100 dark:divide-border">
               {funnel.byPlatform.map((row) => (
-                <tr key={row.platform} className="border-t border-border">
-                  <td className="px-3 py-2 font-medium text-foreground">{platformLabel(row.platform)}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{row.shares}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{row.clicks ?? "—"}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{row.conversions ?? "—"}</td>
+                <tr key={row.platform} className="transition-colors hover:bg-slate-50/60 dark:hover:bg-muted/30">
+                  <td className="px-3.5 py-2.5 font-medium text-foreground">{platformLabel(row.platform)}</td>
+                  <td className="px-3.5 py-2.5 text-right tabular-nums text-foreground">{row.shares}</td>
+                  <td className="px-3.5 py-2.5 text-right tabular-nums text-foreground">{row.clicks ?? "—"}</td>
+                  <td className="px-3.5 py-2.5 text-right tabular-nums text-foreground">{row.conversions ?? "—"}</td>
                 </tr>
               ))}
             </tbody>
           </table>
           {!funnel.sourceTrackingActive && (
-            <p className="px-3 py-2 text-[0.6875rem] text-muted-foreground bg-muted/50 border-t border-border">
+            <p className="border-t border-slate-100 bg-slate-50/60 px-3.5 py-2.5 text-[11px] leading-relaxed text-muted-foreground dark:border-border dark:bg-muted/40">
               {t("affiliate.trackingNotice", { conversion: resolvedConversionLabel.toLowerCase() })}
             </p>
           )}

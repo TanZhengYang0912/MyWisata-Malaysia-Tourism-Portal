@@ -10,7 +10,8 @@ import { FeedbackCollection, type FeedbackReviewItem } from "@/components/custom
 import { LocalizedContent } from "@/components/customer/localized-content";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/i18n/format";
-import { DEFAULT_LOCALE, isAppLocale } from "@/lib/i18n/locale";
+import { DEFAULT_LOCALE, isAppLocale, type AppLocale } from "@/lib/i18n/locale";
+import type { PublicTranslationResult } from "@/lib/content-translations/contract";
 
 export type VendorReviewItem = ScopedReviewItem;
 
@@ -19,11 +20,20 @@ interface VendorReviewsListProps {
   ratingBuckets: ReviewRatingBucket[];
   totalReviews: number;
   vendorId: string;
+  initialContentLocale?: AppLocale;
+  initialTranslations?: Record<string, PublicTranslationResult>;
 }
 
 const PAGE_SIZE = 6;
 
-export function VendorReviewsList({ reviews: initialReviews, ratingBuckets: initialBuckets, totalReviews: initialTotal, vendorId }: VendorReviewsListProps) {
+export function VendorReviewsList({
+  reviews: initialReviews,
+  ratingBuckets: initialBuckets,
+  totalReviews: initialTotal,
+  vendorId,
+  initialContentLocale,
+  initialTranslations,
+}: VendorReviewsListProps) {
   const { t, i18n } = useTranslation("customer");
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
   const [reviews, setReviews] = useState(initialReviews);
@@ -57,17 +67,26 @@ export function VendorReviewsList({ reviews: initialReviews, ratingBuckets: init
   }
 
   function reviewPresentation(review: VendorReviewItem): FeedbackReviewItem {
+    const titleTranslation = initialTranslations?.[`review:${review.id}:title`];
+    const bodyTranslation = initialTranslations?.[`review:${review.id}:body`];
+    const productTranslation = review.productId
+      ? initialTranslations?.[`product:${review.productId}:name`]
+      : undefined;
+    const outletTranslation = review.outletId
+      ? initialTranslations?.[`outlet:${review.outletId}:name`]
+      : undefined;
+
     const reviewTitle = review.title
-      ? <LocalizedContent entityType="review" entityId={review.id} field="title" sourceText={review.title}>{({ text }) => text}</LocalizedContent>
+      ? <LocalizedContent entityType="review" entityId={review.id} field="title" sourceText={review.title} initialLocale={initialContentLocale} initialResult={titleTranslation} pollPending>{({ text }) => text}</LocalizedContent>
       : undefined;
     const detailTitle = review.title
-      ? <LocalizedContent entityType="review" entityId={review.id} field="title" sourceText={review.title} />
+      ? <LocalizedContent entityType="review" entityId={review.id} field="title" sourceText={review.title} initialLocale={initialContentLocale} initialResult={titleTranslation} pollPending />
       : undefined;
     const preview = review.body
-      ? <LocalizedContent entityType="review" entityId={review.id} field="body" sourceText={review.body}>{({ text }) => text}</LocalizedContent>
+      ? <LocalizedContent entityType="review" entityId={review.id} field="body" sourceText={review.body} initialLocale={initialContentLocale} initialResult={bodyTranslation} pollPending>{({ text }) => text}</LocalizedContent>
       : reviewTitle ?? t("ui.reviews.guestReview");
     const body = review.body
-      ? <LocalizedContent entityType="review" entityId={review.id} field="body" sourceText={review.body} />
+      ? <LocalizedContent entityType="review" entityId={review.id} field="body" sourceText={review.body} initialLocale={initialContentLocale} initialResult={bodyTranslation} pollPending />
       : null;
     const productHref = review.productId
       ? `/customer/products/${review.productId}?source=vendor${review.outletId ? `&outletId=${encodeURIComponent(review.outletId)}` : ""}&returnTo=${encodeURIComponent(`/customer/vendors/${vendorId}`)}`
@@ -86,8 +105,38 @@ export function VendorReviewsList({ reviews: initialReviews, ratingBuckets: init
       verifiedLabel: t("ui.reviews.verifiedPurchase"),
       metadata: (review.productName || review.outletName) ? (
         <>
-          {review.productName && <span className="rounded-md bg-secondary px-2 py-1 text-[11px] font-semibold text-primary">{review.productName}</span>}
-          {review.outletName && <span className="text-[11px] text-muted-foreground">{review.outletName}</span>}
+          {review.productName && (
+            <span className="rounded-md bg-secondary px-2 py-1 text-[11px] font-semibold text-primary">
+              {review.productId ? (
+                <LocalizedContent
+                  entityType="product"
+                  entityId={review.productId}
+                  field="name"
+                  sourceText={review.productName}
+                  initialLocale={initialContentLocale}
+                  initialResult={productTranslation}
+                >
+                  {({ text }) => text}
+                </LocalizedContent>
+              ) : review.productName}
+            </span>
+          )}
+          {review.outletName && (
+            <span className="text-[11px] text-muted-foreground">
+              {review.outletId ? (
+                <LocalizedContent
+                  entityType="outlet"
+                  entityId={review.outletId}
+                  field="name"
+                  sourceText={review.outletName}
+                  initialLocale={initialContentLocale}
+                  initialResult={outletTranslation}
+                >
+                  {({ text }) => text}
+                </LocalizedContent>
+              ) : review.outletName}
+            </span>
+          )}
         </>
       ) : undefined,
       actions: productHref ? <Link href={productHref} className="text-xs font-semibold text-primary underline-offset-4 hover:underline">{t("ui.vendor.viewProductDetails")}</Link> : undefined,
@@ -108,7 +157,7 @@ export function VendorReviewsList({ reviews: initialReviews, ratingBuckets: init
         className="min-h-10 shrink-0 whitespace-nowrap"
         onClick={() => { setSelectedRating(null); void loadPage(1, null); }}
       >
-        {t("ui.reviews.allRatings")} ({initialTotal})
+        {t("common:format.total", { text: t("ui.reviews.allRatings"), total: initialTotal })}
       </Button>
       {ratingBuckets.map(({ rating, count }) => (
         <Button

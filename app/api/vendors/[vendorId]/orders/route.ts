@@ -59,11 +59,11 @@ export async function GET(request: Request, { params }: Props) {
     .from('orders')
     .select(`
       id, display_id, user_id, contact_name, contact_email, status, paid_at, completed_at, created_at,
-      users(full_name, email),
+      users(full_name, email, avatar_url),
       order_items!inner(
-        id, order_id, product_name, variant_name, slot_starts_at, nights, quantity, line_total, fulfil_status, food_fulfilment_mode, food_qr_scanned_at, created_at, vendor_id, stay_details,
+        id, order_id, product_name, variant_name, slot_starts_at, nights, quantity, line_total, fulfil_status, food_fulfilment_mode, food_qr_scanned_at, retail_qr_scanned_at, event_location_id, event_listing_id, created_at, vendor_id, stay_details,
         outlets(id, name, city, state),
-        products(cover_url, categories(slug))
+        products(cover_url, product_type, requires_booking, categories(slug))
       )
     `, { count: 'exact' })
     .eq('order_items.vendor_id', vendorId)
@@ -72,12 +72,13 @@ export async function GET(request: Request, { params }: Props) {
 
   if (linkedOrderId) query = query.eq('id', linkedOrderId);
 
-  if (fulfilStatus === 'attention') {
+  if (fulfilStatus === 'attention' || fulfilStatus === 'pending') {
     query = query.in('order_items.fulfil_status', ['pending', 'ready']);
   } else if (fulfilStatus) {
     query = query.eq('order_items.fulfil_status', fulfilStatus);
   }
   if (orderStatus && orderStatus !== 'all') query = query.eq('status', orderStatus);
+  let searchOrCondition: string | null = null;
   if (q) {
     // The database matches product names and is scoped to this vendor's
     // outlets, instead of loading up to 10,000 order items to filter here.
@@ -85,37 +86,82 @@ export async function GET(request: Request, { params }: Props) {
     // filter, which must stay a sane URL length); a broader search returns the
     // newest SEARCH_ID_LIMIT matches. Move to a search RPC if vendors need more.
     const pattern = `%${q}%`;
-    const [{ data: itemMatches }, { data: matchingUsers }, { data: matchingOrders }] = await Promise.all([
+    const [{ data: itemMatches }, { data: matchingCustomerOrders }, { data: matchingOrders }] = await Promise.all([
       supabase.from('order_items').select('order_id').eq('vendor_id', vendorId).in('outlet_id', outletIds)
         .or(`product_name.ilike.${pattern},variant_name.ilike.${pattern}`)
         .order('created_at', { ascending: false }).limit(SEARCH_ID_LIMIT),
-      supabase.from('users').select('id').or(`full_name.ilike.${pattern},email.ilike.${pattern}`).limit(100),
-      supabase.from('orders').select('id').ilike('display_id', pattern).limit(100),
+      supabase.from('orders').select('id, order_items!inner(vendor_id, outlet_id), users!inner(full_name, email)')
+        .eq('order_items.vendor_id', vendorId).in('order_items.outlet_id', outletIds)
+        .or(`full_name.ilike.${pattern},email.ilike.${pattern}`, { referencedTable: 'users' })
+        .order('created_at', { ascending: false }).limit(SEARCH_ID_LIMIT),
+      supabase.from('orders').select('id, order_items!inner(vendor_id, outlet_id)')
+        .eq('order_items.vendor_id', vendorId).in('order_items.outlet_id', outletIds)
+        .ilike('display_id', pattern)
+        .order('created_at', { ascending: false }).limit(SEARCH_ID_LIMIT),
     ]);
     const matchingOrderIds = [
       ...(itemMatches || []).map((item: { order_id: string }) => item.order_id),
+      ...(matchingCustomerOrders || []).map((item: { id: string }) => item.id),
       ...(matchingOrders || []).map((item: { id: string }) => item.id),
     ];
-    const userIds = (matchingUsers || []).map((item: { id: string }) => item.id);
-    if (userIds.length) {
-      // Only this vendor's orders from the matching customers.
-      const { data: userOrders } = await supabase.from('orders').select('id, order_items!inner(vendor_id)')
-        .in('user_id', userIds).eq('order_items.vendor_id', vendorId)
-        .order('created_at', { ascending: false }).limit(SEARCH_ID_LIMIT);
-      matchingOrderIds.push(...(userOrders || []).map((item: { id: string }) => item.id));
-    }
     const conditions = [`contact_name.ilike.${pattern}`, `contact_email.ilike.${pattern}`];
     const orderIds = [...new Set(matchingOrderIds)].slice(0, SEARCH_ID_LIMIT);
     if (orderIds.length) conditions.push(`id.in.(${orderIds.join(',')})`);
-    query = query.or(conditions.join(','));
+    searchOrCondition = conditions.join(',');
+    query = query.or(searchOrCondition);
   }
   if (from) query = query.gte('created_at', from);
   if (to) query = query.lte('created_at', to);
 
   const { data, error, count } = await query.range((page - 1) * pageSize, page * pageSize - 1);
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) return apiFail('DB_ERROR', 'Failed to load orders', 500);
 
-  const items = (data ?? []).map((order: { order_items: Array<{ vendor_id: string; fulfil_status: string; line_total: number | string | null; outlets: { id?: string; name: string; } | { id?: string; name: string; }[] | null; quantity: number; product_name: string; stay_details?: StayBookingDetails | null; products?: { categories?: { slug: string } | { slug: string }[] | null } | { categories?: { slug: string } | { slug: string }[] | null }[] | null }>; [key: string]: unknown; }) => {
+  const stats = { attention: 0, fulfilled: 0, totalSales: 0 };
+  let computedStatsFromFullSet = false;
+  try {
+      const statsBase = supabase.from('orders');
+      if (statsBase && typeof statsBase.select === 'function') {
+        let statsQuery = statsBase
+          .select(`
+            id, status,
+            order_items!inner(vendor_id, outlet_id, fulfil_status, line_total)
+          `)
+          .eq('order_items.vendor_id', vendorId)
+          .in('order_items.outlet_id', outletIds);
+        if (linkedOrderId) statsQuery = statsQuery.eq('id', linkedOrderId);
+        if (fulfilStatus === 'attention' || fulfilStatus === 'pending') {
+          statsQuery = statsQuery.in('order_items.fulfil_status', ['pending', 'ready']);
+        } else if (fulfilStatus) {
+          statsQuery = statsQuery.eq('order_items.fulfil_status', fulfilStatus);
+        }
+        if (orderStatus && orderStatus !== 'all') statsQuery = statsQuery.eq('status', orderStatus);
+        if (searchOrCondition) statsQuery = statsQuery.or(searchOrCondition);
+        if (from) statsQuery = statsQuery.gte('created_at', from);
+        if (to) statsQuery = statsQuery.lte('created_at', to);
+
+        if (typeof statsQuery?.limit === 'function') {
+          const { data: allFilteredRows } = await statsQuery.limit(2000);
+          if (Array.isArray(allFilteredRows)) {
+            computedStatsFromFullSet = true;
+            for (const row of allFilteredRows as Array<{ status?: string; order_items: Array<{ vendor_id: string; outlet_id: string; fulfil_status: string; line_total: number | string | null }> }>) {
+              const scoped = (row.order_items ?? []).filter((item) => item.vendor_id === vendorId && outletIds.includes(item.outlet_id));
+              let derivedStatus = 'pending';
+              if (scoped.length > 0) {
+                if (scoped.every((item) => item.fulfil_status === 'fulfilled')) derivedStatus = 'fulfilled';
+                else if (scoped.every((item) => item.fulfil_status === 'cancelled')) derivedStatus = 'cancelled';
+              }
+              if (derivedStatus === 'pending' || row.status === 'pending_payment') stats.attention += 1;
+              else if (derivedStatus === 'fulfilled') stats.fulfilled += 1;
+              stats.totalSales += scoped.reduce((sum, item) => sum + Number(item.line_total || 0), 0);
+            }
+          }
+        }
+      }
+  } catch {
+    computedStatsFromFullSet = false;
+  }
+
+  const items = (data ?? []).map((order: { status?: string; order_items: Array<{ vendor_id: string; fulfil_status: string; line_total: number | string | null; outlets: { id?: string; name: string; } | { id?: string; name: string; }[] | null; quantity: number; product_name: string; stay_details?: StayBookingDetails | null; products?: { categories?: { slug: string } | { slug: string }[] | null } | { categories?: { slug: string } | { slug: string }[] | null }[] | null }>; [key: string]: unknown; }) => {
     // Defense in depth: never return another vendor's item or an outlet outside this user's scope.
     const vendorItems = (order.order_items || []).filter((item) => {
       const outlet = Array.isArray(item.outlets) ? item.outlets[0] : item.outlets;
@@ -134,14 +180,13 @@ export async function GET(request: Request, { params }: Props) {
     if (vendorItems.length > 0) {
       if (vendorItems.every((item: { fulfil_status: string }) => item.fulfil_status === 'fulfilled')) fulfil_status = 'fulfilled';
       else if (vendorItems.every((item: { fulfil_status: string }) => item.fulfil_status === 'cancelled')) fulfil_status = 'cancelled';
-      else if (vendorItems.every((item: { fulfil_status: string }) => item.fulfil_status === 'ready' || item.fulfil_status === 'fulfilled')) fulfil_status = 'ready';
     }
 
     return {
       ...order,
       // Do not leak the unfiltered nested relation through the spread above.
       order_items: vendorItems,
-      users: order.users ?? { full_name: order.contact_name ?? "Guest", email: order.contact_email ?? null },
+      users: order.users ?? { full_name: order.contact_name ?? "Guest", email: order.contact_email ?? null, avatar_url: null },
       vendor_total: total,
       vendor_items: vendorItems,
       outlets_summary: uniqueOutlets.length > 1 ? 'Multiple outlets' : (uniqueOutlets[0] || 'Unknown outlet'),
@@ -151,5 +196,18 @@ export async function GET(request: Request, { params }: Props) {
     };
   });
 
-  return apiOk({ items, pagination: { page, pageSize, total: count || 0, totalPages: Math.max(1, Math.ceil((count || 0) / pageSize)) } });
+  if (!computedStatsFromFullSet) {
+    for (const order of items) {
+      if (order.vendor_fulfil_status === 'pending' || order.status === 'pending_payment') stats.attention += 1;
+      else if (order.vendor_fulfil_status === 'fulfilled') stats.fulfilled += 1;
+      stats.totalSales += Number(order.vendor_total) || 0;
+    }
+  }
+
+  return apiOk({
+    items,
+    stats,
+    outletCount: outletIds.length,
+    pagination: { page, pageSize, total: count || 0, totalPages: Math.max(1, Math.ceil((count || 0) / pageSize)) },
+  });
 }

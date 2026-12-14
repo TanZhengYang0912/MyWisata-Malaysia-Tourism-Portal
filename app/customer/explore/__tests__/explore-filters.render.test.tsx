@@ -46,9 +46,14 @@ vi.mock("@/components/ui/dialog", async () => {
 });
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
+    i18n: { resolvedLanguage: "en" },
     t: (key: string, options?: Record<string, unknown>) => ({
-      "ui.explore.destinations": "Destinations",
-      "ui.explore.experiences": "Experiences",
+      "ui.promotionCampaigns.views.map": "Map",
+      "ui.promotionCampaigns.views.list": "List",
+      "ui.promotionCampaigns.allEvents": "All events",
+      "ui.explore.moreAroundMalaysia": "More around Malaysia",
+      "navigation.search": "Vendors",
+      "ui.explore.atEvent": `At ${options?.event ?? ""}`,
       "ui.discovery.state": "State",
       "ui.discovery.types": "Types",
       "ui.discovery.badges": "Badges",
@@ -109,6 +114,8 @@ vi.mock("@/backend/domains/catalogue", () => ({
   sortExploreActivities: mocks.sortExploreActivities,
 }));
 vi.mock("@/components/customer/activity-card", () => ({ ActivityCard: ({ activity, listing, returnTo, hideDiscoveryBadges }: { activity?: { id: string; name: string }; listing?: { id: string; name: string }; returnTo?: string; hideDiscoveryBadges?: boolean }) => { const item = (activity ?? listing)!; return <article data-testid={`activity-${item.id}`} data-card={listing ? "catalogue" : "discovery"} data-hide-discovery-badges={hideDiscoveryBadges ? "true" : "false"}>{item.name}|{returnTo}</article>; } }));
+vi.mock("@/components/customer/event-card", () => ({ EventCard: ({ campaign, day }: { campaign: { title: string }; day: string | null }) => <article data-event={campaign.title} data-day={day ?? ""}>{campaign.title}</article> }));
+vi.mock("@/components/customer/vendor-card", () => ({ VendorCard: ({ vendor, info }: { vendor: { name: string }; info?: React.ReactNode }) => <article data-vendor={vendor.name}>{vendor.name}{info}</article> }));
 vi.mock("@/components/customer/explore-postcard-board", () => ({ ExplorePostcardBoard: ({ activities }: { activities: { id: string }[] }) => <output data-testid="postcard-board-ids">{activities.map((activity) => activity.id).join(",")}</output> }));
 vi.mock("@/components/ui/checkbox", () => ({
   Checkbox: ({
@@ -132,6 +139,20 @@ vi.mock("@/components/ui/checkbox", () => ({
 }));
 
 import { ExploreClient } from "../explore-client";
+import { formatExploreRange } from "@/app/customer/events/events-date-header";
+import type { PromotionCampaignPublic } from "@/lib/promotion-campaigns/types";
+
+// Plan Appendix A: Pop-up Fiesta runs to 31 Dec with a Johor stop on 12 to 14 Dec; Heritage Walk KL runs to March.
+const stop = (id: string, name: string, address: string | null, startsOn: string, endsOn: string) => ({ id, name, address, lat: null, lng: null, startsOn, endsOn, opensAt: "10:00", closesAt: "22:00" });
+const fiesta = {
+  id: "c-fiesta", slug: "demo-popup-fiesta", title: "Pop-up Fiesta", summary: "", description: "", posterUrl: null, operatingHours: null,
+  startsAt: "2026-10-03T00:00:00+08:00", endsAt: "2026-12-31T23:59:59+08:00", visibility: "live",
+  locations: [stop("cma", "Central Market Annexe", "Jalan Hang Kasturi, Kuala Lumpur", "2026-10-10", "2026-12-31"), stop("tebrau", "Johor Bahru Tebrau", "Johor Bahru, Johor", "2026-12-12", "2026-12-14")],
+  vendors: [{ vendorId: "v-hiap", vendorName: "Hiap Joo Bakery", vendorLogoUrl: null, vendorKind: "shop", stalls: [{ registrationId: "r1", locationId: "cma", stallNumber: "A1", stallDescription: "", stallPosterUrl: "", products: [{ id: "p1", name: "Original Banana Cake", kind: "product", price: 15, imageUrl: null }] }] }],
+} as unknown as PromotionCampaignPublic;
+const heritage = { ...fiesta, id: "c-heritage", slug: "heritage-walk-kl", title: "Heritage Walk KL", locations: [stop("main", "Main location", null, "2026-09-25", "2027-03-13")], vendors: [] } as unknown as PromotionCampaignPublic;
+const campaigns = [fiesta, heritage];
+const directoryVendors = [{ id: "v-ghee", name: "Ghee Hiang", logoUrl: null, outlets: [] }];
 
 const activities = Array.from({ length: 10 }, (_, index) => ({
   id: `result-${index + 1}`,
@@ -291,10 +312,10 @@ describe("ExploreClient URL-backed advanced filters", () => {
     expect(ids[0]).toBe("activity-result-10");
   });
 
-  it("clears Experiences filters when switching to Destinations, which has no filter controls", async () => {
+  it("clears List filters when switching to Map, which has no filter controls", async () => {
     mocks.params = new URLSearchParams("tab=experiences&q=durian&state=Sabah&category=activity");
     await render(root, <ExploreClient initialActivities={activities} />);
-    await click(button(container, "Destinations"));
+    await click(button(container, "Map"));
     expect(mocks.replace).toHaveBeenLastCalledWith("/customer/explore");
   });
 
@@ -309,7 +330,7 @@ describe("ExploreClient URL-backed advanced filters", () => {
   it("keeps the selected tab and current filters in the product return URL", async () => {
     mocks.params = new URLSearchParams("state=Sabah");
     await render(root, <ExploreClient initialActivities={activities} />);
-    await click(button(container, "Experiences"));
+    await click(button(container, "List"));
     await click(findOne(container, (element) => element.getAttribute("aria-label") === "Open now"));
 
     const currentUrl = new URL(String(mocks.replace.mock.lastCall?.[0]), "https://mylawatan.test");
@@ -396,7 +417,7 @@ describe("ExploreClient URL-backed advanced filters", () => {
   it("keeps Open Now as a toggle button and starts category/type/badge groups collapsed", async () => {
     mocks.params = new URLSearchParams();
     await render(root, <ExploreClient initialActivities={activities} />);
-    await click(button(container, "Experiences"));
+    await click(button(container, "List"));
     const openNow = findOne(container, (element) => element.tagName === "BUTTON" && element.getAttribute("aria-label") === "Open now");
     expect(openNow.textContent).toContain("Open now");
     expect(findElements(container, (element) => element.getAttribute("role") === "checkbox" && element.getAttribute("aria-label") === "Open now")).toHaveLength(0);
@@ -469,7 +490,7 @@ describe("ExploreClient URL-backed advanced filters", () => {
     mocks.searchExploreActivities.mockClear();
     mocks.filterComputedActivities.mockClear();
     mocks.filterExploreActivities.mockClear();
-    await click(button(container, "Experiences"));
+    await click(button(container, "List"));
     vi.useFakeTimers();
     vi.setSystemTime(Date.now() + 60_001);
 
@@ -490,5 +511,104 @@ describe("ExploreClient URL-backed advanced filters", () => {
 
     expect(findOne(container, (element) => element.getAttribute("role") === "status").textContent).toBe("ui.states.loadingError");
     expect(findElements(container, (element) => element.textContent === "ui.explore.noExperiences")).toHaveLength(0);
+  });
+});
+
+describe("ExploreClient List with events", () => {
+  let container: TestElement;
+  let root: ReturnType<typeof createRoot>;
+  const headings = () => findElements(container, (element) => element.tagName === "H2").map((element) => element.textContent);
+  const day = (label: string) => findOne(container, (element) => element.tagName === "BUTTON" && element.getAttribute("aria-label") === label);
+  const chips = () => findElements(container, (element) => element.getAttribute("aria-label") === "ui.discovery.removeFilter").map((chip) => chip.textContent);
+  const filterTrigger = () => findOne(container, (element) => element.getAttribute("data-testid") === "experience-filter-trigger");
+
+  beforeAll(async () => {
+    document = installTestDom();
+    ({ createRoot } = await import("react-dom/client"));
+  });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-13T10:00:00+08:00"));
+    mocks.params = new URLSearchParams("tab=experiences");
+    mocks.replace.mockReset().mockImplementation((href: string) => {
+      mocks.params = new URL(href, "https://mylawatan.test").searchParams;
+    });
+    mocks.searchExploreActivities.mockReset().mockResolvedValue(activities);
+    mocks.filterExploreActivities.mockReset().mockImplementation((_filters, candidates) => candidates);
+    mocks.sortExploreActivities.mockReset().mockImplementation((_filters, candidates) => candidates);
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container as unknown as Element);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    act(() => root.unmount());
+    document.body.removeChild(container);
+  });
+
+  it("Map shows the postcard board without the toolbar or products", async () => {
+    mocks.params = new URLSearchParams();
+    await render(root, <ExploreClient initialActivities={activities} campaigns={campaigns} directoryVendors={directoryVendors} />);
+    expect(findElements(container, (element) => element.getAttribute("data-testid") === "experience-toolbar")).toHaveLength(0);
+    expect(headings()).not.toContain("More around Malaysia");
+    expect(findElements(container, (element) => element.getAttribute("data-testid") === "postcard-board-ids")).toHaveLength(1);
+  });
+
+  it("List shows events above More around Malaysia", async () => {
+    await render(root, <ExploreClient initialActivities={activities} campaigns={campaigns} directoryVendors={directoryVendors} />);
+    const listHeadings = headings().filter((text) => text === "All events" || text === "More around Malaysia");
+    expect(listHeadings).toEqual(["All events", "More around Malaysia"]);
+    expect(findElements(container, (element) => element.getAttribute("data-event") !== null).map((element) => element.getAttribute("data-event"))).toEqual(["Heritage Walk KL", "Pop-up Fiesta"]);
+    expect(headings()).not.toContain("Vendors");
+  });
+
+  it("searching a vendor name shows the Vendors section", async () => {
+    mocks.params = new URLSearchParams("tab=experiences&q=bakery");
+    await render(root, <ExploreClient initialActivities={activities} campaigns={campaigns} directoryVendors={directoryVendors} />);
+    expect(headings()).toContain("Vendors");
+    const card = findOne(container, (element) => element.getAttribute("data-vendor") === "Hiap Joo Bakery");
+    expect(card.textContent).toContain("At Pop-up Fiesta");
+  });
+
+  it("date range in Filters narrows events and adds one chip", async () => {
+    await render(root, <ExploreClient initialActivities={activities} campaigns={campaigns} directoryVendors={directoryVendors} />);
+    await click(day("Tuesday, December 15, 2026"));
+    await click(day("Saturday, December 19, 2026"));
+    expect(chips()).toEqual([formatExploreRange({ from: "2026-12-15", to: "2026-12-19" }, "en")]);
+    expect(filterTrigger().textContent).toBe("Filters1");
+    const url = new URL(String(mocks.replace.mock.lastCall?.[0]), "https://mylawatan.test");
+    expect([url.searchParams.get("from"), url.searchParams.get("to")]).toEqual(["2026-12-15", "2026-12-19"]);
+    await click(day("Tuesday, December 15, 2026"));
+    expect(chips()).toEqual([formatExploreRange({ from: "2026-12-19", to: "2026-12-19" }, "en")]);
+    expect(findElements(container, (element) => element.getAttribute("data-event") !== null).map((element) => element.getAttribute("data-day"))).toEqual(["2026-12-19", "2026-12-19"]);
+  });
+
+  it("from/to in the URL survive the canonical URL effect", async () => {
+    mocks.params = new URLSearchParams("tab=experiences&from=2026-12-15&to=2026-12-19");
+    await render(root, <ExploreClient initialActivities={activities} campaigns={campaigns} directoryVendors={directoryVendors} />);
+    for (const [href] of mocks.replace.mock.calls) expect(String(href)).toContain("from=2026-12-15");
+    expect(chips()).toEqual([formatExploreRange({ from: "2026-12-15", to: "2026-12-19" }, "en")]);
+  });
+
+  it("pages events six at a time and never shows an empty page after a filter shrinks the list", async () => {
+    const many = Array.from({ length: 8 }, (_, index) => ({ ...heritage, id: `c-${index + 1}`, slug: `event-${index + 1}`, title: `Event ${index + 1}` })) as PromotionCampaignPublic[];
+    await render(root, <ExploreClient initialActivities={activities} campaigns={many} directoryVendors={directoryVendors} />);
+    const events = () => findElements(container, (element) => element.getAttribute("data-event") !== null).map((element) => element.getAttribute("data-event"));
+    const pager = () => findElements(container, (element) => element.tagName === "NAV" && element.getAttribute("aria-label") === "ui.pagination.eventPages")[0];
+    expect(events()).toEqual(["Event 1", "Event 2", "Event 3", "Event 4", "Event 5", "Event 6"]);
+    expect(pager()).toBeDefined();
+    await click(findOne(pager(), (element) => element.tagName === "BUTTON" && element.getAttribute("aria-label") === "accessibility.nextPage"));
+    expect(events()).toEqual(["Event 7", "Event 8"]);
+    await setInputValue(labelled(container, "Search"), "Event 1");
+    expect(events()).toEqual(["Event 1"]);
+    expect(pager()).toBeUndefined();
+  });
+
+  it("campaign load failure keeps products", async () => {
+    await render(root, <ExploreClient initialActivities={activities} campaigns={[]} campaignsUnavailable directoryVendors={directoryVendors} />);
+    expect(findOne(container, (element) => element.getAttribute("role") === "alert").textContent).toBe("ui.promotionCampaigns.loadError");
+    expect(headings()).toContain("More around Malaysia");
   });
 });

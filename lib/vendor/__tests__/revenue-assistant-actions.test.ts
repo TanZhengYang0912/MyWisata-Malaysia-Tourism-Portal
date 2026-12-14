@@ -149,6 +149,26 @@ describe('generateVendorRevenueActions', () => {
     expect(mocks.callGemini).toHaveBeenCalledWith(expect.stringContaining('Simplified Chinese'), expect.any(String), expect.any(Object));
   });
 
+  it('strips leaked UUIDs and raw snake_case issue tokens from LLM messages', async () => {
+    mocks.callGemini.mockResolvedValue(JSON.stringify({
+      actions: [
+        {
+          kind: 'incomplete_listing',
+          productId: 'p-incomplete',
+          message: 'For Sunset Tour (ID: 4340c81a-806c-2e20-b546-5ad64f3e6d4b), the listing currently has a missing_description issue.',
+        },
+      ],
+    }));
+
+    const result = await generateVendorRevenueActions(SIGNALS_WITH_DATA, 'en');
+
+    expect(result.mode).toBe('llm');
+    expect(result.actions).toHaveLength(1);
+    expect(result.actions[0].message).not.toContain('4340c81a-806c-2e20-b546-5ad64f3e6d4b');
+    expect(result.actions[0].message).not.toContain('missing_description');
+    expect(result.actions[0].message).toContain('missing a fuller description');
+  });
+
   it('sends the real signals to Gemini, nothing invented', async () => {
     mocks.callGemini.mockResolvedValue(JSON.stringify({ actions: [] }));
 

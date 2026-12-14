@@ -1,10 +1,10 @@
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
-import { apiFail, apiOk } from '@/lib/validation/schemas';
+import { apiFail, apiOk, databaseUuidSchema } from '@/lib/validation/schemas';
 import { hashRecommendationInviteToken } from '@/lib/recommendations/invite-token';
 import { z } from 'zod';
 
-const schema = z.object({ token: z.string().min(20).max(200), vendorId: z.string().uuid() }).strict();
+const schema = z.object({ token: z.string().min(20).max(200), vendorId: databaseUuidSchema }).strict();
 
 export async function POST(request: Request) {
   const db = await createClient();

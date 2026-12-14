@@ -1,3 +1,4 @@
+import { recipientEmailLocale } from '@/lib/email/locale';
 import { vendorInviteCopy } from '@/lib/email/copy';
 // P4 — Member 4: send a vendor approval (welcome) email.
 // POST /api/admin/vendors/[id]/approval-email — body { email, subject,
@@ -19,7 +20,7 @@ import { vendorInviteCopy } from '@/lib/email/copy';
 
 import { z } from 'zod';
 import { createServiceClient } from '@/lib/supabase/service';
-import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
+import { parseBody, apiOk, apiFail, databaseUuidSchema } from '@/lib/validation/schemas';
 import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { sendCustomVendorEmail } from '@/lib/email/sender';
 import { recordAudit } from '@/lib/audit';
@@ -38,6 +39,9 @@ export async function POST(request: Request, { params }: Props) {
   const { id: vendorId } = await params;
   const { response } = await requireStaffPermission('admin.vendor.manage');
   if (response) return response;
+  if (!databaseUuidSchema.safeParse(vendorId).success) {
+    return apiFail('INVALID_ID', 'Vendor id is invalid', 422);
+  }
 
   const parsed = await parseBody(request, schema);
   if (!parsed.ok) return parsed.response;
@@ -48,7 +52,10 @@ export async function POST(request: Request, { params }: Props) {
     .select('id, status, approval_email_sent_at')
     .eq('id', vendorId)
     .maybeSingle();
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) {
+    console.error('[vendor-approval-email] lookup failed:', error);
+    return apiFail('DB_ERROR', 'Unable to load vendor details', 500);
+  }
   if (!vendor) return apiFail('NOT_FOUND', 'Vendor not found', 404);
   if (vendor.status !== 'approved') {
     return apiFail('VENDOR_NOT_APPROVED', 'Only approved vendors can be sent an approval email', 409);
@@ -57,25 +64,46 @@ export async function POST(request: Request, { params }: Props) {
     return apiFail('ALREADY_SENT', 'An approval email has already been sent to this vendor', 409);
   }
 
-  const copy = vendorInviteCopy('');
+  let locale;
+  try { locale = await recipientEmailLocale(service, parsed.data.email); }
+  catch { return apiFail('EMAIL_LANGUAGE_UNAVAILABLE', 'Unable to resolve recipient language.', 503); }
+  const copy = vendorInviteCopy('', locale);
 
   const origin = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
   const dashboardUrl = `${origin}/vendor/dashboard`;
   const finalBody = `${parsed.data.body}\n\n${copy.dashboard}: ${dashboardUrl}`;
 
-  try {
-    await sendCustomVendorEmail({ to: parsed.data.email, subject: parsed.data.subject, body: finalBody });
-  } catch (emailError) {
-    console.error('[vendor-approval-email] send failed:', emailError);
-    return apiFail('EMAIL_SEND_FAILED', 'Could not send the approval email. Please try again.', 502);
-  }
-
   const sentAt = new Date().toISOString();
-  const { error: updateError } = await service
+  const { data: claimed, error: claimError } = await service
     .from('vendors')
     .update({ approval_email_sent_at: sentAt, approval_email_subject: parsed.data.subject, approval_email_body: finalBody })
-    .eq('id', vendorId);
-  if (updateError) return apiFail('DB_ERROR', updateError.message, 500);
+    .eq('id', vendorId)
+    .eq('status', 'approved')
+    .is('approval_email_sent_at', null)
+    .select('id')
+    .maybeSingle();
+  if (claimError) {
+    console.error('[vendor-approval-email] claim failed:', claimError);
+    return apiFail('DB_ERROR', 'Unable to record approval email dispatch', 500);
+  }
+  if (!claimed) {
+    return apiFail('ALREADY_SENT', 'An approval email has already been sent to this vendor', 409);
+  }
+
+  try {
+    await sendCustomVendorEmail({ to: parsed.data.email, subject: parsed.data.subject, body: finalBody, locale });
+  } catch (emailError) {
+    console.error('[vendor-approval-email] send failed:', emailError);
+    const { error: rollbackError } = await service
+      .from('vendors')
+      .update({ approval_email_sent_at: null, approval_email_subject: null, approval_email_body: null })
+      .eq('id', vendorId)
+      .eq('approval_email_sent_at', sentAt);
+    if (rollbackError) {
+      console.error('[vendor-approval-email] claim rollback failed:', rollbackError);
+    }
+    return apiFail('EMAIL_SEND_FAILED', 'Could not send the approval email. Please try again.', 502);
+  }
 
   await recordAudit({
     action: 'vendor.approval_email_sent',

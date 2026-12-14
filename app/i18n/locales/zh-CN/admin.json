@@ -50,14 +50,23 @@
     "Event Promos": "活动广告",
     "Event Registrations": "活动摊位",
     "Announcements": "公告",
-    "System Settings": "系统设置"
+    "System Settings": "系统设置",
+    "Events Hub": "活动中心",
+    "Promotions Hub": "推广中心",
+    "Wallet Hub": "钱包管理",
+    "Finance Reports": "财务报表",
+    "Chat Moderation": "聊天审核",
+    "Affiliate & Bot": "推广与问答"
   },
   "navigationSections": {
     "workspace": "工作区",
     "governance": "治理",
+    "reviews": "审核与信任",
+    "campaigns": "活动与广告",
     "finance": "财务",
-    "support": "支持",
+    "support": "客服与增长",
     "administration": "管理",
+    "system": "系统管理",
     "operations": "运营"
   },
   "sponsoredPlacements": {
@@ -460,7 +469,15 @@
       "update": "更新模块",
       "create": "创建模块",
       "edit": "编辑",
-      "saveError": "无法保存模块。"
+      "saveError": "无法保存模块。",
+      "systemTag": "系统",
+      "customTag": "自定义",
+      "systemLockedBadge": "系统锁定",
+      "systemLockNotice": "系统模块仅支持调整展示属性（菜单名称、分区名称、图标、排序与说明）；后台路径、核心权限、模块组合与启用开关保持锁定。",
+      "confirmTitle": "确认更新系统模块",
+      "confirmDescription": "此变更将立即同步后台菜单并写入审计日志（Audit Log）。",
+      "confirmAction": "确认保存",
+      "confirmLockedFields": "锁定字段（后台路径、核心权限、模块组合与启用状态）保持不变。"
     },
     "confirm": {
       "capabilityTitle": "确认功能权限变更",
@@ -637,11 +654,21 @@
         "staffPasskeyEnrollmentGrant": "授予了通行密钥注册权限",
         "staffPasskeyFraudOverride": "验证了用于反欺诈例外操作的通行密钥",
         "staffPasskeyLogin": "使用通行密钥登录",
+        "staffLogin": "使用密码和验证器代码登录",
+        "staffLoginFailed": "员工登录失败（密码或代码错误）",
+        "staffLoginRateLimited": "尝试次数过多，员工登录已被暂时阻止",
+        "staffLoginSetup": "使用密码登录以设置验证器",
         "staffPasskeyManage": "验证了用于员工安全管理的通行密钥",
         "staffPasskeyRecoveryGrant": "授予了通行密钥恢复权限",
         "staffPasskeyRegister": "注册了通行密钥",
         "staffPasskeyRetryPayout": "验证了用于重试付款的通行密钥",
         "staffPasskeyRevoked": "撤销了通行密钥",
+        "staffStepUpApprove": "为审批确认了密码和代码",
+        "staffStepUpFraudOverride": "为覆盖欺诈拦截确认了密码和代码",
+        "staffStepUpJitActivate": "为激活临时访问确认了密码和代码",
+        "staffStepUpManage": "为员工安全管理确认了密码和代码",
+        "staffStepUpPasswordFailed": "确认操作时输入了错误的密码",
+        "staffStepUpRetryPayout": "为重试付款确认了密码和代码",
         "staffRoleAssigned": "分配了员工角色",
         "staffRoleCreated": "创建了员工角色",
         "staffRoleRevoked": "撤销了员工角色分配",
@@ -1114,6 +1141,13 @@
     }
   },
   "catalogue": {
+    "voucherLookup": {
+      "code": "已批准优惠券的代码",
+      "search": "查找优惠券",
+      "searching": "正在查找…",
+      "notFound": "没有找到与该代码匹配的已批准优惠券。",
+      "failed": "无法查找优惠券。"
+    },
     "accessibility": {
       "itemType": "目录项目类型",
       "selectAll": "全选可见的目录项目",
@@ -1553,16 +1587,16 @@
       "numberMismatch": "号码与 OCR 不一致",
       "ocrUnavailable": "OCR 无法使用",
       "ocrUnreadable": "OCR 无法识别",
-        "ocrSourceUnavailable": "无法取得原始识别照片",
-        "ocrVisibleFieldsIncomplete": "可见字段不完整",
-        "ocrTranscriptionError": "MRZ 转录错误",
-        "transcriptionCorrection": "请说明根据原图更正了 OCR 的哪些内容",
-        "nationality": "国籍",
-        "birthDate": "出生日期",
-        "expiryDate": "有效期",
-        "sex": "性别",
-        "mrzLine1": "MRZ 第一行",
-        "mrzLine2": "MRZ 第二行",
+      "ocrSourceUnavailable": "无法取得原始识别照片",
+      "ocrVisibleFieldsIncomplete": "可见字段不完整",
+      "ocrTranscriptionError": "MRZ 转录错误",
+      "transcriptionCorrection": "请说明根据原图更正了 OCR 的哪些内容",
+      "nationality": "国籍",
+      "birthDate": "出生日期",
+      "expiryDate": "有效期",
+      "sex": "性别",
+      "mrzLine1": "MRZ 第一行",
+      "mrzLine2": "MRZ 第二行",
       "openBothDocuments": "请先打开证件正反面图片，再进行确认。",
       "secondaryReviewer": "独立第二审核员",
       "secondaryReviewerRequired": "请先选择一名符合条件的第二审核员。",
@@ -1732,7 +1766,31 @@
       "document_mismatch": "文件详细信息不匹配",
       "document_suspected_tampering": "文件疑似被篡改",
       "document_unreadable": "文件无法读取",
+      "liveness_challenge_failed": "活体动作与系统提示不符",
+      "liveness_face_mismatch": "视频中的人与证件照不一致",
+      "liveness_video_unusable": "活体视频模糊或不可用",
       "other": "其他（请补充详情）"
+    },
+    "liveness": {
+      "title": "活体验证视频",
+      "challengeLabel": "系统下发的动作提示",
+      "stepTurnHead": {
+        "left": "向左转头",
+        "right": "向右转头"
+      },
+      "stepShowFingers_one": "举起 {{count}} 根手指",
+      "stepShowFingers_other": "举起 {{count}} 根手指",
+      "recordedAt": "录制于 {{date}}",
+      "purgedAt": "清理于 {{date}}",
+      "purgedStatus": "视频已清理",
+      "viewedStatus": "已观看视频",
+      "pendingViewStatus": "尚未观看",
+      "openVideo": "播放活体视频",
+      "closeVideo": "关闭视频",
+      "loadFailed": "无法加载活体验证视频。",
+      "confirmCheckbox": "我已观看活体视频，确认申请人完成了两个指定动作，且本人与证件照片一致。",
+      "watchFirstHint": "请先打开并观看活体验证视频，再勾选确认。",
+      "confirmRequired": "提交确认前必须先观看活体视频并勾选活体核验确认。"
     },
     "status": {
       "approved": "已批准",
@@ -2159,15 +2217,20 @@
     },
     "recommendations": {
       "allCategories": "所有类别",
+      "allReviewers": "全部审核账号",
       "allStates": "所有州属",
       "allStatuses": "所有状态",
+      "approvedBy": "已由 {{name}} 批准",
       "assignedTo": "已分配给 {{name}}",
+      "linkedVendor": "关联商家：{{name}}",
       "loadError": "无法加载推荐。",
       "noResults": "没有符合筛选条件的推荐",
       "queueItems": "推荐",
       "queueTitle": "审核队列（{{count}}）",
       "queueTitle_one": "审核队列（{{count}}）",
       "queueTitle_other": "审核队列（{{count}}）",
+      "rejectedBy": "已由 {{name}} 拒绝",
+      "reviewedBy": "已由 {{name}} 审核",
       "unassigned": "尚未分配——打开详情后将领取此审核",
       "sla": {
         "due_soon": "即将到期 · {{hours}} 小时",
@@ -2418,7 +2481,8 @@
       },
       "confirm": {
         "approve": "批准 {{name}}？",
-        "reactivate": "重新启用 {{name}}？"
+        "reactivate": "重新启用 {{name}}？",
+        "overrideMissingDocumentsPrompt": "{{name}} 尚未上传商业证明文件。请输入至少 5 个字符的例外批准原因："
       },
       "details": {
         "approvedOn": "批准日期",
@@ -2449,7 +2513,9 @@
       "errors": {
         "action": "操作失败",
         "load": "无法加载商家",
-        "ownerKycRequired": "活动商家获批前，负责人必须通过身份验证（KYC）。"
+        "ownerKycRequired": "活动商家获批前，负责人必须通过身份验证（KYC）。",
+        "businessDocumentRequired": "该实体商家必须先上传至少一份商业证明文件，才能通过审核。",
+        "overrideReasonRequired": "请填写至少 5 个字符的原因，以便在无商业证明文件的情况下批准。"
       },
       "export": "导出当前视图",
       "eyebrow": "马来西亚商家网络",
@@ -2546,6 +2612,15 @@
         "ownerHasVendor": "该邮箱已拥有商家。活动商家需要单独的登录账号。",
         "emailFailed": "邀请邮件发送失败，请重试。",
         "error": "无法创建活动商家邀请。"
+      },
+      "documents": {
+        "title": "商业证明文件",
+        "loading": "正在加载文件...",
+        "empty": "尚未上传证明文件。",
+        "loadError": "无法加载商业证明文件。",
+        "view": "查看",
+        "unavailable": "暂不可用",
+        "refreshError": "无法刷新文件链接，请重试。"
       }
     },
     "walletApprovers": {
@@ -2798,6 +2873,14 @@
   "email": {
     "draft": {
       "advisory": "AI 会起草以下消息——发送前请编辑确认。",
+      "recipientLanguage": "收件人语言：{{language}}",
+      "languageUnavailable": "请输入有效收件人邮箱，以检查其已保存的语言。",
+      "languageReview": "请按收件人语言检查主题和正文。更换邮箱会保留你的编辑，需要时请重新生成草稿。没有语言偏好则使用英文。",
+      "languages": {
+        "en": "英文",
+        "zh-CN": "华语",
+        "ms": "马来文"
+      },
       "close": "关闭",
       "recipient": "收件人邮箱",
       "recipientPlaceholder": "vendor@example.com",
@@ -3977,6 +4060,8 @@
       "intakeScheduleHint": "报名截止 → 审批截止 → 布展开始 → 首日开门。关闭报名不会暂停顾客预订。",
       "placePin": "放置标记后，请拖动到准确场地",
       "placeHeading": "1. 场地与地图",
+      "place": "所在景点",
+      "placeNone": "不在已列出的景点",
       "scheduleHeading": "2. 日期与每日营业时间",
       "intakeHeading": "3. 商家报名与准备安排",
       "missingFields": "请补充或检查：{{fields}}"
@@ -4327,30 +4412,6 @@
       "matching_other": "匹配 {{count}} 条异常 · 待处理 {{amount}}"
     }
   },
-  "passkey": {
-    "title": "后台安全验证",
-    "description": "使用已绑定设备，通过脸部识别、指纹或设备 PIN 验证。生物识别资料保留在你的设备上。",
-    "verify": "验证通行密钥",
-    "verifyAndConfirm": "验证并确认",
-    "working": "正在验证…",
-    "grantLabel": "一次性设备绑定码",
-    "grantHint": "要为此账号绑定新设备？请输入你收到的一次性绑定码。如要添加备用设备，请留空并使用已有的通行密钥验证。",
-    "deviceLabel": "设备名称",
-    "defaultDevice": "我的设备",
-    "register": "绑定设备",
-    "registered": "设备已绑定。请再验证通行密钥以继续。",
-    "enrollmentRequired": "请向有权限的管理员申请一次性绑定码。如果取消绑定，请申请新的绑定码。",
-    "passwordRequired": "请先使用账号密码登录，再验证设备。",
-    "passwordLogin": "返回密码登录",
-    "manage": "安全与设备",
-    "remove": "移除设备",
-    "recovery": "建议绑定备用设备。若所有设备遗失，请联系有权限的管理员，在核实身份后恢复。",
-    "rateLimited": "尝试次数过多，请稍等几分钟后重试。",
-    "unsupported": "当前浏览器或连接不支持通行密钥，请使用兼容设备和安全连接。",
-    "retryRequired": "设备或提现资料已变化，请刷新页面后重新验证。",
-    "unavailable": "安全验证暂时无法使用，请联系管理员后再继续。",
-    "failed": "验证已取消或失败，请重试。"
-  },
   "staffMfa": {
     "eyebrow": "后台账号安全",
     "title": "验证你的验证器",
@@ -4424,5 +4485,16 @@
     "changed": "此任务已变更，请查看最新资料后再确认。",
     "stale": "刷新失败，当前显示上次读取的资料。",
     "denied": "你目前已没有此审批权限。"
+  },
+  "stepUp": {
+    "title": "确认您的身份",
+    "description": "请输入密码，并在其后紧接着输入 6 位验证器代码。",
+    "label": "密码 + 6 位代码",
+    "confirm": "确认",
+    "working": "正在验证…",
+    "failed": "密码或代码不正确。",
+    "rateLimited": "尝试次数过多。请等待 15 分钟后再试。",
+    "retryRequired": "详情已更改。请刷新页面后重试。",
+    "unavailable": "暂时无法验证，请稍后再试。"
   }
 }

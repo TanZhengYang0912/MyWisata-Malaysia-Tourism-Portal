@@ -3,6 +3,7 @@ import { resolveActiveVendorInvite } from '@/lib/recommendations/vendor-invite-a
 import { createServiceClient } from '@/lib/supabase/service';
 import { createClient } from '@/lib/supabase/server';
 import { normalizeEmail } from '@/lib/validation/postgrest-filter';
+import { checkoutEmailLocale } from '@/lib/email/locale';
 import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
 
 export const dynamic = 'force-dynamic';
@@ -37,11 +38,16 @@ export async function POST(request: Request) {
   }
 
   const db = await createClient();
+  const locale = checkoutEmailLocale(request);
+  const origin = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
+  const emailRedirectTo = `${origin}/auth/callback?next=${encodeURIComponent(`/vendor-invite?recommendation=${encodeURIComponent(parsed.data.token)}`)}`;
   const { error } = await db.auth.signInWithOtp({
     email: resolution.invite.email,
     options: {
       shouldCreateUser: profileExists !== true,
       captchaToken: parsed.data.captchaToken,
+      emailRedirectTo,
+      ...(profileExists === true ? {} : { data: { preferred_locale: locale } }),
     },
   });
   if (error) return mapOtpSendError(error);

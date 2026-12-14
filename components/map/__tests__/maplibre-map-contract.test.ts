@@ -66,4 +66,10 @@ describe("shared MapLibre composition contract", () => {
     expect(mapSource).toContain("ROUTE_TRAFFIC_COLORS.unknown");
     expect(mapSource).toContain('id={`route-traffic-line-${i}`}');
   });
+
+  it("localizes vector basemap labels using the active i18n language", () => {
+    expect(mapSource).toContain('from "@/lib/map-locale"');
+    expect(mapSource).toContain("resolveMapLocale(i18n?.resolvedLanguage ?? i18n?.language)");
+    expect(mapSource).toContain("applyMapLocaleToStyle(map, mapLocale)");
+  });
 });

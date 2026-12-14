@@ -19,14 +19,18 @@ export function ProductTypeSelector({ categorySlug, value, onChange, disabled = 
   if (!options.length) return null;
 
   return (
-    <fieldset className="rounded-xl border border-border bg-card p-4" disabled={disabled}>
-      <legend className="px-1 text-sm font-semibold text-foreground">{t('taxonomy.productTypes.title')}</legend>
+    <fieldset className="space-y-2.5" disabled={disabled}>
+      <legend className="text-sm font-medium text-foreground">{t('taxonomy.productTypes.title')}</legend>
       <div className="grid gap-2 sm:grid-cols-2">
         {options.map((option) => {
           const id = `product-type-${option.slug}`;
           const checked = value.includes(option.slug);
           return (
-            <label key={option.slug} htmlFor={id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-foreground hover:bg-muted/60 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60">
+            <label
+              key={option.slug}
+              htmlFor={id}
+              className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-border/80 bg-background px-3 py-2.5 text-sm text-foreground transition-colors hover:border-primary/30 hover:bg-primary/[0.02] has-[[data-state=checked]]:border-primary/35 has-[[data-state=checked]]:bg-primary/[0.04] has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60"
+            >
               <Checkbox
                 id={id}
                 checked={checked}
@@ -35,7 +39,7 @@ export function ProductTypeSelector({ categorySlug, value, onChange, disabled = 
                   ? [...value, option.slug]
                   : value.filter((slug) => slug !== option.slug))}
               />
-              {t(`taxonomy.productTypes.options.${option.slug}`)}
+              <span className="min-w-0 truncate">{t(`taxonomy.productTypes.options.${option.slug}`)}</span>
             </label>
           );
         })}

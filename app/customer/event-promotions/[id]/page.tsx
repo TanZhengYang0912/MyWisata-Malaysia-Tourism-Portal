@@ -3,7 +3,9 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, Calendar, Sparkles, Store } from 'lucide-react';
 import { createServiceClient } from '@/lib/supabase/service';
-import { getServerTranslation } from '@/lib/i18n/server';
+import { getRequestLocale, getServerTranslation } from '@/lib/i18n/server';
+import { readCachedPublicTranslationsFromSources } from '@/lib/content-translations/server';
+import type { PublicTranslationResult } from '@/lib/content-translations/contract';
 import { getFeaturedEventPromotions } from '@/lib/customer/event-promotions';
 import { BRAND_NAME } from '@/lib/i18n/invariant-tokens';
 import { LocalizedContent } from '@/components/customer/localized-content';
@@ -31,8 +33,29 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function EventPromotionDetailPage({ params }: Props) {
   const { id } = await params;
   const { t } = await getServerTranslation('customer');
-  const promotion = await findPromotion(id);
+  const [promotion, locale] = await Promise.all([
+    findPromotion(id),
+    getRequestLocale().catch(() => 'en' as const),
+  ]);
   if (!promotion) notFound();
+
+  let initialTranslations = new Map<string, PublicTranslationResult>();
+  try {
+    initialTranslations = await readCachedPublicTranslationsFromSources(createServiceClient(), locale, [
+      {
+        entityType: 'vendor_event_promotion',
+        entityId: promotion.id,
+        fields: [
+          { field: 'title', sourceText: promotion.title },
+          { field: 'details', sourceText: promotion.details },
+        ],
+      },
+    ]);
+  } catch {
+    // Keep promotion detail page rendering when translation cache read is unavailable.
+  }
+  const titleTranslation = initialTranslations.get(`vendor_event_promotion:${promotion.id}:title`);
+  const detailsTranslation = initialTranslations.get(`vendor_event_promotion:${promotion.id}:details`);
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
@@ -51,7 +74,7 @@ export default async function EventPromotionDetailPage({ params }: Props) {
         <img src={promotion.posterUrl} alt="" className="h-72 w-full rounded-2xl border border-border object-cover md:h-full" />
 
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl"><LocalizedContent entityType="vendor_event_promotion" entityId={promotion.id} field="title" sourceText={promotion.title} /></h1>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl"><LocalizedContent entityType="vendor_event_promotion" entityId={promotion.id} field="title" sourceText={promotion.title} initialLocale={locale} initialResult={titleTranslation} pollPending /></h1>
 
           <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground">
             <span className="inline-flex items-center gap-1.5"><Store size={15} aria-hidden="true" /> {promotion.vendorName}</span>
@@ -61,7 +84,7 @@ export default async function EventPromotionDetailPage({ params }: Props) {
             </span>
           </div>
 
-          <p className="mt-6 whitespace-pre-wrap text-sm leading-relaxed text-foreground"><LocalizedContent entityType="vendor_event_promotion" entityId={promotion.id} field="details" sourceText={promotion.details} /></p>
+          <p className="mt-6 whitespace-pre-wrap text-sm leading-relaxed text-foreground"><LocalizedContent entityType="vendor_event_promotion" entityId={promotion.id} field="details" sourceText={promotion.details} initialLocale={locale} initialResult={detailsTranslation} pollPending /></p>
         </div>
       </div>
     </main>

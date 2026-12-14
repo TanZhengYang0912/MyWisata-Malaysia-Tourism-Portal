@@ -82,6 +82,7 @@ export async function POST(request: Request) {
     .select('provider,provider_payment_id,amount')
     .eq('order_id', checkout.order_id)
     .order('created_at', { ascending: false })
+    .limit(1)
     .maybeSingle();
   if (paymentError) {
     return NextResponse.json({ error: 'Unable to verify payment' }, { status: 503 });

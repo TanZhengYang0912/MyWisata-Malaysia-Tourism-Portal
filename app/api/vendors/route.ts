@@ -4,7 +4,8 @@ import crypto from 'node:crypto';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
-import { vendorRegisterSchema } from '@/lib/validation/vendor-schemas';
+import { postgrestSearchTerm } from '@/lib/validation/postgrest-filter';
+import { normalizeVendorBusinessTypes, vendorRegisterSchema } from '@/lib/validation/vendor-schemas';
 import { validateAvatarBytes, validateAvatarFileMetadata } from '@/lib/profile/avatar-validation';
 import { validateVendorGalleryFiles } from '@/lib/vendor/gallery-files';
 
@@ -33,36 +34,53 @@ async function removeRegistrationImages(serviceDb: ReturnType<typeof createServi
 export async function GET(request: Request) {
   const supabase = await createClient();
   const url = new URL(request.url);
-  const city     = url.searchParams.get('city');
-  const category = url.searchParams.get('category');
-  const status   = url.searchParams.get('status');
-  const q        = url.searchParams.get('q');
+  const city     = postgrestSearchTerm(url.searchParams.get('city'));
+  const category = url.searchParams.get('category')?.trim() || '';
+  const q        = postgrestSearchTerm(url.searchParams.get('q'));
 
-  let query = supabase
-    .from('vendors')
-    .select('id,name,slug,description,logo_url,cover_url,business_type,status,kind,created_at, outlets(id, name, city, lat, lng, status)')
-    .eq('status', status ?? 'approved');
+  let query = city
+    ? supabase
+      .from('vendors')
+      .select('id,name,slug,description,logo_url,cover_url,business_type,business_types,status,kind,created_at, outlets!outlets_vendor_id_fkey!inner(id, name, city, lat, lng, status)')
+      .eq('status', 'approved')
+    : supabase
+      .from('vendors')
+      .select('id,name,slug,description,logo_url,cover_url,business_type,business_types,status,kind,created_at, outlets!outlets_vendor_id_fkey(id, name, city, lat, lng, status)')
+      .eq('status', 'approved');
+
+  query = query
+    .eq('outlets.status', 'active')
+    .eq('outlets.review_status', 'approved');
 
   if (q) query = query.ilike('name', `%${q}%`);
-  if (city) query = query.contains('outlets', [{ city }]);
+  if (city) {
+    query = query.ilike('outlets.city', `%${city}%`);
+  }
 
   const { data, error } = await query.order('created_at', { ascending: false }).limit(50);
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) {
+    console.error('[api/vendors] list failed:', error.message);
+    return apiFail('DB_ERROR', 'Unable to load vendors.', 500);
+  }
 
-  // If category filter, post-filter vendors that have products in that category
+  // If category filter, post-filter vendors that have active products in that category.
   let filtered = data ?? [];
-  if (category) {
+  if (category && filtered.length > 0) {
     const vendorIds = filtered.map((v: { id: string }) => v.id);
-    const { data: products } = await supabase
+    const { data: products, error: productsError } = await supabase
       .from('products')
-      .select('vendor_id, categories(slug)')
-      .in('vendor_id', vendorIds.length ? vendorIds : ['none'])
-      .eq('status', 'active');
+      .select('vendor_id, categories!inner(slug)')
+      .in('vendor_id', vendorIds)
+      .eq('status', 'active')
+      .eq('categories.slug', category);
+
+    if (productsError) {
+      console.error('[api/vendors] category filter failed:', productsError.message);
+      return apiFail('DB_ERROR', 'Unable to load vendors.', 500);
+    }
 
     const matchingVendorIds = new Set(
-      (products ?? [])
-        .filter((p: { categories: unknown; vendor_id: string }) => (p.categories as { slug: string } | null)?.slug === category)
-        .map((p: { vendor_id: string }) => p.vendor_id),
+      (products ?? []).map((p: { vendor_id: string }) => p.vendor_id),
     );
     filtered = filtered.filter((v: { id: string }) => matchingVendorIds.has(v.id));
   }
@@ -84,11 +102,31 @@ export async function POST(request: Request) {
       return apiFail('INVALID_FORM', 'Could not parse registration form', 400);
     }
 
-    const values: Record<string, string> = {};
+    const values: Record<string, string | string[]> = {};
+    const businessTypesEntries: string[] = [];
     for (const [key, value] of multipart.entries()) {
       if (key === 'logoFile' || key === 'coverFile' || key === 'galleryFiles') continue;
       if (typeof value !== 'string') return apiFail('INVALID_FORM', 'Registration fields must be text', 400);
+      if (key === 'businessTypes') {
+        if (value.trim().startsWith('[')) {
+          try {
+            const parsedArray = JSON.parse(value);
+            if (!Array.isArray(parsedArray) || parsedArray.some((item) => typeof item !== 'string')) {
+              return apiFail('INVALID_FORM', 'Business categories must be text values', 400);
+            }
+            businessTypesEntries.push(...parsedArray);
+            continue;
+          } catch {
+            return apiFail('INVALID_FORM', 'Business categories could not be parsed', 400);
+          }
+        }
+        if (value.trim()) businessTypesEntries.push(value.trim());
+        continue;
+      }
       values[key] = value;
+    }
+    if (businessTypesEntries.length > 0) {
+      values.businessTypes = businessTypesEntries;
     }
     registrationRequest = new Request(request.url, {
       method: 'POST',
@@ -213,14 +251,19 @@ export async function POST(request: Request) {
   let registrationError: { message: string; code?: string } | null = null;
   let registrationOutcomeUnknown = false;
   try {
-    const registrationFunction = body.vendorKind === 'event'
+    const resolvedBusinessTypes = normalizeVendorBusinessTypes({
+      businessTypes: registrationBody.businessTypes,
+      businessType: registrationBody.businessType,
+    });
+    const primaryBusinessType = resolvedBusinessTypes[0] ?? null;
+    const registrationFunction = registrationBody.vendorKind === 'event'
       ? 'register_event_vendor_application'
       : 'register_vendor_with_outlet';
-    const registration = await supabase.rpc(registrationFunction, {
+    const rpcPayload: Record<string, unknown> = {
       p_name: registrationBody.name,
       p_slug: registrationBody.slug ?? null,
       p_description: registrationBody.description ?? null,
-      p_business_type: registrationBody.businessType ?? null,
+      p_business_type: primaryBusinessType,
       p_legal_business_name: registrationBody.legalBusinessName ?? null,
       p_registration_number: registrationBody.registrationNumber ?? null,
       p_contact_name: registrationBody.contactName ?? null,
@@ -230,7 +273,9 @@ export async function POST(request: Request) {
       p_logo_url: registrationBody.logoUrl || null,
       p_cover_url: registrationBody.coverUrl || null,
       p_gallery: galleryUrls,
-    });
+      p_business_types: resolvedBusinessTypes,
+    };
+    const registration = await supabase.rpc(registrationFunction, rpcPayload);
     created = registration.data;
     registrationError = registration.error;
   } catch (error) {
@@ -254,11 +299,41 @@ export async function POST(request: Request) {
     if (registrationError.message.includes('phone_verification_required')) {
       return apiFail('PHONE_VERIFICATION_REQUIRED', 'Verify your profile phone number before applying as an event vendor.', 403);
     }
+    if (registrationError.message.includes('invalid_business_type')) return apiFail('VALIDATION_ERROR', 'Choose valid business categories', 400);
     if (registrationError.message.includes('invalid_name')) return apiFail('VALIDATION_ERROR', 'Vendor name must contain letters or numbers', 400);
-    return apiFail('DB_ERROR', registrationError.message, 400);
+    return apiFail('DB_ERROR', 'Unable to complete vendor registration.', 400);
   }
 
-  const { vendor_id: vendorId } = created as { vendor_id: string };
-  const { data } = await supabase.from('vendors').select('id,name,slug,description,logo_url,cover_url,business_type,status,kind,created_at').eq('id', vendorId).single();
-  return apiOk(data, { status: 201 });
+  const createdRecord = (created ?? {}) as { vendor_id?: string; slug?: string | null };
+  const vendorId = createdRecord.vendor_id;
+  if (!vendorId) {
+    return apiFail(
+      'REGISTRATION_STATUS_UNCONFIRMED',
+      'We could not confirm whether your application was saved. Refresh your vendor profile before trying again.',
+      503,
+    );
+  }
+  const { data } = await supabase
+    .from('vendors')
+    .select('id,name,slug,description,logo_url,cover_url,business_type,business_types,status,kind,created_at')
+    .eq('id', vendorId)
+    .maybeSingle();
+  const normalizedTypes = normalizeVendorBusinessTypes({
+    businessTypes: registrationBody.businessTypes,
+    businessType: registrationBody.businessType,
+  });
+  const fallbackVendor = {
+    id: vendorId,
+    name: registrationBody.name,
+    slug: createdRecord.slug ?? registrationBody.slug ?? null,
+    description: registrationBody.description ?? null,
+    logo_url: registrationBody.logoUrl || null,
+    cover_url: registrationBody.coverUrl || null,
+    business_type: normalizedTypes[0] ?? null,
+    business_types: normalizedTypes,
+    status: 'pending',
+    kind: registrationBody.vendorKind,
+    created_at: new Date().toISOString(),
+  };
+  return apiOk(data ?? fallbackVendor, { status: 201 });
 }

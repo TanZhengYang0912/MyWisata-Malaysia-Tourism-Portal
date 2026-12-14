@@ -6,10 +6,12 @@ import { selectPublicDocument } from "@/lib/vendor/outlet-page-persistence";
 import { getOutletProductIds } from "@/backend/domains/catalogue";
 import { addDays, buildPublicOutletProfile, resolveStaySearch, stayNightStartsAt, getActiveDefaultOutletVariant, getOutletAvailableStock, getOutletNavigationModel, getOutletVariantPrice, relationOne, selectFullOutletMenu } from "@/lib/customer/outlet-shop";
 import { OutletPageRenderer } from "@/components/outlet/outlet-page-renderer";
+import type { OutletRendererVoucher } from "@/components/outlet/outlet-block-types";
 import { ShareButton } from "@/components/shared/share-button";
 import { Breadcrumbs } from "@/components/shared/breadcrumbs";
 import { SeeMoreLink } from "@/components/customer/see-more-link";
 import { OutletChatButton } from "@/components/customer/outlet-chat-button";
+import { LocalizedContent } from "@/components/customer/localized-content";
 import { getServerTranslation } from "@/lib/i18n/server";
 import { productImageUrl } from "@/lib/storage/product-image";
 import { BRAND_NAME } from "@/lib/i18n/invariant-tokens";
@@ -20,7 +22,7 @@ import { getReviewRatingSummary, getScopeRatingSummaries, getScopedReviewPage } 
 import type { OperatingHours } from "@/backend/core/types";
 
 
-const PUBLIC_OUTLET_SELECT = "id,vendor_id,name,address,city,state,country,phone,email,operating_hours,wheelchair_accessible,pet_friendly,check_in_time,check_out_time,stay_policies,hotel_about,amenity_codes,badge_slugs,accommodation_type_slugs,vendors(id,name,logo_url)";
+const PUBLIC_OUTLET_SELECT = "id,vendor_id,name,address,city,state,country,phone,email,operating_hours,wheelchair_accessible,pet_friendly,check_in_time,check_out_time,stay_policies,hotel_about,amenity_codes,badge_slugs,accommodation_type_slugs,vendors!outlets_vendor_id_fkey(id,name,logo_url)";
 const PUBLIC_OUTLET_SELECT_WITHOUT_TAXONOMY = PUBLIC_OUTLET_SELECT.replace(",badge_slugs,accommodation_type_slugs", "");
 
 type PublicOutletRow = {
@@ -193,10 +195,41 @@ export async function renderPublicOutletPage({ params, searchParams }: PublicOut
   for (const slot of slots || []) if (!firstSlotByProduct.has(slot.product_id)) firstSlotByProduct.set(slot.product_id, slot.id);
   const STAY_SLUG = "accommodation";
   const stayIds = (products || []).filter((p) => relationOne(p.categories)?.slug === STAY_SLUG).map((p) => p.id);
-  const [hotelReviewPage, hotelReviewSummary] = await Promise.all([
+  const [hotelReviewPage, hotelReviewSummary, voucherQuery] = await Promise.all([
     getScopedReviewPage("outlet", outletId, { page: 1, pageSize: 6, productCategorySlug: STAY_SLUG }, db),
     getReviewRatingSummary("outlet_accommodation", outletId, createServiceClient()),
+    db
+      .from("vouchers")
+      .select("id,outlet_id,code,name,voucher_type,discount_value,min_spend,valid_from,valid_until,max_uses,uses_count,is_active,review_status,vendor_review_status")
+      .eq("vendor_id", vendorId)
+      .eq("is_active", true)
+      .eq("review_status", "approved")
+      .order("created_at", { ascending: false }),
   ]);
+  const nowMs = Date.now();
+  const publicVouchers: OutletRendererVoucher[] = (voucherQuery.data || [])
+    .filter((row) => {
+      if (row.outlet_id && row.outlet_id !== outletId) return false;
+      if (row.vendor_review_status === "pending" || row.vendor_review_status === "rejected") return false;
+      if (row.valid_from && new Date(row.valid_from).getTime() > nowMs) return false;
+      if (row.valid_until && new Date(row.valid_until).getTime() < nowMs) return false;
+      if (row.max_uses && Number(row.uses_count || 0) >= Number(row.max_uses)) return false;
+      return true;
+    })
+    .slice(0, 6)
+    .map((row): OutletRendererVoucher => {
+      const discountVal = Number(row.discount_value);
+      const minSpendVal = Number(row.min_spend);
+      return {
+        id: row.id,
+        code: row.code ?? "",
+        name: row.name ?? row.code ?? "",
+        voucher_type: row.voucher_type ?? null,
+        discount_value: Number.isFinite(discountVal) ? discountVal : null,
+        min_spend: Number.isFinite(minSpendVal) ? minSpendVal : null,
+        valid_until: row.valid_until ?? null,
+      };
+    });
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kuala_Lumpur" });
   const stay = resolveStaySearch(search, today);
   const nightDays = Array.from({ length: stay.nights }, (_, k) => addDays(stay.checkIn, k));
@@ -284,8 +317,8 @@ export async function renderPublicOutletPage({ params, searchParams }: PublicOut
     "@type": "LocalBusiness",
     name: outlet.name,
     description: publicDocument.seoDescription || profile.introBody,
-    telephone: profile.phone,
-    email: profile.email,
+    ...(profile.phone ? { telephone: profile.phone } : {}),
+    ...(profile.email ? { email: profile.email } : {}),
     address: { "@type": "PostalAddress", streetAddress: profile.address, addressLocality: profile.city, addressRegion: profile.state, addressCountry: profile.country === "Malaysia" ? "MY" : profile.country },
     url: `${process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"}/customer/outlets/${outlet.id}`,
   };
@@ -295,15 +328,15 @@ export async function renderPublicOutletPage({ params, searchParams }: PublicOut
       <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-6 lg:px-8"><Breadcrumbs label={t("ui.place.breadcrumb")} items={[
         { label: t("navigation.home"), href: "/customer" },
         { label: t("navigation.search"), href: "/customer/vendors" },
-        ...(vendor ? [{ label: vendor.name, href: `/customer/vendors/${vendorId}` }] : []),
-        { label: outlet.name },
+        ...(vendor?.name ? [{ label: <LocalizedContent entityType="vendor" entityId={vendorId} field="name" sourceText={vendor.name} pollPending />, href: `/customer/vendors/${vendorId}` }] : []),
+        { label: <LocalizedContent entityType="outlet" entityId={outlet.id} field="name" sourceText={outlet.name} pollPending /> },
       ]} /></div>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
       {!stayIds.length && <div className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between gap-4 border-b border-border pb-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">{vendor ? <a href={`/customer/vendors/${vendorId}`} className="hover:text-primary hover:underline">{vendor.name}</a> : t("ui.labels.mylawatanOutlet")}</p>
-          <p className="mt-1 text-sm font-semibold text-foreground">{outlet.name}</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">{vendor?.name ? <a href={`/customer/vendors/${vendorId}`} className="hover:text-primary hover:underline"><LocalizedContent entityType="vendor" entityId={vendorId} field="name" sourceText={vendor.name} pollPending /></a> : t("ui.labels.mylawatanOutlet")}</p>
+          <p className="mt-1 text-sm font-semibold text-foreground"><LocalizedContent entityType="outlet" entityId={outlet.id} field="name" sourceText={outlet.name} pollPending /></p>
           {vendor && (
             <p className="mt-0.5 text-xs text-muted-foreground/60">
               {t("ui.outletPage.verified")}
@@ -329,6 +362,7 @@ export async function renderPublicOutletPage({ params, searchParams }: PublicOut
         document={publicDocument}
         outlet={stayOutlet}
         products={menuProducts}
+        vouchers={publicVouchers}
         reviews={hotelReviewPage.items}
         reviewRatingBuckets={hotelReviewSummary.buckets}
         reviewTotal={hotelReviewSummary.total}

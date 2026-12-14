@@ -1,3 +1,4 @@
+import { resolveVoucherModerationState } from '@/lib/vendor/moderation-policy';
 // P2 — Member 2: Voucher CRUD (B3)
 
 import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
@@ -6,6 +7,7 @@ import { outletShortName } from '@/lib/outlet-display';
 import { authorizeVendor } from '@/lib/vendor-authorization';
 import { isProductEligibleForVoucherOutlet } from '@/lib/vendor/voucher-scope';
 import { postgrestSearchTerm } from '@/lib/validation/postgrest-filter';
+import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ vendorId: string }> }
 
@@ -25,28 +27,33 @@ export async function GET(request: Request, { params }: Props) {
   if (q) query = query.or(`code.ilike.%${q}%,name.ilike.%${q}%`);
   const { data, error } = await query;
 
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) return apiFail('DB_ERROR', 'Failed to load vouchers', 500);
   const now = Date.now();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const withStatus = (data ?? []).map((voucher: any) => {
-    if (voucher.review_status && voucher.review_status !== 'approved') {
-      const status = voucher.vendor_review_status === 'rejected' ? 'rejected' : voucher.review_status;
+  const allWithStatus = (data ?? []).map((voucher: any) => {
+    if (voucher.vendor_review_status === 'pending' || voucher.vendor_review_status === 'rejected' || (voucher.review_status && voucher.review_status !== 'approved')) {
+      const status = voucher.vendor_review_status === 'rejected' ? 'rejected'
+        : voucher.vendor_review_status === 'pending' && voucher.review_status === 'approved' ? 'pending_review'
+        : voucher.review_status;
       return { ...voucher, outlets: voucher.outlets ? { ...voucher.outlets, full_name: voucher.outlets.name, name: outletShortName(voucher.outlets.name) } : voucher.outlets, status };
     }
     const validFrom = voucher.valid_from ? new Date(voucher.valid_from).getTime() : null;
     const validUntil = voucher.valid_until ? new Date(voucher.valid_until).getTime() : null;
     const status = !voucher.is_active ? 'inactive' : validFrom && validFrom > now ? 'scheduled' : validUntil && validUntil < now ? 'expired' : voucher.max_uses && voucher.uses_count >= voucher.max_uses ? 'expired' : 'active';
     return { ...voucher, outlets: voucher.outlets ? { ...voucher.outlets, full_name: voucher.outlets.name, name: outletShortName(voucher.outlets.name) } : voucher.outlets, status };
+  });
+  // Compute status counts before filtering by the active tab so every status
+  // tab badge keeps its true count instead of collapsing to zero.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  }).filter((voucher: any) => statusFilter === 'all' || voucher.status === statusFilter);
-  const start = (page - 1) * pageSize;
-  const items = withStatus.slice(start, start + pageSize);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const stats = withStatus.reduce((result: Record<string, number>, voucher: any) => {
+  const stats = allWithStatus.reduce((result: Record<string, number>, voucher: any) => {
     result[voucher.status] = (result[voucher.status] || 0) + 1;
     return result;
   }, {});
-  return apiOk({ items, stats, pagination: { page, pageSize, total: withStatus.length, totalPages: Math.max(1, Math.ceil(withStatus.length / pageSize)) } });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const filtered = allWithStatus.filter((voucher: any) => statusFilter === 'all' || voucher.status === statusFilter);
+  const start = (page - 1) * pageSize;
+  const items = filtered.slice(start, start + pageSize);
+  return apiOk({ items, stats, pagination: { page, pageSize, total: filtered.length, totalPages: Math.max(1, Math.ceil(filtered.length / pageSize)) } });
 }
 
 export async function POST(request: Request, { params }: Props) {
@@ -115,16 +122,15 @@ export async function POST(request: Request, { params }: Props) {
     product_id: body.productId ?? null,
     buy_quantity: body.buyQuantity ?? null,
     free_quantity: body.freeQuantity ?? null,
-    is_active: false,
-    review_status: 'pending_review',
-    vendor_review_status: access.access.isOutletManager ? 'pending' : 'approved',
+    ...resolveVoucherModerationState({ isOutletManager: access.access.isOutletManager, requestedIsActive: body.isActive }),
   }).select().single();
 
   if (error) {
     if (error.message.includes('unique') || error.message.includes('duplicate')) {
       return apiFail('CODE_TAKEN', `Voucher code "${body.code}" is already in use`, 409);
     }
-    return apiFail('DB_ERROR', error.message, 400);
+    return apiFail('DB_ERROR', 'Failed to create voucher', 400);
   }
+  revalidatePublicCatalogue({ promotions: true });
   return apiOk(data, { status: 201 });
 }

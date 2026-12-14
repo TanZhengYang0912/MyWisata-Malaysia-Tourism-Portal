@@ -1,4 +1,5 @@
-import { createClient } from '@/lib/supabase/server';
+import { requireStaffPermission } from '@/lib/staff-permissions/server';
+import { createServiceClient } from '@/lib/supabase/service';
 import { apiFail, apiOk } from '@/lib/validation/schemas';
 
 interface Props {
@@ -9,12 +10,9 @@ const RESOLUTION_REASONS = new Set(['action_taken', 'no_violation', 'insufficien
 
 export async function PATCH(request: Request, { params }: Props) {
   const { reportId } = await params;
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { user, response } = await requireStaffPermission('admin.chat_reports.manage');
+  if (response) return response;
   if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
-
-  const { data: isAdmin, error: roleError } = await supabase.rpc('is_super_admin', { uid: user.id });
-  if (roleError || isAdmin !== true) return apiFail('FORBIDDEN', 'Admin role required', 403);
 
   let body: { status?: string; resolution_reason?: string; resolution_note?: string } = {};
   try { body = await request.json(); } catch { return apiFail('INVALID_BODY', 'status and resolution_reason are required', 400); }
@@ -25,7 +23,7 @@ export async function PATCH(request: Request, { params }: Props) {
     return apiFail('INVALID_RESOLUTION_REASON', 'resolution_reason must be one of action_taken, no_violation, insufficient_evidence, spam_abuse', 422);
   }
 
-  const { data, error } = await supabase
+  const { data, error } = await createServiceClient()
     .from('chat_reports')
     .update({
       status: body.status,
@@ -37,7 +35,10 @@ export async function PATCH(request: Request, { params }: Props) {
     .eq('id', reportId)
     .select('id,status,resolution_reason,resolution_note,resolved_at')
     .single();
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) {
+    console.error('[admin-chat-reports] update failed', error.message);
+    return apiFail('DB_ERROR', 'Unable to update chat report', 500);
+  }
 
   return apiOk(data);
 }

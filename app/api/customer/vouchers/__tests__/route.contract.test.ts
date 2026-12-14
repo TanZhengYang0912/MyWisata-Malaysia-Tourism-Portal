@@ -58,6 +58,8 @@ describe("customer voucher API contracts", () => {
   it("claims only by voucher ID and delegates ownership to the RPC", () => {
     const claim = read("app/api/customer/vouchers/claim/route.ts");
     expect(claim).toContain("voucherId");
+    expect(claim).toContain("databaseUuidSchema");
+    expect(claim).not.toContain("voucherId: z.string().uuid()");
     expect(claim).toContain("claim_voucher");
     expect(claim).toContain("p_voucher_id");
     expect(claim).not.toContain("userId");

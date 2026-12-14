@@ -159,7 +159,7 @@ export default function VendorClaimForm({
       <label className="block text-sm font-semibold text-foreground">{t('claim.fields.businessAddress')} *<textarea required value={form.businessAddress} onChange={(event) => update('businessAddress', event.target.value)} rows={3} className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2.5 font-normal" /></label>
 
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      <button type="submit" disabled={busy} className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">
+      <button type="submit" disabled={busy} className="w-full cursor-pointer rounded-full bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition-[translate,scale,background-color,box-shadow] duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:bg-primary/90 active:scale-[0.98] motion-reduce:hover:translate-y-0 motion-reduce:active:scale-100 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:bg-primary disabled:active:scale-100">
         {busy ? t('claim.savingDraft') : authenticated ? t('claim.submit') : t('claim.signInToContinue')}
       </button>
     </form>

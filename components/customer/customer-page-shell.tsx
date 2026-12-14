@@ -64,6 +64,8 @@ export function CustomerPageHeader({
 
 type CustomerSectionHeaderProps = {
   id?: string;
+  /** Heading level; Home makes its first section the page h1 when there is no event hero. */
+  as?: "h1" | "h2";
   title: ReactNode;
   eyebrow?: ReactNode;
   icon?: ReactNode;
@@ -74,15 +76,15 @@ type CustomerSectionHeaderProps = {
 };
 
 /** The Home section title: display font, a line underneath and an optional action (See more) on the right. */
-export function CustomerSectionHeader({ id, title, eyebrow, icon, action, children, className }: CustomerSectionHeaderProps) {
+export function CustomerSectionHeader({ id, as: Heading = "h2", title, eyebrow, icon, action, children, className }: CustomerSectionHeaderProps) {
   return (
     <div className={cn("mb-5 flex flex-wrap items-center justify-between gap-4 border-b border-border/70 pb-4", className)}>
       <div className="min-w-0">
         {eyebrow && <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary">{eyebrow}</p>}
-        <h2 id={id} className={cn(eyebrow && "mt-2", "flex items-center gap-2 font-[family-name:var(--font-display)] text-2xl font-bold text-foreground")}>
+        <Heading id={id} className={cn(eyebrow && "mt-2", "flex items-center gap-2 font-[family-name:var(--font-display)] text-2xl font-bold text-foreground")}>
           {icon}
           {title}
-        </h2>
+        </Heading>
         {children}
       </div>
       {action && <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div>}

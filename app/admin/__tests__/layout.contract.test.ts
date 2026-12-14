@@ -20,7 +20,9 @@ describe('admin navigation shell', () => {
     expect(layoutSource).toContain('if (!staffAccessReady || !currentUser || currentUser.role === "approver") return;');
     expect(layoutSource).toContain('router.replace(currentUser.role === "staff" ? "/staff" : navigationHrefs[0] ?? "/login")');
     expect(moduleMigrationSource).toContain("('withdrawals', 'approver', TRUE)");
-    expect(readFileSync(resolve(process.cwd(), 'app/page.tsx'), 'utf8')).toContain('approver: "/admin/withdrawals"');
+    // The role-home table moved out of app/page.tsx into the shared helper both root redirects use.
+    expect(readFileSync(resolve(process.cwd(), 'lib/auth/post-login-destination.ts'), 'utf8')).toContain('approver: "/admin/withdrawals"');
+    expect(readFileSync(resolve(process.cwd(), 'app/page.tsx'), 'utf8')).toContain('roleHomePath(currentUser.role)');
   });
 
   it('keeps the sidebar fixed while the navigation list can scroll independently', () => {
@@ -98,9 +100,10 @@ describe('admin navigation shell', () => {
     expect(layoutSource).toContain('staffPermissionKeys.includes("admin.withdrawal.approve") && <NotificationBell scope="staff" allHref="/admin/notifications" />');
   });
 
-  it('keeps the responsive breakpoint and staff security destination connected', () => {
+  it('keeps the responsive breakpoint and no passkey device link', () => {
     expect(layoutSource).toContain('<div className="lg:hidden">');
-    expect(layoutSource).toContain('manageDevicesHref={staffPasskeyRequired ? staffVerificationDestination(pathname) : ""}');
+    expect(layoutSource).toContain('manageDevicesHref=""');
+    expect(layoutSource).not.toContain('passkey.manage');
     expect(layoutSource).toContain('<div className="hidden items-center gap-2 lg:flex">');
     expect(readFileSync(resolve(process.cwd(), 'components/admin/admin-mobile-actions.tsx'), 'utf8')).toContain('href={manageDevicesHref}');
   });

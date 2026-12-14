@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MALAYSIA_DESTINATIONS } from "@/lib/customer/malaysia-destinations";
-import { getPlaceHeroImage } from "@/lib/customer/place-hero-image";
+import { getPlaceHeroFocusX, getPlaceHeroImage } from "@/lib/customer/place-hero-image";
 
 describe("getPlaceHeroImage", () => {
   it("resolves the curated image for every state destination", () => {
@@ -11,20 +11,32 @@ describe("getPlaceHeroImage", () => {
     ).toBe(true);
   });
 
-  it("reuses the Explore image ahead of a legacy state database image", () => {
+  it("prefers the landscape hero ahead of a legacy state database image", () => {
     expect(
       getPlaceHeroImage({
         level: "state",
         state: "Kelantan",
         imageUrl: "https://example.com/legacy-kelantan.jpg",
       }),
-    ).toContain(
-      "/storage/v1/object/public/place-images/malaysia/kelantan-siti-khadijah-market.webp",
+    ).toContain("/storage/v1/object/public/place-images/malaysia/kelantan-wide.webp");
+  });
+
+  it("falls back to the Explore image for a state without a landscape hero", () => {
+    expect(getPlaceHeroImage({ level: "state", state: "Putrajaya", imageUrl: null })).toContain(
+      "/place-images/malaysia/putrajaya-putra-mosque.webp",
     );
   });
 
   it("does not apply a broad state image to region or POI pages", () => {
     expect(getPlaceHeroImage({ level: "region", state: "Kedah", imageUrl: null })).toBeNull();
     expect(getPlaceHeroImage({ level: "poi", state: "Kedah", imageUrl: null })).toBeNull();
+  });
+});
+
+describe("getPlaceHeroFocusX", () => {
+  it("uses the curated mobile focus for a state and centres everything else", () => {
+    expect(getPlaceHeroFocusX({ level: "state", state: "Kuala Lumpur" })).toBe("70%");
+    expect(getPlaceHeroFocusX({ level: "state", state: "Putrajaya" })).toBe("50%");
+    expect(getPlaceHeroFocusX({ level: "region", state: "Kuala Lumpur" })).toBe("50%");
   });
 });

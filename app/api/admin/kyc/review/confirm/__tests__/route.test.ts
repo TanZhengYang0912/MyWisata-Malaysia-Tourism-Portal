@@ -78,4 +78,27 @@ describe('manual passport confirmation', () => {
     expect((await POST(request({ ...payload, passport }))).status).toBe(409);
     expect(service.rpc).not.toHaveBeenCalled();
   });
+
+  it('requires livenessAccessRef and livenessConfirmed when submission.liveness_required is true', async () => {
+    single.mockResolvedValue({
+      data: { user_id: 'owner', document_type: 'passport', review_version: 7, liveness_required: true },
+      error: null,
+    });
+
+    expect((await POST(request({ ...payload, passport }))).status).toBe(422);
+    expect(service.rpc).not.toHaveBeenCalled();
+
+    const livenessRef = '33333333-3333-4333-8333-333333333333';
+    const okResponse = await POST(request({
+      ...payload,
+      passport,
+      livenessAccessRef: livenessRef,
+      livenessConfirmed: true,
+    }));
+    expect(okResponse.status).toBe(200);
+    expect(service.rpc).toHaveBeenCalledWith('stage_kyc_manual_passport_confirmation_with_ticket_v2', expect.objectContaining({
+      p_liveness_access_ref: livenessRef,
+      p_liveness_verified: true,
+    }));
+  });
 });

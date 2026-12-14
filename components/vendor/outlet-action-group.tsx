@@ -1,6 +1,6 @@
 'use client';
 
-import type { LucideIcon } from 'lucide-react';
+import type { NavIcon } from '@/components/shared/nav-icon';
 import { Button } from '@/components/ui/button';
 
 export type OutletAction = {
@@ -8,7 +8,7 @@ export type OutletAction = {
   label: string;
   onSelect: () => void;
   variant: 'primary' | 'secondary' | 'tertiary' | 'destructive';
-  icon?: LucideIcon;
+  icon?: NavIcon;
   ariaLabel?: string;
 };
 
@@ -19,10 +19,10 @@ interface Props {
 }
 
 const variantClasses: Record<OutletAction['variant'], string> = {
-  primary: 'bg-primary text-white hover:bg-primary/90',
-  secondary: 'border-primary/20 bg-secondary text-primary hover:bg-secondary/80',
+  primary: '',
+  secondary: '',
   tertiary: 'text-primary hover:bg-secondary',
-  destructive: 'border-red-200 dark:border-red-500/30 bg-card text-red-600 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-500/10',
+  destructive: '',
 };
 
 export default function OutletActionGroup({ actions, ariaLabel, layout = 'card' }: Props) {
@@ -38,9 +38,10 @@ export default function OutletActionGroup({ actions, ariaLabel, layout = 'card' 
           onClick={onSelect}
           aria-label={actionAriaLabel}
           data-outlet-action={id}
-          className={`${layout === 'detail' ? 'min-h-11 w-full rounded-xl px-4 py-2.5 text-sm' : 'min-h-11 w-full rounded-lg px-3 py-2.5 text-sm sm:min-h-10 sm:w-auto sm:px-2.5 sm:py-2 sm:text-xs'} ${layout === 'detail' && variant === 'destructive' ? 'sm:col-span-2' : ''} font-semibold ${variantClasses[variant]}`}
+          data-tone={variant === 'destructive' ? 'destructive' : undefined}
+          className={`group ${layout === 'detail' ? 'min-h-11 w-full px-4 py-2.5 text-sm' : 'min-h-11 w-full px-3.5 py-2.5 text-sm sm:min-h-10 sm:w-auto sm:px-3 sm:py-2 sm:text-xs'} ${layout === 'detail' && variant === 'destructive' ? 'sm:col-span-2' : ''} font-semibold ${variantClasses[variant]}`}
         >
-          {Icon && <Icon size={layout === 'detail' ? 15 : 16} aria-hidden="true" />}
+          {Icon && <Icon size={layout === 'detail' ? 15 : 16} className="transition-transform duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-110 motion-reduce:transform-none" aria-hidden="true" />}
           {label}
         </Button>
       ))}

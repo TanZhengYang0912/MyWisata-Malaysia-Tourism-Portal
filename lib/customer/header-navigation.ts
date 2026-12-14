@@ -1,5 +1,7 @@
 import type { LucideIcon } from "lucide-react";
-import { Bookmark, CalendarDays, Compass, FileText, Gift, Home, Inbox, Map, ReceiptText, ShieldCheck, SlidersHorizontal, Star, Store, Tag, WalletCards } from "lucide-react";
+import { ArrowRightLeft, Bookmark, Compass, FileText, Gift, Home, Inbox, Map, ReceiptText, ShieldCheck, SlidersHorizontal, Star, Store, Tag, WalletCards } from "lucide-react";
+import type { Role } from "@/backend/core/types";
+import { canAccessVendorPortal, getVendorPortalDestination } from "@/lib/auth/role-helpers";
 
 export type CustomerNavigationItem = {
   href: string;
@@ -21,8 +23,6 @@ export type CustomerAccountGroup = {
 export const CUSTOMER_NAV: CustomerNavigationItem[] = [
   { href: "/customer", label: "Home", labelKey: "navigation.home", icon: Home },
   { href: "/customer/explore", label: "Explore", labelKey: "navigation.explore", icon: Compass },
-  { href: "/customer/events", label: "Events", labelKey: "navigation.events", icon: CalendarDays },
-  { href: "/customer/vendors", label: "Vendors", labelKey: "navigation.search", icon: Store },
   { href: "/customer/trip", label: "Trip", labelKey: "navigation.trip", icon: Map },
 ];
 
@@ -65,6 +65,50 @@ export const PARTNER_MENU_ITEMS: CustomerAccountItem[] = [
   { href: "/customer/recommendations", label: "Recommend a Vendor", labelKey: "accountItems.recommendVendor", description: "Share local discoveries", icon: Star },
 ];
 
+const VENDOR_PORTAL_MENU_ITEM: CustomerAccountItem = {
+  href: "/vendor/dashboard",
+  label: "Switch to Vendor Portal",
+  labelKey: "accountItems.vendorPortal",
+  description: "Manage your business and outlets",
+  icon: ArrowRightLeft,
+};
+
+const EVENT_VENDOR_PORTAL_MENU_ITEM: CustomerAccountItem = {
+  href: "/vendor/events",
+  label: "Switch to Event Vendor Portal",
+  labelKey: "accountItems.eventVendorPortal",
+  description: "Manage your event stalls and bookings",
+  icon: ArrowRightLeft,
+};
+
+/**
+ * Returns the workspace switcher item for the customer avatar menu when the
+ * signed-in user can access a vendor portal (null for guests, pure customers,
+ * and internal staff).
+ */
+export function getVendorPortalMenuItem(
+  roles: readonly Role[] = [],
+  vendorKind?: "shop" | "event" | null,
+): CustomerAccountItem | null {
+  if (!canAccessVendorPortal(roles)) return null;
+  const destination = getVendorPortalDestination(roles, vendorKind);
+  return destination === "/vendor/events" ? EVENT_VENDOR_PORTAL_MENU_ITEM : VENDOR_PORTAL_MENU_ITEM;
+}
+
+/**
+ * Returns Store dropdown items tailored to the signed-in user's roles.
+ * Dual-role vendors hide "Become a Vendor" (since one account can only own one vendor)
+ * while keeping the Store dropdown purely C-side growth/community.
+ */
+export function getPartnerMenuItems(
+  roles: readonly Role[] = [],
+): CustomerAccountItem[] {
+  if (!canAccessVendorPortal(roles)) return PARTNER_MENU_ITEMS;
+  return PARTNER_MENU_ITEMS.filter(
+    (item) => item.href !== "/customer/profile/register-vendor",
+  );
+}
+
 export function getAllAccountRoutes(): string[] {
   return [...ACCOUNT_MENU_GROUPS.flatMap((group) => group.items.map((item) => item.href)), ...PARTNER_MENU_ITEMS.map((item) => item.href)];
 }
@@ -81,8 +125,8 @@ export function isCustomerNavActive(pathname: string, href: string, _source?: st
   // Home is exactly /customer — use strict equality so it does not light up on every sub-route.
   if (targetPath === "/customer") return pathname === "/customer";
   if (CUSTOMER_NAV.some((item) => item.href === href)) {
-    if (/^\/customer\/(activity|products|vendor|vendors|outlet|outlets)\/[^/]+/.test(pathname)) return href === "/customer/vendors";
-    if (/^\/customer\/(place|destination|experience)\/[^/]+/.test(pathname)) return href === "/customer/explore";
+    // Events, vendors and products are found through Explore, so their detail pages light it up.
+    if (/^\/customer\/(activity|products|vendor|vendors|outlet|outlets|events|place|destination|experience)\/[^/]+/.test(pathname)) return href === "/customer/explore";
   }
   return pathname === targetPath || pathname.startsWith(`${targetPath}/`);
 }

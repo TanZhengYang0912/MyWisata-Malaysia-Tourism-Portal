@@ -13,9 +13,14 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getOutletShopHref } from "@/lib/customer/shop-navigation";
-import { getBookingSlots, getComputedActivity, getOutletChoices, getProductReviews, getOutletActivities, getVendorActivities } from "@/backend/domains/catalogue";
+import { getBookingSlots, getOutletActivities, getVendorActivities } from "@/backend/domains/catalogue";
 import { buildActivityMetadata } from "@/lib/affiliate/activity-metadata";
-import { getCachedDiscoveryActivityData } from "@/lib/cache/catalogue-cache";
+import { getCachedDiscoveryActivityData, getCachedPublicProductPage } from "@/lib/cache/catalogue-cache";
+import { getRequestLocale } from "@/lib/i18n/server";
+import { createServiceClient } from "@/lib/supabase/service";
+import { readCachedPublicTranslationsFromSources, resolvePublicContentTranslations } from "@/lib/content-translations/server";
+import { translationResultKey, type PublicTranslationResult } from "@/lib/content-translations/contract";
+import { sourceHash } from "@/lib/recommendations/content-localization";
 import { ActivityDetailClient } from "./activity-detail-client";
 
 interface Props {
@@ -33,22 +38,33 @@ export default async function ActivityDetailPage({ params, searchParams }: Props
   const sp = await searchParams;
   const requestedOutletId = sp?.outletId;
   const db = await createClient();
-  const activity = await getComputedActivity(id, undefined, db, requestedOutletId);
+  // Booking slots are live availability, so they are read per request, alongside the cached public page data.
+  // Read speculatively by product id: a product that takes no bookings just has no slots.
+  const slotsPromise = getBookingSlots(id, db).catch(() => null);
+  // The product, its outlet choices and its first reviews come from the shared 60 s public cache. The
+  // outlet-specific entry is used only for one of the product's own outlets, which keeps entries bounded.
+  const defaultPage = await getCachedPublicProductPage(id, undefined);
+  const productOutletIds = defaultPage ? [defaultPage.activity.outletId, ...(defaultPage.activity.offers ?? []).map((offer) => offer.outletId)] : [];
+  const publicPage = defaultPage && requestedOutletId && requestedOutletId !== defaultPage.activity.outletId && productOutletIds.includes(requestedOutletId)
+    ? await getCachedPublicProductPage(id, requestedOutletId)
+    : defaultPage;
+  const activity = publicPage?.activity ?? null;
   // Rooms are booked only from their hotel page; old links to a room land there instead.
   if (activity?.categorySlug === "accommodation") redirect(getOutletShopHref(requestedOutletId ?? activity.outletId));
-  const [slots, reviews, outletChoices, catalogue] = activity
+  // The client pre-selects activity.outletId (the outlet toComputed() picked), and the cached reviews are scoped
+  // to that same outlet, so the first paint never shows all-outlets reviews under a single-outlet header.
+  const reviews = publicPage?.reviews ?? [];
+  const outletChoices = publicPage?.outletChoices ?? [];
+  const [bookingSlots, catalogue] = activity
     ? await Promise.all([
-        activity.requiresBooking ? getBookingSlots(activity.id, db) : Promise.resolve([]),
-        // The client pre-selects activity.outletId (the outlet toComputed()
-        // picked), so the SSR preview must be scoped to that same outlet —
-        // otherwise the first paint shows all-outlets reviews under a
-        // single-outlet header.
-        getProductReviews(activity.id, db, { outletId: activity.outletId }),
-        getOutletChoices(activity, db),
+        slotsPromise,
         // Related products come from the shared 60 s public catalogue, not a fresh full-catalogue read.
         getCachedDiscoveryActivityData(),
       ])
-    : [[], [], [], undefined];
+    : [[], undefined];
+  // A failed slot read only matters for a product that takes bookings; it fails the page as before.
+  if (activity?.requiresBooking && bookingSlots === null) throw new Error("Booking slots are unavailable");
+  const slots = activity?.requiresBooking ? bookingSlots ?? [] : [];
   const selectedOutletId = requestedOutletId && outletChoices.some((choice) => choice.outletId === requestedOutletId)
     ? requestedOutletId
     : activity?.outletId;
@@ -63,6 +79,59 @@ export default async function ActivityDetailPage({ params, searchParams }: Props
         : []
   ).filter((related) => related.categorySlug !== "accommodation");
   const relatedScope: "vendor" | "outlet" = isVendorSource && vendorId ? "vendor" : "outlet";
+  const locale = await getRequestLocale();
+  let initialProductTranslations: PublicTranslationResult[] = [];
+  const initialEntityTranslations: Record<string, PublicTranslationResult> = {};
+  if (activity) {
+    try {
+      const dbService = createServiceClient();
+      const translations = await resolvePublicContentTranslations(
+        dbService,
+        locale,
+        [{ entityType: "product", entityId: activity.id, fields: ["name", "description"] }],
+        async () => false,
+        { enqueue: false, missingJobIsPending: true },
+      );
+      initialProductTranslations = translations.map((translation) => {
+        const sourceText = translation.field === "name" ? activity.name : activity.description;
+        if (translation.sourceHash === sourceHash(sourceText)) return translation;
+        return { ...translation, translatedText: null, pending: false, status: "unavailable" };
+      });
+      const outletMap = new Map<string, string>();
+      if (activity.outlet.id && activity.outlet.name) {
+        outletMap.set(activity.outlet.id, activity.outlet.name);
+      }
+      for (const choice of outletChoices) {
+        if (choice.outletId && choice.outletName && !outletMap.has(choice.outletId)) {
+          outletMap.set(choice.outletId, choice.outletName);
+        }
+      }
+      const vendorIdForCache = activity.outlet.vendorId;
+      const vendorNameForCache = activity.outlet.vendorName;
+      const cachedEntities = await readCachedPublicTranslationsFromSources(dbService, locale, [
+        ...(vendorIdForCache && vendorNameForCache
+          ? [{
+              entityType: "vendor" as const,
+              entityId: vendorIdForCache,
+              fields: [{ field: "name" as const, sourceText: vendorNameForCache }],
+            }]
+          : []),
+        ...[...outletMap.entries()].map(([idKey, name]) => ({
+          entityType: "outlet" as const,
+          entityId: idKey,
+          fields: [{ field: "name" as const, sourceText: name }],
+        })),
+      ]);
+      for (const item of initialProductTranslations) {
+        initialEntityTranslations[translationResultKey(item.entityType, item.entityId, item.field)] = item;
+      }
+      for (const [key, value] of cachedEntities.entries()) {
+        initialEntityTranslations[key] = value;
+      }
+    } catch {
+      // The catalogue remains available when the translation cache is not.
+    }
+  }
 
   return (
     <ActivityDetailClient
@@ -73,6 +142,9 @@ export default async function ActivityDetailPage({ params, searchParams }: Props
       outletChoices={outletChoices}
       relatedProducts={relatedProducts}
       relatedScope={relatedScope}
+      initialContentLocale={locale}
+      initialProductTranslations={initialProductTranslations}
+      initialEntityTranslations={initialEntityTranslations}
     />
   );
 }

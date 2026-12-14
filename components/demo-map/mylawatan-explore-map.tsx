@@ -9,6 +9,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { Compass, Map as MapIcon, MapPin } from "lucide-react";
 import geoJson from "@/lib/demo-map/malaysia-states.json";
 import { DEMO_STATES } from "@/lib/demo-map/data";
+import { applyMapLocaleToStyle, resolveMapLocale } from "@/lib/map-locale";
 
 export const MYLAWATAN_EXPLORE_MAP_STYLE = "https://tiles.openfreemap.org/styles/liberty";
 const STATE_SOURCE_ID = "mylawatan-states";
@@ -77,7 +78,8 @@ export function MyLawatanExploreMap({
   presentation = "explore",
   stateEventCounts = {},
 }: ExploreMapProps) {
-  const { t } = useTranslation("customer");
+  const { t, i18n } = useTranslation("customer");
+  const mapLocale = resolveMapLocale(i18n?.resolvedLanguage ?? i18n?.language);
   const mapRef = useRef<MapRef | null>(null);
   const isEventsMap = presentation === "events";
   const selectedPoint = selectedStateId ? statePoint(selectedStateId) : null;
@@ -100,7 +102,14 @@ export function MyLawatanExploreMap({
     });
   }, [isEventsMap, selectedPoint, selectedStateId]);
 
+  useEffect(() => {
+    const map = mapRef.current?.getMap();
+    if (!map || typeof map.isStyleLoaded !== "function" || !map.isStyleLoaded()) return;
+    applyMapLocaleToStyle(map, mapLocale);
+  }, [mapLocale]);
+
   function handleMapLoad(event: { target: MapLibreMap }) {
+    applyMapLocaleToStyle(event.target, mapLocale);
     if (isEventsMap) {
       event.target.fitBounds([[99, 0], [120, 8]], {
         padding: { top: 64, right: 36, bottom: 42, left: 36 },
@@ -137,6 +146,7 @@ export function MyLawatanExploreMap({
         attributionControl={false}
         interactiveLayerIds={[STATE_FILL_LAYER_ID]}
         onLoad={handleMapLoad}
+        onStyleData={(event) => applyMapLocaleToStyle(event.target, mapLocale)}
         onClick={handleMapClick}
       >
         {isEventsMap && <NavigationControl position="bottom-right" showCompass showZoom={false} />}

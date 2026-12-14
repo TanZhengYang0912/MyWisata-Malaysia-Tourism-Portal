@@ -4,6 +4,7 @@ import { ArrowUpDown, ChevronDown, Clock3, Search as SearchIcon, SlidersHorizont
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { CATEGORIES, STATES_MY } from "@/backend/domains/catalogue";
+import { localizeMalaysiaState } from "@/lib/i18n/malaysia-states";
 import { CategoryIcon } from "@/components/customer/category-icon";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DialogTrigger } from "@/components/ui/dialog";
@@ -28,9 +29,10 @@ interface DiscoverySearchFieldProps {
   placeholder?: string;
   ariaLabel?: string;
   autoFocus?: boolean;
+  maxLength?: number;
 }
 
-export function DiscoverySearchField({ value, onChange, placeholder, ariaLabel, autoFocus }: DiscoverySearchFieldProps) {
+export function DiscoverySearchField({ value, onChange, placeholder, ariaLabel, autoFocus, maxLength }: DiscoverySearchFieldProps) {
   const { t } = useTranslation(ariaLabel !== undefined && placeholder !== undefined ? NO_TRANSLATION_NAMESPACES : "customer");
   const searchLabel = ariaLabel ?? t("ui.discovery.searchLabel", { ns: "customer" });
   return (
@@ -41,6 +43,7 @@ export function DiscoverySearchField({ value, onChange, placeholder, ariaLabel, 
         value={value}
         onChange={(event) => onChange(event.target.value)}
         autoFocus={autoFocus}
+        maxLength={maxLength}
         placeholder={placeholder ?? t("ui.discovery.searchPlaceholder", { ns: "customer" })}
         aria-label={searchLabel}
         className="min-w-0 flex-1 bg-transparent text-[15px] text-foreground outline-none placeholder:text-muted-foreground"
@@ -103,13 +106,15 @@ function DiscoverySortSelect<T extends string>({
  * the page passes its own sort options and owns the filter drawer; render it inside that drawer's <Dialog>.
  */
 export function DiscoveryToolbar<T extends string>({
-  query, onQueryChange, placeholder, searchLabel, filterCount = 0, filtersActive, sort, defaultSort, sortOptions, onSortChange, labels, trailing, testIds = {}, className = "",
+  query, onQueryChange, placeholder, searchLabel, maxLength, filterCount = 0, filtersActive, sort, defaultSort, sortOptions, onSortChange, labels, trailing, testIds = {}, className = "",
 }: {
   query: string;
   onQueryChange: (query: string) => void;
   /** Defaults to the shared "Type any keyword…" hint. */
   placeholder?: string;
   searchLabel?: string;
+  /** Mirrors the server-side query length limit when the page has one. */
+  maxLength?: number;
   filterCount?: number;
   filtersActive?: boolean;
   sort?: T;
@@ -129,8 +134,8 @@ export function DiscoveryToolbar<T extends string>({
   return (
     <div data-testid={testIds.bar} className={`flex flex-col gap-1 ${layout} ${className}`}>
       {searchLabel === undefined
-        ? <DiscoverySearchField value={query} onChange={onQueryChange} placeholder={placeholder} />
-        : <DiscoverySearchField value={query} onChange={onQueryChange} placeholder={placeholder} ariaLabel={searchLabel} />}
+        ? <DiscoverySearchField value={query} onChange={onQueryChange} placeholder={placeholder} maxLength={maxLength} />
+        : <DiscoverySearchField value={query} onChange={onQueryChange} placeholder={placeholder} ariaLabel={searchLabel} maxLength={maxLength} />}
       <div className={controlsLayout}>
         <DialogTrigger asChild>
           <DiscoveryFilterButton data-testid={testIds.filters} count={filterCount} active={filtersActive ?? filterCount > 0} label={labels?.filters} />
@@ -360,9 +365,9 @@ export function DiscoveryAdvancedFilters({ value, onChange, showTypeFilters = tr
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <label className="text-sm font-semibold text-foreground">
             <span>{t("ui.discovery.state")}</span>
-            <select aria-label={t("ui.discovery.state")} value={value.state ?? ""} onChange={(event) => onChange({ state: event.target.value || null })} className="mt-2 min-h-10 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm font-normal">
+            <select aria-label={t("ui.discovery.state")} value={value.state ?? ""} onChange={(event) => onChange({ state: event.target.value || null })} className="mt-2 min-h-10 w-full cursor-pointer rounded-xl border border-border bg-background px-3 py-2 text-sm font-normal">
               <option value="">{t("ui.map.allStatesTerritories")}</option>
-              {STATES_MY.filter((state) => state !== "All Malaysia").map((state) => <option key={state} value={state}>{state}</option>)}
+              {STATES_MY.filter((state) => state !== "All Malaysia").map((state) => <option key={state} value={state}>{localizeMalaysiaState(state, t)}</option>)}
             </select>
           </label>
           <label className="text-sm font-semibold text-foreground">
@@ -495,9 +500,9 @@ export function CustomerDiscoveryFilterPanel({
       <div className="space-y-3">
         <label className="block text-sm font-semibold text-foreground">
           <span>{t("ui.discovery.state")}</span>
-          <select aria-label={t("ui.discovery.state")} value={value.state ?? ""} onChange={(event) => onChange({ state: event.target.value || null })} className="mt-2 min-h-10 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm font-normal">
+          <select aria-label={t("ui.discovery.state")} value={value.state ?? ""} onChange={(event) => onChange({ state: event.target.value || null })} className="mt-2 min-h-10 w-full cursor-pointer rounded-xl border border-border bg-background px-3 py-2 text-sm font-normal">
             <option value="">{t("ui.map.allStatesTerritories")}</option>
-            {STATES_MY.filter((state) => state !== "All Malaysia").map((state) => <option key={state} value={state}>{state}</option>)}
+            {STATES_MY.filter((state) => state !== "All Malaysia").map((state) => <option key={state} value={state}>{localizeMalaysiaState(state, t)}</option>)}
           </select>
         </label>
         <div role="separator" aria-orientation="horizontal" className="h-px bg-border" />

@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Calendar } from 'lucide-react';
+import { CalendarIcon } from '@solar-icons/react/linear/calendar';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getMalaysiaDateRangeDefaults } from '@/lib/datetime/date-input';
@@ -46,12 +46,16 @@ export default function DashboardFilter() {
     : '30d';
   const selectedFilter = isCustomOpen || filter === 'custom' ? 'custom' : filter;
 
+  const triggerPillClass =
+    'vp-btn-secondary h-10 w-auto min-w-0 flex-1 cursor-pointer px-4 text-sm font-medium outline-none sm:w-[10.75rem] sm:flex-none';
+
   return (
     <div className="flex w-full min-w-0 max-w-full items-center gap-2 md:w-auto">
+      <style>{`@keyframes df-pop-in{from{opacity:0;transform:translate3d(0,-6px,0) scale(0.98)}to{opacity:1;transform:translate3d(0,0,0) scale(1)}}`}</style>
       <Select value={salesMode} onValueChange={(value) => {
         if (value !== salesMode) router.push(filterHref({ sales: value }));
       }}>
-        <SelectTrigger aria-label={t('ui.dashboard.salesScope')} className="h-10 w-auto min-w-0 flex-1 rounded-xl border-border bg-card px-3 text-sm font-medium sm:w-[10.5rem] sm:flex-none">
+        <SelectTrigger aria-label={t('ui.dashboard.salesScope')} className={triggerPillClass}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -72,7 +76,7 @@ export default function DashboardFilter() {
           if (value !== filter) router.push(filterHref({ filter: value }));
         }}
       >
-        <SelectTrigger aria-label={t('filters.dateRange')} className="h-10 w-auto min-w-0 flex-1 rounded-xl border-border bg-card px-3 text-sm font-medium sm:w-[10.5rem] sm:flex-none">
+        <SelectTrigger aria-label={t('filters.dateRange')} className={triggerPillClass}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -90,16 +94,16 @@ export default function DashboardFilter() {
             event.preventDefault();
             setIsCustomOpen((open) => !open);
           }}
-          className={`[&::-webkit-details-marker]:hidden flex size-10 cursor-pointer list-none items-center justify-center rounded-xl border border-border bg-card text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground ${filter === 'custom' || isCustomOpen ? 'bg-secondary text-primary' : ''}`}
+          className={`[&::-webkit-details-marker]:hidden group flex size-10 cursor-pointer list-none items-center justify-center outline-none ${filter === 'custom' || isCustomOpen ? 'vp-btn-secondary-active' : 'vp-btn-secondary'}`}
         >
-          <Calendar size={16} aria-hidden="true" />
+          <CalendarIcon size={17} className="transition-transform duration-150 ease-[cubic-bezier(0.2,0,0,1)] group-hover:scale-105 motion-reduce:transform-none" aria-hidden="true" />
           <span className="sr-only">{t('filters.custom')}</span>
         </summary>
-        <form id="dashboard-custom-date-filter" className="absolute right-0 top-full z-20 mt-2 w-64 rounded-xl border border-gray-200 dark:border-border bg-card p-3 shadow-xl" onSubmit={(event) => { event.preventDefault(); if (!from) return; router.push(filterHref({ filter: 'custom', from, to: to || null })); }}>
-          <p className="mb-2 text-xs font-semibold text-gray-500 dark:text-muted-foreground">{t('filters.dateRange')}</p>
-          <label className="mb-2 block text-xs text-gray-600 dark:text-muted-foreground">{t('filters.from')}<input type="date" value={from} onFocus={primeDateRange} onChange={(event) => setFrom(event.target.value)} className="mt-1 h-9 w-full rounded-lg border border-gray-200 dark:border-border px-2 text-sm" required /></label>
-          <label className="block text-xs text-gray-600 dark:text-muted-foreground">{t('filters.to')}<input type="date" value={to} min={from || undefined} onFocus={primeDateRange} onChange={(event) => setTo(event.target.value)} className="mt-1 h-9 w-full rounded-lg border border-gray-200 dark:border-border px-2 text-sm" /></label>
-          <Button type="submit" className="mt-3 min-h-11 w-full rounded-lg bg-gray-900 text-xs font-semibold text-white hover:bg-gray-800">{t('filters.applyRange')}</Button>
+        <form id="dashboard-custom-date-filter" className="absolute right-0 top-full z-20 mt-2 w-64 origin-top-right rounded-xl border border-[#EAECF0] bg-white p-4 shadow-[0_12px_32px_-8px_rgba(15,23,42,0.12),0_2px_6px_rgba(15,23,42,0.04)] animate-[df-pop-in_180ms_cubic-bezier(0.2,0,0,1)] motion-reduce:animate-none dark:border-border dark:bg-popover dark:shadow-xl" onSubmit={(event) => { event.preventDefault(); if (!from) return; setIsCustomOpen(false); router.push(filterHref({ filter: 'custom', from, to: to || null })); }}>
+          <p className="mb-2.5 text-xs font-semibold text-muted-foreground">{t('filters.dateRange')}</p>
+          <label className="mb-2.5 block text-xs font-medium text-muted-foreground">{t('filters.from')}<input type="date" value={from} onFocus={primeDateRange} onChange={(event) => setFrom(event.target.value)} className="mt-1 h-9 w-full rounded-lg border border-[#EAECF0] bg-[#F8FAFC] px-3 text-sm text-foreground transition-colors focus-visible:border-[#0F1B4C]/35 focus-visible:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 dark:border-border dark:bg-muted" required /></label>
+          <label className="block text-xs font-medium text-muted-foreground">{t('filters.to')}<input type="date" value={to} min={from || undefined} onFocus={primeDateRange} onChange={(event) => setTo(event.target.value)} className="mt-1 h-9 w-full rounded-lg border border-[#EAECF0] bg-[#F8FAFC] px-3 text-sm text-foreground transition-colors focus-visible:border-[#0F1B4C]/35 focus-visible:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 dark:border-border dark:bg-muted" /></label>
+          <Button type="submit" className="mt-3.5 min-h-9 w-full text-xs font-semibold">{t('filters.applyRange')}</Button>
         </form>
       </details>
     </div>

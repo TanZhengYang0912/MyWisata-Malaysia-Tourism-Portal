@@ -1,7 +1,8 @@
 import type { AdminKycSubmission, AdminKycSubmissionDetail } from '@/backend/core/types';
+import { parseAdminKycLivenessSummary } from './liveness-policy';
 
 export const ADMIN_KYC_SUBMISSION_SELECT = 'id,user_id,document_type,status,queue_position,created_at,reviewed_at,reviewer_id,review_reason_code,review_reason_detail,kyc_submission_documents(side),kyc_ocr_results(status,holder_name,document_number_last4,expiry_date,confidence,mismatch_fields,issuer_country,nationality,mrz_status,visual_comparison_status,processed_at)';
-export const ADMIN_KYC_SUBMISSION_DETAIL_SELECT = `kyc_prescreening_jobs(status,outcome,updated_at),assigned_to,claimed_at,legal_name_snapshot,email_snapshot,phone_snapshot,identity_snapshot_captured_at,${ADMIN_KYC_SUBMISSION_SELECT}`;
+export const ADMIN_KYC_SUBMISSION_DETAIL_SELECT = `kyc_prescreening_jobs(status,outcome,updated_at),assigned_to,claimed_at,legal_name_snapshot,email_snapshot,phone_snapshot,identity_snapshot_captured_at,liveness_required,${ADMIN_KYC_SUBMISSION_SELECT}`;
 
 export type AdminKycSubmissionRow = {
   id: string;
@@ -71,10 +72,15 @@ export type AdminKycSubmissionDetailRow = AdminKycSubmissionRow & {
   email_snapshot: string | null;
   phone_snapshot: string | null;
   identity_snapshot_captured_at: string | null;
+  liveness_required?: boolean | null;
 };
 
-export function mapAdminKycSubmissionDetail(row: AdminKycSubmissionDetailRow): AdminKycSubmissionDetail {
+export function mapAdminKycSubmissionDetail(
+  row: AdminKycSubmissionDetailRow,
+  livenessRaw?: unknown,
+): AdminKycSubmissionDetail {
   const precheck = row.kyc_prescreening_jobs?.toSorted((a, b) => b.updated_at.localeCompare(a.updated_at))[0];
+  const parsedLiveness = parseAdminKycLivenessSummary(livenessRaw);
   return {
     ...mapAdminKycSubmission(row),
     precheck: precheck ? { status: precheck.status, outcome: precheck.outcome, updatedAt: precheck.updated_at } : null,
@@ -86,5 +92,19 @@ export function mapAdminKycSubmissionDetail(row: AdminKycSubmissionDetailRow): A
       phone: row.phone_snapshot ?? null,
       capturedAt: row.identity_snapshot_captured_at ?? null,
     },
+    ...(parsedLiveness ? { liveness: parsedLiveness } : row.liveness_required === true ? {
+      liveness: {
+        required: true,
+        status: 'missing',
+        challengeVersion: null,
+        promptSteps: [],
+        recordedAt: null,
+        mimeType: null,
+        byteSize: null,
+        durationMs: null,
+        videoAvailable: false,
+        purgedAt: null,
+      },
+    } : {}),
   };
 }

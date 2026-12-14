@@ -10,11 +10,17 @@ describe('validateReviewReason', () => {
     });
   });
 
-  it('does not permit suspected tampering as an information request', () => {
+  it('does not permit suspected tampering or liveness face mismatch as an information request', () => {
     expect(validateReviewReason('request_info', 'document_suspected_tampering', null)).toEqual({
       ok: false,
       error: 'reason_code_not_allowed',
     });
+    expect(validateReviewReason('request_info', 'liveness_face_mismatch', null)).toEqual({
+      ok: false,
+      error: 'reason_code_not_allowed',
+    });
+    expect(validateReviewReason('request_info', 'liveness_challenge_failed', null)).toEqual({ ok: true });
+    expect(validateReviewReason('request_info', 'liveness_video_unusable', null)).toEqual({ ok: true });
   });
 
   it('accepts a standard rejection reason without detail', () => {

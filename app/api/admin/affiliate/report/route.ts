@@ -14,25 +14,22 @@
 // browser save-file dialog). Error paths still use apiFail(), matching
 // that same precedent.
 
-import { createClient } from '@/lib/supabase/server';
+import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { apiFail } from '@/lib/validation/schemas';
-import { isSuperAdmin } from '@/lib/affiliate/admin-guard';
 import { getAdminAffiliateAttributionPage, getAffiliateAdminStats } from '@/lib/affiliate/admin-stats';
 import { getFraudCounters } from '@/lib/affiliate/fraud';
 import { getFraudAnalytics, type FraudAnalyticsRange } from '@/lib/affiliate/fraud-analytics';
 import { generateAffiliateReportPdf } from '@/lib/pdf/affiliate-report';
+import { getRequestLocale } from '@/lib/i18n/server';
 
 const VALID_RANGES: FraudAnalyticsRange[] = ['7d', '30d', '90d'];
 
 export async function GET(request: Request) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
-  if (!(await isSuperAdmin(supabase, user.id))) {
-    return apiFail('FORBIDDEN', 'Only Super Admin can export the affiliate report', 403);
-  }
+  const { response } = await requireStaffPermission('admin.affiliate.manage');
+  if (response) return response;
 
+  const locale = await getRequestLocale();
   const rangeParam = new URL(request.url).searchParams.get('range');
   const range: FraudAnalyticsRange = VALID_RANGES.includes(rangeParam as FraudAnalyticsRange)
     ? (rangeParam as FraudAnalyticsRange)
@@ -63,7 +60,7 @@ export async function GET(request: Request) {
       stats,
       fraudCounters,
       fraudAnalytics,
-    });
+    }, locale);
   } catch {
     return apiFail('UNAVAILABLE', 'Affiliate report data is temporarily unavailable', 503);
   }

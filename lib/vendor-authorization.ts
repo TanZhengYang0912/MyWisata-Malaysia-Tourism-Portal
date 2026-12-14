@@ -2,7 +2,7 @@ import { type SupabaseClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { apiFail, databaseUuidSchema } from '@/lib/validation/schemas';
-import { activeEventStaffCampaignIds } from '@/lib/events/event-staff';
+import { activeEventStaffLocationIds } from '@/lib/events/event-staff';
 
 export type VendorRole = 'vendor_owner' | 'outlet_manager' | 'event_staff';
 
@@ -16,14 +16,25 @@ export interface VendorAuthorizationOptions {
   /** Require an approved merchant before exposing operational data or mutations. */
   requireApproved?: boolean;
   /**
-   * Event staff (event_staff_members) may scan one vendor's event pickups.
+   * Event staff (event_staff_members) may scan one vendor's event pickups at their stalls.
    * Only the scanner resolve and fulfil-event-pickup routes opt in; the
    * allowlist is pinned by app/api/__tests__/event-staff-access.contract.test.ts.
    */
   allowEventStaff?: boolean;
+  /**
+   * Skip fetching the owner's outlet IDs on routes that only verify vendor-level
+   * ownership (e.g. event poster uploads), saving a sequential database round trip.
+   * Defaults to true.
+   */
+  includeOutlets?: boolean;
 }
 
 const EVENT_VENDOR_FORBIDDEN = () => apiFail('EVENT_VENDOR_FORBIDDEN', 'This feature is not available to event vendors', 403);
+
+function authDbFail(context: string, error: { message?: string } | Error | null | undefined) {
+  console.error(`[vendor-auth] ${context}:`, error?.message ?? error);
+  return apiFail('DB_ERROR', 'Unable to verify merchant access', 500);
+}
 
 export interface VendorAccess {
   userId: string;
@@ -32,8 +43,8 @@ export interface VendorAccess {
   outletIds: string[];
   isOwner: boolean;
   isOutletManager: boolean;
-  /** Campaigns an event_staff caller may scan for; empty for owners and managers. */
-  eventCampaignIds: string[];
+  /** Stalls (event locations) an event_staff caller may scan for; empty for owners and managers. */
+  eventLocationIds: string[];
   authDb: SupabaseClient;
   serviceDb: SupabaseClient;
 }
@@ -72,11 +83,11 @@ async function eventStaffAccess(
   options: VendorAuthorizationOptions,
 ): Promise<AccessResult | null> {
   const serviceDb = createServiceClient() as SupabaseClient;
-  const staff = await activeEventStaffCampaignIds(serviceDb, userId, vendorId);
-  if (staff.error) return { ok: false, response: apiFail('DB_ERROR', staff.error.message, 500) };
-  if (!staff.campaignIds.length) return null;
+  const staff = await activeEventStaffLocationIds(serviceDb, userId, vendorId);
+  if (staff.error) return { ok: false, response: authDbFail('event staff lookup failed', staff.error) };
+  if (!staff.locationIds.length) return null;
   const { data: vendor, error } = await serviceDb.from('vendors').select('id,status,kind').eq('id', vendorId).maybeSingle();
-  if (error) return { ok: false, response: apiFail('DB_ERROR', error.message, 500) };
+  if (error) return { ok: false, response: authDbFail('event staff vendor lookup failed', error) };
   if (vendor?.kind === 'event' && !options.allowEventVendor) return { ok: false, response: EVENT_VENDOR_FORBIDDEN() };
   if (!vendor || vendor.status !== 'approved') return { ok: false, response: apiFail('FORBIDDEN', 'Vendor is not available in your assigned scope', 403) };
   return {
@@ -88,7 +99,7 @@ async function eventStaffAccess(
       outletIds: [],
       isOwner: false,
       isOutletManager: false,
-      eventCampaignIds: staff.campaignIds,
+      eventLocationIds: staff.locationIds,
       authDb,
       serviceDb,
     },
@@ -116,13 +127,13 @@ export async function authorizeVendor(
     .select('id,owner_id,status,kind')
     .eq('id', vendorId)
     .maybeSingle();
-  if (vendorError) return { ok: false, response: apiFail('DB_ERROR', vendorError.message, 500) };
+  if (vendorError) return { ok: false, response: authDbFail('vendor lookup failed', vendorError) };
   if (vendor?.kind === 'event' && !options.allowEventVendor) return { ok: false, response: EVENT_VENDOR_FORBIDDEN() };
   if (!vendor) {
     if (!allowedRoles.includes('outlet_manager')) return { ok: false, response: apiFail('NOT_FOUND', 'Vendor not found', 404) };
 
     const managerScope = await getManagerOutletIds(authDb, user.id, vendorId);
-    if (managerScope.error) return { ok: false, response: apiFail('DB_ERROR', managerScope.error.message, 500) };
+    if (managerScope.error) return { ok: false, response: authDbFail('manager scope lookup failed', managerScope.error) };
     if (!managerScope.outletIds.length) {
       const staffAccess = options.allowEventStaff ? await eventStaffAccess(authDb, user.id, vendorId, options) : null;
       return staffAccess ?? { ok: false, response: apiFail('FORBIDDEN', 'You are not assigned to an outlet in this vendor', 403) };
@@ -137,7 +148,7 @@ export async function authorizeVendor(
       .select('id,status,kind')
       .eq('id', vendorId)
       .maybeSingle();
-    if (scopedVendorError) return { ok: false, response: apiFail('DB_ERROR', scopedVendorError.message, 500) };
+    if (scopedVendorError) return { ok: false, response: authDbFail('scoped vendor lookup failed', scopedVendorError) };
     if (scopedVendor?.kind === 'event' && !options.allowEventVendor) return { ok: false, response: EVENT_VENDOR_FORBIDDEN() };
     if (!scopedVendor || scopedVendor.status !== 'approved') return { ok: false, response: apiFail('FORBIDDEN', 'Vendor is not available in your assigned scope', 403) };
 
@@ -150,7 +161,7 @@ export async function authorizeVendor(
         outletIds: managerScope.outletIds,
         isOwner: false,
         isOutletManager: true,
-        eventCampaignIds: [],
+        eventLocationIds: [],
         authDb,
         serviceDb,
       },
@@ -160,18 +171,22 @@ export async function authorizeVendor(
     if (options.requireApproved && vendor.status !== 'approved') {
       return { ok: false, response: apiFail('FORBIDDEN', 'Vendor operations require an approved merchant', 403) };
     }
-    const { data: outlets, error } = await authDb.from('outlets').select('id').eq('vendor_id', vendorId);
-    if (error) return { ok: false, response: apiFail('DB_ERROR', error.message, 500) };
+    let outletIds: string[] = [];
+    if (options.includeOutlets !== false) {
+      const { data: outlets, error } = await authDb.from('outlets').select('id').eq('vendor_id', vendorId);
+      if (error) return { ok: false, response: authDbFail('owner outlets lookup failed', error) };
+      outletIds = (outlets || []).map((outlet: { id: string }) => outlet.id);
+    }
     return {
       ok: true,
       access: {
         userId: user.id,
         vendorId,
         role: 'vendor_owner',
-        outletIds: (outlets || []).map((outlet: { id: string }) => outlet.id),
+        outletIds,
         isOwner: true,
         isOutletManager: false,
-        eventCampaignIds: [],
+        eventLocationIds: [],
         authDb,
         serviceDb: createServiceClient() as SupabaseClient,
       },
@@ -185,7 +200,7 @@ export async function authorizeVendor(
   }
 
   const managerScope = await getManagerOutletIds(authDb, user.id, vendorId);
-  if (managerScope.error) return { ok: false, response: apiFail('DB_ERROR', managerScope.error.message, 500) };
+  if (managerScope.error) return { ok: false, response: authDbFail('manager scope lookup failed', managerScope.error) };
   if (!managerScope.outletIds.length) {
     const staffAccess = options.allowEventStaff ? await eventStaffAccess(authDb, user.id, vendorId, options) : null;
     return staffAccess ?? { ok: false, response: apiFail('FORBIDDEN', 'You are not assigned to an outlet in this vendor', 403) };
@@ -200,7 +215,7 @@ export async function authorizeVendor(
       outletIds: managerScope.outletIds,
       isOwner: false,
       isOutletManager: true,
-      eventCampaignIds: [],
+      eventLocationIds: [],
       authDb,
       serviceDb: createServiceClient() as SupabaseClient,
     },
@@ -231,7 +246,7 @@ export async function authorizeVendorProductWrite(
   if (options.allowOwnerSetup) {
     const { data, error } = await result.access.authDb.from('vendors')
       .select('status').eq('id', vendorId).maybeSingle();
-    if (error) return { ok: false, response: apiFail('DB_ERROR', error.message, 500) };
+    if (error) return { ok: false, response: authDbFail('vendor status lookup failed', error) };
     if (data && ['pending', 'rejected'].includes(data.status)) return result;
   }
   return { ok: false, response: apiFail('FORBIDDEN', 'Product changes require an assigned outlet manager', 403) };

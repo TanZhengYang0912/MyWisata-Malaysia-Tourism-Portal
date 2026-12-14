@@ -21,6 +21,7 @@ type RecommendationRow = {
   contact_email: string | null;
   contact_phone: string | null;
   category_id: string | null;
+  resolved_place_id: string | null;
   latitude: number | null;
   longitude: number | null;
   categories: { id: string; name: string; slug: string } | Array<{ id: string; name: string; slug: string }> | null;
@@ -91,7 +92,7 @@ export async function POST(request: Request) {
 
   const { data: recommendation, error: recommendationError } = await service
     .from('vendor_recommendations')
-    .select('id,vendor_name,status,description,why_recommend,location_name,formatted_address,vendor_address,contact_email,contact_phone,category_id,latitude,longitude,categories(id,name,slug)')
+    .select('id,vendor_name,status,description,why_recommend,location_name,formatted_address,vendor_address,contact_email,contact_phone,category_id,resolved_place_id,latitude,longitude,categories(id,name,slug)')
     .eq('id', invite.recommendationId)
     .maybeSingle();
   if (recommendationError || !recommendation || !['approved', 'invited'].includes(recommendation.status)) {
@@ -112,16 +113,21 @@ export async function POST(request: Request) {
     .is('removed_at', null)
     .order('sort_order', { ascending: true });
 
-  const signedImages = await Promise.all(
-    ((imageRows ?? []) as Array<{ id: string; storage_path: string }>).map(async (image) => {
-      const { data } = await service.storage
-        .from('recommendation-images')
-        .createSignedUrl(image.storage_path, 600);
-      return data?.signedUrl ? { id: image.id, signedUrl: data.signedUrl } : null;
-    }),
-  );
   const row = recommendation as unknown as RecommendationRow;
   const recommendationCategory = category(row.categories);
+  const [signedImages, resolvedPlaceResult] = await Promise.all([
+    Promise.all(
+      ((imageRows ?? []) as Array<{ id: string; storage_path: string }>).map(async (image) => {
+        const { data } = await service.storage
+          .from('recommendation-images')
+          .createSignedUrl(image.storage_path, 600);
+        return data?.signedUrl ? { id: image.id, signedUrl: data.signedUrl } : null;
+      }),
+    ),
+    row.resolved_place_id
+      ? service.from('places').select('name').eq('id', row.resolved_place_id).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
 
   return apiOk(buildVendorInvitePreview({
     inviteEmail: invite.email,
@@ -136,6 +142,7 @@ export async function POST(request: Request) {
       locationName: row.location_name,
       formattedAddress: row.formatted_address,
       fallbackAddress: row.vendor_address,
+      resolvedPlaceName: (resolvedPlaceResult.data as { name?: string | null } | null)?.name ?? null,
       latitude: row.latitude,
       longitude: row.longitude,
       contactEmail: row.contact_email,

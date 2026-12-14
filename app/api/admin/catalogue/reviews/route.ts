@@ -2,6 +2,7 @@ import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
 import { contentReviewSchema } from '@/lib/validation/vendor-schemas';
 import { createServiceClient } from '@/lib/supabase/service';
 import { scheduleEmailDelivery } from '@/lib/email/events';
+import { scheduleProductTranslation } from '@/lib/content-translations/worker';
 import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { revalidateTag } from 'next/cache';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -11,6 +12,7 @@ const queueQuerySchema = z.object({
   page: z.coerce.number().int().min(1).max(100000).default(1),
   pageSize: z.coerce.number().int().refine((value) => value === 10 || value === 25 || value === 50).default(10),
   entityType: z.enum(['outlet', 'product', 'voucher', 'hotel_profile']).optional(),
+  voucherCode: z.string().trim().min(3).max(50).toUpperCase().optional(),
 });
 
 async function requireCatalogueReview(): Promise<{ error: Response } | { db: SupabaseClient; serviceDb: ReturnType<typeof createServiceClient> }> {
@@ -26,7 +28,17 @@ export async function GET(request: Request) {
   const { serviceDb: db } = auth;
   const parsed = queueQuerySchema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
   if (!parsed.success) return apiFail('VALIDATION_FAILED', 'Invalid catalogue queue filters', 422, parsed.error.flatten());
-  const { page, pageSize, entityType } = parsed.data;
+  const { page, pageSize, entityType, voucherCode } = parsed.data;
+  if (voucherCode) {
+    const { data: voucher, error: voucherError } = await db.from('vouchers')
+      .select('id,code,name,vendor_id,created_at,updated_at')
+      .eq('code', voucherCode)
+      .eq('review_status', 'approved')
+      .maybeSingle();
+    if (voucherError) return apiFail('DB_ERROR', 'Unable to look up the voucher', 500);
+    if (!voucher) return apiFail('NOT_FOUND', 'Approved voucher not found', 404);
+    return apiOk(voucher);
+  }
   const { data, error } = await db.rpc('list_catalogue_review_queue', {
     p_page: page,
     p_page_size: pageSize,
@@ -65,12 +77,19 @@ export async function POST(request: Request) {
 
   const receipt = data as { reviewId: string; entityId: string; entityType: string; status: string; reviewedBy: string; reviewedAt: string; vendorId: string | null };
   if (!receipt?.reviewId) return apiFail('DB_ERROR', 'Review transaction returned no receipt', 500);
-  if (entityType === 'hotel_profile' || entityType === 'product') {
+  if (entityType === 'hotel_profile' || entityType === 'product' || entityType === 'outlet') {
     try { revalidateTag('activities', { expire: 0 }); }
     catch { console.warn('[catalogue-review] committed decision requires cache refresh'); }
   }
+  if (entityType === 'outlet' || entityType === 'hotel_profile') {
+    try { revalidateTag('outlets', { expire: 0 }); revalidateTag('vendors', { expire: 0 }); }
+    catch { console.warn('[catalogue-review] committed decision requires outlet cache refresh'); }
+  }
   // The review transaction already persisted the owner notification and email.
   if (receipt.vendorId) scheduleEmailDelivery();
+  if (entityType === 'product' && receipt.status === 'approved') {
+    scheduleProductTranslation(entityId);
+  }
 
   return apiOk({ ...receipt, id: entityId, review_status: receipt.status });
 }

@@ -30,7 +30,7 @@ describe('staff verification routing', () => {
     expect(safeStaffVerificationNext('/admin/withdrawals')).toBe('/admin/withdrawals');
     expect(safeStaffVerificationNext('/staff')).toBe('/staff');
     for (const path of ['//evil.example','https://evil.example','/customer','/admin/../customer','/admin\\evil','/api/admin']) expect(safeStaffVerificationNext(path)).toBe('/admin/dashboard');
-    expect(staffVerificationDestination('/admin/withdrawals')).toBe('/auth/staff-verification?next=%2Fadmin%2Fwithdrawals');
+    expect(staffVerificationDestination('/admin/withdrawals')).toBe('/staff-login?next=%2Fadmin%2Fwithdrawals');
   });
   it('covers admin pages and APIs without blocking customer/vendor ownership paths', () => {
     for (const path of ['/admin','/admin/refunds','/staff','/api/admin/users','/api/admin-ai/ask']) expect(isStaffProtectedPath(path)).toBe(true);

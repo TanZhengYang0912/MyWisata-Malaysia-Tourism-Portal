@@ -22,7 +22,7 @@ describe('GET /api/cron/process-content-translation-jobs', () => {
       headers: { authorization: 'Bearer test-cron-secret' },
     }));
     expect(response.status).toBe(200);
-    expect(worker.process).toHaveBeenCalledWith(4);
+    expect(worker.process).toHaveBeenCalledWith(8, { includeMaintenance: true });
     expect(await response.json()).toEqual({ claimed: 2, completed: 1, deferred: 1, superseded: 0 });
   });
 });

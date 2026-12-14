@@ -1,14 +1,10 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
-const getUser = vi.fn();
-const createClient = vi.fn();
-vi.mock('@/lib/supabase/server', () => ({ createClient }));
-
 const createServiceClient = vi.fn();
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient }));
 
-const isSuperAdmin = vi.fn();
-vi.mock('@/lib/affiliate/admin-guard', () => ({ isSuperAdmin }));
+const requireStaffPermission = vi.fn();
+vi.mock('@/lib/staff-permissions/server', () => ({ requireStaffPermission }));
 
 const rejectAttribution = vi.fn();
 vi.mock('@/lib/affiliate/clearing', () => ({ rejectAttribution }));
@@ -32,27 +28,25 @@ function call(body?: unknown) {
 describe('POST /api/admin/affiliate/attributions/[id]/reject', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    getUser.mockResolvedValue({ data: { user: { id: 'admin-1' } } });
-    createClient.mockResolvedValue({ auth: { getUser } });
+    requireStaffPermission.mockResolvedValue({ db: {}, user: { id: 'admin-1' }, response: null });
     createServiceClient.mockReturnValue({});
   });
 
   it('requires sign-in', async () => {
-    getUser.mockResolvedValue({ data: { user: null } });
+    requireStaffPermission.mockResolvedValue({ db: {}, user: null, response: new Response(null, { status: 401 }) });
     const response = await call();
     expect(response.status).toBe(401);
     expect(rejectAttribution).not.toHaveBeenCalled();
   });
 
-  it('rejects a caller who is not super_admin', async () => {
-    isSuperAdmin.mockResolvedValue(false);
+  it('rejects a caller without admin.affiliate.manage', async () => {
+    requireStaffPermission.mockResolvedValue({ db: {}, user: { id: 'u' }, response: new Response(null, { status: 403 }) });
     const response = await call();
     expect(response.status).toBe(403);
     expect(rejectAttribution).not.toHaveBeenCalled();
   });
 
   it('rejects a pending attribution with no reason', async () => {
-    isSuperAdmin.mockResolvedValue(true);
     rejectAttribution.mockResolvedValue({ rejected: true });
 
     const response = await call({});
@@ -64,7 +58,6 @@ describe('POST /api/admin/affiliate/attributions/[id]/reject', () => {
   });
 
   it('passes a reason through when provided', async () => {
-    isSuperAdmin.mockResolvedValue(true);
     rejectAttribution.mockResolvedValue({ rejected: true });
 
     await call({ reason: 'Looks like self-referral via a second account' });
@@ -73,14 +66,12 @@ describe('POST /api/admin/affiliate/attributions/[id]/reject', () => {
   });
 
   it('rejects an empty-string reason (schema requires at least 1 char if present)', async () => {
-    isSuperAdmin.mockResolvedValue(true);
     const response = await call({ reason: '' });
     expect(response.status).toBe(422);
     expect(rejectAttribution).not.toHaveBeenCalled();
   });
 
   it('returns 400 when the attribution is already resolved', async () => {
-    isSuperAdmin.mockResolvedValue(true);
     rejectAttribution.mockResolvedValue({ rejected: false, error: 'Attribution is not pending (already resolved)' });
 
     const response = await call();

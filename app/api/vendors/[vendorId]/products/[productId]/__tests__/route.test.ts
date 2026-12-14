@@ -48,6 +48,9 @@ describe('PATCH vendor product shared outlet scope', () => {
       maybeSingle: vi.fn().mockResolvedValue({
         data: {
           id: productId,
+          review_status: 'approved',
+          status: 'archived',
+          updated_at: '2026-12-11T00:00:00Z',
           outlet_id: null,
           outlet_offers: [{ outlet_id: assignedOutletId, status: 'active' }],
         },
@@ -58,7 +61,7 @@ describe('PATCH vendor product shared outlet scope', () => {
       update: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
       select: vi.fn().mockReturnThis(),
-      single: vi.fn().mockResolvedValue({ data: { id: productId, status: 'active' }, error: null }),
+      maybeSingle: vi.fn().mockResolvedValue({ data: { id: productId, status: 'active' }, error: null }),
     };
     mocks.from.mockImplementation((table: string) => table === 'products' && mocks.from.mock.calls.length === 1 ? productQuery : updateQuery);
   });
@@ -81,14 +84,14 @@ describe('PATCH vendor product shared outlet scope', () => {
       in: vi.fn().mockReturnThis(),
       or: vi.fn().mockReturnThis(),
       maybeSingle: vi.fn().mockResolvedValue({ data: {
-        id: productId, outlet_id: null, outlet_offers: [{ outlet_id: assignedOutletId, status: 'active' }],
+        id: productId, outlet_id: null, review_status: 'approved', outlet_offers: [{ outlet_id: assignedOutletId, status: 'active' }],
       }, error: null }),
     };
     const updateQuery = {
       update: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
       select: vi.fn().mockReturnThis(),
-      single: vi.fn().mockResolvedValue({ data: null, error: { message: 'write failed' } }),
+      maybeSingle: vi.fn().mockResolvedValue({ data: null, error: { message: 'write failed' } }),
     };
     mocks.from.mockImplementationOnce(() => productQuery).mockImplementationOnce(() => updateQuery);
 
@@ -99,6 +102,91 @@ describe('PATCH vendor product shared outlet scope', () => {
 
     expect(response.status).toBe(500);
     expect(mocks.revalidateTag).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['food', { name: 'Edited listing' }, { name: 'Edited listing' }],
+    ['tours', { basePrice: 29 }, { base_price: 29 }],
+    ['tours', { name: 'Edited listing' }, { name: 'Edited listing', review_status: 'pending_review', status: 'inactive' }],
+    ['food', { name: 'Current listing', basePrice: 25 }, null],
+  ])('moderates %s edits based on the fields that changed', async (slug, body, expectedUpdate) => {
+    const version = '2026-12-11T00:00:00Z';
+    const product = {
+      id: productId, outlet_id: assignedOutletId, name: 'Current listing', base_price: 25,
+      review_status: 'approved', status: 'active', product_type: slug === 'food' ? 'food' : 'activity',
+      requires_booking: false, categories: { slug }, updated_at: version,
+    };
+    const productQuery = {
+      select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), or: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: product, error: null }),
+    };
+    const updateQuery = {
+      update: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), select: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: { ...product, ...expectedUpdate }, error: null }),
+    };
+    mocks.from.mockReturnValueOnce(productQuery);
+    if (expectedUpdate) mocks.from.mockReturnValueOnce(updateQuery);
+
+    const response = await PATCH(
+      new Request('http://localhost', { method: 'PATCH', body: JSON.stringify(body) }),
+      { params: Promise.resolve({ vendorId, productId }) },
+    );
+
+    expect(response.status).toBe(200);
+    if (expectedUpdate) {
+      expect(updateQuery.update).toHaveBeenCalledWith(expectedUpdate);
+      expect(updateQuery.eq).toHaveBeenCalledWith('updated_at', version);
+    } else {
+      expect(updateQuery.update).not.toHaveBeenCalled();
+      expect(mocks.revalidateTag).not.toHaveBeenCalled();
+    }
+  });
+
+  it('does not persist active status when a combined content edit and activation sends an inactive high-risk listing to pending review', async () => {
+    const version = '2026-12-11T00:00:00Z';
+    const product = {
+      id: productId,
+      outlet_id: assignedOutletId,
+      name: 'Current tour',
+      base_price: 25,
+      review_status: 'approved',
+      status: 'inactive',
+      product_type: 'activity',
+      requires_booking: false,
+      categories: { slug: 'tours' },
+      updated_at: version,
+    };
+    const productQuery = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      or: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: product, error: null }),
+    };
+    const updateQuery = {
+      update: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      select: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({
+        data: { ...product, name: 'Updated tour', review_status: 'pending_review', status: 'inactive' },
+        error: null,
+      }),
+    };
+    mocks.from.mockReturnValueOnce(productQuery).mockReturnValueOnce(updateQuery);
+
+    const response = await PATCH(
+      new Request('http://localhost', {
+        method: 'PATCH',
+        body: JSON.stringify({ name: 'Updated tour', status: 'active' }),
+      }),
+      { params: Promise.resolve({ vendorId, productId }) },
+    );
+
+    expect(response.status).toBe(200);
+    expect(updateQuery.update).toHaveBeenCalledWith({
+      name: 'Updated tour',
+      review_status: 'pending_review',
+    });
+    expect(updateQuery.update).not.toHaveBeenCalledWith(expect.objectContaining({ status: 'active' }));
   });
 
   it('invalidates the customer catalogue after a successful product archive', async () => {
@@ -135,7 +223,7 @@ describe('PATCH vendor product shared outlet scope', () => {
       }),
       eq: vi.fn().mockReturnThis(),
       select: vi.fn().mockReturnThis(),
-      single: vi.fn().mockResolvedValue({ data: { id: productId, review_status: 'draft', status: 'inactive' }, error: null }),
+      maybeSingle: vi.fn().mockResolvedValue({ data: { id: productId, review_status: 'draft', status: 'inactive' }, error: null }),
     };
     const productQuery = {
       select: vi.fn().mockReturnThis(),
@@ -178,7 +266,7 @@ describe('PATCH vendor product shared outlet scope', () => {
       }),
       eq: vi.fn().mockReturnThis(),
       select: vi.fn().mockReturnThis(),
-      single: vi.fn().mockResolvedValue({ data: { id: productId }, error: null }),
+      maybeSingle: vi.fn().mockResolvedValue({ data: { id: productId }, error: null }),
     };
     const productQuery = {
       select: vi.fn().mockReturnThis(),
@@ -241,10 +329,6 @@ describe('PATCH vendor product shared outlet scope', () => {
       select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), or: vi.fn().mockReturnThis(),
       maybeSingle: vi.fn().mockResolvedValue({ data: product, error: null }),
     };
-    const productUpdateQuery = {
-      update: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), select: vi.fn().mockReturnThis(),
-      single: vi.fn().mockResolvedValue({ data: product, error: null }),
-    };
     const productStatusQuery = {
       select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(),
       maybeSingle: vi.fn().mockResolvedValue({ data: product, error: null }),
@@ -269,13 +353,13 @@ describe('PATCH vendor product shared outlet scope', () => {
     const inventoryQuery = {
       select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(),
       maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
-      upsert: vi.fn().mockImplementation((payload) => { inventoryPayload = payload; return Promise.resolve({ error: null }); }),
+      insert: vi.fn().mockImplementation((payload) => { inventoryPayload = payload; return Promise.resolve({ error: null }); }),
     };
 
     mocks.from.mockImplementation((table: string) => {
       const call = callCounts.get(table) ?? 0;
       callCounts.set(table, call + 1);
-      if (table === 'products') return [productScopeQuery, productUpdateQuery, productStatusQuery, productStatusUpdate][call];
+      if (table === 'products') return [productScopeQuery, productStatusQuery, productStatusUpdate][call];
       if (table === 'product_variants') return [noDefaultVariantQuery, variantInsertQuery, statusVariantsQuery][call];
       if (table === 'inventory') return inventoryQuery;
       throw new Error(`Unexpected table ${table}`);
@@ -302,7 +386,7 @@ describe('PATCH vendor product shared outlet scope', () => {
     };
     const updateQuery = {
       update: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), select: vi.fn().mockReturnThis(),
-      single: vi.fn().mockResolvedValue({ data: { id: productId }, error: null }),
+      maybeSingle: vi.fn().mockResolvedValue({ data: { id: productId }, error: null }),
     };
     mocks.from.mockImplementationOnce(() => productQuery).mockImplementationOnce(() => updateQuery);
 
@@ -328,7 +412,7 @@ describe('PATCH vendor product shared outlet scope', () => {
     };
     const productUpdateQuery = {
       update: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), select: vi.fn().mockReturnThis(),
-      single: vi.fn().mockResolvedValue({ data: product, error: null }),
+      maybeSingle: vi.fn().mockResolvedValue({ data: product, error: null }),
     };
     const variantQuery = {
       select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(),
@@ -356,6 +440,111 @@ describe('PATCH vendor product shared outlet scope', () => {
 
     expect(response.status).toBe(200);
     expect(inventoryUpdate).toEqual({ low_stock_threshold: 2 });
+  });
+
+  it('rejects enabling requiresBooking on a non-bookable product or switching a bookable activity to product without disabling booking', async () => {
+    const retailQuery = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      or: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({
+        data: {
+          id: productId,
+          outlet_id: assignedOutletId,
+          product_type: 'product',
+          requires_booking: false,
+          ticket_entry_policy: 'single_entry',
+          ticket_entry_limit: 1,
+          ticket_validity_days: null,
+          updated_at: '2026-12-11T00:00:00Z',
+        },
+        error: null,
+      }),
+    };
+    mocks.from.mockReturnValueOnce(retailQuery);
+
+    const enableOnRetail = await PATCH(
+      new Request('http://localhost', { method: 'PATCH', body: JSON.stringify({ requiresBooking: true }) }),
+      { params: Promise.resolve({ vendorId, productId }) },
+    );
+    expect(enableOnRetail.status).toBe(400);
+    await expect(enableOnRetail.json()).resolves.toMatchObject({ error: { code: 'INVALID_BOOKING_CONFIG' } });
+
+    const activityQuery = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      or: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({
+        data: {
+          id: productId,
+          outlet_id: assignedOutletId,
+          product_type: 'activity',
+          requires_booking: true,
+          ticket_entry_policy: 'multi_entry',
+          ticket_entry_limit: 5,
+          ticket_validity_days: 30,
+          updated_at: '2026-12-11T00:00:00Z',
+        },
+        error: null,
+      }),
+    };
+    mocks.from.mockReturnValueOnce(activityQuery);
+
+    const switchTypeWithoutDisablingBooking = await PATCH(
+      new Request('http://localhost', { method: 'PATCH', body: JSON.stringify({ productType: 'product' }) }),
+      { params: Promise.resolve({ vendorId, productId }) },
+    );
+    expect(switchTypeWithoutDisablingBooking.status).toBe(400);
+    await expect(switchTypeWithoutDisablingBooking.json()).resolves.toMatchObject({ error: { code: 'INVALID_BOOKING_CONFIG' } });
+  });
+
+  it('allows switching a bookable activity to a physical product when requiresBooking is also turned off', async () => {
+    let updatePayload: Record<string, unknown> | undefined;
+    const product = {
+      id: productId,
+      outlet_id: assignedOutletId,
+      product_type: 'activity',
+      requires_booking: true,
+      ticket_entry_policy: 'multi_entry',
+      ticket_entry_limit: 5,
+      ticket_validity_days: 30,
+      review_status: 'approved',
+      status: 'active',
+      updated_at: '2026-12-11T00:00:00Z',
+    };
+    const productQuery = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      or: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: product, error: null }),
+    };
+    const updateQuery = {
+      update: vi.fn().mockImplementation((payload: Record<string, unknown>) => {
+        updatePayload = payload;
+        return updateQuery;
+      }),
+      eq: vi.fn().mockReturnThis(),
+      select: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: { ...product, ...updatePayload }, error: null }),
+    };
+    mocks.from.mockReturnValueOnce(productQuery).mockReturnValueOnce(updateQuery);
+
+    const response = await PATCH(
+      new Request('http://localhost', {
+        method: 'PATCH',
+        body: JSON.stringify({ productType: 'product', requiresBooking: false }),
+      }),
+      { params: Promise.resolve({ vendorId, productId }) },
+    );
+
+    expect(response.status).toBe(200);
+    expect(updatePayload).toMatchObject({
+      product_type: 'product',
+      requires_booking: false,
+      ticket_entry_policy: 'single_entry',
+      ticket_entry_limit: 1,
+      ticket_validity_days: null,
+    });
   });
 });
 

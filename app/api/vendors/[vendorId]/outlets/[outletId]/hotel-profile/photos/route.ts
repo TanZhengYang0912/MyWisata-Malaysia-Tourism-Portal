@@ -5,6 +5,7 @@ import { isHotelOutlet } from '@/lib/customer/hotel-outlet';
 import { validateAvatarBytes, validateAvatarFileMetadata } from '@/lib/profile/avatar-validation';
 import { hotelPhotoPath } from '@/lib/vendor/hotel-profile';
 import { MEDIA_RESERVE_FAILED, markVendorMediaObjectStored, reserveVendorMediaObject } from '@/lib/vendor/media-objects';
+import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 const BUCKET = 'vendor-products';
 const IMAGE_EXTENSION: Record<string, 'jpg' | 'png' | 'webp'> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
@@ -39,5 +40,6 @@ export async function POST(request: Request, { params }: Props) {
   const upload = await storage.upload(path, bytes, { contentType: validation.type, upsert: false });
   if (upload.error) return apiFail('UPLOAD_FAILED', 'The photo could not be uploaded. Try again.', 502);
   await markVendorMediaObjectStored(result.access.serviceDb, reserved.objectId);
+  revalidatePublicCatalogue({ outlets: true, vendorMedia: true, activities: true });
   return apiOk({ url: storage.getPublicUrl(path).data.publicUrl }, { status: 201 });
 }

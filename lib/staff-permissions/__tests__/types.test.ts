@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  canDelegateStaffModule,
   isStaffPermissionKey,
   parseStaffModules,
   type StaffPermissionKey,
@@ -42,5 +43,13 @@ describe("dynamic staff permission and Module contracts", () => {
       href: "/admin/catalogue",
       permissionKeys: ["admin.catalogue.review"],
     })]);
+  });
+
+  it("allows delegating permissioned admin modules while reserving access_control", () => {
+    expect(canDelegateStaffModule({ key: "access_control", permissionKeys: ["admin.access_control.manage"] })).toBe(false);
+    expect(canDelegateStaffModule({ key: "custom_empty", permissionKeys: [] })).toBe(false);
+    expect(canDelegateStaffModule({ key: "refunds", permissionKeys: ["admin.refunds.manage"] })).toBe(true);
+    expect(canDelegateStaffModule({ key: "support_tickets", permissionKeys: ["admin.support_tickets.manage"] })).toBe(true);
+    expect(canDelegateStaffModule({ key: "overview", permissionKeys: ["admin.overview.read"] })).toBe(true);
   });
 });

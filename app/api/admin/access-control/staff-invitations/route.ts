@@ -13,13 +13,13 @@ import {
 import { mutationReceipt } from "@/app/api/admin/access-control/_shared";
 import { requireStaffRoleManagementSuperAdmin } from "@/lib/staff-permissions/server";
 import { createServiceClient } from "@/lib/supabase/service";
-import { apiFail, apiOk, parseBody } from "@/lib/validation/schemas";
+import { apiFail, apiOk, parseBody, databaseUuidSchema } from "@/lib/validation/schemas";
 
 export const dynamic = "force-dynamic";
 
 const createSchema = z.object({
   email: z.string().trim().email().max(254),
-  staffRoleId: z.string().uuid(),
+  staffRoleId: databaseUuidSchema,
   reason: z.string().trim().min(10).max(500),
 }).strict();
 

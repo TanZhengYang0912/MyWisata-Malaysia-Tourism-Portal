@@ -1,3 +1,5 @@
+import type { AppLocale } from '@/lib/i18n/locale';
+import { emailLocale } from '@/lib/email/copy';
 // P4 — Member 4: AI-drafted vendor approval (welcome) emails. Same
 // provider/key/model/timeout convention as lib/recommendations/invite-draft.ts
 // (Gemini, process.env.LLM_API_KEY, gemini-flash-lite-latest) — a different
@@ -64,6 +66,7 @@ export interface VendorApprovalDraft {
 }
 
 export interface VendorApprovalDraftContext {
+  locale?: AppLocale;
   vendorName: string;
   businessType: string | null;
   description: string | null;
@@ -84,6 +87,12 @@ export async function draftVendorApprovalEmail(context: VendorApprovalDraftConte
   const apiKey = process.env.LLM_API_KEY;
   if (!apiKey) return null;
 
+  const language = {
+    en: 'English',
+    'zh-CN': 'Simplified Chinese',
+    ms: 'Bahasa Melayu',
+  }[emailLocale(context.locale)];
+
   const userText = [
     `BUSINESS NAME: ${context.vendorName}`,
     context.businessType ? `BUSINESS TYPE: ${context.businessType}` : null,
@@ -102,7 +111,7 @@ export async function draftVendorApprovalEmail(context: VendorApprovalDraftConte
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: `${SYSTEM_PROMPT}\nWrite the subject and body in English. Keep the SUBJECT: and BODY: parser labels unchanged.` }] },
+        systemInstruction: { parts: [{ text: `${SYSTEM_PROMPT}\nWrite the subject and body in ${language}. Keep the SUBJECT: and BODY: parser labels unchanged.` }] },
         contents: [{ role: 'user', parts: [{ text: preparedText.clean }] }],
         generationConfig: { temperature: 0.3, maxOutputTokens: 400 },
       }),

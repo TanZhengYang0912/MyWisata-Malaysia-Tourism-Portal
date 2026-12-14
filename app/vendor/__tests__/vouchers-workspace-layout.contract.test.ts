@@ -18,11 +18,18 @@ describe("vendor voucher management workspace", () => {
     );
   });
 
-  it("uses the reusable compact metric treatment rather than oversized cards", () => {
-    expect(source).toContain('density="compact"');
+  it("uses a flat unified metric strip rather than fragmented oversized cards", () => {
+    expect(source).toContain("<VendorMetricStrip");
     expect(metricSource).toContain('density?: "comfortable" | "compact"');
     // The voucher card delegates its compact treatment to the shared Vendor metric card.
     expect(metricSource).toContain("VendorMetricCard");
     expect(readFileSync(resolve(process.cwd(), "components/vendor/vendor-metric-card.tsx"), "utf8")).toContain('density === "compact"');
+  });
+
+  it("constrains long voucher codes inside their grid column so they cannot overlap the campaign title", () => {
+    expect(source).toContain('className="flex min-w-0 items-center gap-1.5"');
+    expect(source).toContain("title={voucher.code}");
+    expect(source).toContain("vp-ticket-stub block min-w-0 max-w-full truncate");
+    expect(source).not.toContain("vp-ticket-stub whitespace-nowrap");
   });
 });

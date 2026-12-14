@@ -13,17 +13,20 @@ describe('outlet-aware inventory write contract', () => {
     expect(productCreateRoute).toContain('outlet_id: body.outletId');
   });
 
-  it('upserts edited product inventory on the composite variant and outlet identity', () => {
-    expect(productPatchRoute).toMatch(/upsert\(\{\s*variant_id:\s*inventoryVariant\.id,\s*outlet_id:\s*productOutlet\.id/);
-    expect(productPatchRoute).toContain("onConflict: 'variant_id,outlet_id'");
+  it('inserts or updates edited product inventory on the composite variant and outlet identity', () => {
+    expect(productPatchRoute).toMatch(/inventoryWrite\.insert\(\{\s*variant_id:\s*inventoryVariant\.id,\s*outlet_id:\s*productOutlet\.id/);
+    expect(productPatchRoute).toContain(".eq('variant_id', inventoryVariant.id).eq('outlet_id', productOutlet.id)");
   });
 
   it('writes newly created variant inventory with its scoped outlet', () => {
     expect(variantCreateRoute).toContain('outlet_id: productOutlet.id');
   });
 
-  it('upserts edited variant inventory on the composite variant and outlet identity', () => {
-    expect(variantPatchRoute).toMatch(/upsert\(\{\s*variant_id:\s*variantId,\s*outlet_id:\s*productOutlet\.id/);
-    expect(variantPatchRoute).toContain("onConflict: 'variant_id,outlet_id'");
+  it('guards edited variant inventory against concurrent checkout reservations on the composite variant and outlet identity', () => {
+    expect(variantPatchRoute).toContain(".eq('variant_id', variantId)");
+    expect(variantPatchRoute).toContain(".eq('outlet_id', productOutlet.id)");
+    expect(variantPatchRoute).toContain(".lte('reserved', body.quantity)");
+    expect(variantPatchRoute).toContain("INVENTORY_CONFLICT");
+    expect(variantPatchRoute).toContain('409');
   });
 });

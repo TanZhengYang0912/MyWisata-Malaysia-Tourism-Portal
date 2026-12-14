@@ -283,7 +283,7 @@ export function ActivityReviews({ productId, outletId, rating, totalReviews, ini
                 controls={ratingBuckets.length > 1 ? (
                   <>
                     <Button type="button" size="sm" variant={selectedRating === null ? "default" : "outline"} onClick={() => { setSelectedRating(null); setPage(1); setFilteredTotal(summaryTotal); setError(""); }}>
-                      {t("ui.reviews.allRatings")} ({summaryTotal})
+                      {t("common:format.total", { text: t("ui.reviews.allRatings"), total: summaryTotal })}
                     </Button>
                     {ratingBuckets.map(({ rating: stars, count }) => (
                       <Button key={stars} type="button" size="sm" variant={selectedRating === stars ? "default" : "outline"} onClick={() => { setSelectedRating(stars); void loadPage(1, stars); }}>

@@ -1,11 +1,11 @@
 import { z } from 'zod';
 
 import { requireKycReviewer } from '@/lib/kyc/reviewer-auth';
-import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
+import { apiFail, apiOk, parseBody, DATABASE_UUID_REGEX, databaseUuidSchema } from '@/lib/validation/schemas';
 
 type Props = { params: Promise<{ resolutionId: string }> };
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const schema = z.object({ version: z.number().int().positive(), operationId: z.string().uuid() }).strict();
+const UUID = DATABASE_UUID_REGEX;
+const schema = z.object({ version: z.number().int().positive(), operationId: databaseUuidSchema }).strict();
 
 export async function POST(request: Request, { params }: Props) {
   const { db, user, response } = await requireKycReviewer();

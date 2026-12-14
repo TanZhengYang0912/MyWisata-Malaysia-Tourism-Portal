@@ -12,7 +12,9 @@ import { signRetailPickupToken } from "@/lib/orders/retail-pickup-token";
 import { normalizeRetailPickupCode } from "@/lib/orders/retail-pickup-code";
 import { normalizePickupCode } from "@/lib/pickup-code";
 import { getMalaysiaDateInputValue } from "@/lib/datetime/date-input";
-import { isEventLocationInCampaigns } from "@/lib/events/event-staff";
+import { log } from "@/lib/log";
+import { CustomerPassSigningConfigError, isCustomerPassToken, verifyCustomerPassToken } from "@/lib/customer/my-pass-token";
+import { CustomerPassAggregatorError, resolveCustomerPassAtStation } from "@/lib/customer/customer-pass-aggregator";
 
 interface Props { params: Promise<{ vendorId: string }> }
 
@@ -93,16 +95,114 @@ export async function POST(request: Request, { params }: Props) {
   const parsed = await parseBody(request, scanSchema);
   if (!parsed.ok) return parsed.response;
 
-  // Event staff only ever scan from one of their event's locations. With an
+  // Event staff only ever scan at one of the stalls they joined. With an
   // event context set, every non-event code already stops at EVENT_CODE_REQUIRED
   // below, and staff have no outlets for the other branches.
   if (access.access.role === "event_staff") {
     if (!parsed.data.eventLocationId || !parsed.data.pickupDate) {
       return apiFail("EVENT_CONTEXT_REQUIRED", "Open event scanning from a reservation at the selected location and date", 409);
     }
-    const scope = await isEventLocationInCampaigns(access.access.serviceDb, parsed.data.eventLocationId, access.access.eventCampaignIds);
-    if (scope.error) return apiFail("DB_ERROR", "Unable to verify your event access", 500);
-    if (!scope.inScope) return apiFail("FORBIDDEN", "This location is outside your event", 403);
+    if (!access.access.eventLocationIds.includes(parsed.data.eventLocationId)) {
+      return apiFail("FORBIDDEN", "This location is outside your stall", 403);
+    }
+  }
+
+  if (isCustomerPassToken(parsed.data.rawValue)) {
+    try {
+      const verification = verifyCustomerPassToken(parsed.data.rawValue);
+      if (!verification.valid && verification.expired === true) {
+        return apiFail("CUSTOMER_PASS_EXPIRED", "This customer pass has expired. Ask the customer to refresh My Pass.", 409);
+      }
+      if (!verification.valid) {
+        return apiFail("INVALID_CUSTOMER_PASS", "This customer pass code is invalid", 400);
+      }
+
+      const customerUserId = verification.payload.userId;
+      const hasEventContext = Boolean(parsed.data.eventLocationId || parsed.data.pickupDate);
+      if (hasEventContext && parsed.data.outletId) {
+        return apiFail("INVALID_SCAN_CONTEXT", "Specify either an outlet or an event pickup context, not both", 400);
+      }
+
+      if (hasEventContext) {
+        if (access.access.role === "outlet_manager") {
+          return apiFail("FORBIDDEN", "Outlet managers cannot scan event pickups", 403);
+        }
+        if (!parsed.data.eventLocationId || !parsed.data.pickupDate) {
+          return apiFail("EVENT_CONTEXT_REQUIRED", "Open event scanning from a reservation at the selected location and date", 409);
+        }
+        const resolved = await resolveCustomerPassAtStation(access.access.serviceDb, customerUserId, {
+          mode: "event",
+          vendorId,
+          eventLocationId: parsed.data.eventLocationId,
+          pickupDate: parsed.data.pickupDate,
+        });
+        if (resolved.items.length === 0) {
+          return apiFail("CUSTOMER_PASS_EMPTY", "No ready items found on this customer pass at this event stall", 404);
+        }
+
+        const uniqueOrderIds = [...new Set(resolved.items.filter((item) => item.kind === "event_pickup").map((item) => item.orderId))];
+        for (const orderId of uniqueOrderIds) {
+          const { error: auditError } = await access.access.serviceDb.from("audit_logs").insert({
+            actor_id: access.access.userId,
+            action: "event_pickup.scanned",
+            entity_type: "order",
+            entity_id: orderId,
+            after_data: {
+              vendor_id: vendorId,
+              location_id: parsed.data.eventLocationId,
+              pickup_date: parsed.data.pickupDate,
+              role: access.access.role,
+              source: "customer_pass",
+            },
+          });
+          if (auditError) {
+            return apiFail("SCAN_NOT_RECORDED", "This scan could not be recorded. Try again.", 500);
+          }
+        }
+        return apiOk(resolved);
+      }
+
+      if (authorizedVendor.kind === "event") {
+        return apiFail("EVENT_CONTEXT_REQUIRED", "Open event scanning from a reservation at the selected location and date", 409);
+      }
+
+      const outlet = selectedOutlet(parsed.data.outletId, access.access.outletIds);
+      if (!outlet.ok) return outlet.response;
+
+      const resolved = await resolveCustomerPassAtStation(access.access.serviceDb, customerUserId, {
+        mode: "outlet",
+        vendorId,
+        outletId: outlet.outletId,
+      });
+      if (resolved.items.length === 0) {
+        return apiFail("CUSTOMER_PASS_EMPTY", "No active tickets, orders, or vouchers found on this customer pass for the selected outlet", 404);
+      }
+      return apiOk(resolved);
+    } catch (error) {
+      if (error instanceof CustomerPassSigningConfigError) {
+        log("error", "scanner_customer_pass_signing_config_missing", {
+          vendorId,
+          reason: error.name,
+        });
+        return apiFail("PASS_CONFIG_UNAVAILABLE", "Unable to verify customer pass right now", 503);
+      }
+      if (error instanceof CustomerPassAggregatorError) {
+        if (error.status >= 500) {
+          log("error", "scanner_customer_pass_aggregator_failed", {
+            vendorId,
+            code: error.code,
+            status: error.status,
+          });
+        }
+        return apiFail(error.code, error.message, error.status);
+      }
+      log("error", "scanner_customer_pass_unexpected_error", {
+        vendorId,
+        errorName: error instanceof Error ? error.name : "UnknownError",
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
+      return apiFail("DB_ERROR", "Unable to resolve customer pass", 500);
+    }
   }
 
   let eventPickup = parseEventPickupPayload(parsed.data.rawValue);
@@ -152,7 +252,7 @@ export async function POST(request: Request, { params }: Props) {
     if (claims.pickupDate > getMalaysiaDateInputValue()) return apiFail("EVENT_PICKUP_NOT_YET", `This pickup is for ${claims.pickupDate}`, 409);
 
     const { data: order, error: orderError } = await access.access.serviceDb.from("orders").select("status").eq("id", claims.orderId).maybeSingle();
-    if (orderError) return apiFail("DB_ERROR", orderError.message, 500);
+    if (orderError) return apiFail("DB_ERROR", "Unable to resolve order code.", 500);
     if (!order || !["paid", "completed"].includes(String(order.status).toLowerCase())) return apiFail("ORDER_NOT_PAID", "This reservation has not been paid", 409);
 
     let pickupItemsQuery = access.access.serviceDb.from("order_items")
@@ -166,7 +266,7 @@ export async function POST(request: Request, { params }: Props) {
       pickupItemsQuery.neq("fulfil_status", "cancelled"),
       access.access.serviceDb.from("vendors").select("name").eq("id", vendorId).maybeSingle(),
     ]);
-    if (rowsError) return apiFail("DB_ERROR", rowsError.message, 500);
+    if (rowsError) return apiFail("DB_ERROR", "Unable to load order items.", 500);
     const items = ((rows ?? []) as Array<{ id: string; product_name: string; variant_name: string | null; quantity: number; fulfil_status: string; pickup_slot_id: string | null; slot_starts_at: string | null }>)
       .filter((item) => !claims.pickupSlotId || item.pickup_slot_id === claims.pickupSlotId);
     if (items.length === 0) return apiFail("EVENT_PICKUP_NOT_FOUND", "No reservation matches this pickup code", 404);
@@ -319,10 +419,10 @@ export async function POST(request: Request, { params }: Props) {
 
     const { data: booking, error } = await access.access.serviceDb
       .from("bookings")
-      .select("id,slot_id,status,order_items(order_id,vendor_id,outlet_id,quantity,product_name,products(requires_booking,product_places(relation_type)),outlets(id,name,vendor_id,vendors(id,name))),ticket_passes(id,policy,entry_limit,entries_used,status,valid_from,valid_until)")
+      .select("id,slot_id,status,order_items(order_id,vendor_id,outlet_id,quantity,product_name,products(requires_booking,product_places(relation_type)),outlets(id,name,vendor_id,vendors!outlets_vendor_id_fkey(id,name))),ticket_passes(id,policy,entry_limit,entries_used,status,valid_from,valid_until)")
       .eq("id", ticket.bookingId)
       .maybeSingle();
-    if (error) return apiFail("DB_ERROR", error.message, 500);
+    if (error) return apiFail("DB_ERROR", "Failed to verify voucher code", 500);
     if (!booking) return apiFail("NOT_FOUND", "Ticket booking not found", 404);
 
     const orderItem = getBookingOrderItem(booking.order_items);
@@ -335,7 +435,7 @@ export async function POST(request: Request, { params }: Props) {
     const pass = Array.isArray(booking.ticket_passes) ? booking.ticket_passes[0] : booking.ticket_passes;
     if (!rawOrderItem || typeof rawOrderItem !== "object" || !("order_id" in rawOrderItem) || typeof rawOrderItem.order_id !== "string") return apiFail("INVALID_TICKET", "This ticket has no associated order", 400);
     const { data: order, error: orderError } = await access.access.serviceDb.from("orders").select("status").eq("id", rawOrderItem.order_id).maybeSingle();
-    if (orderError) return apiFail("DB_ERROR", orderError.message, 500);
+    if (orderError) return apiFail("DB_ERROR", "Unable to resolve order code.", 500);
     if (!order || !["paid", "completed"].includes(String(order.status).toLowerCase())) return apiFail("ORDER_NOT_PAID", "This ticket is not active because its order is unpaid", 409);
     const slotId = booking.slot_id;
     if (typeof slotId === "string" && slotId) {
@@ -344,7 +444,7 @@ export async function POST(request: Request, { params }: Props) {
         .select("starts_at")
         .eq("id", slotId)
         .maybeSingle();
-      if (slotError) return apiFail("DB_ERROR", slotError.message, 500);
+      if (slotError) return apiFail("DB_ERROR", "Unable to load pickup slot.", 500);
       if (!slot?.starts_at || !Number.isFinite(new Date(slot.starts_at).getTime())) {
         return apiFail("BOOKING_SLOT_UNAVAILABLE", "The booked time is no longer available", 409);
       }
@@ -394,15 +494,15 @@ export async function POST(request: Request, { params }: Props) {
       .select("id,status")
       .eq("id", foodOrder.orderId)
       .maybeSingle();
-    if (orderError) return apiFail("DB_ERROR", orderError.message, 500);
+    if (orderError) return apiFail("DB_ERROR", "Unable to resolve order code.", 500);
     if (!order || !["paid", "completed"].includes(String(order.status).toLowerCase())) return apiFail("ORDER_NOT_PAID", "This food order has not been paid", 409);
 
     const { data: rows, error: rowsError } = await access.access.serviceDb.from("order_items")
-      .select("id,product_name,variant_name,quantity,food_fulfilment_mode,food_qr_scanned_at,fulfil_status,vendor_id,outlet_id,products(categories(slug)),outlets(id,name,vendor_id,vendors(id,name))")
+      .select("id,product_name,variant_name,quantity,food_fulfilment_mode,food_qr_scanned_at,fulfil_status,vendor_id,outlet_id,products(categories(slug)),outlets(id,name,vendor_id,vendors!outlets_vendor_id_fkey(id,name))")
       .eq("order_id", foodOrder.orderId)
       .eq("vendor_id", vendorId)
       .eq("outlet_id", outlet.outletId);
-    if (rowsError) return apiFail("DB_ERROR", rowsError.message, 500);
+    if (rowsError) return apiFail("DB_ERROR", "Unable to load order items.", 500);
     const foodRows = (rows ?? []).filter((row: { fulfil_status: string; products: { categories: { slug: string } | { slug: string }[] | null } | { categories: { slug: string } | { slug: string }[] | null }[] | null }) => {
       const product = Array.isArray(row.products) ? row.products[0] : row.products;
       const category = Array.isArray(product?.categories) ? product.categories[0] : product?.categories;
@@ -436,18 +536,36 @@ export async function POST(request: Request, { params }: Props) {
 
   const [{ data: claim, error: claimError }, { data: voucher, error: voucherError }] = await Promise.all([
     access.access.serviceDb.from("customer_voucher_claims").select("id,status,voucher_id,expires_at").eq("id", claims.claimId).eq("voucher_id", claims.voucherId).maybeSingle(),
-    access.access.serviceDb.from("vouchers").select("id,vendor_id,outlet_id,code,name,voucher_type,discount_value,valid_until,redemption_mode,is_active,review_status,outlets(id,name,vendor_id),vendors(id,name)").eq("id", claims.voucherId).eq("vendor_id", vendorId).maybeSingle(),
+    access.access.serviceDb.from("vouchers").select("id,vendor_id,outlet_id,code,name,voucher_type,discount_value,valid_from,valid_until,redemption_mode,is_active,review_status,outlets(id,name,vendor_id,status),vendors(id,name,status)").eq("id", claims.voucherId).eq("vendor_id", vendorId).maybeSingle(),
   ]);
-  if (claimError || voucherError) return apiFail("DB_ERROR", claimError?.message ?? voucherError?.message ?? "Unable to resolve code", 500);
+  if (claimError || voucherError) {
+    console.error("[scanner/resolve] voucher lookup failed:", (claimError ?? voucherError)?.message);
+    return apiFail("DB_ERROR", "Unable to resolve code", 500);
+  }
   if (!claim || claim.status !== "claimed") return apiFail("VOUCHER_UNAVAILABLE", "This voucher has already been used or is unavailable", 409);
+  if (claim.expires_at && new Date(claim.expires_at).getTime() < Date.now()) {
+    return apiFail("VOUCHER_EXPIRED", "This claimed voucher has expired", 409);
+  }
   if (!voucher) return apiFail("NOT_FOUND", "Voucher not found", 404);
   if (voucher.outlet_id && voucher.outlet_id !== outlet.outletId) return apiFail("FORBIDDEN", "This voucher is not valid at the selected outlet", 403);
   if (!voucher.is_active || voucher.review_status !== "approved" || !["in_store", "both"].includes(voucher.redemption_mode)) return apiFail("VOUCHER_UNAVAILABLE", "This voucher cannot be redeemed in store", 409);
+  if (voucher.valid_from && new Date(voucher.valid_from).getTime() > Date.now()) {
+    return apiFail("VOUCHER_NOT_STARTED", "This voucher is not active yet", 409);
+  }
+  if (voucher.valid_until && new Date(voucher.valid_until).getTime() < Date.now()) {
+    return apiFail("VOUCHER_EXPIRED", "This voucher has expired", 409);
+  }
 
   const outletRelation = Array.isArray(voucher.outlets) ? voucher.outlets[0] : voucher.outlets;
   const vendorRelation = Array.isArray(voucher.vendors) ? voucher.vendors[0] : voucher.vendors;
-  const { data: selectedOutletRow, error: selectedOutletError } = await access.access.serviceDb.from("outlets").select("id,name,vendor_id").eq("id", outlet.outletId).eq("vendor_id", vendorId).maybeSingle();
-  if (selectedOutletError) return apiFail("DB_ERROR", selectedOutletError.message, 500);
+  const { data: selectedOutletRow, error: selectedOutletError } = await access.access.serviceDb.from("outlets").select("id,name,vendor_id,status").eq("id", outlet.outletId).eq("vendor_id", vendorId).maybeSingle();
+  if (selectedOutletError) {
+    console.error("[scanner/resolve] selected outlet lookup failed:", selectedOutletError.message);
+    return apiFail("DB_ERROR", "Unable to resolve outlet", 500);
+  }
+  if (selectedOutletRow && selectedOutletRow.status && selectedOutletRow.status !== "active") {
+    return apiFail("FORBIDDEN", "This outlet is not active for voucher redemptions", 403);
+  }
   if (!vendorRelation?.name || vendorRelation.id !== vendorId || (voucher.outlet_id && (!outletRelation?.name || outletRelation.id !== voucher.outlet_id || outletRelation.vendor_id !== vendorId)) || selectedOutletRow?.id !== outlet.outletId || selectedOutletRow.vendor_id !== vendorId || !selectedOutletRow.name) return apiFail("MERCHANT_IDENTITY_UNAVAILABLE", "Voucher merchant identity is unavailable", 409);
   return apiOk({ kind: "voucher", claimId: claim.id, voucherId: voucher.id, outletId: outlet.outletId, code: voucher.code, name: voucher.name, voucherType: voucher.voucher_type, discountValue: voucher.discount_value, validUntil: voucher.valid_until, redemptionMode: voucher.redemption_mode, vendorName: vendorRelation.name, outletName: outletRelation?.name ?? selectedOutletRow?.name });
 }

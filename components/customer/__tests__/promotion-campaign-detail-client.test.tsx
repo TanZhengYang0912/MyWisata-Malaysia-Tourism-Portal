@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { findElements, findOne, installTestDom, TestEvent, type TestDocument, type TestElement } from "@/components/shared/__tests__/render-test-dom";
 import type { PromotionCampaignPublic, PromotionCampaignPublicLocation, PromotionCampaignPublicVendor } from "@/lib/promotion-campaigns/types";
 
-const navigation = vi.hoisted(() => ({ searchParams: new URLSearchParams() }));
+const navigation = vi.hoisted(() => ({ searchParams: new URLSearchParams(), push: vi.fn() }));
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -17,7 +17,11 @@ vi.mock("react-i18next", () => ({
 
 vi.mock("next/navigation", () => ({
   useSearchParams: () => navigation.searchParams,
+  useRouter: () => ({ push: navigation.push }),
 }));
+
+vi.mock("@/components/providers/auth", () => ({ useAuth: () => ({ currentUser: null, loading: false }) }));
+vi.mock("@/components/providers/action-feedback", () => ({ useActionFeedback: () => ({ showFeedback: vi.fn() }) }));
 
 vi.mock("next/image", () => ({
   // eslint-disable-next-line @next/next/no-img-element
@@ -65,11 +69,17 @@ async function click(element: TestElement) {
   });
 }
 
-const stepButtons = () => findElements(container, (element) => element.tagName === "BUTTON" && element.hasAttribute("aria-pressed"));
-const pressedStep = () => stepButtons().find((button) => button.getAttribute("aria-pressed") === "true");
-const stalls = () => findElements(container, (element) => element.tagName === "LI" && element.hasAttribute("data-phase"));
+const dayButtons = () => findElements(container, (element) => element.tagName === "BUTTON" && (element.getAttribute("aria-label") ?? "").startsWith("ui.promotionCampaigns.dayLabel"));
+const pressedDay = () => dayButtons().find((button) => button.getAttribute("aria-pressed") === "true");
+const dayFor = (label: string) => findOne(container, (element) => element.tagName === "BUTTON" && new RegExp(`${label}(\\D|$)`).test(element.getAttribute("aria-label") ?? ""));
+const venueRows = () => findElements(container, (element) => element.tagName === "BUTTON" && (element.getAttribute("aria-controls") ?? "").startsWith("venue-"));
+const expandedVenue = () => venueRows().find((row) => row.getAttribute("aria-expanded") === "true");
+const venueFor = (name: string) => findOne(container, (element) => element.tagName === "BUTTON" && (element.getAttribute("aria-controls") ?? "").startsWith("venue-") && element.textContent.includes(name));
+const stalls = () => {
+  const grid = findElements(container, (element) => element.getAttribute("data-slot") === "event-stalls")[0];
+  return grid ? grid.childNodes as TestElement[] : [];
+};
 const stallNames = () => stalls().map((stall) => findOne(stall, (element) => element.tagName === "A").textContent);
-const stepFor = (name: string) => findOne(container, (element) => element.tagName === "BUTTON" && element.hasAttribute("aria-pressed") && element.textContent.includes(name));
 
 beforeAll(async () => {
   document = installTestDom();
@@ -81,6 +91,9 @@ beforeAll(async () => {
   scope.getComputedStyle = () => ({ getPropertyValue: () => "68px" });
   (globalThis as Record<string, unknown>).getComputedStyle = scope.getComputedStyle;
   (Object.getPrototypeOf(document.body) as Record<string, unknown>).scrollIntoView = () => {};
+  (Object.getPrototypeOf(document.body) as Record<string, unknown>).scrollTo = () => {};
+  // The test DOM has no selector engine; the date strip only uses it to centre the chosen day.
+  (Object.getPrototypeOf(document.body) as Record<string, unknown>).querySelector = () => null;
   // 2026-10-20 noon in Malaysia: Bangsar has ended, Mont Kiara is running, Heritage is upcoming.
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-10-20T12:00:00+08:00"));
@@ -92,6 +105,7 @@ afterAll(() => {
 
 beforeEach(() => {
   navigation.searchParams = new URLSearchParams();
+  navigation.push.mockClear();
   replaceState.mockClear();
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -171,27 +185,25 @@ const singleStopWith = (count: number): PromotionCampaignPublic => ({
 });
 
 describe("PromotionCampaignDetailClient overview", () => {
-  it("renders the eyebrow, title, meta line and About in the left column", async () => {
+  it("renders the eyebrow, title, today line, range and About in the header band", async () => {
     await render(fiesta);
     const overview = findOne(container, (element) => element.getAttribute("data-slot") === "campaign-overview");
 
-    expect(overview.textContent).toContain("ui.promotionCampaigns.eyebrow");
+    expect(overview.textContent).toContain("ui.promotionCampaigns.detailEyebrow");
     expect(findOne(overview, (element) => element.tagName === "H1").textContent).toContain("Pop-up Fiesta");
-    expect(overview.textContent).toContain("ui.promotionCampaigns.operating");
+    // 20 Oct noon: only Mont Kiara is open, until 10 PM.
+    expect(overview.textContent).toContain("ui.promotionCampaigns.todayOpen");
+    expect(overview.textContent).toContain("Mont Kiara · ui.promotionCampaigns.untilTime");
     expect(overview.textContent).toContain("ui.promotionCampaigns.locationCount 3");
-    expect(overview.textContent).toContain("ui.promotionCampaigns.about");
     expect(overview.textContent).toContain("Three stops of food and crafts.");
     expect(overview.textContent).not.toContain(fiesta.summary);
     expect(findElements(overview, (element) => element.tagName === "IMG" && element.getAttribute("src") === fiesta.posterUrl)).toHaveLength(1);
-    expect(findElements(overview, (element) => element.getAttribute("viewBox") === "0 0 444 46")).toHaveLength(1);
   });
 
-  it("hides the poster and the string of lights without a poster", async () => {
+  it("hides the poster without one", async () => {
     await render({ ...fiesta, posterUrl: null });
     const overview = findOne(container, (element) => element.getAttribute("data-slot") === "campaign-overview");
-
     expect(findElements(overview, (element) => element.tagName === "IMG")).toHaveLength(0);
-    expect(findElements(overview, (element) => element.getAttribute("viewBox") === "0 0 444 46")).toHaveLength(0);
   });
 
   it("shows the upcoming notice for an upcoming campaign", async () => {
@@ -199,81 +211,93 @@ describe("PromotionCampaignDetailClient overview", () => {
     expect(container.textContent).toContain("ui.promotionCampaigns.upcomingNotice");
   });
 
-  it("keeps the poster reveal one-shot and turns it off for reduced motion", () => {
+  it("plays the lights once and turns motion off for reduced motion", () => {
     const css = readFileSync(resolve(process.cwd(), "app/customer/events/[slug]/promotion-campaign-detail.module.css"), "utf8");
     const reducedMotion = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
 
-    expect(css).toMatch(/animation:\s*poster-reveal [^;]*both/);
     expect(css).not.toMatch(/animation:[^;]*infinite/);
-    expect(reducedMotion).toContain(".posterImage");
+    expect(reducedMotion).toContain(".festoonBulb");
     expect(reducedMotion).toContain("animation: none");
-  });
-
-  it("scrolls the stepper sideways from four stops with the dotted line across every stop", () => {
-    const css = readFileSync(resolve(process.cwd(), "app/customer/events/[slug]/promotion-campaign-detail.module.css"), "utf8");
-    const scrolling = css.slice(css.indexOf(".stepper:has(> li:nth-child(4)) {"));
-    const line = css.slice(css.indexOf(".stepper::before"), css.indexOf("}", css.indexOf(".stepper::before")));
-
-    expect(scrolling).toMatch(/^[^}]*overflow-x: auto/);
-    expect(scrolling).toMatch(/^[^}]*max\(120px, calc\(100% \/ 3\.5\)\)/);
-    expect(css).not.toContain("nth-child(5)");
-    expect(line).toContain("grid-column: 1 / -1");
+    expect(reducedMotion).toContain("transition: none");
   });
 });
 
-describe("PromotionCampaignDetailClient stops", () => {
-  it("lists stops in date order and selects the running stop by default", async () => {
+describe("PromotionCampaignDetailClient days and locations", () => {
+  it("starts on today and lists only the locations open that day", async () => {
     await render(fiesta);
 
-    expect(stepButtons().map((button) => button.textContent)).toEqual([
-      expect.stringContaining("Bangsar"),
-      expect.stringContaining("Mont Kiara"),
-      expect.stringContaining("Heritage Quarter"),
-    ]);
-    expect(pressedStep()?.textContent).toContain("Mont Kiara");
-    expect(stepFor("Bangsar").textContent).toContain("ui.promotionCampaigns.locationEnded");
-    expect(stepFor("Mont Kiara").textContent).toContain("ui.promotionCampaigns.live");
-    expect(stepFor("Heritage Quarter").textContent).toContain("ui.promotionCampaigns.upcoming");
+    expect(dayButtons()).toHaveLength(45); // 1 Oct – 14 Nov
+    expect(pressedDay()?.getAttribute("aria-label")).toContain("October 20");
+    expect(venueRows().map((row) => row.textContent)).toEqual([expect.stringContaining("Mont Kiara")]);
+    expect(expandedVenue()?.textContent).toContain("ui.promotionCampaigns.operating");
     expect(stallNames()).toEqual(["Fiesta Crew", "Nasi Lemak Corner"]);
   });
 
-  it("starts on the stop named in ?stop and ignores an unknown id", async () => {
+  it("disables days with no location", async () => {
+    await render(fiesta);
+    expect(dayFor("October 10").hasAttribute("disabled")).toBe(true);
+    expect(dayFor("October 10").getAttribute("aria-label")).toContain("ui.promotionCampaigns.dayLabelNone");
+  });
+
+  it("opens the day and location named in ?stop and ignores an unknown id", async () => {
     navigation.searchParams = new URLSearchParams({ stop: bangsar.id });
     await render(fiesta);
-    expect(pressedStep()?.textContent).toContain("Bangsar");
+    expect(pressedDay()?.getAttribute("aria-label")).toContain("October 5");
+    expect(expandedVenue()?.textContent).toContain("Bangsar");
+    expect(stalls().every((item) => item.hasAttribute("data-ended"))).toBe(true);
 
     act(() => root?.unmount());
     root = createRoot(container as unknown as Element);
     navigation.searchParams = new URLSearchParams({ stop: "missing-stop" });
     await render(fiesta);
-    expect(pressedStep()?.textContent).toContain("Mont Kiara");
+    expect(expandedVenue()?.textContent).toContain("Mont Kiara");
   });
 
-  it("falls back to the next upcoming stop, then the last stop", async () => {
-    await render({ ...fiesta, locations: [bangsar, heritage] });
-    expect(pressedStep()?.textContent).toContain("Heritage Quarter");
+  it("starts on a valid ?date and ignores a day with no location", async () => {
+    navigation.searchParams = new URLSearchParams({ date: "2026-11-12" });
+    await render(fiesta);
+    expect(expandedVenue()?.textContent).toContain("Heritage Quarter");
+    expect(expandedVenue()?.textContent).toContain("ui.promotionCampaigns.reserveAhead");
 
     act(() => root?.unmount());
     root = createRoot(container as unknown as Element);
-    await render({ ...fiesta, locations: [bangsar, { ...montKiara, startsOn: "2026-10-06", endsOn: "2026-10-07" }] });
-    expect(pressedStep()?.textContent).toContain("Mont Kiara");
-  });
-
-  it("selecting a stop writes ?stop, shows only its stalls and greys out ended booths", async () => {
+    navigation.searchParams = new URLSearchParams({ date: "2026-10-10" });
     await render(fiesta);
-    await click(stepFor("Bangsar"));
-
-    expect(replaceState).toHaveBeenCalledWith(null, "", "/customer/events/demo-popup-fiesta?stop=loc-bangsar");
-    expect(pressedStep()?.textContent).toContain("Bangsar");
-    expect(stallNames()).toEqual(["Nasi Lemak Corner"]);
-    expect(stalls().every((item) => item.getAttribute("data-phase") === "ended")).toBe(true);
+    expect(pressedDay()?.getAttribute("aria-label")).toContain("October 20");
   });
 
-  it("shows one location without a stepper, and the empty states", async () => {
+  it("falls back to the next day with a session once today has none", async () => {
+    await render({ ...fiesta, locations: [bangsar, heritage] });
+    expect(pressedDay()?.getAttribute("aria-label")).toContain("November 10");
+    expect(container.textContent).toContain("ui.promotionCampaigns.todayNext");
+  });
+
+  it("choosing a day writes ?date, clears ?stop and opens that day's location", async () => {
+    navigation.searchParams = new URLSearchParams({ stop: montKiara.id });
+    await render(fiesta);
+    await click(dayFor("November 11"));
+
+    expect(replaceState).toHaveBeenLastCalledWith(undefined, "", "/customer/events/demo-popup-fiesta?date=2026-11-11");
+    expect(expandedVenue()?.textContent).toContain("Heritage Quarter");
+  });
+
+  it("collapses and reopens a location, keeping ?stop in step", async () => {
+    await render(fiesta);
+    await click(venueFor("Mont Kiara"));
+    expect(expandedVenue()).toBeUndefined();
+    expect(stalls()).toHaveLength(0);
+
+    await click(venueFor("Mont Kiara"));
+    expect(replaceState).toHaveBeenLastCalledWith(undefined, "", `/customer/events/demo-popup-fiesta?stop=${montKiara.id}`);
+    expect(stalls()).toHaveLength(2);
+  });
+
+  it("shows one location without a date strip, and the empty states", async () => {
     await render({ ...fiesta, locations: [{ ...montKiara, address: null }] });
-    expect(stepButtons()).toHaveLength(0);
-    expect(container.textContent).toContain("ui.promotionCampaigns.locationsSection 1");
+    expect(dayButtons()).toHaveLength(0);
+    expect(findElements(container, (element) => element.tagName === "H2" && element.textContent === "Mont Kiara")).toHaveLength(1);
     expect(container.textContent).toContain("ui.promotionCampaigns.addressTba");
+    expect(container.textContent).toContain("ui.promotionCampaigns.howToReserve");
 
     act(() => root?.unmount());
     root = createRoot(container as unknown as Element);
@@ -287,8 +311,24 @@ describe("PromotionCampaignDetailClient stops", () => {
   });
 });
 
+describe("PromotionCampaignDetailClient reminders", () => {
+  it("offers a reminder while a location is still to come and sends a signed-out visitor to sign in", async () => {
+    await render(fiesta);
+    const remind = findOne(container, (element) => element.tagName === "BUTTON" && element.textContent.includes("ui.promotionCampaigns.remindAll"));
+    expect(remind.getAttribute("aria-pressed")).toBe("false");
+
+    await click(remind);
+    expect(navigation.push).toHaveBeenCalledWith(expect.stringMatching(/^\/login\?next=/));
+  });
+
+  it("has no reminder once every location has started", async () => {
+    await render({ ...fiesta, locations: [bangsar, montKiara] });
+    expect(container.textContent).not.toContain("ui.promotionCampaigns.remindAll");
+  });
+});
+
 describe("PromotionCampaignDetailClient stall booths", () => {
-  it("links a booth to its stall page with two menu lines, Free for zero and the event badge only for event vendors", async () => {
+  it("links a booth to its stall page with two menu lines, Free for zero, View all and the event badge only for event vendors", async () => {
     await render(fiesta);
     const [crew, nasiLemak] = stalls();
 
@@ -297,35 +337,27 @@ describe("PromotionCampaignDetailClient stall booths", () => {
     expect(menuLines).toHaveLength(2);
     expect(menuLines[0].textContent).toContain("ui.reserve.free");
     expect(menuLines[1].textContent).toContain("RM12.00");
-    expect(nasiLemak.textContent).toContain("ui.promotionCampaigns.productCount 3");
+    expect(nasiLemak.textContent).toContain("ui.promotionCampaigns.reservableCount 3");
+    expect(nasiLemak.textContent).toContain("ui.promotionCampaigns.viewAllItems 3");
     expect(nasiLemak.textContent).not.toContain("ui.eventPartners.badge");
     expect(crew.textContent).toContain("ui.eventPartners.badge");
+    expect(crew.textContent).not.toContain("ui.promotionCampaigns.viewAllItems");
   });
 
-  it("shows six booths per page and pages through the rest", async () => {
-    await render(singleStopWith(7));
+  it("shows eight booths per page and pages through the rest", async () => {
+    await render(singleStopWith(9));
 
-    expect(stalls()).toHaveLength(6);
+    expect(stalls()).toHaveLength(8);
     expect(findElements(container, (element) => element.tagName === "NAV" && element.getAttribute("aria-label") === "ui.promotionCampaigns.stallPages")).toHaveLength(1);
     await click(findOne(container, (element) => element.tagName === "BUTTON" && element.getAttribute("aria-label") === "accessibility.nextPage"));
-    expect(stallNames()).toEqual(["Vendor 07"]);
+    expect(stallNames()).toEqual(["Vendor 09"]);
   });
 
-  it("has no pager for six booths or fewer", async () => {
-    await render(singleStopWith(6));
+  it("has no pager for eight booths or fewer", async () => {
+    await render(singleStopWith(8));
 
-    expect(stalls()).toHaveLength(6);
+    expect(stalls()).toHaveLength(8);
     expect(findElements(container, (element) => element.tagName === "NAV" && element.getAttribute("aria-label") === "ui.promotionCampaigns.stallPages")).toHaveLength(0);
-  });
-
-  it("resets to the first page when another stop is selected", async () => {
-    const campaign = singleStopWith(7);
-    await render({ ...campaign, locations: [montKiara, heritage] });
-    await click(findOne(container, (element) => element.tagName === "BUTTON" && element.getAttribute("aria-label") === "accessibility.nextPage"));
-    await click(stepFor("Heritage Quarter"));
-    await click(stepFor("Mont Kiara"));
-
-    expect(stalls()).toHaveLength(6);
   });
 });
 
@@ -344,10 +376,10 @@ describe("PromotionCampaignDetailClient load error", () => {
 });
 
 describe("PromotionCampaignDetailClient copy", () => {
-  it("has the new event page keys in English, Malay and Simplified Chinese", () => {
+  it("has the event page keys in English, Malay and Simplified Chinese", () => {
     for (const locale of ["en", "ms", "zh-CN"]) {
       const messages = JSON.parse(readFileSync(resolve(process.cwd(), `app/i18n/locales/${locale}/customer.json`), "utf8")) as { ui: { promotionCampaigns: Record<string, string> } };
-      for (const key of ["stops", "about", "readMore", "showLess", "locationEnded", "noStallsAtStop", "stallPages"]) {
+      for (const key of ["detailEyebrow", "todayOpen", "todayNext", "eventOver", "whichDay", "jumpToday", "locationsOpenOnDay_other", "howToReserve", "viewAllItems_other", "remindAll", "remindOne", "noStallsAtStop", "stallPages"]) {
         expect(messages.ui.promotionCampaigns[key], `${locale} ${key}`).toBeTruthy();
       }
     }

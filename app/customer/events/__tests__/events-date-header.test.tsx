@@ -6,7 +6,7 @@ import { findElements, findOne, installTestDom, TestEvent, type TestDocument, ty
 const i18n = { resolvedLanguage: "en" };
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string, options?: { date?: string; count?: number }) => options?.date ? `${key} ${options.date} ${options.count}` : key, i18n }) }));
 
-import { EventsDateFilter, headingFor } from "@/app/customer/events/events-date-header";
+import { EventsDateFilter, EventsMonthGrid, formatExploreRange, headingFor } from "@/app/customer/events/events-date-header";
 
 const TODAY = "2026-11-13";
 // Mock counts: 10 events on 28 Nov, 2 on the 13th, 1 on the 12th (past), none otherwise.
@@ -44,6 +44,25 @@ describe("EventsDateFilter markup", () => {
   it("disables the previous day on today", () => {
     const markup = renderToStaticMarkup(<EventsDateFilter date={TODAY} today={TODAY} countOn={countOn} onSelect={vi.fn()} />);
     expect(markup).toMatch(/<button type="button" disabled="" aria-label="ui\.promotionCampaigns\.datePicker\.previousDay"/);
+  });
+});
+
+describe("EventsMonthGrid range", () => {
+  it("marks days between the ends", () => {
+    const isSelected = (day: string) => day === "2026-12-15" || day === "2026-12-19";
+    const isInRange = (day: string) => day > "2026-12-15" && day < "2026-12-19";
+    const markup = renderToStaticMarkup(<EventsMonthGrid today="2026-12-13" locale="en" countOn={() => 0} isSelected={isSelected} isInRange={isInRange} onPick={vi.fn()} initialMonth="2026-12-01" />);
+    const buttons = [...markup.matchAll(/<button [^>]*aria-label="[^"]*December (\d+), 2026"[^>]*>/g)];
+    const day = (n: number) => buttons.find((match) => match[1] === String(n))?.[0] ?? "";
+    for (const n of [16, 17, 18]) expect(day(n)).toContain('data-in-range="true"');
+    for (const n of [15, 19]) expect(day(n)).toContain('aria-pressed="true"');
+    for (const n of [14, 15, 19, 20]) expect(day(n)).not.toContain("data-in-range");
+  });
+
+  it("labels one day as its heading and a range as a short range", () => {
+    expect(formatExploreRange({ from: "2026-12-19", to: "2026-12-19" }, "en")).toBe(headingFor("2026-12-19", "en"));
+    // Intl puts thin spaces around the dash.
+    expect(formatExploreRange({ from: "2026-12-15", to: "2026-12-19" }, "en").replace(/\s/g, " ")).toBe("Dec 15 – 19");
   });
 });
 

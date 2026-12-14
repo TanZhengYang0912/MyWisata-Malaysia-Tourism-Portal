@@ -15,6 +15,8 @@ import { campaignLocationSchema } from "@/lib/promotion-campaigns/validation";
 import { malaysiaDateTimeLocalToIso } from "@/lib/datetime/malaysia";
 import { formatDateTime } from "@/lib/i18n/format";
 import { getMalaysiaDateTimeLocalValue } from "@/lib/datetime/date-input";
+import { createClient } from "@/lib/supabase/client";
+import { haversineKm } from "@/backend/core/helpers";
 import { formatEventDateRange, formatEventHours } from "@/lib/promotion-campaigns/locations";
 
 export type EditableLocation = {
@@ -37,6 +39,8 @@ export type EditableLocation = {
   applicationsCloseAt?: string | null;
   approvalsCloseAt?: string | null;
   setupStartsAt?: string | null;
+  /** The listed place (POI) this location runs at. */
+  placeId?: string | null;
   occupiedStalls?: number;
   pendingReviewCount?: number;
   changesRequestedCount?: number;
@@ -59,6 +63,21 @@ type Props = {
 const KUALA_LUMPUR: [number, number] = [3.139, 101.6869];
 const inputClass = "mt-1 h-10 w-full rounded-lg border border-input bg-background dark:bg-background px-3 text-sm font-normal text-foreground";
 
+type ListedPlace = { id: string; name: string; lat: number | null; lng: number | null };
+
+/** Active listed places within about 1 km of the pin (a ±0.01° box), nearest first. The box keeps the read small. */
+async function loadNearbyPlaces(lat: number, lng: number): Promise<ListedPlace[]> {
+  const { data } = await createClient().from("places").select("id,name,lat,lng").eq("level", "poi").eq("status", "active")
+    .gte("lat", lat - 0.01).lte("lat", lat + 0.01).gte("lng", lng - 0.01).lte("lng", lng + 0.01).limit(50);
+  const distance = (place: ListedPlace) => place.lat === null || place.lng === null ? Infinity : haversineKm({ lat, lng }, { lat: place.lat, lng: place.lng });
+  return [...((data ?? []) as ListedPlace[])].sort((left, right) => distance(left) - distance(right));
+}
+
+async function loadListedPlace(id: string): Promise<ListedPlace | null> {
+  const { data } = await createClient().from("places").select("id,name,lat,lng").eq("id", id).maybeSingle();
+  return (data as ListedPlace | null) ?? null;
+}
+
 export function toLocationPayload(location: EditableLocation) {
   return {
     name: location.name.trim(),
@@ -74,6 +93,7 @@ export function toLocationPayload(location: EditableLocation) {
     ...(location.applicationsCloseAt !== undefined ? { applicationsCloseAt: location.applicationsCloseAt } : {}),
     ...(location.approvalsCloseAt !== undefined ? { approvalsCloseAt: location.approvalsCloseAt } : {}),
     ...(location.setupStartsAt !== undefined ? { setupStartsAt: location.setupStartsAt } : {}),
+    ...(location.placeId !== undefined ? { placeId: location.placeId } : {}),
   };
 }
 
@@ -88,7 +108,7 @@ export function EventLocationsEditor({ campaignId, locations, defaults, onLocalC
   const [draft, setDraft] = useState<EditableLocation | null>(null);
   const draftOpen = Boolean(draft);
   const validation = draft ? campaignLocationSchema.safeParse(toLocationPayload(draft)) : null;
-  const invalidFields = validation && !validation.success ? [...new Set(validation.error.issues.map(issue => String(issue.path[0])))].map(field => t(`promotionCampaigns.locations.${field === "lat" || field === "lng" ? "pin" : field}`)).join(" · ") : "";
+  const invalidFields = validation && !validation.success ? [...new Set(validation.error.issues.map(issue => String(issue.path[0])))].map(field => t(`promotionCampaigns.locations.${field === "lat" || field === "lng" ? "pin" : field === "placeId" ? "place" : field}`)).join(" · ") : "";
   useEffect(() => { onDraftChange?.(draftOpen); return () => onDraftChange?.(false); }, [draftOpen, onDraftChange]);
   const [busy, setBusy] = useState(false);
   const [clock, setClock] = useState(() => Date.now());
@@ -101,6 +121,30 @@ export function EventLocationsEditor({ campaignId, locations, defaults, onLocalC
   const [impact, setImpact] = useState<{ affectedReservations: number; affectedVendors: number; incompatibleSlots: number } | null>(null);
   const [searchText, setSearchText] = useState("");
   const reverseRequest = useRef(0);
+  // Listed places near the pin. Every way of moving the pin (search, the place-pin button, dragging) changes lat/lng,
+  // so one effect keyed on them covers all three; a later answer wins over an earlier one.
+  const [nearbyPlaces, setNearbyPlaces] = useState<ListedPlace[]>([]);
+  const [linkedPlace, setLinkedPlace] = useState<ListedPlace | null>(null);
+  const placeRequest = useRef(0);
+  const draftLat = draft?.lat ?? null;
+  const draftLng = draft?.lng ?? null;
+  const draftPlaceId = draft?.placeId ?? null;
+  useEffect(() => {
+    if (draftLat === null || draftLng === null) return;
+    const id = ++placeRequest.current;
+    void loadNearbyPlaces(draftLat, draftLng).then((places) => { if (id === placeRequest.current) setNearbyPlaces(places); }, () => undefined);
+  }, [draftLat, draftLng]);
+  // The current link is never dropped for being far from the pin: it is read by id and listed first.
+  const linkedMissing = Boolean(draftPlaceId) && !nearbyPlaces.some((place) => place.id === draftPlaceId) && linkedPlace?.id !== draftPlaceId;
+  useEffect(() => {
+    if (!linkedMissing || !draftPlaceId) return;
+    let current = true;
+    void loadListedPlace(draftPlaceId).then((place) => { if (current) setLinkedPlace(place); }, () => undefined);
+    return () => { current = false; };
+  }, [linkedMissing, draftPlaceId]);
+  const placeOptions = draftPlaceId && linkedPlace?.id === draftPlaceId && !nearbyPlaces.some((place) => place.id === draftPlaceId)
+    ? [linkedPlace, ...nearbyPlaces]
+    : nearbyPlaces;
   const { showFeedback } = useActionFeedback();
 
   function openDraft(location: EditableLocation) {
@@ -269,9 +313,9 @@ export function EventLocationsEditor({ campaignId, locations, defaults, onLocalC
                   pending: location.pendingReviewCount ?? 0, corrections: location.changesRequestedCount ?? 0 })}</p>
                 <p className="mt-1 pl-5 text-xs text-muted-foreground">{t(location.applicationsOpen && location.applicationsCloseAt && Date.parse(location.applicationsCloseAt) > clock
                   ? "promotionCampaigns.locations.intakeOpen" : "promotionCampaigns.locations.intakeClosed")}</p>
-                {location.applicationsCloseAt && <p className="mt-1 pl-5 text-xs text-muted-foreground">{t("promotionCampaigns.locations.applicationsCloseAt")}: {formatDateTime(location.applicationsCloseAt, locale)}</p>}
-                {location.approvalsCloseAt && <p className="mt-1 pl-5 text-xs text-muted-foreground">{t("promotionCampaigns.locations.approvalsCloseAt")}: {formatDateTime(location.approvalsCloseAt, locale)}</p>}
-                {location.setupStartsAt && <p className="mt-1 pl-5 text-xs text-muted-foreground">{t("promotionCampaigns.locations.setupStartsAt")}: {formatDateTime(location.setupStartsAt, locale)}</p>}
+                {location.applicationsCloseAt && <p className="mt-1 pl-5 text-xs text-muted-foreground">{t("common:format.label", { text: t("promotionCampaigns.locations.applicationsCloseAt") })} {formatDateTime(location.applicationsCloseAt, locale)}</p>}
+                {location.approvalsCloseAt && <p className="mt-1 pl-5 text-xs text-muted-foreground">{t("common:format.label", { text: t("promotionCampaigns.locations.approvalsCloseAt") })} {formatDateTime(location.approvalsCloseAt, locale)}</p>}
+                {location.setupStartsAt && <p className="mt-1 pl-5 text-xs text-muted-foreground">{t("common:format.label", { text: t("promotionCampaigns.locations.setupStartsAt") })} {formatDateTime(location.setupStartsAt, locale)}</p>}
               </div>
               {!disabled && location.status !== "cancelled" && (
                 <div className="flex flex-wrap gap-2">
@@ -328,6 +372,14 @@ export function EventLocationsEditor({ campaignId, locations, defaults, onLocalC
               <Button type="button" variant="ghost" size="sm" className="mt-1" onClick={() => { reverseRequest.current += 1; update({ lat: null, lng: null }); }}>
                 <X size={13} aria-hidden="true" /> {t("promotionCampaigns.locations.clearPin")}
               </Button>
+            )}
+            {pin && (
+              <label className="mt-3 block text-xs font-semibold text-muted-foreground">{t("promotionCampaigns.locations.place")}
+                <select value={draft.placeId ?? ""} onChange={(event) => update({ placeId: event.target.value || null })} className={inputClass}>
+                  <option value="">{t("promotionCampaigns.locations.placeNone")}</option>
+                  {placeOptions.map((place) => <option key={place.id} value={place.id}>{place.name}</option>)}
+                </select>
+              </label>
             )}
           </div>
             <h3 className="font-semibold md:col-span-2">{t("promotionCampaigns.locations.scheduleHeading")}</h3>

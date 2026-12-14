@@ -13,6 +13,7 @@ import { AdminBatchActionBar } from "@/components/admin/batch-action-bar";
 import { TICKET_CATEGORIES } from "@/lib/chatbot/classify";
 import { useTranslation } from "react-i18next";
 import { AdminMetricGrid, AdminPageHeader, AdminPageShell } from "@/components/admin/admin-page-shell";
+import { AdminHubTabs } from "@/components/admin/hub-tabs";
 import { adminFilterControlClassName } from "@/components/admin/filter-bar";
 
 interface TopQuestion { question: string; count: number; lastAskedAt: string }
@@ -284,11 +285,11 @@ export default function AdminChatbotPage() {
   const sortedDocs = docs ? [...docs].sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.title.localeCompare(b.title)) : [];
 
   if (stats === undefined || docs === undefined) {
-    return <AdminPageShell><AdminPageHeader title={t("chatbot.title")} /><p className="text-sm text-muted-foreground">{t("chatbot.loading")}</p></AdminPageShell>;
+    return <AdminPageShell><AdminPageHeader title={t("chatbot.title")} /><AdminHubTabs /><p className="text-sm text-muted-foreground">{t("chatbot.loading")}</p></AdminPageShell>;
   }
   if (stats === null || docs === null) {
     return (
-      <AdminPageShell><AdminPageHeader title={t("chatbot.title")} /><EmptyState
+      <AdminPageShell><AdminPageHeader title={t("chatbot.title")} /><AdminHubTabs /><EmptyState
         title={t("chatbot.errors.loadTitle")}
         description={t("chatbot.errors.loadDescription")}
       /></AdminPageShell>
@@ -307,6 +308,7 @@ export default function AdminChatbotPage() {
           {reindexResult && <p className="text-[0.6875rem] text-muted-foreground mt-1 max-w-[240px]">{reindexResult}</p>}
         </div>}
       />
+      <AdminHubTabs />
 
       <AdminMetricGrid items={[{ label: t("chatbot.metrics.questions"), value: stats.totalQuestions }, { label: t("chatbot.metrics.answerRate"), value: `${(stats.answerRate * 100).toFixed(0)}%` }, { label: t("chatbot.metrics.escalationRate"), value: `${(stats.escalationRate * 100).toFixed(0)}%`, detail: t("chatbot.metrics.escalationNote") }]} />
 
@@ -493,7 +495,7 @@ export default function AdminChatbotPage() {
                 <input type="checkbox" aria-label={t("chatbot.accessibility.selectDocument", { title: d.title })} checked={selectedDocIds.has(d.id)} onChange={(event) => setSelectedDocIds((previous) => { const next = new Set(previous); if (event.target.checked) next.add(d.id); else next.delete(d.id); return next; })} />
                 <div className="min-w-0 flex-1">
                   <p className="break-words text-sm font-semibold text-foreground">
-                    {d.title} {!d.isActive && <span className="text-muted-foreground font-normal">({t("chatbot.inactive")})</span>}
+                    {d.title} {!d.isActive && <span className="text-muted-foreground font-normal">{t("common:format.aside", { text: t("chatbot.inactive") })}</span>}
                   </p>
                   <p className="break-words text-xs text-muted-foreground">
                     {d.category ? categoryLabel(d.category) : t("chatbot.uncategorized")} · {d.hasEmbedding ? t("chatbot.embedded") : t("chatbot.notEmbedded")}

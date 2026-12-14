@@ -61,15 +61,20 @@ describe("reference currency UI contract", () => {
     const switcher = read("components/shared/currency-switcher.tsx");
 
     expect(switcher).toContain("isReferenceRateUnavailable(currency, snapshot)");
-    expect(switcher).toContain('t("currency.rateUnavailable", { currency })');
+    expect(switcher).toContain('t("currency.rateUnavailable", { currency: t(`currency.options.${currency}`) })');
     expect(switcher).toContain('role="status"');
   });
 
   it("exposes the switcher in both customer and guest headers", () => {
     const customer = read("app/customer/layout.tsx");
+    const customerPrefs = read("components/customer/customer-preferences-menu.tsx");
     const guest = read("app/guest/layout.tsx");
 
-    expect(customer).toContain('<CurrencySwitcher compact hideFlagOnNarrowMobile className="w-14 min-[360px]:w-16 min-[420px]:w-20 md:w-24" />');
+    expect(customer).toContain("<CustomerPreferencesMenu />");
+    expect(customerPrefs).toContain("REFERENCE_CURRENCIES.map");
+    expect(customerPrefs).toContain("CURRENCY_FLAG_ASSETS");
+    expect(customerPrefs).toContain("saveCurrencyPreference");
+    expect(customerPrefs).toContain("isReferenceRateUnavailable(currency, snapshot)");
     // Guest keeps its existing flag + code display at every width.
     expect(guest).not.toContain("hideFlagOnNarrowMobile");
     expect(guest).not.toContain("codeHiddenOnMobile");

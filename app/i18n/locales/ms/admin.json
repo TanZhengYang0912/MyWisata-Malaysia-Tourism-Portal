@@ -50,14 +50,23 @@
     "Event Promos": "Iklan Acara",
     "Event Registrations": "Gerai Acara",
     "Announcements": "Pengumuman",
-    "System Settings": "Tetapan Sistem"
+    "System Settings": "Tetapan Sistem",
+    "Events Hub": "Hab Acara",
+    "Promotions Hub": "Hab Promosi",
+    "Wallet Hub": "Hab Dompet",
+    "Finance Reports": "Laporan Dana",
+    "Chat Moderation": "Kawal Sembang",
+    "Affiliate & Bot": "Afiliasi & Bot"
   },
   "navigationSections": {
     "workspace": "Ruang kerja",
     "governance": "Tadbir urus",
+    "reviews": "Semakan & Amanah",
+    "campaigns": "Kempen & Iklan",
     "finance": "Kewangan",
-    "support": "Sokongan",
+    "support": "Sokongan & Pertumbuhan",
     "administration": "Pentadbiran",
+    "system": "Sistem",
     "operations": "Operasi"
   },
   "sponsoredPlacements": {
@@ -460,7 +469,15 @@
       "update": "Kemas kini modul",
       "create": "Cipta modul",
       "edit": "Sunting",
-      "saveError": "Tidak dapat menyimpan modul."
+      "saveError": "Tidak dapat menyimpan modul.",
+      "systemTag": "Sistem",
+      "customTag": "Tersuai",
+      "systemLockedBadge": "Dikunci",
+      "systemLockNotice": "Modul sistem hanya membenarkan kemas kini paparan (label menu, label bahagian, ikon, susunan, dan penerangan). Laluan, kebenaran teras, gabungan, dan status aktif kekal dikunci.",
+      "confirmTitle": "Sahkan kemas kini modul sistem",
+      "confirmDescription": "Perubahan ini akan mengemas kini menu Admin serta-merta dan direkodkan dalam Log Audit.",
+      "confirmAction": "Sahkan kemas kini",
+      "confirmLockedFields": "Medan terkunci (laluan admin, kebenaran, gabungan, dan status aktif) kekal tidak berubah."
     },
     "confirm": {
       "capabilityTitle": "Sahkan perubahan keupayaan",
@@ -637,11 +654,21 @@
         "staffPasskeyEnrollmentGrant": "Memberikan kebenaran pendaftaran Passkey",
         "staffPasskeyFraudOverride": "Mengesahkan Passkey untuk pengecualian penipuan",
         "staffPasskeyLogin": "Log masuk menggunakan Passkey",
+        "staffLogin": "Log masuk dengan kata laluan dan kod pengesah",
+        "staffLoginFailed": "Log masuk kakitangan gagal (kata laluan atau kod salah)",
+        "staffLoginRateLimited": "Log masuk kakitangan disekat selepas terlalu banyak percubaan",
+        "staffLoginSetup": "Log masuk dengan kata laluan untuk menyediakan pengesah",
         "staffPasskeyManage": "Mengesahkan Passkey untuk pengurusan keselamatan kakitangan",
         "staffPasskeyRecoveryGrant": "Memberikan kebenaran pemulihan Passkey",
         "staffPasskeyRegister": "Mendaftarkan Passkey",
         "staffPasskeyRetryPayout": "Mengesahkan Passkey untuk mencuba semula pembayaran",
         "staffPasskeyRevoked": "Membatalkan Passkey",
+        "staffStepUpApprove": "Mengesahkan kata laluan dan kod untuk kelulusan",
+        "staffStepUpFraudOverride": "Mengesahkan kata laluan dan kod untuk mengatasi sekatan penipuan",
+        "staffStepUpJitActivate": "Mengesahkan kata laluan dan kod untuk mengaktifkan akses sementara",
+        "staffStepUpManage": "Mengesahkan kata laluan dan kod untuk pengurusan keselamatan kakitangan",
+        "staffStepUpPasswordFailed": "Memasukkan kata laluan yang salah semasa mengesahkan tindakan",
+        "staffStepUpRetryPayout": "Mengesahkan kata laluan dan kod untuk mencuba semula pembayaran",
         "staffRoleAssigned": "Menetapkan peranan kakitangan",
         "staffRoleCreated": "Mencipta peranan kakitangan",
         "staffRoleRevoked": "Menarik balik tugasan peranan kakitangan",
@@ -1114,6 +1141,13 @@
     }
   },
   "catalogue": {
+    "voucherLookup": {
+      "code": "Kod baucar yang diluluskan",
+      "search": "Cari baucar",
+      "searching": "Sedang mencari…",
+      "notFound": "Tiada baucar yang diluluskan sepadan dengan kod ini.",
+      "failed": "Baucar tidak dapat dicari."
+    },
     "accessibility": {
       "itemType": "Jenis item katalog",
       "selectAll": "Pilih semua item katalog yang kelihatan",
@@ -1553,16 +1587,16 @@
       "numberMismatch": "Nombor berbeza daripada OCR",
       "ocrUnavailable": "OCR tidak tersedia",
       "ocrUnreadable": "OCR tidak dapat dibaca",
-        "ocrSourceUnavailable": "Sumber foto OCR tiada",
-        "ocrVisibleFieldsIncomplete": "Medan terlihat tidak lengkap",
-        "ocrTranscriptionError": "Ralat transkripsi MRZ",
-        "transcriptionCorrection": "Apakah yang dibetulkan daripada hasil OCR?",
-        "nationality": "Kewarganegaraan",
-        "birthDate": "Tarikh lahir",
-        "expiryDate": "Tarikh luput",
-        "sex": "Jantina",
-        "mrzLine1": "Baris MRZ 1",
-        "mrzLine2": "Baris MRZ 2",
+      "ocrSourceUnavailable": "Sumber foto OCR tiada",
+      "ocrVisibleFieldsIncomplete": "Medan terlihat tidak lengkap",
+      "ocrTranscriptionError": "Ralat transkripsi MRZ",
+      "transcriptionCorrection": "Apakah yang dibetulkan daripada hasil OCR?",
+      "nationality": "Kewarganegaraan",
+      "birthDate": "Tarikh lahir",
+      "expiryDate": "Tarikh luput",
+      "sex": "Jantina",
+      "mrzLine1": "Baris MRZ 1",
+      "mrzLine2": "Baris MRZ 2",
       "openBothDocuments": "Buka imej depan dan belakang sebelum mengesahkan.",
       "secondaryReviewer": "Penyemak kedua bebas",
       "secondaryReviewerRequired": "Pilih penyemak kedua yang layak terlebih dahulu.",
@@ -1732,7 +1766,31 @@
       "document_mismatch": "Butiran dokumen tidak sepadan",
       "document_suspected_tampering": "Dokumen disyaki diusik",
       "document_unreadable": "Dokumen tidak boleh dibaca",
+      "liveness_challenge_failed": "Tindakan cabaran langsung tidak sepadan dengan arahan",
+      "liveness_face_mismatch": "Individu dalam video tidak sepadan dengan foto ID",
+      "liveness_video_unusable": "Video pengesahan langsung tidak boleh digunakan",
       "other": "Lain-lain (tambah butiran)"
+    },
+    "liveness": {
+      "title": "Video pengesahan langsung",
+      "challengeLabel": "Arahan cabaran ditetapkan",
+      "stepTurnHead": {
+        "left": "Palingkan kepala ke kiri",
+        "right": "Palingkan kepala ke kanan"
+      },
+      "stepShowFingers_one": "Angkat {{count}} jari",
+      "stepShowFingers_other": "Angkat {{count}} jari",
+      "recordedAt": "Dirakam {{date}}",
+      "purgedAt": "Dipadam {{date}}",
+      "purgedStatus": "Video dipadam",
+      "viewedStatus": "Video ditonton",
+      "pendingViewStatus": "Belum ditonton",
+      "openVideo": "Buka video pengesahan",
+      "closeVideo": "Tutup video",
+      "loadFailed": "Video pengesahan langsung tidak dapat dimuatkan.",
+      "confirmCheckbox": "Saya telah menonton video langsung, mengesahkan kedua-dua tindakan cabaran, dan memastikan wajah sepadan dengan foto ID.",
+      "watchFirstHint": "Buka dan tonton video pengesahan langsung sebelum mengesahkan.",
+      "confirmRequired": "Tonton video pengesahan langsung dan sahkan keaktifan sebelum menghantar."
     },
     "status": {
       "approved": "Diluluskan",
@@ -2159,15 +2217,20 @@
     },
     "recommendations": {
       "allCategories": "Semua kategori",
+      "allReviewers": "Semua penyemak",
       "allStates": "Semua negeri",
       "allStatuses": "Semua status",
+      "approvedBy": "Diluluskan oleh {{name}}",
       "assignedTo": "Ditugaskan kepada {{name}}",
+      "linkedVendor": "Vendor berkaitan: {{name}}",
       "loadError": "Tidak dapat memuatkan cadangan.",
       "noResults": "Tiada cadangan sepadan dengan penapis ini",
       "queueItems": "cadangan",
       "queueTitle": "Baris gilir moderasi ({{count}})",
       "queueTitle_one": "Baris gilir moderasi ({{count}})",
       "queueTitle_other": "Baris gilir moderasi ({{count}})",
+      "rejectedBy": "Ditolak oleh {{name}}",
+      "reviewedBy": "Disemak oleh {{name}}",
       "unassigned": "Belum ditugaskan — membuka butiran akan menuntut semakan ini",
       "sla": {
         "due_soon": "Hampir tamat · {{hours}}j",
@@ -2418,7 +2481,8 @@
       },
       "confirm": {
         "approve": "Luluskan {{name}}?",
-        "reactivate": "Aktifkan semula {{name}}?"
+        "reactivate": "Aktifkan semula {{name}}?",
+        "overrideMissingDocumentsPrompt": "{{name}} belum memuat naik dokumen perniagaan. Masukkan sebab (sekurang-kurangnya 5 aksara) untuk meluluskan dengan pengecualian dokumen:"
       },
       "details": {
         "approvedOn": "Diluluskan pada",
@@ -2449,7 +2513,9 @@
       "errors": {
         "action": "Tindakan gagal",
         "load": "Tidak dapat memuatkan vendor",
-        "ownerKycRequired": "Pemilik mesti lulus pengesahan identiti (KYC) sebelum vendor acara boleh diluluskan."
+        "ownerKycRequired": "Pemilik mesti lulus pengesahan identiti (KYC) sebelum vendor acara boleh diluluskan.",
+        "businessDocumentRequired": "Vendor kedai ini mesti memuat naik sekurang-kurangnya satu dokumen bukti perniagaan sebelum diluluskan.",
+        "overrideReasonRequired": "Masukkan sebab sekurang-kurangnya 5 aksara untuk meluluskan tanpa dokumen perniagaan."
       },
       "export": "Eksport paparan",
       "eyebrow": "Rangkaian vendor Malaysia",
@@ -2546,6 +2612,15 @@
         "ownerHasVendor": "E-mel ini sudah memiliki vendor. Vendor acara memerlukan log masuk sendiri.",
         "emailFailed": "E-mel jemputan tidak dapat dihantar. Sila cuba lagi.",
         "error": "Tidak dapat mencipta jemputan vendor acara."
+      },
+      "documents": {
+        "title": "Dokumen sokongan",
+        "loading": "Memuatkan dokumen...",
+        "empty": "Tiada dokumen sokongan dimuat naik.",
+        "loadError": "Tidak dapat memuatkan dokumen sokongan.",
+        "view": "Lihat",
+        "unavailable": "Tidak tersedia",
+        "refreshError": "Tidak dapat memuat semula pautan dokumen. Sila cuba lagi."
       }
     },
     "walletApprovers": {
@@ -2798,6 +2873,14 @@
   "email": {
     "draft": {
       "advisory": "AI merangka mesej di bawah — sunting sebelum menghantar.",
+      "recipientLanguage": "Bahasa penerima: {{language}}",
+      "languageUnavailable": "Masukkan e-mel penerima yang sah untuk menyemak bahasa tersimpan.",
+      "languageReview": "Semak subjek dan mesej dalam bahasa penerima. Menukar alamat mengekalkan suntingan anda; jana semula draf jika perlu. Tanpa pilihan tersimpan, bahasa Inggeris digunakan.",
+      "languages": {
+        "en": "Inggeris",
+        "zh-CN": "Cina",
+        "ms": "Melayu"
+      },
       "close": "Tutup",
       "recipient": "E-mel penerima",
       "recipientPlaceholder": "vendor@example.com",
@@ -3977,6 +4060,8 @@
       "intakeScheduleHint": "Permohonan ditutup → kelulusan ditutup → persediaan → pembukaan pertama. Penutupan permohonan tidak menghentikan tempahan pelanggan.",
       "placePin": "Letak pin, kemudian seret ke tempat sebenar",
       "placeHeading": "1. Tempat dan peta",
+      "place": "Tempat tersenarai",
+      "placeNone": "Bukan di tempat tersenarai",
       "scheduleHeading": "2. Tarikh dan waktu harian",
       "intakeHeading": "3. Permohonan vendor dan persediaan",
       "missingFields": "Lengkapkan atau betulkan: {{fields}}"
@@ -4327,30 +4412,6 @@
       "matching_other": "{{count}} pengecualian sepadan · Tertunggak {{amount}}"
     }
   },
-  "passkey": {
-    "title": "Pengesahan keselamatan kakitangan",
-    "description": "Gunakan peranti berdaftar untuk mengesahkan wajah, cap jari atau PIN peranti. Data biometrik kekal pada peranti anda.",
-    "verify": "Sahkan kunci laluan",
-    "verifyAndConfirm": "Sahkan dan teruskan",
-    "working": "Sedang mengesahkan…",
-    "grantLabel": "Kod pendaftaran sekali guna",
-    "grantHint": "Menyediakan peranti baharu untuk akaun ini? Masukkan kod pendaftaran sekali guna yang diberikan kepada anda. Untuk menambah peranti sandaran, biarkan kosong dan sahkan dengan kunci laluan sedia ada.",
-    "deviceLabel": "Nama peranti",
-    "defaultDevice": "Peranti saya",
-    "register": "Daftar peranti",
-    "registered": "Peranti didaftarkan. Sahkan kunci laluan untuk meneruskan.",
-    "enrollmentRequired": "Minta kod pendaftaran sekali guna daripada pentadbir yang diberi kuasa. Jika persediaan dibatalkan, minta kod baharu.",
-    "passwordRequired": "Log masuk dengan kata laluan akaun sebelum mengesahkan peranti anda.",
-    "passwordLogin": "Kembali ke log masuk kata laluan",
-    "manage": "Keselamatan dan peranti",
-    "remove": "Buang peranti",
-    "recovery": "Daftar peranti sandaran. Jika semua peranti hilang, hubungi pentadbir yang diberi kuasa untuk pemulihan selepas semakan identiti.",
-    "rateLimited": "Terlalu banyak percubaan. Tunggu beberapa minit sebelum mencuba lagi.",
-    "unsupported": "Pelayar atau sambungan ini tidak menyokong kunci laluan. Gunakan peranti serasi dan sambungan selamat.",
-    "retryRequired": "Peranti atau butiran pengeluaran telah berubah. Muat semula halaman dan sahkan lagi.",
-    "unavailable": "Pengesahan keselamatan tidak tersedia. Hubungi pentadbir sebelum meneruskan.",
-    "failed": "Pengesahan dibatalkan atau gagal. Sila cuba lagi."
-  },
   "staffMfa": {
     "eyebrow": "Keselamatan kakitangan",
     "title": "Sahkan aplikasi pengesah anda",
@@ -4424,5 +4485,16 @@
     "changed": "Tugasan ini telah berubah. Semak butiran terkini sebelum mengesahkan.",
     "stale": "Muat semula gagal. Data terakhir dipaparkan.",
     "denied": "Akses semakan anda tidak lagi tersedia."
+  },
+  "stepUp": {
+    "title": "Sahkan identiti anda",
+    "description": "Masukkan kata laluan anda diikuti kod pengesah 6 digit anda.",
+    "label": "Kata laluan + kod 6 digit",
+    "confirm": "Sahkan",
+    "working": "Menyemak…",
+    "failed": "Kata laluan atau kod tidak betul.",
+    "rateLimited": "Terlalu banyak percubaan. Tunggu 15 minit sebelum mencuba lagi.",
+    "retryRequired": "Butiran telah berubah. Muat semula halaman dan cuba lagi.",
+    "unavailable": "Pengesahan tidak tersedia. Cuba lagi sebentar lagi."
   }
 }

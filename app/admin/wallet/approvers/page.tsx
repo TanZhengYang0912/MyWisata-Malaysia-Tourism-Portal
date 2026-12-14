@@ -5,6 +5,7 @@ import { AlertCircle, ShieldCheck, UserPlus, UserRoundCheck } from "lucide-react
 import { useTranslation } from "react-i18next";
 
 import { AdminPageHeader, AdminPageShell } from "@/components/admin/admin-page-shell";
+import { AdminHubTabs } from "@/components/admin/hub-tabs";
 import { AdminConfirmDialog } from "@/components/admin/confirm-dialog";
 import { adminFilterControlClassName } from "@/components/admin/filter-bar";
 import { useActionFeedback } from "@/components/providers/action-feedback";
@@ -109,6 +110,7 @@ export default function WalletApproversPage() {
         eyebrow={<span className="flex items-center gap-2"><ShieldCheck size={14} /> {t("ui.walletApprovers.eyebrow")}</span>}
         title={t("ui.walletApprovers.title")}
       />
+      <AdminHubTabs />
 
       {error && <p role="alert" className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"><AlertCircle size={16} /> {error}</p>}
 

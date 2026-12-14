@@ -22,7 +22,12 @@ export async function POST(request: Request, { params }: Props) {
   const access = await authorizeVendor(vendorId);
   if (!access.ok) return access.response;
 
-  const formData = await request.formData();
+  let formData: FormData;
+  try {
+    formData = await request.formData();
+  } catch {
+    return apiFail('INVALID_FORM_DATA', 'Expected a multipart form upload.', 400);
+  }
   const file = formData.get('file');
   const kind = String(formData.get('kind') || 'image');
   const productId = String(formData.get('productId') || '');
@@ -66,7 +71,10 @@ export async function POST(request: Request, { params }: Props) {
     cacheControl: '3600',
     upsert: false,
   });
-  if (error) return apiFail('UPLOAD_FAILED', error.message, 500);
+  if (error) {
+    console.error('[media/upload] storage upload failed:', error.message);
+    return apiFail('UPLOAD_FAILED', 'Unable to upload file.', 500);
+  }
   if (mediaObjectId) await markVendorMediaObjectStored(access.access.serviceDb, mediaObjectId);
 
   const url = kind === 'digital'

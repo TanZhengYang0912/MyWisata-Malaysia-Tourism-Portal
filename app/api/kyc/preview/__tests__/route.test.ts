@@ -9,8 +9,13 @@ const extract = vi.fn();
 const fingerprint = vi.fn();
 const prepare = vi.fn();
 const validateFile = vi.fn();
+const profileDobMaybeSingle = vi.fn();
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ auth: { getUser } }) }));
-vi.mock('@/lib/supabase/service', () => ({ createServiceClient: () => ({ rpc, storage: { from: () => ({ download }) } }) }));
+vi.mock('@/lib/supabase/service', () => ({ createServiceClient: () => ({
+  rpc,
+  from: () => ({ select: () => ({ eq: () => ({ maybeSingle: profileDobMaybeSingle }) }) }),
+  storage: { from: () => ({ download }) },
+}) }));
 vi.mock('@/lib/checkout/guest-session', () => ({ guestAddressRateKey: () => 'guest-address:127.0.0.1', reserveGuestRateLimit: admit }));
 vi.mock('@/lib/operations/workload', () => ({
   withPortalWorkload: async (_scope: string, work: (signal: AbortSignal) => Promise<unknown>) => work(new AbortController().signal),
@@ -41,6 +46,7 @@ describe('/api/kyc/preview', () => {
     download.mockReset().mockResolvedValue({ data: new Blob(['private'], { type: 'image/jpeg' }), error: null });
     prepare.mockReset().mockImplementation(async (bytes: Buffer) => ({ ocr: Buffer.from('clean:' + bytes.toString()), stored: Buffer.from('stored') }));
     validateFile.mockReset().mockImplementation(async (file: File) => ({ ok: true, buffer: await file.arrayBuffer() }));
+    profileDobMaybeSingle.mockReset().mockResolvedValue({ data: null, error: null });
     extract.mockReset().mockResolvedValue({ status: 'extracted', holderName: 'OCR Name', documentNumber: '900101-14-5678', expiryDate: null,
       confidence: 0.9, providerModel: 'internal-model', failureCode: undefined });
     fingerprint.mockResolvedValue({ algorithm: 'hmac_sha256_v1', value: 'a'.repeat(64) });
@@ -93,7 +99,13 @@ describe('/api/kyc/preview', () => {
     const response = await POST(formRequest(form));
     const body = await response.json();
     expect(response.headers.get('cache-control')).toContain('no-store');
-    expect(body.data.preview).toEqual({ status: 'extracted', holderName: 'OCR Name', documentNumber: '900101-14-5678', expiryDate: null });
+    expect(body.data.preview).toEqual({
+      status: 'extracted',
+      holderName: 'OCR Name',
+      documentNumber: '900101-14-5678',
+      expiryDate: null,
+      extractedAge: expect.any(Number),
+    });
     expect(JSON.stringify(body)).not.toContain('internal-model');
     expect(rpc).toHaveBeenLastCalledWith('record_kyc_draft_ocr_observation_v2', expect.objectContaining({
       p_document_number_hmac: 'a'.repeat(64), p_document_number_last4: '5678', p_status: 'extracted',
@@ -109,5 +121,59 @@ describe('/api/kyc/preview', () => {
     const body = await response.json();
     expect(response.status).toBe(200);
     expect(JSON.stringify(body)).not.toContain('service_auth');
+  });
+
+  it('compares extracted 1938 IC birth date post-OCR against saved profile DOB without seeding OCR', async () => {
+    extract.mockResolvedValue({ status: 'extracted', holderName: 'ELDER CITIZEN', documentNumber: '380515-10-5123', expiryDate: null,
+      confidence: 0.9, providerModel: 'internal-model', failureCode: undefined });
+    profileDobMaybeSingle.mockResolvedValue({ data: { date_of_birth: '1938-05-15' }, error: null });
+
+    const form = new FormData(); form.set('draftId', draftId); form.set('version', '2');
+    form.set('frontFile', new File(['original'], 'front.jpg', { type: 'image/jpeg' }));
+    form.set('backFile', new File(['backoriginal'], 'back.jpg', { type: 'image/jpeg' }));
+    const response = await POST(formRequest(form));
+    const body = await response.json();
+    expect(response.status).toBe(200);
+    expect(extract).toHaveBeenCalledWith(expect.not.objectContaining({ profileDateOfBirth: expect.anything() }));
+    expect(body.data.preview).toMatchObject({ dobMatchesProfile: true, extractedAge: expect.any(Number) });
+    expect(body.data.preview.extractedAge).toBeGreaterThanOrEqual(87);
+    expect(JSON.stringify(body)).not.toContain('1938-05-15');
+  });
+
+  it('forwards passport mrzBirthDate for DOB comparison and allowlisted passportFieldEvidence', async () => {
+    vi.stubEnv('KYC_CHINESE_PASSPORT_OCR_ENABLED', 'true');
+    const digest = createHash('sha256').update('original').digest('hex');
+    rpc.mockReset()
+      .mockResolvedValueOnce({ data: [{ id: draftId, version: 2, document_type: 'passport', evidence_revision: 'a'.repeat(64), front_input_sha256: digest, back_input_sha256: null }], error: null })
+      .mockResolvedValueOnce({ data: draftId, error: null });
+    extract.mockResolvedValueOnce({
+      status: 'extracted',
+      holderName: 'LI WEI MING',
+      documentNumber: 'EA1234567',
+      expiryDate: '2030-01-01',
+      mrzBirthDate: '900101',
+      mrzStatus: 'valid',
+      visualComparisonStatus: 'incomplete',
+      passportFieldEvidence: { holderName: 'matched', documentNumber: 'matched', extraSecret: 'drop' },
+      confidence: 0.9,
+      providerModel: 'internal-model',
+    });
+    profileDobMaybeSingle.mockResolvedValueOnce({ data: { date_of_birth: '1990-01-01' }, error: null });
+
+    const form = new FormData();
+    form.set('draftId', draftId);
+    form.set('version', '2');
+    form.set('frontFile', new File(['original'], 'front.jpg', { type: 'image/jpeg' }));
+    const response = await POST(formRequest(form));
+    const body = await response.json();
+    expect(response.status).toBe(200);
+    expect(body.data.preview).toMatchObject({
+      dobMatchesProfile: true,
+      extractedAge: expect.any(Number),
+      passportFieldEvidence: { holderName: 'matched', documentNumber: 'matched' },
+    });
+    expect(body.data.preview).not.toHaveProperty('mrzBirthDate');
+    expect(JSON.stringify(body)).not.toContain('extraSecret');
+    expect(JSON.stringify(body)).not.toContain('900101');
   });
 });

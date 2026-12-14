@@ -1,20 +1,15 @@
 // P4 — Member 4: chatbot admin stats (CLAUDE-PHASE2.md Feature A)
 // GET /api/admin/chatbot/stats — total questions, answer rate, top
-// unanswered questions. Gated on super_admin, checked server-side.
+// unanswered questions. Gated on admin.chatbot.manage, checked server-side.
 
-import { createClient } from '@/lib/supabase/server';
+import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { createServiceClient } from '@/lib/supabase/service';
-import { apiOk, apiFail } from '@/lib/validation/schemas';
-import { isSuperAdmin } from '@/lib/affiliate/admin-guard';
+import { apiOk } from '@/lib/validation/schemas';
 import { getChatbotAdminStats } from '@/lib/chatbot/admin-stats';
 
 export async function GET() {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
-  if (!(await isSuperAdmin(supabase, user.id))) {
-    return apiFail('FORBIDDEN', 'Only Super Admin can view chatbot stats', 403);
-  }
+  const { response } = await requireStaffPermission('admin.chatbot.manage');
+  if (response) return response;
 
   const service = createServiceClient();
   const stats = await getChatbotAdminStats(service);

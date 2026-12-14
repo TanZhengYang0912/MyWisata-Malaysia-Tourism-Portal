@@ -16,7 +16,7 @@ import { requireAccessControlSuperAdmin } from "@/lib/entitlements/admin-guard";
 
 function query(data: unknown, error: unknown = null) {
   const builder: Record<string, unknown> = {};
-  for (const method of ["select", "eq", "is"]) {
+  for (const method of ["select", "eq", "is", "in", "limit"]) {
     builder[method] = vi.fn(() => builder);
   }
   builder.maybeSingle = vi.fn(async () => ({ data, error }));
@@ -63,6 +63,19 @@ describe("requireAccessControlSuperAdmin", () => {
 
     expect(result.response?.status).toBe(403);
     expect(roleQuery.maybeSingle).not.toHaveBeenCalled();
+  });
+
+  it("bounds global role lookup with limit(1) for dual-role users", async () => {
+    const dualRoleQuery = query({ role_id: "role-super", vendor_id: null, outlet_id: null });
+    mocks.from.mockImplementation((table: string) => table === "users"
+      ? profileQuery
+      : dualRoleQuery);
+
+    const result = await requireAccessControlSuperAdmin();
+
+    expect(result.response).toBeNull();
+    expect(dualRoleQuery.limit).toHaveBeenCalledWith(1);
+    expect(dualRoleQuery.maybeSingle).toHaveBeenCalledTimes(1);
   });
 
   it("denies a scoped Super Admin role", async () => {

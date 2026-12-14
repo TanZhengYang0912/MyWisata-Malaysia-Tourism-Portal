@@ -47,14 +47,27 @@ export async function PATCH(request: Request, { params }: Props) {
   if (!parsed.ok) return parsed.response;
 
   const service = createServiceClient();
-  const { data: before } = await service.from('vendors').select(VENDOR_FEE_COLUMNS).eq('id', id).maybeSingle();
-  if (!before) return apiFail('NOT_FOUND', 'Vendor not found', 404);
-  const { data, error } = await service.from('vendors').update({ fee_tier_pinned: parsed.data.pinnedRank }).eq('id', id).select(VENDOR_FEE_COLUMNS).single();
-  if (error || !data) return apiFail('DB_ERROR', 'Unable to change the vendor fee tier', 500);
-
-  await service.from('audit_logs').insert({
-    actor_id: user.id, action: 'vendor.fee_tier_pinned', entity_type: 'vendor', entity_id: id,
-    before_data: { pinnedRank: (before as VendorFeeRow).fee_tier_pinned }, after_data: { pinnedRank: parsed.data.pinnedRank },
+  const hasExpectedPinnedRank = parsed.data.expectedPinnedRank !== undefined;
+  const { data, error } = await service.rpc('set_vendor_fee_tier_pin', {
+    p_vendor_id: id,
+    p_actor_id: user.id,
+    p_pinned_rank: parsed.data.pinnedRank,
+    p_has_expected_pinned_rank: hasExpectedPinnedRank,
+    p_expected_pinned_rank: parsed.data.expectedPinnedRank ?? null,
   });
-  return apiOk(mapVendor(data as VendorFeeRow));
+  if (error || !data) {
+    const message = error?.message ?? '';
+    if (message.includes('vendor_not_found')) return apiFail('NOT_FOUND', 'Vendor not found', 404);
+    if (message.includes('fee_tier_changed')) {
+      return apiFail('FEE_TIER_CHANGED', 'Vendor fee tier changed. Reload and try again.', 409);
+    }
+    return apiFail('DB_ERROR', 'Unable to change the vendor fee tier', 500);
+  }
+  const updated = data as { rank: number; pinnedRank: number | null; salesSen: number; evaluatedAt: string | null };
+  return apiOk({
+    rank: updated.rank,
+    pinnedRank: updated.pinnedRank,
+    salesSen: Number(updated.salesSen),
+    evaluatedAt: updated.evaluatedAt,
+  });
 }

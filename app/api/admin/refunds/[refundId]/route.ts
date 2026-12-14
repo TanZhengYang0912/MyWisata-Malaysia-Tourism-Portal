@@ -1,8 +1,8 @@
 import { createServiceClient } from '@/lib/supabase/service';
-import { apiFail, apiOk } from '@/lib/validation/schemas';
+import { apiFail, apiOk, databaseUuidSchema } from '@/lib/validation/schemas';
 import { z } from 'zod';
 import { processRefund } from '@/lib/refunds/process-refund';
-import { requireStaffRoleManagementSuperAdmin } from '@/lib/staff-permissions/server';
+import { requireStaffPermission } from '@/lib/staff-permissions/server';
 
 const schema = z.object({
   evidenceVersion: z.string().length(32).optional(),
@@ -13,24 +13,33 @@ const schema = z.object({
 interface Props { params: Promise<{ refundId: string }> }
 
 export async function POST(request: Request, { params }: Props) {
-  const { db, user, response } = await requireStaffRoleManagementSuperAdmin();
+  const { db, user, response } = await requireStaffPermission('admin.refunds.manage');
   if (response) return response;
+  const { refundId } = await params;
+  if (!databaseUuidSchema.safeParse(refundId).success) {
+    return apiFail('VALIDATION_FAILED', 'Invalid refund ID', 422);
+  }
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return apiFail('VALIDATION_FAILED', 'action is required', 422);
   const service = createServiceClient();
-  const { refundId } = await params;
   const { data: refund } = await service.from('refunds').select('id,status').eq('id', refundId).maybeSingle();
   if (!refund) return apiFail('NOT_FOUND', 'Refund request not found', 404);
   if (refund.status !== 'pending') return apiFail('INVALID_STATE', 'Refund is already processed', 409);
   if (parsed.data.action === 'reject') {
     const { error } = await service.rpc('reject_order_refund_review', { p_refund: refundId, p_actor: user.id, p_note: parsed.data.note ?? null });
-    if (error) return apiFail('REVIEW_CONFLICT', 'This refund is already being processed or requires reimbursement.', 409);
+    if (error) {
+      if (error.message?.includes('super_admin_required')) return apiFail('FORBIDDEN', 'Super Admin access required', 403);
+      return apiFail('REVIEW_CONFLICT', 'This refund is already being processed or requires reimbursement.', 409);
+    }
     return apiOk({ refundId, status: 'rejected' });
   }
   const { error: reviewError } = await service.rpc('claim_event_refund_review', {
     p_refund: refundId, p_actor: user.id, p_version: parsed.data.evidenceVersion ?? null, p_note: parsed.data.note ?? null,
   });
-  if (reviewError) return apiFail('REVIEW_CONFLICT', 'Pickup evidence changed or a review explanation is required. Refresh the request.', 409);
+  if (reviewError) {
+    if (reviewError.message?.includes('super_admin_required')) return apiFail('FORBIDDEN', 'Super Admin access required', 403);
+    return apiFail('REVIEW_CONFLICT', 'Pickup evidence changed or a review explanation is required. Refresh the request.', 409);
+  }
   const result = await processRefund({ service, walletDb: db, refundId, actorId: user.id, note: parsed.data.note ?? null, manualReference: parsed.data.manualReference ?? null });
   if (!result.ok) {
     await service.from('refunds').update({ auto_process: false, provider_failure_code: result.code,

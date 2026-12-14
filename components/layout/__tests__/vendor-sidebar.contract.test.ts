@@ -11,41 +11,41 @@ describe("Outlet Manager navigation", () => {
     expect(source).toContain("getVendorNavigationSections(isOutletManager, isEventVendor)");
     expect(source).not.toContain("const OUTLET_MANAGER_SECTIONS");
     expect(getVendorNavigationSections(false).flatMap((section) => section.items.map((item) => item.href))).toEqual([
-      "/vendor/announcements",
-      "/vendor/inbox",
       "/vendor/dashboard",
-      "/vendor/outlets",
-      "/vendor/profile",
-      "/vendor/event-promotions",
-      "/vendor/events",
-      "/vendor/event-orders",
-      "/vendor/products",
+      "/vendor/inbox",
+      "/vendor/announcements",
+      "/vendor/orders",
       "/vendor/bookings",
       "/vendor/redemptions",
+      "/vendor/products",
       "/vendor/vouchers",
-      "/vendor/orders",
+      "/vendor/events",
+      "/vendor/event-orders",
+      "/vendor/event-promotions",
       "/vendor/wallet",
       "/vendor/analytics",
+      "/vendor/outlets",
+      "/vendor/profile",
     ]);
     expect(getVendorNavigationSections(true).flatMap((section) => section.items.map((item) => item.href))).toEqual([
-      "/vendor/announcements",
-      "/vendor/inbox",
       "/vendor/dashboard",
-      "/vendor/outlets?mode=shop",
-      "/vendor/products",
-      "/vendor/bookings",
+      "/vendor/inbox",
+      "/vendor/announcements",
       "/vendor/scanner",
-      "/vendor/vouchers",
       "/vendor/orders",
+      "/vendor/bookings",
+      "/vendor/products",
+      "/vendor/vouchers",
+      "/vendor/outlets?mode=shop",
       "/vendor/analytics",
     ]);
     // Event vendors: events, payouts and invitations only — no shop pages.
     expect(getVendorNavigationSections(false, true).flatMap((section) => section.items.map((item) => item.href))).toEqual([
-      "/vendor/announcements",
       "/vendor/events",
       "/vendor/event-orders",
       "/vendor/scanner",
       "/vendor/wallet",
+      "/vendor/announcements",
     ]);
   });
 
@@ -67,5 +67,26 @@ describe("Outlet Manager navigation", () => {
 
   it("leaves category headings to the shared uniform sidebar presentation", () => {
     expect(source).not.toContain("emphasis: section.labelKey === 'workspace' ? 'primary' : undefined");
+  });
+
+  it("never isolates a single navigation item into its own sidebar category", () => {
+    for (const [isOutletManager, isEventVendor] of [
+      [false, false],
+      [true, false],
+      [false, true],
+    ] as const) {
+      for (const section of getVendorNavigationSections(isOutletManager, isEventVendor)) {
+        expect(section.items.length, `${section.labelKey} should have at least 2 items`).toBeGreaterThanOrEqual(2);
+      }
+    }
+  });
+
+  it("enables collapsible sidebar groups with role-scoped persistence for vendor, outlet, and event vendor roles", () => {
+    expect(source).toContain("collapsible: true");
+    expect(source).toContain("defaultCollapsed: false");
+    expect(source).toContain("storageKey={sidebarStorageKey}");
+    expect(source).toContain("mw_event_vendor_sidebar_collapsed_v1");
+    expect(source).toContain("mw_outlet_sidebar_collapsed_v1");
+    expect(source).toContain("mw_vendor_sidebar_collapsed_v1");
   });
 });

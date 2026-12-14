@@ -8,11 +8,10 @@
 //              manual override for a flag the auto-disable (high severity
 //              only, see lib/affiliate/fraud.ts) didn't already act on.
 
-import { createClient } from '@/lib/supabase/server';
+import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
 import { reviewFraudFlagSchema } from '@/lib/validation/affiliate-schemas';
-import { isSuperAdmin } from '@/lib/affiliate/admin-guard';
 import { autoDisableLink } from '@/lib/affiliate/fraud';
 
 interface Props {
@@ -21,12 +20,9 @@ interface Props {
 
 export async function PATCH(request: Request, { params }: Props) {
   const { id } = await params;
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { user, response } = await requireStaffPermission('admin.affiliate.manage');
+  if (response) return response;
   if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
-  if (!(await isSuperAdmin(supabase, user.id))) {
-    return apiFail('FORBIDDEN', 'Only Super Admin can review fraud flags', 403);
-  }
 
   const parsed = await parseBody(request, reviewFraudFlagSchema);
   if (!parsed.ok) return parsed.response;
@@ -46,7 +42,10 @@ export async function PATCH(request: Request, { params }: Props) {
     .eq('id', id)
     .select('id, status')
     .maybeSingle();
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) {
+    console.error('[affiliate/fraud-flags] update failed:', error);
+    return apiFail('DB_ERROR', 'Unable to update fraud flag', 500);
+  }
 
   if (parsed.data.action === 'confirm' && flag.link_id) {
     await autoDisableLink(service, flag.link_id, `admin confirmed fraud flag ${id}`, user.id);

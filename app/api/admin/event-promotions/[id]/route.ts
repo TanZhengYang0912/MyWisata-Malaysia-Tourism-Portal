@@ -1,7 +1,8 @@
 import { requireStaffPermission } from '@/lib/staff-permissions/server';
-import { apiFail, apiOk, eventPromotionReviewSchema, parseBody } from '@/lib/validation/schemas';
+import { apiFail, apiOk, databaseUuidSchema, eventPromotionReviewSchema, parseBody } from '@/lib/validation/schemas';
 import { createServiceClient } from '@/lib/supabase/service';
 import { getEventPromotion, reviewEventPromotion, setEventPromotionVisibility } from '@/lib/admin/event-promotions';
+import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ id: string }> }
 
@@ -10,10 +11,18 @@ export async function GET(_request: Request, { params }: Props) {
   const { user, response } = await requireStaffPermission('admin.event_promotion.review');
   if (response) return response;
   if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
+  if (!databaseUuidSchema.safeParse(id).success) {
+    return apiFail('VALIDATION_FAILED', 'Event promotion ID is invalid', 422);
+  }
 
-  const promotion = await getEventPromotion(createServiceClient(), id);
-  if (!promotion) return apiFail('NOT_FOUND', 'Event promotion not found', 404);
-  return apiOk({ promotion });
+  try {
+    const promotion = await getEventPromotion(createServiceClient(), id);
+    if (!promotion) return apiFail('NOT_FOUND', 'Event promotion not found', 404);
+    return apiOk({ promotion });
+  } catch (error) {
+    console.error('[event-promotions] get failed:', error);
+    return apiFail('DB_ERROR', 'Unable to load event promotion', 500);
+  }
 }
 
 export async function PATCH(request: Request, { params }: Props) {
@@ -21,6 +30,9 @@ export async function PATCH(request: Request, { params }: Props) {
   const { db, user, response } = await requireStaffPermission('admin.event_promotion.review');
   if (response) return response;
   if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
+  if (!databaseUuidSchema.safeParse(id).success) {
+    return apiFail('VALIDATION_FAILED', 'Event promotion ID is invalid', 422);
+  }
 
   const parsed = await parseBody(request, eventPromotionReviewSchema);
   if (!parsed.ok) return parsed.response;
@@ -36,6 +48,7 @@ export async function PATCH(request: Request, { params }: Props) {
       if (result.code === 'admin_required') return apiFail('FORBIDDEN', 'Admin role required', 403);
       return apiFail('DB_ERROR', 'Failed to update this promotion\'s visibility', 500);
     }
+    revalidatePublicCatalogue({ promotions: true, activities: true });
     return apiOk({ ok: true });
   }
 
@@ -47,5 +60,6 @@ export async function PATCH(request: Request, { params }: Props) {
     if (result.code === 'note_required') return apiFail('VALIDATION_FAILED', 'A note is required for this action', 422);
     return apiFail('DB_ERROR', 'Failed to record the review decision', 500);
   }
+  revalidatePublicCatalogue({ promotions: true, activities: true });
   return apiOk({ ok: true });
 }

@@ -1,29 +1,55 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useFormStatus } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { Trip } from "@/backend/domains/trips";
 import { ArrowUpRight, Calendar, Filter, Navigation, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { DiscoverySearchField } from "@/components/customer/discovery-filters";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { createTripAction, deleteTripAction, restoreLegacyTripsAction } from "./actions";
+import { createTripAction, deleteTripAction, restoreLegacyTripsAction, updateTripDatesAction } from "./actions";
 import { CustomerPageShell, CustomerPageTitle } from "@/components/customer/customer-page-shell";
 import { filterTrips, type TripFilters, type TripFilterStatus, type TripSort } from "@/lib/customer/trip-filters";
-import { getMalaysiaDateRangeDefaults } from "@/lib/datetime/date-input";
+import { getMalaysiaDateInputValue, getMalaysiaDateRangeDefaults } from "@/lib/datetime/date-input";
 import { useAppDialog } from "@/components/providers/app-dialog";
 import { DEFAULT_LOCALE, matchAcceptedLocale } from "@/lib/i18n/locale";
-import { isMeaningfulTripIdea, nextDefaultTripName, tripDuration } from "@/lib/customer/trip-name";
+import { isMeaningfulTripIdea, nextDefaultTripName, parseSubmittedTripDates, tripDuration } from "@/lib/customer/trip-name";
 
 const DEFAULT_TRIP_FILTERS: TripFilters = { query: "", status: "all", from: "", to: "", sort: "newest" };
 const TRIP_STATUS_OPTIONS: TripFilterStatus[] = ["all", "upcoming", "past", "unscheduled"];
 
-export function TripHubClient({ initialTrips, initialTripNameSequence, hasLegacyTrips=false }: { initialTrips: Trip[]; initialTripNameSequence: number; hasLegacyTrips?:boolean }) {
+function CreateTripSubmitButton({ label }: { label: string }) {
+  const { pending } = useFormStatus();
+  return (
+    <button
+      type="submit"
+      disabled={pending}
+      aria-busy={pending}
+      className="rounded-full bg-primary px-5 py-2 text-sm font-bold text-white hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
+    >
+      {label}
+    </button>
+  );
+}
+
+export function TripHubClient({ initialTrips, initialTripNameSequence, hasLegacyTrips=false, initialError }: { initialTrips: Trip[]; initialTripNameSequence: number; hasLegacyTrips?:boolean; initialError?: string }) {
   const { t, i18n } = useTranslation("customer");
   const { confirm, alert } = useAppDialog();
   const [legacyVisible,setLegacyVisible]=useState(hasLegacyTrips);
   const [restoring,setRestoring]=useState(false);
   const [trips, setTrips] = useState<Trip[]>(initialTrips);
+  const [syncedInitialTrips, setSyncedInitialTrips] = useState<Trip[]>(initialTrips);
+  if (syncedInitialTrips !== initialTrips) {
+    setSyncedInitialTrips(initialTrips);
+    setTrips(initialTrips);
+  }
+  const [editingTripId, setEditingTripId] = useState<string | null>(null);
+  const [editStartDate, setEditStartDate] = useState("");
+  const [editEndDate, setEditEndDate] = useState("");
+  const [savingDatesTripId, setSavingDatesTripId] = useState<string | null>(null);
+  const [deletingTripId, setDeletingTripId] = useState<string | null>(null);
+  const deleteInFlightRef = useRef(false);
   const [isCreating, setIsCreating] = useState(false);
   const initialDateRange = useMemo(() => getMalaysiaDateRangeDefaults(), []);
   const initialDefaultTripName = useMemo(
@@ -34,15 +60,21 @@ export function TripHubClient({ initialTrips, initialTripNameSequence, hasLegacy
   const [tripName, setTripName] = useState(initialDefaultTripName);
   const [createStartDate, setCreateStartDate] = useState(initialDateRange.from);
   const [createEndDate, setCreateEndDate] = useState(initialDateRange.to);
+  const [createDateError, setCreateDateError] = useState<string | null>(null);
+  const [invalidTripNotice, setInvalidTripNotice] = useState<boolean>(() => (
+    initialError === "invalid_trip"
+    || (typeof window !== "undefined" && new URLSearchParams(window.location?.search ?? "").get("error") === "invalid_trip")
+  ));
   const [nameSuggestions, setNameSuggestions] = useState<string[]>([]);
   const [nameSuggestionsLoading, setNameSuggestionsLoading] = useState(false);
   const [nameSuggestionsFallback, setNameSuggestionsFallback] = useState(false);
   const [nameSuggestionsPrivacyBlocked, setNameSuggestionsPrivacyBlocked] = useState(false);
   const [nameSuggestionError, setNameSuggestionError] = useState<"phone" | "generic" | null>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
+  const nameReqControllerRef = useRef<AbortController | null>(null);
   const [tripFilters, setTripFilters] = useState<TripFilters>(DEFAULT_TRIP_FILTERS);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
-  const today = useMemo(() => getMalaysiaDateRangeDefaults().from, []);
+  const today = getMalaysiaDateInputValue();
   const visibleTrips = useMemo(() => filterTrips(trips, tripFilters, today), [today, tripFilters, trips]);
   const hasActiveFilters = Boolean(tripFilters.query.trim() || tripFilters.status !== "all" || tripFilters.from || tripFilters.to);
   const activeFilterCount = [Boolean(tripFilters.query.trim()), tripFilters.status !== "all", Boolean(tripFilters.from), Boolean(tripFilters.to)].filter(Boolean).length;
@@ -68,31 +100,47 @@ export function TripHubClient({ initialTrips, initialTripNameSequence, hasLegacy
     </div>
   );
 
+  const abortNameSuggestions = () => {
+    nameReqControllerRef.current?.abort();
+    nameReqControllerRef.current = null;
+  };
+
+  useEffect(() => () => {
+    abortNameSuggestions();
+  }, []);
+
   const openCreateForm = () => {
+    abortNameSuggestions();
     const nextName = nextDefaultTripName(trips, initialTripNameSequence);
     const dates = getMalaysiaDateRangeDefaults();
     setDefaultTripName(nextName);
     setTripName(nextName);
     setCreateStartDate(dates.from);
     setCreateEndDate(dates.to);
+    setCreateDateError(null);
+    setInvalidTripNotice(false);
     setNameSuggestions([]);
     setNameSuggestionsFallback(false);
     setNameSuggestionsPrivacyBlocked(false);
     setNameSuggestionError(null);
+    setNameSuggestionsLoading(false);
     setIsCreating(true);
   };
 
   const closeCreateForm = () => {
+    abortNameSuggestions();
     setIsCreating(false);
     setNameSuggestions([]);
     setNameSuggestionsFallback(false);
     setNameSuggestionError(null);
+    setNameSuggestionsLoading(false);
+    setCreateDateError(null);
   };
 
   useEffect(() => {
     if (!isCreating) return;
     nameInputRef.current?.focus();
-    nameInputRef.current?.select();
+    nameInputRef.current?.select?.();
   }, [defaultTripName, isCreating]);
 
   const canRequestNameSuggestions = useMemo(() => {
@@ -107,6 +155,9 @@ export function TripHubClient({ initialTrips, initialTripNameSequence, hasLegacy
 
   const requestNameSuggestions = async () => {
     if (!canRequestNameSuggestions || nameSuggestionsLoading) return;
+    abortNameSuggestions();
+    const controller = new AbortController();
+    nameReqControllerRef.current = controller;
     setNameSuggestionsLoading(true);
     setNameSuggestionError(null);
     setNameSuggestionsFallback(false);
@@ -116,6 +167,7 @@ export function TripHubClient({ initialTrips, initialTripNameSequence, hasLegacy
       const response = await fetch("/api/trips/name-suggestions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           idea: tripName.trim(),
           startDate: createStartDate,
@@ -123,10 +175,12 @@ export function TripHubClient({ initialTrips, initialTripNameSequence, hasLegacy
           locale,
         }),
       });
+      if (controller.signal.aborted) return;
       const body = await response.json() as {
         data: { suggestions: string[]; aiAvailable: boolean; privacyBlocked?: boolean } | null;
         error: { code?: string } | null;
       };
+      if (controller.signal.aborted) return;
       if (!response.ok || !body.data?.suggestions.length) {
         setNameSuggestionError(body.error?.code === "PHONE_VERIFICATION_REQUIRED" ? "phone" : "generic");
         return;
@@ -135,20 +189,92 @@ export function TripHubClient({ initialTrips, initialTripNameSequence, hasLegacy
       setTripName(body.data.suggestions[0]);
       setNameSuggestionsFallback(!body.data.aiAvailable);
       setNameSuggestionsPrivacyBlocked(Boolean(body.data.privacyBlocked));
-    } catch {
+    } catch (error) {
+      if ((error instanceof DOMException && error.name === "AbortError") || controller.signal.aborted) {
+        return;
+      }
       setNameSuggestionError("generic");
     } finally {
-      setNameSuggestionsLoading(false);
+      if (nameReqControllerRef.current === controller) {
+        nameReqControllerRef.current = null;
+        setNameSuggestionsLoading(false);
+      }
+    }
+  };
+
+  const handleCreateStartDateChange = (nextStartDate: string) => {
+    setCreateStartDate(nextStartDate);
+    setCreateDateError(null);
+    if (nextStartDate && createEndDate && createEndDate < nextStartDate) {
+      setCreateEndDate(nextStartDate);
+    }
+  };
+
+  const handleCreateSubmit = (event: FormEvent<HTMLFormElement>) => {
+    setCreateDateError(null);
+    setInvalidTripNotice(false);
+    try {
+      const parsed = parseSubmittedTripDates(createStartDate, createEndDate);
+      if (parsed.startDate && parsed.endDate && tripDuration(parsed.startDate, parsed.endDate).days > 90) {
+        throw new RangeError("Trip cannot exceed 90 days");
+      }
+    } catch {
+      event.preventDefault();
+      setCreateDateError(t("ui.trip.invalidChange"));
     }
   };
 
   const handleDelete = async (tripId: string) => {
-    if (!(await confirm(t("ui.trip.confirmDelete")))) return;
-    const target=trips.find(trip=>trip.id === tripId);
-    if(!target) return;
-    const result=await deleteTripAction(tripId,target.updated_at);
-    if(result.ok) setTrips(current=>current.filter(trip=>trip.id !== tripId));
-    else await alert(t(result.code === "TRIP_CHANGED" ? "ui.trip.versionConflict" : "strictMigration.tripPlanner.scheduleFailed"));
+    if (deleteInFlightRef.current || deletingTripId !== null || savingDatesTripId !== null) return;
+    const target = trips.find((trip) => trip.id === tripId);
+    if (!target) return;
+    deleteInFlightRef.current = true;
+    setDeletingTripId(tripId);
+    try {
+      if (!(await confirm(t("ui.trip.confirmDelete")))) return;
+      const result = await deleteTripAction(tripId, target.updated_at);
+      if (result.ok) setTrips((current) => current.filter((trip) => trip.id !== tripId));
+      else await alert(t(result.code === "TRIP_CHANGED" ? "ui.trip.versionConflict" : "strictMigration.tripPlanner.scheduleFailed"));
+    } catch {
+      await alert(t("strictMigration.tripPlanner.scheduleFailed"));
+    } finally {
+      deleteInFlightRef.current = false;
+      setDeletingTripId(null);
+    }
+  };
+
+  const openDateEditor = (trip: Trip) => {
+    setEditingTripId(trip.id);
+    setEditStartDate(trip.start_date ?? "");
+    setEditEndDate(trip.end_date ?? "");
+  };
+
+  const saveTripDates = async (event: FormEvent<HTMLFormElement>, trip: Trip) => {
+    event.preventDefault();
+    if (!editStartDate || !editEndDate || editEndDate < editStartDate || savingDatesTripId !== null || deletingTripId !== null || deleteInFlightRef.current) return;
+    if (editStartDate === trip.start_date && editEndDate === trip.end_date) {
+      setEditingTripId(null);
+      return;
+    }
+
+    setSavingDatesTripId(trip.id);
+    try {
+      const result = await updateTripDatesAction(trip.id, { start_date: editStartDate, end_date: editEndDate }, trip.updated_at);
+      if (result.ok) {
+        setTrips((current) => current.map((currentTrip) => currentTrip.id === trip.id ? result.value : currentTrip));
+        setEditingTripId(null);
+      } else {
+        const messageKey = result.code === "TRIP_CHANGED" ? "ui.trip.versionConflict"
+          : result.code === "TRIP_INVALID" ? "ui.trip.dateRangeConflict"
+          : "ui.trip.dateUpdateFailed";
+        await alert(t(messageKey));
+        if (result.code === "TRIP_CHANGED") window.location.reload();
+      }
+    } catch {
+      await alert(t("ui.trip.dateUpdateFailed"));
+    } finally {
+      setSavingDatesTripId(null);
+    }
   };
 
   return (
@@ -169,22 +295,63 @@ export function TripHubClient({ initialTrips, initialTripNameSequence, hasLegacy
       />
 
       <CustomerPageShell wide className="pt-0 sm:pt-0">
+        {invalidTripNotice && (
+          <div role="alert" className="mb-6 flex items-center justify-between gap-3 rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm font-medium text-destructive">
+            <span>{t("ui.trip.invalidChange")}</span>
+            <button
+              type="button"
+              onClick={() => setInvalidTripNotice(false)}
+              aria-label={t("ui.actions.cancel")}
+              className="rounded-full p-1 transition hover:bg-destructive/10"
+            >
+              <X size={15} aria-hidden="true" />
+            </button>
+          </div>
+        )}
         {legacyVisible && <div className="mb-6 rounded-2xl border border-border bg-card p-5">
           <p className="mb-3 text-sm text-muted-foreground">{t("ui.trip.legacyRestoreHint")}</p>
-          <Button disabled={restoring} onClick={async()=>{
-            if(!await confirm(t("ui.trip.legacyRestoreConfirm"))) return;
-            setRestoring(true);
-            try {const result=await restoreLegacyTripsAction();if(result.ok){setTrips(result.trips);setLegacyVisible(false);}else await alert(t("strictMigration.tripPlanner.scheduleFailed"));}
-            finally {setRestoring(false);}
+          <Button disabled={restoring} onClick={async () => {
+            if (restoring) return;
+            try {
+              if (!(await confirm(t("ui.trip.legacyRestoreConfirm")))) return;
+              setRestoring(true);
+              const result = await restoreLegacyTripsAction();
+              if (result.ok) {
+                setTrips(result.trips);
+                setLegacyVisible(false);
+              } else {
+                await alert(t("strictMigration.tripPlanner.scheduleFailed"));
+              }
+            } catch {
+              await alert(t("strictMigration.tripPlanner.scheduleFailed"));
+            } finally {
+              setRestoring(false);
+            }
           }}>{t("ui.trip.legacyRestore")}</Button>
         </div>}
         {isCreating && (
-          <form action={createTripAction} className="mb-6 rounded-2xl border border-border bg-card p-5 shadow-[0_8px_24px_rgba(1,0,102,0.06)] sm:p-6">
+          <form action={createTripAction} onSubmit={handleCreateSubmit} className="mb-6 rounded-2xl border border-border bg-card p-5 shadow-[0_8px_24px_rgba(1,0,102,0.06)] sm:p-6">
             <h2 className="mb-4 text-lg font-bold text-foreground">{t("ui.trip.newTitle")}</h2>
             <div className="grid gap-4 sm:grid-cols-3">
               <div>
                 <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-muted-foreground">{t("ui.trip.name")}</label>
-                <input ref={nameInputRef} name="name" required maxLength={60} value={tripName} onChange={(event) => { setTripName(event.target.value); setNameSuggestions([]); setNameSuggestionsFallback(false); setNameSuggestionError(null); }} placeholder={t("ui.trip.namePlaceholder")} className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" />
+                <input
+                  ref={nameInputRef}
+                  name="name"
+                  required
+                  maxLength={60}
+                  value={tripName}
+                  onChange={(event) => {
+                    abortNameSuggestions();
+                    setTripName(event.target.value);
+                    setNameSuggestions([]);
+                    setNameSuggestionsFallback(false);
+                    setNameSuggestionError(null);
+                    setNameSuggestionsLoading(false);
+                  }}
+                  placeholder={t("ui.trip.namePlaceholder")}
+                  className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                />
                 <button type="button" onClick={requestNameSuggestions} disabled={!canRequestNameSuggestions || nameSuggestionsLoading} className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-secondary/50 px-3 py-1.5 text-xs font-bold text-primary transition hover:border-primary/40 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-45">
                   <Sparkles size={13} aria-hidden="true" />
                   {nameSuggestionsLoading ? t("ui.trip.aiNameLoading") : t("ui.trip.aiNameAction")}
@@ -192,13 +359,18 @@ export function TripHubClient({ initialTrips, initialTripNameSequence, hasLegacy
               </div>
               <div>
                 <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-muted-foreground">{t("ui.trip.startDate")}</label>
-                <input name="start_date" type="date" value={createStartDate} onChange={(event) => setCreateStartDate(event.target.value)} className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" />
+                <input name="start_date" type="date" value={createStartDate} onChange={(event) => handleCreateStartDateChange(event.target.value)} className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" />
               </div>
               <div>
                 <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-muted-foreground">{t("ui.trip.endDate")}</label>
-                <input name="end_date" type="date" value={createEndDate} min={createStartDate} onChange={(event) => setCreateEndDate(event.target.value)} className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" />
+                <input name="end_date" type="date" value={createEndDate} min={createStartDate} onChange={(event) => { setCreateEndDate(event.target.value); setCreateDateError(null); }} className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" />
               </div>
             </div>
+            {createDateError && (
+              <p role="alert" className="mt-3 text-xs font-medium text-destructive">
+                {createDateError}
+              </p>
+            )}
             <div className="mt-3" aria-live="polite">
               {nameSuggestions.length > 0 && (
                 <div>
@@ -217,7 +389,7 @@ export function TripHubClient({ initialTrips, initialTripNameSequence, hasLegacy
             </div>
             <div className="mt-5 flex justify-end gap-3">
               <button type="button" onClick={closeCreateForm} className="rounded-full px-4 py-2 text-sm font-bold text-muted-foreground hover:bg-muted">{t("ui.actions.cancel")}</button>
-              <button type="submit" className="rounded-full bg-primary px-5 py-2 text-sm font-bold text-white hover:bg-primary/90">{t("ui.trip.createAndStart")}</button>
+              <CreateTripSubmitButton label={t("ui.trip.createAndStart")} />
             </div>
           </form>
         )}
@@ -329,13 +501,41 @@ export function TripHubClient({ initialTrips, initialTripNameSequence, hasLegacy
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-primary">
                       <Navigation size={11} /> {t("accountGroups.myTravel")}
                     </span>
-                    <Calendar size={16} className="text-muted-foreground" aria-hidden="true" />
+                    <button
+                      type="button"
+                      onClick={() => openDateEditor(trip)}
+                      disabled={savingDatesTripId !== null || deletingTripId !== null}
+                      aria-label={t("ui.trip.editDates")}
+                      className="grid h-11 w-11 place-items-center rounded-full text-muted-foreground transition hover:bg-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      <Calendar size={16} aria-hidden="true" />
+                    </button>
                   </div>
                   <h3 className="text-xl font-bold text-foreground">{trip.name}</h3>
                   <p className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground md:mt-2">
                     <Calendar size={13} />
                     {trip.start_date ? (trip.end_date ? t("ui.trip.dateRange", { start: trip.start_date, end: trip.end_date }) : trip.start_date) : t("ui.trip.datesPending")}
                   </p>
+                  {editingTripId === trip.id && (
+                    <form onSubmit={(event) => void saveTripDates(event, trip)} className="mt-4 rounded-xl border border-border bg-background p-3">
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground">
+                          {t("ui.trip.startDate")}
+                          <input type="date" required value={editStartDate} onChange={(event) => setEditStartDate(event.target.value)} className="min-h-10 w-full rounded-lg border border-border bg-card px-2.5 text-sm text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" />
+                        </label>
+                        <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground">
+                          {t("ui.trip.endDate")}
+                          <input type="date" required min={editStartDate || undefined} value={editEndDate} onChange={(event) => setEditEndDate(event.target.value)} className="min-h-10 w-full rounded-lg border border-border bg-card px-2.5 text-sm text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" />
+                        </label>
+                      </div>
+                      <div className="mt-3 flex justify-end gap-2">
+                        <Button type="button" size="sm" variant="ghost" disabled={savingDatesTripId === trip.id} onClick={() => setEditingTripId(null)}>{t("ui.actions.cancel")}</Button>
+                        <Button type="submit" size="sm" disabled={!editStartDate || !editEndDate || editEndDate < editStartDate || savingDatesTripId === trip.id || deletingTripId !== null}>
+                          {savingDatesTripId === trip.id ? t("ui.trip.savingDates") : t("ui.trip.saveDates")}
+                        </Button>
+                      </div>
+                    </form>
+                  )}
                 </div>
                 <div className="mt-5 flex items-center justify-between gap-3 border-t border-border pt-4 md:mt-7">
                   <Link href={`/customer/trip/${trip.id}`} className="group/open inline-flex min-h-11 flex-1 items-center justify-between rounded-xl border border-primary/15 bg-secondary/40 px-3.5 py-2 text-sm font-bold text-primary transition hover:border-primary/30 hover:bg-secondary focus:outline-none focus:ring-2 focus:ring-primary/30 md:min-h-10">
@@ -345,8 +545,10 @@ export function TripHubClient({ initialTrips, initialTripNameSequence, hasLegacy
                     </span>
                   </Link>
                   <button
-                    onClick={() => handleDelete(trip.id)}
-                    className="grid h-8 w-8 place-items-center rounded-full text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive opacity-0 group-hover:opacity-100 focus:opacity-100 max-md:h-11 max-md:w-11 max-md:opacity-100 focus:outline-none focus:ring-2 focus:ring-destructive/30"
+                    type="button"
+                    onClick={() => void handleDelete(trip.id)}
+                    disabled={deletingTripId !== null || savingDatesTripId !== null}
+                    className="grid h-8 w-8 place-items-center rounded-full text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive opacity-0 group-hover:opacity-100 focus:opacity-100 max-md:h-11 max-md:w-11 max-md:opacity-100 focus:outline-none focus:ring-2 focus:ring-destructive/30 disabled:cursor-not-allowed disabled:opacity-40"
                     aria-label={t("ui.trip.delete")}
                   >
                     <Trash2 size={15} />

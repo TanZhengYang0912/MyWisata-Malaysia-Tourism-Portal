@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { croppedFileName, croppedOutputSize, croppedOutputType, isValidNonOverlappingCropPair, needsCrop } from "@/lib/media/image-aspect";
+import { clampCropAreaToBounds, computeTwoSideInitialCropPercentages, croppedFileName, croppedOutputSize, croppedOutputType, isValidNonOverlappingCropPair, needsCrop } from "@/lib/media/image-aspect";
 
 describe("needsCrop", () => {
   it("passes photos that already match the shape, within 2%", () => {
@@ -55,5 +55,24 @@ describe("two-sided document crop regions", () => {
     expect(isValidNonOverlappingCropPair(front, { x: 350, y: 220, width: 100, height: 190 }, 400, 500)).toBe(false);
     expect(isValidNonOverlappingCropPair(front, { x: 20, y: 220, width: 0, height: 190 }, 400, 500)).toBe(false);
     expect(isValidNonOverlappingCropPair(front, { x: Number.NaN, y: 220, width: 300, height: 190 }, 400, 500)).toBe(false);
+  });
+
+  it("clamps 1-2px react-easy-crop rounding overshoots without masking real out-of-bounds crops", () => {
+    const roundedEdge = clampCropAreaToBounds({ x: -1, y: 0, width: 401, height: 190 }, 400, 500);
+    expect(roundedEdge).toEqual({ x: 0, y: 0, width: 400, height: 190 });
+    const roundedBottom = clampCropAreaToBounds({ x: 0, y: 220, width: 400, height: 281 }, 400, 500);
+    expect(isValidNonOverlappingCropPair(roundedEdge, roundedBottom, 400, 500)).toBe(true);
+
+    const trulyOut = clampCropAreaToBounds({ x: 350, y: 220, width: 100, height: 190 }, 400, 500);
+    expect(isValidNonOverlappingCropPair(roundedEdge, trulyOut, 400, 500)).toBe(false);
+  });
+
+  it("produces non-overlapping initial presets for portrait, square, and side-by-side photos", () => {
+    for (const [w, h] of [[800, 1000], [1000, 1000], [1600, 1200], [2000, 800]] as const) {
+      const { front, back } = computeTwoSideInitialCropPercentages(w, h, 85.6 / 53.98);
+      const frontPx = { x: (front.x / 100) * w, y: (front.y / 100) * h, width: (front.width / 100) * w, height: (front.height / 100) * h };
+      const backPx = { x: (back.x / 100) * w, y: (back.y / 100) * h, width: (back.width / 100) * w, height: (back.height / 100) * h };
+      expect(isValidNonOverlappingCropPair(frontPx, backPx, w, h)).toBe(true);
+    }
   });
 });

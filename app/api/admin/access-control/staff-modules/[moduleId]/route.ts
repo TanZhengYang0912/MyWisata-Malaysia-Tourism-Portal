@@ -3,11 +3,11 @@ import { z } from "zod";
 import { mutationReceipt } from "@/app/api/admin/access-control/_shared";
 import { moduleFailure, staffModuleCreateSchema } from "@/app/api/admin/access-control/staff-modules/_shared";
 import { requireStaffRoleManagementSuperAdmin } from "@/lib/staff-permissions/server";
-import { apiFail, parseBody } from "@/lib/validation/schemas";
+import { apiFail, parseBody, databaseUuidSchema } from "@/lib/validation/schemas";
 
 type Context = { params: Promise<{ moduleId: string }> };
 
-const moduleIdSchema = z.string().uuid();
+const moduleIdSchema = databaseUuidSchema;
 const updateStaffModuleSchema = staffModuleCreateSchema.omit({ key: true }).extend({
   active: z.boolean(),
 }).strict();

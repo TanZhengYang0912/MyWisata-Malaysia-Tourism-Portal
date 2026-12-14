@@ -24,6 +24,7 @@ export interface RedemptionRecord {
   customer: {
     name: string;
     email: string;
+    avatarUrl?: string | null;
   };
   staff?: {
     name: string;
@@ -68,6 +69,46 @@ export async function GET(request: Request, { params }: Props) {
   if (error) return apiFail('DB_ERROR', 'Unable to load redemption history', 500);
   if (!data || typeof data !== 'object' || !('items' in data) || !('pagination' in data) || !('stats' in data)) {
     return apiFail('DB_ERROR', 'Redemption history response is unavailable', 500);
+  }
+
+  const payload = data as { items?: RedemptionRecord[]; [key: string]: unknown };
+  if (Array.isArray(payload.items) && payload.items.length > 0 && typeof access.access.serviceDb.from === 'function') {
+    const emails = [...new Set(
+      payload.items
+        .map((item) => item.customer?.email?.trim())
+        .filter((email): email is string => Boolean(email)),
+    )];
+    if (emails.length > 0) {
+      try {
+        const { data: userRows } = await access.access.serviceDb
+          .from('users')
+          .select('email, avatar_url')
+          .in('email', emails);
+        if (Array.isArray(userRows) && userRows.length > 0) {
+          const avatarByEmail = new Map<string, string | null>();
+          for (const row of userRows as Array<{ email?: string | null; avatar_url?: string | null }>) {
+            const normalizedEmail = row.email?.trim().toLowerCase();
+            if (normalizedEmail) avatarByEmail.set(normalizedEmail, row.avatar_url?.trim() || null);
+          }
+          return apiOk({
+            ...payload,
+            items: payload.items.map((item) => {
+              const normalizedEmail = item.customer?.email?.trim().toLowerCase();
+              const avatarUrl = normalizedEmail ? (avatarByEmail.get(normalizedEmail) ?? null) : null;
+              return {
+                ...item,
+                customer: {
+                  ...item.customer,
+                  avatarUrl,
+                },
+              };
+            }),
+          });
+        }
+      } catch {
+        // Keep redemption history available even if avatar hydration is unavailable.
+      }
+    }
   }
 
   return apiOk(data);

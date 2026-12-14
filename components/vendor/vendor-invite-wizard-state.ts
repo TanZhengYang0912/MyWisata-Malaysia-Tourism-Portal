@@ -106,9 +106,9 @@ export function reconcileVendorInvitePrefill(
   return sanitizeVendorInviteDraftForAccount(draft, current.dirtyFields, emailMatched);
 }
 
-export function buildGoogleInvitationCallbackUrl(origin: string, token: string) {
-  const next = `/vendor-invite?recommendation=${encodeURIComponent(token)}`;
-  return `${origin}/auth/callback?next=${encodeURIComponent(next)}`;
+/** Where Google sign-in returns to; /api/auth/google builds the callback URL around it. */
+export function buildGoogleInvitationNext(token: string) {
+  return `/vendor-invite?recommendation=${encodeURIComponent(token)}`;
 }
 
 export function buildVendorInviteSupportMailto(subject: string) {

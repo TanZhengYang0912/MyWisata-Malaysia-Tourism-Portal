@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ createClient: vi.fn(), createServiceClient: vi.fn(), isSuperAdmin: vi.fn() }));
+const mocks = vi.hoisted(() => ({ createServiceClient: vi.fn(), requireStaffPermission: vi.fn() }));
 
-vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.createClient }));
 vi.mock("@/lib/supabase/service", () => ({ createServiceClient: mocks.createServiceClient }));
-vi.mock("@/lib/affiliate/admin-guard", () => ({ isSuperAdmin: mocks.isSuperAdmin }));
+vi.mock("@/lib/staff-permissions/server", () => ({ requireStaffPermission: mocks.requireStaffPermission }));
 vi.mock("@/lib/chatbot/embed", () => ({ embedText: vi.fn() }));
 
 import { POST } from "../route";
@@ -13,8 +12,7 @@ describe("POST /api/admin/chatbot/reindex public error boundary", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubEnv("LLM_API_KEY", "test-key");
-    mocks.createClient.mockResolvedValue({ auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: "admin-1" } } }) } });
-    mocks.isSuperAdmin.mockResolvedValue(true);
+    mocks.requireStaffPermission.mockResolvedValue({ db: {}, user: { id: "admin-1" }, response: null });
   });
 
   afterEach(() => vi.unstubAllEnvs());

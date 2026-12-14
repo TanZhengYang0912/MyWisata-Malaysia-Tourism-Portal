@@ -28,7 +28,6 @@ export function VendorInviteDetailsStep({ preview, draft, update, onContinue }: 
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">{t('invite.details.vendorProfile')}</p>
           <h2 id="vendor-brand-heading" className="mt-2 text-xl font-bold text-foreground">{t('invite.details.vendorBrand')}</h2>
-          <p className="mt-2 text-sm text-muted-foreground">{t('invite.details.vendorDescription')}</p>
         </div>
         <div className="mt-5 space-y-4">
           <label className="block text-sm font-semibold text-foreground">{t('invite.fields.businessName')}
@@ -58,7 +57,7 @@ export function VendorInviteDetailsStep({ preview, draft, update, onContinue }: 
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">{t('invite.details.location')}</p>
           <h2 id="first-outlet-heading" className="mt-2 text-xl font-bold text-foreground">{isEvent ? t('invite.event.contactTitle') : t('invite.details.firstOutlet')}</h2>
-          <p className="mt-2 text-sm text-muted-foreground">{isEvent ? t('invite.event.contactDescription') : t('invite.details.firstOutletDescription')}</p>
+          {isEvent && <p className="mt-2 text-sm text-muted-foreground">{t('invite.event.contactDescription')}</p>}
         </div>
         <div className="mt-5 space-y-4">
           {!isEvent && <label className="block text-sm font-semibold text-foreground">{t('invite.fields.firstOutletName')}
@@ -78,7 +77,7 @@ export function VendorInviteDetailsStep({ preview, draft, update, onContinue }: 
         </div>
       </section>
 
-      <button type="submit" className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground">{t('invite.actions.continue')}</button>
+      <button type="submit" className="w-full cursor-pointer rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90">{t('invite.actions.continue')}</button>
     </form>
   );
 }

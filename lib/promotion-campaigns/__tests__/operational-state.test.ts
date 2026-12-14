@@ -10,8 +10,8 @@ describe('location based operational labels', () => {
     expect(getAdminEventScheduleStatus(campaign, new Date('2026-10-13T18:00:00+08:00'))).toBe('ended');
     expect(getAdminEventScheduleStatus({ ...campaign, locations: [{ ...campaign.locations[0], status: 'cancelled' }] }, new Date('2026-10-12T11:00:00+08:00'))).toBe('unconfigured');
   });
-  it('shows a break between sessions even within the overall event dates', () => {
-    expect(getEventOperationalLabelKey({ visibility: 'live', operationalStatus: 'between_sessions' })).toBe('ui.promotionCampaigns.betweenSessions');
+  it('never shows customers a "between sessions" label', () => {
+    expect(getEventOperationalLabelKey({ visibility: 'live', operationalStatus: 'between_sessions' })).toBe('ui.promotionCampaigns.ongoing');
   });
   it('uses the operational location status and supports older projections', () => {
     expect(getEventOperationalLabelKey({ visibility: 'live', operationalStatus: 'operating' })).toBe('ui.promotionCampaigns.operating');

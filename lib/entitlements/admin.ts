@@ -2,6 +2,7 @@ import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
 import type { CapabilityKey } from "@/lib/entitlements/types";
+import { isDatabaseUuid } from "@/lib/validation/uuid";
 
 export type EntitlementFactKey =
   | "email_verified"
@@ -195,10 +196,7 @@ function parseAccessControlState(value: unknown): AccessControlState | null {
   };
 }
 
-function isUuid(value: unknown): value is string {
-  return typeof value === "string"
-    && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
-}
+const isUuid = isDatabaseUuid;
 
 async function callRpc<T>(
   name: string,

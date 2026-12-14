@@ -182,7 +182,6 @@ export function VendorInvitePhoneStep({
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">{t('invite.phone.accountSecurity')}</p>
           <h2 className="mt-2 text-xl font-bold text-foreground">{t('invite.phone.verifyMobile')}</h2>
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">{t('invite.phone.mobileDescription')}</p>
         </div>
 
         <div>
@@ -198,15 +197,15 @@ export function VendorInvitePhoneStep({
           </div>
         </div>
 
-        <label className="flex items-start gap-3 text-sm text-foreground">
+        <label className="flex cursor-pointer items-start gap-3 rounded-lg p-1 text-sm text-foreground transition-colors hover:bg-secondary/40">
           <input
             type="checkbox"
             checked={useForOutlet}
             onChange={(event) => updateOutletOptIn(event.target.checked)}
             disabled={phoneBusy}
-            className="mt-0.5 h-4 w-4 rounded border-border"
+            className="mt-0.5 h-4 w-4 cursor-pointer rounded border-border disabled:cursor-not-allowed"
           />
-          <span><span className="font-semibold">{t('invite.phone.useAsOutletContact')}</span><span className="block text-xs text-muted-foreground">{t('invite.phone.outletContactDescription')}</span></span>
+          <span className="font-semibold">{t('invite.phone.useAsOutletContact')}</span>
         </label>
 
         {resolvedPhonePhase === 'code' && (
@@ -218,8 +217,8 @@ export function VendorInvitePhoneStep({
               onChange={(index, digit) => setOtpDigits((current) => current.map((value, position) => position === index ? digit : value))}
             />
             <div className="flex flex-wrap items-center gap-4">
-              <button type="button" onClick={() => void verifyOtp()} disabled={phoneBusy || otpDigits.some((digit) => !digit)} className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-50">{t('invite.phone.verifyOtp')}</button>
-              <button type="button" onClick={() => void sendOtp()} disabled={phoneBusy || resendSeconds > 0} className="text-sm font-semibold text-primary hover:underline disabled:opacity-50">{resendLabel()}</button>
+              <button type="button" onClick={() => void verifyOtp()} disabled={phoneBusy || otpDigits.some((digit) => !digit)} className="cursor-pointer rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50">{t('invite.phone.verifyOtp')}</button>
+              <button type="button" onClick={() => void sendOtp()} disabled={phoneBusy || resendSeconds > 0} className="cursor-pointer text-sm font-semibold text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-50">{resendLabel()}</button>
             </div>
           </div>
         )}
@@ -227,10 +226,10 @@ export function VendorInvitePhoneStep({
         {phoneError && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">{phoneError}</p>}
         {claimError && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">{claimError}</p>}
 
-        <HumanVerification {...human} />
+        <HumanVerification {...human} showDescription={false} />
         <div className="flex items-center justify-between gap-4">
-          <button type="button" onClick={onBack} disabled={phoneBusy} className="text-sm font-semibold text-primary hover:underline disabled:opacity-50">{t('invite.actions.back')}</button>
-          {resolvedPhonePhase === 'enter' && <button type="button" onClick={() => void sendOtp()} disabled={phoneBusy || !personalMobile} className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-50">{t('invite.phone.sendOtp')}</button>}
+          <button type="button" onClick={onBack} disabled={phoneBusy} className="cursor-pointer text-sm font-semibold text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-50">{t('invite.actions.back')}</button>
+          {resolvedPhonePhase === 'enter' && <button type="button" onClick={() => void sendOtp()} disabled={phoneBusy || !personalMobile} className="cursor-pointer rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50">{t('invite.phone.sendOtp')}</button>}
         </div>
       </section>
     );
@@ -256,14 +255,14 @@ export function VendorInvitePhoneStep({
         <div className="sm:col-span-2"><dt className="font-semibold text-muted-foreground">{t('invite.phone.applicationStatus')}</dt><dd className="mt-1 text-foreground">{t('invite.phone.pendingReview')}</dd></div>
       </dl>
 
-      <label className="flex items-start gap-3 rounded-xl border border-border p-4 text-sm text-foreground">
+      <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border p-4 text-sm text-foreground transition-colors hover:bg-secondary/40">
         <input
           type="checkbox"
           checked={draft.authorizedToRepresent}
           onChange={(event) => onUpdateAuthorized(event.target.checked)}
           disabled={submitting}
           required
-          className="mt-0.5 h-4 w-4 rounded border-border"
+          className="mt-0.5 h-4 w-4 cursor-pointer rounded border-border disabled:cursor-not-allowed"
         />
         <span>{t('invite.phone.authorization')}</span>
       </label>
@@ -271,8 +270,8 @@ export function VendorInvitePhoneStep({
       {claimError && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">{claimError}</p>}
 
       <div className="flex items-center justify-between gap-4">
-        <button type="button" onClick={onBack} disabled={submitting} className="text-sm font-semibold text-primary hover:underline disabled:opacity-50">{t('invite.actions.back')}</button>
-        <button type="button" onClick={() => void onSubmit()} disabled={submitting || !draft.authorizedToRepresent} className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-50">{submitting ? t('invite.phone.submitting') : t('invite.phone.submitApplication')}</button>
+        <button type="button" onClick={onBack} disabled={submitting} className="cursor-pointer text-sm font-semibold text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-50">{t('invite.actions.back')}</button>
+        <button type="button" onClick={() => void onSubmit()} disabled={submitting || !draft.authorizedToRepresent} className="cursor-pointer rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50">{submitting ? t('invite.phone.submitting') : t('invite.phone.submitApplication')}</button>
       </div>
     </section>
   );

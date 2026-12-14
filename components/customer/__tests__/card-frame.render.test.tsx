@@ -1,10 +1,18 @@
+import { translateCommon } from "@/tests/stubs/common-translation";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { VendorProductCardData } from "@/lib/customer/vendor-page";
 
 vi.mock("next/link", () => ({ default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => <a href={href} {...props}>{children}</a> }));
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string, options?: { count?: number }) => options?.count === undefined ? key : `${key}:${options.count}` }) }));
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({
+    t: (key: string, options?: Record<string, unknown>) => {
+      if (key.startsWith("common:")) return translateCommon(key, options);
+      return options?.count === undefined ? key : `${key}:${options.count}`;
+    },
+  }),
+}));
 vi.mock("@/components/providers/wishlist", () => ({
   useOptionalWishlist: () => ({}),
   useWishlist: () => ({ savedIds: new Set<string>(), savedOutletIds: new Set<string>(), toggleSaved: vi.fn(), toggleSavedOutlet: vi.fn() }),
@@ -15,6 +23,7 @@ vi.mock("@/components/shared/share-button", () => ({ ShareButton: ({ shareType }
 vi.mock("@/components/customer/localized-content", () => ({ LocalizedContent: ({ sourceText, children }: { sourceText: string; children?: (value: { text: string; control: null }) => React.ReactNode }) => children ? children({ text: sourceText, control: null }) : <span>{sourceText}</span> }));
 vi.mock("@/components/shared/reference-price", () => ({ ReferencePrice: ({ amountMYR }: { amountMYR: number }) => <span>RM{amountMYR}</span> }));
 
+import { CardFrame } from "@/components/customer/card-frame";
 import { ProductCard } from "@/components/customer/product-card";
 import { VendorCard } from "@/components/customer/vendor-card";
 import { OutletCard } from "@/components/customer/outlet-card";
@@ -51,11 +60,17 @@ describe("ProductCard on the shared CardFrame", () => {
     expect(markup.indexOf("border-t border-border pt-3")).toBeGreaterThan(markup.indexOf("Brinchang, Pahang"));
   });
 
-  it("serves Supabase photos through the image optimizer and other hosts as-is", () => {
+  it("serves this project's Supabase photos through Supabase's resizer, other projects through /_next/image, and other hosts as-is", () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://abcdefghijklmnop.supabase.co");
     const supabasePhoto = "https://abcdefghijklmnop.supabase.co/storage/v1/object/public/product-images/x.jpg";
-    const optimized = renderToStaticMarkup(<ProductCard vendorListing={{ ...product, imageUrl: supabasePhoto }} returnTo="/customer/vendor/v1" />).match(/<img [^>]*>/)?.[0] ?? "";
-    expect(optimized).toContain("/_next/image?url=");
-    expect(optimized).toContain("srcSet=");
+    const resized = renderToStaticMarkup(<ProductCard vendorListing={{ ...product, imageUrl: supabasePhoto }} returnTo="/customer/vendor/v1" />).match(/<img [^>]*>/)?.[0] ?? "";
+    expect(resized).toContain("https://abcdefghijklmnop.supabase.co/storage/v1/render/image/public/product-images/x.jpg?width=");
+    expect(resized).toContain("resize=contain");
+    expect(resized).toContain("srcSet=");
+    expect(resized).not.toContain("/_next/image");
+    const otherProject = renderToStaticMarkup(<ProductCard vendorListing={{ ...product, imageUrl: "https://otherprojectabcdef.supabase.co/storage/v1/object/public/product-images/x.jpg" }} returnTo="/customer/vendor/v1" />).match(/<img [^>]*>/)?.[0] ?? "";
+    expect(otherProject).toContain("/_next/image?url=");
+    vi.unstubAllEnvs();
     const external = renderToStaticMarkup(<ProductCard vendorListing={{ ...product, imageUrl: "https://example.test/x.jpg" }} returnTo="/customer/vendor/v1" />).match(/<img [^>]*>/)?.[0] ?? "";
     expect(external).toContain('src="https://example.test/x.jpg"');
     expect(external).not.toContain("/_next/image");
@@ -151,10 +166,12 @@ describe("VendorCard and OutletCard", () => {
     expect(markup).toContain("border-[3px] border-background");
   });
 
-  it("serves a Supabase logo through the image optimizer", () => {
+  it("serves a Supabase logo through Supabase's resizer", () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://abcdefghijklmnop.supabase.co");
     const logoUrl = "https://abcdefghijklmnop.supabase.co/storage/v1/object/public/vendor-images/entities/vendor/v1/logo.png";
     const markup = renderToStaticMarkup(<VendorCard vendor={{ ...vendor, logoUrl }} />);
-    expect(markup).toMatch(/<img [^>]*src="\/_next\/image\?url=[^"]*vendor-images/);
+    vi.unstubAllEnvs();
+    expect(markup).toMatch(/<img [^>]*src="https:\/\/abcdefghijklmnop\.supabase\.co\/storage\/v1\/render\/image\/public\/vendor-images\/[^"]*resize=contain/);
   });
 
   it("leaves out the rating and open state when they are unknown", () => {
@@ -206,6 +223,23 @@ it("gives See More the same yellow hover and press feedback as the paging arrows
 
 it("drops the See more arrow", () => {
   expect(renderToStaticMarkup(<SeeMoreLink href="/customer/explore" />)).not.toContain("lucide-arrow-right");
+});
+
+it("places titleControl on its own row beneath the heading so translation controls never squeeze the title", () => {
+  const markup = renderToStaticMarkup(
+    <CardFrame
+      href="/customer/activity/a1"
+      imageUrl={null}
+      imageAlt="Alor Setar Tower"
+      title="Alor Setar Tower"
+      titleControl={<><span>Machine translated</span><button type="button">Show original</button></>}
+    />,
+  );
+  const headingEnd = markup.indexOf("</h3>");
+  const controlIndex = markup.indexOf("Machine translated");
+  expect(headingEnd).toBeGreaterThan(-1);
+  expect(controlIndex).toBeGreaterThan(headingEnd);
+  expect(markup).toContain("relative z-20 mt-1 flex w-fit max-w-full flex-wrap");
 });
 
 it("grows a title underline on hover only for cards that link, with no motion when reduced", () => {

@@ -1,1 +1,2 @@
-export const HEADER_ICON_BUTTON_CLASS = "relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
+export const HEADER_ICON_BUTTON_CLASS =
+  "relative inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-foreground transition-[background-color,color,box-shadow,transform] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-secondary hover:text-primary active:scale-[0.93] motion-reduce:transform-none outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";

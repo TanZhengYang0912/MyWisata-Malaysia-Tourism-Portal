@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
+import { isUserAffiliatedWithVendorOrOutlet } from '@/lib/auth/vendor-self-interaction';
 import { maskChatBody } from '@/lib/chat/moderation';
 import { apiFail, apiOk } from '@/lib/validation/schemas';
 import { buildProductContextSnapshot } from '@/lib/chat/context';
@@ -32,6 +33,20 @@ export async function POST(request: Request, { params }: Props) {
     .maybeSingle();
   if (threadError) return apiFail('DB_ERROR', threadError.message, 500);
   if (!thread) return apiFail('NOT_FOUND', 'Conversation not found', 404);
+
+  try {
+    const isOwnBusiness = await isUserAffiliatedWithVendorOrOutlet(
+      service,
+      user.id,
+      thread.vendor_id,
+      thread.outlet_id,
+    );
+    if (isOwnBusiness) {
+      return apiFail('SELF_CHAT_FORBIDDEN', 'You cannot message your own outlet as a customer', 403);
+    }
+  } catch (error) {
+    return apiFail('DB_ERROR', error instanceof Error ? error.message : 'Could not verify outlet affiliation', 500);
+  }
 
   // Server-built context snapshot — the client only supplies the product id; a
   // product it can't legitimately be inquiring about (not sold at this outlet)

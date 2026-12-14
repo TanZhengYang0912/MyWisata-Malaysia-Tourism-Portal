@@ -160,20 +160,47 @@ describe("GET /api/auth/me", () => {
     expect(mocks.resolveServerCustomerCapabilities).toHaveBeenCalledWith("user-1");
   });
 
-  it("returns the active vendor name with vendor workspace details", async () => {
+  it("returns the active vendor name and kind with vendor workspace details", async () => {
     const originalFrom = mocks.from.getMockImplementation()!;
     mocks.from.mockImplementation((table: string) => {
       if (table === "user_roles") {
         return queryResult([{ vendor_id: "vendor-1", outlet_id: null, roles: { name: "vendor_owner" }, outlets: null }]);
       }
-      if (table === "vendors") return queryResult({ name: "Ghee Hiang" });
+      if (table === "vendors") return queryResult({ name: "Ghee Hiang", kind: "event" });
       return originalFrom(table);
     });
 
     const body = await (await GET()).json();
 
-    expect(body.user).toMatchObject({ activeVendorId: "vendor-1", activeVendorName: "Ghee Hiang" });
+    expect(body.user).toMatchObject({
+      activeVendorId: "vendor-1",
+      activeVendorName: "Ghee Hiang",
+      activeVendorKind: "event",
+    });
     expect(mocks.from).toHaveBeenCalledWith("vendors");
+  });
+
+  it("fails closed with 503 when the active vendor lookup fails", async () => {
+    const originalFrom = mocks.from.getMockImplementation()!;
+    mocks.from.mockImplementation((table: string) => {
+      if (table === "user_roles") {
+        return queryResult([{ vendor_id: "vendor-1", outlet_id: null, roles: { name: "vendor_owner" }, outlets: null }]);
+      }
+      if (table === "vendors") {
+        return {
+          select: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({ data: null, error: { message: "connection lost" } }),
+            }),
+          }),
+        };
+      }
+      return originalFrom(table);
+    });
+
+    const response = await GET();
+
+    expect(response.status).toBe(503);
   });
 
   it("returns self-only Staff role names and effective permissions", async () => {

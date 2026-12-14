@@ -3,6 +3,7 @@ import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
 import { authorizeOutlet } from '@/lib/vendor-authorization';
 import { selectDraftDocument, selectPublicDocument } from '@/lib/vendor/outlet-page-persistence';
 import { validateOutletPageDocument } from '@/lib/vendor/outlet-page-schema';
+import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ vendorId: string; outletId: string }> }
 
@@ -23,7 +24,7 @@ export async function POST(request: Request, { params }: Props) {
     .select('*')
     .eq('outlet_id', outletId)
     .maybeSingle();
-  if (existingError) return apiFail('DB_ERROR', existingError.message, 500);
+  if (existingError) return apiFail('DB_ERROR', 'Failed to load outlet page', 500);
   if (!existing) return apiFail('INVALID_STATE', 'Save a draft before publishing this outlet page', 409);
 
   const currentVersion = Number(existing.draft_version || 0);
@@ -42,8 +43,12 @@ export async function POST(request: Request, { params }: Props) {
     published_at: new Date().toISOString(),
     last_published_by: access.access.userId,
   }).eq('outlet_id', outletId).select('*').single();
-  if (error) return apiFail('DB_ERROR', error.message, 500);
+  if (error) {
+    console.error('[outlets/page/publish] update failed:', error.message);
+    return apiFail('DB_ERROR', 'Unable to publish outlet page.', 500);
+  }
 
+  revalidatePublicCatalogue({ outlets: true, vendors: true });
   return apiOk({
     published: selectPublicDocument(data),
     draft: selectDraftDocument(data),

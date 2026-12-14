@@ -2,10 +2,14 @@
 // EVERY API route in this domain MUST pass request body through .parse() or .safeParse()
 
 import { z } from 'zod';
+import { databaseUuidSchema } from '@/lib/validation/schemas';
 
 export const chatbotAskSchema = z.object({
   sessionKey: z.string().min(1).max(64).optional(),
+  orderId: databaseUuidSchema.optional(),
   question: z.string().trim().min(1).max(500),
+  /** An earlier message in this chat (the assistant's or the customer's own) being replied to. */
+  replyToMessageId: databaseUuidSchema.optional(),
 }).strict();
 
 export type ChatbotAskInput = z.infer<typeof chatbotAskSchema>;
@@ -18,7 +22,7 @@ export type ChatbotAskInput = z.infer<typeof chatbotAskSchema>;
 
 export const chatbotFeedbackSchema = z.object({
   sessionKey: z.string().min(1).max(64).optional(),
-  messageId: z.string().uuid(),
+  messageId: databaseUuidSchema,
   question: z.string().trim().max(500).optional(),
   botAnswered: z.boolean().optional(),
   helpful: z.boolean().nullable().optional(),
@@ -31,7 +35,9 @@ export type ChatbotFeedbackInput = z.infer<typeof chatbotFeedbackSchema>;
 
 export const supportTicketSchema = z.object({
   sessionKey: z.string().min(1).max(64).optional(),
-  withdrawalId: z.string().uuid().optional(),
+  withdrawalId: databaseUuidSchema.optional(),
+  orderId: databaseUuidSchema.optional(),
+  messageId: databaseUuidSchema.optional(),
   subject: z.string().trim().min(1).max(255),
   body: z.string().trim().min(1).max(2000),
 }).strict();

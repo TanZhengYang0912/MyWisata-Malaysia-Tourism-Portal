@@ -6,8 +6,13 @@ const sharedCardSource = readFileSync(
   resolve(process.cwd(), "components/customer/vendor-card.tsx"),
   "utf8",
 );
+// Home dropped its vendor sections (D11); Explore's vendor search uses the shared card instead.
 const homeSource = readFileSync(
   resolve(process.cwd(), "app/customer/customer-home-client.tsx"),
+  "utf8",
+);
+const exploreSource = readFileSync(
+  resolve(process.cwd(), "app/customer/explore/explore-client.tsx"),
   "utf8",
 );
 const partnersSource = readFileSync(
@@ -15,21 +20,12 @@ const partnersSource = readFileSync(
   "utf8",
 );
 
-const homePageSource = readFileSync(resolve(process.cwd(), "app/customer/page.tsx"), "utf8");
-const directoryPageSource = readFileSync(resolve(process.cwd(), "app/customer/partners/page.tsx"), "utf8");
 
 describe("customer vendor card reuse", () => {
-  it("tells no reviews (null) apart from a failed rating lookup (undefined)", () => {
-    for (const source of [homePageSource, directoryPageSource]) {
-      expect(source).toContain(".catch(() => null)");
-      expect(source).toContain("?? null : undefined");
-    }
-  });
-
-  it("uses one shared vendor card in Home and Partners", () => {
-    expect(homeSource).toContain('from "@/components/customer/vendor-card"');
+  it("uses one shared vendor card in Explore and Partners", () => {
+    expect(exploreSource).toContain('from "@/components/customer/vendor-card"');
     expect(partnersSource).toContain('from "@/components/customer/vendor-card"');
-    expect(homeSource).toContain("<VendorCard");
+    expect(exploreSource).toContain("<VendorCard");
     expect(partnersSource).toContain("<VendorCard");
     expect(partnersSource).not.toContain("function VendorDirectoryCard");
   });

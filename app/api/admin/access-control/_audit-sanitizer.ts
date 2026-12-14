@@ -1,4 +1,5 @@
 import { isRecord } from "@/app/api/admin/access-control/_shared";
+import { DATABASE_UUID_REGEX } from "@/lib/validation/uuid";
 
 const AUDIT_PAYLOAD_ALLOWLIST = new Set([
   "capabilityKey",
@@ -27,6 +28,7 @@ const AUDIT_PAYLOAD_ALLOWLIST = new Set([
   "roleName",
   "moduleKeys",
   "permissionKeys",
+  "jitPermissionKeys",
   "isActive",
   "expiresAt",
   "permissionKey",
@@ -35,7 +37,7 @@ const AUDIT_PAYLOAD_ALLOWLIST = new Set([
   "attempt",
 ]);
 
-const DATABASE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const DATABASE_UUID = DATABASE_UUID_REGEX;
 const GOVERNANCE_NOTES = new Map([
   ["staff.role.created:staff_role", true],
   ["staff.role.updated:staff_role", true],
@@ -146,7 +148,7 @@ export function sanitizeAuditPayload(value: unknown, context?: { action: string;
       if (typeof nestedValue === "boolean") output[key] = nestedValue;
       continue;
     }
-    if (key === "moduleKeys" || key === "permissionKeys") {
+    if (key === "moduleKeys" || key === "permissionKeys" || key === "jitPermissionKeys") {
       const pattern = key === "moduleKeys" ? /^[a-z][a-z0-9_]{0,63}$/ : /^[a-z][a-z0-9_.:-]{0,127}$/;
       if (Array.isArray(nestedValue) && nestedValue.length <= 100
         && nestedValue.every((item): item is string => typeof item === "string" && pattern.test(item))) {

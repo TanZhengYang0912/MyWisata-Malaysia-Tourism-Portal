@@ -1,8 +1,11 @@
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { apiFail, apiOk, parseBody } from "@/lib/validation/schemas";
+import { apiFail, apiOk, databaseUuidSchema, parseBody } from "@/lib/validation/schemas";
+import { guestAddressRateKey } from "@/lib/checkout/guest-session";
+import { reserveSlidingWindowRateLimit } from "@/lib/rate-limit/sliding-window";
+import { verifyTurnstileChallenge } from "@/lib/security/turnstile";
 
-const claimSchema = z.object({ voucherId: z.string().uuid() }).strict();
+const claimSchema = z.object({ voucherId: databaseUuidSchema }).strict();
 
 function claimError(error: { message?: string } | null) {
   const message = (error?.message ?? "").toLowerCase();
@@ -22,6 +25,17 @@ export async function POST(request: Request) {
 
   const parsed = await parseBody(request, claimSchema);
   if (!parsed.ok) return parsed.response;
+
+  const turnstile = await verifyTurnstileChallenge(request);
+  if (!turnstile.ok) return apiFail(turnstile.code, turnstile.message, turnstile.status);
+
+  const userAllowed = await reserveSlidingWindowRateLimit(`voucher-claim-user:${user.id}`, 20, 60);
+  if (!userAllowed) return apiFail("RATE_LIMITED", "Too many voucher claim attempts. Please wait a moment.", 429);
+  const addressKey = guestAddressRateKey(request);
+  if (addressKey !== "guest-address:unavailable") {
+    const ipAllowed = await reserveSlidingWindowRateLimit(`voucher-claim-ip:${addressKey}`, 40, 60);
+    if (!ipAllowed) return apiFail("RATE_LIMITED", "Too many voucher claim attempts from this network.", 429);
+  }
 
   const { data, error } = await db.rpc("claim_voucher", { p_voucher_id: parsed.data.voucherId });
   if (error) return claimError(error);

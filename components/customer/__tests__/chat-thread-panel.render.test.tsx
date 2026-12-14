@@ -121,4 +121,22 @@ describe("ChatThreadPanel context + receipts", () => {
     expect(textarea.style.height).toBe("52px");
   });
 
+  it("treats vendor-role replies from teammates as outgoing when viewerRole is vendor", () => {
+    const markup = renderToStaticMarkup(
+      <ChatThreadPanel
+        {...base}
+        currentUserId="outlet-manager-1"
+        viewerRole="vendor"
+        messages={[
+          msg({ id: "c1", senderId: "customer-1", senderRole: "customer", text: "Customer question" }),
+          msg({ id: "v1", senderId: "vendor-owner-1", senderRole: "vendor", text: "Team reply" }),
+        ]}
+      />,
+    );
+    expect(markup).toContain("justify-start");
+    expect(markup).toContain("justify-end");
+    expect(markup).toContain("bg-primary text-primary-foreground");
+    expect(markup.match(/ui\.chat\.translate\.action/g)?.length).toBe(1);
+  });
+
 });

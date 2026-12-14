@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { toSen } from '@/lib/wallet/amounts';
 import { scheduleEmailDelivery } from '@/lib/email/events';
 import { retrieveConnectAccountStatus } from '@/lib/stripe/connect-status';
-import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
+import { apiFail, apiOk, parseBody, databaseUuidSchema } from '@/lib/validation/schemas';
 import { notifyWithdrawalApprovers } from '@/lib/wallet/approver-notifications';
 import { getPayoutDestinationCapabilities } from '@/lib/payouts/destinations';
 import { resolveVerifiedTngIdentity, tngDestinationMatchesIdentity } from '@/lib/payouts/tng-identity';
@@ -12,9 +12,9 @@ import { CUSTOMER_CAPABILITY, resolveCustomerCapability } from '@/lib/auth/custo
 import { customerCapabilityFailure, resolveServerCustomerCapability } from '@/lib/auth/customer-capabilities.server';
 
 const submitSchema = z.object({
-  requestId: z.string().uuid(),
+  requestId: databaseUuidSchema,
   amountRm: z.string().trim().min(1).max(20),
-  destinationId: z.string().uuid().optional(),
+  destinationId: databaseUuidSchema.optional(),
 }).strict();
 
 function withdrawalError(message: string) {

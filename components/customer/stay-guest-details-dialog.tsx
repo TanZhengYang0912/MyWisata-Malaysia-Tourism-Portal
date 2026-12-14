@@ -70,7 +70,7 @@ export function StayGuestDetailsDialog({
         <form onSubmit={(event) => void submit(event)} className="space-y-4">
           {selectedAdults !== undefined ? (
             <div className="rounded-xl bg-secondary/50 px-3 py-2 text-sm text-muted-foreground">
-              {t("ui.property.adults")}: <span className="font-semibold text-foreground">{adultCount}</span>
+              {t("common:format.label", { text: t("ui.property.adults") })} <span className="font-semibold text-foreground">{adultCount}</span>
             </div>
           ) : (
             <label className="block text-sm font-medium text-foreground">
@@ -85,7 +85,7 @@ export function StayGuestDetailsDialog({
           {additionalGuestNames.map((name, index) => (
             <div key={index} className="flex items-end gap-2">
               <label className="min-w-0 flex-1 text-sm font-medium text-foreground">
-                {t("ui.property.additionalGuestName", { number: index + 1 })} <span className="text-xs font-normal text-muted-foreground">({t("ui.property.optional")})</span>
+                {t("ui.property.additionalGuestName", { number: index + 1 })} <span className="text-xs font-normal text-muted-foreground">{t("common:format.aside", { text: t("ui.property.optional") })}</span>
                 <Input autoComplete="off" maxLength={100} value={name} onChange={(event) => setAdditionalGuestNames((current) => current.map((guest, guestIndex) => guestIndex === index ? event.target.value : guest))} className="mt-1" />
               </label>
               <Button type="button" variant="ghost" size="icon" aria-label={t("ui.property.removeGuestName", { number: index + 1 })} onClick={() => setAdditionalGuestNames((current) => current.filter((_, guestIndex) => guestIndex !== index))}>
@@ -111,7 +111,7 @@ export function StayGuestDetailsDialog({
             </Select>
           </label>
           <label className="block text-sm font-medium text-foreground">
-            {t("ui.property.specialRequest")} <span className="text-xs font-normal text-muted-foreground">({t("ui.property.optional")})</span>
+            {t("ui.property.specialRequest")} <span className="text-xs font-normal text-muted-foreground">{t("common:format.aside", { text: t("ui.property.optional") })}</span>
             <Textarea maxLength={500} value={specialRequest} onChange={(event) => setSpecialRequest(event.target.value)} className="mt-1" />
           </label>
           {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}

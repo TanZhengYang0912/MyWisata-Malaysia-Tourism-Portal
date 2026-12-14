@@ -3,21 +3,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LifeBuoy, LogOut, Search } from "lucide-react";
+import { LifeBuoy, LogOut, Search, Sparkles } from "lucide-react";
 import { useRequireRole } from "@/components/providers/auth";
 import { createClient } from "@/lib/supabase/client";
-import { staffVerificationDestination } from "@/lib/auth/staff-route-boundaries";
 import { AppearanceControl } from "@/components/shared/appearance-control";
 import { useTranslation } from "react-i18next";
 import { LanguageSwitcher } from "@/components/shared/language-switcher";
 import { GlobalCommandPalette } from "@/components/shared/global-command-palette";
-import { staffNavigationSections } from "@/lib/staff-permissions/navigation";
+import { staffCommandModules, staffNavigationSections, type StaffNavigationItem } from "@/lib/staff-permissions/navigation";
 import { useCommandShortcutLabel } from "@/components/shared/command-shortcut";
 import { PortalSidebar, type PortalSidebarSection } from "@/components/layout/portal-sidebar";
 import { NotificationBell } from "@/components/shared/notification-bell";
 import { AdminQueueSummaryProvider } from "@/app/admin/admin-queue-summary-context";
 import type { AdminDashboardSummary } from "@/lib/admin/queue-summary";
 import { AdminMobileActions } from "@/components/admin/admin-mobile-actions";
+import { StaffIdleGuard } from "@/components/providers/staff-idle-guard";
 
 const UNREAD_POLL_MS = 30_000;
 
@@ -59,9 +59,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }, [pathname]);
 
   const dynamicNavigation = useMemo(() => staffNavigationSections(staffModules), [staffModules]);
+  const commandModules = useMemo(() => staffCommandModules(staffModules), [staffModules]);
+  const aiAssistantModule = useMemo(
+    () => staffModules.find((staffModule) => staffModule.key === "ai_assistant") ?? null,
+    [staffModules],
+  );
   const navigationHrefs = useMemo(
-    () => dynamicNavigation.flatMap((section) => section.items.map((item) => item.href)),
-    [dynamicNavigation],
+    () => staffModules.map((staffModule) => staffModule.href),
+    [staffModules],
   );
   // /admin/security is where unverified staff sessions are sent to enter their
   // authenticator code (lib/supabase/proxy.ts), so it is open to every staff role.
@@ -256,7 +261,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       : null,
     error: dashboardErrorOwner === currentUser?.id && dashboardSummaryError,
     refresh: () => pendingPollRef.current?.(),
-  }), [currentUser?.id, dashboardErrorOwner, dashboardSummary, dashboardSummaryError, dashboardSummaryOwner, pathname]);
+    staffModules,
+  }), [currentUser?.id, dashboardErrorOwner, dashboardSummary, dashboardSummaryError, dashboardSummaryOwner, pathname, staffModules]);
 
   if (loading || !currentUser || !staffAccessReady || outsideAssignedWork) {
     return <div className="min-h-screen flex items-center justify-center text-muted-foreground text-sm">{tCommon("states.loadingEllipsis")}</div>;
@@ -264,42 +270,55 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const activeUser = currentUser;
 
   function pendingCountFor(href: string) {
+    const clamp = (value: number) => (Number.isFinite(value) && value > 0 ? Math.trunc(value) : 0);
+    if (href === "/admin/support") return clamp(unreadTickets);
     const currentCounts = pendingCountsOwner === activeUser.id ? pendingCounts : EMPTY_PENDING_COUNTS;
-    if (href === "/admin/vendors") return currentCounts.vendors;
-    if (href === "/admin/catalogue") return currentCounts.catalogue;
-    if (href === "/admin/kyc") return currentCounts.kyc;
-    if (href === "/admin/withdrawals") return currentCounts.withdrawals;
-    if (href === "/admin/refunds") return currentCounts.refunds;
-    if (href === "/admin/chat-reports") return currentCounts.chatReports;
+    if (href === "/admin/vendors") return clamp(currentCounts.vendors);
+    if (href === "/admin/catalogue") return clamp(currentCounts.catalogue);
+    if (href === "/admin/kyc") return clamp(currentCounts.kyc);
+    if (href === "/admin/withdrawals") return clamp(currentCounts.withdrawals);
+    if (href === "/admin/refunds") return clamp(currentCounts.refunds);
+    if (href === "/admin/chat-reports") return clamp(currentCounts.chatReports);
     if (href === "/admin/recommendations") {
-      return pendingCountsOwner === activeUser.id && pendingCountsReady ? currentCounts.recommendations : activeUser.role === "super_admin" ? unreadRecommendations : 0;
+      return clamp(pendingCountsOwner === activeUser.id && pendingCountsReady ? currentCounts.recommendations : activeUser.role === "super_admin" ? unreadRecommendations : 0);
     }
     return 0;
   }
 
+  function countForItem(item: StaffNavigationItem) {
+    return item.activePaths.reduce((sum, path) => sum + pendingCountFor(path), 0);
+  }
+
   const sidebarSections = dynamicNavigation.map<PortalSidebarSection>((section) => ({
+    key: section.key,
     label: section.labelKey ? tAdmin(section.labelKey) : section.label,
+    collapsible: section.key !== "workspace",
+    defaultCollapsed: section.key === "system",
     items: section.items.map((item) => {
-        // item.href === "/admin/recommendations" uses its pending queue count for Super Admins.
-        const count = item.href === "/admin/support" ? unreadTickets : pendingCountFor(item.href);
-        return {
-          href: item.href,
-          label: item.labelKey ? tAdmin(item.labelKey) : item.label,
-          icon: item.icon,
-          count,
-          countLabel: count > 0 ? tAdmin("accessibility.pendingItems", { count }) : undefined,
-        };
-      }),
+      const count = countForItem(item);
+      return {
+        href: item.href,
+        activePaths: item.activePaths,
+        label: item.labelKey ? tAdmin(item.labelKey) : item.label,
+        icon: item.icon,
+        count,
+        countLabel: count > 0 ? tAdmin("accessibility.pendingItems", { count }) : undefined,
+      };
+    }),
   }));
 
-  const commandNavigationItems = sidebarSections.flatMap((section, sectionIndex) => section.items.map((item) => ({
-    id: `admin-module-${sectionIndex}-${item.href}`,
-    title: typeof item.label === "string" ? item.label : String(item.label),
-    category: typeof section.label === "string" ? section.label : String(section.label),
-    href: item.href,
-    icon: item.icon,
-    badge: item.count,
-  })));
+  const commandNavigationItems = commandModules.map((entry, index) => {
+    const sectionLabel = entry.sectionLabelKey ? tAdmin(entry.sectionLabelKey) : entry.sectionLabel;
+    const hubLabel = entry.hubLabelKey ? tAdmin(entry.hubLabelKey) : null;
+    return {
+      id: `admin-module-${index}-${entry.href}`,
+      title: entry.labelKey ? tAdmin(entry.labelKey) : entry.label,
+      category: hubLabel ? `${sectionLabel} · ${hubLabel}` : sectionLabel,
+      href: entry.href,
+      icon: entry.icon,
+      badge: pendingCountFor(entry.href),
+    };
+  });
 
   const contextDetail = currentUser.role === "super_admin"
     ? tAdmin("shell.context.superAdmin")
@@ -311,6 +330,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   return (
     <AdminQueueSummaryProvider value={dashboardContext}>
+    <StaffIdleGuard />
     <div className="flex h-screen overflow-hidden">
       <PortalSidebar
         portalName={tAdmin("shell.portal")}
@@ -319,6 +339,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         contextLabel={tAdmin(`roles.${currentUser.role}`)}
         contextDetail={contextDetail}
         sections={sidebarSections}
+        storageKey="mw_admin_sidebar_collapsed_v1"
         menuLabel={tCommon("accessibility.openNavigation")}
         fixed
       />
@@ -336,6 +357,24 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </button>}
           {staffPermissionKeys.includes("admin.withdrawal.approve") && <NotificationBell scope="staff" allHref="/admin/notifications" />}
           <div className="hidden items-center gap-2 lg:flex">
+            {aiAssistantModule && (() => {
+              const aiActive = pathname === aiAssistantModule.href || pathname.startsWith(`${aiAssistantModule.href}/`);
+              const aiLabel = aiAssistantModule.labelKey ? tAdmin(aiAssistantModule.labelKey) : aiAssistantModule.label;
+              return (
+                <Link
+                  href={aiAssistantModule.href}
+                  aria-current={aiActive ? "page" : undefined}
+                  aria-label={aiLabel}
+                  title={aiLabel}
+                  className={aiActive
+                    ? "inline-flex h-9 items-center gap-1.5 rounded-full border border-primary bg-primary px-3 text-xs font-semibold text-primary-foreground shadow-sm"
+                    : "inline-flex h-9 items-center gap-1.5 rounded-full border border-primary/20 bg-secondary px-3 text-xs font-semibold text-secondary-foreground transition hover:border-primary/40"}
+                >
+                  <Sparkles size={14} aria-hidden="true" />
+                  <span className="hidden sm:inline">{aiLabel}</span>
+                </Link>
+              );
+            })()}
             <Link
               href="/admin/help"
               aria-label={tAdmin("staffHelp.headerLink")}
@@ -347,7 +386,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </Link>
             <LanguageSwitcher compact className="w-28" />
             <AppearanceControl />
-            {staffPasskeyRequired && <Link href={staffVerificationDestination(pathname)} className="rounded-full border border-border px-3 py-2 text-xs font-semibold text-foreground">{tAdmin("passkey.manage")}</Link>}
             <button
               type="button"
               onClick={() => void signOut()}
@@ -361,7 +399,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           <div className="lg:hidden">
             <AdminMobileActions
               displayName={currentUser.name}
-              manageDevicesHref={staffPasskeyRequired ? staffVerificationDestination(pathname) : ""}
+              manageDevicesHref=""
+              aiAssistantHref={aiAssistantModule?.href}
               onSignOut={() => void signOut()}
             />
           </div>

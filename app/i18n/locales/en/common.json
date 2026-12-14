@@ -1,4 +1,10 @@
 {
+  "format": {
+    "label": "{{text}}:",
+    "rate": "/ {{unit}}",
+    "aside": "({{text}})",
+    "total": "{{text}} ({{total}})"
+  },
   "language": {
     "label": "Language",
     "andRegion": "Language & region",
@@ -11,6 +17,13 @@
   },
   "currency": {
     "label": "Display currency",
+    "options": {
+      "MYR": "MYR",
+      "SGD": "SGD",
+      "USD": "USD",
+      "CNY": "CNY",
+      "EUR": "EUR"
+    },
     "saved": "Display currency updated.",
     "saveError": "Unable to save display currency. Please try again.",
     "rateUnavailable": "The {{currency}} reference rate is temporarily unavailable. Prices are shown in MYR.",
@@ -98,6 +111,7 @@
     "approved": "Approved",
     "rejected": "Rejected",
     "completed": "Completed",
+    "refunded": "Refunded",
     "cancelled": "Cancelled",
     "failed": "Failed"
   },
@@ -134,9 +148,14 @@
     "label": "Notifications",
     "all": "All",
     "unread": "Unread",
+    "allCategories": "All categories",
+    "filterByCategory": "Filter by category",
+    "markAsRead": "Mark as read",
     "markAllAsRead": "Mark all as read",
     "noNotificationsYet": "No notifications yet.",
+    "noUnread": "You're all caught up.",
     "noNotificationsFound": "No notifications found.",
+    "caughtUp": "All caught up",
     "viewAll": "View all notifications",
     "loadMore": "Load more",
     "open": "Open",
@@ -305,6 +324,14 @@
     "loadingAttachment": "Loading…"
   },
   "chatbot": {
+    "reply": {
+      "action": "Reply",
+      "replyingToBot": "Replying to the assistant",
+      "replyingToYou": "Replying to your message",
+      "quotedBot": "Assistant",
+      "quotedYou": "You",
+      "cancel": "Cancel reply"
+    },
     "title": "Chats",
     "myTickets": "My Tickets",
     "closeChat": "Close chat",
@@ -323,6 +350,8 @@
     "ticketCreatedSuffix": " created. Our team will reply; you'll see it under My Tickets.",
     "viewMyTickets": "View my tickets",
     "ticketError": "Couldn't create a ticket right now. Please try again.",
+    "ticketSignInRequired": "Sign in before opening a support ticket.",
+    "signIn": "Sign in",
     "somethingWrong": "Sorry, something went wrong. Please try again.",
     "privacyBlocked": "Your full message was kept from the AI because it may contain a phone number, email, ID, bank detail, or private address. Remove those details and send it again. You can also keep using the local FAQ without AI.",
     "supportRequest": "Support request",
@@ -365,6 +394,14 @@
         "done": "Refund requested. Track it on the order page.",
         "cancelled": "Cancelled",
         "failed": "Failed"
+      },
+      "order": {
+        "contextPrompt": "Ask a question about this order. Its current status will be checked.",
+        "title": "Order",
+        "status": "Status",
+        "checked": "Checked at {{time}}",
+        "open": "Open order",
+        "ticketDisclosure": "The ticket will include order {{reference}} and your question."
       }
     }
   },
@@ -379,7 +416,7 @@
   },
   "guest": {
     "mode": "Guest",
-    "continue": "Continue as guest",
+    "continue": "Continue as Guest",
     "startError": "Couldn't continue as a guest. Please try again."
   },
   "cart": {
@@ -478,6 +515,8 @@
     "editFront": "Adjust front",
     "editBack": "Adjust back",
     "swapSides": "Swap front and back",
-    "twoSidesFailed": "The two crops overlap, exceed the photo, or could not be prepared. Adjust them or choose two separate photos."
+    "twoSidesFailed": "The two crops overlap, exceed the photo, or could not be prepared. Adjust them or choose two separate photos.",
+    "twoSidesLowResolution": "One of the cropped sides is small and may be hard for automatic recognition to read. Zoom in tighter, upload a clearer photo, or continue and enter details manually.",
+    "dimensions": "{{width}}×{{height}} px"
   }
 }

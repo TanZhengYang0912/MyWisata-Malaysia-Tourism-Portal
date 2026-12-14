@@ -1,9 +1,16 @@
 "use client";
 
-import { ExternalLink, Pencil, Store } from "lucide-react";
+import Link from "next/link";
+import { SquareArrowRightUpIcon } from "@solar-icons/react/linear/square-arrow-right-up";
+import { Pen2Icon } from "@solar-icons/react/linear/pen-2";
+import { Shop2Icon } from "@solar-icons/react/linear/shop-2";
+import { PaletteIcon } from "@solar-icons/react/linear/palette";
 import { useEffect, useState } from "react";
 import { OutletPageRenderer } from "@/components/outlet/outlet-page-renderer";
-import type { OutletRendererOutlet } from "@/components/outlet/outlet-block-types";
+import type {
+  OutletRendererOutlet,
+  OutletRendererVoucher,
+} from "@/components/outlet/outlet-block-types";
 import { getOutletShopHref } from "@/lib/customer/shop-navigation";
 import { relationOne, resolveStaySearch, selectPublicOutletPreviewProducts } from "@/lib/customer/outlet-shop";
 import { loadOutletPreviewProductPages } from "@/lib/vendor/outlet-preview-products";
@@ -68,7 +75,11 @@ interface Props {
     address: string | null;
     city: string | null;
     state: string | null;
+    phone?: string | null;
+    email?: string | null;
     operating_hours?: unknown;
+    wheelchair_accessible?: boolean | null;
+    pet_friendly?: boolean | null;
     isAccommodationOutlet?: boolean;
   };
   onEdit: () => void;
@@ -79,8 +90,10 @@ export default function OutletShopPreview({ vendorId, outlet, onEdit }: Props) {
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : "en";
   const [preview, setPreview] = useState<OutletPreviewData | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
+  const [vouchers, setVouchers] = useState<OutletRendererVoucher[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const studioHref = `/vendor/outlets/studio?outletId=${encodeURIComponent(outlet.id)}`;
 
   useEffect(() => {
     let active = true;
@@ -128,8 +141,40 @@ export default function OutletShopPreview({ vendorId, outlet, onEdit }: Props) {
           totalPages: Number(payload.data?.pagination?.totalPages),
         };
       }),
+      fetch(`/api/vendors/${vendorId}/vouchers?page=1&pageSize=20&status=active`, {
+        cache: "no-store",
+      })
+        .then(async (response) => {
+          if (!response.ok) return [] as OutletRendererVoucher[];
+          const payload = (await response.json()) as {
+            data?: { items?: Array<Record<string, unknown>> };
+          };
+          const items = Array.isArray(payload.data?.items) ? payload.data.items : [];
+          return items
+            .filter((item) => !item.outlet_id || item.outlet_id === outlet.id)
+            .map((item): OutletRendererVoucher => {
+              const discountVal = Number(item.discount_value);
+              const minSpendVal = Number(item.min_spend);
+              return {
+                id: String(item.id ?? ""),
+                code: typeof item.code === "string" ? item.code : "",
+                name:
+                  typeof item.name === "string"
+                    ? item.name
+                    : typeof item.code === "string"
+                      ? item.code
+                      : "",
+                voucher_type: typeof item.voucher_type === "string" ? item.voucher_type : null,
+                discount_value: Number.isFinite(discountVal) ? discountVal : null,
+                min_spend: Number.isFinite(minSpendVal) ? minSpendVal : null,
+                valid_until: typeof item.valid_until === "string" ? item.valid_until : null,
+              };
+            })
+            .filter((voucher) => Boolean(voucher.id));
+        })
+        .catch(() => [] as OutletRendererVoucher[]),
     ])
-      .then(([page, hotelProfileData, productItems]) => {
+      .then(([page, hotelProfileData, productItems, voucherItems]) => {
         if (!active) return;
         const hotelProfile = hotelProfileData
           ? {
@@ -156,6 +201,7 @@ export default function OutletShopPreview({ vendorId, outlet, onEdit }: Props) {
             category_slug: relationOne(product.categories)?.slug ?? null,
           })),
         );
+        setVouchers(voucherItems);
       })
       .catch((reason) => {
         if (!active) return;
@@ -172,15 +218,15 @@ export default function OutletShopPreview({ vendorId, outlet, onEdit }: Props) {
 
   if (loading)
     return (
-      <div className="space-y-5">
-        <div className="h-24 animate-pulse rounded-3xl bg-gray-100" />
-        <div className="h-[520px] animate-pulse rounded-3xl bg-gray-100" />
+      <div className="w-full space-y-5">
+        <div className="h-24 animate-pulse rounded-2xl bg-[#EEF0F4]" />
+        <div className="h-[520px] animate-pulse rounded-2xl bg-[#EEF0F4]" />
       </div>
     );
 
   if (error)
     return (
-      <div className="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700">
+      <div className="w-full rounded-2xl border border-[#FECACA] bg-[#FEF2F2] px-5 py-4 text-sm text-[#B91C1C]">
         {error}
       </div>
     );
@@ -197,8 +243,9 @@ export default function OutletShopPreview({ vendorId, outlet, onEdit }: Props) {
     city: hotel.city ?? outlet.city,
     state: hotel.state ?? outlet.state,
     country: hotel.country ?? undefined,
-    phone: hotel.phone ?? undefined,
-    email: hotel.email ?? undefined,
+    phone: hotel.phone ?? outlet.phone ?? undefined,
+    email: hotel.email ?? outlet.email ?? undefined,
+    shopPhotos: hotel.photos,
     stay: {
       ...staySearch,
       checkInTime: hotel.checkInTime || null,
@@ -219,84 +266,105 @@ export default function OutletShopPreview({ vendorId, outlet, onEdit }: Props) {
   } : outlet;
 
   return (
-    <div className="space-y-3 sm:space-y-5">
-      <header className="flex flex-col gap-4 rounded-2xl border border-primary/10 bg-card p-4 shadow-sm sm:rounded-3xl sm:p-6 lg:flex-row lg:items-end lg:justify-between">
+    <div className="w-full space-y-5">
+      <header className="flex flex-col gap-4 rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-5 sm:p-6 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <div className="mb-2 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-primary">
-            <Store size={15} /> {t("shopPreview.title")}
+          <div className="mb-1.5 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#0F1B4C]">
+            <Shop2Icon size={15} /> {t("shopPreview.title")}
           </div>
-          <h1 className="break-words text-2xl font-bold tracking-tight text-gray-950">
+          <h1 className="break-words text-2xl font-bold tracking-tight text-[#111827]">
             {outlet.name}
           </h1>
-          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-gray-500">
-            <span
-              className={`inline-flex items-center rounded-full px-2.5 py-1 font-semibold ${preview.isPublished ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-800"}`}
-            >
+          <div className="mt-2.5 flex flex-wrap items-center gap-3 text-xs text-[#6B7280]">
+            <span className="inline-flex items-center gap-1.5 font-medium text-[#111827]">
+              <span
+                className={`size-1.5 rounded-full ${preview.isPublished ? "bg-[#10B981]" : "bg-[#D97706]"}`}
+                aria-hidden="true"
+              />
               {preview.isPublished ? t("shopPreview.published") : t("shopPreview.previewOnly")}
             </span>
-            {hotelProfile && <span className={`inline-flex items-center rounded-full px-2.5 py-1 font-semibold ${hotelProfile.state === "pending" ? "bg-amber-100 text-amber-800" : hotelProfile.state === "rejected" ? "bg-red-100 text-red-700" : "bg-gray-100 text-gray-600"}`}>
-              {/* One translated phrase per state, so languages can place the label and status naturally. */}
-              {t(`shopPreview.hotelProfileStatus.${hotelProfile.state}`)}
-            </span>}
+            {hotelProfile && (
+              <span className="inline-flex items-center gap-1.5 font-medium text-[#4B5563]">
+                <span
+                  className={`size-1.5 rounded-full ${
+                    hotelProfile.state === "pending"
+                      ? "bg-[#D97706]"
+                      : hotelProfile.state === "rejected"
+                        ? "bg-[#DC2626]"
+                        : "bg-[#10B981]"
+                  }`}
+                  aria-hidden="true"
+                />
+                {t(`shopPreview.hotelProfileStatus.${hotelProfile.state}`)}
+              </span>
+            )}
             {preview.publishedAt && (
-              <span>
+              <span className="tabular-nums">
                 {t("shopPreview.liveSince", { date: formatDateTime(preview.publishedAt, locale) })}
               </span>
             )}
           </div>
         </div>
-        <div className="flex flex-wrap gap-2 sm:justify-end">
+        <div className="flex flex-wrap items-center gap-2 sm:justify-end">
           {preview.isPublished ? (
             <a
               href={getOutletShopHref(outlet.id)}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-primary/15 px-3 py-2.5 text-sm font-semibold text-primary transition hover:bg-secondary sm:flex-none sm:px-4"
+              className="vp-btn-secondary inline-flex h-10 flex-1 items-center justify-center gap-1.5 px-3.5 text-sm font-semibold sm:flex-none"
             >
-              {t("shopPreview.viewPublicShop")} <ExternalLink size={15} />
+              {t("shopPreview.viewPublicShop")} <SquareArrowRightUpIcon size={15} />
             </a>
           ) : (
-              <span className="inline-flex flex-1 items-center justify-center rounded-xl border border-gray-200 px-3 py-2.5 text-sm font-semibold text-gray-400 sm:flex-none sm:px-4">
+            <span className="inline-flex h-10 flex-1 items-center justify-center rounded-full border border-[#EEF0F4] bg-[#F8FAFC] px-3.5 text-xs font-medium text-[#6B7280] sm:flex-none">
               {t("shopPreview.publishToGoLive")}
             </span>
+          )}
+          {hotelProfile && (
+            <Link
+              href={studioHref}
+              className="vp-btn-secondary inline-flex h-10 flex-1 items-center justify-center gap-1.5 px-3.5 text-sm font-semibold text-[#0F1B4C] sm:flex-none"
+            >
+              <PaletteIcon size={15} aria-hidden="true" />
+              {t("shopPreview.openOutletStudio")}
+            </Link>
           )}
           <button
             type="button"
             onClick={onEdit}
-            className="order-first inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-primary/90 sm:order-last sm:w-auto sm:py-2.5"
+            className="vp-btn-primary order-first inline-flex h-10 w-full items-center justify-center gap-2 px-4 text-sm font-semibold sm:order-last sm:w-auto"
           >
-            <Pencil size={15} /> {t("shopPreview.editShopPage")}
+            <Pen2Icon size={15} />{" "}
+            {hotelProfile ? t("shopPreview.editHotelProfile") : t("shopPreview.editShopPage")}
           </button>
         </div>
       </header>
 
       {!preview.isPublished && (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <div className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-sm text-[#92400E]">
           {t("shopPreview.privatePreview")}
         </div>
       )}
 
-      <section className="overflow-hidden rounded-2xl border border-gray-100 bg-card shadow-sm sm:rounded-3xl">
-        <div className="flex flex-col gap-1 border-b border-gray-100 bg-gray-50/80 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
-              {t("shopPreview.customerPreview")}
-            </p>
-          </div>
-          <span className="text-xs font-semibold text-gray-400">
+      <section className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF]">
+        <div className="flex flex-col gap-1 border-b border-[#EEF0F4] bg-[#F8FAFC] px-5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0F1B4C]">
+            {t("shopPreview.customerPreview")}
+          </p>
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6B7280]">
+            <span className={`size-1.5 rounded-full ${preview.isPublished ? "bg-[#10B981]" : "bg-[#D97706]"}`} aria-hidden="true" />
             {preview.isPublished ? t("shopPreview.liveVersion") : t("shopPreview.draftVersion")}
           </span>
         </div>
-        <div className="bg-background p-0 sm:p-6">
-          <div className="mx-auto max-w-7xl overflow-hidden rounded-none border-0 bg-card shadow-none sm:rounded-3xl sm:border sm:border-gray-100 sm:shadow-sm">
-            <OutletPageRenderer
-              document={preview.document}
-              outlet={rendererOutlet}
-              products={products}
-              mode="public"
-              previewOnly={Boolean(hotelProfile)}
-            />
-          </div>
+        <div className="w-full bg-[#FFFFFF]">
+          <OutletPageRenderer
+            document={preview.document}
+            outlet={rendererOutlet}
+            products={products}
+            vouchers={vouchers}
+            mode="public"
+            previewOnly={Boolean(hotelProfile)}
+          />
         </div>
       </section>
     </div>

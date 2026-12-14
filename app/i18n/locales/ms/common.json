@@ -1,4 +1,10 @@
 {
+  "format": {
+    "label": "{{text}}:",
+    "rate": "/ {{unit}}",
+    "aside": "({{text}})",
+    "total": "{{text}} ({{total}})"
+  },
   "language": {
     "label": "Bahasa",
     "andRegion": "Bahasa dan rantau",
@@ -11,6 +17,13 @@
   },
   "currency": {
     "label": "Mata wang paparan",
+    "options": {
+      "MYR": "MYR",
+      "SGD": "SGD",
+      "USD": "USD",
+      "CNY": "CNY",
+      "EUR": "EUR"
+    },
     "saved": "Mata wang paparan telah dikemas kini.",
     "saveError": "Mata wang paparan tidak dapat disimpan. Sila cuba lagi.",
     "rateUnavailable": "Kadar rujukan {{currency}} tidak tersedia buat sementara waktu. Harga dipaparkan dalam MYR.",
@@ -98,6 +111,7 @@
     "approved": "Diluluskan",
     "rejected": "Ditolak",
     "completed": "Selesai",
+    "refunded": "Dibayar balik",
     "cancelled": "Dibatalkan",
     "failed": "Gagal"
   },
@@ -134,9 +148,14 @@
     "label": "Pemberitahuan",
     "all": "Semua",
     "unread": "Belum dibaca",
+    "allCategories": "Semua kategori",
+    "filterByCategory": "Tapis mengikut kategori",
+    "markAsRead": "Tanda sebagai dibaca",
     "markAllAsRead": "Tandakan semua sebagai dibaca",
     "noNotificationsYet": "Belum ada pemberitahuan.",
+    "noUnread": "Semua telah dibaca.",
     "noNotificationsFound": "Tiada pemberitahuan ditemui.",
+    "caughtUp": "Tiada lagi pemberitahuan",
     "viewAll": "Lihat semua pemberitahuan",
     "loadMore": "Muatkan lagi",
     "open": "Buka",
@@ -305,6 +324,14 @@
     "loadingAttachment": "Memuatkan…"
   },
   "chatbot": {
+    "reply": {
+      "action": "Balas",
+      "replyingToBot": "Membalas pembantu",
+      "replyingToYou": "Membalas mesej anda",
+      "quotedBot": "Pembantu",
+      "quotedYou": "Anda",
+      "cancel": "Batal balas"
+    },
     "title": "Sembang",
     "myTickets": "Tiket Saya",
     "closeChat": "Tutup sembang",
@@ -323,6 +350,8 @@
     "ticketCreatedSuffix": " telah dicipta. Pasukan kami akan membalas; anda boleh lihat di bawah Tiket Saya.",
     "viewMyTickets": "Lihat tiket saya",
     "ticketError": "Tidak dapat mencipta tiket sekarang. Sila cuba lagi.",
+    "ticketSignInRequired": "Log masuk sebelum membuka tiket sokongan.",
+    "signIn": "Log masuk",
     "somethingWrong": "Maaf, sesuatu tidak kena. Sila cuba lagi.",
     "privacyBlocked": "Mesej penuh anda tidak dihantar kepada AI kerana mungkin mengandungi nombor telefon, e-mel, nombor pengenalan, butiran bank atau alamat peribadi. Buang butiran tersebut dan hantar semula, atau teruskan menggunakan FAQ tempatan tanpa AI.",
     "supportRequest": "Permintaan sokongan",
@@ -365,6 +394,14 @@
         "done": "Bayaran balik diminta. Jejakinya di halaman pesanan.",
         "cancelled": "Dibatalkan",
         "failed": "Gagal"
+      },
+      "order": {
+        "contextPrompt": "Tanya tentang pesanan ini. Status terkini akan disemak.",
+        "title": "Pesanan",
+        "status": "Status",
+        "checked": "Disemak pada {{time}}",
+        "open": "Buka pesanan",
+        "ticketDisclosure": "Tiket akan menyertakan pesanan {{reference}} dan soalan anda."
       }
     }
   },
@@ -478,6 +515,8 @@
     "editFront": "Laraskan hadapan",
     "editBack": "Laraskan belakang",
     "swapSides": "Tukar hadapan dan belakang",
-    "twoSidesFailed": "Potongan bertindih, melebihi foto atau tidak dapat disediakan. Laraskan potongan atau pilih dua foto berasingan."
+    "twoSidesFailed": "Potongan bertindih, melebihi foto atau tidak dapat disediakan. Laraskan potongan atau pilih dua foto berasingan.",
+    "twoSidesLowResolution": "Salah satu bahagian yang dipotong agak kecil dan mungkin sukar dibaca oleh pengecaman automatik. Zum lebih rapat, muat naik foto lebih jelas, atau teruskan dan isi butiran secara manual.",
+    "dimensions": "{{width}}×{{height}} px"
   }
 }

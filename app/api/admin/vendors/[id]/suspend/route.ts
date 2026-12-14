@@ -1,11 +1,12 @@
 // P2 — Member 2 owns B1: Admin suspend/unsuspend vendor
 
 import { sendNotification } from '@/lib/audit';
-import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
+import { parseBody, apiOk, apiFail, databaseUuidSchema } from '@/lib/validation/schemas';
 import { vendorSuspendSchema } from '@/lib/validation/vendor-schemas';
 import { createServiceClient } from '@/lib/supabase/service';
 import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { emitVendorNotification } from '@/lib/vendor-notifications/emit';
+import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ id: string }> }
 
@@ -14,6 +15,9 @@ export async function POST(request: Request, { params }: Props) {
   const { db: supabase, user, response } = await requireStaffPermission('admin.vendor.manage');
   if (response) return response;
   if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
+  if (!databaseUuidSchema.safeParse(vendorId).success) {
+    return apiFail('INVALID_ID', 'Vendor id is invalid', 422);
+  }
 
   const parsed = await parseBody(request, vendorSuspendSchema);
   if (!parsed.ok) return parsed.response;
@@ -78,5 +82,6 @@ export async function POST(request: Request, { params }: Props) {
     serviceDb: createServiceClient(),
   }).catch((notificationError) => console.error('[vendor-notifications] vendor status event failed', notificationError));
 
+  revalidatePublicCatalogue({ vendors: true, outlets: true, activities: true });
   return apiOk({ id: vendorId, status: newStatus });
 }

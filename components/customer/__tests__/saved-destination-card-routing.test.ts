@@ -8,10 +8,12 @@ const source = readFileSync(
 );
 
 describe("saved destination card routing", () => {
-  it("uses the shared destination detail path for every saved destination", () => {
+  it("uses the shared destination detail path and icon save toggle for every saved destination", () => {
     expect(source).toContain("destinationHref");
     expect(source).toContain("destinationHref(destination.state)");
-    expect(source.match(/href={destinationPath}/g)).toHaveLength(2);
+    expect(source.match(/href={destinationPath}/g)).toHaveLength(1);
+    expect(source).toContain("SaveToggleButton");
+    expect(source).not.toContain("Trash2");
     expect(source).not.toContain("/customer?state=");
   });
 });

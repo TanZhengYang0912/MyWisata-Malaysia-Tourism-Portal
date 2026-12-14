@@ -6,37 +6,12 @@ import { postLoginDestination } from "@/lib/auth/post-login-destination";
 import { staffAssurance } from '@/lib/auth/staff-assurance';
 import { staffPasskeyEnforcementEnabled } from '@/lib/auth/staff-passkey-config';
 import { staffMfaRequiredForSession } from '@/lib/auth/staff-mfa';
-
-function resolveRedirectOrigin(requestUrl: URL): string {
-  const configured = process.env.NEXT_PUBLIC_SITE_URL?.trim();
-  if (!configured) return requestUrl.origin;
-
-  let siteUrl: URL;
-  try {
-    siteUrl = new URL(configured);
-  } catch {
-    throw new Error("NEXT_PUBLIC_SITE_URL must be a valid application origin");
-  }
-
-  const isLocal = ["localhost", "127.0.0.1", "[::1]"].includes(siteUrl.hostname);
-  const validProtocol = siteUrl.protocol === "https:" || (siteUrl.protocol === "http:" && isLocal);
-  if (
-    !validProtocol
-    || siteUrl.username
-    || siteUrl.password
-    || siteUrl.pathname !== "/"
-    || siteUrl.search
-    || siteUrl.hash
-  ) {
-    throw new Error("NEXT_PUBLIC_SITE_URL must be a valid application origin");
-  }
-
-  return siteUrl.origin;
-}
+import { adminSiteOriginFor, resolvePublicSiteOrigin } from '@/lib/auth/site-address';
 
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
-  const redirectOrigin = resolveRedirectOrigin(requestUrl);
+  // Staff sign-ins (e.g. invitations) finish on the admin address, where their session cookie lives.
+  const redirectOrigin = adminSiteOriginFor(request) ?? resolvePublicSiteOrigin(requestUrl);
   const code = requestUrl.searchParams.get("code");
   const next = safeNext(requestUrl.searchParams.get("next"));
   const supabase = await createClient();
@@ -69,6 +44,15 @@ export async function GET(request: Request) {
     return NextResponse.redirect(new URL(invitationDestination, redirectOrigin));
   }
   const role = pickDemoRole((assignments ?? []) as DemoRoleAssignment[]);
+  // Staff sign in only on /staff-login (on the admin address when one is set).
+  // /login, Google and email-code sign-ins all finish here, so staff are signed
+  // straight out; invitation and password-reset links still complete.
+  const nextPath = next ? new URL(next, "https://mylawatan.invalid").pathname : "";
+  if (['admin', 'approver', 'staff', 'super_admin'].includes(role) && !adminSiteOriginFor(request)
+    && !nextPath.startsWith("/staff-invitations/") && nextPath !== "/reset-password") {
+    await supabase.auth.signOut({ scope: "local" });
+    return NextResponse.redirect(new URL("/login?error=staff", redirectOrigin));
+  }
   let staffVerified = false;
   let staffMfaRequired = false;
   if (['admin', 'approver', 'staff', 'super_admin'].includes(role)) {

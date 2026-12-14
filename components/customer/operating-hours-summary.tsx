@@ -37,7 +37,7 @@ export function OperatingHoursSummary({ hours, currentlyOpen, compact = false, i
           <span className={`font-semibold ${strongText}${compact ? " whitespace-nowrap" : ""}`}>{t("ui.labels.operatingHours")}</span>
           {statusLabel && <span className={`${currentlyOpen ? openText : mutedText}${compact ? " whitespace-nowrap" : ""}`}>· {statusLabel}</span>}
         </span>
-        <span className="col-start-2 min-w-0 break-words whitespace-normal leading-snug">· {t(`ui.labels.days.${today}`)} {todayLabel}</span>
+        <span className="col-start-2 min-w-0 break-words whitespace-normal leading-snug"><span aria-hidden="true">·</span> {t(`ui.labels.days.${today}`)} {todayLabel}</span>
       </summary>
       <div className={compact ? `mt-2 space-y-1 border-t ${inverse ? "border-white/20" : "border-border/60"} pt-2` : "mt-3 space-y-2 border-t border-border/60 pt-3"}>
         {DISPLAY_OPERATING_HOUR_WEEKDAYS.map((day) => (

@@ -63,4 +63,20 @@ describe('readAdminOrderDetail timeline', () => {
     expect(secondEvents.some((event) => firstEvents.some((firstEvent) => firstEvent.eventKey === event.eventKey))).toBe(false);
     expect(calls.some((call) => call.method === 'or' || call.method === 'lt')).toBe(true);
   });
+
+  it('rejects timeline cursors whose beforeKey does not contain a strict UUID', async () => {
+    const { client } = makeClient();
+    const malformedCursor = Buffer.from(
+      JSON.stringify({
+        version: 1,
+        orderId: ORDER_ID,
+        beforeAt: '2026-01-20T00:00:00.000Z',
+        beforeKey: `order_item:${'-'.repeat(36)}`,
+        watermark: '2026-01-27T00:00:00.000Z',
+      }),
+    ).toString('base64url');
+
+    const result = await readAdminOrderDetail(client, ORDER_ID, 'timeline', malformedCursor);
+    expect(result).toEqual({ status: 'invalid_cursor' });
+  });
 });

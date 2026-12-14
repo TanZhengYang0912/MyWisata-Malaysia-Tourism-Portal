@@ -60,6 +60,41 @@ describe("EventCard", () => {
   });
 });
 
+describe("EventCard for one location", () => {
+  const tour: PromotionCampaignPublic = {
+    ...campaign,
+    locations: [campaign.locations[0], { ...campaign.locations[0], id: "l2", name: "Penang Esplanade", startsOn: "2026-11-28", endsOn: "2026-11-30" }],
+    vendors: [...campaign.vendors, { vendorId: "v3", vendorName: "V3", vendorLogoUrl: null, vendorKind: "shop", stalls: [stall("l2")] }],
+  };
+
+  it("shows that location's dates, hours, place, stalls, the meta line and Open now", () => {
+    const markup = renderToStaticMarkup(<EventCard campaign={tour} location={tour.locations[0]} day={null} now={now} meta="0.6 km from Jalan Alor" />);
+    expect(markup).toContain("0.6 km from Jalan Alor");
+    expect(markup).toContain(formatEventDateRange("2026-11-12", "2026-11-14", "en"));
+    expect(markup).toContain(formatEventHours("10:00", "18:00", "en"));
+    expect(markup).toContain("Bangsar Village");
+    expect(markup).toContain("ui.promotionCampaigns.stallCount:2");
+    expect(markup).toContain("ui.operatingHours.openNow");
+    expect(markup).not.toContain("Penang Esplanade");
+  });
+
+  it("marks a later stop Coming soon with its own stalls", () => {
+    const markup = renderToStaticMarkup(<EventCard campaign={tour} location={tour.locations[1]} day={null} now={now} />);
+    expect(markup).toContain("Penang Esplanade");
+    expect(markup).toContain(formatEventDateRange("2026-11-28", "2026-11-30", "en"));
+    expect(markup).toContain("ui.promotionCampaigns.stallCount:1");
+    expect(markup).toContain("ui.promotionCampaigns.upcoming");
+    expect(markup).not.toContain("ui.operatingHours.openNow");
+  });
+
+  it("shows no status before the page knows the time", () => {
+    const markup = renderToStaticMarkup(<EventCard campaign={tour} location={tour.locations[0]} day={null} now={null} />);
+    expect(markup).toContain("Bangsar Village");
+    expect(markup).not.toContain("ui.operatingHours.openNow");
+    expect(markup).not.toContain("ui.promotionCampaigns.upcoming");
+  });
+});
+
 describe("EventCard for all events", () => {
   const tour: PromotionCampaignPublic = {
     ...campaign,

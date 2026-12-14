@@ -13,7 +13,7 @@
 
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
-import { apiOk, apiFail, parseBody } from '@/lib/validation/schemas';
+import { apiOk, apiFail, parseBody, databaseUuidSchema } from '@/lib/validation/schemas';
 import { z } from 'zod';
 import { translateMessage } from '@/lib/chat/translate';
 import { accessibleChatThreadIds } from '@/lib/chat/authorization';
@@ -21,7 +21,7 @@ import { reserveAiQuota } from '@/lib/rate-limit/ai';
 import { prepareExternalText } from '@/lib/chatbot/pii';
 
 const chatTranslateSchema = z.object({
-  messageId: z.string().uuid(),
+  messageId: databaseUuidSchema,
   targetLang: z.enum(['en', 'bm', 'zh']),
 }).strict();
 

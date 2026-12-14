@@ -123,4 +123,15 @@ describe("Staff Module governance routes", () => {
       p_permission_keys: ["support.ticket.manage"],
     }));
   });
+
+  it("maps system_module_protected RPC errors to HTTP 409", async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: new Error("system_module_protected") });
+    const updateBody: Partial<typeof validBody> = { ...validBody };
+    delete updateBody.key;
+    const response = await moduleRoute.PATCH(request("PATCH", { ...updateBody, active: true }), {
+      params: Promise.resolve({ moduleId }),
+    });
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toMatchObject({ error: { code: "SYSTEM_MODULE_PROTECTED" } });
+  });
 });

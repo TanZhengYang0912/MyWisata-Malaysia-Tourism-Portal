@@ -2,7 +2,8 @@
 
 import { useRef, useState } from 'react';
 import { useActionFeedback } from '@/components/providers/action-feedback';
-import { FileUp, LoaderCircle, RefreshCw } from 'lucide-react';
+import { FileSendIcon } from '@solar-icons/react/linear/file-send';
+import { RefreshIcon } from '@solar-icons/react/linear/refresh';
 import { useTranslation } from 'react-i18next';
 import { ImageShapeHint, useImageCrop } from '@/components/shared/image-crop-dialog';
 import type { ImageShape } from '@/lib/media/image-aspect';
@@ -62,42 +63,69 @@ export default function ProductMediaUploader({ vendorId, productId, kind = 'imag
     }
   }
 
+  function openFilePicker() {
+    if (!uploading) inputRef.current?.click();
+  }
+
   return (
-    <div
-      className="space-y-2 rounded-xl border border-dashed border-transparent p-1 transition hover:border-primary/20"
-      onDragOver={(event) => event.preventDefault()}
-      onDrop={(event) => {
-        event.preventDefault();
-        const file = event.dataTransfer.files?.[0];
-        if (file && !uploading) void upload(file);
-      }}
-      aria-label={t('media.dropFile')}
-    >
-      <div className="flex items-center gap-3">
-        {value ? (
-          kind === 'image'
-            // eslint-disable-next-line @next/next/no-img-element
-            ? <img src={value} alt={t('media.uploadedPreview')} className="h-16 w-24 rounded-lg border border-gray-200 dark:border-border object-cover" />
-            : <div className="flex h-16 w-24 items-center justify-center rounded-lg border border-gray-200 dark:border-border bg-gray-50 dark:bg-muted/50 text-xs font-semibold text-gray-500 dark:text-muted-foreground">{t('media.fileReady')}</div>
-        ) : <div className="flex h-16 w-24 items-center justify-center rounded-lg border border-dashed border-gray-300 dark:border-border bg-gray-50 dark:bg-muted/50 text-gray-400 dark:text-muted-foreground"><FileUp size={20} /></div>}
-        <div className="min-w-0 flex-1">
-          <input
-            ref={inputRef}
-            type="file"
-            accept={kind === 'digital' ? '.pdf,.zip,application/pdf,application/zip' : 'image/jpeg,image/png,image/webp'}
-            onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file); }}
-            className="sr-only"
-          />
-          <button type="button" onClick={() => inputRef.current?.click()} disabled={uploading} className="inline-flex items-center gap-2 rounded-lg border border-gray-200 dark:border-border bg-card px-3 py-2 text-xs font-semibold text-gray-700 dark:text-foreground hover:border-primary/30 hover:text-primary disabled:opacity-50">
-            {uploading ? <LoaderCircle size={14} className="animate-spin" /> : <RefreshCw size={14} />}
-            {value ? t('media.replaceFile') : t('media.uploadFile')}
-          </button>
-          <p className="mt-1 text-[11px] text-gray-500 dark:text-muted-foreground">{kind === 'digital' ? t('media.digitalFormats') : t('media.imageFormats')}</p>
-          {kind === 'image' && shape && <ImageShapeHint shape={shape} className="mt-1 text-[11px] text-gray-500 dark:text-muted-foreground" />}
-          <p className="mt-1 text-[10px] font-semibold text-primary/60">{t('media.dragFileHint')}</p>
+    <>
+      <div
+        role="button"
+        tabIndex={uploading ? -1 : 0}
+        aria-disabled={uploading}
+        className={`group rounded-xl border border-dashed border-border bg-background/80 p-3.5 transition-colors hover:border-primary/40 hover:bg-primary/[0.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 ${
+          uploading ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
+        }`}
+        onClick={openFilePicker}
+        onKeyDown={(event) => {
+          if (event.target !== event.currentTarget) return;
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            openFilePicker();
+          }
+        }}
+        onDragOver={(event) => event.preventDefault()}
+        onDrop={(event) => {
+          event.preventDefault();
+          const file = event.dataTransfer.files?.[0];
+          if (file && !uploading) void upload(file);
+        }}
+        aria-label={t('media.dropFile')}
+      >
+        <div className="flex items-center gap-4">
+          {value ? (
+            kind === 'image'
+              // eslint-disable-next-line @next/next/no-img-element
+              ? <img src={value} alt={t('media.uploadedPreview')} className="h-20 w-28 shrink-0 rounded-xl border border-border/80 object-cover" />
+              : <div className="flex h-20 w-28 shrink-0 items-center justify-center rounded-xl border border-border bg-muted/40 text-xs font-semibold text-muted-foreground">{t('media.fileReady')}</div>
+          ) : (
+            <div className="flex h-20 w-28 shrink-0 items-center justify-center rounded-xl border border-dashed border-border bg-muted/35 text-muted-foreground/70 transition-colors group-hover:border-primary/40 group-hover:bg-primary/[0.04] group-hover:text-primary">
+              <FileSendIcon size={20} aria-hidden="true" />
+            </div>
+          )}
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-sm">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-foreground transition-colors group-hover:text-primary">
+                {uploading && <RefreshIcon size={13} className="animate-spin text-primary" aria-hidden="true" />}
+                {value ? t('media.replaceFile') : t('media.uploadFile')}
+              </span>
+              <span className="text-xs text-muted-foreground">{t('media.dragFileHint')}</span>
+            </div>
+            <p className="text-xs text-muted-foreground">{kind === 'digital' ? t('media.digitalFormats') : t('media.imageFormats')}</p>
+            {kind === 'image' && shape && <ImageShapeHint shape={shape} className="text-[11px] leading-relaxed text-muted-foreground/85" />}
+          </div>
         </div>
       </div>
+      <input
+        ref={inputRef}
+        type="file"
+        tabIndex={-1}
+        aria-hidden="true"
+        accept={kind === 'digital' ? '.pdf,.zip,application/pdf,application/zip' : 'image/jpeg,image/png,image/webp'}
+        onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file); }}
+        className="hidden"
+      />
       {cropDialog}
-    </div>
+    </>
   );
 }

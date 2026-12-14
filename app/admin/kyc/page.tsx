@@ -140,7 +140,7 @@ export default function AdminKycPage() {
           <div className="min-w-0">
             <p className="mb-2 text-xs font-semibold text-muted-foreground">{t(candidate.isAssignedToCurrentUser ? "kyc.queue.currentReview" : "kyc.queue.nextApplicant")}</p>
             <p className="truncate font-semibold text-foreground">{candidate.name || t("kyc.queue.unnamedApplicant")}</p>
-            <p className="mt-1 text-xs text-muted-foreground">{t(`kyc.documents.${candidate.docType}`)} · {dateLabel(candidate.submittedAt, locale)}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{t(`kyc.documents.${candidate.docType}`)} <span aria-hidden="true">·</span> {dateLabel(candidate.submittedAt, locale)}</p>
           </div>
           {/* Detail loading claims this exact submission; prefetch must never claim it early. */}
           <Button asChild>
@@ -208,13 +208,13 @@ export default function AdminKycPage() {
         {security && <>
           {security.emailRecipients === 0 && <p role="alert" className="text-sm text-destructive">{t("kyc.security.noEmailRecipients")}</p>}
           <p className="text-sm">{t("kyc.security.run", { status: t(`kyc.security.status.${security.latestRun?.status ?? "none"}`) })}</p>
-          {security.latestRun && <p className="text-sm text-muted-foreground">{t("kyc.security.counts", { claimed: security.latestRun.claimed, purged: security.latestRun.purged, failed: security.latestRun.failed })} · {new Date(security.latestRun.startedAt).toLocaleString(locale)}</p>}
+          {security.latestRun && <p className="text-sm text-muted-foreground">{t("kyc.security.counts", { claimed: security.latestRun.claimed, purged: security.latestRun.purged, failed: security.latestRun.failed })} <span aria-hidden="true">·</span> {new Date(security.latestRun.startedAt).toLocaleString(locale)}</p>}
           <p className="text-sm text-muted-foreground">{t("kyc.security.checked", { time: security.monitor.lastCheckedAt ? new Date(security.monitor.lastCheckedAt).toLocaleString(locale) : t("kyc.security.notChecked") })}</p>
           {security.pendingAlerts > 0 && <p role="alert" className="text-sm text-destructive">{t("kyc.security.pending", { count: security.pendingAlerts })}</p>}
           {security.incidents.length > 0 && <ul className="space-y-2 border-t border-border pt-3">
             {security.incidents.map((incident, index) => <li key={`${incident.occurredAt}-${index}`} className="text-sm">
               <p>{tCommon(`notifications.events.kycSecurity.${incident.kind}`, { count: incident.count })}</p>
-              <p className="text-xs text-muted-foreground">{new Date(incident.occurredAt).toLocaleString(locale)} · {t(incident.deliveryQueued ? "kyc.security.queued" : "kyc.security.notQueued")}{incident.resolvedAt ? ` · ${t("kyc.security.resolved")}` : ""}</p>
+              <p className="text-xs text-muted-foreground">{new Date(incident.occurredAt).toLocaleString(locale)} <span aria-hidden="true">·</span> {t(incident.deliveryQueued ? "kyc.security.queued" : "kyc.security.notQueued")}{incident.resolvedAt ? ` · ${t("kyc.security.resolved")}` : ""}</p>
             </li>)}
           </ul>}
         </>}

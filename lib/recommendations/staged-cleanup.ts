@@ -1,8 +1,10 @@
 import 'server-only';
 import { createServiceClient } from '@/lib/supabase/service';
 import { z } from 'zod';
+import { DATABASE_UUID_PATTERN, databaseUuidSchema } from '@/lib/validation/uuid';
 
-const workSchema = z.array(z.object({ id: z.string().uuid(), storage_path: z.string().regex(/^[a-f0-9-]{36}\/staged\/[a-f0-9-]{36}\.(jpg|png|webp)$/i) })).max(50);
+const STAGED_STORAGE_PATH_REGEX = new RegExp(`^${DATABASE_UUID_PATTERN}\\/staged\\/${DATABASE_UUID_PATTERN}\\.(jpg|png|webp)$`, 'i');
+const workSchema = z.array(z.object({ id: databaseUuidSchema, storage_path: z.string().regex(STAGED_STORAGE_PATH_REGEX) })).max(50);
 
 export async function purgeStagedRecommendationImages() {
   const db = createServiceClient();

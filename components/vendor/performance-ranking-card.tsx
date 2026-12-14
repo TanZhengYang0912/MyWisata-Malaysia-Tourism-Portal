@@ -1,6 +1,11 @@
 import Link from 'next/link';
-import { ArrowRight, Crown, Landmark, Star, Utensils } from 'lucide-react';
+import { ArrowRightIcon } from '@solar-icons/react/linear/arrow-right';
+import { BuildingsIcon } from '@solar-icons/react/linear/buildings';
+import { Shop2Icon } from '@solar-icons/react/linear/shop-2';
+import { StarIcon } from '@solar-icons/react/linear/star';
+import { StarShineIcon } from '@solar-icons/react/linear/star-shine';
 import CompactThumbnail from '@/components/vendor/compact-thumbnail';
+import { localizeVendorFallback } from '@/lib/vendor/localize-fallback';
 import { rankingPercent } from '@/lib/vendor/performance-ranking';
 import { getServerTranslation } from '@/lib/i18n/server';
 import { formatNumber, formatMYR } from '@/lib/i18n/format';
@@ -19,7 +24,7 @@ type Props = {
 
 const accent = {
   selling: {
-    icon: Utensils,
+    icon: Shop2Icon,
     eyebrow: 'ranking.selling.eyebrow',
     title: 'ranking.selling.title',
     subtitle: 'ranking.selling.subtitle',
@@ -31,7 +36,7 @@ const accent = {
     linkLabel: 'ranking.selling.link',
   },
   rated: {
-    icon: Landmark,
+    icon: BuildingsIcon,
     eyebrow: 'ranking.rated.eyebrow',
     title: 'ranking.rated.title',
     subtitle: 'ranking.rated.subtitle',
@@ -71,20 +76,22 @@ export default async function PerformanceRankingCard({ kind, periodLabel, items,
           <div className="space-y-2">
             {items.map((item, index) => {
               const isFirst = index === 0;
+              const displayName = localizeVendorFallback(item.name, t);
+              const displayOutletName = item.outletName ? localizeVendorFallback(item.outletName, t) : undefined;
               const metric = kind === 'selling' ? (item as SellingItem).quantity : (item as RatedItem).rating;
               const progress = kind === 'selling' ? rankingPercent(metric, leader) : rankingPercent(metric, leader);
               return (
                 <article key={`${item.name}-${index}`} className={`rounded-xl border px-3 py-3 ${isFirst ? style.heroClass : 'border-transparent'}`}>
                   <div className="flex items-center gap-3">
-                    <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${isFirst ? style.rankClass : 'bg-gray-100 dark:bg-muted text-gray-500 dark:text-muted-foreground'}`}>{isFirst ? <Crown size={14} /> : `#${index + 1}`}</div>
-                    <CompactThumbnail src={item.coverUrl} alt={item.name} kind="product" size={isFirst ? 'md' : 'sm'} />
+                    <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${isFirst ? style.rankClass : 'bg-gray-100 dark:bg-muted text-gray-500 dark:text-muted-foreground'}`}>{isFirst ? <StarShineIcon size={14} /> : `#${index + 1}`}</div>
+                    <CompactThumbnail src={item.coverUrl} alt={displayName} kind="product" size={isFirst ? 'md' : 'sm'} />
                     <div className="min-w-0 flex-1">
-                      <p className={`truncate font-semibold text-gray-900 dark:text-foreground ${isFirst ? 'text-sm' : 'text-sm'}`}>{item.name}</p>
-                      <p className="mt-1 truncate text-xs text-gray-500 dark:text-muted-foreground">{item.outletName || (kind === 'selling' ? t('ranking.selling.unitsSold', { count: formatNumber((item as SellingItem).quantity, locale) }) : t('ranking.rated.travellerReviews', { count: formatNumber((item as RatedItem).reviews, locale) }))}</p>
+                      <p className={`truncate font-semibold text-gray-900 dark:text-foreground ${isFirst ? 'text-sm' : 'text-sm'}`}>{displayName}</p>
+                      <p className="mt-1 truncate text-xs text-gray-500 dark:text-muted-foreground">{displayOutletName || (kind === 'selling' ? t('ranking.selling.unitsSold', { count: formatNumber((item as SellingItem).quantity, locale) }) : t('ranking.rated.travellerReviews', { count: formatNumber((item as RatedItem).reviews, locale) }))}</p>
                       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-muted"><div className={`h-full rounded-full ${style.barClass}`} style={{ width: `${progress}%` }} /></div>
                     </div>
                     <div className="shrink-0 text-right">
-                      {kind === 'selling' ? <><p className="text-sm font-bold text-gray-950 dark:text-foreground">{t('ranking.selling.sold', { count: formatNumber((item as SellingItem).quantity, locale) })}</p><p className="mt-1 text-[11px] text-gray-400 dark:text-muted-foreground">{formatMYR((item as SellingItem).revenue, locale, { minimumFractionDigits: 2 })}</p></> : <><p className="inline-flex items-center gap-1 text-sm font-bold text-amber-600 dark:text-amber-300"><Star size={14} fill="currentColor" />{formatNumber((item as RatedItem).rating, locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</p><p className="mt-1 text-[11px] text-gray-400 dark:text-muted-foreground">{t('ranking.rated.reviews', { count: formatNumber((item as RatedItem).reviews, locale) })}</p></>}
+                      {kind === 'selling' ? <><p className="text-sm font-bold text-gray-950 dark:text-foreground">{t('ranking.selling.sold', { count: formatNumber((item as SellingItem).quantity, locale) })}</p><p className="mt-1 text-[11px] text-gray-400 dark:text-muted-foreground">{formatMYR((item as SellingItem).revenue, locale, { minimumFractionDigits: 2 })}</p></> : <><p className="inline-flex items-center gap-1 text-sm font-bold text-amber-600 dark:text-amber-300"><StarIcon size={14} fill="currentColor" />{formatNumber((item as RatedItem).rating, locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</p><p className="mt-1 text-[11px] text-gray-400 dark:text-muted-foreground">{t('ranking.rated.reviews', { count: formatNumber((item as RatedItem).reviews, locale) })}</p></>}
                     </div>
                   </div>
                 </article>
@@ -95,7 +102,7 @@ export default async function PerformanceRankingCard({ kind, periodLabel, items,
       </div>
 
       <footer className="flex items-center justify-end gap-3 border-t border-gray-100 dark:border-border bg-gray-50/60 dark:bg-muted/60 px-6 py-4">
-        <Link href={href} className={`inline-flex shrink-0 items-center gap-1 text-xs font-semibold ${style.iconClass} hover:underline`}>{t(style.linkLabel)} <ArrowRight size={14} /></Link>
+        <Link href={href} className={`inline-flex shrink-0 items-center gap-1 text-xs font-semibold ${style.iconClass} hover:underline`}>{t(style.linkLabel)} <ArrowRightIcon size={14} /></Link>
       </footer>
     </section>
   );
