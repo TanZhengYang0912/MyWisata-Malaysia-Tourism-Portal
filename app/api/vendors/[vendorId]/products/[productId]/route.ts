@@ -6,7 +6,7 @@ import { authorizeVendor, authorizeVendorProductWrite } from '@/lib/vendor-autho
 import { revalidateTag } from 'next/cache';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { resolveProductModerationState } from '@/lib/vendor/moderation-policy';
-import { normalizeProductTags } from '@/lib/vendor/product-form-helpers';
+import { BOOKING_UNSUPPORTED_MESSAGE, canProductRequireBooking, normalizeProductTags } from '@/lib/vendor/product-form-helpers';
 import { getScopedProduct } from '@/lib/vendor/product-scope';
 import { isValidProductTypeSelection } from '@/lib/vendor/taxonomy';
 import { scheduleProductTranslation } from '@/lib/content-translations/worker';
@@ -111,6 +111,12 @@ export async function PATCH(request: Request, { params }: Props) {
   if (!parsed.ok) return parsed.response;
   const body = parsed.data;
 
+  const effectiveProductType = body.productType ?? existingProduct.product_type;
+  const effectiveRequiresBooking = body.requiresBooking ?? existingProduct.requires_booking;
+  if (effectiveRequiresBooking && typeof effectiveProductType === 'string' && !canProductRequireBooking(effectiveProductType)) {
+    return apiFail('INVALID_BOOKING_CONFIG', BOOKING_UNSUPPORTED_MESSAGE, 400);
+  }
+
   const currentCategory = Array.isArray(existingProduct.categories) ? existingProduct.categories[0] : existingProduct.categories;
   let categorySlug = currentCategory?.slug;
   if (body.categoryId !== undefined && body.categoryId !== existingProduct.category_id) {
@@ -159,7 +165,7 @@ export async function PATCH(request: Request, { params }: Props) {
   if (body.coverUrl !== undefined) updateData.cover_url = body.coverUrl || null;
   if (body.tags !== undefined) updateData.tags = normalizeProductTags(body.tags);
   if (body.status !== undefined) updateData.status = body.status;
-  if (body.defaultCapacity !== undefined) updateData.default_capacity = body.defaultCapacity;
+  if (body.defaultCapacity !== undefined) updateData.default_capacity = effectiveRequiresBooking ? body.defaultCapacity : null;
   if (body.digitalAssetUrl !== undefined) updateData.digital_asset_url = body.digitalAssetUrl || null;
   if (body.digitalAssetName !== undefined) updateData.digital_asset_name = body.digitalAssetName || null;
   if (body.digitalAssetType !== undefined) updateData.digital_asset_type = body.digitalAssetType || null;

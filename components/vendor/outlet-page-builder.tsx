@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import {
   DndContext,
   DragOverlay,
@@ -154,6 +155,10 @@ type MediaPickerTarget =
   | { kind: "block"; blockId: string }
   | { kind: "surface"; blockId: string }
   | { kind: "gallery"; index?: number };
+
+const subscribeNoop = () => () => {};
+const getIsClient = () => true;
+const getIsServer = () => false;
 
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -656,6 +661,16 @@ export default function OutletPageBuilder({
     window.addEventListener("click", closeMenus);
     return () => window.removeEventListener("click", closeMenus);
   }, [moreMenuOpen, previewMenuOpen]);
+
+  // Lock background page scroll while non-standalone Studio overlay is open
+  useEffect(() => {
+    if (standalone || typeof window === "undefined") return;
+    const previousOverflow = window.document.body.style.overflow;
+    window.document.body.style.overflow = "hidden";
+    return () => {
+      window.document.body.style.overflow = previousOverflow;
+    };
+  }, [standalone]);
 
   const commit = useCallback(
     (next: OutletPageDocument, coalesceKey?: string) => {
@@ -1642,15 +1657,22 @@ export default function OutletPageBuilder({
           ? { dot: "bg-[#10B981]", text: t("studio.builder.publishedStatus") }
           : { dot: "bg-[#9CA3AF] dark:bg-muted-foreground", text: t("studio.builder.draftSaved") };
 
+  const isClient = useSyncExternalStore(subscribeNoop, getIsClient, getIsServer);
+  const portalTarget = !standalone && isClient ? window.document.body : null;
+  const renderSurface = (surface: ReactNode) =>
+    portalTarget
+      ? createPortal(<div className="vendor-portal">{surface}</div>, portalTarget)
+      : surface;
+
   if (loading) {
-    return (
+    return renderSurface(
       <div className="fixed inset-0 z-[60] flex h-screen w-screen items-center justify-center bg-[#F6F7F9] text-sm text-[#6B7280] dark:bg-background dark:text-muted-foreground">
         {t("builder.loading")}
-      </div>
+      </div>,
     );
   }
 
-  return (
+  return renderSurface(
     <div
       className={`studio-workbench ${
         standalone ? "relative h-screen w-screen" : "fixed inset-0 z-[60] h-screen w-screen"
@@ -2393,6 +2415,6 @@ export default function OutletPageBuilder({
           </div>
         </div>
       )}
-    </div>
+    </div>,
   );
 }

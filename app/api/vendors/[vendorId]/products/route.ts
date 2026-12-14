@@ -9,6 +9,7 @@ import { productCreateSchema } from '@/lib/validation/vendor-schemas';
 import { slugify } from '@/lib/utils';
 import { outletShortName } from '@/lib/outlet-display';
 import { authorizeVendor, authorizeVendorProductWrite } from '@/lib/vendor-authorization';
+import { BOOKING_UNSUPPORTED_MESSAGE, canProductRequireBooking } from '@/lib/vendor/product-form-helpers';
 import { filterProductsByOutlet, getOutletStock, isInventoryConfiguredForOutlets, scopeProductOutletData, resolveProductOutlet, type ProductOutletCandidate } from '@/lib/vendor/product-scope';
 import { getOutletProductIds } from '@/backend/domains/catalogue';
 import { canonicalCategorySlug, getDiscoveryCategoryLabel } from '@/lib/customer/discovery-categories';
@@ -358,6 +359,9 @@ export async function POST(request: Request, { params }: Props) {
   const parsed = await parseBody(request, productCreateSchema);
   if (!parsed.ok) return parsed.response;
   const body = parsed.data;
+  if (body.requiresBooking && !canProductRequireBooking(body.productType)) {
+    return apiFail('INVALID_BOOKING_CONFIG', BOOKING_UNSUPPORTED_MESSAGE, 400);
+  }
   const ticketAdmission = resolveProductTicketAdmission(body);
   if (!ticketAdmission.ok) return apiFail('INVALID_TICKET_ADMISSION', ticketAdmission.message, 400);
 
@@ -413,7 +417,7 @@ export async function POST(request: Request, { params }: Props) {
     tags: body.tags ?? null,
     status: 'inactive',
     review_status: moderation.status === 'active' ? 'draft' : moderation.review_status,
-    default_capacity: body.defaultCapacity ?? null,
+    default_capacity: body.requiresBooking ? (body.defaultCapacity ?? null) : null,
     digital_asset_url: body.digitalAssetUrl || null,
     digital_asset_name: body.digitalAssetName || null,
     digital_asset_type: body.digitalAssetType || null,

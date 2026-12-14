@@ -164,6 +164,8 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     cpus: 2,
+    // Allow 10 MB upload routes plus multipart headers to pass through proxy.ts without truncation.
+    proxyClientMaxBodySize: '12mb',
     optimizePackageImports: [
       'lucide-react',
       'date-fns',

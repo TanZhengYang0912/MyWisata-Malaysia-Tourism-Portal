@@ -166,10 +166,13 @@ function SidebarBody({
   // Session data arrives after the first paint and can swap the menu or grow the context block above it,
   // so the "keep the current page in view" pass also reruns when either changes, not only on navigation.
   const menuShapeKey = `${visibleSections.map((section) => section.items.map((item) => item.href).join(",")).join("|")}#${contextDetail ? 1 : 0}`;
+  const collapsedShapeKey = visibleSections
+    .map((section, index) => (isSectionCollapsed(section, index, persistedCollapsed, pathname) ? "1" : "0"))
+    .join("");
   const slider = useVerticalSlider(
     navRef,
     isCalm ? '[aria-current="page"]' : '[data-never-match]',
-    [pathname, menuShapeKey, isCalm],
+    [pathname, menuShapeKey, collapsedShapeKey, isCalm],
   );
 
   // Long menus (admin) can push the current page below the fold; keep it in view so the rail answers "where am I".
@@ -265,14 +268,23 @@ function SidebarBody({
                   data-sidebar-section-toggle={sectionKey}
                   aria-expanded={!collapsed}
                   onClick={() => toggleSection(section, sectionIndex)}
-                  className="flex w-full items-center justify-between gap-2 rounded-md py-0.5 text-left transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className={cn(
+                    "flex w-full cursor-pointer items-center justify-between gap-2 rounded-md py-0.5 text-left transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    isCalm && "uppercase tracking-[0.09em] focus-visible:ring-primary/30",
+                    inDrawer && "py-1",
+                  )}
                 >
                   <span className="truncate">{section.label}</span>
                   <span className="inline-flex shrink-0 items-center gap-1.5">
                     {collapsedCount > 0 && (
                       <span
                         data-sidebar-section-badge={sectionKey}
-                        className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-secondary px-1.5 text-[10px] font-semibold tabular-nums text-secondary-foreground"
+                        className={cn(
+                          "inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1.5 text-[10px] font-semibold tabular-nums",
+                          isCalm
+                            ? "bg-black/[0.06] text-foreground/75 dark:bg-primary/25 dark:text-secondary-foreground"
+                            : "bg-secondary text-secondary-foreground",
+                        )}
                       >
                         {collapsedCount}
                       </span>
@@ -280,7 +292,7 @@ function SidebarBody({
                     <ChevronDown
                       size={13}
                       aria-hidden="true"
-                      className={cn("transition-transform duration-150", collapsed && "-rotate-90")}
+                      className={cn("opacity-75 transition-transform duration-150", collapsed && "-rotate-90")}
                     />
                   </span>
                 </button>

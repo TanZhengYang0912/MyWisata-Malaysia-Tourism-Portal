@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { formatMYRFromSen } from "@/lib/i18n/format";
 import type { VendorSettlementRow, VendorSettlements } from "@/lib/vendor/settlement";
 import { feeLabel } from "@/lib/vendor/fee-tiers";
+import { VendorMobileRecordCard } from "@/components/vendor/mobile-record-card";
 
 export function VendorSettlementPanel() {
   const { t } = useTranslation("vendor");
@@ -39,7 +40,7 @@ export function VendorSettlementPanel() {
   };
 
   return (
-    <section className="vp-stage-tint overflow-hidden rounded-[22px] p-6">
+    <section className="vp-stage-tint overflow-hidden rounded-[22px] p-4 sm:p-6">
       <div className="flex items-center gap-2.5 pb-4">
         <span className="flex size-8 items-center justify-center rounded-xl bg-primary/[0.08] text-primary dark:bg-primary/20 dark:text-secondary-foreground">
           <BillListIcon size={16} />
@@ -93,7 +94,55 @@ export function VendorSettlementPanel() {
         </div>
       </div>
 
-      <div className="overflow-x-auto border-t border-border/60 pt-2">
+      <div data-mobile-settlement-list className="grid gap-3 border-t border-border/60 pt-4 sm:grid-cols-2 xl:hidden">
+        {data.settlements.map((s) => {
+          const statusLine = s.isSimulated ? t("ui.settlement.simulated") :
+            s.status === "confirmed"
+              ? t("ui.settlement.statusCleared")
+              : s.status === "reversed"
+                ? t("ui.settlement.statusReversed")
+                : s.clearsInDays === 0
+                  ? t("ui.settlement.clearsToday")
+                  : t("ui.settlement.clearsInDays", { count: s.clearsInDays ?? 0 });
+          return (
+            <VendorMobileRecordCard
+              key={s.id}
+              className={s.status === "reversed" ? "opacity-75" : undefined}
+              header={
+                <div className="flex min-w-0 flex-1 items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate font-mono text-sm font-semibold tabular-nums text-foreground">
+                      {s.orderDisplayId ?? s.orderId.slice(0, 8)}
+                    </p>
+                    <p className="mt-0.5 break-words text-[11px] text-muted-foreground">
+                      {feeBasis(s)}{s.payoutFloorApplied ? ` · ${t("ui.settlement.floorApplied")}` : ""}
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-full bg-secondary/80 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                    {statusLine}
+                  </span>
+                </div>
+              }
+            >
+              <dl className="grid grid-cols-3 gap-2 rounded-xl bg-[var(--vp-soft,#f3f4f6)] px-3 py-2.5 text-xs dark:bg-white/[0.04]">
+                <div className="min-w-0">
+                  <dt className="text-[11px] text-muted-foreground">{t("ui.settlement.grossColumn")}</dt>
+                  <dd className="mt-0.5 truncate font-medium tabular-nums text-foreground">{formatMYRFromSen(s.grossSen)}</dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-[11px] text-muted-foreground">{t("ui.settlement.feeColumn")}</dt>
+                  <dd className="mt-0.5 truncate tabular-nums text-muted-foreground">−{formatMYRFromSen(s.platformFeeSen)}</dd>
+                </div>
+                <div className="min-w-0 text-right">
+                  <dt className="text-[11px] text-muted-foreground">{t("ui.settlement.netColumn")}</dt>
+                  <dd className={`mt-0.5 truncate font-semibold tabular-nums ${s.status === "reversed" ? "line-through text-muted-foreground" : "text-foreground"}`}>{formatMYRFromSen(s.vendorNetSen)}</dd>
+                </div>
+              </dl>
+            </VendorMobileRecordCard>
+          );
+        })}
+      </div>
+      <div className="hidden overflow-x-auto border-t border-border/60 pt-2 xl:block">
         <table className="w-full min-w-[560px] text-left">
           <thead className="border-b border-border/60 bg-transparent text-[12px] font-medium text-muted-foreground">
             <tr>

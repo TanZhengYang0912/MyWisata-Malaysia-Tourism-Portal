@@ -526,14 +526,15 @@ export default function VoucherCsvBuilder({
   return (
     <div
       className="vp-scrim-in fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/35 p-3 backdrop-blur-[2px] sm:p-5 dark:bg-black/60"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="voucher-csv-builder-title"
       onClick={() => {
         if (!previewOpen) void closeBuilder();
       }}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="voucher-csv-builder-title"
+        data-vp-solid-surface="true"
         className="vp-sheet-up-in relative flex min-w-0 max-h-[96vh] w-[96vw] !max-w-[1800px] flex-col overflow-hidden rounded-[24px] border border-border bg-card shadow-[0_24px_64px_-18px_rgba(15,23,42,0.22)] dark:shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >

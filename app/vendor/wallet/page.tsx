@@ -20,6 +20,7 @@ import type { WalletTransaction, WithdrawalRequest } from "@/backend/core/types"
 import { filterTransactions, transactionTone, type TransactionFilter } from "@/lib/wallet/transaction-display";
 import { getWithdrawalDisplayGroups } from "@/lib/wallet/withdrawal-display";
 import { formatMYR, formatMYRNumber } from "@/lib/i18n/format";
+import { VendorMobileRecordCard } from "@/components/vendor/mobile-record-card";
 import { VendorSettlementPanel } from "@/components/vendor/vendor-settlement-panel";
 import { VendorPageHeader } from "@/components/vendor/vendor-page-header";
 import { UnderlineTabs, VendorSlideOver } from "@/components/vendor/vendor-primitives";
@@ -234,10 +235,10 @@ export default function VendorWalletPage() {
       )}
 
       {/* Signature Apple Card-grade Payout Vault + luminous tonal balance tiles */}
-      <section aria-label={t('ui.wallet.summaryLabel')} className="grid grid-cols-1 gap-5 md:grid-cols-3">
+      <section aria-label={t('ui.wallet.summaryLabel')} className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
         <div
           title={t('ui.wallet.availableDescription')}
-          className="vp-hero-vault vp-card-interactive flex flex-col justify-between rounded-[22px] px-6 py-5 text-white"
+          className="vp-hero-vault vp-card-interactive flex flex-col justify-between rounded-[22px] px-6 py-5 text-white sm:col-span-2 lg:col-span-1"
         >
           <div className="relative z-10 flex items-center justify-between gap-2">
             <p className="inline-flex items-center gap-2 text-xs font-medium text-white/80">
@@ -332,7 +333,7 @@ export default function VendorWalletPage() {
                 </div>
               ) : (
                 <>
-                  <div className="hidden overflow-x-auto md:block">
+                  <div className="hidden overflow-x-auto xl:block">
                     <table className="w-full min-w-[680px] text-left">
                       <thead className="border-b border-border/70 bg-transparent text-[12px] font-medium text-muted-foreground">
                         <tr>
@@ -364,21 +365,33 @@ export default function VendorWalletPage() {
                       </tbody>
                     </table>
                   </div>
-                  <div className="divide-y divide-border/60 md:hidden">
+                  <div data-mobile-wallet-tx-list className="grid gap-3 py-3 sm:grid-cols-2 xl:hidden">
                     {filteredTransactions.map((transaction) => (
-                      <article key={transaction.id} className="py-4">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="flex min-w-0 items-start gap-3">
-                            {transactionIcon(transaction)}
-                            <div className="min-w-0">
-                              <p className="truncate text-sm font-medium text-foreground">{transaction.note || transactionTypeLabel(transaction.type)}</p>
-                              <p className="mt-1 text-xs tabular-nums text-muted-foreground">{formatDate(transaction.createdAt, locale)} · {referenceLabel(transaction)}</p>
+                      <VendorMobileRecordCard
+                        key={transaction.id}
+                        header={
+                          <div className="flex min-w-0 flex-1 items-start justify-between gap-2.5">
+                            <div className="flex min-w-0 items-start gap-2.5">
+                              {transactionIcon(transaction)}
+                              <div className="min-w-0">
+                                <p className="break-words text-sm font-semibold leading-snug text-foreground">{transaction.note || transactionTypeLabel(transaction.type)}</p>
+                                <p className="mt-0.5 text-xs tabular-nums text-muted-foreground">{formatDate(transaction.createdAt, locale)}</p>
+                              </div>
                             </div>
+                            <p className={`shrink-0 text-sm font-semibold tabular-nums ${transactionTone(transaction.direction) === "positive" ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300"}`}>{signedAmount(transaction)}</p>
                           </div>
-                          <p className={`shrink-0 text-sm font-semibold tabular-nums ${transactionTone(transaction.direction) === "positive" ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300"}`}>{signedAmount(transaction)}</p>
+                        }
+                        footer={
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="inline-flex rounded-full bg-secondary/80 px-2.5 py-1 font-medium text-foreground">{transactionTypeLabel(transaction.type)}</span>
+                            <span className="truncate font-mono tabular-nums text-muted-foreground">{referenceLabel(transaction)}</span>
+                          </div>
+                        }
+                      >
+                        <div className="rounded-xl bg-[var(--vp-soft,#f3f4f6)] px-3 py-2 text-xs text-muted-foreground dark:bg-white/[0.04]">
+                          {transaction.direction === "credit" ? t('ui.wallet.moneyAdded') : t('ui.wallet.moneyMovedOut')}
                         </div>
-                        <span className="ml-8 mt-2.5 inline-flex rounded-full bg-secondary/80 px-2.5 py-1 text-xs font-medium text-foreground">{transactionTypeLabel(transaction.type)}</span>
-                      </article>
+                      </VendorMobileRecordCard>
                     ))}
                   </div>
                 </>

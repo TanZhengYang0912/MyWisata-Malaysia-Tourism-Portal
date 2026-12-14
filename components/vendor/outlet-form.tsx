@@ -4,15 +4,16 @@
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { CheckIcon } from '@solar-icons/react/linear/check';
 import { outletCreateSchema, type OutletCreate } from '@/lib/validation/vendor-schemas';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { Switch } from '@/components/ui/switch';
 import AddressAutocomplete, { type AddressSelection } from '@/components/vendor/address-autocomplete';
 import { useActionFeedback } from '@/components/providers/action-feedback';
 import { useTranslation } from 'react-i18next';
 import { SAMPLE_MY_PHONE } from '@/lib/i18n/invariant-tokens';
 import { z } from 'zod';
-import { Checkbox } from '@/components/ui/checkbox';
 import { ACCOMMODATION_PROPERTY_TYPES, OUTLET_BADGE_OPTIONS } from '@/lib/vendor/taxonomy';
 
 interface Props {
@@ -24,6 +25,17 @@ interface Props {
   /** Lets the host dialog guard Escape / close against losing edits. */
   onDirtyChange?: (dirty: boolean) => void;
 }
+
+const sectionTitleClass = 'text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground';
+const fieldLabelClass = 'mb-1.5 block text-[13px] font-medium text-foreground/90';
+const fieldSurfaceClass =
+  'h-10 w-full rounded-xl border border-input bg-background px-3.5 text-sm text-foreground shadow-[0_1px_2px_rgba(17,24,39,0.03)] transition-[border-color,box-shadow,background-color] placeholder:text-muted-foreground/75 hover:border-foreground/25 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/15 dark:bg-muted/35 dark:shadow-none';
+const pillBaseClass =
+  'inline-flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-2 text-[13px] font-medium transition-[border-color,background-color,color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30';
+const pillSelectedClass =
+  'border-primary/40 bg-primary/[0.08] text-primary shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] dark:border-primary/50 dark:bg-primary/20 dark:text-foreground dark:shadow-none';
+const pillIdleClass =
+  'border-border bg-muted/35 text-foreground/80 hover:border-foreground/20 hover:bg-muted/70 hover:text-foreground';
 
 export default function OutletForm({ vendorId, initialData, showAccommodationTypes = false, onSuccess, onClose, onDirtyChange }: Props) {
   const { t } = useTranslation('vendor');
@@ -41,6 +53,7 @@ export default function OutletForm({ vendorId, initialData, showAccommodationTyp
   const foodServiceModes = watch('foodServiceModes') ?? [];
   const badgeSlugs = watch('badgeSlugs') ?? [];
   const accommodationTypeSlugs = watch('accommodationTypeSlugs') ?? [];
+  const welcomeEnabled = watch('welcomeEnabled') ?? true;
 
   function applyAddress(selection: AddressSelection) {
     setValue('address', selection.address || selection.label, { shouldDirty: true });
@@ -63,8 +76,8 @@ export default function OutletForm({ vendorId, initialData, showAccommodationTyp
         onClose?.();
         return;
       }
-      const url = isEdit 
-        ? `/api/vendors/${vendorId}/outlets/${initialData.id}` 
+      const url = isEdit
+        ? `/api/vendors/${vendorId}/outlets/${initialData.id}`
         : `/api/vendors/${vendorId}/outlets`;
       const taxonomyFields = ['badgeSlugs', 'accommodationTypeSlugs'] as const;
       const changedFields = Object.keys(dirtyFields);
@@ -72,13 +85,13 @@ export default function OutletForm({ vendorId, initialData, showAccommodationTyp
       const requestData = taxonomyOnly
         ? Object.fromEntries(taxonomyFields.filter((field) => dirtyFields[field]).map((field) => [field, data[field]]))
         : data;
-        
+
       const res = await fetch(url, {
         method: isEdit ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(requestData),
       });
-      
+
       const result = await res.json();
       if (!res.ok) {
         setServerError(result.error?.message ?? t('outletForm.saveFailed'));
@@ -96,84 +109,98 @@ export default function OutletForm({ vendorId, initialData, showAccommodationTyp
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col">
-      <div data-outlet-form-scroll-region className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <div data-outlet-form-scroll-region className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6 sm:py-6">
         {initialData?.id && showAccommodationTypes && (
-          <p className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">{t('outletForm.reviewNotice')}</p>
+          <p className="rounded-xl border border-border bg-muted/50 px-3.5 py-2.5 text-xs leading-5 text-muted-foreground">{t('outletForm.reviewNotice')}</p>
         )}
         {serverError && (
-          <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200">
+          <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200">
             {serverError}
           </div>
         )}
 
         <section className="space-y-4" aria-labelledby="outlet-business-details">
-          <h3 id="outlet-business-details" className="text-sm font-semibold text-foreground">{t('outletForm.sections.businessDetails')}</h3>
+          <h3 id="outlet-business-details" className={sectionTitleClass}>{t('outletForm.sections.businessDetails')}</h3>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-foreground">{t('outletForm.nameRequired')}</label>
-              <Input {...register('name')} placeholder={t('outletForm.namePlaceholder')} />
-              {errors.name && <p className="mt-1 text-xs text-red-500">{errors.name.message}</p>}
+              <label htmlFor="outlet-name" className={fieldLabelClass}>{t('outletForm.nameRequired')}</label>
+              <Input id="outlet-name" {...register('name')} placeholder={t('outletForm.namePlaceholder')} className={fieldSurfaceClass} />
+              {errors.name && <p className="mt-1.5 text-xs text-destructive">{errors.name.message}</p>}
             </div>
             <div className="sm:col-span-2">
-              <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-foreground">{t('outletForm.address')}</label>
-              <AddressAutocomplete value={address || ''} onChange={(value) => setValue('address', value, { shouldDirty: true })} onSelect={applyAddress} placeholder={t('outletForm.addressPlaceholder')} />
-              <p className="mt-1 text-xs text-gray-400 dark:text-muted-foreground">{t('outletForm.addressHint')}</p>
+              <label className={fieldLabelClass}>{t('outletForm.address')}</label>
+              <AddressAutocomplete
+                value={address || ''}
+                onChange={(value) => setValue('address', value, { shouldDirty: true })}
+                onSelect={applyAddress}
+                placeholder={t('outletForm.addressPlaceholder')}
+                inputClassName={fieldSurfaceClass}
+              />
+              <p className="mt-1.5 text-xs text-muted-foreground">{t('outletForm.addressHint')}</p>
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-foreground">{t('outletForm.city')}</label>
-              <Input {...register('city')} placeholder={t('outletForm.cityPlaceholder')} />
+              <label htmlFor="outlet-city" className={fieldLabelClass}>{t('outletForm.city')}</label>
+              <Input id="outlet-city" {...register('city')} placeholder={t('outletForm.cityPlaceholder')} className={fieldSurfaceClass} />
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-foreground">{t('outletForm.state')}</label>
-              <Input {...register('state')} placeholder={t('outletForm.statePlaceholder')} />
+              <label htmlFor="outlet-state" className={fieldLabelClass}>{t('outletForm.state')}</label>
+              <Input id="outlet-state" {...register('state')} placeholder={t('outletForm.statePlaceholder')} className={fieldSurfaceClass} />
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-foreground">{t('outletForm.postcode')}</label>
-              <Input {...register('postcode')} placeholder="50450" />
+              <label htmlFor="outlet-postcode" className={fieldLabelClass}>{t('outletForm.postcode')}</label>
+              <Input id="outlet-postcode" {...register('postcode')} placeholder="50450" className={`${fieldSurfaceClass} tabular-nums`} />
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-foreground">{t('outletForm.country')}</label>
-              <Input {...register('country')} placeholder={t('outletForm.countryPlaceholder')} />
+              <label htmlFor="outlet-country" className={fieldLabelClass}>{t('outletForm.country')}</label>
+              <Input id="outlet-country" {...register('country')} placeholder={t('outletForm.countryPlaceholder')} className={fieldSurfaceClass} />
             </div>
           </div>
         </section>
 
-        <section className="space-y-4 border-t border-border pt-5" aria-labelledby="outlet-contact-map">
-          <h3 id="outlet-contact-map" className="text-sm font-semibold text-foreground">{t('outletForm.sections.contactAndMap')}</h3>
+        <section className="space-y-4 border-t border-border/80 pt-6" aria-labelledby="outlet-contact-map">
+          <h3 id="outlet-contact-map" className={sectionTitleClass}>{t('outletForm.sections.contactAndMap')}</h3>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-foreground">{t('outletForm.phone')}</label>
-              <Input {...register('phone')} placeholder={SAMPLE_MY_PHONE} />
+              <label htmlFor="outlet-phone" className={fieldLabelClass}>{t('outletForm.phone')}</label>
+              <Input id="outlet-phone" {...register('phone')} placeholder={SAMPLE_MY_PHONE} className={`${fieldSurfaceClass} tabular-nums`} />
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-foreground">{t('outletForm.email')}</label>
-              <Input {...register('email')} type="email" placeholder={t('outletForm.emailPlaceholder')} />
+              <label htmlFor="outlet-email" className={fieldLabelClass}>{t('outletForm.email')}</label>
+              <Input id="outlet-email" {...register('email')} type="email" placeholder={t('outletForm.emailPlaceholder')} className={fieldSurfaceClass} />
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-foreground">{t('outletForm.latitude')}</label>
-              <Input {...register('lat', { valueAsNumber: true })} type="number" step="any" placeholder="3.1577" />
+              <label htmlFor="outlet-lat" className={fieldLabelClass}>{t('outletForm.latitude')}</label>
+              <Input id="outlet-lat" {...register('lat', { valueAsNumber: true })} type="number" step="any" placeholder="3.1577" className={`${fieldSurfaceClass} tabular-nums`} />
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-foreground">{t('outletForm.longitude')}</label>
-              <Input {...register('lng', { valueAsNumber: true })} type="number" step="any" placeholder="101.7118" />
+              <label htmlFor="outlet-lng" className={fieldLabelClass}>{t('outletForm.longitude')}</label>
+              <Input id="outlet-lng" {...register('lng', { valueAsNumber: true })} type="number" step="any" placeholder="101.7118" className={`${fieldSurfaceClass} tabular-nums`} />
             </div>
           </div>
         </section>
 
-        <section className="space-y-4 border-t border-border pt-5" aria-labelledby="outlet-visitor-options">
-          <h3 id="outlet-visitor-options" className="text-sm font-semibold text-foreground">{t('outletForm.sections.visitorOptions')}</h3>
+        <section className="space-y-4 border-t border-border/80 pt-6" aria-labelledby="outlet-visitor-options">
+          <h3 id="outlet-visitor-options" className={sectionTitleClass}>{t('outletForm.sections.visitorOptions')}</h3>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-foreground">{t('outletForm.wheelchair')}</label>
-              <select {...register('wheelchairAccessible', { setValueAs: (v) => (v === '' ? null : v === 'true') })} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-border">
+              <label htmlFor="outlet-wheelchair" className={fieldLabelClass}>{t('outletForm.wheelchair')}</label>
+              <select
+                id="outlet-wheelchair"
+                {...register('wheelchairAccessible', { setValueAs: (v) => (v === '' ? null : v === 'true') })}
+                className={`${fieldSurfaceClass} cursor-pointer`}
+              >
                 <option value="">{t('outletForm.notSpecified')}</option>
                 <option value="true">{t('outletForm.yes')}</option>
                 <option value="false">{t('outletForm.no')}</option>
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-foreground">{t('outletForm.petFriendly')}</label>
-              <select {...register('petFriendly', { setValueAs: (v) => (v === '' ? null : v === 'true') })} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-border">
+              <label htmlFor="outlet-pet-friendly" className={fieldLabelClass}>{t('outletForm.petFriendly')}</label>
+              <select
+                id="outlet-pet-friendly"
+                {...register('petFriendly', { setValueAs: (v) => (v === '' ? null : v === 'true') })}
+                className={`${fieldSurfaceClass} cursor-pointer`}
+              >
                 <option value="">{t('outletForm.notSpecified')}</option>
                 <option value="true">{t('outletForm.yes')}</option>
                 <option value="false">{t('outletForm.no')}</option>
@@ -181,76 +208,162 @@ export default function OutletForm({ vendorId, initialData, showAccommodationTyp
             </div>
           </div>
 
-          <fieldset className="space-y-2 rounded-xl border border-gray-200 p-4 dark:border-border">
-            <legend className="px-1 text-sm font-medium text-gray-700 dark:text-foreground">{t('outletForm.foodServiceModes')}</legend>
-            <p className="text-xs text-gray-500 dark:text-muted-foreground">{t('outletForm.foodServiceModesHint')}</p>
-            <div className="flex flex-wrap gap-4">
-              {(['dine_in', 'takeaway'] as const).map((mode) => (
-                <label key={mode} className="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-foreground">
-                  <input type="checkbox" checked={foodServiceModes.includes(mode)} onChange={(event) => {
-                    const next = event.target.checked ? [...foodServiceModes, mode] : foodServiceModes.filter((value) => value !== mode);
-                    setValue('foodServiceModes', next, { shouldDirty: true, shouldValidate: true });
-                  }} className="h-4 w-4 rounded border-gray-300 text-primary dark:border-border" />
-                  {mode === 'dine_in' ? t('outletForm.dine_in') : t('outletForm.takeaway')}
-                </label>
-              ))}
+          <div role="group" aria-labelledby="outlet-food-modes-label" className="space-y-2.5 pt-1">
+            <div>
+              <p id="outlet-food-modes-label" className="text-[13px] font-medium text-foreground/90">{t('outletForm.foodServiceModes')}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">{t('outletForm.foodServiceModesHint')}</p>
             </div>
-            {errors.foodServiceModes && <p className="text-xs text-red-600 dark:text-red-300">{t('outletForm.foodServiceModeRequired')}</p>}
-          </fieldset>
+            <div className="flex flex-wrap gap-2">
+              {(['dine_in', 'takeaway'] as const).map((mode) => {
+                const checked = foodServiceModes.includes(mode);
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={checked}
+                    onClick={() => {
+                      const next = checked
+                        ? foodServiceModes.filter((value) => value !== mode)
+                        : [...foodServiceModes, mode];
+                      setValue('foodServiceModes', next, { shouldDirty: true, shouldValidate: true });
+                    }}
+                    className={`${pillBaseClass} ${checked ? pillSelectedClass : pillIdleClass}`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`inline-flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                        checked
+                          ? 'border-primary bg-primary text-primary-foreground'
+                          : 'border-foreground/25 bg-background dark:border-white/20 dark:bg-transparent'
+                      }`}
+                    >
+                      {checked && <CheckIcon size={10} />}
+                    </span>
+                    <span>{mode === 'dine_in' ? t('outletForm.dine_in') : t('outletForm.takeaway')}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {errors.foodServiceModes && <p className="text-xs text-destructive">{t('outletForm.foodServiceModeRequired')}</p>}
+          </div>
         </section>
 
-        <section className="space-y-4 border-t border-border pt-5" aria-labelledby="outlet-categories">
-          <h3 id="outlet-categories" className="text-sm font-semibold text-foreground">{t('outletForm.sections.outletCategories')}</h3>
-          <div className={showAccommodationTypes ? 'grid gap-4 sm:grid-cols-2' : ''}>
-            <fieldset className="rounded-xl border border-border bg-card p-4">
-              <legend className="px-1 text-sm font-semibold text-foreground">{t('taxonomy.outletBadges.title')}</legend>
-              <div className="grid gap-2 sm:grid-cols-2">
+        <section className="space-y-4 border-t border-border/80 pt-6" aria-labelledby="outlet-categories">
+          <h3 id="outlet-categories" className={sectionTitleClass}>{t('outletForm.sections.outletCategories')}</h3>
+          <div className="space-y-5">
+            <div role="group" aria-labelledby="outlet-badges-label" className="space-y-2.5">
+              <p id="outlet-badges-label" className="text-[13px] font-medium text-foreground/90">{t('taxonomy.outletBadges.title')}</p>
+              <div className="flex flex-wrap gap-2">
                 {OUTLET_BADGE_OPTIONS.map(({ slug, labelKey }) => {
-                  const id = `outlet-badge-${slug}`;
                   const checked = badgeSlugs.includes(slug);
-                  return <label key={slug} htmlFor={id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-foreground hover:bg-muted/60">
-                    <Checkbox id={id} checked={checked} onCheckedChange={(nextChecked) => setValue('badgeSlugs', nextChecked ? [...badgeSlugs, slug] : badgeSlugs.filter((value) => value !== slug), { shouldDirty: true, shouldValidate: true })} />
-                    {t(`taxonomy.outletBadges.options.${labelKey}`)}
-                  </label>;
+                  return (
+                    <button
+                      key={slug}
+                      id={`outlet-badge-${slug}`}
+                      type="button"
+                      role="checkbox"
+                      aria-checked={checked}
+                      onClick={() =>
+                        setValue(
+                          'badgeSlugs',
+                          checked ? badgeSlugs.filter((value) => value !== slug) : [...badgeSlugs, slug],
+                          { shouldDirty: true, shouldValidate: true },
+                        )
+                      }
+                      className={`${pillBaseClass} ${checked ? pillSelectedClass : pillIdleClass}`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`inline-flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                          checked
+                            ? 'border-primary bg-primary text-primary-foreground'
+                            : 'border-foreground/25 bg-background dark:border-white/20 dark:bg-transparent'
+                        }`}
+                      >
+                        {checked && <CheckIcon size={10} />}
+                      </span>
+                      <span>{t(`taxonomy.outletBadges.options.${labelKey}`)}</span>
+                    </button>
+                  );
                 })}
               </div>
-              {errors.badgeSlugs && <p className="mt-2 text-xs text-destructive">{errors.badgeSlugs.message}</p>}
-            </fieldset>
+              {errors.badgeSlugs && <p className="text-xs text-destructive">{errors.badgeSlugs.message}</p>}
+            </div>
 
-            {showAccommodationTypes && <fieldset className="rounded-xl border border-border bg-card p-4">
-              <legend className="px-1 text-sm font-semibold text-foreground">{t('taxonomy.accommodationTypes.title')}</legend>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {ACCOMMODATION_PROPERTY_TYPES.map(({ slug }) => {
-                  const id = `property-type-${slug}`;
-                  const checked = accommodationTypeSlugs.includes(slug);
-                  return <label key={slug} htmlFor={id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-foreground hover:bg-muted/60">
-                    <Checkbox id={id} checked={checked} onCheckedChange={(nextChecked) => setValue('accommodationTypeSlugs', nextChecked ? [...accommodationTypeSlugs, slug] : accommodationTypeSlugs.filter((value) => value !== slug), { shouldDirty: true, shouldValidate: true })} />
-                    {t(`taxonomy.accommodationTypes.options.${slug}`)}
-                  </label>;
-                })}
+            {showAccommodationTypes && (
+              <div role="group" aria-labelledby="outlet-accommodation-types-label" className="space-y-2.5">
+                <p id="outlet-accommodation-types-label" className="text-[13px] font-medium text-foreground/90">{t('taxonomy.accommodationTypes.title')}</p>
+                <div className="flex flex-wrap gap-2">
+                  {ACCOMMODATION_PROPERTY_TYPES.map(({ slug }) => {
+                    const checked = accommodationTypeSlugs.includes(slug);
+                    return (
+                      <button
+                        key={slug}
+                        id={`property-type-${slug}`}
+                        type="button"
+                        role="checkbox"
+                        aria-checked={checked}
+                        onClick={() =>
+                          setValue(
+                            'accommodationTypeSlugs',
+                            checked ? accommodationTypeSlugs.filter((value) => value !== slug) : [...accommodationTypeSlugs, slug],
+                            { shouldDirty: true, shouldValidate: true },
+                          )
+                        }
+                        className={`${pillBaseClass} ${checked ? pillSelectedClass : pillIdleClass}`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`inline-flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                            checked
+                              ? 'border-primary bg-primary text-primary-foreground'
+                              : 'border-foreground/25 bg-background dark:border-white/20 dark:bg-transparent'
+                          }`}
+                        >
+                          {checked && <CheckIcon size={10} />}
+                        </span>
+                        <span>{t(`taxonomy.accommodationTypes.options.${slug}`)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {errors.accommodationTypeSlugs && <p className="text-xs text-destructive">{errors.accommodationTypeSlugs.message}</p>}
               </div>
-              {errors.accommodationTypeSlugs && <p className="mt-2 text-xs text-destructive">{errors.accommodationTypeSlugs.message}</p>}
-            </fieldset>}
+            )}
           </div>
         </section>
 
-        <section className="space-y-4 border-t border-border pt-5" aria-labelledby="outlet-welcome-message">
-          <h3 id="outlet-welcome-message" className="text-sm font-semibold text-foreground">{t('outletForm.sections.welcomeMessage')}</h3>
-          <div>
-            <div className="mb-1 flex items-center justify-between gap-3">
-              <label className="block text-sm font-medium text-gray-700 dark:text-foreground">{t('outletForm.welcomeMessage')}</label>
-              <label className="flex items-center gap-2 text-xs text-gray-500 dark:text-muted-foreground">
-                <input type="checkbox" {...register('welcomeEnabled')} className="h-4 w-4" />
-                {t('outletForm.autoWelcome')}
-              </label>
+        <section className="space-y-4 border-t border-border/80 pt-6" aria-labelledby="outlet-welcome-message">
+          <h3 id="outlet-welcome-message" className={sectionTitleClass}>{t('outletForm.sections.welcomeMessage')}</h3>
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <label htmlFor="outlet-welcome-textarea" className="text-[13px] font-medium text-foreground/90">{t('outletForm.welcomeMessage')}</label>
+              <div className="inline-flex items-center gap-2.5">
+                <label htmlFor="outlet-welcome-enabled" className="cursor-pointer text-xs font-medium text-muted-foreground">
+                  {t('outletForm.autoWelcome')}
+                </label>
+                <Switch
+                  id="outlet-welcome-enabled"
+                  checked={Boolean(welcomeEnabled)}
+                  onCheckedChange={(checked) => setValue('welcomeEnabled', checked, { shouldDirty: true })}
+                  aria-label={t('outletForm.autoWelcome')}
+                />
+              </div>
             </div>
-            <textarea {...register('welcomeMessage')} rows={3} placeholder={t('outletForm.welcomePlaceholder')} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-border" />
-            {errors.welcomeMessage && <p className="mt-1 text-xs text-red-500">{errors.welcomeMessage.message}</p>}
+            <textarea
+              id="outlet-welcome-textarea"
+              {...register('welcomeMessage')}
+              rows={3}
+              placeholder={t('outletForm.welcomePlaceholder')}
+              className="w-full resize-y rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm leading-relaxed text-foreground shadow-[0_1px_2px_rgba(17,24,39,0.03)] transition-[border-color,box-shadow,background-color] placeholder:text-muted-foreground/75 hover:border-foreground/25 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/15 dark:bg-muted/35 dark:shadow-none"
+            />
+            {errors.welcomeMessage && <p className="text-xs text-destructive">{errors.welcomeMessage.message}</p>}
           </div>
         </section>
       </div>
 
-      <div data-outlet-form-actions className="sticky bottom-0 z-10 flex shrink-0 justify-end gap-3 border-t border-border bg-card/95 px-4 py-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] backdrop-blur sm:px-6">
+      <div data-outlet-form-actions className="sticky bottom-0 z-10 flex shrink-0 items-center justify-end gap-2.5 border-t border-border bg-card/95 px-5 py-3.5 pb-[max(env(safe-area-inset-bottom),0.875rem)] sm:px-6">
         {onClose && (
           <Button type="button" variant="outline" onClick={onClose}>{tCommon('actions.cancel')}</Button>
         )}

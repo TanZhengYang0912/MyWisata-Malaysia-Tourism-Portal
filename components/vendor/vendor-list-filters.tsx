@@ -6,7 +6,6 @@ import { CloseIcon } from "@solar-icons/react/linear/close";
 import { MagnifierIcon } from "@solar-icons/react/linear/magnifier";
 import { Tuning2Icon } from "@solar-icons/react/linear/tuning-2";
 import { UnderlineTabs, type UnderlineTabOption } from "@/components/vendor/vendor-primitives";
-import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { cn } from "@/components/utils";
 
@@ -228,22 +227,57 @@ export function VendorListFilters<TTab extends string = string>({
 
       {hasDrawer && (
         <DialogContent
+          hideCloseButton
+          overlayClassName="vp-inspector-overlay"
+          data-vp-filter-sheet=""
           aria-labelledby={titleId}
           aria-describedby={drawerDescription ? descriptionId : undefined}
-          className="fixed inset-y-0 right-0 left-auto top-0 z-50 flex h-dvh max-h-dvh w-full max-w-[430px] translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-y-0 border-r-0 p-0 shadow-xl duration-200 data-[state=open]:slide-in-from-right data-[state=closed]:slide-out-to-right sm:bottom-auto sm:right-4 sm:top-4 sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:max-w-[400px] sm:rounded-2xl sm:border"
+          className="fixed z-50 flex flex-col gap-0 overflow-hidden p-0 outline-none"
         >
-          <DialogHeader className="shrink-0 border-b border-border px-5 py-5 pr-14">
-            <DialogTitle id={titleId} className="text-primary">{drawerTitle}</DialogTitle>
-            {drawerDescription && <DialogDescription id={descriptionId} className="text-sm text-muted-foreground">{drawerDescription}</DialogDescription>}
+          <DialogHeader className="flex shrink-0 flex-row items-start justify-between gap-3 space-y-0 border-b border-border px-5 py-4 text-left">
+            <div className="min-w-0 space-y-1">
+              <div className="flex min-w-0 items-center gap-2">
+                <DialogTitle id={titleId} className="text-[15px] font-semibold tracking-[-0.015em] text-foreground">
+                  {drawerTitle}
+                </DialogTitle>
+                {chips.length > 0 && (
+                  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary/[0.08] px-1.5 text-[11px] font-semibold tabular-nums text-primary">
+                    {chips.length}
+                  </span>
+                )}
+              </div>
+              {drawerDescription && (
+                <DialogDescription id={descriptionId} className="text-xs leading-5 text-muted-foreground">
+                  {drawerDescription}
+                </DialogDescription>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => changeOpen(false)}
+              aria-label={t("actions.close")}
+              className="vp-filter-close inline-flex shrink-0 cursor-pointer items-center justify-center outline-none"
+            >
+              <CloseIcon size={15} className="vp-ico-close" aria-hidden="true" />
+            </button>
           </DialogHeader>
-          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">{children}</div>
-          <div className="flex shrink-0 items-center gap-4 border-t border-border bg-background px-5 py-4">
-            <button type="button" onClick={onClearAll} className="cursor-pointer px-0.5 py-1.5 text-[13px] font-bold text-primary underline underline-offset-4 hover:text-primary/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
+          <div className="thin-scrollbar min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4.5">{children}</div>
+          <div className="vp-filter-footer flex shrink-0 items-center justify-between gap-3 px-5 py-3.5">
+            <button
+              type="button"
+              onClick={onClearAll}
+              className="vp-filter-clear cursor-pointer px-3 py-2 text-[13px] font-medium outline-none"
+            >
               {t("ui.listFilters.clear")}
             </button>
-            <Button type="button" className="h-11 flex-1 font-bold" disabled={applyDisabled} onClick={() => (onApply ? onApply() : changeOpen(false))}>
+            <button
+              type="button"
+              disabled={applyDisabled}
+              onClick={() => (onApply ? onApply() : changeOpen(false))}
+              className="vp-btn-primary inline-flex h-10 min-w-[132px] cursor-pointer items-center justify-center px-5 text-[13px] font-semibold outline-none disabled:pointer-events-none disabled:opacity-45"
+            >
               {resultCountLabel ?? t("ui.listFilters.showResults")}
-            </Button>
+            </button>
           </div>
         </DialogContent>
       )}

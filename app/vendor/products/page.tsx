@@ -23,6 +23,7 @@ import ProductForm from '@/components/vendor/product-form';
 import ProductDetailsPage from '@/components/vendor/product-details-page';
 import { VendorListFilters } from '@/components/vendor/vendor-list-filters';
 import CompactThumbnail from '@/components/vendor/compact-thumbnail';
+import { VendorMobileRecordCard } from '@/components/vendor/mobile-record-card';
 import { Pagination as SharedPagination } from '@/components/shared/pagination';
 import { VendorPageHeader } from '@/components/vendor/vendor-page-header';
 import {
@@ -153,7 +154,7 @@ export default function VendorProductsPage() {
       aria-pressed={filters.featured}
       title={t('ui.products.featuredToggleHint')}
       onClick={() => setFilters((current) => ({ ...current, featured: !current.featured, status: '' }))}
-      className={`group inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 px-3 text-sm font-medium outline-none ${filters.featured ? 'vp-toolbar-trigger-active' : 'vp-toolbar-trigger'}`}
+      className={`group inline-flex h-8.5 shrink-0 cursor-pointer items-center gap-1.5 px-2.5 text-xs font-medium outline-none sm:h-9 sm:px-3 sm:text-sm ${filters.featured ? 'vp-toolbar-trigger-active' : 'vp-toolbar-trigger'}`}
     >
       {filters.featured ? (
         <StarBoldIcon size={14} aria-hidden="true" className="text-amber-500 transition-transform duration-150 group-hover:scale-110 motion-reduce:transform-none" />
@@ -163,6 +164,161 @@ export default function VendorProductsPage() {
       <span className="tabular-nums">{t('ui.products.featuredTab', { count: featuredIds.length })}</span>
     </button>
   ) : null;
+
+  const getInventoryState = (product: ProductData) => {
+    const isTrackedPhysical = !product.requires_booking && product.product_type !== 'digital';
+    const needsInventorySetup = isTrackedPhysical && product.inventoryConfigured === false;
+    const isLowStock =
+      isTrackedPhysical &&
+      product.inventoryConfigured !== false &&
+      product.availableStock !== undefined &&
+      product.availableStock > 0 &&
+      product.availableStock <= (product.lowStockThreshold ?? 5);
+    const isOutOfStock = isTrackedPhysical && product.inventoryConfigured !== false && product.availableStock === 0;
+    return { needsInventorySetup, isLowStock, isOutOfStock };
+  };
+
+  const renderAvailability = (product: ProductData, align: 'start' | 'end' = 'start') => {
+    const { needsInventorySetup, isLowStock, isOutOfStock } = getInventoryState(product);
+    const alignClass = align === 'end' ? 'items-end text-right' : 'items-start text-left';
+
+    if (needsInventorySetup) {
+      return canManageOutlet ? (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setEditingProduct(product);
+            setShowForm(true);
+          }}
+          className="-mx-2 inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2 py-1 text-xs font-medium text-amber-800 transition-colors hover:bg-amber-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-amber-300 dark:hover:bg-amber-500/15"
+        >
+          <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-amber-600 dark:bg-amber-400" />
+          <span>{t('ui.products.inventorySetupNeeded')}</span>
+        </button>
+      ) : (
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-800 dark:text-amber-300">
+          <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-amber-600 dark:bg-amber-400" />
+          <span>{t('ui.products.inventorySetupNeeded')}</span>
+        </span>
+      );
+    }
+
+    if (isOutOfStock) {
+      return (
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-rose-700 dark:text-rose-300">
+          <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-rose-600 dark:bg-rose-400" />
+          <span>{t('ui.products.outOfStock')}</span>
+        </span>
+      );
+    }
+
+    if (isLowStock) {
+      return (
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-800 dark:text-amber-300">
+          <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-amber-600 dark:bg-amber-400" />
+          <span>{t('ui.products.stockCount', { count: product.availableStock, low: t('ui.products.lowStockSuffix') })}</span>
+        </span>
+      );
+    }
+
+    return (
+      <div className={`flex flex-col gap-1 ${alignClass}`}>
+        <span className="text-xs font-medium text-muted-foreground">
+          {product.requires_booking
+            ? product.availableSlotCount
+              ? t('ui.products.futureSlots', { count: product.availableSlotCount })
+              : product.fullFutureSlotCount
+                ? t('ui.products.futureSlotsFull', { count: product.fullFutureSlotCount })
+                : t('ui.products.noFutureSlots')
+            : product.product_type === 'digital'
+              ? t('ui.products.digitalAvailability')
+              : t('ui.products.stockCount', { count: product.availableStock, low: '' })}
+        </span>
+        {product.requires_booking && !product.availableSlotCount && canManageOutlet && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              router.push(`/vendor/bookings?tab=operating-hours&productId=${product.id}&create=1`);
+            }}
+            className="text-[11px] font-semibold text-primary underline underline-offset-2 hover:text-primary/80"
+          >
+            {t('ui.products.manageSchedule')}
+          </button>
+        )}
+      </div>
+    );
+  };
+
+  const renderActionButtons = (product: ProductData) => {
+    const isFeatured = featuredIds.includes(product.id);
+    return (
+      <>
+        {isOwner && (
+          <button
+            type="button"
+            disabled={togglingFeaturedId === product.id}
+            onClick={(e) => {
+              e.stopPropagation();
+              void toggleFeatured(product.id);
+            }}
+            title={isFeatured ? t('ui.products.removeFromFeatured') : t('ui.products.addToFeatured')}
+            aria-label={isFeatured ? t('ui.products.removeFromFeatured') : t('ui.products.addToFeatured')}
+            className={`group rounded-full p-2 transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] active:scale-[0.97] motion-reduce:transform-none ${
+              isFeatured
+                ? 'bg-amber-100 text-amber-800 hover:bg-amber-200 dark:bg-amber-500/15 dark:text-amber-200 dark:hover:bg-amber-500/25'
+                : 'text-muted-foreground hover:bg-amber-50 hover:text-amber-700 dark:hover:bg-amber-500/10 dark:hover:text-amber-200'
+            }`}
+          >
+            {isFeatured ? (
+              <StarBoldIcon size={16} className="text-amber-500 transition-transform duration-150 group-hover:scale-110 motion-reduce:transform-none" />
+            ) : (
+              <StarIcon size={16} className="transition-transform duration-150 group-hover:scale-110 motion-reduce:transform-none" />
+            )}
+          </button>
+        )}
+        <ShareButton compact variant="ghost" shareType="product" contentId={product.id} title={product.name} plainOnly />
+        {canManageOutlet && (
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingProduct(product);
+                setShowForm(true);
+              }}
+              title={t('ui.products.editListing')}
+              aria-label={t('ui.products.editListing')}
+              className="group rounded-full p-2 text-muted-foreground transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:bg-secondary hover:text-primary active:scale-[0.97] motion-reduce:transform-none"
+            >
+              <Pen2Icon size={16} className="vp-ico-tilt" />
+            </button>
+            {product.status === 'archived' ? (
+              <button
+                type="button"
+                onClick={() => handleRestore(product.id)}
+                title={t('ui.products.restoreListing')}
+                aria-label={t('ui.products.restoreListing')}
+                className="group rounded-full p-2 text-primary transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:bg-secondary active:scale-[0.97] motion-reduce:transform-none"
+              >
+                <RestartIcon size={16} className="vp-ico-spin" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => handleDelete(product.id)}
+                title={t('ui.products.archiveListing')}
+                aria-label={t('ui.products.archiveListing')}
+                className="group rounded-full p-2 text-muted-foreground transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:bg-muted hover:text-foreground active:scale-[0.97] motion-reduce:transform-none"
+              >
+                <ArchiveIcon size={16} className="vp-ico-tilt" />
+              </button>
+            )}
+          </>
+        )}
+      </>
+    );
+  };
 
   useEffect(() => {
     if (searchParams.get('create') !== '1' || !user) return;
@@ -524,278 +680,325 @@ export default function VendorProductsPage() {
           drawerTitle={t('ui.listFilters.drawerTitle')}
           trailing={featuredToggle}
         >
-          <label className="block space-y-2 text-sm font-semibold text-foreground">
-            <span>{t('ui.products.allTypes')}</span>
-            <select value={filters.productType} onChange={(event) => setFilters((current) => ({ ...current, productType: event.target.value }))} className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm font-normal outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 dark:border-border dark:bg-background">
+          <label className="block space-y-2 text-xs font-semibold text-foreground">
+            <span>{t('ui.listFilters.kind')}</span>
+            <select value={filters.productType} onChange={(event) => setFilters((current) => ({ ...current, productType: event.target.value }))} className="vp-filter-field font-normal outline-none">
               <option value="">{t('ui.products.allTypes')}</option>
               {TYPE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{t(option.label)}</option>)}
             </select>
           </label>
           {isOwner && showOutletColumn && (
-            <label className="block space-y-2 text-sm font-semibold text-foreground">
-              <span>{t('ui.products.allOutlets')}</span>
-              <select value={filters.outletId} onChange={(event) => setFilters((current) => ({ ...current, outletId: event.target.value }))} className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm font-normal outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 dark:border-border dark:bg-background">
+            <label className="block space-y-2 text-xs font-semibold text-foreground">
+              <span>{t('ui.products.outletColumn')}</span>
+              <select value={filters.outletId} onChange={(event) => setFilters((current) => ({ ...current, outletId: event.target.value }))} className="vp-filter-field font-normal outline-none">
                 <option value="">{t('ui.products.allOutlets')}</option>
                 {outlets.map((outlet) => <option key={outlet.id} value={outlet.id}>{outletShortName(outlet.name)} · {outlet.city || outlet.state || 'Malaysia'}</option>)}
               </select>
             </label>
           )}
         </VendorListFilters>
-        {loading ? <div className="space-y-3 p-5">{Array.from({ length: 5 }).map((_, index) => <div key={index} className="h-20 animate-pulse rounded-xl bg-muted" />)}</div> : products.length === 0 ? <div className="px-6 py-16 text-center text-muted-foreground"><BoxMinimalisticIcon className="mx-auto mb-3 opacity-30" size={34} /><p className="text-sm">{t('ui.products.noMatches')}</p><button type="button" onClick={clearFilters} className="mt-3 text-sm font-semibold text-primary hover:underline">{t('ui.common.clearFilters')}</button></div> : <>
-          {canManageOutlet && (
-            <MobilePageSelectionBar
-              checked={allOnPageSelected}
-              indeterminate={someOnPageSelected}
-              onChange={() => toggleSelectCurrentPage()}
-              label={t('ui.products.selectCurrentPage')}
-              selectedCount={selectedOnPageCount}
-              pageCount={products.length}
-            />
-          )}
-          <div className="overflow-x-auto">
-            <div className={`hidden ${tableGridClass} gap-4 border-b border-border bg-transparent px-2 py-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground xl:grid xl:items-center`}>
-              {canManageOutlet && (
-                <PageSelectionCheckbox
-                  checked={allOnPageSelected}
-                  indeterminate={someOnPageSelected}
-                  onChange={() => toggleSelectCurrentPage()}
-                  ariaLabel={t('ui.products.selectCurrentPage')}
-                />
-              )}
-              <span>{t('ui.products.listingColumn')}</span>
-              {showOutletColumn && <span>{isOwner ? t('ui.products.outletColumn') : t('ui.products.assignedOutlet')}</span>}
-              <span>{t('ui.products.availabilityColumn')}</span>
-              <span className="text-right">{t('ui.products.priceColumn')}</span>
-              <span>{t('ui.products.statusColumn')}</span>
-              <span className="text-right">{t('ui.products.actionColumn')}</span>
-            </div>
-            <div className="divide-y divide-border">
+        {loading ? (
+          <div className="grid gap-3 py-3 sm:grid-cols-2 xl:grid-cols-1 xl:gap-3 xl:p-5">
+            {Array.from({ length: 6 }).map((_, index) => (
+              <div key={index} className="h-36 animate-pulse rounded-2xl bg-muted xl:h-20 xl:rounded-xl" />
+            ))}
+          </div>
+        ) : products.length === 0 ? (
+          <div className="px-6 py-16 text-center text-muted-foreground">
+            <BoxMinimalisticIcon className="mx-auto mb-3 opacity-30" size={34} />
+            <p className="text-sm">{t('ui.products.noMatches')}</p>
+            <button type="button" onClick={clearFilters} className="mt-3 text-sm font-semibold text-primary hover:underline">
+              {t('ui.common.clearFilters')}
+            </button>
+          </div>
+        ) : (
+          <>
+            {canManageOutlet && (
+              <MobilePageSelectionBar
+                checked={allOnPageSelected}
+                indeterminate={someOnPageSelected}
+                onChange={() => toggleSelectCurrentPage()}
+                label={t('ui.products.selectCurrentPage')}
+                selectedCount={selectedOnPageCount}
+                pageCount={products.length}
+              />
+            )}
+
+            {/* Mobile (< 640px: 1-col) & Tablet (640px-1279px: 2-col) card grid */}
+            <div data-mobile-product-list className="grid gap-3 py-3 sm:grid-cols-2 xl:hidden">
               {products.map((product) => {
-                const needsInventorySetup = !product.requires_booking && product.product_type !== 'digital' && product.inventoryConfigured === false;
-                const isLowStock = !product.requires_booking && product.product_type !== 'digital' && product.inventoryConfigured !== false && product.availableStock !== undefined && product.availableStock > 0 && product.availableStock <= (product.lowStockThreshold ?? 5);
-                const isOutOfStock = !product.requires_booking && product.product_type !== 'digital' && product.inventoryConfigured !== false && product.availableStock === 0;
+                const isSelected = selectedIds.includes(product.id);
+                const isFeatured = featuredIds.includes(product.id);
+                const handleCardClick = (event: React.MouseEvent<HTMLElement>) => {
+                  if ((event.target as HTMLElement).closest('button, a, input, select, textarea, label')) return;
+                  setSelectedProduct(product);
+                };
 
                 return (
-                <article
-                  key={product.id}
-                  onClick={(event) => {
-                    if ((event.target as HTMLElement).closest('button, a, input, select, textarea, label')) return;
-                    setSelectedProduct(product);
-                  }}
-                  className={`group vp-row-interactive grid cursor-pointer grid-cols-2 gap-x-3 gap-y-2 px-2 py-4.5 ${tableGridClass} xl:items-center xl:gap-4`}
-                >
-                  {canManageOutlet && (
-                    <div className="col-span-2 xl:col-span-1">
-                      <input type="checkbox" checked={selectedIds.includes(product.id)} onChange={() => toggleSelected(product.id)} aria-label={t('ui.products.selectListing', { name: product.name })} />
-                    </div>
-                  )}
-
-                  {/* LISTING column: Thumbnail + Name + Type/Booking + Ratings */}
-                  <div className="col-span-2 flex min-w-0 items-center gap-3.5 xl:col-span-1">
-                    <CompactThumbnail src={productImageUrl(product.cover_url)} alt={product.name} kind={imageKind(product.product_type)} />
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <button type="button" onClick={() => setSelectedProduct(product)} className="line-clamp-2 text-left text-sm font-semibold leading-5 text-foreground transition-colors hover:text-primary">
-                          {product.name}
-                        </button>
-                        {featuredIds.includes(product.id) && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/[0.08] px-2 py-0.5 text-[10px] font-semibold text-amber-800/90 ring-1 ring-inset ring-amber-600/15 dark:bg-amber-400/10 dark:text-amber-200 dark:ring-amber-400/20">
-                            <StarBoldIcon size={10} className="text-amber-500" />
-                            {t('ui.products.featuredBadge')}
-                          </span>
+                  <VendorMobileRecordCard
+                    key={product.id}
+                    onClick={handleCardClick}
+                    className={
+                      isSelected
+                        ? 'cursor-pointer border-primary/35 bg-primary/[0.025] dark:bg-primary/[0.06]'
+                        : 'cursor-pointer hover:border-foreground/15'
+                    }
+                    header={
+                      <div className="flex items-start gap-2.5">
+                        {canManageOutlet && (
+                          <label
+                            onClick={(e) => e.stopPropagation()}
+                            className="-ml-1.5 -mt-1 flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg hover:bg-muted/60"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => toggleSelected(product.id)}
+                              aria-label={t('ui.products.selectListing', { name: product.name })}
+                            />
+                          </label>
                         )}
-                      </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                        <span className="truncate">
-                          {typeLabel(product.product_type, t)}{product.requires_booking ? ` ${t('ui.products.bookingRequired')}` : ''}
-                        </span>
-                        {product.rating !== undefined && product.rating > 0 ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-medium tabular-nums text-foreground/80 dark:text-foreground/85">
-                            <StarBoldIcon size={11} className="text-amber-500" />
-                            {product.rating.toFixed(1)}
-                            <span className="text-[10px] font-normal text-muted-foreground">({product.reviews})</span>
-                          </span>
-                        ) : null}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* OUTLET column: only shown when vendor has multiple outlets */}
-                  {showOutletColumn && (
-                    <div className="col-span-2 min-w-0 text-xs text-muted-foreground xl:col-span-1">
-                      {product.outlets && product.outlets.length > 1 ? (
-                        <button
-                          type="button"
-                          onClick={() => setViewingOutletsProduct(product)}
-                          className="group/outlets w-full max-w-none rounded-xl p-1.5 text-left transition hover:bg-emerald-50/70 dark:hover:bg-emerald-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 xl:-m-1.5 xl:max-w-[230px]"
-                          title={t('ui.products.clickToViewAllOutlets', { count: product.outlets.length })}
-                        >
-                          <div className="flex items-center gap-1.5">
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-500/10 px-2.5 py-0.5 font-semibold text-emerald-800 dark:text-emerald-200 text-[11px] group-hover/outlets:bg-emerald-100 dark:group-hover/outlets:bg-emerald-500/20 transition-colors">
-                              <Shop2Icon size={11} className="text-emerald-700 dark:text-emerald-200" />
-                              {product.outlets.length === outlets.length && outlets.length > 1
-                                ? t('ui.products.allOutletsAvailable', { count: product.outlets.length })
-                                : t('ui.products.multiOutletAvailable', { count: product.outlets.length })}
-                            </span>
-                          </div>
-                          <span className="mt-1 block truncate font-medium text-foreground transition-colors group-hover/outlets:text-primary" title={product.outlets.map((o) => o.short_name || o.name).join(', ')}>
-                            {product.outlets.map((o) => o.short_name || o.name).join(' · ')}
-                          </span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setViewingOutletsProduct(product)}
-                          className="group/outlets w-full max-w-none rounded-xl p-1.5 text-left transition hover:bg-muted dark:hover:bg-muted/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 xl:-m-1.5 xl:max-w-[230px]"
-                        >
-                          <span className="block truncate font-medium text-foreground transition-colors group-hover/outlets:text-primary">{outletShortName(product.outlet?.name || user?.activeOutletName)}</span>
-                          <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{outletLocation(product.outlet?.city, product.outlet?.state)}</span>
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  {/* AVAILABILITY column: Inventory / Booking slots (calm dot + text aligned with StatusBadge) */}
-                  <div className="min-w-0 text-xs">
-                    {needsInventorySetup ? (
-                      canManageOutlet ? (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setEditingProduct(product);
-                            setShowForm(true);
-                          }}
-                          className="-mx-2 inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2 py-1 text-xs font-medium text-amber-800 transition-colors hover:bg-amber-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-amber-300 dark:hover:bg-amber-500/15"
-                        >
-                          <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-amber-600 dark:bg-amber-400" />
-                          <span>{t('ui.products.inventorySetupNeeded')}</span>
-                        </button>
-                      ) : (
-                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-800 dark:text-amber-300">
-                          <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-amber-600 dark:bg-amber-400" />
-                          <span>{t('ui.products.inventorySetupNeeded')}</span>
-                        </span>
-                      )
-                    ) : isOutOfStock ? (
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-rose-700 dark:text-rose-300">
-                        <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-rose-600 dark:bg-rose-400" />
-                        <span>{t('ui.products.outOfStock')}</span>
-                      </span>
-                    ) : isLowStock ? (
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-800 dark:text-amber-300">
-                        <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-amber-600 dark:bg-amber-400" />
-                        <span>{t('ui.products.stockCount', { count: product.availableStock, low: t('ui.products.lowStockSuffix') })}</span>
-                      </span>
-                    ) : (
-                      <div className="flex flex-col items-start gap-1">
-                        <span className="text-xs font-medium text-muted-foreground">
-                          {product.requires_booking
-                            ? product.availableSlotCount
-                              ? t('ui.products.futureSlots', { count: product.availableSlotCount })
-                              : product.fullFutureSlotCount
-                                ? t('ui.products.futureSlotsFull', { count: product.fullFutureSlotCount })
-                                : t('ui.products.noFutureSlots')
-                            : product.product_type === 'digital'
-                              ? t('ui.products.digitalAvailability')
-                              : t('ui.products.stockCount', { count: product.availableStock, low: '' })}
-                        </span>
-                        {product.requires_booking && !product.availableSlotCount && canManageOutlet && (
+                        <CompactThumbnail
+                          src={productImageUrl(product.cover_url)}
+                          alt={product.name}
+                          kind={imageKind(product.product_type)}
+                        />
+                        <div className="min-w-0 flex-1">
                           <button
                             type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              router.push(`/vendor/bookings?tab=operating-hours&productId=${product.id}&create=1`);
-                            }}
-                            className="text-[11px] font-semibold text-primary underline underline-offset-2 hover:text-primary/80"
+                            onClick={() => setSelectedProduct(product)}
+                            className="line-clamp-2 text-left text-[14.5px] font-semibold leading-snug text-foreground transition-colors hover:text-primary"
                           >
-                            {t('ui.products.manageSchedule')}
+                            {product.name}
                           </button>
-                        )}
+                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                            <span className="truncate">
+                              {typeLabel(product.product_type, t)}
+                              {product.requires_booking ? ` ${t('ui.products.bookingRequired')}` : ''}
+                            </span>
+                            {product.rating !== undefined && product.rating > 0 ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-medium tabular-nums text-foreground/80 dark:text-foreground/85">
+                                <StarBoldIcon size={11} className="text-amber-500" />
+                                {product.rating.toFixed(1)}
+                                <span className="text-[10px] font-normal text-muted-foreground">({product.reviews})</span>
+                              </span>
+                            ) : null}
+                          </div>
+                          {isFeatured && (
+                            <div className="mt-1.5">
+                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/[0.08] px-2 py-0.5 text-[10px] font-semibold text-amber-800/90 ring-1 ring-inset ring-amber-600/15 dark:bg-amber-400/10 dark:text-amber-200 dark:ring-amber-400/20">
+                                <StarBoldIcon size={10} className="text-amber-500" />
+                                {t('ui.products.featuredBadge')}
+                              </span>
+                            </div>
+                          )}
+                        </div>
                       </div>
-                    )}
-                  </div>
+                    }
+                    footer={
+                      <div className="flex items-center justify-between gap-2">
+                        <StatusBadge status={product.status} />
+                        <div className="-mr-1.5 flex items-center gap-0.5 [&_button]:inline-flex [&_button]:min-h-9 [&_button]:min-w-9 [&_button]:items-center [&_button]:justify-center">
+                          {renderActionButtons(product)}
+                        </div>
+                      </div>
+                    }
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="whitespace-nowrap text-[15px] font-semibold tabular-nums text-foreground">
+                        {toRM(Number(product.base_price))}
+                      </span>
+                      <div className="min-w-0">{renderAvailability(product, 'end')}</div>
+                    </div>
 
-                  {/* PRICE column: Right-aligned tabular amount */}
-                  <div className="min-w-0 text-right">
-                    <span className="block whitespace-nowrap text-sm font-semibold tabular-nums text-foreground">
-                      {toRM(Number(product.base_price))}
-                    </span>
-                  </div>
-
-                  {/* STATUS column: StatusBadge */}
-                  <div className="flex items-center justify-start">
-                    <StatusBadge status={product.status} />
-                  </div>
-
-                  {/* ACTION column: Star toggle (featured on storefront), Share, Edit, Archive/Restore (row click opens details) */}
-                  <div className="col-span-2 flex items-center justify-end gap-0.5 border-t border-border pt-2 xl:col-span-1 xl:border-0 xl:pt-0 [&_button]:inline-flex [&_button]:min-h-10 [&_button]:min-w-10 [&_button]:items-center [&_button]:justify-center">
-                    {isOwner && (
+                    {showOutletColumn && (
                       <button
                         type="button"
-                        disabled={togglingFeaturedId === product.id}
                         onClick={(e) => {
                           e.stopPropagation();
-                          void toggleFeatured(product.id);
+                          setViewingOutletsProduct(product);
                         }}
+                        className="flex w-full items-center justify-between gap-2 rounded-xl bg-[var(--vp-soft,#f3f4f6)] px-3 py-2 text-left text-xs transition-colors hover:bg-muted dark:bg-white/[0.04] dark:hover:bg-white/[0.08]"
                         title={
-                          featuredIds.includes(product.id)
-                            ? t('ui.products.removeFromFeatured')
-                            : t('ui.products.addToFeatured')
+                          product.outlets && product.outlets.length > 1
+                            ? t('ui.products.clickToViewAllOutlets', { count: product.outlets.length })
+                            : undefined
                         }
-                        aria-label={
-                          featuredIds.includes(product.id)
-                            ? t('ui.products.removeFromFeatured')
-                            : t('ui.products.addToFeatured')
-                        }
-                        className={`group rounded-full p-2 transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] active:scale-[0.97] motion-reduce:transform-none ${
-                          featuredIds.includes(product.id)
-                            ? 'bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-200 hover:bg-amber-200 dark:hover:bg-amber-500/25'
-                            : 'text-muted-foreground hover:bg-amber-50 dark:hover:bg-amber-500/10 hover:text-amber-700 dark:hover:text-amber-200'
-                        }`}
                       >
-                        {featuredIds.includes(product.id) ? (
-                          <StarBoldIcon size={16} className="text-amber-500 transition-transform duration-150 group-hover:scale-110 motion-reduce:transform-none" />
-                        ) : (
-                          <StarIcon size={16} className="transition-transform duration-150 group-hover:scale-110 motion-reduce:transform-none" />
-                        )}
+                        <div className="min-w-0 flex-1">
+                          {product.outlets && product.outlets.length > 1 ? (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200">
+                                <Shop2Icon size={11} className="text-emerald-700 dark:text-emerald-200" />
+                                {product.outlets.length === outlets.length && outlets.length > 1
+                                  ? t('ui.products.allOutletsAvailable', { count: product.outlets.length })
+                                  : t('ui.products.multiOutletAvailable', { count: product.outlets.length })}
+                              </span>
+                              <span className="truncate text-[11px] font-medium text-muted-foreground">
+                                {product.outlets.map((o) => o.short_name || o.name).join(' · ')}
+                              </span>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1.5">
+                              <MapPointIcon size={13} className="shrink-0 text-muted-foreground" />
+                              <span className="truncate font-medium text-foreground">
+                                {outletShortName(product.outlet?.name || user?.activeOutletName)}
+                              </span>
+                              {outletLocation(product.outlet?.city, product.outlet?.state) && (
+                                <span className="truncate text-[11px] text-muted-foreground">
+                                  · {outletLocation(product.outlet?.city, product.outlet?.state)}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       </button>
                     )}
-                    <ShareButton compact variant="ghost" shareType="product" contentId={product.id} title={product.name} plainOnly />
-                    {canManageOutlet && (
-                      <>
-                        <button type="button" onClick={() => { setEditingProduct(product); setShowForm(true); }} title={t('ui.products.editListing')} aria-label={t('ui.products.editListing')} className="group rounded-full p-2 text-muted-foreground transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:bg-secondary hover:text-primary active:scale-[0.97] motion-reduce:transform-none">
-                          <Pen2Icon size={16} className="vp-ico-tilt" />
-                        </button>
-                        {product.status === 'archived' ? (
-                          <button type="button" onClick={() => handleRestore(product.id)} title={t('ui.products.restoreListing')} aria-label={t('ui.products.restoreListing')} className="group rounded-full p-2 text-primary transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:bg-secondary active:scale-[0.97] motion-reduce:transform-none">
-                            <RestartIcon size={16} className="vp-ico-spin" />
-                          </button>
-                        ) : (
-                          <button type="button" onClick={() => handleDelete(product.id)} title={t('ui.products.archiveListing')} aria-label={t('ui.products.archiveListing')} className="group rounded-full p-2 text-muted-foreground transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:bg-muted hover:text-foreground active:scale-[0.97] motion-reduce:transform-none">
-                            <ArchiveIcon size={16} className="vp-ico-tilt" />
-                          </button>
-                        )}
-                      </>
-                    )}
-                  </div>
-                </article>
+                  </VendorMobileRecordCard>
                 );
               })}
             </div>
-          </div>
-          <SharedPagination currentPage={pagination.page} totalPages={pagination.totalPages} totalItems={pagination.total} pageSize={pagination.pageSize} onPageChange={(page) => { setPagination((current) => ({ ...current, page })); loadProducts(page); }} className="mt-0 border-t border-border px-0 py-3" />
-        </>}
+
+            {/* Desktop (>= 1280px) data table */}
+            <div className="hidden overflow-x-auto xl:block">
+              <div className={`grid ${tableGridClass} items-center gap-4 border-b border-border bg-transparent px-2 py-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground`}>
+                {canManageOutlet && (
+                  <PageSelectionCheckbox
+                    checked={allOnPageSelected}
+                    indeterminate={someOnPageSelected}
+                    onChange={() => toggleSelectCurrentPage()}
+                    ariaLabel={t('ui.products.selectCurrentPage')}
+                  />
+                )}
+                <span>{t('ui.products.listingColumn')}</span>
+                {showOutletColumn && <span>{isOwner ? t('ui.products.outletColumn') : t('ui.products.assignedOutlet')}</span>}
+                <span>{t('ui.products.availabilityColumn')}</span>
+                <span className="text-right">{t('ui.products.priceColumn')}</span>
+                <span>{t('ui.products.statusColumn')}</span>
+                <span className="text-right">{t('ui.products.actionColumn')}</span>
+              </div>
+              <div className="divide-y divide-border">
+                {products.map((product) => (
+                  <article
+                    key={product.id}
+                    onClick={(event) => {
+                      if ((event.target as HTMLElement).closest('button, a, input, select, textarea, label')) return;
+                      setSelectedProduct(product);
+                    }}
+                    className={`group vp-row-interactive grid cursor-pointer items-center gap-4 px-2 py-4.5 ${tableGridClass}`}
+                  >
+                    {canManageOutlet && (
+                      <div>
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.includes(product.id)}
+                          onChange={() => toggleSelected(product.id)}
+                          aria-label={t('ui.products.selectListing', { name: product.name })}
+                        />
+                      </div>
+                    )}
+
+                    {/* LISTING column: Thumbnail + Name + Type/Booking + Ratings */}
+                    <div className="flex min-w-0 items-center gap-3.5">
+                      <CompactThumbnail src={productImageUrl(product.cover_url)} alt={product.name} kind={imageKind(product.product_type)} />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button type="button" onClick={() => setSelectedProduct(product)} className="line-clamp-2 text-left text-sm font-semibold leading-5 text-foreground transition-colors hover:text-primary">
+                            {product.name}
+                          </button>
+                          {featuredIds.includes(product.id) && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/[0.08] px-2 py-0.5 text-[10px] font-semibold text-amber-800/90 ring-1 ring-inset ring-amber-600/15 dark:bg-amber-400/10 dark:text-amber-200 dark:ring-amber-400/20">
+                              <StarBoldIcon size={10} className="text-amber-500" />
+                              {t('ui.products.featuredBadge')}
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                          <span className="truncate">
+                            {typeLabel(product.product_type, t)}{product.requires_booking ? ` ${t('ui.products.bookingRequired')}` : ''}
+                          </span>
+                          {product.rating !== undefined && product.rating > 0 ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium tabular-nums text-foreground/80 dark:text-foreground/85">
+                              <StarBoldIcon size={11} className="text-amber-500" />
+                              {product.rating.toFixed(1)}
+                              <span className="text-[10px] font-normal text-muted-foreground">({product.reviews})</span>
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* OUTLET column: only shown when vendor has multiple outlets */}
+                    {showOutletColumn && (
+                      <div className="min-w-0 text-xs text-muted-foreground">
+                        {product.outlets && product.outlets.length > 1 ? (
+                          <button
+                            type="button"
+                            onClick={() => setViewingOutletsProduct(product)}
+                            className="group/outlets -m-1.5 w-full max-w-[230px] rounded-xl p-1.5 text-left transition hover:bg-emerald-50/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 dark:hover:bg-emerald-500/10"
+                            title={t('ui.products.clickToViewAllOutlets', { count: product.outlets.length })}
+                          >
+                            <div className="flex items-center gap-1.5">
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 transition-colors group-hover/outlets:bg-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-200 dark:group-hover/outlets:bg-emerald-500/20">
+                                <Shop2Icon size={11} className="text-emerald-700 dark:text-emerald-200" />
+                                {product.outlets.length === outlets.length && outlets.length > 1
+                                  ? t('ui.products.allOutletsAvailable', { count: product.outlets.length })
+                                  : t('ui.products.multiOutletAvailable', { count: product.outlets.length })}
+                              </span>
+                            </div>
+                            <span className="mt-1 block truncate font-medium text-foreground transition-colors group-hover/outlets:text-primary" title={product.outlets.map((o) => o.short_name || o.name).join(', ')}>
+                              {product.outlets.map((o) => o.short_name || o.name).join(' · ')}
+                            </span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setViewingOutletsProduct(product)}
+                            className="group/outlets -m-1.5 w-full max-w-[230px] rounded-xl p-1.5 text-left transition hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 dark:hover:bg-muted/50"
+                          >
+                            <span className="block truncate font-medium text-foreground transition-colors group-hover/outlets:text-primary">{outletShortName(product.outlet?.name || user?.activeOutletName)}</span>
+                            <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{outletLocation(product.outlet?.city, product.outlet?.state)}</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {/* AVAILABILITY column: Inventory / Booking slots */}
+                    <div className="min-w-0 text-xs">{renderAvailability(product, 'start')}</div>
+
+                    {/* PRICE column: Right-aligned tabular amount */}
+                    <div className="min-w-0 text-right">
+                      <span className="block whitespace-nowrap text-sm font-semibold tabular-nums text-foreground">
+                        {toRM(Number(product.base_price))}
+                      </span>
+                    </div>
+
+                    {/* STATUS column: StatusBadge */}
+                    <div className="flex items-center justify-start">
+                      <StatusBadge status={product.status} />
+                    </div>
+
+                    {/* ACTION column: Star toggle (featured on storefront), Share, Edit, Archive/Restore */}
+                    <div className="flex items-center justify-end gap-0.5 [&_button]:inline-flex [&_button]:min-h-10 [&_button]:min-w-10 [&_button]:items-center [&_button]:justify-center">
+                      {renderActionButtons(product)}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </div>
+            <SharedPagination currentPage={pagination.page} totalPages={pagination.totalPages} totalItems={pagination.total} pageSize={pagination.pageSize} onPageChange={(page) => { setPagination((current) => ({ ...current, page })); loadProducts(page); }} className="mt-0 border-t border-border px-0 py-3" />
+          </>
+        )}
       </section>
       </div>}
 
       {/* Covered Outlets Modal */}
       {viewingOutletsProduct && (
         <div
-          className="vp-scrim-in fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-[2px] dark:bg-black/55"
+          className="vp-scrim-in fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-[2px] dark:bg-black/60"
           onClick={(event) => { if (event.target === event.currentTarget) setViewingOutletsProduct(null); }}
         >
-          <div className="vp-sheet-up-in w-full max-w-lg overflow-hidden rounded-[24px] border border-border bg-card shadow-[0_24px_60px_-18px_rgba(15,23,42,0.22)] dark:shadow-2xl">
+          <div role="dialog" aria-modal="true" className="vp-sheet-up-in w-full max-w-lg overflow-hidden rounded-[24px] border border-border bg-card shadow-[0_24px_60px_-18px_rgba(15,23,42,0.22)] dark:shadow-2xl">
             <div className="flex items-center justify-between border-b border-border bg-muted px-6 py-4 dark:bg-muted/50">
               <div className="flex items-center gap-2.5">
                 <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-200">

@@ -70,7 +70,9 @@ describe("VendorSettlementPanel", () => {
     expect(container.textContent).toContain("MW-1");
     expect(container.textContent).toContain("ui.settlement.clearsInDays:5");
     const struck = findElements(container, (el) => el.className.includes("line-through"));
-    expect(struck).toHaveLength(1);
-    expect(struck[0].textContent).toContain("RM42.50");
+    expect(struck).toHaveLength(2);
+    for (const el of struck) {
+      expect(el.textContent).toContain("RM42.50");
+    }
   });
 });

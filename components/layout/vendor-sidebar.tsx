@@ -51,7 +51,10 @@ export default function VendorSidebar() {
 
   const navSections = getVendorNavigationSections(isOutletManager, isEventVendor)
     .map<PortalSidebarSection>((section) => ({
+      key: section.labelKey,
       label: tVendor(`navigationSections.${section.labelKey}`),
+      collapsible: true,
+      defaultCollapsed: false,
       items: section.items.map((item) => ({
         ...item,
         label: tVendor(`navigation.${item.label}`),
@@ -60,6 +63,12 @@ export default function VendorSidebar() {
       })),
     }))
     .filter((section) => section.items.length > 0);
+
+  const sidebarStorageKey = isEventVendor
+    ? 'mw_event_vendor_sidebar_collapsed_v1'
+    : isOutletManager
+      ? 'mw_outlet_sidebar_collapsed_v1'
+      : 'mw_vendor_sidebar_collapsed_v1';
 
   const roleLabel = isEventVendor
     ? tVendor('shell.roles.eventVendor')
@@ -83,6 +92,7 @@ export default function VendorSidebar() {
       contextLabel={contextLabel}
       contextDetail={contextDetail}
       sections={navSections}
+      storageKey={sidebarStorageKey}
       portalSwitchLink={isCustomer ? { href: '/customer', label: tVendor('shell.switchToCustomer'), icon: TransferHorizontalIcon } : undefined}
       footerLinks={[
         ...legalNavItems(tVendor).filter((item) => item.href !== '/legal/about'),

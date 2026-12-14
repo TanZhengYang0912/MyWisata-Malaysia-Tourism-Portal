@@ -14,12 +14,13 @@ interface Props {
   children: ReactNode;
   size?: 'md' | 'lg' | 'xl';
   layout?: 'scroll' | 'fixed';
+  solidSurface?: boolean;
   headerClassName?: string;
   className?: string;
   overlayClassName?: string;
 }
 
-export default function CenteredDetailModal({ eyebrow, title, subtitle, closeLabel, labelledBy, onClose, children, size = 'md', layout = 'scroll', headerClassName, className, overlayClassName }: Props) {
+export default function CenteredDetailModal({ eyebrow, title, subtitle, closeLabel, labelledBy, onClose, children, size = 'md', layout = 'scroll', solidSurface = false, headerClassName, className, overlayClassName }: Props) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   const titleId = useId();
@@ -76,7 +77,7 @@ export default function CenteredDetailModal({ eyebrow, title, subtitle, closeLab
 
   return (
     <div
-      className={`vp-scrim-in fixed inset-0 z-40 flex items-center justify-center bg-primary/20 p-4 backdrop-blur-[2px] dark:bg-black/55 ${overlayClassName || ''}`}
+      className={`vp-scrim-in fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-[2px] dark:bg-black/60 ${overlayClassName || ''}`}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -86,6 +87,7 @@ export default function CenteredDetailModal({ eyebrow, title, subtitle, closeLab
         role="dialog"
         aria-modal="true"
         aria-labelledby={labelledBy || titleId}
+        data-vp-solid-surface={solidSurface ? 'true' : undefined}
         tabIndex={-1}
         onMouseDown={(event) => event.stopPropagation()}
         className={`${layoutClassName} ${className || ''}`}

@@ -7,6 +7,7 @@ import { ArrowRightUpIcon } from "@solar-icons/react/linear/arrow-right-up";
 import { useAuth } from "@/components/providers/auth";
 import { EmptyState } from "@/components/shared/empty-state";
 import { formatMYR } from "@/lib/i18n/format";
+import { VendorMobileRecordCard } from "@/components/vendor/mobile-record-card";
 import { VendorPageHeader } from "@/components/vendor/vendor-page-header";
 
 interface Listing {
@@ -128,22 +129,36 @@ export default function VendorListingsPage() {
         <EmptyState title={t("ui.listings.emptyTitle")} description={t("ui.listings.emptyDescription")} />
       ) : (
         <div className="min-w-0 border-t border-border/60">
-          <div data-mobile-listing-list className="divide-y divide-border/60 md:hidden">
+          <div data-mobile-listing-list className="grid gap-3 py-3 sm:grid-cols-2 xl:hidden">
             {listings.map((listing) => (
-              <article key={listing.id} className="vp-row-interactive space-y-3 py-4">
-                <h2 className="break-words font-semibold text-foreground">{listing.name}</h2>
-                <dl className="grid grid-cols-2 gap-3 text-xs">
-                  {showOutletColumn && (
-                    <div className="min-w-0"><dt className="font-semibold text-muted-foreground">{t("ui.listings.outlet")}</dt><dd className="mt-1 break-words text-foreground">{listing.outlet.name}</dd></div>
-                  )}
-                  <div className="min-w-0"><dt className="font-semibold text-muted-foreground">{t("ui.listings.category")}</dt><dd className="mt-1 break-words text-foreground">{listing.category}</dd></div>
-                  <div><dt className="font-semibold text-muted-foreground">{t("ui.listings.bookingRequired")}</dt><dd className="mt-1 text-foreground">{listing.requires_booking ? t("ui.common.yes") : t("ui.common.no")}</dd></div>
-                  <div><dt className="font-semibold text-muted-foreground">{t("ui.listings.price")}</dt><dd className="mt-1 font-semibold tabular-nums text-primary">{formatMYR(listing.price)}</dd></div>
+              <VendorMobileRecordCard
+                key={listing.id}
+                header={
+                  <div className="flex min-w-0 flex-1 items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h2 className="break-words text-sm font-semibold leading-snug text-foreground">{listing.name}</h2>
+                      {showOutletColumn && (
+                        <p className="mt-0.5 truncate text-xs text-muted-foreground">{listing.outlet.name}</p>
+                      )}
+                    </div>
+                    <p className="shrink-0 text-sm font-semibold tabular-nums text-primary">{formatMYR(listing.price)}</p>
+                  </div>
+                }
+              >
+                <dl className="grid grid-cols-2 gap-3 rounded-xl bg-[var(--vp-soft,#f3f4f6)] px-3 py-2.5 text-xs dark:bg-white/[0.04]">
+                  <div className="min-w-0">
+                    <dt className="text-[11px] text-muted-foreground">{t("ui.listings.category")}</dt>
+                    <dd className="mt-0.5 break-words font-medium text-foreground">{listing.category}</dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-[11px] text-muted-foreground">{t("ui.listings.bookingRequired")}</dt>
+                    <dd className="mt-0.5 font-medium text-foreground">{listing.requires_booking ? t("ui.common.yes") : t("ui.common.no")}</dd>
+                  </div>
                 </dl>
-              </article>
+              </VendorMobileRecordCard>
             ))}
           </div>
-          <div className="hidden md:block overflow-x-auto">
+          <div className="hidden overflow-x-auto xl:block">
             <table className="w-full min-w-[640px]">
               <thead>
                 <tr className="border-b border-border/60 bg-transparent">

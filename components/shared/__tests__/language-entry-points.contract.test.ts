@@ -9,7 +9,6 @@ function source(path: string) {
 const entryPoints = [
   "app/login/page.tsx",
   "app/guest/layout.tsx",
-  "components/layout/vendor-header.tsx",
   "app/admin/layout.tsx",
 ];
 
@@ -29,6 +28,13 @@ describe("shared language entry points", () => {
     expect(customerPrefs).toContain('from "@/components/shared/language-switcher"');
     expect(customerPrefs).toContain("LANGUAGE_OPTIONS");
     expect(customerPrefs).toContain("saveLocalePreference");
+
+    const vendor = source("components/layout/vendor-header.tsx");
+    expect(vendor.match(/<VendorPreferencesMenu\b[^>]*\/>/g) ?? []).toHaveLength(1);
+    const vendorPrefs = source("components/layout/vendor-preferences-menu.tsx");
+    expect(vendorPrefs).toContain('from "@/components/shared/language-switcher"');
+    expect(vendorPrefs).toContain("LANGUAGE_OPTIONS");
+    expect(vendorPrefs).toContain("saveLocalePreference");
   });
 
   it("keeps each placement relationship in rendered JSX", () => {
@@ -45,7 +51,9 @@ describe("shared language entry points", () => {
     expect(guest).not.toContain("fixed right-4 top-4");
 
     const vendor = source("components/layout/vendor-header.tsx");
-    expect(vendor).toMatch(/<header[\s\S]*?<LanguageSwitcher compact className="hidden w-32 sm:flex" \/>[\s\S]*?<AppearanceControl \/>[\s\S]*?actions\.signOut[\s\S]*?<\/header>/);
+    expect(vendor).toMatch(/<header[\s\S]*?<VendorPreferencesMenu\b[^>]*\/>[\s\S]*?actions\.signOut[\s\S]*?<\/header>/);
+    expect(vendor).not.toContain("<LanguageSwitcher");
+    expect(vendor).not.toContain("<AppearanceControl");
 
     const admin = source("app/admin/layout.tsx");
     expect(admin).toMatch(/<header className="sticky top-0 z-40[\s\S]*?<LanguageSwitcher compact className="w-28" \/>[\s\S]*?<AppearanceControl \/>[\s\S]*?actions\.signOut/);
@@ -61,12 +69,13 @@ describe("shared language entry points", () => {
   });
 
   it("uses one shared native-label source instead of shell-owned option lists", () => {
-    for (const path of [...entryPoints, "app/customer/layout.tsx"]) {
+    for (const path of [...entryPoints, "app/customer/layout.tsx", "components/layout/vendor-header.tsx"]) {
       const contents = source(path);
       expect(contents, path).not.toMatch(/English|简体中文|Bahasa Melayu/);
       expect(contents, path).not.toMatch(/APP_LOCALES|LANGUAGE_OPTIONS/);
     }
     expect(source("components/customer/customer-preferences-menu.tsx")).not.toMatch(/English|简体中文|Bahasa Melayu/);
+    expect(source("components/layout/vendor-preferences-menu.tsx")).not.toMatch(/English|简体中文|Bahasa Melayu/);
   });
 
   it("renders customer navigation and account copy from declared translation keys", () => {

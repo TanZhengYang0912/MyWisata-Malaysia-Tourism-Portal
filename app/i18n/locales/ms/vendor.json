@@ -2032,6 +2032,9 @@
       "empty": "Anda belum menghantar sebarang promosi acara.",
       "loadError": "Tidak dapat memuatkan promosi acara anda.",
       "uploadError": "Tidak dapat memuat naik imej.",
+      "uploadInvalidType": "Muat naik imej JPG, PNG atau WebP.",
+      "uploadTooLarge": "Saiz imej poster mestilah 10 MB atau kurang.",
+      "uploadTimeout": "Muat naik tamat masa. Semak sambungan anda atau cuba imej yang lebih kecil.",
       "imageRequired": "Muat naik imej sebelum menghantar.",
       "validation": {
         "title": "Masukkan nama acara sekurang-kurangnya 3 aksara.",
@@ -2775,6 +2778,7 @@
     "addTitle": "Tambah Produk",
     "aiDeferred": "Cadangan AI ditangguhkan.",
     "aiCategoryUnavailable": "Bukan kategori katalog — pilih secara manual.",
+    "aiNameRequired": "Masukkan nama produk (sekurang-kurangnya 2 aksara) sebelum meminta cadangan AI.",
     "aiNoSuggestion": "AI tidak mengembalikan cadangan yang boleh digunakan.",
     "aiUnavailable": "Cadangan AI belum tersedia.",
     "availability": "Ketersediaan",
@@ -2858,6 +2862,7 @@
   "shopPreview": {
     "customerPreview": "Pratonton pelanggan",
     "draftVersion": "Versi draf",
+    "editHotelProfile": "Edit profil hotel",
     "editShopPage": "Edit halaman kedai",
     "hotelProfileStatus": {
       "live": "Profil hotel: Langsung",

@@ -12,6 +12,7 @@ import { formatDate, formatMYR, formatNumber } from '@/lib/i18n/format';
 import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
 import CenteredDetailModal from '@/components/ui/centered-detail-modal';
 import CompactThumbnail from '@/components/vendor/compact-thumbnail';
+import { VendorMobileRecordCard } from '@/components/vendor/mobile-record-card';
 import type { DashboardPaymentSummary } from '@/lib/vendor/dashboard-metrics';
 import type { TFunction } from 'i18next';
 
@@ -86,7 +87,84 @@ export default function RecentTransactions({ items, title }: { items: RecentOrde
     {items.length === 0 ? (
       <div className="py-10 text-center text-sm text-muted-foreground">{t('transactions.empty')}</div>
     ) : (
-      <div key={tab} className="vp-panel-enter overflow-x-auto">
+      <div key={tab} className="vp-panel-enter">
+        <div data-mobile-recent-orders-list className="grid gap-3 py-2 sm:grid-cols-2 xl:hidden">
+          {visible.length === 0 ? (
+            <p className="col-span-full py-8 text-center text-sm text-muted-foreground">{t('ui.dashboard.home.orders.empty')}</p>
+          ) : visible.map((item) => {
+            const isSelected = selected?.order_id === item.order_id;
+            const paid = isPaid(item);
+            const failed = item.payment.status === 'failed';
+            const paymentLabel = paid
+              ? t('ui.dashboard.home.orders.paid')
+              : failed
+                ? t('transactions.paymentStatuses.failed')
+                : t('ui.dashboard.home.orders.unverified');
+            const sourceLabel = paymentSourceLabel(t, item.payment);
+            return (
+              <VendorMobileRecordCard
+                key={item.order_id}
+                onClick={() => setSelected(item)}
+                className={isSelected ? 'border-primary/40 bg-primary/[0.03] dark:bg-primary/10' : undefined}
+                header={
+                  <div className="flex min-w-0 flex-1 items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate font-mono text-sm font-semibold tabular-nums text-foreground">{reference(item)}</p>
+                      <p className="mt-0.5 text-xs tabular-nums text-muted-foreground">{formatDate(item.created_at, locale)}</p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="inline-flex items-center gap-1 text-xs font-medium text-foreground">
+                        {paid
+                          ? <CheckCircleIcon size={13} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+                          : failed
+                            ? <CloseCircleIcon size={13} className="shrink-0 text-red-600 dark:text-red-400" aria-hidden="true" />
+                            : <ShieldWarningIcon size={13} className="shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />}
+                        <span>{paymentLabel}</span>
+                      </p>
+                      {sourceLabel && sourceLabel !== paymentLabel && (
+                        <p className="mt-0.5 text-[11px] text-muted-foreground">{sourceLabel}</p>
+                      )}
+                    </div>
+                  </div>
+                }
+                footer={
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
+                      <FulfilmentGlyph status={item.fulfil_status} />
+                      <span>{t(fulfilmentLabelKey(item.fulfil_status))}</span>
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-semibold tabular-nums text-foreground">
+                        {formatMYR(Number(item.order_amount), locale, { minimumFractionDigits: 2 })}
+                      </span>
+                      <AltArrowRightIcon size={15} className="text-muted-foreground" aria-hidden="true" />
+                    </div>
+                  </div>
+                }
+              >
+                <div className="flex items-center gap-2.5 rounded-xl bg-[var(--vp-soft,#f3f4f6)] p-2.5 dark:bg-white/[0.04]">
+                  <CompactThumbnail
+                    src={item.coverUrl}
+                    alt={item.product_name}
+                    kind={item.productType === 'food' ? 'food' : ['activity', 'experience', 'service'].includes(item.productType ?? '') ? 'experience' : 'product'}
+                    size="sm"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-foreground" title={item.product_name}>{item.product_name}</p>
+                    <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <span className="shrink-0">
+                        {t('transactions.quantityAndLines', { quantity: formatNumber(item.quantity, locale), count: formatNumber(item.item_count, locale), lineLabel: t(item.item_count === 1 ? 'transactions.line' : 'transactions.lines') })}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="truncate">{item.outlet_name}</span>
+                    </p>
+                  </div>
+                </div>
+              </VendorMobileRecordCard>
+            );
+          })}
+        </div>
+        <div className="hidden overflow-x-auto xl:block">
         <table className="w-full min-w-[880px] text-left text-sm">
           <thead>
             <tr className="border-b border-border/60 text-[13px] text-muted-foreground">
@@ -161,6 +239,7 @@ export default function RecentTransactions({ items, title }: { items: RecentOrde
             {!visible.length && <tr><td colSpan={8} className="py-8 text-center text-sm text-muted-foreground">{t('ui.dashboard.home.orders.empty')}</td></tr>}
           </tbody>
         </table>
+        </div>
       </div>
     )}
     {selected && (

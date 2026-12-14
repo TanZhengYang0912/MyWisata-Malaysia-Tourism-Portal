@@ -8,6 +8,7 @@ import { validateMalaysianPhone } from '@/lib/phone/normalize';
 import { parseInternationalPhone } from '@/lib/phone/international';
 import { malaysiaDateTimeLocalToIso } from '@/lib/datetime/malaysia';
 import { isAccommodationPropertyTypeSlug, isOutletBadgeSlug, isProductTypeSlug } from '@/lib/vendor/taxonomy';
+import { BOOKING_UNSUPPORTED_MESSAGE, canProductRequireBooking } from '@/lib/vendor/product-form-helpers';
 
 // ── Common building blocks ─────────────────────────────────
 
@@ -345,7 +346,7 @@ export const outletUpdateSchema = outletCreateSchema.partial().extend({
 
 // ── Product ────────────────────────────────────────────────
 
-export const productCreateSchema = z.object({
+export const productCreateBaseSchema = z.object({
   name: z.string().trim().min(2).max(255),
   slug: slug.optional(),
   description: z.string().trim().max(5000).optional(),
@@ -372,14 +373,34 @@ export const productCreateSchema = z.object({
   outletId: uuid,
 }).strict();
 
-export const productUpdateSchema = productCreateSchema.partial().omit({ outletId: true }).extend({
+export const productCreateSchema = productCreateBaseSchema.superRefine((data, context) => {
+  if (data.requiresBooking && !canProductRequireBooking(data.productType)) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['requiresBooking'],
+      message: BOOKING_UNSUPPORTED_MESSAGE,
+    });
+  }
+});
+
+export const productUpdateBaseSchema = productCreateBaseSchema.partial().omit({ outletId: true }).extend({
   // PATCH omissions must stay omitted, including fields with creation defaults.
-  requiresBooking: productCreateSchema.shape.requiresBooking.removeDefault().optional(),
-  ticketEntryPolicy: productCreateSchema.shape.ticketEntryPolicy.removeDefault().optional(),
-  ticketEntryLimit: productCreateSchema.shape.ticketEntryLimit.removeDefault().optional(),
-  submissionMode: productCreateSchema.shape.submissionMode.removeDefault().optional(),
+  requiresBooking: productCreateBaseSchema.shape.requiresBooking.removeDefault().optional(),
+  ticketEntryPolicy: productCreateBaseSchema.shape.ticketEntryPolicy.removeDefault().optional(),
+  ticketEntryLimit: productCreateBaseSchema.shape.ticketEntryLimit.removeDefault().optional(),
+  submissionMode: productCreateBaseSchema.shape.submissionMode.removeDefault().optional(),
   typeSlugs: productTypeSlugsSchema.optional(),
   status: z.enum(['active', 'inactive', 'archived']).optional(),
+});
+
+export const productUpdateSchema = productUpdateBaseSchema.superRefine((data, context) => {
+  if (data.productType && data.requiresBooking === true && !canProductRequireBooking(data.productType)) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['requiresBooking'],
+      message: BOOKING_UNSUPPORTED_MESSAGE,
+    });
+  }
 });
 
 export const productTaxonomyUpdateSchema = z.object({

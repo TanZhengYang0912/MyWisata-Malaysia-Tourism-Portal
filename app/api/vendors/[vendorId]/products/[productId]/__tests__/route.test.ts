@@ -441,6 +441,111 @@ describe('PATCH vendor product shared outlet scope', () => {
     expect(response.status).toBe(200);
     expect(inventoryUpdate).toEqual({ low_stock_threshold: 2 });
   });
+
+  it('rejects enabling requiresBooking on a non-bookable product or switching a bookable activity to product without disabling booking', async () => {
+    const retailQuery = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      or: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({
+        data: {
+          id: productId,
+          outlet_id: assignedOutletId,
+          product_type: 'product',
+          requires_booking: false,
+          ticket_entry_policy: 'single_entry',
+          ticket_entry_limit: 1,
+          ticket_validity_days: null,
+          updated_at: '2026-12-11T00:00:00Z',
+        },
+        error: null,
+      }),
+    };
+    mocks.from.mockReturnValueOnce(retailQuery);
+
+    const enableOnRetail = await PATCH(
+      new Request('http://localhost', { method: 'PATCH', body: JSON.stringify({ requiresBooking: true }) }),
+      { params: Promise.resolve({ vendorId, productId }) },
+    );
+    expect(enableOnRetail.status).toBe(400);
+    await expect(enableOnRetail.json()).resolves.toMatchObject({ error: { code: 'INVALID_BOOKING_CONFIG' } });
+
+    const activityQuery = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      or: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({
+        data: {
+          id: productId,
+          outlet_id: assignedOutletId,
+          product_type: 'activity',
+          requires_booking: true,
+          ticket_entry_policy: 'multi_entry',
+          ticket_entry_limit: 5,
+          ticket_validity_days: 30,
+          updated_at: '2026-12-11T00:00:00Z',
+        },
+        error: null,
+      }),
+    };
+    mocks.from.mockReturnValueOnce(activityQuery);
+
+    const switchTypeWithoutDisablingBooking = await PATCH(
+      new Request('http://localhost', { method: 'PATCH', body: JSON.stringify({ productType: 'product' }) }),
+      { params: Promise.resolve({ vendorId, productId }) },
+    );
+    expect(switchTypeWithoutDisablingBooking.status).toBe(400);
+    await expect(switchTypeWithoutDisablingBooking.json()).resolves.toMatchObject({ error: { code: 'INVALID_BOOKING_CONFIG' } });
+  });
+
+  it('allows switching a bookable activity to a physical product when requiresBooking is also turned off', async () => {
+    let updatePayload: Record<string, unknown> | undefined;
+    const product = {
+      id: productId,
+      outlet_id: assignedOutletId,
+      product_type: 'activity',
+      requires_booking: true,
+      ticket_entry_policy: 'multi_entry',
+      ticket_entry_limit: 5,
+      ticket_validity_days: 30,
+      review_status: 'approved',
+      status: 'active',
+      updated_at: '2026-12-11T00:00:00Z',
+    };
+    const productQuery = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      or: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: product, error: null }),
+    };
+    const updateQuery = {
+      update: vi.fn().mockImplementation((payload: Record<string, unknown>) => {
+        updatePayload = payload;
+        return updateQuery;
+      }),
+      eq: vi.fn().mockReturnThis(),
+      select: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: { ...product, ...updatePayload }, error: null }),
+    };
+    mocks.from.mockReturnValueOnce(productQuery).mockReturnValueOnce(updateQuery);
+
+    const response = await PATCH(
+      new Request('http://localhost', {
+        method: 'PATCH',
+        body: JSON.stringify({ productType: 'product', requiresBooking: false }),
+      }),
+      { params: Promise.resolve({ vendorId, productId }) },
+    );
+
+    expect(response.status).toBe(200);
+    expect(updatePayload).toMatchObject({
+      product_type: 'product',
+      requires_booking: false,
+      ticket_entry_policy: 'single_entry',
+      ticket_entry_limit: 1,
+      ticket_validity_days: null,
+    });
+  });
 });
 
 describe('GET vendor product variants outlet scope', () => {

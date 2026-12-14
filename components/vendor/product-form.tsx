@@ -7,14 +7,23 @@ import { useState, useEffect } from 'react';
 import { useForm, type FieldErrors } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { productCreateSchema, productUpdateSchema, type ProductCreate } from '@/lib/validation/vendor-schemas';
+import { productCreateBaseSchema, productUpdateBaseSchema, type ProductCreate } from '@/lib/validation/vendor-schemas';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { createClient } from '@/lib/supabase/client';
 import { CheckIcon } from '@solar-icons/react/linear/check';
 import { CloseIcon } from '@solar-icons/react/linear/close';
 import { TrashBinTrashIcon } from '@solar-icons/react/linear/trash-bin-trash';
-import { buildProductFormDefaults, normalizeProductTags, validateProductReviewReadiness } from '@/lib/vendor/product-form-helpers';
+import {
+  BOOKING_UNSUPPORTED_MESSAGE,
+  buildProductFormDefaults,
+  canProductRequireBooking,
+  defaultRequiresBookingForType,
+  normalizeProductTags,
+  usesBookingCapacity,
+  usesStockInventory,
+  validateProductReviewReadiness,
+} from '@/lib/vendor/product-form-helpers';
 import ProductMediaUploader from '@/components/vendor/product-media-uploader';
 import { useActionFeedback } from '@/components/providers/action-feedback';
 import AiWritingAssistant from '@/components/vendor/ai-writing-assistant';
@@ -35,6 +44,14 @@ interface Props {
 type SuggestionField = 'name' | 'description' | 'tags' | 'category';
 const SUGGESTION_FIELDS: SuggestionField[] = ['name', 'description', 'tags', 'category'];
 const ALL_SUGGESTION_PICKS: Record<SuggestionField, boolean> = { name: true, description: true, tags: true, category: true };
+const PRODUCT_TYPE_LABEL_KEYS = {
+  product: 'productForm.types.product',
+  activity: 'productForm.types.activity',
+  experience: 'productForm.types.experience',
+  food: 'productForm.types.food',
+  digital: 'productForm.types.digital',
+  service: 'productForm.types.service',
+} as const;
 
 const FIELD_CLASS =
   'h-10 w-full rounded-xl border border-input bg-card px-3.5 text-sm text-foreground shadow-none outline-none transition-colors placeholder:text-muted-foreground/70 hover:border-foreground/25 focus:border-primary focus:ring-2 focus:ring-primary/15 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 dark:border-border dark:bg-background';
@@ -58,13 +75,21 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
   const [submitIntent, setSubmitIntent] = useState<'draft' | 'review'>('review');
   const [showCoverUrlInput, setShowCoverUrlInput] = useState(false);
   const supabase = createClient();
-  const validationSchema = initialData?.id ? productUpdateSchema : productCreateSchema;
+  const validationSchema = initialData?.id ? productUpdateBaseSchema : productCreateBaseSchema;
   const formSchema = validationSchema.extend({
     tags: z.union([z.string(), z.array(z.string().max(50)).max(20)]).optional(),
+  }).superRefine((data, context) => {
+    if (data.productType && data.requiresBooking === true && !canProductRequireBooking(data.productType)) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['requiresBooking'],
+        message: BOOKING_UNSUPPORTED_MESSAGE,
+      });
+    }
   });
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { register, handleSubmit, getValues, setValue, watch, formState: { errors, isSubmitting, dirtyFields } } = useForm<any>({
+  const { register, handleSubmit, getValues, setValue, setFocus, watch, formState: { errors, isSubmitting, dirtyFields } } = useForm<any>({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     resolver: zodResolver(formSchema) as any,
     shouldFocusError: true,
@@ -73,6 +98,10 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
   // eslint-disable-next-line react-hooks/incompatible-library
   const productType = watch('productType');
   const requiresBooking = watch('requiresBooking');
+  const bookingSupported = canProductRequireBooking(productType);
+  const effectiveRequiresBooking = bookingSupported && Boolean(requiresBooking);
+  const showStockFields = usesStockInventory(productType, effectiveRequiresBooking);
+  const showCapacityField = usesBookingCapacity(productType, effectiveRequiresBooking);
   const ticketEntryPolicy = watch('ticketEntryPolicy');
   const tags = normalizeProductTags(watch('tags'));
   const selectedCategoryId = watch('categoryId');
@@ -99,6 +128,13 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
 
   async function suggestListing() {
     const values = getValues();
+    const trimmedName = String(values.name || '').trim();
+    if (trimmedName.length < 2) {
+      setSuggestionMessage(null);
+      setSuggestionError(t('productForm.aiNameRequired'));
+      setFocus('name');
+      return;
+    }
     const outlet = outlets.find((item) => item.id === values.outletId);
     setSuggesting(true);
     setSuggestionMessage(null);
@@ -108,7 +144,7 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          name: values.name,
+          name: trimmedName,
           productType: values.productType,
           location: [outlet?.city, outlet?.state].filter(Boolean).join(', '),
           description: values.description,
@@ -119,7 +155,11 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
         }),
       });
       const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error?.message || t('productForm.aiUnavailable'));
+      if (!response.ok) {
+        const detail = payload?.error?.details?.fieldErrors;
+        const fieldMessage = detail && Object.values(detail).flat().find(Boolean);
+        throw new Error(String(fieldMessage || payload?.error?.message || t('productForm.aiUnavailable')));
+      }
       const suggestion = payload.data?.suggestion;
       if (!suggestion) throw new Error(t('productForm.aiNoSuggestion'));
       setSuggestionDraft(suggestion);
@@ -161,16 +201,19 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
   async function onSubmit(data: any, intent: 'draft' | 'review') {
     setServerError(null);
     const normalizedTags = normalizeProductTags(data.tags);
+    const normalizedRequiresBooking = canProductRequireBooking(data.productType) && Boolean(data.requiresBooking);
+    const normalizedUsesStock = usesStockInventory(data.productType, normalizedRequiresBooking);
+    const normalizedUsesCapacity = usesBookingCapacity(data.productType, normalizedRequiresBooking);
     const normalizedData = {
       name: String(data.name || '').trim(),
       description: data.description ? String(data.description).trim() : undefined,
       productType: data.productType,
-      requiresBooking: Boolean(data.requiresBooking),
-      ticketEntryPolicy: data.ticketEntryPolicy,
-      ticketEntryLimit: data.requiresBooking && data.ticketEntryPolicy !== 'single_entry'
+      requiresBooking: normalizedRequiresBooking,
+      ticketEntryPolicy: normalizedRequiresBooking ? data.ticketEntryPolicy : 'single_entry',
+      ticketEntryLimit: normalizedRequiresBooking && data.ticketEntryPolicy !== 'single_entry'
         ? Number(data.ticketEntryLimit)
         : 1,
-      ticketValidityDays: data.requiresBooking && data.ticketEntryPolicy === 'multi_entry'
+      ticketValidityDays: normalizedRequiresBooking && data.ticketEntryPolicy === 'multi_entry'
         ? Number(data.ticketValidityDays)
         : undefined,
       basePrice: Number(data.basePrice),
@@ -179,19 +222,20 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
       coverUrl: data.coverUrl || undefined,
       tags: normalizedTags.length ? normalizedTags : undefined,
       submissionMode: intent,
-      availableStock: data.availableStock === '' || data.availableStock == null ? undefined : Number(data.availableStock),
-      lowStockThreshold: data.lowStockThreshold === '' || data.lowStockThreshold == null ? undefined : Number(data.lowStockThreshold),
-      defaultCapacity: data.defaultCapacity === '' || data.defaultCapacity == null ? undefined : Number(data.defaultCapacity),
-      digitalAssetUrl: data.digitalAssetUrl || undefined,
-      digitalAssetName: data.digitalAssetName || undefined,
-      digitalAssetType: data.digitalAssetType || undefined,
-      digitalAssetSize: data.digitalAssetSize == null ? undefined : Number(data.digitalAssetSize),
+      availableStock: !normalizedUsesStock || data.availableStock === '' || data.availableStock == null ? undefined : Number(data.availableStock),
+      lowStockThreshold: !normalizedUsesStock || data.lowStockThreshold === '' || data.lowStockThreshold == null ? undefined : Number(data.lowStockThreshold),
+      defaultCapacity: !normalizedUsesCapacity || data.defaultCapacity === '' || data.defaultCapacity == null ? undefined : Number(data.defaultCapacity),
+      digitalAssetUrl: data.productType === 'digital' && data.digitalAssetUrl ? data.digitalAssetUrl : undefined,
+      digitalAssetName: data.productType === 'digital' ? (data.digitalAssetName || undefined) : undefined,
+      digitalAssetType: data.productType === 'digital' ? (data.digitalAssetType || undefined) : undefined,
+      digitalAssetSize: data.productType === 'digital' && data.digitalAssetSize != null ? Number(data.digitalAssetSize) : undefined,
       gallery: gallery.length ? gallery : undefined,
       ...(initialData?.id ? {} : { outletId: data.outletId }),
     };
     if (intent === 'review' && !initialData?.id) {
       const readinessErrors = validateProductReviewReadiness({
         productType: normalizedData.productType,
+        requiresBooking: normalizedData.requiresBooking,
         coverUrl: normalizedData.coverUrl,
         availableStock: normalizedData.availableStock,
         defaultCapacity: normalizedData.defaultCapacity,
@@ -335,7 +379,15 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
         <div className="space-y-4">
           <div>
             <label className={LABEL_CLASS}>{t('productForm.nameRequired')}</label>
-            <Input {...register('name')} placeholder={t('productForm.namePlaceholder')} className={FIELD_CLASS} />
+            <Input
+              {...register('name', {
+                onChange: () => {
+                  if (suggestionError) setSuggestionError(null);
+                },
+              })}
+              placeholder={t('productForm.namePlaceholder')}
+              className={FIELD_CLASS}
+            />
             {errors.name && <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{typeof errors.name.message === "string" ? errors.name.message : null}</p>}
           </div>
 
@@ -352,7 +404,23 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
           <div className="grid gap-4 sm:grid-cols-3">
             <div>
               <label className={LABEL_CLASS}>{t('productForm.typeRequired')}</label>
-              <select {...register('productType')} className={FIELD_CLASS}>
+              <select
+                {...register('productType', {
+                  onChange: (event) => {
+                    const nextType = String(event.target.value);
+                    if (!canProductRequireBooking(nextType)) {
+                      setValue('requiresBooking', false, { shouldDirty: true, shouldValidate: true });
+                      setValue('ticketEntryPolicy', 'single_entry', { shouldDirty: true });
+                      setValue('ticketEntryLimit', 1, { shouldDirty: true });
+                      setValue('ticketValidityDays', 30, { shouldDirty: true });
+                      setValue('defaultCapacity', undefined, { shouldDirty: true });
+                    } else if (!canProductRequireBooking(productType)) {
+                      setValue('requiresBooking', defaultRequiresBookingForType(nextType), { shouldDirty: true, shouldValidate: true });
+                    }
+                  },
+                })}
+                className={FIELD_CLASS}
+              >
                 <option value="product">{t('productForm.types.product')}</option>
                 <option value="activity">{t('productForm.types.activity')}</option>
                 <option value="experience">{t('productForm.types.experience')}</option>
@@ -483,7 +551,7 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
 
         {/* Section 3: Outlet & booking */}
         <div className="space-y-4 border-t border-[#F1F3F7] pt-5 dark:border-border">
-          <div className="grid gap-4 sm:grid-cols-2 sm:items-end">
+          <div className={bookingSupported ? 'grid gap-4 sm:grid-cols-2 sm:items-end' : 'space-y-4'}>
             <div>
               <label className={LABEL_CLASS}>{t('productForm.outletRequired')}</label>
               {initialData?.id ? (
@@ -501,13 +569,15 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
                 </>
               )}
             </div>
-            <label className="flex h-10 cursor-pointer items-center gap-2.5 rounded-xl border border-input bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:border-foreground/25 dark:border-border dark:bg-background">
-              <input type="checkbox" {...register('requiresBooking')} className="size-4 rounded border-border accent-primary" />
-              <span>{t('productForm.requiresBooking')}</span>
-            </label>
+            {bookingSupported && (
+              <label className="flex h-10 cursor-pointer items-center gap-2.5 rounded-xl border border-input bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:border-foreground/25 dark:border-border dark:bg-background">
+                <input type="checkbox" {...register('requiresBooking')} className="size-4 rounded border-border accent-primary" />
+                <span>{t('productForm.requiresBooking')}</span>
+              </label>
+            )}
           </div>
 
-          {requiresBooking && (
+          {effectiveRequiresBooking && (
             <div className="space-y-3 rounded-xl border border-border bg-muted/60 p-4 dark:bg-secondary/40">
               <div>
                 <p className="text-sm font-semibold text-foreground">{t('productForm.ticketAdmission')}</p>
@@ -547,10 +617,14 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
         <div className="space-y-4 border-t border-[#F1F3F7] pt-5 dark:border-border">
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-sm font-semibold text-foreground">{t('productForm.availability')}</h3>
-            <span className="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">{productType}</span>
+            <span className="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+              {productType in PRODUCT_TYPE_LABEL_KEYS
+                ? t(PRODUCT_TYPE_LABEL_KEYS[productType as keyof typeof PRODUCT_TYPE_LABEL_KEYS])
+                : productType}
+            </span>
           </div>
 
-          {['product', 'food'].includes(productType) && !requiresBooking && (
+          {showStockFields && (
             initialData?.id && initialData.inventorySetupSingleEntry === false ? (
               <p className="rounded-xl bg-amber-50/90 px-3.5 py-2.5 text-xs leading-5 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200" role="status">
                 {t('productForm.variantStockHint')}
@@ -589,7 +663,7 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
             )
           )}
 
-          {['activity', 'experience', 'service'].includes(productType) && (
+          {showCapacityField && (
             <div>
               <label className={LABEL_CLASS}>{t('productForm.defaultCapacity')}</label>
               <Input
