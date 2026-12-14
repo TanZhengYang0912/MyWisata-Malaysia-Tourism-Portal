@@ -33,7 +33,7 @@ import { formatMYR } from "@/lib/i18n/format";
 import { CustomerPageShell } from "@/components/customer/customer-page-shell";
 import { MyPassTrigger } from "@/components/customer/my-pass-dialog";
 import { HoldCountdown } from "@/components/customer/hold-countdown";
-import { RefundRequestDialog } from "@/components/customer/refund-request-dialog";
+import { formatRefundItemLabel, pendingRefundStatus, type PublicRefundStatus, RefundRequestDialog } from "@/components/customer/refund-request-dialog";
 import { useAuth } from "@/components/providers/auth";
 import { useSupportChat } from "@/components/providers/support-chat";
 import { formatOrderReference } from "@/lib/checkout/order-reference";
@@ -58,13 +58,6 @@ function dateTimeLabel(value: string, locale: string) {
     timeZone: "Asia/Kuala_Lumpur",
   });
 }
-
-type PublicRefundStatus = {
-  status: "pending" | "approved" | "processed" | "rejected" | "failed" | "unknown";
-  amount: number;
-  createdAt: string;
-  processedAt: string | null;
-};
 
 function orderType(order: Order): "booking" | "product" | "mixed" {
   const hasBooking = order.items.some((item) => Boolean(item.slotStartsAt));
@@ -125,11 +118,11 @@ function OrderStatusDot({ status, refundedLabel }: { status: string; refundedLab
     ? refundedLabel
     : (STATUS_LABEL_KEYS[status] ? t(STATUS_LABEL_KEYS[status]) : status);
   const tone = status === "PAID" || status === "COMPLETED"
-    ? { dot: "bg-emerald-500", text: "text-emerald-700 dark:text-emerald-300" }
+    ? { dot: "bg-emerald-600/80 dark:bg-emerald-400", text: "text-emerald-800/90 dark:text-emerald-300" }
     : status === "PENDING_PAYMENT"
-      ? { dot: "bg-amber-500", text: "text-amber-700 dark:text-amber-300" }
+      ? { dot: "bg-amber-500/85 dark:bg-amber-400", text: "text-amber-800/90 dark:text-amber-300" }
       : status === "CANCELLED"
-        ? { dot: "bg-rose-500", text: "text-rose-700 dark:text-rose-300" }
+        ? { dot: "bg-rose-500/75 dark:bg-rose-400", text: "text-rose-800/80 dark:text-rose-300" }
         : { dot: "bg-slate-400", text: "text-muted-foreground" };
 
   return (
@@ -167,6 +160,7 @@ export default function OrderDetailPage() {
 
   const [refundModalOpen, setRefundModalOpen] = useState(false);
   const [refundMessage, setRefundMessage] = useState<string | null>(null);
+  const [refundDialogError, setRefundDialogError] = useState<string | null>(null);
   const [requestingRefund, setRequestingRefund] = useState(false);
   const [refundStatus, setRefundStatus] = useState<PublicRefundStatus | null>(null);
   const [refundStatusUnavailable, setRefundStatusUnavailable] = useState(false);
@@ -291,7 +285,9 @@ export default function OrderDetailPage() {
     if (reasonCode !== "other" && fullReason.length < 1) return;
     if (reasonCode === "other" && fullReason.length < 5) return;
 
+    const generation = orderLoadGeneration.current;
     setRequestingRefund(true);
+    setRefundDialogError(null);
     setRefundMessage(null);
 
     try {
@@ -301,19 +297,22 @@ export default function OrderDetailPage() {
         body: JSON.stringify({ reason: fullReason, ...(reasonCode ? { reasonCode } : {}) }),
       });
       const payload = await response.json().catch(() => ({}));
+      if (generation !== orderLoadGeneration.current) return;
       if (response.ok) {
+        setRefundDialogError(null);
         setRefundMessage(tCustomer("ui.orders.refundSubmitted"));
         setRefundModalOpen(false);
+        setRefundStatus(pendingRefundStatus(payload?.data, order.total));
+        setRefundStatusUnavailable(false);
         const refreshed = await fetch(`/api/customer/orders/${order.id}`, { cache: "no-store" }).then(async (result) => result.ok ? (await result.json()).data as { refundStatus: PublicRefundStatus | null; refundStatusUnavailable: boolean } : null).catch(() => null);
-        if (refreshed) {
+        if (generation === orderLoadGeneration.current && refreshed?.refundStatus && !refreshed.refundStatusUnavailable) {
           setRefundStatus(refreshed.refundStatus);
-          setRefundStatusUnavailable(refreshed.refundStatusUnavailable);
         }
       } else {
-        setRefundMessage(payload.error?.message ?? tCustomer("ui.orders.refundError"));
+        setRefundDialogError(payload.error?.message ?? tCustomer("ui.orders.refundError"));
       }
     } catch {
-      setRefundMessage(tCustomer("ui.orders.refundError"));
+      setRefundDialogError(tCustomer("ui.orders.refundError"));
     } finally {
       setRequestingRefund(false);
     }
@@ -899,8 +898,12 @@ export default function OrderDetailPage() {
                   {isPaid && !["pending", "approved", "processed"].includes(refundStatus?.status ?? "") && (
                     <button
                       type="button"
-                      onClick={() => setRefundModalOpen(true)}
-                      className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-slate-100/80 px-4 text-sm font-medium text-slate-700 transition hover:bg-amber-50 hover:text-amber-800 active:scale-[0.985] dark:bg-secondary/40 dark:text-muted-foreground dark:hover:bg-amber-950/35 dark:hover:text-amber-300"
+                      onClick={() => {
+                        setRefundMessage(null);
+                        setRefundDialogError(null);
+                        setRefundModalOpen(true);
+                      }}
+                      className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-slate-200/85 bg-white px-4 text-sm font-medium text-muted-foreground shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition hover:border-slate-300 hover:bg-slate-50 hover:text-foreground active:scale-[0.985] dark:border-border dark:bg-secondary/40 dark:hover:bg-secondary dark:hover:text-foreground"
                     >
                       <RotateCcw size={14} aria-hidden="true" />
                       <span>{tCustomer("ui.actions.requestRefund")}</span>
@@ -928,10 +931,14 @@ export default function OrderDetailPage() {
         summary={`${formatOrderReference(order.id, order.displayId)} · ${formatMYR(order.total)}`}
         items={order.items.map((item) => ({
           qty: item.qty,
-          label: `${item.activityName}${item.variantLabel ? ` (${item.variantLabel})` : ""}`,
+          label: formatRefundItemLabel(item.activityName, item.variantLabel),
         }))}
         submitting={requestingRefund}
-        onCancel={() => setRefundModalOpen(false)}
+        error={refundDialogError}
+        onCancel={() => {
+          setRefundDialogError(null);
+          setRefundModalOpen(false);
+        }}
         onConfirm={(reason, code) => void handleRefundSubmit(reason, code)}
       />
 

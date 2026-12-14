@@ -1,13 +1,13 @@
 import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { createServiceClient } from '@/lib/supabase/service';
-import { apiOk, apiFail } from '@/lib/validation/schemas';
+import { apiOk, apiFail, databaseUuidSchema } from '@/lib/validation/schemas';
 import { getAdminAffiliateAttributionPage } from '@/lib/affiliate/admin-stats';
 import { z } from 'zod';
 
 const cursorSchema = z.object({
   sortValue: z.string().max(400),
   createdAt: z.string().datetime({ offset: true }),
-  id: z.string().uuid(),
+  id: databaseUuidSchema,
 }).strict();
 const sortKeySchema = z.enum(['createdAt', 'userName', 'productName', 'status']);
 const sortDirSchema = z.enum(['asc', 'desc']);

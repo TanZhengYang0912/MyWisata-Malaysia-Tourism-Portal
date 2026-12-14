@@ -72,7 +72,7 @@ export async function GET(request: Request, { params }: Props) {
 
   if (linkedOrderId) query = query.eq('id', linkedOrderId);
 
-  if (fulfilStatus === 'attention') {
+  if (fulfilStatus === 'attention' || fulfilStatus === 'pending') {
     query = query.in('order_items.fulfil_status', ['pending', 'ready']);
   } else if (fulfilStatus) {
     query = query.eq('order_items.fulfil_status', fulfilStatus);
@@ -116,7 +116,7 @@ export async function GET(request: Request, { params }: Props) {
   const { data, error, count } = await query.range((page - 1) * pageSize, page * pageSize - 1);
   if (error) return apiFail('DB_ERROR', 'Failed to load orders', 500);
 
-  const stats = { attention: 0, ready: 0, fulfilled: 0, totalSales: 0 };
+  const stats = { attention: 0, fulfilled: 0, totalSales: 0 };
   let computedStatsFromFullSet = false;
   try {
       const statsBase = supabase.from('orders');
@@ -129,7 +129,7 @@ export async function GET(request: Request, { params }: Props) {
           .eq('order_items.vendor_id', vendorId)
           .in('order_items.outlet_id', outletIds);
         if (linkedOrderId) statsQuery = statsQuery.eq('id', linkedOrderId);
-        if (fulfilStatus === 'attention') {
+        if (fulfilStatus === 'attention' || fulfilStatus === 'pending') {
           statsQuery = statsQuery.in('order_items.fulfil_status', ['pending', 'ready']);
         } else if (fulfilStatus) {
           statsQuery = statsQuery.eq('order_items.fulfil_status', fulfilStatus);
@@ -149,10 +149,8 @@ export async function GET(request: Request, { params }: Props) {
               if (scoped.length > 0) {
                 if (scoped.every((item) => item.fulfil_status === 'fulfilled')) derivedStatus = 'fulfilled';
                 else if (scoped.every((item) => item.fulfil_status === 'cancelled')) derivedStatus = 'cancelled';
-                else if (scoped.every((item) => item.fulfil_status === 'ready' || item.fulfil_status === 'fulfilled')) derivedStatus = 'ready';
               }
               if (derivedStatus === 'pending' || row.status === 'pending_payment') stats.attention += 1;
-              else if (derivedStatus === 'ready') stats.ready += 1;
               else if (derivedStatus === 'fulfilled') stats.fulfilled += 1;
               stats.totalSales += scoped.reduce((sum, item) => sum + Number(item.line_total || 0), 0);
             }
@@ -182,7 +180,6 @@ export async function GET(request: Request, { params }: Props) {
     if (vendorItems.length > 0) {
       if (vendorItems.every((item: { fulfil_status: string }) => item.fulfil_status === 'fulfilled')) fulfil_status = 'fulfilled';
       else if (vendorItems.every((item: { fulfil_status: string }) => item.fulfil_status === 'cancelled')) fulfil_status = 'cancelled';
-      else if (vendorItems.every((item: { fulfil_status: string }) => item.fulfil_status === 'ready' || item.fulfil_status === 'fulfilled')) fulfil_status = 'ready';
     }
 
     return {
@@ -202,7 +199,6 @@ export async function GET(request: Request, { params }: Props) {
   if (!computedStatsFromFullSet) {
     for (const order of items) {
       if (order.vendor_fulfil_status === 'pending' || order.status === 'pending_payment') stats.attention += 1;
-      else if (order.vendor_fulfil_status === 'ready') stats.ready += 1;
       else if (order.vendor_fulfil_status === 'fulfilled') stats.fulfilled += 1;
       stats.totalSales += Number(order.vendor_total) || 0;
     }

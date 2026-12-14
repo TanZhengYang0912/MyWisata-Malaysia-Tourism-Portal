@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { authorizeVendor } from "@/lib/vendor-authorization";
-import { apiFail, apiOk, parseBody } from "@/lib/validation/schemas";
+import { apiFail, apiOk, parseBody, databaseUuidSchema } from "@/lib/validation/schemas";
 import {
   buildOutletManagerInvitationLink,
   hashInvitationToken,
@@ -11,7 +11,7 @@ import {
 interface Props { params: Promise<{ vendorId: string }> }
 
 const invitationSchema = z.object({
-  outletId: z.string().uuid(),
+  outletId: databaseUuidSchema,
   email: z.string().trim().email().max(255),
 }).strict();
 

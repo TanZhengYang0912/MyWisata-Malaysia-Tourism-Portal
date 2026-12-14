@@ -53,7 +53,7 @@ export function CardFrame({
   meta?: ReactNode;
   /** The title text (plain text keeps the native tooltip). */
   title: ReactNode;
-  /** Sits beside the title above the card link, e.g. the translation toggle. */
+  /** Sits directly below the title above the card link, e.g. the translation toggle. */
   titleControl?: ReactNode;
   description?: ReactNode;
   info?: ReactNode;
@@ -83,19 +83,21 @@ export function CardFrame({
       </div>
       <div className={`flex min-w-0 flex-1 flex-col pt-3.5 ${place ? "max-sm:pt-3.5 md:pl-6 md:pt-0" : ""}`}>
         {meta && <p className="mb-1 truncate text-xs text-muted-foreground max-sm:text-[11px]">{meta}</p>}
-        <div className="flex min-w-0 items-start gap-1">
-          <h3
-            className="line-clamp-2 h-[2.36em] min-w-0 flex-1 font-[family-name:var(--font-display)] text-[21px] font-semibold leading-[1.18] tracking-[-0.01em] text-primary max-sm:text-base"
-            title={typeof title === "string" ? title : undefined}
-          >
-            {href ? (
-              <Link href={href} onClick={onNavigate} data-card-link="" className="bg-[linear-gradient(currentColor,currentColor)] bg-[length:0_2px] bg-[position:0_100%] bg-no-repeat transition-[background-size] duration-[250ms] after:absolute after:inset-0 after:z-[1] after:rounded-[6px] after:content-[''] hover:bg-[length:100%_2px] focus-visible:bg-[length:100%_2px] focus-visible:outline-none motion-reduce:transition-none">
-                {title}
-              </Link>
-            ) : title}
-          </h3>
-          {titleControl && <div className="relative z-20 shrink-0">{titleControl}</div>}
-        </div>
+        <h3
+          className="line-clamp-2 h-[2.36em] min-w-0 font-[family-name:var(--font-display)] text-[21px] font-semibold leading-[1.18] tracking-[-0.01em] text-primary max-sm:text-base"
+          title={typeof title === "string" ? title : undefined}
+        >
+          {href ? (
+            <Link href={href} onClick={onNavigate} data-card-link="" className="bg-[linear-gradient(currentColor,currentColor)] bg-[length:0_2px] bg-[position:0_100%] bg-no-repeat transition-[background-size] duration-[250ms] after:absolute after:inset-0 after:z-[1] after:rounded-[6px] after:content-[''] hover:bg-[length:100%_2px] focus-visible:bg-[length:100%_2px] focus-visible:outline-none motion-reduce:transition-none">
+              {title}
+            </Link>
+          ) : title}
+        </h3>
+        {titleControl && (
+          <div className="relative z-20 mt-1 flex w-fit max-w-full flex-wrap items-baseline gap-x-1.5 gap-y-0.5 leading-tight [&>*]:ml-0">
+            {titleControl}
+          </div>
+        )}
         {description && <div className={`mt-2 text-xs leading-[1.65] text-muted-foreground ${place ? "max-sm:text-sm max-sm:leading-[1.7]" : "max-sm:text-[11px]"}`}>{description}</div>}
         {info && (footer ? <div className={`mt-2.5 ${INFO_TEXT}`}>{info}</div> : <LastRow className={INFO_TEXT}>{info}</LastRow>)}
         {footer && <LastRow>{footer}</LastRow>}

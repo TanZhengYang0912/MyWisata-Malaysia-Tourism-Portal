@@ -176,7 +176,7 @@ export function CustomerHomeClient({
         )}
 
         {!isGuest && forYouItems.length > 0 && (
-          <section aria-labelledby="for-you-heading" className="mt-12 rounded-[28px] border border-border/70 bg-secondary/35 p-4 sm:p-6 lg:p-7">
+          <section aria-labelledby="for-you-heading" className="mt-12">
             <CustomerSectionHeader id="for-you-heading" icon={<Sparkles size={19} className="text-primary" aria-hidden="true" />} title={t("ui.home.forYou")} action={<SeeMoreLink href="/customer/for-you" />} />
             <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
               {forYouItems.map((activity) => (

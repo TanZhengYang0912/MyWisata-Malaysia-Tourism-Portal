@@ -2,14 +2,14 @@ import { recipientEmailLocale } from '@/lib/email/locale';
 import { vendorInviteCopy } from '@/lib/email/copy';
 import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { createServiceClient } from '@/lib/supabase/service';
-import { parseBody, apiFail, apiOk } from '@/lib/validation/schemas';
+import { parseBody, apiFail, apiOk, databaseUuidSchema } from '@/lib/validation/schemas';
 import { createRecommendationInviteToken } from '@/lib/recommendations/invite-token';
 import { sendCustomVendorEmail } from '@/lib/email/sender';
 import { z } from 'zod';
 
 const schema = z
   .object({
-    recommendationId: z.string().uuid(),
+    recommendationId: databaseUuidSchema,
     email: z.string().trim().email().max(255),
     // Custom, admin-edited subject/body from the "Invite Vendor" modal's AI
     // draft (see lib/recommendations/invite-draft.ts). Optional — omitting

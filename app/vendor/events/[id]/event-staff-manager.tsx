@@ -8,6 +8,7 @@ import { RefreshIcon } from '@solar-icons/react/linear/refresh';
 import { RestartIcon } from '@solar-icons/react/linear/restart';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { VendorCustomerAvatar } from '@/components/vendor/vendor-primitives';
 import { useActionFeedback } from '@/components/providers/action-feedback';
 import { useAppDialog } from '@/components/providers/app-dialog';
 import { formatDate } from '@/lib/i18n/format';
@@ -129,9 +130,12 @@ export function EventStaffManager({ vendorId, locationId }: Props) {
 
   const memberRow = (member: StaffMember, actions: ReactNode) => (
     <li key={member.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-3 first:pt-1 last:pb-1">
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium text-foreground">{member.displayName}</p>
-        <p className="truncate text-xs text-muted-foreground">{member.email} <span aria-hidden="true">·</span> {t('ui.events.staff.joinedAt', { date: date(member.joinedAt) })}</p>
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <VendorCustomerAvatar name={member.displayName} size="sm" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium text-foreground">{member.displayName}</p>
+          <p className="truncate text-xs text-muted-foreground">{member.email} <span aria-hidden="true">·</span> {t('ui.events.staff.joinedAt', { date: date(member.joinedAt) })}</p>
+        </div>
       </div>
       <div className="flex shrink-0 items-center gap-2">{actions}</div>
     </li>
@@ -157,28 +161,30 @@ export function EventStaffManager({ vendorId, locationId }: Props) {
       ) : (
         <>
           {link ? (
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2">
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-foreground/[0.035] p-2 sm:p-1.5 sm:pl-3 dark:bg-white/[0.05]">
                 <Input
                   readOnly
                   value={joinUrl}
                   aria-label={t('ui.events.staff.title')}
-                  className="h-10 min-w-0 flex-1 basis-full rounded-lg border-[#D1D5DB] bg-card font-mono text-xs text-foreground shadow-none sm:basis-0 dark:border-border dark:bg-card"
                   onFocus={(event) => event.currentTarget.select()}
+                  className="h-8 min-w-0 basis-full border-0 bg-transparent px-2 font-mono text-xs text-foreground/80 shadow-none focus-visible:ring-1 sm:basis-0 sm:flex-1"
                 />
-                <Button type="button" size="sm" disabled={busy} className="h-10 px-3.5" onClick={() => void copyLink()}>
-                  <CopyIcon size={14} aria-hidden="true" /> {t('ui.events.staff.copyLink')}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={busy}
-                  className="h-10 px-3.5"
-                  onClick={() => void saveLink(true)}
-                >
-                  <RestartIcon size={14} aria-hidden="true" /> {t('ui.events.staff.resetLink')}
-                </Button>
+                <div className="flex shrink-0 items-center gap-1">
+                  <Button type="button" size="sm" disabled={busy} className="h-8 rounded-full px-3.5 text-xs" onClick={() => void copyLink()}>
+                    <CopyIcon size={13} aria-hidden="true" /> {t('ui.events.staff.copyLink')}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy}
+                    className="h-8 rounded-full px-3 text-xs text-muted-foreground hover:text-foreground"
+                    onClick={() => void saveLink(true)}
+                  >
+                    <RestartIcon size={13} aria-hidden="true" /> {t('ui.events.staff.resetLink')}
+                  </Button>
+                </div>
               </div>
               <p className="text-xs text-muted-foreground">{t('ui.events.staff.validUntil', { date: date(link.expiresAt) })}</p>
             </div>
@@ -189,7 +195,7 @@ export function EventStaffManager({ vendorId, locationId }: Props) {
                 size="sm"
                 variant="outline"
                 disabled={busy}
-                className="h-9 px-3.5 text-xs font-semibold"
+                className="h-9 rounded-full px-3.5 text-xs font-semibold"
                 onClick={() => void saveLink(false)}
               >
                 {t('ui.events.staff.createLink')}
@@ -198,11 +204,11 @@ export function EventStaffManager({ vendorId, locationId }: Props) {
           )}
 
           {pending.length > 0 && (
-            <div className="space-y-1.5 border-t border-[#F1F3F7] pt-3.5 dark:border-border">
+            <div className="space-y-1.5 border-t border-border/60 pt-4">
               <h4 className="text-xs font-semibold text-muted-foreground">
                 {t('ui.events.staff.pendingTitle', { count: pending.length })}
               </h4>
-              <ul className="divide-y divide-[#F1F3F7] dark:divide-border">
+              <ul className="divide-y divide-border/60">
                 {pending.map((member) => memberRow(member, (
                   <>
                     <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void remove(member)}>
@@ -220,20 +226,20 @@ export function EventStaffManager({ vendorId, locationId }: Props) {
           {active.length === 0 && pending.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t('ui.events.staff.membersEmpty')}</p>
           ) : active.length > 0 && (
-            <div className="space-y-1.5 border-t border-[#F1F3F7] pt-3.5 dark:border-border">
+            <div className="space-y-1.5 border-t border-border/60 pt-4">
               {pending.length > 0 && (
                 <h4 className="text-xs font-semibold text-muted-foreground">
                   {t('ui.events.staff.activeTitle', { count: active.length })}
                 </h4>
               )}
-              <ul className="divide-y divide-[#F1F3F7] dark:divide-border">
+              <ul className="divide-y divide-border/60">
                 {active.map((member) => memberRow(member, (
                   <Button
                     type="button"
                     size="sm"
                     variant="ghost"
                     disabled={busy}
-                    className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                    className="h-8 rounded-full px-3 text-xs text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                     onClick={() => void remove(member)}
                   >
                     {t('ui.events.staff.remove')}
@@ -244,16 +250,16 @@ export function EventStaffManager({ vendorId, locationId }: Props) {
           )}
 
           {removed.length > 0 && (
-            <details className="group border-t border-[#F1F3F7] pt-3 dark:border-border">
+            <details className="group border-t border-border/60 pt-3">
               <summary className="cursor-pointer list-none rounded text-xs font-semibold text-muted-foreground outline-none transition-colors duration-150 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 [&::-webkit-details-marker]:hidden">
                 <span className="inline-flex items-center gap-1">
                   <AltArrowDownIcon size={14} aria-hidden="true" className="transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none" />
                   {t('ui.events.staff.removedTitle', { count: removed.length })}
                 </span>
               </summary>
-              <ul className="mt-2 divide-y divide-[#F1F3F7] dark:divide-border">
+              <ul className="mt-2 divide-y divide-border/60">
                 {removed.map((member) => memberRow(member, (
-                  <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void grant(member, 'restore')}>
+                  <Button type="button" size="sm" variant="outline" disabled={busy} className="h-8 rounded-full px-3 text-xs" onClick={() => void grant(member, 'restore')}>
                     {t('ui.events.staff.restore')}
                   </Button>
                 )))}

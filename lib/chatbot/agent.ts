@@ -14,6 +14,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
+import { databaseUuidSchema } from '@/lib/validation/uuid';
 import { callGeminiAgent, type GeminiContent, type GeminiFunctionDeclaration } from '@/lib/admin-ai/gemini';
 import { getCachedComputedActivities } from '@/lib/cache/catalogue-cache';
 import { filterComputedActivities } from '@/backend/domains/catalogue';
@@ -235,7 +236,7 @@ async function latestRefunds(service: SupabaseClient, orderIds: string[]) {
 const canRefund = (status: string, refund: string | undefined) => (status === 'paid' || status === 'completed') && !ACTIVE_REFUND.has(refund ?? '');
 
 const refundArgs = z.object({
-  order_id: z.string().uuid(),
+  order_id: databaseUuidSchema,
   reason_code: z.enum(REFUND_REASON_CODES),
   reason: z.string().trim().min(1).max(500),
 }).refine((a) => a.reason_code !== 'other' || a.reason.length >= 5);

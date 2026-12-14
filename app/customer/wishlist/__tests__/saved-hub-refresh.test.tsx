@@ -76,8 +76,8 @@ it('defers a hidden owner-snapshot request until the window returns', async () =
   await act(async () => { await vi.advanceTimersByTimeAsync(250); });
   expect(state.refresh).toHaveBeenCalledTimes(1);
 });
-it('paginates saved items 12 per page and clamps back when unsaving empties the last page', async () => {
-  const many = Array.from({ length: 13 }, (_, index) => ({
+it('renders saved items in a single-row carousel and windows large collections without multi-row pagination', async () => {
+  const many = Array.from({ length: 20 }, (_, index) => ({
     id: `item-${String(index + 1).padStart(2, '0')}`,
     name: `Experience ${index + 1}`,
     category: 'Activity',
@@ -86,42 +86,31 @@ it('paginates saved items 12 per page and clamps back when unsaving empties the 
   state.wishlist.savedIds = new Set(many.map((item) => item.id));
   await render('A', many);
 
-  expect(container.textContent).toContain('card:item-01');
-  expect(container.textContent).toContain('card:item-12');
-  expect(container.textContent).not.toContain('card:item-13');
-
-  const nextButton = findOne(
+  const carouselTrack = findOne(
     container as unknown as TestNode,
-    (el) => el.tagName === 'BUTTON' && el.getAttribute('aria-label') === 'accessibility.nextPage',
+    (el) => Boolean(el.getAttribute('class')?.includes('mw-card-carousel')) && el.getAttribute('aria-label') === 'ui.wishlist.savedExperiences',
   );
-  await act(async () => nextButton.click());
-  expect(container.textContent).toContain('card:item-13');
-  expect(container.textContent).not.toContain('card:item-01');
-
-  // Un-saving the sole item on page 2 clamps back to page 1.
-  state.wishlist.savedIds = new Set(many.slice(0, 12).map((item) => item.id));
-  await render('A', many);
+  expect(carouselTrack.children).toHaveLength(20);
   expect(container.textContent).toContain('card:item-01');
-  expect(container.textContent).toContain('card:item-12');
-  expect(container.textContent).not.toContain('card:item-13');
+  expect(container.textContent).toContain('card:item-08');
+  expect(container.textContent).not.toContain('card:item-20');
+  expect(container.textContent).not.toContain('ui.wishlist.itemsPages');
 });
-it('paginates saved places 6 per page', async () => {
+it('renders all saved places in a single-row carousel instead of multi-row pagination', async () => {
   const sevenStates = ['Kuala Lumpur', 'Sabah', 'Johor', 'Penang', 'Kedah', 'Sarawak', 'Perak'];
   state.wishlist.savedIds = new Set();
   state.destinations.savedStates = new Set(sevenStates);
   await render('A', []);
 
-  expect(container.textContent).toContain('destination:Kuala Lumpur');
-  expect(container.textContent).toContain('destination:Sarawak');
-  expect(container.textContent).not.toContain('destination:Perak');
-
-  const nextButton = findOne(
+  const carouselTrack = findOne(
     container as unknown as TestNode,
-    (el) => el.tagName === 'BUTTON' && el.getAttribute('aria-label') === 'accessibility.nextPage',
+    (el) => Boolean(el.getAttribute('class')?.includes('mw-card-carousel')) && el.getAttribute('aria-label') === 'ui.wishlist.savedPlaces',
   );
-  await act(async () => nextButton.click());
-  expect(container.textContent).toContain('destination:Perak');
-  expect(container.textContent).not.toContain('destination:Kuala Lumpur');
+  expect(carouselTrack).toBeTruthy();
+  for (const name of sevenStates) {
+    expect(container.textContent).toContain(`destination:${name}`);
+  }
+  expect(container.textContent).not.toContain('ui.wishlist.placesPages');
 });
 it('filters saved places and items with search and restores results when cleared', async () => {
   const sample = [

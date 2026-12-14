@@ -24,19 +24,29 @@ export type CustomerPassVerificationResult =
 
 const MIN_SECRET_LENGTH = 32;
 
-function getSigningSecret(): string {
-  const configured = (
-    process.env.CUSTOMER_PASS_QR_SECRET ||
-    process.env.TICKET_QR_SECRET ||
-    ""
-  ).trim();
-  if (configured.length >= MIN_SECRET_LENGTH) {
-    return configured;
+export class CustomerPassSigningConfigError extends Error {
+  constructor(message = "CUSTOMER_PASS_QR_SECRET must be configured with at least 32 characters") {
+    super(message);
+    this.name = "CustomerPassSigningConfigError";
   }
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("CUSTOMER_PASS_QR_SECRET must be configured with at least 32 characters");
+}
+
+function getSigningSecret(explicit?: string): string {
+  if (explicit !== undefined) {
+    if (explicit.trim().length < MIN_SECRET_LENGTH) throw new CustomerPassSigningConfigError();
+    return explicit.trim();
   }
-  return configured || "mywisata-customer-pass-secret-dev-only-32chars";
+  const primary = process.env.CUSTOMER_PASS_QR_SECRET?.trim();
+  const fallback = process.env.TICKET_QR_SECRET?.trim();
+  for (const secret of [primary, fallback]) {
+    if (secret && secret.length < MIN_SECRET_LENGTH) throw new CustomerPassSigningConfigError();
+  }
+  if (primary) return primary;
+  if (fallback) return fallback;
+  if (process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test") {
+    return "mywisata-customer-pass-secret-dev-only-32chars";
+  }
+  throw new CustomerPassSigningConfigError();
 }
 
 function encode(value: string | Buffer): string {
@@ -53,8 +63,9 @@ export function isCustomerPassToken(rawValue: string): boolean {
 
 export function signCustomerPassToken(
   payload: Omit<CustomerPassTokenPayload, "kind">,
-  secret = getSigningSecret(),
+  secret?: string,
 ): string {
+  const signingSecret = getSigningSecret(secret);
   const fullPayload: CustomerPassTokenPayload = {
     kind: "customer_pass",
     userId: payload.userId,
@@ -63,7 +74,7 @@ export function signCustomerPassToken(
   };
   const encodedPayload = encode(JSON.stringify(fullPayload));
   const signature = encode(
-    createHmac("sha256", secret).update(`v1.pass.${encodedPayload}`).digest(),
+    createHmac("sha256", signingSecret).update(`v1.pass.${encodedPayload}`).digest(),
   );
   return `v1.pass.${encodedPayload}.${signature}`;
 }
@@ -87,9 +98,10 @@ export function issueCustomerPassToken(
 
 export function verifyCustomerPassToken(
   rawValue: string,
-  secret = getSigningSecret(),
+  secret?: string,
   nowSeconds = Math.floor(Date.now() / 1000),
 ): CustomerPassVerificationResult {
+  const signingSecret = getSigningSecret(secret);
   if (!rawValue || typeof rawValue !== "string") {
     return { valid: false, error: "missing_token" };
   }
@@ -104,7 +116,7 @@ export function verifyCustomerPassToken(
     return { valid: false, error: "invalid_token_format" };
   }
 
-  const expected = createHmac("sha256", secret).update(`v1.pass.${encodedPayload}`).digest();
+  const expected = createHmac("sha256", signingSecret).update(`v1.pass.${encodedPayload}`).digest();
   const received = Buffer.from(encodedSignature, "base64url");
   if (expected.length !== received.length || !timingSafeEqual(expected, received)) {
     return { valid: false, error: "invalid_signature" };

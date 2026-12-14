@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
+import { log } from "@/lib/log";
 import { apiFail } from "@/lib/validation/schemas";
-import { issueCustomerPassToken } from "@/lib/customer/my-pass-token";
+import {
+  CustomerPassSigningConfigError,
+  issueCustomerPassToken,
+} from "@/lib/customer/my-pass-token";
 import {
   CustomerPassAggregatorError,
   loadCustomerActivePassOverview,
@@ -45,9 +49,28 @@ export async function GET() {
       },
     );
   } catch (error) {
+    if (error instanceof CustomerPassSigningConfigError) {
+      log("error", "customer_my_pass_signing_config_missing", {
+        userId: user.id,
+        reason: error.name,
+      });
+      return apiFail("PASS_CONFIG_UNAVAILABLE", "Unable to load your pass right now", 503);
+    }
     if (error instanceof CustomerPassAggregatorError) {
+      if (error.status >= 500) {
+        log("error", "customer_my_pass_aggregator_failed", {
+          userId: user.id,
+          code: error.code,
+          status: error.status,
+        });
+      }
       return apiFail(error.code, error.message, error.status);
     }
+    log("error", "customer_my_pass_unexpected_error", {
+      userId: user.id,
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      errorMessage: error instanceof Error ? error.message : String(error),
+    });
     return apiFail("DB_ERROR", "Unable to load your pass right now", 500);
   }
 }

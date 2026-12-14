@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { z } from 'zod';
+import { databaseUuidSchema } from '@/lib/validation/schemas';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { deriveCustomerWalletCapabilities } from '@/lib/wallet/customer-capabilities';
@@ -16,7 +16,7 @@ export async function GET(request: Request) {
   const destinationIdParam = new URL(request.url).searchParams.get('destinationId');
   const parsedDestinationId = destinationIdParam === null
     ? { success: true as const, data: null }
-    : z.string().uuid().safeParse(destinationIdParam);
+    : databaseUuidSchema.safeParse(destinationIdParam);
   if (!parsedDestinationId.success) {
     return NextResponse.json({ error: 'Invalid payout destination' }, { status: 422 });
   }

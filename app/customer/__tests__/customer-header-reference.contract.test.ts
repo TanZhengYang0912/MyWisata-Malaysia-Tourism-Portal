@@ -46,7 +46,7 @@ describe("customer header reference contract", () => {
   });
 
   it("keeps the latest commit utility visibility rules", () => {
-    expect(customerLayoutSource).toContain('<LanguageSwitcher compact shortLabelOnNarrowMobile className="w-15 min-[420px]:w-20 sm:w-28" />');
+    expect(customerLayoutSource).toContain("<CustomerPreferencesMenu />");
     expect(customerLayoutSource).not.toContain('className="hidden md:block"');
     expect(customerLayoutSource).not.toContain("max-md:hidden");
   });
@@ -83,7 +83,13 @@ describe("customer header reference contract", () => {
     expect(customerLayoutSource).toContain("block h-auto sm:hidden");
     expect(customerLayoutSource).toContain("w-[62px] min-[360px]:w-[84px] min-[420px]:w-[94px]");
     expect(customerLayoutSource).toContain("hidden h-auto sm:block sm:w-[240px] lg:w-[140px] xl:w-[320px]");
-    expect(customerLayoutSource).toContain("<CurrencySwitcher compact hideFlagOnNarrowMobile className=\"w-14 min-[360px]:w-16 min-[420px]:w-20 md:w-24\" />");
+    expect(customerLayoutSource).toContain("<CustomerPreferencesMenu />");
+    const preferencesMenuSource = readFileSync(
+      resolve(process.cwd(), "components/customer/customer-preferences-menu.tsx"),
+      "utf8",
+    );
+    expect(preferencesMenuSource).toContain("selectedLanguage.shortLabel");
+    expect(preferencesMenuSource).toContain("max-[419px]:hidden");
   });
 
 });

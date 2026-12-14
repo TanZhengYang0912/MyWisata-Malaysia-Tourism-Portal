@@ -7,12 +7,12 @@ import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { moderateWalletAction } from '@/lib/wallet/moderation-guard';
 import { requestIp } from '@/lib/wallet/request-ip';
 import { walletReasonSchema } from '@/lib/validation/wallet-reason-schemas';
-import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
+import { apiFail, apiOk, parseBody, databaseUuidSchema } from '@/lib/validation/schemas';
 
 export const dynamic = 'force-dynamic';
 
 const approveSchema = z.object({
-  proofId: z.string().uuid(),
+  proofId: databaseUuidSchema,
   note: z.string().trim().min(10).max(500),
   reasonCategory: z.string().trim().min(1),
 }).strict();

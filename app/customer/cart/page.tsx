@@ -105,7 +105,7 @@ function VoucherOptionCard({
 
 export default function CartPage() {
   const { t: tCustomer } = useTranslation("customer");
-  const { items, itemsLoading, itemsLoadError, reloadItems, activities = [], activitiesReady, activitiesFailed, reloadActivities, selectedKeys, selectedItems, toggleSelected, setAllSelected, setGroupSelected, updateQty, removeItem, updateStayDetails, totals } = useCart();
+  const { items, itemsLoading, itemsLoadError, reloadItems, activities = [], activitiesReady, activitiesFailed, reloadActivities, selectedKeys, selectedItems, toggleSelected, setAllSelected, setGroupSelected, updateQty, removeItem, removeItems, updateStayDetails, totals } = useCart();
   const { showFeedback } = useActionFeedback();
   const { currentUser } = useAuth();
   const [code, setCode] = useState("");
@@ -114,6 +114,8 @@ export default function CartPage() {
   const [deepLinkedVoucher, setDeepLinkedVoucher] = useState<{ code: string; claimId: string | null } | null>(null);
   const [voucherError, setVoucherError] = useState<string | null>(null);
   const [cartActionError, setCartActionError] = useState(false);
+  const [removingUnavailable, setRemovingUnavailable] = useState(false);
+  const removingUnavailableRef = useRef(false);
   const [outlets, setOutlets] = useState<Map<string, Outlet>>(new Map());
   const [slotsById, setSlotsById] = useState<Map<string, BookingSlot>>(new Map());
   const [bookingSlotsLoad, setBookingSlotsLoad] = useState<BookingSlotLookupState>({ requestToken: null, status: "loaded" });
@@ -211,33 +213,40 @@ export default function CartPage() {
     const groups = new Map<string, { outletId: string; rows: { item: (typeof items)[number]; index: number }[] }>();
     items.forEach((item, index) => {
       const activity = activities.find((candidate) => candidate.id === item.activityId);
-      if (!activity) return;
-      const outletId = item.outletId ?? activity?.outletId ?? "unavailable";
+      const outletId = activity ? (item.outletId ?? activity.outletId) : "unavailable";
       const group = groups.get(outletId) ?? { outletId, rows: [] };
       group.rows.push({ item, index });
       groups.set(outletId, group);
     });
     const selectableSet = new Set(selectableKeys);
-    return [...groups.values()].map((group) => {
-      const groupSelectableKeys = group.rows.map(({ item }) => cartItemKey(item)).filter((key) => selectableSet.has(key));
-      const selectedCount = groupSelectableKeys.filter((key) => selectedKeys.has(key)).length;
-      const groupSubtotal = group.rows.reduce((sum, { item }) => {
-        if (!selectedKeys.has(cartItemKey(item))) return sum;
-        const activity = activities.find((candidate) => candidate.id === item.activityId);
-        if (!activity) return sum;
-        const price = linePriceFor(activity, item);
-        return sum + price * item.qty;
-      }, 0);
-      return {
-        ...group,
-        outlet: outlets.get(group.outletId),
-        groupSelectableKeys,
-        groupSubtotal,
-        allSelected: groupSelectableKeys.length > 0 && selectedCount === groupSelectableKeys.length,
-        partiallySelected: selectedCount > 0 && selectedCount < groupSelectableKeys.length,
-      };
-    });
+    return [...groups.values()]
+      .sort((a, b) => Number(a.outletId === "unavailable") - Number(b.outletId === "unavailable"))
+      .map((group) => {
+        const groupSelectableKeys = group.rows.map(({ item }) => cartItemKey(item)).filter((key) => selectableSet.has(key));
+        const selectedCount = groupSelectableKeys.filter((key) => selectedKeys.has(key)).length;
+        const groupSubtotal = group.rows.reduce((sum, { item }) => {
+          if (!selectedKeys.has(cartItemKey(item))) return sum;
+          const activity = activities.find((candidate) => candidate.id === item.activityId);
+          if (!activity) return sum;
+          const price = linePriceFor(activity, item);
+          return sum + price * item.qty;
+        }, 0);
+        return {
+          ...group,
+          outlet: outlets.get(group.outletId),
+          groupSelectableKeys,
+          groupSubtotal,
+          allSelected: groupSelectableKeys.length > 0 && selectedCount === groupSelectableKeys.length,
+          partiallySelected: selectedCount > 0 && selectedCount < groupSelectableKeys.length,
+        };
+      });
   }, [items, activities, outlets, selectableKeys, selectedKeys, linePriceFor]);
+
+  const unavailableKeys = useMemo(() => {
+    if (!activitiesReady || activitiesFailed) return [];
+    const activeIds = new Set(activities.map((activity) => activity.id));
+    return items.filter((item) => !activeIds.has(item.activityId)).map(cartItemKey);
+  }, [activities, activitiesFailed, activitiesReady, items]);
 
   const voucherValidationItems = useMemo(
     () => items
@@ -441,6 +450,19 @@ export default function CartPage() {
     catch { setCartActionError(true); }
   }
 
+  async function removeUnavailableItems() {
+    if (unavailableKeys.length === 0 || removingUnavailableRef.current) return;
+    removingUnavailableRef.current = true;
+    setCartActionError(false);
+    setRemovingUnavailable(true);
+    try { await removeItems(unavailableKeys); }
+    catch { setCartActionError(true); }
+    finally {
+      removingUnavailableRef.current = false;
+      setRemovingUnavailable(false);
+    }
+  }
+
 
   return (
     <CustomerPageShell wide className="pb-28 pt-6 sm:pt-8 lg:pb-12">
@@ -498,27 +520,76 @@ export default function CartPage() {
           </div>
 
           <div className="space-y-4">
-            {outletGroups.map((group) => (
+            {!activitiesReady ? (
+              <section
+                role="status"
+                className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white dark:border-border dark:bg-card"
+              >
+                <header className="border-b border-slate-100 px-5 py-3.5 dark:border-border/60">
+                  <span className="text-sm font-medium text-muted-foreground">{tCustomer("ui.cart.loadingItems")}</span>
+                </header>
+                <div className="divide-y divide-slate-100 dark:divide-border/60">
+                  {Array.from({ length: Math.min(items.length, 2) }).map((_, skeletonIndex) => (
+                    <div key={skeletonIndex} className="flex items-start gap-4 px-5 py-5">
+                      <div className="h-16 w-16 shrink-0 animate-pulse rounded-xl bg-slate-100 dark:bg-secondary sm:h-[72px] sm:w-[72px]" />
+                      <div className="min-w-0 flex-1 space-y-2.5 pt-1">
+                        <div className="h-4 w-2/3 animate-pulse rounded-full bg-slate-100 dark:bg-secondary" />
+                        <div className="h-3 w-1/3 animate-pulse rounded-full bg-slate-100 dark:bg-secondary" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ) : outletGroups.map((group) => {
+              const isUnavailableGroup = group.outletId === "unavailable";
+              return (
               <section
                 key={group.outletId}
                 className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white dark:border-border dark:bg-card"
               >
-                <header className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5 dark:border-border/60">
-                  <label className="flex min-w-0 cursor-pointer items-center gap-2.5">
-                    <input
-                      type="checkbox"
-                      ref={(el) => { if (el) el.indeterminate = group.partiallySelected; }}
-                      checked={group.allSelected}
-                      disabled={group.groupSelectableKeys.length === 0}
-                      onChange={(event) => setGroupSelected(group.groupSelectableKeys, event.target.checked)}
-                      aria-label={`Select all items from ${group.outlet?.name ?? "this outlet"}`}
-                      className="h-4 w-4 shrink-0 accent-primary disabled:cursor-not-allowed disabled:opacity-50"
-                    />
-                    <span className="break-words whitespace-normal text-sm font-semibold text-foreground">
-                      {group.outlet?.name ?? tCustomer("ui.cart.unavailableOutlet")}
-                    </span>
-                  </label>
-                  {group.outlet && <SeeMoreLink href={`/customer/outlets/${group.outletId}`} ariaLabel={tCustomer("ui.cart.viewOutlet")} />}
+                <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5 dark:border-border/60">
+                  {isUnavailableGroup ? (
+                    <>
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="break-words whitespace-normal text-sm font-semibold text-foreground">
+                          {tCustomer("ui.cart.unavailableOutlet")}
+                        </span>
+                        <span className="tabular-nums text-xs font-medium text-muted-foreground">
+                          ({group.rows.length})
+                        </span>
+                      </div>
+                      {!activitiesFailed && unavailableKeys.length > 0 && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="shrink-0 rounded-full"
+                          disabled={removingUnavailable}
+                          onClick={() => void removeUnavailableItems()}
+                        >
+                          {tCustomer(removingUnavailable ? "ui.cart.removingUnavailable" : "ui.cart.removeAllUnavailable")}
+                        </Button>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <label className="flex min-w-0 cursor-pointer items-center gap-2.5">
+                        <input
+                          type="checkbox"
+                          ref={(el) => { if (el) el.indeterminate = group.partiallySelected; }}
+                          checked={group.allSelected}
+                          disabled={group.groupSelectableKeys.length === 0}
+                          onChange={(event) => setGroupSelected(group.groupSelectableKeys, event.target.checked)}
+                          aria-label={`Select all items from ${group.outlet?.name ?? "this outlet"}`}
+                          className="h-4 w-4 shrink-0 accent-primary disabled:cursor-not-allowed disabled:opacity-50"
+                        />
+                        <span className="break-words whitespace-normal text-sm font-semibold text-foreground">
+                          {group.outlet?.name ?? tCustomer("ui.cart.unavailableOutlet")}
+                        </span>
+                      </label>
+                      {group.outlet && <SeeMoreLink href={`/customer/outlets/${group.outletId}`} ariaLabel={tCustomer("ui.cart.viewOutlet")} />}
+                    </>
+                  )}
                 </header>
 
                 <div className="divide-y divide-slate-100 dark:divide-border/60">
@@ -741,7 +812,8 @@ export default function CartPage() {
                   </footer>
                 )}
               </section>
-            ))}
+              );
+            })}
           </div>
         </div>
 

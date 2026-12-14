@@ -53,6 +53,9 @@ describe('dashboard sales scope labels', () => {
     );
     expect(emptyAov).toContain('ui.dashboard.home.kpi.noPaidOrders');
     expect(emptyAov.match(/100%/g)).toHaveLength(2);
+    expect(emptyAov).not.toContain('bg-background/90');
+    expect(emptyAov).not.toContain('bg-white/90');
+    expect(emptyAov).not.toContain('data-vp-tab-count');
 
     const freePaidOrder = renderToStaticMarkup(
       <SalesChart

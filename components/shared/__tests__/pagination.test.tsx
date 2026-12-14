@@ -69,7 +69,10 @@ describe("Pagination", () => {
     expect(html).toMatch(/<input[^>]*disabled=""/);
   });
 
-  it("can hide the summary for compact panels", () => {
+  it("can hide the summary for compact panels and center the pager when requested", () => {
     expect(render({ showSummary: false })).not.toContain("of 473 results");
+    const centered = render({ showSummary: false, centered: true });
+    expect(centered).toContain("sm:justify-center");
+    expect(centered).not.toContain('<span aria-hidden="true"></span>');
   });
 });

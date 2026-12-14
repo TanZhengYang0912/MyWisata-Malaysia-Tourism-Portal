@@ -110,14 +110,14 @@ const FORM_INPUT_CLASS =
 
 type Phase = 'upcoming' | 'live' | 'ended';
 const PHASE_BADGE: Record<Phase, string> = {
-  live: 'bg-emerald-500/90 text-white dark:bg-emerald-500/25 dark:text-emerald-200',
-  upcoming: 'bg-highlight-yellow text-highlight-yellow-foreground',
-  ended: 'bg-white/20 text-white/95 backdrop-blur-xs dark:bg-muted dark:text-muted-foreground',
+  live: 'bg-emerald-500/12 text-emerald-700 dark:bg-emerald-500/18 dark:text-emerald-300',
+  upcoming: 'bg-primary/10 text-primary dark:bg-primary/20 dark:text-primary-foreground',
+  ended: 'bg-foreground/[0.06] text-muted-foreground dark:bg-white/[0.08]',
 };
 const WORKBENCH_PHASE_BADGE: Record<Phase, string> = {
-  live: 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/15 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-400/20',
+  live: 'bg-emerald-500/10 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
   upcoming: 'bg-primary/10 text-primary dark:bg-primary/20 dark:text-primary-foreground',
-  ended: 'bg-slate-100 text-slate-600 dark:bg-muted dark:text-muted-foreground',
+  ended: 'bg-foreground/[0.06] text-muted-foreground dark:bg-white/[0.08]',
 };
 const phaseOf = (startsOn: string, endsOn: string, today: string): Phase =>
   today < startsOn ? 'upcoming' : today > endsOn ? 'ended' : 'live';
@@ -542,24 +542,23 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
 
   function renderDangerZone(registrationId: string) {
     return (
-      <div className="rounded-xl border border-red-200 bg-red-50/40 p-4 dark:border-destructive/30 dark:bg-destructive/5">
+      <div className="border-t border-border/75 pt-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0 space-y-0.5">
-            <h4 className="text-sm font-semibold text-red-900 dark:text-red-300">
+            <h4 className="text-sm font-semibold text-foreground">
               {t('ui.events.withdraw.dangerZoneTitle')}
             </h4>
-            <p className="text-xs text-red-800/80 dark:text-red-200/75">
+            <p className="text-xs text-muted-foreground">
               {t('ui.events.withdraw.dangerZoneDescription')}
             </p>
           </div>
           <Button
             type="button"
             size="sm"
-            variant="outline"
-            data-tone="destructive"
+            variant="ghost"
             disabled={withdrawing}
             onClick={() => void withdraw(registrationId)}
-            className="h-9 shrink-0 px-3.5 text-xs font-semibold"
+            className="h-9 shrink-0 rounded-full px-3.5 text-xs font-semibold text-destructive hover:bg-destructive/10 hover:text-destructive"
           >
             {t('ui.events.withdraw.action')}
           </Button>
@@ -605,94 +604,92 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
             const endsOn = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(new Date(campaign.endsAt));
             const phase = phaseOf(startsOn, endsOn, today);
             const joinedCount = campaign.locations.filter((location) => registrations.some((entry) => entry.locationId === location.id)).length;
-            const isLongDescription = campaign.description.length > 280;
+            const bodyCopy = campaign.description || campaign.summary || '';
+            const isLongDescription = bodyCopy.length > 165;
             return (
               <section
                 aria-labelledby="event-detail-title"
-                className="vp-stage-tint overflow-hidden rounded-[22px]"
+                className="vp-stage-tint rounded-[22px] p-5 sm:p-6"
               >
-                <div className={`relative isolate flex min-h-44 flex-col justify-end p-5 sm:min-h-52 sm:p-6 ${campaign.posterUrl ? 'text-white' : 'bg-primary text-primary-foreground'}`}>
-                  {campaign.posterUrl && (
-                    <>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={campaign.posterUrl} alt="" className="absolute inset-0 -z-10 size-full object-cover" />
-                      <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-t from-black/85 via-black/45 to-black/10" />
-                    </>
-                  )}
-                  <span className={`mb-2.5 inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${PHASE_BADGE[phase]}`}>
-                    {phase === 'live' && <span className="vp-live-dot" aria-hidden="true" />}
-                    <span>{t(`ui.events.phase.${phase}`)}</span>
-                  </span>
-                  <h1 id="event-detail-title" className="max-w-2xl text-balance text-[1.625rem] font-semibold leading-[1.16] tracking-[-0.03em] sm:text-[1.875rem]">
-                    {campaign.title}
-                  </h1>
-                  {campaign.summary && campaign.summary !== campaign.description && (
-                    <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-white/90">
-                      {campaign.summary}
-                    </p>
-                  )}
-                </div>
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-5">
+                  <div className="relative size-20 shrink-0 overflow-hidden rounded-2xl bg-primary/10 sm:size-24">
+                    {campaign.posterUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={campaign.posterUrl} alt="" className="size-full object-cover" />
+                    ) : (
+                      <div className="flex size-full items-center justify-center text-primary">
+                        <CalendarIcon size={26} aria-hidden="true" />
+                      </div>
+                    )}
+                  </div>
 
-                <dl className="grid grid-cols-1 gap-4 px-5 py-4 sm:grid-cols-3 sm:gap-6 sm:px-6">
-                  <div className="flex items-start gap-3">
-                    <CalendarIcon size={17} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
-                    <div className="min-w-0">
-                      <dt className="text-xs font-medium text-muted-foreground">{t('ui.events.facts.dates')}</dt>
-                      <dd className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
-                        {formatDate(campaign.startsAt, locale, { timeZone: 'Asia/Kuala_Lumpur' })} – {formatDate(campaign.endsAt, locale, { timeZone: 'Asia/Kuala_Lumpur' })}
-                      </dd>
-                      {campaign.operatingHours && (
-                        <dd className="mt-0.5 text-xs text-muted-foreground">{campaign.operatingHours}</dd>
-                      )}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <h1 id="event-detail-title" className="text-balance text-[1.375rem] font-semibold leading-tight tracking-[-0.028em] text-foreground sm:text-[1.625rem]">
+                        {campaign.title}
+                      </h1>
+                      <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${PHASE_BADGE[phase]}`}>
+                        {phase === 'live' && <span className="vp-live-dot" aria-hidden="true" />}
+                        <span>{t(`ui.events.phase.${phase}`)}</span>
+                      </span>
                     </div>
-                  </div>
-                  <div className="flex items-start gap-3">
-                    <MapPointIcon size={17} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
-                    <div className="min-w-0">
-                      <dt className="text-xs font-medium text-muted-foreground">{t('ui.events.locations.title')}</dt>
-                      <dd className="mt-0.5 text-sm font-semibold text-foreground">
-                        {t('ui.events.locations.count', { count: campaign.locations.length })}
-                      </dd>
-                    </div>
-                  </div>
-                  <div className="flex items-start gap-3">
-                    <CheckIcon size={17} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
-                    <div className="min-w-0">
-                      <dt className="text-xs font-medium text-muted-foreground">{t('ui.events.facts.yourStalls')}</dt>
-                      <dd className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
-                        {t('ui.events.locations.joined', { joined: joinedCount, total: campaign.locations.length })}
-                      </dd>
+
+                    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+                      <div className="inline-flex items-center gap-1.5">
+                        <CalendarIcon size={14} className="shrink-0 text-primary/75" aria-hidden="true" />
+                        <span className="sr-only">{t('ui.events.facts.dates')}</span>
+                        <span className="font-medium tabular-nums text-foreground/85">
+                          {formatDate(campaign.startsAt, locale, { timeZone: 'Asia/Kuala_Lumpur' })} – {formatDate(campaign.endsAt, locale, { timeZone: 'Asia/Kuala_Lumpur' })}
+                        </span>
+                      </div>
+                      <span aria-hidden="true" className="hidden text-border sm:inline">·</span>
+                      <div className="inline-flex items-center gap-1.5">
+                        <MapPointIcon size={14} className="shrink-0 text-primary/75" aria-hidden="true" />
+                        <span className="sr-only">{t('ui.events.locations.title')}</span>
+                        <span className="font-medium text-foreground/85">
+                          {t('ui.events.locations.count', { count: campaign.locations.length })}
+                        </span>
+                      </div>
+                      <span aria-hidden="true" className="hidden text-border sm:inline">·</span>
+                      <div className="inline-flex items-center gap-1.5">
+                        <CheckIcon size={14} className="shrink-0 text-primary/75" aria-hidden="true" />
+                        <span className="sr-only">{t('ui.events.facts.yourStalls')}</span>
+                        <span className="font-medium tabular-nums text-foreground/85">
+                          {t('ui.events.locations.joined', { joined: joinedCount, total: campaign.locations.length })}
+                        </span>
+                      </div>
                       {hasApprovedRegistration && toCollectCount !== null && toCollectCount > 0 && (
-                        <dd className="mt-0.5 text-xs">
+                        <>
+                          <span aria-hidden="true" className="hidden text-border sm:inline">·</span>
                           <Link
                             href={`/vendor/event-orders?event=${encodeURIComponent(id)}&eventName=${encodeURIComponent(campaign.title)}`}
                             className="rounded font-semibold tabular-nums text-primary underline-offset-4 outline-none hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
                           >
                             {t('ui.eventOrders.toCollectCount', { count: toCollectCount })}
                           </Link>
-                        </dd>
+                        </>
                       )}
                     </div>
-                  </div>
-                </dl>
 
-                {campaign.description && (
-                  <div className="px-5 pb-5 pt-1 sm:px-6">
-                    <p className={`max-w-3xl whitespace-pre-line text-sm leading-6 text-foreground/85 ${isLongDescription && !descriptionExpanded ? 'line-clamp-3' : ''}`}>
-                      {campaign.description}
-                    </p>
-                    {isLongDescription && (
-                      <button
-                        type="button"
-                        aria-expanded={descriptionExpanded}
-                        onClick={() => setDescriptionExpanded((value) => !value)}
-                        className="mt-1.5 cursor-pointer rounded text-xs font-semibold text-primary underline-offset-4 outline-none hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
-                      >
-                        {descriptionExpanded ? t('ui.events.showLess') : t('ui.events.readMore')}
-                      </button>
+                    {bodyCopy && (
+                      <div className="mt-2.5">
+                        <p className={`max-w-3xl whitespace-pre-line text-sm leading-relaxed text-muted-foreground ${isLongDescription && !descriptionExpanded ? 'line-clamp-2' : ''}`}>
+                          {bodyCopy}
+                        </p>
+                        {isLongDescription && (
+                          <button
+                            type="button"
+                            aria-expanded={descriptionExpanded}
+                            onClick={() => setDescriptionExpanded((value) => !value)}
+                            className="mt-1 cursor-pointer rounded text-xs font-semibold text-primary underline-offset-4 outline-none hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+                          >
+                            {descriptionExpanded ? t('ui.events.showLess') : t('ui.events.readMore')}
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
-                )}
+                </div>
               </section>
             );
           })()}
@@ -714,10 +711,10 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
                 {t('ui.events.locations.empty')}
               </p>
             ) : (
-              <div className={hasMultipleLocations ? 'grid grid-cols-1 gap-5 lg:grid-cols-[330px_minmax(0,1fr)] lg:items-start' : 'space-y-4'}>
+              <div className={hasMultipleLocations ? 'grid grid-cols-1 gap-5 lg:grid-cols-[316px_minmax(0,1fr)] lg:items-start' : 'space-y-4'}>
                 {hasMultipleLocations && (
                   <div className="vp-stage-tint rounded-[22px] p-2">
-                    <ul role="list" className="space-y-1">
+                    <ul role="list" className="space-y-0.5">
                       {campaign.locations.map((location) => {
                         const mine = registrations.find((entry) => entry.locationId === location.id);
                         const ended = location.endsOn < today;
@@ -738,46 +735,46 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
                               disabled={uploading || submitting || withdrawing}
                               aria-current={selected ? 'true' : undefined}
                               aria-label={t('ui.events.locations.selectAria', { name: location.name })}
-                              className={`flex w-full cursor-pointer flex-col gap-1.5 rounded-2xl px-3.5 py-3 text-left outline-none transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/35 disabled:cursor-not-allowed ${
+                              className={`relative flex w-full cursor-pointer flex-col gap-0.5 rounded-xl py-3 pl-4 pr-3.5 text-left outline-none transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/35 disabled:cursor-not-allowed ${
                                 selected
-                                  ? 'bg-card/90 shadow-[0_1px_2px_rgba(15,27,76,0.05)] dark:bg-white/[0.08] dark:shadow-none'
-                                  : 'vp-row-interactive'
+                                  ? 'bg-foreground/[0.05] before:absolute before:inset-y-2.5 before:left-1 before:w-[2.5px] before:rounded-full before:bg-primary dark:bg-white/[0.07]'
+                                  : 'hover:bg-foreground/[0.025] dark:hover:bg-white/[0.035]'
                               }`}
                             >
-                              <div className="flex items-start justify-between gap-2">
-                                <span className={`min-w-0 flex-1 break-words text-sm leading-snug ${selected ? 'font-semibold text-primary dark:text-foreground' : 'font-semibold text-foreground'}`}>
+                              <div className="flex items-baseline justify-between gap-2.5">
+                                <span title={location.name} className={`min-w-0 flex-1 truncate text-sm leading-snug ${selected ? 'font-semibold text-primary dark:text-foreground' : 'font-semibold text-foreground'}`}>
                                   {location.name}
                                 </span>
                                 <span className="shrink-0">
                                   {mine?.status === 'approved' ? (
-                                    <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/15 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-400/20">
-                                      {mine.stallNumber
-                                        ? t('ui.events.locations.badgeJoinedStall', { stall: mine.stallNumber })
-                                        : t('ui.events.locations.badgeJoined')}
+                                    <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                      <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                                      <span>
+                                        {mine.stallNumber
+                                          ? t('ui.events.locations.stallShort', { stall: mine.stallNumber })
+                                          : t('ui.events.locations.badgeJoined')}
+                                      </span>
                                     </span>
                                   ) : mine ? (
                                     <StatusBadge status={mine.status} label={terminalStatus} className="inline-flex text-[11px]" />
                                   ) : applicationsOpen ? (
-                                    <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary dark:bg-primary/25 dark:text-primary-foreground">
+                                    <span className="text-[11.5px] font-semibold text-primary dark:text-foreground">
                                       {t('ui.events.locations.badgeOpen')}
                                     </span>
                                   ) : (
-                                    <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-muted dark:text-muted-foreground">
+                                    <span className="text-[11.5px] font-medium text-muted-foreground/75">
                                       {t(ended ? 'ui.events.locations.ended' : 'ui.events.locations.badgeClosed')}
                                     </span>
                                   )}
                                 </span>
                               </div>
 
-                              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                                <span className="min-w-0 truncate">
-                                  {location.address ?? t('ui.events.locations.addressTba')}
-                                </span>
-                                <span aria-hidden="true">·</span>
-                                <span className="shrink-0 tabular-nums">
-                                  {formatEventDateRange(location.startsOn, location.endsOn, locale)}
-                                </span>
-                              </div>
+                              <p title={location.address ?? undefined} className="mt-0.5 truncate text-xs text-muted-foreground">
+                                {location.address ?? t('ui.events.locations.addressTba')}
+                              </p>
+                              <p className="text-[11.5px] tabular-nums text-muted-foreground/75">
+                                {formatEventDateRange(location.startsOn, location.endsOn, locale)}
+                              </p>
                             </button>
                           </li>
                         );

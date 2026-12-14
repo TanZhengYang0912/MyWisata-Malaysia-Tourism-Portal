@@ -1,10 +1,11 @@
 import { z } from 'zod';
+import { databaseUuidSchema } from '@/lib/validation/schemas';
 import { createServiceClient } from '@/lib/supabase/service';
 import { guestPrivateResponse, guestAddressRateKey, hashGuestCredential, isSameOriginMutation, readGuestJson, reserveGuestRateLimit } from '@/lib/checkout/guest-session';
 import { parseOrderReference } from '@/lib/checkout/order-reference';
 
 const schema = z.object({
-  orderId: z.string().uuid().optional(),
+  orderId: databaseUuidSchema.optional(),
   orderReference: z.string().trim().min(1).max(40).optional(),
   email: z.string().trim().email().max(254),
 }).strict().refine((input) => !(input.orderId && input.orderReference));

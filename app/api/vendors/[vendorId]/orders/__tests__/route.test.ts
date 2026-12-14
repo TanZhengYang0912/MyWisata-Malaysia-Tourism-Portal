@@ -196,4 +196,49 @@ describe('GET vendor orders search', () => {
     expect(items.limit).toHaveBeenCalledWith(200);
     expect(builders.orders_main.or).toHaveBeenCalledWith(`contact_name.ilike.%wantan%,contact_email.ilike.%wantan%,id.in.(${ORDER_ID})`);
   });
+
+  it('folds legacy ready items into pending status and attention stats', async () => {
+    vi.clearAllMocks();
+    const orderRow = {
+      id: ORDER_ID,
+      display_id: 'ORD-56840',
+      user_id: 'aaaaaaaa-0000-0000-0000-000000000005',
+      status: 'paid',
+      paid_at: '2026-12-14T01:00:00.000Z',
+      completed_at: null,
+      created_at: '2026-12-14T01:00:00.000Z',
+      order_items: [{
+        id: ORDER_ITEM_ID,
+        order_id: ORDER_ID,
+        product_name: 'Beh Teh Saw (Box of 12)',
+        variant_name: 'Default',
+        slot_starts_at: null,
+        quantity: 2,
+        line_total: 32,
+        fulfil_status: 'ready',
+        vendor_id: VENDOR_ID,
+        outlet_id: OUTLET_ID,
+        outlets: { id: OUTLET_ID, name: 'Ghee Hiang — Jalan Macalister', city: 'George Town', state: 'Penang' },
+        products: { cover_url: null, categories: { slug: 'retail' } },
+      }],
+    };
+    const b: Record<string, ReturnType<typeof vi.fn>> = {};
+    for (const method of ['select', 'eq', 'in', 'or', 'ilike', 'order', 'gte', 'lte']) b[method] = vi.fn(() => b);
+    b.range = vi.fn(async () => ({ data: [orderRow], error: null, count: 1 }));
+    b.limit = vi.fn(async () => ({ data: [orderRow], error: null }));
+    mocks.authorizeVendor.mockResolvedValue({
+      ok: true,
+      access: { vendorId: VENDOR_ID, outletIds: [OUTLET_ID], serviceDb: { from: vi.fn(() => b) } },
+    });
+
+    const response = await GET(
+      new Request(`http://localhost/api/vendors/${VENDOR_ID}/orders?fulfil_status=attention`),
+      { params: Promise.resolve({ vendorId: VENDOR_ID }) },
+    );
+
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload.data.items[0].vendor_fulfil_status).toBe('pending');
+    expect(payload.data.stats).toEqual({ attention: 1, fulfilled: 0, totalSales: 32 });
+  });
 });

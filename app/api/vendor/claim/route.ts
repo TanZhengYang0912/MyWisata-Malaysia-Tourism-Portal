@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
-import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
+import { apiFail, apiOk, parseBody, databaseUuidSchema } from '@/lib/validation/schemas';
 import { hashRecommendationInviteToken } from '@/lib/recommendations/invite-token';
 import { checkPhoneVerification } from '@/lib/verification/transaction-gates';
 
@@ -11,7 +11,7 @@ const claimSchema = z.object({
   legalBusinessName: z.string().trim().min(2).max(255),
   description: z.string().trim().min(10).max(2000),
   // Required for shop invites only; event vendors have no category or outlet.
-  categoryId: z.string().uuid().optional(),
+  categoryId: databaseUuidSchema.optional(),
   outletName: z.string().trim().min(2).max(255).optional(),
   contactEmail: z.string().trim().email().max(255),
   contactPhone: z.string().trim().max(50).optional(),

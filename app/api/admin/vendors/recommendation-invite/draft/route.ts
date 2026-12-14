@@ -9,10 +9,10 @@ import { recipientEmailLocale } from '@/lib/email/locale';
 import { z } from 'zod';
 import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { createServiceClient } from '@/lib/supabase/service';
-import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
+import { parseBody, apiOk, apiFail, databaseUuidSchema } from '@/lib/validation/schemas';
 import { draftVendorInviteEmail } from '@/lib/recommendations/invite-draft';
 
-const schema = z.object({ recommendationId: z.string().uuid(), email: z.string().trim().email().optional(), localeOnly: z.boolean().optional() }).strict();
+const schema = z.object({ recommendationId: databaseUuidSchema, email: z.string().trim().email().optional(), localeOnly: z.boolean().optional() }).strict();
 
 export async function POST(request: Request) {
   const { response } = await requireStaffPermission('admin.vendor.manage');

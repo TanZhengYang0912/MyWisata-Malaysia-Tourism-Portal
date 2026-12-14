@@ -2,6 +2,7 @@ import { privateCheckoutJson } from '@/lib/checkout/guest-session';
 import { authorizeCheckoutSession } from '@/lib/checkout/order-access';
 import { createHmac } from 'node:crypto';
 import { z } from 'zod';
+import { databaseUuidSchema } from '@/lib/validation/schemas';
 import { isSimulatorCheckoutProvider } from '@/lib/payments/providers';
 import { isPaymentSimulatorEnabled } from '@/lib/payments/simulator-config';
 import { settleSimulatorEvent } from '@/lib/payments/settle-simulator-event';
@@ -22,7 +23,7 @@ export async function POST(request: Request, { params }: RouteContext) {
   }
 
   const { sessionId } = await params;
-  if (!z.uuid().safeParse(sessionId).success) {
+  if (!databaseUuidSchema.safeParse(sessionId).success) {
     return privateCheckoutJson({ error: 'Invalid simulator session' }, { status: 400 });
   }
   const parsed = actionSchema.safeParse(await request.json().catch(() => null));

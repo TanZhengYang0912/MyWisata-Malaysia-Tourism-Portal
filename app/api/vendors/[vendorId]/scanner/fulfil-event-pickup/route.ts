@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { apiFail, apiOk, parseBody } from "@/lib/validation/schemas";
+import { apiFail, apiOk, parseBody, databaseUuidSchema } from "@/lib/validation/schemas";
 import { authorizeVendor } from "@/lib/vendor-authorization";
 import { verifyEventPickupToken } from "@/lib/events/event-pickup-token";
 
@@ -7,7 +7,7 @@ interface Props { params: Promise<{ vendorId: string }> }
 
 const fulfilSchema = z.object({
   eventToken: z.string().trim().min(1).max(2_000),
-  eventLocationId: z.string().uuid(),
+  eventLocationId: databaseUuidSchema,
   pickupDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 }).strict();
 

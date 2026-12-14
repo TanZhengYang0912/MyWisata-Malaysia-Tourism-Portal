@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { apiFail, apiOk, parseBody } from "@/lib/validation/schemas";
+import { apiFail, apiOk, databaseUuidSchema, parseBody } from "@/lib/validation/schemas";
 import { guestAddressRateKey } from "@/lib/checkout/guest-session";
 import { reserveSlidingWindowRateLimit } from "@/lib/rate-limit/sliding-window";
 import { verifyTurnstileChallenge } from "@/lib/security/turnstile";
 
-const claimSchema = z.object({ voucherId: z.string().uuid() }).strict();
+const claimSchema = z.object({ voucherId: databaseUuidSchema }).strict();
 
 function claimError(error: { message?: string } | null) {
   const message = (error?.message ?? "").toLowerCase();

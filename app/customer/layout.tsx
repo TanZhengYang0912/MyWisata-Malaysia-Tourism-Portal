@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, ViewTransition, type MouseEvent } from "re
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowRightLeft, Bell, QrCode, ShoppingCart, Store } from "lucide-react";
+import { Bell, ChevronRight, LogIn, LogOut, QrCode, ShoppingCart, Store } from "lucide-react";
 import { useRequireRole } from "@/components/providers/auth";
 import { useCart } from "@/components/providers/cart";
 import dynamic from "next/dynamic";
@@ -16,13 +16,11 @@ const ChatbotWidget = dynamic(
 import { HEADER_ICON_BUTTON_CLASS } from "@/components/shared/header-icon-button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { NotificationBell } from "@/components/shared/notification-bell";
-import { AppearanceControl } from "@/components/shared/appearance-control";
+import { CustomerPreferencesMenu } from "@/components/customer/customer-preferences-menu";
 import { MyPassDialog } from "@/components/customer/my-pass-dialog";
 import { CustomerSiteFooter } from "@/components/customer/customer-site-footer";
 import { customerFooterVariant } from "@/lib/customer/footer-navigation";
 import { PAGE_TRANSITION } from "@/lib/customer/page-transitions";
-import { LanguageSwitcher } from "@/components/shared/language-switcher";
-import { CurrencySwitcher } from "@/components/shared/currency-switcher";
 import { useCustomerHeaderLayout } from "@/components/customer/use-customer-header-layout";
 import { useTranslation } from "react-i18next";
 import { WishlistProvider, useWishlist } from "@/components/providers/wishlist";
@@ -30,7 +28,7 @@ import { SavedDestinationsProvider, useSavedDestinations } from "@/components/pr
 import { TripProvider } from "@/components/providers/trip";
 import { SupportChatProvider } from "@/components/providers/support-chat";
 import { supabase } from "@/backend/supabase";
-import { ACCOUNT_MENU_GROUPS, getPartnerMenuItems, getCustomerDisplayName, isCustomerNavActive } from "@/lib/customer/header-navigation";
+import { ACCOUNT_MENU_GROUPS, getPartnerMenuItems, getVendorPortalMenuItem, getCustomerDisplayName, isCustomerNavActive } from "@/lib/customer/header-navigation";
 import { CustomerPrimaryNavigation } from "@/components/customer/customer-primary-navigation";
 import { CustomerBreadcrumbs } from "@/components/customer/customer-breadcrumbs";
 import { LOGO_BRAND_NAME } from "@/lib/i18n/invariant-tokens";
@@ -68,7 +66,8 @@ function CustomerLayoutInner({ children }: { children: React.ReactNode }) {
   const hideMobileChatLauncher = pathname === "/customer/vouchers" || isOrderRoute || isBookingDetailRoute;
   const isActivityDetailPage = /^\/customer\/(activity|products)\/[^/]+\/?$/.test(pathname);
   const { currentUser, roles = [], loading } = useRequireRole(["customer"], { allowUnauthenticated: isPublicCustomerPath });
-  const partnerMenuItems = getPartnerMenuItems(roles, currentUser?.vendorKind);
+  const partnerMenuItems = getPartnerMenuItems(roles);
+  const vendorPortalItem = getVendorPortalMenuItem(roles, currentUser?.vendorKind);
   const gate = useCustomerCapabilityGate();
   const { count } = useCart();
   const { savedIds } = useWishlist();
@@ -172,7 +171,7 @@ function CustomerLayoutInner({ children }: { children: React.ReactNode }) {
   const { t: tCustomer, i18n } = useTranslation("customer");
   useCustomerHeaderLayout(headerRef, headerLinksRef, `${i18n.language}:${currentUser?.id ?? ""}:${loading}`);
 
-  async function switchAccount() {
+  async function handleAuthAction() {
     setAccountMenuOpen(false);
     if (currentUser) {
       const { error } = await supabase.auth.signOut();
@@ -234,10 +233,8 @@ function CustomerLayoutInner({ children }: { children: React.ReactNode }) {
           <div ref={headerLinksRef} className="hidden min-w-0 flex-1 items-center gap-5 overflow-hidden xl:flex xl:gap-6 group-data-[layout=single]/header:flex group-data-[layout=stacked]/header:hidden">
               <CustomerPrimaryNavigation pathname={pathname} layout="single" />
           </div>
-          <div className="ml-auto flex shrink-0 items-center gap-0 sm:gap-1">
-            <LanguageSwitcher compact shortLabelOnNarrowMobile className="w-15 min-[420px]:w-20 sm:w-28" />
-            <CurrencySwitcher compact hideFlagOnNarrowMobile className="w-14 min-[360px]:w-16 min-[420px]:w-20 md:w-24" />
-            <AppearanceControl />
+          <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
+            <CustomerPreferencesMenu />
             {currentUser ? <NotificationBell key={currentUser.id} /> : (
               <button type="button" aria-label={tCommon("accessibility.notifications")} onClick={() => gate(CUSTOMER_CAPABILITY.ACCOUNT_MUTATION, "/customer/notifications")} className={HEADER_ICON_BUTTON_CLASS}>
                 <Bell size={18} />
@@ -348,6 +345,27 @@ function CustomerLayoutInner({ children }: { children: React.ReactNode }) {
                     <p className="mt-0.5 truncate text-xs text-muted-foreground">{currentUser?.email ?? tCommon("account.guestMenu")}</p>
                   </div>
                   <div className="pt-1.5">
+                    {vendorPortalItem && (
+                      <div className="mb-1.5 border-b border-border pb-1.5">
+                        <Link
+                          href={vendorPortalItem.href}
+                          role="menuitem"
+                          onClick={() => setAccountMenuOpen(false)}
+                          className="flex items-center gap-3 rounded-xl px-3 py-2.5 transition hover:bg-secondary"
+                        >
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                            <vendorPortalItem.icon size={16} aria-hidden="true" />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-semibold text-foreground">{tCustomer(`${vendorPortalItem.labelKey}.label`)}</span>
+                            {currentUser?.vendorName && (
+                              <span className="block truncate text-xs text-muted-foreground">{currentUser.vendorName}</span>
+                            )}
+                          </span>
+                          <ChevronRight size={15} aria-hidden="true" className="shrink-0 text-muted-foreground" />
+                        </Link>
+                      </div>
+                    )}
                     <div className="border-b border-border pb-1.5">
                       <button
                         type="button"
@@ -411,11 +429,11 @@ function CustomerLayoutInner({ children }: { children: React.ReactNode }) {
                     <button
                       type="button"
                       role="menuitem"
-                      onClick={() => void switchAccount()}
+                      onClick={() => void handleAuthAction()}
                       className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-muted-foreground transition hover:bg-secondary hover:text-primary"
                     >
-                      <ArrowRightLeft size={16} />
-                      {currentUser ? tCommon("account.switchAccount") : tCommon("account.signIn")}
+                      {currentUser ? <LogOut size={16} aria-hidden="true" /> : <LogIn size={16} aria-hidden="true" />}
+                      {currentUser ? tCommon("actions.signOut") : tCommon("account.signIn")}
                     </button>
                   </div>
                 </div>

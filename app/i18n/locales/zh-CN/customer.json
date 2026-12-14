@@ -121,11 +121,11 @@
       "description": "隐私政策、服务条款与您的数据"
     },
     "vendorPortal": {
-      "label": "商家门户",
+      "label": "切换至商家门户",
       "description": "管理您的业务和门店"
     },
     "eventVendorPortal": {
-      "label": "活动商家门户",
+      "label": "切换至活动商家门户",
       "description": "管理您的活动摊位和预订"
     }
   },
@@ -1298,6 +1298,9 @@
       "unavailableProductHelp": "移除这件商品后即可继续；其他商品和选择会保留。",
       "availabilityLoadError": "暂时无法确认这件商品是否有货",
       "availabilityLoadHelp": "购物车没有更改。请先重试库存检查，再决定是否移除。",
+      "loadingItems": "正在检查购物车商品…",
+      "removeAllUnavailable": "一键移除不可用商品",
+      "removingUnavailable": "正在移除…",
       "explore": "探索体验",
       "continueShopping": "继续购物",
       "title": "您的购物车",
@@ -2273,8 +2276,9 @@
       "refundReasonOther": "其他原因",
       "refundDetailsLabel": "补充说明",
       "refundDetailsPlaceholder": "请提供更详细的退款原因说明（至少 5 个字符）...",
+      "refundDetailsOptionalPlaceholder": "选填：可补充更多说明，方便 MYLawatan 团队审核...",
       "refundDetailsRequired": "选择“其他原因”时，请至少填写 5 个字，方便我们审核。",
-      "refundPolicyNotice": "退款申请受商家政策约束，平台与商家将在 1-3 个工作日内完成审核。",
+      "refundPolicyNotice": "退款申请针对整笔订单，审核期间将暂停该订单下待核销的票券与自提码；平台将在 1-3 个工作日内按商家政策完成审核。",
       "submitRefund": "提交退款申请",
       "taxInvoice": "税务发票与官方收据",
       "issuedTo": "账单抬头",
@@ -3175,6 +3179,7 @@
       "retry": "重试",
       "qrAlt": "MYLawatan 动态客户通行码二维码",
       "generating": "正在生成通行码...",
+      "qrUnavailable": "暂时无法生成通行码",
       "expiresIn": "自动安全刷新 · 剩余 {{seconds}} 秒",
       "expired": "正在刷新...",
       "refresh": "手动刷新",
@@ -3182,8 +3187,11 @@
       "copiedCode": "已复制核销码",
       "readyItemsHeading_one": "待核销项目（{{count}}）",
       "readyItemsHeading_other": "待核销项目（{{count}}）",
+      "readyItemsHeadingPending": "待核销项目",
       "viewAllOrders": "查看全部订单",
       "loadingItems": "正在检查有效票券与订单...",
+      "itemsLoadFailed": "暂时无法获取待核销项目，您已付款的订单仍可在“我的订单”中查看。",
+      "emptyTitle": "暂无待核销项目",
       "emptyState": "当前没有待核销的门票、订单或门店优惠券。完成付款或领取优惠券后会自动显示在这里。",
       "kinds": {
         "ticket": "门票",
@@ -3286,7 +3294,21 @@
       "productsAvailable_other": "{{count}} 件商品适用",
       "moreProducts_one": "另有 {{count}} 件",
       "moreProducts_other": "另有 {{count}} 件",
-      "endsShort": "截止"
+      "endsShort": "截止",
+      "voucherCount_one": "{{count}} 张优惠券",
+      "voucherCount_other": "{{count}} 张优惠券",
+      "branchCount_one": "{{count}} 家分店",
+      "branchCount_other": "{{count}} 家分店",
+      "viewVouchers": "查看优惠券",
+      "upToPercentOff": "最高 {{value}}% 折扣",
+      "upToFixedOff": "最高减 RM{{value}}",
+      "allBranches": "全部分店",
+      "activeVouchers_one": "可使用（{{count}}）",
+      "activeVouchers_other": "可使用（{{count}}）",
+      "pastVouchers_one": "历史优惠券（{{count}}）",
+      "pastVouchers_other": "历史优惠券（{{count}}）",
+      "redemptionFilterLabel": "使用方式",
+      "locationFilterLabel": "地点"
     },
     "promotionCampaigns": {
       "locationVendorSummary": "{{locations}} · {{vendors}}",

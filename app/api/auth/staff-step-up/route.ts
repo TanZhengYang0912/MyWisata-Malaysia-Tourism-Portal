@@ -3,7 +3,7 @@ import { passwordSessionClaims, staffAssurance } from '@/lib/auth/staff-assuranc
 import { splitPasswordAndCode, staffPasswordKey } from '@/lib/auth/staff-login-gate';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
-import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
+import { apiFail, apiOk, parseBody, databaseUuidSchema } from '@/lib/validation/schemas';
 import { walletReasonSchema } from '@/lib/validation/wallet-reason-schemas';
 
 export const dynamic = 'force-dynamic';
@@ -15,13 +15,13 @@ export const runtime = 'nodejs';
 const schema = z.object({
   secret: z.string().min(7).max(512),
   operation: z.enum(['manage', 'approve', 'retry-payout', 'fraud-override', 'jit-activate']),
-  withdrawalId: z.string().uuid().optional(),
+  withdrawalId: databaseUuidSchema.optional(),
   expectedVersion: z.string().regex(/^[0-9a-f]{32}$/).optional(),
   payload: z.record(z.string(), z.unknown()).optional(),
 }).strict();
 const financialPayloadSchema = z.object({ note: z.string().trim().min(10).max(500), reasonCategory: z.string().trim().min(1).max(100) }).strict();
 const riskPayloadSchema = z.object({ reason: z.string().trim().min(10).max(500), reasonCategory: z.string().trim().min(1).max(100) }).strict();
-const jitPayloadSchema = z.object({ requestId: z.string().uuid(), requestVersion: z.number().int().positive() }).strict();
+const jitPayloadSchema = z.object({ requestId: databaseUuidSchema, requestVersion: z.number().int().positive() }).strict();
 
 function fail(code: string, status: number) {
   const response = apiFail(code, code === 'STAFF_STEP_UP_FAILED' ? 'Incorrect password or code' : 'Staff verification could not be completed', status);

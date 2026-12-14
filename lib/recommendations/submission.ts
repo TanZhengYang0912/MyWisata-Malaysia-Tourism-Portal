@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { DATABASE_UUID_REGEX, databaseUuidSchema } from '@/lib/validation/uuid';
 
-const postgresUuidSchema = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, 'Invalid category ID');
+const categoryUuidSchema = z.string().regex(DATABASE_UUID_REGEX, 'Invalid category ID');
 
 const contactSchema = z.object({
   phone: z.string().trim().max(50).optional(),
@@ -14,7 +15,7 @@ export const recommendationSubmissionSchema = z.object({
   vendorName: z.string().trim().min(3).max(255),
   description: z.string().trim().min(20).max(2000),
   whyRecommend: z.string().trim().min(20).max(500),
-  categoryId: postgresUuidSchema,
+  categoryId: categoryUuidSchema,
   location: z.object({
     placeId: z.string().trim().max(255).nullable().optional(),
     name: z.string().trim().min(2).max(255),
@@ -23,17 +24,17 @@ export const recommendationSubmissionSchema = z.object({
     longitude: z.number().finite().gte(-180).lte(180),
   }),
   contact: contactSchema,
-  stagedImageIds: z.array(z.string().uuid()).min(1).max(5).refine((ids) => new Set(ids).size === ids.length, 'Images must be unique'),
+  stagedImageIds: z.array(databaseUuidSchema).min(1).max(5).refine((ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length, 'Images must be unique'),
   imageAttested: z.literal(true),
 }).strict();
 
 export const recommendationResubmissionSchema = recommendationSubmissionSchema.omit({ stagedImageIds: true }).extend({
   expectedVersion: z.string().min(1).max(64),
-  retainedImageIds: z.array(z.string().uuid()).max(5),
-  stagedImageIds: z.array(z.string().uuid()).max(5),
+  retainedImageIds: z.array(databaseUuidSchema).max(5),
+  stagedImageIds: z.array(databaseUuidSchema).max(5),
 }).superRefine((value, context) => {
   const ids = [...value.retainedImageIds, ...value.stagedImageIds];
-  if (ids.length < 1 || ids.length > 5 || new Set(ids).size !== ids.length) {
+  if (ids.length < 1 || ids.length > 5 || new Set(ids.map((id) => id.toLowerCase())).size !== ids.length) {
     context.addIssue({ code: 'custom', path: ['stagedImageIds'], message: 'Keep one to five unique photos' });
   }
 });

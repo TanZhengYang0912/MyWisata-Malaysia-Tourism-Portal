@@ -7,6 +7,7 @@ import { searchTripActivities } from "@/backend/domains/catalogue";
 import { getCachedDiscoveryActivityData } from "@/lib/cache/catalogue-cache";
 import { getTripDiscoveryAnchor } from "@/lib/customer/trip-planner";
 import { z } from "zod";
+import { databaseUuidSchema } from "@/lib/validation/schemas";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { nextDefaultTripName, parseSubmittedTripDates, parseSubmittedTripName } from "@/lib/customer/trip-name";
@@ -57,7 +58,7 @@ const addTripItemSchema = z.object({
 
 const addTripItemsBatchSchema = z.object({
   trip_id: tripIdSchema,
-  selections: z.array(z.object({ product_id: z.string().uuid(), outlet_id: z.string().uuid() }).strict()).min(1).max(10),
+  selections: z.array(z.object({ product_id: databaseUuidSchema, outlet_id: databaseUuidSchema }).strict()).min(1).max(10),
   scheduled_date: isoDateSchema,
   order: z.array(z.string().min(1).max(140)).min(1).max(1000),
 }).strict();

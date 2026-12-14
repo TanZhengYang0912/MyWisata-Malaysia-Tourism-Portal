@@ -13,6 +13,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
+import { DATABASE_UUID_REGEX } from '@/lib/validation/uuid';
 
 export interface AggregateResult {
   [key: string]: number | string | null;
@@ -57,7 +58,7 @@ const options = (values: readonly string[]) => values.map((value) => `"${value}"
 const kycStatusSchema = z.object({ status: z.enum(KYC_STATUSES).optional() }).strict();
 const recommendationStatusSchema = z.object({ status: z.enum(['pending', 'approved', 'rejected', 'converted']) }).strict();
 const withdrawalStatusSchema = z.object({ status: z.enum(WITHDRAWAL_STATUSES).optional() }).strict();
-const customerSchema = z.object({ email: z.string().trim().email().optional(), userId: z.string().trim().uuid().optional() }).strict();
+const customerSchema = z.object({ email: z.string().trim().email().optional(), userId: z.string().trim().regex(DATABASE_UUID_REGEX, 'Invalid UUID').optional() }).strict();
 const roleSchema = z.object({ role: z.enum(USER_ROLES).optional() }).strict();
 
 /** Best-effort fuzzy match on vendors.name — returns null (not a guess) if nothing matches. */

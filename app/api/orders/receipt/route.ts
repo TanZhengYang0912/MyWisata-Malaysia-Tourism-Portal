@@ -2,10 +2,10 @@ import { z } from 'zod';
 import { authorizeOrder } from '@/lib/checkout/order-access';
 import { reserveGuestRateLimit } from '@/lib/checkout/guest-session';
 import { createServiceClient } from '@/lib/supabase/service';
-import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
+import { apiFail, apiOk, parseBody, databaseUuidSchema } from '@/lib/validation/schemas';
 import { scheduleReceiptDelivery } from '@/lib/email/events';
 
-const receiptSchema = z.object({ orderId: z.string().uuid() }).strict();
+const receiptSchema = z.object({ orderId: databaseUuidSchema }).strict();
 
 export async function POST(request: Request) {
   const parsed = await parseBody(request, receiptSchema);

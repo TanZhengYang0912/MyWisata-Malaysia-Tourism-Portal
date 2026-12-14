@@ -12,7 +12,8 @@ import { signRetailPickupToken } from "@/lib/orders/retail-pickup-token";
 import { normalizeRetailPickupCode } from "@/lib/orders/retail-pickup-code";
 import { normalizePickupCode } from "@/lib/pickup-code";
 import { getMalaysiaDateInputValue } from "@/lib/datetime/date-input";
-import { isCustomerPassToken, verifyCustomerPassToken } from "@/lib/customer/my-pass-token";
+import { log } from "@/lib/log";
+import { CustomerPassSigningConfigError, isCustomerPassToken, verifyCustomerPassToken } from "@/lib/customer/my-pass-token";
 import { CustomerPassAggregatorError, resolveCustomerPassAtStation } from "@/lib/customer/customer-pass-aggregator";
 
 interface Props { params: Promise<{ vendorId: string }> }
@@ -107,17 +108,16 @@ export async function POST(request: Request, { params }: Props) {
   }
 
   if (isCustomerPassToken(parsed.data.rawValue)) {
-    const verification = verifyCustomerPassToken(parsed.data.rawValue);
-    if (!verification.valid && verification.expired === true) {
-      return apiFail("CUSTOMER_PASS_EXPIRED", "This customer pass has expired. Ask the customer to refresh My Pass.", 409);
-    }
-    if (!verification.valid) {
-      return apiFail("INVALID_CUSTOMER_PASS", "This customer pass code is invalid", 400);
-    }
-
-    const customerUserId = verification.payload.userId;
-
     try {
+      const verification = verifyCustomerPassToken(parsed.data.rawValue);
+      if (!verification.valid && verification.expired === true) {
+        return apiFail("CUSTOMER_PASS_EXPIRED", "This customer pass has expired. Ask the customer to refresh My Pass.", 409);
+      }
+      if (!verification.valid) {
+        return apiFail("INVALID_CUSTOMER_PASS", "This customer pass code is invalid", 400);
+      }
+
+      const customerUserId = verification.payload.userId;
       const hasEventContext = Boolean(parsed.data.eventLocationId || parsed.data.pickupDate);
       if (hasEventContext && parsed.data.outletId) {
         return apiFail("INVALID_SCAN_CONTEXT", "Specify either an outlet or an event pickup context, not both", 400);
@@ -179,9 +179,28 @@ export async function POST(request: Request, { params }: Props) {
       }
       return apiOk(resolved);
     } catch (error) {
+      if (error instanceof CustomerPassSigningConfigError) {
+        log("error", "scanner_customer_pass_signing_config_missing", {
+          vendorId,
+          reason: error.name,
+        });
+        return apiFail("PASS_CONFIG_UNAVAILABLE", "Unable to verify customer pass right now", 503);
+      }
       if (error instanceof CustomerPassAggregatorError) {
+        if (error.status >= 500) {
+          log("error", "scanner_customer_pass_aggregator_failed", {
+            vendorId,
+            code: error.code,
+            status: error.status,
+          });
+        }
         return apiFail(error.code, error.message, error.status);
       }
+      log("error", "scanner_customer_pass_unexpected_error", {
+        vendorId,
+        errorName: error instanceof Error ? error.name : "UnknownError",
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
       return apiFail("DB_ERROR", "Unable to resolve customer pass", 500);
     }
   }

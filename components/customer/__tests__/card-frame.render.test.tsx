@@ -23,6 +23,7 @@ vi.mock("@/components/shared/share-button", () => ({ ShareButton: ({ shareType }
 vi.mock("@/components/customer/localized-content", () => ({ LocalizedContent: ({ sourceText, children }: { sourceText: string; children?: (value: { text: string; control: null }) => React.ReactNode }) => children ? children({ text: sourceText, control: null }) : <span>{sourceText}</span> }));
 vi.mock("@/components/shared/reference-price", () => ({ ReferencePrice: ({ amountMYR }: { amountMYR: number }) => <span>RM{amountMYR}</span> }));
 
+import { CardFrame } from "@/components/customer/card-frame";
 import { ProductCard } from "@/components/customer/product-card";
 import { VendorCard } from "@/components/customer/vendor-card";
 import { OutletCard } from "@/components/customer/outlet-card";
@@ -222,6 +223,23 @@ it("gives See More the same yellow hover and press feedback as the paging arrows
 
 it("drops the See more arrow", () => {
   expect(renderToStaticMarkup(<SeeMoreLink href="/customer/explore" />)).not.toContain("lucide-arrow-right");
+});
+
+it("places titleControl on its own row beneath the heading so translation controls never squeeze the title", () => {
+  const markup = renderToStaticMarkup(
+    <CardFrame
+      href="/customer/activity/a1"
+      imageUrl={null}
+      imageAlt="Alor Setar Tower"
+      title="Alor Setar Tower"
+      titleControl={<><span>Machine translated</span><button type="button">Show original</button></>}
+    />,
+  );
+  const headingEnd = markup.indexOf("</h3>");
+  const controlIndex = markup.indexOf("Machine translated");
+  expect(headingEnd).toBeGreaterThan(-1);
+  expect(controlIndex).toBeGreaterThan(headingEnd);
+  expect(markup).toContain("relative z-20 mt-1 flex w-fit max-w-full flex-wrap");
 });
 
 it("grows a title underline on hover only for cards that link, with no motion when reduced", () => {

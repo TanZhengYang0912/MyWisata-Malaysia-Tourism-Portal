@@ -17,6 +17,15 @@ interface CustomerQrPassSectionProps {
   embedded?: boolean;
 }
 
+const SHARED_TONE_STYLE = {
+  header: "bg-slate-50/75 dark:bg-secondary/30",
+  iconBox:
+    "bg-primary/[0.07] text-primary ring-1 ring-inset ring-primary/12 dark:bg-primary/20 dark:text-foreground dark:ring-white/10",
+  title: "text-foreground",
+  count:
+    "bg-slate-200/75 text-slate-700 dark:bg-secondary dark:text-foreground",
+} as const;
+
 const TONE_STYLES: Record<
   CustomerQrPassTone,
   {
@@ -26,42 +35,10 @@ const TONE_STYLES: Record<
     count: string;
   }
 > = {
-  food: {
-    header:
-      "border-l-[4px] border-l-orange-500 bg-gradient-to-r from-orange-50/90 via-amber-50/40 to-white dark:border-l-orange-400 dark:from-orange-950/35 dark:via-card dark:to-card",
-    iconBox:
-      "bg-orange-500/12 text-orange-700 ring-1 ring-inset ring-orange-500/20 dark:bg-orange-400/15 dark:text-orange-300 dark:ring-orange-400/25",
-    title: "text-orange-950 dark:text-orange-100",
-    count:
-      "bg-orange-100/90 text-orange-800 dark:bg-orange-500/20 dark:text-orange-200",
-  },
-  retail: {
-    header:
-      "border-l-[4px] border-l-indigo-600 bg-gradient-to-r from-indigo-50/90 via-blue-50/40 to-white dark:border-l-indigo-400 dark:from-indigo-950/40 dark:via-card dark:to-card",
-    iconBox:
-      "bg-indigo-600/10 text-indigo-700 ring-1 ring-inset ring-indigo-600/20 dark:bg-indigo-400/15 dark:text-indigo-300 dark:ring-indigo-400/25",
-    title: "text-indigo-950 dark:text-indigo-100",
-    count:
-      "bg-indigo-100/90 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-200",
-  },
-  ticket: {
-    header:
-      "border-l-[4px] border-l-emerald-600 bg-gradient-to-r from-emerald-50/90 via-teal-50/35 to-white dark:border-l-emerald-400 dark:from-emerald-950/35 dark:via-card dark:to-card",
-    iconBox:
-      "bg-emerald-600/10 text-emerald-700 ring-1 ring-inset ring-emerald-600/20 dark:bg-emerald-400/15 dark:text-emerald-300 dark:ring-emerald-400/25",
-    title: "text-emerald-950 dark:text-emerald-100",
-    count:
-      "bg-emerald-100/90 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200",
-  },
-  event: {
-    header:
-      "border-l-[4px] border-l-violet-600 bg-gradient-to-r from-violet-50/90 via-purple-50/35 to-white dark:border-l-violet-400 dark:from-violet-950/35 dark:via-card dark:to-card",
-    iconBox:
-      "bg-violet-600/10 text-violet-700 ring-1 ring-inset ring-violet-600/20 dark:bg-violet-400/15 dark:text-violet-300 dark:ring-violet-400/25",
-    title: "text-violet-950 dark:text-violet-100",
-    count:
-      "bg-violet-100/90 text-violet-800 dark:bg-violet-500/20 dark:text-violet-200",
-  },
+  food: SHARED_TONE_STYLE,
+  retail: SHARED_TONE_STYLE,
+  ticket: SHARED_TONE_STYLE,
+  event: SHARED_TONE_STYLE,
 };
 
 export function CustomerQrPassSection({

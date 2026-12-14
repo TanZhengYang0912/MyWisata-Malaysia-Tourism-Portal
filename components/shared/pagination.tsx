@@ -26,6 +26,8 @@ export interface PaginationProps {
   onPageChange: (page: number) => void;
   ariaLabel?: string;
   showSummary?: boolean;
+  /** Center the pager controls horizontally (e.g. below a card carousel without a left-hand range summary). */
+  centered?: boolean;
   disabled?: boolean;
   className?: string;
   /** Keyset (cursor) lists can only step one page back or forward: ‹ 2 / 5 › with no « », and the page number is not editable. */
@@ -41,6 +43,7 @@ export function Pagination({
   onPageChange,
   ariaLabel,
   showSummary = true,
+  centered = false,
   disabled = false,
   className,
   stepOnly = false,
@@ -123,7 +126,11 @@ export function Pagination({
     <nav
       aria-label={ariaLabel ?? t("pagination.navLabel")}
       data-slot="pagination"
-      className={cn("mt-[22px] flex flex-col items-center gap-1.5 sm:flex-row sm:justify-between sm:gap-3", className)}
+      className={cn(
+        "mt-[22px] flex flex-col items-center gap-1.5 sm:flex-row sm:gap-3",
+        centered ? "justify-center sm:justify-center" : "sm:justify-between",
+        className,
+      )}
     >
       {showSummary ? (
         <p aria-live="polite" className="text-[13px] text-muted-foreground">
@@ -135,7 +142,7 @@ export function Pagination({
             </>
           )}
         </p>
-      ) : <span aria-hidden="true" />}
+      ) : !centered ? <span aria-hidden="true" /> : null}
       {safeTotalPages > 1 && (
         <div className="inline-flex items-center gap-0.5">
           {!stepOnly && arrow(ChevronsLeft, 1, t("accessibility.firstPage"), page <= 1, "prev")}

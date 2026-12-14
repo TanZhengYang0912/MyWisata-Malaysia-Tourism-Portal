@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
+import { apiFail, apiOk, parseBody, databaseUuidSchema } from '@/lib/validation/schemas';
 import { authorizeVendor } from '@/lib/vendor-authorization';
 import { normalizeVoucherCsvDraft, type VoucherCsvDraftDocument } from '@/lib/vendor/voucher-csv-draft';
 
@@ -30,7 +30,7 @@ const documentSchema = z.object({
 }).strict();
 
 const saveSchema = z.object({
-  id: z.string().uuid().optional(),
+  id: databaseUuidSchema.optional(),
   document: documentSchema,
   expectedDraftVersion: z.number().int().min(1).optional(),
 }).strict();
@@ -129,7 +129,7 @@ export async function DELETE(request: Request, { params }: Props) {
   const managerOutletId = access.access.isOutletManager && access.access.outletIds.length === 1 ? access.access.outletIds[0] : null;
   if (access.access.isOutletManager && !managerOutletId) return apiFail('FORBIDDEN', 'Outlet managers must have exactly one assigned outlet to manage voucher CSV drafts.', 403);
   const draftId = new URL(request.url).searchParams.get('id');
-  if (!draftId || !z.string().uuid().safeParse(draftId).success) return apiFail('INVALID_DRAFT', 'A valid draft id is required', 400);
+  if (!draftId || !databaseUuidSchema.safeParse(draftId).success) return apiFail('INVALID_DRAFT', 'A valid draft id is required', 400);
   let deleteQuery = access.access.serviceDb
     .from('vendor_voucher_csv_drafts')
     .delete()

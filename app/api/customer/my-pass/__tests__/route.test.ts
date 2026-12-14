@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CUSTOMER_PASS_TTL_SECONDS,
+  CustomerPassSigningConfigError,
   isCustomerPassToken,
   issueCustomerPassToken,
   verifyCustomerPassToken,
@@ -387,6 +388,35 @@ describe("GET /api/customer/my-pass", () => {
     const slotChunks = inCalls.filter((c) => c.table === "booking_slots" && c.column === "id");
     expect(slotChunks.map((c) => c.count)).toEqual([100, 20]);
   });
+
+  it("returns 503 PASS_CONFIG_UNAVAILABLE and logs structured error when signing secret is missing in production", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("CUSTOMER_PASS_QR_SECRET", "");
+    vi.stubEnv("TICKET_QR_SECRET", "");
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    mocks.getUser.mockResolvedValue({ data: { user: { id: userId } }, error: null });
+    mocks.from.mockImplementation((table: string) => {
+      if (table === "users") {
+        return query({ id: userId, full_name: "Aiman", display_name: "Aiman", email: "aiman@example.com" });
+      }
+      return query([]);
+    });
+
+    try {
+      const response = await GET();
+      expect(response.status).toBe(503);
+      const body = (await response.json()) as { error?: { code?: string; message?: string; requestId?: string } };
+      expect(body.error?.code).toBe("PASS_CONFIG_UNAVAILABLE");
+      expect(body.error?.message).toBe("Unable to load your pass right now");
+      expect(body.error?.requestId).toBeTruthy();
+
+      const loggedLines = errorSpy.mock.calls.map((args) => String(args[0]));
+      expect(loggedLines.some((line) => line.includes("customer_my_pass_signing_config_missing"))).toBe(true);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
 });
 
 describe("my-pass-token helper", () => {
@@ -416,7 +446,7 @@ describe("my-pass-token helper", () => {
     const expired = verifyCustomerPassToken(issued.token, secret, nowSeconds + 91);
     expect(expired).toMatchObject({ valid: false, error: "token_expired", expired: true });
 
-    const wrongKey = verifyCustomerPassToken(issued.token, "different-key", nowSeconds);
+    const wrongKey = verifyCustomerPassToken(issued.token, "different-key-with-at-least-32-characters", nowSeconds);
     expect(wrongKey).toEqual({ valid: false, error: "invalid_signature" });
 
     const altered = `${issued.token.slice(0, -1)}${issued.token.endsWith("a") ? "b" : "a"}`;
@@ -438,9 +468,11 @@ describe("my-pass-token helper", () => {
     vi.stubEnv("TICKET_QR_SECRET", "");
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-role-key-that-must-not-be-used-for-signing");
 
+    expect(() => issueCustomerPassToken(userId)).toThrow(CustomerPassSigningConfigError);
     expect(() => issueCustomerPassToken(userId)).toThrow(/CUSTOMER_PASS_QR_SECRET/);
 
     vi.stubEnv("CUSTOMER_PASS_QR_SECRET", "short-secret");
+    expect(() => issueCustomerPassToken(userId)).toThrow(CustomerPassSigningConfigError);
     expect(() => issueCustomerPassToken(userId)).toThrow(/CUSTOMER_PASS_QR_SECRET/);
   });
 });

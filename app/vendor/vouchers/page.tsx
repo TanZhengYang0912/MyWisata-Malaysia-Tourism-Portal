@@ -556,7 +556,7 @@ export default function VendorVouchersPage() {
               pageCount={vouchers.length}
               className="lg:hidden"
             />
-            <div className="hidden grid-cols-[32px_minmax(160px,1fr)_minmax(200px,1.8fr)_140px_145px_116px_52px] items-center gap-4 border-b border-border bg-transparent px-2 py-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground lg:grid">
+            <div className="hidden grid-cols-[32px_minmax(185px,1.25fr)_minmax(190px,1.6fr)_116px_136px_108px_44px] items-center gap-4 border-b border-border bg-transparent px-2 py-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground lg:grid">
               <div className="flex items-center">
                 <PageSelectionCheckbox
                   checked={allOnPageSelected}
@@ -580,14 +580,17 @@ export default function VendorVouchersPage() {
                   <article
                     key={voucher.id}
                     onClick={() => setSelectedVoucher(voucher)}
-                    className="group vp-row-interactive grid cursor-pointer gap-3 px-2 py-4.5 lg:grid-cols-[32px_minmax(160px,1fr)_minmax(200px,1.8fr)_140px_145px_116px_52px] lg:items-center lg:gap-4"
+                    className="group vp-row-interactive grid cursor-pointer gap-3 px-2 py-4.5 lg:grid-cols-[32px_minmax(185px,1.25fr)_minmax(190px,1.6fr)_116px_136px_108px_44px] lg:items-center lg:gap-4"
                   >
                     <div onClick={(event) => event.stopPropagation()}>
                       <input type="checkbox" checked={selectedIds.includes(voucher.id)} onChange={() => toggleSelected(voucher.id)} aria-label={t('ui.vouchers.selectVoucher', { code: voucher.code })} />
                     </div>
 
-                    <div className="flex items-center gap-1.5" onClick={(event) => event.stopPropagation()}>
-                      <span className="vp-ticket-stub whitespace-nowrap rounded-lg bg-primary/[0.08] px-3 py-1 font-mono text-xs font-semibold tracking-[0.06em] text-primary transition-colors group-hover:bg-primary/[0.13] dark:bg-white/[0.09] dark:text-foreground">
+                    <div className="flex min-w-0 items-center gap-1.5" onClick={(event) => event.stopPropagation()}>
+                      <span
+                        title={voucher.code}
+                        className="vp-ticket-stub block min-w-0 max-w-full truncate rounded-lg bg-primary/[0.08] px-3 py-1 font-mono text-xs font-semibold tracking-[0.06em] text-primary transition-colors group-hover:bg-primary/[0.13] dark:bg-white/[0.09] dark:text-foreground"
+                      >
                         {voucher.code}
                       </span>
                       <VendorCopyButton
@@ -609,7 +612,7 @@ export default function VendorVouchersPage() {
                       )}
                     </div>
 
-                    <div className="text-sm font-semibold tabular-nums text-foreground">
+                    <div className="min-w-0 text-sm font-semibold tabular-nums text-foreground">
                       {discountLabel(voucher)}
                       {hasMinSpend && (
                         <span className="mt-0.5 block text-xs font-normal text-muted-foreground">
@@ -618,7 +621,7 @@ export default function VendorVouchersPage() {
                       )}
                     </div>
 
-                    <div className="text-xs tabular-nums text-muted-foreground">
+                    <div className="min-w-0 text-xs tabular-nums text-muted-foreground">
                       {voucher.uses_count} {voucher.max_uses ? `/ ${voucher.max_uses}` : t('ui.vouchers.uses')}
                       {voucher.max_uses ? (
                         <div className="vp-progress-rail mt-1.5 max-w-24">
@@ -755,10 +758,13 @@ export default function VendorVouchersPage() {
 
               {bestVoucher && (
                 <div className="vp-ticket-rule mt-6 flex flex-wrap items-center justify-between gap-3 pt-4 text-xs text-muted-foreground">
-                  <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2.5">
                     <span className="vp-live-dot" aria-hidden="true" />
                     <span className="font-semibold text-primary">{bestPerformingHeading}</span>
-                    <span className="vp-ticket-stub whitespace-nowrap rounded-lg bg-primary/[0.08] px-2.5 py-0.5 font-mono font-semibold tracking-[0.05em] text-foreground dark:bg-white/[0.1]">
+                    <span
+                      title={bestVoucher.code}
+                      className="vp-ticket-stub max-w-full truncate rounded-lg bg-primary/[0.08] px-2.5 py-0.5 font-mono font-semibold tracking-[0.05em] text-foreground dark:bg-white/[0.1]"
+                    >
                       {bestVoucher.code}
                     </span>
                     <span className="font-medium text-foreground">{bestVoucher.name}</span>

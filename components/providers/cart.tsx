@@ -33,6 +33,7 @@ interface CartContextValue {
   addItem: (item: CartItem) => Promise<string>;
   updateQty: (index: number, qty: number) => Promise<void>;
   removeItem: (index: number) => Promise<void>;
+  removeItems: (keys: string[]) => Promise<void>;
   updateStayDetails: (index: number, details: StayBookingDetails) => Promise<void>;
   clear: () => Promise<void>;
   totals: (voucher?: Voucher, slotPrices?: Map<string, number>) => ReturnType<typeof cartTotals>;
@@ -237,6 +238,51 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     if (activeOwner.current === ownerKey) setItems(nextItems);
   }, [currentUser, items, ownerKey]);
 
+  const removeItems = useCallback(async (keys: string[]) => {
+    const uniqueKeys = [...new Set(keys)];
+    if (uniqueKeys.length === 0) return;
+    if (currentUser) {
+      try {
+        await commerce.clearCartItems(currentUser.id, uniqueKeys);
+      } catch (error) {
+        // A lost response does not tell us whether the delete committed.
+        try {
+          const reconciled = await commerce.getCart(currentUser.id);
+          if (activeOwner.current === ownerKey) setItems(reconciled);
+        } catch {
+          if (activeOwner.current === ownerKey) setItemsLoadError(true);
+        }
+        throw error;
+      }
+      try {
+        const nextItems = await commerce.getCart(currentUser.id);
+        if (activeOwner.current === ownerKey) setItems(nextItems);
+      } catch (error) {
+        const removedSet = new Set(uniqueKeys);
+        if (activeOwner.current === ownerKey) {
+          setItems((current) => current.filter((item) => !removedSet.has(cartItemKey(item))));
+        }
+        throw error;
+      }
+      return;
+    }
+    let latestItems = items;
+    try {
+      for (const key of uniqueKeys) {
+        latestItems = await guestCart.removeGuestCartItem(key);
+      }
+    } catch (error) {
+      try {
+        latestItems = await guestCart.getGuestCart();
+      } catch {
+        if (activeOwner.current === ownerKey) setItemsLoadError(true);
+      }
+      throw error;
+    } finally {
+      if (activeOwner.current === ownerKey) setItems(latestItems);
+    }
+  }, [currentUser, items, ownerKey]);
+
   const updateStayDetails = useCallback(async (index: number, details: StayBookingDetails) => {
     const item = items[index];
     if (!item?.cartItemId) throw new Error("cart_line_not_saved");
@@ -266,7 +312,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <CartContext.Provider
-      value={{ items, itemsLoading, itemsLoadError, reloadItems, count, activities, activitiesReady, activitiesFailed, reloadActivities, selectedKeys, selectedItems, toggleSelected, setAllSelected, setGroupSelected, setSelectedKeys: replaceSelectedKeys, addItem, updateQty, removeItem, updateStayDetails, clear, totals }}
+      value={{ items, itemsLoading, itemsLoadError, reloadItems, count, activities, activitiesReady, activitiesFailed, reloadActivities, selectedKeys, selectedItems, toggleSelected, setAllSelected, setGroupSelected, setSelectedKeys: replaceSelectedKeys, addItem, updateQty, removeItem, removeItems, updateStayDetails, clear, totals }}
     >
       {children}
     </CartContext.Provider>
