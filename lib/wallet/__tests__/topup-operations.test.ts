@@ -172,9 +172,13 @@ describe('wallet top-up operation recovery', () => {
     const staleOperation = makeOperation({
       created_at: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
     });
+    const expiredOperation = makeOperation({
+      created_at: staleOperation.created_at,
+      state: 'expired',
+    });
     mocks.rpc.mockImplementation(async (name: string) => {
       if (name === 'prepare_wallet_topup_operation') return { data: staleOperation, error: null };
-      if (name === 'update_wallet_topup_provider_state') return { data: staleOperation, error: null };
+      if (name === 'update_wallet_topup_provider_state') return { data: expiredOperation, error: null };
       throw new Error(`Unexpected RPC: ${name}`);
     });
 
@@ -187,10 +191,115 @@ describe('wallet top-up operation recovery', () => {
     });
 
     expect(mocks.sessionsCreate).not.toHaveBeenCalled();
+    expect(mocks.rpc).toHaveBeenCalledWith('update_wallet_topup_provider_state', expect.objectContaining({
+      p_operation_id: staleOperation.id,
+      p_state: 'expired',
+    }));
     expect(result).toEqual({
-      state: 'checking',
+      state: 'expired',
       operationId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
       amountSen: 5000,
     });
+  });
+
+  it('cancels a pre-session checking operation cleanly without stranding it', async () => {
+    const { cancelWalletTopUp, getWalletTopUp } = await import('../topup-operations');
+    const pendingOp = makeOperation({
+      state: 'checking',
+      stripe_session_id: null,
+      created_at: new Date(Date.now() - 30_000).toISOString(),
+    });
+    const cancelledOp = { ...pendingOp, state: 'cancelled' };
+    const creditedOp = makeOperation({
+      id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+      state: 'credited',
+      amount_sen: 5000,
+    });
+    const paidOp = makeOperation({
+      id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+      state: 'paid_pending_credit',
+      stripe_session_id: 'cs_test_wallet_topup',
+    });
+
+    mocks.rpc.mockImplementation(async (name: string, args: Record<string, unknown>) => {
+      if (name === 'get_wallet_topup_operation') {
+        return { data: args.p_operation_id === paidOp.id ? paidOp : pendingOp, error: null };
+      }
+      if (name === 'update_wallet_topup_provider_state') {
+        if (args.p_state === 'cancelled') return { data: cancelledOp, error: null };
+        if (args.p_state === 'paid_pending_credit') return { data: creditedOp, error: null };
+      }
+      throw new Error(`Unexpected RPC: ${name}`);
+    });
+
+    const cancelResult = await cancelWalletTopUp(
+      'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      pendingOp.id,
+    );
+    expect(cancelResult).toEqual({
+      state: 'cancelled',
+      operationId: pendingOp.id,
+      amountSen: 5000,
+    });
+
+    mocks.sessionsRetrieve.mockResolvedValue(makeStripeSession({
+      payment_status: 'paid',
+      status: 'complete',
+      payment_intent: 'pi_test_1',
+      metadata: {
+        payment_kind: 'topup',
+        user_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        topup_operation_id: paidOp.id,
+      },
+    }));
+    const creditedResult = await getWalletTopUp(
+      'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      paidOp.id,
+    );
+    expect(creditedResult?.state).toBe('credited');
+  });
+
+  it('recognizes restricted live keys (rk_live_) as live mode for wallet top-ups', async () => {
+    const previousKey = process.env.STRIPE_SECRET_KEY;
+    process.env.STRIPE_SECRET_KEY = 'rk_live_restricted_key';
+    try {
+      const liveOp = makeOperation({ is_live: true });
+      mocks.rpc.mockImplementation(async (name: string) => {
+        if (name === 'prepare_wallet_topup_operation') return { data: liveOp, error: null };
+        if (name === 'record_wallet_topup_session') {
+          return { data: { ...liveOp, state: 'open', stripe_session_id: 'cs_live_1', checkout_url: checkoutUrl }, error: null };
+        }
+        throw new Error(`Unexpected RPC: ${name}`);
+      });
+      mocks.customersCreate.mockResolvedValue({ id: 'cus_live_1' });
+      mocks.sessionsCreate.mockResolvedValue({
+        id: 'cs_live_1',
+        url: checkoutUrl,
+        livemode: true,
+        expires_at: Math.floor(Date.now() / 1000) + 1800,
+      });
+
+      const result = await startOrResumeWalletTopUp({
+        ownerUserId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        email: 'customer@example.test',
+        fullName: 'Test Customer',
+        amountSen: 5000,
+        operationId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      });
+
+      expect(mocks.rpc).toHaveBeenCalledWith(
+        'prepare_wallet_topup_operation',
+        expect.objectContaining({ p_is_live: true }),
+      );
+      expect(result).toEqual({
+        state: 'open',
+        operationId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        amountSen: 5000,
+        checkoutUrl,
+      });
+    } finally {
+      if (previousKey === undefined) delete process.env.STRIPE_SECRET_KEY;
+      else process.env.STRIPE_SECRET_KEY = previousKey;
+    }
   });
 });

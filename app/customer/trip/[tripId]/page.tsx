@@ -43,10 +43,7 @@ export default async function TripPlannerPage({ params }: { params: Promise<{ tr
   const [discoveryData, placementsResult, suggestionsResult] = await Promise.all([
     getCachedDiscoveryActivityData(),
     db.rpc("list_active_sponsored_discovery_placements"),
-    db.from("vendor_recommendations")
-      .select("converted_vendor_id,created_at")
-      .eq("status", "converted")
-      .not("converted_vendor_id", "is", null),
+    db.rpc("get_converted_vendor_earliest_suggestions"),
   ]);
   const activities = await searchTripActivities(
     { category: null, near: anchor, sort: anchor ? "distance_asc" : "recommended" },
@@ -75,7 +72,10 @@ export default async function TripPlannerPage({ params }: { params: Promise<{ tr
   }));
   const suggestedAtByVendor = suggestionsResult.error
     ? {}
-    : collapseSuggestedAtByVendor((suggestionsResult.data ?? []) as Array<{ converted_vendor_id: string | null; created_at: string }>);
+    : collapseSuggestedAtByVendor(
+        ((suggestionsResult.data ?? []) as Array<{ vendor_id: string | null; first_suggested_at: string }>)
+          .map((row) => ({ converted_vendor_id: row.vendor_id, created_at: row.first_suggested_at })),
+      );
 
   return <MapClient key={trip.id} initialActivities={activities} initialDiscoveryFingerprint={getTripDiscoveryFingerprint(items, trip.start_date)} tripData={trip} initialItems={items} sponsoredPlacements={sponsoredPlacements} suggestedAtByVendor={suggestedAtByVendor} />;
 }

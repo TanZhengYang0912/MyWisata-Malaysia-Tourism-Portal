@@ -17,6 +17,8 @@ type UserEmailEventInput = {
   occurredAt?: string;
   /** Order checkout emails go to the contact email saved on this order, not the account email. */
   orderId?: string;
+  reason?: string;
+  actionPath?: '/customer/wallet' | '/vendor/wallet';
   /** Persist the intent only; a scheduled outbox worker handles delivery. */
   deferDelivery?: boolean;
 };
@@ -138,11 +140,12 @@ export async function enqueueWithdrawalEmail(input: {
   eventType: Extract<TransactionEmailType, `withdrawal_${string}`>;
   amountRm: number;
   occurredAt?: string;
+  eventKeySuffix?: string;
 }): Promise<void> {
   return enqueueUserTransactionEmail({
     userId: input.userId,
     eventType: input.eventType,
-    eventKey: `${input.eventType}:${input.withdrawalId}`,
+    eventKey: `${input.eventType}:${input.withdrawalId}${input.eventKeySuffix ?? ''}`,
     reference: input.withdrawalId,
     amountRm: input.amountRm,
     occurredAt: input.occurredAt,
@@ -196,6 +199,8 @@ export async function enqueueUserTransactionEmail(input: UserEmailEventInput): P
     amountRm: input.amountRm,
     reference: input.reference,
     occurredAt: input.occurredAt ?? new Date().toISOString(),
+    ...(input.reason ? { reason: input.reason } : {}),
+    ...(input.actionPath ? { actionPath: input.actionPath } : {}),
   });
 
   if (input.deferDelivery) return;

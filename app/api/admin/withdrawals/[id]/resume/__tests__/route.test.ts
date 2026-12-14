@@ -23,6 +23,10 @@ describe('POST /api/admin/withdrawals/:id/resume', () => {
     const response = await POST(request({ reasonCategory: 'risk_review_cleared', reason: 'The additional risk review is complete.' }), { params: Promise.resolve({ id }) });
     expect(response.status).toBe(200);
     expect(mocks.rpc).toHaveBeenCalledWith('resume_wallet_withdrawal', expect.objectContaining({ p_reason_category: 'risk_review_cleared' }));
-    expect(mocks.enqueueWithdrawalEmail).toHaveBeenCalledWith(expect.objectContaining({ eventType: 'withdrawal_resumed', withdrawalId: `${id}:cycle:2` }));
+    expect(mocks.enqueueWithdrawalEmail).toHaveBeenCalledWith(expect.objectContaining({
+      eventType: 'withdrawal_resumed',
+      withdrawalId: id,
+      eventKeySuffix: ':cycle:2',
+    }));
   });
 });

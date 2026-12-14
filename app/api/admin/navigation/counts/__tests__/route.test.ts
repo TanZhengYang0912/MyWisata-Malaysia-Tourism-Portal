@@ -45,6 +45,7 @@ function countQuery(count: number, error: { message: string } | null = null) {
   builder.select = vi.fn(() => builder);
   builder.eq = vi.fn(() => builder);
   builder.in = vi.fn(() => builder);
+  builder.or = vi.fn(() => builder);
   builder.then = (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) => Promise.resolve({ count, error }).then(resolve, reject);
   return builder;
 }

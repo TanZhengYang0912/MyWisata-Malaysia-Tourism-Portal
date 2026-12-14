@@ -220,6 +220,10 @@
         "title": "Withdrawal payout failed",
         "body": "Your withdrawal payout failed. Your balance has been restored. Please contact support."
       },
+      "payoutAccountActionRequired": {
+        "title": "Complete payout account setup",
+        "body": "Your approved withdrawal of {{amount}} could not be transferred yet because your payout account setup is incomplete or disabled. Open your wallet page to finish setup."
+      },
       "withdrawalRiskReviewed": {
         "title": "Withdrawal risk review completed",
         "body": "Your withdrawal has passed an additional risk review and is awaiting final approval."

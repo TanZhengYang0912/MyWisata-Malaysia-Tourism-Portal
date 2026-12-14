@@ -19,10 +19,10 @@ vi.mock('@/lib/vendor-notifications/order-events', () => ({ emitOrderVendorEvent
 
 import { POST } from '../finalize/route';
 
-function request(body: Record<string, unknown>) {
+function request(body: Record<string, unknown>, origin = 'http://localhost') {
   return new Request('http://localhost/api/checkout/finalize', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', origin },
     body: JSON.stringify(body),
   });
 }
@@ -34,6 +34,14 @@ describe('POST /api/checkout/finalize external confirmation boundary', () => {
       data: { user: { id: '11111111-1111-4111-8111-111111111111' } },
       error: null,
     });
+  });
+
+  it('rejects cross-origin POST requests cleanly', async () => {
+    const res = await POST(request({
+      checkoutSessionId: '22222222-2222-4222-8222-222222222222',
+      outcome: 'cancelled',
+    }, 'https://evil.example'));
+    expect(res.status).toBe(403);
   });
 
   it('rejects caller-supplied provider payment and event identifiers', async () => {

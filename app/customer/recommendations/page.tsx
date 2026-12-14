@@ -16,6 +16,7 @@ import Link from "next/link";
 import { CustomerPageShell, CustomerPageTitle, CustomerPanel } from "@/components/customer/customer-page-shell";
 import { GooglePlacePicker, type RecommendationLocation } from "@/components/recommendations/google-place-picker";
 import { allowRecommendationImageSelection, appendSelectedRecommendationImages, partitionRecommendationImages, type EditableRecommendation } from "@/lib/recommendations/submission";
+import { unicodeCharLength } from "@/lib/verification/eligibility";
 import { useTranslation } from "react-i18next";
 import { useCustomerCapabilityGate } from "@/components/customer/use-customer-capability-gate";
 import { CUSTOMER_CAPABILITY } from "@/lib/auth/customer-capabilities";
@@ -171,8 +172,8 @@ function RecommendationsContent() {
     if (!currentUser) return;
     setError("");
 
-    if (form.name.trim().length < 3) { setError(tCustomer("ui.recommendations.vendorNameMin")); return; }
-    if (form.description.trim().length < 20 || form.whyRecommend.trim().length < 20) { setError(tCustomer("ui.recommendations.descriptionMin")); return; }
+    if (unicodeCharLength(form.name.trim()) < 3) { setError(tCustomer("ui.recommendations.vendorNameMin")); return; }
+    if (unicodeCharLength(form.description.trim()) < 20 || unicodeCharLength(form.whyRecommend.trim()) < 20) { setError(tCustomer("ui.recommendations.descriptionMin")); return; }
     const selectedCategory = categories.find((category) => category.id === form.category);
     if (!selectedCategory) { setError(tCustomer("ui.recommendations.selectCategory")); return; }
     if (!location) { setError(tCustomer("ui.recommendations.selectLocation")); return; }
@@ -180,9 +181,35 @@ function RecommendationsContent() {
     if (!form.phone.trim() && !form.email.trim() && !form.website.trim()) { setError(tCustomer("ui.recommendations.addContact")); return; }
     if (!form.imageAttested) { setError(tCustomer("ui.recommendations.attestPhotos")); return; }
 
+    async function checkSubmittedRecommendation(vendorName: string): Promise<boolean> {
+      try {
+        const verifyRes = await fetch("/api/recommendations?page=1&status=all", { cache: "no-store" });
+        if (!verifyRes.ok) return false;
+        const verifyBody = await verifyRes.json().catch(() => ({})) as {
+          data?: { items?: Array<{ vendor_name?: string; status?: string }> };
+        };
+        const normalized = vendorName.trim().toLowerCase();
+        return Boolean(verifyBody.data?.items?.some(
+          (entry) => entry.status !== "rejected" && (entry.vendor_name ?? "").trim().toLowerCase() === normalized,
+        ));
+      } catch {
+        return false;
+      }
+    }
+
+    function resetSubmittedForm() {
+      stagedImages.current.clear();
+      setPage(1); setStatusFilter("all"); setRefresh((value) => value + 1);
+      setShowForm(false);
+      setForm({ name: "", description: "", whyRecommend: "", category: "", phone: "", email: "", website: "", imageAttested: false });
+      setLocation(null); setImages([]); setRetainedImages([]); setEditing(null);
+    }
+
     setSubmitting(true);
     const controller = new AbortController();
     submission.current = controller;
+    let submitDispatched = false;
+    const submittedVendorName = form.name.trim();
     try {
       const stagedImageIds: string[] = [];
       for (const image of images) {
@@ -194,11 +221,12 @@ function RecommendationsContent() {
         const id = uploadBody.data.stagedImageId as string;
         stagedImages.current.set(image, id); stagedImageIds.push(id);
       }
+      submitDispatched = true;
       const res = await fetch(editing ? `/api/recommendations/${editing.id}` : '/api/recommendations', {
         method: editing ? 'PATCH' : 'POST', signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          vendorName:  form.name.trim(),
+          vendorName:  submittedVendorName,
           description: form.description.trim(),
           whyRecommend: form.whyRecommend.trim(),
           categoryId:  selectedCategory.id,
@@ -212,16 +240,36 @@ function RecommendationsContent() {
       if (await gate.handleResponse(res, "/customer/recommendations")) return;
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(res.status === 409 ? tCustomer("ui.recommendations.editConflict") : recommendationErrorMessage(body, tCustomer("ui.recommendations.submitError"), (key) => tCustomer(key)));
+        if (!editing && res.status >= 500) {
+          const confirmed = await checkSubmittedRecommendation(submittedVendorName);
+          if (confirmed) {
+            resetSubmittedForm();
+            showFeedback("success", tCustomer("ui.recommendations.submitUncertainSaved", { name: submittedVendorName }));
+            return;
+          }
+          setError(tCustomer("ui.recommendations.submitUncertainUnverified"));
+          return;
+        }
+        setError(res.status === 409
+          ? (editing ? tCustomer("ui.recommendations.editConflict") : tCustomer("ui.recommendations.duplicateName"))
+          : recommendationErrorMessage(body, tCustomer("ui.recommendations.submitError"), (key) => tCustomer(key)));
         return;
       }
-      stagedImages.current.clear();
-      setPage(1); setStatusFilter("all"); setRefresh((value) => value + 1);
-      setShowForm(false);
-      setForm({ name: "", description: "", whyRecommend: "", category: "", phone: "", email: "", website: "", imageAttested: false });
-      setLocation(null); setImages([]); setRetainedImages([]); setEditing(null);
+      resetSubmittedForm();
       showFeedback("success", tCustomer(editing ? "ui.recommendations.resubmitted" : "ui.recommendations.submitted"));
     } catch (err) {
+      if (!editing && submitDispatched && !(err instanceof DOMException && err.name === "AbortError")) {
+        const confirmed = await checkSubmittedRecommendation(submittedVendorName);
+        if (confirmed) {
+          resetSubmittedForm();
+          showFeedback("success", tCustomer("ui.recommendations.submitUncertainSaved", { name: submittedVendorName }));
+          return;
+        }
+        const message = tCustomer("ui.recommendations.submitUncertainUnverified");
+        setError(message);
+        showFeedback("error", message);
+        return;
+      }
       const message = err instanceof Error ? err.message : tCustomer("ui.recommendations.submitError");
       setError(message);
       showFeedback("error", message);
@@ -400,7 +448,7 @@ function RecommendationsContent() {
                       rows={4}
                       className={fieldTextareaClass}
                     />
-                    <p className="text-right text-xs tabular-nums text-muted-foreground">{form.description.length}/2000</p>
+                    <p className="text-right text-xs tabular-nums text-muted-foreground">{unicodeCharLength(form.description)}/2000</p>
                   </div>
 
                   <div className="space-y-1.5">
@@ -416,7 +464,7 @@ function RecommendationsContent() {
                       rows={4}
                       className={fieldTextareaClass}
                     />
-                    <p className="text-right text-xs tabular-nums text-muted-foreground">{form.whyRecommend.length}/2000</p>
+                    <p className="text-right text-xs tabular-nums text-muted-foreground">{unicodeCharLength(form.whyRecommend)}/500</p>
                   </div>
 
                   <div className="space-y-1.5">

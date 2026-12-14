@@ -12,7 +12,7 @@ import { WithdrawalReviewQueueRow } from "@/components/admin/withdrawal-review-q
 import { useActionFeedback } from "@/components/providers/action-feedback";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Button } from "@/components/ui/button";
-import type { WithdrawalListItem } from "@/lib/wallet/withdrawal-review";
+import type { WithdrawalListItem, WithdrawalListSummary } from "@/lib/wallet/withdrawal-review";
 import { useVisibleReviewRefresh } from "@/hooks/use-visible-review-refresh";
 
 const PAGE_SIZES = [15, 25, 50, 100] as const;
@@ -51,6 +51,7 @@ export default function AdminWithdrawalsPage() {
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(false);
   const [referenceNow, setReferenceNow] = useState<number | null>(null);
+  const [summary, setSummary] = useState<WithdrawalListSummary | null>(null);
 
   const loadList = useCallback(async (signal?: AbortSignal) => {
     if (!signal) setLoading(true);
@@ -60,12 +61,16 @@ export default function AdminWithdrawalsPage() {
       if (risk) params.set("risk", risk);
       if (search.trim()) params.set("search", search.trim());
       const response = await fetch(`/api/admin/withdrawals?${params.toString()}`, { cache: "no-store", signal });
-      if (response.status === 401 || response.status === 403) { setItems([]); throw Object.assign(new Error(t("reviewRefresh.denied")), { status: response.status }); }
-      const body = await response.json() as { data?: { items: WithdrawalListItem[]; total: number; totalPages: number }; error?: { message?: string } };
+      if (response.status === 401 || response.status === 403) { setItems([]); setSummary(null); throw Object.assign(new Error(t("reviewRefresh.denied")), { status: response.status }); }
+      const body = await response.json() as { data?: { items: WithdrawalListItem[]; total: number; page?: number; totalPages: number; summary?: WithdrawalListSummary }; error?: { message?: string } };
       if (!response.ok || !body.data) throw new Error(body.error?.message ?? t("withdrawals.errors.loadRequests"));
       setItems(body.data.items);
       setTotal(body.data.total);
       setTotalPages(body.data.totalPages);
+      setSummary(body.data.summary ?? null);
+      if (typeof body.data.page === "number" && body.data.page !== page) {
+        setPage(body.data.page);
+      }
       setReferenceNow(Date.now());
     } catch (loadError) {
       if (signal) throw loadError;
@@ -109,10 +114,10 @@ export default function AdminWithdrawalsPage() {
 
       <div aria-label={t("withdrawals.accessibility.reviewSummary")}>
         <AdminMetricGrid items={[
-          { label: t("withdrawals.metrics.needsAction"), value: total },
-          { label: t("withdrawals.metrics.pendingPayoutValue"), value: formatMYRFromSen(visiblePayoutValue, locale) },
-          { label: t("withdrawals.metrics.highRisk"), value: visibleHighRisk },
-          { label: t("withdrawals.metrics.overdue"), value: visibleOverdue },
+          { label: t("withdrawals.metrics.needsAction"), value: summary?.totalMatching ?? total },
+          { label: t("withdrawals.metrics.pendingPayoutValue"), value: formatMYRFromSen(summary?.totalAmountSen ?? visiblePayoutValue, locale) },
+          { label: t("withdrawals.metrics.highRisk"), value: summary?.highRiskCount ?? visibleHighRisk },
+          { label: t("withdrawals.metrics.overdue"), value: summary?.overdueCount ?? visibleOverdue },
         ]} />
       </div>
 

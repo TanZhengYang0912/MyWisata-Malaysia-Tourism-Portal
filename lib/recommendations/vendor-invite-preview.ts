@@ -79,6 +79,7 @@ export function maskInviteEmail(value: string | null): string | null {
 
 export function maskInvitePhone(value: string | null): string | null {
   if (!value) return null;
+  if (value.length <= 4) return '****';
   const visible = value.slice(-4);
   return `${'*'.repeat(Math.max(4, value.length - visible.length))}${visible}`;
 }

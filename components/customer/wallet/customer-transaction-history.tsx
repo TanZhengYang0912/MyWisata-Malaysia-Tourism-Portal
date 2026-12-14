@@ -14,7 +14,6 @@ import {
   customerVisibleTransactions,
   signedTransactionAmount,
 } from "@/lib/wallet/transaction-display";
-import { getMalaysiaDateRangeDefaults } from "@/lib/datetime/date-input";
 
 const WALLET_READ_TIMEOUT_MS = 8_000;
 
@@ -52,13 +51,16 @@ export function CustomerTransactionHistory({ userId, refreshKey }: { userId: str
     };
   }, [userId, filters, requestKey]);
 
+  useEffect(() => {
+    if (!currentResult || currentResult.failed) return;
+    if (filters.page > pages) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- clamp stale page index after filtering shrinks total
+      setFilters((current) => (current.page > pages ? { ...current, page: pages } : current));
+    }
+  }, [currentResult, filters.page, pages]);
+
   function changeFilters(patch: Partial<Omit<CustomerHistoryFilters, "page">>) {
     setFilters((current) => ({ ...current, ...patch, page: 1 }));
-  }
-
-  function primeDateRange() {
-    const defaults = getMalaysiaDateRangeDefaults();
-    setFilters((current) => ({ ...current, from: current.from || defaults.from, to: current.to || defaults.to, page: 1 }));
   }
 
   return (
@@ -77,11 +79,11 @@ export function CustomerTransactionHistory({ userId, refreshKey }: { userId: str
             </select>
           </label>
           <div className="relative">
-            <input name="transaction-from" type="date" aria-label={t("ui.wallet.historyFilters.from")} className={`${controlClass} ${filters.from ? "" : "text-transparent"}`} value={filters.from} onFocus={primeDateRange} onChange={(event) => changeFilters({ from: event.target.value })} />
+            <input name="transaction-from" type="date" aria-label={t("ui.wallet.historyFilters.from")} className={`${controlClass} ${filters.from ? "" : "text-transparent"}`} value={filters.from} onChange={(event) => changeFilters({ from: event.target.value })} />
             {!filters.from && <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-muted-foreground">{t("ui.wallet.historyFilters.from")}</span>}
           </div>
           <div className="relative">
-            <input name="transaction-to" type="date" aria-label={t("ui.wallet.historyFilters.to")} className={`${controlClass} ${filters.to ? "" : "text-transparent"}`} value={filters.to} onFocus={primeDateRange} onChange={(event) => changeFilters({ to: event.target.value })} />
+            <input name="transaction-to" type="date" aria-label={t("ui.wallet.historyFilters.to")} className={`${controlClass} ${filters.to ? "" : "text-transparent"}`} value={filters.to} onChange={(event) => changeFilters({ to: event.target.value })} />
             {!filters.to && <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-muted-foreground">{t("ui.wallet.historyFilters.to")}</span>}
           </div>
           <Button type="button" variant="outline" onClick={() => setFilters({ ...DEFAULT_CUSTOMER_HISTORY_FILTERS })} disabled={!hasFilters && filters.page === 1}>

@@ -65,7 +65,7 @@ export async function POST(
     if (message.includes('approver_required') || message.includes('withdrawal_permission_required')) return apiFail('FORBIDDEN', 'Withdrawal approval permission required', 403);
     if (message.includes('self_dealing')) return apiFail('SELF_DEALING', 'You cannot approve your own withdrawal. Ask another Approver or Super Admin to process it.', 403);
     if (message.includes('withdrawal_not_found')) return apiFail('NOT_FOUND', 'Withdrawal not found', 404);
-    if (message.includes('withdrawal_not_approvable')) return apiFail('INVALID_STATE', 'This withdrawal is no longer awaiting approval. Refresh the page to review its latest status.', 409);
+    if (message.includes('withdrawal_not_approvable') || message.includes('withdrawal_not_authorizable')) return apiFail('INVALID_STATE', 'This withdrawal is no longer awaiting approval. Refresh the page to review its latest status.', 409);
     if (message.includes('already_approved_by_this_actor')) return apiFail('DUPLICATE_APPROVAL', 'You have already approved this withdrawal. Ask another Approver or Super Admin to provide the required second approval.', 409);
     if (message.includes('high_risk_override_required')) return apiFail('HIGH_RISK_OVERRIDE_REQUIRED', 'A Super Admin must record a risk override before this withdrawal can be approved', 409);
     if (message.includes('note_length_invalid')) return apiFail('VALIDATION_FAILED', 'Note must be 10–500 characters', 422);

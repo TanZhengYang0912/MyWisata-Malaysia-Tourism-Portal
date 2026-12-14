@@ -149,4 +149,34 @@ describe("GET /api/wallet/withdrawals/[id]/receipt", () => {
     const body = await response.json();
     expect(body.data.statusGuidanceCode).toBe('failed');
   });
+
+  it('surfaces payoutAccountActionRequired and payout fee breakdown when Connect setup blocks payout', async () => {
+    mocks.query.mockResolvedValue({
+      data: {
+        id: withdrawalId,
+        user_id: actor.id,
+        amount: 100,
+        payout_fee: 2.5,
+        status: 'approved',
+        created_at: '2026-07-18T02:00:00.000Z',
+        updated_at: '2026-07-18T02:05:00.000Z',
+        destination_label: 'Stripe Connect',
+        payout_provider: 'stripe_connect',
+        stripe_payout_id: null,
+        payout_provider_event_id: null,
+        customer_reason: null,
+        payout_failure_code: 'PAYOUTS_NOT_ENABLED',
+        payout_failure_category: 'account_disabled',
+        payout_failure_retryable: true,
+      },
+      error: null,
+    });
+
+    const response = await GET(new Request('http://localhost'), { params: Promise.resolve({ id: withdrawalId }) });
+    const body = await response.json();
+    expect(response.status).toBe(200);
+    expect(body.data.statusGuidanceCode).toBe('payoutAccountActionRequired');
+    expect(body.data.payoutFeeRm).toBe(2.5);
+    expect(body.data.netAmountRm).toBe(97.5);
+  });
 });

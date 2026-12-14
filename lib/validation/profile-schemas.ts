@@ -2,11 +2,39 @@ import { z } from 'zod';
 import { databaseUuidSchema } from '@/lib/validation/uuid';
 import { INTEREST_SLUGS, TRAVEL_STYLES } from '@/backend/domains/preferences';
 import { isCountryCode } from '@/lib/location/countries';
-import { PROFILE_BIO_MIN_LENGTH, PROFILE_BIO_MAX_LENGTH } from '@/lib/verification/eligibility';
+import {
+  PROFILE_BIO_MIN_LENGTH,
+  PROFILE_BIO_MAX_LENGTH,
+  unicodeCharLength,
+} from '@/lib/verification/eligibility';
+
+// Matches PostgreSQL char_length(BTRIM(...)) so emoji/multi-unit characters agree across JS and DB.
+export function unicodeTextField(min: number, max: number, label: string) {
+  return z.string().trim().superRefine((value, context) => {
+    const length = unicodeCharLength(value);
+    if (length < min) {
+      context.addIssue({
+        code: 'too_small',
+        minimum: min,
+        origin: 'string',
+        inclusive: true,
+        message: `${label} must be at least ${min} characters`,
+      });
+    } else if (length > max) {
+      context.addIssue({
+        code: 'too_big',
+        maximum: max,
+        origin: 'string',
+        inclusive: true,
+        message: `${label} must be at most ${max} characters`,
+      });
+    }
+  });
+}
 
 // ── Identity (name + location) ────────────────────────────────────────────────
 export const identitySchema = z.object({
-  fullName: z.string().trim().min(2).max(100),
+  fullName: unicodeTextField(2, 100, 'Full name'),
   city:     z.string().trim().min(1).max(100),
   country:  z.string().trim().min(1).max(100).default('Malaysia'),
   cityId: databaseUuidSchema.nullable().optional(),
@@ -27,7 +55,7 @@ export const avatarConfirmSchema = z.object({
 
 // ── Bio ───────────────────────────────────────────────────────────────────────
 export const bioSchema = z.object({
-  bio: z.string().trim().min(PROFILE_BIO_MIN_LENGTH).max(PROFILE_BIO_MAX_LENGTH),
+  bio: unicodeTextField(PROFILE_BIO_MIN_LENGTH, PROFILE_BIO_MAX_LENGTH, 'Bio'),
 }).strict();
 
 // ── Preference survey ─────────────────────────────────────────────────────────

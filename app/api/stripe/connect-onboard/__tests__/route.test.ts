@@ -339,4 +339,44 @@ describe('POST /api/stripe/connect-onboard', () => {
     expect(response.status).toBe(502);
     expect(await response.json()).toMatchObject({ error: 'Unable to start Stripe onboarding' });
   });
+
+  it('uses allow-listed vendor returnPath and configured APP_URL for Stripe return links', async () => {
+    const previousAppUrl = process.env.APP_URL;
+    process.env.APP_URL = 'https://portal.mylawatan.my';
+    try {
+      const response = await POST(new Request('https://evil.example/api/stripe/connect-onboard', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: 'https://evil.example' },
+        body: JSON.stringify({ returnPath: '/vendor/wallet' }),
+      }));
+      expect(response.status).toBe(200);
+      expect(mocks.accountLinksCreate).toHaveBeenCalledWith(expect.objectContaining({
+        refresh_url: 'https://portal.mylawatan.my/vendor/wallet?onboarding=refresh',
+        return_url: 'https://portal.mylawatan.my/vendor/wallet?onboarding=complete',
+      }));
+    } finally {
+      if (previousAppUrl === undefined) delete process.env.APP_URL;
+      else process.env.APP_URL = previousAppUrl;
+    }
+  });
+
+  it('falls back to customer wallet when returnPath is untrusted', async () => {
+    const previousAppUrl = process.env.APP_URL;
+    process.env.APP_URL = 'https://portal.mylawatan.my';
+    try {
+      const response = await POST(new Request('http://localhost/api/stripe/connect-onboard', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ returnPath: 'https://evil.example/steal' }),
+      }));
+      expect(response.status).toBe(200);
+      expect(mocks.accountLinksCreate).toHaveBeenCalledWith(expect.objectContaining({
+        refresh_url: 'https://portal.mylawatan.my/customer/wallet?onboarding=refresh',
+        return_url: 'https://portal.mylawatan.my/customer/wallet?onboarding=complete',
+      }));
+    } finally {
+      if (previousAppUrl === undefined) delete process.env.APP_URL;
+      else process.env.APP_URL = previousAppUrl;
+    }
+  });
 });

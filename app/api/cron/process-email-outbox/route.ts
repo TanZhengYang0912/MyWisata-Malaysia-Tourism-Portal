@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   try { await processWithdrawalApproverNotifications(); }
   catch { monitorFailed = true; }
   try {
-    const result = await processEmailOutbox(2);
+    const result = await processEmailOutbox(25);
     try { await recordPortalDispatch('email', monitorFailed || result.reviewRequired > 0 || result.failed > 0 ? 'failed' : 'succeeded'); }
     catch { monitorFailed = true; }
     if (result.reviewRequired > 0) return NextResponse.json({ ...result, error: 'email_delivery_review_required' }, { status: 503 });

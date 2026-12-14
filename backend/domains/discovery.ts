@@ -9,17 +9,19 @@ type RecRow = {
   vendor_name: string;
   status: string;
   state: string | null;
-  categories: { name: string } | null;
+  categories?: { name: string } | null;
+  category_name?: string | null;
 };
 
 const REC_SELECT = "id,recommender_id,vendor_name,status,state,categories(name)";
+const PUBLIC_REC_SELECT = "id,recommender_id,vendor_name,status,state,category_name";
 
 function mapRecommendation(row: RecRow, authors: Map<string, VendorRecommendation["author"]> = new Map()): VendorRecommendation {
   return {
     id: row.id,
     submittedBy: row.recommender_id,
     name: row.vendor_name,
-    category: row.categories?.name ?? "",
+    category: row.categories?.name ?? row.category_name ?? "",
     state: row.state ?? "",
     status: row.status as VendorRecommendation["status"],
     qualityScore: 0,
@@ -30,9 +32,10 @@ function mapRecommendation(row: RecRow, authors: Map<string, VendorRecommendatio
 
 export async function getVendorRecommendations(): Promise<VendorRecommendation[]> {
   const { data, error } = await supabase
-    .from("vendor_recommendations")
-    .select(REC_SELECT)
-    .order("created_at", { ascending: false });
+    .from("public_vendor_recommendations")
+    .select(PUBLIC_REC_SELECT)
+    .order("created_at", { ascending: false })
+    .limit(100);
   if (error) throw error;
   const rows = data as unknown as RecRow[];
   const authors = await getPublicUsers([...new Set(rows.map((row) => row.recommender_id))]);

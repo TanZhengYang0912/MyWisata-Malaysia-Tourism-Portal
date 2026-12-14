@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { customerSettlementProof, type SettlementProof } from "@/lib/payouts/settlement-proof";
+import { isAccountSetupFailure } from "@/lib/wallet/withdrawal-capabilities";
 import { apiFail, apiOk } from "@/lib/validation/schemas";
 
 export const dynamic = "force-dynamic";
@@ -9,6 +10,7 @@ type WithdrawalRow = {
   id: string;
   user_id: string;
   amount: number;
+  payout_fee?: number | null;
   status: string;
   created_at: string;
   updated_at: string;
@@ -17,6 +19,7 @@ type WithdrawalRow = {
   stripe_payout_id: string | null;
   payout_provider_event_id: string | null;
   customer_reason: string | null;
+  payout_failure_code?: string | null;
   payout_failure_category: string | null;
   payout_failure_retryable: boolean | null;
 };
@@ -31,6 +34,15 @@ function getStatusGuidanceCode(withdrawal: WithdrawalRow) {
   }
   if (withdrawal.status === 'processing') {
     return 'processing';
+  }
+  if (
+    withdrawal.status === 'approved'
+    && isAccountSetupFailure({
+      code: withdrawal.payout_failure_code ?? null,
+      category: withdrawal.payout_failure_category ?? null,
+    })
+  ) {
+    return 'payoutAccountActionRequired';
   }
   if (withdrawal.status === 'approved' && withdrawal.payout_failure_retryable === false) {
     return 'approvedReconciliation';
@@ -57,7 +69,7 @@ export async function GET(
   // receipt by id first and perform an ownership check in JavaScript.
   const { data, error } = await createServiceClient()
     .from("withdrawal_requests")
-    .select("id, user_id, amount, status, created_at, updated_at, destination_label, payout_provider, stripe_payout_id, payout_provider_event_id, customer_reason, payout_failure_category, payout_failure_retryable")
+    .select("id, user_id, amount, payout_fee, status, created_at, updated_at, destination_label, payout_provider, stripe_payout_id, payout_provider_event_id, customer_reason, payout_failure_code, payout_failure_category, payout_failure_retryable")
     .eq("id", id)
     .eq("user_id", user.id)
     .single();
@@ -74,10 +86,16 @@ export async function GET(
     ? customerSettlementProof(proofData as SettlementProof)
     : null;
 
+  const amountRm = Number(withdrawal.amount);
+  const payoutFeeRm = Number(withdrawal.payout_fee ?? 0);
+  const safeFeeRm = Number.isFinite(payoutFeeRm) && payoutFeeRm > 0 ? payoutFeeRm : 0;
+
   return apiOk({
     id: withdrawal.id,
     reference: `WD-${withdrawal.id.slice(-8).toUpperCase()}`,
-    amountRm: Number(withdrawal.amount),
+    amountRm,
+    payoutFeeRm: safeFeeRm,
+    netAmountRm: Number(Math.max(0, amountRm - safeFeeRm).toFixed(2)),
     status: withdrawal.status,
     createdAt: withdrawal.created_at,
     updatedAt: withdrawal.updated_at,
@@ -89,6 +107,7 @@ export async function GET(
         : withdrawal.stripe_payout_id,
     ),
     customerReason: withdrawal.customer_reason,
+    payoutFailureCode: withdrawal.payout_failure_code ?? null,
     statusGuidanceCode: getStatusGuidanceCode(withdrawal),
     settlementProof,
   });

@@ -56,10 +56,19 @@ export function selectTripDayWeatherAnchor(items: TripItem[]): TripDayWeatherAnc
 
 export function getTripDayDates(trip: Pick<Trip, "start_date" | "end_date">): string[] {
   if (!trip.start_date || !trip.end_date) return [];
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trip.start_date) || !/^\d{4}-\d{2}-\d{2}$/.test(trip.end_date)) return [];
 
   const start = new Date(`${trip.start_date}T00:00:00Z`);
   const end = new Date(`${trip.end_date}T00:00:00Z`);
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) return [];
+  if (
+    Number.isNaN(start.getTime())
+    || Number.isNaN(end.getTime())
+    || start.toISOString().slice(0, 10) !== trip.start_date
+    || end.toISOString().slice(0, 10) !== trip.end_date
+    || end < start
+  ) {
+    return [];
+  }
   const totalDays = Math.floor((end.getTime() - start.getTime()) / 86_400_000) + 1;
   if (totalDays > MAX_TRIP_DAYS) return [];
 

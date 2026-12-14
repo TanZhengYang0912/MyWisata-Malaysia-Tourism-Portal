@@ -38,6 +38,9 @@ import { useAuth } from "@/components/providers/auth";
 import { useSupportChat } from "@/components/providers/support-chat";
 import { formatOrderReference } from "@/lib/checkout/order-reference";
 import { clearAllCheckoutIdempotencyKeys } from "@/lib/checkout/client-idempotency";
+import { startSettlementPolling } from "@/lib/wallet/settlement-polling";
+
+const MAX_PENDING_ORDER_POLL_ATTEMPTS = 6;
 
 function dateLabel(value: string, locale: string) {
   return new Date(value).toLocaleDateString(locale === "en" ? "en-MY" : locale, {
@@ -75,7 +78,9 @@ function typeLabelKey(type: "booking" | "product" | "mixed") {
 
 type PaymentResumeResult = {
   canResume: boolean;
+  provider?: string;
   url?: string;
+  checkoutSessionId?: string;
   expiresAt?: string;
   serverNow?: string;
   reason?: "expired" | "processing" | "unsupported";
@@ -91,7 +96,9 @@ async function fetchPaymentResume(orderId: string): Promise<PaymentResumeResult>
 }
 
 function mapPaymentResumeState(result: PaymentResumeResult): PaymentResumeState {
-  if (result.canResume && result.url) return "ready";
+  if (result.canResume && (result.url || (result.provider === "platform_wallet" && result.checkoutSessionId))) {
+    return "ready";
+  }
   if (result.reason === "expired") return "expired";
   if (result.reason === "processing") return "processing";
   return "unavailable";
@@ -148,15 +155,25 @@ export default function OrderDetailPage() {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [copiedId, setCopiedId] = useState(false);
-  const [paymentResume, setPaymentResume] = useState<{ orderId: string; state: PaymentResumeState; expiresAt: string | null; serverNow: string | null }>({
+  const [paymentResume, setPaymentResume] = useState<{
+    orderId: string;
+    state: PaymentResumeState;
+    provider: string | null;
+    checkoutSessionId: string | null;
+    expiresAt: string | null;
+    serverNow: string | null;
+  }>({
     orderId: "",
     state: "checking",
+    provider: null,
+    checkoutSessionId: null,
     expiresAt: null,
     serverNow: null,
   });
   const paymentActionRef = useRef(false);
   const awaitingNavRef = useRef(false);
   const navTimerRef = useRef<number | null>(null);
+  const pendingPollAttemptsRef = useRef(0);
 
   const [refundModalOpen, setRefundModalOpen] = useState(false);
   const [refundMessage, setRefundMessage] = useState<string | null>(null);
@@ -183,19 +200,25 @@ export default function OrderDetailPage() {
     }
   }
 
-  const loadOrder = useCallback(async () => {
+  const loadOrder = useCallback(async (options?: { silent?: boolean }) => {
+    const silent = options?.silent === true;
     const generation = ++orderLoadGeneration.current;
-    setOrder(undefined);
-    setOrderLoadError(false);
+    if (!silent) {
+      setOrder(undefined);
+      setOrderLoadError(false);
+    }
     try {
       const response = await fetch(`/api/customer/orders/${params.id}`, { cache: "no-store" });
       if (response.status === 404) {
-        if (generation === orderLoadGeneration.current) setOrder(null);
+        if (!silent && generation === orderLoadGeneration.current) setOrder(null);
         return;
       }
       if (!response.ok) throw new Error("order_load_failed");
       const payload = await response.json() as { data: { order: Order; bookings: Booking[]; bookingsUnavailable?: boolean; refundStatus: PublicRefundStatus | null; refundStatusUnavailable: boolean } };
       if (generation !== orderLoadGeneration.current) return;
+      if (payload.data.order.status === "PAID" || payload.data.order.status === "COMPLETED") {
+        clearAllCheckoutIdempotencyKeys();
+      }
       setOrder(payload.data.order);
       setBookings(payload.data.bookings ?? []);
       setBookingsUnavailable(Boolean(payload.data.bookingsUnavailable));
@@ -208,7 +231,7 @@ export default function OrderDetailPage() {
         if (generation === orderLoadGeneration.current) { setOutlets([]); setOutletsUnavailable(true); }
       }
     } catch {
-      if (generation === orderLoadGeneration.current) {
+      if (!silent && generation === orderLoadGeneration.current) {
         setOrder(undefined);
         setOrderLoadError(true);
       }
@@ -232,13 +255,24 @@ export default function OrderDetailPage() {
             setPaymentResume({
               orderId: order.id,
               state: mapPaymentResumeState(result),
+              provider: result.provider ?? null,
+              checkoutSessionId: result.checkoutSessionId ?? null,
               expiresAt: result.expiresAt ?? null,
               serverNow: result.serverNow ?? null,
             });
           }
         })
         .catch(() => {
-          if (active) setPaymentResume({ orderId: order.id, state: "error", expiresAt: null, serverNow: null });
+          if (active) {
+            setPaymentResume({
+              orderId: order.id,
+              state: "error",
+              provider: null,
+              checkoutSessionId: null,
+              expiresAt: null,
+              serverNow: null,
+            });
+          }
         });
     };
     refreshResume();
@@ -269,6 +303,28 @@ export default function OrderDetailPage() {
       }
     };
   }, [order]);
+
+  useEffect(() => {
+    const orderId = order?.id;
+    const orderStatus = order?.status;
+    if (
+      !orderId
+      || orderStatus !== "PENDING_PAYMENT"
+      || paymentResume.orderId !== orderId
+      || paymentResume.state !== "processing"
+    ) {
+      pendingPollAttemptsRef.current = 0;
+      return;
+    }
+
+    return startSettlementPolling({
+      refresh: async () => {
+        pendingPollAttemptsRef.current += 1;
+        await loadOrder({ silent: true });
+      },
+      shouldContinue: () => pendingPollAttemptsRef.current < MAX_PENDING_ORDER_POLL_ATTEMPTS,
+    });
+  }, [loadOrder, order?.id, order?.status, paymentResume.orderId, paymentResume.state]);
 
   const outletMap = useMemo(() => new Map(outlets.map((o) => [o.id, o])), [outlets]);
 
@@ -347,6 +403,8 @@ export default function OrderDetailPage() {
     setPaymentResume((prev) => ({
       orderId: order.id,
       state: "checking",
+      provider: prev.orderId === order.id ? prev.provider : null,
+      checkoutSessionId: prev.orderId === order.id ? prev.checkoutSessionId : null,
       expiresAt: prev.orderId === order.id ? prev.expiresAt : null,
       serverNow: prev.orderId === order.id ? prev.serverNow : null,
     }));
@@ -356,18 +414,32 @@ export default function OrderDetailPage() {
       setPaymentResume({
         orderId: order.id,
         state: nextState,
+        provider: result.provider ?? null,
+        checkoutSessionId: result.checkoutSessionId ?? null,
         expiresAt: result.expiresAt ?? null,
         serverNow: result.serverNow ?? null,
       });
-      if (nextState === "ready" && result.url && isTrustedPaymentRedirect(result.url)) {
+      if (nextState === "ready" && result.provider === "platform_wallet" && result.checkoutSessionId) {
+        const finalized = await fetch("/api/checkout/finalize", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ checkoutSessionId: result.checkoutSessionId, outcome: "succeeded" }),
+        });
+        if (!finalized.ok) {
+          setPaymentResume({ orderId: order.id, state: "unavailable", provider: null, checkoutSessionId: null, expiresAt: null, serverNow: null });
+          return;
+        }
+        clearAllCheckoutIdempotencyKeys();
+        await loadOrder({ silent: true });
+      } else if (nextState === "ready" && result.url && isTrustedPaymentRedirect(result.url)) {
         redirecting = true;
         armPaymentNavLock();
         window.location.assign(result.url);
       } else if (nextState === "ready") {
-        setPaymentResume({ orderId: order.id, state: "unavailable", expiresAt: null, serverNow: null });
+        setPaymentResume({ orderId: order.id, state: "unavailable", provider: null, checkoutSessionId: null, expiresAt: null, serverNow: null });
       }
     } catch {
-      setPaymentResume({ orderId: order.id, state: "error", expiresAt: null, serverNow: null });
+      setPaymentResume({ orderId: order.id, state: "error", provider: null, checkoutSessionId: null, expiresAt: null, serverNow: null });
     } finally {
       if (!redirecting) paymentActionRef.current = false;
     }
@@ -380,6 +452,8 @@ export default function OrderDetailPage() {
     setPaymentResume((prev) => ({
       orderId: order.id,
       state: "checking",
+      provider: prev.orderId === order.id ? prev.provider : null,
+      checkoutSessionId: prev.orderId === order.id ? prev.checkoutSessionId : null,
       expiresAt: prev.orderId === order.id ? prev.expiresAt : null,
       serverNow: prev.orderId === order.id ? prev.serverNow : null,
     }));
@@ -398,7 +472,7 @@ export default function OrderDetailPage() {
         return;
       }
       if (body.data?.reason === "processing") {
-        setPaymentResume({ orderId: order.id, state: "processing", expiresAt: null, serverNow: null });
+        setPaymentResume({ orderId: order.id, state: "processing", provider: null, checkoutSessionId: null, expiresAt: null, serverNow: null });
         return;
       }
       if (body.data?.reason === "active") {
@@ -406,14 +480,16 @@ export default function OrderDetailPage() {
         setPaymentResume({
           orderId: order.id,
           state: mapPaymentResumeState(result),
+          provider: result.provider ?? null,
+          checkoutSessionId: result.checkoutSessionId ?? null,
           expiresAt: result.expiresAt ?? null,
           serverNow: result.serverNow ?? null,
         });
         return;
       }
-      setPaymentResume({ orderId: order.id, state: "unavailable", expiresAt: null, serverNow: null });
+      setPaymentResume({ orderId: order.id, state: "unavailable", provider: null, checkoutSessionId: null, expiresAt: null, serverNow: null });
     } catch {
-      setPaymentResume({ orderId: order.id, state: "error", expiresAt: null, serverNow: null });
+      setPaymentResume({ orderId: order.id, state: "error", provider: null, checkoutSessionId: null, expiresAt: null, serverNow: null });
     } finally {
       if (!redirecting) paymentActionRef.current = false;
     }
@@ -531,7 +607,7 @@ export default function OrderDetailPage() {
               <button
                 type="button"
                 onClick={() => setRefundMessage(null)}
-                className="rounded-full p-1 text-primary/70 transition hover:bg-primary/10 hover:text-primary"
+                className="cursor-pointer rounded-full p-1 text-primary/70 transition hover:bg-primary/10 hover:text-primary"
               >
                 <X size={15} />
               </button>
@@ -827,7 +903,9 @@ export default function OrderDetailPage() {
                         onClick={handleContinuePayment}
                       >
                         <CreditCard size={15} />
-                        {tCustomer("ui.orders.continuePayment")}
+                        {paymentResume.provider === "platform_wallet"
+                          ? tCustomer("ui.orders.completeWalletPayment")
+                          : tCustomer("ui.orders.continuePayment")}
                       </Button>
                     )}
                     {paymentResumeState === "expired" && (
@@ -850,7 +928,11 @@ export default function OrderDetailPage() {
                           type="button"
                           variant="outline"
                           className="mt-3 h-10 w-full gap-2"
-                          onClick={() => window.location.reload()}
+                          onClick={() => {
+                            pendingPollAttemptsRef.current = 0;
+                            setPaymentResume({ orderId: order.id, state: "checking", provider: null, checkoutSessionId: null, expiresAt: null, serverNow: null });
+                            void loadOrder({ silent: true });
+                          }}
                         >
                           <RefreshCw size={14} />
                           {tCustomer("ui.orders.checkPaymentAgain")}
@@ -895,7 +977,7 @@ export default function OrderDetailPage() {
                     <span>{tCustomer("ui.actions.printReceipt")}</span>
                   </button>
 
-                  {isPaid && !["pending", "approved", "processed"].includes(refundStatus?.status ?? "") && (
+                  {isPaid && order.total > 0 && !["pending", "approved", "processed"].includes(refundStatus?.status ?? "") && (
                     <button
                       type="button"
                       onClick={() => {
@@ -903,7 +985,7 @@ export default function OrderDetailPage() {
                         setRefundDialogError(null);
                         setRefundModalOpen(true);
                       }}
-                      className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-slate-200/85 bg-white px-4 text-sm font-medium text-muted-foreground shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition hover:border-slate-300 hover:bg-slate-50 hover:text-foreground active:scale-[0.985] dark:border-border dark:bg-secondary/40 dark:hover:bg-secondary dark:hover:text-foreground"
+                      className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-slate-100/80 px-4 text-sm font-medium text-slate-700 transition hover:bg-amber-50 hover:text-amber-800 active:scale-[0.985] dark:bg-secondary/40 dark:text-muted-foreground dark:hover:bg-amber-950/35 dark:hover:text-amber-300"
                     >
                       <RotateCcw size={14} aria-hidden="true" />
                       <span>{tCustomer("ui.actions.requestRefund")}</span>

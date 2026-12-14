@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { CustomerPageShell, CustomerPageTitle } from "@/components/customer/customer-page-shell";
 import type { WithdrawalRequest } from "@/backend/core/types";
 import { getWithdrawalDisplayGroups } from "@/lib/wallet/withdrawal-display";
-import { selectDefaultPayoutDestination, type PayoutDestination } from "@/lib/payouts/destinations";
+import { isPayoutDestinationInCooldown, selectDefaultPayoutDestination, type PayoutDestination } from "@/lib/payouts/destinations";
 import { shouldExposeStripePayoutSetup } from "@/lib/stripe/jit-visibility";
 import { STRIPE_TOP_UP_MAXIMUM_RM, STRIPE_TOP_UP_MINIMUM_RM } from "@/lib/stripe/top-up-limits";
 import { useCustomerCapabilityGate } from "@/components/customer/use-customer-capability-gate";
@@ -87,6 +87,7 @@ function WalletContent() {
   const [connectStatus, setConnectStatus] = useState<ConnectStatus>("idle");
   const [readiness, setReadiness] = useState<CustomerWalletCapabilities | null>(null);
   const [minimumWithdrawalRm, setMinimumWithdrawalRm] = useState(50);
+  const [dualApprovalThresholdRm, setDualApprovalThresholdRm] = useState(500);
   const pendingWithdrawalRequest = useRef<{ requestId: string; amountRm: string; destinationId: string | null } | null>(null);
   const [withdrawalOutcomePending, setWithdrawalOutcomePending] = useState(false);
 
@@ -105,6 +106,8 @@ function WalletContent() {
   const [tngIdentity, setTngIdentity] = useState<{ maskedPhone: string } | null>(null);
   const [addingTngDestination, setAddingTngDestination] = useState(false);
   const [tngDestinationError, setTngDestinationError] = useState("");
+  const [managingDestinationId, setManagingDestinationId] = useState<string | null>(null);
+  const [destinationActionError, setDestinationActionError] = useState("");
   const [payoutCapabilities, setPayoutCapabilities] = useState<PayoutCapabilities>({
     bank_account: { enabled: true, provider: "stripe_connect" },
     e_wallet: { enabled: false, provider: "tng_direct_credit" },
@@ -207,12 +210,16 @@ function WalletContent() {
           reservedEarningsSen: number;
           withdrawnEarningsSen: number;
           minimumWithdrawalSen: number;
+          dualApprovalThresholdSen?: number;
         } & CustomerWalletCapabilities;
       };
       if (!summaryResponse.ok || !body.data) throw new Error("wallet_summary_unavailable");
       const summary = body.data;
       if (!isActiveRef.current) return null;
       setMinimumWithdrawalRm(summary.minimumWithdrawalSen / 100);
+      if (typeof summary.dualApprovalThresholdSen === "number" && Number.isFinite(summary.dualApprovalThresholdSen)) {
+        setDualApprovalThresholdRm(summary.dualApprovalThresholdSen / 100);
+      }
       setBuckets({
         topup: summary.topupSen / 100,
         earnings: summary.earningsSen / 100,
@@ -314,7 +321,7 @@ function WalletContent() {
     sessionStorage.setItem(key, JSON.stringify({ operationId: operation.operationId, amountSen: operation.amountSen }));
   }, [currentUserId]);
 
-  const refreshTopUpOperation = useCallback(async (operationId?: string) => {
+  const refreshTopUpOperation = useCallback(async (operationId?: string, allowFallbackToActive = false) => {
     if (!currentUserId || topUpRequestInFlight.current) return;
     topUpRequestInFlight.current = true;
     setCheckingTopUp(true);
@@ -324,6 +331,20 @@ function WalletContent() {
         ? `/api/wallet/topups/${encodeURIComponent(operationId)}`
         : "/api/wallet/topups/active";
       const response = await fetch(endpoint, { cache: "no-store" });
+      if (response.status === 404 && operationId) {
+        saveTopUpOperation(null);
+        setTopUpError("");
+        topUpPollingPaused.current = false;
+        if (allowFallbackToActive) {
+          topUpRequestInFlight.current = false;
+          const activeResponse = await fetch("/api/wallet/topups/active", { cache: "no-store" });
+          if (activeResponse.ok) {
+            const activeBody = await activeResponse.json() as { operation?: WalletTopUpStatus | null };
+            saveTopUpOperation(activeBody.operation ?? null);
+          }
+        }
+        return;
+      }
       if (!response.ok) {
         topUpPollingPaused.current = true;
         setTopUpError(tCustomer("ui.wallet.walletTopUpUnavailable"));
@@ -331,8 +352,14 @@ function WalletContent() {
       }
       const body = await response.json() as { operation?: WalletTopUpStatus | null } & Partial<WalletTopUpStatus>;
       const operation = operationId ? body as WalletTopUpStatus : body.operation ?? null;
-      if (operation && operation.operationId) saveTopUpOperation(operation);
-      else if (!operationId) saveTopUpOperation(null);
+      if (operation && operation.operationId) {
+        saveTopUpOperation(operation);
+        if (operation.state === "credited") {
+          void refreshWalletState(selectedDestinationId);
+        }
+      } else if (!operationId) {
+        saveTopUpOperation(null);
+      }
       setTopUpError("");
       topUpPollingPaused.current = false;
     } catch {
@@ -342,7 +369,7 @@ function WalletContent() {
       topUpRequestInFlight.current = false;
       setCheckingTopUp(false);
     }
-  }, [currentUserId, saveTopUpOperation, tCustomer]);
+  }, [currentUserId, refreshWalletState, saveTopUpOperation, selectedDestinationId, tCustomer]);
 
   useEffect(() => {
     if (!currentUserId) {
@@ -364,7 +391,7 @@ function WalletContent() {
         }
       } catch { /* Recover from the server's owner-scoped active operation below. */ }
     }
-    void refreshTopUpOperation(operationId ?? undefined);
+    void refreshTopUpOperation(operationId ?? undefined, Boolean(operationId));
   }, [currentUserId, refreshTopUpOperation, returnedTopUpOperationId]);
 
   useEffect(() => {
@@ -488,6 +515,106 @@ function WalletContent() {
         : tCustomer("ui.wallet.verifyTngError"));
     } finally {
       setAddingTngDestination(false);
+    }
+  }
+
+  async function handleSetDefaultDestination(destinationId: string) {
+    if (!gate(CUSTOMER_CAPABILITY.WITHDRAWAL, "/customer/wallet")) return;
+    setDestinationActionError("");
+    setManagingDestinationId(destinationId);
+    try {
+      const response = await fetch("/api/wallet/destinations", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ destinationId }),
+      });
+      const body = await response.json().catch(() => ({})) as {
+        data?: { destination?: PayoutDestination };
+        error?: { message?: string } | string;
+      };
+      if (!response.ok || !body.data?.destination) {
+        const message = typeof body.error === "string"
+          ? body.error
+          : body.error?.message ?? tCustomer("ui.wallet.destinationActionFailed");
+        throw new Error(message);
+      }
+      if (!isActiveRef.current) return;
+      const updated = body.data.destination;
+      setDestinations((current) => current.map((item) => ({ ...item, isDefault: item.id === updated.id })));
+      setSelectedDestinationId(updated.id);
+      await refreshWalletSummary(updated.id);
+    } catch (error) {
+      if (isActiveRef.current) {
+        setDestinationActionError(error instanceof Error ? error.message : tCustomer("ui.wallet.destinationActionFailed"));
+      }
+    } finally {
+      if (isActiveRef.current) setManagingDestinationId(null);
+    }
+  }
+
+  async function handleRemoveDestination(destinationId: string) {
+    if (!gate(CUSTOMER_CAPABILITY.WITHDRAWAL, "/customer/wallet")) return;
+    setDestinationActionError("");
+    setManagingDestinationId(destinationId);
+    try {
+      const response = await fetch(`/api/wallet/destinations?destinationId=${encodeURIComponent(destinationId)}`, {
+        method: "DELETE",
+      });
+      const body = await response.json().catch(() => ({})) as {
+        error?: { message?: string } | string;
+      };
+      if (!response.ok) {
+        const message = typeof body.error === "string"
+          ? body.error
+          : body.error?.message ?? tCustomer("ui.wallet.destinationActionFailed");
+        throw new Error(message);
+      }
+      if (!isActiveRef.current) return;
+      const nextList = destinations.filter((item) => item.id !== destinationId);
+      setDestinations(nextList);
+      const nextDefaultId = selectDefaultPayoutDestination(nextList)?.id ?? "";
+      setSelectedDestinationId(nextDefaultId);
+      await refreshWalletSummary(nextDefaultId);
+    } catch (error) {
+      if (isActiveRef.current) {
+        setDestinationActionError(error instanceof Error ? error.message : tCustomer("ui.wallet.destinationActionFailed"));
+      }
+    } finally {
+      if (isActiveRef.current) setManagingDestinationId(null);
+    }
+  }
+
+  async function handleSaveBankDestination() {
+    if (!gate(CUSTOMER_CAPABILITY.WITHDRAWAL, "/customer/wallet")) return;
+    setDestinationActionError("");
+    setManagingDestinationId("stripe_connect");
+    try {
+      const response = await fetch("/api/wallet/destinations", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ type: "bank_account" }),
+      });
+      const body = await response.json().catch(() => ({})) as {
+        data?: { destination?: PayoutDestination };
+        error?: { message?: string } | string;
+      };
+      if (!response.ok || !body.data?.destination) {
+        const message = typeof body.error === "string"
+          ? body.error
+          : body.error?.message ?? tCustomer("ui.wallet.destinationActionFailed");
+        throw new Error(message);
+      }
+      if (!isActiveRef.current) return;
+      const saved = body.data.destination;
+      setDestinations((current) => [saved, ...current.filter((item) => item.id !== saved.id)]);
+      setSelectedDestinationId(saved.id);
+      await refreshWalletSummary(saved.id);
+    } catch (error) {
+      if (isActiveRef.current) {
+        setDestinationActionError(error instanceof Error ? error.message : tCustomer("ui.wallet.destinationActionFailed"));
+      }
+    } finally {
+      if (isActiveRef.current) setManagingDestinationId(null);
     }
   }
 
@@ -658,14 +785,15 @@ function WalletContent() {
     const existingOperation = topUpOperation
       && (topUpOperation.state === "checking" || topUpOperation.state === "open")
       ? topUpOperation : null;
-    const amount = existingOperation ? existingOperation.amountSen / 100 : parseFloat(topUpAmount);
+    const amount = topUpAmount.trim() ? parseFloat(topUpAmount) : (existingOperation ? existingOperation.amountSen / 100 : 0);
     if (!amount || amount <= 0 || !Number.isFinite(amount)) { setTopUpError(tCustomer("ui.wallet.validAmount")); return; }
     if (amount < STRIPE_TOP_UP_MINIMUM_RM) { setTopUpError(tCustomer("ui.wallet.minimumTopUp", { amount: formatMYRNumber(STRIPE_TOP_UP_MINIMUM_RM) })); return; }
     if (amount > STRIPE_TOP_UP_MAXIMUM_RM) { setTopUpError(tCustomer("ui.wallet.maximumTopUp", { amount: topUpMaximumAmountLabel })); return; }
     setToppingUp(true);
-    const operationId = existingOperation?.operationId ?? window.crypto.randomUUID();
-    sessionStorage.setItem(`my-lawatan:wallet-topup:${currentUserId}`, JSON.stringify({ operationId, amountSen: Math.round(amount * 100) }));
-    setTopUpOperation({ state: "checking", operationId, amountSen: Math.round(amount * 100) });
+    setTopUpPollCount(0);
+    const samePendingOperation = existingOperation && Math.round(amount * 100) === existingOperation.amountSen;
+    const operationId = samePendingOperation ? existingOperation.operationId : window.crypto.randomUUID();
+    const pendingKey = `my-lawatan:wallet-topup:${currentUserId}`;
     try {
       const res  = await fetch("/api/stripe/create-checkout", {
         method:  "POST",
@@ -685,6 +813,8 @@ function WalletContent() {
       if (data.state === "open" && typeof data.checkoutUrl === "string") window.location.href = data.checkoutUrl;
       else setTopUpError(tCustomer("ui.wallet.walletTopUpChecking"));
     } catch {
+      sessionStorage.setItem(pendingKey, JSON.stringify({ operationId, amountSen: Math.round(amount * 100) }));
+      setTopUpOperation({ state: "checking", operationId, amountSen: Math.round(amount * 100) });
       setTopUpError(tCustomer("ui.wallet.walletTopUpChecking"));
       void refreshTopUpOperation(operationId);
     } finally {
@@ -755,6 +885,12 @@ function WalletContent() {
         onTopUp={() => { if (!gate(CUSTOMER_CAPABILITY.WALLET_TOP_UP, "/customer/wallet")) return; setShowTopUp((value) => !value); setShowWithdraw(false); }}
         onWithdraw={() => void openWithdraw()}
       />
+
+      {!topUpOperation && topUpError && !showTopUp && (
+        <div role="alert" className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+          {topUpError}
+        </div>
+      )}
 
       {topUpOperation && topUpOperation.state !== "credited" && (
         <div role="status" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
@@ -866,30 +1002,73 @@ function WalletContent() {
             />
           </div>
 
-          <div className="space-y-1">
+          <div className="space-y-2">
             <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{tCustomer("ui.wallet.destination")}</label>
             {destinations.length > 0 ? (
-              <select
-                value={selectedDestinationId}
-                disabled={withdrawalOutcomePending}
-                onChange={(e) => {
-                  const nextDestinationId = e.target.value;
-                  setSelectedDestinationId(nextDestinationId);
-                  setReadiness(null);
-                  void refreshWalletSummary(nextDestinationId).then((nextReadiness) => {
-                    if (nextReadiness?.nextAction === "complete_payout_setup") void refreshConnectStatus();
-                  }).catch(() => {
-                    if (isActiveRef.current) setWalletLoadError(tCustomer("ui.wallet.walletLoadError"));
-                  });
-                }}
-                className="w-full px-3 py-2.5 text-sm rounded-xl border border-border bg-background text-foreground outline-none focus:ring-2 focus:ring-primary/30"
-              >
-                {destinations.map((destination) => (
-                  <option key={destination.id} value={destination.id} disabled={destination.status !== "verified"}>
-                    {destination.displayLabel} {destination.status !== "verified" ? `(${tCustomer(`ui.wallet.destinationStatus.${destination.status}`)})` : ""}
-                  </option>
-                ))}
-              </select>
+              <>
+                <select
+                  value={selectedDestinationId}
+                  disabled={withdrawalOutcomePending || managingDestinationId !== null}
+                  onChange={(e) => {
+                    const nextDestinationId = e.target.value;
+                    setSelectedDestinationId(nextDestinationId);
+                    setDestinationActionError("");
+                    setReadiness(null);
+                    void refreshWalletSummary(nextDestinationId).then((nextReadiness) => {
+                      if (nextReadiness?.nextAction === "complete_payout_setup") void refreshConnectStatus();
+                    }).catch(() => {
+                      if (isActiveRef.current) setWalletLoadError(tCustomer("ui.wallet.walletLoadError"));
+                    });
+                  }}
+                  className="w-full px-3 py-2.5 text-sm rounded-xl border border-border bg-background text-foreground outline-none focus:ring-2 focus:ring-primary/30"
+                >
+                  {!selectedDestinationId && (
+                    <option value="" disabled>{tCustomer("ui.wallet.selectDestinationPlaceholder")}</option>
+                  )}
+                  {destinations.map((destination) => {
+                    const inCooldown = isPayoutDestinationInCooldown(destination);
+                    const badges: string[] = [];
+                    if (destination.isDefault && destination.status === "verified") badges.push(tCustomer("ui.wallet.defaultBadge"));
+                    if (inCooldown) badges.push(tCustomer("ui.wallet.cooldownBadge"));
+                    if (destination.status !== "verified") badges.push(tCustomer(`ui.wallet.destinationStatus.${destination.status}`));
+                    return (
+                      <option key={destination.id} value={destination.id} disabled={destination.status !== "verified"}>
+                        {destination.displayLabel}{badges.length > 0 ? ` (${badges.join(" · ")})` : ""}
+                      </option>
+                    );
+                  })}
+                </select>
+                {(() => {
+                  const selectedDestination = destinations.find((item) => item.id === selectedDestinationId);
+                  if (!selectedDestination) return null;
+                  const inCooldown = isPayoutDestinationInCooldown(selectedDestination);
+                  return (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {selectedDestination.status === "verified" && !selectedDestination.isDefault && !inCooldown && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={withdrawalOutcomePending || managingDestinationId !== null}
+                          onClick={() => void handleSetDefaultDestination(selectedDestination.id)}
+                        >
+                          {tCustomer("ui.wallet.setDefaultDestination")}
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={withdrawalOutcomePending || managingDestinationId !== null}
+                        onClick={() => void handleRemoveDestination(selectedDestination.id)}
+                      >
+                        {tCustomer("ui.wallet.removeDestination")}
+                      </Button>
+                    </div>
+                  );
+                })()}
+                {destinationActionError && <p role="alert" className="text-xs text-red-500">{destinationActionError}</p>}
+              </>
             ) : (
               <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl border border-border bg-muted/30 text-sm text-muted-foreground">
                 <Building2 size={14} className="shrink-0" />
@@ -901,6 +1080,19 @@ function WalletContent() {
                 ? tCustomer("ui.wallet.verifiedDestinationsHint")
                 : tCustomer("ui.wallet.bankOnlyHint")}
             </p>
+            {connectStatus === "payouts_enabled" && !destinations.some((item) => item.type === "bank_account" && item.status === "verified") && (
+              <div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={withdrawalOutcomePending || managingDestinationId !== null}
+                  onClick={() => void handleSaveBankDestination()}
+                >
+                  {tCustomer("ui.wallet.saveConnectedBank")}
+                </Button>
+              </div>
+            )}
             {payoutCapabilities.e_wallet.enabled && (
               <div className="rounded-xl border border-border bg-muted/20 p-3">
                 {!showAddTngDestination ? (
@@ -952,7 +1144,7 @@ function WalletContent() {
             )}
           </div>
 
-          {parseFloat(withdrawAmount) >= 500 && (
+          {parseFloat(withdrawAmount) >= dualApprovalThresholdRm && (
             <p className="text-xs text-amber-600 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded-lg px-3 py-2">
               {tCustomer("ui.wallet.dualApprovalWarning")}
             </p>
@@ -969,7 +1161,7 @@ function WalletContent() {
       )}
 
       <WithdrawalList pending={pending} />
-      {currentUser && <WithdrawalHistory key={`withdrawal-history:${currentUser.id}`} userId={currentUser.id} />}
+      {currentUser && <WithdrawalHistory key={`withdrawal-history:${currentUser.id}:${historyRefreshKey}`} userId={currentUser.id} />}
       {currentUser && <CustomerTransactionHistory key={`transaction-history:${currentUser.id}`} userId={currentUser.id} refreshKey={historyRefreshKey} />}
       </CustomerPageShell>
     </>

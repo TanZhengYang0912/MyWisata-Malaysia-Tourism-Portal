@@ -968,6 +968,14 @@
     cursor: pointer;
   }
 
+  /* Admin portal: Tailwind v4 leaves buttons on the default arrow, so give every
+     enabled clickable control the pointer. Scoped by the admin layout's scroll
+     container and matched through body so menus and dialogs portalled to <body>
+     are included; :where() keeps it overridable by cursor-* utilities. */
+  :where(body:has([data-scroll-container="admin-main"]) :is(button, [role="button"], [role="tab"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"], [role="switch"], [role="checkbox"], [role="radio"], summary, select, input:is([type="checkbox"], [type="radio"], [type="file"], [type="submit"], [type="button"], [type="reset"], [type="color"], [type="range"]), label:has(> input:is([type="checkbox"], [type="radio"], [type="file"]))):not(:disabled):not([aria-disabled="true"]):not([data-disabled])) {
+    cursor: pointer;
+  }
+
   :where(
     body:has(.vendor-portal)
       :is(button, [role="button"], [role="tab"], summary):not(:disabled):not([aria-disabled="true"]):not([data-no-dnd="true"]):not([data-slot="button"]):not(.vp-btn-primary):not(.vp-btn-row-action):not(.vp-btn-secondary):not(.vp-btn-secondary-active):not(.vp-btn-danger):not(.vp-toolbar-trigger):not(.vp-toolbar-trigger-active):not([data-no-press="true"]):not(.inset-0):active

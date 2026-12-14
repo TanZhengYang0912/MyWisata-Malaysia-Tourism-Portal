@@ -50,6 +50,7 @@ export type TransactionEmailType =
   | 'wallet_adjustment'
   | 'payout_account_connected'
   | 'payout_account_disconnected'
+  | 'payout_account_action_required'
   | 'recommendation_reward_pending'
   | 'recommendation_reward_available'
   | 'recommendation_reward_reversed';
@@ -96,6 +97,7 @@ export type TransactionEmailInput = {
   occurredAt: string;
   reason?: string;
   accessUrl?: string;
+  actionPath?: '/customer/wallet' | '/vendor/wallet';
 };
 
 export type AccountEmailInput = {
@@ -201,11 +203,17 @@ function greeting(input: { locale?: AppLocale; recipientName?: string | null }):
 export function renderTransactionEmail(input: TransactionEmailInput): RenderedEmail {
   const copy = emailCopy(input.locale);
   const reason = emailReason(input.reason?.trim() || '', input.locale);
+  const isPayoutSetupAlert = input.eventType === 'payout_account_action_required';
+  const action = input.accessUrl
+    ? (isPayoutSetupAlert
+      ? { label: copy.openWallet, url: input.accessUrl }
+      : { label: copy.viewOrder, url: input.accessUrl, note: copy.privateLink })
+    : undefined;
   return renderSystemEmail(input.locale, emailSubject(input.eventType, input.locale), [
-    greeting(input), copy.transaction, `${copy.amount}: ${formatMYR(input.amountRm)}`,
+    greeting(input), isPayoutSetupAlert ? copy.payoutSetupAction : copy.transaction, `${copy.amount}: ${formatMYR(input.amountRm)}`,
     `${copy.reference}: ${input.reference.trim()}`, `${copy.time}: ${emailTime(input.occurredAt, input.locale)} (${copy.malaysiaTime})`,
     reason ? `${copy.reason}: ${reason}` : '', copy.automated,
-  ], input.accessUrl ? { label: copy.viewOrder, url: input.accessUrl, note: copy.privateLink } : undefined);
+  ], action);
 }
 
 export function renderAccountEmail(input: AccountEmailInput): RenderedEmail {

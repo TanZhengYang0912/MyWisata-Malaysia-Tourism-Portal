@@ -33,7 +33,7 @@ export default function CustomerBookingDetailsPage() {
   const [refundMessage, setRefundMessage] = useState<string | null>(null);
   const [requestingRefund, setRequestingRefund] = useState(false);
   const [refundStatus, setRefundStatus] = useState<PublicRefundStatus | null | undefined>(undefined);
-  const [orderTotal, setOrderTotal] = useState(0);
+  const [orderTotal, setOrderTotal] = useState<number | null>(null);
 
   const userId = currentUser?.id;
   useEffect(() => {
@@ -56,7 +56,7 @@ export default function CustomerBookingDetailsPage() {
           refundStatus?: PublicRefundStatus | null;
         } } | null;
       if (!active) return;
-      setOrderTotal(payload?.data?.order?.total ?? 0);
+      setOrderTotal(typeof payload?.data?.order?.total === "number" ? payload.data.order.total : null);
       setRefundStatus(payload?.data?.refundStatus ?? null);
       const bookings = payload?.data?.bookings && !payload.data.bookingsUnavailable
         ? payload.data.bookings
@@ -91,7 +91,7 @@ export default function CustomerBookingDetailsPage() {
       if (response.ok) {
         setRefundModalOpen(false);
         setRefundDialogError(null);
-        setRefundStatus(pendingRefundStatus(payload?.data, orderTotal));
+        setRefundStatus(pendingRefundStatus(payload?.data, orderTotal ?? 0));
         setRefundMessage(tCustomer("ui.orders.refundSubmitted"));
       } else {
         setRefundDialogError(payload.error?.message ?? tCustomer("ui.orders.refundError"));
@@ -114,7 +114,9 @@ export default function CustomerBookingDetailsPage() {
   const bookingOutlet = outlets.find((outlet) => outlet.id === booking.outletId);
   const outletName = bookingOutlet?.name ?? tCustomer("ui.labels.mylawatanOutlet");
   const canRequestRefund =
-    booking.status === "confirmed" && refundStatus !== undefined &&
+    booking.status === "confirmed" &&
+    refundStatus !== undefined &&
+    (orderTotal === null || orderTotal > 0) &&
     !["pending", "approved", "processed"].includes(refundStatus?.status ?? "");
 
   return (
@@ -192,7 +194,7 @@ export default function CustomerBookingDetailsPage() {
         {(canRequestRefund || showFullReceipt) && (
           <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end print:hidden">
             {canRequestRefund && <Button type="button" variant="outline" className="w-full gap-2 sm:w-auto" disabled={requestingRefund} onClick={() => { setRefundMessage(null); setRefundDialogError(null); setRefundModalOpen(true); }}>{requestingRefund ? tCustomer("ui.actions.submitting") : tCustomer("ui.actions.requestRefund")}</Button>}
-            {showFullReceipt && <Link href={`/customer/orders/${booking.orderId}`} className="w-full sm:w-auto"><Button type="button" variant="outline" className="w-full gap-2 sm:w-auto"><ReceiptText size={16} /> {tCustomer("strictMigration.bookingReceipt.viewFullReceipt")}</Button></Link>}
+            {showFullReceipt && <Button asChild variant="outline" className="w-full gap-2 sm:w-auto"><Link href={`/customer/orders/${booking.orderId}`}><ReceiptText size={16} /> {tCustomer("strictMigration.bookingReceipt.viewFullReceipt")}</Link></Button>}
           </div>
         )}
         {refundMessage && <p className="mt-3 text-center text-xs font-semibold text-primary">{refundMessage}</p>}

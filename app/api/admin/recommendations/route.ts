@@ -72,21 +72,21 @@ export async function GET(request: Request) {
   if (state) query = query.eq('state', state);
   if (searchTerm) query = query.ilike('vendor_name', `%${searchTerm}%`);
 
-  let countQuery = service
-    .from('vendor_recommendations')
-    .select('status,state,category_id,reviewer_id');
-  if (categoryId) countQuery = countQuery.eq('category_id', categoryId);
-  if (state) countQuery = countQuery.eq('state', state);
-  if (searchTerm) countQuery = countQuery.ilike('vendor_name', `%${searchTerm}%`);
+  const facetsPromise = service.rpc('admin_recommendation_facets', {
+    p_category_id: categoryId ?? null,
+    p_state: state ?? null,
+    p_search: searchTerm || null,
+    p_reviewer_id: reviewerId ?? null,
+  });
 
-  const [{ data, count, error }, { data: countRows, error: countError }, { data: categories }] = await Promise.all([
+  const [{ data, count, error }, { data: facetData, error: facetError }, { data: categories }] = await Promise.all([
     query,
-    countQuery,
+    facetsPromise,
     service.from('categories').select('id,name').order('name', { ascending: true }),
   ]);
 
-  if (error || countError) {
-    console.error('[admin-recommendations-list]', error ?? countError);
+  if (error || facetError) {
+    console.error('[admin-recommendations-list]', error ?? facetError);
     return apiFail('LIST_FAILED', 'Failed to load recommendations', 500);
   }
 
@@ -105,9 +105,14 @@ export async function GET(request: Request) {
     created_at: string;
     categories: { name: string } | Array<{ name: string }> | null;
   }>;
-  const allCountRows = (countRows ?? []) as Array<{ status: string; state: string | null; reviewer_id: string | null }>;
-  const reviewerFacetIds = [...new Set(allCountRows.map((row) => row.reviewer_id).filter(
-    (value): value is string => Boolean(value),
+  const facet = (facetData ?? {}) as {
+    statusCounts?: Record<string, number>;
+    states?: string[];
+    reviewerIds?: string[];
+  };
+  const statusCounts = facet.statusCounts ?? {};
+  const reviewerFacetIds = [...new Set((facet.reviewerIds ?? []).filter(
+    (value): value is string => typeof value === 'string' && value.length > 0,
   ))];
   const userIds = [...new Set([
     ...rows.flatMap((row) => [row.recommender_id, row.assigned_to, row.reviewer_id]),
@@ -195,13 +200,7 @@ export async function GET(request: Request) {
     };
   });
 
-  const countSourceRows = reviewerId
-    ? allCountRows.filter((row) => row.reviewer_id === reviewerId)
-    : allCountRows;
-  const counts = countSourceRows.reduce<Record<string, number>>((result, row) => {
-    result[row.status] = (result[row.status] ?? 0) + 1;
-    return result;
-  }, {});
+  const totalFacetMatches = Object.values(statusCounts).reduce((sum, value) => sum + value, 0);
   const total = count ?? 0;
 
   return apiOk({
@@ -211,16 +210,14 @@ export async function GET(request: Request) {
     pageSize,
     totalPages: Math.ceil(total / pageSize),
     counts: {
-      pending: counts.pending ?? 0,
-      reviewed: countSourceRows.length - (counts.pending ?? 0),
-      approved: counts.approved ?? 0,
-      rejected: counts.rejected ?? 0,
+      pending: statusCounts.pending ?? 0,
+      reviewed: totalFacetMatches - (statusCounts.pending ?? 0),
+      approved: statusCounts.approved ?? 0,
+      rejected: statusCounts.rejected ?? 0,
     },
     facets: {
       categories: (categories ?? []).map((category) => ({ id: category.id, name: category.name })),
-      states: [...new Set(allCountRows.map((row) => row.state).filter(
-        (value): value is string => Boolean(value),
-      ))].sort(),
+      states: (facet.states ?? []).filter((value): value is string => typeof value === 'string' && value.length > 0),
       reviewers: reviewerFacetIds.map((id) => {
         const reviewerUser = userMap.get(id);
         return {

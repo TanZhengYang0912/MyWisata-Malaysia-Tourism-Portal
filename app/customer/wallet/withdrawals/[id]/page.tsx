@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { BackLink } from "@/components/shared/back-link";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, ArrowRight, CheckCircle2, Printer, ReceiptText, ShieldCheck } from "lucide-react";
@@ -17,6 +18,8 @@ type Receipt = {
   id: string;
   reference: string;
   amountRm: number;
+  payoutFeeRm?: number;
+  netAmountRm?: number;
   status: string;
   createdAt: string;
   updatedAt: string;
@@ -24,9 +27,11 @@ type Receipt = {
   payoutProvider: "stripe_connect" | "tng_direct_credit";
   payoutReference: string | null;
   customerReason: string | null;
-  statusGuidanceCode: "failed" | "processing" | "approvedReconciliation" | "approved" | "completed" | null;
+  statusGuidanceCode: "failed" | "processing" | "approvedReconciliation" | "payoutAccountActionRequired" | "approved" | "completed" | null;
   settlementProof: CustomerSettlementProof | null;
 };
+
+const emptySubscribe = () => () => {};
 
 export default function WithdrawalReceiptPage() {
   const { t: tCustomer, i18n } = useTranslation("customer");
@@ -34,6 +39,12 @@ export default function WithdrawalReceiptPage() {
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const fromVendor = useSyncExternalStore(
+    emptySubscribe,
+    () => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("from") === "vendor",
+    () => false,
+  );
+  const walletHref = fromVendor ? "/vendor/wallet" : "/customer/wallet";
 
   const loadReceipt = useCallback(async (silent = false) => {
     if (!currentUser) return;
@@ -78,7 +89,7 @@ export default function WithdrawalReceiptPage() {
   }, [loadReceipt, receipt]);
 
   if (!currentUser) {
-    return <CustomerPageShell><GuestAccountEmptyState title={tCustomer("ui.states.noReceipt")} description={tCustomer("ui.guest.accountHint")} nextPath="/customer/wallet" /></CustomerPageShell>;
+    return <CustomerPageShell><GuestAccountEmptyState title={tCustomer("ui.states.noReceipt")} description={tCustomer("ui.guest.accountHint")} nextPath={walletHref} /></CustomerPageShell>;
   }
 
   const proof = receipt?.settlementProof;
@@ -94,14 +105,14 @@ export default function WithdrawalReceiptPage() {
 
   return <><CustomerPageTitle eyebrow={tCustomer("accountGroups.account")} title={tCustomer("strictMigration.walletReceipt.title")} icon={<ReceiptText size={14} />} /><CustomerPageShell className="max-w-2xl pt-0 sm:pt-0 print:px-0">
     <div className="mb-6 flex items-center justify-between print:hidden">
-      <BackLink fallbackHref="/customer/wallet" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft size={16} /> {tCustomer("actions.back", { ns: "common" })}</BackLink>
+      <BackLink fallbackHref={walletHref} className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft size={16} /> {tCustomer("actions.back", { ns: "common" })}</BackLink>
       {receipt && <Button variant="outline" size="sm" onClick={() => window.print()}><Printer size={15} className="mr-2" /> {tCustomer("ui.actions.printReceipt")}</Button>}
     </div>
     {loading ? <div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground">{tCustomer("ui.states.loadingReceipt")}</div> : error ? <div role="alert" className="rounded-2xl border border-destructive/30 bg-card p-10 text-center text-destructive"><p>{error}</p><p className="mt-2 text-sm">{tCustomer("ui.states.loadingError")}</p></div> : receipt && <section className="rounded-2xl border border-border bg-card p-6 sm:p-8">
       <div className="flex items-start justify-between gap-4 border-b border-border pb-5"><div><p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">{tCustomer("strictMigration.walletReceipt.eyebrow")}</p><h1 className="mt-1 text-2xl font-bold">{tCustomer("strictMigration.walletReceipt.title")}</h1><p className="mt-1 text-sm text-muted-foreground">{receipt.reference}</p></div><ReceiptText size={30} className="text-primary" /></div>
-      <div className="grid grid-cols-2 gap-4 py-6 text-sm"><div><p className="text-xs text-muted-foreground">{tCustomer("ui.checkout.total")}</p><p className="mt-1 font-sans text-xl font-bold">{formatMYR(receipt.amountRm)}</p></div><div><p className="text-xs text-muted-foreground">{tCustomer("ui.labels.status")}</p><div className="mt-2"><StatusBadge status={receipt.status} /></div></div><div><p className="text-xs text-muted-foreground">{tCustomer("ui.labels.date")}</p><p className="mt-1">{new Date(receipt.createdAt).toLocaleString(i18n.resolvedLanguage)}</p></div><div><p className="text-xs text-muted-foreground">{tCustomer("ui.labels.history")}</p><p className="mt-1">{new Date(receipt.updatedAt).toLocaleString(i18n.resolvedLanguage)}</p></div></div>
+      <div className="grid grid-cols-2 gap-4 py-6 text-sm"><div><p className="text-xs text-muted-foreground">{tCustomer("ui.checkout.total")}</p><p className="mt-1 font-sans text-xl font-bold">{formatMYR(receipt.amountRm)}</p></div><div><p className="text-xs text-muted-foreground">{tCustomer("ui.labels.status")}</p><div className="mt-2"><StatusBadge status={receipt.status} /></div></div><div><p className="text-xs text-muted-foreground">{tCustomer("ui.labels.date")}</p><p className="mt-1">{new Date(receipt.createdAt).toLocaleString(i18n.resolvedLanguage)}</p></div><div><p className="text-xs text-muted-foreground">{tCustomer("ui.labels.history")}</p><p className="mt-1">{new Date(receipt.updatedAt).toLocaleString(i18n.resolvedLanguage)}</p></div>{typeof receipt.payoutFeeRm === "number" && receipt.payoutFeeRm > 0 && <><div><p className="text-xs text-muted-foreground">{tCustomer("strictMigration.walletReceipt.payoutFee")}</p><p className="mt-1 font-sans font-semibold">{formatMYR(receipt.payoutFeeRm)}</p></div><div><p className="text-xs text-muted-foreground">{tCustomer("strictMigration.walletReceipt.netPayout")}</p><p className="mt-1 font-sans font-semibold">{formatMYR(receipt.netAmountRm ?? Math.max(0, receipt.amountRm - receipt.payoutFeeRm))}</p></div></>}</div>
       <div className="rounded-xl bg-muted/40 p-4 text-sm"><p className="font-semibold">{tCustomer("strictMigration.walletReceipt.payoutDestination")}</p><p className="mt-1 text-muted-foreground">{receipt.destinationLabel ?? tCustomer("strictMigration.walletReceipt.defaultDestination")}</p>{receipt.payoutReference && <p className="mt-1 text-xs text-muted-foreground">{tCustomer("strictMigration.walletReceipt.payoutReference", { reference: receipt.payoutReference })}</p>}</div>
-      {receipt.statusGuidanceCode && <div role="status" className="mt-4 rounded-xl border border-border bg-muted/30 p-4 text-sm"><p className="font-semibold">{tCustomer(`strictMigration.walletReceipt.guidance.${receipt.statusGuidanceCode}.title`)}</p><p className="mt-1 text-muted-foreground">{tCustomer(`strictMigration.walletReceipt.guidance.${receipt.statusGuidanceCode}.message`)}</p></div>}
+      {receipt.statusGuidanceCode && <div role="status" className="mt-4 rounded-xl border border-border bg-muted/30 p-4 text-sm"><p className="font-semibold">{tCustomer(`strictMigration.walletReceipt.guidance.${receipt.statusGuidanceCode}.title`)}</p><p className="mt-1 text-muted-foreground">{tCustomer(`strictMigration.walletReceipt.guidance.${receipt.statusGuidanceCode}.message`)}</p>{receipt.statusGuidanceCode === "payoutAccountActionRequired" && <Button asChild size="sm" className="mt-3"><Link href={walletHref}>{tCustomer("strictMigration.walletReceipt.updatePayoutSetup")}</Link></Button>}</div>}
 
       {movement && <section className="mt-4 rounded-xl border border-border p-4 text-sm">
         <h2 className="font-semibold">{tCustomer("strictMigration.walletReceipt.moneyMovement.title")}</h2>

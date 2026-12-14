@@ -1,4 +1,4 @@
-import { enqueueUserTransactionEmail } from '@/lib/email/events';
+import { enqueueUserTransactionEmail, scheduleReceiptDelivery } from '@/lib/email/events';
 import { isPaymentSimulatorEnabled } from '@/lib/payments/simulator-config';
 import {
   hashSimulatorWebhookPayload,
@@ -94,14 +94,18 @@ export async function settleSimulatorEvent(
   const result = data as CheckoutSettlementResult;
   if (!result.idempotent && result.status === 'paid') {
     try {
-      if (result.user_id) await enqueueUserTransactionEmail({
-        userId: result.user_id,
-        eventType: 'checkout_succeeded',
-        eventKey: `simulator-checkout:${payload.eventId}`,
-        reference: payload.providerPaymentId,
-        amountRm: payload.amountSen / 100,
-        orderId: result.order_id,
-      });
+      if (result.user_id) {
+        await enqueueUserTransactionEmail({
+          userId: result.user_id,
+          eventType: 'checkout_succeeded',
+          eventKey: `simulator-checkout:${payload.eventId}`,
+          reference: payload.providerPaymentId,
+          amountRm: payload.amountSen / 100,
+          orderId: result.order_id,
+        });
+      } else {
+        scheduleReceiptDelivery();
+      }
     } catch (emailError) {
       console.error('[payment-simulator] checkout email enqueue failed', emailError);
     }

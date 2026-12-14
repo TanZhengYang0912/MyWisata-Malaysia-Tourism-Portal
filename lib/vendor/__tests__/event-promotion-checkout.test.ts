@@ -4,14 +4,19 @@ const mocks = vi.hoisted(() => ({ retrieve: vi.fn(), expire: vi.fn() }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/stripe', () => ({ stripe: { checkout: { sessions: { retrieve: mocks.retrieve, expire: mocks.expire } } } }));
 
-import { expirePendingPromotionCheckout, recordPendingPromotionCheckout } from '../event-promotion-checkout';
+import {
+  claimPendingPromotionCheckout,
+  expirePendingPromotionCheckout,
+  recordPendingPromotionCheckout,
+} from '../event-promotion-checkout';
 
-// Chainable query stub that records eq() filters and update() payloads.
+// Chainable query stub that records eq()/is() filters and update() payloads.
 function db(pendingSessionId: string | null, updateResult: { data?: unknown; error: null | { message: string } } = { error: null }) {
-  const calls = { eq: [] as Array<[string, unknown]>, update: [] as unknown[] };
+  const calls = { eq: [] as Array<[string, unknown]>, is: [] as Array<[string, unknown]>, update: [] as unknown[] };
   const builder: Record<string, unknown> = {};
   builder.select = vi.fn(() => builder);
   builder.eq = vi.fn((column: string, value: unknown) => { calls.eq.push([column, value]); return builder; });
+  builder.is = vi.fn((column: string, value: unknown) => { calls.is.push([column, value]); return builder; });
   builder.update = vi.fn((payload: unknown) => { calls.update.push(payload); return builder; });
   builder.maybeSingle = vi.fn(async () => ({ data: { pending_checkout_session_id: pendingSessionId }, error: null }));
   builder.then = (resolve: (value: unknown) => unknown) => Promise.resolve(updateResult).then(resolve);
@@ -56,6 +61,21 @@ describe('expirePendingPromotionCheckout', () => {
     mocks.retrieve.mockRejectedValue(new Error('network'));
     const { client } = db('cs_old');
     await expect(expirePendingPromotionCheckout(client, 'vendor-1', 'promo-1')).resolves.toEqual({ ok: false, reason: 'stripe_error' });
+  });
+
+  it('rejects duplicate checkout while an in-flight creating token is active', async () => {
+    const { client } = db(`creating:${Date.now()}:tok`);
+    await expect(expirePendingPromotionCheckout(client, 'vendor-1', 'promo-1')).resolves.toEqual({ ok: false, reason: 'completed' });
+    expect(mocks.retrieve).not.toHaveBeenCalled();
+  });
+});
+
+describe('claimPendingPromotionCheckout', () => {
+  it('only claims when pending_checkout_session_id is null', async () => {
+    const { client, calls } = db(null, { data: [], error: null });
+    await expect(claimPendingPromotionCheckout(client, 'vendor-1', 'promo-1', 'creating:1', 30_000))
+      .resolves.toEqual({ ok: false, reason: 'in_progress' });
+    expect(calls.is).toContainEqual(['pending_checkout_session_id', null]);
   });
 });
 

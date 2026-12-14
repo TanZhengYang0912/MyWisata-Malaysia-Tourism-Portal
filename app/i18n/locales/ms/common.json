@@ -220,6 +220,10 @@
         "title": "Bayaran pengeluaran gagal",
         "body": "Bayaran pengeluaran anda gagal. Baki anda telah dipulihkan. Sila hubungi sokongan."
       },
+      "payoutAccountActionRequired": {
+        "title": "Lengkapkan tetapan akaun bayaran",
+        "body": "Pengeluaran anda yang diluluskan sebanyak {{amount}} belum dapat dipindahkan kerana tetapan akaun bayaran anda belum lengkap atau dinyahaktifkan. Buka halaman dompet untuk melengkapkan tetapan."
+      },
       "withdrawalRiskReviewed": {
         "title": "Semakan risiko pengeluaran selesai",
         "body": "Pengeluaran anda melepasi semakan risiko tambahan dan sedang menunggu kelulusan akhir."

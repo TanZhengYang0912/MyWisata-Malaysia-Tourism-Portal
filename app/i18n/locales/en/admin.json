@@ -2744,6 +2744,7 @@
         "loadGovernance": "Unable to load wallet governance settings",
         "loadSettings": "Unable to load wallet settings",
         "negative": "Values cannot be negative.",
+        "bounds": "Clearance days must be 1–30, pending escalation 24–168 hours, and hold escalation 24–720 hours.",
         "minimumWithdrawal": "Minimum withdrawal must be at least RM1.00.",
         "reasonBeforeSave": "Add a change reason of at least 10 characters before saving.",
         "roleReason": "Add a role-change reason of at least 10 characters before continuing.",
@@ -3393,6 +3394,18 @@
         "description": "Retry the provider call after confirming the earlier payout failure is safe to retry.",
         "label": "Retry payout",
         "placeholder": "Example: Provider availability and destination details were rechecked before retrying."
+      },
+      "reconcilePayout": {
+        "consequence": "This records a binding Super Admin payout reconciliation and updates the withdrawal status and ledger.",
+        "description": "Reconcile a locked or stuck processing payout after checking the live provider state.",
+        "label": "Reconcile stuck payout",
+        "outcomeLabel": "Verified provider outcome",
+        "outcomes": {
+          "failed": "Confirmed failed or canceled (return funds to wallet)",
+          "paid": "Confirmed paid at provider",
+          "unlock": "Unlock for fresh retry (no provider payout created)"
+        },
+        "placeholder": "Example: Checked live Stripe transfer and payout records before unlocking or settling this withdrawal."
       }
     },
     "detail": {
@@ -3517,6 +3530,11 @@
       "recommendedNextAction": "Recommended next action",
       "retryable": "Retryable",
       "title": "Payout failure",
+      "notifyUser": "Notify user to complete payout setup",
+      "notifyUserSending": "Sending alert…",
+      "notifyUserSent": "Email and website notification sent",
+      "notifyUserCooldown": "Reminder sent recently — wait before resending",
+      "notifyUserFailed": "Unable to send notification",
       "nextAction": {
         "invalidDestination": "Ask the customer to correct or reactivate their payout destination. Do not retry until the destination is verified.",
         "reconcile": "Do not retry this payout. Reconcile the provider transaction and recorded payout reference before taking another action.",

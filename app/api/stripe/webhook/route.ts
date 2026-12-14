@@ -1,10 +1,12 @@
 import { NextResponse } from 'next/server';
 import { createHash } from 'node:crypto';
+import { mapStripeRefundStatusToOutcome } from '@/lib/refunds/stripe-refund-status';
 import { headers } from 'next/headers';
 import { createServiceClient } from '@/lib/supabase/service';
 import { stripe } from '@/lib/stripe';
+import { isStripeLiveDeployment } from '@/lib/stripe/live-mode';
 import type Stripe from 'stripe';
-import { enqueueUserTransactionEmail } from '@/lib/email/events';
+import { enqueueUserTransactionEmail, scheduleReceiptDelivery } from '@/lib/email/events';
 import { getPaymentEmailType } from '@/lib/email/payment';
 import { emitOrderVendorEvent } from '@/lib/vendor-notifications/order-events';
 import { processQueuedEventRefunds } from '@/lib/refunds/process-queued-event-refunds';
@@ -45,7 +47,7 @@ export async function POST(req: Request) {
     const db = createServiceClient();
 
     if (session.metadata?.payment_kind === 'order' && session.metadata.checkout_session_id) {
-      if (session.payment_status !== 'paid' || !session.amount_total || !session.currency) {
+      if (session.payment_status !== 'paid' || !session.amount_total || !session.currency || Boolean(session.livemode) !== isStripeLiveDeployment()) {
         return NextResponse.json({ error: 'Order payment is not confirmed as paid' }, { status: 409 });
       }
       const { error: environmentError } = await db.rpc('mark_checkout_payment_environment', {
@@ -73,29 +75,37 @@ export async function POST(req: Request) {
       if (!idempotent && finalizeData?.status === 'paid') {
         const paymentEmail = getPaymentEmailType('order');
         try {
-          if (userId) await enqueueUserTransactionEmail({
-            userId,
-            eventType: paymentEmail.eventType,
-            eventKey: `${paymentEmail.keyPrefix}:${session.id}`,
-            reference: session.id,
-            amountRm: session.amount_total / 100,
-            orderId: orderId ?? undefined,
-            occurredAt: new Date(event.created * 1000).toISOString(),
-          });
+          if (userId) {
+            await enqueueUserTransactionEmail({
+              userId,
+              eventType: paymentEmail.eventType,
+              eventKey: `${paymentEmail.keyPrefix}:${session.id}`,
+              reference: session.id,
+              amountRm: session.amount_total / 100,
+              orderId: orderId ?? undefined,
+              occurredAt: new Date(event.created * 1000).toISOString(),
+            });
+          } else {
+            scheduleReceiptDelivery();
+          }
         } catch (emailError) {
           log('error', '[stripe-webhook] payment email enqueue failed', { requestId, error: emailError instanceof Error ? emailError.message : String(emailError) });
         }
       }
       if (!idempotent && orderId && finalizeData?.status === 'paid') {
-        void emitOrderVendorEvent({
-          serviceDb: db,
-          orderId,
-          eventKey: `order:paid:${orderId}`,
-          type: 'vendor_order_created',
-          title: 'New order received',
-          body: `Order ${orderId} has been paid and is ready for fulfilment.`,
-          email: true,
-        }).catch((notificationError) => log('error', '[vendor-notifications] webhook order event failed', { requestId, error: notificationError instanceof Error ? notificationError.message : String(notificationError) }));
+        try {
+          await emitOrderVendorEvent({
+            serviceDb: db,
+            orderId,
+            eventKey: `order:paid:${orderId}`,
+            type: 'vendor_order_created',
+            title: 'New order received',
+            body: `Order ${orderId} has been paid and is ready for fulfilment.`,
+            email: true,
+          });
+        } catch (notificationError) {
+          log('error', '[vendor-notifications] webhook order event failed', { requestId, error: notificationError instanceof Error ? notificationError.message : String(notificationError) });
+        }
       }
       if (finalizeData?.status === 'payment_exception') {
         try {
@@ -121,7 +131,7 @@ export async function POST(req: Request) {
       // Stripe mode this deployment runs in can mark a promotion as paid.
       if (session.payment_status !== 'paid' || !session.amount_total
           || session.currency?.toUpperCase() !== 'MYR'
-          || session.livemode !== Boolean(process.env.STRIPE_SECRET_KEY?.startsWith('sk_live_'))) {
+          || session.livemode !== isStripeLiveDeployment()) {
         return NextResponse.json({ error: 'Event promotion payment is not confirmed as paid' }, { status: 409 });
       }
       const promotionId = session.metadata.promotion_id;
@@ -192,7 +202,7 @@ export async function POST(req: Request) {
     }
     if (session.payment_status !== 'paid' || !session.amount_total || !session.currency
         || session.currency.toUpperCase() !== 'MYR'
-        || session.livemode !== process.env.STRIPE_SECRET_KEY?.startsWith('sk_live_')) {
+        || session.livemode !== isStripeLiveDeployment()) {
       return NextResponse.json({ error: 'Top-up payment is not confirmed' }, { status: 409 });
     }
     const operationId = session.metadata.topup_operation_id ?? null;
@@ -211,7 +221,7 @@ export async function POST(req: Request) {
       p_amount_sen: session.amount_total,
       p_currency: session.currency.toUpperCase(),
       p_is_live: session.livemode,
-      p_expected_is_live: process.env.STRIPE_SECRET_KEY?.startsWith('sk_live_') ?? false,
+      p_expected_is_live: isStripeLiveDeployment(),
       p_payment_status: session.payment_status,
       p_event_id: event.id,
     });
@@ -291,20 +301,17 @@ export async function POST(req: Request) {
     const refundId = providerRefund.metadata?.mylawatan_refund_id ?? providerRefund.metadata?.mywisata_refund_id;
     // Ignore Stripe refunds created outside this order refund flow.
     if (refundId) {
-      const outcome = providerRefund.status === 'succeeded'
-        ? 'succeeded'
-        : providerRefund.status === 'pending'
-          ? 'pending'
-          : 'failed';
+      const mappedStatus = mapStripeRefundStatusToOutcome(providerRefund.status);
       const db = createServiceClient();
       const { error } = await db.rpc('record_order_refund_provider_outcome', {
         p_refund_id: refundId,
         p_provider_refund_id: providerRefund.id,
-        p_outcome: outcome,
+        p_outcome: mappedStatus.outcome,
+        p_provider_status: mappedStatus.providerStatus,
         p_amount_sen: providerRefund.amount,
         p_currency: providerRefund.currency?.toUpperCase() ?? '',
         p_failure_code: providerRefund.failure_reason ?? null,
-        p_failure_message: outcome === 'failed' ? 'Stripe could not complete this refund.' : null,
+        p_failure_message: mappedStatus.isTerminalFailure ? 'Stripe could not complete this refund.' : null,
         p_actor_id: null,
         p_note: null,
         p_event_id: event.id,
@@ -356,13 +363,28 @@ export async function POST(req: Request) {
   if (event.type === 'charge.dispute.created') {
     const dispute = event.data.object as Stripe.Dispute;
     const chargeId = typeof dispute.charge === 'string' ? dispute.charge : dispute.charge?.id;
+    const paymentIntentId = typeof dispute.payment_intent === 'string' ? dispute.payment_intent : dispute.payment_intent?.id;
+    const db = createServiceClient();
+    let orderId: string | null = null;
     if (chargeId) {
-      const db = createServiceClient();
       const { data: payment } = await db.from('payments').select('order_id').eq('provider_payment_id', chargeId).maybeSingle();
-      if (payment?.order_id) {
-        const { error } = await db.rpc('mark_order_financial_outcome', { p_order_id: payment.order_id, p_status: 'chargeback', p_actor_id: null, p_provider_event_id: event.id });
-        if (error) log('error', '[stripe-webhook] dispute outcome failed', { requestId, error: error.message });
+      orderId = payment?.order_id ?? null;
+    }
+    if (!orderId && paymentIntentId) {
+      try {
+        const sessions = await stripe.checkout.sessions.list({ payment_intent: paymentIntentId, limit: 1 });
+        const matchedSession = sessions.data[0];
+        if (matchedSession?.id) {
+          const { data: payment } = await db.from('payments').select('order_id').eq('provider_payment_id', matchedSession.id).maybeSingle();
+          orderId = payment?.order_id ?? matchedSession.metadata?.order_id ?? null;
+        }
+      } catch (lookupError) {
+        log('warn', '[stripe-webhook] dispute session lookup failed', { requestId, error: lookupError instanceof Error ? lookupError.message : String(lookupError) });
       }
+    }
+    if (orderId) {
+      const { error } = await db.rpc('mark_order_financial_outcome', { p_order_id: orderId, p_status: 'chargeback', p_actor_id: null, p_provider_event_id: event.id });
+      if (error) log('error', '[stripe-webhook] dispute outcome failed', { requestId, error: error.message });
     }
   }
 

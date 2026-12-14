@@ -575,7 +575,23 @@
         "dine_in": "Makan di sini",
         "takeaway": "Bungkus"
       },
-      "holdDurationNotice": "Item ditahan selama 15 minit sebaik sahaja pembayaran dimulakan, kemudian dilepaskan secara automatik jika tidak dibayar."
+      "holdDurationNotice": "Item ditahan selama 15 minit sebaik sahaja pembayaran dimulakan, kemudian dilepaskan secara automatik jika tidak dibayar.",
+      "walletLoadFailed": "Baki dompet tidak dapat dimuatkan buat masa ini. Cuba lagi atau pilih kaedah bayaran lain.",
+      "walletSplitBreakdown": "Dompet meliputi {{wallet}} · Kad membayar {{card}}",
+      "walletSplitFull": "Dompet meliputi keseluruhan {{wallet}} (tiada caj kad)",
+      "walletSplitUnavailable": "Baki dompet boleh belanja anda ialah RM 0.00.",
+      "payWalletAndCard": "Bayar {{wallet}} Dompet + {{card}} Kad",
+      "outletsLoadFailed": "Tidak dapat memuatkan pilihan makan di sini atau bungkus untuk kedai ini. Muat semula pilihan sebelum meneruskan.",
+      "reloadFoodOptions": "Muat semula pilihan",
+      "blockerStayDetails": "Lengkapkan tarikh daftar masuk dan butiran tetamu di troli sebelum meneruskan.",
+      "blockerPricing": "Sesetengah item yang dipilih tidak tersedia buat masa ini. Kembali ke troli untuk menyemaknya.",
+      "activeHoldTitle": "Anda mempunyai pesanan tertunggak yang sedang menunggu pembayaran.",
+      "activeHoldDescription": "Teruskan pembayaran terdahulu atau batalkan pegangan tersebut untuk memilih kaedah bayaran lain.",
+      "resumeHoldPayment": "Teruskan bayaran terdahulu",
+      "cancelHoldAndRetry": "Batal pegangan & pilih cara lain",
+      "holdReleasedNotice": "Pegangan pembayaran sebelumnya telah dibatalkan. Anda boleh membayar semula sekarang.",
+      "voucherUnavailableNotice": "Baucar ini tidak layak untuk pilihan semasa anda dan tidak digunakan.",
+      "secureProtection": "Pembayaran disulitkan dan perlindungan penipuan"
     },
     "booking": {
       "notFound": "Tempahan tidak ditemui",
@@ -1670,6 +1686,9 @@
       "editTitle": "Kemas kini cadangan ini",
       "resubmitted": "Cadangan yang dikemas kini telah kembali ke barisan semakan.",
       "editConflict": "Cadangan ini telah berubah. Input anda masih disimpan; buka butiran terkini sebelum menghantar semula.",
+      "duplicateName": "Anda telah pun mencadangkan perniagaan dengan nama ini.",
+      "submitUncertainSaved": "Kami menyemak senarai anda dan mengesahkan \"{{name}}\" telah dihantar.",
+      "submitUncertainUnverified": "Status penghantaran tidak dapat disahkan selepas gangguan. Foto dan draf anda masih disimpan — semak senarai anda sebelum mencuba lagi.",
       "editUnavailable": "Cadangan ini tidak dapat dibuka untuk dikemas kini. Muat semula butirannya dan cuba lagi."
     },
     "recommendationEarnings": {
@@ -1760,6 +1779,8 @@
       "avatarConfirmError": "Foto telah dimuat naik tetapi tidak dapat disimpan pada profil anda. Cuba lagi.",
       "bioValidation": "Tentang anda mesti mengandungi {{min}}–{{max}} aksara.",
       "bioLegacyHint": "Anda boleh kekalkan bio semasa. Jika diubah, gunakan {{min}}–{{max}} aksara.",
+      "identitySavedDobFailed": "Nama dan lokasi anda telah disimpan, tetapi tarikh lahir tidak dapat disimpan. Semak dan cuba lagi.",
+      "personalSavePartialFailed": "Nama dan lokasi anda telah disimpan, tetapi bio anda tidak dapat disimpan. Semak bio anda dan cuba lagi.",
       "fullNamePlaceholder": "cth. Ahmad Bin Ali",
       "cityPlaceholder": "cth. Kuala Lumpur",
       "countryPlaceholder": "cth. Malaysia",
@@ -2122,7 +2143,16 @@
         "page": "Halaman {{page}} daripada {{pages}} · {{total}} permohonan",
         "previous": "Sebelumnya",
         "next": "Seterusnya"
-      }
+      },
+      "destinationCooldownTitle": "Destinasi bayaran dikunci sementara",
+      "destinationCooldownDescription": "Pengeluaran ke destinasi ini dikunci sementara selepas perubahan akaun terkini.",
+      "selectDestinationPlaceholder": "Pilih destinasi bayaran",
+      "defaultBadge": "Lalai",
+      "cooldownBadge": "Tempoh bertenang",
+      "setDefaultDestination": "Jadikan lalai",
+      "removeDestination": "Alih keluar",
+      "saveConnectedBank": "Simpan akaun bank Stripe",
+      "destinationActionFailed": "Tidak dapat mengemaskini destinasi bayaran."
     },
     "profileSecurity": {
       "title": "Keselamatan akaun",
@@ -2163,7 +2193,7 @@
       },
       "changePhone": "Tukar telefon",
       "dangerZone": "Zon Berbahaya",
-      "closeWarning": "Menutup akaun akan log keluar dan menyembunyikan profil anda. Rekod pesanan, sejarah dompet dan audit KYC akan disimpan.",
+      "closeWarning": "Menutup akaun akan log keluar dan menyembunyikan profil anda. Butiran perjalanan peribadi, pengembara tersimpan dan foto profil kekal boleh dipulihkan selama 20 hari sebelum dipadam secara kekal secara automatik. Rekod pesanan, sejarah dompet dan audit KYC akan disimpan.",
       "deletePlaceholder": "Taip DELETE untuk mengesahkan",
       "closeAccount": "Tutup akaun",
       "noInterests": "Tiada minat dipilih lagi",
@@ -2216,6 +2246,7 @@
       "productOrder": "Produk",
       "pendingPaymentExplanation": "Bayaran belum disahkan. Pesanan anda akan diproses selepas bayaran disahkan.",
       "continuePayment": "Teruskan pembayaran",
+      "completeWalletPayment": "Selesaikan pembayaran dompet",
       "paymentMethodStripeCard": "Kad melalui Stripe",
       "paymentMethodWalletAndCard": "Dompet dan kad",
       "paymentMethodEWallet": "E-dompet",
@@ -4345,8 +4376,15 @@
         "completed": {
           "title": "Pengeluaran selesai",
           "message": "Pengeluaran telah dihantar ke destinasi pilihan anda."
+        },
+        "payoutAccountActionRequired": {
+          "title": "Tindakan akaun bayaran diperlukan",
+          "message": "Penyedia bayaran memerlukan maklumat akaun yang dikemaskini sebelum menghantar dana anda. Buka Dompet anda untuk mengemaskini tetapan akaun bayaran."
         }
-      }
+      },
+      "payoutFee": "Yuran penyedia",
+      "netPayout": "Pembayaran bersih",
+      "updatePayoutSetup": "Kemaskini tetapan bayaran"
     },
     "checkout": {
       "discountWithCode": "Diskaun ({{code}})",
@@ -4636,6 +4674,7 @@
     "CHECKOUT_COMMITMENT_UNAVAILABLE": "Sesi pembayaran telah tamat tempoh atau kelayakan pembelian telah berubah. Semak pesanan sebelum membayar lagi.",
     "BOOKING_CAPACITY_UNAVAILABLE": "Kapasiti slot masa ini tidak mencukupi. Pilih slot lain yang tersedia.",
     "BOOKING_SLOT_INVALID": "Slot masa ini tidak lagi tersedia. Kembali ke troli dan pilih slot lain.",
+    "STAY_NIGHT_UNAVAILABLE": "Satu atau lebih malam penginapan tidak lagi tersedia. Kembali ke troli dan kemas kini tarikh anda.",
     "CART_ITEM_UNAVAILABLE": "Sesetengah item atau premis tidak lagi boleh menerima pesanan ini. Kembali ke troli untuk menyemak pilihan anda.",
     "INVENTORY_UNAVAILABLE": "Stok tidak mencukupi untuk kuantiti yang dipilih. Kembali ke troli untuk mengurangkan kuantiti atau memilih item lain.",
     "WALLET_INSUFFICIENT": "Baki Dompet tidak mencukupi. Tambah nilai atau pilih kaedah pembayaran lain yang tersedia.",

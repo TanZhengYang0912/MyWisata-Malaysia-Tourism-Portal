@@ -110,7 +110,17 @@ export async function POST(request: Request) {
     const conflict = bindingError?.message.includes('avatar_profile_changed');
     return privateResponse(apiFail(conflict ? 'PROFILE_CHANGED' : 'AVATAR_SAVE_FAILED', conflict ? 'Profile changed while the photo was uploading; reload and retry' : 'Profile photo could not be saved', conflict ? 409 : 503));
   }
-  if (binding.changed) await auth.rpc('promote_to_profile_complete', { p_user_id: user.id });
+  if (binding.changed) {
+    const { error: promoteError } = await auth.rpc('promote_to_profile_complete', { p_user_id: user.id });
+    if (promoteError) {
+      console.error('[profile/avatar] profile completion promotion failed', promoteError);
+      return privateResponse(apiFail(
+        'PROFILE_PROMOTION_FAILED',
+        'Your photo was saved, but updating your verification status failed. Please try saving again shortly.',
+        503,
+      ));
+    }
+  }
   const { data: latest } = await service.from('users').select('tier').eq('id', user.id).maybeSingle();
   return privateResponse(apiOk({ confirmed: true, changed: binding.changed, avatarUrl: binding.avatar_url, tier: latest?.tier ?? profile.tier ?? null }));
 }

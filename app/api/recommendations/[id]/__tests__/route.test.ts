@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   eventSelect: vi.fn(),
   eventEq: vi.fn(),
   eventOrder: vi.fn(),
+  eventLimit: vi.fn(),
   vendorSelect: vi.fn(),
   vendorEq: vi.fn(),
   vendorMaybeSingle: vi.fn(),
@@ -48,7 +49,8 @@ describe('GET /api/recommendations/[id]', () => {
       : { select: mocks.vendorSelect });
     mocks.eventSelect.mockReturnValue({ eq: mocks.eventEq });
     mocks.eventEq.mockReturnValue({ order: mocks.eventOrder });
-    mocks.eventOrder.mockResolvedValue({ data: [{ id: 'event-1', from_status: 'pending', to_status: 'changes_requested', action: 'request_changes', customer_message: 'Please add opening hours.', created_at: '2026-08-25T00:00:00Z' }], error: null });
+    mocks.eventOrder.mockReturnValue({ limit: mocks.eventLimit });
+    mocks.eventLimit.mockResolvedValue({ data: [{ id: 'event-1', from_status: 'pending', to_status: 'changes_requested', action: 'request_changes', customer_message: 'Please add opening hours.', created_at: '2026-08-25T00:00:00Z' }], error: null });
     mocks.vendorSelect.mockReturnValue({ eq: mocks.vendorEq });
     mocks.vendorEq.mockReturnValue({ maybeSingle: mocks.vendorMaybeSingle });
     mocks.vendorMaybeSingle.mockResolvedValue({ data: null, error: null });

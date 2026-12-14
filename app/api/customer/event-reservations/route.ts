@@ -70,7 +70,7 @@ export async function POST(request: Request) {
     p_pickup_date: body.pickupDate,
     p_slot_id: body.slotId,
     p_quantity: body.quantity,
-    p_payment_method: planned.plan.walletSplit ? 'stripe_card' : body.paymentMethod,
+    p_payment_method: body.paymentMethod,
     p_idempotency_key: body.idempotencyKey,
     p_request_hash: requestHash,
   });

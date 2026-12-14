@@ -8,6 +8,7 @@ import {
   verifyTngWebhookSignature,
 } from '@/lib/payouts/tng-webhook';
 import { createServiceClient } from '@/lib/supabase/service';
+import { notifyApprovedVendorsForWithdrawal } from '@/lib/payouts/notify-vendor';
 
 type SettlementResult = {
   request_id: string;
@@ -98,6 +99,20 @@ export async function handleTngPayoutWebhook(request: Request): Promise<Response
     } catch {
       console.error('[tng-mock-webhook] email enqueue failed:', 'email_outbox_error');
     }
+    await notifyApprovedVendorsForWithdrawal({
+      db,
+      userId: result.user_id,
+      eventKeyPrefix: `vendor:payout:${result.status}:${payload.eventId}`,
+      type: result.status === 'paid' ? 'vendor_payout_paid' : 'vendor_payout_failed',
+      title: result.status === 'paid' ? 'Vendor payout completed' : 'Vendor payout failed',
+      body: result.status === 'paid'
+        ? 'Your approved Touch ’n Go eWallet payout has been credited.'
+        : 'Your Touch ’n Go eWallet payout could not be completed and funds have been returned to your earnings balance.',
+      reference: result.status === 'paid' ? 'Payout completed' : 'Payout failed',
+      amountRm: Number(result.amount_rm),
+      status: result.status,
+      logTag: 'tng-mock-webhook',
+    });
   }
 
   return NextResponse.json({

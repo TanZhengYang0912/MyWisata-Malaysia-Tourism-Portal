@@ -90,7 +90,7 @@ export async function PATCH(request: Request) {
   const parsed = await parseBody(request, walletApproverPatchSchema);
   if (!parsed.ok) return parsed.response;
   if (parsed.data.userId === actor.id) return apiFail('SELF_ROLE_CHANGE', 'You cannot change your own Wallet Approver role', 403);
-  const action = parsed.data.action === 'grant' ? 'approver_role' : 'approver_role';
+  const action = 'approver_role' as const;
   const validated = walletReasonSchema.safeParse({ action, reason: parsed.data.reason, reasonCategory: parsed.data.reasonCategory });
   if (!validated.success) return apiFail('VALIDATION_FAILED', validated.error.issues[0]?.message ?? 'Invalid role-change reason', 422);
   const moderation = await moderateWalletAction({ actorId: actor.id, action, reasonCategory: validated.data.reasonCategory, reason: validated.data.reason });
@@ -111,6 +111,9 @@ export async function PATCH(request: Request) {
     if (error.message.includes('privileged_target')) return apiFail('PRIVILEGED_TARGET', 'Super Admin role cannot be changed here', 403);
     if (error.message.includes('roles_not_configured')) return apiFail('APPROVERS_NOT_CONFIGURED', 'Required roles are not configured', 503);
     if (error.message.includes('super_admin_required')) return apiFail('FORBIDDEN', 'Super Admin access required', 403);
+    if (error.message.includes('invalid_reason_category') || error.message.includes('invalid_reason') || error.message.includes('invalid_action')) {
+      return apiFail('VALIDATION_FAILED', 'Invalid approver role change request', 422);
+    }
     return apiFail('ROLE_UPDATE_FAILED', 'Unable to change Wallet Approver role', 500);
   }
   return apiOk(data);

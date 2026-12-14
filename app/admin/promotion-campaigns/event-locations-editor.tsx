@@ -61,7 +61,7 @@ type Props = {
 };
 
 const KUALA_LUMPUR: [number, number] = [3.139, 101.6869];
-const inputClass = "mt-1 h-10 w-full rounded-lg border border-input bg-background dark:bg-background px-3 text-sm font-normal text-foreground";
+const inputClass = "mt-1 h-10 w-full rounded-lg border border-border bg-background dark:bg-background px-3 text-sm font-normal text-foreground";
 
 type ListedPlace = { id: string; name: string; lat: number | null; lng: number | null };
 

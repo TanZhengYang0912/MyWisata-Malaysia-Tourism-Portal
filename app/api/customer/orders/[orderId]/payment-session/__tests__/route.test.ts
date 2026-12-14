@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   retrieveStripeSession: vi.fn(),
   expireStripeSession: vi.fn(),
   finalizeCheckout: vi.fn(),
+  toyyibpayConfigured: vi.fn(() => false),
+  toyyibpayEvidence: vi.fn(),
 }));
 
 vi.mock('@/lib/supabase/server', () => ({
@@ -27,6 +29,17 @@ vi.mock('@/lib/supabase/service', () => ({
 
 vi.mock('@/lib/stripe', () => ({
   stripe: { checkout: { sessions: { retrieve: mocks.retrieveStripeSession, expire: mocks.expireStripeSession } } },
+}));
+
+vi.mock('@/lib/payments/toyyibpay', () => ({
+  ToyyibPayProvider: class {
+    isConfigured() {
+      return mocks.toyyibpayConfigured();
+    }
+    getPaymentEvidence(billCode: string) {
+      return mocks.toyyibpayEvidence(billCode);
+    }
+  },
 }));
 
 import { GET, POST } from '../route';
@@ -350,5 +363,186 @@ describe('GET /api/customer/orders/[orderId]/payment-session', () => {
     expect(mocks.retrieveStripeSession).toHaveBeenCalledWith(STRIPE_SESSION_ID);
     expect(mocks.expireStripeSession).not.toHaveBeenCalled();
     expect(mocks.finalizeCheckout).not.toHaveBeenCalled();
+  });
+
+  it('reports processing on GET when ToyyibPay evidence already shows succeeded', async () => {
+    mocks.toyyibpayConfigured.mockReturnValue(true);
+    mocks.toyyibpayEvidence.mockResolvedValueOnce({
+      status: 'succeeded',
+      rawStatus: '1',
+      amountSen: 960,
+      providerEventReference: 'TP123',
+      externalReference: CHECKOUT_ID,
+    });
+    mocks.serviceFrom.mockImplementation((table: string) => {
+      if (table === 'checkout_sessions') return query({
+        id: CHECKOUT_ID,
+        user_id: USER_ID,
+        order_id: ORDER_ID,
+        payment_method: 'bank_transfer',
+        status: 'requires_action',
+        currency: 'MYR',
+        total_amount: 9.6,
+        expires_at: checkoutExpiresAt,
+      });
+      if (table === 'payments') return query({
+        provider: 'toyyibpay',
+        provider_payment_id: 'bill1234',
+        status: 'requires_action',
+        amount: 9.6,
+      });
+      throw new Error(`Unexpected table ${table}`);
+    });
+
+    const response = await request('GET');
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ data: { canResume: false, reason: 'processing' }, error: null });
+  });
+
+  it('blocks ToyyibPay cancel during creating window and refuses cancel when ToyyibPay already succeeded', async () => {
+    mocks.toyyibpayConfigured.mockReturnValue(true);
+    const context = { params: Promise.resolve({ orderId: ORDER_ID }) };
+
+    mocks.serviceFrom.mockImplementation((table: string) => {
+      if (table === 'checkout_sessions') return query({
+        id: CHECKOUT_ID,
+        user_id: USER_ID,
+        order_id: ORDER_ID,
+        payment_method: 'bank_transfer',
+        status: 'pending_payment',
+        currency: 'MYR',
+        total_amount: 9.6,
+        expires_at: checkoutExpiresAt,
+      });
+      if (table === 'payments') return query({
+        id: 'pay-1',
+        provider: 'toyyibpay',
+        provider_payment_id: null,
+        provider_create_status: 'creating',
+        provider_create_attempted_at: new Date().toISOString(),
+        status: 'pending',
+        amount: 9.6,
+      });
+      throw new Error(`Unexpected table ${table}`);
+    });
+
+    const creatingRes = await POST(new Request(`http://localhost/api/customer/orders/${ORDER_ID}/payment-session?cancel=1`, {
+      method: 'POST', headers: { origin: 'http://localhost' },
+    }), context);
+    expect(creatingRes.status).toBe(409);
+    expect(mocks.finalizeCheckout).not.toHaveBeenCalled();
+
+    mocks.toyyibpayEvidence.mockResolvedValueOnce({
+      status: 'succeeded',
+      rawStatus: '1',
+      amountSen: 960,
+      providerEventReference: 'TP124',
+      externalReference: CHECKOUT_ID,
+    });
+    mocks.serviceFrom.mockImplementation((table: string) => {
+      if (table === 'checkout_sessions') return query({
+        id: CHECKOUT_ID,
+        user_id: USER_ID,
+        order_id: ORDER_ID,
+        payment_method: 'bank_transfer',
+        status: 'requires_action',
+        currency: 'MYR',
+        total_amount: 9.6,
+        expires_at: checkoutExpiresAt,
+      });
+      if (table === 'payments') return query({
+        id: 'pay-1',
+        provider: 'toyyibpay',
+        provider_payment_id: 'bill1234',
+        provider_create_status: 'created',
+        provider_create_attempted_at: new Date(Date.now() - 60_000).toISOString(),
+        status: 'requires_action',
+        amount: 9.6,
+      });
+      throw new Error(`Unexpected table ${table}`);
+    });
+
+    const paidRes = await POST(new Request(`http://localhost/api/customer/orders/${ORDER_ID}/payment-session?cancel=1`, {
+      method: 'POST', headers: { origin: 'http://localhost' },
+    }), context);
+    expect(paidRes.status).toBe(200);
+    await expect(paidRes.json()).resolves.toEqual({ data: { canResume: false, reason: 'processing' }, error: null });
+    expect(mocks.finalizeCheckout).not.toHaveBeenCalled();
+  });
+
+  it('allows review-cart on an expired non-Stripe checkout after releasing expired hold', async () => {
+    mocks.toyyibpayConfigured.mockReturnValue(true);
+    mocks.toyyibpayEvidence.mockResolvedValueOnce({
+      status: 'failed',
+      rawStatus: '3',
+      amountSen: 960,
+      providerEventReference: 'TP125',
+      externalReference: CHECKOUT_ID,
+    });
+    mocks.serviceFrom.mockImplementation((table: string) => {
+      if (table === 'checkout_sessions') return query({
+        id: CHECKOUT_ID,
+        user_id: USER_ID,
+        order_id: ORDER_ID,
+        payment_method: 'bank_transfer',
+        status: 'expired',
+        currency: 'MYR',
+        total_amount: 9.6,
+        expires_at: new Date(Date.now() - 60_000).toISOString(),
+      });
+      if (table === 'payments') return query({
+        provider: 'toyyibpay',
+        provider_payment_id: 'bill1234',
+        status: 'requires_action',
+        amount: 9.6,
+      });
+      throw new Error(`Unexpected table ${table}`);
+    });
+
+    const response = await request('POST');
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ data: { canReviewCart: true }, error: null });
+    expect(mocks.finalizeCheckout).toHaveBeenCalledWith('finalize_checkout', expect.objectContaining({
+      p_checkout_session_id: CHECKOUT_ID,
+      p_outcome: 'expired',
+    }));
+  });
+
+  it('resumes a zero-external wallet_split checkout so the customer can complete wallet settlement directly', async () => {
+    mocks.serviceFrom.mockImplementation((table: string) => {
+      if (table === 'checkout_sessions') return query({
+        id: CHECKOUT_ID,
+        user_id: USER_ID,
+        order_id: ORDER_ID,
+        payment_method: 'wallet_split',
+        status: 'pending_payment',
+        currency: 'MYR',
+        total_amount: 40,
+        expires_at: checkoutExpiresAt,
+      });
+      if (table === 'payments') return query({
+        provider: 'platform_wallet',
+        provider_payment_id: null,
+        status: 'pending',
+        amount: 0,
+      });
+      throw new Error(`Unexpected table ${table}`);
+    });
+
+    const response = await request();
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      data: {
+        canResume: true,
+        provider: 'platform_wallet',
+        checkoutSessionId: CHECKOUT_ID,
+        expiresAt: checkoutExpiresAt,
+        serverNow: expect.any(String),
+      },
+      error: null,
+    });
   });
 });

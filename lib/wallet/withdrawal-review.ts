@@ -106,12 +106,20 @@ export type WithdrawalListItem = {
   updatedAt: string;
 };
 
+export type WithdrawalListSummary = {
+  totalMatching: number;
+  totalAmountSen: number;
+  highRiskCount: number;
+  overdueCount: number;
+};
+
 export type WithdrawalListResponse = {
   items: WithdrawalListItem[];
   total: number;
   page: number;
   pageSize: number;
   totalPages: number;
+  summary?: WithdrawalListSummary;
 };
 
 export function countCurrentCycleApprovals(

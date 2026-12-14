@@ -171,6 +171,9 @@ export async function GET(
       riskLevel: (risk?.risk_level as 'low' | 'review' | 'high') ?? 'low',
       riskOverridden: risk?.overridden_at != null,
       isSuperAdmin: isSuperAdmin === true,
+      hasPayoutFailure: Boolean(r.payout_failure_code || r.payout_failure_message || r.payout_failure_category || r.payout_failure_at),
+      payoutFailureRetryable: (r.payout_failure_retryable as boolean | null) ?? null,
+      payoutExecutionLocked: Boolean(r.payout_execution_claim_token),
     }),
   };
 

@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   capabilities: vi.fn(),
   resolveTngIdentity: vi.fn(),
   tngMatches: vi.fn(),
+  resolveCapability: vi.fn(),
 }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn(async () => ({ auth: { getUser: mocks.getUser }, from: mocks.from })) }));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: vi.fn(() => ({ rpc: mocks.serviceRpc, from: mocks.serviceFrom })) }));
@@ -26,8 +27,15 @@ vi.mock('@/lib/payouts/tng-identity', () => ({
   resolveVerifiedTngIdentity: mocks.resolveTngIdentity,
   tngDestinationMatchesIdentity: mocks.tngMatches,
 }));
+vi.mock('@/lib/auth/customer-capabilities.server', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/lib/auth/customer-capabilities.server')>();
+  return {
+    ...original,
+    resolveServerCustomerCapability: mocks.resolveCapability,
+  };
+});
 
-import { GET, POST } from '../route';
+import { DELETE, GET, PATCH, POST } from '../route';
 
 describe('GET /api/wallet/destinations', () => {
   beforeEach(() => {
@@ -42,6 +50,11 @@ describe('GET /api/wallet/destinations', () => {
     mocks.capabilities.mockReturnValue({ bank_account: { enabled: true, provider: 'stripe_connect' }, e_wallet: { enabled: false, provider: 'tng_direct_credit' } });
     mocks.resolveTngIdentity.mockResolvedValue({ ok: false, code: 'PAYOUT_PROVIDER_UNSUPPORTED', message: 'unsupported', status: 422 });
     mocks.tngMatches.mockReturnValue(false);
+    mocks.resolveCapability.mockResolvedValue({
+      allowed: true,
+      blockerCode: null,
+      nextAction: 'none',
+    });
   });
 
   it('returns masked destinations and disables unsupported E-wallets', async () => {
@@ -133,5 +146,97 @@ describe('GET /api/wallet/destinations', () => {
     expect(JSON.stringify(body)).not.toContain('+60177143951');
     expect(JSON.stringify(body)).not.toContain('+60120000000');
     expect(mocks.serviceFrom).toHaveBeenCalledWith('payout_destinations');
+  });
+
+  it('requires withdrawal capability before saving a destination', async () => {
+    mocks.resolveCapability.mockResolvedValue({
+      allowed: false,
+      blockerCode: 'KYC_REQUIRED',
+      nextAction: 'submit_kyc',
+    });
+
+    const response = await POST(new Request('http://localhost/api/wallet/destinations', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ type: 'e_wallet' }),
+    }));
+
+    expect(response.status).toBe(403);
+    expect(mocks.serviceRpc).not.toHaveBeenCalled();
+  });
+
+  it('switches the default destination on same-origin PATCH and blocks cooled-down targets', async () => {
+    const destUuid = '33333333-3333-4333-8333-333333333333';
+    mocks.serviceRpc.mockResolvedValueOnce({
+      data: {
+        id: destUuid,
+        dest_type: 'ewallet',
+        provider: 'tng_direct_credit',
+        label: 'TNG eWallet',
+        masked_ref: '+60••••3951',
+        verification_status: 'verified',
+        is_default: true,
+        cooldown_until: null,
+      },
+      error: null,
+    });
+
+    const okResponse = await PATCH(new Request('http://localhost/api/wallet/destinations', {
+      method: 'PATCH',
+      headers: {
+        'content-type': 'application/json',
+        origin: 'http://localhost',
+        'sec-fetch-site': 'same-origin',
+      },
+      body: JSON.stringify({ destinationId: destUuid }),
+    }));
+    expect(okResponse.status).toBe(200);
+    expect(mocks.serviceRpc).toHaveBeenCalledWith('set_default_payout_destination', {
+      p_user_id: 'user-1',
+      p_destination_id: destUuid,
+    });
+
+    mocks.serviceRpc.mockResolvedValueOnce({
+      data: null,
+      error: { message: 'payout_destination_cooldown' },
+    });
+    const cooldownResponse = await PATCH(new Request('http://localhost/api/wallet/destinations', {
+      method: 'PATCH',
+      headers: {
+        'content-type': 'application/json',
+        origin: 'http://localhost',
+        'sec-fetch-site': 'same-origin',
+      },
+      body: JSON.stringify({ destinationId: destUuid }),
+    }));
+    expect(cooldownResponse.status).toBe(409);
+  });
+
+  it('removes an unused destination on DELETE and blocks destinations with active withdrawals', async () => {
+    const destUuid = '44444444-4444-4444-8444-444444444444';
+    mocks.serviceRpc.mockResolvedValueOnce({ data: { removed: true, id: destUuid, mode: 'deleted' }, error: null });
+
+    const okResponse = await DELETE(new Request(`http://localhost/api/wallet/destinations?destinationId=${destUuid}`, {
+      method: 'DELETE',
+      headers: {
+        origin: 'http://localhost',
+        'sec-fetch-site': 'same-origin',
+      },
+    }));
+    expect(okResponse.status).toBe(200);
+    expect(mocks.serviceRpc).toHaveBeenCalledWith('remove_payout_destination', {
+      p_user_id: 'user-1',
+      p_destination_id: destUuid,
+    });
+
+    mocks.serviceRpc.mockResolvedValueOnce({ data: null, error: { message: 'active_withdrawal_exists' } });
+    const conflictResponse = await DELETE(new Request(`http://localhost/api/wallet/destinations?destinationId=${destUuid}`, {
+      method: 'DELETE',
+      headers: {
+        origin: 'http://localhost',
+        'sec-fetch-site': 'same-origin',
+      },
+    }));
+    expect(conflictResponse.status).toBe(409);
   });
 });

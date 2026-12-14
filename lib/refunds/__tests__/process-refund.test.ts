@@ -76,6 +76,32 @@ describe('processRefund', () => {
     expect(updates).toEqual([]);
   });
 
+  it('keeps requires_action refunds non-terminal as pending', async () => {
+    mocks.refundsCreate.mockResolvedValue({ id: 're_action', status: 'requires_action', amount: 1500, currency: 'myr' });
+    const { service } = serviceStub(refundRow({ method: 'stripe_card', provider: 'stripe', provider_payment_id: 'cs_1' }));
+    const result = await processRefund({ service, walletDb: service, refundId: 'refund-1', actorId: 'admin-1' });
+    expect(result.ok).toBe(true);
+    expect(service.rpc).toHaveBeenCalledWith('record_order_refund_provider_outcome', expect.objectContaining({
+      p_provider_refund_id: 're_action',
+      p_outcome: 'pending',
+      p_provider_status: 'requires_action',
+      p_failure_message: null,
+    }));
+  });
+
+  it('maps canceled refunds explicitly to failed', async () => {
+    mocks.refundsCreate.mockResolvedValue({ id: 're_cancel', status: 'canceled', amount: 1500, currency: 'myr' });
+    const { service } = serviceStub(refundRow({ method: 'stripe_card', provider: 'stripe', provider_payment_id: 'cs_1' }));
+    const result = await processRefund({ service, walletDb: service, refundId: 'refund-1', actorId: 'admin-1' });
+    expect(result.ok).toBe(true);
+    expect(service.rpc).toHaveBeenCalledWith('record_order_refund_provider_outcome', expect.objectContaining({
+      p_provider_refund_id: 're_cancel',
+      p_outcome: 'failed',
+      p_provider_status: 'canceled',
+      p_failure_message: 'Stripe could not complete this refund.',
+    }));
+  });
+
   it('refunds a wallet payment through process_wallet_refund on the given client', async () => {
     const { service, rpc } = serviceStub(refundRow(
       { method: 'wallet', provider: 'platform', provider_payment_id: null },
@@ -84,6 +110,20 @@ describe('processRefund', () => {
     ));
 
     const result = await processRefund({ service, walletDb: service, refundId: 'refund-1', actorId: null });
+
+    expect(result.ok).toBe(true);
+    expect(rpc).toHaveBeenCalledWith('process_wallet_refund', { p_refund_id: 'refund-1', p_note: null, p_actor_id: null });
+    expect(mocks.refundsCreate).not.toHaveBeenCalled();
+  });
+
+  it('refunds a 100%-wallet wallet_split payment through process_wallet_refund even with providerRefundOnly', async () => {
+    const { service, rpc } = serviceStub(refundRow(
+      { method: 'wallet_split', provider: 'platform', provider_payment_id: null },
+      'pending',
+      { wallet_topup_sen: 1600, wallet_earnings_sen: 1200, external_amount_sen: 0 },
+    ));
+
+    const result = await processRefund({ service, walletDb: service, refundId: 'refund-1', actorId: null, providerRefundOnly: true });
 
     expect(result.ok).toBe(true);
     expect(rpc).toHaveBeenCalledWith('process_wallet_refund', { p_refund_id: 'refund-1', p_note: null, p_actor_id: null });

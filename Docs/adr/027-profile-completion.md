@@ -49,14 +49,14 @@ New assets use immutable, unique object paths with overwrite disabled. The datab
 
 **Deployment state:** these are local application and migration changes only. The migration, grants, policies, cron schedule, and runtime behavior have not been applied or verified against a local or hosted Supabase database. Until then, production continues to use its deployed implementation.
 
-### Bio Moderation — OpenAI Moderation API
+### Bio Moderation — Google Gemini (`lib/moderation.ts`)
 
-**2026-10-27 refinement:** Short Bio remains required. New or edited biographies must contain 3–30 trimmed characters. Previously completed profiles may retain an accepted 31–200 character biography until it is edited; profile completion still requires all other evidence. This replaces the implementation's former 30–200 range and does not adopt the optional-bio proposal. See `docs/plans/2026-10-27-1648-required-short-bio-length.md` and migration `20261027085814_required_short_bio_length.sql`.
+**2026-10-27 refinement:** Short Bio remains required. New or edited biographies must contain 3–30 trimmed Unicode characters (`char_length` / code points). Previously completed profiles may retain an accepted 31–200 character biography until it is edited; profile completion still requires all other evidence. This replaces the implementation's former 30–200 range and does not adopt the optional-bio proposal. See `docs/plans/2026-10-27-1648-required-short-bio-length.md` and migration `20261027085814_required_short_bio_length.sql`.
 
-All bio submissions pass through OpenAI's free Moderation API (`POST https://api.openai.com/v1/moderations`) before being written to the database. This is **synchronous and fail-closed**:
+All bio submissions pass through PII pre-screening and Google Gemini classification (`lib/moderation.ts`, configured via `GOOGLE_AI_KEY`) under a per-user moderation rate limit before being written to the database via `save_moderated_profile_bio`. This is **synchronous and fail-closed**:
 
-- If the API returns `results[0].flagged = true`, the submission is rejected with 422 and `code: 'bio_content_rejected'`.
-- If the API call fails (timeout, 5xx), the submission is **rejected** — not allowed through. Rationale: allowing unmoderated content on failure would turn moderation into opt-in by downtime. Fail-closed keeps the guarantee.
+- If moderation returns `flagged = true`, `record_profile_bio_violation` atomically records the violation count/cooldown and the submission is rejected with 422 (`BIO_CONTENT_REJECTED`).
+- If the API call fails (timeout, 5xx) or `GOOGLE_AI_KEY` is unavailable, the submission is **rejected** (503) — not allowed through. Rationale: allowing unmoderated content on failure would turn moderation into opt-in by downtime. Fail-closed keeps the guarantee.
 
 ### Violation Escalation
 
@@ -68,7 +68,7 @@ Repeat violations escalate:
 | 3 | 7-day bio submission cooldown |
 | 5+ | Permanent flag — requires admin review to lift |
 
-Violation count is stored in `profiles.bio_violation_count`. The escalation logic runs in `PATCH /api/profile/bio` before calling the moderation API — if the user is in cooldown or permanently flagged, the API call is skipped.
+Violation count is stored in `public.users.bio_violation_count` and protected from direct client modification. The escalation check runs in `PATCH /api/profile/bio` before calling moderation — if the user is in cooldown or permanently flagged, the AI call is skipped.
 
 ---
 

@@ -110,6 +110,8 @@ export function buildRouteDepartureTime(
   now = new Date(),
 ): string | undefined {
   if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return undefined;
+  const calendarDate = new Date(`${date}T00:00:00Z`);
+  if (!Number.isFinite(calendarDate.getTime()) || calendarDate.toISOString().slice(0, 10) !== date) return undefined;
   const earliestTime = scheduledTimes
     .filter((time): time is string => typeof time === "string" && /^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(time))
     .map((time) => time.slice(0, 5))

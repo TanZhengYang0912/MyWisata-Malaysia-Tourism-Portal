@@ -10,6 +10,8 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { Button } from "@/components/ui/button";
 import { REFERENCE_PREFIX } from "@/lib/i18n/invariant-tokens";
 import { formatMYRFromSen } from "@/lib/i18n/format";
+import { clearAllCheckoutIdempotencyKeys } from "@/lib/checkout/client-idempotency";
+import { attributeCheckout } from "@/lib/checkout/attribute-checkout";
 import { NAV_FORWARD } from "@/lib/customer/page-transitions";
 
 type SimulatorProvider = "tng_ewallet_simulator" | "grabpay_simulator" | "bank_transfer_simulator";
@@ -75,6 +77,8 @@ export default function PaymentSimulatorPage() {
       if (!response.ok || !body.data) throw new Error(tCustomer("ui.states.loadingError"));
       const result = body.data as { status: string; orderId?: string };
       if (result.status === "paid" && result.orderId) {
+        clearAllCheckoutIdempotencyKeys();
+        if (currentUser) attributeCheckout(result.orderId);
         router.push(`/customer/orders/${result.orderId}`, { transitionTypes: [NAV_FORWARD] });
         return;
       }
@@ -87,7 +91,7 @@ export default function PaymentSimulatorPage() {
   }
 
   if (loading) return <div className="mx-auto max-w-lg px-4 py-16 text-sm text-muted-foreground">{tCustomer("ui.states.loading")}</div>;
-  if (!session) return <EmptyState title={tCustomer("ui.states.couldNotLoad")} description={error ?? tCustomer("ui.states.loadingError")} />;
+  if (!session) return <EmptyState title={tCustomer("ui.states.couldNotLoad")} description={error ?? tCustomer("ui.states.loadingError")} action={<Button asChild className="rounded-full"><Link href="/customer/cart">{tCustomer("ui.actions.backToCart")}</Link></Button>} />;
 
   const isBank = session.provider === "bank_transfer_simulator";
   const terminal = ["paid", "failed", "cancelled", "expired"].includes(session.status);
@@ -139,8 +143,8 @@ export default function PaymentSimulatorPage() {
           </div>
         ) : (
           <div className="mt-6 flex gap-3">
-            <Link className="flex-1" href="/customer/checkout"><Button className="w-full" variant="outline">{tCustomer("strictMigration.paymentSimulator.backToCheckout")}</Button></Link>
-            <Link className="flex-1" href={`/customer/orders/${session.orderId}`}><Button className="w-full">{tCustomer("ui.actions.viewDetails")}</Button></Link>
+            <Button asChild className="flex-1" variant="outline"><Link href="/customer/checkout">{tCustomer("strictMigration.paymentSimulator.backToCheckout")}</Link></Button>
+            <Button asChild className="flex-1"><Link href={`/customer/orders/${session.orderId}`}>{tCustomer("ui.actions.viewDetails")}</Link></Button>
           </div>
         )}
       </div>

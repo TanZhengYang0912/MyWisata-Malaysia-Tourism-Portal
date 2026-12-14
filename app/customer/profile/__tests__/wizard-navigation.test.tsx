@@ -229,4 +229,37 @@ describe('Profile wizard navigation and draft ownership', () => {
     expect(mocks.signOut).toHaveBeenCalledTimes(1);
     expect(mocks.replace).toHaveBeenCalledWith('/login');
   });
+
+  it('distinguishes partial Step 1 saves when identity succeeds and DOB fails', async () => {
+    savedDetails.dateOfBirth = null;
+    await renderPage();
+    await step('identity');
+    await fill(input('ui.profileWizard.fullNamePlaceholder'), 'Aisha Partial');
+    const dobInput = findOne(container, (node) => node.tagName === 'INPUT' && node.getAttribute('aria-label') === 'ui.travelDetails.dateOfBirth');
+    await fill(dobInput, '1992-03-10');
+
+    const baseImpl = fetchMock.getMockImplementation() as (url: string, options?: RequestInit) => Promise<Response>;
+    fetchMock.mockImplementation(async (url: string, options?: RequestInit) => {
+      if (url === '/api/profile/personal-details' && options?.method === 'PUT') {
+        return response({ message: 'dob failed' }, 503);
+      }
+      return baseImpl(url, options);
+    });
+
+    await click(button('ui.profileWizard.continue'));
+    expect(writes('/api/profile/identity')).toHaveLength(1);
+    expect(writes('/api/profile/personal-details')).toHaveLength(1);
+    expect(container.textContent).toContain('ui.profileWizard.identitySavedDobFailed');
+  });
+
+  it('rejects emoji bios shorter than 3 Unicode code points cleanly', async () => {
+    saved.bio = '';
+    await renderPage();
+    expect(button('ui.profileWizard.steps.bio').disabled).toBe(false);
+    await fill(input('ui.profileWizard.bioPlaceholder'), '😀😀');
+    expect(container.textContent).toContain('2/30');
+    await click(button('ui.profileWizard.continue'));
+    expect(writes('/api/profile/bio')).toHaveLength(0);
+    expect(container.textContent).toContain('ui.profileWizard.bioValidation');
+  });
 });

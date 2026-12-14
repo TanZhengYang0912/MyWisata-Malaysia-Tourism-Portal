@@ -225,6 +225,14 @@ export async function executeApprovedWithdrawalPayout({
   try {
     if (row.stripe_transfer_id) {
       transfer = await stripe.transfers.retrieve(row.stripe_transfer_id);
+      if (transfer.reversed) {
+        return persistFailure({
+          code: 'TRANSFER_REVERSED',
+          message: 'The Stripe transfer for this withdrawal has already been reversed. Do not retry; reconcile this withdrawal first.',
+          status: 409,
+          retryable: false,
+        });
+      }
     } else {
       transfer = await stripe.transfers.create(
         { amount: amountSen, currency: 'myr', destination: connectAccountId, metadata: { withdrawal_id: withdrawalId } },
@@ -236,7 +244,7 @@ export async function executeApprovedWithdrawalPayout({
       });
       if (error) {
         console.error('[payout-execution] record_stripe_transfer:', error);
-      return persistFailure({ code: 'TRANSFER_STATE_FAILED', message: 'Stripe created the transfer, but MYLawatan could not record it. Do not retry; reconcile the Stripe transfer first.', status: 502, retryable: false });
+        return persistFailure({ code: 'TRANSFER_STATE_FAILED', message: 'Stripe created the transfer, but MYLawatan could not record it. Do not retry; reconcile the Stripe transfer first.', status: 502, retryable: false });
       }
     }
   } catch (error) {
@@ -247,10 +255,23 @@ export async function executeApprovedWithdrawalPayout({
   let payout: Stripe.Payout;
   try {
     if (row.stripe_payout_id) {
-      payout = await stripe.payouts.retrieve(row.stripe_payout_id, undefined, { stripeAccount: connectAccountId });
+      payout = await stripe.payouts.retrieve(
+        row.stripe_payout_id,
+        { expand: ['balance_transaction'] },
+        { stripeAccount: connectAccountId },
+      );
+      if (payout.status === 'failed' || payout.status === 'canceled') {
+        return persistFailure({
+          code: 'PAYOUT_TERMINATED',
+          message: 'The recorded Stripe payout has already failed or been canceled. Do not retry; reconcile this withdrawal first.',
+          status: 409,
+          category: 'provider_rejected',
+          retryable: false,
+        });
+      }
     } else {
       payout = await stripe.payouts.create(
-        { amount: amountSen, currency: 'myr', metadata: { withdrawal_id: withdrawalId } },
+        { amount: amountSen, currency: 'myr', metadata: { withdrawal_id: withdrawalId }, expand: ['balance_transaction'] },
         { stripeAccount: connectAccountId, idempotencyKey: `${idempotencyBase}-payout` },
       );
       const { error } = await db.rpc('record_stripe_payout', {
@@ -259,7 +280,7 @@ export async function executeApprovedWithdrawalPayout({
       });
       if (error) {
         console.error('[payout-execution] record_stripe_payout:', error);
-      return persistFailure({ code: 'PAYOUT_STATE_FAILED', message: 'Stripe created the payout, but MYLawatan could not record its reference. Do not retry; reconcile the Stripe payout first.', status: 502, retryable: false });
+        return persistFailure({ code: 'PAYOUT_STATE_FAILED', message: 'Stripe created the payout, but MYLawatan could not record its reference. Do not retry; reconcile the Stripe payout first.', status: 502, retryable: false });
       }
     }
   } catch (error) {
