@@ -16,9 +16,7 @@ vi.mock("@/components/customer/customer-capability-gate-dialog", () => ({ Custom
 vi.mock("@/components/customer/use-customer-capability-gate", () => ({ useCustomerCapabilityGate: () => () => false }));
 vi.mock("@/backend/supabase", () => ({ supabase: { auth: { signOut: vi.fn() } } }));
 vi.mock("@/components/shared/notification-bell", () => ({ NotificationBell: () => null }));
-vi.mock("@/components/shared/appearance-control", () => ({ AppearanceControl: () => null }));
-vi.mock("@/components/shared/language-switcher", () => ({ LanguageSwitcher: () => null }));
-vi.mock("@/components/shared/currency-switcher", () => ({ CurrencySwitcher: () => null }));
+vi.mock("@/components/customer/customer-preferences-menu", () => ({ CustomerPreferencesMenu: () => null }));
 vi.mock("@/components/customer/customer-site-footer", () => ({ CustomerSiteFooter: () => null }));
 vi.mock("@/components/customer/customer-primary-navigation", () => ({ CustomerPrimaryNavigation: () => null }));
 vi.mock("@/components/customer/customer-breadcrumbs", () => ({ CustomerBreadcrumbs: () => null }));
