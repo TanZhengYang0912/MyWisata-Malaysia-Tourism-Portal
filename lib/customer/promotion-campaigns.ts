@@ -1,4 +1,5 @@
 import type { PromotionCampaignPublic } from "@/lib/promotion-campaigns/types";
+import { getTodaySessions } from "@/lib/promotion-campaigns/locations";
 
 /**
  * Selects from the database's already-eligible public projection without
@@ -25,7 +26,14 @@ export function selectFeaturedPublicCampaigns(
   const upcoming = visible
     .filter((campaign) => Date.parse(campaign.startsAt) > now.getTime())
     .sort((left, right) => Date.parse(left.startsAt) - Date.parse(right.startsAt));
-  return [...live, ...upcoming];
+  // Events with a session today lead the Home hero, so a started event between two stops does not show "Coming soon"
+  // ahead of one that is open; each group keeps the order above. A session that closed earlier today no longer counts.
+  const ordered = [...live, ...upcoming];
+  const hasSessionToday = (campaign: PromotionCampaignPublic) => {
+    const kind = getTodaySessions(campaign.locations, now).kind;
+    return kind === "open" || kind === "later";
+  };
+  return [...ordered.filter(hasSessionToday), ...ordered.filter((campaign) => !hasSessionToday(campaign))];
 }
 
 /** Single-campaign convenience wrapper — same ordering, just the first result. */

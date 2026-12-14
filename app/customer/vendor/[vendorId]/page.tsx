@@ -353,9 +353,7 @@ export default async function VendorBrandPage({ params }: { params: Promise<{ ve
       <div className="space-y-12 sm:space-y-16">
         {showEventItems && (
           <section id="event-items" aria-labelledby="event-items-heading" className={sectionScroll}>
-            <CustomerSectionHeader id="event-items-heading" eyebrow={t('ui.vendor.eventItems.eyebrow')} title={t('ui.vendor.eventItems.title')}>
-              <p className="mt-2 max-w-2xl text-sm leading-5 text-muted-foreground sm:leading-6">{t('ui.vendor.eventItems.description')}</p>
-            </CustomerSectionHeader>
+            <CustomerSectionHeader id="event-items-heading" eyebrow={t('ui.vendor.eventItems.eyebrow')} title={t('ui.vendor.eventItems.title')} />
             <EventItemsTable items={eventItems} vendorId={vendor.id} />
           </section>
         )}

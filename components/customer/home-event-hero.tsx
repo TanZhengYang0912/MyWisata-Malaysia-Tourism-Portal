@@ -1,11 +1,12 @@
 "use client";
 
-import Image from "next/image";
+import Image, { getImageProps } from "next/image";
 import Link from "next/link";
 import { Pause, Play } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { LocalizedContent } from "@/components/customer/localized-content";
+import { HERO_EDGE_FALLBACK, readImageEdgeColor } from "@/lib/customer/image-edge-color";
 import { DEFAULT_LOCALE, isAppLocale, type AppLocale } from "@/lib/i18n/locale";
 import { countLocationStalls, formatEventShortDateRange, getTodaySessions } from "@/lib/promotion-campaigns/locations";
 import type { PromotionCampaignPublic } from "@/lib/promotion-campaigns/types";
@@ -42,6 +43,24 @@ export function HomeEventHero({ campaigns, titleClassName = "" }: { campaigns: P
     setReducedMotion(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
   }, []);
 
+  // Each photo's edge colour, read once in the browser from a small same-origin rendition (D4, B5).
+  const [edgeColors, setEdgeColors] = useState<Record<string, string>>({});
+  const sampled = useRef(new Set<string>());
+  const posterKey = shown.map((campaign) => `${campaign.id}|${campaign.posterUrl ?? ""}`).join(",");
+  // No cancel flag: Strict Mode runs this twice and the ref skips the second run, so a cancelled first run would
+  // drop every colour. Setting state after unmount is a no-op, and each photo is still read only once.
+  useEffect(() => {
+    for (const entry of posterKey.split(",")) {
+      const [id, posterUrl] = entry.split("|");
+      if (!posterUrl || sampled.current.has(id)) continue;
+      sampled.current.add(id);
+      const { src } = getImageProps({ src: posterUrl, alt: "", width: 64, height: 80 }).props;
+      void readImageEdgeColor(src).then((color) => {
+        if (color) setEdgeColors((colors) => ({ ...colors, [id]: color }));
+      });
+    }
+  }, [posterKey]);
+
   const current = shown[Math.min(index, shown.length - 1)];
   const rotates = shown.length > 1;
   const status = now ? heroStatus(current, locale, now) : null;
@@ -51,7 +70,8 @@ export function HomeEventHero({ campaigns, titleClassName = "" }: { campaigns: P
     <section
       aria-label={t("ui.home.campaigns")}
       aria-roledescription={t("ui.accessibility.carousel")}
-      className={`${titleClassName} relative isolate h-[620px] overflow-hidden bg-[#010066] text-[#f7faff] sm:h-[680px]`}
+      className={`${titleClassName} relative isolate h-[620px] overflow-hidden bg-[rgb(var(--hero-edge))] text-[#f7faff] sm:h-[680px] ${reducedMotion ? "" : "transition-colors duration-[400ms]"}`}
+      style={{ "--hero-edge": edgeColors[current.id] ?? HERO_EDGE_FALLBACK } as CSSProperties}
     >
       {shown.map((campaign, position) => campaign.posterUrl && (
         <Image
@@ -64,7 +84,7 @@ export function HomeEventHero({ campaigns, titleClassName = "" }: { campaigns: P
           className={`object-cover object-[center_55%] ${reducedMotion ? "" : "transition-opacity duration-[800ms]"} ${position === index ? "opacity-100" : "opacity-0"}`}
         />
       ))}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[linear-gradient(0deg,rgba(0,0,50,.9)_0%,rgba(0,0,50,.45)_45%,transparent_72%)] sm:bg-[linear-gradient(270deg,rgba(0,0,60,.7)_0%,rgba(0,0,60,.2)_50%,transparent_68%),linear-gradient(0deg,rgba(0,0,40,.85)_0%,rgba(0,0,40,.35)_26%,transparent_45%)]" />
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[linear-gradient(0deg,rgb(var(--hero-edge)/.9)_0%,rgb(var(--hero-edge)/.45)_45%,transparent_72%),linear-gradient(90deg,rgb(var(--hero-edge)/.88)_0%,rgb(var(--hero-edge)/.3)_9%,transparent_18%),linear-gradient(270deg,rgb(var(--hero-edge)/.6)_0%,transparent_18%),linear-gradient(180deg,rgb(var(--hero-edge)/.82)_0%,rgb(var(--hero-edge)/.25)_10%,transparent_20%)] sm:bg-[linear-gradient(270deg,rgb(var(--hero-edge)/.8)_0%,rgb(var(--hero-edge)/.28)_46%,transparent_66%),linear-gradient(0deg,rgb(var(--hero-edge)/.96)_0%,rgb(var(--hero-edge)/.42)_26%,transparent_46%),linear-gradient(90deg,rgb(var(--hero-edge)/.88)_0%,rgb(var(--hero-edge)/.3)_9%,transparent_18%),linear-gradient(180deg,rgb(var(--hero-edge)/.82)_0%,rgb(var(--hero-edge)/.25)_10%,transparent_20%)]" />
 
       <div aria-live={rotates && !paused && !reducedMotion ? "off" : "polite"} className="absolute bottom-[128px] left-4 z-10 max-w-[calc(100%-32px)] text-left sm:bottom-auto sm:left-auto sm:right-16 sm:top-[46%] sm:max-w-[min(62vw,900px)] sm:-translate-y-1/2 sm:text-right">
         <LocalizedContent entityType="promotion_campaign" entityId={current.id} field="title" sourceText={current.title}>
@@ -84,7 +104,7 @@ export function HomeEventHero({ campaigns, titleClassName = "" }: { campaigns: P
           )}
           <Link
             href={`/customer/events/${encodeURIComponent(current.slug)}`}
-            className="inline-flex items-center gap-2 rounded-full border border-[rgba(247,250,255,.4)] bg-[#010066] px-5 py-[11px] text-[15px] font-semibold text-[#f7faff] transition-colors hover:border-accent hover:bg-accent hover:text-[#010066] focus-visible:border-accent focus-visible:bg-accent focus-visible:text-[#010066] focus-visible:outline-none"
+            className="inline-flex items-center gap-2 rounded-full border border-[rgba(247,250,255,.4)] bg-[rgb(var(--hero-edge))] px-5 py-[11px] text-[15px] font-semibold text-[#f7faff] transition-colors hover:border-accent hover:bg-accent hover:text-[#010066] focus-visible:border-accent focus-visible:bg-accent focus-visible:text-[#010066] focus-visible:outline-none"
           >
             {t("ui.home.eventHero.viewEvent")} <span aria-hidden="true">→</span>
           </Link>

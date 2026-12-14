@@ -33,6 +33,7 @@ import type { PromotionCampaignPublic } from "@/lib/promotion-campaigns/types";
 type ExploreTab = "destinations" | "experiences";
 type ExperienceSort = "recommended" | "name_asc" | "price_asc" | "rating_desc";
 const EXPERIENCE_PAGE_SIZE = 8;
+const EVENT_PAGE_SIZE = 6;
 const VENDOR_RESULT_LIMIT = 12;
 
 function buildExploreHref(filters: DiscoveryQuery, tab: ExploreTab, sort: ExperienceSort = "recommended", page = 1, range: DateRange | null = null) {
@@ -349,6 +350,13 @@ export function ExploreClient({
     [campaigns, dateRange, filters.q, filters.state, today],
   );
   // ponytail: per-day counts recompute on render; cache by day if events grow past ~100.
+  // Event page lives in state, not the URL (the List URL already owns ?page= for products). It belongs to the filters
+  // it was picked under, so new filters start at page 1, and it is clamped so a shrunk list never shows an empty page.
+  const eventFilterKey = `${filters.q}|${filters.state ?? ""}|${dateRange?.from ?? ""}|${dateRange?.to ?? ""}`;
+  const [eventPageState, setEventPageState] = useState({ key: eventFilterKey, page: 1 });
+  const totalEventPages = Math.max(1, Math.ceil(visibleEvents.length / EVENT_PAGE_SIZE));
+  const currentEventPage = Math.min(eventPageState.key === eventFilterKey ? eventPageState.page : 1, totalEventPages);
+  const pagedEvents = visibleEvents.slice((currentEventPage - 1) * EVENT_PAGE_SIZE, currentEventPage * EVENT_PAGE_SIZE);
   const countEventsOn = (day: string) => filterExploreEvents(campaigns, { today, q: "", state: null, range: { from: day, to: day } }).length;
   // ponytail: vendor results capped at 12, add Pagination if users search broad terms.
   const vendorResults = useMemo(
@@ -501,10 +509,21 @@ export function ExploreClient({
                     {t(dateRange ? (eventDay ? "ui.promotionCampaigns.dateEmpty" : "ui.explore.rangeEmpty") : "ui.explore.noEvents")}
                   </div>
                 ) : (
-                  // ponytail: all matching events render unpaged; add Pagination (8) if the event count grows.
-                  <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                    {visibleEvents.map((campaign) => <EventCard key={campaign.id} campaign={campaign} day={eventDay} now={now} />)}
-                  </div>
+                  <>
+                    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                      {pagedEvents.map((campaign) => <EventCard key={campaign.id} campaign={campaign} day={eventDay} now={now} />)}
+                    </div>
+                    {visibleEvents.length > EVENT_PAGE_SIZE && (
+                      <Pagination
+                        ariaLabel={t("ui.pagination.eventPages")}
+                        currentPage={currentEventPage}
+                        onPageChange={(page) => setEventPageState({ key: eventFilterKey, page: Math.min(Math.max(page, 1), totalEventPages) })}
+                        pageSize={EVENT_PAGE_SIZE}
+                        totalItems={visibleEvents.length}
+                        totalPages={totalEventPages}
+                      />
+                    )}
+                  </>
                 )}
               </section>
               {vendorResults.length > 0 && (

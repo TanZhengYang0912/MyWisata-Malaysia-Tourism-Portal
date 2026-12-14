@@ -7,10 +7,8 @@ import { ChevronLeft, ChevronRight, MapPin, RotateCcw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { DiscoveryResult } from "@/backend/core/types";
 import { MalaysiaStateOutline, stateAnchor } from "@/components/demo-map/malaysia-state-map";
-import { SeeMoreLink } from "@/components/customer/see-more-link";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { activityToMapPlace } from "@/lib/demo-map/adapt";
 import { DEMO_STATES } from "@/lib/demo-map/data";
 import { MALAYSIA_DESTINATIONS, selectListedDestinations, type MalaysiaDestination } from "@/lib/customer/malaysia-destinations";
 import { localizeMalaysiaDestination, localizeMalaysiaState } from "@/lib/i18n/malaysia-states";
@@ -26,9 +24,8 @@ const FLIP_AFTER_MS = 350;
 type Postcard = {
   dest: MalaysiaDestination;
   stateId: string;
-  count: number;
-  /** Stops in this state that have not ended, by start date. */
-  events: { campaign: PromotionCampaignPublic; stop: PromotionCampaignPublicLocation }[];
+  /** Events with a stop in this state that has not ended: one entry per event, its stops here by start date. */
+  events: { campaign: PromotionCampaignPublic; stops: PromotionCampaignPublicLocation[] }[];
   eventCount: number;
   seeAllHref: string;
   mapPoint: { x: number; y: number };
@@ -36,6 +33,9 @@ type Postcard = {
   slot: number;
   rotation: number;
 };
+
+/** Both back actions: outlined, ink at rest, only text and border turn yellow on hover or press (the See more feel, D2). */
+const POSTCARD_PILL = "w-full min-h-10 rounded-full border border-current bg-transparent px-4 text-sm font-bold text-[color:var(--mw-paper-ink)] transition-colors hover:border-accent hover:bg-transparent hover:text-accent active:border-accent active:bg-transparent active:text-accent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
 
 /** A small fixed tilt per state, so the board looks pinned by hand but never shifts between renders. */
 function tilt(stateId: string) {
@@ -50,7 +50,7 @@ function tilt(stateId: string) {
  * enlarged and flipped to its back. Below lg it is a plain postcard grid.
  */
 export function ExplorePostcardBoard({
-  activities,
+  activities: _activities,
   listedStates,
   campaigns,
   statesWithPlaces,
@@ -73,13 +73,8 @@ export function ExplorePostcardBoard({
   const boardRef = useRef<HTMLDivElement>(null);
 
   const postcards = useMemo<Postcard[]>(() => {
-    const byState = new Map<string, DiscoveryResult[]>();
-    for (const activity of activities) {
-      const stateId = activityToMapPlace(activity).stateId;
-      byState.set(stateId, [...(byState.get(stateId) ?? []), activity]);
-    }
     const today = getMalaysiaDateInputValue();
-    const eventsByState = new Map<string, Postcard["events"]>();
+    const eventsByState = new Map<string, { campaign: PromotionCampaignPublic; stop: PromotionCampaignPublicLocation }[]>();
     for (const campaign of campaigns) {
       for (const stop of campaign.locations) {
         if (stop.endsOn < today) continue;
@@ -98,15 +93,22 @@ export function ExplorePostcardBoard({
       const point = state && stateAnchor(state.id);
       if (!state || !point) return [];
       const region: BoardRegion = state.region === "Borneo" ? "borneo" : "peninsular";
-      const list = byState.get(state.id) ?? [];
-      const events = [...(eventsByState.get(state.id) ?? [])].sort((a, b) => a.stop.startsOn.localeCompare(b.stop.startsOn));
+      // The postcard is about the state, so an event's stops here share one row (D1).
+      const grouped = new Map<string, Postcard["events"][number]>();
+      for (const { campaign, stop } of eventsByState.get(state.id) ?? []) {
+        const group = grouped.get(campaign.id) ?? { campaign, stops: [] };
+        group.stops.push(stop);
+        grouped.set(campaign.id, group);
+      }
+      const events = [...grouped.values()]
+        .map((group) => ({ ...group, stops: [...group.stops].sort((a, b) => a.startsOn.localeCompare(b.startsOn)) }))
+        .sort((a, b) => a.stops[0].startsOn.localeCompare(b.stops[0].startsOn));
       const slug = dest.state.toLowerCase().replace(/\s+/g, "-");
       return [{
         dest,
         stateId: state.id,
-        count: list.length,
         events,
-        eventCount: new Set(events.map(({ campaign }) => campaign.id)).size,
+        eventCount: events.length,
         seeAllHref: statesWithPlaces.includes(dest.state) ? `/customer/place/${slug}` : `/customer/destination/${encodeURIComponent(slug)}`,
         mapPoint: point,
         region,
@@ -117,7 +119,7 @@ export function ExplorePostcardBoard({
     // Slots are assigned on the fixed base board, so the card order never changes with the viewport.
     const slots = assignPostcardSlots(cards.map((card) => ({ id: card.stateId, ...toBoardPoint(card.mapPoint, card.region) })));
     return cards.map((card) => ({ ...card, slot: slots[card.stateId] })).sort((a, b) => a.slot - b.slot);
-  }, [activities, campaigns, listedStates, statesWithPlaces]);
+  }, [campaigns, listedStates, statesWithPlaces]);
 
   // The parent gives the viewport its width and height; the board is laid out to fill it (one measure per frame).
   useEffect(() => {
@@ -196,10 +198,10 @@ export function ExplorePostcardBoard({
     );
   };
 
-  const eventRow = ({ campaign, stop }: Postcard["events"][number]) => (
+  const eventRow = ({ campaign, stops }: Postcard["events"][number]) => (
     <Link
-      key={`${campaign.id}-${stop.id}`}
-      href={`/customer/events/${encodeURIComponent(campaign.slug)}?stop=${encodeURIComponent(stop.id)}`}
+      key={campaign.id}
+      href={`/customer/events/${encodeURIComponent(campaign.slug)}?stop=${encodeURIComponent(stops[0].id)}`}
       className="flex min-w-0 items-center gap-3 rounded-md hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
       {campaign.posterUrl
@@ -208,8 +210,8 @@ export function ExplorePostcardBoard({
         : <span aria-hidden="true" className="h-[55px] w-11 shrink-0 -rotate-3 rounded bg-muted" />}
       <span className="min-w-0">
         <span className="block truncate text-sm font-semibold">{campaign.title}</span>
-        <span className="block text-xs font-bold tabular-nums">{t("ui.explore.postcard.until", { date: formatEventShortDateRange(stop.endsOn, stop.endsOn, locale) })}</span>
-        <span className="flex min-w-0 items-center gap-1 text-xs"><MapPin size={12} aria-hidden="true" className="shrink-0" /><span className="truncate">{stop.name}</span></span>
+        <span className="block text-xs font-bold tabular-nums">{formatEventShortDateRange(stops[0].startsOn, stops.map((stop) => stop.endsOn).sort().at(-1) ?? stops[0].endsOn, locale)}</span>
+        <span className="flex min-w-0 items-start gap-1 text-xs"><MapPin size={12} aria-hidden="true" className="mt-0.5 shrink-0" /><span>{stops.map((stop) => stop.name).join(" · ")}</span></span>
       </span>
     </Link>
   );
@@ -236,13 +238,15 @@ export function ExplorePostcardBoard({
             <span>{localized.state}</span>
             <span>{t("ui.explore.postcard.eventCount", { count: card.eventCount })}</span>
           </div>
-          <div className="mt-auto flex flex-col items-end gap-2 [--primary:var(--mw-paper-ink)]">
+          <div className="mt-auto flex flex-col gap-2 self-stretch [--primary:var(--mw-paper-ink)]">
             {card.eventCount > 0 && (
-              <Button type="button" size="sm" className="rounded-full hover:bg-accent hover:text-primary" onClick={() => { closeDialog(); onShowList(card.dest.state); }}>
+              <Button type="button" variant="outline" className={POSTCARD_PILL} onClick={() => { closeDialog(); onShowList(card.dest.state); }}>
                 {t("ui.explore.postcard.seeInList")}
               </Button>
             )}
-            <SeeMoreLink href={card.seeAllHref} ariaLabel={t("ui.explore.postcard.seeAll", { count: card.count, state: localized.state })} />
+            <Link href={card.seeAllHref} className={`inline-flex items-center justify-center ${POSTCARD_PILL}`}>
+              {t("ui.explore.postcard.visitState", { state: localized.state })}
+            </Link>
           </div>
         </div>
       </div>

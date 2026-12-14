@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { findElements, findOne, installTestDom, TestEvent, type TestDocument, type TestElement } from "@/components/shared/__tests__/render-test-dom";
 import type { PromotionCampaignPublic } from "@/lib/promotion-campaigns/types";
 
-vi.mock("next/image", () => ({ default: () => null }));
+vi.mock("next/image", () => ({ default: () => null, getImageProps: ({ src }: { src: string }) => ({ props: { src } }) }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => <a href={href} {...props}>{children}</a> }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { resolvedLanguage: "en" } }) }));
 vi.mock("@/components/customer/localized-content", () => ({ LocalizedContent: ({ sourceText, children }: { sourceText: string; children: (value: { text: string; control: null }) => React.ReactNode }) => children({ text: sourceText, control: null }) }));
@@ -47,6 +47,14 @@ describe("HomeEventHero", () => {
   const link = (text: string) => findOne(container, (element) => element.tagName === "A" && (element.textContent ?? "").startsWith(text));
   const fire = async (element: TestElement, type: string) => { await act(async () => { element.dispatchEvent(new TestEvent(type, { bubbles: true })); }); };
   const progress = () => findOne(container, (element) => element.getAttribute("data-hero-progress") !== null);
+
+  it("edges start in night blue and stay there when the photo colour cannot be read", async () => {
+    // The test DOM has no Image or canvas, so sampling returns null: the fallback stays and nothing throws.
+    await render([{ ...fiesta, posterUrl: "https://example.test/fiesta.jpg" }, heritage]);
+    const section = findOne(container, (element) => element.tagName === "SECTION");
+    expect(section.style["--hero-edge"]).toBe("14 22 48");
+    expect(link("ui.home.eventHero.viewEvent").getAttribute("class")).toContain("bg-[rgb(var(--hero-edge))]");
+  });
 
   it("renders the first campaign title, its View event link and one picker per campaign", async () => {
     await render([fiesta, heritage]);

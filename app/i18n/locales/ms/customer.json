@@ -1937,7 +1937,6 @@
         "eventPartner": "Peniaga acara",
         "eyebrow": "Di acara",
         "title": "Item acara",
-        "description": "Apa yang vendor ini tawarkan di setiap lokasi acara, dengan tarikh dan waktu untuk mengambilnya.",
         "caption": "Item acara mengikut lokasi, tarikh dan masa",
         "item": "Item acara",
         "location": "Lokasi",
@@ -2478,8 +2477,6 @@
       "postcard": {
         "greetingsFrom": "Salam dari",
         "wishYouWereHere": "Alangkah baiknya jika anda di sini!",
-        "seeAll_one": "Lihat {{count}} di {{state}}",
-        "seeAll_other": "Lihat semua {{count}} di {{state}}",
         "flip": "Terbalikkan",
         "previous": "Poskad sebelumnya",
         "next": "Poskad seterusnya",
@@ -2487,8 +2484,8 @@
         "eventCount_one": "{{count}} acara",
         "eventCount_other": "{{count}} acara",
         "noEvents": "Belum ada acara di sini.",
-        "until": "Hingga {{date}}",
-        "seeInList": "Lihat dalam senarai"
+        "seeInList": "Lihat dalam senarai",
+        "visitState": "Lawati {{state}}"
       },
       "filterByCategory": "Tapis mengikut Kategori",
       "clear": "Kosongkan",
@@ -2734,6 +2731,7 @@
       "previousPage": "Halaman {{item}} sebelumnya",
       "nextPage": "Halaman {{item}} seterusnya",
       "experiencePages": "Halaman pengalaman",
+      "eventPages": "Halaman acara",
       "experienceItems": "pengalaman",
       "pages": "Halaman destinasi"
     },

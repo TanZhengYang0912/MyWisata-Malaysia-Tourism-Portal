@@ -1937,7 +1937,6 @@
         "eventPartner": "活动商家",
         "eyebrow": "活动中",
         "title": "活动商品",
-        "description": "该商家在每个活动地点提供的商品，以及领取日期和时间。",
         "caption": "按地点、日期和时间列出的活动商品",
         "item": "商品",
         "location": "地点",
@@ -2478,8 +2477,6 @@
       "postcard": {
         "greetingsFrom": "寄自",
         "wishYouWereHere": "真希望你也在这里！",
-        "seeAll_one": "查看{{state}}全部 {{count}} 个",
-        "seeAll_other": "查看{{state}}全部 {{count}} 个",
         "flip": "翻面",
         "previous": "上一张明信片",
         "next": "下一张明信片",
@@ -2487,8 +2484,8 @@
         "eventCount_one": "{{count}} 个活动",
         "eventCount_other": "{{count}} 个活动",
         "noEvents": "这里暂时没有活动。",
-        "until": "至 {{date}}",
-        "seeInList": "在列表中查看"
+        "seeInList": "在列表中查看",
+        "visitState": "前往{{state}}"
       },
       "filterByCategory": "按类别筛选",
       "clear": "清除",
@@ -2734,6 +2731,7 @@
       "previousPage": "上一页{{item}}",
       "nextPage": "下一页{{item}}",
       "experiencePages": "体验分页",
+      "eventPages": "活动页",
       "experienceItems": "体验",
       "pages": "目的地分页"
     },

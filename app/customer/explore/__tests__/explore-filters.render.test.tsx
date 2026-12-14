@@ -592,6 +592,20 @@ describe("ExploreClient List with events", () => {
     expect(chips()).toEqual([formatExploreRange({ from: "2026-12-15", to: "2026-12-19" }, "en")]);
   });
 
+  it("pages events six at a time and never shows an empty page after a filter shrinks the list", async () => {
+    const many = Array.from({ length: 8 }, (_, index) => ({ ...heritage, id: `c-${index + 1}`, slug: `event-${index + 1}`, title: `Event ${index + 1}` })) as PromotionCampaignPublic[];
+    await render(root, <ExploreClient initialActivities={activities} campaigns={many} directoryVendors={directoryVendors} />);
+    const events = () => findElements(container, (element) => element.getAttribute("data-event") !== null).map((element) => element.getAttribute("data-event"));
+    const pager = () => findElements(container, (element) => element.tagName === "NAV" && element.getAttribute("aria-label") === "ui.pagination.eventPages")[0];
+    expect(events()).toEqual(["Event 1", "Event 2", "Event 3", "Event 4", "Event 5", "Event 6"]);
+    expect(pager()).toBeDefined();
+    await click(findOne(pager(), (element) => element.tagName === "BUTTON" && element.getAttribute("aria-label") === "accessibility.nextPage"));
+    expect(events()).toEqual(["Event 7", "Event 8"]);
+    await setInputValue(labelled(container, "Search"), "Event 1");
+    expect(events()).toEqual(["Event 1"]);
+    expect(pager()).toBeUndefined();
+  });
+
   it("campaign load failure keeps products", async () => {
     await render(root, <ExploreClient initialActivities={activities} campaigns={[]} campaignsUnavailable directoryVendors={directoryVendors} />);
     expect(findOne(container, (element) => element.getAttribute("role") === "alert").textContent).toBe("ui.promotionCampaigns.loadError");

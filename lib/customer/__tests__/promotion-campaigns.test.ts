@@ -55,6 +55,17 @@ describe("promotion campaign selection", () => {
     expect(result.map((c) => c.slug)).toEqual(["live", "sooner", "later"]);
     expect(result[0].slug).toBe(selectFeaturedPublicCampaign([expired, laterUpcoming, soonerUpcoming, live], NOW)?.slug);
   });
+
+  it("puts events with a session today before a started event between stops", () => {
+    // 20:00 Malaysia time on 25 Sep 2026.
+    const evening = new Date("2026-09-25T12:00:00.000Z");
+    const stop = (id: string, startsOn: string, endsOn: string) => ({ id, name: id, address: null, lat: null, lng: null, startsOn, endsOn, opensAt: "10:00", closesAt: "22:00" });
+    // A started first and ends first, but its stops leave a gap today; B ends later and has a stop open now.
+    const betweenStops = { ...publicCampaign("between", "2026-09-20T00:00:00+08:00", "2026-09-28T23:59:59+08:00"), vendors: [vendor], locations: [stop("a1", "2026-09-20", "2026-09-23"), stop("a2", "2026-09-27", "2026-09-28")] };
+    const openToday = { ...publicCampaign("today", "2026-09-21T00:00:00+08:00", "2026-10-30T23:59:59+08:00"), vendors: [vendor], locations: [stop("b1", "2026-09-21", "2026-10-30")] };
+
+    expect(selectFeaturedPublicCampaigns([betweenStops, openToday], evening).map((c) => c.slug)).toEqual(["today", "between"]);
+  });
 });
 
 describe("promotion campaign request validation", () => {

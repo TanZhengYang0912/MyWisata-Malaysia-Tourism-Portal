@@ -115,7 +115,6 @@ describe("customer vendor mobile layout", () => {
     expect(pageSource).toContain("h-[200px]");
     expect(pageSource).toContain("sm:h-[300px]");
     expect(pageSource).toContain("space-y-12 sm:space-y-16");
-    expect(pageSource).toContain("mt-2 max-w-2xl text-sm leading-5 text-muted-foreground sm:leading-6");
     expect(pageSource).toContain('<CustomerSectionHeader id="event-items-heading"');
   });
 

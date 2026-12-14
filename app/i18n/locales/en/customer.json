@@ -1937,7 +1937,6 @@
         "eventPartner": "Event vendor",
         "eyebrow": "At events",
         "title": "Event items",
-        "description": "What this vendor offers at each event location, with the dates and hours to collect it.",
         "caption": "Event items by location, date and time",
         "item": "Item",
         "location": "Location",
@@ -2478,8 +2477,6 @@
       "postcard": {
         "greetingsFrom": "Greetings from",
         "wishYouWereHere": "Wish you were here!",
-        "seeAll_one": "See {{count}} in {{state}}",
-        "seeAll_other": "See all {{count}} in {{state}}",
         "flip": "Flip",
         "previous": "Previous postcard",
         "next": "Next postcard",
@@ -2487,8 +2484,8 @@
         "eventCount_one": "{{count}} event",
         "eventCount_other": "{{count}} events",
         "noEvents": "No events here yet.",
-        "until": "Until {{date}}",
-        "seeInList": "See in list"
+        "seeInList": "See in list",
+        "visitState": "Visit {{state}}"
       },
       "filterByCategory": "Filter by Category",
       "clear": "Clear",
@@ -2734,6 +2731,7 @@
       "previousPage": "Previous {{item}} page",
       "nextPage": "Next {{item}} page",
       "experiencePages": "Experience pages",
+      "eventPages": "Event pages",
       "experienceItems": "experiences",
       "pages": "Destination pages"
     },

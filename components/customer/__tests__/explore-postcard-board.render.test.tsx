@@ -38,6 +38,7 @@ class FakeResizeObserver {
 import { ExplorePostcardBoard } from "@/components/customer/explore-postcard-board";
 import type { PromotionCampaignPublic } from "@/lib/promotion-campaigns/types";
 import { getPostcardBoardLayout, regionTransform } from "@/lib/customer/postcard-board";
+import { formatEventShortDateRange } from "@/lib/promotion-campaigns/locations";
 
 const activity = (id: string, state: string, extra: Record<string, unknown> = {}) => ({
   id, name: `Name ${id}`, price: 10, categorySlug: "activity", image: `/${id}.jpg`, sponsorship: null,
@@ -54,11 +55,13 @@ let document: TestDocument;
 let container: TestElement;
 let root: ReturnType<typeof import("react-dom/client").createRoot>;
 const onShowList = vi.fn();
-// One current stop in Sabah (far-future end, so the test does not depend on today's date) and one stop that has ended.
+// Two current Sabah stops (far-future dates, so the test does not depend on today's date): the second starts after a
+// gap and ends before the first, so the row's range must come from the earliest start and the latest end. Plus one ended stop.
 const sabahFair = {
   id: "c-sabah", slug: "sabah-fair", title: "Sabah Fair", posterUrl: null, vendors: [],
   locations: [
     { id: "kk", name: "KK Waterfront", address: "Kota Kinabalu, Sabah", lat: null, lng: null, startsOn: "2026-01-01", endsOn: "2099-12-31", opensAt: "10:00", closesAt: "22:00" },
+    { id: "gaya", name: "Gaya Street", address: "Kota Kinabalu, Sabah", lat: null, lng: null, startsOn: "2098-01-01", endsOn: "2098-01-05", opensAt: "07:00", closesAt: "13:00" },
     { id: "old", name: "Old Stop", address: "Alor Setar, Kedah", lat: null, lng: null, startsOn: "2020-01-01", endsOn: "2020-01-02", opensAt: "10:00", closesAt: "22:00" },
   ],
 } as unknown as PromotionCampaignPublic;
@@ -145,19 +148,23 @@ describe("ExplorePostcardBoard", () => {
     await click(openButton(board(), "Sabah"));
     const back = dialog();
     expect(back.textContent).toContain("Borneo's highland icon and nature trails.");
-    // The place link is the shared See more; the count and state stay in its accessible name.
+    // The place link says where it goes; its visible text is its accessible name.
     const placeLink = links(back).find((link) => link.getAttribute("href") === "/customer/place/sabah");
-    expect(placeLink?.textContent).toBe("ui.actions.seeMore");
-    expect(placeLink?.getAttribute("aria-label")).toContain(`ui.explore.postcard.seeAll|${JSON.stringify({ count: 4, state: "Sabah" })}`);
+    expect(placeLink?.textContent).toBe(`ui.explore.postcard.visitState|${JSON.stringify({ state: "Sabah" })}`);
+    expect(placeLink?.getAttribute("aria-label")).toBeNull();
     expect(links(back).some((link) => (link.getAttribute("href") ?? "").startsWith("/customer/products/"))).toBe(false);
   });
 
-  it("lists the state's current event stops on the back", async () => {
+  it("groups an event's stops in the state into one row", async () => {
     await click(openButton(board(), "Sabah"));
-    const row = links(dialog()).find((link) => link.getAttribute("href") === "/customer/events/sabah-fair?stop=kk");
-    expect(row?.textContent).toContain("Sabah Fair");
-    expect(row?.textContent).toContain("KK Waterfront");
-    expect(row?.textContent).toContain("ui.explore.postcard.until");
+    const rows = links(dialog()).filter((link) => (link.getAttribute("href") ?? "").startsWith("/customer/events/sabah-fair"));
+    expect(rows).toHaveLength(1);
+    expect(rows[0].getAttribute("href")).toBe("/customer/events/sabah-fair?stop=kk");
+    expect(rows[0].textContent).toContain("Sabah Fair");
+    expect(rows[0].textContent).toContain("KK Waterfront · Gaya Street");
+    expect(rows[0].textContent).toContain(formatEventShortDateRange("2026-01-01", "2099-12-31", "en"));
+    expect(rows[0].textContent).not.toContain("ui.explore.postcard.until");
+    expect(dialog().textContent).toContain(`ui.explore.postcard.eventCount|${JSON.stringify({ count: 1 })}`);
     expect(dialog().textContent).not.toContain("Old Stop");
   });
 
