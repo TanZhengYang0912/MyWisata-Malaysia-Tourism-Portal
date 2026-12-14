@@ -41,14 +41,16 @@ describe("nearby outlets section", () => {
   });
 });
 
-describe("nearby outlets pagination", () => {
-  it("uses the shared pager, not a show-more counter", () => {
-    expect(nearbySource).toContain("<Pagination");
-    expect(nearbySource).not.toContain("Show more");
-    expect(nearbySource).not.toContain("setVisible");
+describe("nearby outlets swipe row", () => {
+  it("uses the shared swipe row, not a pager", () => {
+    expect(nearbySource).toContain("<CardCarousel");
+    expect(nearbySource).toContain('label={t("ui.nearbyOutlets.title")}');
+    expect(nearbySource).toContain("renderItem=");
+    expect(nearbySource).not.toContain("<Pagination");
+    expect(nearbySource).not.toContain("setPage");
   });
 
-  it("resets to the first page whenever a filter changes", () => {
-    expect(nearbySource).toContain("setPage(1)");
+  it("returns to the first page whenever a filter changes", () => {
+    expect(nearbySource).toContain("key={`${category ?? \"all\"}-${radius}`}");
   });
 });

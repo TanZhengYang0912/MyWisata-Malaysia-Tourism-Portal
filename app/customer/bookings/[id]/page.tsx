@@ -140,7 +140,7 @@ export default function CustomerBookingDetailsPage() {
         <section className="mt-7 overflow-hidden rounded-3xl border border-border bg-card shadow-[0_12px_32px_rgba(1,0,102,0.06)]" aria-labelledby="booking-summary-heading">
           <div className="flex items-center justify-between gap-3 border-b border-border bg-secondary/45 px-4 py-3.5 sm:px-7 sm:py-4">
             <h2 id="booking-summary-heading" className="text-sm font-bold uppercase tracking-[0.14em] text-primary">{tCustomer("ui.booking.details")}</h2>
-            <Button type="button" variant="outline" size="sm" className="h-8 rounded-full border-border bg-card px-3.5 text-xs font-semibold text-foreground shadow-2xs hover:bg-secondary print:hidden" onClick={() => window.print()}><Printer size={14} aria-hidden="true" /> {tCustomer("ui.actions.printReceipt")}</Button>
+            <Button type="button" variant="outline" size="sm" className="h-8 px-3.5 text-xs font-semibold print:hidden" onClick={() => window.print()}><Printer size={14} aria-hidden="true" /> {tCustomer("ui.actions.printReceipt")}</Button>
           </div>
           <dl className="grid gap-x-4 gap-y-4 p-4 min-[380px]:grid-cols-2 sm:gap-x-6 sm:gap-y-5 sm:p-7">
             <div className="min-w-0 rounded-xl bg-secondary/50 p-3 sm:p-4">
@@ -193,8 +193,8 @@ export default function CustomerBookingDetailsPage() {
 
         {(canRequestRefund || showFullReceipt) && (
           <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end print:hidden">
-            {canRequestRefund && <Button type="button" variant="outline" className="w-full gap-2 rounded-full sm:w-auto" disabled={requestingRefund} onClick={() => { setRefundMessage(null); setRefundDialogError(null); setRefundModalOpen(true); }}>{requestingRefund ? tCustomer("ui.actions.submitting") : tCustomer("ui.actions.requestRefund")}</Button>}
-            {showFullReceipt && <Button asChild variant="outline" className="w-full gap-2 rounded-full sm:w-auto"><Link href={`/customer/orders/${booking.orderId}`}><ReceiptText size={16} /> {tCustomer("strictMigration.bookingReceipt.viewFullReceipt")}</Link></Button>}
+            {canRequestRefund && <Button type="button" variant="outline" className="w-full gap-2 sm:w-auto" disabled={requestingRefund} onClick={() => { setRefundMessage(null); setRefundDialogError(null); setRefundModalOpen(true); }}>{requestingRefund ? tCustomer("ui.actions.submitting") : tCustomer("ui.actions.requestRefund")}</Button>}
+            {showFullReceipt && <Button asChild variant="outline" className="w-full gap-2 sm:w-auto"><Link href={`/customer/orders/${booking.orderId}`}><ReceiptText size={16} /> {tCustomer("strictMigration.bookingReceipt.viewFullReceipt")}</Link></Button>}
           </div>
         )}
         {refundMessage && <p className="mt-3 text-center text-xs font-semibold text-primary">{refundMessage}</p>}

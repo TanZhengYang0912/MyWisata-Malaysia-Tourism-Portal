@@ -69,10 +69,12 @@ function RatingStars({ rating, label }: { rating: number; label: string }) {
 
 export function FeedbackCollection(props: FeedbackCollectionProps) {
   const { t } = useTranslation("customer");
-  const [selected, setSelected] = useState<FeedbackItemBase | null>(null);
-  const [selectedMode, setSelectedMode] = useState<FeedbackCollectionProps["mode"] | null>(null);
+  // Keep only the id: the open item is read from the current list, so a note that was
+  // deleted or paged away closes the dialog instead of showing a stale copy.
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const isReviewCollection = props.mode === "reviews";
-  const selectedReview = selectedMode === "reviews" && selected ? selected as FeedbackReviewItem : null;
+  const selected: FeedbackItemBase | null = (props.items as FeedbackItemBase[]).find((item) => item.id === selectedId) ?? null;
+  const selectedReview = isReviewCollection && selected ? selected as FeedbackReviewItem : null;
 
   return (
     <>
@@ -97,7 +99,7 @@ export function FeedbackCollection(props: FeedbackCollectionProps) {
                   type="button"
                   data-feedback-trigger
                   aria-label={t(isReviewCollection ? "ui.feedback.openReview" : "ui.feedback.openTip", { author: item.author })}
-                  onClick={() => { setSelected(item); setSelectedMode(props.mode); }}
+                  onClick={() => setSelectedId(item.id)}
                   className={`block w-full rounded-t-2xl ${reviewSpacing} text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset`}
                 >
                   <div className="flex items-start gap-3">
@@ -110,20 +112,20 @@ export function FeedbackCollection(props: FeedbackCollectionProps) {
                         </div>
                         {review && <RatingStars rating={review.rating} label={review.ratingLabel} />}
                       </div>
-                      <p className={`line-clamp-1 text-sm text-foreground/80 ${previewSpacing}`}>{item.preview}</p>
+                      <p className={`${review ? "line-clamp-1" : "line-clamp-2"} text-sm text-foreground/80 ${previewSpacing}`}>{item.preview}</p>
                       {item.metadata && <div className={`flex flex-wrap items-center gap-2 ${metadataSpacing}`}>{item.metadata}</div>}
                       {item.verifiedLabel && <p className={`text-xs font-semibold text-emerald-600 dark:text-emerald-400 ${verifiedSpacing}`}>{item.verifiedLabel}</p>}
                     </div>
                   </div>
                 </button>
-                {item.actions && <footer className="flex items-center justify-end gap-2 border-t border-border/70 px-4 py-2">{item.actions}</footer>}
+                {review && item.actions && <footer className="flex items-center justify-end gap-2 border-t border-border/70 px-4 py-2">{item.actions}</footer>}
               </article>
             );
           })}
         </div>
       )}
 
-      <Dialog open={selected !== null} onOpenChange={(open) => { if (!open) setSelected(null); }}>
+      <Dialog open={selected !== null} onOpenChange={(open) => { if (!open) setSelectedId(null); }}>
         <DialogContent className="max-h-[min(85vh,48rem)] overflow-y-auto sm:max-w-2xl">
           {selected && (
             <>
@@ -143,6 +145,7 @@ export function FeedbackCollection(props: FeedbackCollectionProps) {
               {selected.metadata && <div className="flex flex-wrap items-center gap-2">{selected.metadata}</div>}
               <div className="whitespace-pre-wrap break-words text-sm leading-7 text-foreground">{selected.content}</div>
               {selected.verifiedLabel && <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">{selected.verifiedLabel}</p>}
+              {!isReviewCollection && selected.actions && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border/70 pt-3">{selected.actions}</div>}
             </>
           )}
         </DialogContent>

@@ -446,7 +446,7 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
                   {walletSummaryFailed && (
                     <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-xs text-destructive">
                       <span>{t("ui.checkout.walletLoadFailed")}</span>
-                      <Button type="button" variant="outline" size="sm" onClick={() => void loadWalletSummary()} className="h-7 rounded-full px-3 text-xs">
+                      <Button type="button" variant="outline" size="sm" onClick={() => void loadWalletSummary()} className="h-7 px-3 text-xs">
                         {t("ui.actions.retry")}
                       </Button>
                     </div>
@@ -488,7 +488,7 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
 
               <Button
                 type="button"
-                className="w-full rounded-full"
+                className="w-full"
                 disabled={
                   submitting
                   || !slot

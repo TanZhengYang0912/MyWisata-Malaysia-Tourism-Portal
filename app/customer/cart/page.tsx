@@ -417,7 +417,7 @@ export default function CartPage() {
   }
 
   if (items.length === 0) {
-    if (itemsLoadError) return <><h1 className="sr-only">{tCustomer("ui.cart.title")}</h1><EmptyState icon={<ShoppingCart size={40} />} title={tCustomer("ui.cart.loadErrorTitle")} description={tCustomer("ui.cart.loadErrorDescription")} action={<Button type="button" className="rounded-full" onClick={reloadItems}>{tCustomer("ui.actions.retry")}</Button>} /></>;
+    if (itemsLoadError) return <><h1 className="sr-only">{tCustomer("ui.cart.title")}</h1><EmptyState icon={<ShoppingCart size={40} />} title={tCustomer("ui.cart.loadErrorTitle")} description={tCustomer("ui.cart.loadErrorDescription")} action={<Button type="button" onClick={reloadItems}>{tCustomer("ui.actions.retry")}</Button>} /></>;
     return (
       <>
         <h1 className="sr-only">{tCustomer("ui.cart.title")}</h1>
@@ -427,7 +427,7 @@ export default function CartPage() {
           description={tCustomer("ui.cart.emptyDescription")}
           action={
             <div className="flex flex-wrap items-center justify-center gap-3">
-              <Button asChild className="rounded-full">
+              <Button asChild>
                 <Link href="/customer">{tCustomer("ui.cart.explore")}</Link>
               </Button>
               <Link href="/customer" className="text-sm font-medium text-primary hover:underline">{tCustomer("ui.cart.continueShopping")}</Link>
@@ -485,7 +485,7 @@ export default function CartPage() {
       {itemsLoadError && (
         <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/25 bg-destructive/5 px-5 py-3.5 text-sm">
           <span>{tCustomer("ui.cart.refreshError")}</span>
-          <Button type="button" size="sm" variant="outline" className="rounded-full" onClick={reloadItems}>{tCustomer("ui.actions.retry")}</Button>
+          <Button type="button" size="sm" variant="outline" onClick={reloadItems}>{tCustomer("ui.actions.retry")}</Button>
         </div>
       )}
       {itemsLoading && items.length > 0 && (
@@ -494,7 +494,7 @@ export default function CartPage() {
       {cartActionError && (
         <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/25 bg-destructive/5 px-5 py-3.5 text-sm">
           <span>{tCustomer("ui.cart.actionError")}</span>
-          <Button type="button" size="sm" variant="outline" className="rounded-full" onClick={reloadItems}>{tCustomer("ui.actions.retry")}</Button>
+          <Button type="button" size="sm" variant="outline" onClick={reloadItems}>{tCustomer("ui.actions.retry")}</Button>
         </div>
       )}
 
@@ -561,9 +561,9 @@ export default function CartPage() {
                       {!activitiesFailed && unavailableKeys.length > 0 && (
                         <Button
                           type="button"
-                          variant="outline"
+                          variant="danger"
                           size="sm"
-                          className="shrink-0 rounded-full"
+                          className="shrink-0"
                           disabled={removingUnavailable}
                           onClick={() => void removeUnavailableItems()}
                         >
@@ -610,11 +610,11 @@ export default function CartPage() {
                             </p>
                           </div>
                           {activitiesFailed ? (
-                            <Button type="button" variant="outline" size="sm" className="rounded-full" onClick={reloadActivities}>
+                            <Button type="button" variant="outline" size="sm" onClick={reloadActivities}>
                               {tCustomer("ui.actions.retry")}
                             </Button>
                           ) : (
-                            <Button type="button" variant="outline" size="sm" className="rounded-full" onClick={() => void removeCartItem(index)}>
+                            <Button type="button" variant="danger" size="sm" onClick={() => void removeCartItem(index)}>
                               {tCustomer("ui.cart.remove")}
                             </Button>
                           )}
@@ -855,7 +855,7 @@ export default function CartPage() {
                   {tCustomer("strictMigration.cart.proceedSelected", { count: selectedKeys.size })}
                 </Link>
               ) : (
-                <Button type="button" className="h-12 w-full rounded-full text-sm font-semibold" disabled>
+                <Button type="button" className="h-12 w-full text-sm font-semibold" disabled>
                   {tCustomer("ui.actions.proceedCheckout")}
                 </Button>
               )}
@@ -957,7 +957,7 @@ export default function CartPage() {
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="h-9 rounded-full px-4 text-xs"
+                      className="h-9 px-4 text-xs"
                       onClick={() => void applyVoucherCode(code)}
                       disabled={!code.trim() || Boolean(appliedVoucher)}
                     >
@@ -993,7 +993,7 @@ export default function CartPage() {
               {tCustomer("strictMigration.cart.proceedSelected", { count: selectedKeys.size })}
             </Link>
           ) : (
-            <Button type="button" className="h-11 shrink-0 rounded-full px-6 text-sm font-semibold" disabled>
+            <Button type="button" className="h-11 shrink-0 px-6 text-sm font-semibold" disabled>
               {tCustomer("ui.actions.proceedCheckout")}
             </Button>
           )}
@@ -1087,8 +1087,8 @@ export default function CartPage() {
               {stayInfoDetails.specialRequest && <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">{tCustomer("ui.property.specialRequest")}</dt><dd className="mt-0.5 whitespace-pre-wrap font-medium text-foreground">{stayInfoDetails.specialRequest}</dd></div>}
             </dl>
             <DialogFooter>
-              <Button type="button" variant="outline" className="rounded-full" onClick={() => setStayInfoIndex(null)}>{tCustomer("ui.property.cancel")}</Button>
-              <Button type="button" className="rounded-full" onClick={() => { if (stayInfoIndex !== null) openStayEditor(stayInfoIndex); }}>{tCustomer("ui.property.editStayDetails")}</Button>
+              <Button type="button" variant="outline" onClick={() => setStayInfoIndex(null)}>{tCustomer("ui.property.cancel")}</Button>
+              <Button type="button" onClick={() => { if (stayInfoIndex !== null) openStayEditor(stayInfoIndex); }}>{tCustomer("ui.property.editStayDetails")}</Button>
             </DialogFooter>
           </DialogContent>
         )}

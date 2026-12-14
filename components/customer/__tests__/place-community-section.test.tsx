@@ -47,11 +47,21 @@ describe("place community section", () => {
     expect(source).toContain('t("ui.place.localNotes.oldest")');
   });
 
-  it("gives each note a lightweight share action and an outlined pagination action", () => {
+  it("drops copy link, load more and the eyebrow, and pages notes with the shared Pagination", () => {
     const source = read("components/customer/place-community-section.tsx");
-    expect(source).toContain("copyNoteLink");
-    expect(source).toContain('t("ui.place.localNotes.copyLink")');
-    expect(source).toContain('t("ui.place.localNotes.copied")');
-    expect(source).toContain('variant="outline"');
+    expect(source).not.toContain("localNotes.copyLink");
+    expect(source).not.toContain("localNotes.loadMore");
+    expect(source).not.toContain("localNotes.eyebrow");
+    expect(source).not.toContain("localNotes.count");
+    expect(source).toContain("<Pagination");
+    expect(source).toContain('ariaLabel={t("ui.place.localNotes.pages")}');
+  });
+
+  it("opens the composer from a Share a tip button that controls the form", () => {
+    const source = read("components/customer/place-community-section.tsx");
+    expect(source).toContain('t("ui.place.localNotes.shareTip")');
+    expect(source).toContain('aria-controls="local-note-form"');
+    expect(source).toContain('id="local-note-form"');
+    expect(source).toContain("total >= 2");
   });
 });

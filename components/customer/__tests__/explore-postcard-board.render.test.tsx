@@ -181,6 +181,17 @@ describe("ExplorePostcardBoard", () => {
     expect(dialog()).toBeUndefined();
   });
 
+  it("postcard actions use the secondary button look", async () => {
+    await click(openButton(board(), "Sabah"));
+    const seeInList = findOne(dialog(), (element) => element.tagName === "BUTTON" && element.textContent === "ui.explore.postcard.seeInList");
+    const visit = findOne(dialog(), (element) => element.tagName === "A" && (element.textContent ?? "").startsWith("ui.explore.postcard.visitState"));
+    for (const element of [seeInList, visit]) {
+      const classes = element.getAttribute("class") ?? "";
+      expect(classes).toContain("border-primary");
+      expect(classes).not.toContain("rounded-full");
+    }
+  });
+
   it("renders no sponsored P.S.", async () => {
     await click(openButton(board(), "Sabah"));
     expect(dialog().textContent).not.toContain("ui.explore.postcard.ps");

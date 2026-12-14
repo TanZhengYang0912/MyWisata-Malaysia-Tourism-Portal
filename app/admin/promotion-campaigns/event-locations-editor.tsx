@@ -322,7 +322,7 @@ export function EventLocationsEditor({ campaignId, locations, defaults, onLocalC
                   <Button type="button" variant="outline" size="sm" disabled={busy || draftOpen} onClick={() => openDraft(location)}>
                     <Pencil size={13} aria-hidden="true" /> {t("promotionCampaigns.locations.edit")}
                   </Button>
-                  <Button type="button" variant="outline" size="sm" disabled={busy || draftOpen} onClick={() => void remove(location)}>
+                  <Button type="button" variant="danger" size="sm" disabled={busy || draftOpen} onClick={() => void remove(location)}>
                     <Trash2 size={13} aria-hidden="true" /> {t("promotionCampaigns.locations.remove")}
                   </Button>
                   {campaignId && location.id && (

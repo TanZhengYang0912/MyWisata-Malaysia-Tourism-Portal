@@ -762,7 +762,7 @@ export default function CheckoutPage() {
                         outletsLoadState === "error" || !outlet ? (
                           <div role="alert" className="mt-3 rounded-xl border border-destructive/25 bg-destructive/5 p-3 text-xs text-destructive">
                             <p>{tCustomer("ui.checkout.outletsLoadFailed")}</p>
-                            <Button type="button" variant="outline" size="sm" onClick={retryLoadOutlets} className="mt-2.5 h-8 rounded-full text-xs">
+                            <Button type="button" variant="outline" size="sm" onClick={retryLoadOutlets} className="mt-2.5 h-8 text-xs">
                               {tCustomer("ui.checkout.reloadFoodOptions")}
                             </Button>
                           </div>
@@ -782,7 +782,7 @@ export default function CheckoutPage() {
               {stayDetailsMissing && (
                 <div role="alert" className="rounded-2xl border border-amber-300/80 bg-amber-50/90 p-4 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/35 dark:text-amber-200">
                   <p>{tCustomer("ui.checkout.blockerStayDetails")}</p>
-                  <Button type="button" variant="outline" size="sm" className="mt-2.5 rounded-full" onClick={() => router.push("/customer/cart")}>
+                  <Button type="button" variant="outline" size="sm" className="mt-2.5" onClick={() => router.push("/customer/cart")}>
                     {tCustomer("strictMigration.checkout.returnToCart")}
                   </Button>
                 </div>
@@ -989,7 +989,7 @@ export default function CheckoutPage() {
                   {walletSummaryFailed && (
                     <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-xs text-destructive">
                       <span>{tCustomer("ui.checkout.walletLoadFailed")}</span>
-                      <Button type="button" variant="outline" size="sm" onClick={retryLoadWalletSummary} className="h-7 rounded-full px-3 text-xs">
+                      <Button type="button" variant="outline" size="sm" onClick={retryLoadWalletSummary} className="h-7 px-3 text-xs">
                         {tCustomer("ui.actions.retry")}
                       </Button>
                     </div>
@@ -1019,10 +1019,10 @@ export default function CheckoutPage() {
               <p className="font-semibold">{tCustomer("ui.checkout.activeHoldTitle")}</p>
               <p className="mt-1 text-xs leading-relaxed opacity-90">{tCustomer("ui.checkout.activeHoldDescription")}</p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <Button type="button" size="sm" className="rounded-full" onClick={() => router.push(`/customer/orders/${activeOrderId}`)}>
+                <Button type="button" size="sm" onClick={() => router.push(`/customer/orders/${activeOrderId}`)}>
                   {tCustomer("ui.checkout.resumeHoldPayment")}
                 </Button>
-                <Button type="button" variant="outline" size="sm" disabled={cancellingHold} className="rounded-full" onClick={() => void handleReleaseActiveHold()}>
+                <Button type="button" variant="outline" size="sm" disabled={cancellingHold} onClick={() => void handleReleaseActiveHold()}>
                   {tCustomer("ui.checkout.cancelHoldAndRetry")}
                 </Button>
               </div>
@@ -1038,16 +1038,16 @@ export default function CheckoutPage() {
               </div>
               {activeOrderId && (
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Button type="button" variant="outline" size="sm" className="rounded-full" onClick={() => router.push(`/customer/orders/${activeOrderId}`)}>
+                  <Button type="button" variant="outline" size="sm" onClick={() => router.push(`/customer/orders/${activeOrderId}`)}>
                     {tCustomer("checkoutSafety.reviewExisting")}
                   </Button>
-                  <Button type="button" variant="outline" size="sm" disabled={cancellingHold} className="rounded-full" onClick={() => void handleReleaseActiveHold()}>
+                  <Button type="button" variant="outline" size="sm" disabled={cancellingHold} onClick={() => void handleReleaseActiveHold()}>
                     {tCustomer("ui.checkout.cancelHoldAndRetry")}
                   </Button>
                 </div>
               )}
               {checkoutRecovery === "orders" && !activeOrderId && (
-                <Button type="button" variant="outline" size="sm" className="mt-3 rounded-full" onClick={() => router.push(currentUser ? "/customer/orders" : "/customer/orders/access")}>
+                <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => router.push(currentUser ? "/customer/orders" : "/customer/orders/access")}>
                   {tCustomer("checkoutErrors.reviewOrder")}
                 </Button>
               )}
@@ -1062,10 +1062,10 @@ export default function CheckoutPage() {
               )}
               {checkoutRecovery === "wallet" && (
                 <div className="mt-3 flex gap-2 pl-6">
-                  <Button type="button" size="sm" className="rounded-full" onClick={() => router.push("/customer/wallet?topup=1")}>
+                  <Button type="button" size="sm" onClick={() => router.push("/customer/wallet?topup=1")}>
                     {tCustomer("ui.wallet.topUp")}
                   </Button>
-                  <Button type="button" size="sm" variant="outline" className="rounded-full" onClick={() => { setMethodId("stripe_card"); setCheckoutError(null); }}>
+                  <Button type="button" size="sm" variant="outline" onClick={() => { setMethodId("stripe_card"); setCheckoutError(null); }}>
                     {tCustomer("strictMigration.checkout.payByCard")}
                   </Button>
                 </div>
@@ -1091,7 +1091,7 @@ export default function CheckoutPage() {
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="h-7 rounded-full px-3 text-xs"
+                    className="h-7 px-3 text-xs"
                     onClick={() => {
                       if (activitiesFailed && reloadActivities) reloadActivities();
                       if (bookingSlotsStatus === "error") setBookingSlotRetry((n) => n + 1);
@@ -1150,7 +1150,7 @@ export default function CheckoutPage() {
             )}
 
             <Button
-              className="mt-5 h-12 w-full rounded-full text-sm font-semibold shadow-[0_6px_18px_-6px_rgba(1,0,102,0.45)]"
+              className="mt-5 h-12 w-full text-sm font-semibold"
               disabled={
                 paying
                 || Boolean(activeOrderId)

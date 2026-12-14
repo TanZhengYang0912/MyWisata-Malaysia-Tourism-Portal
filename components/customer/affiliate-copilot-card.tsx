@@ -96,7 +96,7 @@ function CaptionButton({ productId, lang }: { productId: string; lang: "en" | "b
         <Button
           size="sm"
           variant="outline"
-          className="mt-2 h-8 rounded-full border-slate-200/90 bg-white px-3 text-xs font-medium hover:bg-slate-50 dark:border-border dark:bg-card"
+          className="mt-2 h-8 px-3 text-xs font-medium"
           onClick={copy}
         >
           {copied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}{" "}
@@ -112,7 +112,7 @@ function CaptionButton({ productId, lang }: { productId: string; lang: "en" | "b
       variant="outline"
       onClick={draft}
       disabled={loading}
-      className="h-8 rounded-full border-slate-200/90 bg-white px-3 text-xs font-medium hover:bg-slate-50 dark:border-border dark:bg-card"
+      className="h-8 px-3 text-xs font-medium"
     >
       <PenLine size={12} aria-hidden="true" /> {loading ? t("affiliate.copilot.draftingCaption") : t("affiliate.copilot.draftCaption")}
     </Button>
@@ -193,7 +193,7 @@ export function AffiliateCopilotCard() {
           variant="outline"
           onClick={generate}
           disabled={loading}
-          className="h-8 rounded-full border-slate-200/90 bg-white px-3 text-xs font-medium hover:bg-slate-50 dark:border-border dark:bg-card"
+          className="h-8 px-3 text-xs font-medium"
         >
           <RefreshCw size={12} className={loading ? "animate-spin" : ""} aria-hidden="true" />
           {loading ? t("affiliate.copilot.generating") : t("affiliate.copilot.regenerate")}

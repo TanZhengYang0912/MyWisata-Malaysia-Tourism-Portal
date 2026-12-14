@@ -98,7 +98,7 @@ export default function CenteredDetailModal({ eyebrow, title, subtitle, closeLab
             <h2 id={titleId} className={`mt-1 text-balance text-xl font-bold tracking-[-0.015em] ${titleColorClassName}`}>{title}</h2>
             {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
           </div>
-          <Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label={closeLabel} title={closeLabel} className="shrink-0 rounded-full bg-primary/[0.06] text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-primary/[0.12] hover:text-primary active:scale-[0.95] dark:bg-secondary dark:hover:text-foreground">
+          <Button type="button" variant="icon" size="icon" onClick={onClose} aria-label={closeLabel} title={closeLabel} className="shrink-0">
             <X size={18} aria-hidden="true" />
           </Button>
         </div>

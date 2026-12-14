@@ -881,7 +881,7 @@ export function TripWeatherMapOverlay({
                 <>
                   <Button
                     type="button"
-                    variant="default"
+                    variant="icon"
                     size="icon"
                     aria-label={t(radarPlaying ? "strictMigration.tripPlanner.weather.pauseRadar" : "strictMigration.tripPlanner.weather.playRadar")}
                     aria-pressed={radarPlaying}
@@ -893,7 +893,7 @@ export function TripWeatherMapOverlay({
                         setRadarPlaying(true);
                       }
                     }}
-                    className="size-9 rounded-full bg-slate-900 text-white hover:bg-slate-800"
+                    className="bg-card size-9"
                   >
                     {radarPlaying ? <Pause /> : <Play />}
                   </Button>
@@ -910,13 +910,13 @@ export function TripWeatherMapOverlay({
                 <>
                   <Button
                     type="button"
-                    variant="default"
+                    variant="icon"
                     size="icon"
                     aria-label={t(rainPlaying ? "strictMigration.tripPlanner.weather.pauseRainAnimation" : "strictMigration.tripPlanner.weather.playRainAnimation")}
                     aria-pressed={rainPlaying}
                     disabled={reducedMotion || !rainAnimationAvailable}
                     onClick={() => setRainPlaying((playing) => !playing)}
-                    className="size-9 rounded-full bg-slate-900 text-white hover:bg-slate-800"
+                    className="bg-card size-9"
                   >
                     {rainPlaying ? <Pause /> : <Play />}
                   </Button>

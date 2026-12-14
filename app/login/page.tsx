@@ -915,7 +915,7 @@ function LoginContent() {
                 {demoLoadState === "error" && (
                   <div role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
                     <p>{tAuth("errors.demoLoad")}</p>
-                    <Button type="button" variant="outline" size="sm" className="mt-2 rounded-full" onClick={retryDemoLoad}>
+                    <Button type="button" variant="outline" size="sm" className="mt-2" onClick={retryDemoLoad}>
                       {tAuth("demo.retry")}
                     </Button>
                   </div>

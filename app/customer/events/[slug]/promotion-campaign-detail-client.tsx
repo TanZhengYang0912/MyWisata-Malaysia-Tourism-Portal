@@ -380,13 +380,13 @@ export function PromotionCampaignDetailClient({
           description={t("ui.promotionCampaigns.detailDescription")}
           className="mb-6 sm:mb-8"
           actions={(
-            <Button asChild variant="outline" className={`${styles.backButton} rounded-full`}>
+            <Button asChild variant="outline" className={styles.backButton}>
               <BackLink fallbackHref="/customer/events"><ArrowLeft size={15} /> {t("actions.back", { ns: "common" })}</BackLink>
             </Button>
           )}
         />
         {loading ? <p role="status" className="py-12 text-center text-sm text-muted-foreground">{t("ui.promotionCampaigns.loading")}</p> : (
-          <div role="alert" className="rounded-3xl border border-border bg-card p-8 text-center"><CalendarDays size={28} className="mx-auto text-primary" /><h2 className="mt-3 font-bold text-foreground">{t(error === "load" ? "ui.promotionCampaigns.loadError" : "ui.promotionCampaigns.notFound")}</h2><p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-muted-foreground">{t(error === "load" ? "ui.promotionCampaigns.tryAgainDescription" : "ui.promotionCampaigns.notFoundDescription")}</p><div className="mt-5 flex justify-center gap-2">{error === "load" && <Button variant="outline" className="rounded-full" onClick={() => void refresh()}><RefreshCw size={14} /> {t("ui.actions.retry")}</Button>}<Button asChild className="rounded-full"><Link href="/customer/events">{t("ui.promotionCampaigns.backToEvents")}</Link></Button></div></div>
+          <div role="alert" className="rounded-3xl border border-border bg-card p-8 text-center"><CalendarDays size={28} className="mx-auto text-primary" /><h2 className="mt-3 font-bold text-foreground">{t(error === "load" ? "ui.promotionCampaigns.loadError" : "ui.promotionCampaigns.notFound")}</h2><p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-muted-foreground">{t(error === "load" ? "ui.promotionCampaigns.tryAgainDescription" : "ui.promotionCampaigns.notFoundDescription")}</p><div className="mt-5 flex justify-center gap-2">{error === "load" && <Button variant="outline" onClick={() => void refresh()}><RefreshCw size={14} /> {t("ui.actions.retry")}</Button>}<Button asChild><Link href="/customer/events">{t("ui.promotionCampaigns.backToEvents")}</Link></Button></div></div>
         )}
       </CustomerPageShell>
     );

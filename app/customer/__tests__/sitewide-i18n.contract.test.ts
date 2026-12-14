@@ -334,6 +334,8 @@ const delegatingFiles = new Set([
   "app/customer/trip/[tripId]/use-trip-items.ts",
   "app/customer/trip/[tripId]/use-trip-routes.ts",
   "app/customer/place/[slug]/place-area-hero.tsx",
+  // Reads only the active locale; it renders translated content, not UI copy.
+  "components/customer/localized-content.tsx",
 ]);
 
 describe("customer and guest sitewide i18n contract", () => {

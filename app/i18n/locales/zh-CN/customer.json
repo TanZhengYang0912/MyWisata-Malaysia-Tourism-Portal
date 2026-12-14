@@ -213,14 +213,6 @@
       "staleData": "暂时无法更新，当前显示上次的数据。"
     },
     "loading": "加载中…",
-    "contentTranslation": {
-      "machineTranslated": "机器翻译",
-      "showOriginal": "显示原文",
-      "showTranslation": "显示译文",
-      "pending": "正在准备翻译",
-      "unavailable": "暂无此语言的介绍",
-      "check": "检查翻译"
-    },
     "accessibility": {
       "carousel": "轮播图",
       "carouselSlide": "第 {{page}} 张，共 {{total}} 张"
@@ -2564,7 +2556,10 @@
       },
       "noGate": "无门票",
       "freeEntry": "免费入场",
-      "noBookablePlaces": "这里暂时还没有可预订的地方。",
+      "noBookablePlaces": "这里暂时还没有可体验或有活动的地方。",
+      "cardEventDistance": "{{distance}} 公里",
+      "cardEventCount_one": "{{count}} 个活动",
+      "cardEventCount_other": "{{count}} 个活动",
       "referenceEntry": "参考入场费",
       "entryNotSpecified": "入场资料未提供",
       "experienceCount_one": "{{count}} 项体验",
@@ -2621,12 +2616,7 @@
       "activityCount_one": "{{count}} 项活动",
       "vendorCount_one": "{{count}} 个商家",
       "localNotes": {
-        "eyebrow": "当地视角",
         "title": "当地笔记",
-        "description": "来自曾在 {{place}} 停留过的人们的实用观察。",
-        "count_one": "{{count}} 条笔记",
-        "count_other": "{{count}} 条笔记",
-        "shareLabel": "分享实用贴士",
         "placeholder": "什么信息能帮助下一位访客？请写得具体并保持尊重。",
         "guidance": "请勿包含电话号码、身份证明或敏感个人信息。",
         "publish": "发布笔记",
@@ -2634,14 +2624,9 @@
         "sortBy": "排序笔记",
         "newest": "最新",
         "oldest": "最早",
-        "collapse": "收起",
         "noteLabel": "当地贴士",
-        "copyLink": "复制链接",
-        "copied": "已复制",
-        "copyError": "无法复制笔记链接。",
         "loading": "正在加载当地笔记…",
         "empty": "暂时还没有当地笔记。分享第一条实用贴士，帮助下一位访客。",
-        "loadMore": "加载更多笔记",
         "delete": "删除",
         "loadError": "暂时无法加载当地笔记。",
         "publishError": "无法发布你的笔记，请检查后重试。",
@@ -2661,7 +2646,11 @@
         "hoursAgo_one": "{{count}}小时前",
         "hoursAgo_other": "{{count}}小时前",
         "daysAgo_one": "{{count}}天前",
-        "daysAgo_other": "{{count}}天前"
+        "daysAgo_other": "{{count}}天前",
+        "shareTip": "分享小贴士",
+        "pages": "笔记页码",
+        "deleteConfirm": "删除这条笔记？",
+        "deleteNote": "删除笔记"
       }
     },
     "saved": {
@@ -2777,7 +2766,6 @@
       "all": "全部",
       "radius": "{{km}} 公里",
       "empty": "范围内没有其他门店。",
-      "paginationLabel": "附近商家分页",
       "itemLabel": "商家",
       "coordinateNote": "根据坐标计算，而不是外键 — 它会跨越地区和州，这是父子查询无法做到的。",
       "eyebrow": "附近本地合作伙伴",

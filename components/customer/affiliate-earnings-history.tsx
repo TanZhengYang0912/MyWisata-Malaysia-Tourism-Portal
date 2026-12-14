@@ -129,7 +129,7 @@ export function AffiliateEarningsHistory({
           <Button
             size="sm"
             variant="outline"
-            className="h-8 rounded-full border-slate-200/90 bg-white px-3 text-xs font-medium hover:bg-slate-50 dark:border-border dark:bg-card"
+            className="h-8 px-3 text-xs font-medium"
             onClick={downloadEarnings}
             disabled={exporting}
           >

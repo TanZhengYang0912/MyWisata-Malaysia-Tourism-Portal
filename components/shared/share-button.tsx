@@ -293,9 +293,9 @@ export function ShareButton({ shareType, contentId, title, slug, compact = false
       <div className="flex items-center gap-2">
         {leading}
         <Button
-          variant="outline"
+          variant="icon"
           size="icon"
-          className="w-12 h-12 rounded-full border-2"
+          className="w-12 h-12"
           onClick={handleShare}
           disabled={status === "working"}
           title={t("share.actions.share")}
@@ -304,9 +304,9 @@ export function ShareButton({ shareType, contentId, title, slug, compact = false
         </Button>
         {imageType && (
           <Button
-            variant="outline"
+            variant="icon"
             size="icon"
-            className="w-12 h-12 rounded-full border-2"
+            className="w-12 h-12"
             onClick={handleShareImage}
             disabled={imageStatus === "working"}
             title={t("share.actions.shareAsImage")}

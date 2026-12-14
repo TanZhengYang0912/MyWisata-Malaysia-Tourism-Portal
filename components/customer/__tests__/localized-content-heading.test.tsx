@@ -32,7 +32,7 @@ const LocalizedContentHeading = (
   localizedContentModule as unknown as { LocalizedContentHeading?: ComponentType<LocalizedContentHeadingProps> }
 ).LocalizedContentHeading;
 const LocalizedContent = (
-  localizedContentModule as unknown as { LocalizedContent?: ComponentType<{ entityType: "product"; entityId: string; field: "description"; sourceText: string; requireTranslation?: boolean; pollPending?: boolean }> }
+  localizedContentModule as unknown as { LocalizedContent?: ComponentType<{ entityType: "product"; entityId: string; field: "description"; sourceText: string; pollPending?: boolean }> }
 ).LocalizedContent;
 
 let document: TestDocument;
@@ -78,7 +78,7 @@ if (!LocalizedContentHeading || !LocalizedContent) {
   });
 } else {
   describe("LocalizedContentHeading", () => {
-    it("keeps the title inside its link and translation controls outside it", async () => {
+    it("shows the translation inside its link with no translation controls", async () => {
       await render({
         entityType: "product",
         entityId: "product-1",
@@ -92,7 +92,6 @@ if (!LocalizedContentHeading || !LocalizedContent) {
 
       const link = findOne(container, (element) => element.tagName === "A");
       const heading = findOne(container, (element) => element.tagName === "H3");
-      const toggle = findOne(container, (element) => element.tagName === "BUTTON");
 
       expect(link.getAttribute("href")).toBe("/customer/activity/product-1");
       expect(link.className).toBe("title-link");
@@ -100,15 +99,8 @@ if (!LocalizedContentHeading || !LocalizedContent) {
       expect(heading.textContent).toBe("Translated title");
       expect(link.getAttribute("title")).toBe("Translated title");
       expect(link.contains(heading)).toBe(true);
-      expect(link.contains(toggle)).toBe(false);
-
-      await act(async () => {
-        toggle.dispatchEvent(new TestEvent("click", { bubbles: true }));
-        await Promise.resolve();
-      });
-
-      expect(heading.textContent).toBe("Original title");
-      expect(findElements(container, (element) => element.tagName === "BUTTON")).toHaveLength(1);
+      expect(container.textContent).not.toContain("ui.contentTranslation");
+      expect(findElements(container, (element) => element.tagName === "BUTTON")).toHaveLength(0);
     });
 
     it("renders an unlinked heading when no destination is provided", async () => {
@@ -127,8 +119,8 @@ if (!LocalizedContentHeading || !LocalizedContent) {
     });
   });
 
-  describe("required product description translations", () => {
-    it("shows the source without a machine-translated note when the translation matches it", async () => {
+  describe("content translations", () => {
+    it("shows the source when the translation only repeats it", async () => {
       requestContentTranslation.mockResolvedValue({ translatedText: "Sabah", pending: false, status: "ready" });
       await render({ entityType: "product", entityId: "product-1", field: "name", sourceText: "Sabah" });
 
@@ -137,58 +129,43 @@ if (!LocalizedContentHeading || !LocalizedContent) {
       expect(findElements(container, (element) => element.tagName === "BUTTON")).toHaveLength(0);
     });
 
-    it("keeps the source hidden until the customer chooses it when translation is unavailable", async () => {
+    it("shows the source when no translation is available", async () => {
       requestContentTranslation.mockResolvedValue({ translatedText: null, pending: false, status: "unavailable" });
       await act(async () => {
-        root?.render(<LocalizedContent entityType="product" entityId="product-9" field="description" sourceText="Original vendor description" requireTranslation />);
+        root?.render(<LocalizedContent entityType="product" entityId="product-9" field="description" sourceText="Original vendor description" />);
         await Promise.resolve();
         await Promise.resolve();
       });
 
-      expect(container.textContent).toContain("ui.contentTranslation.unavailable");
-      expect(container.textContent).not.toContain("Original vendor description");
-      await act(async () => {
-        findOne(container, (element) => element.tagName === "BUTTON").dispatchEvent(new TestEvent("click", { bubbles: true }));
-      });
-      expect(container.textContent).toContain("Original vendor description");
+      expect(container.textContent).toBe("Original vendor description");
+      expect(findElements(container, (element) => element.tagName === "BUTTON")).toHaveLength(0);
     });
 
-    it("checks a pending translation on request after three bounded polls", async () => {
+    it("keeps the source after three bounded polls of a pending translation", async () => {
       vi.useFakeTimers();
       requestContentTranslation.mockResolvedValue({ translatedText: null, pending: true, status: "pending" });
       await act(async () => {
-        root?.render(<LocalizedContent entityType="product" entityId="product-9" field="description" sourceText="Original vendor description" requireTranslation pollPending />);
+        root?.render(<LocalizedContent entityType="product" entityId="product-9" field="description" sourceText="Original vendor description" pollPending />);
         await Promise.resolve();
         await Promise.resolve();
       });
 
-      for (let attempt = 0; attempt < 3; attempt += 1) {
+      for (let attempt = 0; attempt < 4; attempt += 1) {
         await act(async () => {
           await vi.advanceTimersByTimeAsync(4000);
         });
       }
       expect(requestContentTranslation).toHaveBeenCalledTimes(4);
-      expect(container.textContent).toContain("ui.contentTranslation.check");
-
-      requestContentTranslation.mockResolvedValueOnce({ translatedText: "译文商品说明", pending: false, status: "translated" });
-      await act(async () => {
-        const checkButton = findElements(container, (element) => element.tagName === "BUTTON").at(-1);
-        checkButton?.dispatchEvent(new TestEvent("click", { bubbles: true }));
-        checkButton?.dispatchEvent(new TestEvent("click", { bubbles: true }));
-        await Promise.resolve();
-        await Promise.resolve();
-      });
-
-      expect(requestContentTranslation).toHaveBeenCalledTimes(5);
       expect(requestContentTranslation).toHaveBeenLastCalledWith("product", "product-9", "description", "en", { enqueue: false });
-      expect(container.textContent).toContain("译文商品说明");
+      expect(container.textContent).toBe("Original vendor description");
+      expect(findElements(container, (element) => element.tagName === "BUTTON")).toHaveLength(0);
       vi.useRealTimers();
     });
 
     it("refreshes pending results when the page becomes visible", async () => {
       requestContentTranslation.mockResolvedValue({ translatedText: null, pending: true, status: "pending" });
       await act(async () => {
-        root?.render(<LocalizedContent entityType="product" entityId="product-10" field="description" sourceText="Another description" requireTranslation pollPending />);
+        root?.render(<LocalizedContent entityType="product" entityId="product-10" field="description" sourceText="Another description" pollPending />);
         await Promise.resolve();
         await Promise.resolve();
       });
@@ -214,7 +191,7 @@ if (!LocalizedContentHeading || !LocalizedContent) {
       vi.useFakeTimers();
       requestContentTranslation.mockResolvedValue({ translatedText: null, pending: true, status: "pending" });
       await act(async () => {
-        root?.render(<LocalizedContent entityType="product" entityId="product-12" field="description" sourceText="Hidden-page description" requireTranslation pollPending />);
+        root?.render(<LocalizedContent entityType="product" entityId="product-12" field="description" sourceText="Hidden-page description" pollPending />);
         await Promise.resolve();
         await Promise.resolve();
       });
@@ -269,32 +246,6 @@ if (!LocalizedContentHeading || !LocalizedContent) {
       });
       expect(container.textContent).toContain("中文译文");
       expect(container.textContent).not.toContain("English translation");
-    });
-
-    it("offers immediate manual re-check with enqueue when an initial lookup returns unavailable under pollPending", async () => {
-      localeState.value = "zh-CN";
-      requestContentTranslation
-        .mockResolvedValueOnce({ translatedText: null, pending: false, status: "unavailable" })
-        .mockResolvedValueOnce({ translatedText: "已恢复翻译", pending: false, status: "translated" });
-
-      await act(async () => {
-        root?.render(<LocalizedContent entityType="product" entityId="product-12" field="description" sourceText="Original description" pollPending />);
-        await Promise.resolve();
-        await Promise.resolve();
-      });
-
-      expect(container.textContent).toContain("ui.contentTranslation.unavailable");
-      const retry = findOne(container, (element) => element.tagName === "BUTTON" && element.textContent === "ui.contentTranslation.check");
-
-      await act(async () => {
-        retry.dispatchEvent(new TestEvent("click", { bubbles: true }));
-        await Promise.resolve();
-        await Promise.resolve();
-      });
-
-      expect(requestContentTranslation).toHaveBeenLastCalledWith("product", "product-12", "description", "zh-CN", { enqueue: true });
-      expect(container.textContent).toContain("已恢复翻译");
-      expect(container.textContent).toContain("ui.contentTranslation.showOriginal");
     });
   });
 }

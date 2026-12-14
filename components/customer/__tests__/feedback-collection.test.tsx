@@ -101,31 +101,53 @@ describe("FeedbackCollection", () => {
     expect(container.textContent).toContain("5.0 / 5");
   });
 
-  it("shows tips without rating UI and opens full note details", async () => {
+  it("shows tips without rating UI, clamps them to two lines and puts actions in the dialog", async () => {
     const items: FeedbackTipItem[] = [{
       id: "tip-1",
       author: "Customer B",
       date: "Sep 4, 2026",
       preview: "A practical tip for visitors",
       content: longBody,
-      actions: <button type="button">Copy link</button>,
+      actions: <button type="button">Delete</button>,
     }];
 
     await render(<FeedbackCollection mode="tips" items={items} controls={<button type="button">Newest</button>} />);
 
     expect(container.textContent).toContain("A practical tip for visitors");
     expect(container.textContent).toContain("Newest");
-    expect(container.textContent).toContain("Copy link");
+    expect(container.textContent).not.toContain("Delete");
     expect(container.textContent).not.toContain(longBody);
+    expect(findElements(container, (element) => element.tagName === "FOOTER")).toHaveLength(0);
+    expect(findElements(container, (element) => element.className.includes("line-clamp-2"))).toHaveLength(1);
     expect(findElements(container, (element) => element.getAttribute("data-icon") === "star")).toHaveLength(0);
 
     const trigger = findElements(container, (element) => element.tagName === "BUTTON" && element.hasAttribute("data-feedback-trigger"))[0];
     expect(trigger?.getAttribute("aria-label")).toContain("ui.feedback.openTip:Customer B");
     await click(trigger!);
 
-    expect(container.textContent).toContain(longBody);
-    expect(findElements(container, (element) => element.getAttribute("role") === "dialog")).toHaveLength(1);
+    const dialog = findElements(container, (element) => element.getAttribute("role") === "dialog");
+    expect(dialog).toHaveLength(1);
+    expect(dialog[0].textContent).toContain(longBody);
+    expect(dialog[0].textContent).toContain("Delete");
     expect(findElements(container, (element) => element.getAttribute("data-icon") === "star")).toHaveLength(0);
+  });
+
+  it("keeps review actions in the card footer", async () => {
+    await render(<FeedbackCollection mode="reviews" items={[{
+      id: "review-actions", author: "Customer G", date: "Today", preview: "Review", content: longBody,
+      rating: 4, ratingLabel: "4.0 / 5", actions: <button type="button">Report</button>,
+    }]} />);
+    expect(findElements(container, (element) => element.tagName === "FOOTER")).toHaveLength(1);
+    expect(container.textContent).toContain("Report");
+  });
+
+  it("closes the tip dialog when the open note disappears from the list", async () => {
+    const tip: FeedbackTipItem = { id: "tip-gone", author: "Customer H", date: "Today", preview: "Soon gone", content: longBody };
+    await render(<FeedbackCollection mode="tips" items={[tip]} />);
+    await click(findElements(container, (element) => element.hasAttribute("data-feedback-trigger"))[0]!);
+    expect(findElements(container, (element) => element.getAttribute("role") === "dialog")).toHaveLength(1);
+    await render(<FeedbackCollection mode="tips" items={[]} />);
+    expect(findElements(container, (element) => element.getAttribute("role") === "dialog")).toHaveLength(0);
   });
 
   it("stacks a review rating below the author on narrow screens", async () => {

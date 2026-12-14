@@ -255,7 +255,7 @@ function AffiliateDashboardOwner() {
         {statsRefresh.hasRefreshError && (
           <div role="status" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white px-5 py-4 text-sm text-muted-foreground dark:border-border dark:bg-card">
             <p>{tCustomer('ui.backgroundRefresh.staleData')}</p>
-            <Button size="sm" variant="outline" className="rounded-full" onClick={statsRefresh.refresh}>
+            <Button size="sm" variant="outline" onClick={statsRefresh.refresh}>
               {tCustomer('ui.actions.retry')}
             </Button>
           </div>
@@ -267,7 +267,7 @@ function AffiliateDashboardOwner() {
             <Button
               size="sm"
               variant="outline"
-              className="rounded-full border-primary/30 bg-white px-4 font-medium hover:bg-primary/5 dark:bg-card"
+              className="px-4 font-medium"
               onClick={() => gate(CUSTOMER_CAPABILITY.AFFILIATE_FULL, "/customer/affiliate")}
             >
               {tCustomer("strictMigration.affiliate.verifyAccount")}
@@ -307,7 +307,7 @@ function AffiliateDashboardOwner() {
                 </p>
                 <p className="mt-1 text-[11px] text-muted-foreground">{tCustomer("strictMigration.affiliate.withdrawableSpans")}</p>
                 {stats.totals.availableToWithdraw > 0 ? (
-                  <Button size="sm" asChild className="mt-2.5 h-7 rounded-full px-3 text-xs font-semibold shadow-sm">
+                  <Button size="sm" asChild className="mt-2.5 h-7 px-3 text-xs font-semibold">
                     <Link href="/customer/wallet">
                       <Wallet size={12} aria-hidden="true" /> {tCustomer("strictMigration.affiliate.cashOut")}
                     </Link>
@@ -349,13 +349,13 @@ function AffiliateDashboardOwner() {
                 </div>
                 {stats.affiliateCode ? (
                   <div className="flex shrink-0 items-center gap-2">
-                    <Button size="sm" onClick={copyLink} className="h-9 rounded-full px-4 text-xs font-semibold shadow-sm">
+                    <Button size="sm" onClick={copyLink} className="h-9 px-4 text-xs font-semibold">
                       <Copy size={13} aria-hidden="true" /> {copied ? tCustomer("strictMigration.affiliate.copied") : tCustomer("strictMigration.affiliate.copy")}
                     </Button>
                     <AffiliateQrCode resolveUrl={() => stats.affiliateUrl!} label={tCustomer("strictMigration.affiliate.myLink")} />
                   </div>
                 ) : (
-                  <Button size="sm" onClick={generateLink} disabled={generating} className="h-9 shrink-0 rounded-full px-4 text-xs font-semibold shadow-sm">
+                  <Button size="sm" onClick={generateLink} disabled={generating} className="h-9 shrink-0 px-4 text-xs font-semibold">
                     {generating ? tCustomer("strictMigration.affiliate.generating") : tCustomer("strictMigration.affiliate.generateLink")}
                   </Button>
                 )}
@@ -422,7 +422,7 @@ function AffiliateDashboardOwner() {
                   size="sm"
                   onClick={() => copyCampaignLink(campaignInput)}
                   disabled={!sanitizeCampaign(campaignInput)}
-                  className="h-10 rounded-full px-4 text-xs font-semibold shadow-sm"
+                  className="h-10 px-4 text-xs font-semibold"
                 >
                   <Copy size={13} aria-hidden="true" /> {campaignCopied ? tCustomer("ui.affiliate.campaigns.copied") : tCustomer("ui.affiliate.campaigns.getLink")}
                 </Button>

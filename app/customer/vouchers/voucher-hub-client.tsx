@@ -389,7 +389,7 @@ function VoucherCard({
       }}
     >
       {canUse && (
-        <Button asChild className="min-h-10 w-full rounded-full px-5">
+        <Button asChild className="min-h-10 w-full px-5">
           <Link href={buildVoucherUseHref(voucher.code, voucher.claim!.id)}>
             {tCustomer("ui.voucherHub.useNow")} <ArrowRight size={14} aria-hidden="true" />
           </Link>
@@ -400,7 +400,7 @@ function VoucherCard({
           type="button"
           variant={canUse ? "outline" : "default"}
           onClick={() => onShowInStore(voucher)}
-          className={`min-h-10 w-full rounded-full px-5 ${canUse ? "border-primary/20 bg-white text-primary hover:bg-secondary dark:bg-card" : ""}`}
+          className="min-h-10 w-full px-5"
         >
           <QrCode size={15} aria-hidden="true" />
           {tCustomer("ui.voucherHub.showAtOutlet")}
@@ -410,7 +410,7 @@ function VoucherCard({
         <Button
           type="button"
           variant={actionKey === "claim" ? "default" : "secondary"}
-          className={`min-h-10 w-full rounded-full px-6 ${isInactive ? "border-0 bg-secondary/80 text-muted-foreground shadow-none" : ""}`}
+          className={`min-h-10 w-full px-6 ${isInactive ? "border-0 bg-secondary/80 text-muted-foreground shadow-none" : ""}`}
           disabled={claiming || actionKey !== "claim"}
           onClick={() => onClaim(voucher)}
         >
@@ -651,7 +651,7 @@ export default function VoucherHubClient() {
               <button type="button" role="tab" aria-selected={tab === "deals"} onClick={() => setTab("deals")} className={`min-h-10 flex-1 border-b-2 px-1 pb-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 lg:flex-none ${tab === "deals" ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}>{tCustomer("ui.voucherHub.browseDeals")}</button>
               <button type="button" role="tab" aria-selected={tab === "mine"} onClick={() => setTab("mine")} className={`min-h-10 flex-1 border-b-2 px-1 pb-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 lg:flex-none ${tab === "mine" ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}>{tCustomer("ui.voucherHub.myVouchers")}</button>
             </div>
-            <Button type="button" variant="outline" onClick={() => selectChat({ kind: "support" })} aria-label={tCommon("accessibility.openChat")} title={tCommon("chatbot.openChat")} className="relative min-h-11 self-end rounded-full px-3 text-sm font-semibold text-primary md:hidden sm:px-4">
+            <Button type="button" variant="outline" onClick={() => selectChat({ kind: "support" })} aria-label={tCommon("accessibility.openChat")} title={tCommon("chatbot.openChat")} className="relative min-h-11 self-end px-3 text-sm font-semibold md:hidden sm:px-4">
               <MessageCircle size={16} aria-hidden="true" /> <span className="max-sm:sr-only">{tCommon("chatbot.openChat")}</span>
               {unreadChatCount > 0 && (
                 <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-destructive px-1 text-center text-[0.5625rem] font-bold leading-4 text-white">
@@ -775,7 +775,7 @@ export default function VoucherHubClient() {
             >
               {tCustomer("ui.actions.clearFilters")}
             </button>
-            <Button type="button" className="h-11 rounded-full px-6 text-sm font-semibold" onClick={() => setFilterOpen(false)}>
+            <Button type="button" className="h-11 px-6 text-sm font-semibold" onClick={() => setFilterOpen(false)}>
               {loading ? tCustomer("ui.actions.apply") : tCustomer("ui.explore.showResultsCount", { count: visibleVouchers.length })}
             </Button>
           </div>

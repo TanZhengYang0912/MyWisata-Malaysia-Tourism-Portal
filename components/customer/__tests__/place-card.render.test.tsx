@@ -26,7 +26,8 @@ vi.mock("@/components/customer/localized-content", () => ({
   },
 }));
 
-import { PlaceCard } from "@/components/customer/place-card";
+import { PlaceCard, PlaceCardEvent } from "@/components/customer/place-card";
+import type { PlaceEvent } from "@/lib/customer/promotion-campaigns";
 
 const placeFixture: Place = {
   id: "poi-1", parentId: "melaka", level: "poi", name: "A Famosa", slug: "a-famosa",
@@ -86,17 +87,71 @@ describe("PlaceCard on the shared place card", () => {
 
   it("prefers a real tagline, then a real intro, and otherwise shows no description", () => {
     expect(render({ tagline: "Portuguese fortress gate.", intro: "Long intro." })).toContain("Portuguese fortress gate.");
-    expect(translated.map(({ field }) => field)).toEqual(["name", "tagline"]);
+    expect(translated.map(({ field }) => field)).toEqual(["tagline"]);
 
     translated.length = 0;
     const introHtml = render({ tagline: "   ", intro: "Built in 1511." });
     expect(introHtml).toContain("Built in 1511.");
-    expect(translated.map(({ field }) => field)).toEqual(["name", "intro"]);
+    expect(translated.map(({ field }) => field)).toEqual(["intro"]);
 
     translated.length = 0;
     const bare = render({ tagline: " ", intro: null });
     expect(bare).not.toContain(en.ui.place.cardFallback);
-    expect(translated.map(({ field }) => field)).toEqual(["name"]);
-    expect(translated.every(({ entityType, entityId }) => entityType === "place" && entityId === "poi-1")).toBe(true);
+    expect(translated).toEqual([]);
+  });
+});
+
+// 2026-12-15 10:00 in Malaysia (UTC+8).
+const NOW = new Date("2026-12-15T02:00:00Z");
+const placeEvent = (overrides: Partial<PlaceEvent["location"]> = {}, rest: Partial<Omit<PlaceEvent, "location">> = {}): PlaceEvent => ({
+  campaign: {
+    id: "camp-1", slug: "pop-up-fiesta", title: "Pop-up Fiesta", summary: "", description: "", posterUrl: null, operatingHours: null,
+    startsAt: "2026-12-01T00:00:00Z", endsAt: "2026-12-31T00:00:00Z", visibility: "live", locations: [], vendors: [],
+  },
+  location: { id: "loc-1", name: "Central Market Annexe", address: null, lat: 3.14, lng: 101.69, startsOn: "2026-12-10", endsOn: "2026-12-20", opensAt: "09:00", closesAt: "22:00", ...overrides },
+  distanceKm: 0.1,
+  atPlace: false,
+  ...rest,
+});
+
+describe("PlaceCard events on the photo", () => {
+  it("shows the nearest event's title, Open now and its distance", () => {
+    const html = renderToStaticMarkup(<PlaceCardEvent event={placeEvent()} now={NOW} />);
+    expect(html).toContain("Pop-up Fiesta");
+    expect(html).toContain(en.ui.operatingHours.openNow);
+    expect(html).toContain("0.1 km");
+  });
+
+  it("says Coming soon, with no status dot, before the stop's first day", () => {
+    const html = renderToStaticMarkup(<PlaceCardEvent event={placeEvent({ startsOn: "2026-12-18" })} now={NOW} />);
+    expect(html).toContain(en.ui.promotionCampaigns.upcoming);
+    expect(html).not.toContain("#34d399");
+  });
+
+  it("drops the status line for a linked stop with no session today", () => {
+    const html = renderToStaticMarkup(<PlaceCardEvent event={placeEvent({ startsOn: "2026-12-10", endsOn: "2026-12-14" }, { atPlace: true, distanceKm: null })} now={NOW} />);
+    expect(html).toContain("Pop-up Fiesta");
+    expect(html).not.toContain("km");
+    expect(html).not.toContain(en.ui.operatingHours.openNow);
+    expect(html).not.toContain(en.ui.operatingHours.closedNow);
+  });
+
+  it("shows no status before the page has mounted", () => {
+    const html = renderToStaticMarkup(<PlaceCardEvent event={placeEvent()} now={null} />);
+    expect(html).toContain("0.1 km");
+    expect(html).not.toContain(en.ui.operatingHours.openNow);
+  });
+
+  it("puts the event count on the photo only when the place has events", () => {
+    const withEvents = renderToStaticMarkup(<PlaceCard place={placeFixture} productCount={0} events={{ nearest: placeEvent(), count: 3 }} />);
+    expect(withEvents).toContain("3 events");
+    expect(withEvents).toContain("Pop-up Fiesta");
+    const without = render({});
+    expect(without).not.toContain("events");
+    expect(without).not.toContain("Pop-up Fiesta");
+  });
+
+  it("clamps the description to two lines", () => {
+    expect(render({ tagline: "A long story." })).toMatch(/class="line-clamp-2"[^>]*>.*A long story\./);
   });
 });

@@ -63,7 +63,7 @@ export function PromotionCampaignSpotlight({ campaign, campaigns, unavailable = 
         variant="outline"
         onClick={() => void refresh()}
         disabled={retrying}
-        className="min-h-11 rounded-full border-border px-4 font-semibold text-foreground hover:bg-muted"
+        className="min-h-11 px-4 font-semibold"
       >
         <RefreshCw size={15} className={retrying ? "animate-spin" : undefined} />
         {t("ui.actions.retry")}

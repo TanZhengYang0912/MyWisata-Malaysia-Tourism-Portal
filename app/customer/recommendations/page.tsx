@@ -335,7 +335,7 @@ function RecommendationsContent() {
                 setShowForm((v) => !v);
               }
             }}
-            className="h-10 rounded-full px-4 font-semibold shadow-sm"
+            className="h-10 px-4 font-semibold"
           >
             <Plus size={15} aria-hidden="true" /> {tCustomer("ui.recommendations.recommend")}
           </Button>
@@ -362,7 +362,7 @@ function RecommendationsContent() {
         {!loading && list.error && (
           <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/25 bg-white px-4 py-3 text-sm text-destructive dark:bg-card">
             <span>{tCustomer("ui.recommendations.historyError")}</span>
-            <Button size="sm" variant="outline" className="rounded-full" onClick={() => setRefresh((value) => value + 1)}>
+            <Button size="sm" variant="outline" onClick={() => setRefresh((value) => value + 1)}>
               {tCustomer("ui.recommendations.historyRetry")}
             </Button>
           </div>
@@ -385,11 +385,11 @@ function RecommendationsContent() {
               </h2>
               <Button
                 type="button"
-                variant="ghost"
+                variant="icon"
                 size="sm"
                 onClick={() => setShowForm(false)}
                 aria-label={tCustomer("ui.actions.cancel")}
-                className="size-8 rounded-full p-0 text-muted-foreground hover:text-foreground"
+                className="size-8 p-0"
               >
                 <X size={16} aria-hidden="true" />
               </Button>
@@ -499,8 +499,8 @@ function RecommendationsContent() {
                             <Button
                               type="button"
                               size="icon"
-                              variant="outline"
-                              className="absolute right-1.5 top-1.5 size-7 rounded-full bg-white/90"
+                              variant="iconDanger"
+                              className="bg-card absolute right-1.5 top-1.5 size-7"
                               aria-label={tCustomer("ui.recommendations.removePhoto", { name: tCustomer("ui.recommendations.photos") })}
                               onClick={() => setRetainedImages((current) => current.filter((entry) => entry.id !== image.id))}
                             >
@@ -557,14 +557,14 @@ function RecommendationsContent() {
                   type="button"
                   variant="outline"
                   onClick={() => setShowForm(false)}
-                  className="h-10 rounded-full border-slate-200/90 px-5 dark:border-border"
+                  className="h-10 px-5"
                 >
                   {tCustomer("ui.actions.cancel")}
                 </Button>
                 <Button
                   type="submit"
                   disabled={submitting || editingLoading || categories.length === 0}
-                  className="h-10 rounded-full px-6 font-semibold shadow-sm"
+                  className="h-10 px-6 font-semibold"
                 >
                   {submitting ? tCustomer("ui.states.submitting") : tCustomer("ui.recommendations.submit")}
                 </Button>
@@ -629,7 +629,7 @@ function RecommendationsContent() {
                 variant="outline"
                 size="sm"
                 onClick={() => { if (gate(CUSTOMER_CAPABILITY.RECOMMENDATION_SUBMIT, "/customer/recommendations")) setShowForm(true); }}
-                className="mt-4 rounded-full border-slate-200/90 px-4 text-xs font-semibold text-primary dark:border-border"
+                className="mt-4 px-4 text-xs font-semibold"
               >
                 {tCustomer("ui.recommendations.makeFirst")}
               </Button>

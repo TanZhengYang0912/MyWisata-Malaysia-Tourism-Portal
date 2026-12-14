@@ -17,7 +17,7 @@ export function ApproveRejectBar({
       <Button size="sm" className="text-xs" onClick={onApprove} disabled={disabled}>
         <CheckSquare size={12} /> {t("actions.approve")}
       </Button>
-      <Button size="sm" variant="outline" className="text-xs border-destructive text-destructive hover:bg-destructive/10" onClick={onReject} disabled={disabled}>
+      <Button size="sm" variant="danger" className="text-xs" onClick={onReject} disabled={disabled}>
         <XCircle size={12} /> {t("actions.reject")}
       </Button>
     </div>

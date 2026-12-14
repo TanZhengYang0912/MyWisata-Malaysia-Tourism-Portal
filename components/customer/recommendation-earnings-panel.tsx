@@ -64,7 +64,7 @@ export function RecommendationEarningsPanel({ recommendationId, showEmpty = fals
     return (
       <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/25 bg-white px-5 py-4 text-sm dark:bg-card">
         <p className="text-destructive">{t("ui.recommendationEarnings.loadError")}</p>
-        <Button size="sm" variant="outline" className="rounded-full" onClick={() => setRetryCount((count) => count + 1)}>
+        <Button size="sm" variant="outline" onClick={() => setRetryCount((count) => count + 1)}>
           {t("ui.actions.retry")}
         </Button>
       </div>

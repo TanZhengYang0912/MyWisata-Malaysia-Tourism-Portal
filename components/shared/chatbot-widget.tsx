@@ -678,7 +678,7 @@ function CustomerChatbotWidget({ hideLauncherOnMobile = false }: { hideLauncherO
                       {speech.isListening ? <MicOff size={15} /> : <Mic size={15} />}
                     </button>
                   )}
-                  <Button size="icon" className="h-9 w-9 rounded-full shrink-0" onClick={() => sendMessage()} aria-label={t("chatbot.send")} disabled={sending || !input.trim()}>
+                  <Button variant="icon" size="icon" className="h-9 w-9 shrink-0" onClick={() => sendMessage()} aria-label={t("chatbot.send")} disabled={sending || !input.trim()}>
                     <Send size={14} aria-hidden="true" />
                   </Button>
                 </div>
@@ -695,7 +695,7 @@ function CustomerChatbotWidget({ hideLauncherOnMobile = false }: { hideLauncherO
           </div>
         </div>
       ) : (
-        <Button size="icon" className={`relative h-14 w-14 rounded-full shadow-lg ${hideLauncherOnMobile ? "max-md:hidden" : ""}`} onClick={() => setOpen(true)} title={t("chatbot.openChat")} aria-label={t("accessibility.openChat")}>
+        <Button variant="icon" size="icon" className={`relative h-14 w-14 bg-card shadow-lg ${hideLauncherOnMobile ? "max-md:hidden" : ""}`} onClick={() => setOpen(true)} title={t("chatbot.openChat")} aria-label={t("accessibility.openChat")}>
           <MessageCircle size={22} />
           {unreadChatCount > 0 && (
             <span className="absolute -right-1 -top-1 min-w-5 rounded-full border border-primary/15 bg-white px-1.5 text-center text-[0.625rem] font-bold leading-4 text-primary shadow-sm dark:border-border dark:bg-card dark:text-foreground">

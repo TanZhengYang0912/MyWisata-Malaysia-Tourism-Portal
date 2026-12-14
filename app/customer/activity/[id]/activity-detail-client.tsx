@@ -382,7 +382,7 @@ export function ActivityDetailClient({
         <div className="shrink-0">
           {activity.aiTag && <div className="mb-4"><AiTag text={activity.aiTag} /></div>}
 
-              <p className="text-sm leading-relaxed mb-6 text-foreground/80"><LocalizedContent entityType="product" entityId={activity.id} field="description" sourceText={activity.description} initialLocale={initialContentLocale} initialResult={initialDescriptionTranslation} requireTranslation pollPending /></p>
+              <p className="text-sm leading-relaxed mb-6 text-foreground/80"><LocalizedContent entityType="product" entityId={activity.id} field="description" sourceText={activity.description} initialLocale={initialContentLocale} initialResult={initialDescriptionTranslation} pollPending /></p>
         </div>
 
         <div>
@@ -516,7 +516,7 @@ export function ActivityDetailClient({
             type="button"
             onClick={handleAddToCart}
             disabled={adding || (activity.requiresBooking && !slotId) || (!activity.requiresBooking && (selectedStock === 0 || quantityExceedsStock))}
-            className="h-12 w-full rounded-full text-base"
+            className="h-12 w-full text-base"
            >
              {added ? t("ui.states.addedToCart") : activity.requiresBooking ? t("ui.actions.addBookingToCart") : t("ui.actions.addToCart")}
            </Button>
@@ -632,7 +632,7 @@ export function ActivityDetailClient({
           {added ? (
             <Link href="/customer/cart" className="inline-flex h-11 flex-1 items-center justify-center rounded-full bg-primary px-4 text-sm font-bold text-white">{t("ui.activityDetail.viewCart")}</Link>
           ) : (
-            <Button type="button" onClick={handleAddToCart} disabled={adding || (activity.requiresBooking && !slotId) || (!activity.requiresBooking && selectedStock === 0)} className="h-11 flex-1 rounded-full">
+            <Button type="button" onClick={handleAddToCart} disabled={adding || (activity.requiresBooking && !slotId) || (!activity.requiresBooking && selectedStock === 0)} className="h-11 flex-1">
               {activity.requiresBooking ? t("ui.activityDetail.addBooking") : t("ui.actions.addToCart")}
             </Button>
           )}

@@ -213,14 +213,6 @@
       "staleData": "Unable to refresh. Showing the last update."
     },
     "loading": "Loading…",
-    "contentTranslation": {
-      "machineTranslated": "Machine translated",
-      "showOriginal": "Show original",
-      "showTranslation": "Show translation",
-      "pending": "Translation is being prepared",
-      "unavailable": "Translation unavailable",
-      "check": "Check translation"
-    },
     "accessibility": {
       "carousel": "carousel",
       "carouselSlide": "Slide {{page}} of {{total}}"
@@ -2564,7 +2556,10 @@
       },
       "noGate": "No gate",
       "freeEntry": "Free Entry",
-      "noBookablePlaces": "No bookable places here yet.",
+      "noBookablePlaces": "No places with experiences or events here yet.",
+      "cardEventDistance": "{{distance}} km",
+      "cardEventCount_one": "{{count}} event",
+      "cardEventCount_other": "{{count}} events",
       "referenceEntry": "Reference Entry",
       "entryNotSpecified": "Entry Not Specified",
       "experienceCount_one": "{{count}} Experience",
@@ -2621,12 +2616,7 @@
       "activityCount_one": "{{count}} activity",
       "vendorCount_one": "{{count}} vendor",
       "localNotes": {
-        "eyebrow": "Local perspective",
         "title": "Local Notes",
-        "description": "Practical observations from people who have spent time at {{place}}.",
-        "count_one": "{{count}} note",
-        "count_other": "{{count}} notes",
-        "shareLabel": "Share a useful tip",
         "placeholder": "What would help the next visitor? Keep it specific and respectful.",
         "guidance": "Do not include phone numbers, identity details or sensitive personal information.",
         "publish": "Publish note",
@@ -2634,14 +2624,9 @@
         "sortBy": "Sort notes",
         "newest": "Newest",
         "oldest": "Oldest",
-        "collapse": "Collapse",
         "noteLabel": "Local tip",
-        "copyLink": "Copy link",
-        "copied": "Copied",
-        "copyError": "The note link could not be copied.",
         "loading": "Loading local notes…",
         "empty": "No local notes yet. Share the first practical tip for future visitors.",
-        "loadMore": "Load more notes",
         "delete": "Delete",
         "loadError": "Local notes could not be loaded right now.",
         "publishError": "Your note could not be published. Please check it and try again.",
@@ -2661,7 +2646,11 @@
         "hoursAgo_one": "{{count}}h ago",
         "hoursAgo_other": "{{count}}h ago",
         "daysAgo_one": "{{count}}d ago",
-        "daysAgo_other": "{{count}}d ago"
+        "daysAgo_other": "{{count}}d ago",
+        "shareTip": "Share a tip",
+        "pages": "Note pages",
+        "deleteConfirm": "Delete this note?",
+        "deleteNote": "Delete note"
       }
     },
     "saved": {
@@ -2777,7 +2766,6 @@
       "all": "All",
       "radius": "{{km}} km",
       "empty": "No other outlets in range.",
-      "paginationLabel": "Nearby business pages",
       "itemLabel": "businesses",
       "coordinateNote": "Computed from coordinates, not a foreign key — it crosses district and state boundaries, which a parent/child lookup cannot.",
       "eyebrow": "Local partners nearby",

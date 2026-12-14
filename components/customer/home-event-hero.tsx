@@ -6,6 +6,8 @@ import { Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { LocalizedContent } from "@/components/customer/localized-content";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/components/utils";
 import { HERO_EDGE_FALLBACK, readImageEdgeColor } from "@/lib/customer/image-edge-color";
 import { DEFAULT_LOCALE, isAppLocale, type AppLocale } from "@/lib/i18n/locale";
 import { countLocationStalls, formatEventShortDateRange, getTodaySessions } from "@/lib/promotion-campaigns/locations";
@@ -107,7 +109,7 @@ export function HomeEventHero({ campaigns, titleClassName = "" }: { campaigns: P
           )}
           <Link
             href={`/customer/events/${encodeURIComponent(current.slug)}`}
-            className="inline-flex items-center gap-2 rounded-full border border-[rgba(247,250,255,.4)] bg-[rgb(var(--hero-edge))] px-5 py-[11px] text-[15px] font-semibold text-[#f7faff] transition-colors hover:border-accent hover:bg-accent hover:text-[#010066] focus-visible:border-accent focus-visible:bg-accent focus-visible:text-[#010066] focus-visible:outline-none"
+            className={cn(buttonVariants({ variant: "default", size: "lg" }), "focus-visible:ring-accent")}
           >
             {t("ui.home.eventHero.viewEvent")} <span aria-hidden="true">→</span>
           </Link>

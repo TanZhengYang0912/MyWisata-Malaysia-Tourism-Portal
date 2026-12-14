@@ -349,7 +349,7 @@ export default function SponsoredPlacementsPage() {
                 {!allCategories && <select required aria-label={t("sponsoredPlacements.form.category")} value={categorySlug} onChange={(event) => setCategorySlug(event.target.value)} className={`${adminFilterControlClassName} mt-3 w-full`}><option value="">{t("sponsoredPlacements.form.chooseCategory")}</option>{CATEGORY_OPTIONS.map((category) => <option key={category} value={category}>{t(`sponsoredPlacements.categories.${category}`)}</option>)}</select>}
               </div>
             </div>
-            <Button disabled={busy || invalidDateTimeRange} type="submit" className="mt-4 rounded-full font-bold">{t("sponsoredPlacements.form.review")}</Button>
+            <Button disabled={busy || invalidDateTimeRange} type="submit" className="mt-4 font-bold">{t("sponsoredPlacements.form.review")}</Button>
           </form>
 
           <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
@@ -369,7 +369,7 @@ export default function SponsoredPlacementsPage() {
                 <div className="text-xs text-muted-foreground"><p>{formatDateTime(placement.starts_at, locale, { timeZone: "Asia/Kuala_Lumpur" })}</p><p>{formatDateTime(placement.ends_at, locale, { timeZone: "Asia/Kuala_Lumpur" })}</p></div>
                 <p className="text-sm font-bold text-foreground">{t("sponsoredPlacements.list.position", { position: placement.priority })}</p>
                 <div><StatusBadge status={placement.status} label={t(`sponsoredPlacements.status.${placement.status}`)} /></div>
-                <div className="flex flex-wrap justify-end gap-2">{actionsFor(placement).map(({ action, label }) => <Button key={action} disabled={busy} type="button" size="sm" variant="outline" onClick={() => action === "approve" ? void prepareApproval(placement) : void transition(placement, action)} className="rounded-full text-xs font-bold text-primary">{label}</Button>)}</div>
+                <div className="flex flex-wrap justify-end gap-2">{actionsFor(placement).map(({ action, label }) => <Button key={action} disabled={busy} type="button" size="sm" variant="outline" onClick={() => action === "approve" ? void prepareApproval(placement) : void transition(placement, action)} className="text-xs font-bold">{label}</Button>)}</div>
               </article>
             ))}</div>}
           </section>

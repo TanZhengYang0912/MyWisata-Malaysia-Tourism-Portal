@@ -155,7 +155,7 @@ export function PromotionCampaignsClient({ initialCampaigns, initialError, initi
       {error && (
         <div role="alert" className="mb-6 rounded-2xl border border-destructive/25 bg-destructive/5 p-5">
           <p className="font-semibold text-foreground">{t("ui.promotionCampaigns.loadError")}</p>
-          <Button type="button" variant="outline" className="mt-3 rounded-full" onClick={() => void refresh()}>
+          <Button type="button" variant="outline" className="mt-3" onClick={() => void refresh()}>
             <RefreshCw size={14} /> {t("ui.actions.retry")}
           </Button>
         </div>
@@ -169,7 +169,7 @@ export function PromotionCampaignsClient({ initialCampaigns, initialError, initi
           <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-muted-foreground">
             {t("ui.promotionCampaigns.emptyDescription")}
           </p>
-          <Button asChild variant="outline" className="mt-5 rounded-full">
+          <Button asChild variant="outline" className="mt-5">
             <Link href="/customer">{t("ui.promotionCampaigns.home")}</Link>
           </Button>
         </div>

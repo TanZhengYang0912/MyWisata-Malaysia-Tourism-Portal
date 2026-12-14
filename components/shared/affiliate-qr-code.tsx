@@ -96,9 +96,9 @@ export function AffiliateQrCode({ resolveUrl, label, variant = "text" }: Affilia
       )}
       {variant === "icon" && (
         <Button
-          variant="outline"
+          variant="icon"
           size="icon"
-          className="w-12 h-12 rounded-full border-2"
+          className="w-12 h-12"
           onClick={handleOpen}
           title={t("affiliate.qr.show")}
           aria-label={t("affiliate.qr.showFor", { label })}
@@ -111,7 +111,7 @@ export function AffiliateQrCode({ resolveUrl, label, variant = "text" }: Affilia
           variant="outline"
           size="sm"
           onClick={handleOpen}
-          className="h-9 rounded-full border-slate-200/90 bg-white px-3.5 text-xs font-medium hover:bg-slate-50 dark:border-border dark:bg-card"
+          className="h-9 px-3.5 text-xs font-medium"
         >
           <QrCodeIcon size={14} aria-hidden="true" /> {t("affiliate.qr.showShort")}
         </Button>
@@ -129,7 +129,7 @@ export function AffiliateQrCode({ resolveUrl, label, variant = "text" }: Affilia
             {!error && !url && <p className="py-10 text-sm text-muted-foreground">{t("affiliate.qr.generating")}</p>}
             <canvas ref={canvasRef} className={url ? "rounded-xl border border-slate-200/80 dark:border-border" : "hidden"} />
             {url && <p className="max-w-full break-all text-center text-xs text-muted-foreground">{url}</p>}
-            <Button onClick={download} disabled={!url} className="h-10 w-full rounded-full font-semibold">
+            <Button onClick={download} disabled={!url} className="h-10 w-full font-semibold">
               <Download size={14} aria-hidden="true" /> {t("affiliate.qr.downloadPng")}
             </Button>
           </div>
