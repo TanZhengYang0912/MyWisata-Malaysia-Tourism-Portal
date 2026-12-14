@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { databaseUuidSchema } from "@/lib/validation/uuid";
 import { PROMOTION_CAMPAIGN_STATUSES } from "./types";
 import { malaysiaDateTimeLocalToIso } from "@/lib/datetime/malaysia";
 
@@ -61,7 +62,7 @@ export const campaignLocationSchema = z.object({
   approvalsCloseAt: z.string().datetime({ offset: true }).nullable().optional(),
   setupStartsAt: z.string().datetime({ offset: true }).nullable().optional(),
   /** The listed place (POI) this location runs at, if any. */
-  placeId: z.string().uuid().nullable().optional(),
+  placeId: databaseUuidSchema.nullable().optional(),
 }).strict().superRefine((value, context) => {
   if ((value.lat === null) !== (value.lng === null)) {
     context.addIssue({ code: "custom", path: ["lat"], message: "Set both coordinates or neither" });
