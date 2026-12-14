@@ -12,6 +12,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { StatusBadge } from '@/components/ui/badge';
+import { VendorMobileRecordCard } from '@/components/vendor/mobile-record-card';
 import { VendorPageHeader } from '@/components/vendor/vendor-page-header';
 import { UnderlineTabs, VendorCopyButton, VendorCustomerAvatar, VendorSlideOver } from '@/components/vendor/vendor-primitives';
 import { formatMYR } from '@/lib/i18n/format';
@@ -390,26 +391,16 @@ export default function VendorEventOrdersPage() {
                     )}
                   </header>
 
-                  {/* Mobile list */}
-                  <ul data-mobile-event-order-list className="divide-y divide-border md:hidden">
+                  {/* Mobile & tablet cards */}
+                  <div data-mobile-event-order-list className="grid gap-3 py-3 sm:grid-cols-2 xl:hidden">
                     {group.items.map((item) => {
                       const isCollected = item.status === 'fulfilled';
                       return (
-                        <li key={item.id}>
-                          <div
-                            role="button"
-                            tabIndex={0}
-                            data-vp-no-lift="true"
-                            onClick={() => setActiveItem(item)}
-                            onKeyDown={(event) => {
-                              if (event.key === 'Enter' || event.key === ' ') {
-                                event.preventDefault();
-                                setActiveItem(item);
-                              }
-                            }}
-                            className="vp-row-interactive flex w-full cursor-pointer flex-col gap-2.5 px-2 py-3.5 text-left outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/35"
-                          >
-                            <div className="flex items-start justify-between gap-2">
+                        <VendorMobileRecordCard
+                          key={item.id}
+                          onClick={() => setActiveItem(item)}
+                          header={
+                            <div className="flex min-w-0 flex-1 items-start justify-between gap-2">
                               <div className="flex min-w-0 items-center gap-2.5">
                                 <VendorCustomerAvatar
                                   name={item.customerName || t('ui.eventOrders.guestCustomer')}
@@ -420,8 +411,11 @@ export default function VendorEventOrdersPage() {
                                   <p className="truncate text-sm font-semibold text-foreground">
                                     {item.customerName || t('ui.eventOrders.guestCustomer')}
                                   </p>
-                                  <div className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-                                    <span className="whitespace-nowrap font-mono tabular-nums">{item.displayId}</span>
+                                  <div
+                                    onClick={(event) => event.stopPropagation()}
+                                    className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground"
+                                  >
+                                    <span className="truncate font-mono tabular-nums">{item.displayId}</span>
                                     <VendorCopyButton
                                       value={item.displayId}
                                       label={t('ui.orders.copyOrderId', { id: item.displayId })}
@@ -436,29 +430,57 @@ export default function VendorEventOrdersPage() {
                                 label={isCollected ? t('ui.eventOrders.collected') : t('ui.eventOrders.toCollect')}
                               />
                             </div>
-
-                            <p className="break-words text-sm font-semibold text-foreground">
+                          }
+                          footer={
+                            <div className="flex items-center justify-between gap-2" onClick={(event) => event.stopPropagation()}>
+                              <span className="text-sm font-semibold tabular-nums text-foreground">
+                                {item.lineTotal === 0 ? t('ui.eventOrders.free') : formatMYR(item.lineTotal)}
+                              </span>
+                              {isCollected ? (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => setActiveItem(item)}
+                                  className="h-8 px-2.5 text-xs font-medium text-muted-foreground hover:text-primary"
+                                >
+                                  {t('ui.eventOrders.viewDetails')}
+                                </Button>
+                              ) : (
+                                <Button
+                                  asChild
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-8 px-3 text-xs font-semibold"
+                                >
+                                  <Link href={groupScanHref}>
+                                    <QrCodeIcon size={13} className="vp-ico-scan" aria-hidden="true" />
+                                    <span>{t('ui.eventOrders.scanToCollect')}</span>
+                                  </Link>
+                                </Button>
+                              )}
+                            </div>
+                          }
+                        >
+                          <div className="rounded-xl bg-[var(--vp-soft,#f3f4f6)] px-3 py-2.5 dark:bg-white/[0.04]">
+                            <p className="break-words text-sm font-medium text-foreground">
                               {item.itemName}
                               <span className="ml-1.5 text-xs font-normal tabular-nums text-muted-foreground">
                                 × {item.quantity}
                               </span>
                             </p>
-
-                            <div className="flex items-center justify-between gap-3 text-xs">
-                              <span className="tabular-nums text-muted-foreground">{formatPickupWindow(item)}</span>
-                              <span className="font-semibold tabular-nums text-foreground">
-                                {item.lineTotal === 0 ? t('ui.eventOrders.free') : formatMYR(item.lineTotal)}
-                              </span>
-                            </div>
+                            <p className="mt-1 text-xs tabular-nums text-muted-foreground">
+                              {formatPickupWindow(item)}
+                            </p>
                           </div>
-                        </li>
+                        </VendorMobileRecordCard>
                       );
                     })}
-                  </ul>
+                  </div>
 
                   {/* Desktop table */}
-                  <div className="hidden md:block">
-                    <div className="overflow-x-auto">
+                  <div className="hidden overflow-x-auto xl:block">
+                    <div>
                       <table className="w-full min-w-[720px] text-left text-sm">
                         <thead className="border-b border-border bg-transparent text-[11px] font-semibold uppercase tracking-[0.09em] text-muted-foreground">
                           <tr>

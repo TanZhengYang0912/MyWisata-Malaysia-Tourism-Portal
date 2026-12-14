@@ -391,9 +391,9 @@ export default function VendorRedemptionsPage() {
           drawerTitle={t('ui.listFilters.drawerTitle')}
         >
           {outlets.length > 1 ? (
-            <label className="block space-y-2 text-sm font-semibold text-foreground">
-              <span>{t('ui.redemptions.allOutlets', 'All Outlets')}</span>
-              <select value={outletFilter} onChange={(event) => handleOutletFilterChange(event.target.value)} className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm font-normal outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 dark:border-border dark:bg-background">
+            <label className="block space-y-2 text-xs font-semibold text-foreground">
+              <span>{t('ui.redemptions.table.outlet', 'Outlet')}</span>
+              <select value={outletFilter} onChange={(event) => handleOutletFilterChange(event.target.value)} className="vp-filter-field font-normal outline-none">
                 <option value="">{t('ui.redemptions.allOutlets', 'All Outlets')}</option>
                 {outlets.map((outlet) => <option key={outlet.id} value={outlet.id}>{outlet.name}</option>)}
               </select>
@@ -401,9 +401,17 @@ export default function VendorRedemptionsPage() {
           ) : null}
         </VendorListFilters>
         {loading ? (
-          <div className="p-8 text-center text-sm text-muted-foreground">
-            <RefreshIcon size={24} className="mx-auto mb-2 animate-spin text-primary" aria-hidden="true" />
-            <p>{t('ui.redemptions.loading', 'Loading redemption records...')}</p>
+          <div className="py-3">
+            <div className="grid gap-3 sm:grid-cols-2 xl:hidden">
+              {Array.from({ length: 4 }).map((_, index) => (
+                <div key={index} className="h-44 animate-pulse rounded-2xl border border-border bg-muted/40" />
+              ))}
+            </div>
+            <div className="hidden space-y-3 py-4 xl:block">
+              {Array.from({ length: 5 }).map((_, index) => (
+                <div key={index} className="h-14 animate-pulse rounded-xl bg-muted/50" />
+              ))}
+            </div>
           </div>
         ) : error ? (
           <div className="p-8 text-center text-sm text-red-600 dark:text-red-300">
@@ -428,7 +436,7 @@ export default function VendorRedemptionsPage() {
           </div>
         ) : (
           <>
-          <div data-mobile-redemption-list className="space-y-3 py-3 md:hidden">
+          <div data-mobile-redemption-list className="grid gap-3 py-3 sm:grid-cols-2 xl:hidden">
             {records.map((record) => (
               <VendorMobileRecordCard
                 key={record.id}
@@ -447,51 +455,62 @@ export default function VendorRedemptionsPage() {
                         <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 dark:bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:text-amber-200"><TicketIcon size={13} aria-hidden="true" /> {t('ui.redemptions.kindTicket', 'Ticket Pass')}</span>
                       )}
                     </div>
-                    <time className="shrink-0 text-right text-xs text-muted-foreground">{formatDateTime(record.redeemedAt, locale, { timeZone: 'Asia/Kuala_Lumpur' })}</time>
+                    <time className="shrink-0 text-right text-[11px] tabular-nums text-muted-foreground">{formatDateTime(record.redeemedAt, locale, { timeZone: 'Asia/Kuala_Lumpur' })}</time>
                   </>
                 }
-              >
-                <h3 className="break-words text-sm font-semibold text-foreground">{record.item.name}</h3>
-                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                  <span className="break-words">{record.item.details}</span>
-                  <span className="text-muted-foreground/50" aria-hidden="true">·</span>
-                  <span className="inline-flex items-center gap-1 whitespace-nowrap font-mono font-bold text-primary">
-                    {record.item.code || '—'}
-                    {record.item.code && (
-                      <VendorCopyButton
-                        value={record.item.code}
-                        label={t('ui.vouchers.copyCode')}
-                        copiedLabel={t('ui.vouchers.copied')}
-                        onCopy={copyToClipboard}
-                        alwaysVisible
-                      />
-                    )}
-                  </span>
-                </div>
-                <dl className="grid gap-2 border-t border-border pt-3 text-xs sm:grid-cols-2">
-                  {outlets.length > 1 && (
-                    <div className="min-w-0"><dt className="font-semibold text-muted-foreground">{t('ui.redemptions.table.outlet', 'Outlet')}</dt><dd className="mt-0.5 break-words font-medium text-foreground">{record.outlet.name}</dd><dd className="mt-0.5 flex items-start gap-1 text-muted-foreground"><MapPointIcon size={12} className="mt-0.5 shrink-0" aria-hidden="true" /> {record.outlet.location}</dd></div>
-                  )}
-                  <div className="min-w-0">
-                    <dt className="font-semibold text-muted-foreground">{t('ui.redemptions.table.customer', 'Customer')}</dt>
-                    <dd className="mt-1 flex min-w-0 items-center gap-2">
+                footer={
+                  <div className="flex items-center justify-between gap-3 text-xs">
+                    <div className="flex min-w-0 items-center gap-2">
                       <VendorCustomerAvatar
                         name={record.customer.name}
                         src={record.customer.avatarUrl}
                         size="sm"
                       />
                       <div className="min-w-0">
-                        <p className="truncate font-medium text-foreground">{record.customer.name}</p>
-                        <p className="truncate text-muted-foreground">{record.customer.email}</p>
+                        <p className="truncate font-semibold text-foreground">{record.customer.name}</p>
+                        <p className="truncate text-[11px] text-muted-foreground">{record.customer.email}</p>
                       </div>
-                    </dd>
+                    </div>
+                    <div className="min-w-0 shrink-0 text-right">
+                      <p className="text-[11px] text-muted-foreground">{t('ui.redemptions.table.verifiedBy', 'Verified By')}</p>
+                      <p className="mt-0.5 truncate font-medium text-foreground">
+                        {record.staff ? record.staff.name : t('ui.redemptions.staffNotRecorded', 'Not recorded')}
+                      </p>
+                    </div>
                   </div>
-                  <div className="min-w-0 sm:col-span-2"><dt className="font-semibold text-muted-foreground">{t('ui.redemptions.table.verifiedBy', 'Verified By')}</dt><dd className="mt-0.5 break-words text-foreground">{record.staff ? <span className="inline-flex items-center gap-1"><UsersGroupRoundedIcon size={12} className="shrink-0 text-primary" aria-hidden="true" />{record.staff.name} <span className="text-muted-foreground">· {record.staff.email}</span></span> : t('ui.redemptions.staffNotRecorded', 'Not recorded')}</dd></div>
-                </dl>
+                }
+              >
+                <div className="rounded-xl bg-[var(--vp-soft,#f3f4f6)] px-3 py-2.5 dark:bg-white/[0.04]">
+                  <h3 className="break-words text-sm font-semibold text-foreground">{record.item.name}</h3>
+                  <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap font-mono font-bold text-primary">
+                      {record.item.code || '—'}
+                      {record.item.code && (
+                        <VendorCopyButton
+                          value={record.item.code}
+                          label={t('ui.vouchers.copyCode')}
+                          copiedLabel={t('ui.vouchers.copied')}
+                          onCopy={copyToClipboard}
+                          alwaysVisible
+                        />
+                      )}
+                    </span>
+                    <span className="text-muted-foreground/50" aria-hidden="true">·</span>
+                    <span className="break-words">{record.item.details}</span>
+                  </div>
+                  {outlets.length > 1 && (
+                    <p className="mt-1.5 flex items-center gap-1 truncate text-[11px] text-muted-foreground">
+                      <MapPointIcon size={12} className="shrink-0" aria-hidden="true" />
+                      <span className="truncate font-medium text-foreground">{record.outlet.name}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="truncate">{record.outlet.location}</span>
+                    </p>
+                  )}
+                </div>
               </VendorMobileRecordCard>
             ))}
           </div>
-          <div className="hidden md:block overflow-x-auto">
+          <div className="hidden overflow-x-auto xl:block">
             <table className="w-full min-w-[52rem] text-left text-sm">
               <thead className="border-b border-border bg-transparent text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
                 <tr>

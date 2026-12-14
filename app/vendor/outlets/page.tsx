@@ -245,7 +245,13 @@ export default function VendorOutletsPage() {
           pet_friendly: outlets[0].pet_friendly,
           isAccommodationOutlet: outlets[0].isAccommodationOutlet,
         }}
-        onEdit={() => router.push(getOutletManagerEditorDestination(true))}
+        onEdit={() =>
+          router.push(
+            outlets[0].isAccommodationOutlet
+              ? getOutletManagerEditorDestination(true)
+              : `/vendor/outlets/studio?outletId=${encodeURIComponent(outlets[0].id)}`,
+          )
+        }
       />
     );
 
@@ -488,9 +494,9 @@ export default function VendorOutletsPage() {
           onClearAll={clearFilters}
           drawerTitle={t('ui.listFilters.drawerTitle')}
         >
-          <label className="block space-y-2 text-sm font-semibold text-foreground">
-            <span>{t('ui.outlets.allStates')}</span>
-            <select value={filters.state} onChange={(event) => setFilters((current) => ({ ...current, state: event.target.value }))} className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm font-normal outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 dark:border-border dark:bg-background">
+          <label className="block space-y-2 text-xs font-semibold text-foreground">
+            <span>{t('outletForm.state')}</span>
+            <select value={filters.state} onChange={(event) => setFilters((current) => ({ ...current, state: event.target.value }))} className="vp-filter-field font-normal outline-none">
               <option value="">{t('ui.outlets.allStates')}</option>
               {states.map((state) => <option key={state} value={state}>{state}</option>)}
             </select>
@@ -629,50 +635,78 @@ export default function VendorOutletsPage() {
                   </label>
                 </div>
               )}
-              <div className="grid gap-3 sm:grid-cols-2">
-                {outlets.map((outlet) => (
-                  <VendorMobileRecordCard
-                    key={outlet.id}
-                    header={
-                      <div className="flex min-w-0 flex-1 items-start gap-3">
-                        {isOwner && (
-                          <div className="pt-1">
-                            <input
-                              type="checkbox"
-                              checked={selectedIds.includes(outlet.id)}
-                              onChange={() => toggleSelected(outlet.id)}
-                              aria-label={t('ui.outlets.selectOutlet', { name: outlet.name })}
+              <div data-mobile-outlet-list className="grid gap-3 sm:grid-cols-2">
+                {outlets.map((outlet) => {
+                  const isSelected = selectedIds.includes(outlet.id);
+                  return (
+                    <VendorMobileRecordCard
+                      key={outlet.id}
+                      onClick={() => openDetails(outlet)}
+                      className={isSelected ? 'border-primary/40 bg-primary/[0.03] dark:bg-primary/10' : undefined}
+                      header={
+                        <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                          {isOwner && (
+                            <label
+                              onClick={(event) => event.stopPropagation()}
+                              className="-ml-1.5 -mt-0.5 flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg hover:bg-muted/60"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={() => toggleSelected(outlet.id)}
+                                aria-label={t('ui.outlets.selectOutlet', { name: outlet.name })}
+                              />
+                            </label>
+                          )}
+                          <CompactThumbnail src={outlet.coverUrl} alt={outlet.name} kind="outlet" size="md" />
+                          <div className="min-w-0 flex-1">
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                openDetails(outlet);
+                              }}
+                              className="block max-w-full break-words rounded text-left text-sm font-semibold leading-snug text-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              {outletShortName(outlet.name)}
+                            </button>
+                            <p className="mt-0.5 break-words text-xs text-muted-foreground">{outletLocation(outlet.city, outlet.state)}</p>
+                          </div>
+                          <div className="shrink-0 text-right">
+                            <StatusBadge status={outlet.status} label={statusLabel(outlet.status)} />
+                            {outlet.review_status === 'pending_review' && (
+                              <span className="mt-1 block text-[11px] text-muted-foreground">{t('ui.outlets.inReview')}</span>
+                            )}
+                          </div>
+                        </div>
+                      }
+                      footer={
+                        <div className="flex items-center justify-between gap-2" onClick={(event) => event.stopPropagation()}>
+                          <div className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                            <span className="truncate font-mono tabular-nums">{outlet.display_id || outletIdLabel(outlet.id)}</span>
+                            <VendorCopyButton
+                              value={outlet.display_id || outlet.id}
+                              label={t('ui.outlets.copyOutletId')}
+                              alwaysVisible
                             />
                           </div>
-                        )}
-                        <CompactThumbnail src={outlet.coverUrl} alt={outlet.name} kind="outlet" size="md" />
-                        <div className="min-w-0 flex-1">
-                          <button
-                            type="button"
-                            onClick={() => openDetails(outlet)}
-                            className="block max-w-full break-words text-left font-semibold text-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
-                          >
-                            {outletShortName(outlet.name)}
-                          </button>
-                          <p className="mt-0.5 break-words text-xs text-muted-foreground">{outletLocation(outlet.city, outlet.state)}</p>
+                          <OutletActionGroup ariaLabel={t('ui.outlets.outletActions', 'Outlet actions')} actions={rowActions(outlet)} />
                         </div>
-                        <StatusBadge status={outlet.status} label={statusLabel(outlet.status)} />
-                      </div>
-                    }
-                    footer={<OutletActionGroup ariaLabel={t('ui.outlets.outletActions', 'Outlet actions')} actions={rowActions(outlet)} />}
-                  >
-                    <dl className="grid grid-cols-2 gap-2 text-xs">
-                      <div className="min-w-0">
-                        <dt className="text-muted-foreground">{t('ui.outlets.columnManager')}</dt>
-                        <dd className="mt-0.5 truncate text-sm">{managerSummary(outlet)}</dd>
-                      </div>
-                      <div className="min-w-0">
-                        <dt className="text-muted-foreground">{t('ui.outlets.columnListings')}</dt>
-                        <dd className="mt-0.5 text-sm">{listingSummary(outlet)}</dd>
-                      </div>
-                    </dl>
-                  </VendorMobileRecordCard>
-                ))}
+                      }
+                    >
+                      <dl className="grid grid-cols-2 gap-3 rounded-xl bg-[var(--vp-soft,#f3f4f6)] px-3 py-2.5 text-xs dark:bg-white/[0.04]">
+                        <div className="min-w-0">
+                          <dt className="text-[11px] text-muted-foreground">{t('ui.outlets.columnManager')}</dt>
+                          <dd className="mt-0.5 truncate text-sm font-medium text-foreground">{managerSummary(outlet)}</dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-[11px] text-muted-foreground">{t('ui.outlets.columnListings')}</dt>
+                          <dd className="mt-0.5 text-sm font-medium text-foreground">{listingSummary(outlet)}</dd>
+                        </div>
+                      </dl>
+                    </VendorMobileRecordCard>
+                  );
+                })}
               </div>
             </section>
             {pagination.totalPages > 1 && (

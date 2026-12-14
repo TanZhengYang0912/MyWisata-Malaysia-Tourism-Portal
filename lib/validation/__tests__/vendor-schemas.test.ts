@@ -43,6 +43,22 @@ describe('productCreateSchema', () => {
     expect(productCreateSchema.safeParse({ ...product, typeSlugs: ['made-up'] }).success).toBe(false);
     expect(productCreateSchema.safeParse({ ...product, typeSlugs: ['nature', 'nature'] }).success).toBe(false);
   });
+
+  it('rejects requiresBooking=true for non-bookable product types and allows it for bookable types', () => {
+    for (const productType of ['product', 'food', 'digital'] as const) {
+      const rejected = productCreateSchema.safeParse({ ...product, productType, requiresBooking: true });
+      expect(rejected.success).toBe(false);
+      if (!rejected.success) {
+        expect(rejected.error.issues[0]?.path).toEqual(['requiresBooking']);
+      }
+      expect(productCreateSchema.safeParse({ ...product, productType, requiresBooking: false }).success).toBe(true);
+    }
+
+    for (const productType of ['activity', 'experience', 'service'] as const) {
+      expect(productCreateSchema.safeParse({ ...product, productType, requiresBooking: true }).success).toBe(true);
+      expect(productCreateSchema.safeParse({ ...product, productType, requiresBooking: false }).success).toBe(true);
+    }
+  });
 });
 
 describe('taxonomy-only update schemas', () => {
@@ -50,6 +66,14 @@ describe('taxonomy-only update schemas', () => {
     expect(productUpdateSchema.parse({ name: 'Updated name' })).not.toHaveProperty('typeSlugs');
     expect(outletUpdateSchema.parse({ name: 'Updated outlet' })).not.toHaveProperty('badgeSlugs');
     expect(outletUpdateSchema.parse({ name: 'Updated outlet' })).not.toHaveProperty('accommodationTypeSlugs');
+  });
+
+  it('rejects invalid productType and requiresBooking pairs on product updates', () => {
+    expect(productUpdateSchema.safeParse({ productType: 'product', requiresBooking: true }).success).toBe(false);
+    expect(productUpdateSchema.safeParse({ productType: 'food', requiresBooking: true }).success).toBe(false);
+    expect(productUpdateSchema.safeParse({ productType: 'digital', requiresBooking: true }).success).toBe(false);
+    expect(productUpdateSchema.safeParse({ productType: 'product', requiresBooking: false }).success).toBe(true);
+    expect(productUpdateSchema.safeParse({ productType: 'activity', requiresBooking: true }).success).toBe(true);
   });
 
   it('rejects arbitrary badge slugs and accepts the fixed list', () => {

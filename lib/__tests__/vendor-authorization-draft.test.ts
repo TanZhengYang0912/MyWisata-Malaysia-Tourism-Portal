@@ -65,6 +65,22 @@ describe('authorizeVendor draft owner access', () => {
 
     expect(result.ok).toBe(true);
   });
+
+  it('skips the outlets query when includeOutlets is false', async () => {
+    const vendor = chain({ data: { id: VENDOR_ID, owner_id: 'owner-1', status: 'approved' }, error: null });
+    const outlets = chain({ data: [{ id: 'outlet-1' }], error: null });
+    mocks.from.mockImplementation((table: string) => table === 'vendors' ? vendor : outlets);
+
+    const result = await authorizeVendor(VENDOR_ID, undefined, { includeOutlets: false });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.access.isOwner).toBe(true);
+      expect(result.access.outletIds).toEqual([]);
+    }
+    expect(mocks.from).toHaveBeenCalledTimes(1);
+    expect(mocks.from).toHaveBeenCalledWith('vendors');
+  });
 });
 
 describe('authorizeVendor event vendors', () => {

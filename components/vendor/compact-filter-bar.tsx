@@ -80,7 +80,7 @@ export function FilterSegmented<T extends string>({ options, value, onChange, ar
 
   if (layout === 'grid') {
     return (
-      <div role="group" aria-label={ariaLabel ?? t('filters.label')} className="grid w-full grid-cols-2 gap-1.5">
+      <div role="group" aria-label={ariaLabel ?? t('filters.label')} className="grid w-full grid-cols-2 gap-2">
         {options.map((option) => {
           const isActive = option.value === value;
           return (
@@ -89,11 +89,7 @@ export function FilterSegmented<T extends string>({ options, value, onChange, ar
               type="button"
               aria-pressed={isActive}
               onClick={() => onChange(option.value)}
-              className={`inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${
-                isActive
-                  ? 'border-primary bg-primary/[0.06] font-semibold text-primary'
-                  : 'border-border/80 bg-card text-muted-foreground hover:border-primary/25 hover:text-foreground'
-              }`}
+              className="vp-filter-option inline-flex min-h-9.5 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap px-3 text-[13px] font-medium outline-none"
             >
               {option.icon}
               {option.label}
@@ -177,8 +173,19 @@ export function FilterDateRange({ value, onChange, legend }: { value: DateRangeV
 
   return (
     <fieldset className="space-y-2.5">
-      <legend className="text-sm font-semibold text-foreground">{legend}</legend>
-      <div role="group" aria-label={t('ui.listFilters.datePresets')} className="flex flex-wrap gap-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <legend className="text-xs font-semibold text-foreground">{legend}</legend>
+        {(value.from || value.to) && (
+          <button
+            type="button"
+            onClick={() => onChange({ from: '', to: '' })}
+            className="vp-filter-clear cursor-pointer px-2 py-0.5 text-xs font-medium outline-none"
+          >
+            {t('ui.listFilters.clearDates')}
+          </button>
+        )}
+      </div>
+      <div role="group" aria-label={t('ui.listFilters.datePresets')} className="grid grid-cols-2 gap-1.5">
         {DATE_RANGE_PRESETS.map((preset) => {
           const isActive = preset === activePreset;
           return (
@@ -187,7 +194,7 @@ export function FilterDateRange({ value, onChange, legend }: { value: DateRangeV
               type="button"
               aria-pressed={isActive}
               onClick={() => onChange(getDateRangePreset(preset))}
-              className={`inline-flex h-8 cursor-pointer items-center px-3.5 text-xs font-semibold outline-none ${isActive ? 'vp-btn-primary' : 'vp-btn-secondary'}`}
+              className="vp-filter-option inline-flex h-8.5 cursor-pointer items-center justify-center px-2.5 text-xs font-medium outline-none"
             >
               {t(`ui.listFilters.presets.${preset}`)}
             </button>
@@ -196,7 +203,7 @@ export function FilterDateRange({ value, onChange, legend }: { value: DateRangeV
       </div>
       <div className="grid grid-cols-2 gap-2">
         <label className="space-y-1">
-          <span className="block text-xs font-medium text-muted-foreground">{t('ui.listFilters.fromDate')}</span>
+          <span className="block text-[11px] font-medium text-muted-foreground">{t('ui.listFilters.fromDate')}</span>
           <input
             type="date"
             value={value.from}
@@ -204,11 +211,11 @@ export function FilterDateRange({ value, onChange, legend }: { value: DateRangeV
             onChange={(event) => onChange({ ...value, from: event.target.value })}
             aria-invalid={isInvalid}
             aria-describedby={isInvalid ? errorId : undefined}
-            className="h-11 w-full min-w-0 rounded-xl border border-input bg-card px-3 text-sm tabular-nums outline-none hover:border-foreground/25 focus:border-primary focus:ring-2 focus:ring-primary/15 aria-[invalid=true]:border-destructive dark:border-border dark:bg-background"
+            className="vp-filter-field tabular-nums outline-none"
           />
         </label>
         <label className="space-y-1">
-          <span className="block text-xs font-medium text-muted-foreground">{t('ui.listFilters.toDate')}</span>
+          <span className="block text-[11px] font-medium text-muted-foreground">{t('ui.listFilters.toDate')}</span>
           <input
             type="date"
             value={value.to}
@@ -216,20 +223,15 @@ export function FilterDateRange({ value, onChange, legend }: { value: DateRangeV
             onChange={(event) => onChange({ ...value, to: event.target.value })}
             aria-invalid={isInvalid}
             aria-describedby={isInvalid ? errorId : undefined}
-            className="h-11 w-full min-w-0 rounded-xl border border-input bg-card px-3 text-sm tabular-nums outline-none hover:border-foreground/25 focus:border-primary focus:ring-2 focus:ring-primary/15 aria-[invalid=true]:border-destructive dark:border-border dark:bg-background"
+            className="vp-filter-field tabular-nums outline-none"
           />
         </label>
       </div>
-      <div className="flex min-h-5 items-center justify-between gap-3">
-        {isInvalid
-          ? <p id={errorId} role="alert" className="text-xs font-medium text-destructive">{t('ui.listFilters.invalidRange')}</p>
-          : <span />}
-        {(value.from || value.to) && (
-          <button type="button" onClick={() => onChange({ from: '', to: '' })} className="text-xs font-semibold text-primary underline underline-offset-4 hover:text-primary/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
-            {t('ui.listFilters.clearDates')}
-          </button>
-        )}
-      </div>
+      {isInvalid && (
+        <p id={errorId} role="alert" className="text-xs font-medium text-destructive">
+          {t('ui.listFilters.invalidRange')}
+        </p>
+      )}
     </fieldset>
   );
 }

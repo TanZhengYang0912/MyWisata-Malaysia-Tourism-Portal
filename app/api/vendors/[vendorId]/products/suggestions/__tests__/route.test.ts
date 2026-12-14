@@ -154,4 +154,25 @@ describe('POST /api/vendors/[vendorId]/products/suggestions', () => {
     expect(response.status).toBe(403);
     expect(mocks.generateListingSuggestion).not.toHaveBeenCalled();
   });
+
+  it('returns a clear validation message instead of a generic body error when product name is missing or too short', async () => {
+    for (const payload of [
+      { name: '', productType: 'product' },
+      { name: 'A', productType: 'product' },
+      { productType: 'product' },
+    ]) {
+      const response = await POST(
+        suggestionRequest(payload),
+        { params: Promise.resolve({ vendorId: 'vendor-1' }) },
+      );
+
+      expect(response.status).toBe(422);
+      const body = await response.json();
+      expect(body.error.code).toBe('VALIDATION_FAILED');
+      expect(body.error.message).toBe('Enter a product name of at least 2 characters before requesting AI suggestions.');
+      expect(body.error.message).not.toBe('Request body failed validation');
+      expect(body.error.details?.fieldErrors?.name).toBeTruthy();
+      expect(mocks.generateListingSuggestion).not.toHaveBeenCalled();
+    }
+  });
 });

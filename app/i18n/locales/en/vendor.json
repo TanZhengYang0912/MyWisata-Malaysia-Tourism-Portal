@@ -2032,6 +2032,9 @@
       "empty": "You haven't submitted any event promotions yet.",
       "loadError": "Unable to load your event promotions.",
       "uploadError": "Unable to upload the image.",
+      "uploadInvalidType": "Upload a JPG, PNG, or WebP image.",
+      "uploadTooLarge": "Poster image must be 10 MB or smaller.",
+      "uploadTimeout": "Upload timed out. Check your connection or try a smaller image.",
       "imageRequired": "Upload an image before submitting.",
       "validation": {
         "title": "Enter an event name of at least 3 characters.",
@@ -2775,6 +2778,7 @@
     "addTitle": "Add Product",
     "aiDeferred": "AI suggestions are deferred.",
     "aiCategoryUnavailable": "Not a catalogue category — choose one manually.",
+    "aiNameRequired": "Enter a product name (at least 2 characters) before requesting AI suggestions.",
     "aiNoSuggestion": "AI did not return a usable suggestion.",
     "aiUnavailable": "AI suggestions are not available yet.",
     "availability": "Availability",
@@ -2858,6 +2862,7 @@
   "shopPreview": {
     "customerPreview": "Customer Preview",
     "draftVersion": "Draft Version",
+    "editHotelProfile": "Edit Hotel Profile",
     "editShopPage": "Edit Shop Page",
     "hotelProfileStatus": {
       "live": "Hotel profile: Live",

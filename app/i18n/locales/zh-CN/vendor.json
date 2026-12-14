@@ -2032,6 +2032,9 @@
       "empty": "您尚未提交任何活动推广。",
       "loadError": "无法加载您的活动推广。",
       "uploadError": "无法上传图片。",
+      "uploadInvalidType": "请上传 JPG、PNG 或 WebP 格式的图片。",
+      "uploadTooLarge": "海报图片大小不能超过 10 MB。",
+      "uploadTimeout": "上传超时，请检查网络连接或尝试使用更小的图片。",
       "imageRequired": "请先上传图片再提交。",
       "validation": {
         "title": "请输入至少 3 个字符的活动名称。",
@@ -2775,6 +2778,7 @@
     "addTitle": "添加商品",
     "aiDeferred": "AI 建议已延后。",
     "aiCategoryUnavailable": "不是目录中的类别，请手动选择。",
+    "aiNameRequired": "请先输入至少 2 个字符的商品名称，再使用 AI 生成建议。",
     "aiNoSuggestion": "AI 未返回可用建议。",
     "aiUnavailable": "AI 建议暂不可用。",
     "availability": "可用情况",
@@ -2858,6 +2862,7 @@
   "shopPreview": {
     "customerPreview": "客户预览",
     "draftVersion": "草稿版本",
+    "editHotelProfile": "编辑酒店资料",
     "editShopPage": "编辑店铺页面",
     "hotelProfileStatus": {
       "live": "酒店资料：已上线",

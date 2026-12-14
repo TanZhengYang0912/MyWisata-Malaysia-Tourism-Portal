@@ -39,6 +39,7 @@ import { DEFAULT_LOCALE, isAppLocale } from "@/lib/i18n/locale";
 import { getBookingSlotAvailability } from "@/lib/customer/booking-slot-presenter";
 import { formatStayRange } from "@/lib/customer/booking-view";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { VendorMobileRecordCard } from "@/components/vendor/mobile-record-card";
 import { VendorPageHeader } from "@/components/vendor/vendor-page-header";
 import {
   MobilePageSelectionBar,
@@ -51,11 +52,10 @@ import {
   VendorExportMenu,
   VendorSlideOver,
 } from "@/components/vendor/vendor-primitives";
-import { FilterDateField, FilterSegmented } from "@/components/vendor/compact-filter-bar";
+import { FilterDateRange, FilterSegmented, isInvalidDateRange } from "@/components/vendor/compact-filter-bar";
 import { VendorListFilters } from "@/components/vendor/vendor-list-filters";
 import {
   getMalaysiaDateInputValue,
-  getMalaysiaDateRangeDefaults,
   getMalaysiaDateShortcutDates,
   type MalaysiaDateShortcut,
 } from "@/lib/datetime/date-input";
@@ -347,14 +347,6 @@ export default function VendorBookingsPage() {
     router.replace(nextQuery ? `${pathname}?${nextQuery}` : pathname, { scroll: false });
   }, [pathname, router, searchParams, user]);
 
-  function primeDateRange() {
-    const defaults = getMalaysiaDateRangeDefaults();
-    setFilters((current) => ({
-      ...current,
-      from: current.from || defaults.from,
-      to: current.to || defaults.to,
-    }));
-  }
 
   const selectedScheduleOutlet =
     outlets.find((outlet) => outlet.id === scheduleOutletId) || outlets[0];
@@ -884,9 +876,10 @@ export default function VendorBookingsPage() {
             ]}
             onClearAll={clearFilters}
             drawerTitle={t('ui.listFilters.drawerTitle')}
+            applyDisabled={isInvalidDateRange(filters)}
           >
             <div className="space-y-2">
-              <p className="text-sm font-semibold text-foreground">{t("ui.bookings.statusFilter")}</p>
+              <p className="text-xs font-semibold text-foreground">{t("ui.bookings.statusFilter")}</p>
               <FilterSegmented
                 layout="grid"
                 ariaLabel={t("ui.bookings.statusFilter")}
@@ -901,13 +894,13 @@ export default function VendorBookingsPage() {
               />
             </div>
             {outlets.length > 1 && (
-              <label className="block space-y-2 text-sm font-semibold text-foreground">
-                <span>{t("ui.bookings.allOutlets")}</span>
+              <label className="block space-y-2 text-xs font-semibold text-foreground">
+                <span>{t("ui.bookings.outlet")}</span>
                 <select
                   value={filters.outletId}
                   onChange={(event) => setOutletFilter(event.target.value)}
-                  aria-label={t("ui.bookings.allOutlets")}
-                  className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm font-normal outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 dark:border-border dark:bg-background"
+                  aria-label={t("ui.bookings.outlet")}
+                  className="vp-filter-field font-normal outline-none"
                 >
                   <option value="">{t("ui.bookings.allOutlets")}</option>
                   {outlets.map((outlet) => (
@@ -918,13 +911,13 @@ export default function VendorBookingsPage() {
                 </select>
               </label>
             )}
-            <label className="block space-y-2 text-sm font-semibold text-foreground">
-              <span>{t("ui.bookings.allExperiences")}</span>
+            <label className="block space-y-2 text-xs font-semibold text-foreground">
+              <span>{t("ui.bookings.experience")}</span>
               <select
                 value={filters.productId}
                 onChange={(event) => setFilters((current) => ({ ...current, productId: event.target.value }))}
-                aria-label={t("ui.bookings.allExperiences")}
-                className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm font-normal outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 dark:border-border dark:bg-background"
+                aria-label={t("ui.bookings.experience")}
+                className="vp-filter-field font-normal outline-none"
               >
                 <option value="">{t("ui.bookings.allExperiences")}</option>
                 {filteredProducts.map((product) => (
@@ -932,9 +925,12 @@ export default function VendorBookingsPage() {
                 ))}
               </select>
             </label>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <FilterDateField label={t("filters.from")} value={filters.from} onFocus={primeDateRange} onChange={(from) => setFilters((current) => ({ ...current, from }))} className="w-full" />
-              <FilterDateField label={t("filters.to")} value={filters.to} min={filters.from || undefined} onFocus={primeDateRange} onChange={(to) => setFilters((current) => ({ ...current, to }))} className="w-full" />
+            <div className="border-t border-border/70 pt-4">
+              <FilterDateRange
+                legend={t("filters.dateRange")}
+                value={{ from: filters.from, to: filters.to }}
+                onChange={(range) => setFilters((current) => ({ ...current, ...range }))}
+              />
             </div>
           </VendorListFilters>
 
@@ -981,7 +977,138 @@ export default function VendorBookingsPage() {
                 selectedCount={selectedOnPageCount}
                 pageCount={bookings.length}
               />
-            <div className="overflow-x-auto">
+              <div data-mobile-booking-list className="grid gap-3 py-3 sm:grid-cols-2 xl:hidden">
+                {bookings.map((booking) => {
+                  const bookingOutlet = selectBookingOutlet(
+                    booking.orderItem?.outlets,
+                    booking.slot?.outlets,
+                  );
+                  const quantity = booking.orderItem?.quantity || 1;
+                  const guests = quantity === 1 ? t("ui.bookings.guest") : t("ui.bookings.guests");
+                  const startsAt = booking.slot?.starts_at;
+                  const stay = startsAt && booking.orderItem?.products?.categories?.slug === "accommodation"
+                    ? formatStayRange(startsAt, booking.orderItem?.nights ?? 1)
+                    : null;
+                  const lineTotal = Number(
+                    booking.orderItem?.line_total ??
+                      booking.slot?.products?.base_price ??
+                      0,
+                  );
+                  const displayBookingId = booking.display_id || `#${booking.id.slice(0, 8)}`;
+                  const isSelected = selectedIds.includes(booking.id);
+                  const productTitle =
+                    booking.orderItem?.product_name ||
+                    booking.slot?.products?.name ||
+                    t("ui.bookings.experience");
+                  return (
+                    <VendorMobileRecordCard
+                      key={booking.id}
+                      onClick={() => setSelectedBooking(booking)}
+                      className={isSelected ? "border-primary/40 bg-primary/[0.03] dark:bg-primary/10" : undefined}
+                      header={
+                        <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                          <label
+                            onClick={(event) => event.stopPropagation()}
+                            className="-ml-1.5 -mt-0.5 flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg hover:bg-muted/60"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => toggleSelected(booking.id)}
+                              aria-label={t("ui.bookings.selectBooking", {
+                                id: booking.display_id || booking.id.slice(0, 8),
+                              })}
+                            />
+                          </label>
+                          <VendorCustomerAvatar
+                            name={booking.customer?.full_name || t("ui.bookings.guest")}
+                            src={booking.customer?.avatar_url}
+                            size="sm"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-semibold text-foreground">
+                              {booking.customer?.full_name || t("ui.bookings.guest")}
+                            </p>
+                            <div
+                              onClick={(event) => event.stopPropagation()}
+                              className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground"
+                            >
+                              <span className="truncate font-mono tabular-nums">{displayBookingId}</span>
+                              <VendorCopyButton
+                                value={displayBookingId}
+                                label={t("ui.bookings.copyBookingId", { id: displayBookingId })}
+                                copiedLabel={t("ui.bookings.bookingIdCopied", { id: displayBookingId })}
+                                onCopied={(id) => showFeedback("success", t("ui.bookings.bookingIdCopied", { id }))}
+                                onCopyError={(id) => showFeedback("error", t("ui.bookings.bookingIdCopyFailed", { id }))}
+                                alwaysVisible
+                              />
+                            </div>
+                          </div>
+                          <div className="shrink-0 text-right">
+                            <StatusBadge status={booking.status} />
+                            {booking.check_in_at && (
+                              <span className="mt-1 block text-[11px] tabular-nums text-muted-foreground">
+                                {new Intl.DateTimeFormat(locale, {
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                }).format(new Date(booking.check_in_at))}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      }
+                      footer={
+                        <div className="flex items-center justify-between gap-2" onClick={(event) => event.stopPropagation()}>
+                          <p className="whitespace-nowrap text-sm font-semibold tabular-nums text-foreground">
+                            {lineTotal > 0 ? formatMYR(lineTotal) : t("ui.bookings.freeToExplore")}
+                          </p>
+                          {booking.status === "confirmed" || booking.status === "in_use" ? (
+                            <button
+                              type="button"
+                              disabled={checkingIn || batchBusy}
+                              onClick={() => checkIn(booking.id)}
+                              title={t("ui.bookings.checkIn")}
+                              className="vp-btn-row-action inline-flex h-8 cursor-pointer items-center gap-1.5 px-3 text-xs font-semibold outline-none"
+                            >
+                              <CheckIcon size={14} className="vp-ico-tilt" aria-hidden="true" />
+                              <span>{t("ui.bookings.checkIn")}</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedBooking(booking)}
+                              className="inline-flex h-8 cursor-pointer items-center rounded-full px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-primary"
+                            >
+                              {t("ui.orders.viewDetails")}
+                            </button>
+                          )}
+                        </div>
+                      }
+                    >
+                      <div className="flex items-center gap-2.5 rounded-xl bg-[var(--vp-soft,#f3f4f6)] p-2.5 dark:bg-white/[0.04]">
+                        <CompactThumbnail
+                          src={productImageUrl(booking.slot?.products?.cover_url)}
+                          alt={productTitle}
+                          kind="experience"
+                          size="sm"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium text-foreground">{productTitle}</p>
+                          <p className="mt-0.5 text-xs tabular-nums text-muted-foreground">
+                            {stay || dateLabel(startsAt, locale, t("ui.bookings.noTime"))} · {quantity} {guests.toLowerCase()}
+                          </p>
+                          {showOutletColumn && bookingOutlet?.name && (
+                            <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                              {outletShortName(bookingOutlet.name)}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </VendorMobileRecordCard>
+                  );
+                })}
+              </div>
+            <div className="hidden overflow-x-auto xl:block">
               <div className="xl:min-w-[900px]">
                 <div className={`hidden ${reservationGridClass} items-center gap-4 border-b border-border bg-transparent px-1 py-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground xl:grid xl:px-2`}>
                   <div className="flex items-center">
@@ -1530,8 +1657,8 @@ function OperatingHoursPanel({
     });
   }
   const slotGridClass = outlets.length > 1
-    ? "md:grid-cols-[32px_minmax(220px,1.5fr)_minmax(130px,0.8fr)_144px_112px_90px]"
-    : "md:grid-cols-[32px_minmax(240px,1.8fr)_144px_112px_90px]";
+    ? "xl:grid-cols-[32px_minmax(220px,1.5fr)_minmax(130px,0.8fr)_144px_112px_90px]"
+    : "xl:grid-cols-[32px_minmax(240px,1.8fr)_144px_112px_90px]";
 
   return (
     <div
@@ -2023,88 +2150,154 @@ function OperatingHoursPanel({
                   label={t("ui.bookings.selectSlots")}
                   selectedCount={selectedSlotsOnPageCount}
                   pageCount={slots.length}
-                  className="xl:hidden md:hidden"
+                  className="xl:hidden"
                 />
-                <div className={`hidden ${slotGridClass} items-center gap-3 border-b border-border bg-transparent px-2 py-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground md:grid`}>
-                  <div className="flex items-center">
-                    <PageSelectionCheckbox
-                      checked={allSlotsOnPageSelected}
-                      indeterminate={someSlotsOnPageSelected}
-                      onChange={() => toggleSelectSlotsPage()}
-                      ariaLabel={t("ui.bookings.selectSlots")}
-                    />
-                  </div>
-                  <span>{t("ui.bookings.slotTime")}</span>
-                  {outlets.length > 1 && <span>{t("ui.bookings.outlet")}</span>}
-                  <span className="whitespace-nowrap">{t("ui.bookings.bookedCapacity")}</span>
-                  <span>{t("ui.bookings.slotStatus")}</span>
-                  <span className="text-right">{t("ui.orders.actionColumn")}</span>
-                </div>
-                <div className="divide-y divide-border">
+                <div data-mobile-slot-list className="grid gap-3 py-3 sm:grid-cols-2 xl:hidden">
                   {slots.map((slot) => {
                     const displayStatus = getSlotDisplayStatus(slot);
-                    const canCancel =
-                      slot.booked === 0 && displayStatus === "available";
+                    const canCancel = slot.booked === 0 && displayStatus === "available";
+                    const isSelected = selectedIds.includes(slot.id);
                     return (
-                      <article
+                      <VendorMobileRecordCard
                         key={slot.id}
-                        className={`vp-row-interactive grid gap-3 px-2 py-4.5 ${slotGridClass} md:items-center`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={selectedIds.includes(slot.id)}
-                          onChange={() => toggleSelected(slot.id)}
-                          aria-label={t("ui.bookings.selectSlot", {
-                            id: slotReference(slot),
-                          })}
-                        />
-                        <div className="min-w-0">
-                          <p className="truncate font-semibold text-foreground">
-                            {slot.products?.name || t("ui.bookings.experience")}
-                          </p>
-                          <p className="mt-1 whitespace-nowrap text-xs text-muted-foreground">
-                            {t("strictMigration.bookingReference", {
-                              date: dateLabel(
-                                slot.starts_at,
-                                locale,
-                                t("ui.bookings.noDate"),
-                              ),
-                              reference: slotReference(slot),
-                            })}
-                          </p>
-                        </div>
-                        {outlets.length > 1 && (
-                          <div className="text-xs text-muted-foreground">
-                            <p className="truncate font-medium text-foreground">
-                              {slot.outlets?.name || t("ui.bookings.outlet")}
-                            </p>
-                            <p className="mt-0.5 truncate">
-                              {slot.outlets?.city || slot.outlets?.state || ""}
-                            </p>
+                        className={isSelected ? "border-primary/40 bg-primary/[0.03] dark:bg-primary/10" : undefined}
+                        header={
+                          <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                            <label className="-ml-1.5 -mt-0.5 flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg hover:bg-muted/60">
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={() => toggleSelected(slot.id)}
+                                aria-label={t("ui.bookings.selectSlot", {
+                                  id: slotReference(slot),
+                                })}
+                              />
+                            </label>
+                            <div className="min-w-0 flex-1">
+                              <p className="break-words text-sm font-semibold leading-snug text-foreground">
+                                {slot.products?.name || t("ui.bookings.experience")}
+                              </p>
+                              {outlets.length > 1 && (
+                                <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                                  {slot.outlets?.name || t("ui.bookings.outlet")}
+                                </p>
+                              )}
+                            </div>
+                            <StatusBadge status={displayStatus} />
                           </div>
-                        )}
-                        <div>
-                          <p className="text-sm font-semibold tabular-nums text-foreground">
-                            {slot.booked}/{slot.capacity}
-                          </p>
+                        }
+                        footer={
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="text-xs text-muted-foreground">
+                              <span>{t("ui.bookings.bookedCapacity")}</span>{" "}
+                              <span className="font-semibold tabular-nums text-foreground">
+                                {slot.booked}/{slot.capacity}
+                              </span>
+                            </div>
+                            {canCancel && (
+                              <button
+                                type="button"
+                                onClick={() => cancelSlot(slot.id)}
+                                className="cursor-pointer text-xs font-semibold text-red-600 hover:underline dark:text-red-300"
+                              >
+                                {t("ui.bookings.cancel")}
+                              </button>
+                            )}
+                          </div>
+                        }
+                      >
+                        <div className="rounded-xl bg-[var(--vp-soft,#f3f4f6)] px-3 py-2 text-xs tabular-nums text-muted-foreground dark:bg-white/[0.04]">
+                          {t("strictMigration.bookingReference", {
+                            date: dateLabel(slot.starts_at, locale, t("ui.bookings.noDate")),
+                            reference: slotReference(slot),
+                          })}
                         </div>
-                        <div>
-                          <StatusBadge status={displayStatus} />
-                        </div>
-                        <div className="flex justify-end">
-                          {canCancel && (
-                            <button
-                              type="button"
-                              onClick={() => cancelSlot(slot.id)}
-                              className="cursor-pointer text-xs font-semibold text-red-600 dark:text-red-300 hover:underline"
-                            >
-                              {t("ui.bookings.cancel")}
-                            </button>
-                          )}
-                        </div>
-                      </article>
+                      </VendorMobileRecordCard>
                     );
                   })}
+                </div>
+                <div className="hidden overflow-x-auto xl:block">
+                  <div className={`grid ${slotGridClass} items-center gap-3 border-b border-border bg-transparent px-2 py-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground`}>
+                    <div className="flex items-center">
+                      <PageSelectionCheckbox
+                        checked={allSlotsOnPageSelected}
+                        indeterminate={someSlotsOnPageSelected}
+                        onChange={() => toggleSelectSlotsPage()}
+                        ariaLabel={t("ui.bookings.selectSlots")}
+                      />
+                    </div>
+                    <span>{t("ui.bookings.slotTime")}</span>
+                    {outlets.length > 1 && <span>{t("ui.bookings.outlet")}</span>}
+                    <span className="whitespace-nowrap">{t("ui.bookings.bookedCapacity")}</span>
+                    <span>{t("ui.bookings.slotStatus")}</span>
+                    <span className="text-right">{t("ui.orders.actionColumn")}</span>
+                  </div>
+                  <div className="divide-y divide-border">
+                    {slots.map((slot) => {
+                      const displayStatus = getSlotDisplayStatus(slot);
+                      const canCancel =
+                        slot.booked === 0 && displayStatus === "available";
+                      return (
+                        <article
+                          key={slot.id}
+                          className={`vp-row-interactive grid gap-3 px-2 py-4.5 ${slotGridClass} xl:items-center`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.includes(slot.id)}
+                            onChange={() => toggleSelected(slot.id)}
+                            aria-label={t("ui.bookings.selectSlot", {
+                              id: slotReference(slot),
+                            })}
+                          />
+                          <div className="min-w-0">
+                            <p className="truncate font-semibold text-foreground">
+                              {slot.products?.name || t("ui.bookings.experience")}
+                            </p>
+                            <p className="mt-1 whitespace-nowrap text-xs text-muted-foreground">
+                              {t("strictMigration.bookingReference", {
+                                date: dateLabel(
+                                  slot.starts_at,
+                                  locale,
+                                  t("ui.bookings.noDate"),
+                                ),
+                                reference: slotReference(slot),
+                              })}
+                            </p>
+                          </div>
+                          {outlets.length > 1 && (
+                            <div className="text-xs text-muted-foreground">
+                              <p className="truncate font-medium text-foreground">
+                                {slot.outlets?.name || t("ui.bookings.outlet")}
+                              </p>
+                              <p className="mt-0.5 truncate">
+                                {slot.outlets?.city || slot.outlets?.state || ""}
+                              </p>
+                            </div>
+                          )}
+                          <div>
+                            <p className="text-sm font-semibold tabular-nums text-foreground">
+                              {slot.booked}/{slot.capacity}
+                            </p>
+                          </div>
+                          <div>
+                            <StatusBadge status={displayStatus} />
+                          </div>
+                          <div className="flex justify-end">
+                            {canCancel && (
+                              <button
+                                type="button"
+                                onClick={() => cancelSlot(slot.id)}
+                                className="cursor-pointer text-xs font-semibold text-red-600 dark:text-red-300 hover:underline"
+                              >
+                                {t("ui.bookings.cancel")}
+                              </button>
+                            )}
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
                 </div>
               </>
             );

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { MouseEventHandler, ReactNode } from "react";
 import { cn } from "@/components/utils";
 
 interface VendorMobileRecordCardProps {
@@ -6,6 +6,7 @@ interface VendorMobileRecordCardProps {
   children: ReactNode;
   footer?: ReactNode;
   className?: string;
+  onClick?: MouseEventHandler<HTMLElement>;
 }
 
 export function VendorMobileRecordCard({
@@ -13,12 +14,14 @@ export function VendorMobileRecordCard({
   children,
   footer,
   className,
+  onClick,
 }: VendorMobileRecordCardProps) {
   return (
     <article
       data-mobile-record-card
+      onClick={onClick}
       className={cn(
-        "min-w-0 rounded-xl border border-border bg-card p-3 text-card-foreground",
+        "flex min-w-0 flex-col rounded-2xl border border-border bg-card p-3.5 text-card-foreground transition-colors sm:p-4",
         className,
       )}
     >
@@ -28,13 +31,13 @@ export function VendorMobileRecordCard({
       >
         {header}
       </header>
-      <div data-mobile-record-card-content className="mt-3 space-y-3">
+      <div data-mobile-record-card-content className="mt-3 flex-1 space-y-2.5">
         {children}
       </div>
       {footer ? (
         <footer
           data-mobile-record-card-footer
-          className="mt-3 border-t border-border pt-3"
+          className="mt-3 border-t border-border/80 pt-2.5"
         >
           {footer}
         </footer>

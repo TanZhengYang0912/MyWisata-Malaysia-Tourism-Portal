@@ -68,7 +68,8 @@
   --sidebar-foreground: #f8fafc;
 }
 
-.vendor-portal {
+.vendor-portal,
+[data-vp-filter-sheet] {
   --background: #ffffff;
   --foreground: #111827;
   --card: #ffffff;
@@ -158,7 +159,8 @@
    this must be a descendant selector. It used to be `.vendor-portal.dark`
    (both classes on one element), which never matched: the wrapper's light
    values then overrode the dark palette for the whole vendor portal. */
-.dark .vendor-portal {
+.dark .vendor-portal,
+.dark [data-vp-filter-sheet] {
   --background: #111318;
   --foreground: #f3f4f6;
   --card: #16181f;
@@ -191,22 +193,9 @@
      Protects Outlet Studio (.studio-workbench) from global pill overrides.
      ========================================================================= */
 
-  /* Slim borderless language selector inside the Vendor & Outlet canvas topbar */
-  body:has(.vendor-portal) [data-vendor-topbar] [data-slot="select-trigger"] {
+  /* Unified preferences trigger inside the Vendor & Outlet canvas topbar */
+  body:has(.vendor-portal) [data-vendor-topbar] button[data-vp-preferences="true"] {
     height: 2.125rem;
-    border: 0;
-    border-radius: 9999px;
-    background-color: transparent;
-    padding-inline: 0.75rem;
-    font-size: 0.75rem;
-    font-weight: 500;
-    color: var(--muted-foreground);
-    box-shadow: none;
-  }
-
-  body:has(.vendor-portal) [data-vendor-topbar] [data-slot="select-trigger"]:hover {
-    background-color: var(--muted);
-    color: var(--foreground);
   }
 
   /* Calm semantic dot + crisp text status badges strictly inside Vendor & Outlet Portal */
@@ -2093,10 +2082,10 @@ input[type="checkbox"]:disabled {
 /* =========================================================================
    Vendor & Outlet Portal — Liquid Glass Optical Material System
    Explicitly scoped to opted-in routes via [data-vp-shell], [data-vp-spotlight],
-   [data-vp-inspector], and .vp-slot-form. Fullscreen Outlet Studio, Shop Basic
-   Info editors, and non-Vendor portals remain completely isolated.
+   [data-vp-inspector], [data-vp-filter-sheet], and .vp-slot-form. Fullscreen
+   Outlet Studio, Shop Basic Info editors, and non-Vendor portals remain completely isolated.
    ========================================================================= */
-[data-vp-shell], [data-vp-spotlight], [data-vp-inspector], .vp-slot-form {
+[data-vp-shell], [data-vp-spotlight], [data-vp-inspector], [data-vp-filter-sheet], .vp-slot-form {
   --vp-sheet: #ffffff;
   --vp-canvas-bg: rgb(255 255 255 / 0.96);
   --vp-pane: rgb(255 255 255 / 0.88);
@@ -2124,7 +2113,7 @@ input[type="checkbox"]:disabled {
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   color: var(--foreground);
 }
-.dark :is([data-vp-shell], [data-vp-spotlight], [data-vp-inspector], .vp-slot-form) {
+.dark :is([data-vp-shell], [data-vp-spotlight], [data-vp-inspector], [data-vp-filter-sheet], .vp-slot-form) {
   --vp-sheet: #14161c;
   --vp-canvas-bg: rgb(20 22 28 / 0.95);
   --vp-pane: rgb(28 31 39 / 0.9);
@@ -2270,11 +2259,18 @@ input[type="checkbox"]:disabled {
 .dark [data-vp-shell] [data-vendor-topbar][data-scrolled] {
   box-shadow: 0 1px 0 var(--vp-line), 0 10px 28px rgb(0 0 0 / 0.4);
 }
-[data-vp-shell] [data-vendor-topbar] button:has(kbd) {
+[data-vp-shell] [data-vendor-topbar] button:has(kbd),
+[data-vp-shell] [data-vendor-topbar] button[data-vp-preferences="true"] {
+  border-color: transparent;
   background: var(--vp-pane);
   color: var(--foreground);
   box-shadow: var(--vp-edge);
   min-width: 0;
+}
+[data-vp-shell] [data-vendor-topbar] button[data-vp-preferences="true"][aria-expanded="true"] {
+  box-shadow:
+    inset 0 0 0 1.5px var(--primary),
+    0 0 0 3px color-mix(in srgb, var(--primary) 12%, transparent);
 }
 [data-vp-shell] [data-vendor-topbar] kbd { margin-left: 12px; }
 
@@ -2286,7 +2282,8 @@ input[type="checkbox"]:disabled {
   box-shadow: var(--vp-edge);
 }
 [data-vp-shell] .vp-btn-primary:not(:disabled),
-[data-vp-inspector] .vp-btn-primary:not(:disabled) {
+[data-vp-inspector] .vp-btn-primary:not(:disabled),
+[data-vp-filter-sheet] .vp-btn-primary:not(:disabled) {
   background: linear-gradient(170deg, #1d326b, #0f1b4c 58%, #0c1747);
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.36),
@@ -2294,7 +2291,7 @@ input[type="checkbox"]:disabled {
     0 0 0 1px rgb(1 0 102 / 0.24);
   color: #ffffff;
 }
-.dark :is([data-vp-shell], [data-vp-inspector]) .vp-btn-primary:not(:disabled) {
+.dark :is([data-vp-shell], [data-vp-inspector], [data-vp-filter-sheet]) .vp-btn-primary:not(:disabled) {
   background: linear-gradient(170deg, #32549c, #1a326f);
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.28),
@@ -2303,11 +2300,12 @@ input[type="checkbox"]:disabled {
   color: #f6f9ff;
 }
 [data-vp-shell] .vp-btn-primary:hover:not(:disabled),
-[data-vp-inspector] .vp-btn-primary:hover:not(:disabled) {
+[data-vp-inspector] .vp-btn-primary:hover:not(:disabled),
+[data-vp-filter-sheet] .vp-btn-primary:hover:not(:disabled) {
   filter: brightness(1.09);
 }
 [data-vp-shell] :is(button:not([role="tab"]), a, input, select, textarea):focus-visible,
-:is([data-vp-inspector], [data-vp-spotlight]) :is(button, a, input, select):focus-visible {
+:is([data-vp-inspector], [data-vp-spotlight], [data-vp-filter-sheet]) :is(button, a, input, select):focus-visible {
   outline: 2px solid color-mix(in srgb, var(--primary) 55%, transparent);
   outline-offset: 2px;
 }
@@ -2495,13 +2493,13 @@ input[type="checkbox"]:disabled {
 @media (min-width: 1024px) {
   [data-vp-dock] { left: calc(15rem + 12px); max-width: calc(100vw - 15rem - 24px); }
 }
-body:has([data-vp-dock], [data-vp-inspector], .vp-slot-form) [data-vp-shell] .vp-booking-heading .vp-btn-primary:not(:disabled) {
+body:has([data-vp-dock], [data-vp-inspector], [data-vp-filter-sheet], .vp-slot-form) [data-vp-shell] .vp-booking-heading .vp-btn-primary:not(:disabled) {
   color: var(--foreground);
   background: var(--vp-sheet);
   box-shadow: var(--vp-edge);
 }
 
-/* Level 4 — Focused Surfaces (Glass Inspector, Spotlight, Modal Dialogs) */
+/* Level 4 — Focused Surfaces (Glass Inspector, Filter Sheet, Spotlight, Modal Dialogs) */
 .vp-inspector-overlay, .vp-command-overlay {
   background: rgb(17 24 39 / 0.18);
   animation: vp-scrim-in 190ms ease-out;
@@ -2509,16 +2507,16 @@ body:has([data-vp-dock], [data-vp-inspector], .vp-slot-form) [data-vp-shell] .vp
 .dark :is(.vp-inspector-overlay, .vp-command-overlay) {
   background: rgb(0 0 0 / 0.6);
 }
-:is([data-vp-inspector], [data-vp-spotlight], .vp-slot-form) {
+:is([data-vp-inspector], [data-vp-spotlight], [data-vp-filter-sheet], .vp-slot-form) {
   background: var(--vp-sheet);
   border: 1px solid var(--vp-line);
   box-shadow: var(--vp-lift), 0 22px 68px rgb(17 24 39 / 0.14);
   border-radius: 22px;
 }
-.dark :is([data-vp-inspector], [data-vp-spotlight], .vp-slot-form) {
+.dark :is([data-vp-inspector], [data-vp-spotlight], [data-vp-filter-sheet], .vp-slot-form) {
   box-shadow: var(--vp-lift), 0 24px 72px rgb(0 0 0 / 0.62);
 }
-body:has([data-vp-material="glass"]) :is([data-vp-inspector], .vp-slot-form),
+body:has([data-vp-material="glass"]) :is([data-vp-inspector], [data-vp-filter-sheet], .vp-slot-form),
 [data-vp-spotlight="glass"] {
   background: var(--vp-pane);
   backdrop-filter: blur(28px) saturate(135%);
@@ -2535,6 +2533,140 @@ body:has([data-vp-material="glass"]) :is(.vp-inspector-overlay, .vp-command-over
 }
 [data-vp-inspector] footer { background: var(--vp-soft); }
 [data-vp-inspector][data-state="closed"] { animation: vp-inspect-out 210ms ease-in both; }
+[data-vp-filter-sheet] {
+  inset: 16px 16px auto auto;
+  translate: none;
+  width: min(404px, calc(100vw - 32px));
+  max-width: none;
+  height: auto;
+  max-height: calc(100dvh - 32px);
+  border-radius: 22px;
+  animation: vp-filter-in 240ms var(--vp-ease);
+}
+[data-vp-filter-sheet][data-state="closed"] {
+  animation: vp-filter-out 170ms ease-in both;
+}
+body:has([data-vp-material="solid"]) [data-vp-filter-sheet] {
+  background: var(--vp-sheet);
+  backdrop-filter: none;
+  --muted-foreground: #4b5563;
+}
+.dark body:has([data-vp-material="solid"]) [data-vp-filter-sheet] {
+  --muted-foreground: #d1d5db;
+}
+[data-vp-filter-sheet] .vp-filter-footer {
+  background: var(--vp-surface-tint);
+  border-top: 1px solid var(--vp-line);
+}
+body:has([data-vp-material="solid"]) [data-vp-filter-sheet] .vp-filter-footer {
+  background: var(--vp-soft);
+}
+[data-vp-filter-sheet] .vp-filter-close {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 9999px;
+  border: 0;
+  background: var(--vp-soft);
+  color: var(--muted-foreground);
+  transition: background-color 160ms ease, color 160ms ease, transform 160ms var(--vp-ease);
+}
+[data-vp-filter-sheet] .vp-filter-close:hover {
+  background: var(--vp-surface-tint-hover);
+  color: var(--foreground);
+}
+[data-vp-filter-sheet] .vp-filter-close:active {
+  transform: scale(0.94);
+}
+[data-vp-filter-sheet] .vp-filter-clear {
+  border-radius: 9999px;
+  color: var(--muted-foreground);
+  transition: background-color 160ms ease, color 160ms ease;
+}
+[data-vp-filter-sheet] .vp-filter-clear:hover {
+  background: var(--vp-soft);
+  color: var(--foreground);
+}
+/* Uses background-color (NOT background shorthand) to keep custom SVG select chevrons intact. */
+[data-vp-filter-sheet] .vp-filter-field {
+  height: 2.625rem;
+  width: 100%;
+  min-width: 0;
+  border-radius: 12px;
+  border: 0;
+  background-color: var(--vp-soft);
+  color: var(--foreground);
+  box-shadow: inset 0 0 0 1px var(--vp-line);
+  padding-inline: 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  transition: background-color 160ms ease, box-shadow 160ms ease, color 160ms ease;
+}
+[data-vp-filter-sheet] select.vp-filter-field {
+  padding-right: 2.25rem;
+  background-position: right 0.75rem center;
+}
+[data-vp-filter-sheet] .vp-filter-field:hover:not(:disabled):not(:focus) {
+  box-shadow: inset 0 0 0 1px rgb(17 24 39 / 0.14);
+}
+.dark [data-vp-filter-sheet] .vp-filter-field:hover:not(:disabled):not(:focus) {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16);
+}
+[data-vp-filter-sheet] .vp-filter-field:focus,
+[data-vp-filter-sheet] .vp-filter-field:focus-visible {
+  outline: none;
+  background-color: var(--vp-sheet);
+  box-shadow:
+    0 0 0 1.5px var(--primary),
+    0 0 0 4px color-mix(in srgb, var(--primary) 12%, transparent);
+}
+.dark [data-vp-filter-sheet] .vp-filter-field:focus,
+.dark [data-vp-filter-sheet] .vp-filter-field:focus-visible {
+  box-shadow:
+    0 0 0 1.5px var(--primary),
+    0 0 0 4px color-mix(in srgb, var(--primary) 18%, transparent);
+}
+[data-vp-filter-sheet] .vp-filter-field[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--destructive);
+}
+[data-vp-filter-sheet] .vp-filter-field[aria-invalid="true"]:focus,
+[data-vp-filter-sheet] .vp-filter-field[aria-invalid="true"]:focus-visible {
+  box-shadow:
+    0 0 0 1.5px var(--destructive),
+    0 0 0 4px color-mix(in srgb, var(--destructive) 16%, transparent);
+}
+[data-vp-filter-sheet] .vp-filter-option {
+  border-radius: 12px;
+  border: 0;
+  background: var(--vp-soft);
+  color: var(--muted-foreground);
+  box-shadow: inset 0 0 0 1px var(--vp-line);
+  transition: background-color 160ms ease, box-shadow 160ms ease, color 160ms ease, transform 140ms var(--vp-ease);
+}
+[data-vp-filter-sheet] .vp-filter-option:hover:not([aria-pressed="true"]) {
+  background: var(--vp-surface-tint-hover);
+  color: var(--foreground);
+  box-shadow: inset 0 0 0 1px rgb(17 24 39 / 0.13);
+}
+.dark [data-vp-filter-sheet] .vp-filter-option:hover:not([aria-pressed="true"]) {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.15);
+}
+[data-vp-filter-sheet] .vp-filter-option:active {
+  transform: scale(0.98);
+}
+[data-vp-filter-sheet] .vp-filter-option[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--primary) 8%, var(--vp-sheet));
+  color: var(--primary);
+  font-weight: 600;
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in srgb, var(--primary) 42%, transparent),
+    0 1px 2px rgb(15 27 76 / 0.06);
+}
+.dark [data-vp-filter-sheet] .vp-filter-option[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--primary) 16%, var(--vp-sheet));
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in srgb, var(--primary) 50%, transparent),
+    0 1px 2px rgb(0 0 0 / 0.25);
+}
 [data-vp-spotlight] { animation: vp-spot-in 220ms var(--vp-ease); }
 [data-vp-spotlight][data-state="closed"] { animation: vp-spot-out 160ms ease-in both; }
 :is(.vp-inspector-overlay, .vp-command-overlay)[data-state="closed"] { animation: vp-spot-out 200ms ease both; }
@@ -2547,11 +2679,20 @@ body:has([data-vp-material="glass"]) :is(.vp-inspector-overlay, .vp-command-over
     max-height: 90dvh;
     --vp-offscreen: translateY(calc(100% + 10px));
   }
+  [data-vp-filter-sheet] {
+    inset: auto 10px calc(10px + env(safe-area-inset-bottom));
+    width: calc(100% - 20px);
+    max-width: none;
+    max-height: 88dvh;
+    --vp-filter-offscreen: translateY(20px);
+  }
   [data-vp-dock] { border-radius: 22px; padding: 10px; gap: 6px; }
 }
 @keyframes vp-dock-in { from { opacity: 0; transform: translateY(105%) scale(0.94); } }
 @keyframes vp-inspect-in { from { transform: var(--vp-offscreen, translateX(calc(100% + 14px))); } }
 @keyframes vp-inspect-out { to { transform: var(--vp-offscreen, translateX(calc(100% + 14px))); } }
+@keyframes vp-filter-in { from { opacity: 0; transform: var(--vp-filter-offscreen, translateX(18px) scale(0.985)); } }
+@keyframes vp-filter-out { to { opacity: 0; transform: var(--vp-filter-offscreen, translateX(14px) scale(0.985)); } }
 @keyframes vp-spot-in { from { opacity: 0; scale: 0.96; } }
 @keyframes vp-spot-out { to { opacity: 0; } }
 
@@ -2614,7 +2755,7 @@ body:has([data-vp-material="glass"]) :is(.vp-inspector-overlay, .vp-command-over
 
 /* Restraint specular glint strictly on fine-pointer hover for glass chrome controls */
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  [data-vp-material="glass"] :is(.vp-btn-secondary, [data-vendor-topbar] button:has(kbd)):hover {
+  [data-vp-material="glass"] :is(.vp-btn-secondary, [data-vendor-topbar] button:has(kbd), [data-vendor-topbar] button[data-vp-preferences="true"]):hover {
     background: linear-gradient(115deg, var(--vp-pane), var(--vp-sheet), var(--vp-soft));
     background-size: 180% 100%;
     animation: vp-reflection 480ms var(--vp-ease) both;
@@ -2624,11 +2765,11 @@ body:has([data-vp-material="glass"]) :is(.vp-inspector-overlay, .vp-command-over
 
 /* =========================================================================
    Vendor & Outlet Portal — Tactile Micro-Motion & Bespoke Optical Signatures
-   Scoped strictly to [data-vp-shell] / [data-vp-inspector] / [data-vp-spotlight].
+   Scoped strictly to [data-vp-shell] / [data-vp-inspector] / [data-vp-filter-sheet] / [data-vp-spotlight].
    Protects [data-vp-solid-surface="true"], .studio-workbench, and -translate-y-1/2.
    ========================================================================= */
 
-[data-vp-shell], [data-vp-inspector], [data-vp-spotlight] {
+[data-vp-shell], [data-vp-inspector], [data-vp-filter-sheet], [data-vp-spotlight] {
   --vp-ease-tactile: cubic-bezier(0.34, 1.56, 0.64, 1);
   --vp-lift-y: -1.5px;
   --vp-press-scale: 0.975;
@@ -2647,7 +2788,7 @@ body:has([data-vp-material="glass"]) :is(.vp-inspector-overlay, .vp-command-over
     0 10px 22px -8px rgb(190 18 60 / 0.26),
     0 0 0 1px rgb(190 18 60 / 0.26);
 }
-.dark :is([data-vp-shell], [data-vp-inspector], [data-vp-spotlight]) {
+.dark :is([data-vp-shell], [data-vp-inspector], [data-vp-filter-sheet], [data-vp-spotlight]) {
   --vp-shadow-float:
     inset 0 1px 0 rgb(255 255 255 / 0.14),
     0 12px 28px -10px rgb(0 0 0 / 0.64),
@@ -2664,7 +2805,7 @@ body:has([data-vp-material="glass"]) :is(.vp-inspector-overlay, .vp-command-over
 
 /* 1. Crisp tactile hover float + springy active press on all interactive pills */
 @media (hover: hover) and (pointer: fine) {
-  :is([data-vp-shell], [data-vp-inspector]) :is(
+  :is([data-vp-shell], [data-vp-inspector], [data-vp-filter-sheet]) :is(
     .vp-btn-primary,
     .vp-btn-secondary,
     .vp-btn-secondary-active,
@@ -2676,11 +2817,11 @@ body:has([data-vp-material="glass"]) :is(.vp-inspector-overlay, .vp-command-over
   ):not(:disabled):not([aria-disabled="true"]):not([data-vp-no-lift]):not([class*="-translate-y-1/2"]):hover {
     transform: translateY(var(--vp-lift-y));
   }
-  :is([data-vp-shell], [data-vp-inspector]) .vp-btn-primary:not(:disabled):not([aria-disabled="true"]):hover,
-  :is([data-vp-shell], [data-vp-inspector]) [data-slot="button"][data-variant="default"]:not([data-tone="destructive"]):not(:disabled):not([aria-disabled="true"]):hover {
+  :is([data-vp-shell], [data-vp-inspector], [data-vp-filter-sheet]) .vp-btn-primary:not(:disabled):not([aria-disabled="true"]):hover,
+  :is([data-vp-shell], [data-vp-inspector], [data-vp-filter-sheet]) [data-slot="button"][data-variant="default"]:not([data-tone="destructive"]):not(:disabled):not([aria-disabled="true"]):hover {
     box-shadow: var(--vp-shadow-float-primary);
   }
-  :is([data-vp-shell], [data-vp-inspector]) :is(
+  :is([data-vp-shell], [data-vp-inspector], [data-vp-filter-sheet]) :is(
     .vp-btn-secondary,
     .vp-btn-secondary-active,
     .vp-toolbar-trigger,
@@ -2690,12 +2831,12 @@ body:has([data-vp-material="glass"]) :is(.vp-inspector-overlay, .vp-command-over
   ):not(:disabled):not([aria-disabled="true"]):hover {
     box-shadow: var(--vp-shadow-float);
   }
-  :is([data-vp-shell], [data-vp-inspector]) .vp-btn-danger:not(:disabled):not([aria-disabled="true"]):hover,
-  :is([data-vp-shell], [data-vp-inspector]) [data-slot="button"][data-tone="destructive"]:not(:disabled):not([aria-disabled="true"]):hover {
+  :is([data-vp-shell], [data-vp-inspector], [data-vp-filter-sheet]) .vp-btn-danger:not(:disabled):not([aria-disabled="true"]):hover,
+  :is([data-vp-shell], [data-vp-inspector], [data-vp-filter-sheet]) [data-slot="button"][data-tone="destructive"]:not(:disabled):not([aria-disabled="true"]):hover {
     box-shadow: var(--vp-shadow-float-danger);
   }
 }
-:is([data-vp-shell], [data-vp-inspector]) :is(
+:is([data-vp-shell], [data-vp-inspector], [data-vp-filter-sheet]) :is(
   .vp-btn-primary,
   .vp-btn-secondary,
   .vp-btn-secondary-active,
@@ -2710,7 +2851,7 @@ body:has([data-vp-material="glass"]) :is(.vp-inspector-overlay, .vp-command-over
 }
 
 /* 2. Automatic & Semantic Icon Choreography (hover + focus-visible parity) */
-:is([data-vp-shell], [data-vp-inspector]) :is(
+:is([data-vp-shell], [data-vp-inspector], [data-vp-filter-sheet]) :is(
   button,
   a,
   [role="button"],
@@ -2721,7 +2862,7 @@ body:has([data-vp-material="glass"]) :is(.vp-inspector-overlay, .vp-command-over
   transform-origin: center;
 }
 @media (hover: hover) and (pointer: fine) {
-  :is([data-vp-shell], [data-vp-inspector]) :is(
+  :is([data-vp-shell], [data-vp-inspector], [data-vp-filter-sheet]) :is(
     .vp-btn-primary,
     .vp-btn-secondary,
     .vp-btn-secondary-active,
@@ -2734,42 +2875,42 @@ body:has([data-vp-material="glass"]) :is(.vp-inspector-overlay, .vp-command-over
     transform: scale(1.08);
   }
 }
-:is([data-vp-shell], [data-vp-inspector]) :is(button, a, [role="button"], label, summary):not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) .vp-ico-spin:not(.animate-spin) {
+:is([data-vp-shell], [data-vp-inspector], [data-vp-filter-sheet]) :is(button, a, [role="button"], label, summary):not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) .vp-ico-spin:not(.animate-spin) {
   transform: rotate(180deg);
 }
-:is([data-vp-shell], [data-vp-inspector]) :is(button, a, [role="button"], label, summary):not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) .vp-ico-plus {
+:is([data-vp-shell], [data-vp-inspector], [data-vp-filter-sheet]) :is(button, a, [role="button"], label, summary):not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) .vp-ico-plus {
   transform: rotate(90deg) scale(1.08);
 }
-:is([data-vp-shell], [data-vp-inspector]) :is(button, a, [role="button"], label, summary):not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) .vp-ico-arrow-r {
+:is([data-vp-shell], [data-vp-inspector], [data-vp-filter-sheet]) :is(button, a, [role="button"], label, summary):not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) .vp-ico-arrow-r {
   transform: translateX(3px);
 }
-:is([data-vp-shell], [data-vp-inspector]) :is(button, a, [role="button"], label, summary):not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) .vp-ico-arrow-l {
+:is([data-vp-shell], [data-vp-inspector], [data-vp-filter-sheet]) :is(button, a, [role="button"], label, summary):not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) .vp-ico-arrow-l {
   transform: translateX(-3px);
 }
-:is([data-vp-shell], [data-vp-inspector]) :is(button, a, [role="button"], label, summary):not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) .vp-ico-arrow-ur {
+:is([data-vp-shell], [data-vp-inspector], [data-vp-filter-sheet]) :is(button, a, [role="button"], label, summary):not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) .vp-ico-arrow-ur {
   transform: translate(2px, -2px);
 }
-:is([data-vp-shell], [data-vp-inspector]) :is(button, a, [role="button"], label, summary):not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) .vp-ico-tilt {
+:is([data-vp-shell], [data-vp-inspector], [data-vp-filter-sheet]) :is(button, a, [role="button"], label, summary):not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) .vp-ico-tilt {
   transform: rotate(-12deg) scale(1.08);
 }
-:is([data-vp-shell], [data-vp-inspector]) :is(button, a, [role="button"], label, summary):not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) .vp-ico-close {
+:is([data-vp-shell], [data-vp-inspector], [data-vp-filter-sheet]) :is(button, a, [role="button"], label, summary):not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) .vp-ico-close {
   transform: rotate(90deg);
 }
-:is([data-vp-shell], [data-vp-inspector]) :is(button, a, [role="button"], label, summary):not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) .vp-ico-scan {
+:is([data-vp-shell], [data-vp-inspector], [data-vp-filter-sheet]) :is(button, a, [role="button"], label, summary):not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) .vp-ico-scan {
   transform: scale(1.12);
 }
-:is([data-vp-shell], [data-vp-inspector]) :is(button, a, [role="button"], label, summary):not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) .vp-ico-down {
+:is([data-vp-shell], [data-vp-inspector], [data-vp-filter-sheet]) :is(button, a, [role="button"], label, summary):not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) .vp-ico-down {
   transform: translateY(2px);
 }
 
 /* 3. Connected Action Groups, Magnetic Rows & Interactive Cards */
 @media (hover: hover) and (pointer: fine) {
-  :is([data-vp-shell], [data-vp-inspector]) .vp-action-group:has(> :is(button, a, label, details, [data-slot="button"]):hover)
+  :is([data-vp-shell], [data-vp-inspector], [data-vp-filter-sheet]) .vp-action-group:has(> :is(button, a, label, details, [data-slot="button"]):hover)
     > :is(button, a, label, details, [data-slot="button"]):not(:hover):not(:focus-visible):not(:disabled) {
     opacity: 0.78;
   }
 }
-:is([data-vp-shell], [data-vp-inspector]) .vp-action-group > :is(button, a, label, details, [data-slot="button"]):is(:hover, :focus-visible) {
+:is([data-vp-shell], [data-vp-inspector], [data-vp-filter-sheet]) .vp-action-group > :is(button, a, label, details, [data-slot="button"]):is(:hover, :focus-visible) {
   position: relative;
   z-index: 2;
 }
@@ -3055,16 +3196,17 @@ body:has([data-vp-material="glass"]) :is(.vp-inspector-overlay, .vp-command-over
 
 @media (prefers-reduced-motion: reduce) {
   [data-vp-shell] *, [data-vp-shell] *::before, [data-vp-shell] *::after,
-  [data-vp-spotlight], [data-vp-inspector], .vp-slot-form, .vp-inspector-overlay, .vp-command-overlay {
+  [data-vp-filter-sheet] *, [data-vp-filter-sheet] *::before, [data-vp-filter-sheet] *::after,
+  [data-vp-spotlight], [data-vp-inspector], [data-vp-filter-sheet], .vp-slot-form, .vp-inspector-overlay, .vp-command-overlay {
     transition: none !important;
     animation: none !important;
   }
-  :is([data-vp-shell], [data-vp-inspector]) :is(
+  :is([data-vp-shell], [data-vp-inspector], [data-vp-filter-sheet]) :is(
     .vp-btn-primary, .vp-btn-secondary, .vp-btn-secondary-active, .vp-btn-row-action, .vp-btn-danger,
-    .vp-toolbar-trigger, .vp-toolbar-trigger-active, [data-slot="button"], .vp-card-interactive
+    .vp-toolbar-trigger, .vp-toolbar-trigger-active, .vp-filter-option, .vp-filter-close, [data-slot="button"], .vp-card-interactive
   ):is(:hover, :active),
   [data-vp-shell] .group:hover .vp-calendar-leaf,
-  :is([data-vp-shell], [data-vp-inspector]) svg {
+  :is([data-vp-shell], [data-vp-inspector], [data-vp-filter-sheet]) svg {
     transform: none !important;
   }
 }

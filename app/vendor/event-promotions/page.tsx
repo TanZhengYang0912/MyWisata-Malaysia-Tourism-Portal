@@ -23,6 +23,7 @@ import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
 import { VendorPageHeader } from '@/components/vendor/vendor-page-header';
 import { EVENT_PROMOTION_LIMITS, eventPromotionSubmitSchema } from '@/lib/validation/vendor-schemas';
 import { eventPromotionFormErrors, type EventPromotionFormField } from '@/lib/vendor/event-promotion-form-errors';
+import { ImageUploadError, POSTER_IMAGE_TYPES, uploadVendorEventPoster } from '@/lib/media/prepare-image-upload';
 import styles from './page.module.css';
 
 interface EventPromotion {
@@ -49,7 +50,7 @@ const TITLE_MAX = EVENT_PROMOTION_LIMITS.titleMax;
 const DETAILS_MAX = EVENT_PROMOTION_LIMITS.detailsMax;
 // Focus order for the first invalid field after a blocked submit.
 const FIELD_INPUT_IDS: Array<[EventPromotionFormField, string | null]> = [['title', 'event-title'], ['details', 'event-details'], ['dates', null], ['posterUrl', 'event-image']];
-const POSTER_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const POSTER_TYPES = POSTER_IMAGE_TYPES;
 
 function dayCount(startDate: string, endDate: string): number {
   if (!startDate || !endDate) return 0;
@@ -125,19 +126,25 @@ export default function VendorEventPromotionsPage() {
     clearFieldError(field);
   }
 
+  function uploadErrorMessage(err: unknown): string {
+    if (err instanceof ImageUploadError) {
+      if (err.code === 'invalid_type') return t('ui.eventPromotions.uploadInvalidType');
+      if (err.code === 'too_large') return t('ui.eventPromotions.uploadTooLarge');
+      if (err.code === 'timeout') return t('ui.eventPromotions.uploadTimeout');
+      return err.message || t('ui.eventPromotions.uploadError');
+    }
+    return err instanceof Error && err.message ? err.message : t('ui.eventPromotions.uploadError');
+  }
+
   // Click-to-choose and drag-and-drop share this single upload request.
   async function uploadPoster(file: File) {
     if (!vendorId || uploading) return;
     setUploading(true);
     try {
-      const formData = new FormData();
-      formData.append('file', file);
-      const response = await fetch(`/api/vendors/${vendorId}/event-promotions/upload`, { method: 'POST', body: formData });
-      const body = await response.json() as { data?: { url?: string }; error?: { message?: string } };
-      if (!response.ok || !body.data?.url) throw new Error(body.error?.message ?? t('ui.eventPromotions.uploadError'));
-      updateField('posterUrl', body.data.url);
+      const result = await uploadVendorEventPoster(vendorId, file);
+      updateField('posterUrl', result.url);
     } catch (err) {
-      showFeedback('error', err instanceof Error ? err.message : t('ui.eventPromotions.uploadError'));
+      showFeedback('error', uploadErrorMessage(err));
     } finally {
       setUploading(false);
     }
@@ -152,13 +159,9 @@ export default function VendorEventPromotionsPage() {
   function handlePosterDrop(event: React.DragEvent<HTMLDivElement>) {
     event.preventDefault();
     setIsDragging(false);
+    if (uploading) return;
     const file = event.dataTransfer.files?.[0];
     if (!file) return;
-    // The server validates the type too; this only skips an upload that cannot succeed.
-    if (!POSTER_TYPES.includes(file.type)) {
-      showFeedback('error', t('ui.eventPromotions.uploadError'));
-      return;
-    }
     void uploadPoster(file);
   }
 
@@ -365,7 +368,7 @@ export default function VendorEventPromotionsPage() {
             </div>
             <div className={isPosterReady ? 'grid items-start gap-4 sm:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]' : 'space-y-2'}>
               <div
-                onDragEnter={(e) => { e.preventDefault(); setIsDragging(true); }}
+                onDragEnter={(e) => { e.preventDefault(); if (!uploading) setIsDragging(true); }}
                 onDragOver={(e) => e.preventDefault()}
                 onDragLeave={() => setIsDragging(false)}
                 onDrop={handlePosterDrop}
@@ -385,7 +388,10 @@ export default function VendorEventPromotionsPage() {
                   disabled={uploading}
                 />
                 {!isPosterReady && (
-                  <div className="pointer-events-none flex min-h-[124px] flex-col items-center justify-center gap-1.5 px-6 py-5 text-center sm:flex-row sm:gap-4 sm:text-left">
+                  <div
+                    aria-hidden={uploading || undefined}
+                    className={`pointer-events-none flex min-h-[124px] flex-col items-center justify-center gap-1.5 px-6 py-5 text-center transition-opacity duration-150 sm:flex-row sm:gap-4 sm:text-left ${uploading ? 'opacity-0' : 'opacity-100'}`}
+                  >
                     <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/8 text-primary">
                       <GalleryAddIcon size={20} aria-hidden="true" />
                     </span>
@@ -396,7 +402,7 @@ export default function VendorEventPromotionsPage() {
                   </div>
                 )}
                 {uploading && (
-                  <div className="absolute inset-0 grid place-items-center bg-card/75 text-sm font-semibold text-foreground" role="status">
+                  <div className="absolute inset-0 grid place-items-center bg-card/90 text-sm font-semibold text-foreground backdrop-blur-[2px]" role="status">
                     <span className="inline-flex items-center gap-2"><RefreshIcon className="animate-spin" size={16} aria-hidden="true" />{t('ui.eventPromotions.uploading')}</span>
                   </div>
                 )}

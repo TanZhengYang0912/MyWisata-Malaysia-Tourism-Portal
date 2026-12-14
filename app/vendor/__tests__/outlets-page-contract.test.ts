@@ -46,26 +46,50 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function renderShopPreview(isPublished: boolean) {
+async function renderShopPreview(isPublished: boolean, options?: { isHotel?: boolean }) {
+  const isHotel = Boolean(options?.isHotel);
   const pageDocument = { ...createDefaultOutletPageDocument("Baba House"), blocks: [] };
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
     const data = url.endsWith("/page")
       ? { isPublished, published: pageDocument, draft: pageDocument, publishedAt: isPublished ? "2026-10-01T00:00:00.000Z" : null }
-      : { items: [], pagination: { totalPages: 1 } };
+      : url.endsWith("/hotel-profile")
+        ? {
+            isHotel: true,
+            live: {
+              about: "Heritage boutique hotel",
+              amenityCodes: [],
+              checkInTime: "15:00",
+              checkOutTime: "12:00",
+              policies: "",
+              photos: [],
+            },
+            pending: null,
+            lastRejection: null,
+            amenities: [],
+          }
+        : { items: [], pagination: { totalPages: 1 } };
     return new Response(JSON.stringify({ data }), { status: 200, headers: { "Content-Type": "application/json" } });
   }));
 
   await act(async () => {
     root.render(React.createElement(OutletShopPreview, {
       vendorId: "vendor-1",
-      outlet: { id: "outlet-1", name: "Baba House", address: "Jonker Street", city: "Melaka", state: "Melaka" },
+      outlet: {
+        id: "outlet-1",
+        name: "Baba House",
+        address: "Jonker Street",
+        city: "Melaka",
+        state: "Melaka",
+        isAccommodationOutlet: isHotel,
+      },
       onEdit: () => undefined,
     }));
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 
-  return findElements(container, (element) => element.tagName === "BUTTON" && element.textContent.includes("shopPreview.editShopPage"))[0];
+  const expectedLabel = isHotel ? "shopPreview.editHotelProfile" : "shopPreview.editShopPage";
+  return findElements(container, (element) => element.tagName === "BUTTON" && element.textContent.includes(expectedLabel))[0];
 }
 
 describe("vendor outlets management affordances", () => {
@@ -76,6 +100,31 @@ describe("vendor outlets management affordances", () => {
     expect(container.textContent).toContain("shopPreview.customerPreview");
     expect(editButton?.getAttribute("class")).toContain("order-first");
     expect(editButton?.getAttribute("class")).toContain("w-full");
+  });
+
+  it("shows a single Edit Shop Page action without duplicate Studio link for non-hotel outlets", async () => {
+    const editButton = await renderShopPreview(false);
+
+    expect(editButton).toBeDefined();
+    expect(findElements(container, (element) => element.tagName === "A" && element.textContent.includes("shopPreview.openOutletStudio"))).toHaveLength(0);
+    expect(container.textContent).not.toContain("shopPreview.editHotelProfile");
+    expect(source).toContain("outlets[0].isAccommodationOutlet");
+    expect(source).toContain("/vendor/outlets/studio?outletId=${encodeURIComponent(outlets[0].id)}");
+  });
+
+  it("shows both Edit Hotel Profile and Open Outlet Studio actions for hotel outlets", async () => {
+    const editButton = await renderShopPreview(false, { isHotel: true });
+    const studioLinks = findElements(
+      container,
+      (element) => element.tagName === "A" && element.textContent.includes("shopPreview.openOutletStudio"),
+    );
+
+    expect(editButton).toBeDefined();
+    expect(editButton?.getAttribute("class")).toContain("order-first");
+    expect(editButton?.getAttribute("class")).toContain("w-full");
+    expect(studioLinks).toHaveLength(1);
+    expect(studioLinks[0]?.getAttribute("href")).toBe("/vendor/outlets/studio?outletId=outlet-1");
+    expect(container.textContent).not.toContain("shopPreview.editShopPage");
   });
 
   it("shows the public shop link only after the shop is published", async () => {

@@ -54,6 +54,7 @@ import {
 } from '@/components/vendor/vendor-primitives';
 import { MobileFilterToggle } from '@/components/vendor/compact-filter-bar';
 import { VendorListFilters } from '@/components/vendor/vendor-list-filters';
+import { VendorMobileRecordCard } from '@/components/vendor/mobile-record-card';
 
 interface VoucherData { id: string; code: string; name: string; voucher_type: string; discount_value: number; min_spend: number; max_uses: number | null; uses_count: number; valid_from: string | null; valid_until: string | null; is_active: boolean; status: string; vendor_review_status?: string | null; buy_quantity?: number | null; free_quantity?: number | null; product_id?: string | null; outlets?: { id?: string; name?: string; city?: string; state?: string } | null }
 interface VoucherAnalytics { voucherId: string; code: string; name: string; outletName: string; views: number; entries: number; applies: number; redemptions: number; uniqueCustomers: number; redemptionRate: number | null; discount: number; revenue: number; revenueImpact: number }
@@ -508,7 +509,7 @@ export default function VendorVouchersPage() {
       {bulkMessage && <div className="rounded-2xl border border-primary/10 bg-secondary/70 px-4 py-3 text-sm text-primary">{bulkMessage} <span className="ml-1 text-xs">{t('ui.vouchers.csvColumns')}</span></div>}
 
       <div data-voucher-workspace="summary">
-        <VendorMetricStrip ariaLabel={t('ui.vouchers.title')} items={summaryStripItems} />
+        <VendorMetricStrip ariaLabel={t('ui.vouchers.title')} items={summaryStripItems} className="gap-x-6 gap-y-2 sm:gap-x-10" />
       </div>
 
       {isVendorOwner && <BatchActionBar dock selectedCount={selectedIds.length} total={pagination.total} allFilteredSelected={allFilteredSelected} onSelectAllFiltered={() => { setAllFilteredSelected(true); setSelectedIds(vouchers.map((voucher) => voucher.id)); }} onClear={() => { setSelectedIds([]); setAllFilteredSelected(false); setBatchMessage(''); }} onApply={requestBatchAction} actions={[{ value: 'activate', label: t('ui.vouchers.activateSelected') }, { value: 'deactivate', label: t('ui.vouchers.deactivateSelected') }]} busy={batchBusy || actionBusy} message={batchMessage} />}
@@ -539,7 +540,11 @@ export default function VendorVouchersPage() {
         </div>
 
         {loading ? (
-          <div className="space-y-3 p-5">{Array.from({ length: 6 }).map((_, index) => <div key={index} className="h-14 animate-pulse rounded-xl bg-muted" />)}</div>
+          <div className="grid gap-3 py-3 sm:grid-cols-2 xl:grid-cols-1 xl:gap-3 xl:p-5">
+            {Array.from({ length: 6 }).map((_, index) => (
+              <div key={index} className="h-44 animate-pulse rounded-2xl bg-muted xl:h-14 xl:rounded-xl" />
+            ))}
+          </div>
         ) : vouchers.length === 0 ? (
           <div className="px-6 py-16 text-center text-sm text-muted-foreground">
             <SaleIcon className="mx-auto mb-3 text-primary opacity-30" size={32} aria-hidden="true" />
@@ -554,105 +559,230 @@ export default function VendorVouchersPage() {
               label={t('ui.vouchers.selectCurrentPage')}
               selectedCount={selectedOnPageCount}
               pageCount={vouchers.length}
-              className="lg:hidden"
             />
-            <div className="hidden grid-cols-[32px_minmax(185px,1.25fr)_minmax(190px,1.6fr)_116px_136px_108px_44px] items-center gap-4 border-b border-border bg-transparent px-2 py-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground lg:grid">
-              <div className="flex items-center">
-                <PageSelectionCheckbox
-                  checked={allOnPageSelected}
-                  indeterminate={someOnPageSelected}
-                  onChange={() => toggleSelectCurrentPage()}
-                  ariaLabel={t('ui.vouchers.selectCurrentPage')}
-                />
-              </div>
-              <span>{t('ui.vouchers.code')}</span>
-              <span>{t('ui.vouchers.campaign')}</span>
-              <span>{t('ui.vouchers.discount')}</span>
-              <span>{t('ui.vouchers.usage')}</span>
-              <span>{t('ui.vouchers.status')}</span>
-              <span className="text-right">{t('ui.vouchers.action')}</span>
-            </div>
 
-            <div className="divide-y divide-border">
+            {/* Mobile (< 640px: 1-col) & Tablet (640px-1279px: 2-col) voucher card grid */}
+            <div data-mobile-voucher-list className="grid gap-3 py-3 sm:grid-cols-2 xl:hidden">
               {vouchers.map((voucher) => {
                 const hasMinSpend = Number(voucher.min_spend) > 0;
+                const isSelected = selectedIds.includes(voucher.id);
+                const usagePercent = voucher.max_uses
+                  ? Math.min(100, Math.round((voucher.uses_count / voucher.max_uses) * 100))
+                  : 0;
+                const handleCardClick = (event: React.MouseEvent<HTMLElement>) => {
+                  if ((event.target as HTMLElement).closest('button, a, input, select, textarea, label')) return;
+                  setSelectedVoucher(voucher);
+                };
+
                 return (
-                  <article
+                  <VendorMobileRecordCard
                     key={voucher.id}
-                    onClick={() => setSelectedVoucher(voucher)}
-                    className="group vp-row-interactive grid cursor-pointer gap-3 px-2 py-4.5 lg:grid-cols-[32px_minmax(185px,1.25fr)_minmax(190px,1.6fr)_116px_136px_108px_44px] lg:items-center lg:gap-4"
+                    onClick={handleCardClick}
+                    className={
+                      isSelected
+                        ? 'cursor-pointer border-primary/35 bg-primary/[0.025] dark:bg-primary/[0.06]'
+                        : 'cursor-pointer hover:border-foreground/15'
+                    }
+                    header={
+                      <div className="flex w-full min-w-0 items-center gap-2">
+                        <label
+                          onClick={(event) => event.stopPropagation()}
+                          className="-ml-1.5 flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg hover:bg-muted/60"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => toggleSelected(voucher.id)}
+                            aria-label={t('ui.vouchers.selectVoucher', { code: voucher.code })}
+                          />
+                        </label>
+                        <div className="flex min-w-0 flex-1 items-center gap-1.5" onClick={(event) => event.stopPropagation()}>
+                          <span
+                            title={voucher.code}
+                            className="vp-ticket-stub block min-w-0 max-w-full truncate rounded-lg bg-primary/[0.08] px-2.5 py-1 font-mono text-xs font-semibold tracking-[0.05em] text-primary dark:bg-white/[0.09] dark:text-foreground"
+                          >
+                            {voucher.code}
+                          </span>
+                          <VendorCopyButton
+                            alwaysVisible
+                            value={voucher.code}
+                            label={t('ui.vouchers.copyCodeValue', { code: voucher.code })}
+                            copiedLabel={t('ui.vouchers.codeCopied', { code: voucher.code })}
+                            onCopied={(code) => showFeedback('success', t('ui.vouchers.codeCopied', { code }))}
+                            onCopyError={() => {
+                              setError(t('ui.vouchers.copyManual'));
+                              showFeedback('error', t('ui.vouchers.copyFailed'));
+                            }}
+                          />
+                        </div>
+                      </div>
+                    }
+                    footer={
+                      <div className="flex items-center justify-between gap-2">
+                        <StatusBadge status={voucher.status} />
+                        <button
+                          type="button"
+                          title={voucher.is_active ? t('ui.vouchers.deactivate') : t('ui.vouchers.activate')}
+                          aria-label={`${voucher.is_active ? t('ui.vouchers.deactivate') : t('ui.vouchers.activate')} ${voucher.code}`}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            requestToggle(voucher);
+                          }}
+                          className={`inline-flex h-8.5 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors active:scale-[0.97] motion-reduce:transform-none ${
+                            voucher.is_active
+                              ? 'text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-500/15'
+                              : 'text-primary hover:bg-secondary'
+                          }`}
+                        >
+                          {voucher.is_active ? <ToggleRightIcon size={16} aria-hidden="true" /> : <ToggleLeftIcon size={16} aria-hidden="true" />}
+                          <span>{voucher.is_active ? t('ui.vouchers.deactivate') : t('ui.vouchers.activate')}</span>
+                        </button>
+                      </div>
+                    }
                   >
-                    <div onClick={(event) => event.stopPropagation()}>
-                      <input type="checkbox" checked={selectedIds.includes(voucher.id)} onChange={() => toggleSelected(voucher.id)} aria-label={t('ui.vouchers.selectVoucher', { code: voucher.code })} />
-                    </div>
-
-                    <div className="flex min-w-0 items-center gap-1.5" onClick={(event) => event.stopPropagation()}>
-                      <span
-                        title={voucher.code}
-                        className="vp-ticket-stub block min-w-0 max-w-full truncate rounded-lg bg-primary/[0.08] px-3 py-1 font-mono text-xs font-semibold tracking-[0.06em] text-primary transition-colors group-hover:bg-primary/[0.13] dark:bg-white/[0.09] dark:text-foreground"
-                      >
-                        {voucher.code}
-                      </span>
-                      <VendorCopyButton
-                        value={voucher.code}
-                        label={t('ui.vouchers.copyCodeValue', { code: voucher.code })}
-                        copiedLabel={t('ui.vouchers.codeCopied', { code: voucher.code })}
-                        onCopied={(code) => showFeedback('success', t('ui.vouchers.codeCopied', { code }))}
-                        onCopyError={() => {
-                          setError(t('ui.vouchers.copyManual'));
-                          showFeedback('error', t('ui.vouchers.copyFailed'));
-                        }}
-                      />
-                    </div>
-
                     <div className="min-w-0">
-                      <p className="truncate font-semibold text-foreground">{voucher.name}</p>
+                      <p className="line-clamp-2 text-[14.5px] font-semibold leading-snug text-foreground">
+                        {voucher.name}
+                      </p>
                       {showOutletMeta && (
-                        <p className="mt-0.5 truncate text-xs text-muted-foreground">{voucher.outlets?.name || t('ui.vouchers.allOutlets')}</p>
+                        <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                          {voucher.outlets?.name || t('ui.vouchers.allOutlets')}
+                        </p>
                       )}
                     </div>
 
-                    <div className="min-w-0 text-sm font-semibold tabular-nums text-foreground">
-                      {discountLabel(voucher)}
-                      {hasMinSpend && (
-                        <span className="mt-0.5 block text-xs font-normal text-muted-foreground">
-                          {t('ui.vouchers.minimumAmount', { amount: formatMYRNumber(Number(voucher.min_spend)) })}
+                    <div className="rounded-xl bg-[var(--vp-soft,#f3f4f6)] px-3 py-2.5 dark:bg-white/[0.04]">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <div className="min-w-0">
+                          <span className="text-[15px] font-semibold tabular-nums text-foreground">
+                            {discountLabel(voucher)}
+                          </span>
+                          {hasMinSpend && (
+                            <span className="ml-1.5 text-xs text-muted-foreground">
+                              {t('ui.vouchers.minimumAmount', { amount: formatMYRNumber(Number(voucher.min_spend)) })}
+                            </span>
+                          )}
+                        </div>
+                        <span className="shrink-0 text-xs font-medium tabular-nums text-muted-foreground">
+                          {voucher.uses_count} {voucher.max_uses ? `/ ${voucher.max_uses}` : t('ui.vouchers.uses')}
                         </span>
-                      )}
-                    </div>
-
-                    <div className="min-w-0 text-xs tabular-nums text-muted-foreground">
-                      {voucher.uses_count} {voucher.max_uses ? `/ ${voucher.max_uses}` : t('ui.vouchers.uses')}
+                      </div>
                       {voucher.max_uses ? (
-                        <div className="vp-progress-rail mt-1.5 max-w-24">
-                          <div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${Math.min(100, Math.round((voucher.uses_count / voucher.max_uses) * 100))}%` }} />
+                        <div className="vp-progress-rail mt-2">
+                          <div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${usagePercent}%` }} />
                         </div>
                       ) : null}
-                      <span className="mt-1 block text-muted-foreground/80">
+                      <span className="mt-1.5 block text-[11.5px] text-muted-foreground/85">
                         {t('ui.vouchers.endsOn', { date: dateLabel(voucher.valid_until, locale, t('ui.vouchers.noEndDate')) })}
                       </span>
                     </div>
-
-                    <div>
-                      <StatusBadge status={voucher.status} />
-                    </div>
-
-                    <div className="flex justify-end" onClick={(event) => event.stopPropagation()}>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        title={voucher.is_active ? t('ui.vouchers.deactivate') : t('ui.vouchers.activate')}
-                        aria-label={`${voucher.is_active ? t('ui.vouchers.deactivate') : t('ui.vouchers.activate')} ${voucher.code}`}
-                        onClick={() => requestToggle(voucher)}
-                        className={voucher.is_active ? 'text-rose-600 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-500/10' : 'text-primary hover:bg-secondary'}
-                      >
-                        {voucher.is_active ? <ToggleRightIcon size={18} /> : <ToggleLeftIcon size={18} />}
-                      </Button>
-                    </div>
-                  </article>
+                  </VendorMobileRecordCard>
                 );
               })}
+            </div>
+
+            {/* Desktop (>= 1280px) data table */}
+            <div className="hidden overflow-x-auto xl:block">
+              <div className="xl:min-w-[880px]">
+                <div className="grid grid-cols-[32px_minmax(185px,1.25fr)_minmax(190px,1.6fr)_116px_136px_108px_44px] items-center gap-4 border-b border-border bg-transparent px-2 py-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+                  <div className="flex items-center">
+                    <PageSelectionCheckbox
+                      checked={allOnPageSelected}
+                      indeterminate={someOnPageSelected}
+                      onChange={() => toggleSelectCurrentPage()}
+                      ariaLabel={t('ui.vouchers.selectCurrentPage')}
+                    />
+                  </div>
+                  <span>{t('ui.vouchers.code')}</span>
+                  <span>{t('ui.vouchers.campaign')}</span>
+                  <span>{t('ui.vouchers.discount')}</span>
+                  <span>{t('ui.vouchers.usage')}</span>
+                  <span>{t('ui.vouchers.status')}</span>
+                  <span className="text-right">{t('ui.vouchers.action')}</span>
+                </div>
+
+                <div className="divide-y divide-border">
+                  {vouchers.map((voucher) => {
+                    const hasMinSpend = Number(voucher.min_spend) > 0;
+                    return (
+                      <article
+                        key={voucher.id}
+                        onClick={() => setSelectedVoucher(voucher)}
+                        className="group vp-row-interactive grid cursor-pointer grid-cols-[32px_minmax(185px,1.25fr)_minmax(190px,1.6fr)_116px_136px_108px_44px] items-center gap-4 px-2 py-4.5"
+                      >
+                        <div onClick={(event) => event.stopPropagation()}>
+                          <input type="checkbox" checked={selectedIds.includes(voucher.id)} onChange={() => toggleSelected(voucher.id)} aria-label={t('ui.vouchers.selectVoucher', { code: voucher.code })} />
+                        </div>
+
+                        <div className="flex min-w-0 items-center gap-1.5" onClick={(event) => event.stopPropagation()}>
+                          <span
+                            title={voucher.code}
+                            className="vp-ticket-stub block min-w-0 max-w-full truncate rounded-lg bg-primary/[0.08] px-3 py-1 font-mono text-xs font-semibold tracking-[0.06em] text-primary transition-colors group-hover:bg-primary/[0.13] dark:bg-white/[0.09] dark:text-foreground"
+                          >
+                            {voucher.code}
+                          </span>
+                          <VendorCopyButton
+                            value={voucher.code}
+                            label={t('ui.vouchers.copyCodeValue', { code: voucher.code })}
+                            copiedLabel={t('ui.vouchers.codeCopied', { code: voucher.code })}
+                            onCopied={(code) => showFeedback('success', t('ui.vouchers.codeCopied', { code }))}
+                            onCopyError={() => {
+                              setError(t('ui.vouchers.copyManual'));
+                              showFeedback('error', t('ui.vouchers.copyFailed'));
+                            }}
+                          />
+                        </div>
+
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-foreground">{voucher.name}</p>
+                          {showOutletMeta && (
+                            <p className="mt-0.5 truncate text-xs text-muted-foreground">{voucher.outlets?.name || t('ui.vouchers.allOutlets')}</p>
+                          )}
+                        </div>
+
+                        <div className="min-w-0 text-sm font-semibold tabular-nums text-foreground">
+                          {discountLabel(voucher)}
+                          {hasMinSpend && (
+                            <span className="mt-0.5 block text-xs font-normal text-muted-foreground">
+                              {t('ui.vouchers.minimumAmount', { amount: formatMYRNumber(Number(voucher.min_spend)) })}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="min-w-0 text-xs tabular-nums text-muted-foreground">
+                          {voucher.uses_count} {voucher.max_uses ? `/ ${voucher.max_uses}` : t('ui.vouchers.uses')}
+                          {voucher.max_uses ? (
+                            <div className="vp-progress-rail mt-1.5 max-w-24">
+                              <div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${Math.min(100, Math.round((voucher.uses_count / voucher.max_uses) * 100))}%` }} />
+                            </div>
+                          ) : null}
+                          <span className="mt-1 block text-muted-foreground/80">
+                            {t('ui.vouchers.endsOn', { date: dateLabel(voucher.valid_until, locale, t('ui.vouchers.noEndDate')) })}
+                          </span>
+                        </div>
+
+                        <div>
+                          <StatusBadge status={voucher.status} />
+                        </div>
+
+                        <div className="flex justify-end" onClick={(event) => event.stopPropagation()}>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            title={voucher.is_active ? t('ui.vouchers.deactivate') : t('ui.vouchers.activate')}
+                            aria-label={`${voucher.is_active ? t('ui.vouchers.deactivate') : t('ui.vouchers.activate')} ${voucher.code}`}
+                            onClick={() => requestToggle(voucher)}
+                            className={voucher.is_active ? 'text-rose-600 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-500/10' : 'text-primary hover:bg-secondary'}
+                          >
+                            {voucher.is_active ? <ToggleRightIcon size={18} /> : <ToggleLeftIcon size={18} />}
+                          </Button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
 
             <SharedPagination

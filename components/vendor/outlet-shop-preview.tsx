@@ -320,19 +320,22 @@ export default function OutletShopPreview({ vendorId, outlet, onEdit }: Props) {
               {t("shopPreview.publishToGoLive")}
             </span>
           )}
-          <Link
-            href={studioHref}
-            className="vp-btn-secondary inline-flex h-10 flex-1 items-center justify-center gap-1.5 px-3.5 text-sm font-semibold text-[#0F1B4C] sm:flex-none"
-          >
-            <PaletteIcon size={15} aria-hidden="true" />
-            {t("shopPreview.openOutletStudio")}
-          </Link>
+          {hotelProfile && (
+            <Link
+              href={studioHref}
+              className="vp-btn-secondary inline-flex h-10 flex-1 items-center justify-center gap-1.5 px-3.5 text-sm font-semibold text-[#0F1B4C] sm:flex-none"
+            >
+              <PaletteIcon size={15} aria-hidden="true" />
+              {t("shopPreview.openOutletStudio")}
+            </Link>
+          )}
           <button
             type="button"
             onClick={onEdit}
             className="vp-btn-primary order-first inline-flex h-10 w-full items-center justify-center gap-2 px-4 text-sm font-semibold sm:order-last sm:w-auto"
           >
-            <Pen2Icon size={15} /> {t("shopPreview.editShopPage")}
+            <Pen2Icon size={15} />{" "}
+            {hotelProfile ? t("shopPreview.editHotelProfile") : t("shopPreview.editShopPage")}
           </button>
         </div>
       </header>

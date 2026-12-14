@@ -30,6 +30,7 @@ import { formatDate, formatDateTime, formatMYR } from '@/lib/i18n/format';
 import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
 import { formatEventDateRange, formatEventHours } from '@/lib/promotion-campaigns/locations';
 import type { PromotionCampaignPublic } from '@/lib/promotion-campaigns/types';
+import { ImageUploadError, uploadVendorEventPoster } from '@/lib/media/prepare-image-upload';
 import { EventListingsManager, type RegistrationListing } from './event-listings-manager';
 import { PickupSlotsManager, type PickupSlot } from './pickup-slots-manager';
 import { EventStaffManager } from './event-staff-manager';
@@ -363,41 +364,43 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
     setEditing(true);
   }
 
+  function uploadErrorMessage(err: unknown): string {
+    if (err instanceof ImageUploadError) {
+      if (err.code === 'invalid_type') return t('ui.eventPromotions.uploadInvalidType');
+      if (err.code === 'too_large') return t('ui.eventPromotions.uploadTooLarge');
+      if (err.code === 'timeout') return t('ui.eventPromotions.uploadTimeout');
+      return err.message || t('ui.events.uploadError');
+    }
+    return err instanceof Error && err.message ? err.message : t('ui.events.uploadError');
+  }
+
   async function handlePosterChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
-    if (!file || !vendorId) return;
+    event.target.value = '';
+    if (!file || !vendorId || uploading) return;
     setUploading(true);
     try {
-      const formData = new FormData();
-      formData.append('file', file);
-      const response = await fetch(`/api/vendors/${vendorId}/event-promotions/upload`, { method: 'POST', body: formData });
-      const body = await response.json() as { data?: { url?: string }; error?: { message?: string } };
-      if (!response.ok || !body.data?.url) throw new Error(body.error?.message ?? t('ui.events.uploadError'));
-      setForm((prev) => ({ ...prev, stallPosterUrl: body.data!.url! }));
+      const result = await uploadVendorEventPoster(vendorId, file);
+      setForm((prev) => ({ ...prev, stallPosterUrl: result.url }));
     } catch (err) {
-      showFeedback('error', err instanceof Error ? err.message : t('ui.events.uploadError'));
+      showFeedback('error', uploadErrorMessage(err));
     } finally {
       setUploading(false);
-      event.target.value = '';
     }
   }
 
   async function handleNewProductImageChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
-    if (!file || !vendorId) return;
+    event.target.value = '';
+    if (!file || !vendorId || uploading) return;
     setUploading(true);
     try {
-      const formData = new FormData();
-      formData.append('file', file);
-      const response = await fetch(`/api/vendors/${vendorId}/event-promotions/upload`, { method: 'POST', body: formData });
-      const body = await response.json() as { data?: { url?: string }; error?: { message?: string } };
-      if (!response.ok || !body.data?.url) throw new Error(body.error?.message ?? t('ui.events.uploadError'));
-      setNewProductImage(body.data!.url!);
+      const result = await uploadVendorEventPoster(vendorId, file);
+      setNewProductImage(result.url);
     } catch (err) {
-      showFeedback('error', err instanceof Error ? err.message : t('ui.events.uploadError'));
+      showFeedback('error', uploadErrorMessage(err));
     } finally {
       setUploading(false);
-      event.target.value = '';
     }
   }
 

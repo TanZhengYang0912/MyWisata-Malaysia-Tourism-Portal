@@ -32,6 +32,7 @@ export const VENDOR_I18N_FILES = [
   'app/vendor/wallet/page.tsx',
   'components/layout/vendor-access-gate.tsx',
   'components/layout/vendor-header.tsx',
+  'components/layout/vendor-preferences-menu.tsx',
   'components/vendor/action-confirmation-dialog.tsx',
   'components/vendor/address-autocomplete.tsx',
   'components/vendor/ai-writing-assistant.tsx',

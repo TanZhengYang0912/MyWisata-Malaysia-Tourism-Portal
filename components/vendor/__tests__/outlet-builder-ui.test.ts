@@ -340,4 +340,16 @@ describe("outlet builder UI rules", () => {
     expect(canvasSource).toContain("alignSelf: previewBlock.heightMode === 'compact' ? 'start' : undefined");
     expect(schemaSource).toContain("heightMode: rawBlock.heightMode === 'compact' || rawBlock.heightMode === 'tall' ? rawBlock.heightMode : 'auto'");
   });
+
+  it("portals non-standalone Studio to window.document.body inside .vendor-portal and locks background scroll", () => {
+    const builderSource = readFileSync(
+      resolve(process.cwd(), "components/vendor/outlet-page-builder.tsx"),
+      "utf8",
+    );
+    expect(builderSource).toContain('import { createPortal } from "react-dom"');
+    expect(builderSource).toContain("window.document.body");
+    expect(builderSource).toContain('<div className="vendor-portal">{surface}</div>');
+    expect(builderSource).toContain('window.document.body.style.overflow = "hidden"');
+    expect(builderSource).not.toContain("createPortal(<div className=\"vendor-portal\">{surface}</div>, document.body)");
+  });
 });

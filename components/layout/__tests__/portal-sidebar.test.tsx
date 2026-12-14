@@ -204,4 +204,47 @@ describe("PortalSidebar", () => {
       expect(badgeCount).toBe(expectedBadge);
     }
   });
+
+  it("renders calm-variant collapsible section toggles and aggregated badges for Vendor & Outlet sidebars", () => {
+    mockNav.pathname = "/vendor/dashboard";
+    const sections: PortalSidebarSection[] = [
+      {
+        key: "overview",
+        label: "Overview",
+        collapsible: true,
+        defaultCollapsed: false,
+        items: [{ href: "/vendor/dashboard", label: "Dashboard", icon: Package }],
+      },
+      {
+        key: "operations",
+        label: "Operations",
+        collapsible: true,
+        defaultCollapsed: true,
+        items: [
+          { href: "/vendor/orders", label: "Orders", icon: Package, count: 4 },
+          { href: "/vendor/bookings", label: "Bookings", icon: Package, count: 2 },
+        ],
+      },
+    ];
+
+    const markup = renderToStaticMarkup(
+      <PortalSidebar
+        variant="calm"
+        portalName="Vendor Portal"
+        brandName="MYLawatan"
+        navigationLabel="Vendor navigation"
+        contextLabel="Vendor Owner"
+        storageKey="mw_vendor_sidebar_collapsed_v1"
+        sections={sections}
+      />,
+    );
+
+    expect(markup).toContain('data-sidebar-section-toggle="overview"');
+    expect(markup).toContain('data-sidebar-section-toggle="operations"');
+    expect(markup).toContain('aria-expanded="true"');
+    expect(markup).toContain('aria-expanded="false"');
+    expect(markup).toMatch(/data-sidebar-section-badge="operations"[^>]*>6</);
+    expect(markup).not.toContain("/vendor/orders");
+    mockNav.pathname = "/vendor/products";
+  });
 });

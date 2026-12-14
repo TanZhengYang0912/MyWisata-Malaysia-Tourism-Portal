@@ -21,6 +21,12 @@ export interface VendorAuthorizationOptions {
    * allowlist is pinned by app/api/__tests__/event-staff-access.contract.test.ts.
    */
   allowEventStaff?: boolean;
+  /**
+   * Skip fetching the owner's outlet IDs on routes that only verify vendor-level
+   * ownership (e.g. event poster uploads), saving a sequential database round trip.
+   * Defaults to true.
+   */
+  includeOutlets?: boolean;
 }
 
 const EVENT_VENDOR_FORBIDDEN = () => apiFail('EVENT_VENDOR_FORBIDDEN', 'This feature is not available to event vendors', 403);
@@ -165,15 +171,19 @@ export async function authorizeVendor(
     if (options.requireApproved && vendor.status !== 'approved') {
       return { ok: false, response: apiFail('FORBIDDEN', 'Vendor operations require an approved merchant', 403) };
     }
-    const { data: outlets, error } = await authDb.from('outlets').select('id').eq('vendor_id', vendorId);
-    if (error) return { ok: false, response: authDbFail('owner outlets lookup failed', error) };
+    let outletIds: string[] = [];
+    if (options.includeOutlets !== false) {
+      const { data: outlets, error } = await authDb.from('outlets').select('id').eq('vendor_id', vendorId);
+      if (error) return { ok: false, response: authDbFail('owner outlets lookup failed', error) };
+      outletIds = (outlets || []).map((outlet: { id: string }) => outlet.id);
+    }
     return {
       ok: true,
       access: {
         userId: user.id,
         vendorId,
         role: 'vendor_owner',
-        outletIds: (outlets || []).map((outlet: { id: string }) => outlet.id),
+        outletIds,
         isOwner: true,
         isOutletManager: false,
         eventLocationIds: [],

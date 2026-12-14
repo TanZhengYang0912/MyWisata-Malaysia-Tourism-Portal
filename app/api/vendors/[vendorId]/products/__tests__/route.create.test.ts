@@ -180,4 +180,88 @@ describe('POST /api/vendors/:vendorId/products child writes', () => {
     expect(mocks.revalidateTag).toHaveBeenCalledWith('activities', { expire: 0 });
   });
 
+  it.each(['product', 'food', 'digital'] as const)(
+    'rejects requiresBooking=true for non-bookable %s listings',
+    async (productType) => {
+      setup();
+
+      const response = await POST(
+        new Request(`http://localhost/api/vendors/${vendorId}/products`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            name: 'Invalid booking listing',
+            productType,
+            requiresBooking: true,
+            basePrice: 15,
+            outletId,
+          }),
+        }),
+        { params: Promise.resolve({ vendorId }) },
+      );
+
+      expect(response.status).toBe(422);
+      await expect(response.json()).resolves.toMatchObject({
+        data: null,
+        error: {
+          details: {
+            fieldErrors: {
+              requiresBooking: [expect.stringContaining('activities, experiences, and services')],
+            },
+          },
+        },
+      });
+    },
+  );
+
+  it('stores stock inventory and clears default_capacity for non-bookable activities', async () => {
+    const { db } = setup();
+    let productPayload: Record<string, unknown> | undefined;
+    let inventoryPayload: Record<string, unknown> | undefined;
+    const productInsert = query(
+      { data: { id: productId, status: 'inactive', review_status: 'pending_review' } },
+      { captureInsert: (value) => { productPayload = value as Record<string, unknown>; } },
+    );
+    const inventoryInsert = query(
+      { error: null },
+      { captureInsert: (value) => { inventoryPayload = value as Record<string, unknown>; } },
+    );
+    db.from.mockImplementation((table: string) => {
+      if (table === 'vendors') return query({ data: { id: vendorId, status: 'approved' } });
+      if (table === 'outlets') return query({ data: { id: outletId } });
+      if (table === 'products') return productInsert;
+      if (table === 'product_variants') return query({ data: { id: 'variant-1' }, error: null });
+      if (table === 'inventory') return inventoryInsert;
+      throw new Error(`Unexpected table ${table}`);
+    });
+
+    const response = await POST(
+      new Request(`http://localhost/api/vendors/${vendorId}/products`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          name: 'Open-dated Theme Park Pass',
+          productType: 'activity',
+          requiresBooking: false,
+          basePrice: 88,
+          availableStock: 40,
+          defaultCapacity: 25,
+          outletId,
+        }),
+      }),
+      { params: Promise.resolve({ vendorId }) },
+    );
+
+    expect(response.status).toBe(201);
+    expect(productPayload).toMatchObject({
+      product_type: 'activity',
+      requires_booking: false,
+      default_capacity: null,
+    });
+    expect(inventoryPayload).toMatchObject({
+      outlet_id: outletId,
+      quantity: 40,
+    });
+  });
+
 });

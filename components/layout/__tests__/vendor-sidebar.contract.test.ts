@@ -80,4 +80,13 @@ describe("Outlet Manager navigation", () => {
       }
     }
   });
+
+  it("enables collapsible sidebar groups with role-scoped persistence for vendor, outlet, and event vendor roles", () => {
+    expect(source).toContain("collapsible: true");
+    expect(source).toContain("defaultCollapsed: false");
+    expect(source).toContain("storageKey={sidebarStorageKey}");
+    expect(source).toContain("mw_event_vendor_sidebar_collapsed_v1");
+    expect(source).toContain("mw_outlet_sidebar_collapsed_v1");
+    expect(source).toContain("mw_vendor_sidebar_collapsed_v1");
+  });
 });
