@@ -251,7 +251,7 @@ export default function CustomerCalendarPage() {
                 </Link>
               </div>
               <div className="flex items-center justify-end gap-2 pb-2">
-                <Button variant="outline" onClick={goToToday} className="h-8 rounded-full border-slate-200/90 bg-white px-3 text-xs font-semibold text-primary hover:bg-secondary dark:border-border dark:bg-card">{tCustomer("ui.calendar.today")}</Button>
+                <Button variant="outline" onClick={goToToday} className="h-8 px-3 text-xs font-semibold">{tCustomer("ui.calendar.today")}</Button>
                 <button type="button" onClick={() => setFiltersOpen((open) => !open)} aria-expanded={filtersOpen} aria-controls="calendar-filters" className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition focus:outline-none focus:ring-2 focus:ring-primary/20 ${filtersOpen || hasFilters ? "border-primary bg-secondary text-primary" : "border-slate-200/90 bg-white text-muted-foreground hover:border-primary/30 hover:text-primary dark:border-border dark:bg-card"}`}><Filter size={13} /> {tCustomer("ui.calendar.filters")} {activeFilterCount > 0 && <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] text-white">{activeFilterCount}</span>}</button>
               </div>
             </nav>

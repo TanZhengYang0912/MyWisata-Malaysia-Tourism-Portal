@@ -683,7 +683,7 @@ export function KycReviewDetailContent({
               <div className="mt-4 grid gap-2">
                 <Button disabled={busy} onClick={() => openApproveConfirmation("primary")}><CheckSquare size={14} /> {t("kyc.detail.approve")}</Button>
                 <Button variant="outline" disabled={busy} onClick={() => beginReasonAction("request_info")}><MessageSquare size={14} /> {t("kyc.detail.requestInfo")}</Button>
-                <Button variant="outline" className="border-destructive text-destructive hover:bg-destructive/10" disabled={busy} onClick={() => beginReasonAction("reject")}><XCircle size={14} /> {t("kyc.detail.reject")}</Button>
+                <Button variant="danger" disabled={busy} onClick={() => beginReasonAction("reject")}><XCircle size={14} /> {t("kyc.detail.reject")}</Button>
                 {Boolean(detail.assignment.assignedTo) && !detail.assignment.isAssignedToCurrentUser && (
                   <Button variant="outline" disabled={busy} onClick={() => openApproveConfirmation("independent_second")}>
                     {t("kyc.confirm.independentReview")}

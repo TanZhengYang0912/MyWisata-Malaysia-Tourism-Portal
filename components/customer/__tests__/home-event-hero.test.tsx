@@ -53,7 +53,10 @@ describe("HomeEventHero", () => {
     await render([{ ...fiesta, posterUrl: "https://example.test/fiesta.jpg" }, heritage]);
     const section = findOne(container, (element) => element.tagName === "SECTION");
     expect(section.style["--hero-edge"]).toBe("14 22 48");
-    expect(link("ui.home.eventHero.viewEvent").getAttribute("class")).toContain("bg-[rgb(var(--hero-edge))]");
+    const viewEvent = link("ui.home.eventHero.viewEvent").getAttribute("class") ?? "";
+    expect(viewEvent).toContain("shadow-[inset_0_-4px_0_var(--accent)]");
+    expect(viewEvent).toContain("focus-visible:ring-accent");
+    expect(viewEvent).not.toContain("rounded-full");
   });
 
   it("renders the first campaign title, its View event link and one picker per campaign", async () => {

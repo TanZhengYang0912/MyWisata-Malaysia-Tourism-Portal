@@ -120,7 +120,7 @@ export default function HotelAmenitiesPage() {
             <div className="space-y-3 lg:hidden">
               {amenities.map((amenity) => <AdminMobileRecordCard key={amenity.code} header={<div className="flex min-w-0 flex-wrap items-start justify-between gap-2"><p className="break-all font-mono text-sm font-semibold">{amenity.code}</p><StatusBadge status={amenity.is_active ? "active" : "inactive"} /></div>}>
                 <div><p className="text-xs font-semibold text-muted-foreground">{t("hotelAmenities.table.labels")}</p><p className="mt-1 break-words text-sm">{amenity.label_en}</p><p className="break-words text-sm text-muted-foreground">{amenity.label_ms}</p><p className="break-words text-sm text-muted-foreground">{amenity.label_zh}</p></div>
-                <div className="flex justify-end"><Button size="sm" variant="outline" onClick={() => void toggleActive(amenity)}>{amenity.is_active ? t("hotelAmenities.actions.deactivate") : t("hotelAmenities.actions.activate")}</Button></div>
+                <div className="flex justify-end"><Button size="sm" variant={amenity.is_active ? "danger" : "outline"} onClick={() => void toggleActive(amenity)}>{amenity.is_active ? t("hotelAmenities.actions.deactivate") : t("hotelAmenities.actions.activate")}</Button></div>
               </AdminMobileRecordCard>)}
             </div>
             <div className="hidden overflow-x-auto lg:block">
@@ -140,7 +140,7 @@ export default function HotelAmenitiesPage() {
                     <td className="py-3 pr-3 text-muted-foreground">{amenity.label_en} · {amenity.label_ms} · {amenity.label_zh}</td>
                     <td className="py-3 pr-3"><StatusBadge status={amenity.is_active ? "active" : "inactive"} /></td>
                     <td className="py-3 pr-3 text-right">
-                      <Button size="sm" variant="outline" onClick={() => void toggleActive(amenity)}>
+                      <Button size="sm" variant={amenity.is_active ? "danger" : "outline"} onClick={() => void toggleActive(amenity)}>
                         {amenity.is_active ? t("hotelAmenities.actions.deactivate") : t("hotelAmenities.actions.activate")}
                       </Button>
                     </td>

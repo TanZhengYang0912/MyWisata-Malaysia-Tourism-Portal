@@ -7,7 +7,8 @@ import { ChevronLeft, ChevronRight, MapPin, RotateCcw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { DiscoveryResult } from "@/backend/core/types";
 import { MalaysiaStateOutline, stateAnchor } from "@/components/demo-map/malaysia-state-map";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "@/components/utils";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { DEMO_STATES } from "@/lib/demo-map/data";
 import { MALAYSIA_DESTINATIONS, selectListedDestinations, type MalaysiaDestination } from "@/lib/customer/malaysia-destinations";
@@ -33,9 +34,6 @@ type Postcard = {
   slot: number;
   rotation: number;
 };
-
-/** Both back actions: outlined, ink at rest, only text and border turn yellow on hover or press (the See more feel, D2). */
-const POSTCARD_PILL = "w-full min-h-10 rounded-full border border-current bg-transparent px-4 text-sm font-bold text-[color:var(--mw-paper-ink)] transition-colors hover:border-accent hover:bg-transparent hover:text-accent active:border-accent active:bg-transparent active:text-accent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
 
 /** A small fixed tilt per state, so the board looks pinned by hand but never shifts between renders. */
 function tilt(stateId: string) {
@@ -240,11 +238,11 @@ export function ExplorePostcardBoard({
           </div>
           <div className="mt-auto flex flex-col gap-2 self-stretch [--primary:var(--mw-paper-ink)]">
             {card.eventCount > 0 && (
-              <Button type="button" variant="outline" className={POSTCARD_PILL} onClick={() => { closeDialog(); onShowList(card.dest.state); }}>
+              <Button type="button" variant="outline" className="w-full" onClick={() => { closeDialog(); onShowList(card.dest.state); }}>
                 {t("ui.explore.postcard.seeInList")}
               </Button>
             )}
-            <Link href={card.seeAllHref} className={`inline-flex items-center justify-center ${POSTCARD_PILL}`}>
+            <Link href={card.seeAllHref} className={cn(buttonVariants({ variant: "outline" }), "w-full")}>
               {t("ui.explore.postcard.visitState", { state: localized.state })}
             </Link>
           </div>

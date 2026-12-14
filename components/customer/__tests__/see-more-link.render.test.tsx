@@ -24,19 +24,10 @@ describe("SeeMoreLink", () => {
     expect(renderToStaticMarkup(<SeeMoreLink href="/customer/events" />)).toContain('class="inline-flex min-h-10 shrink-0 items-center text-sm font-bold text-primary transition-colors hover:text-accent active:text-accent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"');
   });
 
-  it("can carry another label and an outline, keeping the See more type and hover colour", () => {
-    const markup = renderToStaticMarkup(<SeeMoreLink href="/customer/events" label="Get directions" outlined />);
+  it("can carry another label, keeping the See more type and hover colour", () => {
+    const markup = renderToStaticMarkup(<SeeMoreLink href="/customer/events" label="Get directions" />);
     expect(markup).toContain(">Get directions</a>");
-    expect(markup).toMatch(/class="[^"]*rounded-full[^"]*"/);
-    expect(markup).toMatch(/class="[^"]*\bborder\b[^"]*"/);
-    expect(markup).toMatch(/class="[^"]*px-4[^"]*"/);
-    expect(markup).toContain("hover:text-accent");
-  });
-
-  it("lets a page override the colour on a dark background", () => {
-    const markup = renderToStaticMarkup(<SeeMoreLink href="/customer/events" outlined className="text-white" />);
-    expect(markup).toContain("text-white");
-    expect(markup).not.toMatch(/class="[^"]*\btext-primary\b[^"]*"/);
+    expect(markup).not.toContain("rounded-full");
     expect(markup).toContain("hover:text-accent");
   });
 

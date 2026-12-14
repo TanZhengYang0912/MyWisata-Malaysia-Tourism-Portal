@@ -2585,12 +2585,7 @@
       "activityCount_one": "{{count}} aktiviti",
       "vendorCount_one": "{{count}} vendor",
       "localNotes": {
-        "eyebrow": "Pandangan tempatan",
         "title": "Nota Tempatan",
-        "description": "Pemerhatian praktikal daripada orang yang pernah meluangkan masa di {{place}}.",
-        "count_one": "{{count}} nota",
-        "count_other": "{{count}} nota",
-        "shareLabel": "Kongsi tip yang berguna",
         "placeholder": "Apakah yang boleh membantu pelawat seterusnya? Tulis dengan khusus dan hormat.",
         "guidance": "Jangan sertakan nombor telefon, butiran identiti atau maklumat peribadi yang sensitif.",
         "publish": "Terbitkan nota",
@@ -2598,14 +2593,9 @@
         "sortBy": "Isih nota",
         "newest": "Terkini",
         "oldest": "Terlama",
-        "collapse": "Runtuhkan",
         "noteLabel": "Tip tempatan",
-        "copyLink": "Salin pautan",
-        "copied": "Disalin",
-        "copyError": "Pautan nota tidak dapat disalin.",
         "loading": "Memuatkan nota tempatan…",
         "empty": "Belum ada nota tempatan. Kongsi tip praktikal pertama untuk pelawat seterusnya.",
-        "loadMore": "Muatkan lebih banyak nota",
         "delete": "Padam",
         "loadError": "Nota tempatan tidak dapat dimuatkan buat masa ini.",
         "publishError": "Nota anda tidak dapat diterbitkan. Semak dan cuba lagi.",
@@ -2625,7 +2615,11 @@
         "hoursAgo_one": "{{count}}j lalu",
         "hoursAgo_other": "{{count}}j lalu",
         "daysAgo_one": "{{count}}h lalu",
-        "daysAgo_other": "{{count}}h lalu"
+        "daysAgo_other": "{{count}}h lalu",
+        "shareTip": "Kongsi tip",
+        "pages": "Halaman nota",
+        "deleteConfirm": "Padam nota ini?",
+        "deleteNote": "Padam nota"
       }
     },
     "saved": {

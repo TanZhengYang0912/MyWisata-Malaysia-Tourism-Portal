@@ -51,7 +51,9 @@ describe("place page layout and copy", () => {
       "utf8",
     );
     expect(pageSource.match(/<PlaceAreaHero/g)).toHaveLength(2);
-    expect(pageSource).toContain('<SeeMoreLink outlined href={directionsHref} label={t("ui.actions.getDirections")} className="text-white" />');
+    expect(pageSource).toContain('buttonVariants({ variant: "onDark" })');
+    expect(pageSource).toContain("href={directionsHref}");
+    expect(pageSource).not.toContain("<SeeMoreLink outlined");
     expect(pageSource).not.toContain("visitor information");
     expect(pageSource).not.toContain("min-h-[330px]");
     expect(heroCss).toContain("prefers-reduced-motion");

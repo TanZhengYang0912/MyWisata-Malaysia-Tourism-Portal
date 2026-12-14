@@ -612,7 +612,7 @@ function AdminSupportContent() {
                       {speech.isListening ? <MicOff size={15} /> : <Mic size={15} />}
                     </button>
                   )}
-                  <Button size="icon" className="h-9 w-9 rounded-full shrink-0" onClick={sendReply} disabled={sending || uploading || (!reply.trim() && !pendingFile)}>
+                  <Button variant="icon" size="icon" className="h-9 w-9 shrink-0" onClick={sendReply} disabled={sending || uploading || (!reply.trim() && !pendingFile)}>
                     <Send size={14} />
                   </Button>
                 </div>

@@ -286,7 +286,7 @@ export default function EventRegistrationDetailPage({ params }: { params: Promis
                 <Button type="button" variant="outline" disabled={submittingAction !== null} onClick={() => requestReview("request_changes")}>
                   {t("eventRegistrations.actions.requestChanges")}
                 </Button>
-                <Button type="button" variant="outline" disabled={submittingAction !== null} onClick={() => requestReview("reject")}>
+                <Button type="button" variant="danger" disabled={submittingAction !== null} onClick={() => requestReview("reject")}>
                   {t("eventRegistrations.actions.reject")}
                 </Button>
               </div>

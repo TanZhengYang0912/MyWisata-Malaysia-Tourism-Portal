@@ -315,7 +315,7 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
               {error && <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-destructive">{error}</p>}
               {activeOrderId && <Button type="button" variant="outline" onClick={() => router.push(`/customer/orders/${activeOrderId}`)}>{t('checkoutSafety.reviewExisting')}</Button>}
 
-              <Button type="button" className="w-full rounded-full" disabled={submitting || !slot || maxQuantity < 1 || quantity > maxQuantity} onClick={() => void reserve()}>
+              <Button type="button" className="w-full" disabled={submitting || !slot || maxQuantity < 1 || quantity > maxQuantity} onClick={() => void reserve()}>
                 <CalendarCheck size={16} aria-hidden="true" />
                 {submitting ? t("ui.reserve.submitting") : isFree ? t("ui.reserve.confirmFree") : t("ui.reserve.pay", { amount: formatMYR(price * quantity) })}
               </Button>

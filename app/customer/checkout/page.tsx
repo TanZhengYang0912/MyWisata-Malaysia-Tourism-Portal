@@ -805,12 +805,12 @@ export default function CheckoutPage() {
                 <span>{checkoutErrorText}</span>
               </div>
               {activeOrderId && (
-                <Button type="button" variant="outline" size="sm" className="mt-3 rounded-full" onClick={() => router.push(`/customer/orders/${activeOrderId}`)}>
+                <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => router.push(`/customer/orders/${activeOrderId}`)}>
                   {tCustomer("checkoutSafety.reviewExisting")}
                 </Button>
               )}
               {checkoutRecovery === "orders" && !activeOrderId && (
-                <Button type="button" variant="outline" size="sm" className="mt-3 rounded-full" onClick={() => router.push(currentUser ? "/customer/orders" : "/customer/orders/access")}>
+                <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => router.push(currentUser ? "/customer/orders" : "/customer/orders/access")}>
                   {tCustomer("checkoutErrors.reviewOrder")}
                 </Button>
               )}
@@ -825,10 +825,10 @@ export default function CheckoutPage() {
               )}
               {checkoutRecovery === "wallet" && (
                 <div className="mt-3 flex gap-2 pl-6">
-                  <Button type="button" size="sm" className="rounded-full" onClick={() => router.push("/customer/wallet?topup=1")}>
+                  <Button type="button" size="sm" onClick={() => router.push("/customer/wallet?topup=1")}>
                     {tCustomer("ui.wallet.topUp")}
                   </Button>
-                  <Button type="button" size="sm" variant="outline" className="rounded-full" onClick={() => { setMethodId("stripe_card"); setCheckoutError(null); }}>
+                  <Button type="button" size="sm" variant="outline" onClick={() => { setMethodId("stripe_card"); setCheckoutError(null); }}>
                     {tCustomer("strictMigration.checkout.payByCard")}
                   </Button>
                 </div>
@@ -885,7 +885,7 @@ export default function CheckoutPage() {
             )}
 
             <Button
-              className="mt-5 h-12 w-full rounded-full text-sm font-semibold shadow-[0_6px_18px_-6px_rgba(1,0,102,0.45)]"
+              className="mt-5 h-12 w-full text-sm font-semibold"
               disabled={paying || Boolean(activeOrderId) || foodModeMissing || !pricingReady}
               onClick={() => void handlePay()}
             >

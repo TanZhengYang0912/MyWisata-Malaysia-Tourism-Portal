@@ -214,7 +214,7 @@ export default function AdminEventPromotionDetailPage({ params }: { params: Prom
                 <Button type="button" variant="outline" disabled={submittingAction !== null} onClick={() => requestReview("request_changes")}>
                   {t("eventPromotions.actions.requestChanges")}
                 </Button>
-                <Button type="button" variant="outline" disabled={submittingAction !== null} onClick={() => requestReview("reject")}>
+                <Button type="button" variant="danger" disabled={submittingAction !== null} onClick={() => requestReview("reject")}>
                   {t("eventPromotions.actions.reject")}
                 </Button>
               </div>

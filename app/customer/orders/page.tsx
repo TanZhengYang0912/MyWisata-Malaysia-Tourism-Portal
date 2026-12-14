@@ -302,7 +302,7 @@ export default function OrdersPage() {
               >
                 {tCustomer("ui.actions.clearFilters")}
               </button>
-              <Button type="button" className="h-10 flex-1 rounded-full font-semibold" disabled={invalidDateRange} onClick={() => setFiltersOpen(false)}>
+              <Button type="button" className="h-10 flex-1 font-semibold" disabled={invalidDateRange} onClick={() => setFiltersOpen(false)}>
                 {currentData ? tCustomer("ui.explore.showResultsCount", { count: total }) : tCustomer("ui.actions.apply")}
               </Button>
             </div>
@@ -318,7 +318,7 @@ export default function OrdersPage() {
         {error && (
           <div role="alert" className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/25 bg-destructive/5 px-4 py-3 text-sm text-destructive">
             <span>{error}</span>
-            <Button type="button" variant="outline" size="sm" className="rounded-full" onClick={refresh}>{tCustomer("ui.actions.retry")}</Button>
+            <Button type="button" variant="outline" size="sm" onClick={refresh}>{tCustomer("ui.actions.retry")}</Button>
           </div>
         )}
 
@@ -361,8 +361,8 @@ export default function OrdersPage() {
               title={hasFilters ? tCustomer("ui.orders.noMatch") : tCustomer("ui.states.noOrders")}
               description={hasFilters ? tCustomer("ui.orders.tryFilters") : tCustomer("ui.orders.emptyDescription")}
               action={hasFilters
-                ? <Button variant="outline" className="rounded-full" onClick={clearFilters}>{tCustomer("ui.actions.clearFilters")}</Button>
-                : <Link href="/customer"><Button className="rounded-full">{tCustomer("ui.actions.viewExperiences")}</Button></Link>}
+                ? <Button variant="outline" onClick={clearFilters}>{tCustomer("ui.actions.clearFilters")}</Button>
+                : <Link href="/customer"><Button>{tCustomer("ui.actions.viewExperiences")}</Button></Link>}
             />
           </div>
         ) : (

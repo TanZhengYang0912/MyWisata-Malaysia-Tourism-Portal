@@ -257,10 +257,10 @@ export function RefundRequestDialog({
           </div>
 
           <div className="flex items-center justify-end gap-2.5 border-t border-border pt-3.5">
-            <Button type="button" variant="outline" className="rounded-full" onClick={onCancel} disabled={submitting}>
+            <Button type="button" variant="outline" onClick={onCancel} disabled={submitting}>
               {t("ui.actions.cancel")}
             </Button>
-            <Button type="submit" disabled={submitting} className="rounded-full bg-primary font-semibold text-primary-foreground hover:bg-primary/90">
+            <Button type="submit" disabled={submitting} className="font-semibold">
               {submitting ? t("ui.states.submitting") : t("ui.orders.submitRefund")}
             </Button>
           </div>

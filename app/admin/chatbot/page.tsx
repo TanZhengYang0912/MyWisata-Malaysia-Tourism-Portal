@@ -504,7 +504,7 @@ export default function AdminChatbotPage() {
                 <Button size="sm" variant="outline" className="min-h-11 w-full sm:w-auto" onClick={() => startEdit(d)}>
                   {t("chatbot.actions.edit")}
                 </Button>
-                <Button size="sm" variant="outline" className="min-h-11 w-full sm:w-auto" onClick={() => toggleActive(d)}>
+                <Button size="sm" variant={d.isActive ? "danger" : "outline"} className="min-h-11 w-full sm:w-auto" onClick={() => toggleActive(d)}>
                   {d.isActive ? t("batchActions.deactivate") : t("batchActions.activate")}
                 </Button>
               </div>

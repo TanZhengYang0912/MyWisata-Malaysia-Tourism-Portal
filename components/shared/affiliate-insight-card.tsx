@@ -142,7 +142,7 @@ function AffiliateInsightCardContent({ scope, requiredCapability, nextPath, gate
           variant="outline"
           onClick={generate}
           disabled={loading}
-          className="h-8 rounded-full border-slate-200/90 bg-white px-3 text-xs font-medium hover:bg-slate-50 dark:border-border dark:bg-card"
+          className="h-8 px-3 text-xs font-medium"
         >
           <RefreshCw size={12} className={loading ? "animate-spin" : ""} aria-hidden="true" />
           {loading ? t("affiliate.insight.generating") : t("affiliate.insight.regenerate")}

@@ -2585,12 +2585,7 @@
       "activityCount_one": "{{count}} 项活动",
       "vendorCount_one": "{{count}} 个商家",
       "localNotes": {
-        "eyebrow": "当地视角",
         "title": "当地笔记",
-        "description": "来自曾在 {{place}} 停留过的人们的实用观察。",
-        "count_one": "{{count}} 条笔记",
-        "count_other": "{{count}} 条笔记",
-        "shareLabel": "分享实用贴士",
         "placeholder": "什么信息能帮助下一位访客？请写得具体并保持尊重。",
         "guidance": "请勿包含电话号码、身份证明或敏感个人信息。",
         "publish": "发布笔记",
@@ -2598,14 +2593,9 @@
         "sortBy": "排序笔记",
         "newest": "最新",
         "oldest": "最早",
-        "collapse": "收起",
         "noteLabel": "当地贴士",
-        "copyLink": "复制链接",
-        "copied": "已复制",
-        "copyError": "无法复制笔记链接。",
         "loading": "正在加载当地笔记…",
         "empty": "暂时还没有当地笔记。分享第一条实用贴士，帮助下一位访客。",
-        "loadMore": "加载更多笔记",
         "delete": "删除",
         "loadError": "暂时无法加载当地笔记。",
         "publishError": "无法发布你的笔记，请检查后重试。",
@@ -2625,7 +2615,11 @@
         "hoursAgo_one": "{{count}}小时前",
         "hoursAgo_other": "{{count}}小时前",
         "daysAgo_one": "{{count}}天前",
-        "daysAgo_other": "{{count}}天前"
+        "daysAgo_other": "{{count}}天前",
+        "shareTip": "分享小贴士",
+        "pages": "笔记页码",
+        "deleteConfirm": "删除这条笔记？",
+        "deleteNote": "删除笔记"
       }
     },
     "saved": {

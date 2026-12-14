@@ -292,7 +292,7 @@ export default function CustomerTicketDetailPage() {
                 {speech.isListening ? <MicOff size={15} /> : <Mic size={15} />}
               </button>
             )}
-            <Button size="icon" className="h-10 w-10 rounded-full shrink-0" onClick={sendReply} disabled={sending || uploading || (!reply.trim() && !pendingFile)}>
+            <Button variant="icon" size="icon" className="h-10 w-10 shrink-0" onClick={sendReply} disabled={sending || uploading || (!reply.trim() && !pendingFile)}>
               <Send size={14} aria-hidden="true" />
             </Button>
           </div>

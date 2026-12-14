@@ -423,7 +423,7 @@ export default function OrderDetailPage() {
     return (
       <div className="mx-auto max-w-5xl px-4 py-16 text-center sm:px-6">
         <p role="alert" className="text-sm text-destructive">{tCustomer("ui.orders.detailLoadError")}</p>
-        <Button className="mt-4 rounded-full" variant="outline" onClick={() => void loadOrder()}>{tCustomer("ui.actions.retry")}</Button>
+        <Button className="mt-4" variant="outline" onClick={() => void loadOrder()}>{tCustomer("ui.actions.retry")}</Button>
       </div>
     );
   }
@@ -521,7 +521,7 @@ export default function OrderDetailPage() {
           {(bookingsUnavailable || outletsUnavailable) && (
             <div role="status" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white px-5 py-3.5 text-sm text-muted-foreground dark:border-border dark:bg-card">
               <p>{tCustomer("ui.orders.relatedDetailsUnavailable")}</p>
-              <Button size="sm" variant="outline" className="rounded-full" onClick={() => void loadOrder()}>{tCustomer("ui.actions.retry")}</Button>
+              <Button size="sm" variant="outline" onClick={() => void loadOrder()}>{tCustomer("ui.actions.retry")}</Button>
             </div>
           )}
 
@@ -823,7 +823,7 @@ export default function OrderDetailPage() {
                     {paymentResumeState === "ready" && (
                       <Button
                         type="button"
-                        className="mt-3 h-10 w-full gap-2 rounded-full"
+                        className="mt-3 h-10 w-full gap-2"
                         onClick={handleContinuePayment}
                       >
                         <CreditCard size={15} />
@@ -836,7 +836,7 @@ export default function OrderDetailPage() {
                         <Button
                           type="button"
                           variant="outline"
-                          className="mt-3 h-10 w-full gap-2 rounded-full border-amber-300 text-amber-950 hover:bg-amber-100 dark:border-amber-800 dark:text-amber-100 dark:hover:bg-amber-900/40"
+                          className="mt-3 h-10 w-full gap-2"
                           onClick={() => void handleReviewCart()}
                         >
                           {tCustomer("ui.orders.reviewCart")}
@@ -849,7 +849,7 @@ export default function OrderDetailPage() {
                         <Button
                           type="button"
                           variant="outline"
-                          className="mt-3 h-10 w-full gap-2 rounded-full border-amber-300 text-amber-950 hover:bg-amber-100 dark:border-amber-800 dark:text-amber-100 dark:hover:bg-amber-900/40"
+                          className="mt-3 h-10 w-full gap-2"
                           onClick={() => window.location.reload()}
                         >
                           <RefreshCw size={14} />
@@ -863,7 +863,7 @@ export default function OrderDetailPage() {
                         <Button
                           type="button"
                           variant="outline"
-                          className="mt-3 h-10 w-full gap-2 rounded-full border-amber-300 text-amber-950 hover:bg-amber-100 dark:border-amber-800 dark:text-amber-100 dark:hover:bg-amber-900/40"
+                          className="mt-3 h-10 w-full gap-2"
                           onClick={handleContinuePayment}
                         >
                           <RefreshCw size={14} />
@@ -875,7 +875,7 @@ export default function OrderDetailPage() {
                     <Button
                       type="button"
                       variant="outline"
-                      className="mt-2 h-9 w-full rounded-full border-amber-300/80 text-xs"
+                      className="mt-2 h-9 w-full text-xs"
                       disabled={paymentResumeState === 'checking' || paymentResumeState === 'processing'}
                       onClick={() => void handleReviewCart(true)}
                     >

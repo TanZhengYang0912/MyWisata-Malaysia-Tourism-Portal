@@ -190,7 +190,7 @@ export function StaffJitPanel() {
           <div><p className="font-semibold text-foreground">{t("staffHome.jit.permission")}</p><p className="mt-1 text-sm text-muted-foreground">{t("staffHome.jit.stateDuration", { state: t(`staffHome.jit.states.${JIT_STATES.includes(item.state as typeof JIT_STATES[number]) ? item.state : "expired"}`), duration: t("staffHome.jit.minutes", { count: item.duration_minutes }) })}</p><p className="mt-1 max-w-2xl text-sm text-muted-foreground">{item.reason}</p></div>
           <div className="flex flex-wrap gap-2">
             {item.state === "approved" && <Button type="button" size="sm" disabled={busyId === item.id} onClick={() => void updateRequest(item, "activate")}>{t("staffHome.jit.activate")}</Button>}
-            {item.state === "pending" && <Button type="button" variant="outline" size="sm" disabled={busyId === item.id} onClick={() => void updateRequest(item, "withdraw")}>{t("staffHome.jit.withdraw")}</Button>}
+            {item.state === "pending" && <Button type="button" variant="danger" size="sm" disabled={busyId === item.id} onClick={() => void updateRequest(item, "withdraw")}>{t("staffHome.jit.withdraw")}</Button>}
             {item.state === "active" && <Button type="button" variant="outline" size="sm" disabled={busyId === item.id} onClick={() => void updateRequest(item, "end")}>{t("staffHome.jit.end")}</Button>}
           </div>
         </li>)}

@@ -20,7 +20,7 @@ import { PlaceList } from "@/components/customer/place-list";
 import { keepBookablePlaces } from "@/lib/customer/place-list";
 import { PlaceActivitySection } from "@/components/customer/place-activity-section";
 import { PlaceEventsSection } from "@/components/customer/place-events-section";
-import { SeeMoreLink } from "@/components/customer/see-more-link";
+import { buttonVariants } from "@/components/ui/button";
 import { selectPlaceEvents, type PlaceEvent } from "@/lib/customer/promotion-campaigns";
 import { getPublicPromotionCampaigns } from "@/lib/promotion-campaigns/public";
 import { PlaceCommunitySection } from "@/components/customer/place-community-section";
@@ -174,7 +174,7 @@ export default async function PlacePage({ params }: Props) {
           image={heroImage}
           imageAlt={place.name}
           focusX={getPlaceHeroFocusX(place)}
-          actions={<SeeMoreLink outlined href={directionsHref} label={t("ui.actions.getDirections")} className="text-white" />}
+          actions={<a href={directionsHref} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "onDark" })}>{t("ui.actions.getDirections")}</a>}
         />
       ) : (
         <PlaceAreaHero
@@ -265,7 +265,7 @@ export default async function PlacePage({ params }: Props) {
         </section>
       )}
 
-      <PlaceCommunitySection placeId={place.id} placeName={place.name} />
+      <PlaceCommunitySection placeId={place.id} />
 
       <NearbyOutlets outlets={nearbyBusinesses} maxRadiusKm={nearbyRadiusKm(place.level)} />
     </div>
