@@ -3,13 +3,20 @@ import { readFileSync } from 'node:fs';
 
 const mocks = vi.hoisted(() => ({
   constructEvent: vi.fn(),
+  transfersRetrieve: vi.fn(),
+  transfersCreateReversal: vi.fn(),
   rpc: vi.fn(),
   get: vi.fn(),
   enqueueWithdrawalEmail: vi.fn(),
+  enqueueUserTransactionEmail: vi.fn(),
+  emitVendorNotification: vi.fn(),
 }));
 
 vi.mock('@/lib/stripe', () => ({
-  stripe: { webhooks: { constructEvent: mocks.constructEvent } },
+  stripe: {
+    webhooks: { constructEvent: mocks.constructEvent },
+    transfers: { retrieve: mocks.transfersRetrieve, createReversal: mocks.transfersCreateReversal },
+  },
 }));
 vi.mock('@/lib/supabase/service', () => ({
   createServiceClient: vi.fn(() => ({
@@ -20,7 +27,11 @@ vi.mock('@/lib/supabase/service', () => ({
 vi.mock('@supabase/supabase-js', () => ({
   createClient: vi.fn(() => ({ rpc: mocks.rpc })),
 }));
-vi.mock('@/lib/email/events', () => ({ enqueueWithdrawalEmail: mocks.enqueueWithdrawalEmail }));
+vi.mock('@/lib/email/events', () => ({
+  enqueueWithdrawalEmail: mocks.enqueueWithdrawalEmail,
+  enqueueUserTransactionEmail: mocks.enqueueUserTransactionEmail,
+}));
+vi.mock('@/lib/vendor-notifications/emit', () => ({ emitVendorNotification: mocks.emitVendorNotification }));
 vi.mock('next/headers', () => ({
   headers: vi.fn(async () => new Headers({ 'stripe-signature': 'sig_test' })),
 }));
@@ -46,8 +57,14 @@ describe('POST /api/stripe/connect-webhook', () => {
       data: { object: { id: 'po_test' } },
     });
     mocks.rpc.mockResolvedValue({ data: { status: 'paid' }, error: null });
-    const maybeSingle = vi.fn().mockResolvedValue({ data: { id: 'w_test', user_id: 'u_test', amount: 100 }, error: null });
-    const eq = vi.fn(() => ({ maybeSingle }));
+    mocks.transfersRetrieve.mockResolvedValue({ id: 'tr_1', reversed: false });
+    mocks.transfersCreateReversal.mockResolvedValue({ id: 'trr_1' });
+    mocks.emitVendorNotification.mockResolvedValue(undefined);
+    const maybeSingle = vi.fn().mockResolvedValue({
+      data: { id: 'w_test', user_id: 'u_test', amount: 100, stripe_transfer_id: 'tr_1', destination_provider_reference: 'acct_1' },
+      error: null,
+    });
+    const eq = vi.fn(() => ({ eq: vi.fn(() => ({ maybeSingle })), maybeSingle }));
     mocks.get.mockReturnValue({ select: vi.fn(() => ({ eq })) });
   });
 
@@ -60,27 +77,137 @@ describe('POST /api/stripe/connect-webhook', () => {
       p_payout_id: 'po_test',
       p_status: 'paid',
     });
+    expect(mocks.rpc).toHaveBeenCalledWith('record_stripe_connect_payout_event', expect.objectContaining({
+      p_withdrawal_id: 'w_test',
+      p_provider_payout_id: 'po_test',
+      p_status: 'paid',
+    }));
   });
 
-  it('settles failed payouts through the guarded completion RPC', async () => {
+  it('reverses transfer before settling failed or canceled payouts and returns 500 on DB lookup failures', async () => {
     mocks.constructEvent.mockReturnValue({
-      type: 'payout.failed',
-      data: { object: { id: 'po_test' } },
+      type: 'payout.canceled',
+      account: 'acct_1',
+      data: { object: { id: 'po_test', amount: 10000, currency: 'myr' } },
     });
 
     const response = await POST(request());
 
     expect(response.status).toBe(200);
+    expect(mocks.transfersCreateReversal).toHaveBeenCalledWith('tr_1', {}, { idempotencyKey: 'reversal:w_test:po_test' });
     expect(mocks.rpc).toHaveBeenCalledWith('complete_withdrawal_payout', {
       p_withdrawal_id: 'w_test',
       p_payout_id: 'po_test',
       p_status: 'failed',
     });
+
+    const maybeSingleErr = vi.fn().mockResolvedValue({ data: null, error: { message: 'db down' } });
+    mocks.get.mockReturnValue({ select: vi.fn(() => ({ eq: vi.fn(() => ({ maybeSingle: maybeSingleErr })) })) });
+    const errResponse = await POST(request());
+    expect(errResponse.status).toBe(500);
   });
 
   it('records the normalized provider failure after restoring funds', () => {
     const source = readFileSync(new URL('../route.ts', import.meta.url), 'utf8');
     expect(source).toContain('normalizeProviderFailure');
     expect(source).toContain('record_withdrawal_payout_failure');
+  });
+
+  it('returns 500 when record_stripe_connect_payout_event returns an error object', async () => {
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === 'record_stripe_connect_payout_event') {
+        return { data: null, error: { message: 'proof write failed' } };
+      }
+      return { data: { status: 'paid' }, error: null };
+    });
+
+    const response = await POST(request());
+
+    expect(response.status).toBe(500);
+  });
+
+  it('reconciles via payout.metadata.withdrawal_id when stripe_payout_id is not yet attached', async () => {
+    const fallbackId = '11111111-1111-4111-8111-111111111111';
+    mocks.constructEvent.mockReturnValue({
+      id: 'evt_meta_1',
+      type: 'payout.paid',
+      account: 'acct_1',
+      data: { object: { id: 'po_missing', amount: 10000, currency: 'myr', metadata: { withdrawal_id: fallbackId } } },
+    });
+    const byPayoutId = vi.fn().mockResolvedValue({ data: null, error: null });
+    const byWithdrawalId = vi.fn().mockResolvedValue({
+      data: { id: fallbackId, user_id: 'u_test', amount: 100, status: 'processing', stripe_transfer_id: 'tr_1', stripe_payout_id: null, destination_provider_reference: 'acct_1' },
+      error: null,
+    });
+    mocks.get.mockReturnValue({
+      select: vi.fn(() => ({
+        eq: vi.fn((col: string) => ({
+          maybeSingle: col === 'stripe_payout_id' ? byPayoutId : byWithdrawalId,
+        })),
+      })),
+    });
+
+    const response = await POST(request());
+
+    expect(response.status).toBe(200);
+    expect(mocks.rpc).toHaveBeenCalledWith('attach_missing_stripe_connect_payout_id', {
+      p_withdrawal_id: fallbackId,
+      p_payout_id: 'po_missing',
+      p_transfer_id: null,
+    });
+    expect(mocks.rpc).toHaveBeenCalledWith('complete_withdrawal_payout', {
+      p_withdrawal_id: fallbackId,
+      p_payout_id: 'po_missing',
+      p_status: 'paid',
+    });
+  });
+
+  it('queues unmatched payout events for recovery instead of silently acknowledging', async () => {
+    mocks.constructEvent.mockReturnValue({
+      id: 'evt_unmatched_1',
+      type: 'payout.paid',
+      account: 'acct_1',
+      data: { object: { id: 'po_unknown', amount: 5000, currency: 'myr', metadata: {} } },
+    });
+    const emptyMaybeSingle = vi.fn().mockResolvedValue({ data: null, error: null });
+    mocks.get.mockReturnValue({
+      select: vi.fn(() => ({ eq: vi.fn(() => ({ maybeSingle: emptyMaybeSingle })) })),
+    });
+
+    const response = await POST(request());
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ received: true, queuedForRecovery: true });
+    expect(mocks.rpc).toHaveBeenCalledWith('enqueue_connect_payout_recovery_event', expect.objectContaining({
+      p_kind: 'unmatched_payout_event',
+      p_provider_event_id: 'evt_unmatched_1',
+      p_provider_payout_id: 'po_unknown',
+    }));
+  });
+
+  it('persists recovery event when transfer.reversed hits an already-paid withdrawal', async () => {
+    mocks.constructEvent.mockReturnValue({
+      id: 'evt_tr_rev_1',
+      type: 'transfer.reversed',
+      account: 'acct_1',
+      data: { object: { id: 'tr_paid_1', amount: 10000, currency: 'myr', reversed: true, amount_reversed: 10000 } },
+    });
+    const paidMaybeSingle = vi.fn().mockResolvedValue({
+      data: { id: 'w_paid_1', status: 'paid' },
+      error: null,
+    });
+    mocks.get.mockReturnValue({
+      select: vi.fn(() => ({ eq: vi.fn(() => ({ maybeSingle: paidMaybeSingle })) })),
+    });
+
+    const response = await POST(request());
+
+    expect(response.status).toBe(200);
+    expect(mocks.rpc).toHaveBeenCalledWith('enqueue_connect_payout_recovery_event', expect.objectContaining({
+      p_kind: 'paid_transfer_reversed',
+      p_provider_event_id: 'evt_tr_rev_1',
+      p_stripe_transfer_id: 'tr_paid_1',
+      p_withdrawal_id: 'w_paid_1',
+    }));
   });
 });

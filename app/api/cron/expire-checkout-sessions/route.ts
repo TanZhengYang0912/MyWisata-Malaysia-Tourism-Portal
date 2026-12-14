@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { runEventOperationalJob } from '@/lib/events/operational-job';
 import { NextResponse } from 'next/server';
 import { createServiceClient } from '@/lib/supabase/service';
@@ -28,6 +29,49 @@ async function expireDanglingStripeSessions(service: ReturnType<typeof createSer
     try {
       const session = await stripe.checkout.sessions.retrieve(providerPaymentId);
       if (session.payment_status === 'paid' || session.status === 'complete') {
+        const checkoutSessionId = session.metadata?.checkout_session_id;
+        if (
+          typeof checkoutSessionId === 'string'
+          && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(checkoutSessionId)
+          && typeof session.amount_total === 'number'
+          && session.amount_total > 0
+          && session.currency
+        ) {
+          const { error: envError } = await service.rpc('mark_checkout_payment_environment', {
+            p_checkout_session_id: checkoutSessionId,
+            p_provider_payment_id: session.id,
+            p_is_live: session.livemode === true,
+          });
+          if (envError) {
+            log('warn', '[cron/expire-checkout-sessions] failed to mark Stripe environment for paid session', { paymentId: row.id, error: envError.message });
+            continue;
+          }
+          const { error: settleError } = await service.rpc('settle_provider_checkout', {
+            p_checkout_session_id: checkoutSessionId,
+            p_provider: 'stripe',
+            p_outcome: 'succeeded',
+            p_provider_payment_id: session.id,
+            p_provider_event_id: `expire-recover:${session.id}`,
+            p_payload_sha256: createHash('sha256').update(JSON.stringify({
+              stripeSessionId: session.id,
+              paymentStatus: session.payment_status,
+              amountTotal: session.amount_total,
+              currency: session.currency,
+              checkoutSessionId,
+            })).digest('hex'),
+            p_amount_sen: session.amount_total,
+            p_currency: session.currency.toUpperCase(),
+          });
+          if (settleError) {
+            log('warn', '[cron/expire-checkout-sessions] failed to settle paid Stripe session', { paymentId: row.id, error: settleError.message });
+            continue;
+          }
+        }
+        const stampedAt = new Date().toISOString();
+        await service
+          .from('payments')
+          .update({ provider_session_expired_at: stampedAt, updated_at: stampedAt })
+          .eq('id', row.id);
         log('warn', '[cron/expire-checkout-sessions] cancelled/failed payment has paid Stripe session', {
           paymentId: row.id,
         });

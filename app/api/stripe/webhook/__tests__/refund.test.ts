@@ -27,7 +27,7 @@ import { POST } from '../route';
 
 function stripeRefundEvent(
   type: 'refund.created' | 'refund.updated' | 'refund.failed',
-  status: 'pending' | 'succeeded' | 'failed',
+  status: 'pending' | 'requires_action' | 'succeeded' | 'failed' | 'canceled',
 ) {
   return {
     id: 'evt_refund_test',
@@ -39,7 +39,7 @@ function stripeRefundEvent(
         status,
         amount: 2800,
         currency: 'myr',
-        failure_reason: status === 'failed' ? 'failed_to_process' : null,
+        failure_reason: status === 'failed' || status === 'canceled' ? 'failed_to_process' : null,
         metadata: { mylawatan_refund_id: REFUND_ID } as Record<string, string>,
       },
     },
@@ -66,9 +66,11 @@ describe('POST /api/stripe/webhook refund outcomes', () => {
 
   it.each([
     ['refund.created', 'pending', 'pending'],
+    ['refund.updated', 'requires_action', 'pending'],
     ['refund.updated', 'succeeded', 'succeeded'],
+    ['refund.updated', 'canceled', 'failed'],
     ['refund.failed', 'failed', 'failed'],
-  ] as const)('records a signed %s event as %s', async (type, status, outcome) => {
+  ] as const)('records a signed %s event (%s -> %s)', async (type, status, outcome) => {
     mocks.constructEvent.mockReturnValue(stripeRefundEvent(type, status));
 
     const response = await POST(request());
@@ -79,10 +81,11 @@ describe('POST /api/stripe/webhook refund outcomes', () => {
       p_refund_id: REFUND_ID,
       p_provider_refund_id: 're_test_refund',
       p_outcome: outcome,
+      p_provider_status: status,
       p_amount_sen: 2800,
       p_currency: 'MYR',
-      p_failure_code: status === 'failed' ? 'failed_to_process' : null,
-      p_failure_message: status === 'failed' ? 'Stripe could not complete this refund.' : null,
+      p_failure_code: status === 'failed' || status === 'canceled' ? 'failed_to_process' : null,
+      p_failure_message: outcome === 'failed' ? 'Stripe could not complete this refund.' : null,
       p_actor_id: null,
       p_note: null,
       p_event_id: 'evt_refund_test',

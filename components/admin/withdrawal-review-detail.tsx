@@ -3,7 +3,7 @@
 import { useVisibleReviewRefresh } from "@/hooks/use-visible-review-refresh";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, ShieldCheck } from "lucide-react";
+import { AlertTriangle, BellRing, CheckCircle2, ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { StaffStepUp } from "@/components/admin/staff-step-up";
 import { AdminConfirmDialog } from "@/components/admin/confirm-dialog";
@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { DEFAULT_LOCALE, isAppLocale } from "@/lib/i18n/locale";
 import { formatMYRFromSen } from "@/lib/i18n/format";
 import type { AdminSettlementProof } from "@/lib/payouts/settlement-proof";
-import type { WithdrawalAvailableAction } from "@/lib/wallet/withdrawal-capabilities";
+import { isAccountSetupFailure, type WithdrawalAvailableAction } from "@/lib/wallet/withdrawal-capabilities";
 import type { WithdrawalReviewDetail as WithdrawalReviewDetailData, WithdrawalReviewLedgerRow } from "@/lib/wallet/withdrawal-review";
 import { isWalletReasonCategory, WALLET_REASON_CATEGORIES, type WalletReasonAction } from "@/lib/validation/wallet-reason-schemas";
 
@@ -23,16 +23,21 @@ type AssistantReview = {
   moderationCredential: string;
 };
 
+type ReconcileOutcome = "unlock" | "paid" | "failed";
+
 type PendingConfirmation = {
   action: WithdrawalAvailableAction;
   reasonCategory: string;
   reason: string;
+  outcome?: ReconcileOutcome;
   moderationCredential?: string;
   advisoryAccepted?: boolean;
 };
 
 const DECISION_COPY: Record<WithdrawalAvailableAction, { labelKey: string; descriptionKey: string; consequenceKey: string; placeholderKey: string }> = {
   approve: { labelKey: "withdrawals.decisions.approve.label", descriptionKey: "withdrawals.decisions.approve.description", consequenceKey: "withdrawals.decisions.approve.consequence", placeholderKey: "withdrawals.decisions.approve.placeholder" },
+  "retry-payout": { labelKey: "withdrawals.decisions.retryPayout.label", descriptionKey: "withdrawals.decisions.retryPayout.description", consequenceKey: "withdrawals.decisions.retryPayout.consequence", placeholderKey: "withdrawals.decisions.retryPayout.placeholder" },
+  "reconcile-payout": { labelKey: "withdrawals.decisions.reconcilePayout.label", descriptionKey: "withdrawals.decisions.reconcilePayout.description", consequenceKey: "withdrawals.decisions.reconcilePayout.consequence", placeholderKey: "withdrawals.decisions.reconcilePayout.placeholder" },
   hold: { labelKey: "withdrawals.decisions.hold.label", descriptionKey: "withdrawals.decisions.hold.description", consequenceKey: "withdrawals.decisions.hold.consequence", placeholderKey: "withdrawals.decisions.hold.placeholder" },
   reject: { labelKey: "withdrawals.decisions.reject.label", descriptionKey: "withdrawals.decisions.reject.description", consequenceKey: "withdrawals.decisions.reject.consequence", placeholderKey: "withdrawals.decisions.reject.placeholder" },
   resume: { labelKey: "withdrawals.decisions.resume.label", descriptionKey: "withdrawals.decisions.resume.description", consequenceKey: "withdrawals.decisions.resume.consequence", placeholderKey: "withdrawals.decisions.resume.placeholder" },
@@ -49,10 +54,11 @@ const DECISION_REASON_COPY: Record<WalletReasonAction, Record<string, string>> =
 };
 
 const ENUM_VALUE_KEYS: Record<string, string> = {
-  approve: "withdrawals.decisions.approve.label", approved: "withdrawals.status.approved", completed: "withdrawals.status.completed", credit: "withdrawals.enumValues.credit", debit: "withdrawals.enumValues.debit", earnings: "withdrawals.enumValues.earnings", earnings_confirm: "withdrawals.enumValues.earningsConfirm", earnings_pending: "withdrawals.enumValues.earningsPending", earnings_reverse: "withdrawals.enumValues.earningsReverse", failed: "withdrawals.status.failed", fraud_override: "withdrawals.decisions.fraudOverride.label", high: "withdrawals.risk.high", hold: "withdrawals.decisions.hold.label", low: "withdrawals.risk.low", paid: "withdrawals.status.paid", pending: "withdrawals.status.pending", pending_earnings: "withdrawals.enumValues.pendingEarnings", pending_second_approval: "withdrawals.status.pending_second_approval", processing: "withdrawals.status.processing", reject: "withdrawals.decisions.reject.label", rejected: "withdrawals.status.rejected", resume: "withdrawals.decisions.resume.label", review: "withdrawals.risk.review", reward_cleared: "withdrawals.enumValues.rewardCleared", reward_pending: "withdrawals.enumValues.rewardPending", topup: "withdrawals.enumValues.topUp", unverified: "withdrawals.enumValues.unverified", withdrawal_complete: "withdrawals.enumValues.withdrawalComplete", withdrawal_release: "withdrawals.enumValues.withdrawalRelease", withdrawal_reserve: "withdrawals.enumValues.withdrawalReserve",
+  approve: "withdrawals.decisions.approve.label", "retry-payout": "withdrawals.decisions.retryPayout.label", retry_payout: "withdrawals.decisions.retryPayout.label", "reconcile-payout": "withdrawals.decisions.reconcilePayout.label", reconcile_unlock: "withdrawals.decisions.reconcilePayout.label", reconcile_paid: "withdrawals.decisions.reconcilePayout.label", reconcile_failed: "withdrawals.decisions.reconcilePayout.label", approved: "withdrawals.status.approved", completed: "withdrawals.status.completed", credit: "withdrawals.enumValues.credit", debit: "withdrawals.enumValues.debit", earnings: "withdrawals.enumValues.earnings", earnings_confirm: "withdrawals.enumValues.earningsConfirm", earnings_pending: "withdrawals.enumValues.earningsPending", earnings_reverse: "withdrawals.enumValues.earningsReverse", failed: "withdrawals.status.failed", fraud_override: "withdrawals.decisions.fraudOverride.label", high: "withdrawals.risk.high", hold: "withdrawals.decisions.hold.label", low: "withdrawals.risk.low", paid: "withdrawals.status.paid", pending: "withdrawals.status.pending", pending_earnings: "withdrawals.enumValues.pendingEarnings", pending_second_approval: "withdrawals.status.pending_second_approval", processing: "withdrawals.status.processing", reject: "withdrawals.decisions.reject.label", rejected: "withdrawals.status.rejected", resume: "withdrawals.decisions.resume.label", review: "withdrawals.risk.review", reward_cleared: "withdrawals.enumValues.rewardCleared", reward_pending: "withdrawals.enumValues.rewardPending", topup: "withdrawals.enumValues.topUp", unverified: "withdrawals.enumValues.unverified", withdrawal_complete: "withdrawals.enumValues.withdrawalComplete", withdrawal_release: "withdrawals.enumValues.withdrawalRelease", withdrawal_reserve: "withdrawals.enumValues.withdrawalReserve",
 };
 
 function toWalletReasonAction(action: WithdrawalAvailableAction): WalletReasonAction {
+  if (action === "retry-payout" || action === "reconcile-payout") return "approve";
   return action === "fraud-override" ? "fraud_override" : action;
 }
 
@@ -77,10 +83,13 @@ export function WithdrawalReviewDetail({ withdrawalId }: { withdrawalId: string 
   const [selectedDecision, setSelectedDecision] = useState<WithdrawalAvailableAction | null>(null);
   const [reason, setReason] = useState("");
   const [reasonCategory, setReasonCategory] = useState("");
+  const [reconcileOutcome, setReconcileOutcome] = useState<ReconcileOutcome>("unlock");
   const [pendingConfirmation, setPendingConfirmation] = useState<PendingConfirmation | null>(null);
   const [assistantReview, setAssistantReview] = useState<AssistantReview | null>(null);
   const [reviewingReason, setReviewingReason] = useState(false);
   const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const [notifyingSetup, setNotifyingSetup] = useState(false);
+  const [notifySetupSent, setNotifySetupSent] = useState(false);
 
   const snapshot = useRef<string | null>(null);
   const loadDetail = useCallback(async (silent = false, signal?: AbortSignal) => {
@@ -115,9 +124,40 @@ export function WithdrawalReviewDetail({ withdrawalId }: { withdrawalId: string 
   const decisionLabel = (action: WithdrawalAvailableAction) => t(DECISION_COPY[action].labelKey);
   const decisionReason = (action: WalletReasonAction, category: string) => t(DECISION_REASON_COPY[action][category] ?? "withdrawals.reasons.other");
 
+  async function handleNotifyPayoutSetup() {
+    if (notifyingSetup || notifySetupSent || !detail || detail.status !== "approved") return;
+    setNotifyingSetup(true);
+    try {
+      const response = await fetch(`/api/admin/withdrawals/${withdrawalId}/notify-payout-setup`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+      });
+      const body = await response.json().catch(() => ({})) as { error?: { code?: string; message?: string } };
+      if (!response.ok) {
+        const message = response.status === 429 || body.error?.code === "NOTIFICATION_COOLDOWN"
+          ? t("withdrawals.payoutFailure.notifyUserCooldown")
+          : body.error?.message ?? t("withdrawals.payoutFailure.notifyUserFailed");
+        showFeedback("error", message);
+        return;
+      }
+      setNotifySetupSent(true);
+      showFeedback("success", t("withdrawals.payoutFailure.notifyUserSent"));
+    } catch {
+      showFeedback("error", t("withdrawals.payoutFailure.notifyUserFailed"));
+    } finally {
+      setNotifyingSetup(false);
+    }
+  }
+
   function chooseDecision(action: WithdrawalAvailableAction) {
     if (actionOutcomeUnknown) return;
-    setSelectedDecision(action); setReason(""); setReasonCategory(""); setPendingConfirmation(null); setAssistantReview(null); setError("");
+    setSelectedDecision(action);
+    setReason("");
+    setReasonCategory("");
+    setReconcileOutcome(detail?.status === "approved" && detail.payoutExecution.locked ? "unlock" : "paid");
+    setPendingConfirmation(null);
+    setAssistantReview(null);
+    setError("");
   }
 
   async function continueToConfirmation() {
@@ -132,7 +172,12 @@ export function WithdrawalReviewDetail({ withdrawalId }: { withdrawalId: string 
     }
     const trimmedReason = reason.trim();
     if (selectedDecision !== "reject") {
-      setPendingConfirmation({ action: selectedDecision, reasonCategory, reason: trimmedReason });
+      setPendingConfirmation({
+        action: selectedDecision,
+        reasonCategory,
+        reason: trimmedReason,
+        ...(selectedDecision === "reconcile-payout" ? { outcome: reconcileOutcome } : {}),
+      });
       return;
     }
 
@@ -181,9 +226,35 @@ export function WithdrawalReviewDetail({ withdrawalId }: { withdrawalId: string 
     let actionOutcomeMayBeUnknown = false;
     setLoading(true);
     try {
-      const response = await fetch(`/api/admin/withdrawals/${withdrawalId}/${nextAction}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(nextAction === "approve" ? { note: pendingReason, reasonCategory: pendingCategory } : nextAction === "reject" ? { reason: pendingReason, reasonCategory: pendingCategory, moderationCredential: pendingConfirmation.moderationCredential, advisoryAccepted: pendingConfirmation.advisoryAccepted ?? false } : { reason: pendingReason, reasonCategory: pendingCategory }), ...(proofId ? { proofId } : {}) }) });
-      actionOutcomeMayBeUnknown = response.ok || response.status >= 500;
-      const body = await response.json() as { error?: { code?: string; message?: string } };
+      const response = await fetch(`/api/admin/withdrawals/${withdrawalId}/${nextAction}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          ...(nextAction === "approve" || nextAction === "retry-payout"
+            ? { note: pendingReason, reasonCategory: pendingCategory }
+            : nextAction === "reconcile-payout"
+            ? { outcome: pendingConfirmation.outcome ?? "unlock", note: pendingReason, reasonCategory: pendingCategory }
+            : nextAction === "reject"
+            ? { reason: pendingReason, reasonCategory: pendingCategory, moderationCredential: pendingConfirmation.moderationCredential, advisoryAccepted: pendingConfirmation.advisoryAccepted ?? false }
+            : { reason: pendingReason, reasonCategory: pendingCategory }),
+          ...(proofId ? { proofId } : {}),
+        }),
+      });
+      const body = await response.json().catch(() => ({})) as { error?: { code?: string; message?: string; retryable?: boolean } };
+      const isDeterministicPayoutError = (nextAction === "approve" || nextAction === "retry-payout")
+        && (response.status === 422 || response.status === 502 || response.status === 409)
+        && body.error?.code !== "RECONCILIATION_LOCKED";
+      actionOutcomeMayBeUnknown = !isDeterministicPayoutError && (response.ok || response.status >= 500);
+      if (isDeterministicPayoutError) {
+        setSelectedDecision(null);
+        setReason("");
+        setReasonCategory("");
+        setPendingConfirmation(null);
+        setAssistantReview(null);
+        await loadDetail(true);
+        setError(body.error?.message ?? t("withdrawals.errors.actionFailed"));
+        return;
+      }
       if (response.status === 409) await loadDetail(true);
       if (!response.ok) throw new Error(body.error?.message ?? t("withdrawals.errors.actionFailed"));
       showFeedback("success", nextAction === "fraud-override" ? t("withdrawals.feedback.riskOverrideRecorded") : t("withdrawals.feedback.actionCompleted"));
@@ -231,7 +302,44 @@ export function WithdrawalReviewDetail({ withdrawalId }: { withdrawalId: string 
 
     <aside className="space-y-4">
       <section className="min-w-0 rounded-xl border border-border bg-card p-4 text-sm"><h2 className="break-words font-semibold">{detail.customer.displayName}</h2><p className="mt-1 break-all text-muted-foreground">{detail.customer.email}</p><dl className="mt-3 space-y-2 border-t border-border pt-3"><div><dt className="text-xs text-muted-foreground">{t("withdrawals.detail.profileName")}</dt><dd className="break-words">{detail.customer.displayName}</dd></div><div><dt className="text-xs text-muted-foreground">{t("withdrawals.detail.verifiedKycName")}</dt><dd className="break-words">{detail.customer.kycVerifiedName ?? t("withdrawals.detail.verifiedKycNameUnavailable")}</dd></div></dl>{detail.customerReason && <div className="mt-3 rounded-lg bg-amber-50 dark:bg-amber-500/10 p-3"><p className="font-semibold">{t("withdrawals.customerReason.title")}</p><p className="break-words">{detail.customerReason}</p></div>}</section>
-      {(detail.payoutFailure.code || detail.payoutFailure.message || detail.payoutFailure.category) && <section role="alert" className="rounded-xl border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 p-4 text-sm"><h2 className="font-semibold">{t("withdrawals.payoutFailure.title")}</h2><p>{t("common:format.label", { text: t("withdrawals.payoutFailure.provider") })} {detail.payoutFailure.provider ?? t("withdrawals.detail.unknown")}</p><p>{t("common:format.label", { text: t("withdrawals.payoutFailure.code") })} {detail.payoutFailure.code ?? t("withdrawals.detail.notSupplied")}</p><p>{t("common:format.label", { text: t("withdrawals.payoutFailure.reason") })} {detail.payoutFailure.message ?? t("withdrawals.payoutFailure.noProviderMessage")}</p></section>}
+      {(detail.payoutFailure.code || detail.payoutFailure.message || detail.payoutFailure.category) && (() => {
+        const showSetupAlertButton = detail.status === "approved" && isAccountSetupFailure(detail.payoutFailure);
+        const nextActionKey = isAccountSetupFailure(detail.payoutFailure)
+          ? "withdrawals.payoutFailure.nextAction.invalidDestination"
+          : detail.payoutFailure.retryable === false
+          ? "withdrawals.payoutFailure.nextAction.reconcile"
+          : "withdrawals.payoutFailure.nextAction.retryable";
+        return (
+          <section role="alert" className="space-y-1.5 rounded-xl border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 p-4 text-sm">
+            <h2 className="font-semibold">{t("withdrawals.payoutFailure.title")}</h2>
+            <p>{t("common:format.label", { text: t("withdrawals.payoutFailure.provider") })} {detail.payoutFailure.provider ?? t("withdrawals.detail.unknown")}</p>
+            <p>{t("common:format.label", { text: t("withdrawals.payoutFailure.code") })} {detail.payoutFailure.code ?? t("withdrawals.detail.notSupplied")}</p>
+            <p>{t("common:format.label", { text: t("withdrawals.payoutFailure.reason") })} {detail.payoutFailure.message ?? t("withdrawals.payoutFailure.noProviderMessage")}</p>
+            <div className="pt-1 text-xs text-muted-foreground">
+              <p className="font-medium">{t("withdrawals.payoutFailure.recommendedNextAction")}</p>
+              <p>{t(nextActionKey)}</p>
+            </div>
+            {showSetupAlertButton && (
+              <div className="pt-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={notifyingSetup || notifySetupSent}
+                  onClick={() => void handleNotifyPayoutSetup()}
+                >
+                  <BellRing size={14} aria-hidden="true" />
+                  {notifySetupSent
+                    ? t("withdrawals.payoutFailure.notifyUserSent")
+                    : notifyingSetup
+                    ? t("withdrawals.payoutFailure.notifyUserSending")
+                    : t("withdrawals.payoutFailure.notifyUser")}
+                </Button>
+              </div>
+            )}
+          </section>
+        );
+      })()}
       <section className="rounded-xl border border-border bg-card p-4"><h2 className="font-semibold">{t("withdrawals.timeline.title")}</h2><p className="mt-1 text-xs text-muted-foreground">{t("withdrawals.timeline.currentCycle", { cycle: detail.approvalCycle })}</p>{detail.approvals.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">{t("withdrawals.timeline.noDecisions")}</p> : detail.approvals.map((approval) => <div key={`${approval.actorId}-${approval.action}-${approval.createdAt}`} className="border-b py-2 text-sm last:border-0"><p>{approval.actorLabel} · {displayStatus(approval.action)}</p><p className="text-xs text-muted-foreground">{approval.approvalCycle === null ? t("withdrawals.timeline.legacyCycle") : t("withdrawals.timeline.approvalCycle", { cycle: approval.approvalCycle })} · {new Date(approval.createdAt).toLocaleString(locale)}{approval.note ? ` · ${approval.note}` : ""}</p></div>)}</section>
       {detail.availableActions.length > 0 && (
         <section className="rounded-xl border border-border bg-card p-4">
@@ -239,13 +347,33 @@ export function WithdrawalReviewDetail({ withdrawalId }: { withdrawalId: string 
           <p className="mt-1 text-xs text-muted-foreground">{t("withdrawals.decision.description")}</p>
           <div className="mt-3 grid gap-2">
             {detail.availableActions.map((decision) => (
-              <Button key={decision} disabled={loading || actionOutcomeUnknown} variant={decision === "approve" ? "default" : decision === "reject" ? "destructive" : "outline"} onClick={() => chooseDecision(decision)} aria-pressed={selectedDecision === decision}>
+              <Button key={decision} disabled={loading || actionOutcomeUnknown} variant={decision === "approve" || decision === "retry-payout" ? "default" : decision === "reject" ? "destructive" : "outline"} onClick={() => chooseDecision(decision)} aria-pressed={selectedDecision === decision}>
                 {decisionLabel(decision)}
               </Button>
             ))}
           </div>
           {selectedDecision && activeReasonAction && (
             <div className="mt-4 border-t border-border pt-4">
+              {selectedDecision === "reconcile-payout" && (
+                <label className="mb-3 block text-sm">
+                  <span className="font-medium">{t("withdrawals.decisions.reconcilePayout.outcomeLabel")}</span>
+                  <select
+                    value={reconcileOutcome}
+                    onChange={(event) => {
+                      setReconcileOutcome(event.target.value as ReconcileOutcome);
+                      setPendingConfirmation(null);
+                      setError("");
+                    }}
+                    className="mt-1 w-full rounded-xl border border-border bg-background p-3 text-sm"
+                  >
+                    {detail.status === "approved" && detail.payoutExecution.locked && (
+                      <option value="unlock">{t("withdrawals.decisions.reconcilePayout.outcomes.unlock")}</option>
+                    )}
+                    <option value="paid">{t("withdrawals.decisions.reconcilePayout.outcomes.paid")}</option>
+                    <option value="failed">{t("withdrawals.decisions.reconcilePayout.outcomes.failed")}</option>
+                  </select>
+                </label>
+              )}
               <label className="block text-sm">
                 <span className="font-medium">{t("withdrawals.decision.reasonLabel")}</span>
                 <select
@@ -295,6 +423,6 @@ export function WithdrawalReviewDetail({ withdrawalId }: { withdrawalId: string 
       <p className="text-xs text-muted-foreground">{t("withdrawals.timeline.auditNote")}</p>
     </aside>
 
-    <AdminConfirmDialog open={pendingConfirmation != null && detail.availableActions.includes(pendingConfirmation.action)} title={t("withdrawals.confirmation.title")} description={t(selectedDecision ? DECISION_COPY[selectedDecision].consequenceKey : "withdrawals.decision.description")} confirmLabel={t("withdrawals.confirmation.confirm")} confirmVariant={selectedDecision === "reject" ? "destructive" : "default"} busy={loading || passkeyBusy} onCancel={() => setPendingConfirmation(null)} onConfirm={() => void confirmAction()} confirmControl={pendingConfirmation && (pendingConfirmation.action === "approve" || pendingConfirmation.action === "fraud-override") ? <StaffStepUp request={{ operation: pendingConfirmation.action, withdrawalId, expectedVersion: detail.authorizationVersion, payload: pendingConfirmation.action === "approve" ? { note: pendingConfirmation.reason, reasonCategory: pendingConfirmation.reasonCategory } : { reason: pendingConfirmation.reason, reasonCategory: pendingConfirmation.reasonCategory } }} disabled={loading} onBusyChange={setPasskeyBusy} onVerified={proofId => confirmAction(proofId)} /> : undefined} />
+    <AdminConfirmDialog open={pendingConfirmation != null && detail.availableActions.includes(pendingConfirmation.action)} title={t("withdrawals.confirmation.title")} description={t(selectedDecision ? DECISION_COPY[selectedDecision].consequenceKey : "withdrawals.decision.description")} confirmLabel={t("withdrawals.confirmation.confirm")} confirmVariant={selectedDecision === "reject" ? "destructive" : "default"} busy={loading || passkeyBusy} onCancel={() => setPendingConfirmation(null)} onConfirm={() => void confirmAction()} confirmControl={pendingConfirmation && (pendingConfirmation.action === "approve" || pendingConfirmation.action === "retry-payout" || pendingConfirmation.action === "reconcile-payout" || pendingConfirmation.action === "fraud-override") ? <StaffStepUp request={{ operation: pendingConfirmation.action, withdrawalId, expectedVersion: detail.authorizationVersion, payload: (pendingConfirmation.action === "approve" || pendingConfirmation.action === "retry-payout") ? { note: pendingConfirmation.reason, reasonCategory: pendingConfirmation.reasonCategory } : pendingConfirmation.action === "reconcile-payout" ? { outcome: pendingConfirmation.outcome ?? "unlock", note: pendingConfirmation.reason, reasonCategory: pendingConfirmation.reasonCategory } : { reason: pendingConfirmation.reason, reasonCategory: pendingConfirmation.reasonCategory } }} disabled={loading} onBusyChange={setPasskeyBusy} onVerified={proofId => confirmAction(proofId)} /> : undefined} />
   </div>;
 }

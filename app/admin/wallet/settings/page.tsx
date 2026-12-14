@@ -81,6 +81,10 @@ export default function WalletSettingsPage() {
     setError("");
     if (!sameSettings(settings, savedSettings)) {
       if (settings.clearanceDays < 0 || settings.minAmountSen < 0 || settings.dualApprovalThresholdSen < 0 || settings.escalationHours < 0 || settings.holdEscalationHours < 0) { setError(t("ui.walletSettings.errors.negative")); return; }
+      if (settings.clearanceDays < 1 || settings.clearanceDays > 30 || settings.escalationHours < 24 || settings.escalationHours > 168 || settings.holdEscalationHours < 24 || settings.holdEscalationHours > 720) {
+        setError(t("ui.walletSettings.errors.bounds"));
+        return;
+      }
       if (settings.minAmountSen < 100) { setError(t("ui.walletSettings.errors.minimumWithdrawal")); return; }
       if (reason.trim().length < 10) { setError(t("ui.walletSettings.errors.reasonBeforeSave")); return; }
       setConfirmSettings(true);

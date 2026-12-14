@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import { CalendarCheck, Loader2 } from "lucide-react";
@@ -12,6 +12,8 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useCustomerCapabilityGate } from "@/components/customer/use-customer-capability-gate";
 import { PAYMENT_CHOICES } from "@/lib/checkout/payment-choices";
+import { checkoutContactSchema } from "@/lib/checkout/contact";
+import { getCheckoutErrorCode, getCheckoutErrorTranslationKey } from "@/lib/checkout/errors";
 import {
   clearClientIdempotencyKey,
   EVENT_RESERVE_IDEMPOTENCY_STORAGE_KEY,
@@ -19,7 +21,7 @@ import {
   rotateClientIdempotencyKey,
 } from "@/lib/checkout/client-idempotency";
 import { getMalaysiaDateInputValue } from "@/lib/datetime/date-input";
-import { formatMYR } from "@/lib/i18n/format";
+import { formatMYR, formatMYRFromSen } from "@/lib/i18n/format";
 import { DEFAULT_LOCALE, isAppLocale } from "@/lib/i18n/locale";
 import { formatEventHours } from "@/lib/promotion-campaigns/locations";
 
@@ -37,6 +39,7 @@ type Props = {
 
 type Slot = { id: string; startsAt: string; endsAt: string; remaining: number };
 type Availability = { slots: Slot[]; itemRemaining: number };
+type WalletSummary = { topupSen: number; earningsSen: number };
 
 const KNOWN_ERRORS = ["EVENT_SOLD_OUT", "EVENT_SLOT_FULL", "EVENT_SLOT_INVALID", "EVENT_DATE_INVALID", "EVENT_ITEM_UNAVAILABLE", "WALLET_INSUFFICIENT"];
 
@@ -64,6 +67,10 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
   const navTimerRef = useRef<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
+  const [walletSummary, setWalletSummary] = useState<WalletSummary | null>(null);
+  const [walletSummaryState, setWalletSummaryState] = useState<"idle" | "loaded" | "error">("idle");
+  const [cancellingHold, setCancellingHold] = useState(false);
+  const [holdReleasedNotice, setHoldReleasedNotice] = useState(false);
 
   useEffect(() => {
     const releaseNavLock = () => {
@@ -106,10 +113,35 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
   const [contactEmail, setContactEmail] = useState("");
   const [contactName, setContactName] = useState("");
   const [contactPhone, setContactPhone] = useState("");
+  const [phoneEdited, setPhoneEdited] = useState(false);
+  const resolvedPhone = phoneEdited ? contactPhone : (contactPhone || currentUser?.phone || "");
   const choices = currentUser ? PAYMENT_CHOICES : PAYMENT_CHOICES.filter(choice => !["wallet", "wallet_split"].includes(choice.paymentMethod));
+  const selectedChoice = choices.find((entry) => entry.id === methodId) ?? choices[0];
   const ended = firstDate > endsOn;
   const slot = availability?.slots.find((entry) => entry.id === slotId) ?? null;
   const maxQuantity = Math.max(0, Math.min(20, availability?.itemRemaining ?? 0, slot?.remaining ?? 20));
+  const totalSen = Math.max(0, Math.round(price * quantity * 100));
+  const walletSpendableSen = (walletSummary?.topupSen ?? 0) + (walletSummary?.earningsSen ?? 0);
+  const walletSummaryLoaded = walletSummaryState !== "idle";
+  const walletSummaryFailed = Boolean(currentUser && !isFree && walletSummaryState === "error");
+  const walletInsufficient = !isFree && walletSummaryState === "loaded" && walletSpendableSen < totalSen;
+  const walletSplitUnavailable = !isFree && walletSummaryLoaded && (walletSummaryFailed || walletSpendableSen <= 0);
+  const walletSplitCoverSen = Math.min(totalSen, Math.max(0, walletSpendableSen));
+  const walletSplitRemainderSen = Math.max(0, totalSen - walletSplitCoverSen);
+
+  const loadWalletSummary = useCallback(async () => {
+    if (!currentUser || isFree) return;
+    try {
+      const response = await fetch("/api/wallet/summary", { cache: "no-store" });
+      if (!response.ok) throw new Error("wallet_summary_failed");
+      const body = await response.json() as { data?: WalletSummary };
+      setWalletSummary(body.data ?? null);
+      setWalletSummaryState(body.data ? "loaded" : "error");
+    } catch {
+      setWalletSummary(null);
+      setWalletSummaryState("error");
+    }
+  }, [currentUser, isFree]);
 
   async function loadAvailability(pickupDate: string) {
     setLoading(true);
@@ -134,8 +166,14 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
 
   function openDialog(next: boolean) {
     setOpen(next);
-    if (!next) setSubmitting(false);
-    if (next && !ended) void loadAvailability(date);
+    if (!next) {
+      setSubmitting(false);
+      return;
+    }
+    setHoldReleasedNotice(false);
+    setContactPhone((previous) => previous || currentUser?.phone || "");
+    if (!ended) void loadAvailability(date);
+    if (currentUser && !isFree) void loadWalletSummary();
   }
 
   function changeDate(value: string) {
@@ -143,11 +181,64 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
     if (value >= firstDate && value <= endsOn) void loadAvailability(value);
   }
 
+  async function handleReleaseActiveHold() {
+    if (!activeOrderId || cancellingHold) return;
+    setCancellingHold(true);
+    try {
+      const response = await fetch(`/api/customer/orders/${encodeURIComponent(activeOrderId)}/payment-session?cancel=1`, {
+        method: "POST",
+        cache: "no-store",
+      });
+      const body = await response.json().catch(() => ({})) as { data?: { canReviewCart?: boolean } };
+      if (!response.ok || !body.data?.canReviewCart) {
+        setError(t(getCheckoutErrorTranslationKey("CHECKOUT_SERVICE_UNAVAILABLE")));
+        return;
+      }
+      clearClientIdempotencyKey(EVENT_RESERVE_IDEMPOTENCY_STORAGE_KEY);
+      setActiveOrderId(null);
+      setError(null);
+      setHoldReleasedNotice(true);
+    } catch {
+      setError(t(getCheckoutErrorTranslationKey("CHECKOUT_CONNECTION_FAILED")));
+    } finally {
+      setCancellingHold(false);
+    }
+  }
+
   async function reserve() {
     if (submittingRef.current || submitting) return;
     if (!gate(CUSTOMER_CAPABILITY.CHECKOUT, pathname)) return;
     if (!slot || quantity < 1 || quantity > maxQuantity) return;
-    const choice = choices.find((entry) => entry.id === methodId) ?? choices[0];
+    const choice = selectedChoice;
+    if (!choice) return;
+    if (!currentUser) {
+      const contactCheck = checkoutContactSchema.safeParse({
+        email: contactEmail.trim(),
+        name: contactName.trim() || null,
+        phone: resolvedPhone.trim() || null,
+      });
+      if (!contactCheck.success) {
+        const contactCode = getCheckoutErrorCode({ code: "VALIDATION_FAILED", details: contactCheck.error.flatten() });
+        setError(t(getCheckoutErrorTranslationKey(contactCode)));
+        return;
+      }
+      if (!isFree && choice.paymentProvider === "toyyibpay" && !contactCheck.data.phone) {
+        setError(t(getCheckoutErrorTranslationKey("CONTACT_PHONE_REQUIRED")));
+        return;
+      }
+    } else if (!isFree && choice.paymentProvider === "toyyibpay") {
+      const phoneValue = resolvedPhone.trim();
+      if (!phoneValue) {
+        setError(t(getCheckoutErrorTranslationKey("CONTACT_PHONE_REQUIRED")));
+        return;
+      }
+      const phoneCheck = checkoutContactSchema.shape.phone.safeParse(phoneValue);
+      if (!phoneCheck.success) {
+        const phoneCode = getCheckoutErrorCode({ code: "VALIDATION_FAILED", details: { fieldErrors: { phone: phoneCheck.error.issues.map((issue) => issue.message) } } });
+        setError(t(getCheckoutErrorTranslationKey(phoneCode)));
+        return;
+      }
+    }
     submittingRef.current = true;
     setSubmitting(true);
     setError(null);
@@ -170,7 +261,7 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
         if (!ready.ok) throw new Error(t("guestCheckout.unavailable"));
       }
       const payload = {
-        contact: currentUser ? (contactPhone ? { email: currentUser.email, phone: contactPhone } : undefined) : { email: contactEmail, name: contactName || null, phone: contactPhone || null },
+        contact: currentUser ? (resolvedPhone ? { email: currentUser.email, phone: resolvedPhone } : undefined) : { email: contactEmail, name: contactName || null, phone: resolvedPhone || null },
         listingId,
         pickupDate: date,
         slotId: slot.id,
@@ -214,7 +305,13 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
         if (response.status >= 400 && response.status < 500 && response.status !== 429) {
           clearClientIdempotencyKey(EVENT_RESERVE_IDEMPOTENCY_STORAGE_KEY);
         }
-        throw new Error(KNOWN_ERRORS.includes(code) ? t(`ui.reserve.errors.${code}`) : t("ui.reserve.errors.generic"));
+        if (KNOWN_ERRORS.includes(code)) {
+          throw new Error(t(`ui.reserve.errors.${code}`));
+        }
+        const mappedCheckoutCode = getCheckoutErrorCode(body.error ?? code);
+        throw new Error(mappedCheckoutCode !== "CHECKOUT_FAILED"
+          ? t(getCheckoutErrorTranslationKey(mappedCheckoutCode))
+          : t("ui.reserve.errors.generic"));
       }
       const redirect = body.data.stripeUrl ?? body.data.toyyibpayUrl ?? body.data.simulatorUrl;
       if (redirect) {
@@ -292,12 +389,72 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
               </div>
 
               {!isFree && (
-                <label className="block text-xs font-semibold text-muted-foreground">
-                  {t("ui.reserve.payment")}
-                  <select value={methodId} onChange={(e) => setMethodId(e.target.value)} className="mt-1 h-10 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground">
-                    {choices.map((choice) => <option key={choice.id} value={choice.id}>{t(choice.labelKey)}</option>)}
-                  </select>
-                </label>
+                <fieldset className="space-y-2">
+                  <legend className="text-xs font-semibold text-muted-foreground">{t("ui.reserve.payment")}</legend>
+                  <div role="radiogroup" aria-label={t("ui.checkout.paymentMethod")} className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+                    {choices.map((choice) => {
+                      const selected = selectedChoice?.id === choice.id;
+                      const disabled = (choice.id === "wallet" && (walletSummaryFailed || walletInsufficient))
+                        || (choice.id === "wallet_split" && walletSplitUnavailable);
+                      return (
+                        <button
+                          key={choice.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          disabled={disabled}
+                          onClick={() => setMethodId(choice.id)}
+                          className={`flex w-full cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                            selected ? "bg-primary/5" : "hover:bg-muted/30"
+                          }`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={`flex size-4 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
+                              selected ? "border-primary" : "border-muted-foreground/40"
+                            }`}
+                          >
+                            {selected && <span className="size-2 rounded-full bg-primary" />}
+                          </span>
+                          <choice.icon size={15} aria-hidden="true" className={selected ? "shrink-0 text-primary" : "shrink-0 text-muted-foreground"} />
+                          <div className="min-w-0 flex-1">
+                            <span className={`block text-sm ${selected ? "font-semibold text-foreground" : "font-medium text-foreground/90"}`}>
+                              {t(choice.labelKey)}
+                            </span>
+                            {choice.id === "wallet_split" && walletSummaryState === "loaded" && (
+                              <span className="mt-0.5 block text-xs text-muted-foreground">
+                                {walletSpendableSen <= 0
+                                  ? t("ui.checkout.walletSplitUnavailable")
+                                  : walletSplitRemainderSen === 0
+                                    ? t("ui.checkout.walletSplitFull", { wallet: formatMYRFromSen(walletSplitCoverSen) })
+                                    : t("ui.checkout.walletSplitBreakdown", {
+                                      wallet: formatMYRFromSen(walletSplitCoverSen),
+                                      card: formatMYRFromSen(walletSplitRemainderSen),
+                                    })}
+                              </span>
+                            )}
+                          </div>
+                          {(choice.id === "wallet" || choice.id === "wallet_split") && walletSummaryState === "loaded" && (
+                            <span className="shrink-0 tabular-nums text-xs font-medium text-muted-foreground">
+                              {formatMYRFromSen(walletSpendableSen)}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {walletSummaryFailed && (
+                    <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-xs text-destructive">
+                      <span>{t("ui.checkout.walletLoadFailed")}</span>
+                      <Button type="button" variant="outline" size="sm" onClick={() => void loadWalletSummary()} className="h-7 rounded-full px-3 text-xs">
+                        {t("ui.actions.retry")}
+                      </Button>
+                    </div>
+                  )}
+                  {!walletSummaryFailed && walletInsufficient && (
+                    <p className="text-xs text-muted-foreground">{t("ui.checkout.walletInsufficient")}</p>
+                  )}
+                </fieldset>
               )}
 
               {!currentUser && <>
@@ -305,19 +462,58 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
                 <label className="block">{t("guestCheckout.email")}<Input type="email" autoComplete="email" required value={contactEmail} onChange={event => setContactEmail(event.target.value)} /></label>
                 <label className="block">{t("guestCheckout.name")}<Input autoComplete="name" value={contactName} onChange={event => setContactName(event.target.value)} /></label>
               </>}
-              {!isFree && choices.find(choice => choice.id === methodId)?.paymentProvider === "toyyibpay" && <label className="block">{t("guestCheckout.phone")}<InternationalPhoneInput id="checkout-contact-phone" value={contactPhone} onChange={setContactPhone} /></label>}
+              {!isFree && selectedChoice?.paymentProvider === "toyyibpay" && <label className="block">{t("guestCheckout.phone")}<InternationalPhoneInput id="checkout-contact-phone" value={resolvedPhone} onChange={(value) => { setPhoneEdited(true); setContactPhone(value); }} /></label>}
               <p className="text-xs text-muted-foreground">{t("ui.reserve.qrNote")}</p>
               {!isFree && (
                 <p className="text-xs text-muted-foreground">
                   {t("ui.checkout.holdDurationNotice", "Items are held for 15 minutes once payment starts, then automatically released if unpaid.")}
                 </p>
               )}
+              {holdReleasedNotice && !activeOrderId && (
+                <p role="status" className="rounded-lg border border-emerald-300/80 bg-emerald-50/80 px-3 py-2 text-xs font-medium text-emerald-900 dark:border-emerald-500/35 dark:bg-emerald-950/35 dark:text-emerald-200">
+                  {t("ui.checkout.holdReleasedNotice")}
+                </p>
+              )}
               {error && <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-destructive">{error}</p>}
-              {activeOrderId && <Button type="button" variant="outline" onClick={() => router.push(`/customer/orders/${activeOrderId}`)}>{t('checkoutSafety.reviewExisting')}</Button>}
+              {activeOrderId && (
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" onClick={() => router.push(`/customer/orders/${activeOrderId}`)}>
+                    {t('checkoutSafety.reviewExisting')}
+                  </Button>
+                  <Button type="button" variant="outline" disabled={cancellingHold} onClick={() => void handleReleaseActiveHold()}>
+                    {t("ui.checkout.cancelHoldAndRetry")}
+                  </Button>
+                </div>
+              )}
 
-              <Button type="button" className="w-full rounded-full" disabled={submitting || !slot || maxQuantity < 1 || quantity > maxQuantity} onClick={() => void reserve()}>
+              <Button
+                type="button"
+                className="w-full rounded-full"
+                disabled={
+                  submitting
+                  || !slot
+                  || maxQuantity < 1
+                  || quantity > maxQuantity
+                  || (!isFree && selectedChoice?.id === "wallet" && (walletSummaryFailed || walletInsufficient))
+                  || (!isFree && selectedChoice?.id === "wallet_split" && walletSplitUnavailable)
+                }
+                onClick={() => void reserve()}
+              >
                 <CalendarCheck size={16} aria-hidden="true" />
-                {submitting ? t("ui.reserve.submitting") : isFree ? t("ui.reserve.confirmFree") : t("ui.reserve.pay", { amount: formatMYR(price * quantity) })}
+                {submitting
+                  ? t("ui.reserve.submitting")
+                  : isFree
+                  ? t("ui.reserve.confirmFree")
+                  : selectedChoice?.paymentMethod === "wallet"
+                  ? t("ui.checkout.payWallet")
+                  : selectedChoice?.paymentMethod === "wallet_split" && walletSummaryState === "loaded"
+                  ? walletSplitRemainderSen === 0
+                    ? t("ui.checkout.payWallet")
+                    : t("ui.checkout.payWalletAndCard", {
+                      wallet: formatMYRFromSen(walletSplitCoverSen),
+                      card: formatMYRFromSen(walletSplitRemainderSen),
+                    })
+                  : t("ui.reserve.pay", { amount: formatMYR(price * quantity) })}
               </Button>
             </div>
         </DialogContent>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { BackLink } from "@/components/shared/back-link";
@@ -31,6 +31,7 @@ import { PAYMENT_CHOICES as METHODS, TOYYIBPAY_SANDBOX } from "@/lib/checkout/pa
 import { NAV_FORWARD } from "@/lib/customer/page-transitions";
 import {
   CHECKOUT_IDEMPOTENCY_STORAGE_KEY,
+  clearAllCheckoutIdempotencyKeys,
   clearClientIdempotencyKey,
   getOrCreateClientIdempotencyKey,
   rotateClientIdempotencyKey,
@@ -48,10 +49,11 @@ export default function CheckoutPage() {
   const router = useRouter();
   const { currentUser, capabilities } = useAuth();
   const gate = useCustomerCapabilityGate();
-  const { selectedItems, selectedKeys, activities = [], totals } = useCart();
+  const { selectedItems, selectedKeys, activities = [], activitiesReady = true, activitiesFailed = false, reloadActivities, totals, itemsLoading = false } = useCart();
   const [voucherCode, setVoucherCode] = useState<string | null>(null);
   const [claimId, setClaimId] = useState<string | null>(null);
   const [voucher, setVoucher] = useState<Voucher | undefined>(undefined);
+  const [voucherInvalid, setVoucherInvalid] = useState(false);
   const [methodId, setMethodId] = useState("stripe_card");
   const [paying, setPaying] = useState(false);
   const payingRef = useRef(false);
@@ -63,11 +65,16 @@ export default function CheckoutPage() {
   const checkoutRecovery = checkoutError ? getCheckoutErrorRecovery(checkoutError) : null;
   const checkoutErrorText = checkoutError ? tCustomer(getCheckoutErrorTranslationKey(checkoutError)) : null;
   const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
+  const [cancellingHold, setCancellingHold] = useState(false);
+  const [holdReleasedNotice, setHoldReleasedNotice] = useState(false);
   const [toyyibPayReturned, setToyyibPayReturned] = useState(false);
   const [walletSummary, setWalletSummary] = useState<WalletSummary | null>(null);
-  const [walletSummaryLoaded, setWalletSummaryLoaded] = useState(false);
+  const [walletSummaryState, setWalletSummaryState] = useState<"idle" | "loaded" | "error">("idle");
+  const walletSummaryLoaded = walletSummaryState !== "idle";
   const [outlets, setOutlets] = useState<Outlet[]>([]);
+  const [outletsLoadState, setOutletsLoadState] = useState<"loading" | "loaded" | "error">("loading");
   const [slotsById, setSlotsById] = useState<Map<string, BookingSlot>>(new Map());
+  const [bookingSlotRetry, setBookingSlotRetry] = useState(0);
   const [bookingSlotsLoad,setBookingSlotsLoad]=useState<BookingSlotLookupState>({requestToken:null,status:"loaded"});
   const [foodModeByOutlet, setFoodModeByOutlet] = useState<Record<string, "dine_in" | "takeaway">>({});
   // null = untouched: a signed-in buyer sees their profile values, a guest starts empty.
@@ -80,8 +87,37 @@ export default function CheckoutPage() {
   const checkoutAllowed = !currentUser || capabilities.checkout.allowed;
   const availableMethods = currentUser ? METHODS : METHODS.filter(choice => !["wallet", "wallet_split"].includes(choice.paymentMethod));
 
+  const fetchOutletsList = useCallback(() => {
+    return getOutlets()
+      .then((list) => {
+        setOutlets(list);
+        setOutletsLoadState("loaded");
+      })
+      .catch(() => {
+        setOutlets([]);
+        setOutletsLoadState("error");
+      });
+  }, []);
+
+  const retryLoadOutlets = useCallback(() => {
+    setOutletsLoadState("loading");
+    void fetchOutletsList();
+  }, [fetchOutletsList]);
+
   useEffect(() => {
-    getOutlets().then(setOutlets).catch(() => setOutlets([]));
+    let active = true;
+    getOutlets()
+      .then((list) => {
+        if (!active) return;
+        setOutlets(list);
+        setOutletsLoadState("loaded");
+      })
+      .catch(() => {
+        if (!active) return;
+        setOutlets([]);
+        setOutletsLoadState("error");
+      });
+    return () => { active = false; };
   }, []);
 
   const bookingActivityIds = useMemo(
@@ -90,7 +126,7 @@ export default function CheckoutPage() {
   );
   const bookingActivityKey = bookingActivityIds.join(",");
 
-  const bookingRequestToken=useMemo(()=>Symbol(bookingActivityKey),[bookingActivityKey]);
+  const bookingRequestToken=useMemo(()=>Symbol(`${bookingActivityKey}:${bookingSlotRetry}`),[bookingActivityKey,bookingSlotRetry]);
   const bookingSlotsStatus=resolveBookingSlotLookupStatus(bookingActivityIds.length>0,bookingRequestToken,bookingSlotsLoad);
   useEffect(() => {
     if (!bookingActivityKey) return;
@@ -103,9 +139,29 @@ export default function CheckoutPage() {
     return ()=>{active=false;};
   },[bookingActivityKey,bookingRequestToken]);
 
+  const findActiveCheckoutOrder = useCallback(async () => {
+    try {
+      const endpoint = currentUser
+        ? "/api/customer/orders?status=PENDING_PAYMENT"
+        : "/api/guest/orders/current";
+      const response = await fetch(endpoint, { cache: "no-store" });
+      if (!response.ok) return;
+      const payload = await response.json() as { data?: { orderId?: string; status?: string; orders?: Array<{ id?: string }> } | null };
+      const orderId = currentUser
+        ? payload.data?.orders?.[0]?.id
+        : payload.data?.status === "pending_payment"
+          ? payload.data?.orderId
+          : undefined;
+      if (orderId && /^[0-9a-f-]{36}$/i.test(orderId)) setActiveOrderId(orderId);
+    } catch {
+      // Keep the safe email-based recovery action available when session lookup is unavailable.
+    }
+  }, [currentUser]);
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("stripe_cancelled") === "1") {
+    const stripeCancelled = params.get("stripe_cancelled") === "1";
+    if (stripeCancelled) {
       clearClientIdempotencyKey(CHECKOUT_IDEMPOTENCY_STORAGE_KEY);
     }
     // The query string initializes checkout state after the client can read the current URL.
@@ -113,28 +169,55 @@ export default function CheckoutPage() {
     setVoucherCode(params.get("voucher"));
     setClaimId(params.get("claim"));
     setToyyibPayReturned(params.get("toyyibpay_return") === "1");
-  }, []);
+    if (!stripeCancelled) return;
+    const timer = window.setTimeout(() => { void findActiveCheckoutOrder(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [findActiveCheckoutOrder]);
 
   useEffect(() => {
-    if (currentUser && voucherCode) getVoucherByCode(voucherCode).then(setVoucher);
+    if (!currentUser || !voucherCode) return;
+    let active = true;
+    getVoucherByCode(voucherCode)
+      .then((found) => {
+        if (!active) return;
+        setVoucher(found);
+        setVoucherInvalid(!found);
+      })
+      .catch(() => {
+        if (active) {
+          setVoucher(undefined);
+          setVoucherInvalid(true);
+        }
+      });
+    return () => { active = false; };
   }, [currentUser, voucherCode]);
 
-  useEffect(() => {
-    if (!currentUser || !checkoutAllowed) return;
+  const fetchWalletSummary = useCallback(() => {
+    if (!currentUser || !checkoutAllowed) return () => undefined;
     let cancelled = false;
     fetch("/api/wallet/summary")
       .then(async (response) => response.ok ? response.json() : Promise.reject(new Error("wallet_summary_failed")))
       .then((body: { data?: WalletSummary }) => {
-        if (!cancelled) setWalletSummary(body.data ?? null);
+        if (!cancelled) {
+          setWalletSummary(body.data ?? null);
+          setWalletSummaryState(body.data ? "loaded" : "error");
+        }
       })
       .catch(() => {
-        if (!cancelled) setWalletSummary(null);
-      })
-      .finally(() => {
-        if (!cancelled) setWalletSummaryLoaded(true);
+        if (!cancelled) {
+          setWalletSummary(null);
+          setWalletSummaryState("error");
+        }
       });
     return () => { cancelled = true; };
   }, [checkoutAllowed, currentUser]);
+
+  const retryLoadWalletSummary = useCallback(() => {
+    setWalletSummaryState("idle");
+    void fetchWalletSummary();
+  }, [fetchWalletSummary]);
+
+  useEffect(() => fetchWalletSummary(), [fetchWalletSummary]);
 
   useEffect(() => {
     const releaseNavLock = () => {
@@ -173,15 +256,19 @@ export default function CheckoutPage() {
   }, [router]);
 
   const slotPrices=new Map([...slotsById.values()].flatMap(slot=>slot.priceOverride === undefined ? [] : [[slot.id,slot.priceOverride]]));
-  const pricingReady=bookingSlotsStatus === "loaded" && selectedItems.every(item=>{
+  const pricingReady=activitiesReady && !activitiesFailed && bookingSlotsStatus === "loaded" && selectedItems.every(item=>{
     const activity=activities.find(candidate=>candidate.id === item.activityId);
     return Boolean(activity && resolveCartLinePrice(activity,item,{now:new Date(),productIds:selectedItems.map(line=>line.activityId),slotPriceOverride:item.slotId ? slotPrices.get(item.slotId) : undefined}).available && getCartLineAvailability({slotId:item.slotId,slot:item.slotId ? slotsById.get(item.slotId) : undefined,slotLookupStatus:bookingSlotsStatus,quantity:item.qty,stockLimit:activity.requiresBooking ? undefined : getSelectedOutletStock(activity,item.outletId ?? activity.outletId)}).available);
   });
-  const { subtotal, discount, total } = totals(currentUser ? voucher : undefined,slotPrices);
+  const { subtotal, discount, total } = totals(currentUser ? voucher : undefined, slotPrices);
   const totalSen = Math.round(total * 100);
   const isFreeReservation = pricingReady && total === 0;
   const walletSpendableSen = (walletSummary?.topupSen ?? 0) + (walletSummary?.earningsSen ?? 0);
-  const walletInsufficient = !isFreeReservation && walletSummaryLoaded && walletSpendableSen < totalSen;
+  const walletSummaryFailed = Boolean(currentUser && checkoutAllowed && walletSummaryState === "error");
+  const walletInsufficient = !isFreeReservation && walletSummaryState === "loaded" && walletSpendableSen < totalSen;
+  const walletSplitUnavailable = !isFreeReservation && walletSummaryLoaded && (walletSummaryFailed || walletSpendableSen <= 0);
+  const walletSplitCoverSen = Math.min(walletSpendableSen, totalSen);
+  const walletSplitRemainderSen = Math.max(0, totalSen - walletSplitCoverSen);
   const selectedMethod = availableMethods.find((choice) => choice.id === methodId) ?? availableMethods[0]!;
   const foodOutletGroups = useMemo(() => {
     const ids = new Set<string>();
@@ -196,8 +283,46 @@ export default function CheckoutPage() {
   );
   const isStayItem = (item: (typeof selectedItems)[number]) =>
     Boolean(item.slotId) && activities.find((candidate) => candidate.id === item.activityId)?.categorySlug === "accommodation";
+  const stayDetailsMissing = selectedItems.some((item) => isStayItem(item) && !item.stayDetails);
   const showPhone = selectedMethod.paymentProvider === "toyyibpay";
   const myDate = (ms: number) => new Date(ms).toLocaleDateString("en-MY", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kuala_Lumpur" });
+
+  useEffect(() => {
+    if (!currentUser || !voucher || !pricingReady || voucherInvalid) return;
+    let active = true;
+    const vendorIds = [...new Set(selectedItems.map((item) => activities.find((candidate) => candidate.id === item.activityId)?.vendorId).filter((id): id is string => Boolean(id)))];
+    const items = selectedItems.map((item) => {
+      const activity = activities.find((candidate) => candidate.id === item.activityId);
+      const slot = item.slotId ? slotsById.get(item.slotId) : undefined;
+      const line = activity ? resolveCartLinePrice(activity, item, { now: new Date(), productIds: selectedItems.map((row) => row.activityId), slotPriceOverride: slot?.priceOverride }) : null;
+      return {
+        productId: item.activityId,
+        vendorId: activity?.vendorId,
+        subtotal: (line?.available ? line.unitPrice : 0) * item.qty,
+      };
+    });
+    fetch("/api/vouchers/validate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code: voucher.code,
+        cartSubtotal: subtotal,
+        ...(vendorIds.length === 1 ? { vendorId: vendorIds[0] } : {}),
+        items,
+        intent: "view",
+      }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body: { data?: { valid?: boolean } } | null) => {
+        if (!active || !body?.data) return;
+        if (body.data.valid === false) {
+          setVoucherInvalid(true);
+          setVoucher(undefined);
+        }
+      })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [activities, currentUser, pricingReady, selectedItems, slotsById, subtotal, voucher, voucherInvalid]);
 
   if (toyyibPayReturned) {
     return (
@@ -222,6 +347,20 @@ export default function CheckoutPage() {
     );
   }
 
+  if (itemsLoading && selectedItems.length === 0) {
+    return (
+      <CustomerPageShell wide className="pt-6 sm:pt-8">
+        <div className="space-y-4">
+          <div className="h-8 w-44 animate-pulse rounded-lg bg-muted" />
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+            <div className="h-64 animate-pulse rounded-2xl border border-border bg-card" />
+            <div className="h-64 animate-pulse rounded-2xl border border-border bg-card" />
+          </div>
+        </div>
+      </CustomerPageShell>
+    );
+  }
+
   if (selectedItems.length === 0) {
     return (
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
@@ -243,26 +382,45 @@ export default function CheckoutPage() {
     const code = getCheckoutErrorCode(payload);
     setCheckoutError(code);
     const recovery = getCheckoutErrorRecovery(code);
-    const input = recovery === 'email' ? emailInputRef.current : recovery === 'name' ? nameInputRef.current : recovery === 'phone' ? document.getElementById('checkout-contact-phone') : null;
+    if (recovery === 'phone') {
+      window.setTimeout(() => {
+        const phoneInput = document.getElementById('checkout-contact-phone');
+        phoneInput?.focus();
+        phoneInput?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+      }, 0);
+      return;
+    }
+    const input = recovery === 'email' ? emailInputRef.current : recovery === 'name' ? nameInputRef.current : null;
     input?.focus();
     input?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
   }
 
-  async function findCurrentGuestOrder() {
-    if (currentUser) return;
+  async function handleReleaseActiveHold() {
+    if (!activeOrderId || cancellingHold) return;
+    setCancellingHold(true);
     try {
-      const response = await fetch('/api/guest/orders/current', { cache: 'no-store' });
-      if (!response.ok) return;
-      const payload = await response.json() as { data?: { orderId?: string } | null };
-      const orderId = payload.data?.orderId;
-      if (orderId && /^[0-9a-f-]{36}$/i.test(orderId)) setActiveOrderId(orderId);
+      const response = await fetch(`/api/customer/orders/${encodeURIComponent(activeOrderId)}/payment-session?cancel=1`, {
+        method: "POST",
+        cache: "no-store",
+      });
+      const body = await response.json().catch(() => ({})) as { data?: { canReviewCart?: boolean } };
+      if (!response.ok || !body.data?.canReviewCart) {
+        setCheckoutError("CHECKOUT_SERVICE_UNAVAILABLE");
+        return;
+      }
+      clearAllCheckoutIdempotencyKeys();
+      setActiveOrderId(null);
+      setCheckoutError(null);
+      setHoldReleasedNotice(true);
     } catch {
-      // Keep the safe email-based recovery action available when session lookup is unavailable.
+      setCheckoutError("CHECKOUT_CONNECTION_FAILED");
+    } finally {
+      setCancellingHold(false);
     }
   }
 
   async function handlePay() {
-    if (payingRef.current || paying || !pricingReady || !gate(CUSTOMER_CAPABILITY.CHECKOUT, "/customer/checkout")) return;
+    if (payingRef.current || paying || stayDetailsMissing || !pricingReady || !gate(CUSTOMER_CAPABILITY.CHECKOUT, "/customer/checkout")) return;
     const contactInput = { email: contactEmail.trim(), name: contactName.trim() || null, phone: contactPhone.trim() || null };
     const contactValidation = checkoutContactSchema.safeParse(contactInput);
     if (!contactValidation.success) {
@@ -291,6 +449,7 @@ export default function CheckoutPage() {
     };
     payingRef.current = true;
     setPaying(true);
+    setHoldReleasedNotice(false);
     setCheckoutError(null);
     let redirecting = false;
     try {
@@ -394,7 +553,7 @@ export default function CheckoutPage() {
       router.push(`/customer/orders/${finalized.data.order_id}`, { transitionTypes: [NAV_FORWARD] });
     } catch (err) {
       reportCheckoutError(err instanceof TypeError ? 'CHECKOUT_CONNECTION_FAILED' : 'CHECKOUT_FAILED');
-      await findCurrentGuestOrder();
+      await findActiveCheckoutOrder();
     } finally {
       if (!redirecting) {
         payingRef.current = false;
@@ -600,13 +759,40 @@ export default function CheckoutPage() {
                         })}
                       </div>
                       {supportedModes.length === 0 && (
-                        <p className="mt-2 text-xs text-destructive">{tCustomer("ui.checkout.foodServiceModeUnavailable")}</p>
+                        outletsLoadState === "error" || !outlet ? (
+                          <div role="alert" className="mt-3 rounded-xl border border-destructive/25 bg-destructive/5 p-3 text-xs text-destructive">
+                            <p>{tCustomer("ui.checkout.outletsLoadFailed")}</p>
+                            <Button type="button" variant="outline" size="sm" onClick={retryLoadOutlets} className="mt-2.5 h-8 rounded-full text-xs">
+                              {tCustomer("ui.checkout.reloadFoodOptions")}
+                            </Button>
+                          </div>
+                        ) : (
+                          <p className="mt-2 text-xs text-destructive">{tCustomer("ui.checkout.foodServiceModeUnavailable")}</p>
+                        )
                       )}
                     </fieldset>
                   );
                 })}
               </div>
             </section>
+          )}
+
+          {(stayDetailsMissing || (currentUser && voucherInvalid)) && (
+            <div className="space-y-3">
+              {stayDetailsMissing && (
+                <div role="alert" className="rounded-2xl border border-amber-300/80 bg-amber-50/90 p-4 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/35 dark:text-amber-200">
+                  <p>{tCustomer("ui.checkout.blockerStayDetails")}</p>
+                  <Button type="button" variant="outline" size="sm" className="mt-2.5 rounded-full" onClick={() => router.push("/customer/cart")}>
+                    {tCustomer("strictMigration.checkout.returnToCart")}
+                  </Button>
+                </div>
+              )}
+              {currentUser && voucherInvalid && (
+                <div role="status" className="rounded-2xl border border-amber-300/80 bg-amber-50/90 px-4 py-3 text-xs font-medium text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/35 dark:text-amber-200">
+                  {tCustomer("ui.checkout.voucherUnavailableNotice")}
+                </div>
+              )}
+            </div>
           )}
 
           {/* 3. Items to Reserve (Flat single-layer white card with hairline dividers) */}
@@ -735,14 +921,17 @@ export default function CheckoutPage() {
                   </h2>
                 </div>
 
-                <div className="divide-y divide-slate-100 dark:divide-border/60">
+                <div role="radiogroup" aria-label={tCustomer("ui.checkout.paymentMethod")} className="divide-y divide-slate-100 dark:divide-border/60">
                   {availableMethods.map((m) => {
                     const selected = methodId === m.id;
-                    const disabled = m.id === "wallet" && walletInsufficient;
+                    const disabled = (m.id === "wallet" && (walletSummaryFailed || walletInsufficient))
+                      || (m.id === "wallet_split" && walletSplitUnavailable);
                     return (
                       <button
                         key={m.id}
                         type="button"
+                        role="radio"
+                        aria-checked={selected}
                         disabled={disabled}
                         onClick={() => setMethodId(m.id)}
                         className={`flex w-full cursor-pointer items-center gap-3.5 px-5 py-3.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 sm:px-6 ${
@@ -768,11 +957,25 @@ export default function CheckoutPage() {
                           className={`shrink-0 transition-colors ${selected ? "text-primary" : "text-muted-foreground"}`}
                         />
 
-                        <span className={`min-w-0 flex-1 text-sm ${selected ? "font-semibold text-foreground" : "font-medium text-foreground/90"}`}>
-                          {tCustomer(m.labelKey)}
-                        </span>
+                        <div className="min-w-0 flex-1">
+                          <span className={`block text-sm ${selected ? "font-semibold text-foreground" : "font-medium text-foreground/90"}`}>
+                            {tCustomer(m.labelKey)}
+                          </span>
+                          {m.id === "wallet_split" && walletSummaryState === "loaded" && !isFreeReservation && (
+                            <span className="mt-0.5 block text-xs text-muted-foreground">
+                              {walletSpendableSen <= 0
+                                ? tCustomer("ui.checkout.walletSplitUnavailable")
+                                : walletSplitRemainderSen === 0
+                                  ? tCustomer("ui.checkout.walletSplitFull", { wallet: formatMYRFromSen(walletSplitCoverSen) })
+                                  : tCustomer("ui.checkout.walletSplitBreakdown", {
+                                    wallet: formatMYRFromSen(walletSplitCoverSen),
+                                    card: formatMYRFromSen(walletSplitRemainderSen),
+                                  })}
+                            </span>
+                          )}
+                        </div>
 
-                        {m.id === "wallet" && walletSummaryLoaded && (
+                        {(m.id === "wallet" || m.id === "wallet_split") && walletSummaryState === "loaded" && (
                           <span className="shrink-0 tabular-nums text-xs font-medium text-muted-foreground">
                             {formatMYRFromSen(walletSpendableSen)}
                           </span>
@@ -782,8 +985,16 @@ export default function CheckoutPage() {
                   })}
                 </div>
 
-                <div className="space-y-1.5 border-t border-slate-100 bg-slate-50/40 px-5 py-3.5 dark:border-border/60 dark:bg-muted/15 sm:px-6">
-                  {walletInsufficient && (
+                <div className="space-y-2 border-t border-slate-100 bg-slate-50/40 px-5 py-3.5 dark:border-border/60 dark:bg-muted/15 sm:px-6">
+                  {walletSummaryFailed && (
+                    <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-xs text-destructive">
+                      <span>{tCustomer("ui.checkout.walletLoadFailed")}</span>
+                      <Button type="button" variant="outline" size="sm" onClick={retryLoadWalletSummary} className="h-7 rounded-full px-3 text-xs">
+                        {tCustomer("ui.actions.retry")}
+                      </Button>
+                    </div>
+                  )}
+                  {!walletSummaryFailed && walletInsufficient && (
                     <p className="text-xs text-muted-foreground">
                       {tCustomer("ui.checkout.walletInsufficient")}
                     </p>
@@ -797,6 +1008,27 @@ export default function CheckoutPage() {
             )}
           </section>
 
+          {holdReleasedNotice && !activeOrderId && (
+            <div role="status" className="rounded-2xl border border-emerald-300/80 bg-emerald-50/80 px-4 py-3 text-xs font-medium text-emerald-900 dark:border-emerald-500/35 dark:bg-emerald-950/35 dark:text-emerald-200">
+              {tCustomer("ui.checkout.holdReleasedNotice")}
+            </div>
+          )}
+
+          {activeOrderId && !checkoutError && (
+            <div role="status" className="rounded-2xl border border-amber-300/80 bg-amber-50/90 p-4 text-sm text-amber-950 dark:border-amber-500/40 dark:bg-amber-950/35 dark:text-amber-200">
+              <p className="font-semibold">{tCustomer("ui.checkout.activeHoldTitle")}</p>
+              <p className="mt-1 text-xs leading-relaxed opacity-90">{tCustomer("ui.checkout.activeHoldDescription")}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button type="button" size="sm" className="rounded-full" onClick={() => router.push(`/customer/orders/${activeOrderId}`)}>
+                  {tCustomer("ui.checkout.resumeHoldPayment")}
+                </Button>
+                <Button type="button" variant="outline" size="sm" disabled={cancellingHold} className="rounded-full" onClick={() => void handleReleaseActiveHold()}>
+                  {tCustomer("ui.checkout.cancelHoldAndRetry")}
+                </Button>
+              </div>
+            </div>
+          )}
+
           {/* 5. Error Banner (Stays in left column before primary Pay CTA) */}
           {checkoutError && !["email", "phone", "name"].includes(checkoutRecovery ?? "") && (
             <div role="alert" className="rounded-2xl border border-destructive/25 bg-destructive/5 p-4 text-sm text-destructive">
@@ -805,9 +1037,14 @@ export default function CheckoutPage() {
                 <span>{checkoutErrorText}</span>
               </div>
               {activeOrderId && (
-                <Button type="button" variant="outline" size="sm" className="mt-3 rounded-full" onClick={() => router.push(`/customer/orders/${activeOrderId}`)}>
-                  {tCustomer("checkoutSafety.reviewExisting")}
-                </Button>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" size="sm" className="rounded-full" onClick={() => router.push(`/customer/orders/${activeOrderId}`)}>
+                    {tCustomer("checkoutSafety.reviewExisting")}
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" disabled={cancellingHold} className="rounded-full" onClick={() => void handleReleaseActiveHold()}>
+                    {tCustomer("ui.checkout.cancelHoldAndRetry")}
+                  </Button>
+                </div>
               )}
               {checkoutRecovery === "orders" && !activeOrderId && (
                 <Button type="button" variant="outline" size="sm" className="mt-3 rounded-full" onClick={() => router.push(currentUser ? "/customer/orders" : "/customer/orders/access")}>
@@ -818,7 +1055,7 @@ export default function CheckoutPage() {
                 <button
                   type="button"
                   onClick={() => router.push("/customer/cart")}
-                  className="mt-2.5 pl-6 text-xs font-semibold underline underline-offset-2"
+                  className="mt-2.5 cursor-pointer pl-6 text-xs font-semibold underline underline-offset-2"
                 >
                   {tCustomer("strictMigration.checkout.returnToCart")}
                 </button>
@@ -845,9 +1082,25 @@ export default function CheckoutPage() {
             </h2>
 
             {!pricingReady && (
-              <p role="status" className="mt-3 text-xs text-muted-foreground">
-                {tCustomer(bookingSlotsStatus === "loading" ? "ui.cart.checkingAvailability" : "ui.cart.availabilityCheckFailed")}
-              </p>
+              <div role="status" className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span>
+                  {tCustomer(!activitiesReady || bookingSlotsStatus === "loading" ? "ui.cart.checkingAvailability" : "ui.cart.availabilityCheckFailed")}
+                </span>
+                {(activitiesFailed || bookingSlotsStatus === "error") && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 rounded-full px-3 text-xs"
+                    onClick={() => {
+                      if (activitiesFailed && reloadActivities) reloadActivities();
+                      if (bookingSlotsStatus === "error") setBookingSlotRetry((n) => n + 1);
+                    }}
+                  >
+                    {tCustomer("ui.actions.retry")}
+                  </Button>
+                )}
+              </div>
             )}
 
             <div className="mt-4 space-y-2.5 text-sm">
@@ -880,13 +1133,33 @@ export default function CheckoutPage() {
             {foodModeMissing && (
               <p className="mt-4 flex items-start gap-2 rounded-xl bg-amber-50/90 px-3.5 py-2.5 text-xs font-medium text-amber-800 dark:bg-amber-950/35 dark:text-amber-200">
                 <UtensilsCrossed size={13} aria-hidden="true" className="mt-0.5 shrink-0" />
-                <span>{tCustomer("ui.checkout.foodServiceModeTitle")}</span>
+                <span>{tCustomer(outletsLoadState === "error" ? "ui.checkout.outletsLoadFailed" : "ui.checkout.foodServiceModeRequired")}</span>
+              </p>
+            )}
+
+            {!foodModeMissing && stayDetailsMissing && (
+              <p className="mt-4 rounded-xl bg-amber-50/90 px-3.5 py-2.5 text-xs font-medium text-amber-800 dark:bg-amber-950/35 dark:text-amber-200">
+                {tCustomer("ui.checkout.blockerStayDetails")}
+              </p>
+            )}
+
+            {!foodModeMissing && !stayDetailsMissing && activeOrderId && (
+              <p className="mt-4 rounded-xl bg-amber-50/90 px-3.5 py-2.5 text-xs font-medium text-amber-800 dark:bg-amber-950/35 dark:text-amber-200">
+                {tCustomer("ui.checkout.activeHoldDescription")}
               </p>
             )}
 
             <Button
               className="mt-5 h-12 w-full rounded-full text-sm font-semibold shadow-[0_6px_18px_-6px_rgba(1,0,102,0.45)]"
-              disabled={paying || Boolean(activeOrderId) || foodModeMissing || !pricingReady}
+              disabled={
+                paying
+                || Boolean(activeOrderId)
+                || foodModeMissing
+                || stayDetailsMissing
+                || !pricingReady
+                || (!isFreeReservation && selectedMethod.paymentMethod === "wallet" && (!walletSummaryLoaded || walletSummaryFailed || walletInsufficient))
+                || (!isFreeReservation && selectedMethod.paymentMethod === "wallet_split" && (!walletSummaryLoaded || walletSplitUnavailable))
+              }
               onClick={() => void handlePay()}
             >
               {paying
@@ -899,6 +1172,13 @@ export default function CheckoutPage() {
                 ? tCustomer(TOYYIBPAY_SANDBOX ? "ui.checkout.continueToyyibPaySandbox" : "ui.checkout.continueToyyibPay")
                 : selectedMethod.paymentMethod === "wallet"
                 ? tCustomer("ui.checkout.payWallet")
+                : selectedMethod.paymentMethod === "wallet_split" && walletSummaryState === "loaded"
+                ? walletSplitRemainderSen === 0
+                  ? tCustomer("ui.checkout.payWallet")
+                  : tCustomer("ui.checkout.payWalletAndCard", {
+                    wallet: formatMYRFromSen(walletSplitCoverSen),
+                    card: formatMYRFromSen(walletSplitRemainderSen),
+                  })
                 : tCustomer("ui.checkout.continueStripe")}
             </Button>
 
@@ -911,7 +1191,7 @@ export default function CheckoutPage() {
               )}
               <div className="flex items-start gap-2">
                 <ShieldCheck size={14} className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                <span className="leading-relaxed">{isFreeReservation ? tCustomer("ui.checkout.instantAllocation", "Instant slot reservation · No payment required") : "Secure encryption and fraud protection"}</span>
+                <span className="leading-relaxed">{isFreeReservation ? tCustomer("ui.checkout.instantAllocation", "Instant slot reservation · No payment required") : tCustomer("ui.checkout.secureProtection")}</span>
               </div>
             </div>
           </section>

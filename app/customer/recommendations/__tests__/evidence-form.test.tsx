@@ -46,4 +46,13 @@ describe("recommendation evidence form contract", () => {
     expect(page).toMatch(/allowRecommendationImageSelection\(images\.length \+ retainedImages\.length, accepted\.length/);
     expect(page).toMatch(/appendSelectedRecommendationImages\(accepted,/);
   });
+
+  it("uses Unicode code-point counters (2000/500) and reconciles uncertain submissions against the saved list", () => {
+    expect(page).toContain("unicodeCharLength(form.description)");
+    expect(page).toContain("{unicodeCharLength(form.whyRecommend)}/500");
+    expect(page).toContain("checkSubmittedRecommendation");
+    expect(page).toContain('tCustomer("ui.recommendations.submitUncertainSaved"');
+    expect(page).toContain('tCustomer("ui.recommendations.submitUncertainUnverified"');
+    expect(page).toContain('tCustomer("ui.recommendations.duplicateName")');
+  });
 });

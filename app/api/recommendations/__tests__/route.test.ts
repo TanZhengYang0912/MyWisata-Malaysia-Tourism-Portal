@@ -27,6 +27,7 @@ vi.mock('@/lib/supabase/service', () => ({
 }));
 
 import { POST } from '../route';
+import { POST as legacyClaimPOST } from '../claim/route';
 
 function request() {
   return new Request('http://localhost/api/recommendations', {
@@ -182,5 +183,34 @@ describe('POST /api/recommendations', () => {
     });
     expect(JSON.stringify(body)).not.toContain('private database detail');
     expect(mocks.serviceRpc).not.toHaveBeenCalled();
+  });
+
+  it('forwards explicit image attestation to the submission RPC and maps DB validation errors to 422', async () => {
+    mocks.rpc.mockResolvedValueOnce({
+      data: null,
+      error: { message: 'category_invalid' },
+    });
+
+    const response = await POST(new Request('http://localhost/api/recommendations', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        vendorName: 'Kedai Amanah', description: 'A reliable local coffee shop with thoughtful service.', whyRecommend: 'The staff are welcoming and the food is consistently excellent.', categoryId: '3bd3f3ef-8e4c-4bbc-b7f5-be5d9f9ae9fe',
+        location: { placeId: 'google-place-id', name: 'Kedai Amanah', formattedAddress: '1 Jalan Station, Ipoh, Perak', latitude: 4.598, longitude: 101.079 },
+        contact: { website: 'https://example.com' }, stagedImageIds: ['4bd3f3ef-8e4c-4bbc-b7f5-be5d9f9ae9fe'], imageAttested: true,
+      }),
+    }));
+
+    expect(mocks.rpc).toHaveBeenCalledWith('submit_recommendation_with_evidence', expect.objectContaining({
+      p_image_attested: true,
+    }));
+    expect(response.status).toBe(422);
+    await expect(response.json()).resolves.toMatchObject({ error: { code: 'VALIDATION_FAILED' } });
+  });
+
+  it('retires the legacy recommendation claim endpoint with 410 Gone', async () => {
+    const response = await legacyClaimPOST();
+    expect(response.status).toBe(410);
+    await expect(response.json()).resolves.toMatchObject({ error: { code: 'ENDPOINT_RETIRED' } });
   });
 });

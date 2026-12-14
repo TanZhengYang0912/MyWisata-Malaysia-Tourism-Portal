@@ -180,7 +180,7 @@ export const walletSettingsPatchSchema = z.object({
   reason: z.string().trim().min(10).max(500),
   reasonCategory: z.string().trim().min(1).default('other'),
 }).strict().refine(
-  (value) => Object.keys(value).some((key) => key !== 'reason'),
+  (value) => Object.entries(value).some(([key, fieldValue]) => key !== 'reason' && key !== 'reasonCategory' && fieldValue !== undefined),
   { message: 'At least one wallet setting must be provided', path: ['reason'] },
 );
 

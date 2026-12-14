@@ -68,4 +68,9 @@ describe("customer booking details", () => {
     expect(sharedCard).toContain("sm:justify-self-end");
     expect(sharedCard).not.toContain("h-32 w-32");
   });
+
+  it("guards refund requests for zero-total bookings", () => {
+    expect(pageSource).toContain("useState<number | null>(null)");
+    expect(pageSource).toContain("(orderTotal === null || orderTotal > 0)");
+  });
 });

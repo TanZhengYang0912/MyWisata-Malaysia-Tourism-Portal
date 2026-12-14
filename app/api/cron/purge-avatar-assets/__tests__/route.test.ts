@@ -2,9 +2,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), remove: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  rpc: vi.fn(),
+  remove: vi.fn(),
+  updateUserById: vi.fn(),
+}));
 vi.mock('@/lib/supabase/service', () => ({
-  createServiceClient: vi.fn(() => ({ rpc: mocks.rpc, storage: { from: vi.fn(() => ({ remove: mocks.remove })) } })),
+  createServiceClient: vi.fn(() => ({
+    rpc: mocks.rpc,
+    storage: { from: vi.fn(() => ({ remove: mocks.remove })) },
+    auth: { admin: { updateUserById: mocks.updateUserById } },
+  })),
 }));
 
 import { GET, POST } from '../route';
@@ -17,6 +25,7 @@ describe('/api/cron/purge-avatar-assets', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubEnv('CRON_SECRET', 'cron-secret');
+    mocks.updateUserById.mockResolvedValue({ data: { user: { id: 'u-closed' } }, error: null });
   });
   afterEach(() => vi.unstubAllEnvs());
 
@@ -31,8 +40,9 @@ describe('/api/cron/purge-avatar-assets', () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
-  it('removes claimed objects and confirms each one', async () => {
+  it('purges expired closed accounts metadata/data and removes claimed avatar objects', async () => {
     mocks.rpc
+      .mockResolvedValueOnce({ data: [{ user_id: 'closed-1' }], error: null })
       .mockResolvedValueOnce({ data: [{ asset_id: 'a1', storage_path: 'user/a1.webp', claim_token: 't1' }], error: null })
       .mockResolvedValueOnce({ data: true, error: null });
     mocks.remove.mockResolvedValue({ error: null });
@@ -40,7 +50,11 @@ describe('/api/cron/purge-avatar-assets', () => {
     const response = await GET(request('Bearer cron-secret'));
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toMatchObject({ data: { claimed: 1, deleted: 1, failed: 0 } });
+    await expect(response.json()).resolves.toMatchObject({
+      data: { purgedAccounts: 1, claimed: 1, deleted: 1, failed: 0 },
+    });
+    expect(mocks.rpc).toHaveBeenNthCalledWith(1, 'purge_expired_closed_accounts', { p_limit: 25 });
+    expect(mocks.updateUserById).toHaveBeenCalledWith('closed-1', { user_metadata: { date_of_birth: null } });
     expect(mocks.remove).toHaveBeenCalledWith(['user/a1.webp']);
     expect(mocks.rpc).toHaveBeenLastCalledWith('finish_profile_avatar_cleanup', { p_asset_id: 'a1', p_claim_token: 't1', p_succeeded: true });
   });

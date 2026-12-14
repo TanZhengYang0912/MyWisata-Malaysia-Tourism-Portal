@@ -22,7 +22,7 @@ import { NAV_FORWARD, PAGE_TRANSITION } from "@/lib/customer/page-transitions";
 import { GuestAccountEmptyState } from "@/components/customer/guest-account-empty-state";
 import { postLoginPath } from "@/lib/auth/guest-mode";
 import { identitySchema, bioSchema } from "@/lib/validation/profile-schemas";
-import { PROFILE_BIO_MIN_LENGTH, PROFILE_BIO_MAX_LENGTH } from "@/lib/verification/eligibility";
+import { PROFILE_BIO_MIN_LENGTH, PROFILE_BIO_MAX_LENGTH, unicodeCharLength } from "@/lib/verification/eligibility";
 import type { ProfileSummary } from "@/backend/core/types";
 import { AVATAR_MAX_BYTES, formatAvatarFileSize } from "@/lib/profile/avatar-validation";
 import { uploadProfileAvatar } from "@/lib/profile/avatar-upload-client";
@@ -175,6 +175,7 @@ function ProfileWizard({ userId }: { userId: string | null }) {
       return;
     }
     setIdentityBusy(true);
+    let identitySaved = false;
     try {
       if (!identityUnchanged) {
         const res = await fetch("/api/profile/identity", {
@@ -185,6 +186,7 @@ function ProfileWizard({ userId }: { userId: string | null }) {
         if (!res.ok) {
           throw new Error(tCustomer("ui.profileWizard.saveDetails"));
         }
+        identitySaved = true;
       }
       if (!dobUnchanged) {
         const nextDetails: PersonalTravelDetails = {
@@ -197,7 +199,12 @@ function ProfileWizard({ userId }: { userId: string | null }) {
           body: JSON.stringify(nextDetails),
         });
         if (!dobRes.ok) {
-          throw new Error(tCustomer("ui.profileWizard.saveDetails"));
+          if (identitySaved) await Promise.all([refreshUser(), loadProfile()]);
+          throw new Error(
+            identitySaved
+              ? tCustomer("ui.profileWizard.identitySavedDobFailed")
+              : tCustomer("ui.profileWizard.saveDetails"),
+          );
         }
         const dobBody = await dobRes.json() as { data?: PersonalTravelDetails };
         if (mounted.current) setPersonalDetails(dobBody.data ?? nextDetails);
@@ -209,8 +216,10 @@ function ProfileWizard({ userId }: { userId: string | null }) {
       if (!savedProfile) throw new Error("Profile refresh failed");
       advanceTo("avatar", savedProfile);
       showFeedback("success", tCustomer("ui.profileWizard.saveDetails"));
-    } catch {
-      if (mounted.current) setIdentityError(tCustomer("ui.profileWizard.saveDetails"));
+    } catch (cause) {
+      if (mounted.current) {
+        setIdentityError(cause instanceof Error ? cause.message : tCustomer("ui.profileWizard.saveDetails"));
+      }
     } finally {
       if (mounted.current) setIdentityBusy(false);
     }
@@ -489,13 +498,12 @@ function ProfileWizard({ userId }: { userId: string | null }) {
               onChange={(e) => { setBio(e.target.value); setBioError(null); }}
               placeholder={tCustomer("ui.profileWizard.bioPlaceholder")}
               rows={4}
-              maxLength={PROFILE_BIO_MAX_LENGTH}
               className="w-full px-3 py-2.5 text-sm rounded-xl border bg-background text-foreground outline-none focus:ring-2 focus:ring-primary/30 resize-none"
               style={{ borderColor: bioError ? "var(--destructive)" : "var(--border)" }}
             />
             <div className="flex justify-between items-center">
               {bioError ? <p className="text-xs text-destructive">{bioError}</p> : <span />}
-              <p className="text-xs text-muted-foreground">{bio.length}/{PROFILE_BIO_MAX_LENGTH}</p>
+              <p className="text-xs text-muted-foreground">{unicodeCharLength(bio)}/{PROFILE_BIO_MAX_LENGTH}</p>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">

@@ -213,12 +213,14 @@ describe("countTripPurchasableItems", () => {
     const activities = new Map([
       ["laksa", activity("laksa")],
       ["petronas", activity("petronas", { requiresBooking: true, variants: [] })],
+      ["stay", activity("stay", { categorySlug: "accommodation", requiresBooking: true })],
       ["no-variant", activity("no-variant", { variants: [] })],
       ["trail", activity("trail", { price: 0, typeSlugs: ["nature"], outlet: { ...base.outlet, vendorId: "", vendorName: "" } })],
     ]);
     const items = [
       item("laksa"),
       item("petronas"),
+      item("stay"),
       item("no-variant"),
       item("trail"),
       item("unscheduled-laksa", { experience_id: "laksa", scheduled_date: null }),
@@ -227,6 +229,15 @@ describe("countTripPurchasableItems", () => {
 
     expect(countTripPurchasableItems(items, activities)).toBe(2);
   });
+});
+
+it("marks inactive outlet offers as unavailable before adding to cart", () => {
+  const act = activity("inactive-outlet", {
+    offers: [{ outletId: "outlet-1", status: "inactive", price: 50 }],
+  });
+  const result = resolveTripCheckoutLines([item("inactive-outlet")], new Map([["inactive-outlet", act]]), new Map());
+  expect(result.lines).toEqual([]);
+  expect(result.unavailable).toEqual([{ itemId: "inactive-outlet", label: "inactive-outlet" }]);
 });
 
 it("requires explicit variant choice and reports a missing saved listing",()=>{

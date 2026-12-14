@@ -43,6 +43,7 @@ export async function POST(request: Request, { params }: Props) {
     });
   if (error) {
     if (error.message?.includes('refund_already_active')) return apiFail('REFUND_ALREADY_REQUESTED', 'A refund is already active or completed for this order', 409);
+    if (error.message?.includes('refund_amount_invalid')) return apiFail('INVALID_STATE', 'Zero-value orders cannot be refunded.', 409);
     if (error.message?.includes('refund_payment_ambiguous')) return apiFail('INVALID_STATE', 'The successful payment could not be verified safely. Contact support before requesting a refund.', 409);
     if (error.message?.includes('refund_funding_ledger_mismatch')) return apiFail('INVALID_STATE', 'The original payment allocation could not be verified safely. Contact support before requesting a refund.', 409);
     return apiFail('DB_ERROR', 'Unable to create the refund request', 500);

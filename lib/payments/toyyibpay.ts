@@ -52,6 +52,10 @@ function readConfiguration(): ToyyibPayConfig | null {
   return { userSecretKey, categoryCode, baseUrl: SANDBOX_BASE_URL };
 }
 
+export function isToyyibPayProduction(): boolean {
+  return readConfiguration()?.baseUrl === PRODUCTION_BASE_URL;
+}
+
 function isAllowedServerUrl(value: string): boolean {
   try {
     const url = new URL(value);

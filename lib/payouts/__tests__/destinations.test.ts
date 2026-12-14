@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   calculateWalletSplit,
   getPayoutDestinationCapabilities,
+  isPayoutDestinationInCooldown,
   normalizeTngDestinationIdentifier,
   payoutDestinationDisplayLabel,
   selectDefaultPayoutDestination,
@@ -44,12 +45,21 @@ describe('payout destination capabilities', () => {
     }).e_wallet.enabled).toBe(false);
   });
 
-  it('selects only a verified default destination', () => {
+  it('selects only a verified default destination and avoids cooled-down defaults when ready alternative exists', () => {
+    const now = Date.parse('2026-12-14T12:00:00.000Z');
     const destinations: PayoutDestination[] = [
       { id: 'disabled', type: 'bank_account', provider: 'stripe_connect', displayLabel: 'Bank ****1111', status: 'disabled', isDefault: true },
       { id: 'verified', type: 'bank_account', provider: 'stripe_connect', displayLabel: 'Bank ****2222', status: 'verified', isDefault: true },
     ];
-    expect(selectDefaultPayoutDestination(destinations)?.id).toBe('verified');
+    expect(selectDefaultPayoutDestination(destinations, now)?.id).toBe('verified');
+
+    const withCooldown: PayoutDestination[] = [
+      { id: 'cooled', type: 'e_wallet', provider: 'tng_direct_credit', displayLabel: 'TNG +60••••3951', status: 'verified', isDefault: true, cooldownUntil: '2026-12-15T12:00:00.000Z' },
+      { id: 'ready', type: 'bank_account', provider: 'stripe_connect', displayLabel: 'Bank ****2222', status: 'verified', isDefault: false, cooldownUntil: null },
+    ];
+    expect(isPayoutDestinationInCooldown(withCooldown[0], now)).toBe(true);
+    expect(selectDefaultPayoutDestination(withCooldown, now)?.id).toBe('ready');
+    expect(selectDefaultPayoutDestination([withCooldown[0]], now)?.id).toBe('cooled');
   });
 
   it('never exposes a stored E-wallet label and uses only the masked reference', () => {

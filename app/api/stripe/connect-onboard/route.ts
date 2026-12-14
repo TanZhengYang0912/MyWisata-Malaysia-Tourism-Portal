@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { stripe } from '@/lib/stripe';
 import { isRealStripeAccountId } from '@/lib/stripe/account-id';
 import { retrieveConnectAccountStatus } from '@/lib/stripe/connect-status';
+import { resolvePaymentAppUrl } from '@/lib/payments/app-url';
 import { apiFail } from '@/lib/validation/schemas';
 import { CUSTOMER_CAPABILITY, resolveCustomerCapability } from '@/lib/auth/customer-capabilities';
 import { customerCapabilityFailure, resolveServerCustomerCapability } from '@/lib/auth/customer-capabilities.server';
@@ -93,7 +94,18 @@ export async function POST(req: Request) {
     email: string | null;
   };
 
-  const origin = req.headers.get('origin') ?? 'http://localhost:3000';
+  const requestBody = await req.json().catch(() => null) as { returnPath?: unknown } | null;
+  const returnPath = requestBody?.returnPath === '/vendor/wallet' ? '/vendor/wallet' : '/customer/wallet';
+
+  let origin: string;
+  try {
+    origin = resolvePaymentAppUrl();
+  } catch {
+    if (process.env.NODE_ENV === 'production') {
+      return apiFail('PAYMENT_APP_URL_INVALID', 'The return URL is not configured safely.', 503, { requestId });
+    }
+    origin = req.headers.get('origin') ?? 'http://localhost:3000';
+  }
 
   let accountId = isRealStripeAccountId(row.stripe_connect_account_id)
     ? row.stripe_connect_account_id
@@ -176,8 +188,8 @@ export async function POST(req: Request) {
   try {
     const accountLink = await stripe.accountLinks.create({
       account: accountId,
-      refresh_url: `${origin}/customer/wallet?onboarding=refresh`,
-      return_url: `${origin}/customer/wallet?onboarding=complete`,
+      refresh_url: `${origin}${returnPath}?onboarding=refresh`,
+      return_url: `${origin}${returnPath}?onboarding=complete`,
       type: 'account_onboarding',
       collection_options: {
         fields: 'currently_due',

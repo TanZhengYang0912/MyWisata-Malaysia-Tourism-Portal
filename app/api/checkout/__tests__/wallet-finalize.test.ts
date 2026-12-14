@@ -12,10 +12,10 @@ vi.mock('@/lib/supabase/server', () => ({
 
 import { POST } from '../finalize/route';
 
-function request(body: Record<string, unknown>) {
+function request(body: Record<string, unknown>, origin = 'http://localhost') {
   return new Request('http://localhost/api/checkout/finalize', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', origin },
     body: JSON.stringify(body),
   });
 }

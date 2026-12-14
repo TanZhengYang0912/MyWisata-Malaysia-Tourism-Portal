@@ -69,7 +69,7 @@ type OutboxRow = {
     eventChange?: EventVendorChange;
     kind?: KycSecurityEmailInput['kind'];
     count?: number;
-    actionPath?: VendorEmailActionPath;
+    actionPath?: VendorEmailActionPath | '/customer/wallet';
     accountStatus?: VendorAccountEmailStatus;
   };
   status: 'pending' | 'sending' | 'sent' | 'failed' | 'cancelled';
@@ -98,7 +98,7 @@ export async function enqueueEmail(input: EmailOutboxInput, db = createServiceCl
   if ('eventChange' in input) payload.eventChange = input.eventChange;
   if ('kind' in input) payload.kind = input.kind;
   if ('count' in input) payload.count = input.count;
-  if ('actionPath' in input && isAllowedVendorEmailActionPath(input.actionPath)) {
+  if ('actionPath' in input && (isAllowedVendorEmailActionPath(input.actionPath) || input.actionPath === '/customer/wallet')) {
     payload.actionPath = input.actionPath;
   }
   if ('accountStatus' in input && input.accountStatus) {
@@ -265,6 +265,11 @@ export async function processEmailOutbox(limit = 2): Promise<{ sent: number; fai
           }
           reference = order.display_id ?? order.id;
         }
+        const transactionAccessUrl = row.payload?.guestAccessToken
+          ? `${resolvePaymentAppUrl()}/customer/orders/access#token=${row.payload.guestAccessToken}`
+          : row.event_type === 'payout_account_action_required'
+          ? `${resolvePaymentAppUrl()}${row.payload?.actionPath === '/vendor/wallet' ? '/vendor/wallet' : '/customer/wallet'}`
+          : undefined;
         accepted = await sendTransactionEmail({
           delivery, locale,
           eventType: row.event_type as TransactionEmailType,
@@ -273,7 +278,7 @@ export async function processEmailOutbox(limit = 2): Promise<{ sent: number; fai
           reference,
           occurredAt: String(row.payload?.occurredAt ?? new Date().toISOString()),
           reason: row.payload?.reason,
-          accessUrl: row.payload?.guestAccessToken ? `${resolvePaymentAppUrl()}/customer/orders/access#token=${row.payload.guestAccessToken}` : undefined,
+          accessUrl: transactionAccessUrl,
           to: row.to_email,
         });
       }

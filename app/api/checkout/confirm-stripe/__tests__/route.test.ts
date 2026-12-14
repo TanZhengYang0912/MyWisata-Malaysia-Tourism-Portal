@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   enqueueUserTransactionEmail: vi.fn(),
   emitOrderVendorEvent: vi.fn(),
+  processQueuedEventRefunds: vi.fn(),
   service: { rpc: vi.fn() },
 }));
 
@@ -22,8 +23,9 @@ vi.mock('@/lib/supabase/service', () => ({
   createServiceClient: vi.fn(() => mocks.service),
 }));
 vi.mock('@/lib/stripe', () => ({ stripe: { checkout: { sessions: { retrieve: mocks.retrieve } } } }));
-vi.mock('@/lib/email/events', () => ({ enqueueUserTransactionEmail: mocks.enqueueUserTransactionEmail }));
+vi.mock('@/lib/email/events', () => ({ enqueueUserTransactionEmail: mocks.enqueueUserTransactionEmail, scheduleReceiptDelivery: vi.fn() }));
 vi.mock('@/lib/vendor-notifications/order-events', () => ({ emitOrderVendorEvent: mocks.emitOrderVendorEvent }));
+vi.mock('@/lib/refunds/process-queued-event-refunds', () => ({ processQueuedEventRefunds: mocks.processQueuedEventRefunds }));
 
 import { POST } from '../route';
 
@@ -52,6 +54,7 @@ describe('POST /api/checkout/confirm-stripe', () => {
     });
     mocks.enqueueUserTransactionEmail.mockResolvedValue(undefined);
     mocks.emitOrderVendorEvent.mockResolvedValue(undefined);
+    mocks.processQueuedEventRefunds.mockResolvedValue(0);
   });
 
   it('settles from authoritative Stripe state through the provider RPC', async () => {
@@ -99,11 +102,12 @@ describe('POST /api/checkout/confirm-stripe', () => {
     expect(mocks.enqueueUserTransactionEmail).not.toHaveBeenCalled();
     expect(mocks.emitOrderVendorEvent).not.toHaveBeenCalled();
   });
-  it('retains an unfulfillable payment without emitting paid-order notifications', async () => {
+  it('retains an unfulfillable payment without emitting paid-order notifications and dispatches queued refunds', async () => {
     mocks.service.rpc.mockResolvedValue({ data: { order_id: ORDER_ID, status: 'payment_exception', idempotent: false }, error: null });
     expect((await POST(request())).status).toBe(200);
     expect(mocks.enqueueUserTransactionEmail).not.toHaveBeenCalled();
     expect(mocks.emitOrderVendorEvent).not.toHaveBeenCalled();
+    expect(mocks.processQueuedEventRefunds).toHaveBeenCalledWith(mocks.service, 5);
   });
 
   it('rejects invalid Stripe session IDs before calling Stripe', async () => {
@@ -134,6 +138,20 @@ describe('POST /api/checkout/confirm-stripe', () => {
     const body = await response.json();
     expect(JSON.stringify(body)).not.toContain('app_private.ledger');
     expect(body.error.code).toBeDefined();
+  });
+
+  it('rejects a live-mode Stripe session on a test-mode deployment', async () => {
+    mocks.retrieve.mockResolvedValue({
+      id: 'cs_test_order_001',
+      payment_status: 'paid',
+      livemode: true,
+      amount_total: 5000,
+      currency: 'myr',
+      metadata: { user_id: USER_ID, checkout_session_id: CHECKOUT_ID, order_id: ORDER_ID, payment_kind: 'order' },
+    });
+    const response = await POST(request());
+    expect(response.status).toBe(409);
+    expect(mocks.service.rpc).not.toHaveBeenCalled();
   });
 
 });

@@ -27,6 +27,7 @@ export type CheckoutErrorCode =
   | "WALLET_RESERVATION_UNAVAILABLE"
   | "BOOKING_CAPACITY_UNAVAILABLE"
   | "BOOKING_SLOT_INVALID"
+  | "STAY_NIGHT_UNAVAILABLE"
   | "CART_ITEM_UNAVAILABLE"
   | "INVENTORY_UNAVAILABLE"
   | "WALLET_INSUFFICIENT"
@@ -59,6 +60,7 @@ const errorAliases: Record<string, CheckoutErrorCode> = {
   TOYYIBPAY_EMAIL_REQUIRED: "CONTACT_EMAIL_REQUIRED",
   TOYYIBPAY_PHONE_REQUIRED: "CONTACT_PHONE_REQUIRED",
   PAYMENT_PROVIDER_MISMATCH: "PAYMENT_METHOD_UNAVAILABLE",
+  PAID_METHOD_REQUIRES_POSITIVE_TOTAL: "PAYMENT_METHOD_UNAVAILABLE",
   PAYMENT_SIMULATOR_UNAVAILABLE: "PAYMENT_SERVICE_UNAVAILABLE",
   PAYMENT_SIMULATOR_PREPARE_FAILED: "PAYMENT_SERVICE_UNAVAILABLE",
   TOYYIBPAY_UNAVAILABLE: "PAYMENT_SERVICE_UNAVAILABLE",
@@ -67,6 +69,9 @@ const errorAliases: Record<string, CheckoutErrorCode> = {
   PAYMENT_APP_URL_INVALID: "PAYMENT_SERVICE_UNAVAILABLE",
   TOYYIBPAY_CREATE_INDETERMINATE: "PAYMENT_STATUS_UNCERTAIN",
   TOYYIBPAY_PREPARE_CONFLICT: "PAYMENT_STATUS_UNCERTAIN",
+  STRIPE_CREATE_INDETERMINATE: "PAYMENT_STATUS_UNCERTAIN",
+  STRIPE_PREPARE_FAILED: "PAYMENT_STATUS_UNCERTAIN",
+  STRIPE_PREPARE_CONFLICT: "PAYMENT_STATUS_UNCERTAIN",
   PAYMENT_SESSION_PERSIST_FAILED: "PAYMENT_STATUS_UNCERTAIN",
   WALLET_RESERVATION_FAILED: "WALLET_RESERVATION_UNAVAILABLE",
   WALLET_RESERVATION_INVALID: "WALLET_RESERVATION_UNAVAILABLE",
@@ -95,6 +100,7 @@ export function getCheckoutErrorCode(payload: CheckoutErrorPayload): CheckoutErr
     'PAYMENT_STATUS_UNCERTAIN', 'CHECKOUT_SERVICE_UNAVAILABLE', 'CHECKOUT_DETAILS_INVALID', 'CHECKOUT_CONNECTION_FAILED',
     'CHECKOUT_RATE_LIMITED', 'GUEST_SESSION_UNAVAILABLE', 'CHECKOUT_CLOSED', 'CART_EMPTY', 'CART_SELECTION_REQUIRED',
     'STAY_DETAILS_REQUIRED', 'FOOD_SERVICE_MODE_REQUIRED', 'FOOD_SERVICE_MODE_UNAVAILABLE', 'WALLET_RESERVATION_UNAVAILABLE',
+    'STAY_NIGHT_UNAVAILABLE',
   ] as const;
   for (const code of canonicalCodes) if (text.includes(code.toLowerCase())) return code;
   for (const [alias, code] of Object.entries(errorAliases)) if (text.includes(alias.toLowerCase())) return code;
@@ -105,6 +111,7 @@ export function getCheckoutErrorCode(payload: CheckoutErrorPayload): CheckoutErr
   if (text.includes("active_checkout_exists")) return "ACTIVE_CHECKOUT_EXISTS";
   if (text.includes("checkout_commitment_unavailable")) return "CHECKOUT_COMMITMENT_UNAVAILABLE";
   if (text.includes("booking_capacity_unavailable")) return "BOOKING_CAPACITY_UNAVAILABLE";
+  if (text.includes("stay_night_unavailable")) return "STAY_NIGHT_UNAVAILABLE";
   if (text.includes("booking_slot_invalid")) return "BOOKING_SLOT_INVALID";
   if (text.includes("cart_item_unavailable")) return "CART_ITEM_UNAVAILABLE";
   if (text.includes("inventory_unavailable")) return "INVENTORY_UNAVAILABLE";
@@ -155,6 +162,8 @@ export function getCheckoutErrorMessage(payload: CheckoutErrorPayload): string {
       return "This time slot was just booked by another customer. Please choose another available slot.";
     case "BOOKING_SLOT_INVALID":
       return "This time slot is no longer valid. Please return to your cart and choose another slot.";
+    case "STAY_NIGHT_UNAVAILABLE":
+      return "One or more nights in your stay are no longer available. Return to your cart and update your dates.";
     case "CART_ITEM_UNAVAILABLE":
       return "One or more cart items are no longer available. Refresh your cart and try again.";
     case "INVENTORY_UNAVAILABLE":
@@ -204,7 +213,7 @@ export function getCheckoutErrorRecovery(payload: CheckoutErrorPayload): 'email'
   if (code === 'CONTACT_NAME_INVALID') return 'name';
   if (code === 'WALLET_INSUFFICIENT') return 'wallet';
   if (['ACTIVE_CHECKOUT_EXISTS', 'CHECKOUT_COMMITMENT_UNAVAILABLE', 'CHECKOUT_CLOSED', 'PAYMENT_STATUS_UNCERTAIN', 'CHECKOUT_CONNECTION_FAILED'].includes(code)) return 'orders';
-  if (code.startsWith('VOUCHER_') || ['BOOKING_CAPACITY_UNAVAILABLE', 'BOOKING_SLOT_INVALID', 'CART_ITEM_UNAVAILABLE', 'INVENTORY_UNAVAILABLE', 'CART_EMPTY', 'CART_SELECTION_REQUIRED', 'STAY_DETAILS_REQUIRED'].includes(code)) return 'cart';
+  if (code.startsWith('VOUCHER_') || ['BOOKING_CAPACITY_UNAVAILABLE', 'BOOKING_SLOT_INVALID', 'STAY_NIGHT_UNAVAILABLE', 'CART_ITEM_UNAVAILABLE', 'INVENTORY_UNAVAILABLE', 'CART_EMPTY', 'CART_SELECTION_REQUIRED', 'STAY_DETAILS_REQUIRED'].includes(code)) return 'cart';
   return 'retry';
 }
 

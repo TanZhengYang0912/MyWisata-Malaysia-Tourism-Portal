@@ -20,8 +20,9 @@ export function PayoutReadiness({ readiness, connectStatus, error, requestId, bu
   onRetry: () => void;
 }) {
   const { t } = useTranslation("customer");
-  const ready = readiness?.canWithdraw && connectStatus === "payouts_enabled";
-  const warning = connectStatus === "currently_due" || connectStatus === "pending_verification";
+  const cooldownBlocked = readiness?.blockerCode === "payout_destination_cooldown";
+  const ready = readiness?.canWithdraw && (connectStatus === "payouts_enabled" || readiness.destinationSummary?.type === "e_wallet");
+  const warning = cooldownBlocked || connectStatus === "currently_due" || connectStatus === "pending_verification";
   const failed = connectStatus === "past_due" || connectStatus === "restricted" || connectStatus === "status_error";
   const title = ready ? t("ui.wallet.bankWithdrawalsEnabled")
     : readiness?.blockerCode === "email_verification_required" ? t("ui.wallet.verifyEmailForWithdrawal")
@@ -29,6 +30,7 @@ export function PayoutReadiness({ readiness, connectStatus, error, requestId, bu
     : readiness?.blockerCode === "profile_required" ? t("ui.wallet.completeProfileForWithdrawal")
     : readiness?.blockerCode === "kyc_required" || connectStatus === "kyc_required" ? t("ui.wallet.completeKycFirst")
     : readiness?.blockerCode === "minimum_balance_required" ? t("ui.wallet.noAvailableEarnings")
+    : cooldownBlocked ? t("ui.wallet.destinationCooldownTitle")
     : connectStatus === "currently_due" ? t("ui.wallet.completePayoutDetails")
     : connectStatus === "pending_verification" ? t("ui.wallet.stripeVerificationProgress")
     : failed ? t("ui.wallet.bankWithdrawalsRestricted")
@@ -37,6 +39,7 @@ export function PayoutReadiness({ readiness, connectStatus, error, requestId, bu
     : readiness?.blockerCode === "email_verification_required" ? t("ui.wallet.verifyEmailForWithdrawalDescription")
     : readiness?.blockerCode === "phone_verification_required" ? t("ui.wallet.verifyPhoneForWithdrawalDescription")
     : readiness?.blockerCode === "profile_required" ? t("ui.wallet.completeProfileForWithdrawalDescription")
+    : cooldownBlocked ? t("ui.wallet.destinationCooldownDescription")
     : connectStatus === "currently_due" ? t("ui.wallet.stripeNeedsInfo")
     : connectStatus === "pending_verification" ? t("ui.wallet.stripeReviewing")
     : failed ? t("ui.wallet.bankRestrictedDescription")

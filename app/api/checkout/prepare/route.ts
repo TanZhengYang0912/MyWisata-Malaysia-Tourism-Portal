@@ -46,7 +46,6 @@ export async function POST(request: Request) {
   const normalized = normalizeCheckoutRequest(body);
   const planned = planCheckoutPayment(normalized.paymentMethod, normalized.paymentProvider ?? undefined, user);
   if (!planned.ok) return planned.response;
-  const { walletSplit } = planned.plan;
   const { data: cart, error: cartError } = await db.from('carts').select('id').eq(subject.kind === 'account' ? 'user_id' : 'guest_subject_id', subject.kind === 'account' ? subject.userId : subject.guestSubjectId).maybeSingle();
   if (cartError) return privateCheckoutJson({ error: { code: 'CART_LOOKUP_FAILED', message: 'Unable to load cart.' } }, { status: 500 });
   if (!cart) return privateCheckoutJson({ error: 'Cart is empty' }, { status: 400 });
@@ -271,7 +270,7 @@ export async function POST(request: Request) {
   const selectedFoodOutlets = [...new Set(lines.flatMap((line) => {
     const product = productMap.get(line.product_id) as { categories?: { slug?: string } | { slug?: string }[] | null } | undefined;
     const category = Array.isArray(product?.categories) ? product.categories[0] : product?.categories;
-    return category?.slug === 'food' ? [line.outlet_id] : [];
+    return category?.slug === 'food' && line.outlet_id ? [line.outlet_id] : [];
   }))];
   const selectedModes = normalized.foodServiceModes;
   if (selectedModes.length !== selectedFoodOutlets.length || new Set(selectedModes.map((selection) => selection.outletId)).size !== selectedModes.length) {
@@ -311,7 +310,7 @@ export async function POST(request: Request) {
     p_selected_item_ids: selectedRows.map((row) => row.id),
     p_idempotency_key: body.idempotencyKey,
     p_request_hash: requestHash,
-    p_payment_method: walletSplit ? 'stripe_card' : normalized.paymentMethod,
+    p_payment_method: normalized.paymentMethod,
     p_subtotal: totals.subtotal,
     p_discount: totals.discount,
     p_total: totals.total,

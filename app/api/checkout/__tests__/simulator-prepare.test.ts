@@ -302,7 +302,7 @@ describe('POST /api/checkout/prepare simulator provider', () => {
     const body = await response.json();
 
     expect(response.status).toBe(200);
-    expect(mocks.rpc).toHaveBeenCalledWith('account_prepare_checkout', expect.objectContaining({ p_payment_method: 'stripe_card' }));
+    expect(mocks.rpc).toHaveBeenCalledWith('account_prepare_checkout', expect.objectContaining({ p_payment_method: 'wallet_split' }));
     expect(mocks.stripeCreate).toHaveBeenCalledWith(expect.objectContaining({
       expires_at: expect.any(Number),
       line_items: [expect.objectContaining({ price_data: expect.objectContaining({ unit_amount: 3000 }) })],

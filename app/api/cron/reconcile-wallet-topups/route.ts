@@ -13,6 +13,12 @@ function configuredInteger(name: string, fallback: number, maximum: number): num
   return Number.isSafeInteger(value) && value > 0 && value <= maximum ? value : null;
 }
 
+export const dynamic = 'force-dynamic';
+
+export async function GET(request: Request) {
+  return POST(new Request(request.url, { method: 'POST', headers: request.headers }));
+}
+
 export async function POST(request: Request) {
   const secret = process.env.CRON_SECRET;
   if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) {
@@ -66,12 +72,17 @@ export async function POST(request: Request) {
           });
         } else if (matchesOperation(candidate, session) && session.status === 'expired') {
           nextState = 'expired';
+        } else if (matchesOperation(candidate, session) && session.status === 'open') {
+          nextState = 'open';
         } else {
           nextState = 'checking';
         }
       } else {
-        // An unknown create result is never retried beyond Stripe's idempotency retention window.
-        nextState = 'checking';
+        // Expire stale operations without a Stripe session after Stripe's idempotency window.
+        const createdAt = Date.parse(candidate.created_at);
+        nextState = !Number.isFinite(createdAt) || Date.now() - createdAt > 23 * 60 * 60 * 1000
+          ? 'expired'
+          : 'checking';
       }
       reconciled++;
     } catch {

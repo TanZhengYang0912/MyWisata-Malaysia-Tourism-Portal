@@ -427,9 +427,9 @@ export default function CartPage() {
           description={tCustomer("ui.cart.emptyDescription")}
           action={
             <div className="flex flex-wrap items-center justify-center gap-3">
-              <Link href="/customer">
-                <Button className="rounded-full">{tCustomer("ui.cart.explore")}</Button>
-              </Link>
+              <Button asChild className="rounded-full">
+                <Link href="/customer">{tCustomer("ui.cart.explore")}</Link>
+              </Button>
               <Link href="/customer" className="text-sm font-medium text-primary hover:underline">{tCustomer("ui.cart.continueShopping")}</Link>
             </div>
           }

@@ -44,6 +44,11 @@ export async function POST(request: Request, { params }: Props) {
   if (!result.ok) {
     await service.from('refunds').update({ auto_process: false, provider_failure_code: result.code,
       provider_failure_message: 'Refund requires operator attention', updated_at: new Date().toISOString() }).eq('id', refundId).eq('status', 'pending');
+    try {
+      await service.rpc('release_event_refund_review_claim', { p_refund: refundId, p_actor: user.id });
+    } catch {
+      // Best-effort claim release; operators can refresh the review state.
+    }
     return apiFail(result.code, result.message, result.status);
   }
   return apiOk(result.data);

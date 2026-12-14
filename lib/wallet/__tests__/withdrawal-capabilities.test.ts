@@ -25,4 +25,48 @@ describe('deriveWithdrawalAvailableActions', () => {
     expect(deriveWithdrawalAvailableActions({ status: 'pending', riskLevel: 'high', riskOverridden: false, isSuperAdmin: false })).not.toContain('fraud-override');
     expect(deriveWithdrawalAvailableActions({ status: 'paid', riskLevel: 'high', riskOverridden: false, isSuperAdmin: true })).toEqual(['fraud-override']);
   });
+
+  it('includes retry-payout only when approved with retryable failure and no active execution lock', () => {
+    expect(deriveWithdrawalAvailableActions).toBeTypeOf('function');
+    if (!deriveWithdrawalAvailableActions) return;
+    expect(deriveWithdrawalAvailableActions({
+      status: 'approved',
+      riskLevel: 'low',
+      riskOverridden: false,
+      isSuperAdmin: false,
+      hasPayoutFailure: true,
+      payoutFailureRetryable: true,
+      payoutExecutionLocked: false,
+    })).toEqual(['retry-payout', 'hold', 'reject']);
+
+    expect(deriveWithdrawalAvailableActions({
+      status: 'approved',
+      riskLevel: 'low',
+      riskOverridden: false,
+      isSuperAdmin: false,
+      hasPayoutFailure: true,
+      payoutFailureRetryable: false,
+      payoutExecutionLocked: false,
+    })).toEqual(['hold', 'reject']);
+
+    expect(deriveWithdrawalAvailableActions({
+      status: 'approved',
+      riskLevel: 'low',
+      riskOverridden: false,
+      isSuperAdmin: false,
+      hasPayoutFailure: true,
+      payoutFailureRetryable: true,
+      payoutExecutionLocked: true,
+    })).toEqual([]);
+
+    expect(deriveWithdrawalAvailableActions({
+      status: 'approved',
+      riskLevel: 'low',
+      riskOverridden: false,
+      isSuperAdmin: true,
+      hasPayoutFailure: true,
+      payoutFailureRetryable: true,
+      payoutExecutionLocked: true,
+    })).toEqual(['reconcile-payout']);
+  });
 });

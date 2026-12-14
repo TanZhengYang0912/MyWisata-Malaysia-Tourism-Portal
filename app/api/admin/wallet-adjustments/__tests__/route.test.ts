@@ -118,6 +118,7 @@ describe('POST /api/admin/wallet-adjustments', () => {
       p_amount_sen: 5000,
       p_reason: 'Refunded duplicate wallet top-up.',
       p_request_id: requestId,
+      p_reason_category: 'other',
     });
     expect(mocks.enqueueUserTransactionEmail).toHaveBeenCalledTimes(1);
   });

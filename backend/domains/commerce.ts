@@ -635,17 +635,23 @@ type WalletTransactionRow = {
 
 type ExternalPurchaseRow = {
   id: string;
-  user_id: string;
-  status: string;
-  total_amount: number;
-  payment_method: string | null;
+  order_id: string;
+  method: string | null;
+  amount: number;
   created_at: string;
+  orders: {
+    user_id: string;
+    status: string;
+    payment_method: string | null;
+  } | null;
 };
 
 type ExternalRefundRow = {
   id: string;
   order_id: string;
   amount: number;
+  external_amount_sen: number | null;
+  funding_snapshot_at: string | null;
   status: string;
   processed_at: string | null;
   created_at: string;
@@ -669,23 +675,28 @@ function mapWalletTransaction(row: WalletTransactionRow): WalletTransaction {
   };
 }
 
-function mapExternalPurchase(row: ExternalPurchaseRow): WalletTransaction {
+function mapExternalPurchase(row: ExternalPurchaseRow, userId: string): WalletTransaction {
+  const paymentMethod = row.orders?.payment_method ?? row.method;
   return {
-    id: `order:${row.id}`,
-    userId: row.user_id,
+    id: `order:${row.order_id}`,
+    userId: row.orders?.user_id ?? userId,
     walletId: null,
-    orderId: row.id,
+    orderId: row.order_id,
     withdrawalId: null,
     type: "spend",
-    amount: Number(row.total_amount),
+    amount: Number(row.amount),
     bucket: "external",
     direction: "debit",
-    note: row.payment_method ? `Paid with ${row.payment_method}` : "External purchase",
+    note: paymentMethod ? `Paid with ${paymentMethod}` : "External purchase",
     createdAt: row.created_at,
   };
 }
 
 function mapExternalRefund(row: ExternalRefundRow, userId: string): WalletTransaction {
+  // Wallet + card split orders only refund external gateway cash into bank/card, not wallet credit.
+  const externalAmount = row.funding_snapshot_at != null && row.external_amount_sen != null
+    ? Number(row.external_amount_sen) / 100
+    : Number(row.amount);
   return {
     id: `refund:${row.id}`,
     userId,
@@ -693,7 +704,7 @@ function mapExternalRefund(row: ExternalRefundRow, userId: string): WalletTransa
     orderId: row.order_id,
     withdrawalId: null,
     type: "refund",
-    amount: Number(row.amount),
+    amount: externalAmount,
     bucket: "external",
     direction: "credit",
     note: "External purchase refund",
@@ -739,11 +750,14 @@ export async function getCustomerWalletTransactionPage(
     && (!filter.direction || filter.direction === "debit");
   const purchasePromise = includeExternalPurchases
     ? (() => {
-        let query = supabase.from("orders")
-          .select("id,user_id,status,total_amount,payment_method,created_at", { count: "exact" })
-          .eq("user_id", userId)
-          .in("status", ["paid", "completed", "refunded"])
-          .not("payment_method", "in", "(wallet,wallet_split)");
+        // Query settled external payment cash (including external leg of wallet_split).
+        let query = supabase.from("payments")
+          .select("id,order_id,method,amount,created_at,orders!inner(user_id,status,payment_method)", { count: "exact" })
+          .eq("orders.user_id", userId)
+          .in("orders.status", ["paid", "completed", "refunded"])
+          .neq("orders.payment_method", "wallet")
+          .in("status", ["succeeded", "refunded"])
+          .gt("amount", 0);
         if (filter.fromInclusive) query = query.gte("created_at", filter.fromInclusive);
         if (filter.toExclusive) query = query.lt("created_at", filter.toExclusive);
         let purchaseQuery = query
@@ -760,10 +774,11 @@ export async function getCustomerWalletTransactionPage(
   const refundPromise = includeExternalRefunds
     ? (() => {
         let query = supabase.from("refunds")
-          .select("id,order_id,amount,status,processed_at,created_at,orders!inner(user_id,payment_method)", { count: "exact" })
+          .select("id,order_id,amount,external_amount_sen,funding_snapshot_at,status,processed_at,created_at,orders!inner(user_id,payment_method)", { count: "exact" })
           .eq("status", "processed")
           .eq("orders.user_id", userId)
-          .not("orders.payment_method", "in", "(wallet,wallet_split)");
+          .neq("orders.payment_method", "wallet")
+          .or("external_amount_sen.gt.0,funding_snapshot_at.is.null");
         if (filter.fromInclusive) query = query.gte("processed_at", filter.fromInclusive);
         if (filter.toExclusive) query = query.lt("processed_at", filter.toExclusive);
         let refundQuery = query
@@ -786,7 +801,7 @@ export async function getCustomerWalletTransactionPage(
 
   const transactions = [
     ...(walletResult.data as unknown as WalletTransactionRow[]).map(mapWalletTransaction),
-    ...(purchaseResult.data as unknown as ExternalPurchaseRow[]).map(mapExternalPurchase),
+    ...(purchaseResult.data as unknown as ExternalPurchaseRow[]).map((row) => mapExternalPurchase(row, userId)),
     ...(refundResult.data as unknown as ExternalRefundRow[]).map((row) => mapExternalRefund(row, userId)),
   ].sort((left, right) =>
     Date.parse(right.createdAt) - Date.parse(left.createdAt)

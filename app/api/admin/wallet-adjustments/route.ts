@@ -44,6 +44,7 @@ export async function POST(request: Request) {
     p_amount_sen: parsed.data.amountSen,
     p_reason: parsed.data.reason,
     p_request_id: parsed.data.requestId ?? null,
+    p_reason_category: parsed.data.reasonCategory,
   });
   if (error) {
     const rawMessage = error.message ?? '';

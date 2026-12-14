@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { stripe } from '@/lib/stripe';
+import { isStripeLiveDeployment } from '@/lib/stripe/live-mode';
 import { createServiceClient } from '@/lib/supabase/service';
 import { resolvePaymentAppUrl } from '@/lib/payments/app-url';
 import type { WalletTopUpStatus } from '@/lib/wallet/topup-types';
@@ -33,6 +34,7 @@ export type WalletTopUpResult = WalletTopUpStatus;
 type TopUpRequestContext = { requestId?: string };
 
 const LIVE_IDEMPOTENCY_WINDOW_MS = 23 * 60 * 60 * 1000;
+const TERMINAL_TOPUP_STATES = new Set<TopUpOperationRow['state']>(['credited', 'expired', 'cancelled', 'failed']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -55,7 +57,7 @@ function publicResult(row: TopUpOperationRow): WalletTopUpResult {
 }
 
 function getLiveMode(): boolean {
-  return process.env.STRIPE_SECRET_KEY?.startsWith('sk_live_') ?? false;
+  return isStripeLiveDeployment();
 }
 
 async function loadOperation(ownerUserId: string, operationId: string, context?: TopUpRequestContext): Promise<TopUpOperationRow | null> {
@@ -93,6 +95,7 @@ async function updateProviderState(
 }
 
 async function resumeKnownSession(row: TopUpOperationRow): Promise<WalletTopUpResult> {
+  if (TERMINAL_TOPUP_STATES.has(row.state)) return publicResult(row);
   if (!row.stripe_session_id) return publicResult(row);
   let session: Awaited<ReturnType<typeof stripe.checkout.sessions.retrieve>>;
   try {
@@ -111,8 +114,8 @@ async function resumeKnownSession(row: TopUpOperationRow): Promise<WalletTopUpRe
   if (!metadataMatches) throw new Error('wallet_topup_provider_session_mismatch');
 
   if (session.payment_status === 'paid') {
-    await updateProviderState(row.owner_user_id, row.id, 'paid_pending_credit');
-    return { state: 'paid_pending_credit', operationId: row.id, amountSen: row.amount_sen };
+    const updated = await updateProviderState(row.owner_user_id, row.id, 'paid_pending_credit');
+    return updated ? publicResult(updated) : { state: 'paid_pending_credit', operationId: row.id, amountSen: row.amount_sen };
   }
   if (session.status === 'expired') {
     const updated = await updateProviderState(row.owner_user_id, row.id, 'expired');
@@ -174,8 +177,8 @@ export async function startOrResumeWalletTopUp(input: {
 
   const createdAt = Date.parse(operation.created_at);
   if (!Number.isFinite(createdAt) || Date.now() - createdAt > LIVE_IDEMPOTENCY_WINDOW_MS) {
-    const updated = await updateProviderState(input.ownerUserId, operation.id, 'checking');
-    return updated ? publicResult(updated) : { state: 'checking', operationId: operation.id, amountSen: operation.amount_sen };
+    const updated = await updateProviderState(input.ownerUserId, operation.id, 'expired');
+    return updated ? publicResult(updated) : { state: 'expired', operationId: operation.id, amountSen: operation.amount_sen };
   }
 
   let customerId = operation.stripe_customer_id;
@@ -253,7 +256,9 @@ export async function startOrResumeWalletTopUp(input: {
 
 export async function getWalletTopUp(ownerUserId: string, operationId: string, context?: TopUpRequestContext): Promise<WalletTopUpResult | null> {
   const row = await loadOperation(ownerUserId, operationId, context);
-  return row ? resumeKnownSession(row) : null;
+  if (!row) return null;
+  if (TERMINAL_TOPUP_STATES.has(row.state)) return publicResult(row);
+  return resumeKnownSession(row);
 }
 
 export async function getActiveWalletTopUp(ownerUserId: string, context?: TopUpRequestContext): Promise<WalletTopUpResult | null> {
@@ -275,11 +280,13 @@ export async function getActiveWalletTopUp(ownerUserId: string, context?: TopUpR
 export async function cancelWalletTopUp(ownerUserId: string, operationId: string): Promise<WalletTopUpResult | null> {
   const row = await loadOperation(ownerUserId, operationId);
   if (!row) return null;
-  if (row.state === 'credited' || row.state === 'expired' || row.state === 'cancelled' || row.state === 'failed') {
+  if (TERMINAL_TOPUP_STATES.has(row.state)) {
     return publicResult(row);
   }
   if (!row.stripe_session_id) {
-    const updated = await updateProviderState(ownerUserId, operationId, 'checking');
+    const ageMs = Date.now() - Date.parse(row.created_at);
+    const nextState = row.state === 'checking' || !Number.isFinite(ageMs) || ageMs > 15_000 ? 'cancelled' : 'checking';
+    const updated = await updateProviderState(ownerUserId, operationId, nextState);
     return updated ? publicResult(updated) : null;
   }
   try {

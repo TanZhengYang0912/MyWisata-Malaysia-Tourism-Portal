@@ -146,6 +146,9 @@ describe('POST /api/checkout/prepare with ToyyibPay', () => {
       if (name === 'complete_toyyibpay_checkout') {
         return { data: { state: 'created', provider_payment_id: 'A1b2C3d4' }, error: null };
       }
+      if (name === 'finalize_checkout') {
+        return { data: { checkout_session_id: CHECKOUT_ID, order_id: ORDER_ID, status: 'failed' }, error: null };
+      }
       throw new Error(`unexpected service rpc ${name}`);
     });
     mocks.from.mockImplementation((table: string) => {
@@ -252,6 +255,12 @@ describe('POST /api/checkout/prepare with ToyyibPay', () => {
     const missing = await POST(request());
     expect(missing.status).toBe(503);
     await expect(missing.json()).resolves.toMatchObject({ error: { code: 'TOYYIBPAY_UNAVAILABLE' } });
+    expect(mocks.serviceRpc).toHaveBeenCalledWith('finalize_checkout', {
+      p_checkout_session_id: CHECKOUT_ID,
+      p_outcome: 'failed',
+      p_provider_payment_id: null,
+      p_provider_event_id: null,
+    });
 
     mocks.providerConfigured.mockReturnValue(true);
     mocks.createPayment.mockRejectedValueOnce(new Error('secret provider response'));

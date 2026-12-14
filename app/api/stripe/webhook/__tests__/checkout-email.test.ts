@@ -33,7 +33,7 @@ describe('Stripe order checkout email recipient', () => {
         payment_status: 'paid',
         amount_total: 7600,
         currency: 'myr',
-        livemode: true,
+        livemode: false,
         metadata: { user_id: '7df122f8-afae-4249-8504-bdd465a78f31', payment_kind: 'order', checkout_session_id: 'cs_checkout' },
       } },
     });

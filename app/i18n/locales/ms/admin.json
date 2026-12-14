@@ -2744,6 +2744,7 @@
         "loadGovernance": "Tidak dapat memuatkan tetapan tadbir urus dompet",
         "loadSettings": "Tidak dapat memuatkan tetapan dompet",
         "negative": "Nilai tidak boleh negatif.",
+        "bounds": "Hari penjelasan mestilah 1–30 hari, eskalasi belum selesai 24–168 jam, dan eskalasi ditahan 24–720 jam.",
         "minimumWithdrawal": "Pengeluaran minimum mestilah sekurang-kurangnya RM1.00.",
         "reasonBeforeSave": "Tambah sebab perubahan sekurang-kurangnya 10 aksara sebelum menyimpan.",
         "roleReason": "Tambah sebab perubahan peranan sekurang-kurangnya 10 aksara sebelum meneruskan.",
@@ -3393,6 +3394,18 @@
         "description": "Cuba semula panggilan penyedia selepas mengesahkan kegagalan pembayaran terdahulu selamat untuk dicuba.",
         "label": "Cuba semula pembayaran",
         "placeholder": "Contoh: Ketersediaan penyedia dan butiran destinasi disemak semula sebelum mencuba."
+      },
+      "reconcilePayout": {
+        "consequence": "Ini merekodkan pelarasan pembayaran pentadbir super serta mengemas kini status dan lejar pengeluaran.",
+        "description": "Selaraskan pembayaran yang terkunci atau tersekat selepas menyemak status sebenar pada penyedia.",
+        "label": "Selaras pembayaran tersekat",
+        "outcomeLabel": "Keputusan penyedia yang disahkan",
+        "outcomes": {
+          "failed": "Disahkan gagal atau dibatalkan (pulangkan dana ke dompet)",
+          "paid": "Disahkan dibayar oleh penyedia",
+          "unlock": "Buka kunci untuk cuba semula (tiada pembayaran penyedia dicipta)"
+        },
+        "placeholder": "Contoh: Rekod pemindahan dan pembayaran Stripe sebenar telah disemak sebelum membuka kunci atau menyelesaikan pengeluaran ini."
       }
     },
     "detail": {
@@ -3517,6 +3530,11 @@
       "recommendedNextAction": "Tindakan seterusnya yang disyorkan",
       "retryable": "Boleh dicuba semula",
       "title": "Pembayaran gagal",
+      "notifyUser": "Maklumkan pengguna untuk lengkapkan akaun",
+      "notifyUserSending": "Menghantar makluman…",
+      "notifyUserSent": "E-mel dan notifikasi laman telah dihantar",
+      "notifyUserCooldown": "Peringatan baru sahaja dihantar — tunggu sebentar sebelum menghantar semula",
+      "notifyUserFailed": "Gagal menghantar makluman",
       "nextAction": {
         "invalidDestination": "Minta pelanggan membetulkan atau mengaktifkan semula destinasi pembayaran. Jangan cuba semula sehingga destinasi disahkan.",
         "reconcile": "Jangan cuba semula pembayaran ini. Selaraskan transaksi penyedia dan rujukan pembayaran yang direkodkan sebelum mengambil tindakan lain.",

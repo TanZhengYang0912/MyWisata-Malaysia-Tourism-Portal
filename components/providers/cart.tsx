@@ -129,12 +129,16 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     const leftCheckoutForOrders =
       (previous === "/customer/checkout" || previous.startsWith("/customer/checkout/"))
       && (pathname === "/customer/orders" || pathname.startsWith("/customer/orders/"));
-    if (!currentUser || !mounted || !leftCheckoutForOrders) return;
+    if (!mounted || !leftCheckoutForOrders) return;
 
     // Checkout removes purchased lines on the server. Re-read the cart when the
     // paid order opens so the persistent customer header cannot keep showing
     // the pre-payment badge (and partial checkout keeps any unpurchased lines).
-    void commerce.getCart(currentUser.id).then(setItems).catch(() => undefined);
+    if (currentUser) {
+      void commerce.getCart(currentUser.id).then(setItems).catch(() => undefined);
+    } else {
+      void guestCart.getGuestCart().then(setItems).catch(() => undefined);
+    }
   }, [currentUser, mounted, pathname]);
 
   useEffect(() => {

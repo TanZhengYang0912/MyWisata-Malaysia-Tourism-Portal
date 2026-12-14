@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
-import { enqueueUserTransactionEmail } from '@/lib/email/events';
-import { verifyToyyibPayCallback } from '@/lib/payments/toyyibpay';
+import { enqueueUserTransactionEmail, scheduleReceiptDelivery } from '@/lib/email/events';
+import { isToyyibPayProduction, verifyToyyibPayCallback } from '@/lib/payments/toyyibpay';
 import { createServiceClient } from '@/lib/supabase/service';
 import { emitOrderVendorEvent } from '@/lib/vendor-notifications/order-events';
 
@@ -55,7 +55,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid ToyyibPay callback' }, { status: 400 });
   }
 
-  const secret = process.env.TOYYIBPAY_USER_SECRET_KEY ?? '';
+  const secret = (process.env.TOYYIBPAY_USER_SECRET_KEY ?? '').trim();
   if (!verifyToyyibPayCallback({
     userSecretKey: secret,
     status,
@@ -105,6 +105,16 @@ export async function POST(request: Request) {
   }
 
   const outcome = status === '1' ? 'succeeded' : status === '2' ? 'pending' : 'failed';
+  if (outcome === 'succeeded' && isToyyibPayProduction()) {
+    const { error: envError } = await service.rpc('mark_checkout_payment_environment', {
+      p_checkout_session_id: checkoutSessionId,
+      p_provider_payment_id: billcode,
+      p_is_live: true,
+    });
+    if (envError) {
+      return NextResponse.json({ error: 'Unable to record verified payment environment' }, { status: 500 });
+    }
+  }
   const { data, error } = await service.rpc('settle_provider_checkout', {
     p_checkout_session_id: checkoutSessionId,
     p_provider: 'toyyibpay',
@@ -116,20 +126,26 @@ export async function POST(request: Request) {
     p_currency: 'MYR',
   });
   if (error || !data) {
-    return NextResponse.json({ error: 'Unable to settle ToyyibPay callback' }, { status: 409 });
+    const msg = error?.message?.toLowerCase() ?? '';
+    const conflict = msg.includes('mismatch') || msg.includes('not_found') || msg.includes('conflict');
+    return NextResponse.json({ error: 'Unable to settle ToyyibPay callback' }, { status: conflict ? 409 : 503 });
   }
 
   const result = data as SettlementResult;
   if (outcome === 'succeeded' && !result.idempotent && result.status === 'paid') {
     try {
-      if (result.user_id) await enqueueUserTransactionEmail({
-        userId: result.user_id,
-        eventType: 'checkout_succeeded',
-        eventKey: `toyyibpay-checkout:${refno}:${status}`,
-        reference: billcode,
-        amountRm: amountSen / 100,
-        orderId: result.order_id,
-      });
+      if (result.user_id) {
+        await enqueueUserTransactionEmail({
+          userId: result.user_id,
+          eventType: 'checkout_succeeded',
+          eventKey: `toyyibpay-checkout:${refno}:${status}`,
+          reference: billcode,
+          amountRm: amountSen / 100,
+          orderId: result.order_id,
+        });
+      } else {
+        scheduleReceiptDelivery();
+      }
     } catch (emailError) {
       console.error('[toyyibpay-callback] checkout email enqueue failed', emailError);
     }

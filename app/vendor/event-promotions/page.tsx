@@ -2,7 +2,7 @@
 
 import NextImage from "next/image";
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CalendarIcon } from '@solar-icons/react/linear/calendar';
 import { CheckIcon } from '@solar-icons/react/linear/check';
@@ -80,24 +80,81 @@ export default function VendorEventPromotionsPage() {
   const [costPerDaySen, setCostPerDaySen] = useState(10_000);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [hasTriedSubmit, setHasTriedSubmit] = useState(false);
+  const payAttemptKeysRef = useRef<Map<string, string>>(new Map());
+  const payNavLockRef = useRef<number | null>(null);
 
   const load = useCallback(async () => {
-    if (!vendorId) return;
+    if (!vendorId) return null;
     setLoading(true);
     setError(null);
     try {
       const response = await fetch(`/api/vendors/${vendorId}/event-promotions`, { cache: 'no-store' });
       const body = await response.json() as { data?: { promotions?: EventPromotion[] }; error?: { message?: string } };
       if (!response.ok || !body.data) throw new Error(body.error?.message ?? t('ui.eventPromotions.loadError'));
-      setPromotions(body.data.promotions ?? []);
+      const list = body.data.promotions ?? [];
+      setPromotions(list);
+      return list;
     } catch (err) {
       setError(err instanceof Error ? err.message : t('ui.eventPromotions.loadError'));
+      return null;
     } finally {
       setLoading(false);
     }
   }, [vendorId, t]);
 
-  useEffect(() => { (async () => { await load(); })(); }, [load]);
+  useEffect(() => {
+    if (!vendorId) return;
+    let cancelled = false;
+    const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    const returnedFromStripe = params?.get('payment') === 'success';
+    if (returnedFromStripe && typeof window !== 'undefined') {
+      params!.delete('payment');
+      const next = `${window.location.pathname}${params!.toString() ? `?${params!.toString()}` : ''}`;
+      window.history.replaceState({}, '', next);
+    }
+    void (async () => {
+      const initial = await load();
+      if (cancelled || !returnedFromStripe || !initial) return;
+      if (initial.some((p) => p.status === 'paid')) {
+        showFeedback('success', t('ui.eventPromotions.paySuccess'));
+        return;
+      }
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        await new Promise((resolve) => window.setTimeout(resolve, 1500));
+        if (cancelled) return;
+        const polled = await load();
+        if (cancelled) return;
+        if (polled?.some((p) => p.status === 'paid')) {
+          showFeedback('success', t('ui.eventPromotions.paySuccess'));
+          return;
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [load, showFeedback, t, vendorId]);
+
+  useEffect(() => {
+    const clearPayLock = () => {
+      if (payNavLockRef.current !== null) {
+        window.clearTimeout(payNavLockRef.current);
+        payNavLockRef.current = null;
+      }
+      setPayingId(null);
+    };
+    const onPageShow = () => clearPayLock();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') clearPayLock();
+    };
+    window.addEventListener('pageshow', onPageShow);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pageshow', onPageShow);
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (payNavLockRef.current !== null) window.clearTimeout(payNavLockRef.current);
+    };
+  }, []);
 
   function startEdit(promotion: EventPromotion) {
     setEditingId(promotion.id);
@@ -239,20 +296,34 @@ export default function VendorEventPromotionsPage() {
   async function handlePay(promotionId: string) {
     if (!vendorId || payingId) return;
     setPayingId(promotionId);
+    let navigating = false;
     try {
-      const response = await fetch(`/api/vendors/${vendorId}/event-promotions/${promotionId}/pay`, { method: 'POST' });
+      let idempotencyKey = payAttemptKeysRef.current.get(promotionId);
+      if (!idempotencyKey) {
+        idempotencyKey = crypto.randomUUID();
+        payAttemptKeysRef.current.set(promotionId, idempotencyKey);
+      }
+      const response = await fetch(`/api/vendors/${vendorId}/event-promotions/${promotionId}/pay`, {
+        method: 'POST',
+        headers: { 'Idempotency-Key': idempotencyKey },
+      });
       const body = await response.json() as { data?: { paid?: boolean; checkoutUrl?: string }; error?: { message?: string } };
       if (!response.ok) throw new Error(body.error?.message ?? t('ui.eventPromotions.payError'));
       if (body.data?.paid) {
+        payAttemptKeysRef.current.delete(promotionId);
         showFeedback('success', t('ui.eventPromotions.paySuccess'));
         await load();
       } else if (body.data?.checkoutUrl) {
+        payAttemptKeysRef.current.delete(promotionId);
+        navigating = true;
+        if (payNavLockRef.current !== null) window.clearTimeout(payNavLockRef.current);
+        payNavLockRef.current = window.setTimeout(() => setPayingId(null), 8_000);
         window.location.href = body.data.checkoutUrl;
       }
     } catch (err) {
       showFeedback('error', err instanceof Error ? err.message : t('ui.eventPromotions.payError'));
     } finally {
-      setPayingId(null);
+      if (!navigating) setPayingId(null);
     }
   }
 

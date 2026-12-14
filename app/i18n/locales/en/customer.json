@@ -583,7 +583,23 @@
         "dine_in": "Dine in",
         "takeaway": "Takeaway"
       },
-      "holdDurationNotice": "Items are held for 15 minutes once payment starts, then automatically released if unpaid."
+      "holdDurationNotice": "Items are held for 15 minutes once payment starts, then automatically released if unpaid.",
+      "walletLoadFailed": "Could not load your wallet balance. Retry or choose another payment method.",
+      "walletSplitBreakdown": "Wallet covers {{wallet}} · Card pays {{card}}",
+      "walletSplitFull": "Wallet covers the full {{wallet}} (no card charge)",
+      "walletSplitUnavailable": "Your spendable wallet balance is RM 0.00.",
+      "payWalletAndCard": "Pay {{wallet}} Wallet + {{card}} Card",
+      "outletsLoadFailed": "Could not load dine-in or takeaway options for this restaurant. Reload options before checking out.",
+      "reloadFoodOptions": "Reload options",
+      "blockerStayDetails": "Complete your check-in dates and guest details in your cart before continuing.",
+      "blockerPricing": "Some items in your selection are currently unavailable. Return to cart to review them.",
+      "activeHoldTitle": "You have an unpaid checkout hold waiting to finish.",
+      "activeHoldDescription": "Continue your previous payment or cancel that hold to choose another payment method.",
+      "resumeHoldPayment": "Continue previous payment",
+      "cancelHoldAndRetry": "Cancel hold & choose another method",
+      "holdReleasedNotice": "Your previous checkout hold was cancelled. You can pay again now.",
+      "voucherUnavailableNotice": "This voucher is not eligible for the current selection and was not applied.",
+      "secureProtection": "Encrypted checkout and fraud protection"
     },
     "booking": {
       "notFound": "Booking not found",
@@ -1678,6 +1694,9 @@
       "editTitle": "Update this recommendation",
       "resubmitted": "Your updated recommendation is back in the review queue.",
       "editConflict": "This recommendation changed. Your input is still here; reopen its latest details before submitting again.",
+      "duplicateName": "You already recommended a business with this name.",
+      "submitUncertainSaved": "We checked your list and confirmed \"{{name}}\" was submitted.",
+      "submitUncertainUnverified": "Submission status could not be confirmed after an interruption. Your photos and draft are kept — check your list before retrying.",
       "editUnavailable": "Unable to open this recommendation for editing. Reload its details and try again."
     },
     "recommendationEarnings": {
@@ -1768,6 +1787,8 @@
       "avatarConfirmError": "The photo uploaded, but could not be saved to your profile. Please try again.",
       "bioValidation": "About you must contain {{min}}–{{max}} characters.",
       "bioLegacyHint": "You can keep your current bio. If you edit it, use {{min}}–{{max}} characters.",
+      "identitySavedDobFailed": "Your name and location were saved, but your date of birth could not be saved. Review it and retry.",
+      "personalSavePartialFailed": "Your name and location were saved, but your bio could not be saved. Review your bio and retry.",
       "fullNamePlaceholder": "e.g. Ahmad Bin Ali",
       "cityPlaceholder": "e.g. Kuala Lumpur",
       "countryPlaceholder": "e.g. Malaysia",
@@ -2130,7 +2151,16 @@
         "page": "Page {{page}} of {{pages}} · {{total}} requests",
         "previous": "Previous",
         "next": "Next"
-      }
+      },
+      "destinationCooldownTitle": "Payout destination temporarily locked",
+      "destinationCooldownDescription": "Withdrawals to this destination are temporarily locked after a recent account change.",
+      "selectDestinationPlaceholder": "Select a payout destination",
+      "defaultBadge": "Default",
+      "cooldownBadge": "Cooldown",
+      "setDefaultDestination": "Set as default",
+      "removeDestination": "Remove",
+      "saveConnectedBank": "Save Stripe bank account",
+      "destinationActionFailed": "Could not update payout destination."
     },
     "profileSecurity": {
       "title": "Account security",
@@ -2171,7 +2201,7 @@
       },
       "changePhone": "Change phone",
       "dangerZone": "Danger Zone",
-      "closeWarning": "Closing your account signs you out and hides your profile. Orders, wallet history and KYC audit records are retained.",
+      "closeWarning": "Closing your account signs you out and hides your profile. Personal travel details, saved travellers and your profile photo remain recoverable for 20 days before automatic permanent deletion. Orders, wallet history and KYC audit records are retained.",
       "deletePlaceholder": "Type DELETE to confirm",
       "closeAccount": "Close account",
       "noInterests": "No interests selected yet",
@@ -2224,6 +2254,7 @@
       "productOrder": "Product",
       "pendingPaymentExplanation": "Payment has not been confirmed yet. Your order will be processed after payment is confirmed.",
       "continuePayment": "Continue payment",
+      "completeWalletPayment": "Complete wallet payment",
       "paymentMethodStripeCard": "Card via Stripe",
       "paymentMethodWalletAndCard": "Wallet and card",
       "paymentMethodEWallet": "E-wallet",
@@ -4357,8 +4388,15 @@
         "completed": {
           "title": "Payout completed",
           "message": "The withdrawal was sent to your selected payout destination."
+        },
+        "payoutAccountActionRequired": {
+          "title": "Payout account action required",
+          "message": "The payout provider needs updated account details before sending your funds. Open your Wallet to update your payout account setup."
         }
-      }
+      },
+      "payoutFee": "Provider fee",
+      "netPayout": "Net payout",
+      "updatePayoutSetup": "Update payout setup"
     },
     "checkout": {
       "discountWithCode": "Discount ({{code}})",
@@ -4648,6 +4686,7 @@
     "CHECKOUT_COMMITMENT_UNAVAILABLE": "Your checkout expired or purchase eligibility changed. Review your order before paying again.",
     "BOOKING_CAPACITY_UNAVAILABLE": "This time slot was just booked by another customer. Please choose another available slot.",
     "BOOKING_SLOT_INVALID": "This time slot is no longer valid. Please return to your cart and choose another slot.",
+    "STAY_NIGHT_UNAVAILABLE": "One or more nights in your stay are no longer available. Return to your cart and update your dates.",
     "CART_ITEM_UNAVAILABLE": "One or more items or outlets can no longer accept this order. Return to your cart to review your selection.",
     "INVENTORY_UNAVAILABLE": "This item is no longer available in the requested quantity. Please return to your cart and adjust it.",
     "WALLET_INSUFFICIENT": "Wallet balance is no longer sufficient. Top up your Wallet or choose another available payment method.",

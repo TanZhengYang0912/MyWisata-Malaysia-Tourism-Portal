@@ -45,6 +45,11 @@ function hasUploadedAvatar(value: string | null | undefined): boolean {
   return !name || !DEFAULT_AVATAR_NAMES.has(name);
 }
 
+/** Counts Unicode code points (matching PostgreSQL `char_length()`). */
+export function unicodeCharLength(value: string): number {
+  return Array.from(value).length;
+}
+
 export function computeProfileCompletion(input: {
   fullName?: string | null;
   avatarUrl?: string | null;
@@ -54,10 +59,10 @@ export function computeProfileCompletion(input: {
   profileCompletedAt?: string | null;
 }): ProfileCompletion {
   const completed: Record<ProfileField, boolean> = {
-    full_name: (input.fullName?.trim().length ?? 0) >= 2,
+    full_name: unicodeCharLength(input.fullName?.trim() ?? '') >= 2,
     avatar: hasUploadedAvatar(input.avatarUrl),
     bio: (() => {
-      const length = input.bio?.trim().length ?? 0;
+      const length = unicodeCharLength(input.bio?.trim() ?? '');
       // Previously completed profiles keep their accepted biography until edited.
       const maximum = input.profileCompletedAt ? LEGACY_PROFILE_BIO_MAX_LENGTH : PROFILE_BIO_MAX_LENGTH;
       return length >= PROFILE_BIO_MIN_LENGTH && length <= maximum;

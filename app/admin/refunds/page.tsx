@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   CheckCircle2,
@@ -39,6 +39,7 @@ type RefundRow = {
   walletTopupSen: number;
   walletEarningsSen: number;
   externalAmountSen: number;
+  fundingSnapshotted?: boolean;
   failureCode: string | null;
   failureMessage: string | null;
   attemptCount: number;
@@ -72,9 +73,19 @@ function providerLabel(
     return t("refunds.providers.bankTransferSimulator", { ns: "admin" });
   if (provider === "stripe")
     return t("refunds.providers.stripeSandbox", { ns: "admin" });
-  if (provider === "platform_wallet")
+  if (provider === "platform" || provider === "platform_wallet")
     return t("refunds.providers.mylawatanWallet", { ns: "admin" });
   return provider ?? t("refunds.providers.unknown", { ns: "admin" });
+}
+
+function requiresManualRefundReference(
+  refund: Pick<RefundRow, "method" | "provider" | "externalAmountSen" | "fundingSnapshotted">,
+): boolean {
+  if (refund.method === "wallet") return false;
+  if (refund.method === "wallet_split" && refund.externalAmountSen <= 0 && refund.fundingSnapshotted !== false) return false;
+  if (refund.provider === "platform_wallet") return false;
+  if (refund.provider === "stripe" || SIMULATOR_PROVIDERS.has(refund.provider ?? "")) return false;
+  return true;
 }
 
 export default function AdminRefundsPage() {
@@ -88,52 +99,77 @@ export default function AdminRefundsPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [status, setStatus] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<(typeof PAGE_SIZES)[number]>(15);
   const [referenceNow, setReferenceNow] = useState<number | null>(null);
+  const loadSeqRef = useRef(0);
 
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [summary, setSummary] = useState({ pendingCount: 0, pendingValue: 0, processedCount: 0, failedCount: 0 });
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
   const load = useCallback(async (signal?: AbortSignal) => {
+    const seq = ++loadSeqRef.current;
     if (!signal) setLoading(true);
     setError(null);
     try {
-      const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize), search });
-      if (status) params.set("status",status);
+      const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize), search: debouncedSearch });
+      if (status) params.set("status", status);
       const response = await fetch(`/api/admin/refunds?${params}`, { cache: "no-store", signal });
-      if (response.status === 401 || response.status === 403) { setRefunds([]); throw Object.assign(new Error(t("reviewRefresh.denied")), { status: response.status }); }
-      if (response.status === 403 || response.status === 401) setRefunds([]);
+      if (response.status === 401 || response.status === 403) {
+        if (seq === loadSeqRef.current) setRefunds([]);
+        throw Object.assign(new Error(t("reviewRefresh.denied")), { status: response.status });
+      }
       const body = await response.json().catch(() => ({}));
       if (!response.ok)
         throw new Error(
           body.error?.message ?? t("refunds.errors.loadRequests"),
         );
+      if (seq !== loadSeqRef.current) return;
       setRefunds(body.data?.refunds ?? []);
       setTotal(body.data?.total ?? 0);
-      setTotalPages(Math.max(1,body.data?.totalPages ?? 0));
+      setTotalPages(Math.max(1, body.data?.totalPages ?? 0));
       setSummary(body.data?.summary ?? { pendingCount: 0, pendingValue: 0, processedCount: 0, failedCount: 0 });
       if (body.data?.page && body.data.page !== page) setPage(body.data.page);
       setReferenceNow(new Date().getTime());
     } catch (loadError) {
       if (signal) throw loadError;
+      if (loadError instanceof DOMException && loadError.name === "AbortError") return;
+      if (seq !== loadSeqRef.current) return;
+      setRefunds([]);
+      setTotal(0);
+      setTotalPages(1);
       setError(
         loadError instanceof Error
           ? loadError.message
           : t("refunds.errors.loadRequests"),
       );
     } finally {
-      if (!signal) setLoading(false);
+      if (!signal && seq === loadSeqRef.current) setLoading(false);
     }
-  }, [t, page, pageSize, search, status]);
+  }, [t, page, pageSize, debouncedSearch, status]);
 
   useEffect(() => {
-    // Initial loading is already active; this effect starts the request and the later result updates the view.
+    const controller = new AbortController();
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    void load();
-  }, [load]);
+    void load(controller.signal).catch((err) => {
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      setRefunds([]);
+      setTotal(0);
+      setTotalPages(1);
+      setError(err instanceof Error ? err.message : t("refunds.errors.loadRequests"));
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
+  }, [load, t]);
   const reviewRefresh = useVisibleReviewRefresh({ enabled: true, onRefresh: load });
   const visibleRefunds = refunds;
   const visiblePendingValue = summary.pendingValue;
@@ -161,17 +197,23 @@ export default function AdminRefundsPage() {
   async function review(refund: RefundRow, action: "approve" | "reject") {
     let note: string | undefined;
     if (action === 'approve' && refund.evidence?.items.some((item) => item.status === 'fulfilled')) {
-      note = (await prompt(t('eventOperations.collectedRefundNote')))?.trim();
-      if (!note || note.length < 5) return;
+      const rawNote = await prompt(t('eventOperations.collectedRefundNote'));
+      if (rawNote === null) return;
+      note = rawNote.trim();
+      if (note.length < 5) {
+        setError(t('eventOperations.collectedRefundNote'));
+        return;
+      }
     }
     let manualReference: string | undefined;
-    if (action === "approve"
-      && refund.method !== "wallet"
-      && refund.provider !== "stripe"
-      && !SIMULATOR_PROVIDERS.has(refund.provider ?? "")) {
+    if (action === "approve" && requiresManualRefundReference(refund)) {
       const value = await prompt(t("refunds.manualReferencePrompt"));
-      manualReference = value?.trim() || undefined;
-      if (!manualReference || manualReference.length < 5) return;
+      if (value === null) return;
+      manualReference = value.trim();
+      if (manualReference.length < 5) {
+        setError(t("refunds.manualReferencePrompt"));
+        return;
+      }
     }
     const refundId = refund.id;
     setBusyId(refundId);
@@ -189,6 +231,9 @@ export default function AdminRefundsPage() {
           body.error?.message ?? t("refunds.errors.reviewFailed"),
         );
       await load();
+      if (body.data?.status === "rejected" && action === "approve") {
+        setError(body.data?.provider_failure_message ?? t("refunds.errors.reviewFailed"));
+      }
     } catch (reviewError) {
       setError(
         reviewError instanceof Error
@@ -337,7 +382,9 @@ export default function AdminRefundsPage() {
                 {refund.evidence?.items.map((item, index) => <div key={index} className="text-xs text-muted-foreground"><p>{item.quantity} × {item.name} · {item.vendor}</p><p>{item.venue} · {item.pickupDate} · {item.pickupWindow}</p><p>{item.status === "fulfilled" ? t("eventOperations.collected") : t("eventOperations.uncollected")}{item.collectedAt && ` · ${new Intl.DateTimeFormat(locale, { timeZone: "Asia/Kuala_Lumpur", dateStyle: "short", timeStyle: "short" }).format(new Date(item.collectedAt))}`}{item.scannedBy && ` · ${item.scannedBy}`}</p></div>)}
                 {refund.failureCode && <p className="break-all font-mono text-xs font-semibold text-destructive">{refund.failureCode}</p>}{refund.failureMessage && <p className="break-words text-xs text-destructive">{refund.failureMessage}</p>}
                 <div className="grid grid-cols-2 gap-3 text-sm"><div><p className="text-xs text-muted-foreground">{t("refunds.table.amount")}</p><p className="font-mono font-bold">{formatMYR(refund.amountRm, locale)}</p><p className="text-xs text-muted-foreground">{refund.method ?? "—"}</p></div><div><p className="text-xs text-muted-foreground">{t("refunds.table.provider")}</p><p className="break-words">{providerLabel(refund.provider, t)}</p>{simulated && <span className="text-xs font-semibold text-amber-800 dark:text-amber-200">{t("refunds.status.simulated")}</span>}</div></div>
-                <p className="text-xs text-muted-foreground">{t("refunds.fundingSummary", { walletTopup: formatMYR(refund.walletTopupSen / 100, locale), walletEarnings: formatMYR(refund.walletEarningsSen / 100, locale), provider: formatMYR(refund.externalAmountSen / 100, locale) })}</p>
+                {refund.fundingSnapshotted !== false && (
+                  <p className="text-xs text-muted-foreground">{t("refunds.fundingSummary", { walletTopup: formatMYR(refund.walletTopupSen / 100, locale), walletEarnings: formatMYR(refund.walletEarningsSen / 100, locale), provider: formatMYR(refund.externalAmountSen / 100, locale) })}</p>
+                )}
                 {refund.manualReference && <p className="break-all text-xs text-muted-foreground">{t("common:format.label", { text: t("refunds.manualReferenceLabel") })} {refund.manualReference}</p>}
                 <div className="flex flex-wrap justify-between gap-2 text-sm"><span><span className="text-xs text-muted-foreground">{t("refunds.table.attempts")}</span><br />{t("refunds.attempt", { count: refund.attemptCount })}</span><span className="text-right"><span className="text-xs text-muted-foreground">{t("refunds.table.age")}</span><br />{formatAge(refund.createdAt)} · {new Date(refund.createdAt).toLocaleDateString(locale)}</span></div>
               </AdminMobileRecordCard>;
@@ -417,13 +464,15 @@ export default function AdminRefundsPage() {
                           <p className="mt-1 text-[11px] text-muted-foreground">
                             {refund.method ?? "—"}
                           </p>
-                          <p className="mt-1 text-[10px] text-muted-foreground">
-                            {t("refunds.fundingSummary", {
-                              walletTopup: formatMYR(refund.walletTopupSen / 100, locale),
-                              walletEarnings: formatMYR(refund.walletEarningsSen / 100, locale),
-                              provider: formatMYR(refund.externalAmountSen / 100, locale),
-                            })}
-                          </p>
+                          {refund.fundingSnapshotted !== false && (
+                            <p className="mt-1 text-[10px] text-muted-foreground">
+                              {t("refunds.fundingSummary", {
+                                walletTopup: formatMYR(refund.walletTopupSen / 100, locale),
+                                walletEarnings: formatMYR(refund.walletEarningsSen / 100, locale),
+                                provider: formatMYR(refund.externalAmountSen / 100, locale),
+                              })}
+                            </p>
+                          )}
                           {refund.manualReference && (
                             <p className="mt-1 truncate text-[10px] text-muted-foreground">
                               {t("common:format.label", { text: t("refunds.manualReferenceLabel") })} {refund.manualReference}

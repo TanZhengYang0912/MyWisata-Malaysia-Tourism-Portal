@@ -25,7 +25,7 @@ export async function POST(request:Request) {
   if (!await reserveGuestRateLimit(`recovery-email:${emailHash}`,3,3600)) return response();
   const query = service.from('orders').select('id,contact_email')
     .is('user_id',null).not('guest_subject_id','is',null).is('guest_session_revoked_at',null)
-    .in('status',['pending_payment','paid','completed']);
+    .in('status',['pending_payment','paid','completed','refunded']);
   const {data,error}=parsedReference
     ? await query.eq(parsedReference.kind === 'id' ? 'id' : 'display_id',parsedReference.value).maybeSingle()
     : await query.ilike('contact_email',body.data.email.replace(/[\\%_]/g, '\\$&')).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(1).maybeSingle();

@@ -10,6 +10,7 @@ export type PayoutDestination = {
   displayLabel: string;
   status: PayoutDestinationStatus;
   isDefault: boolean;
+  cooldownUntil?: string | null;
 };
 
 export type SplitPayment = {
@@ -50,8 +51,26 @@ export function normalizeTngDestinationIdentifier(input: string):
   return { ok: false, message: TNG_IDENTIFIER_ERROR };
 }
 
-export function selectDefaultPayoutDestination(destinations: PayoutDestination[]): PayoutDestination | null {
-  return destinations.find((destination) => destination.isDefault && destination.status === 'verified')
+export function isPayoutDestinationInCooldown(
+  destination: Pick<PayoutDestination, 'cooldownUntil'>,
+  nowMs = Date.now(),
+): boolean {
+  if (!destination.cooldownUntil) return false;
+  const parsed = new Date(destination.cooldownUntil).getTime();
+  return Number.isFinite(parsed) && parsed > nowMs;
+}
+
+export function selectDefaultPayoutDestination(
+  destinations: PayoutDestination[],
+  nowMs = Date.now(),
+): PayoutDestination | null {
+  return destinations.find(
+    (destination) => destination.isDefault && destination.status === 'verified' && !isPayoutDestinationInCooldown(destination, nowMs),
+  )
+    ?? destinations.find(
+      (destination) => destination.status === 'verified' && !isPayoutDestinationInCooldown(destination, nowMs),
+    )
+    ?? destinations.find((destination) => destination.isDefault && destination.status === 'verified')
     ?? destinations.find((destination) => destination.status === 'verified')
     ?? null;
 }

@@ -13,6 +13,12 @@ import { getRequestId } from '@/lib/request-id';
  * Runs confirm_pending_earnings() — moves all past-due pending affiliate
  * commissions from pending_earnings_sen → earnings_sen.
  */
+export const dynamic = 'force-dynamic';
+
+export async function GET(req: Request) {
+  return POST(new Request(req.url, { method: 'POST', headers: req.headers }));
+}
+
 export async function POST(req: Request) {
   const requestId = getRequestId(req);
   const auth = req.headers.get('authorization') ?? '';

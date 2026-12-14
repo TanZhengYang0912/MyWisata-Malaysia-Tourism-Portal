@@ -63,8 +63,8 @@ describe("journey canvas integration contract", () => {
 
   it("projects only public sponsored fields and vendor suggestion timestamps into the canvas", () => {
     expect(pageSource).toContain('rpc("list_active_sponsored_discovery_placements")');
-    expect(pageSource).toContain('.from("vendor_recommendations")');
-    expect(pageSource).toContain('.select("converted_vendor_id,created_at")');
+    expect(pageSource).toContain('rpc("get_converted_vendor_earliest_suggestions")');
+    expect(pageSource).not.toContain('.from("vendor_recommendations")');
     expect(pageSource).toContain("collapseSuggestedAtByVendor");
     expect(pageSource).toContain("sponsoredPlacements={sponsoredPlacements}");
     expect(pageSource).toContain("suggestedAtByVendor={suggestedAtByVendor}");

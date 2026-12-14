@@ -16,6 +16,7 @@ import {
   resolveGuestSession,
 } from './guest-session';
 import { reserveSlidingWindowRateLimit } from '@/lib/rate-limit/sliding-window';
+import { checkToyyibPayBillPaid, isProviderCreatingActive } from '@/lib/payments/hold-protection';
 
 export type CheckoutSubject = { kind: 'account'; userId: string } | { kind: 'guest'; guestSubjectId: string };
 export type CheckoutContact = { email: string; name: string | null; phone: string | null; locale?: AppLocale };
@@ -42,26 +43,29 @@ async function releaseOrphanedGuestHoldsOnAccountCheckout(request: Request): Pro
       if (typeof row?.id !== 'string') continue;
       let stripePaymentRowId: string | null = null;
       if (
-        ['stripe_card', 'wallet_split'].includes(String(row.payment_method ?? ''))
+        ['stripe_card', 'wallet_split', 'bank_transfer'].includes(String(row.payment_method ?? ''))
         && typeof row.order_id === 'string'
-        && process.env.STRIPE_SECRET_KEY
       ) {
         const { data: payment } = await service
           .from('payments')
-          .select('id,provider,provider_payment_id,provider_create_status,provider_create_attempted_at')
+          .select('id,provider,provider_payment_id,provider_create_status,provider_create_attempted_at,amount')
           .eq('order_id', row.order_id)
           .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle();
-        if (payment?.provider === 'stripe') {
-          if (payment.provider_create_status === 'creating' && !payment.provider_payment_id) {
-            const attemptedMs = payment.provider_create_attempted_at
-              ? new Date(payment.provider_create_attempted_at).getTime()
-              : Number.NaN;
-            if (!Number.isNaN(attemptedMs) && Date.now() - attemptedMs < 30_000) {
-              continue;
-            }
+        if (isProviderCreatingActive(payment)) {
+          continue;
+        }
+        if (payment?.provider === 'toyyibpay' && typeof payment.provider_payment_id === 'string' && payment.provider_payment_id) {
+          const billState = await checkToyyibPayBillPaid(
+            payment.provider_payment_id,
+            row.id,
+            Math.round(Number(payment.amount) * 100),
+          );
+          if (billState !== 'unpaid') {
+            continue;
           }
+        } else if (payment?.provider === 'stripe' && process.env.STRIPE_SECRET_KEY) {
           if (typeof payment.provider_payment_id === 'string' && payment.provider_payment_id) {
             try {
               const { stripe } = await import('@/lib/stripe');

@@ -67,6 +67,21 @@ describe('POST /api/stripe/create-checkout amount boundaries', () => {
     expect(mocks.startOrResumeWalletTopUp).not.toHaveBeenCalled();
   });
 
+  it('accepts decimals with IEEE-754 float multiplication edge cases like 19.99, 2.01, and 10.05', async () => {
+    for (const [amountRm, expectedSen] of [[19.99, 1999], [2.01, 201], [10.05, 1005]] as const) {
+      mocks.startOrResumeWalletTopUp.mockClear();
+      const response = await POST(request(amountRm));
+      expect(response.status).toBe(200);
+      expect(mocks.startOrResumeWalletTopUp).toHaveBeenCalledWith(expect.objectContaining({ amountSen: expectedSen }));
+    }
+  });
+
+  it('rejects sub-sen precision like RM2.005 cleanly', async () => {
+    const response = await POST(request(2.005));
+    expect(response.status).toBe(400);
+    expect(mocks.startOrResumeWalletTopUp).not.toHaveBeenCalled();
+  });
+
   it('accepts the RM999,999.99 boundary as 99,999,999 sen', async () => {
     const response = await POST(request(999_999.99));
     expect(response.status).toBe(200);
