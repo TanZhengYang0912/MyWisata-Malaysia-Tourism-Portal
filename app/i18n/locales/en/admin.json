@@ -4060,6 +4060,8 @@
       "intakeScheduleHint": "Applications close → approvals close → setup starts → first opening. Closing applications does not pause customer reservations.",
       "placePin": "Place a pin, then drag to the exact venue",
       "placeHeading": "1. Venue and map",
+      "place": "Listed place",
+      "placeNone": "Not at a listed place",
       "scheduleHeading": "2. Dates and daily hours",
       "intakeHeading": "3. Vendor applications and preparation",
       "missingFields": "Complete or correct: {{fields}}"

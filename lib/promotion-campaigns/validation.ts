@@ -60,6 +60,8 @@ export const campaignLocationSchema = z.object({
   applicationsCloseAt: z.string().datetime({ offset: true }).nullable().optional(),
   approvalsCloseAt: z.string().datetime({ offset: true }).nullable().optional(),
   setupStartsAt: z.string().datetime({ offset: true }).nullable().optional(),
+  /** The listed place (POI) this location runs at, if any. */
+  placeId: z.string().uuid().nullable().optional(),
 }).strict().superRefine((value, context) => {
   if ((value.lat === null) !== (value.lng === null)) {
     context.addIssue({ code: "custom", path: ["lat"], message: "Set both coordinates or neither" });

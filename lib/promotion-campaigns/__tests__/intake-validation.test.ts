@@ -9,6 +9,11 @@ const location = { name: 'Main Hall', address: null, lat: null, lng: null,
   approvalsCloseAt: '2026-10-30T10:00:00Z', setupStartsAt: '2026-10-31T02:00:00Z' };
 
 describe('event intake rules', () => {
+  it('accepts a listed place id or none, and rejects anything that is not a uuid', () => {
+    expect(campaignLocationSchema.safeParse({ ...location, placeId: '3f2504e0-4f89-41d3-9a0c-0305e82c3301' }).success).toBe(true);
+    expect(campaignLocationSchema.safeParse({ ...location, placeId: null }).success).toBe(true);
+    expect(campaignLocationSchema.safeParse({ ...location, placeId: 'jalan-alor' }).success).toBe(false);
+  });
   it('allows intake with unknown capacity and a valid preparation schedule', () => {
     expect(campaignLocationSchema.safeParse(location).success).toBe(true);
   });

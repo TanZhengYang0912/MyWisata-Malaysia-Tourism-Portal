@@ -13,34 +13,17 @@ describe("place page layout and copy", () => {
     expect(pageSource).not.toContain("max-w-6xl");
   });
 
-  it("uses the shared activity section for place experiences", () => {
-    expect(pageSource).toContain("PlaceActivitySection");
-    expect(pageSource).toContain("products.length > 0 ?");
-  });
-
-  it("renders verified public access without turning it into a vendor product", () => {
-    expect(pageSource).toContain("getPlaceAccesses");
-    expect(pageSource).toContain("getPlaceInformationalActivities");
-    expect(pageSource).toContain("PlaceAccessSection");
-    expect(pageSource).toContain("PlaceInformationalActivitySection");
-    expect(pageSource).toContain("accesses.length > 0 || informationalActivities.length > 0 || products.length > 0");
-    expect(pageSource).not.toContain("imageUrl={place.imageUrl}");
-  });
-
-  it("keeps verification sources internal instead of linking customers away", () => {
-    const accessSource = readFileSync(resolve(process.cwd(), "components/customer/place-access-section.tsx"), "utf8");
-    expect(accessSource).toContain("access.sourceTitle");
-    expect(accessSource).not.toContain("href={access.sourceUrl}");
-    expect(accessSource).not.toContain('target="_blank"');
-  });
-
-  it("uses each free activity's own image instead of repeating the place hero", () => {
-    const accessSource = readFileSync(resolve(process.cwd(), "components/customer/place-access-section.tsx"), "utf8");
-    expect(accessSource).toContain('from "@/components/customer/place-activity-card"');
-    expect(accessSource).toContain("<PlaceActivityCard");
-    expect(accessSource).toContain("imageUrl={access.imageUrl}");
-    expect(accessSource).not.toContain("imageUrl={place.imageUrl}");
-    expect(accessSource).toContain("description={access.description}");
+  it("puts events first, then bookable experiences, and no informational activity blocks", () => {
+    expect(pageSource).toContain('place.level === "poi" ? getPublicPromotionCampaigns() : Promise.resolve(null)');
+    expect(pageSource).toContain("selectPlaceEvents(");
+    const eventsAt = pageSource.indexOf("<PlaceEventsSection");
+    const productsAt = pageSource.indexOf("<PlaceActivitySection");
+    expect(eventsAt).toBeGreaterThan(-1);
+    expect(productsAt).toBeGreaterThan(eventsAt);
+    expect(pageSource.indexOf('t("ui.place.knowBefore")')).toBeGreaterThan(productsAt);
+    for (const removed of ["getPlaceAccesses", "getPlaceInformationalActivities", "PlaceAccessSection", "PlaceInformationalActivitySection", "ui.place.freeUnmanaged", "ui.place.activitiesHere", "getVendors"]) {
+      expect(pageSource).not.toContain(removed);
+    }
   });
 
   it("singularises the activity and vendor counts", () => {
@@ -60,25 +43,15 @@ describe("place page layout and copy", () => {
     expect(activitySource).not.toContain("fallback:");
   });
 
-  it("uses customer-facing access copy, omits empty operator metadata, and keeps a compact hero", () => {
-    // Entry wording matches the place cards: not specified / free / reference price.
-    expect(pageSource).toContain('t("ui.place.entryNotSpecified")');
-    expect(pageSource).toContain('<ReferencePrice amountMYR={place.entryFee} /> {t("ui.place.referenceEntry")}');
-    expect(pageSource).not.toContain('t("ui.place.noGate")');
-    expect(pageSource).not.toContain('t("ui.place.entryFee"');
-    expect(pageSource).toContain("{operator &&");
-    expect(pageSource).not.toContain('t("ui.place.noOperator")');
-    expect(pageSource).toContain("absolute inset-0 h-full w-full object-cover");
-    expect(pageSource).toContain("min-h-[330px]");
-  });
-
-  it("gives state and region pages the landscape hero and keeps the old hero for POIs", () => {
+  it("gives every level the landscape hero, with directions as an outlined See more on POIs", () => {
     const heroCss = readFileSync(
       resolve(process.cwd(), "app/customer/place/[slug]/place-area-hero.module.css"),
       "utf8",
     );
-    expect(pageSource).toContain("<PlaceAreaHero");
-    expect(pageSource).toContain('place.level === "poi" ?');
+    expect(pageSource.match(/<PlaceAreaHero/g)).toHaveLength(2);
+    expect(pageSource).toContain('<SeeMoreLink outlined href={directionsHref} label={t("ui.actions.getDirections")} className="text-white" />');
+    expect(pageSource).not.toContain("visitor information");
+    expect(pageSource).not.toContain("min-h-[330px]");
     expect(heroCss).toContain("prefers-reduced-motion");
     expect(heroCss).toContain("var(--hero-focus-x");
   });

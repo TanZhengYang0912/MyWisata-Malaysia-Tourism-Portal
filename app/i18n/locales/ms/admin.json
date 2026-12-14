@@ -4060,6 +4060,8 @@
       "intakeScheduleHint": "Permohonan ditutup → kelulusan ditutup → persediaan → pembukaan pertama. Penutupan permohonan tidak menghentikan tempahan pelanggan.",
       "placePin": "Letak pin, kemudian seret ke tempat sebenar",
       "placeHeading": "1. Tempat dan peta",
+      "place": "Tempat tersenarai",
+      "placeNone": "Bukan di tempat tersenarai",
       "scheduleHeading": "2. Tarikh dan waktu harian",
       "intakeHeading": "3. Permohonan vendor dan persediaan",
       "missingFields": "Lengkapkan atau betulkan: {{fields}}"
