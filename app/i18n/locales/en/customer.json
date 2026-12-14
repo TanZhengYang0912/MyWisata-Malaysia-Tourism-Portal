@@ -213,14 +213,6 @@
       "staleData": "Unable to refresh. Showing the last update."
     },
     "loading": "Loading…",
-    "contentTranslation": {
-      "machineTranslated": "Machine translated",
-      "showOriginal": "Show original",
-      "showTranslation": "Show translation",
-      "pending": "Translation is being prepared",
-      "unavailable": "Translation unavailable",
-      "check": "Check translation"
-    },
     "accessibility": {
       "carousel": "carousel",
       "carouselSlide": "Slide {{page}} of {{total}}"

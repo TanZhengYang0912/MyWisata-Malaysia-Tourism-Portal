@@ -382,7 +382,7 @@ export function ActivityDetailClient({
         <div className="shrink-0">
           {activity.aiTag && <div className="mb-4"><AiTag text={activity.aiTag} /></div>}
 
-              <p className="text-sm leading-relaxed mb-6 text-foreground/80"><LocalizedContent entityType="product" entityId={activity.id} field="description" sourceText={activity.description} initialLocale={initialContentLocale} initialResult={initialDescriptionTranslation} requireTranslation pollPending /></p>
+              <p className="text-sm leading-relaxed mb-6 text-foreground/80"><LocalizedContent entityType="product" entityId={activity.id} field="description" sourceText={activity.description} initialLocale={initialContentLocale} initialResult={initialDescriptionTranslation} pollPending /></p>
         </div>
 
         <div>

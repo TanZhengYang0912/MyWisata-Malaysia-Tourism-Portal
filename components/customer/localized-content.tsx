@@ -14,7 +14,6 @@ type Props = {
   sourceText: string;
   initialResult?: PublicTranslationResult;
   initialLocale?: SupportedTranslationLocale;
-  requireTranslation?: boolean;
   pollPending?: boolean;
   className?: string;
   as?: 'span' | 'p';
@@ -28,8 +27,8 @@ type LocalizedContentHeadingProps = Omit<Props, 'children' | 'className' | 'as'>
   showTitleAttribute?: boolean;
 };
 
-export function LocalizedContent({ entityType, entityId, field, sourceText, className, as = 'span', children, initialResult, initialLocale, requireTranslation = false, pollPending = false }: Props) {
-  const { t, i18n } = useTranslation('customer');
+export function LocalizedContent({ entityType, entityId, field, sourceText, className, as = 'span', children, initialResult, initialLocale, pollPending = false }: Props) {
+  const { i18n } = useTranslation('customer');
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
   const lookupKey = `${entityType}:${entityId}:${field}:${locale}:${sourceText}`;
   const [translation, setTranslation] = useState<{ key: string; translatedText: string | null; pending: boolean; status: PublicTranslationResult['status'] } | null>(() => (
@@ -37,26 +36,21 @@ export function LocalizedContent({ entityType, entityId, field, sourceText, clas
       ? { key: lookupKey, translatedText: initialResult.translatedText, pending: initialResult.pending, status: initialResult.status }
       : null
   ));
-  const [showOriginalKey, setShowOriginalKey] = useState<string | null>(null);
   const [pollCount, setPollCount] = useState<{ key: string; count: number } | null>(null);
-  const [checkingState, setCheckingState] = useState<{ key: string; checking: boolean } | null>(null);
   const inFlightRef = useRef<{ key: string; promise: ReturnType<typeof requestContentTranslation> } | null>(null);
   const currentTranslation = translation?.key === lookupKey ? translation : null;
   const currentStatus = currentTranslation?.status ?? null;
-  const checking = checkingState?.key === lookupKey && checkingState.checking;
 
-  const checkTranslation = useCallback((enqueue = false) => {
+  const checkTranslation = useCallback(() => {
     const existing = inFlightRef.current;
     if (existing?.key === lookupKey) return existing.promise;
-    setCheckingState({ key: lookupKey, checking: true });
-    const promise = requestContentTranslation(entityType, entityId, field, locale, { enqueue })
+    const promise = requestContentTranslation(entityType, entityId, field, locale, { enqueue: false })
       .then((result) => {
         setTranslation({ key: lookupKey, ...result });
         return result;
       })
       .finally(() => {
         if (inFlightRef.current?.promise === promise) inFlightRef.current = null;
-        setCheckingState((current) => current?.key === lookupKey ? { key: lookupKey, checking: false } : current);
       });
     inFlightRef.current = { key: lookupKey, promise };
     return promise;
@@ -103,48 +97,18 @@ export function LocalizedContent({ entityType, entityId, field, sourceText, clas
     };
   }, [pollPending, currentTranslation?.status, lookupKey, pollCount, checkTranslation]);
 
-  const showOriginal = showOriginalKey === lookupKey;
+  // A reader sees the language they chose: the translation when one exists,
+  // otherwise the source. There is no machine-translated note or show-original
+  // toggle; switching the site language is how a reader sees another version.
   // Short names are translated even into their own language, so a result that
-  // repeats the source is not a translation and gets no machine-translated note.
+  // repeats the source counts as no translation.
   const hasTranslation = Boolean(currentTranslation?.translatedText) && currentTranslation!.translatedText!.trim() !== sourceText.trim();
-  const status = currentTranslation?.status;
-  const needsFallback = requireTranslation && !hasTranslation && status !== 'source_matches' && status !== 'no_content';
-  const text = hasTranslation && !showOriginal
-    ? currentTranslation!.translatedText!
-    : needsFallback && !showOriginal
-      ? ''
-      : sourceText;
-  const canManuallyCheck = pollPending && (
-    status === 'unavailable'
-    || (status === 'pending' && pollCount?.key === lookupKey && pollCount.count >= 3)
-  );
-  const manualCheck = canManuallyCheck ? (
-    <button type="button" disabled={checking} onClick={() => { void checkTranslation(status === 'unavailable'); }} className="ml-1 inline cursor-pointer text-[11px] font-semibold text-primary underline underline-offset-2 disabled:cursor-not-allowed disabled:opacity-60">{t('ui.contentTranslation.check')}</button>
-  ) : null;
-  const control = hasTranslation ? (
-    <>
-      {!showOriginal && <span className="ml-1 text-[10px] text-muted-foreground">{t('ui.contentTranslation.machineTranslated')}</span>}{' '}
-      <button type="button" onClick={() => setShowOriginalKey((key) => key === lookupKey ? null : lookupKey)} className="ml-1 inline cursor-pointer text-[11px] font-semibold text-primary underline underline-offset-2 hover:text-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
-        {t(showOriginal ? 'ui.contentTranslation.showTranslation' : 'ui.contentTranslation.showOriginal')}
-      </button>
-    </>
-  ) : needsFallback ? (
-    <>
-      {!showOriginal && <span role="status" aria-live="polite" className="ml-1 text-[10px] text-muted-foreground">{t(status === 'unavailable' ? 'ui.contentTranslation.unavailable' : 'ui.contentTranslation.pending')}</span>}{' '}
-      <button type="button" onClick={() => setShowOriginalKey((key) => key === lookupKey ? null : lookupKey)} className="ml-1 inline cursor-pointer text-[11px] font-semibold text-primary underline underline-offset-2 hover:text-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
-        {t(showOriginal ? 'ui.contentTranslation.showTranslation' : 'ui.contentTranslation.showOriginal')}
-      </button>{manualCheck}
-    </>
-  ) : status === 'pending' || status === 'unavailable' ? (
-    <>
-      <span role="status" aria-live="polite" className="ml-1 text-[10px] text-muted-foreground">{t(status === 'unavailable' ? 'ui.contentTranslation.unavailable' : 'ui.contentTranslation.pending')}</span>
-      {manualCheck}
-    </>
-  ) : null;
+  const text = hasTranslation ? currentTranslation!.translatedText! : sourceText;
 
-  if (children) return children({ text, control, pending: Boolean(currentTranslation?.pending && !hasTranslation) });
+  // ponytail: control is always null; the consumers' titleControl/control slots can be removed in a cleanup.
+  if (children) return children({ text, control: null, pending: Boolean(currentTranslation?.pending && !hasTranslation) });
   const Tag = as;
-  return <Tag className={className}>{text}{control}</Tag>;
+  return <Tag className={className}>{text}</Tag>;
 }
 
 export function LocalizedContentHeading({

@@ -213,14 +213,6 @@
       "staleData": "暂时无法更新，当前显示上次的数据。"
     },
     "loading": "加载中…",
-    "contentTranslation": {
-      "machineTranslated": "机器翻译",
-      "showOriginal": "显示原文",
-      "showTranslation": "显示译文",
-      "pending": "正在准备翻译",
-      "unavailable": "暂无此语言的介绍",
-      "check": "检查翻译"
-    },
     "accessibility": {
       "carousel": "轮播图",
       "carouselSlide": "第 {{page}} 张，共 {{total}} 张"

@@ -98,8 +98,9 @@ export default async function PlacePage({ params }: Props) {
       {
         entityType: "place",
         entityId: place.id,
+        // Place names are proper nouns, often Malay (Bukit Nanas), and show as
+        // written in every locale; only the descriptive fields are translated.
         fields: [
-          { field: "name", sourceText: place.name },
           { field: "tagline", sourceText: place.tagline },
           { field: "intro", sourceText: place.intro },
         ],
@@ -108,7 +109,6 @@ export default async function PlacePage({ params }: Props) {
   } catch {
     // Keep place page rendering when translation cache read is unavailable.
   }
-  const initialNameTranslation = initialPlaceTranslations.get(`place:${place.id}:name`);
   const initialTaglineTranslation = initialPlaceTranslations.get(`place:${place.id}:tagline`);
   const initialIntroTranslation = initialPlaceTranslations.get(`place:${place.id}:intro`);
 
@@ -159,7 +159,7 @@ export default async function PlacePage({ params }: Props) {
 
       {place.level === "poi" ? (
         <PlaceAreaHero
-          title={<LocalizedContent entityType="place" entityId={place.id} field="name" sourceText={place.name} initialLocale={locale} initialResult={initialNameTranslation} pollPending />}
+          title={place.name}
           intro={place.tagline
             ? <LocalizedContent entityType="place" entityId={place.id} field="tagline" sourceText={place.tagline} initialLocale={locale} initialResult={initialTaglineTranslation} pollPending />
             : place.intro ? <LocalizedContent entityType="place" entityId={place.id} field="intro" sourceText={place.intro} initialLocale={locale} initialResult={initialIntroTranslation} pollPending /> : null}
@@ -171,7 +171,7 @@ export default async function PlacePage({ params }: Props) {
       ) : (
         <PlaceAreaHero
           kicker={heroKicker}
-          title={<LocalizedContent entityType="place" entityId={place.id} field="name" sourceText={place.name} initialLocale={locale} initialResult={initialNameTranslation} pollPending />}
+          title={place.name}
           intro={heroIntro}
           image={heroImage}
           imageAlt={place.name}

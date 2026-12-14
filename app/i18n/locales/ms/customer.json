@@ -213,14 +213,6 @@
       "staleData": "Tidak dapat memuat semula. Memaparkan data terakhir."
     },
     "loading": "Memuatkan…",
-    "contentTranslation": {
-      "machineTranslated": "Terjemahan mesin",
-      "showOriginal": "Tunjukkan teks asal",
-      "showTranslation": "Tunjukkan terjemahan",
-      "pending": "Terjemahan sedang disediakan",
-      "unavailable": "Penerangan dalam bahasa ini tidak tersedia",
-      "check": "Semak terjemahan"
-    },
     "accessibility": {
       "carousel": "karusel",
       "carouselSlide": "Slaid {{page}} daripada {{total}}"

@@ -169,7 +169,6 @@ export default async function ExperiencePage({ params }: Props) {
                     sourceText={experience.description}
                     initialLocale={locale}
                     initialResult={initialDescriptionTranslation}
-                    requireTranslation
                     pollPending
                   />
                 </p>
