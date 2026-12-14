@@ -12,6 +12,8 @@ describe('event intake rules', () => {
   it('accepts a listed place id or none, and rejects anything that is not a uuid', () => {
     expect(campaignLocationSchema.safeParse({ ...location, placeId: '3f2504e0-4f89-41d3-9a0c-0305e82c3301' }).success).toBe(true);
     expect(campaignLocationSchema.safeParse({ ...location, placeId: null }).success).toBe(true);
+    // Seeded place ids are hex GUIDs without an RFC version digit (Concubine Lane's real id).
+    expect(campaignLocationSchema.safeParse({ ...location, placeId: '33a378b4-f540-b837-dff8-eb2aedf5c5e5' }).success).toBe(true);
     expect(campaignLocationSchema.safeParse({ ...location, placeId: 'jalan-alor' }).success).toBe(false);
   });
   it('allows intake with unknown capacity and a valid preparation schedule', () => {
