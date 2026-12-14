@@ -28,6 +28,9 @@ type RecommendationListItem = {
   slaState: "within_sla" | "due_soon" | "overdue";
   author: { id: string; name: string; isVerifiedContributor: boolean };
   assignee: { id: string; name: string; claimedAt: string | null } | null;
+  reviewer: { id: string; name: string; email: string | null } | null;
+  reviewedAt: string | null;
+  convertedVendor: { id: string; name: string | null } | null;
   availableActions: string[];
 };
 
@@ -38,13 +41,17 @@ type RecommendationListResponse = {
   pageSize: number;
   totalPages: number;
   counts: { pending: number; reviewed: number; approved: number; rejected: number };
-  facets: { categories: Array<{ id: string; name: string }>; states: string[] };
+  facets: {
+    categories: Array<{ id: string; name: string }>;
+    states: string[];
+    reviewers: Array<{ id: string; name: string; email: string | null }>;
+  };
 };
 
 const EMPTY_RESPONSE: RecommendationListResponse = {
   items: [], total: 0, page: 1, pageSize: PAGE_SIZE, totalPages: 0,
   counts: { pending: 0, reviewed: 0, approved: 0, rejected: 0 },
-  facets: { categories: [], states: [] },
+  facets: { categories: [], states: [], reviewers: [] },
 };
 
 export default function AdminRecommendationsPage() {
@@ -53,6 +60,7 @@ export default function AdminRecommendationsPage() {
   const [data, setData] = useState<RecommendationListResponse>(EMPTY_RESPONSE);
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState("pending");
+  const [reviewerId, setReviewerId] = useState("");
   const [search, setSearch] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [state, setState] = useState("");
@@ -64,6 +72,7 @@ export default function AdminRecommendationsPage() {
     setError(null);
     try {
       const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE), status });
+      if (reviewerId) params.set("reviewerId", reviewerId);
       if (search.trim()) params.set("search", search.trim());
       if (categoryId) params.set("categoryId", categoryId);
       if (state) params.set("state", state);
@@ -78,7 +87,7 @@ export default function AdminRecommendationsPage() {
     } finally {
       if (!signal) setLoading(false);
     }
-  }, [categoryId, page, search, state, status, t]);
+  }, [categoryId, page, reviewerId, search, state, status, t]);
 
   const reviewRefresh = useVisibleReviewRefresh({ enabled: true, onRefresh: loadRecommendations });
 
@@ -94,10 +103,10 @@ export default function AdminRecommendationsPage() {
   }, [currentUser?.role]);
 
   function clearFilters() {
-    setSearch(""); setCategoryId(""); setState(""); setStatus("pending"); setPage(1);
+    setSearch(""); setReviewerId(""); setCategoryId(""); setState(""); setStatus("pending"); setPage(1);
   }
 
-  const hasFilters = Boolean(search.trim() || categoryId || state || status !== "pending");
+  const hasFilters = Boolean(search.trim() || reviewerId || categoryId || state || status !== "pending");
 
   return (
     <AdminPageShell>
@@ -124,8 +133,16 @@ export default function AdminRecommendationsPage() {
         </label>
         <select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }} className={adminFilterControlClassName}>
           <option value="pending">{t("ui.recommendations.pendingLabel")}</option>
+          <option value="approved">{t("filters.approved")}</option>
+          <option value="rejected">{t("filters.rejected")}</option>
           <option value="reviewed">{t("ui.recommendations.reviewedLabel")}</option>
           <option value="all">{t("ui.recommendations.allStatuses")}</option>
+        </select>
+        <select value={reviewerId} onChange={(event) => { setReviewerId(event.target.value); setPage(1); }} aria-label={t("ui.recommendations.allReviewers")} className={adminFilterControlClassName}>
+          <option value="">{t("ui.recommendations.allReviewers")}</option>
+          {data.facets.reviewers.map((reviewer) => (
+            <option key={reviewer.id} value={reviewer.id}>{reviewer.email ? `${reviewer.name} (${reviewer.email})` : reviewer.name}</option>
+          ))}
         </select>
         <select value={categoryId} onChange={(event) => { setCategoryId(event.target.value); setPage(1); }} className={adminFilterControlClassName}>
           <option value="">{t("ui.recommendations.allCategories")}</option>
@@ -159,7 +176,28 @@ export default function AdminRecommendationsPage() {
                     {r.slaState !== "within_sla" && <span className="rounded-full border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-200">{t(`ui.recommendations.sla.${r.slaState}`, { hours: r.ageHours })}</span>}
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span>{t("ui.recommendations.contributorLine", { category: r.category, state: r.state, author: r.author.name })}</span><VerifiedContributorBadge verified={r.author.isVerifiedContributor} /></div>
-                  <p className="mt-1 text-xs text-muted-foreground">{r.assignee ? t("ui.recommendations.assignedTo", { name: r.assignee.name }) : t("ui.recommendations.unassigned")}</p>
+                  {r.reviewer ? (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
+                      <span className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-medium ${r.status === "approved" ? "border-primary/30 bg-primary/10 text-primary" : r.status === "rejected" ? "border-destructive/30 bg-destructive/10 text-destructive" : "border-border bg-muted text-muted-foreground"}`}>
+                        {t(
+                          r.status === "approved"
+                            ? "ui.recommendations.approvedBy"
+                            : r.status === "rejected"
+                              ? "ui.recommendations.rejectedBy"
+                              : "ui.recommendations.reviewedBy",
+                          { name: r.reviewer.email ? `${r.reviewer.name} (${r.reviewer.email})` : r.reviewer.name },
+                        )}
+                        {r.reviewedAt ? ` · ${new Date(r.reviewedAt).toLocaleString()}` : ""}
+                      </span>
+                      {r.convertedVendor?.name && (
+                        <span className="rounded-md bg-muted px-2 py-0.5 text-foreground">
+                          {t("ui.recommendations.linkedVendor", { name: r.convertedVendor.name })}
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="mt-1 text-xs text-muted-foreground">{r.assignee ? t("ui.recommendations.assignedTo", { name: r.assignee.name }) : t("ui.recommendations.unassigned")}</p>
+                  )}
                 </div>
                 <ArrowUpRight aria-hidden="true" size={16} className="text-muted-foreground transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
               </Link>

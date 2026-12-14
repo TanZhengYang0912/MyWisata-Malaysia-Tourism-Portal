@@ -255,6 +255,8 @@
       "verifying": "验证中…",
       "verifyEmailCode": "验证邮箱验证码",
       "sendNewCode": "发送新验证码",
+      "newCodeSent": "已发送新验证码，请查看最新一封邮件。",
+      "useAnotherMethod": "改用其他登录方式",
       "emailConfirmed": "邮箱已确认",
       "emailMatchedDescription": "此账户与邀请匹配。继续查看商家和首个门店详情。",
       "confirmAccount": "确认您的账户",
@@ -284,6 +286,12 @@
       "description": "描述",
       "contact": "联系信息",
       "googleLocation": "Google 位置"
+    },
+    "location": {
+      "openMap": "打开地图",
+      "area": "区域：{{name}}",
+      "pinTitle": "地图落点位置",
+      "noStreetAddress": "未记录完整街道门牌，请点击“打开地图”查看精准落点。"
     },
     "phone": {
       "categoryUnavailable": "类别不可用",

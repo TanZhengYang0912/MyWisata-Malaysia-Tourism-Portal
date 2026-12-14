@@ -781,20 +781,22 @@ export async function reviewRecommendation(service: SupabaseClient, recommendati
 
   const activeImageRows = (imageRows ?? []) as RecommendationImageRow[];
   const duplicateCount = await duplicateSignal(service, recommendationId, recommendation.vendor_name_normalized);
+  const baseSubmissionText = buildSafeSubmissionText(recommendation, activeImageRows.length, duplicateCount);
   const { images, failures } = await loadRecommendationImages(service, activeImageRows);
-  const evidenceChecks = buildEvidenceChecks(recommendation, activeImageRows.length, duplicateCount).map((check) => {
-    if (check.field !== 'photos' || failures.length === 0) return check;
+  const applyPhotoManualCheck = (checks: EvidenceCheck[], failedCount: number): EvidenceCheck[] => checks.map((check) => {
+    if (check.field !== 'photos' || failedCount === 0) return check;
     return {
       ...check,
       status: 'needs_manual_review' as const,
-      message: `${check.message} ${failures.length} photo${failures.length === 1 ? '' : 's'} could not be analysed.`,
+      message: `${check.message} ${failedCount} photo${failedCount === 1 ? '' : 's'} could not be analysed.`,
     };
   });
+  const baseEvidenceChecks = buildEvidenceChecks(recommendation, activeImageRows.length, duplicateCount);
   const unavailablePhotoAssessments = photoFailureAssessments(activeImageRows.map((row) => row.id));
   const unavailable = (): ModerationAssessment => ({
     suggestedAction: null,
     confidence: null,
-    evidenceChecks,
+    evidenceChecks: applyPhotoManualCheck(baseEvidenceChecks, failures.length),
     findings: [],
     duplicateCount,
     duplicateBasis: 'exact_normalized_name',
@@ -804,19 +806,49 @@ export async function reviewRecommendation(service: SupabaseClient, recommendati
   });
 
   try {
-    const raw = await callGemini(
-      SYSTEM_PROMPT,
-      buildSafeSubmissionText(recommendation, activeImageRows.length, duplicateCount),
-      { temperature: 0, maxOutputTokens: 1200, images },
-    );
-    const parsed = aiResultSchema.safeParse(extractJson(raw));
-    if (!parsed.success) return unavailable();
+    let raw: string;
+    let analysedImages = images;
+    let imageFailures = failures;
+    try {
+      raw = await callGemini(
+        SYSTEM_PROMPT,
+        baseSubmissionText,
+        { temperature: 0, maxOutputTokens: 1200, images },
+      );
+    } catch (error) {
+      if (!(error instanceof Error) || error.message !== 'image_privacy_review_required' || images.length === 0) {
+        throw error;
+      }
+      // Fall back to text-only moderation when the privacy boundary withholds images.
+      analysedImages = [];
+      imageFailures = activeImageRows.map((row) => row.id);
+      raw = await callGemini(
+        SYSTEM_PROMPT,
+        baseSubmissionText,
+        { temperature: 0, maxOutputTokens: 1200 },
+      );
+    }
+    const extracted = extractJson(raw);
+    const normalizedPayload = (
+      analysedImages.length === 0
+      && extracted
+      && typeof extracted === 'object'
+      && !Array.isArray(extracted)
+    )
+      ? { ...(extracted as Record<string, unknown>), photoAssessments: [] }
+      : extracted;
+    const parsed = aiResultSchema.safeParse(normalizedPayload);
+    if (!parsed.success) {
+      console.warn('[admin-ai] moderation schema mismatch:', parsed.error.issues.map((issue) => issue.path.join('.') || 'root'));
+      return unavailable();
+    }
 
-    const sanitized = sanitizeAiResult(parsed.data, images);
+    const evidenceChecks = applyPhotoManualCheck(baseEvidenceChecks, imageFailures.length);
+    const sanitized = sanitizeAiResult(parsed.data, analysedImages);
     const photoAssessments = mergePhotoAssessments(
       sanitized.photoAssessments,
-      images,
-      failures,
+      analysedImages,
+      imageFailures,
       activeImageRows.map((row) => row.id),
     );
     const guardrails = applyDecisionGuardrails({ ...sanitized, photoAssessments }, evidenceChecks, duplicateCount);
@@ -833,6 +865,7 @@ export async function reviewRecommendation(service: SupabaseClient, recommendati
     };
   } catch (error) {
     if (error instanceof Error && ['sensitive_data_detected', 'image_privacy_review_required'].includes(error.message)) throw error;
+    console.warn('[admin-ai] moderation unavailable:', error instanceof Error ? error.message : 'unknown_error');
     return unavailable();
   }
 }

@@ -255,6 +255,8 @@
       "verifying": "Mengesahkan…",
       "verifyEmailCode": "Sahkan kod e-mel",
       "sendNewCode": "Hantar kod baharu",
+      "newCodeSent": "Kod baharu telah dihantar. Semak e-mel terkini.",
+      "useAnotherMethod": "Gunakan kaedah log masuk lain",
       "emailConfirmed": "E-mel disahkan",
       "emailMatchedDescription": "Akaun ini sepadan dengan jemputan. Teruskan untuk menyemak butiran Vendor dan outlet pertama.",
       "confirmAccount": "Sahkan akaun anda",
@@ -284,6 +286,12 @@
       "description": "Penerangan",
       "contact": "Hubungan",
       "googleLocation": "Lokasi Google"
+    },
+    "location": {
+      "openMap": "Buka peta",
+      "area": "Kawasan: {{name}}",
+      "pinTitle": "Lokasi pin pada peta",
+      "noStreetAddress": "Alamat jalan penuh tidak direkodkan. Buka peta untuk melihat pin tepat."
     },
     "phone": {
       "categoryUnavailable": "Kategori tidak tersedia",

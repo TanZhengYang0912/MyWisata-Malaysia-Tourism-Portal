@@ -39,8 +39,11 @@ export function HomeEventHero({ campaigns, titleClassName = "" }: { campaigns: P
   // The clock is read after mount so server and client markup agree.
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => {
-    setNow(new Date());
-    setReducedMotion(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
+    const timer = window.setTimeout(() => {
+      setNow(new Date());
+      setReducedMotion(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   // Each photo's edge colour, read once in the browser from a small same-origin rendition (D4, B5).

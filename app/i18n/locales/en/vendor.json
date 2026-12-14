@@ -255,6 +255,8 @@
       "verifying": "Verifying…",
       "verifyEmailCode": "Verify email code",
       "sendNewCode": "Send a new code",
+      "newCodeSent": "A new code was sent. Check the latest email.",
+      "useAnotherMethod": "Use another sign-in method",
       "emailConfirmed": "Email confirmed",
       "emailMatchedDescription": "This account matches the invitation. Continue to review the Vendor and first outlet details.",
       "confirmAccount": "Confirm your account",
@@ -284,6 +286,12 @@
       "description": "Description",
       "contact": "Contact",
       "googleLocation": "Google location"
+    },
+    "location": {
+      "openMap": "Open map",
+      "area": "Area: {{name}}",
+      "pinTitle": "Pinned location",
+      "noStreetAddress": "Full street address was not recorded. Open the map to view the exact pin."
     },
     "phone": {
       "categoryUnavailable": "Category unavailable",

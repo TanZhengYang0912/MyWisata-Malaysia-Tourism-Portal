@@ -19,11 +19,20 @@ describe('GET /api/admin/recommendations contract', () => {
     expect(source).toContain("query.ilike('vendor_name'");
   });
 
-  it('returns queue age, assignment, counts, and server-owned actions', () => {
+  it('returns queue age, assignment, reviewer attribution, counts, and server-owned actions', () => {
     expect(source).toContain('ageHours');
     expect(source).toContain('slaState');
     expect(source).toContain('assignee');
+    expect(source).toContain('reviewer');
+    expect(source).toContain('reviewedAt');
+    expect(source).toContain('convertedVendor');
     expect(source).toContain('availableActions');
     expect(source).toContain('counts');
+  });
+
+  it('supports filtering by reviewerId on the server and exposes reviewer facets', () => {
+    expect(source).toContain("reviewerId: z.string().regex(UUID_PATTERN).optional()");
+    expect(source).toContain("query.eq('reviewer_id', reviewerId)");
+    expect(source).toContain('reviewers:');
   });
 });

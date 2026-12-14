@@ -16,6 +16,7 @@ export type VendorInvitePreviewInput = {
     locationName: string | null;
     formattedAddress: string | null;
     fallbackAddress: string | null;
+    resolvedPlaceName?: string | null;
     latitude: number | null;
     longitude: number | null;
     contactEmail: string | null;
@@ -48,6 +49,7 @@ export type VendorInvitePreview = {
     category: string | null;
     locationName: string | null;
     formattedAddress: string | null;
+    resolvedPlaceName: string | null;
     latitude: number | null;
     longitude: number | null;
     images: Array<{ id: string; url: string }>;
@@ -106,6 +108,7 @@ export function buildVendorInvitePreview(input: VendorInvitePreviewInput): Vendo
       category: recommendation.categoryName,
       locationName: recommendation.locationName,
       formattedAddress: recommendation.formattedAddress ?? recommendation.fallbackAddress,
+      resolvedPlaceName: recommendation.resolvedPlaceName ?? null,
       latitude: recommendation.latitude,
       longitude: recommendation.longitude,
       images: input.images.map((image) => ({ id: image.id, url: image.signedUrl })),

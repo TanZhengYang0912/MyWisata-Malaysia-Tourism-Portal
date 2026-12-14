@@ -115,7 +115,10 @@ export function ExploreClient({
   const [today] = useState(() => getMalaysiaDateInputValue());
   // The clock is read after mount so server and client markup agree (as on the Events page).
   const [now, setNow] = useState<Date | null>(null);
-  useEffect(() => setNow(new Date()), []);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setNow(new Date()), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
   const router = useRouter();
   const searchParams = useSearchParams();
   const db = useMemo(() => (

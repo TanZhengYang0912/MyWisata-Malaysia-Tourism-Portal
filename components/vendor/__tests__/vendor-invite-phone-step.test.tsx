@@ -7,7 +7,6 @@ const { translate } = vi.hoisted(() => {
     'invite.phone.reviewApplication': 'Review your application',
     'invite.phone.personalMobile': 'Personal mobile number',
     'invite.phone.sendOtp': 'Send phone OTP',
-    'invite.phone.mobileDescription': 'This number stays private. It verifies your User identity and is separate from the Outlet contact.',
     'invite.phone.useAsOutletContact': 'Use this mobile as Outlet contact',
     'invite.phone.pendingReview': 'Pending MYLawatan review. The Vendor and Outlet stay private until approval.',
     'invite.phone.authorization': 'I confirm that I am authorized to represent this business and submit this Vendor application.',
@@ -101,8 +100,9 @@ describe('VendorInvitePhoneStep server-render-safe states', () => {
 
     expect(markup).toContain('Personal mobile number');
     expect(markup).toContain('Send phone OTP');
-    expect(markup).toContain('This number stays private.');
     expect(markup).toContain('Use this mobile as Outlet contact');
+    expect(markup).not.toContain('This number stays private.');
+    expect(markup).not.toContain('humanVerification.description');
     expect(markup).not.toContain('checked=""');
   });
 
