@@ -54,7 +54,9 @@ describe('/api/admin/wallet-settings', () => {
     expect(mocks.serviceFrom).toHaveBeenCalledWith('platform_settings');
   });
 
-  it('rejects out-of-range settings before moderation or writes', async () => {
+  it('rejects out-of-range or empty settings changes before moderation or writes', async () => {
+    const emptyResponse = await PATCH(request({ reason: 'This is a valid reason.', reasonCategory: 'other' }));
+    expect(emptyResponse.status).toBe(422);
     const response = await PATCH(request({ clearanceDays: 0, reason: 'This is a valid reason.' }));
     expect(response.status).toBe(422);
     expect(mocks.moderateWalletAction).not.toHaveBeenCalled();

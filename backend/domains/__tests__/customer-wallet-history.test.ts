@@ -43,35 +43,60 @@ describe("customer wallet history database query", () => {
     request.mockReset();
     request.mockImplementation((input) => {
       const url = String(input);
-      if (url.includes("/orders?")) return Promise.resolve(pageResponse([], 0));
+      if (url.includes("/payments?")) return Promise.resolve(pageResponse([], 0));
       if (url.includes("/refunds?")) return Promise.resolve(pageResponse([], 0));
       return Promise.resolve(pageResponse(Array.from({ length: 126 }, (_, index) => walletRow(index)), 126));
     });
   });
 
-  it("merges customer purchases with wallet movements before combined pagination", async () => {
+  it("merges customer purchases (including wallet_split external portion) with wallet movements before combined pagination", async () => {
     request.mockImplementation((input) => {
       const url = String(input);
-      if (url.includes("/orders?")) {
-        return Promise.resolve(pageResponse([{
-          id: "order-new",
-          user_id: "alice",
-          status: "completed",
-          total_amount: 220,
-          payment_method: "mock_card",
-          created_at: "2026-09-02T03:00:00-02:00",
-        }], 1));
+      if (url.includes("/payments?")) {
+        return Promise.resolve(pageResponse([
+          {
+            id: "pay-new",
+            order_id: "order-new",
+            method: "mock_card",
+            amount: 220,
+            created_at: "2026-09-02T03:00:00-02:00",
+            orders: { user_id: "alice", status: "completed", payment_method: "mock_card" },
+          },
+          {
+            id: "pay-split",
+            order_id: "order-split",
+            method: "wallet_split",
+            amount: 80,
+            created_at: "2026-09-02T03:30:00Z",
+            orders: { user_id: "alice", status: "refunded", payment_method: "wallet_split" },
+          },
+        ], 2));
       }
       if (url.includes("/refunds?")) {
-        return Promise.resolve(pageResponse([{
-          id: "refund-1",
-          order_id: "order-refunded",
-          amount: 45,
-          status: "processed",
-          processed_at: "2026-09-03T08:00:00Z",
-          created_at: "2026-09-03T07:00:00Z",
-          orders: { user_id: "alice", payment_method: "mock_card" },
-        }], 1));
+        return Promise.resolve(pageResponse([
+          {
+            id: "refund-1",
+            order_id: "order-refunded",
+            amount: 45,
+            external_amount_sen: 4500,
+            funding_snapshot_at: "2026-09-03T08:00:00Z",
+            status: "processed",
+            processed_at: "2026-09-03T08:00:00Z",
+            created_at: "2026-09-03T07:00:00Z",
+            orders: { user_id: "alice", payment_method: "mock_card" },
+          },
+          {
+            id: "refund-split",
+            order_id: "order-split",
+            amount: 100,
+            external_amount_sen: 8000,
+            funding_snapshot_at: "2026-09-03T09:00:00Z",
+            status: "processed",
+            processed_at: "2026-09-03T09:00:00Z",
+            created_at: "2026-09-03T08:30:00Z",
+            orders: { user_id: "alice", payment_method: "wallet_split" },
+          },
+        ], 2));
       }
       return Promise.resolve(pageResponse([{
         ...walletRow(0),
@@ -85,14 +110,26 @@ describe("customer wallet history database query", () => {
 
     const result = await getCustomerWalletTransactionPage("alice", DEFAULT_CUSTOMER_HISTORY_FILTERS);
     const calls = request.mock.calls.map(([input]) => new URL(String(input)));
-    const orderParams = calls.find((url) => url.pathname.endsWith("/orders"))?.searchParams;
+    const paymentParams = calls.find((url) => url.pathname.endsWith("/payments"))?.searchParams;
 
     expect(calls).toHaveLength(3);
-    expect(orderParams?.get("user_id")).toBe("eq.alice");
-    expect(orderParams?.get("status")).toBe("in.(paid,completed,refunded)");
-    expect(orderParams?.get("payment_method")).toBe("not.in.(wallet,wallet_split)");
-    expect(result.total).toBe(3);
+    expect(paymentParams?.get("orders.user_id")).toBe("eq.alice");
+    expect(paymentParams?.get("orders.status")).toBe("in.(paid,completed,refunded)");
+    expect(paymentParams?.get("status")).toBe("in.(succeeded,refunded)");
+    expect(paymentParams?.get("amount")).toBe("gt.0");
+    expect(paymentParams?.get("orders.payment_method")).toBe("neq.wallet");
+    expect(result.total).toBe(5);
     expect(result.transactions).toEqual([
+      expect.objectContaining({
+        id: "refund:refund-split",
+        userId: "alice",
+        walletId: null,
+        orderId: "order-split",
+        type: "refund",
+        amount: 80,
+        bucket: "external",
+        direction: "credit",
+      }),
       expect.objectContaining({
         id: "refund:refund-1",
         userId: "alice",
@@ -114,6 +151,16 @@ describe("customer wallet history database query", () => {
         direction: "debit",
       }),
       expect.objectContaining({ id: "tx-earning", type: "earnings", amount: 6.6 }),
+      expect.objectContaining({
+        id: "order:order-split",
+        userId: "alice",
+        walletId: null,
+        orderId: "order-split",
+        type: "spend",
+        amount: 80,
+        bucket: "external",
+        direction: "debit",
+      }),
     ]);
   });
 
@@ -151,10 +198,11 @@ describe("customer wallet history database query", () => {
     const refundParams = calls.find((url) => url.pathname.endsWith("/refunds"))?.searchParams;
 
     expect(calls).toHaveLength(2);
-    expect(calls.some((url) => url.pathname.endsWith("/orders"))).toBe(false);
+    expect(calls.some((url) => url.pathname.endsWith("/payments"))).toBe(false);
     expect(refundParams?.get("status")).toBe("eq.processed");
     expect(refundParams?.get("orders.user_id")).toBe("eq.alice");
-    expect(refundParams?.get("orders.payment_method")).toBe("not.in.(wallet,wallet_split)");
+    expect(refundParams?.get("orders.payment_method")).toBe("neq.wallet");
+    expect(refundParams?.get("or")).toBe("(external_amount_sen.gt.0,funding_snapshot_at.is.null)");
   });
 
   it("fetches enough rows from each source before slicing a later combined page", async () => {
@@ -163,7 +211,7 @@ describe("customer wallet history database query", () => {
 
     expect(calls).toHaveLength(3);
     calls.forEach((url, index) => {
-      expect(url.searchParams.get(url.pathname.endsWith("/refunds") ? "orders.user_id" : "user_id")).toBe("eq.alice");
+      expect(url.searchParams.get(url.pathname.endsWith("/wallet_transactions") ? "user_id" : "orders.user_id")).toBe("eq.alice");
       expect(url.searchParams.get("offset")).toBe("0");
       expect(url.searchParams.get("limit")).toBe("150");
       expect(new Headers(request.mock.calls[index][1].headers).get("Prefer")).toContain("count=exact");

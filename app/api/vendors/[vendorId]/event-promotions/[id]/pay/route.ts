@@ -4,7 +4,14 @@ import { authorizeVendor } from '@/lib/vendor-authorization';
 import { computeEventPromotionAmountSen, payEventPromotionFromWallet } from '@/lib/vendor/event-promotions';
 import { getEventPromotionCostPerDaySen } from '@/lib/admin/event-promotions';
 import { stripe } from '@/lib/stripe';
-import { expireCheckoutFailure, expirePendingPromotionCheckout, recordPendingPromotionCheckout } from '@/lib/vendor/event-promotion-checkout';
+import { resolvePaymentAppUrl } from '@/lib/payments/app-url';
+import {
+  claimPendingPromotionCheckout,
+  expireCheckoutFailure,
+  expirePendingPromotionCheckout,
+  recordPendingPromotionCheckout,
+  releasePendingPromotionCheckoutClaim,
+} from '@/lib/vendor/event-promotion-checkout';
 import { scheduleContentTranslationProcessing } from '@/lib/content-translations/worker';
 import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
@@ -67,45 +74,67 @@ export async function POST(request: Request, { params }: Props) {
 
   let customerId: string = (userRow as { stripe_customer_id?: string | null }).stripe_customer_id ?? '';
   if (!customerId) {
-    const customer = await stripe.customers.create({
-      email: (userRow as { email?: string | null }).email ?? undefined,
-      name: (userRow as { full_name?: string | null }).full_name ?? undefined,
-      metadata: { supabase_user_id: access.access.userId },
-    });
+    const customer = await stripe.customers.create(
+      {
+        email: (userRow as { email?: string | null }).email ?? undefined,
+        name: (userRow as { full_name?: string | null }).full_name ?? undefined,
+        metadata: { supabase_user_id: access.access.userId },
+      },
+      { idempotencyKey: `stripe-customer:${access.access.userId}` },
+    );
     customerId = customer.id;
     await access.access.serviceDb.from('users').update({ stripe_customer_id: customerId }).eq('id', access.access.userId);
   }
 
-  let origin = new URL(request.url).origin;
-  const configuredSiteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
-  if (configuredSiteUrl) {
-    try {
-      const parsedSite = new URL(configuredSiteUrl);
-      if (parsedSite.protocol === 'https:' || parsedSite.protocol === 'http:') origin = parsedSite.origin;
-    } catch {
-      // Keep request URL origin when NEXT_PUBLIC_SITE_URL is malformed.
+  let origin: string;
+  try {
+    origin = resolvePaymentAppUrl();
+  } catch {
+    if (process.env.NODE_ENV === 'production') {
+      return apiFail('PAYMENT_APP_URL_INVALID', 'The payment return URL is not configured safely.', 503);
     }
+    origin = new URL(request.url).origin;
   }
-  const session = await stripe.checkout.sessions.create({
-    customer: customerId,
-    mode: 'payment',
-    payment_method_types: ['card'],
-    line_items: [{
-      price_data: {
-        currency: 'myr',
-        unit_amount: amountSen,
-        product_data: { name: `Event promotion fee — ${promotion.title}` },
+  const clientKey = request.headers.get('idempotency-key')?.trim();
+  const claimToken = `creating:${Date.now()}:${crypto.randomUUID()}`;
+  const claimed = await claimPendingPromotionCheckout(access.access.serviceDb, vendorId, id, claimToken, amountSen);
+  if (!claimed.ok) {
+    return claimed.reason === 'db_error'
+      ? apiFail('DB_ERROR', 'Could not start the card payment', 500)
+      : apiFail('PAYMENT_IN_PROGRESS', 'A card payment for this promotion is already starting. Refresh in a moment.', 409);
+  }
+
+  const sessionIdempotencyKey = `event-promotion-checkout:${id}:${clientKey && clientKey.length <= 128 ? clientKey : crypto.randomUUID()}`;
+  let session;
+  try {
+    session = await stripe.checkout.sessions.create(
+      {
+        customer: customerId,
+        mode: 'payment',
+        payment_method_types: ['card'],
+        line_items: [{
+          price_data: {
+            currency: 'myr',
+            unit_amount: amountSen,
+            product_data: { name: `Event promotion fee — ${promotion.title}` },
+          },
+          quantity: 1,
+        }],
+        metadata: { user_id: access.access.userId, payment_kind: 'event_promotion', promotion_id: id },
+        success_url: `${origin}/vendor/event-promotions?payment=success`,
+        cancel_url: `${origin}/vendor/event-promotions`,
       },
-      quantity: 1,
-    }],
-    metadata: { user_id: access.access.userId, payment_kind: 'event_promotion', promotion_id: id },
-    success_url: `${origin}/vendor/event-promotions?payment=success`,
-    cancel_url: `${origin}/vendor/event-promotions`,
-  });
+      { idempotencyKey: sessionIdempotencyKey },
+    );
+  } catch (err) {
+    await releasePendingPromotionCheckoutClaim(access.access.serviceDb, vendorId, id, claimToken).catch(() => undefined);
+    throw err;
+  }
 
   // Only the recorded session may mark the promotion paid; the webhook refunds any other.
-  const recorded = await recordPendingPromotionCheckout(access.access.serviceDb, vendorId, id, session.id, amountSen);
+  const recorded = await recordPendingPromotionCheckout(access.access.serviceDb, vendorId, id, session.id, amountSen, claimToken);
   if (!recorded.ok) {
+    await releasePendingPromotionCheckoutClaim(access.access.serviceDb, vendorId, id, claimToken).catch(() => undefined);
     await stripe.checkout.sessions.expire(session.id).catch(() => undefined);
     return recorded.reason === 'not_payable'
       ? apiFail('INVALID_STATE', 'This promotion is not awaiting payment', 409)

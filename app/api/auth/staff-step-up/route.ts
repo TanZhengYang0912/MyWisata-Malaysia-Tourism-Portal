@@ -14,12 +14,13 @@ export const runtime = 'nodejs';
 // single-use proof the passkey flow issued.
 const schema = z.object({
   secret: z.string().min(7).max(512),
-  operation: z.enum(['manage', 'approve', 'retry-payout', 'fraud-override', 'jit-activate']),
+  operation: z.enum(['manage', 'approve', 'retry-payout', 'reconcile-payout', 'fraud-override', 'jit-activate']),
   withdrawalId: databaseUuidSchema.optional(),
   expectedVersion: z.string().regex(/^[0-9a-f]{32}$/).optional(),
   payload: z.record(z.string(), z.unknown()).optional(),
 }).strict();
 const financialPayloadSchema = z.object({ note: z.string().trim().min(10).max(500), reasonCategory: z.string().trim().min(1).max(100) }).strict();
+const reconcilePayloadSchema = z.object({ outcome: z.enum(['unlock', 'paid', 'failed']), note: z.string().trim().min(10).max(500), reasonCategory: z.string().trim().min(1).max(100) }).strict();
 const riskPayloadSchema = z.object({ reason: z.string().trim().min(10).max(500), reasonCategory: z.string().trim().min(1).max(100) }).strict();
 const jitPayloadSchema = z.object({ requestId: databaseUuidSchema, requestVersion: z.number().int().positive() }).strict();
 
@@ -39,8 +40,17 @@ function rpcFailure(message: string) {
 }
 
 function validPayload(operation: z.infer<typeof schema>['operation'], data: z.infer<typeof schema>): Record<string, unknown> | null {
-  if (['approve', 'retry-payout', 'fraud-override'].includes(operation)) {
+  if (['approve', 'retry-payout', 'reconcile-payout', 'fraud-override'].includes(operation)) {
     if (!data.withdrawalId || !data.expectedVersion) return null;
+    if (operation === 'reconcile-payout') {
+      const parsed = reconcilePayloadSchema.safeParse(data.payload);
+      if (!parsed.success) return null;
+      return walletReasonSchema.safeParse({
+        action: 'approve',
+        reason: parsed.data.note,
+        reasonCategory: parsed.data.reasonCategory,
+      }).success ? parsed.data : null;
+    }
     const risk = operation === 'fraud-override';
     const result = (risk ? riskPayloadSchema : financialPayloadSchema).safeParse(data.payload);
     if (!result.success) return null;

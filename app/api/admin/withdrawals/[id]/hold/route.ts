@@ -40,9 +40,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return apiFail('HOLD_FAILED', 'Unable to hold withdrawal', 500);
   }
 
-  const result = data as { user_id: string; amount_rm: number };
+  const result = data as { user_id: string; amount_rm: number; approval_cycle?: number };
   try {
-    await enqueueWithdrawalEmail({ withdrawalId: id, userId: result.user_id, eventType: 'withdrawal_hold', amountRm: Number(result.amount_rm) });
+    await enqueueWithdrawalEmail({
+      withdrawalId: id,
+      userId: result.user_id,
+      eventType: 'withdrawal_hold',
+      amountRm: Number(result.amount_rm),
+      eventKeySuffix: `:cycle:${result.approval_cycle ?? 1}`,
+    });
   } catch (emailError) {
     console.error('[withdrawal-hold] email enqueue failed:', emailError);
   }

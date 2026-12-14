@@ -220,6 +220,10 @@
         "title": "提现付款失败",
         "body": "提现付款失败，余额已恢复。如有疑问，请联系客服。"
       },
+      "payoutAccountActionRequired": {
+        "title": "请完善收款账户以完成打款",
+        "body": "您获批的 {{amount}} 提现暂未完成打款，因为您的收款账户设置尚未完善或未启用。请前往钱包页面完善收款设置。"
+      },
       "withdrawalRiskReviewed": {
         "title": "提现风险审核已完成",
         "body": "您的提现已通过额外风险审核，正在等待最终批准。"

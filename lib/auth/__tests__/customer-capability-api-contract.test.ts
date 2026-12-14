@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 
 const ROUTES = [
   ["app/api/checkout/prepare/route.ts", "CHECKOUT"],
-  ["app/api/stripe/create-order-checkout/route.ts", "CHECKOUT"],
   ["app/api/stripe/create-checkout/route.ts", "WALLET_TOP_UP"],
   ["app/api/dev/simulate-purchase/route.ts", "CHECKOUT"],
   ["app/api/personalized-recommendations/route.ts", "BASIC_AI"],

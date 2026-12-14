@@ -92,4 +92,18 @@ describe('POST /api/profile/avatar', () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
     expect(mocks.upload).not.toHaveBeenCalled();
   });
+
+  it('surfaces promote_to_profile_complete errors instead of returning an incomplete 200', async () => {
+    const publicUrl = 'https://cdn.test/user/avatar.png';
+    mocks.rpc.mockImplementation(async (name: string) => name === 'find_profile_avatar_asset'
+      ? { data: [{ storage_path: 'user/avatar.png', state: 'active' }], error: null }
+      : name === 'reserve_profile_avatar_asset'
+        ? { data: [{ storage_path: 'user/avatar.png', state: 'active' }], error: null }
+        : { data: [{ changed: true, avatar_url: publicUrl }], error: null });
+    mocks.authRpc.mockResolvedValueOnce({ data: null, error: { message: 'rpc failed' } });
+
+    const response = await POST(uploadRequest());
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toMatchObject({ error: { code: 'PROFILE_PROMOTION_FAILED' } });
+  });
 });

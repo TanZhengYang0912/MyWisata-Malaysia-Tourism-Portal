@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 export type StaffStepUpRequest = {
-  operation: "manage" | "approve" | "retry-payout" | "fraud-override" | "jit-activate";
+  operation: "manage" | "approve" | "retry-payout" | "reconcile-payout" | "fraud-override" | "jit-activate";
   withdrawalId?: string;
   expectedVersion?: string;
   payload?: Record<string, unknown>;

@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server';
 import { CUSTOMER_CAPABILITY, resolveCustomerCapability } from '@/lib/auth/customer-capabilities';
 import { customerCapabilityFailure, resolveServerCustomerCapability } from '@/lib/auth/customer-capabilities.server';
 import { STRIPE_TOP_UP_MAXIMUM_RM, STRIPE_TOP_UP_MAXIMUM_SEN, STRIPE_TOP_UP_MINIMUM_RM } from '@/lib/stripe/top-up-limits';
+import { toSen } from '@/lib/wallet/amounts';
 import { formatMYR } from '@/lib/i18n/format';
 import { databaseUuidSchema, parseBody } from '@/lib/validation/schemas';
 import { getActiveWalletTopUp, startOrResumeWalletTopUp } from '@/lib/wallet/topup-operations';
@@ -61,10 +62,10 @@ export async function POST(req: Request) {
   if (amountRM > STRIPE_TOP_UP_MAXIMUM_RM) {
     return privateJson({ error: `Maximum top-up is ${formatMYR(STRIPE_TOP_UP_MAXIMUM_RM)}` }, 400);
   }
-  if (!Number.isSafeInteger(amountRM * 100)) {
+  const amountSen = toSen(amountRM);
+  if (amountSen === null) {
     return privateJson({ error: 'Enter an amount with no more than two decimal places' }, 400);
   }
-  const amountSen = Math.round(amountRM * 100);
   if (!Number.isSafeInteger(amountSen) || amountSen > STRIPE_TOP_UP_MAXIMUM_SEN) {
     return privateJson({ error: `Maximum top-up is ${formatMYR(STRIPE_TOP_UP_MAXIMUM_RM)}` }, 400);
   }

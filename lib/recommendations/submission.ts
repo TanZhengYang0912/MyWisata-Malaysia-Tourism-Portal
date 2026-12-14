@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { DATABASE_UUID_REGEX, databaseUuidSchema } from '@/lib/validation/uuid';
+import { unicodeTextField } from '@/lib/validation/profile-schemas';
 
 const categoryUuidSchema = z.string().regex(DATABASE_UUID_REGEX, 'Invalid category ID');
 
@@ -12,14 +13,14 @@ const contactSchema = z.object({
 });
 
 export const recommendationSubmissionSchema = z.object({
-  vendorName: z.string().trim().min(3).max(255),
-  description: z.string().trim().min(20).max(2000),
-  whyRecommend: z.string().trim().min(20).max(500),
+  vendorName: unicodeTextField(3, 255, 'Vendor name'),
+  description: unicodeTextField(20, 2000, 'Description'),
+  whyRecommend: unicodeTextField(20, 500, 'Reason'),
   categoryId: categoryUuidSchema,
   location: z.object({
     placeId: z.string().trim().max(255).nullable().optional(),
-    name: z.string().trim().min(2).max(255),
-    formattedAddress: z.string().trim().min(5).max(500),
+    name: unicodeTextField(2, 255, 'Location name'),
+    formattedAddress: unicodeTextField(5, 500, 'Address'),
     latitude: z.number().finite().gte(-90).lte(90),
     longitude: z.number().finite().gte(-180).lte(180),
   }),

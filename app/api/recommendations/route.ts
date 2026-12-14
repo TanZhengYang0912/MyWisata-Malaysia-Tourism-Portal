@@ -59,6 +59,7 @@ export async function POST(request: Request) {
     p_contact_email: value.contact.email ?? null,
     p_contact_website: value.contact.website ?? null,
     p_image_ids: value.stagedImageIds,
+    p_image_attested: value.imageAttested,
   });
 
   if (error) {
@@ -68,6 +69,19 @@ export async function POST(request: Request) {
         'Verify your email and phone and complete your Profile before submitting a recommendation',
         403,
       );
+    }
+    if (
+      error.message.includes('image_attestation_required')
+      || error.message.includes('vendor_name_invalid')
+      || error.message.includes('description_invalid')
+      || error.message.includes('why_recommend_invalid')
+      || error.message.includes('category_invalid')
+      || error.message.includes('location_invalid')
+      || error.message.includes('contact_invalid')
+      || error.message.includes('contact_required')
+      || error.message.includes('images_required')
+    ) {
+      return apiFail('VALIDATION_FAILED', 'Check the recommendation details and photos and try again', 422);
     }
     if (error.message.includes('rate_limited'))
       return apiFail('RATE_LIMITED', 'Daily recommendation limit reached — try again tomorrow', 429);

@@ -66,7 +66,8 @@ export async function GET(
     .from('recommendation_review_events')
     .select('id,from_status,to_status,action,customer_message,created_at')
     .eq('recommendation_id', id)
-    .order('created_at', { ascending: true });
+    .order('created_at', { ascending: true })
+    .limit(100);
   if (eventError) return apiFail('TIMELINE_UNAVAILABLE', 'Unable to load recommendation timeline', 500);
 
   const vendorResult = recommendation.converted_vendor_id

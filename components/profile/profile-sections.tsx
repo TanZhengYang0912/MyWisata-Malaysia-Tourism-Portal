@@ -21,7 +21,7 @@ import { getOptionalDiscoveryCategoryLabelKey } from "@/lib/customer/discovery-c
 import { BUDGET_RANGES, MOBILITY_NEEDS } from "@/backend/domains/preferences";
 import { CustomerPageHeader, CustomerPageShell } from "@/components/customer/customer-page-shell";
 import { bioSchema, identitySchema } from "@/lib/validation/profile-schemas";
-import { PROFILE_BIO_MIN_LENGTH as MIN_BIO_LENGTH, PROFILE_BIO_MAX_LENGTH as MAX_BIO_LENGTH, LEGACY_PROFILE_BIO_MAX_LENGTH } from "@/lib/verification/eligibility";
+import { PROFILE_BIO_MIN_LENGTH as MIN_BIO_LENGTH, PROFILE_BIO_MAX_LENGTH as MAX_BIO_LENGTH, LEGACY_PROFILE_BIO_MAX_LENGTH, unicodeCharLength } from "@/lib/verification/eligibility";
 import { ProfileLocationFields } from "@/components/profile/profile-location-fields";
 import { ProfilePhotoPicker } from "@/components/profile/profile-photo-picker";
 import { AVATAR_MAX_BYTES, formatAvatarFileSize } from "@/lib/profile/avatar-validation";
@@ -137,7 +137,7 @@ export function ProfileSections({ shellClassName, showHeader = true, wide = fals
   const canKeepSavedBio = bio.trim() === (summary?.bio ?? "").trim()
     && Boolean(summary?.verification?.completedSteps.includes("bio"));
   const invalidBio = !canKeepSavedBio && !bioSchema.safeParse({ bio }).success;
-  const hasLegacyBio = canKeepSavedBio && bio.trim().length > MAX_BIO_LENGTH;
+  const hasLegacyBio = canKeepSavedBio && unicodeCharLength(bio.trim()) > MAX_BIO_LENGTH;
 
   const loadProfile = useCallback(async () => {
     setLoading(true);
@@ -181,21 +181,28 @@ export function ProfileSections({ shellClassName, showHeader = true, wide = fals
       && profileBio.data.bio !== (summary?.bio ?? "").trim();
     if (!identityChanged && !bioChanged) { setEditing(null); setError(null); return; }
     setBusy(true); setError(null);
+    let identitySaved = false;
     try {
       let changed = false;
       if (identityChanged) {
         const response = await fetch("/api/profile/identity", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(identity.data) });
         if (!response.ok) throw new Error(tCustomer("ui.profileWizard.saveDetails"));
         const result = await response.json().catch(() => null) as { data?: { changed?: boolean } } | null;
+        identitySaved = true;
         changed ||= result?.data?.changed !== false;
       }
       if (bioChanged && profileBio.success) {
         const bioResponse = await fetch("/api/profile/bio", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(profileBio.data) });
         if (!bioResponse.ok) {
+          if (identitySaved) await Promise.all([loadProfile(), refreshUser()]);
           const body = await bioResponse.json().catch(() => ({}));
-          throw new Error(body.error?.code === "PERSONAL_DATA_REMOVE"
-            ? tCustomer("ui.profileWizard.personalSaveBioPrivacyBlocked")
-            : tCustomer("ui.profileWizard.saveDetails"));
+          throw new Error(
+            body.error?.code === "PERSONAL_DATA_REMOVE"
+              ? tCustomer("ui.profileWizard.personalSaveBioPrivacyBlocked")
+              : identitySaved
+                ? tCustomer("ui.profileWizard.personalSavePartialFailed")
+                : tCustomer("ui.profileWizard.saveDetails"),
+          );
         }
         const result = await bioResponse.json().catch(() => null) as { data?: { changed?: boolean } } | null;
         changed ||= result?.data?.changed !== false;
@@ -312,7 +319,7 @@ export function ProfileSections({ shellClassName, showHeader = true, wide = fals
           onError={setError}
         />
         {avatarFile && <Button size="sm" className="mt-3" onClick={uploadAvatar} disabled={busy}>{tCustomer("ui.profileWizard.savePhoto")}</Button>}
-        {editing === "personal" ? <div className="mt-5 space-y-3"><input value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder={tCustomer("ui.profileWizard.fullNamePlaceholder")} className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm" /><ProfileLocationFields compact value={{ city, country, cityId, countryCode }} disabled={busy} onChange={(location) => { setCity(location.city); setCountry(location.country); setCityId(location.cityId); setCountryCode(location.countryCode); setError(null); }} /><textarea value={bio} onChange={(e) => { setBio(e.target.value); setError(null); }} maxLength={MAX_BIO_LENGTH} rows={4} placeholder={tCustomer("ui.profileWizard.bioPlaceholder")} className="w-full resize-none rounded-xl border border-border bg-background px-3 py-2.5 text-sm" /><div className="flex items-center justify-between text-xs"><span className={invalidBio ? "text-destructive" : "text-muted-foreground"}>{invalidBio ? tCustomer("ui.profileWizard.bioValidation", { min: MIN_BIO_LENGTH, max: MAX_BIO_LENGTH }) : hasLegacyBio ? tCustomer("ui.profileWizard.bioLegacyHint", { min: MIN_BIO_LENGTH, max: MAX_BIO_LENGTH }) : tCustomer("ui.profileWizard.saveDetails")}</span><span className="text-muted-foreground">{bio.length}/{hasLegacyBio ? LEGACY_PROFILE_BIO_MAX_LENGTH : MAX_BIO_LENGTH}</span></div><div className="flex gap-2"><Button onClick={savePersonal} disabled={busy || invalidBio}>{busy ? <Loader2 className="animate-spin" /> : tCustomer("ui.profileWizard.saveDetails")}</Button><Button variant="outline" onClick={() => setEditing(null)}>{tCommon("actions.cancel")}</Button></div></div> : <div className="mt-5 space-y-2 text-sm"><p className="font-semibold text-foreground">{summary.fullName || tCustomer("ui.profileWizard.fullName")}</p><p className="text-muted-foreground">{[summary.city, summary.country].filter(Boolean).join(", ") || tCustomer("ui.profileWizard.city")}</p><p className="text-muted-foreground">{summary.bio || tCustomer("ui.profileWizard.bio")}</p><Button variant="outline" size="sm" className="mt-2" onClick={() => setEditing("personal")}>{tCustomer("ui.profileWizard.saveDetails")}</Button></div>}
+        {editing === "personal" ? <div className="mt-5 space-y-3"><input value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder={tCustomer("ui.profileWizard.fullNamePlaceholder")} className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm" /><ProfileLocationFields compact value={{ city, country, cityId, countryCode }} disabled={busy} onChange={(location) => { setCity(location.city); setCountry(location.country); setCityId(location.cityId); setCountryCode(location.countryCode); setError(null); }} /><textarea value={bio} onChange={(e) => { setBio(e.target.value); setError(null); }} rows={4} placeholder={tCustomer("ui.profileWizard.bioPlaceholder")} className="w-full resize-none rounded-xl border border-border bg-background px-3 py-2.5 text-sm" /><div className="flex items-center justify-between text-xs"><span className={invalidBio ? "text-destructive" : "text-muted-foreground"}>{invalidBio ? tCustomer("ui.profileWizard.bioValidation", { min: MIN_BIO_LENGTH, max: MAX_BIO_LENGTH }) : hasLegacyBio ? tCustomer("ui.profileWizard.bioLegacyHint", { min: MIN_BIO_LENGTH, max: MAX_BIO_LENGTH }) : tCustomer("ui.profileWizard.saveDetails")}</span><span className="text-muted-foreground">{unicodeCharLength(bio)}/{hasLegacyBio ? LEGACY_PROFILE_BIO_MAX_LENGTH : MAX_BIO_LENGTH}</span></div><div className="flex gap-2"><Button onClick={savePersonal} disabled={busy || invalidBio}>{busy ? <Loader2 className="animate-spin" /> : tCustomer("ui.profileWizard.saveDetails")}</Button><Button variant="outline" onClick={() => setEditing(null)}>{tCommon("actions.cancel")}</Button></div></div> : <div className="mt-5 space-y-2 text-sm"><p className="font-semibold text-foreground">{summary.fullName || tCustomer("ui.profileWizard.fullName")}</p><p className="text-muted-foreground">{[summary.city, summary.country].filter(Boolean).join(", ") || tCustomer("ui.profileWizard.city")}</p><p className="text-muted-foreground">{summary.bio || tCustomer("ui.profileWizard.bio")}</p><Button variant="outline" size="sm" className="mt-2" onClick={() => setEditing("personal")}>{tCustomer("ui.profileWizard.saveDetails")}</Button></div>}
       </SectionCard>
 
       {currentUser && <>

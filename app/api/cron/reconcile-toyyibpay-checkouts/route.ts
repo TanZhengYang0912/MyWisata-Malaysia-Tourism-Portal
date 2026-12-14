@@ -1,14 +1,16 @@
 import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
-import { enqueueUserTransactionEmail } from '@/lib/email/events';
-import { ToyyibPayProvider } from '@/lib/payments/toyyibpay';
+import { enqueueUserTransactionEmail, scheduleReceiptDelivery } from '@/lib/email/events';
+import { isToyyibPayProduction, ToyyibPayProvider } from '@/lib/payments/toyyibpay';
 import { createServiceClient } from '@/lib/supabase/service';
 import { emitOrderVendorEvent } from '@/lib/vendor-notifications/order-events';
 
 export const dynamic = 'force-dynamic';
 
 const MAX_CANDIDATES = 50;
+const MAX_RECENT_CANCELLED_CANDIDATES = 20;
 const MINIMUM_AGE_MS = 5 * 60 * 1000;
+const RECENT_CANCELLED_WINDOW_MS = 60 * 60 * 1000;
 const BILL_CODE_PATTERN = /^[A-Za-z0-9]{8}$/;
 
 type PaymentCandidate = {
@@ -47,6 +49,7 @@ export async function GET(request: Request) {
 
   const service = createServiceClient();
   const cutoff = new Date(Date.now() - MINIMUM_AGE_MS).toISOString();
+  const recentCancelledCutoff = new Date(Date.now() - RECENT_CANCELLED_WINDOW_MS).toISOString();
   const { data: paymentData, error: paymentError } = await service
     .from('payments')
     .select('order_id,provider_payment_id,amount,status,updated_at,provider_create_status')
@@ -61,7 +64,31 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'toyyibpay_reconciliation_unavailable' }, { status: 503 });
   }
 
-  const payments = (paymentData ?? []) as PaymentCandidate[];
+  let recentCancelledPayments: PaymentCandidate[] = [];
+  const cancelledQuery = service
+    .from('payments')
+    .select('order_id,provider_payment_id,amount,status,updated_at,provider_create_status')
+    .eq('provider', 'toyyibpay')
+    .eq('provider_create_status', 'created')
+    .in('status', ['cancelled'])
+    .not('provider_payment_id', 'is', null)
+    .lt('updated_at', cutoff);
+  if (typeof (cancelledQuery as { gte?: unknown }).gte === 'function') {
+    const { data: cancelledData } = await (cancelledQuery as unknown as {
+      gte: (column: string, value: string) => { order: (column: string, opts: { ascending: boolean }) => { limit: (count: number) => Promise<{ data: PaymentCandidate[] | null }> } };
+    })
+      .gte('updated_at', recentCancelledCutoff)
+      .order('updated_at', { ascending: false })
+      .limit(MAX_RECENT_CANCELLED_CANDIDATES);
+    recentCancelledPayments = cancelledData ?? [];
+  }
+
+  const seenOrders = new Set<string>();
+  const payments = [...((paymentData ?? []) as PaymentCandidate[]), ...recentCancelledPayments].filter((row) => {
+    if (!row.order_id || seenOrders.has(row.order_id)) return false;
+    seenOrders.add(row.order_id);
+    return true;
+  });
   const emptyCounts = { examined: 0, settled: 0, pending: 0, failed: 0, skipped: 0, errors: 0 };
   if (payments.length === 0) return NextResponse.json(emptyCounts);
 
@@ -70,7 +97,7 @@ export async function GET(request: Request) {
     .from('checkout_sessions')
     .select('id,order_id,user_id,currency,total_amount,status,payment_method')
     .in('order_id', orderIds)
-    .in('status', ['pending_payment', 'requires_action']);
+    .in('status', ['pending_payment', 'requires_action', 'expired', 'cancelled']);
   if (checkoutError) {
     return NextResponse.json({ error: 'toyyibpay_reconciliation_unavailable' }, { status: 503 });
   }
@@ -130,6 +157,17 @@ export async function GET(request: Request) {
       providerEventReference: evidence.providerEventReference,
       rawStatus: evidence.rawStatus,
     })).digest('hex');
+    if (outcome === 'succeeded' && isToyyibPayProduction()) {
+      const { error: envError } = await service.rpc('mark_checkout_payment_environment', {
+        p_checkout_session_id: checkout.id,
+        p_provider_payment_id: billCode,
+        p_is_live: true,
+      });
+      if (envError) {
+        counts.errors += 1;
+        continue;
+      }
+    }
     const { data, error } = await service.rpc('settle_provider_checkout', {
       p_checkout_session_id: checkout.id,
       p_provider: 'toyyibpay',
@@ -152,16 +190,20 @@ export async function GET(request: Request) {
     const result = data as SettlementResult;
     if (outcome === 'succeeded' && !result.idempotent && result.status === 'paid') {
       try {
-        if (result.user_id) await enqueueUserTransactionEmail({
-          userId: result.user_id,
-          eventType: 'checkout_succeeded',
-          eventKey: `toyyibpay-checkout:${eventId}`,
-          reference: billCode,
-          amountRm: evidence.amountSen / 100,
-          orderId: result.order_id,
-        });
-      } catch {
-        // Settlement is authoritative; notification delivery is best-effort.
+        if (result.user_id) {
+          await enqueueUserTransactionEmail({
+            userId: result.user_id,
+            eventType: 'checkout_succeeded',
+            eventKey: `toyyibpay-checkout:${eventId}`,
+            reference: billCode,
+            amountRm: evidence.amountSen / 100,
+            orderId: result.order_id,
+          });
+        } else {
+          scheduleReceiptDelivery();
+        }
+      } catch (emailError) {
+        console.error('[reconcile-toyyibpay] checkout email enqueue failed', emailError);
       }
       try {
         await emitOrderVendorEvent({
@@ -173,8 +215,8 @@ export async function GET(request: Request) {
           body: `Order ${result.order_id} has been paid and is ready for fulfilment.`,
           email: true,
         });
-      } catch {
-        // Settlement is authoritative; notification delivery is best-effort.
+      } catch (notificationError) {
+        console.error('[reconcile-toyyibpay] vendor order event failed', notificationError);
       }
     }
   }

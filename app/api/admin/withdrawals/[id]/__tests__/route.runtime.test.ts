@@ -169,4 +169,100 @@ describe('GET /api/admin/withdrawals/:id runtime behavior', () => {
     expect(body.data.reviewSourcesStatus).toBe('ready');
     expect(body.data.reviewSources.rewardSources).toEqual([]);
   });
+
+  it('exposes retry-payout on approved withdrawal with retryable failure and unlocked execution', async () => {
+    const query = withdrawalQuery();
+    query.single.mockResolvedValueOnce({
+      data: {
+        id: WITHDRAWAL_ID,
+        user_id: USER_ID,
+        amount: 100,
+        status: 'approved',
+        requires_dual_approval: false,
+        approval_cycle: 1,
+        destination_label: 'Stripe Connect',
+        destination_provider: 'stripe_connect',
+        destination_masked_ref: '···1234',
+        payout_provider: 'stripe_connect',
+        payout_provider_event_id: null,
+        payout_failure_code: 'PAYOUTS_DISABLED',
+        payout_failure_message: 'Stripe payouts are disabled for this customer.',
+        payout_failure_category: 'account_disabled',
+        payout_failure_at: '2026-07-22T02:05:00.000Z',
+        payout_failure_retryable: true,
+        payout_execution_claim_token: null,
+        payout_execution_claimed_at: null,
+        customer_reason: null,
+        created_at: '2026-07-22T00:00:00.000Z',
+        updated_at: '2026-07-22T02:05:00.000Z',
+        users: { full_name: 'Customer', email: 'customer@example.com', kyc_status: 'approved', tier: 'kyc_verified', stripe_connect_account_id: 'acct_test123', kyc_submissions: [] },
+        wallets: { topup_sen: 0, earnings_sen: 10000, pending_earnings_sen: 0, reserved_earnings_sen: 10000, withdrawn_earnings_sen: 0 },
+        withdrawal_approvals: [{ approver_id: APPROVER_ID, action: 'approve', note: 'Approved', actioned_at: '2026-07-22T02:00:00.000Z', approval_cycle: 1, users: { full_name: 'Approver' } }],
+        withdrawal_risk_assessments: [],
+      },
+      error: null,
+    });
+    const rpc = vi.fn((name: string) => {
+      if (name === 'staff_withdrawal_authorization_version') return Promise.resolve({ data: 'a'.repeat(32), error: null });
+      if (name === 'has_staff_permission' || name === 'is_approver') return Promise.resolve({ data: true, error: null });
+      if (name === 'get_withdrawal_settlement_proof') return Promise.resolve({ data: null, error: null });
+      return Promise.resolve({ data: { rewardSources: [], affiliateSources: [], walletTransactions: [], fraudFlags: [] }, error: null });
+    });
+    mocks.createServiceClient.mockReturnValue({ from: vi.fn(() => query), rpc });
+    mocks.createClient.mockResolvedValue({ auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: APPROVER_ID } }, error: null }) }, rpc });
+
+    const response = await GET(request(), params());
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.data.availableActions).toEqual(['retry-payout', 'hold', 'reject']);
+  });
+
+  it('exposes reconcile-payout instead of hold/reject on locked approved withdrawals for Super Admin', async () => {
+    const query = withdrawalQuery();
+    query.single.mockResolvedValueOnce({
+      data: {
+        id: WITHDRAWAL_ID,
+        user_id: USER_ID,
+        amount: 100,
+        status: 'approved',
+        requires_dual_approval: false,
+        approval_cycle: 1,
+        destination_label: 'Stripe Connect',
+        destination_provider: 'stripe_connect',
+        destination_masked_ref: '···1234',
+        payout_provider: 'stripe_connect',
+        payout_provider_event_id: null,
+        payout_failure_code: null,
+        payout_failure_message: null,
+        payout_failure_category: null,
+        payout_failure_at: null,
+        payout_failure_retryable: null,
+        payout_execution_claim_token: 'claim-1',
+        payout_execution_claimed_at: '2026-07-22T02:05:00.000Z',
+        customer_reason: null,
+        created_at: '2026-07-22T00:00:00.000Z',
+        updated_at: '2026-07-22T02:05:00.000Z',
+        users: { full_name: 'Customer', email: 'customer@example.com', kyc_status: 'approved', tier: 'kyc_verified', stripe_connect_account_id: 'acct_test123', kyc_submissions: [] },
+        wallets: { topup_sen: 0, earnings_sen: 10000, pending_earnings_sen: 0, reserved_earnings_sen: 10000, withdrawn_earnings_sen: 0 },
+        withdrawal_approvals: [{ approver_id: APPROVER_ID, action: 'approve', note: 'Approved', actioned_at: '2026-07-22T02:00:00.000Z', approval_cycle: 1, users: { full_name: 'Approver' } }],
+        withdrawal_risk_assessments: [],
+      },
+      error: null,
+    });
+    const rpc = vi.fn((name: string) => {
+      if (name === 'is_super_admin' || name === 'has_staff_permission' || name === 'is_approver') return Promise.resolve({ data: true, error: null });
+      if (name === 'staff_withdrawal_authorization_version') return Promise.resolve({ data: 'a'.repeat(32), error: null });
+      if (name === 'get_withdrawal_settlement_proof') return Promise.resolve({ data: null, error: null });
+      return Promise.resolve({ data: { rewardSources: [], affiliateSources: [], walletTransactions: [], fraudFlags: [] }, error: null });
+    });
+    mocks.createServiceClient.mockReturnValue({ from: vi.fn(() => query), rpc });
+    mocks.createClient.mockResolvedValue({ auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: APPROVER_ID } }, error: null }) }, rpc });
+
+    const response = await GET(request(), params());
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.data.availableActions).toEqual(['reconcile-payout']);
+  });
 });

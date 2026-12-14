@@ -35,4 +35,9 @@ describe('GET /api/admin/recommendations contract', () => {
     expect(source).toContain("query.eq('reviewer_id', reviewerId)");
     expect(source).toContain('reviewers:');
   });
+
+  it('aggregates queue facets and counts inside PostgreSQL instead of fetching all rows', () => {
+    expect(source).toContain("service.rpc('admin_recommendation_facets'");
+    expect(source).not.toContain('let countQuery = service');
+  });
 });

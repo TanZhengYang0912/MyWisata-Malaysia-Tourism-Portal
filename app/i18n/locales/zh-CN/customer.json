@@ -583,7 +583,23 @@
         "dine_in": "堂食",
         "takeaway": "打包"
       },
-      "holdDurationNotice": "开始付款后商品将保留 15 分钟，超时未付款将自动释放。"
+      "holdDurationNotice": "开始付款后商品将保留 15 分钟，超时未付款将自动释放。",
+      "walletLoadFailed": "暂时无法读取您的钱包余额，请重试加载或改用其他付款方式。",
+      "walletSplitBreakdown": "钱包抵扣 {{wallet}} · 银行卡补差 {{card}}",
+      "walletSplitFull": "钱包全额支付 {{wallet}}（无需额外刷卡）",
+      "walletSplitUnavailable": "您的钱包暂无可用余额（RM 0.00）。",
+      "payWalletAndCard": "钱包付 {{wallet}} + 银行卡付 {{card}}",
+      "outletsLoadFailed": "无法加载这家门店的「堂食 / 打包」选项，请先重试加载后再选择取餐方式。",
+      "reloadFoodOptions": "重新加载选项",
+      "blockerStayDetails": "请先前往购物车补填住宿的入住日期与住客人数后再结账。",
+      "blockerPricing": "部分已选商品当前暂不可购买，请返回购物车确认。",
+      "activeHoldTitle": "您有一笔待完成的付款保留，尚未付款。",
+      "activeHoldDescription": "您可以继续完成刚才的付款，或取消该笔保留后再重新选择支付方式。",
+      "resumeHoldPayment": "继续完成刚才的付款",
+      "cancelHoldAndRetry": "取消保留并重新付款",
+      "holdReleasedNotice": "已取消刚才的付款保留，现在可以重新选择支付方式并付款。",
+      "voucherUnavailableNotice": "当前优惠券暂不适用于本次已选商品或金额，未计入本次折扣。",
+      "secureProtection": "全程加密传输与交易安全保护"
     },
     "booking": {
       "notFound": "找不到预订",
@@ -1678,6 +1694,9 @@
       "editTitle": "更新这份推荐申请",
       "resubmitted": "更新后的推荐申请已重新进入审核队列。",
       "editConflict": "这份申请已有更新。你的输入仍保留，请重新打开最新资料后再提交。",
+      "duplicateName": "您已推荐过同名商家。",
+      "submitUncertainSaved": "已为您核对列表，确认「{{name}}」已成功提交。",
+      "submitUncertainUnverified": "由于网络或服务器中断，暂时无法确认是否已提交。您的照片与表单草稿已保留，请先查看列表再决定是否重试。",
       "editUnavailable": "暂时无法编辑这份申请，请重新加载详情后再试。"
     },
     "recommendationEarnings": {
@@ -1768,6 +1787,8 @@
       "avatarConfirmError": "照片已上传，但无法保存到个人资料，请重试。",
       "bioValidation": "关于您的内容必须包含 {{min}}–{{max}} 个字符。",
       "bioLegacyHint": "可以保留现有简介，修改后需为 {{min}}–{{max}} 个字符。",
+      "identitySavedDobFailed": "姓名与所在地已保存，但出生日期保存失败，请核对后重试。",
+      "personalSavePartialFailed": "姓名与所在地已保存，但简介保存失败，请检查简介后重试。",
       "fullNamePlaceholder": "例如：Ahmad Bin Ali",
       "cityPlaceholder": "例如：吉隆坡",
       "countryPlaceholder": "例如：马来西亚",
@@ -2130,7 +2151,16 @@
         "page": "第 {{page}} / {{pages}} 页 · 共 {{total}} 条",
         "previous": "上一页",
         "next": "下一页"
-      }
+      },
+      "destinationCooldownTitle": "收款方式暂时处于冷却期",
+      "destinationCooldownDescription": "由于近期变更过账户信息，该收款方式暂时无法发起提现。",
+      "selectDestinationPlaceholder": "请选择收款方式",
+      "defaultBadge": "默认",
+      "cooldownBadge": "冷却中",
+      "setDefaultDestination": "设为默认",
+      "removeDestination": "移除",
+      "saveConnectedBank": "保存 Stripe 银行账户",
+      "destinationActionFailed": "无法更新收款方式。"
     },
     "profileSecurity": {
       "title": "账户安全",
@@ -2171,7 +2201,7 @@
       },
       "changePhone": "更改电话",
       "dangerZone": "危险区域",
-      "closeWarning": "关闭账户会退出登录并隐藏你的资料。订单、钱包记录和 KYC 审计记录会保留。",
+      "closeWarning": "关闭账户会退出登录并隐藏你的资料。个人出行资料、常用同行人与头像将在 20 天恢复期内保留，逾期将自动永久清除；订单、钱包记录和 KYC 审计记录会保留。",
       "deletePlaceholder": "输入 DELETE 进行确认",
       "closeAccount": "关闭账户",
       "noInterests": "尚未选择兴趣",
@@ -2224,6 +2254,7 @@
       "productOrder": "商品",
       "pendingPaymentExplanation": "付款尚未确认。确认到账后，商家才会处理此订单。",
       "continuePayment": "继续付款",
+      "completeWalletPayment": "确认完成钱包付款",
       "paymentMethodStripeCard": "通过 Stripe 付款",
       "paymentMethodWalletAndCard": "钱包与银行卡",
       "paymentMethodEWallet": "电子钱包",
@@ -4357,8 +4388,15 @@
         "completed": {
           "title": "提现处理已完成",
           "message": "提现款项已发送至您选择的收款账户。"
+        },
+        "payoutAccountActionRequired": {
+          "title": "需要完善收款账户",
+          "message": "打款通道需要更新账户信息后才能完成汇款。请打开钱包更新您的收款账户设置。"
         }
-      }
+      },
+      "payoutFee": "打款手续费",
+      "netPayout": "预计到账净额",
+      "updatePayoutSetup": "更新收款设置"
     },
     "checkout": {
       "discountWithCode": "折扣（{{code}}）",
@@ -4648,6 +4686,7 @@
     "CHECKOUT_COMMITMENT_UNAVAILABLE": "此次结账已过期，或购买资格已变更。请先查看订单，再尝试付款。",
     "BOOKING_CAPACITY_UNAVAILABLE": "这个时段的名额已不足，请选择其他可用时段。",
     "BOOKING_SLOT_INVALID": "这个预订时段已不可用，请返回购物车重新选择。",
+    "STAY_NIGHT_UNAVAILABLE": "住宿日期中有部分晚数已不可用，请返回购物车更新入住日期。",
     "CART_ITEM_UNAVAILABLE": "部分商品或门店目前无法接受这笔订单，请返回购物车检查所选商品。",
     "INVENTORY_UNAVAILABLE": "商品库存不足，无法提供所选数量。请返回购物车减少数量或选择其他商品。",
     "WALLET_INSUFFICIENT": "钱包余额不足，请先充值或选择其他可用付款方式。",

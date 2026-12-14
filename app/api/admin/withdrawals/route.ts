@@ -33,44 +33,69 @@ export async function GET(request: Request) {
   }
 
   const { page, pageSize, status, risk, search } = parsed.data;
-  const offset = (page - 1) * pageSize;
+  const safeSearch = search ? postgrestSearchTerm(search) : '';
 
-  // Build query — server-side only, never loads all rows. A risk filter must
-  // use an inner relation so unassessed requests cannot leak into the result.
+  type FilterableQuery<T> = {
+    in: (column: string, values: string[]) => T;
+    eq: (column: string, value: string) => T;
+    or: (filters: string, opts?: { referencedTable?: string }) => T;
+  };
+  const applyFilters = <T extends FilterableQuery<T>>(q: T): T => {
+    let next = q;
+    if (status === 'review') {
+      // Surface approved withdrawals whose provider payout failed and awaits retry/reconciliation.
+      next = next.or(`status.in.(${WITHDRAWAL_REVIEW_STATUSES.join(',')}),and(status.eq.approved,payout_failure_at.not.is.null)`);
+    } else if (status) {
+      next = next.eq('status', status);
+    }
+    if (risk) next = next.eq('withdrawal_risk_assessments.risk_level', risk);
+    if (safeSearch) {
+      next = next.or(`full_name.ilike.%${safeSearch}%,email.ilike.%${safeSearch}%`, { referencedTable: 'users' });
+    }
+    return next;
+  };
+
   const riskRelation = risk
     ? 'withdrawal_risk_assessments!inner(risk_level, overridden_at)'
     : 'withdrawal_risk_assessments(risk_level, overridden_at)';
-  let query = service
-    .from('withdrawal_requests')
-    .select(`
+  const listSelect = `
       id, user_id, amount, status, requires_dual_approval, approval_cycle, created_at, updated_at,
       users!inner(full_name, email),
       withdrawal_approvals(approver_id, action, approval_cycle),
       ${riskRelation}
-    `, { count: 'exact' })
-    .order('created_at', { ascending: false })
-    .range(offset, offset + pageSize - 1);
+    `;
 
-  if (status === 'review') query = query.in('status', [...WITHDRAWAL_REVIEW_STATUSES]);
-  else if (status) query = query.eq('status', status);
-  if (risk) query = query.eq('withdrawal_risk_assessments.risk_level', risk);
-  if (search) {
-    // PostgREST's `or` grammar treats commas and parentheses as operators;
-    // strip them before interpolating the user-supplied search term.
-    const safeSearch = postgrestSearchTerm(search);
-    // The name/email columns belong to the joined (inner) users relation, so the filter must be scoped
-    // to it with referencedTable. Qualifying the columns as `users.full_name` inside or() cannot be
-    // parsed by PostgREST and made every search return 500.
-    if (safeSearch) query = query.or(`full_name.ilike.%${safeSearch}%,email.ilike.%${safeSearch}%`, { referencedTable: 'users' });
-  }
+  const fetchPage = async (targetPage: number) => {
+    const targetOffset = (targetPage - 1) * pageSize;
+    const baseQuery = service
+      .from('withdrawal_requests')
+      .select(listSelect, { count: 'exact' });
+    return applyFilters(baseQuery)
+      .order('created_at', { ascending: false })
+      .range(targetOffset, targetOffset + pageSize - 1);
+  };
 
-  const { data, count, error } = await query;
+  let activePage = page;
+  const { data: initialData, count, error } = await fetchPage(activePage);
   if (error) {
     console.error('[admin-withdrawals-list]', error);
     return apiFail('LIST_FAILED', 'Failed to load withdrawals', 500);
   }
+  let data = initialData;
 
-  const items = ((data ?? []) as Record<string, unknown>[]).map((row) => {
+  const total = count ?? 0;
+  const totalPages = Math.ceil(total / pageSize);
+  if (total > 0 && activePage > totalPages) {
+    activePage = Math.max(1, totalPages);
+    const clampedResult = await fetchPage(activePage);
+    if (clampedResult.error) {
+      console.error('[admin-withdrawals-list-clamp]', clampedResult.error);
+      return apiFail('LIST_FAILED', 'Failed to load withdrawals', 500);
+    }
+    data = clampedResult.data;
+  }
+
+  const items = ((data ?? []) as unknown as Record<string, unknown>[]).map((row) => {
     const approvals = (row.withdrawal_approvals as { approver_id: string; action: string; approval_cycle: number | null }[] | null) ?? [];
     const approvalCycle = row.approval_cycle as number | null;
     const riskRelationValue = row.withdrawal_risk_assessments as { risk_level: string; overridden_at: string | null } | { risk_level: string; overridden_at: string | null }[] | null;
@@ -92,13 +117,29 @@ export async function GET(request: Request) {
     };
   });
 
-  const total = count ?? 0;
+  const { data: summaryData, error: summaryError } = await service.rpc('get_admin_withdrawal_list_summary', {
+    p_status: status ?? null,
+    p_risk: risk ?? null,
+    p_search: safeSearch || null,
+  });
+  if (summaryError || !summaryData) {
+    console.error('[admin-withdrawals-summary]', summaryError);
+    return apiFail('LIST_SUMMARY_UNAVAILABLE', 'Failed to compute withdrawal summary', 503);
+  }
+  const summary = summaryData as NonNullable<WithdrawalListResponse['summary']>;
+
   const payload: WithdrawalListResponse = {
     items,
     total,
-    page,
+    page: activePage,
     pageSize,
-    totalPages: Math.ceil(total / pageSize),
+    totalPages,
+    summary: {
+      totalMatching: Number(summary.totalMatching ?? total),
+      totalAmountSen: Number(summary.totalAmountSen ?? 0),
+      highRiskCount: Number(summary.highRiskCount ?? 0),
+      overdueCount: Number(summary.overdueCount ?? 0),
+    },
   };
 
   return apiOk(payload);

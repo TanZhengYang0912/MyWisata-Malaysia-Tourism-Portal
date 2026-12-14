@@ -2744,6 +2744,7 @@
         "loadGovernance": "无法加载钱包治理设置",
         "loadSettings": "无法加载钱包设置",
         "negative": "数值不能为负数。",
+        "bounds": "结算天数须在 1–30 天，待审升级须在 24–168 小时，暂缓升级须在 24–720 小时。",
         "minimumWithdrawal": "最低提现金额必须至少为 RM1.00。",
         "reasonBeforeSave": "保存前，请添加至少 10 个字符的更改理由。",
         "roleReason": "继续前，请添加至少 10 个字符的角色更改理由。",
@@ -3418,6 +3419,18 @@
         "description": "确认之前的打款失败可以安全重试后，再次调用服务商。",
         "label": "重试打款",
         "placeholder": "示例：重试前已重新检查服务商可用性和收款目的地信息。"
+      },
+      "reconcilePayout": {
+        "consequence": "此操作将记录超级管理员对账结果并更新提现状态与账本。",
+        "description": "在核实服务商实时状态后，对锁定或卡在处理中的打款进行人工对账。",
+        "label": "对账卡住的打款",
+        "outcomeLabel": "已核实的服务商结果",
+        "outcomes": {
+          "failed": "确认失败或已取消（将款项退回钱包）",
+          "paid": "确认服务商已打款完成",
+          "unlock": "解除锁定以便重新重试（未生成服务商打款）"
+        },
+        "placeholder": "示例：已核对实时 Stripe 转账与打款记录，确认后再解锁或完成对账。"
       }
     },
     "detail": {
@@ -3517,6 +3530,11 @@
       "recommendedNextAction": "建议的下一步操作",
       "retryable": "可重试",
       "title": "打款失败",
+      "notifyUser": "通知用户完善收款账户",
+      "notifyUserSending": "正在发送通知…",
+      "notifyUserSent": "已发送邮件与网站通知",
+      "notifyUserCooldown": "近期已发送过提醒，请稍后再试",
+      "notifyUserFailed": "发送通知失败",
       "nextAction": {
         "invalidDestination": "请客户更正或重新启用收款目的地。在确认目的地前不要重试。",
         "reconcile": "不要重试此打款。请先对账服务商交易和已记录的打款引用，再进行其他操作。",

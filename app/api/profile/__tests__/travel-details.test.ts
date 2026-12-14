@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
-  auth: vi.fn(), from: vi.fn(), rpc: vi.fn(), account: vi.fn(), result: { data: null as unknown, error: null as unknown, count: 0 },
+  auth: vi.fn(), from: vi.fn(), rpc: vi.fn(), account: vi.fn(), updateUserById: vi.fn(), result: { data: null as unknown, error: null as unknown, count: 0 },
 }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth: { getUser: mocks.auth }, from: mocks.from, rpc: mocks.rpc }) }));
+vi.mock("@/lib/supabase/service", () => ({ createServiceClient: () => ({ auth: { admin: { updateUserById: mocks.updateUserById } } }) }));
 import { GET as getPersonal, PUT as putPersonal, DELETE as clearPersonal } from "../personal-details/route";
 import { GET as list, POST as create } from "../travellers/route";
 import { GET as getOne, PUT as update, DELETE as remove } from "../travellers/[id]/route";
@@ -29,6 +30,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.auth.mockResolvedValue({ data: { user: { id: owner, is_anonymous: false } }, error: null });
   mocks.account.mockResolvedValue({ data: { status: "active" }, error: null });
+  mocks.updateUserById.mockResolvedValue({ data: { user: { id: owner } }, error: null });
   mocks.result = { data: null, error: null, count: 0 };
   mocks.rpc.mockImplementation(async (name: string) => name === "save_saved_traveller_if_changed"
     ? { data: [{ changed: true }], error: null } : { data: true, error: null });
@@ -100,10 +102,15 @@ describe("private travel detail API boundaries", () => {
     expect(response.status).toBe(503);
     expect(JSON.stringify(await response.json())).not.toContain("private-secret-path");
   });
-  it("clears only the current owner's private profile", async () => {
+  it("clears only the current owner's private profile and Auth date_of_birth metadata", async () => {
     const response = await clearPersonal();
     expect(response.status).toBe(200);
     expect(dataQuery.delete).toHaveBeenCalled();
     expect(dataQuery.eq).toHaveBeenCalledWith("user_id", owner);
+    expect(mocks.updateUserById).toHaveBeenCalledWith(owner, { user_metadata: { date_of_birth: null } });
+
+    mocks.updateUserById.mockResolvedValueOnce({ data: null, error: { message: "auth down" } });
+    const failed = await clearPersonal();
+    expect(failed.status).toBe(503);
   });
 });

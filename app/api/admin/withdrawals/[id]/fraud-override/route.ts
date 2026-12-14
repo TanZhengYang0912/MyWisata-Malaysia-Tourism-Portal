@@ -51,7 +51,7 @@ export async function POST(
     if (msg.includes('withdrawal_not_found')) return apiFail('NOT_FOUND', 'Withdrawal not found', 404);
     if (msg.includes('risk_not_assessed'))    return apiFail('RISK_NOT_ASSESSED', 'Risk has not been assessed for this withdrawal', 409);
     if (msg.includes('risk_not_high'))        return apiFail('RISK_NOT_HIGH', 'Risk is not high — override is only applicable to high-risk requests', 409);
-    if (msg.includes('withdrawal_not_overridable')) return apiFail('INVALID_STATE', 'Withdrawal is in a terminal or non-reviewable state', 409);
+    if (msg.includes('withdrawal_not_overridable') || msg.includes('withdrawal_not_authorizable')) return apiFail('INVALID_STATE', 'Withdrawal is in a terminal or non-reviewable state', 409);
     console.error('[fraud-override] override_withdrawal_risk:', error);
     return apiFail('OVERRIDE_FAILED', 'Override failed', 500);
   }

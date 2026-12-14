@@ -87,11 +87,15 @@ describe('POST /api/admin/refunds/:refundId simulated provider refund', () => {
     await expect(response.json()).resolves.toMatchObject({ data: { status: 'approved' } });
   });
 
-  it('fails closed when simulator refunds are unavailable', async () => {
+  it('fails closed when simulator refunds are unavailable and releases review claim', async () => {
     vi.stubEnv('NODE_ENV', 'production');
     const response = await POST(request(), { params: Promise.resolve({ refundId: REFUND_ID }) });
 
     expect(response.status).toBe(503);
     expect(mocks.serviceRpc).not.toHaveBeenCalledWith('begin_simulated_refund', expect.anything());
+    expect(mocks.serviceRpc).toHaveBeenCalledWith('release_event_refund_review_claim', {
+      p_refund: REFUND_ID,
+      p_actor: '11111111-1111-4111-8111-111111111111',
+    });
   });
 });

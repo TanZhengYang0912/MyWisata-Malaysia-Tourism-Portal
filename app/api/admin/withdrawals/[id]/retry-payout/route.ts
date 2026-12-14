@@ -86,7 +86,7 @@ export async function POST(
     const proofFailure = withdrawalProofFailure(message);
     if (proofFailure) return proofFailure;
     if (message.includes('self_dealing')) return apiFail('SELF_DEALING', 'You cannot retry your own withdrawal. Ask another Approver or Super Admin to process it.', 403);
-    if (message.includes('withdrawal_not_retryable')) return apiFail('INVALID_STATE', 'Payout can only be retried while the withdrawal remains approved. Refresh the page to review its latest status.', 409);
+    if (message.includes('withdrawal_not_retryable') || message.includes('withdrawal_not_authorizable')) return apiFail('INVALID_STATE', 'Payout can only be retried while the withdrawal remains approved. Refresh the page to review its latest status.', 409);
     if (message.includes('payout_execution_in_progress')) return apiFail('PAYOUT_EXECUTION_IN_PROGRESS', 'Another payout attempt is active. Do not retry. Refresh the page and ask a Super Admin to reconcile it if the lock remains.', 409, { retryable: false });
     if (message.includes('payout_reconciliation_required')) return apiFail('RECONCILIATION_REQUIRED', 'This payout may already exist at the provider. Do not retry; reconcile the provider reference first.', 409, { retryable: false });
     console.error('[admin-retry-payout] record_withdrawal_payout_retry:', retryError);

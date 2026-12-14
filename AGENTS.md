@@ -339,6 +339,41 @@ For normal implementation, use one focused final review after the code and
 tests are ready. Use additional review cycles only for a confirmed must-fix
 risk under the rules above.
 
+### Post-Implementation Adversarial Reverse Audit
+
+Before finishing any new function, endpoint, webhook, background job, or SQL
+migration/RPC, run one focused read-only reverse audit specifically against the
+**new and modified code itself** (do not assume tests or happy-path verification
+prove safety). Check every applicable item below:
+
+- **Live DB ACL Boundaries**: Verify actual Postgres privileges (`has_table_privilege`,
+  `has_column_privilege`, `has_function_privilege`) for `anon` and
+  `authenticated` on every created or modified table, view, column, and
+  `SECURITY DEFINER` RPC. Never rely on `REVOKE ... FROM PUBLIC` alone to strip
+  direct role grants, and never rely solely on in-function `auth.role()` guards
+  as an excuse to leave excess `EXECUTE` or table/column privileges in place.
+- **External State Machines & Manual Reconciliation**: Verify webhooks, refunds,
+  payouts, and admin/manual override actions against documented provider enums
+  and retry behavior (for example `requires_action`, partial/unknown states).
+  Never map catch-all `else` / unknown statuses straight to `failed` or trigger
+  balance releases/completions from local notes or non-null IDs without verifiable
+  provider finality, and never return `200` on unmatched webhooks without
+  metadata reconciliation or durable recovery queueing.
+- **Return-Value Error & Partial-Failure Ordering**: Verify database/SDK calls
+  (such as Supabase `.rpc()` and `.from()`) inspect returned `{ error }` values
+  rather than relying only on `try/catch` (which misses non-throwing `{ error }`
+  responses). Verify multi-step writes (audit logs, cooldowns, notifications,
+  emails) cannot lock out retries or introduce concurrent cooldown races when a
+  downstream step fails.
+- **Control-Flow (`IF` Nesting) & Query Bounds**: Inspect TypeScript and SQL/PLpgSQL
+  control flow for deeply nested `if`/`else` chains, catch-all `else` fallbacks,
+  unbounded `jsonb_agg` / collection reads, and silently truncated summary ranges
+  (e.g. `.range(0, 999)` undercounting queue totals). Prefer explicit state checks
+  and early returns/raises.
+- **Mock vs. Reality Disclosure**: When verification relies on mocked unit tests
+  or missing live provider traffic, explicitly report unverified runtime/ACL
+  assumptions instead of claiming full behavioral proof.
+
 ---
 
 ## Documentation

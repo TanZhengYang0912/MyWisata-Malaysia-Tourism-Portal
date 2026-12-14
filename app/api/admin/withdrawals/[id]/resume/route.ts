@@ -39,7 +39,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
   const result = data as { user_id: string; amount_rm: number; approval_cycle: number };
   try {
-    await enqueueWithdrawalEmail({ withdrawalId: `${id}:cycle:${result.approval_cycle}`, userId: result.user_id, eventType: 'withdrawal_resumed', amountRm: Number(result.amount_rm) });
+    await enqueueWithdrawalEmail({
+      withdrawalId: id,
+      userId: result.user_id,
+      eventType: 'withdrawal_resumed',
+      amountRm: Number(result.amount_rm),
+      eventKeySuffix: `:cycle:${result.approval_cycle}`,
+    });
   } catch (emailError) {
     console.error('[withdrawal-resume] email enqueue failed:', emailError);
   }

@@ -4,6 +4,10 @@ import { authorizeOrder } from '@/lib/checkout/order-access';
 import { createServiceClient } from '@/lib/supabase/service';
 import { stripe } from '@/lib/stripe';
 import { resolveToyyibPayActionUrl } from '@/lib/payments/app-url';
+import {
+  checkToyyibPayBillPaid as isToyyibPayBillPaid,
+  prepareExplicitCheckoutCancel,
+} from '@/lib/payments/hold-protection';
 import { isSimulatorCheckoutProvider } from '@/lib/payments/providers';
 
 export const dynamic = 'force-dynamic';
@@ -94,6 +98,26 @@ export async function GET(request: Request, { params }: RouteContext) {
     if (!payment) return unavailable('expired');
 
     const providerPayment = payment as PaymentRow;
+    if (
+      access.userId
+      && session.status === 'pending_payment'
+      && providerPayment.status === 'pending'
+      && !providerPayment.provider_payment_id
+      && ['wallet', 'wallet_split'].includes(session.payment_method)
+      && Math.round(Number(providerPayment.amount) * 100) === 0
+    ) {
+      return privateCheckoutJson({
+        data: {
+          canResume: true,
+          provider: 'platform_wallet',
+          checkoutSessionId: session.id,
+          expiresAt: session.expires_at,
+          serverNow: new Date().toISOString(),
+        },
+        error: null,
+      });
+    }
+
     if (providerPayment.status !== 'requires_action' || !providerPayment.provider_payment_id) {
       return unavailable('expired');
     }
@@ -149,6 +173,9 @@ export async function GET(request: Request, { params }: RouteContext) {
           || paymentAmountSen <= 0
           || paymentAmountSen !== checkoutAmountSen
         ) return unavailable('unsupported');
+        if (await isToyyibPayBillPaid(providerPayment.provider_payment_id, session.id, paymentAmountSen) === 'paid') {
+          return unavailable('processing');
+        }
         const url = resolveToyyibPayActionUrl(providerPayment.provider_payment_id);
         return privateCheckoutJson({
           data: { canResume: true, provider: 'toyyibpay', url, expiresAt: session.expires_at, serverNow: new Date().toISOString() },
@@ -211,75 +238,17 @@ export async function POST(request: Request, { params }: RouteContext) {
     if (session.status === 'paid') return unavailable('processing');
     if (!['pending_payment', 'requires_action', 'expired'].includes(session.status)) return unavailable('unsupported');
     if (explicitCancel) {
-      // Two-stage cancel for Stripe: block cancel while session creation is actively in-flight,
+      // Two-stage cancel for external providers: block cancel while session creation is actively in-flight,
       // and expire the hosted Stripe Checkout session outside any DB lock first so a buyer
       // cannot pay an already-cancelled order in another tab.
-      let closedStripePaymentId: string | null = null;
-      if (['stripe_card', 'wallet_split'].includes(session.payment_method)) {
-        const { data: cancelPayment, error: cancelPaymentError } = await service
-          .from('payments')
-          .select('id,provider,provider_payment_id,provider_create_status,provider_create_attempted_at,status')
-          .eq('order_id', orderId)
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        if (cancelPaymentError) {
-          return privateCheckoutJson({ error: 'Payment status is temporarily unavailable' }, { status: 503 });
-        }
-        if (
-          cancelPayment?.provider === 'stripe'
-          && cancelPayment.provider_create_status === 'creating'
-          && !cancelPayment.provider_payment_id
-        ) {
-          const attemptedMs = cancelPayment.provider_create_attempted_at
-            ? new Date(cancelPayment.provider_create_attempted_at).getTime()
-            : Number.NaN;
-          if (!Number.isNaN(attemptedMs) && Date.now() - attemptedMs < 30_000) {
-            return privateCheckoutJson(
-              {
-                data: null,
-                error: {
-                  code: 'PAYMENT_CREATION_IN_PROGRESS',
-                  message: 'Your payment session is still being created. Please wait a moment before cancelling.',
-                },
-              },
-              { status: 409 },
-            );
-          }
-        }
-        if (cancelPayment?.provider === 'stripe' && cancelPayment.provider_payment_id) {
-          let stripeSession;
-          try {
-            stripeSession = await stripe.checkout.sessions.retrieve(cancelPayment.provider_payment_id);
-          } catch {
-            return privateCheckoutJson({ error: 'Payment status is temporarily unavailable' }, { status: 503 });
-          }
-          if (stripeSession.payment_status === 'paid' || stripeSession.status === 'complete') {
-            return unavailable('processing');
-          }
-          if (stripeSession.status === 'open') {
-            try {
-              await stripe.checkout.sessions.expire(cancelPayment.provider_payment_id);
-              closedStripePaymentId = typeof cancelPayment.id === 'string' ? cancelPayment.id : null;
-            } catch {
-              try {
-                const latest = await stripe.checkout.sessions.retrieve(cancelPayment.provider_payment_id);
-                if (latest.payment_status === 'paid' || latest.status === 'complete') {
-                  return unavailable('processing');
-                }
-                if (latest.status !== 'expired') {
-                  return privateCheckoutJson({ error: 'The payment session could not be closed safely' }, { status: 503 });
-                }
-                closedStripePaymentId = typeof cancelPayment.id === 'string' ? cancelPayment.id : null;
-              } catch {
-                return privateCheckoutJson({ error: 'The payment session could not be closed safely' }, { status: 503 });
-              }
-            }
-          } else if (stripeSession.status === 'expired') {
-            closedStripePaymentId = typeof cancelPayment.id === 'string' ? cancelPayment.id : null;
-          }
-        }
+      const cancelGuard = await prepareExplicitCheckoutCancel(service, orderId, session.id, session.payment_method);
+      if (cancelGuard.kind === 'processing') return unavailable('processing');
+      if (cancelGuard.kind === 'error') {
+        return cancelGuard.code
+          ? privateCheckoutJson({ data: null, error: { code: cancelGuard.code, message: cancelGuard.message } }, { status: cancelGuard.status })
+          : privateCheckoutJson({ error: cancelGuard.message }, { status: cancelGuard.status });
       }
+      const closedStripePaymentId = cancelGuard.closedStripePaymentId;
       const { data, error } = await service.rpc('finalize_checkout', {
         p_checkout_session_id: session.id, p_outcome: 'cancelled',
         p_provider_payment_id: null, p_provider_event_id: null,
@@ -299,8 +268,6 @@ export async function POST(request: Request, { params }: RouteContext) {
       }
       return privateCheckoutJson({ data: { canReviewCart: true }, error: null });
     }
-    if (!['stripe_card', 'wallet_split'].includes(session.payment_method)) return unavailable('unsupported');
-
     const { data: payment, error: paymentError } = await service
       .from('payments')
       .select('provider,provider_payment_id,status,amount')
@@ -309,7 +276,40 @@ export async function POST(request: Request, { params }: RouteContext) {
       .limit(1)
       .maybeSingle();
     if (paymentError) return privateCheckoutJson({ error: 'Payment status is temporarily unavailable' }, { status: 503 });
-    if (!payment || payment.provider !== 'stripe' || !payment.provider_payment_id) return unavailable('unsupported');
+
+    const checkoutIsActive = new Date(session.expires_at).getTime() > Date.now()
+      && ['pending_payment', 'requires_action'].includes(session.status);
+
+    if (!['stripe_card', 'wallet_split'].includes(session.payment_method)) {
+      if (payment?.provider === 'toyyibpay' && payment.provider_payment_id) {
+        const billState = await isToyyibPayBillPaid(
+          payment.provider_payment_id,
+          session.id,
+          Math.round(Number(payment.amount) * 100),
+        );
+        if (billState === 'error') {
+          return privateCheckoutJson({ error: 'Payment status is temporarily unavailable' }, { status: 503 });
+        }
+        if (billState === 'paid') {
+          return unavailable('processing');
+        }
+      }
+      if (checkoutIsActive) {
+        return privateCheckoutJson({ data: { canReviewCart: false, reason: 'active' }, error: null });
+      }
+      if (!await finalizeExpiredCheckout(service, session.id)) {
+        return privateCheckoutJson({ error: 'The expired checkout could not be finalized safely' }, { status: 503 });
+      }
+      return privateCheckoutJson({ data: { canReviewCart: true }, error: null });
+    }
+
+    if (!payment || payment.provider !== 'stripe' || !payment.provider_payment_id) {
+      if (checkoutIsActive) return unavailable('unsupported');
+      if (!await finalizeExpiredCheckout(service, session.id)) {
+        return privateCheckoutJson({ error: 'The expired checkout could not be finalized safely' }, { status: 503 });
+      }
+      return privateCheckoutJson({ data: { canReviewCart: true }, error: null });
+    }
 
     let stripeSession;
     try {
@@ -334,8 +334,6 @@ export async function POST(request: Request, { params }: RouteContext) {
     }
     if (stripeSession.status !== 'open' || stripeSession.payment_status !== 'unpaid') return unavailable('unsupported');
 
-    const checkoutIsActive = new Date(session.expires_at).getTime() > Date.now()
-      && ['pending_payment', 'requires_action'].includes(session.status);
     if (checkoutIsActive) {
       return privateCheckoutJson({ data: { canReviewCart: false, reason: 'active' }, error: null });
     }

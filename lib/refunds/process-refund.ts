@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isSimulatorCheckoutProvider } from '@/lib/payments/providers';
 import { isPaymentSimulatorEnabled } from '@/lib/payments/simulator-config';
+import { mapStripeRefundStatusToOutcome } from '@/lib/refunds/stripe-refund-status';
 
 // Approving a refund: return the money through the original payment method,
 // then mark the refund, payment and order as refunded. Shared by the admin
@@ -46,7 +47,14 @@ export async function processRefund({ service, walletDb, refundId, actorId, note
   if (refund.status !== 'pending') return { ok: false, code: 'INVALID_STATE', message: 'Refund is already processed', status: 409 };
 
   const payment = Array.isArray(refund.payments) ? refund.payments[0] : refund.payments;
-  if (payment?.method === 'wallet') {
+  const externalRefundSen = Math.max(0, Math.round(Number(refund.external_amount_sen ?? Number(refund.amount) * 100)));
+  const isPureWalletFunded = payment?.method === 'wallet'
+    || (
+      payment?.method === 'wallet_split'
+      && externalRefundSen === 0
+      && (payment.provider === 'platform' || payment.provider === 'platform_wallet' || !payment.provider_payment_id)
+    );
+  if (isPureWalletFunded) {
     const { data: walletResult, error } = await service.rpc('process_wallet_refund', {
       p_refund_id: refundId,
       p_note: note ?? null,
@@ -106,22 +114,19 @@ export async function processRefund({ service, walletDb, refundId, actorId, note
         { payment_intent: paymentIntent, amount: externalAmountSen, metadata: { mylawatan_refund_id: refundId } },
         { idempotencyKey: `refund:${refundId}` },
       );
-      const providerStatus = providerRefund.status === 'succeeded'
-        ? 'succeeded'
-        : providerRefund.status === 'pending'
-          ? 'pending'
-          : 'failed';
+      const mappedStatus = mapStripeRefundStatusToOutcome(providerRefund.status);
       if (providerRefund.amount !== externalAmountSen || providerRefund.currency?.toUpperCase() !== 'MYR') {
         return { ok: false, code: 'PROVIDER_REFUND_MISMATCH', message: 'Stripe returned a different refund amount or currency', status: 502 };
       }
       const { data: outcome, error: outcomeError } = await service.rpc('record_order_refund_provider_outcome', {
         p_refund_id: refundId,
         p_provider_refund_id: providerRefund.id,
-        p_outcome: providerStatus,
+        p_outcome: mappedStatus.outcome,
+        p_provider_status: mappedStatus.providerStatus,
         p_amount_sen: externalAmountSen,
         p_currency: 'MYR',
         p_failure_code: providerRefund.failure_reason ?? null,
-        p_failure_message: providerRefund.status === 'failed' ? 'Stripe could not complete this refund.' : null,
+        p_failure_message: mappedStatus.isTerminalFailure ? 'Stripe could not complete this refund.' : null,
         p_actor_id: actorId,
         p_note: note ?? null,
       });

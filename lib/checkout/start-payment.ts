@@ -113,18 +113,21 @@ export async function startCheckoutPayment({ db, user, prepared, total, plan }: 
   if (!['pending_payment', 'requires_action', 'paid'].includes(prepared.status)) return privateCheckoutJson({ error: { code: 'CHECKOUT_CLOSED', message: 'This checkout has closed. Check your order before paying again.' } }, { status: 409 });
   const buyer: CheckoutBuyer = 'subject' in user ? user : { subject: { kind: 'account', userId: user.id }, contact: { email: user.email ?? '', phone: user.phone ?? null, name: typeof user.user_metadata?.full_name === 'string' ? user.user_metadata.full_name : null } };
   const { paymentMethod, walletSplit, walletReservation, isToyyibPay, simulatorProvider } = plan;
+  const releasePreparedCheckout = async (checkoutSessionId: string) => {
+    await createServiceClient().rpc('finalize_checkout', {
+      p_checkout_session_id: checkoutSessionId,
+      p_outcome: 'failed',
+      p_provider_payment_id: null,
+      p_provider_event_id: null,
+    });
+  };
   let response: Record<string, unknown> = { ...(prepared as Record<string, unknown>), total: total };
   if (walletReservation) {
     const { data: split, error: splitError } = await db.rpc('reserve_wallet_split_checkout', {
       p_checkout_session_id: prepared.checkout_session_id,
     });
     if (splitError || !split || typeof split !== 'object') {
-      await createServiceClient().rpc('finalize_checkout', {
-        p_checkout_session_id: prepared.checkout_session_id,
-        p_outcome: 'failed',
-        p_provider_payment_id: null,
-        p_provider_event_id: null,
-      });
+      await releasePreparedCheckout(prepared.checkout_session_id);
       return privateCheckoutJson({ error: { code: 'WALLET_RESERVATION_FAILED', message: 'Your wallet reservation could not be completed. Please try again.' } }, { status: 409 });
     }
     const walletAmountSen = Number(split.wallet_amount_sen);
@@ -138,22 +141,12 @@ export async function startCheckoutPayment({ db, user, prepared, total, plan }: 
       && split.status === expectedReservationState;
     if (!reservationIsValid) {
       if (prepared.status !== 'paid') {
-        await createServiceClient().rpc('finalize_checkout', {
-          p_checkout_session_id: prepared.checkout_session_id,
-          p_outcome: 'failed',
-          p_provider_payment_id: null,
-          p_provider_event_id: null,
-        });
+        await releasePreparedCheckout(prepared.checkout_session_id);
       }
       return privateCheckoutJson({ error: { code: 'WALLET_RESERVATION_INVALID', message: 'The wallet reservation could not be verified. Please refresh checkout.' } }, { status: 409 });
     }
     if (!walletSplit && reservedExternalAmountSen !== 0) {
-      await createServiceClient().rpc('finalize_checkout', {
-        p_checkout_session_id: prepared.checkout_session_id,
-        p_outcome: 'failed',
-        p_provider_payment_id: null,
-        p_provider_event_id: null,
-      });
+      await releasePreparedCheckout(prepared.checkout_session_id);
       return privateCheckoutJson({
         error: { code: 'WALLET_INSUFFICIENT', message: 'Your wallet balance is not enough for this order.' },
       }, { status: 409 });
@@ -162,8 +155,10 @@ export async function startCheckoutPayment({ db, user, prepared, total, plan }: 
   }
   const externalAmountSen = walletSplit ? Number(response.externalAmountSen) : Math.round(total * 100);
   if (isToyyibPay && prepared?.status !== 'paid') {
+    const checkoutSessionId = String(prepared.checkout_session_id);
     const provider = new ToyyibPayProvider();
     if (!provider.isConfigured()) {
+      await releasePreparedCheckout(checkoutSessionId);
       return privateCheckoutJson({
         data: null,
         error: { code: 'TOYYIBPAY_UNAVAILABLE', message: 'ToyyibPay is not configured.' },
@@ -174,19 +169,20 @@ export async function startCheckoutPayment({ db, user, prepared, total, plan }: 
     try {
       appUrl = resolvePaymentAppUrl();
     } catch {
+      await releasePreparedCheckout(checkoutSessionId);
       return privateCheckoutJson({
         data: null,
         error: { code: 'PAYMENT_APP_URL_INVALID', message: 'The payment return URL is not configured safely.' },
       }, { status: 503 });
     }
 
-    const checkoutSessionId = String(prepared.checkout_session_id);
     const orderId = String(prepared.order_id);
     const service = createServiceClient();
     const { data: beginData, error: beginError } = await service.rpc('begin_toyyibpay_checkout', {
       p_checkout_session_id: checkoutSessionId,
     });
     if (beginError || !beginData || typeof beginData !== 'object') {
+      await releasePreparedCheckout(checkoutSessionId);
       return privateCheckoutJson({
         data: null,
         error: { code: 'TOYYIBPAY_PREPARE_FAILED', message: 'The ToyyibPay checkout could not be prepared.' },
@@ -299,7 +295,9 @@ export async function startCheckoutPayment({ db, user, prepared, total, plan }: 
     const simulatorSession = createSimulatorPaymentSession({
       checkoutSessionId,
       provider: simulatorProvider,
-      expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+      expiresAt: typeof prepared.expires_at === 'string' && prepared.expires_at.trim()
+        ? prepared.expires_at
+        : new Date(Date.now() + 15 * 60 * 1000).toISOString(),
       secret: process.env.PAYMENT_SIMULATOR_WEBHOOK_SECRET ?? '',
     });
     const service = createServiceClient();
@@ -314,6 +312,7 @@ export async function startCheckoutPayment({ db, user, prepared, total, plan }: 
       updated_at: new Date().toISOString(),
     }).eq('id', checkoutSessionId);
     if (paymentUpdateError || sessionUpdateError) {
+      await releasePreparedCheckout(checkoutSessionId);
       return privateCheckoutJson({
         data: null,
         error: {
@@ -328,9 +327,12 @@ export async function startCheckoutPayment({ db, user, prepared, total, plan }: 
     });
   }
   if ((paymentMethod === 'stripe_card' || walletSplit) && prepared?.status !== 'paid' && externalAmountSen > 0) {
-    let origin: string;
-    try { origin = resolvePaymentAppUrl(); } catch { return privateCheckoutJson({error:{code:'PAYMENT_APP_URL_INVALID',message:'The payment return URL is not configured safely.'}},{status:503}); }
     const checkoutSessionId = String(prepared.checkout_session_id);
+    let origin: string;
+    try { origin = resolvePaymentAppUrl(); } catch {
+      await releasePreparedCheckout(checkoutSessionId);
+      return privateCheckoutJson({error:{code:'PAYMENT_APP_URL_INVALID',message:'The payment return URL is not configured safely.'}},{status:503});
+    }
     const orderId = String(prepared.order_id);
     const service = createServiceClient();
 
@@ -338,6 +340,7 @@ export async function startCheckoutPayment({ db, user, prepared, total, plan }: 
       p_checkout_session_id: checkoutSessionId,
     });
     if (beginError || !beginData || typeof beginData !== 'object') {
+      await releasePreparedCheckout(checkoutSessionId);
       return privateCheckoutJson({
         data: null,
         error: { code: 'STRIPE_PREPARE_FAILED', message: 'The payment session could not be prepared. Please try again.' },

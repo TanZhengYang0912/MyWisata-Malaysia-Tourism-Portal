@@ -39,6 +39,7 @@ const TEMPLATES: Record<string, NotificationTemplate> = {
   withdrawal_approval_unavailable: { title: 'notifications.events.withdrawalApprovalUnavailable.title', body: 'notifications.events.withdrawalApprovalUnavailable.body' },
   withdrawal_paid: { title: 'notifications.events.withdrawalPaid.title', body: 'notifications.events.withdrawalPaid.body' },
   withdrawal_failed: { title: 'notifications.events.withdrawalFailed.title', body: 'notifications.events.withdrawalFailed.body' },
+  payout_account_action_required: { title: 'notifications.events.payoutAccountActionRequired.title', body: 'notifications.events.payoutAccountActionRequired.body' },
   withdrawal_risk_reviewed: { title: 'notifications.events.withdrawalRiskReviewed.title', body: 'notifications.events.withdrawalRiskReviewed.body' },
   withdrawal_overdue: { title: 'notifications.events.withdrawalOverdue.title', body: 'notifications.events.withdrawalOverdue.body' },
   withdrawal_resumed: { title: 'notifications.events.withdrawalResumed.title', body: 'notifications.events.withdrawalResumed.body' },

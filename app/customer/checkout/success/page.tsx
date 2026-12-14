@@ -9,6 +9,10 @@ import { useAuth } from "@/components/providers/auth";
 import { CustomerPageShell, CustomerPanel } from "@/components/customer/customer-page-shell";
 import { Button } from "@/components/ui/button";
 import { attributeCheckout } from "@/lib/checkout/attribute-checkout";
+import { clearAllCheckoutIdempotencyKeys } from "@/lib/checkout/client-idempotency";
+
+const MAX_AUTO_CONFIRM_ATTEMPTS = 3;
+const AUTO_CONFIRM_DELAY_MS = 1500;
 
 type PaymentStatus = "checking" | "confirmed" | "unconfirmed" | "missing";
 
@@ -35,29 +39,52 @@ export default function CheckoutSuccessPage() {
     setStatus("checking");
 
     try {
-      const response = await fetch("/api/checkout/confirm-stripe", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ stripeSessionId }),
-      });
-      const body = await response.json() as ConfirmationResponse;
-      const confirmedOrderId = body.data?.order_id;
+      for (let attempt = 0; attempt < MAX_AUTO_CONFIRM_ATTEMPTS; attempt += 1) {
+        let response: Response;
+        try {
+          response = await fetch("/api/checkout/confirm-stripe", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ stripeSessionId }),
+          });
+        } catch {
+          if (attempt < MAX_AUTO_CONFIRM_ATTEMPTS - 1) {
+            await new Promise((resolve) => window.setTimeout(resolve, AUTO_CONFIRM_DELAY_MS));
+            continue;
+          }
+          throw new Error("stripe_confirmation_unavailable");
+        }
+        const body = await response.json().catch(() => ({})) as ConfirmationResponse;
+        const confirmedOrderId = body.data?.order_id;
 
-      if (!response.ok || typeof confirmedOrderId !== "string") {
-        throw new Error("stripe_confirmation_unavailable");
-      }
+        if (!response.ok || typeof confirmedOrderId !== "string") {
+          const retryable = response.status === 409 || response.status >= 500;
+          if (retryable && attempt < MAX_AUTO_CONFIRM_ATTEMPTS - 1) {
+            await new Promise((resolve) => window.setTimeout(resolve, AUTO_CONFIRM_DELAY_MS));
+            continue;
+          }
+          throw new Error("stripe_confirmation_unavailable");
+        }
 
-      if (body.data?.status === "payment_exception") {
-        router.replace(`/customer/orders/${confirmedOrderId}`);
+        if (body.data?.status === "payment_exception") {
+          clearAllCheckoutIdempotencyKeys();
+          router.replace(`/customer/orders/${confirmedOrderId}`);
+          return;
+        }
+
+        if (body.data?.status !== "paid") {
+          if (attempt < MAX_AUTO_CONFIRM_ATTEMPTS - 1) {
+            await new Promise((resolve) => window.setTimeout(resolve, AUTO_CONFIRM_DELAY_MS));
+            continue;
+          }
+          throw new Error("stripe_payment_not_confirmed");
+        }
+
+        clearAllCheckoutIdempotencyKeys();
+        setOrderId(confirmedOrderId);
+        setStatus("confirmed");
         return;
       }
-
-      if (body.data?.status !== "paid") {
-        throw new Error("stripe_payment_not_confirmed");
-      }
-
-      setOrderId(confirmedOrderId);
-      setStatus("confirmed");
     } catch {
       setStatus("unconfirmed");
     } finally {

@@ -83,7 +83,7 @@ export async function GET(request: Request) {
     canReviewCatalogue ? service.from('products').select('id', { count: 'exact', head: true }).eq('review_status', 'pending_review') : null,
     canReviewCatalogue ? service.from('vouchers').select('id', { count: 'exact', head: true }).eq('review_status', 'pending_review').eq('vendor_review_status', 'approved') : null,
     canReviewKyc ? service.from('kyc_submissions').select('id', { count: 'exact', head: true }).in('status', ['pending', 'info_requested']) : null,
-    canReviewWithdrawals ? service.from('withdrawal_requests').select('id', { count: 'exact', head: true }).in('status', [...WITHDRAWAL_REVIEW_STATUSES]) : null,
+    canReviewWithdrawals ? service.from('withdrawal_requests').select('id', { count: 'exact', head: true }).or(`status.in.(${WITHDRAWAL_REVIEW_STATUSES.join(',')}),and(status.eq.approved,payout_failure_at.not.is.null)`) : null,
     canReviewRefunds ? service.from('refunds').select('id', { count: 'exact', head: true }).eq('status', 'pending') : null,
     canReviewChatReports ? service.from('chat_reports').select('id', { count: 'exact', head: true }).eq('status', 'open') : null,
     canReviewRecommendations ? service.from('vendor_recommendations').select('id', { count: 'exact', head: true }).eq('status', 'pending') : null,

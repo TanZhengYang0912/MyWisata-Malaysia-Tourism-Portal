@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   sessionsExpire: vi.fn(),
   expirePendingPromotionCheckout: vi.fn(),
   recordPendingPromotionCheckout: vi.fn(),
+  claimPendingPromotionCheckout: vi.fn(),
+  releasePendingPromotionCheckoutClaim: vi.fn(),
 }));
 
 vi.mock('@/lib/vendor-authorization', () => ({ authorizeVendor: mocks.authorizeVendor }));
@@ -26,6 +28,8 @@ vi.mock('@/lib/vendor/event-promotion-checkout', async (importOriginal) => {
     ...actual,
     expirePendingPromotionCheckout: mocks.expirePendingPromotionCheckout,
     recordPendingPromotionCheckout: mocks.recordPendingPromotionCheckout,
+    claimPendingPromotionCheckout: mocks.claimPendingPromotionCheckout,
+    releasePendingPromotionCheckoutClaim: mocks.releasePendingPromotionCheckoutClaim,
   };
 });
 vi.mock('server-only', () => ({}));
@@ -81,6 +85,8 @@ describe('POST /api/vendors/[vendorId]/event-promotions/[id]/pay', () => {
     mocks.sessionsExpire.mockResolvedValue({});
     mocks.expirePendingPromotionCheckout.mockResolvedValue({ ok: true });
     mocks.recordPendingPromotionCheckout.mockResolvedValue({ ok: true });
+    mocks.claimPendingPromotionCheckout.mockResolvedValue({ ok: true });
+    mocks.releasePendingPromotionCheckoutClaim.mockResolvedValue(undefined);
     mocks.customersCreate.mockResolvedValue({ id: 'cus_new' });
   });
 
@@ -112,16 +118,22 @@ describe('POST /api/vendors/[vendorId]/event-promotions/[id]/pay', () => {
     expect(response.status).toBe(200);
     expect(body.data).toEqual({ paid: false, method: 'stripe', checkoutUrl: 'https://checkout.stripe.test/session' });
     // Jan 15 - Jan 17 inclusive = 3 days * RM100/day = 30000 sen.
-    expect(mocks.sessionsCreate).toHaveBeenCalledWith(expect.objectContaining({
-      line_items: [expect.objectContaining({ price_data: expect.objectContaining({ unit_amount: 30_000 }) })],
-      metadata: { user_id: 'user-1', payment_kind: 'event_promotion', promotion_id: promotionId },
-    }));
+    expect(mocks.sessionsCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        line_items: [expect.objectContaining({ price_data: expect.objectContaining({ unit_amount: 30_000 }) })],
+        metadata: { user_id: 'user-1', payment_kind: 'event_promotion', promotion_id: promotionId },
+      }),
+      expect.objectContaining({ idempotencyKey: expect.stringContaining(`event-promotion-checkout:${promotionId}`) }),
+    );
   });
 
-  it('creates a new Stripe customer when the vendor has none yet, and persists it', async () => {
+  it('creates a new Stripe customer with a deterministic idempotencyKey when the vendor has none yet', async () => {
     mocks.payEventPromotionFromWallet.mockResolvedValue({ ok: false, code: 'insufficient_earnings' });
     await POST(payRequest(), params());
-    expect(mocks.customersCreate).toHaveBeenCalledOnce();
+    expect(mocks.customersCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ email: 'v@example.com' }),
+      { idempotencyKey: 'stripe-customer:user-1' },
+    );
     expect(usersUpdateEq).toHaveBeenCalledWith('id', 'user-1');
   });
 
@@ -130,7 +142,10 @@ describe('POST /api/vendors/[vendorId]/event-promotions/[id]/pay', () => {
     mocks.payEventPromotionFromWallet.mockResolvedValue({ ok: false, code: 'insufficient_earnings' });
     await POST(payRequest(), params());
     expect(mocks.customersCreate).not.toHaveBeenCalled();
-    expect(mocks.sessionsCreate).toHaveBeenCalledWith(expect.objectContaining({ customer: 'cus_existing' }));
+    expect(mocks.sessionsCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ customer: 'cus_existing' }),
+      expect.objectContaining({ idempotencyKey: expect.any(String) }),
+    );
   });
 
   it('rejects Stripe fallback when the promotion is no longer approved', async () => {
@@ -171,7 +186,22 @@ describe('POST /api/vendors/[vendorId]/event-promotions/[id]/pay', () => {
   it('records the new Checkout session and amount as the only one that may pay', async () => {
     mocks.payEventPromotionFromWallet.mockResolvedValue({ ok: false, code: 'insufficient_earnings' });
     await POST(payRequest(), params());
-    expect(mocks.recordPendingPromotionCheckout).toHaveBeenCalledWith(expect.anything(), vendorId, promotionId, 'cs_new', 30_000);
+    expect(mocks.recordPendingPromotionCheckout).toHaveBeenCalledWith(
+      expect.anything(),
+      vendorId,
+      promotionId,
+      'cs_new',
+      30_000,
+      expect.stringMatching(/^creating:/),
+    );
+  });
+
+  it('rejects concurrent Stripe Checkout creation while another attempt holds the claim', async () => {
+    mocks.payEventPromotionFromWallet.mockResolvedValue({ ok: false, code: 'insufficient_earnings' });
+    mocks.claimPendingPromotionCheckout.mockResolvedValue({ ok: false, reason: 'in_progress' });
+    const response = await POST(payRequest(), params());
+    expect(response.status).toBe(409);
+    expect(mocks.sessionsCreate).not.toHaveBeenCalled();
   });
 
   it('expires the new session again when the promotion stopped awaiting payment meanwhile', async () => {

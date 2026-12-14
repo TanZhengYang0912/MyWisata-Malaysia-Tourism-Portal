@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   from: vi.fn(),
   rpc: vi.fn(),
   getEvidence: vi.fn(),
+  isProduction: vi.fn(() => false),
   enqueueEmail: vi.fn(),
   emitVendorEvent: vi.fn(),
   paymentsQuery: null as Record<string, ReturnType<typeof vi.fn>> | null,
@@ -17,7 +18,7 @@ const mocks = vi.hoisted(() => ({
 function queryResult(data: unknown) {
   const terminal = Promise.resolve({ data, error: null });
   const builder: Record<string, ReturnType<typeof vi.fn>> = {};
-  for (const method of ['select', 'eq', 'not', 'in', 'lt', 'order', 'limit']) {
+  for (const method of ['select', 'eq', 'not', 'in', 'lt', 'gte', 'order', 'limit']) {
     builder[method] = vi.fn(() => builder);
   }
   builder.then = terminal.then.bind(terminal) as ReturnType<typeof vi.fn>;
@@ -32,6 +33,7 @@ vi.mock('@/lib/payments/toyyibpay', () => ({
     isConfigured() { return true; }
     getPaymentEvidence(billCode: string) { return mocks.getEvidence(billCode); }
   },
+  isToyyibPayProduction: () => mocks.isProduction(),
 }));
 vi.mock('@/lib/email/events', () => ({ enqueueUserTransactionEmail: mocks.enqueueEmail }));
 vi.mock('@/lib/vendor-notifications/order-events', () => ({ emitOrderVendorEvent: mocks.emitVendorEvent }));
@@ -178,5 +180,27 @@ describe('GET /api/cron/reconcile-toyyibpay-checkouts', () => {
     expect(mocks.rpc).toHaveBeenCalledTimes(2);
     expect(mocks.enqueueEmail).not.toHaveBeenCalled();
     expect(mocks.emitVendorEvent).not.toHaveBeenCalled();
+  });
+
+  it('marks verified ToyyibPay payments live when running in production mode', async () => {
+    mocks.isProduction.mockReturnValue(true);
+    mocks.paymentsQuery = queryResult([payment('order-1', 'A1b2C3d4')]);
+    mocks.sessionsQuery = queryResult([checkout(CHECKOUT_ONE, 'order-1')]);
+    mocks.from.mockImplementation((table: string) => table === 'payments' ? mocks.paymentsQuery : mocks.sessionsQuery);
+    mocks.getEvidence.mockReset().mockResolvedValue({ status: 'succeeded', rawStatus: '1', amountSen: 5000, providerEventReference: 'TP1', externalReference: CHECKOUT_ONE });
+
+    const response = await GET(request());
+
+    expect(response.status).toBe(200);
+    expect(mocks.rpc).toHaveBeenNthCalledWith(1, 'mark_checkout_payment_environment', {
+      p_checkout_session_id: CHECKOUT_ONE,
+      p_provider_payment_id: 'A1b2C3d4',
+      p_is_live: true,
+    });
+    expect(mocks.rpc).toHaveBeenNthCalledWith(2, 'settle_provider_checkout', expect.objectContaining({
+      p_checkout_session_id: CHECKOUT_ONE,
+      p_provider: 'toyyibpay',
+      p_outcome: 'succeeded',
+    }));
   });
 });

@@ -6,6 +6,7 @@ const ORDER_ID = '1d4057cf-c821-4b05-a454-61dbdc42d32c';
 
 const mocks = vi.hoisted(() => ({
   constructEvent: vi.fn(),
+  listSessions: vi.fn(),
   rpc: vi.fn(),
   enqueueUserTransactionEmail: vi.fn(),
   emitOrderVendorEvent: vi.fn(),
@@ -13,7 +14,12 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('next/headers', () => ({ headers: vi.fn(async () => ({ get: () => 'stripe-signature-value' })) }));
-vi.mock('@/lib/stripe', () => ({ stripe: { webhooks: { constructEvent: mocks.constructEvent } } }));
+vi.mock('@/lib/stripe', () => ({
+  stripe: {
+    webhooks: { constructEvent: mocks.constructEvent },
+    checkout: { sessions: { list: mocks.listSessions } },
+  },
+}));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: vi.fn(() => mocks.service) }));
 vi.mock('@/lib/email/events', () => ({ enqueueUserTransactionEmail: mocks.enqueueUserTransactionEmail }));
 vi.mock('@/lib/vendor-notifications/order-events', () => ({ emitOrderVendorEvent: mocks.emitOrderVendorEvent }));
@@ -83,6 +89,36 @@ describe('Stripe order webhook provider settlement', () => {
     expect((await POST(request())).status).toBe(200);
     expect(mocks.enqueueUserTransactionEmail).not.toHaveBeenCalled();
     expect(mocks.emitOrderVendorEvent).not.toHaveBeenCalled();
+  });
+
+  it('resolves disputed orders via Stripe payment_intent when payments stores checkout session ID', async () => {
+    mocks.constructEvent.mockReturnValue({
+      id: 'evt_dispute_001',
+      type: 'charge.dispute.created',
+      created: 1_800_000_010,
+      data: { object: { id: 'dp_123', charge: 'ch_123', payment_intent: 'pi_123' } },
+    });
+    mocks.listSessions.mockResolvedValue({ data: [{ id: 'cs_test_order_001', metadata: { order_id: ORDER_ID } }] });
+    mocks.service.from.mockImplementation(() => {
+      const builder: Record<string, unknown> = {};
+      for (const method of ['select', 'eq']) builder[method] = vi.fn(() => builder);
+      builder.maybeSingle = vi.fn()
+        .mockResolvedValueOnce({ data: null, error: null })
+        .mockResolvedValueOnce({ data: { order_id: ORDER_ID }, error: null });
+      return builder;
+    });
+    mocks.service.rpc.mockResolvedValue({ data: null, error: null });
+
+    const response = await POST(request());
+
+    expect(response.status).toBe(200);
+    expect(mocks.listSessions).toHaveBeenCalledWith({ payment_intent: 'pi_123', limit: 1 });
+    expect(mocks.service.rpc).toHaveBeenCalledWith('mark_order_financial_outcome', {
+      p_order_id: ORDER_ID,
+      p_status: 'chargeback',
+      p_actor_id: null,
+      p_provider_event_id: 'evt_dispute_001',
+    });
   });
 
 });

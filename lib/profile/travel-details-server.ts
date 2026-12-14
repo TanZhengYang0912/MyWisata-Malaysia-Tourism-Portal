@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/service";
 import { apiFail, apiOk, parseBody } from "@/lib/validation/schemas";
 import { createPersonalTravelDetailsSchema, createSavedTravellerSchema, savedTravellerSchema, travellerIdSchema, travellerPageSchema } from "@/lib/validation/travel-details";
 import {
@@ -59,7 +60,11 @@ export function putPersonalTravelDetails(request: Request) {
 export function clearPersonalTravelDetails() {
   return withOwner(async ({ db, userId }) => {
     const { error } = await db.from("profile_personal_details").delete().eq("user_id", userId);
-    return error ? unavailable() : apiOk(mapPersonalTravelDetails(null));
+    if (error) return unavailable();
+    const { error: metadataError } = await createServiceClient().auth.admin.updateUserById(userId, {
+      user_metadata: { date_of_birth: null },
+    });
+    return metadataError ? unavailable() : apiOk(mapPersonalTravelDetails(null));
   });
 }
 export function listSavedTravellers(request: Request) {

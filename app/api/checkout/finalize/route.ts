@@ -1,26 +1,57 @@
 import { scheduleReceiptDelivery } from '@/lib/email/events';
-import { privateCheckoutJson } from '@/lib/checkout/guest-session';
+import { isSameOriginMutation, privateCheckoutJson } from '@/lib/checkout/guest-session';
 import { authorizeCheckoutSession } from '@/lib/checkout/order-access';
 import { createClient } from '@/lib/supabase/server';
 import { parseBody, checkoutFinalizeSchema } from '@/lib/validation/schemas';
 import { getCheckoutErrorCode, getCheckoutErrorMessage } from '@/lib/checkout/errors';
 import { createServiceClient } from '@/lib/supabase/service';
 import { emitOrderVendorEvent } from '@/lib/vendor-notifications/order-events';
+import { prepareExplicitCheckoutCancel } from '@/lib/payments/hold-protection';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
+  if (!isSameOriginMutation(request)) {
+    return privateCheckoutJson({ error: 'Forbidden' }, { status: 403 });
+  }
   const db = await createClient();
   const { data: { user }, error: authError } = await db.auth.getUser();
 
   const parsed = await parseBody(request, checkoutFinalizeSchema);
   if (!parsed.ok) return parsed.response;
   if (!user) {
-    const access = await authorizeCheckoutSession(request,parsed.data.checkoutSessionId);
+    const access = await authorizeCheckoutSession(request, parsed.data.checkoutSessionId);
     if (authError && authError.name !== 'AuthSessionMissingError' || !access?.guestSubjectId) return privateCheckoutJson({ error: 'Unauthorized' }, { status: 401 });
     if (parsed.data.outcome === 'succeeded') return privateCheckoutJson({ error: { code: 'PROVIDER_CONFIRMATION_REQUIRED', message: 'External payments must be confirmed by the payment provider.' } }, { status: 403 });
-    const { data, error } = await createServiceClient().rpc('guest_cancel_checkout',{ p_checkout_session_id:access.session.id,p_guest_subject_id:access.guestSubjectId,p_outcome:parsed.data.outcome });
-    return privateCheckoutJson({data:error?null:data,error:error?{code:'CHECKOUT_FAILED',message:'Unable to cancel checkout.'}:null},{status:error?409:200});
+    const service = createServiceClient();
+    const cancelGuard = await prepareExplicitCheckoutCancel(
+      service,
+      access.order.id,
+      access.session.id,
+      String(access.session.payment_method ?? ''),
+    );
+    if (cancelGuard.kind === 'processing') {
+      return privateCheckoutJson({ data: null, error: { code: 'PAYMENT_STATUS_UNCERTAIN', message: 'Your payment is still processing.' } }, { status: 409 });
+    }
+    if (cancelGuard.kind === 'error') {
+      return cancelGuard.code
+        ? privateCheckoutJson({ data: null, error: { code: cancelGuard.code, message: cancelGuard.message } }, { status: cancelGuard.status })
+        : privateCheckoutJson({ error: cancelGuard.message }, { status: cancelGuard.status });
+    }
+    const { data, error } = await service.rpc('guest_cancel_checkout', {
+      p_checkout_session_id: access.session.id,
+      p_guest_subject_id: access.guestSubjectId,
+      p_outcome: parsed.data.outcome,
+    });
+    if (!error && cancelGuard.closedStripePaymentId) {
+      const stampedAt = new Date().toISOString();
+      try {
+        await service.from('payments').update({ provider_session_expired_at: stampedAt, updated_at: stampedAt }).eq('id', cancelGuard.closedStripePaymentId);
+      } catch {
+        // Best-effort timestamp stamp after closing the Stripe session.
+      }
+    }
+    return privateCheckoutJson({ data: error ? null : data, error: error ? { code: 'CHECKOUT_FAILED', message: 'Unable to cancel checkout.' } : null }, { status: error ? 409 : 200 });
   }
   const { data, error } = await db.rpc('finalize_customer_wallet_checkout', {
     p_checkout_session_id: parsed.data.checkoutSessionId,
@@ -45,15 +76,19 @@ export async function POST(request: Request) {
   const orderId = data && typeof data === 'object' && 'order_id' in data && typeof data.order_id === 'string' ? data.order_id : null;
   if (parsed.data.outcome === 'succeeded' && orderId && data?.status === 'paid') {
     scheduleReceiptDelivery();
-    void emitOrderVendorEvent({
-      serviceDb: createServiceClient(),
-      orderId,
-      eventKey: `order:paid:${orderId}`,
-      type: 'vendor_order_created',
-      title: 'New order received',
-      body: `Order ${orderId} has been paid and is ready for fulfilment.`,
-      email: true,
-    }).catch((notificationError) => console.error('[vendor-notifications] checkout order event failed', notificationError));
+    try {
+      await emitOrderVendorEvent({
+        serviceDb: createServiceClient(),
+        orderId,
+        eventKey: `order:paid:${orderId}`,
+        type: 'vendor_order_created',
+        title: 'New order received',
+        body: `Order ${orderId} has been paid and is ready for fulfilment.`,
+        email: true,
+      });
+    } catch (notificationError) {
+      console.error('[vendor-notifications] checkout order event failed', notificationError);
+    }
   }
   return privateCheckoutJson({ data, error: null });
 }

@@ -7,7 +7,7 @@ import { isPaymentSimulatorEnabled } from '@/lib/payments/simulator-config';
 import { settleSimulatorEvent } from '@/lib/payments/settle-simulator-event';
 import { signSimulatorWebhookPayload } from '@/lib/payments/simulator-webhook';
 import { createServiceClient } from '@/lib/supabase/service';
-import { requireStaffRoleManagementSuperAdmin } from '@/lib/staff-permissions/server';
+import { requireStaffPermission } from '@/lib/staff-permissions/server';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,13 +30,13 @@ export async function POST(request: Request, { params }: RouteContext) {
     }, { status: 422 });
   }
 
-  const { response } = await requireStaffRoleManagementSuperAdmin();
+  const { response } = await requireStaffPermission('admin.refunds.manage');
   if (response) return response;
 
   const service = createServiceClient();
   const { data: refund, error: refundError } = await service
     .from('refunds')
-    .select('id,order_id,amount,status,attempt_count,provider_refund_id,payments(provider)')
+    .select('id,order_id,amount,external_amount_sen,funding_snapshot_at,status,attempt_count,provider_refund_id,payments(provider)')
     .eq('id', refundId)
     .maybeSingle();
   if (refundError) return NextResponse.json({ error: 'Unable to load simulated refund' }, { status: 503 });
@@ -49,6 +49,9 @@ export async function POST(request: Request, { params }: RouteContext) {
 
   const secret = process.env.PAYMENT_SIMULATOR_WEBHOOK_SECRET ?? '';
   const outcome = parsed.data.outcome;
+  const externalAmountSen = refund.funding_snapshot_at != null && refund.external_amount_sen != null
+    ? Number(refund.external_amount_sen)
+    : Math.round(Number(refund.amount) * 100);
   const digest = createHmac('sha256', secret)
     .update(`${refund.id}:${payment.provider}:${refund.attempt_count}:${outcome}:${refund.provider_refund_id}`)
     .digest('hex')
@@ -60,7 +63,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     providerRefundId: refund.provider_refund_id,
     refundId: refund.id,
     eventType: `refund.${outcome}` as const,
-    amountSen: Math.round(Number(refund.amount) * 100),
+    amountSen: externalAmountSen,
     currency: 'MYR' as const,
     ...(outcome === 'failed' ? {
       failure: {

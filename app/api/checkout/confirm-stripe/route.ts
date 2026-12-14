@@ -3,8 +3,10 @@ import { authorizeCheckoutSession } from '@/lib/checkout/order-access';
 import { createHash } from 'node:crypto';
 import { createServiceClient } from '@/lib/supabase/service';
 import { stripe } from '@/lib/stripe';
-import { enqueueUserTransactionEmail } from '@/lib/email/events';
+import { isStripeLiveDeployment } from '@/lib/stripe/live-mode';
+import { enqueueUserTransactionEmail, scheduleReceiptDelivery } from '@/lib/email/events';
 import { emitOrderVendorEvent } from '@/lib/vendor-notifications/order-events';
+import { processQueuedEventRefunds } from '@/lib/refunds/process-queued-event-refunds';
 import { getCheckoutErrorCode, getCheckoutErrorMessage } from '@/lib/checkout/errors';
 
 export const dynamic = 'force-dynamic';
@@ -29,7 +31,7 @@ export async function POST(request: Request) {
   if (!access || session.metadata?.payment_kind !== 'order' || session.metadata?.order_id !== access.order.id) {
     return privateCheckoutJson({ error: 'Stripe session does not belong to this account' }, { status: 403 });
   }
-  if (session.payment_status !== 'paid' || !session.amount_total || !session.currency) {
+  if (session.payment_status !== 'paid' || !session.amount_total || !session.currency || Boolean(session.livemode) !== isStripeLiveDeployment()) {
     return privateCheckoutJson({ error: 'Stripe payment is not confirmed as paid' }, { status: 409 });
   }
   const canonicalEvent = JSON.stringify({
@@ -67,26 +69,39 @@ export async function POST(request: Request) {
   const idempotent = Boolean(data && typeof data === 'object' && 'idempotent' in data && data.idempotent);
   if (!idempotent && orderId && data?.status === 'paid') {
     try {
-      if (access.userId) await enqueueUserTransactionEmail({
-        userId: access.userId!,
-        eventType: 'checkout_succeeded',
-        eventKey: `stripe-checkout:${session.id}`,
-        reference: session.id,
-        amountRm: session.amount_total / 100,
-        orderId,
-      });
+      if (access.userId) {
+        await enqueueUserTransactionEmail({
+          userId: access.userId,
+          eventType: 'checkout_succeeded',
+          eventKey: `stripe-checkout:${session.id}`,
+          reference: session.id,
+          amountRm: session.amount_total / 100,
+          orderId,
+        });
+      } else {
+        scheduleReceiptDelivery();
+      }
     } catch (emailError) {
       console.error('[stripe-confirm] checkout email enqueue failed', emailError);
     }
-    void emitOrderVendorEvent({
-      serviceDb: service,
-      orderId,
-      eventKey: `order:paid:${orderId}`,
-      type: 'vendor_order_created',
-      title: 'New order received',
-      body: `Order ${orderId} has been paid and is ready for fulfilment.`,
-      email: true,
-    }).catch((notificationError) => console.error('[vendor-notifications] stripe order event failed', notificationError));
+    try {
+      await emitOrderVendorEvent({
+        serviceDb: service,
+        orderId,
+        eventKey: `order:paid:${orderId}`,
+        type: 'vendor_order_created',
+        title: 'New order received',
+        body: `Order ${orderId} has been paid and is ready for fulfilment.`,
+        email: true,
+      });
+    } catch (notificationError) {
+      console.error('[vendor-notifications] stripe order event failed', notificationError);
+    }
+  }
+  if (data && typeof data === 'object' && 'status' in data && data.status === 'payment_exception') {
+    await processQueuedEventRefunds(service, 5).catch((refundSweepError) => {
+      console.error('[stripe-confirm] immediate exception refund dispatch failed', refundSweepError);
+    });
   }
   return privateCheckoutJson({ data, error: null });
 }

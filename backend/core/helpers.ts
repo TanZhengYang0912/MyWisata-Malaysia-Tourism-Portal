@@ -84,8 +84,8 @@ function voucherEligibleLines(voucher: Voucher, items: CartItem[], activities: A
   });
 }
 
-export function voucherDiscount(voucher: Voucher, subtotal: number, items: CartItem[] = [], activities: Activity[] = []): number {
-  const eligibleLines = voucherEligibleLines(voucher, items, activities);
+export function voucherDiscount(voucher: Voucher, subtotal: number, items: CartItem[] = [], activities: Activity[] = [], now: Date = new Date()): number {
+  const eligibleLines = voucherEligibleLines(voucher, items, activities, now);
   const hasScopedRule = Boolean(voucher.vendorId || voucher.outletId || voucher.productId);
   const eligibleSubtotal = hasScopedRule
     ? round2(eligibleLines.reduce((sum, line) => sum + line.linePrice * line.cartItem.qty, 0))
@@ -104,13 +104,29 @@ export function voucherDiscount(voucher: Voucher, subtotal: number, items: CartI
 }
 
 // ─── Cart totals ────────────────────────────────────────────────────────────
+function malaysiaDateAndWeekday(now: Date): { date: string; weekday: number } {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kuala_Lumpur",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    weekday: "short",
+  }).formatToParts(now);
+  const year = parts.find((part) => part.type === "year")?.value ?? "1970";
+  const month = parts.find((part) => part.type === "month")?.value ?? "01";
+  const day = parts.find((part) => part.type === "day")?.value ?? "01";
+  const weekdayLabel = parts.find((part) => part.type === "weekday")?.value ?? "Mon";
+  const weekdayMap: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  return { date: `${year}-${month}-${day}`, weekday: weekdayMap[weekdayLabel] ?? now.getDay() };
+}
+
 function ruleApplies(rule: PriceRule, activity: Activity, quantity: number, now: Date, cartProductIds: string[]): boolean {
-  const today = now.toISOString().slice(0, 10);
+  const kl = malaysiaDateAndWeekday(now);
+  const today = kl.date;
   if (rule.validFrom && today < rule.validFrom) return false;
   if (rule.validUntil && today > rule.validUntil) return false;
   if (rule.ruleType === "weekend") {
-    const day = now.getDay();
-    return day === 0 || day === 6;
+    return kl.weekday === 0 || kl.weekday === 6;
   }
   if (["group_size", "tiered"].includes(rule.ruleType)) return quantity >= (rule.minQuantity ?? 1);
   if (rule.ruleType === "bundle") return (rule.bundleProductIds ?? []).every((id) => cartProductIds.includes(id));
@@ -167,7 +183,7 @@ export function cartTotals(
       ? { ok: false as const, reason: "Voucher is not valid for the selected items." }
       : validateVoucher(voucher, eligibleSubtotal, now);
     if (validation.ok) {
-      discount = voucherDiscount(voucher, subtotal, items, activities);
+      discount = voucherDiscount(voucher, subtotal, items, activities, now);
     } else {
       voucherError = validation.reason;
     }

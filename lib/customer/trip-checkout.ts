@@ -54,7 +54,7 @@ function vendorActivityFor(item: TripItem, activitiesById: Map<string, ComputedA
 export function countTripPurchasableItems(items: TripItem[], activitiesById: Map<string, ComputedActivity>): number {
   return items.filter((item) => {
     const activity = vendorActivityFor(item, activitiesById);
-    return Boolean(activity && (activity.requiresBooking || activity.variants[0]?.id));
+    return Boolean(activity && activity.categorySlug !== "accommodation" && (activity.requiresBooking || activity.variants[0]?.id));
   }).length;
 }
 
@@ -105,6 +105,10 @@ export function resolveTripCheckoutLines(
     }
     const variantId = activity.variants[0]?.id ?? "";
     const outletId = tripItemOutletId(item, activity);
+    if (activity.offers && activity.offers.length > 0 && !activity.offers.some((offer) => offer.outletId === outletId && offer.status === 'active')) {
+      unavailable.push({ itemId: item.id, label: item.label });
+      continue;
+    }
 
     if (activity.requiresBooking) {
       const outletSlots = (slotsByActivityId.get(activity.id) ?? []).filter((slot) => slot.outletId === outletId);

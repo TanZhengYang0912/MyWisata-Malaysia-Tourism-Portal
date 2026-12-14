@@ -18,6 +18,7 @@ type RefundQueryRow = {
   wallet_topup_sen: number | null;
   wallet_earnings_sen: number | null;
   external_amount_sen: number | null;
+  funding_snapshot_at: string | null;
   provider_failure_code: string | null;
   provider_failure_message: string | null;
   attempt_count: number | null;
@@ -40,7 +41,7 @@ export async function GET(request: Request) {
   if (ids.length === 0) return apiOk({ ...queue, refunds: [] });
   const { data, error } = await service
     .from('refunds')
-    .select('id,order_id,amount,reason,reason_code,status,provider_refund_id,manual_reference,wallet_topup_sen,wallet_earnings_sen,external_amount_sen,provider_failure_code,provider_failure_message,attempt_count,created_at,updated_at,payments(method,provider),orders(display_id)')
+    .select('id,order_id,amount,reason,reason_code,status,provider_refund_id,manual_reference,wallet_topup_sen,wallet_earnings_sen,external_amount_sen,funding_snapshot_at,provider_failure_code,provider_failure_message,attempt_count,created_at,updated_at,payments(method,provider),orders(display_id)')
     .in('id', ids)
     .order('created_at', { ascending: false })
     .order('id', { ascending: false });
@@ -68,7 +69,12 @@ export async function GET(request: Request) {
       manualReference: refund.manual_reference ?? null,
       walletTopupSen: Number(refund.wallet_topup_sen ?? 0),
       walletEarningsSen: Number(refund.wallet_earnings_sen ?? 0),
-      externalAmountSen: Number(refund.external_amount_sen ?? Math.round(Number(refund.amount) * 100)),
+      externalAmountSen: refund.funding_snapshot_at != null && refund.external_amount_sen != null
+        ? Number(refund.external_amount_sen)
+        : payment?.method === 'wallet'
+          ? 0
+          : Math.round(Number(refund.amount) * 100),
+      fundingSnapshotted: refund.funding_snapshot_at != null,
       failureCode: refund.provider_failure_code ?? null,
       failureMessage: refund.provider_failure_message ?? null,
       attemptCount: refund.attempt_count ?? 0,

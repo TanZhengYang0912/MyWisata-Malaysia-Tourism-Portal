@@ -2,7 +2,11 @@ import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { getPayoutDestinationCapabilities, payoutDestinationDisplayLabel, type PayoutDestinationStatus, type PayoutDestinationType } from '@/lib/payouts/destinations';
 import { resolveVerifiedTngIdentity, tngDestinationMatchesIdentity, type VerifiedTngIdentity } from '@/lib/payouts/tng-identity';
-import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
+import { CUSTOMER_CAPABILITY, resolveCustomerCapability } from '@/lib/auth/customer-capabilities';
+import { customerCapabilityFailure, resolveServerCustomerCapability } from '@/lib/auth/customer-capabilities.server';
+import { isSameOriginMutation } from '@/lib/checkout/guest-session';
+import { isRealStripeAccountId } from '@/lib/stripe/account-id';
+import { apiFail, apiOk, databaseUuidSchema, parseBody } from '@/lib/validation/schemas';
 import { z } from 'zod';
 
 function mapDestination(row: {
@@ -40,9 +44,13 @@ function mapDestination(row: {
 }
 
 const destinationSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('e_wallet') }).strict(),
-  z.object({ type: z.literal('bank_account'), label: z.string().trim().min(1).max(100).optional() }).strict(),
+  z.object({ type: z.literal('e_wallet'), isDefault: z.boolean().optional() }).strict(),
+  z.object({ type: z.literal('bank_account'), label: z.string().trim().min(1).max(100).optional(), isDefault: z.boolean().optional() }).strict(),
 ]);
+
+const defaultDestinationSchema = z.object({
+  destinationId: databaseUuidSchema,
+}).strict();
 
 export async function GET() {
   const db = await createClient();
@@ -65,13 +73,19 @@ export async function GET() {
   let tngIdentity: VerifiedTngIdentity | null = null;
   if (capabilities.e_wallet.enabled) {
     const resolved = await resolveVerifiedTngIdentity(db, user.id);
-    if (resolved.ok) tngIdentity = resolved.identity;
+    if (resolved.ok) {
+      tngIdentity = resolved.identity;
+    } else if (resolved.status >= 500) {
+      console.warn('[wallet-destinations] TNG identity lookup unavailable:', resolved.code);
+    }
   }
-  const destinations = (data ?? []).map((row) => {
-    const isTng = row.dest_type === 'ewallet' && row.provider === 'tng_direct_credit';
-    const unavailable = isTng && (!tngIdentity || !tngDestinationMatchesIdentity(row.provider_reference, tngIdentity));
-    return mapDestination(row, unavailable ? 'disabled' : undefined);
-  });
+  const destinations = (data ?? [])
+    .filter((row) => row.verification_status !== 'disabled')
+    .map((row) => {
+      const isTng = row.dest_type === 'ewallet' && row.provider === 'tng_direct_credit';
+      const unavailable = isTng && (!tngIdentity || !tngDestinationMatchesIdentity(row.provider_reference, tngIdentity));
+      return mapDestination(row, unavailable ? 'disabled' : undefined);
+    });
 
   return apiOk({
     destinations,
@@ -87,7 +101,20 @@ export async function POST(request: Request) {
 
   const parsed = await parseBody(request, destinationSchema);
   if (!parsed.ok) return parsed.response;
+
+  const withdrawalDecision = await resolveServerCustomerCapability(
+    user.id,
+    CUSTOMER_CAPABILITY.WITHDRAWAL,
+  );
+  const withdrawalFailure = customerCapabilityFailure(
+    CUSTOMER_CAPABILITY.WITHDRAWAL,
+    withdrawalDecision,
+    'Complete KYC and verification requirements before saving a payout destination',
+  );
+  if (withdrawalFailure) return withdrawalFailure;
+
   const { type } = parsed.data;
+  const service = createServiceClient();
 
   if (type === 'e_wallet') {
     const capabilities = getPayoutDestinationCapabilities();
@@ -95,14 +122,14 @@ export async function POST(request: Request) {
     const identity = await resolveVerifiedTngIdentity(db, user.id);
     if (!identity.ok) return apiFail(identity.code, identity.message, identity.status);
 
-    const { data, error } = await createServiceClient().rpc('save_verified_payout_destination', {
+    const { data, error } = await service.rpc('save_verified_payout_destination', {
       p_user_id: user.id,
       p_dest_type: 'ewallet',
       p_provider: 'tng_direct_credit',
       p_provider_reference: identity.identity.providerReference,
       p_label: 'TNG eWallet',
       p_masked_ref: identity.identity.maskedReference,
-      p_is_default: false,
+      p_is_default: parsed.data.isDefault ?? false,
     });
     if (error || !data) return apiFail('PAYOUT_DESTINATION_UNAVAILABLE', 'We could not save this payout destination. Your details were not added; please try again.', 503);
     return apiOk({ destination: mapDestination(data) }, { status: 201 });
@@ -114,19 +141,156 @@ export async function POST(request: Request) {
     .eq('id', user.id)
     .maybeSingle();
   if (profileError) return apiFail('PAYOUT_DESTINATION_UNAVAILABLE', 'Unable to verify bank payout account', 503);
-  if (!profile?.stripe_connect_account_id || !profile.stripe_payouts_enabled) {
+  if (!isRealStripeAccountId(profile?.stripe_connect_account_id)) {
+    return apiFail('PAYOUT_ACCOUNT_REQUIRED', 'Complete Stripe bank payout setup before adding this destination', 403);
+  }
+  const accountId = profile.stripe_connect_account_id;
+  let connectStatus;
+  try {
+    const { retrieveConnectAccountStatus } = await import('@/lib/stripe/connect-status');
+    connectStatus = await retrieveConnectAccountStatus(accountId);
+  } catch (error) {
+    const details = error as { message?: string; requestId?: string };
+    console.error('[wallet-destinations] Stripe Connect check failed:', {
+      message: details?.message ?? 'unknown',
+      requestId: details?.requestId ?? null,
+    });
+    return apiFail('STRIPE_STATUS_UNAVAILABLE', 'We could not verify your payout account. Please try again.', 503);
+  }
+  const { error: syncError } = await db.rpc('update_connect_status', {
+    p_connect_account_id: connectStatus.accountId,
+    p_payouts_enabled: connectStatus.payoutsEnabled,
+  });
+  if (syncError) {
+    return apiFail('STRIPE_STATUS_UNAVAILABLE', 'We could not verify your payout account. Please try again.', 503);
+  }
+  if (!connectStatus.payoutsEnabled) {
     return apiFail('PAYOUT_ACCOUNT_REQUIRED', 'Complete Stripe bank payout setup before adding this destination', 403);
   }
 
-  const { data, error } = await createServiceClient().rpc('save_verified_payout_destination', {
+  let shouldBeDefault = parsed.data.isDefault;
+  if (shouldBeDefault === undefined) {
+    const { data: existingDefault } = await service
+      .from('payout_destinations')
+      .select('id')
+      .eq('user_id', user.id)
+      .eq('verification_status', 'verified')
+      .eq('is_default', true)
+      .maybeSingle();
+    shouldBeDefault = !existingDefault;
+  }
+
+  const { data, error } = await service.rpc('save_verified_payout_destination', {
     p_user_id: user.id,
     p_dest_type: 'bank',
     p_provider: 'stripe_connect',
-    p_provider_reference: profile.stripe_connect_account_id,
+    p_provider_reference: accountId,
     p_label: parsed.data.label ?? 'Stripe Connect bank account',
     p_masked_ref: 'Bank account on file',
-    p_is_default: true,
+    p_is_default: shouldBeDefault,
   });
   if (error || !data) return apiFail('PAYOUT_DESTINATION_UNAVAILABLE', 'We could not save this payout destination. Your details were not added; please try again.', 503);
   return apiOk({ destination: mapDestination(data) }, { status: 201 });
+}
+
+export async function PATCH(request: Request) {
+  if (!isSameOriginMutation(request)) {
+    return apiFail('FORBIDDEN', 'Same-origin request required', 403);
+  }
+  const db = await createClient();
+  const { data: { user }, error: authError } = await db.auth.getUser();
+  if (authError || !user) {
+    return customerCapabilityFailure(
+      CUSTOMER_CAPABILITY.WITHDRAWAL,
+      resolveCustomerCapability(null, CUSTOMER_CAPABILITY.WITHDRAWAL),
+      'Sign in required',
+    )!;
+  }
+
+  const withdrawalDecision = await resolveServerCustomerCapability(
+    user.id,
+    CUSTOMER_CAPABILITY.WITHDRAWAL,
+  );
+  const withdrawalFailure = customerCapabilityFailure(
+    CUSTOMER_CAPABILITY.WITHDRAWAL,
+    withdrawalDecision,
+    'Complete KYC and verification requirements before updating payout destinations',
+  );
+  if (withdrawalFailure) return withdrawalFailure;
+
+  const parsed = await parseBody(request, defaultDestinationSchema);
+  if (!parsed.ok) return parsed.response;
+
+  const { data, error } = await createServiceClient().rpc('set_default_payout_destination', {
+    p_user_id: user.id,
+    p_destination_id: parsed.data.destinationId,
+  });
+  if (error) {
+    const msg = error.message ?? '';
+    if (msg.includes('payout_destination_cooldown')) {
+      return apiFail('PAYOUT_DESTINATION_COOLDOWN', 'This payout destination is temporarily locked after a recent change', 409);
+    }
+    if (msg.includes('payout_destination_required')) {
+      return apiFail('PAYOUT_DESTINATION_REQUIRED', 'Select a verified payout destination', 404);
+    }
+    return apiFail('PAYOUT_DESTINATION_UNAVAILABLE', 'Unable to update default payout destination', 503);
+  }
+  if (!data) {
+    return apiFail('PAYOUT_DESTINATION_UNAVAILABLE', 'Unable to update default payout destination', 503);
+  }
+  return apiOk({ destination: mapDestination(data) });
+}
+
+export async function DELETE(request: Request) {
+  if (!isSameOriginMutation(request)) {
+    return apiFail('FORBIDDEN', 'Same-origin request required', 403);
+  }
+  const db = await createClient();
+  const { data: { user }, error: authError } = await db.auth.getUser();
+  if (authError || !user) {
+    return customerCapabilityFailure(
+      CUSTOMER_CAPABILITY.WITHDRAWAL,
+      resolveCustomerCapability(null, CUSTOMER_CAPABILITY.WITHDRAWAL),
+      'Sign in required',
+    )!;
+  }
+
+  const withdrawalDecision = await resolveServerCustomerCapability(
+    user.id,
+    CUSTOMER_CAPABILITY.WITHDRAWAL,
+  );
+  const withdrawalFailure = customerCapabilityFailure(
+    CUSTOMER_CAPABILITY.WITHDRAWAL,
+    withdrawalDecision,
+    'Complete KYC and verification requirements before removing payout destinations',
+  );
+  if (withdrawalFailure) return withdrawalFailure;
+
+  const queryDestinationId = new URL(request.url).searchParams.get('destinationId');
+  let rawDestinationId: unknown = queryDestinationId;
+  if (!rawDestinationId) {
+    const parsed = await parseBody(request, defaultDestinationSchema);
+    if (!parsed.ok) return parsed.response;
+    rawDestinationId = parsed.data.destinationId;
+  }
+  const idCheck = databaseUuidSchema.safeParse(rawDestinationId);
+  if (!idCheck.success) {
+    return apiFail('VALIDATION_FAILED', 'Invalid payout destination id', 422);
+  }
+
+  const { data, error } = await createServiceClient().rpc('remove_payout_destination', {
+    p_user_id: user.id,
+    p_destination_id: idCheck.data,
+  });
+  if (error) {
+    const msg = error.message ?? '';
+    if (msg.includes('active_withdrawal_exists')) {
+      return apiFail('ACTIVE_WITHDRAWAL_EXISTS', 'You cannot remove a payout destination with an active withdrawal', 409);
+    }
+    if (msg.includes('payout_destination_not_found')) {
+      return apiFail('NOT_FOUND', 'Payout destination not found', 404);
+    }
+    return apiFail('PAYOUT_DESTINATION_UNAVAILABLE', 'Unable to remove payout destination', 503);
+  }
+  return apiOk({ removed: true, id: idCheck.data, result: data ?? null });
 }
