@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { ArrowDownIcon } from '@solar-icons/react/linear/arrow-down';
 import { ArrowUpIcon } from '@solar-icons/react/linear/arrow-up';
 import { ChartAreaIcon } from '@solar-icons/react/linear/chart-area';
@@ -34,6 +34,14 @@ export interface DashboardMetricSummary {
 
 type Metric = 'revenue' | 'orders';
 
+/** Read-only cells that replace Average order and Repeat customers (admin platform view). */
+export interface SalesChartStaticMetric {
+  key: string;
+  label: string;
+  value: string;
+  note?: ReactNode;
+}
+
 function MetricDelta({ value, label, zeroLabel, emptyLabel, noBaselineLabel, hasActivity }: { value: number | null; label: string; zeroLabel: string; emptyLabel?: string; noBaselineLabel?: string; hasActivity?: boolean }) {
   if (value === null) {
     if (!hasActivity && emptyLabel) return <span className="text-xs text-muted-foreground">{emptyLabel}</span>;
@@ -61,11 +69,13 @@ export default function SalesChart({
   salesMode = 'live',
   hideCaption = false,
   metrics,
+  staticMetrics,
 }: {
   data: SalesPoint[];
   salesMode?: DashboardSalesMode;
   hideCaption?: boolean;
   metrics?: DashboardMetricSummary;
+  staticMetrics?: SalesChartStaticMetric[];
 }) {
   const { t, i18n } = useTranslation('vendor');
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
@@ -141,25 +151,38 @@ export default function SalesChart({
             )}
           </button>
 
-          <div className="relative flex min-w-0 flex-col items-start pb-4">
-            <span className="text-xs font-medium text-muted-foreground">{t('ui.dashboard.home.kpi.averageOrder')}</span>
-            <span className="mt-1.5 max-w-full truncate text-[1.375rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground sm:text-[1.625rem]">
-              {hasPaidOrders ? formatMYR(metrics.averageOrder, locale) : '—'}
-            </span>
-            <span className="mt-2">
-              <MetricDelta value={metrics.averageOrderGrowth} label={vsPrevious} zeroLabel={zeroPercent} emptyLabel={t('ui.dashboard.home.kpi.noPaidOrders')} noBaselineLabel={noPriorPeriod} hasActivity={hasPaidOrders} />
-            </span>
-          </div>
+          {staticMetrics ? staticMetrics.map((item) => (
+            <div key={item.key} className="relative flex min-w-0 flex-col items-start pb-4">
+              <span className="text-xs font-medium text-muted-foreground">{item.label}</span>
+              <span className="mt-1.5 max-w-full truncate text-[1.375rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground sm:text-[1.625rem]">
+                {item.value}
+              </span>
+              {item.note !== undefined && <span className="mt-2 text-xs text-muted-foreground">{item.note}</span>}
+            </div>
+          )) : (
+            <>
+            <div className="relative flex min-w-0 flex-col items-start pb-4">
+              <span className="text-xs font-medium text-muted-foreground">{t('ui.dashboard.home.kpi.averageOrder')}</span>
+              <span className="mt-1.5 max-w-full truncate text-[1.375rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground sm:text-[1.625rem]">
+                {hasPaidOrders ? formatMYR(metrics.averageOrder, locale) : '—'}
+              </span>
+              <span className="mt-2">
+                <MetricDelta value={metrics.averageOrderGrowth} label={vsPrevious} zeroLabel={zeroPercent} emptyLabel={t('ui.dashboard.home.kpi.noPaidOrders')} noBaselineLabel={noPriorPeriod} hasActivity={hasPaidOrders} />
+              </span>
+            </div>
 
-          <div className="relative flex min-w-0 flex-col items-start pb-4">
-            <span className="text-xs font-medium text-muted-foreground">{t('ui.dashboard.home.kpi.repeatCustomers')}</span>
-            <span className="mt-1.5 max-w-full truncate text-[1.375rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground sm:text-[1.625rem]">
-              {metrics.repeatCustomerShare === null ? '—' : `${metrics.repeatCustomerShare}%`}
-            </span>
-            <span className="mt-2 text-xs text-muted-foreground">
-              {metrics.repeatCustomerShare === null ? t('ui.dashboard.home.kpi.noBuyers') : t('ui.dashboard.home.kpi.repeatNote')}
-            </span>
-          </div>
+            <div className="relative flex min-w-0 flex-col items-start pb-4">
+              <span className="text-xs font-medium text-muted-foreground">{t('ui.dashboard.home.kpi.repeatCustomers')}</span>
+              <span className="mt-1.5 max-w-full truncate text-[1.375rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground sm:text-[1.625rem]">
+                {metrics.repeatCustomerShare === null ? '—' : `${metrics.repeatCustomerShare}%`}
+              </span>
+              <span className="mt-2 text-xs text-muted-foreground">
+                {metrics.repeatCustomerShare === null ? t('ui.dashboard.home.kpi.noBuyers') : t('ui.dashboard.home.kpi.repeatNote')}
+              </span>
+            </div>
+
+            </>
+          )}
 
           {metricSlider.ready && (
             <span

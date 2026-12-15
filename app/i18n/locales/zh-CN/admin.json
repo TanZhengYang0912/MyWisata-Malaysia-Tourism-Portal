@@ -47,7 +47,7 @@
     "Sponsored Placements": "赞助广告",
     "Promotion Campaigns": "活动",
     "Orders": "订单",
-    "Event Promos": "活动广告",
+    "Event Promos": "外部活动广告",
     "Event Registrations": "活动摊位",
     "Announcements": "公告",
     "System Settings": "系统设置",
@@ -1549,7 +1549,26 @@
     "walletPending_other": "{{count}} 个请求需要决定，{{amount}} 正在审核中。",
     "someSourcesUnavailable": "部分数据源不可用",
     "queueUnavailable": "待办数据暂时不可用",
-    "staleData": "刷新失败，当前显示上次成功加载的数据。"
+    "staleData": "刷新失败，当前显示上次成功加载的数据。",
+    "platform": {
+      "title": "平台表现",
+      "sales": "平台成交额",
+      "activeVendors": "活跃商家",
+      "rangeLabel": "时间范围",
+      "ranges": {
+        "12m": "12 个月",
+        "30d": "30 天",
+        "7d": "7 天"
+      },
+      "error": "平台成交额载入失败。"
+    },
+    "spotlight": {
+      "title": "进行中和即将开始的活动",
+      "empty": "目前没有进行中或即将开始的活动。",
+      "pendingBooths": "{{count}} 个摊位待审核",
+      "pendingBooths_one": "{{count}} 个摊位待审核",
+      "pendingBooths_other": "{{count}} 个摊位待审核"
+    }
   },
   "kyc": {
     "accessibility": {
@@ -3999,7 +4018,11 @@
       "slugLocked": "活动发布后地址即固定，以确保已分享的链接和二维码继续有效：",
       "replacePoster": "替换海报",
       "liveSaveConfirm": "此活动正在进行中。保存这些更改并立即向顾客显示吗？",
-      "liveSaved": "更改已保存并已上线"
+      "liveSaved": "更改已保存并已上线",
+      "hints": {
+        "summary": "请输入 10 到 240 个字符。",
+        "description": "请输入 10 到 5000 个字符。"
+      }
     },
     "locations": {
       "changeReason": "修改原因",
@@ -4082,7 +4105,8 @@
       "placeNone": "不在已列出的景点",
       "scheduleHeading": "2. 日期与每日营业时间",
       "intakeHeading": "3. 商家报名与准备安排",
-      "missingFields": "请补充或检查：{{fields}}"
+      "missingFields": "请补充或检查：{{fields}}",
+      "newLocation": "新地点 {{number}}"
     },
     "list": {
       "title": "活动工作流",
@@ -4118,7 +4142,8 @@
       "reject": "要求修改",
       "pause": "暂停新预订",
       "resume": "恢复",
-      "archive": "归档"
+      "archive": "归档",
+      "newEvent": "新建活动"
     },
     "prompts": {
       "rejectReason": "请说明需要修改的内容（至少10个字符）。",
@@ -4143,6 +4168,17 @@
       "operating": "当前营业中",
       "between_sessions": "营业时段之间",
       "ended": "已结束"
+    },
+    "booths": {
+      "toggle": "摊位",
+      "pending": "{{count}} 个待审",
+      "empty": "还没有摊位报名",
+      "truncated": "只显示前 500 个摊位。",
+      "pending_one": "{{count}} 个待审",
+      "pending_other": "{{count}} 个待审"
+    },
+    "filters": {
+      "notEnded": "未结束"
     }
   },
   "eventRegistrations": {

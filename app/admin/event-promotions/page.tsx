@@ -12,6 +12,8 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useActionFeedback } from "@/components/providers/action-feedback";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { EventPromotionReview } from "@/components/admin/event-promotion-review";
 
 import { useVisibleReviewRefresh } from "@/hooks/use-visible-review-refresh";
 
@@ -45,6 +47,7 @@ export default function AdminEventPromotionsPage() {
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [counts, setCounts] = useState<Record<string, number>>({});
+  const [reviewId, setReviewId] = useState<string | null>(null);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     if (!signal) setLoading(true);
@@ -196,7 +199,9 @@ export default function AdminEventPromotionsPage() {
               <Link
                 key={promotion.id}
                 href={`/admin/event-promotions/${promotion.id}`}
-                className="flex items-center justify-between gap-3 px-5 py-4 transition-colors hover:bg-secondary/40"
+                // A plain click reviews in a dialog; new-tab clicks still open the detail page.
+                onClick={(event) => { if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); setReviewId(promotion.id); }}
+                className="vp-row-interactive flex items-center justify-between gap-3 px-5 py-4"
               >
                 <div className="min-w-0">
                   <p className="truncate font-semibold text-foreground">{promotion.title}</p>
@@ -214,6 +219,12 @@ export default function AdminEventPromotionsPage() {
         )}
         <Pagination currentPage={page} totalPages={totalPages} totalItems={total} pageSize={pageSize} onPageChange={setPage} disabled={loading} className="mt-0 border-t border-border px-5 py-3" />
       </section>
+      <Dialog open={Boolean(reviewId)} onOpenChange={(open) => { if (!open) setReviewId(null); }}>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain sm:max-w-4xl">
+          <DialogTitle className="sr-only">{t("eventPromotions.reviewHeading")}</DialogTitle>
+          {reviewId && <EventPromotionReview id={reviewId} onDone={() => void load()} />}
+        </DialogContent>
+      </Dialog>
     </AdminPageShell>
   );
 }

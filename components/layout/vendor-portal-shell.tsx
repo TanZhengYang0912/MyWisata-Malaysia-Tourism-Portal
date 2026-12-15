@@ -1,39 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { usePathname } from 'next/navigation';
 import VendorSidebar from '@/components/layout/vendor-sidebar';
 import VendorHeader from '@/components/layout/vendor-header';
 import VendorAccessGate from '@/components/layout/vendor-access-gate';
 import { VendorRouteStage } from '@/components/vendor/vendor-primitives';
-
-const preferenceKey = 'mylawatan.vendor.reduceTransparency.v1';
-
-const solidQuery = '(prefers-reduced-transparency: reduce), (forced-colors: active)';
-
-function watchMaterial(notify: () => void) {
-  const media = window.matchMedia(solidQuery);
-  media.addEventListener('change', notify);
-  window.addEventListener('storage', notify);
-  window.addEventListener(preferenceKey, notify);
-  return () => {
-    media.removeEventListener('change', notify);
-    window.removeEventListener('storage', notify);
-    window.removeEventListener(preferenceKey, notify);
-  };
-}
-
-function readMaterial() {
-  if (window.matchMedia(solidQuery).matches || !CSS.supports('backdrop-filter', 'blur(1px)')) return 'forced';
-  try {
-    return localStorage.getItem(preferenceKey) === 'true' ? 'solid' : 'glass';
-  } catch {
-    return 'glass';
-  }
-}
-
-const solidFallback = () => 'forced' as const;
-const noSubscription = () => () => {};
+import { usePortalLook } from '@/components/layout/portal-look';
 
 const EXACT_GLASS_SCOPES: Readonly<Record<string, string>> = {
   // P2
@@ -97,47 +69,7 @@ export default function VendorPortalShell({ children }: { children: React.ReactN
 
   const glassScope = isFullscreenStudio ? null : resolveVendorGlassScope(pathname);
   const enabled = Boolean(glassScope);
-  const root = useRef<HTMLDivElement>(null);
-  const preference = useSyncExternalStore(
-    enabled ? watchMaterial : noSubscription,
-    enabled ? readMaterial : solidFallback,
-    solidFallback,
-  );
-  const [memoryPreference, setMemoryPreference] = useState<boolean>();
-  const forced = preference === 'forced';
-  const reduced = forced || (memoryPreference ?? (preference === 'solid'));
-  const material = !enabled ? undefined : reduced ? 'solid' : 'glass';
-
-  function changeTransparency(next: boolean) {
-    try {
-      localStorage.setItem(preferenceKey, String(next));
-      setMemoryPreference(undefined);
-      // The native storage event only notifies other tabs.
-      window.dispatchEvent(new Event(preferenceKey));
-    } catch {
-      setMemoryPreference(next);
-    }
-  }
-
-  useEffect(() => {
-    const shell = root.current;
-    if (!enabled || !shell) return;
-    const header = shell.querySelector<HTMLElement>('[data-vendor-topbar]');
-    if (!header) return;
-    let scrolled = window.scrollY > 8;
-    header.toggleAttribute('data-scrolled', scrolled);
-    const update = () => {
-      const next = window.scrollY > 8;
-      if (next === scrolled) return;
-      scrolled = next;
-      header.toggleAttribute('data-scrolled', scrolled);
-    };
-    window.addEventListener('scroll', update, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', update);
-      header.removeAttribute('data-scrolled');
-    };
-  }, [enabled]);
+  const { material, forced, changeTransparency, shellProps } = usePortalLook({ enabled, scope: glassScope });
 
   if (isFullscreenStudio) {
     return (
@@ -149,9 +81,7 @@ export default function VendorPortalShell({ children }: { children: React.ReactN
 
   return (
     <div
-      ref={root}
-      data-vp-shell={glassScope ?? undefined}
-      data-vp-material={material}
+      {...shellProps}
       className="vendor-portal min-h-screen overflow-x-clip bg-sidebar"
     >
       <VendorSidebar />

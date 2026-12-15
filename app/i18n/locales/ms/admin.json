@@ -47,7 +47,7 @@
     "Sponsored Placements": "Iklan Ditaja",
     "Promotion Campaigns": "Acara",
     "Orders": "Pesanan",
-    "Event Promos": "Iklan Acara",
+    "Event Promos": "Iklan Luar",
     "Event Registrations": "Gerai Acara",
     "Announcements": "Pengumuman",
     "System Settings": "Tetapan Sistem",
@@ -1549,7 +1549,26 @@
     "walletPending_other": "{{count}} permintaan memerlukan keputusan, dengan {{amount}} dalam semakan.",
     "someSourcesUnavailable": "Sesetengah sumber tidak tersedia",
     "queueUnavailable": "Data barisan tidak tersedia buat sementara waktu",
-    "staleData": "Muat semula gagal. Memaparkan hasil terakhir yang berjaya."
+    "staleData": "Muat semula gagal. Memaparkan hasil terakhir yang berjaya.",
+    "platform": {
+      "title": "Prestasi platform",
+      "sales": "Jualan platform",
+      "activeVendors": "Vendor aktif",
+      "rangeLabel": "Julat",
+      "ranges": {
+        "12m": "12 bulan",
+        "30d": "30 hari",
+        "7d": "7 hari"
+      },
+      "error": "Jualan platform tidak dapat dimuatkan."
+    },
+    "spotlight": {
+      "title": "Acara semasa dan akan datang",
+      "empty": "Tiada acara semasa atau akan datang.",
+      "pendingBooths": "{{count}} gerai menunggu semakan",
+      "pendingBooths_one": "{{count}} gerai menunggu semakan",
+      "pendingBooths_other": "{{count}} gerai menunggu semakan"
+    }
   },
   "kyc": {
     "accessibility": {
@@ -3999,7 +4018,11 @@
       "slugLocked": "Alamat ditetapkan sebaik sahaja acara diterbitkan, supaya pautan dan kod QR yang dikongsi terus berfungsi:",
       "replacePoster": "Ganti poster",
       "liveSaveConfirm": "Acara ini sedang aktif. Simpan perubahan ini dan paparkan kepada pelanggan sekarang?",
-      "liveSaved": "Perubahan disimpan dan kini aktif"
+      "liveSaved": "Perubahan disimpan dan kini aktif",
+      "hints": {
+        "summary": "Gunakan 10–240 aksara.",
+        "description": "Gunakan 10–5000 aksara."
+      }
     },
     "locations": {
       "changeReason": "Sebab perubahan",
@@ -4082,7 +4105,8 @@
       "placeNone": "Bukan di tempat tersenarai",
       "scheduleHeading": "2. Tarikh dan waktu harian",
       "intakeHeading": "3. Permohonan vendor dan persediaan",
-      "missingFields": "Lengkapkan atau betulkan: {{fields}}"
+      "missingFields": "Lengkapkan atau betulkan: {{fields}}",
+      "newLocation": "Lokasi baharu {{number}}"
     },
     "list": {
       "title": "Aliran kerja acara",
@@ -4118,7 +4142,8 @@
       "reject": "Minta perubahan",
       "pause": "Jeda tempahan baharu",
       "resume": "Sambung semula",
-      "archive": "Arkibkan"
+      "archive": "Arkibkan",
+      "newEvent": "Acara baharu"
     },
     "prompts": {
       "rejectReason": "Terangkan perubahan yang diperlukan dalam sekurang-kurangnya 10 aksara.",
@@ -4143,6 +4168,17 @@
       "operating": "Sedang dibuka",
       "between_sessions": "Antara sesi operasi",
       "ended": "Tamat"
+    },
+    "booths": {
+      "toggle": "Gerai",
+      "pending": "{{count}} menunggu",
+      "empty": "Belum ada pendaftaran gerai",
+      "truncated": "Menunjukkan 500 gerai pertama.",
+      "pending_one": "{{count}} menunggu",
+      "pending_other": "{{count}} menunggu"
+    },
+    "filters": {
+      "notEnded": "Belum tamat"
     }
   },
   "eventRegistrations": {

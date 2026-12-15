@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Pagination } from "@/components/shared/pagination";
 import { useActionFeedback } from "@/components/providers/action-feedback";
-import { CalendarClock, ImagePlus, Loader2, MapPin, Megaphone, RefreshCw, Save, Send, ShieldCheck, X } from "lucide-react";
+import { CalendarClock, ImagePlus, Loader2, MapPin, Megaphone, Plus, RefreshCw, Save, Send, ShieldCheck, Store, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { AdminMobileRecordCard } from "@/components/admin/admin-mobile-record-card";
 import { AdminPageHeader, AdminPageShell } from "@/components/admin/admin-page-shell";
@@ -23,6 +23,7 @@ import { getMalaysiaDateRangeDefaults } from "@/lib/datetime/date-input";
 import { isInvalidMalaysiaDateRange, isMalaysiaFullDayRange, malaysiaCalendarDateToIso } from "@/lib/datetime/malaysia";
 import { PROMOTION_CAMPAIGN_STATUSES, type PromotionCampaignStatus } from "@/lib/promotion-campaigns/types";
 import { EventLocationsEditor, toLocationPayload, type EditableLocation, type LocationDefaults } from "./event-locations-editor";
+import { EventBoothsPane } from "./event-booths-pane";
 
 type LocationRow = {
   id: string; name: string; address: string | null; lat: number | null; lng: number | null;
@@ -122,13 +123,16 @@ export default function PromotionCampaignsPage() {
   const [hoursTo, setHoursTo] = useState("22:00");
   const [formLocations, setFormLocations] = useState<EditableLocation[]>([]);
   const [openLocationsFor, setOpenLocationsFor] = useState<string | null>(null);
+  const [openBoothsFor, setOpenBoothsFor] = useState<string | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
   const [formLocationEditing, setFormLocationEditing] = useState(false);
   const [listLocationEditing, setListLocationEditing] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [scheduleFilter, setScheduleFilter] = useState("all");
+  // Lists start on events that have not ended; "all" and each schedule state stay selectable.
+  const [scheduleFilter, setScheduleFilter] = useState("not_ended");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(1);
@@ -169,10 +173,11 @@ export default function PromotionCampaignsPage() {
   const rangeInvalid = Boolean(dateFrom && dateTo && dateTo < dateFrom);
   const filteredCampaigns = campaigns.filter(campaign => !rangeInvalid && (!query.trim() || `${campaign.title} ${campaign.slug}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
     && (statusFilter === "all" || campaign.status === statusFilter)
-    && (scheduleFilter === "all" || getAdminEventScheduleStatus(campaign, clock) === scheduleFilter)
+    && (scheduleFilter === "all" || (scheduleFilter === "not_ended" ? getAdminEventScheduleStatus(campaign, clock) !== "ended" : getAdminEventScheduleStatus(campaign, clock) === scheduleFilter))
     && (!dateFrom || malaysiaLocalDateTime(campaign.ends_at).slice(0, 10) >= dateFrom)
     && (!dateTo || malaysiaLocalDateTime(campaign.starts_at).slice(0, 10) <= dateTo));
   const pagedCampaigns = paginateStaffConductRecords(filteredCampaigns, page, pageSize);
+  function pendingBooths(campaign: CampaignRow) { return (campaign.locations ?? []).reduce((sum, location) => sum + (location.registrations?.filter((row) => row.status === "pending").length ?? 0), 0); }
   function canPublishRow(campaign: CampaignRow) { return Boolean(campaign.poster_url && campaign.locations?.some(location => location.status !== "cancelled" && Date.parse(`${location.ends_on}T${location.closes_at.slice(0, 5)}:00+08:00`) > clock.getTime())); }
   function fieldProps(field: string) { return { name: field, disabled: busy || awaitingApproval, "aria-invalid": Boolean(touched[field] && fieldIssues.includes(field)), onBlur: () => setTouched(old => ({ ...old, [field]: true })) }; }
   function fieldError(field: string) { return touched[field] && fieldIssues.includes(field) ? <span role="alert" className="mt-1 block text-xs font-normal text-destructive">{t(`promotionCampaigns.form.fieldErrors.${field}`)}</span> : null; }
@@ -218,6 +223,18 @@ export default function PromotionCampaignsPage() {
     setFormLocations([]);
   }
 
+  function openNewEvent() {
+    if (uploading || childEditing) return;
+    resetForm();
+    setFormOpen(true);
+  }
+
+  async function closeForm() {
+    if (uploading || childEditing || busy || (dirty && !await confirm(t("promotionCampaigns.form.discardConfirm")))) return;
+    resetForm();
+    setFormOpen(false);
+  }
+
   // New locations start on the event's dates and default hours; the admin adjusts per stop.
   function locationDefaultsFor(startsAt: string, endsAt: string): LocationDefaults {
     return { startsOn: startsAt.slice(0, 10), endsOn: endsAt.slice(0, 10), opensAt: hoursFrom || "10:00", closesAt: hoursTo || "22:00" };
@@ -241,6 +258,7 @@ export default function PromotionCampaignsPage() {
     const parsedHours = parseOperatingHours(campaign.operating_hours ?? "");
     setHoursFrom(parsedHours?.from ?? "");
     setHoursTo(parsedHours?.to ?? "");
+    setFormOpen(true);
   }
 
   function updateOperatingHours(nextFrom: string, nextTo: string) {
@@ -325,6 +343,7 @@ export default function PromotionCampaignsPage() {
       if (publish) await publishCampaign(saved, setEditing);
       showFeedback("success", t(publish ? "promotionCampaigns.form.published" : live ? "promotionCampaigns.form.liveSaved" : "promotionCampaigns.form.draftSaved"));
       resetForm();
+      setFormOpen(false);
       await load();
     } catch (reason) {
       await load();
@@ -387,6 +406,18 @@ export default function PromotionCampaignsPage() {
         >
           <MapPin size={14} /> {t("promotionCampaigns.locations.toggle", { count: campaign.locations?.length ?? 0 })}
         </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size={mobile ? "default" : "sm"}
+          className={buttonClassName}
+          disabled={childEditing}
+          aria-expanded={openBoothsFor === campaign.id}
+          onClick={() => setOpenBoothsFor((current) => (current === campaign.id ? null : campaign.id))}
+        >
+          <Store size={14} /> {t("promotionCampaigns.booths.toggle")}
+          {pendingBooths(campaign) > 0 && <span className="rounded-full bg-amber-100 px-1.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-500/15 dark:text-amber-200"><span aria-hidden="true">{pendingBooths(campaign)}</span><span className="sr-only">{t("promotionCampaigns.booths.pending", { count: pendingBooths(campaign) })}</span></span>}
+        </Button>
         {(campaign.status === "draft" || campaign.status === "rejected" || campaign.status === "approved" || campaign.status === "paused") && (
           <Button
             type="button"
@@ -423,7 +454,10 @@ export default function PromotionCampaignsPage() {
       <AdminPageHeader
         eyebrow={<><Megaphone size={15} /> {t("promotionCampaigns.eyebrow")}</>}
         title={t("promotionCampaigns.title")}
-        actions={<Button type="button" variant="outline" onClick={() => void reload()} disabled={loading || refreshing || busy || childEditing}><RefreshCw size={15} /> {t("promotionCampaigns.refresh")}</Button>}
+        actions={<div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" onClick={() => void reload()} disabled={loading || refreshing || busy || childEditing}><RefreshCw size={15} className="vp-ico-spin" /> {t("promotionCampaigns.refresh")}</Button>
+          <Button type="button" onClick={openNewEvent} disabled={loading || forbidden || busy || uploading || childEditing}><Plus size={15} /> {t("promotionCampaigns.actions.newEvent")}</Button>
+        </div>}
       />
       <AdminHubTabs />
 
@@ -431,90 +465,14 @@ export default function PromotionCampaignsPage() {
         <div role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/10 p-5 text-sm text-destructive">{t("promotionCampaigns.errors.forbidden")}</div>
       ) : (
         <>
-          {error && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
-          <form noValidate onSubmit={(event) => void saveDraft(event)} className="space-y-5 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div><h2 className="text-lg font-bold text-foreground">{editing ? t("promotionCampaigns.form.editTitle") : t("promotionCampaigns.form.title")}</h2></div>
-              {editing && <Button type="button" variant="ghost" disabled={childEditing || busy || uploading} onClick={async () => { if (!dirty || await confirm(t("promotionCampaigns.form.discardConfirm"))) resetForm(); }}><X size={15} /> {t("promotionCampaigns.form.cancelEdit")}</Button>}
-            </div>
-            {dirty && <p className="text-xs text-muted-foreground">{t("promotionCampaigns.form.unsaved")}</p>}
-            {awaitingApproval && <p role="status" className="text-sm text-muted-foreground">{t("promotionCampaigns.form.pendingRecovery")}</p>}
-            {live && <p role="status" data-live-event-edit className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">{t("promotionCampaigns.form.liveEditing")}</p>}
-            <div className="grid gap-4 md:grid-cols-2">
-              <label className="text-sm font-semibold text-foreground">{t("promotionCampaigns.form.name")}<Input {...fieldProps("title")} required minLength={3} maxLength={120} value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} className="mt-2 h-10 w-full rounded-lg border border-border bg-background dark:bg-background px-3 font-normal" />{fieldError("title")}</label>
-              <label className="text-sm font-semibold text-foreground">{t("promotionCampaigns.form.slug")}<Input {...fieldProps("slug")} disabled={busy || awaitingApproval || live} required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" minLength={3} maxLength={120} value={form.slug} onChange={(event) => setForm({ ...form, slug: event.target.value.toLowerCase().replace(/\s+/g, "-") })} className="mt-2 h-10 w-full rounded-lg border border-border bg-background dark:bg-background px-3 font-normal" />{fieldError("slug")}</label>
-              <p className="text-xs text-muted-foreground md:col-span-2">{t(live ? "promotionCampaigns.form.slugLocked" : "promotionCampaigns.form.slugHint")} <span className="break-all font-mono">/customer/events/{form.slug || "event-name"}</span></p>
-              <label className="text-sm font-semibold text-foreground md:col-span-2">{t("promotionCampaigns.form.summary")}<Input {...fieldProps("summary")} required minLength={10} maxLength={240} value={form.summary} onChange={(event) => setForm({ ...form, summary: event.target.value })} className="mt-2 h-10 w-full rounded-lg border border-border bg-background dark:bg-background px-3 font-normal" />{fieldError("summary")}</label>
-              <label className="text-sm font-semibold text-foreground md:col-span-2">{t("promotionCampaigns.form.description")}<Textarea {...fieldProps("description")} required minLength={10} maxLength={5000} rows={4} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} className="mt-2 w-full rounded-lg border border-border bg-background dark:bg-background px-3 py-2 font-normal" />{fieldError("description")}</label>
-              <label className="text-sm font-semibold text-foreground">{t("promotionCampaigns.form.startsAt")}<Input {...fieldProps("startsAt")} required type="date" value={form.startsAt} onChange={(event) => setForm({ ...form, startsAt: event.target.value })} className="mt-2 h-10 w-full rounded-lg border border-border bg-background dark:bg-background px-3 font-normal" />{fieldError("startsAt")}</label>
-              <label className="text-sm font-semibold text-foreground">{t("promotionCampaigns.form.endsAt")}<Input {...fieldProps("endsAt")} required type="date" min={form.startsAt || undefined} value={form.endsAt} onChange={(event) => setForm({ ...form, endsAt: event.target.value })} className="mt-2 h-10 w-full rounded-lg border border-border bg-background dark:bg-background px-3 font-normal" />{fieldError("endsAt")}</label>
-              <div className="md:col-span-2">
-                <span className="text-sm font-semibold text-foreground">{t("promotionCampaigns.form.operatingHours")}</span>
-                <p className="mt-1 text-xs text-muted-foreground">{t("promotionCampaigns.form.defaultsHint")}</p>
-                <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                  <label className="text-xs font-semibold text-muted-foreground">{t("promotionCampaigns.form.operatingHoursFrom")}<Input disabled={busy || awaitingApproval} required type="time" value={hoursFrom} onChange={(event) => updateOperatingHours(event.target.value, hoursTo)} className="mt-1 h-10 w-full rounded-lg border border-border bg-background dark:bg-background px-3 font-normal text-foreground" /></label>
-                  <label className="text-xs font-semibold text-muted-foreground">{t("promotionCampaigns.form.operatingHoursTo")}<Input disabled={busy || awaitingApproval} required type="time" value={hoursTo} min={hoursFrom || undefined} onChange={(event) => updateOperatingHours(hoursFrom, event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-border bg-background dark:bg-background px-3 font-normal text-foreground" /></label>
-                </div>
-                {form.operatingHours && <p className="mt-1.5 text-xs text-muted-foreground">{form.operatingHours}</p>}
-                {hoursFrom && hoursTo && hoursTo <= hoursFrom && <p role="alert" className="mt-1.5 text-xs text-destructive">{t("promotionCampaigns.form.invalidOperatingHours")}</p>}
-              </div>
-            </div>
-            <div>
-              <span className="mb-1 block text-sm font-semibold text-foreground">{t("promotionCampaigns.form.poster")}</span>
-              {form.posterUrl ? (
-                <div className="flex items-center gap-3">
-                  <button type="button" aria-label={t("promotionCampaigns.form.previewPoster")} onClick={() => setPreviewUrl(form.posterUrl)} className="rounded-lg border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={form.posterUrl} alt="" className="h-16 w-16 rounded-lg object-cover" />
-                  </button>
-                  {live ? (
-                    // A live event must keep a poster, so it can be replaced but not removed.
-                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-secondary">
-                      {uploading ? <Loader2 className="animate-spin" size={16} aria-hidden="true" /> : <ImagePlus size={16} aria-hidden="true" />}
-                      {t("promotionCampaigns.form.replacePoster")}
-                      <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(event) => void handlePosterChange(event)} disabled={uploading || busy} />
-                    </label>
-                  ) : <Button type="button" variant="destructive" size="sm" disabled={busy || awaitingApproval} onClick={removePoster}><X size={14} aria-hidden="true" /> {t("promotionCampaigns.form.removePoster")}</Button>}
-                </div>
-              ) : (
-                <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-secondary">
-                  {uploading ? <Loader2 className="animate-spin" size={16} aria-hidden="true" /> : <ImagePlus size={16} aria-hidden="true" />}
-                  {t("promotionCampaigns.form.choosePoster")}
-                  <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(event) => void handlePosterChange(event)} disabled={uploading || busy || awaitingApproval} />
-                </label>
-              )}
-            </div>
-            <div className="rounded-xl border border-border p-4">
-              <EventLocationsEditor
-                campaignId={editing?.id ?? null}
-                locations={actualLocations}
-                defaults={locationDefaultsFor(form.startsAt, form.endsAt)}
-                onLocalChange={setFormLocations}
-                onDraftChange={setFormLocationEditing}
-                onSavedLocation={key => setFormLocations(old => old.filter(location => location.key !== key))}
-                disabled={busy || awaitingApproval}
-                onSaved={async () => { await load(); }}
-              />
-            </div>
-            {isInvalidMalaysiaDateRange(form.startsAt, form.endsAt) && <p role="alert" className="text-sm text-destructive">{t("promotionCampaigns.form.invalidRange")}</p>}
-            {!live && <section className="rounded-xl border border-border bg-background p-4" aria-label={t("promotionCampaigns.form.checklistTitle")}>
-              <h3 className="text-sm font-semibold">{t("promotionCampaigns.form.checklistTitle")}</h3>
-              <ul className="mt-2 grid gap-2 text-xs sm:grid-cols-2">{publishChecks.map(check => <li key={check.key} className={check.done ? "text-foreground" : "text-muted-foreground"}>{t(check.done ? "promotionCampaigns.form.checkDone" : "promotionCampaigns.form.checkMissing", { item: t(`promotionCampaigns.form.checks.${check.key}`) })}</li>)}</ul>
-              {!publishReady && <p className="mt-2 text-xs text-muted-foreground">{t("promotionCampaigns.form.completeChecklist")}</p>}
-            </section>}
-            <div className="flex flex-wrap gap-2">
-              <Button type="submit" name="intent" value="draft" variant="outline" disabled={busy || uploading || childEditing || !basicReady || awaitingApproval}><Save size={15} /> {editing ? t("promotionCampaigns.form.saveChanges") : t("promotionCampaigns.form.saveOnly")}</Button>
-              {!live && <Button type="submit" name="intent" value="publish" disabled={busy || uploading || childEditing || !publishReady}><Send size={15} /> {t("promotionCampaigns.form.saveDraft")}</Button>}
-              <span className="self-center text-xs text-muted-foreground">{t("promotionCampaigns.form.timezone")}</span>
-            </div>
-          </form>
+          {error && !formOpen && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
 
           <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
             <div className="border-b border-border px-5 py-4"><h2 className="font-bold text-foreground">{t("promotionCampaigns.list.title")}</h2><p className="mt-1 text-sm text-muted-foreground">{t("promotionCampaigns.list.description", { count: filteredCampaigns.length })}</p></div>
             <div className="p-4"><AdminFilterBar>
               <label className="text-xs text-muted-foreground">{t("promotionCampaigns.list.search")}<input disabled={childEditing} className={`${adminFilterControlClassName} ml-2`} type="search" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} /></label>
               <label className="text-xs text-muted-foreground">{t("promotionCampaigns.list.statusFilter")}<select disabled={childEditing} className={`${adminFilterControlClassName} ml-2`} value={statusFilter} onChange={event => { setStatusFilter(event.target.value); setPage(1); }}><option value="all">{tCommon("filters.all")}</option>{PROMOTION_CAMPAIGN_STATUSES.map(status => <option key={status} value={status}>{t(`promotionCampaigns.status.${status}`)}</option>)}</select></label>
-              <label className="text-xs text-muted-foreground">{t("promotionCampaigns.list.scheduleLabel")}<select disabled={childEditing} className={`${adminFilterControlClassName} ml-2`} value={scheduleFilter} onChange={event => { setScheduleFilter(event.target.value); setPage(1); }}><option value="all">{tCommon("filters.all")}</option>{["unconfigured", "upcoming", "operating", "between_sessions", "ended"].map(status => <option key={status} value={status}>{t(`promotionCampaigns.schedule.${status}`)}</option>)}</select></label>
+              <label className="text-xs text-muted-foreground">{t("promotionCampaigns.list.scheduleLabel")}<select disabled={childEditing} className={`${adminFilterControlClassName} ml-2`} value={scheduleFilter} onChange={event => { setScheduleFilter(event.target.value); setPage(1); }}><option value="all">{tCommon("filters.all")}</option><option value="not_ended">{t("promotionCampaigns.filters.notEnded")}</option>{["unconfigured", "upcoming", "operating", "between_sessions", "ended"].map(status => <option key={status} value={status}>{t(`promotionCampaigns.schedule.${status}`)}</option>)}</select></label>
               <label className="text-xs text-muted-foreground">{t("promotionCampaigns.list.dateFrom")}<input disabled={childEditing} type="date" className={`${adminFilterControlClassName} ml-2`} value={dateFrom} onChange={event => { setDateFrom(event.target.value); setPage(1); }} /></label>
               <label className="text-xs text-muted-foreground">{t("promotionCampaigns.list.dateTo")}<input disabled={childEditing} type="date" className={`${adminFilterControlClassName} ml-2`} min={dateFrom || undefined} value={dateTo} onChange={event => { setDateTo(event.target.value); setPage(1); }} /></label>
               <select disabled={childEditing} aria-label={t("ui.pagination.perPage", { count: pageSize })} className={adminFilterControlClassName} value={pageSize} onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }}>{[15,25,50].map(size => <option key={size} value={size}>{t("ui.pagination.perPage", { count: size })}</option>)}</select>
@@ -580,6 +538,15 @@ export default function PromotionCampaignsPage() {
                     {renderCampaignActions(campaign, false)}
                   </article>
 
+                  {openBoothsFor === campaign.id && (
+                    <div className="mx-4 mb-4 rounded-xl border border-border bg-background p-4 xl:mx-5">
+                      <EventBoothsPane
+                        campaignId={campaign.id}
+                        locations={campaign.locations ?? []}
+                        onChanged={() => void load()}
+                      />
+                    </div>
+                  )}
                   {openLocationsFor === campaign.id && (
                     <div className="mx-4 mb-4 rounded-xl border border-border bg-background p-4 xl:mx-5">
                       <EventLocationsEditor
@@ -597,6 +564,90 @@ export default function PromotionCampaignsPage() {
             })}</div>}
             <Pagination currentPage={pagedCampaigns.page} totalPages={pagedCampaigns.totalPages} totalItems={filteredCampaigns.length} pageSize={pageSize} onPageChange={setPage} disabled={childEditing} className="mt-0 border-t border-border px-5 py-3" />
           </section>
+
+          <Dialog open={formOpen} onOpenChange={(open) => { if (!open) void closeForm(); }}>
+            <DialogContent hideCloseButton className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+              <form noValidate onSubmit={(event) => void saveDraft(event)} className="flex min-h-0 flex-1 flex-col">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4 sm:px-6">
+                  <DialogTitle className="text-lg font-bold text-foreground">{editing ? t("promotionCampaigns.form.editTitle") : t("promotionCampaigns.form.title")}</DialogTitle>
+                  <Button type="button" variant="ghost" disabled={childEditing || busy || uploading} onClick={() => void closeForm()}><X size={15} /> {editing ? t("promotionCampaigns.form.cancelEdit") : tCommon("actions.cancel")}</Button>
+                </div>
+                <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">
+                {error && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
+                {dirty && <p className="text-xs text-muted-foreground">{t("promotionCampaigns.form.unsaved")}</p>}
+                {awaitingApproval && <p role="status" className="text-sm text-muted-foreground">{t("promotionCampaigns.form.pendingRecovery")}</p>}
+                {live && <p role="status" data-live-event-edit className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">{t("promotionCampaigns.form.liveEditing")}</p>}
+                <div className="grid gap-4 md:grid-cols-2">
+                  <label className="text-sm font-semibold text-foreground">{t("promotionCampaigns.form.name")}<Input {...fieldProps("title")} required minLength={3} maxLength={120} value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} className="mt-2 h-10 w-full rounded-lg border border-border bg-background dark:bg-background px-3 font-normal" />{fieldError("title")}</label>
+                  <label className="text-sm font-semibold text-foreground">{t("promotionCampaigns.form.slug")}<Input {...fieldProps("slug")} disabled={busy || awaitingApproval || live} required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" minLength={3} maxLength={120} value={form.slug} onChange={(event) => setForm({ ...form, slug: event.target.value.toLowerCase().replace(/\s+/g, "-") })} className="mt-2 h-10 w-full rounded-lg border border-border bg-background dark:bg-background px-3 font-normal" />{fieldError("slug")}</label>
+                  <p className="text-xs text-muted-foreground md:col-span-2">{t(live ? "promotionCampaigns.form.slugLocked" : "promotionCampaigns.form.slugHint")} <span className="break-all font-mono">/customer/events/{form.slug || "event-name"}</span></p>
+                  <label className="text-sm font-semibold text-foreground md:col-span-2">{t("promotionCampaigns.form.summary")}<Input {...fieldProps("summary")} required minLength={10} maxLength={240} value={form.summary} onChange={(event) => setForm({ ...form, summary: event.target.value })} className="mt-2 h-10 w-full rounded-lg border border-border bg-background dark:bg-background px-3 font-normal" />{fieldError("summary") ?? <span className="mt-1 block text-xs font-normal text-muted-foreground">{t("promotionCampaigns.form.hints.summary")}</span>}</label>
+                  <label className="text-sm font-semibold text-foreground md:col-span-2">{t("promotionCampaigns.form.description")}<Textarea {...fieldProps("description")} required minLength={10} maxLength={5000} rows={4} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} className="mt-2 w-full rounded-lg border border-border bg-background dark:bg-background px-3 py-2 font-normal" />{fieldError("description") ?? <span className="mt-1 block text-xs font-normal text-muted-foreground">{t("promotionCampaigns.form.hints.description")}</span>}</label>
+                  <label className="text-sm font-semibold text-foreground">{t("promotionCampaigns.form.startsAt")}<Input {...fieldProps("startsAt")} required type="date" value={form.startsAt} onChange={(event) => setForm({ ...form, startsAt: event.target.value })} className="mt-2 h-10 w-full rounded-lg border border-border bg-background dark:bg-background px-3 font-normal" />{fieldError("startsAt")}</label>
+                  <label className="text-sm font-semibold text-foreground">{t("promotionCampaigns.form.endsAt")}<Input {...fieldProps("endsAt")} required type="date" min={form.startsAt || undefined} value={form.endsAt} onChange={(event) => setForm({ ...form, endsAt: event.target.value })} className="mt-2 h-10 w-full rounded-lg border border-border bg-background dark:bg-background px-3 font-normal" />{fieldError("endsAt")}</label>
+                  <div className="md:col-span-2">
+                    <span className="text-sm font-semibold text-foreground">{t("promotionCampaigns.form.operatingHours")}</span>
+                    <p className="mt-1 text-xs text-muted-foreground">{t("promotionCampaigns.form.defaultsHint")}</p>
+                    <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                      <label className="text-xs font-semibold text-muted-foreground">{t("promotionCampaigns.form.operatingHoursFrom")}<Input disabled={busy || awaitingApproval} required type="time" value={hoursFrom} onChange={(event) => updateOperatingHours(event.target.value, hoursTo)} className="mt-1 h-10 w-full rounded-lg border border-border bg-background dark:bg-background px-3 font-normal text-foreground" /></label>
+                      <label className="text-xs font-semibold text-muted-foreground">{t("promotionCampaigns.form.operatingHoursTo")}<Input disabled={busy || awaitingApproval} required type="time" value={hoursTo} min={hoursFrom || undefined} onChange={(event) => updateOperatingHours(hoursFrom, event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-border bg-background dark:bg-background px-3 font-normal text-foreground" /></label>
+                    </div>
+                    {form.operatingHours && <p className="mt-1.5 text-xs text-muted-foreground">{form.operatingHours}</p>}
+                    {hoursFrom && hoursTo && hoursTo <= hoursFrom && <p role="alert" className="mt-1.5 text-xs text-destructive">{t("promotionCampaigns.form.invalidOperatingHours")}</p>}
+                  </div>
+                </div>
+                <div>
+                  <span className="mb-1 block text-sm font-semibold text-foreground">{t("promotionCampaigns.form.poster")}</span>
+                  {form.posterUrl ? (
+                    <div className="flex items-center gap-3">
+                      <button type="button" aria-label={t("promotionCampaigns.form.previewPoster")} onClick={() => setPreviewUrl(form.posterUrl)} className="rounded-lg border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={form.posterUrl} alt="" className="h-16 w-16 rounded-lg object-cover" />
+                      </button>
+                      {live ? (
+                        // A live event must keep a poster, so it can be replaced but not removed.
+                        <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-secondary">
+                          {uploading ? <Loader2 className="animate-spin" size={16} aria-hidden="true" /> : <ImagePlus size={16} aria-hidden="true" />}
+                          {t("promotionCampaigns.form.replacePoster")}
+                          <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(event) => void handlePosterChange(event)} disabled={uploading || busy} />
+                        </label>
+                      ) : <Button type="button" variant="destructive" size="sm" disabled={busy || awaitingApproval} onClick={removePoster}><X size={14} aria-hidden="true" /> {t("promotionCampaigns.form.removePoster")}</Button>}
+                    </div>
+                  ) : (
+                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-secondary">
+                      {uploading ? <Loader2 className="animate-spin" size={16} aria-hidden="true" /> : <ImagePlus size={16} aria-hidden="true" />}
+                      {t("promotionCampaigns.form.choosePoster")}
+                      <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(event) => void handlePosterChange(event)} disabled={uploading || busy || awaitingApproval} />
+                    </label>
+                  )}
+                </div>
+                <div className="rounded-xl border border-border p-4">
+                  <EventLocationsEditor
+                    campaignId={editing?.id ?? null}
+                    locations={actualLocations}
+                    defaults={locationDefaultsFor(form.startsAt, form.endsAt)}
+                    onLocalChange={setFormLocations}
+                    onDraftChange={setFormLocationEditing}
+                    onSavedLocation={key => setFormLocations(old => old.filter(location => location.key !== key))}
+                    disabled={busy || awaitingApproval}
+                    onSaved={async () => { await load(); }}
+                  />
+                </div>
+                {isInvalidMalaysiaDateRange(form.startsAt, form.endsAt) && <p role="alert" className="text-sm text-destructive">{t("promotionCampaigns.form.invalidRange")}</p>}
+                {!live && <section className="rounded-xl border border-border bg-background p-4" aria-label={t("promotionCampaigns.form.checklistTitle")}>
+                  <h3 className="text-sm font-semibold">{t("promotionCampaigns.form.checklistTitle")}</h3>
+                  <ul className="mt-2 grid gap-2 text-xs sm:grid-cols-2">{publishChecks.map(check => <li key={check.key} className={check.done ? "text-foreground" : "text-muted-foreground"}>{t(check.done ? "promotionCampaigns.form.checkDone" : "promotionCampaigns.form.checkMissing", { item: t(`promotionCampaigns.form.checks.${check.key}`) })}</li>)}</ul>
+                  {!publishReady && <p className="mt-2 text-xs text-muted-foreground">{t("promotionCampaigns.form.completeChecklist")}</p>}
+                </section>}
+                </div>
+                <div className="flex flex-wrap gap-2 border-t border-border px-5 py-4 sm:px-6">
+                  <Button type="submit" name="intent" value="draft" variant="outline" disabled={busy || uploading || childEditing || !basicReady || awaitingApproval}><Save size={15} /> {editing ? t("promotionCampaigns.form.saveChanges") : t("promotionCampaigns.form.saveOnly")}</Button>
+                  {!live && <Button type="submit" name="intent" value="publish" disabled={busy || uploading || childEditing || !publishReady}><Send size={15} /> {t("promotionCampaigns.form.saveDraft")}</Button>}
+                  <span className="self-center text-xs text-muted-foreground">{t("promotionCampaigns.form.timezone")}</span>
+                </div>
+              </form>
+            </DialogContent>
+          </Dialog>
 
           <Dialog open={Boolean(previewUrl)} onOpenChange={(open) => { if (!open) setPreviewUrl(null); }}>
             <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain sm:max-w-xl">

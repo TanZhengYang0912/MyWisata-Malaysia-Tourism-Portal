@@ -5,6 +5,8 @@ export type AdminHubTabDefinition = {
   label: string;
   labelKey: string;
   href: string;
+  /** Still part of the hub (sidebar merge, route lookup) but not shown in the tab strip. */
+  hideFromTabStrip?: true;
 };
 
 export type AdminHubDefinition = {
@@ -44,10 +46,12 @@ export const ADMIN_HUBS: readonly AdminHubDefinition[] = [
         label: "Event Stalls",
         labelKey: "navigation.Event Registrations",
         href: "/admin/event-registrations",
+        // Booths are reviewed inside each event; the list page stays reachable by link.
+        hideFromTabStrip: true,
       },
       {
         moduleKey: "event_promotions",
-        label: "Event Ads",
+        label: "External Ads",
         labelKey: "navigation.Event Promos",
         href: "/admin/event-promotions",
       },

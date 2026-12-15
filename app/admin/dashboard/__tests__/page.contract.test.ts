@@ -36,4 +36,17 @@ describe('admin approval overview workbench', () => {
     expect(pageSource).toContain('translate("withdrawals.age.lessThanHour")');
     expect(pageSource).toContain('translate("withdrawals.age.daysHours"');
   });
+
+  it('shows platform sales and events only to staff whose permissions the APIs accept', () => {
+    const panels = readFileSync(resolve(process.cwd(), 'app/admin/dashboard/dashboard-panels.tsx'), 'utf8');
+    expect(pageSource).toContain('const canSeePlatformSales = staffPermissionKeys.includes("admin.reconciliation.manage");');
+    expect(pageSource).toContain('{canSeePlatformSales && <PlatformPerformanceCard');
+    expect(pageSource).toContain('const canSeeEvents = staffPermissionKeys.includes("admin.promotion_campaign.manage");');
+    expect(pageSource).toContain('{canSeeEvents && <EventSpotlightCard />}');
+    expect(pageSource).toContain('DASHBOARD_KPI_CARD');
+    expect(panels).toContain('/api/admin/dashboard/platform-sales?range=${next}');
+    expect(panels).toContain('request.current?.abort();');
+    expect(panels).toContain('<LazySalesChart');
+    expect(panels).toContain('staticMetrics={[');
+  });
 });

@@ -637,6 +637,7 @@ export const CAPABILITY_REGISTRY: AdminCapability[] = [
     path: '/admin/event-registrations',
     role: 'super_admin',
     actions: [
+      'On the Events page, open an event\'s Booths pane to see its stall applications grouped by location, and open one to review it in a dialog; the full stalls list stays at this path',
       'Filter registrations by status and open one to see the stall description, image, items with prices and daily quantities, and pickup times',
       'Approve a pending registration by confirming a booth number',
       'Reject it, or request changes so the vendor can edit and resubmit',
@@ -657,13 +658,13 @@ export const CAPABILITY_REGISTRY: AdminCapability[] = [
   },
   {
     name: 'event_promotions',
-    title: 'Event Ads',
+    title: 'External Ads',
     description:
       'Reviewing vendor-paid event promotions (outside events vendors advertise on the home page), pausing or resuming paid ones, and setting the promotion price and daily capacity.',
     path: '/admin/event-promotions',
     role: 'admin_or_approver',
     actions: [
-      'Filter promotions by status and open one to see its details, dates and image',
+      'Filter promotions by status and open one to review its details, dates and image in a dialog',
       'Approve, reject, or request changes; after approval the vendor pays to go live',
       'Pause or resume a paid promotion',
       'Change the cost per day and the maximum number of promotions running on the same day',
