@@ -3589,6 +3589,10 @@
       "codeCopied": "已复制",
       "copyCodeFailed": "复制失败，请手动输入。",
       "noActiveQr": "当前没有可用的领取码",
+      "orderTitle": "订单取货二维码",
+      "orderHint": "在每家店出示",
+      "orderQrAlt": "订单取货二维码",
+      "useOrderQr": "请使用上方的订单二维码",
       "quantity_one": "数量：{{count}} 件",
       "quantity_other": "数量：{{count}} 件",
       "status": {

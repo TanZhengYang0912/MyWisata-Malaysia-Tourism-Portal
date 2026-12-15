@@ -126,7 +126,9 @@ export type ResolvedCustomerPassItem =
     };
 
 export type StationPassScope =
-  | { mode: "outlet"; vendorId: string; outletId: string }
+  // orderId: an order QR (O- code). Only that order's retail and food pickups
+  // at this outlet; no tickets or vouchers, and no customer-wide lookup.
+  | { mode: "outlet"; vendorId: string; outletId: string; orderId?: string }
   | { mode: "event"; vendorId: string; eventLocationId: string; pickupDate: string };
 
 export interface ResolvedCustomerPassAtStation {
@@ -137,6 +139,8 @@ export interface ResolvedCustomerPassAtStation {
   outletId: string | null;
   pickupDate: string | null;
   items: ResolvedCustomerPassItem[];
+  /** Set when the scan was an order QR (O- code) rather than My Pass. */
+  orderDisplayId?: string | null;
 }
 
 export class CustomerPassAggregatorError extends Error {
@@ -594,12 +598,14 @@ export async function loadCustomerActivePassOverview(
 
 export async function resolveCustomerPassAtStation(
   serviceDb: SupabaseClient,
-  userId: string,
+  userId: string | null,
   scope: StationPassScope,
   nowMs = Date.now(),
 ): Promise<ResolvedCustomerPassAtStation> {
   const [{ data: userRow, error: userError }, { data: vendorRow, error: vendorError }] = await Promise.all([
-    serviceDb.from("users").select("id,full_name,display_name,email").eq("id", userId).maybeSingle(),
+    userId
+      ? serviceDb.from("users").select("id,full_name,display_name,email").eq("id", userId).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
     serviceDb.from("vendors").select("id,name,status").eq("id", scope.vendorId).maybeSingle(),
   ]);
 
@@ -704,6 +710,10 @@ export async function resolveCustomerPassAtStation(
   }
 
   // Outlet mode: strictly scoped to (scope.vendorId, scope.outletId)
+  const orderScope = scope.orderId ?? null;
+  if (!orderScope && !userId) {
+    throw new CustomerPassAggregatorError("INVALID_CUSTOMER_PASS", "This customer pass code is invalid", 400);
+  }
   const [
     { data: outletRow, error: outletError },
     { data: voucherClaims, error: claimsError },
@@ -716,21 +726,25 @@ export async function resolveCustomerPassAtStation(
       .eq("id", scope.outletId)
       .eq("vendor_id", scope.vendorId)
       .maybeSingle(),
-    serviceDb
-      .from("customer_voucher_claims")
-      .select("id,voucher_id,status,expires_at,vouchers!inner(id,vendor_id,outlet_id,code,name,voucher_type,discount_value,valid_from,valid_until,redemption_mode,is_active,review_status,outlets(id,name,vendor_id,status),vendors(id,name,status))")
-      .eq("user_id", userId)
-      .eq("status", "claimed")
-      .eq("vouchers.vendor_id", scope.vendorId),
+    orderScope || !userId
+      ? Promise.resolve({ data: [], error: null })
+      : serviceDb
+        .from("customer_voucher_claims")
+        .select("id,voucher_id,status,expires_at,vouchers!inner(id,vendor_id,outlet_id,code,name,voucher_type,discount_value,valid_from,valid_until,redemption_mode,is_active,review_status,outlets(id,name,vendor_id,status),vendors(id,name,status))")
+        .eq("user_id", userId)
+        .eq("status", "claimed")
+        .eq("vouchers.vendor_id", scope.vendorId),
     serviceDb
       .from("order_items")
       .select("id,order_id,vendor_id,outlet_id,product_name,variant_name,quantity,food_fulfilment_mode,food_qr_scanned_at,retail_qr_scanned_at,fulfil_status,event_location_id,event_listing_id,pickup_date,pickup_slot_id,slot_starts_at,orders!inner(id,status,user_id),products(requires_booking,product_type,categories(slug),product_places(relation_type)),outlets(id,name,status,vendor_id,vendors!outlets_vendor_id_fkey(id,name,status)),vendors(id,name,status)")
-      .eq("orders.user_id", userId)
+      .eq(orderScope ? "order_id" : "orders.user_id", orderScope ?? userId)
       .in("orders.status", [...PAID_ORDER_STATES])
       .eq("vendor_id", scope.vendorId)
       .eq("outlet_id", scope.outletId)
       .neq("fulfil_status", "cancelled"),
-    serviceDb
+    orderScope || !userId
+      ? Promise.resolve({ data: [], error: null })
+      : serviceDb
       .from("bookings")
       .select("id,slot_id,status,order_items!inner(id,order_id,vendor_id,outlet_id,quantity,product_name,orders!inner(id,status,user_id),products(requires_booking,product_places(relation_type)),outlets(id,name,status,vendor_id,vendors!outlets_vendor_id_fkey(id,name,status))),ticket_passes(id,policy,entry_limit,entries_used,status,valid_from,valid_until)")
       .eq("order_items.orders.user_id", userId)

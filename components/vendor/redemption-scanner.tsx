@@ -999,7 +999,7 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
                           {t("ui.scanner.reviewBeforeConfirm")}
                         </p>
                         <span className="rounded-md bg-card px-2 py-0.5 text-[10px] font-bold uppercase text-primary">
-                          {result.kind === "customer_pass" ? t("ui.scanner.customerPassKind") : result.kind === "voucher" ? t("ui.scanner.voucherKind") : result.kind === "food_order" ? t("ui.scanner.foodOrderKind") : result.kind === "event_pickup" ? t("ui.scanner.eventPickupKind") : result.kind === "retail_pickup" ? t("ui.scanner.retailPickupKind") : t("ui.scanner.ticketKind")}
+                          {result.kind === "customer_pass" ? (result.orderDisplayId ? t("ui.scanner.orderPassKind") : t("ui.scanner.customerPassKind")) : result.kind === "voucher" ? t("ui.scanner.voucherKind") : result.kind === "food_order" ? t("ui.scanner.foodOrderKind") : result.kind === "event_pickup" ? t("ui.scanner.eventPickupKind") : result.kind === "retail_pickup" ? t("ui.scanner.retailPickupKind") : t("ui.scanner.ticketKind")}
                         </span>
                       </div>
 
@@ -1009,6 +1009,7 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
                             <h2 className="text-lg font-semibold text-foreground">{result.customerName}</h2>
                             <p className="mt-0.5 text-xs text-muted-foreground">
                               {result.stationName}
+                              {result.orderDisplayId ? ` · ${result.orderDisplayId}` : ""}
                               {result.pickupDate ? ` · ${result.pickupDate}` : ""}
                             </p>
                           </div>

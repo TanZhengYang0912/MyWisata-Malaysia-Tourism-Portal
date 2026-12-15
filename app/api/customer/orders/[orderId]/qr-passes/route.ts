@@ -3,9 +3,8 @@ import { authorizeOrder } from '@/lib/checkout/order-access';
 import { apiFail } from "@/lib/validation/schemas";
 import { signTicketPassToken } from "@/lib/tickets/tokens";
 import { isTicketEligibleProduct } from "@/lib/tickets/product-ticket-policy";
-import { loadOrderPickupPasses, loadOrCreateEventPickupCodes, loadOrCreateFoodPickupCodes, loadOrCreateRetailPickupCodes, loadOrCreateTicketPickupCodes, OrderPickupPassError } from "@/lib/checkout/order-pickup-passes";
+import { loadOrderPickupPasses, loadOrCreateEventPickupCodes, loadOrCreateOrderPickupCode, loadOrCreateTicketPickupCodes, OrderPickupPassError } from "@/lib/checkout/order-pickup-passes";
 import { formatPickupCode } from "@/lib/pickup-code";
-import { formatRetailPickupCode } from "@/lib/orders/retail-pickup-code";
 import { createServiceClient } from "@/lib/supabase/service";
 
 interface Props { params: Promise<{ orderId: string }> }
@@ -124,11 +123,13 @@ export async function GET(request: Request, { params }: Props) {
     const pendingRetailItemIds = passes.retailPickups
       .filter((pass) => pass.status === "pending")
       .map((pass) => pass.orderItemId);
-    const [ticketCodesByPassId, foodCodesByOutletId, eventCodesByGroupKey, codesByOrderItemId] = await Promise.all([
+    // Retail and food pickups share one order code (O-); the scanner shows each
+    // outlet only its own items. Older P-/F- codes stay valid at the scanner.
+    const hasOrderPickups = pendingFoodOutletIds.length > 0 || pendingRetailItemIds.length > 0;
+    const [ticketCodesByPassId, eventCodesByGroupKey, orderCode] = await Promise.all([
       loadOrCreateTicketPickupCodes(service, activeTicketPassIds),
-      loadOrCreateFoodPickupCodes(service, orderId, pendingFoodOutletIds),
       loadOrCreateEventPickupCodes(service, pendingEventGroups),
-      loadOrCreateRetailPickupCodes(service, pendingRetailItemIds),
+      hasOrderPickups ? loadOrCreateOrderPickupCode(service, orderId) : Promise.resolve(null),
     ]);
     const issuedTickets = tickets.map(({ bookingStatus, ticketPassId, ...ticket }) => ({
       ...ticket,
@@ -142,9 +143,8 @@ export async function GET(request: Request, { params }: Props) {
     }));
     const foodOrders = passes.foodOrders.map(({ codeEligible, ...pass }) => ({
       ...pass,
-      foodCode: pass.status === "pending" && codeEligible && foodCodesByOutletId.has(pass.outletId)
-        ? formatPickupCode(foodCodesByOutletId.get(pass.outletId) as string, "food")
-        : null,
+      foodCode: null,
+      orderPickup: pass.status === "pending" && codeEligible,
     }));
     const eventPickupsWithCodes = passes.eventPickups.map(({ codeContext, ...pass }) => ({
       ...pass,
@@ -154,11 +154,17 @@ export async function GET(request: Request, { params }: Props) {
     }));
     const retailPickups = passes.retailPickups.map((pass) => ({
       ...pass,
-      retailCode: pass.status === "pending" && codesByOrderItemId.has(pass.orderItemId)
-        ? formatRetailPickupCode(codesByOrderItemId.get(pass.orderItemId) as string)
-        : null,
+      retailCode: null,
+      orderPickup: pass.status === "pending",
     }));
-    return guestPrivateResponse({ tickets: issuedTickets, ...passes, foodOrders, eventPickups: eventPickupsWithCodes, retailPickups });
+    return guestPrivateResponse({
+      tickets: issuedTickets,
+      ...passes,
+      foodOrders,
+      eventPickups: eventPickupsWithCodes,
+      retailPickups,
+      orderCode: orderCode ? formatPickupCode(orderCode, "order") : null,
+    });
   } catch (error) {
     if (error instanceof OrderPickupPassError) {
       return apiFail(error.code, error.message, error.code === "DB_ERROR" ? 500 : 409);

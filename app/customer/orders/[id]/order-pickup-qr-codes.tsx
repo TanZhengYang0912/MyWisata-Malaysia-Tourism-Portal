@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
-import { CalendarDays, CheckCircle2, Clock3, RefreshCw, ShoppingBag, Ticket } from "lucide-react";
+import { CalendarDays, CheckCircle2, Clock3, QrCode, RefreshCw, ShoppingBag, Ticket } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { CustomerQrPassCard } from "@/components/customer/customer-qr-pass-card";
 import { BookingQrCode } from "@/components/customer/booking-qr-code";
@@ -17,6 +17,7 @@ import { getCustomerPassQrOptions } from "@/lib/customer/pass-qr-options";
 type FoodPass = {
   outletId: string; outletName: string; vendorName: string; mode: "dine_in" | "takeaway";
   status: "pending" | "checked_in" | "fulfilled"; items: { name: string; variant: string | null; quantity: number }[]; foodToken: string; foodCode: string | null;
+  orderPickup?: boolean;
 };
 type TicketPresentation = {
   bookingId: string;
@@ -50,8 +51,9 @@ type RetailPass = {
   orderItemId: string; vendorName: string; outletName: string;
   status: "pending" | "collected" | "legacy_completed" | "refund_paused" | "unavailable";
   quantity: number; name: string; variant: string | null; retailToken: string | null; retailCode: string | null;
+  orderPickup?: boolean;
 };
-type PickupData = { tickets: TicketPass[]; foodOrders: Array<FoodPass & { qr: string }>; eventPickups: Array<EventPass & { qr: string }>; retailPickups: Array<RetailPass & { qr: string }> };
+type PickupData = { tickets: TicketPass[]; foodOrders: Array<FoodPass & { qr: string }>; eventPickups: Array<EventPass & { qr: string }>; retailPickups: Array<RetailPass & { qr: string }>; orderCode: string | null; orderQr: string };
 
 export function OrderPickupQrCodes({ orderId, tickets: ticketPresentations = [] }: { orderId: string; tickets?: TicketPresentation[] }) {
   const { t } = useTranslation("customer");
@@ -72,9 +74,10 @@ export function OrderPickupQrCodes({ orderId, tickets: ticketPresentations = [] 
     setErrorOwnerKey(null);
     try {
       const response = await fetch(`/api/customer/orders/${encodeURIComponent(orderId)}/qr-passes`, { cache: "no-store", signal: controller.signal });
-      const payload = await response.json() as { data?: { tickets?: TicketPass[]; foodOrders?: FoodPass[]; eventPickups?: EventPass[]; retailPickups?: RetailPass[] } };
+      const payload = await response.json() as { data?: { tickets?: TicketPass[]; foodOrders?: FoodPass[]; eventPickups?: EventPass[]; retailPickups?: RetailPass[]; orderCode?: string | null } };
       if (!response.ok || !payload.data) throw new Error("pickup_passes_unavailable");
-      const [foodOrders, eventPickups, retailPickups] = await Promise.all([
+      const orderCode = payload.data.orderCode ?? null;
+      const [foodOrders, eventPickups, retailPickups, orderQr] = await Promise.all([
         Promise.all((payload.data.foodOrders ?? []).map(async (pass) => pass.status === "pending" && pass.foodCode
           ? ({ ...pass, qr: await QRCode.toDataURL(pass.foodCode.replace(/-/g, ""), getCustomerPassQrOptions(512)) })
           : ({ ...pass, qr: "" }))),
@@ -84,9 +87,10 @@ export function OrderPickupQrCodes({ orderId, tickets: ticketPresentations = [] 
         Promise.all((payload.data.retailPickups ?? []).map(async (pass) => pass.retailToken && pass.retailCode
           ? ({ ...pass, qr: await QRCode.toDataURL(pass.retailCode.replace(/-/g, ""), getCustomerPassQrOptions(512)) })
           : ({ ...pass, qr: "" }))),
+        orderCode ? QRCode.toDataURL(orderCode.replace(/-/g, ""), getCustomerPassQrOptions(512)) : Promise.resolve(""),
       ]);
       if (requestId === requestRef.current && !controller.signal.aborted) {
-        setData({ ownerKey, value: { tickets: payload.data.tickets ?? [], foodOrders, eventPickups, retailPickups } });
+        setData({ ownerKey, value: { tickets: payload.data.tickets ?? [], foodOrders, eventPickups, retailPickups, orderCode, orderQr } });
       }
     } catch {
       if (!controller.signal.aborted && requestId === requestRef.current) {
@@ -147,11 +151,14 @@ export function OrderPickupQrCodes({ orderId, tickets: ticketPresentations = [] 
   const hasFood = currentData.foodOrders.length > 0;
   const hasEvents = currentData.eventPickups.length > 0;
   const hasRetail = currentData.retailPickups.length > 0;
+  const hasOrderQr = Boolean(currentData.orderCode && currentData.orderQr);
   if (!hasTickets && !hasFood && !hasEvents && !hasRetail) return null;
 
   // Render ONE single refresh action on the first visible pass group so the page
   // never repeats three identical Refresh buttons that call the same handler.
-  const firstGroup: "tickets" | "food" | "events" | "retail" = hasTickets
+  const firstGroup: "order" | "tickets" | "food" | "events" | "retail" = hasOrderQr
+    ? "order"
+    : hasTickets
     ? "tickets"
     : hasFood
       ? "food"
@@ -174,6 +181,24 @@ export function OrderPickupQrCodes({ orderId, tickets: ticketPresentations = [] 
 
   return (
     <div className="space-y-5">
+      {hasOrderQr && currentData.orderCode && (
+        <CustomerQrPassSection
+          headingId="order-pickup-qr-heading"
+          title={t("ui.pickupPasses.orderTitle")}
+          tone="retail"
+          icon={<QrCode size={16} aria-hidden="true" />}
+          action={refreshAction(t("ui.pickupPasses.orderTitle"))}
+        >
+          <CustomerQrPassCard
+            title={t("ui.pickupPasses.orderHint")}
+            mobileStacked
+            qr={<EnlargeableQrCode src={currentData.orderQr} alt={t("ui.pickupPasses.orderQrAlt")} />}
+          >
+            <PickupCodeCopy code={currentData.orderCode} />
+          </CustomerQrPassCard>
+        </CustomerQrPassSection>
+      )}
+
       {hasTickets && (
         <CustomerQrPassSection
           headingId="entry-pass-heading"
@@ -228,6 +253,7 @@ export function OrderPickupQrCodes({ orderId, tickets: ticketPresentations = [] 
           onRefresh={() => void refresh()}
           parentRefreshing={loading}
           hideAction={firstGroup !== "food"}
+          orderQrShown={hasOrderQr}
         />
       )}
 
@@ -252,10 +278,11 @@ export function OrderPickupQrCodes({ orderId, tickets: ticketPresentations = [] 
         >
           {currentData.retailPickups.map((pass) => {
             const collectible = pass.status === "pending" && Boolean(pass.retailToken && pass.retailCode);
+            const usesOrderQr = pass.status === "pending" && Boolean(pass.orderPickup && hasOrderQr);
             const complete = pass.status === "collected" || pass.status === "legacy_completed";
             const statusTone = complete
               ? { dot: "bg-emerald-500", bg: "bg-emerald-50/90 dark:bg-emerald-950/40", text: "text-emerald-700 dark:text-emerald-300" }
-              : collectible
+              : collectible || usesOrderQr
                 ? { dot: "bg-amber-500", bg: "bg-amber-50/90 dark:bg-amber-950/40", text: "text-amber-700 dark:text-amber-300" }
                 : { dot: "bg-slate-400", bg: "bg-slate-100/90 dark:bg-muted", text: "text-muted-foreground" };
 
@@ -273,7 +300,7 @@ export function OrderPickupQrCodes({ orderId, tickets: ticketPresentations = [] 
                       {complete
                         ? <CheckCircle2 size={18} aria-hidden="true" className="text-emerald-600 dark:text-emerald-400" />
                         : <Clock3 size={18} aria-hidden="true" className="text-muted-foreground" />}
-                      <span className="max-w-[12ch] leading-snug">{t("ui.pickupPasses.noActiveQr")}</span>
+                      <span className="max-w-[12ch] leading-snug">{t(usesOrderQr ? "ui.pickupPasses.useOrderQr" : "ui.pickupPasses.noActiveQr")}</span>
                     </div>
                   )
                 }

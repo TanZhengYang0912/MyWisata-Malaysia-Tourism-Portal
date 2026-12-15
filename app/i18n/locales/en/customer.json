@@ -3589,6 +3589,10 @@
       "codeCopied": "Copied",
       "copyCodeFailed": "Could not copy the pickup code.",
       "noActiveQr": "No active collection code",
+      "orderTitle": "Order pickup QR",
+      "orderHint": "Show at each shop",
+      "orderQrAlt": "Order pickup QR code",
+      "useOrderQr": "Use the order QR above",
       "quantity_one": "Quantity: {{count}} item",
       "quantity_other": "Quantity: {{count}} items",
       "status": {

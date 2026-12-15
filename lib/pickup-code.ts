@@ -1,15 +1,16 @@
 import "server-only";
 import { randomInt } from "node:crypto";
 
-export type PickupCodeKind = "retail" | "event" | "ticket" | "food";
+export type PickupCodeKind = "retail" | "event" | "ticket" | "food" | "order";
 
 const PICKUP_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const PICKUP_CODE_PREFIXES: Record<PickupCodeKind, string> = { retail: "P", event: "E", ticket: "T", food: "F" };
+const PICKUP_CODE_PREFIXES: Record<PickupCodeKind, string> = { retail: "P", event: "E", ticket: "T", food: "F", order: "O" };
 const PICKUP_CODE_PATTERNS: Record<PickupCodeKind, RegExp> = {
   retail: /^P[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{10}$/,
   event: /^E[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{10}$/,
   ticket: /^T[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{10}$/,
   food: /^F[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{10}$/,
+  order: /^O[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{10}$/,
 };
 
 export function createPickupCode(kind: PickupCodeKind) {

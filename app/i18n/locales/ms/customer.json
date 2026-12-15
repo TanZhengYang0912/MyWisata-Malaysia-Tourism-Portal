@@ -3589,6 +3589,10 @@
       "codeCopied": "Disalin",
       "copyCodeFailed": "Kod pengambilan tidak dapat disalin.",
       "noActiveQr": "Tiada kod pengambilan aktif",
+      "orderTitle": "QR ambil pesanan",
+      "orderHint": "Tunjukkan di setiap kedai",
+      "orderQrAlt": "Kod QR ambil pesanan",
+      "useOrderQr": "Guna QR pesanan di atas",
       "quantity_one": "Kuantiti: {{count}} item",
       "quantity_other": "Kuantiti: {{count}} item",
       "status": {

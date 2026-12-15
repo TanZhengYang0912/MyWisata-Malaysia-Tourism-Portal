@@ -1227,6 +1227,7 @@
       "counterPending": "暂未提供",
       "statsFailed": "计数刷新失败，下方数字可能不是最新。",
       "customerPassKind": "客户通行码",
+      "orderPassKind": "订单二维码",
       "customerPassSelectedCount": "已选 {{selected}} / {{total}} 项",
       "customerPassSelectAll": "全选",
       "customerPassClearSelection": "取消全选",

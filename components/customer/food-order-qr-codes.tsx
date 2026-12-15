@@ -19,6 +19,7 @@ type FoodOrderPass = {
   items: { name: string; variant: string | null; quantity: number }[];
   foodToken: string;
   foodCode: string | null;
+  orderPickup?: boolean;
 };
 type FoodOrderPassDisplay = FoodOrderPass & { qr: string };
 
@@ -29,6 +30,7 @@ export function FoodOrderQrCodes({
   parentRefreshing = false,
   embedded = false,
   hideAction = false,
+  orderQrShown = false,
 }: {
   orderId: string;
   passes?: FoodOrderPassDisplay[];
@@ -36,6 +38,8 @@ export function FoodOrderQrCodes({
   parentRefreshing?: boolean;
   embedded?: boolean;
   hideAction?: boolean;
+  /** The order page shows one order QR for food and retail; point pending cards to it. */
+  orderQrShown?: boolean;
 }) {
   const { t } = useTranslation("customer");
   const [passes, setPasses] = useState<FoodOrderPassDisplay[]>([]);
@@ -119,7 +123,7 @@ export function FoodOrderQrCodes({
                 ? <EnlargeableQrCode src={pass.qr} alt={t("ui.booking.foodOrderQrAlt", { outlet: pass.outletName })} />
                 : <div className="flex w-full flex-col items-center justify-center gap-1.5 py-6 text-center text-xs text-muted-foreground">
                     <statusPresentation.Icon size={18} aria-hidden="true" className={statusPresentation.text} />
-                    <span className="max-w-[12ch] leading-snug">{t("ui.pickupPasses.noActiveQr")}</span>
+                    <span className="max-w-[12ch] leading-snug">{t(orderQrShown && pass.status === "pending" && pass.orderPickup ? "ui.pickupPasses.useOrderQr" : "ui.pickupPasses.noActiveQr")}</span>
                   </div>}
             >
               <p className="text-xs font-medium text-primary">{pass.mode === "dine_in" ? t("ui.checkout.foodModes.dine_in") : t("ui.checkout.foodModes.takeaway")}</p>
