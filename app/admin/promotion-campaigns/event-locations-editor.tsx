@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Ban, CalendarDays, Clock, MapPin, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Ban, CalendarDays, Clock, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -293,11 +293,11 @@ export function EventLocationsEditor({ campaignId, locations, defaults, onLocalC
 
       {locations.length > 0 && (
         <ul className="divide-y divide-border rounded-xl border border-border">
-          {locations.map((location) => (
+          {locations.map((location, index) => (
             <li key={location.key} className="flex flex-wrap items-start justify-between gap-3 p-3">
               <div className="min-w-0 text-sm">
                 <p className="flex items-center gap-1.5 font-semibold text-foreground">
-                  <MapPin size={14} className="text-primary" aria-hidden="true" />{location.name}
+                  <span className="flex size-[18px] shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10.5px] font-bold text-primary" aria-hidden="true">{index + 1}</span>{location.name}
                   {location.status === "cancelled" && <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-bold text-destructive">{t("promotionCampaigns.locations.cancelled")}</span>}
                 </p>
                 <p className="mt-0.5 break-words pl-5 text-xs text-muted-foreground">{location.address || t("promotionCampaigns.locations.addressTba")}</p>
@@ -340,7 +340,9 @@ export function EventLocationsEditor({ campaignId, locations, defaults, onLocalC
       {draft ? (
         <div className="space-y-3 rounded-xl border border-primary/30 bg-primary/[0.03] p-4">
           <div className="grid gap-3 md:grid-cols-2">
-            <h3 className="font-semibold md:col-span-2">{t("promotionCampaigns.locations.placeHeading")}</h3>
+            <h3 className="font-semibold md:col-span-2">{locations.some((location) => location.key === draft.key)
+              ? t("promotionCampaigns.locations.placeHeading")
+              : t("promotionCampaigns.locations.newLocation", { number: locations.length + 1 })}</h3>
             <label className="text-xs font-semibold text-muted-foreground">{t("promotionCampaigns.locations.name")}
               <Input value={draft.name} maxLength={120} onChange={(event) => update({ name: event.target.value })} className={inputClass} />
             </label>

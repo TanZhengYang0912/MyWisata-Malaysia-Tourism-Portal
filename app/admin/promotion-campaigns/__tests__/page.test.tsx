@@ -21,6 +21,13 @@ vi.mock("@/components/providers/app-dialog", () => ({ useAppDialog: () => ({ con
 vi.mock("@/components/map/map-view", () => ({ MapView: () => <div /> }));
 vi.mock("@/components/providers/action-feedback", () => ({ useActionFeedback: () => ({ showFeedback: vi.fn() }) }));
 vi.mock("@/components/providers/auth", () => ({ useAuth: () => ({ currentUser: mocks.currentUser }) }));
+vi.mock("next/link", () => ({ default: ({ children, ...props }: React.ComponentProps<"a">) => <a {...props}>{children}</a> }));
+// Dialogs render inline when open, so the event form is queried like page content.
+vi.mock("@/components/ui/dialog", () => ({
+  Dialog: ({ open, children }: { open: boolean; children: React.ReactNode }) => open ? <div data-testid="dialog">{children}</div> : null,
+  DialogContent: ({ children }: { children: React.ReactNode }) => <section role="dialog">{children}</section>,
+  DialogTitle: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,
+}));
 
 import PromotionCampaignsPage from "@/app/admin/promotion-campaigns/page";
 
@@ -71,6 +78,10 @@ async function renderLoadedPage() {
   });
 }
 
+async function openNewEvent() {
+  await click(findOne(container, element => element.tagName === 'BUTTON' && element.textContent.includes('promotionCampaigns.actions.newEvent')));
+}
+
 function campaignMobileRows() {
   return findElements(container, element =>
     element.tagName === 'ARTICLE' && (element.getAttribute('class') ?? '').includes('xl:hidden'),
@@ -99,17 +110,73 @@ describe("Admin promotion campaign workbench", () => {
     expect(container.textContent).toContain('promotionCampaigns.errors.forbidden');
     await click(findOne(container, element => element.tagName === 'BUTTON' && element.textContent.includes('promotionCampaigns.refresh')));
     expect(container.textContent).not.toContain('promotionCampaigns.errors.forbidden');
-    expect(findElements(container, element => element.tagName === 'FORM')).toHaveLength(1);
+    expect(findOne(container, element => element.tagName === 'BUTTON' && element.textContent.includes('promotionCampaigns.actions.newEvent')).disabled).toBe(false);
+  });
+
+  it('lists events first and opens the form in a dialog from New event', async () => {
+    await renderLoadedPage();
+    expect(findElements(container, element => element.tagName === 'FORM')).toHaveLength(0);
+    expect(container.textContent).toContain('Heritage Walk KL');
+    await openNewEvent();
+    const dialog = findOne(container, element => element.getAttribute('role') === 'dialog');
+    expect(findElements(dialog, element => element.tagName === 'FORM')).toHaveLength(1);
+    expect(dialog.textContent).toContain('promotionCampaigns.form.title');
+    expect(dialog.textContent).toContain('promotionCampaigns.form.hints.summary');
+    expect(dialog.textContent).toContain('promotionCampaigns.form.hints.description');
+  });
+
+  it('closes an untouched form without asking', async () => {
+    await renderLoadedPage();
+    await openNewEvent();
+    await click(findOne(container, element => element.tagName === 'BUTTON' && element.textContent.includes('actions.cancel')));
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    expect(findElements(container, element => element.tagName === 'FORM')).toHaveLength(0);
   });
 
   it.each(['date', 'time'])('confirms before discarding a new form with only %s changes', async (type) => {
     await renderLoadedPage();
+    await openNewEvent();
     const form = findOne(container, element => element.tagName === 'FORM');
     await setInputValue(findElements(form, element => element.tagName === 'INPUT' && element.type === type)[0], type === 'date' ? '2027-01-01' : '11:00');
     mocks.confirm.mockResolvedValue(false);
-    await click(findOne(container, element => element.tagName === 'BUTTON' && element.textContent.includes('promotionCampaigns.actions.edit')));
+    await click(findOne(container, element => element.tagName === 'BUTTON' && element.textContent.includes('actions.cancel')));
     expect(mocks.confirm).toHaveBeenCalledWith('promotionCampaigns.form.discardConfirm');
-    expect(findElements(form, element => element.tagName === 'INPUT' && element.value === 'Heritage Walk KL — Local Explorer Picks')).toHaveLength(0);
+    expect(findElements(container, element => element.tagName === 'FORM')).toHaveLength(1);
+    mocks.confirm.mockResolvedValue(true);
+    await click(findOne(container, element => element.tagName === 'BUTTON' && element.textContent.includes('actions.cancel')));
+    expect(findElements(container, element => element.tagName === 'FORM')).toHaveLength(0);
+  });
+
+  it('hides ended events by default and shows them under All', async () => {
+    mocks.fetch.mockReset().mockResolvedValue(response({ data: { campaigns: [{
+      id: 'campaign-old', slug: 'old-fair', title: 'Old Fair', summary: 'An event that has ended', description: 'An event that has ended.',
+      poster_url: 'https://x/p.jpg', operating_hours: null, status: 'approved', starts_at: '2025-01-01T00:00:00.000Z', ends_at: '2025-01-03T00:00:00.000Z',
+      created_by: 'creator-1', updated_at: '2025-01-01T00:00:00.000Z', rejection_note: null,
+      locations: [{ id: 'location-old', name: 'Old Hall', address: null, lat: null, lng: null, starts_on: '2025-01-01', ends_on: '2025-01-03', opens_at: '10:00', closes_at: '18:00', status: 'active' }],
+    }] }, error: null }));
+    await renderLoadedPage();
+    expect(container.textContent).not.toContain('Old Fair');
+    const schedule = findOne(container, element => element.tagName === 'SELECT' && findElements(element, option => option.getAttribute('value') === 'not_ended').length === 1);
+    expect(schedule.value).toBe('not_ended');
+    await setInputValue(schedule, 'all');
+    expect(container.textContent).toContain('Old Fair');
+  });
+
+  it('opens a booth pane per event with the pending count and one request for its booths', async () => {
+    const payload = await campaignPayload().json();
+    payload.data.campaigns[0].locations[0].registrations = [{ status: 'pending' }, { status: 'pending' }, { status: 'approved' }];
+    mocks.fetch.mockReset().mockImplementation(async (url: string) => String(url).endsWith('/registrations')
+      ? response({ data: { registrations: [{ id: 'reg-1', locationId: 'location-1', vendorName: 'Nasi Stall', status: 'pending', stallNumber: '', requestedStallNumber: 'B2', createdAt: '2026-12-01T00:00:00Z' }], truncated: false } })
+      : response(payload));
+    await renderLoadedPage();
+    const booths = findElements(container, element => element.tagName === 'BUTTON' && element.textContent.includes('promotionCampaigns.booths.toggle'))[0];
+    expect(booths.textContent).toContain('2');
+    await act(async () => { booths.dispatchEvent(new TestEvent('click', { bubbles: true })); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(mocks.fetch).toHaveBeenCalledWith('/api/admin/promotion-campaigns/campaign-1/registrations', expect.objectContaining({ cache: 'no-store' }));
+    expect(container.textContent).toContain('Main Hall');
+    expect(container.textContent).toContain('Nasi Stall');
+    const link = findOne(container, element => element.tagName === 'A' && element.getAttribute('href') === '/admin/event-registrations/reg-1');
+    expect(link).toBeTruthy();
   });
 
   it('locks campaign switching and cancellation while a poster is uploading', async () => {
@@ -144,8 +211,10 @@ describe("Admin promotion campaign workbench", () => {
 
   it('disables publishing before required information is ready and while a location is being edited', async () => {
     await renderLoadedPage();
+    await openNewEvent();
     const publish = () => findOne(container, element => element.tagName === 'BUTTON' && element.textContent.includes('promotionCampaigns.form.saveDraft'));
     expect(publish().disabled).toBe(true);
+    await click(findOne(container, element => element.tagName === 'BUTTON' && element.textContent.includes('actions.cancel')));
     await click(findOne(container, element => element.tagName === 'BUTTON' && element.textContent.includes('promotionCampaigns.actions.edit')));
     expect(publish().disabled).toBe(false);
     await click(findOne(container, element => element.tagName === 'BUTTON' && element.textContent.includes('promotionCampaigns.locations.add')));
@@ -378,6 +447,7 @@ describe("Admin promotion campaign workbench", () => {
 
   it("uses inclusive event dates and rejects equal daily opening and closing times", async () => {
     await renderLoadedPage();
+    await openNewEvent();
     const dates = findElements(findOne(container, element => element.tagName === "FORM"), (element) => element.tagName === "INPUT" && element.type === "date");
     expect(dates).toHaveLength(2);
     expect(findElements(container, (element) => element.tagName === "INPUT" && element.type === "datetime-local")).toHaveLength(0);

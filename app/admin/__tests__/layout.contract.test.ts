@@ -26,12 +26,13 @@ describe('admin navigation shell', () => {
   });
 
   it('keeps the sidebar fixed while the navigation list can scroll independently', () => {
-    expect(layoutSource).toContain('className="flex h-screen overflow-hidden"');
+    expect(layoutSource).toContain('<div {...shellProps} className="vendor-portal flex h-screen overflow-hidden bg-sidebar">');
+    expect(layoutSource).toContain('usePortalLook({ enabled: true, scope: "admin", scrollTarget: mainContentRef })');
     expect(layoutSource).toContain('<PortalSidebar');
-    expect(layoutSource).toMatch(/<PortalSidebar[\s\S]*?sections={sidebarSections}[\s\S]*?fixed/);
+    expect(layoutSource).toMatch(/<PortalSidebar[\s\S]*?sections={sidebarSections}[\s\S]*?fixed\s+variant="calm"/);
     expect(sharedSidebarSource).toContain('w-60');
     expect(sharedSidebarSource).toContain('min-h-0 flex-1 overflow-y-auto');
-    expect(layoutSource).toContain('className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto lg:ml-60"');
+    expect(layoutSource).toContain('data-scroll-container="admin-main" data-vendor-canvas="true" className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-background lg:my-3 lg:mr-3 lg:ml-60');
   });
 
   it('provides a localized label for the staff conduct navigation item', () => {
@@ -44,7 +45,7 @@ describe('admin navigation shell', () => {
   it('uses a real sign-out action in the sticky toolbar', () => {
     expect(layoutSource).toContain('await supabase.auth.signOut();');
     expect(layoutSource).toContain('tCommon("actions.signOut")');
-    expect(layoutSource).toMatch(/<header className="sticky top-0 z-40[\s\S]*?<button[\s\S]*?aria-label={tCommon\("actions\.signOut"\)}/);
+    expect(layoutSource).toMatch(/<header data-vendor-topbar="true" className="sticky top-0 z-40[\s\S]*?<button[\s\S]*?aria-label={tCommon\("actions\.signOut"\)}/);
     expect(layoutSource).not.toContain('> Switch account</Link>');
   });
 
@@ -88,14 +89,14 @@ describe('admin navigation shell', () => {
     expect(sharedSidebarSource).toContain('data-portal-sidebar="true"');
     expect(sharedSidebarSource).toContain('border-r border-border bg-card');
     expect(sharedSidebarSource).not.toContain('border-white/');
-    expect(layoutSource).toContain('className="sticky top-0 z-40 flex h-16 items-center justify-end gap-2 bg-background/95 pl-16 pr-4 backdrop-blur-md sm:pr-6 lg:pl-6"');
+    expect(layoutSource).toContain('<header data-vendor-topbar="true" className="sticky top-0 z-40 flex h-16 items-center justify-end gap-2 bg-background/90 pl-16 pr-4 backdrop-blur-md sm:pr-6 lg:rounded-t-2xl lg:pl-6 lg:pr-6 xl:pl-12 xl:pr-12">');
     expect(layoutSource).not.toContain('border-b-2 border-gray-200');
   });
 
   it('keeps search and permitted notifications reachable beside compact mobile actions', () => {
     expect(layoutSource).toContain('<AdminMobileActions');
     expect(layoutSource).toContain('lg:hidden');
-    expect(layoutSource).toContain('hidden items-center gap-2 lg:flex');
+    expect(layoutSource).toContain('vp-action-group hidden items-center gap-1.5 lg:flex');
     expect(layoutSource).toContain('aria-label={tCommon("command.openPalette")}');
     expect(layoutSource).toContain('staffPermissionKeys.includes("admin.withdrawal.approve") && <NotificationBell scope="staff" allHref="/admin/notifications" />');
   });
@@ -104,7 +105,7 @@ describe('admin navigation shell', () => {
     expect(layoutSource).toContain('<div className="lg:hidden">');
     expect(layoutSource).toContain('manageDevicesHref=""');
     expect(layoutSource).not.toContain('passkey.manage');
-    expect(layoutSource).toContain('<div className="hidden items-center gap-2 lg:flex">');
+    expect(layoutSource).toContain('<div className="vp-action-group hidden items-center gap-1.5 lg:flex">');
     expect(readFileSync(resolve(process.cwd(), 'components/admin/admin-mobile-actions.tsx'), 'utf8')).toContain('href={manageDevicesHref}');
   });
 });

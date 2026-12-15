@@ -78,7 +78,7 @@ describe("AdminHubTabs", () => {
   });
 
   it("renders authorized Hub tabs and marks the active route (including nested [id] detail routes)", () => {
-    mocks.pathname = "/admin/event-registrations/stall-42";
+    mocks.pathname = "/admin/event-promotions/ad-42";
     act(() => { root.render(<AdminHubTabs />); });
 
     const nav = findElements(container, (el) => el.getAttribute("data-admin-hub-tabs") === "events_hub");
@@ -86,12 +86,24 @@ describe("AdminHubTabs", () => {
     const links = findElements(container, (el) => el.tagName === "A");
     expect(links.map((a) => a.getAttribute("href"))).toEqual([
       "/admin/promotion-campaigns",
-      "/admin/event-registrations",
       "/admin/event-promotions",
     ]);
     const activeLinks = links.filter((a) => a.getAttribute("aria-current") === "page");
     expect(activeLinks).toHaveLength(1);
-    expect(activeLinks[0]?.getAttribute("href")).toBe("/admin/event-registrations");
+    expect(activeLinks[0]?.getAttribute("href")).toBe("/admin/event-promotions");
+  });
+
+  it("keeps booth pages in the Events hub with Events active, without a Booths tab", () => {
+    mocks.pathname = "/admin/event-registrations/stall-42";
+    act(() => { root.render(<AdminHubTabs />); });
+
+    const links = findElements(container, (el) => el.tagName === "A");
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "/admin/promotion-campaigns",
+      "/admin/event-promotions",
+    ]);
+    const activeLinks = links.filter((a) => a.getAttribute("aria-current") === "page");
+    expect(activeLinks.map((a) => a.getAttribute("href"))).toEqual(["/admin/promotion-campaigns"]);
   });
 
   it("hides unauthorized tabs and renders nothing when fewer than 2 tabs are authorized", () => {
@@ -138,7 +150,7 @@ describe("AdminHubTabs", () => {
       if (resolved === null) {
         if (pathname !== null) {
           const hub = ADMIN_HUBS.find((h) => h.tabs.some((t) => basePath === t.href));
-          const count = hub ? hub.tabs.filter((t) => inCanonicalSectionHrefs.has(t.href)).length : 0;
+          const count = hub ? hub.tabs.filter((t) => !t.hideFromTabStrip && inCanonicalSectionHrefs.has(t.href)).length : 0;
           const activeAllowed = inCanonicalSectionHrefs.has(basePath);
           expect(!activeAllowed || count < 2).toBe(true);
         }
@@ -147,11 +159,8 @@ describe("AdminHubTabs", () => {
         for (const tab of resolved.tabs) {
           expect(inCanonicalSectionHrefs.has(tab.href)).toBe(true);
         }
-        const activeCount = resolved.tabs.filter((tab) => {
-          const clean = (pathname ?? "").split(/[?#]/)[0].replace(/\/+$/, "");
-          return clean === tab.href || clean.startsWith(`${tab.href}/`);
-        }).length;
-        expect(activeCount).toBe(1);
+        // Exactly one active tab; a hidden tab's page marks the first visible tab.
+        expect(resolved.tabs.filter((tab) => tab.href === resolved.activeHref)).toHaveLength(1);
       }
     }
   });

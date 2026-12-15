@@ -131,6 +131,8 @@ export const PRIOR_TASK_FILES = [
   "components/admin/batch-action-bar.tsx",
   "components/admin/confirm-dialog.tsx",
   "components/admin/date-time-range-field.tsx",
+  "components/admin/event-promotion-review.tsx",
+  "components/admin/event-registration-review.tsx",
   "components/admin/filter-bar.tsx",
   "components/admin/kyc-review-detail.tsx",
   "components/admin/kyc-review-queue-row.tsx",

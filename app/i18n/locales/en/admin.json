@@ -47,7 +47,7 @@
     "Sponsored Placements": "Sponsored Ads",
     "Promotion Campaigns": "Events",
     "Orders": "Orders",
-    "Event Promos": "Event Ads",
+    "Event Promos": "External Ads",
     "Event Registrations": "Event Stalls",
     "Announcements": "Announcements",
     "System Settings": "System Settings",
@@ -1549,7 +1549,26 @@
     "walletPending_other": "{{count}} requests need a decision, with {{amount}} in review.",
     "someSourcesUnavailable": "Some sources unavailable",
     "queueUnavailable": "Queue data temporarily unavailable",
-    "staleData": "Refresh failed. Showing the last successful results."
+    "staleData": "Refresh failed. Showing the last successful results.",
+    "platform": {
+      "title": "Platform performance",
+      "sales": "Platform sales",
+      "activeVendors": "Active vendors",
+      "rangeLabel": "Range",
+      "ranges": {
+        "12m": "12 months",
+        "30d": "30 days",
+        "7d": "7 days"
+      },
+      "error": "Platform sales could not load."
+    },
+    "spotlight": {
+      "title": "Events now and next",
+      "empty": "No current or upcoming events.",
+      "pendingBooths": "{{count}} booths waiting for review",
+      "pendingBooths_one": "{{count}} booth waiting for review",
+      "pendingBooths_other": "{{count}} booths waiting for review"
+    }
   },
   "kyc": {
     "accessibility": {
@@ -3999,7 +4018,11 @@
       "slugLocked": "The address is fixed once an event is published, so shared links and QR codes keep working:",
       "replacePoster": "Replace poster",
       "liveSaveConfirm": "This event is live. Save these changes and show them to customers now?",
-      "liveSaved": "Changes saved and live"
+      "liveSaved": "Changes saved and live",
+      "hints": {
+        "summary": "Use 10–240 characters.",
+        "description": "Use 10–5000 characters."
+      }
     },
     "locations": {
       "changeReason": "Reason for the change",
@@ -4082,7 +4105,8 @@
       "placeNone": "Not at a listed place",
       "scheduleHeading": "2. Dates and daily hours",
       "intakeHeading": "3. Vendor applications and preparation",
-      "missingFields": "Complete or correct: {{fields}}"
+      "missingFields": "Complete or correct: {{fields}}",
+      "newLocation": "New location {{number}}"
     },
     "list": {
       "title": "Event workflow",
@@ -4118,7 +4142,8 @@
       "reject": "Request changes",
       "pause": "Pause new reservations",
       "resume": "Resume",
-      "archive": "Archive"
+      "archive": "Archive",
+      "newEvent": "New event"
     },
     "prompts": {
       "rejectReason": "Explain the required changes in at least 10 characters.",
@@ -4143,6 +4168,17 @@
       "operating": "Open now",
       "between_sessions": "Between opening sessions",
       "ended": "Ended"
+    },
+    "booths": {
+      "toggle": "Booths",
+      "pending": "{{count}} pending",
+      "empty": "No booth registrations yet",
+      "truncated": "Showing the first 500 booths.",
+      "pending_one": "{{count}} pending",
+      "pending_other": "{{count}} pending"
+    },
+    "filters": {
+      "notEnded": "Not ended"
     }
   },
   "eventRegistrations": {
