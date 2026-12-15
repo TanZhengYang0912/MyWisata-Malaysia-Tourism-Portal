@@ -3199,6 +3199,8 @@
       "qrAlt": "MYLawatan dynamic customer pass QR code",
       "generating": "Preparing your pass...",
       "qrUnavailable": "Pass QR unavailable",
+      "maintenanceTitle": "Under maintenance",
+      "maintenanceBody": "Use the QR on each order to collect.",
       "expiresIn": "Refreshes automatically · {{seconds}}s left",
       "expired": "Refreshing code...",
       "refresh": "Refresh",

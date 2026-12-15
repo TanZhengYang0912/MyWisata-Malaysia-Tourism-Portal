@@ -3199,6 +3199,8 @@
       "qrAlt": "Kod QR pas pelanggan dinamik MYLawatan",
       "generating": "Menyediakan pas anda...",
       "qrUnavailable": "Kod QR pas tidak tersedia",
+      "maintenanceTitle": "Dalam penyelenggaraan",
+      "maintenanceBody": "Gunakan kod QR pada setiap pesanan untuk mengambil.",
       "expiresIn": "Segar semula automatik · {{seconds}}s lagi",
       "expired": "Menyegarkan kod...",
       "refresh": "Segar semula",

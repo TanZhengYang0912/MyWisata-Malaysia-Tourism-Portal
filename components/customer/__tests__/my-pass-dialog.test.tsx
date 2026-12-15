@@ -139,11 +139,30 @@ describe("MyPassDialog", () => {
   const renderDialog = async () => {
     const { MyPassDialog } = await import("@/components/customer/my-pass-dialog");
     await act(async () => {
-      root.render(<MyPassDialog open={true} onOpenChange={vi.fn()} />);
+      root.render(<MyPassDialog open={true} onOpenChange={vi.fn()} qrUnderMaintenance={false} />);
     });
   };
 
   const bodyText = () => document.body.textContent ?? "";
+
+  it("shows a maintenance notice instead of the QR by default, but keeps the ready items", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ data: makePassPayload(), error: null }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const { MyPassDialog } = await import("@/components/customer/my-pass-dialog");
+    await act(async () => {
+      root.render(<MyPassDialog open={true} onOpenChange={vi.fn()} />);
+    });
+
+    expect(bodyText()).toContain("ui.myPass.maintenanceTitle");
+    expect(findElements(document.body, (el) => el.getAttribute("data-mock-image") === "true")).toHaveLength(0);
+    expect(bodyText()).not.toContain("ui.myPass.expiresIn:");
+    expect(bodyText()).not.toContain("ui.myPass.copyCode");
+    expect(bodyText()).toContain("Menara Alor Setar Ticket");
+  });
 
   it("shows honest loading UI without expired countdown or fake zero count before the first response arrives", async () => {
     const pending = createDeferred<Response>();

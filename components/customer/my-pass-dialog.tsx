@@ -38,7 +38,13 @@ interface MyPassTriggerProps {
 interface MyPassDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  qrUnderMaintenance?: boolean;
 }
+
+// The universal QR is paused: one scan let the vendor pick across several
+// orders, so customers collect with each order's own QR for now. Flip to false
+// to bring it back.
+const MY_PASS_QR_UNDER_MAINTENANCE = true;
 
 const AUTO_REFRESH_INTERVAL_MS = 60_000;
 const VISIBLE_REFRESH_THRESHOLD_MS = 30_000;
@@ -93,7 +99,7 @@ async function requestMyPass(signal: AbortSignal, loadFailedMessage: string): Pr
   return { ...body.data, qrDataUrl };
 }
 
-export function MyPassDialog({ open, onOpenChange }: MyPassDialogProps) {
+export function MyPassDialog({ open, onOpenChange, qrUnderMaintenance = MY_PASS_QR_UNDER_MAINTENANCE }: MyPassDialogProps) {
   const { t } = useTranslation("customer");
   const [passData, setPassData] = useState<LoadedPassState | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -321,8 +327,14 @@ export function MyPassDialog({ open, onOpenChange }: MyPassDialogProps) {
                 <p className="text-sm font-bold text-foreground">{passData.customerName}</p>
               )}
 
-              <div className={`relative mt-3 flex h-56 w-56 items-center justify-center overflow-hidden rounded-2xl border border-border p-3 shadow-xs ${passData?.qrDataUrl ? "bg-white" : "bg-card"}`}>
-                {passData?.qrDataUrl ? (
+              <div className={`relative mt-3 flex h-56 w-56 items-center justify-center overflow-hidden rounded-2xl border border-border p-3 shadow-xs ${passData?.qrDataUrl && !qrUnderMaintenance ? "bg-white" : "bg-card"}`}>
+                {qrUnderMaintenance ? (
+                  <div role="status" className="flex flex-col items-center gap-2 px-4 text-center text-xs text-muted-foreground">
+                    <QrCode size={22} className="text-muted-foreground/70" aria-hidden="true" />
+                    <span className="font-semibold text-foreground/80">{t("ui.myPass.maintenanceTitle")}</span>
+                    <span>{t("ui.myPass.maintenanceBody")}</span>
+                  </div>
+                ) : passData?.qrDataUrl ? (
                   <>
                     <Image
                       src={passData.qrDataUrl}
@@ -362,7 +374,7 @@ export function MyPassDialog({ open, onOpenChange }: MyPassDialogProps) {
                 )}
               </div>
 
-              {hasActiveItems && !isExpiredRefreshFailed && (
+              {!qrUnderMaintenance && hasActiveItems && !isExpiredRefreshFailed && (
                 <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground">
                   <span className="inline-flex items-center gap-1 font-medium text-primary">
                     <ShieldCheck size={14} aria-hidden="true" />
@@ -373,7 +385,7 @@ export function MyPassDialog({ open, onOpenChange }: MyPassDialogProps) {
                 </div>
               )}
 
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              {!qrUnderMaintenance && <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
                 <button
                   type="button"
                   onClick={() => void handleManualRefresh()}
@@ -403,7 +415,7 @@ export function MyPassDialog({ open, onOpenChange }: MyPassDialogProps) {
                     </>
                   )}
                 </button>
-              </div>
+              </div>}
             </div>
 
             {/* Active Items Overview */}
