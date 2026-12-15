@@ -17,6 +17,9 @@ jobs:
   verify:
     name: verify
     runs-on: ubuntu-24.04
+    env:
+      # tsc needs a little over the default ~2 GB heap for this project.
+      NODE_OPTIONS: --max-old-space-size=4096
 
     steps:
       - name: Checkout
