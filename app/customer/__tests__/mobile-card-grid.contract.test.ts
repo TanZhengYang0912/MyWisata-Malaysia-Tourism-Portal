@@ -6,7 +6,8 @@ const read = (file: string) => readFileSync(resolve(process.cwd(), file), "utf8"
 
 // Product, vendor and event-partner cards sit two per row on phones (owner decision 2026-10-26).
 const CARD_GRIDS: Array<[file: string, grids: string[]]> = [
-  ["app/customer/customer-home-client.tsx", ["grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4"]],
+  // Home's rows are card carousels, which page two cards at a time on phones (approved B2 Home, 2026-12-17).
+  ["app/customer/customer-home-client.tsx", ["<CardCarousel "]],
   ["app/customer/explore/explore-client.tsx", ["grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4"]],
   ["app/customer/activity/[id]/activity-detail-client.tsx", ["grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-4"]],
   ["app/customer/search/search-client.tsx", ["grid grid-cols-2 items-stretch gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4"]],

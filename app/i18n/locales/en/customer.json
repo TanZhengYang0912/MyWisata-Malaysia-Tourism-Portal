@@ -2374,7 +2374,6 @@
       "destinationPage": "Page {{page}} of {{total}}",
       "exploreDestinations": "Explore Destinations",
       "swipeDestinations": "Swipe to explore all {{count}} states.",
-      "forYou": "For You",
       "nearbyPartners": "Nearby Vendors",
       "nearbyPrompt": "Share your location to find vendors within 20 km.",
       "nearbyFromCurrentLocation": "Distances are measured from your current location.",
@@ -2426,13 +2425,33 @@
       "swipeDestinations_one": "Swipe to explore all {{count}} states.",
       "swipeDestinations_other": "Swipe to explore all {{count}} states.",
       "eventHero": {
-        "openUntil": "Open today · until {{date}}",
-        "startsOn": "Coming soon · from {{date}}",
-        "viewEvent": "View event",
-        "pause": "Pause",
-        "play": "Play"
+        "openToday": "Open today · {{hours}}",
+        "openTodayShort": "Open today",
+        "opensOn": "Opens {{date}}",
+        "openEvent": "Open {{title}}"
       },
-      "exploreByState": "Explore by state"
+      "exploreByState": "Explore by state",
+      "placesToGo": "Places to go",
+      "orderAhead": {
+        "title": "Order ahead.\nPick up with a QR.",
+        "steps": {
+          "choose": "Choose a stall at the event",
+          "pay": "Pay in MYLawatan",
+          "show": "Show your QR at the stall"
+        },
+        "phone": {
+          "stall": "Stall 12",
+          "buyNow": "Buy now",
+          "paid": "Order paid",
+          "ready": "Pickup ready soon"
+        }
+      },
+      "vendor": {
+        "title": "Run a stall at the next pop-up",
+        "cta": "Become a vendor"
+      },
+      "stateCardLabel_one": "{{state}}, {{count}} event",
+      "stateCardLabel_other": "{{state}}, {{count}} events"
     },
     "destination": {
       "notFound": "Destination not found",

@@ -105,6 +105,16 @@ export function buildEventStateBreakdown(
   return { allCampaigns, campaignsByState, unlocatedCampaigns };
 }
 
+/** Current events per state, keyed by the English state name (Home's state labels). Ended events and unresolved stops count nowhere. */
+export function countEventsByStateName(campaigns: PromotionCampaignPublic[], today: string): Record<string, number> {
+  const { campaignsByState } = buildEventStateBreakdown(campaigns, today);
+  const counts: Record<string, number> = {};
+  for (const state of DEMO_STATES) {
+    if (campaignsByState[state.id].length) counts[state.name] = campaignsByState[state.id].length;
+  }
+  return counts;
+}
+
 /** The five regions of the Events map (approved Events Atlas sample, with Pahang on the East Coast). */
 export const EVENT_MAP_REGION_IDS = ["north", "central", "south", "east-coast", "east-malaysia"] as const;
 export type EventMapRegionId = (typeof EVENT_MAP_REGION_IDS)[number];

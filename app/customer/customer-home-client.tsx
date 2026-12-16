@@ -1,32 +1,34 @@
 "use client";
 
-import { Sparkles } from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
+import { CalendarDays } from "lucide-react";
+import { useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import type { ComputedActivity, DiscoveryPropertySummary, DiscoveryResult } from "@/backend/core/types";
+import type { DiscoveryPropertySummary, DiscoveryResult } from "@/backend/core/types";
 import { ActivityCard } from "@/components/customer/activity-card";
 import { ProductCard } from "@/components/customer/product-card";
 import { toDiscoveryCatalogueCard } from "@/lib/customer/product-catalogue";
-import { SaveToggleButton } from "@/components/customer/save-toggle-button";
-import { useCustomerCapabilityGate } from "@/components/customer/use-customer-capability-gate";
-import { useSavedDestinations } from "@/components/providers/saved-destinations";
 import { destinationHref, MALAYSIA_DESTINATIONS } from "@/lib/customer/malaysia-destinations";
 import { placeImageUrl } from "@/lib/storage/place-image";
-import { localizeMalaysiaDestination, localizeMalaysiaState } from "@/lib/i18n/malaysia-states";
-import { CUSTOMER_CAPABILITY } from "@/lib/auth/customer-capabilities";
-import { useCallback, useRef } from "react";
-import { useAuth } from "@/components/providers/auth";
+import { isOptimizableImageUrl, storageImageLoader } from "@/lib/storage/optimizable-image";
+import { localizeMalaysiaState } from "@/lib/i18n/malaysia-states";
 import { PromotionCampaignSpotlight } from "@/components/customer/promotion-campaign-spotlight";
 import type { PromotionCampaignPublic } from "@/lib/promotion-campaigns/types";
 import { HomeEventHero } from "@/components/customer/home-event-hero";
 import { SeeMoreLink } from "@/components/customer/see-more-link";
 import { CustomerSectionHeader } from "@/components/customer/customer-page-shell";
 import { CardCarousel } from "@/components/customer/card-carousel";
-import { CardFrame } from "@/components/customer/card-frame";
+import { PhotoLabel } from "@/components/customer/photo-rating-badge";
 import { HOME_HIGHLIGHT_LIMIT } from "@/lib/customer/discovery-ranking";
+import { HomeOrderAhead } from "./home-order-ahead";
+import { HomeVendorBand } from "./home-vendor-band";
+import { useHomeReveal } from "./use-home-reveal";
 
-// Featured Highlights is hidden for now at the client's request (2026-11-16); the shelf, its data and its
-// sponsored analytics stay intact. Set to true to show it again. Hidden, it records no sponsored impressions.
-export const SHOW_FEATURED_HIGHLIGHTS = false;
+// The Featured Highlights shelf was hidden at the client's request (2026-11-16). The user brought it back as
+// "More around Malaysia" in the approved B2 Home (2026-12-17); set to false to hide it again. Hidden, it records
+// no sponsored impressions.
+export const SHOW_FEATURED_HIGHLIGHTS = true;
 const FEATURED_DESTINATION_STATES = ["Kuala Lumpur", "Penang", "Sabah", "Melaka"];
 const FEATURED_DESTINATIONS = FEATURED_DESTINATION_STATES.flatMap((state) =>
   MALAYSIA_DESTINATIONS.filter((destination) => destination.state === state),
@@ -69,27 +71,28 @@ export function selectHomeDestinations(destinationStates?: readonly string[]) {
   return visible.length ? visible : HOME_DESTINATIONS;
 }
 
+// Approved B2 Home (docs/plans/2026-12-16-2317-b2-home-landing.md): generous section spacing and larger section titles.
+const SECTION_CLASS = "py-[72px] min-[961px]:py-36";
+const WRAP_CLASS = "mx-auto max-w-7xl px-4 sm:px-6 lg:px-8";
+const SECTION_HEADER_CLASS = "mb-8 border-b-0 pb-0 [&_:is(h1,h2)]:text-[32px] [&_:is(h1,h2)]:leading-[1.05] [&_:is(h1,h2)]:tracking-[-0.02em] min-[961px]:[&_:is(h1,h2)]:text-[48px]";
+
 export function CustomerHomeClient({
   highlightItems,
-  forYouItems,
   campaigns,
   campaignUnavailable = false,
   destinationStates,
-  titleFontClassName = "",
+  stateEventCounts,
 }: {
   highlightItems: (DiscoveryResult & { property?: DiscoveryPropertySummary })[];
-  forYouItems: (ComputedActivity & { property?: DiscoveryPropertySummary })[];
   campaigns?: PromotionCampaignPublic[];
   campaignUnavailable?: boolean;
   /** States with a listed product or experience, or a current event stop; left out, every state shows. */
   destinationStates?: string[];
-  titleFontClassName?: string;
+  /** Current events per English state name; left out, no state shows a count. */
+  stateEventCounts?: Record<string, number>;
 }) {
   const { t } = useTranslation("customer");
-  const { currentUser } = useAuth();
-  const gate = useCustomerCapabilityGate();
-  const { savedStates, toggleSaved } = useSavedDestinations();
-  const isGuest = !currentUser;
+  const revealRef = useHomeReveal();
   // Same Sponsored analytics as Explore: one impression per placement, a click on navigation.
   const impressedPlacementIds = useRef(new Set<string>());
   const recordSponsoredEvent = useCallback((activity: DiscoveryResult, eventType: "impression" | "click") => {
@@ -111,84 +114,79 @@ export function CustomerHomeClient({
       recordSponsoredEvent(activity, "impression");
     }
   };
-  const homeDestinations = selectHomeDestinations(destinationStates);
+  // States with events come first (most events first); Array.prototype.sort is stable, so ties keep the featured order.
+  const eventCount = (state: string) => stateEventCounts?.[state] ?? 0;
+  const homeDestinations = [...selectHomeDestinations(destinationStates)].sort((a, b) => eventCount(b.state) - eventCount(a.state));
   const hasEventHero = Boolean(campaigns && campaigns.length > 0);
-  // The page has one h1: the hero's event title, or this heading when there is no hero.
+  // The page has one h1: the hero's hidden "Places to go", or this heading when there is no hero.
   const StatesHeading = hasEventHero ? "h2" : "h1";
 
   return (
-    <div className={`${titleFontClassName} bg-background min-h-screen text-foreground pb-20`}>
+    <div ref={revealRef} data-home-reveal="" className="bg-background min-h-screen text-foreground">
       {/* The client asked for events first (2026-12-12): the event hero leads, the states follow. */}
       {campaigns && campaigns.length > 0 ? (
         <HomeEventHero campaigns={campaigns} />
       ) : (
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className={WRAP_CLASS}>
           <PromotionCampaignSpotlight campaign={null} campaigns={[]} unavailable={campaignUnavailable} />
         </div>
       )}
 
-      <section aria-labelledby="home-states-heading" className="mx-auto max-w-7xl px-4 pb-4 pt-9 sm:px-6 sm:pt-[52px] lg:px-8">
-        <CustomerSectionHeader as={StatesHeading} id="home-states-heading" title={t("ui.home.exploreByState")} action={<SeeMoreLink href="/customer/explore" />} />
-        <CardCarousel label={t("ui.home.exploreByState")}>
-          {homeDestinations.map((destination) => {
-            const isSaved = savedStates.has(destination.state);
-            const stateLabel = localizeMalaysiaState(destination.state, t);
-            const saveLabel = t(isSaved ? "ui.map.savedToAtlas" : "ui.map.saveToAtlas");
-            return (
-              <CardFrame
-                key={destination.state}
-                href={destinationHref(destination.state)}
-                imageUrl={destination.image}
-                imageAlt=""
-                actions={
-                  <SaveToggleButton
-                    appearance="icon"
-                    saved={isSaved}
-                    aria-label={saveLabel}
-                    title={saveLabel}
-                    onClick={() => {
-                      if (!gate(CUSTOMER_CAPABILITY.ACCOUNT_MUTATION)) return;
-                      void toggleSaved(destination.state);
-                    }}
-                    className="flex h-8 w-8 items-center justify-center"
-                  />
-                }
-                meta={localizeMalaysiaDestination(destination, t).zone}
-                title={stateLabel}
-              />
-            );
-          })}
-        </CardCarousel>
+      <section data-reveal-section="" aria-labelledby="home-states-heading" className={SECTION_CLASS}>
+        <div className={WRAP_CLASS}>
+          <div data-reveal="">
+            <CustomerSectionHeader as={StatesHeading} id="home-states-heading" title={t("ui.home.exploreByState")} action={<SeeMoreLink href="/customer/explore" />} className={SECTION_HEADER_CLASS} />
+          </div>
+          <CardCarousel label={t("ui.home.exploreByState")} photoAspect={0.75}>
+            {homeDestinations.map((destination) => {
+              const stateLabel = localizeMalaysiaState(destination.state, t);
+              const count = eventCount(destination.state);
+              const src = destination.image;
+              return (
+                <Link
+                  key={destination.state}
+                  data-reveal=""
+                  href={destinationHref(destination.state)}
+                  aria-label={count > 0 ? t("ui.home.stateCardLabel", { state: stateLabel, count }) : undefined}
+                  className="group/state relative isolate block aspect-[3/4] overflow-hidden rounded-[14px] bg-secondary text-white focus-visible:outline-[3px] focus-visible:outline-offset-[3px] focus-visible:outline-primary sm:rounded-[22px]"
+                >
+                  {src && <Image src={src} alt="" fill sizes="(min-width: 1280px) 300px, (min-width: 1024px) 25vw, 50vw" unoptimized={!isOptimizableImageUrl(src)} loader={storageImageLoader(src)} className="object-cover transition-transform duration-[600ms] ease-[cubic-bezier(.2,.8,.2,1)] motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:group-hover/state:scale-[1.06] motion-reduce:group-hover/state:scale-100" />}
+                  <span aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(0deg,rgba(5,4,54,.8),transparent_46%)]" />
+                  {count > 0 && (
+                    <span className="absolute left-3 top-3 z-10">
+                      <PhotoLabel icon={<CalendarDays size={11} className="text-accent" aria-hidden="true" />}>{t("ui.explore.postcard.eventCount", { count })}</PhotoLabel>
+                    </span>
+                  )}
+                  <h3 className="absolute bottom-3 left-3 z-10 m-0 font-[family-name:var(--font-display)] text-[18px] font-semibold sm:bottom-4 sm:left-[18px] sm:text-2xl">{stateLabel}</h3>
+                </Link>
+              );
+            })}
+          </CardCarousel>
+        </div>
       </section>
 
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        {SHOW_FEATURED_HIGHLIGHTS && highlightItems.length > 0 && (
-          <section aria-labelledby="featured-highlights-heading" className="mt-12">
-            <CustomerSectionHeader id="featured-highlights-heading" title={t("ui.home.featuredHighlights")} action={<SeeMoreLink href="/customer/explore" />} />
-            <CardCarousel label={t("ui.home.featuredHighlights")} onPageView={recordHighlightImpressions}>
+      <HomeOrderAhead />
+
+      {SHOW_FEATURED_HIGHLIGHTS && highlightItems.length > 0 && (
+        <section data-reveal-section="" aria-labelledby="featured-highlights-heading" className={SECTION_CLASS}>
+          <div className={WRAP_CLASS}>
+            <div data-reveal="">
+              <CustomerSectionHeader id="featured-highlights-heading" title={t("ui.explore.moreAroundMalaysia")} action={<SeeMoreLink href="/customer/explore" />} className={SECTION_HEADER_CLASS} />
+            </div>
+            <CardCarousel label={t("ui.explore.moreAroundMalaysia")} onPageView={recordHighlightImpressions}>
               {featuredHighlights.map((activity) => (
-                activity.property
-                  ? <ActivityCard key={activity.id} activity={activity} onSponsoredClick={activity.sponsorship ? () => recordSponsoredEvent(activity, "click") : undefined} />
-                  : <ProductCard key={activity.id} listing={toDiscoveryCatalogueCard(activity)} returnTo="/customer" source="home" onSponsoredClick={activity.sponsorship ? () => recordSponsoredEvent(activity, "click") : undefined} />
+                <div key={activity.id} data-reveal="" className="flex h-full [&>*]:min-w-0 [&>*]:flex-1">
+                  {activity.property
+                    ? <ActivityCard activity={activity} onSponsoredClick={activity.sponsorship ? () => recordSponsoredEvent(activity, "click") : undefined} />
+                    : <ProductCard listing={toDiscoveryCatalogueCard(activity)} returnTo="/customer" source="home" onSponsoredClick={activity.sponsorship ? () => recordSponsoredEvent(activity, "click") : undefined} />}
+                </div>
               ))}
             </CardCarousel>
-          </section>
-        )}
+          </div>
+        </section>
+      )}
 
-        {!isGuest && forYouItems.length > 0 && (
-          <section aria-labelledby="for-you-heading" className="mt-12">
-            <CustomerSectionHeader id="for-you-heading" icon={<Sparkles size={19} className="text-primary" aria-hidden="true" />} title={t("ui.home.forYou")} action={<SeeMoreLink href="/customer/for-you" />} />
-            <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
-              {forYouItems.map((activity) => (
-                activity.property
-                  ? <ActivityCard key={activity.id} activity={activity} />
-                  : <ProductCard key={activity.id} listing={toDiscoveryCatalogueCard(activity, { labels: false })} returnTo="/customer" />
-              ))}
-            </div>
-          </section>
-        )}
-      </div>
-
+      <HomeVendorBand sectionClassName={SECTION_CLASS} wrapClassName={WRAP_CLASS} />
     </div>
   );
 }

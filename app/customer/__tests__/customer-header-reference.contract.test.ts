@@ -33,6 +33,18 @@ describe("customer header reference contract", () => {
     expect(customerLayoutSource).toContain("h-17");
   });
 
+  it("swaps to the white logos and a clear header only while Home's hero photo is behind it", () => {
+    // Approved B2 Home (docs/plans/2026-12-16-2317-b2-home-landing.md, D7 and Q4).
+    expect(customerLayoutSource).toMatch(/<nav ref={headerRef} className="[^"]*" data-customer-header="" /);
+    for (const src of ["/branding/mylawatan-logo-stacked-white.png", "/branding/mylawatan-logo-transparent-white.png"]) {
+      expect(customerLayoutSource).toContain(`src="${src}"`);
+    }
+    expect(customerLayoutSource.match(/data-logo-tone="white"/g)).toHaveLength(2);
+    expect(customerLayoutSource.match(/data-logo-tone="navy"/g)).toHaveLength(2);
+    const css = readFileSync(resolve(process.cwd(), "app/globals.css"), "utf8");
+    expect(css).toContain('.customer-portal:has([data-header-over="true"]) > [data-customer-header]');
+  });
+
   it("keeps the logo as one shared, non-shifting lockup", () => {
     expect(logoSource).toContain('data-brand-logo="mylawatan"');
     expect(logoSource).toContain('aria-label={LOGO_BRAND_NAME}');
@@ -81,7 +93,10 @@ describe("customer header reference contract", () => {
     // Phones get the stacked two-line logo at these widths; from sm up the horizontal one takes over.
     expect(customerLayoutSource).toContain('src="/branding/mylawatan-logo-stacked.png?v=1"');
     expect(customerLayoutSource).toContain("block h-auto sm:hidden");
-    expect(customerLayoutSource).toContain("w-[62px] min-[360px]:w-[84px] min-[420px]:w-[94px]");
+    // The row is all fixed widths (logo, preferences, three icons, avatar): about 398 px with the 84 px logo and the
+    // preferences chevron, so phones under 400 px keep the 62 px logo, under 420 px drop the chevron, and the 94 px logo waits for 430 px (the flag returns at 420 px).
+    expect(customerLayoutSource).toContain("w-[62px] min-[400px]:w-[84px] min-[430px]:w-[94px]");
+    expect(customerLayoutSource).toContain("w-[62px] min-[400px]:w-[76px] min-[420px]:w-[84px]");
     expect(customerLayoutSource).toContain("hidden h-auto sm:block sm:w-[240px] lg:w-[140px] xl:w-[320px]");
     expect(customerLayoutSource).toContain("<CustomerPreferencesMenu />");
     const preferencesMenuSource = readFileSync(
@@ -90,6 +105,7 @@ describe("customer header reference contract", () => {
     );
     expect(preferencesMenuSource).toContain("selectedLanguage.shortLabel");
     expect(preferencesMenuSource).toContain("max-[419px]:hidden");
+    expect(preferencesMenuSource).toMatch(/<ChevronDown[\s\S]*?"shrink-0 text-muted-foreground transition-transform duration-150 max-\[419px\]:hidden"/);
   });
 
 });

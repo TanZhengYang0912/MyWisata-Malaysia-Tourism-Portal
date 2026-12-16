@@ -21,7 +21,8 @@ import { getRequestLocale } from "@/lib/i18n/server";
 import { loadLocaleResources, selectPageResources } from "@/lib/i18n/resources";
 import { RouteScrollReset } from "@/components/shared/route-scroll-reset";
 
-const fraunces = Fraunces({ variable: "--font-fraunces", subsets: ["latin"], display: "swap" });
+// opsz lets large display titles use Fraunces's display cut instead of the 14 px text cut (narrower, as in the approved Home sample).
+const fraunces = Fraunces({ variable: "--font-fraunces", subsets: ["latin"], display: "swap", axes: ["opsz"] });
 const plusJakartaSans = Plus_Jakarta_Sans({ variable: "--font-plus-jakarta-sans", subsets: ["latin"], display: "swap" });
 const ibmPlexMono = IBM_Plex_Mono({ variable: "--font-ibm-plex-mono", subsets: ["latin"], weight: ["400", "500", "600", "700"], display: "swap" });
 

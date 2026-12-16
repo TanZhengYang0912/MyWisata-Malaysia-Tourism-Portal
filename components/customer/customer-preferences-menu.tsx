@@ -367,7 +367,8 @@ export function CustomerPreferencesMenu({ className }: { className?: string }) {
             size={14}
             aria-hidden="true"
             className={cn(
-              "shrink-0 text-muted-foreground transition-transform duration-150",
+              // Under 420 px the header row has no room for it (see the customer header contract test).
+              "shrink-0 text-muted-foreground transition-transform duration-150 max-[419px]:hidden",
               open && "rotate-180 text-primary",
             )}
           />

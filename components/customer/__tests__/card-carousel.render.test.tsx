@@ -31,6 +31,15 @@ describe("CardCarousel", () => {
     expect(markup.match(/aria-hidden="true"/g)).toHaveLength(16);
   });
 
+  it("centres the side arrows on the photo: 1.3:1 by default, or the photo shape a caller passes", () => {
+    const plain = renderToStaticMarkup(<CardCarousel label="Rows">{[<article key="a">A</article>]}</CardCarousel>);
+    expect(plain).not.toContain("--cc-photo-aspect");
+    const portrait = renderToStaticMarkup(<CardCarousel label="States" photoAspect={0.75}>{[<article key="a">A</article>]}</CardCarousel>);
+    expect(portrait).toContain("--cc-photo-aspect:0.75");
+    const source = readFileSync(resolve(process.cwd(), "components/customer/card-carousel.tsx"), "utf8");
+    expect(source).toContain("top-[calc((100cqw-5rem)/4/var(--cc-photo-aspect,1.3)/2)]");
+  });
+
   it("keeps arrows navy at rest, yellow on hover, beside the photos from 1360px, uses dots for short rails and centered Pagination for long rails", () => {
     const source = readFileSync(resolve(process.cwd(), "components/customer/card-carousel.tsx"), "utf8");
     expect(source).toContain("hover:text-accent");

@@ -208,9 +208,9 @@ function CustomerLayoutInner({ children }: { children: React.ReactNode }) {
   return (
     <div className="customer-portal min-h-screen flex flex-col" style={{ backgroundColor: "var(--background)" }} onClickCapture={confirmGuestNavigation} onAuxClickCapture={confirmGuestNavigation}>
       {/* One row only when it fits, else the phone's two rows: useCustomerHeaderLayout sets data-layout on this nav. */}
-      <nav ref={headerRef} className="group/header sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur-md print:hidden" style={{ viewTransitionName: "customer-header" }}>
+      <nav ref={headerRef} className="group/header sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur-md print:hidden" data-customer-header="" style={{ viewTransitionName: "customer-header" }}>
         <div className={`max-w-7xl mx-auto px-2 sm:px-6 flex items-center gap-1 sm:gap-8 ${isTripRoute ? "h-14 md:h-17" : "h-17"}`}>
-          <Link href="/customer" className="group flex items-center gap-2.5 shrink-0">
+          <Link href="/customer" className="group relative flex items-center gap-2.5 shrink-0">
               {/* Phones get the stacked two-line logo; the horizontal one would be about 12px tall there. */}
               <Image
                 src="/branding/mylawatan-logo-stacked.png?v=1"
@@ -218,7 +218,18 @@ function CustomerLayoutInner({ children }: { children: React.ReactNode }) {
                 width={1009}
                 height={331}
                 priority
-                className={`block h-auto sm:hidden ${isTripRoute ? "w-[62px] min-[360px]:w-[76px] min-[420px]:w-[84px]" : "w-[62px] min-[360px]:w-[84px] min-[420px]:w-[94px]"}`}
+                data-logo-tone="navy"
+                className={`block h-auto sm:hidden ${isTripRoute ? "w-[62px] min-[400px]:w-[76px] min-[420px]:w-[84px]" : "w-[62px] min-[400px]:w-[84px] min-[430px]:w-[94px]"}`}
+              />
+              {/* White twins, shown only while Home's hero photo is behind the header (globals.css, [data-header-over]). */}
+              <Image
+                src="/branding/mylawatan-logo-stacked-white.png"
+                alt=""
+                aria-hidden="true"
+                width={1009}
+                height={331}
+                data-logo-tone="white"
+                className={`absolute left-0 top-1/2 -translate-y-1/2 opacity-0 block h-auto sm:hidden ${isTripRoute ? "w-[62px] min-[400px]:w-[76px] min-[420px]:w-[84px]" : "w-[62px] min-[400px]:w-[84px] min-[430px]:w-[94px]"}`}
               />
               <Image
                 src="/branding/mylawatan-logo-transparent.png?v=7"
@@ -226,7 +237,17 @@ function CustomerLayoutInner({ children }: { children: React.ReactNode }) {
                 width={1880}
                 height={271}
                 priority
+                data-logo-tone="navy"
                 className="hidden h-auto sm:block sm:w-[240px] lg:w-[140px] xl:w-[320px]"
+              />
+              <Image
+                src="/branding/mylawatan-logo-transparent-white.png"
+                alt=""
+                aria-hidden="true"
+                width={1880}
+                height={271}
+                data-logo-tone="white"
+                className="absolute left-0 top-1/2 hidden h-auto -translate-y-1/2 opacity-0 sm:block sm:w-[240px] lg:w-[140px] xl:w-[320px]"
               />
           </Link>
 

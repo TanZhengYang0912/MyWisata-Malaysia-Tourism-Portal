@@ -2374,7 +2374,6 @@
       "destinationPage": "第 {{page}} 页，共 {{total}} 页",
       "exploreDestinations": "探索目的地",
       "swipeDestinations": "滑动探索全部 {{count}} 个州和联邦直辖区。",
-      "forYou": "为你推荐",
       "nearbyPartners": "附近商家",
       "nearbyPrompt": "分享你的位置，查找 20 公里内的合作伙伴。",
       "nearbyFromCurrentLocation": "距离根据你的当前位置计算。",
@@ -2426,13 +2425,33 @@
       "eventCalendarAsideDescription": "选择活动后查看分店、时间和剩余名额。",
       "eventCalendarLoadFailed": "活动日历加载失败。",
       "eventHero": {
-        "openUntil": "今天开放 · 至 {{date}}",
-        "startsOn": "即将开始 · {{date}} 起",
-        "viewEvent": "查看活动",
-        "pause": "暂停",
-        "play": "播放"
+        "openToday": "今天开放 · {{hours}}",
+        "openTodayShort": "今天开放",
+        "opensOn": "{{date}} 开放",
+        "openEvent": "打开 {{title}}"
       },
-      "exploreByState": "按州探索"
+      "exploreByState": "按州探索",
+      "placesToGo": "去哪里玩",
+      "orderAhead": {
+        "title": "提前下单。\n凭二维码取货。",
+        "steps": {
+          "choose": "在活动里选一个摊位",
+          "pay": "用 MYLawatan 付款",
+          "show": "在摊位出示你的二维码"
+        },
+        "phone": {
+          "stall": "12 号摊位",
+          "buyNow": "立即购买",
+          "paid": "订单已付款",
+          "ready": "即将可以取货"
+        }
+      },
+      "vendor": {
+        "title": "在下一场快闪市集摆摊",
+        "cta": "成为商家"
+      },
+      "stateCardLabel_one": "{{state}}，{{count}} 个活动",
+      "stateCardLabel_other": "{{state}}，{{count}} 个活动"
     },
     "destination": {
       "notFound": "未找到目的地",

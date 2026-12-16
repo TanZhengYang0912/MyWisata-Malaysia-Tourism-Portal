@@ -3,6 +3,7 @@ import type { PromotionCampaignPublic, PromotionCampaignPublicLocation } from "@
 import { DEMO_STATES } from "@/lib/demo-map/data";
 import {
   buildEventStateBreakdown,
+  countEventsByStateName,
   EVENT_MAP_REGION_IDS,
   EVENT_MAP_REGION_STATES,
   eventMapRegionIds,
@@ -117,5 +118,19 @@ describe("Events map regions", () => {
   it("gives no region when no active stop resolves to a state", () => {
     const unknown = campaign("unknown", [location("no-state")]);
     expect(eventMapRegionIds(eventMapStateIds(unknown, TODAY, null)).size).toBe(0);
+  });
+});
+
+describe("countEventsByStateName", () => {
+  it("counts each current event once per state, by English state name, and skips ended events", () => {
+    const counts = countEventsByStateName([
+      campaign("two-states", [
+        location("kl", { lat: 3.139, lng: 101.6869 }),
+        location("penang", { name: "George Town, Penang" }),
+      ]),
+      campaign("kl-again", [location("kl-2", { lat: 3.139, lng: 101.6869 })]),
+      campaign("ended", [location("sabah", { lat: 5.9804, lng: 116.0735, endsOn: "2026-10-01" })]),
+    ], TODAY);
+    expect(counts).toEqual({ "Kuala Lumpur": 2, Penang: 1 });
   });
 });

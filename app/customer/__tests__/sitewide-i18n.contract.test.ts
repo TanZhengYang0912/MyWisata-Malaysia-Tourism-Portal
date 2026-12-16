@@ -23,6 +23,9 @@ export const CUSTOMER_I18N_FILES = [
   "app/customer/checkout/success/page.tsx",
   "app/customer/checkout/simulator/[sessionId]/page.tsx",
   "app/customer/customer-home-client.tsx",
+  "app/customer/home-order-ahead.tsx",
+  "app/customer/home-vendor-band.tsx",
+  "app/customer/use-home-reveal.ts",
   "app/customer/design-demo/design-demo-client.tsx",
   "app/customer/events/[slug]/[vendorId]/page.tsx",
   "app/customer/events/[slug]/[vendorId]/stall-product-card.tsx",
@@ -270,6 +273,8 @@ function resourceValue(resource: unknown, key: string): unknown {
 }
 
 const delegatingFiles = new Set([
+  // Home's scroll reveal hook renders no copy.
+  "app/customer/use-home-reveal.ts",
   // Redirect-only routes into Explore's List; they render no copy.
   "app/customer/events/page.tsx",
   "app/customer/partners/page.tsx",

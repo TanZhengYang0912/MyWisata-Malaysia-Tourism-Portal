@@ -2374,7 +2374,6 @@
       "destinationPage": "Halaman {{page}} daripada {{total}}",
       "exploreDestinations": "Teroka Destinasi",
       "swipeDestinations": "Leret untuk meneroka semua {{count}} negeri dan wilayah persekutuan.",
-      "forYou": "Untuk Anda",
       "nearbyPartners": "Peniaga Berdekatan",
       "nearbyPrompt": "Kongsi lokasi anda untuk mencari rakan niaga dalam lingkungan 20 km.",
       "nearbyFromCurrentLocation": "Jarak dikira dari lokasi semasa anda.",
@@ -2426,13 +2425,33 @@
       "eventCalendarAsideDescription": "Pilih acara untuk menyemak cawangan, masa dan kapasiti berbaki.",
       "eventCalendarLoadFailed": "Kalendar acara tidak dapat dimuatkan.",
       "eventHero": {
-        "openUntil": "Dibuka hari ini · hingga {{date}}",
-        "startsOn": "Akan datang · dari {{date}}",
-        "viewEvent": "Lihat acara",
-        "pause": "Jeda",
-        "play": "Main"
+        "openToday": "Dibuka hari ini · {{hours}}",
+        "openTodayShort": "Dibuka hari ini",
+        "opensOn": "Dibuka {{date}}",
+        "openEvent": "Buka {{title}}"
       },
-      "exploreByState": "Terokai mengikut negeri"
+      "exploreByState": "Terokai mengikut negeri",
+      "placesToGo": "Tempat untuk dikunjungi",
+      "orderAhead": {
+        "title": "Pesan awal.\nAmbil dengan QR.",
+        "steps": {
+          "choose": "Pilih gerai di acara",
+          "pay": "Bayar dalam MYLawatan",
+          "show": "Tunjukkan QR anda di gerai"
+        },
+        "phone": {
+          "stall": "Gerai 12",
+          "buyNow": "Beli sekarang",
+          "paid": "Pesanan dibayar",
+          "ready": "Sedia untuk diambil tidak lama lagi"
+        }
+      },
+      "vendor": {
+        "title": "Buka gerai di pop-up seterusnya",
+        "cta": "Jadi peniaga"
+      },
+      "stateCardLabel_one": "{{state}}, {{count}} acara",
+      "stateCardLabel_other": "{{state}}, {{count}} acara"
     },
     "destination": {
       "notFound": "Destinasi tidak ditemui",
