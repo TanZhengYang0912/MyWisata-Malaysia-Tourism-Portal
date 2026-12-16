@@ -4180,6 +4180,8 @@
     },
     "booths": {
       "toggle": "摊位（{{count}}）",
+      "toggle_one": "摊位（{{count}}）",
+      "toggle_other": "摊位（{{count}}）",
       "pending": "{{count}} 个待审",
       "truncated": "只显示前 500 个摊位。",
       "pending_one": "{{count}} 个待审",

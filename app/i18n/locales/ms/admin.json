@@ -4180,6 +4180,8 @@
     },
     "booths": {
       "toggle": "Gerai ({{count}})",
+      "toggle_one": "Gerai ({{count}})",
+      "toggle_other": "Gerai ({{count}})",
       "pending": "{{count}} menunggu",
       "truncated": "Menunjukkan 500 gerai pertama.",
       "pending_one": "{{count}} menunggu",

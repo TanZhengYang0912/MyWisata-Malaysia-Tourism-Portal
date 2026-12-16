@@ -4180,6 +4180,8 @@
     },
     "booths": {
       "toggle": "Booths ({{count}})",
+      "toggle_one": "Booth ({{count}})",
+      "toggle_other": "Booths ({{count}})",
       "pending": "{{count}} pending",
       "truncated": "Showing the first 500 booths.",
       "pending_one": "{{count}} pending",
