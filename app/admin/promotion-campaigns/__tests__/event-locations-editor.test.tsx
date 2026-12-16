@@ -17,6 +17,7 @@ vi.mock('@/components/providers/app-dialog', () => ({ useAppDialog: () => ({ con
 vi.mock('@/components/providers/action-feedback', () => ({ useActionFeedback: () => ({ showFeedback: vi.fn() }) }));
 vi.mock('@/components/map/map-view', () => ({ MapView: (props: { userLocation?: [number, number] }) => { mocks.mapLocation = props.userLocation; return <div />; } }));
 import { EventLocationsEditor, toLocationPayload } from '../event-locations-editor';
+import { formatEventDateRange, formatEventHours } from '@/lib/promotion-campaigns/locations';
 let document: TestDocument, container: TestElement, root: ReturnType<typeof import('react-dom/client').createRoot>;
 let createRoot: typeof import('react-dom/client').createRoot;
 beforeAll(async () => { document = installTestDom(); ({ createRoot } = await import('react-dom/client')); });
@@ -86,4 +87,57 @@ it('keeps an existing link that is not in the nearby result and shows it first',
   const select = placeSelect();
   expect(select.value).toBe(NEAR.id);
   expect(findElements(select, element => element.tagName === 'OPTION').map(option => option.textContent)).toEqual(['promotionCampaigns.locations.placeNone', 'Central Market', 'Merdeka Square']);
+});
+
+const SAVED = { id: 'loc-1', key: 'loc-1', name: 'Main Hall', address: '1 Jalan Ampang', lat: 3.139, lng: 101.6869, startsOn: '2030-10-12', endsOn: '2030-10-13', opensAt: '10:00', closesAt: '18:00', status: 'active' as const, maxStalls: 10, occupiedStalls: 3, applicationsOpen: true, applicationsCloseAt: '2030-10-01T00:00:00Z', approvalsCloseAt: '2030-10-05T00:00:00Z', pendingReviewCount: 2 };
+const DEFAULTS = { startsOn: '2030-10-12', endsOn: '2030-10-13', opensAt: '10:00', closesAt: '18:00' };
+async function renderSaved(props: Partial<React.ComponentProps<typeof EventLocationsEditor>> = {}) {
+  await act(async () => { root.render(<EventLocationsEditor campaignId="c1" locations={[SAVED]} defaults={DEFAULTS} {...props} />); });
+}
+const buttons = (text: string) => findElements(container, element => element.tagName === 'BUTTON' && element.textContent.includes(text));
+const insideSticky = (element: TestElement) => { for (let node = element.parentNode as TestElement | null; node && node !== container; node = node.parentNode as TestElement | null) if ((node.getAttribute?.('class') ?? '').includes('sticky bottom-0')) return true; return false; };
+
+it('shows each location in two lines without review counts or intake times', async () => {
+  await renderSaved();
+  expect(container.textContent).toContain('1 Jalan Ampang');
+  expect(container.textContent).toContain(formatEventDateRange(SAVED.startsOn, SAVED.endsOn, 'en'));
+  expect(container.textContent).toContain(formatEventHours(SAVED.opensAt, SAVED.closesAt, 'en'));
+  expect(container.textContent).toContain('promotionCampaigns.locations.capacityShort');
+  expect(container.textContent).not.toContain('promotionCampaigns.locations.reviewCounts');
+  expect(container.textContent).not.toContain('promotionCampaigns.locations.applicationsCloseAt');
+  expect(container.textContent).not.toContain('promotionCampaigns.locations.description');
+});
+it('keeps Edit visible and puts Cancel and Remove in the More menu', async () => {
+  await renderSaved();
+  expect(buttons('promotionCampaigns.locations.edit')).toHaveLength(1);
+  expect(buttons('promotionCampaigns.locations.remove')).toHaveLength(0);
+  await act(async () => { findOne(container, element => element.tagName === 'BUTTON' && element.getAttribute('aria-label') === 'promotionCampaigns.locations.more').dispatchEvent(new TestEvent('click', { bubbles: true })); });
+  expect(buttons('promotionCampaigns.locations.remove')).toHaveLength(1);
+  expect(buttons('promotionCampaigns.locations.cancelLocation')).toHaveLength(1);
+});
+it('keeps the inline draft form in the event form', async () => {
+  await renderSaved();
+  await click('promotionCampaigns.locations.edit');
+  expect(container.textContent).toContain('1 Jalan Ampang');
+  expect(buttons('promotionCampaigns.locations.save')).toHaveLength(1);
+  expect(findElements(container, element => element.getAttribute('aria-label') === 'promotionCampaigns.locations.back')).toHaveLength(0);
+});
+it('replaces the list with the edit form and returns with Back', async () => {
+  await renderSaved({ inDialog: true });
+  await click('promotionCampaigns.locations.edit');
+  expect(container.textContent).not.toContain('1 Jalan Ampang');
+  expect(insideSticky(findOne(container, element => element.tagName === 'BUTTON' && element.textContent === 'promotionCampaigns.locations.save'))).toBe(true);
+  await act(async () => { findOne(container, element => element.tagName === 'BUTTON' && element.getAttribute('aria-label') === 'promotionCampaigns.locations.back').dispatchEvent(new TestEvent('click', { bubbles: true })); });
+  expect(container.textContent).toContain('1 Jalan Ampang');
+  expect(buttons('promotionCampaigns.locations.save')).toHaveLength(0);
+});
+it('renders the per-location extra slot', async () => {
+  await renderSaved({ renderLocationExtra: location => <p data-extra="">{`extra:${location.id}`}</p> });
+  const card = findOne(container, element => element.tagName === 'LI' && element.textContent.includes('Main Hall'));
+  expect(card.textContent).toContain('extra:loc-1');
+});
+it('puts Add location in a sticky bar in the dialog', async () => {
+  await renderSaved({ inDialog: true });
+  expect(container.textContent).not.toContain('promotionCampaigns.locations.title');
+  expect(insideSticky(findOne(container, element => element.tagName === 'BUTTON' && element.textContent.includes('promotionCampaigns.locations.add')))).toBe(true);
 });

@@ -2,7 +2,7 @@
   "shell": {
     "panel": "Admin Panel",
     "signedInAs": "Signed in as",
-    "portal": "Vendor Portal",
+    "portal": "Admin Portal",
     "brand": "Malaysia Tourism",
     "navigation": "Portal navigation",
     "context": {
@@ -4025,6 +4025,12 @@
       }
     },
     "locations": {
+      "dialogSubtitle_one": "{{title}} · {{count}} location",
+      "dialogSubtitle_other": "{{title}} · {{count}} locations",
+      "capacityNotSet": "Capacity not set",
+      "capacityShort": "{{occupied}}/{{capacity}} booths",
+      "more": "More actions for {{name}}",
+      "back": "Back to locations",
       "changeReason": "Reason for the change",
       "impact": "Affected reservations: {{affectedReservations}} · Vendors: {{affectedVendors}} · Incompatible slots: {{incompatibleSlots}}",
       "previewConfirm": "This change will notify {{affectedVendors}} vendor owners. Save these arrangements?",
@@ -4053,7 +4059,6 @@
         "SETUP_STARTED": "Intake cannot be reopened after setup starts."
       },
       "title": "Locations",
-      "description": "Each location has its own dates and daily hours. Vendors register per location.",
       "empty": "No locations yet. Add at least one before publishing.",
       "add": "Add location",
       "edit": "Edit",
@@ -4091,7 +4096,6 @@
       "maxStalls": "Maximum confirmed booths",
       "capacityUnconfirmed": "Capacity not confirmed. Confirm capacity before approving vendors.",
       "capacitySummary": "{{occupied}} / {{capacity}} booths occupied · {{remaining}} available",
-      "reviewCounts": "{{pending}} pending review · {{corrections}} awaiting corrections",
       "intakeOpen": "Accepting new applications",
       "intakeClosed": "New applications closed",
       "acceptApplications": "Accept new vendor applications",
@@ -4117,10 +4121,14 @@
       "search": "Search event title or page address",
       "statusFilter": "Approval status",
       "scheduleLabel": "Operating schedule",
-      "dateFrom": "Overlaps from",
-      "dateTo": "Overlaps through",
-      "noMatches": "No events match these filters",
-      "scheduleLine": "Operating schedule: {{status}}"
+      "dates": "Dates",
+      "anyDates": "Any dates",
+      "clearDates": "Clear dates",
+      "chooseDates": "Choose dates",
+      "previousMonth": "Previous month",
+      "nextMonth": "Next month",
+      "done": "Done",
+      "noMatches": "No events match these filters"
     },
     "states": {
       "loading": "Loading events…",
@@ -4136,7 +4144,8 @@
       "archived": "Archived"
     },
     "actions": {
-      "edit": "Edit draft",
+      "edit": "Edit",
+      "more": "More actions for {{title}}",
       "submit": "Publish",
       "approve": "Approve",
       "reject": "Request changes",
@@ -4170,9 +4179,8 @@
       "ended": "Ended"
     },
     "booths": {
-      "toggle": "Booths",
+      "toggle": "Booths ({{count}})",
       "pending": "{{count}} pending",
-      "empty": "No booth registrations yet",
       "truncated": "Showing the first 500 booths.",
       "pending_one": "{{count}} pending",
       "pending_other": "{{count}} pending"
@@ -4182,6 +4190,7 @@
     }
   },
   "eventRegistrations": {
+    "refreshNow": "Refresh",
     "changeStall": "Change stall number",
     "stallNumberLabel": "New stall number",
     "changeReason": "Reason for the change",

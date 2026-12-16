@@ -2,7 +2,7 @@
   "shell": {
     "panel": "Panel pentadbir",
     "signedInAs": "Log masuk sebagai",
-    "portal": "Portal Vendor",
+    "portal": "Portal Admin",
     "brand": "Pelancongan Malaysia",
     "navigation": "Navigasi portal",
     "context": {
@@ -4025,6 +4025,12 @@
       }
     },
     "locations": {
+      "dialogSubtitle_one": "{{title}} · {{count}} lokasi",
+      "dialogSubtitle_other": "{{title}} · {{count}} lokasi",
+      "capacityNotSet": "Kapasiti belum ditetapkan",
+      "capacityShort": "{{occupied}}/{{capacity}} gerai",
+      "more": "Lagi tindakan untuk {{name}}",
+      "back": "Kembali ke lokasi",
       "changeReason": "Sebab perubahan",
       "impact": "Tempahan terjejas: {{affectedReservations}} · Vendor: {{affectedVendors}} · Slot tidak serasi: {{incompatibleSlots}}",
       "previewConfirm": "Perubahan ini akan memaklumkan {{affectedVendors}} pemilik vendor. Simpan aturan ini?",
@@ -4053,7 +4059,6 @@
         "SETUP_STARTED": "Permohonan tidak boleh dibuka semula selepas persediaan bermula."
       },
       "title": "Lokasi",
-      "description": "Setiap lokasi mempunyai tarikh dan waktu harian tersendiri. Vendor mendaftar mengikut lokasi.",
       "empty": "Belum ada lokasi. Tambah sekurang-kurangnya satu sebelum menerbitkan.",
       "add": "Tambah lokasi",
       "edit": "Sunting",
@@ -4091,7 +4096,6 @@
       "maxStalls": "Maksimum gerai disahkan",
       "capacityUnconfirmed": "Kapasiti belum disahkan. Sahkan kapasiti sebelum meluluskan peniaga.",
       "capacitySummary": "{{occupied}} / {{capacity}} gerai digunakan · {{remaining}} tersedia",
-      "reviewCounts": "{{pending}} menunggu semakan · {{corrections}} menunggu pembetulan",
       "intakeOpen": "Menerima permohonan baharu",
       "intakeClosed": "Permohonan baharu ditutup",
       "acceptApplications": "Terima permohonan peniaga baharu",
@@ -4117,10 +4121,14 @@
       "search": "Cari tajuk acara atau alamat halaman",
       "statusFilter": "Status kelulusan",
       "scheduleLabel": "Jadual operasi",
-      "dateFrom": "Bertindih dari",
-      "dateTo": "Bertindih hingga",
-      "noMatches": "Tiada acara sepadan dengan penapis",
-      "scheduleLine": "Jadual operasi: {{status}}"
+      "dates": "Tarikh",
+      "anyDates": "Sebarang tarikh",
+      "clearDates": "Kosongkan tarikh",
+      "chooseDates": "Pilih tarikh",
+      "previousMonth": "Bulan sebelumnya",
+      "nextMonth": "Bulan seterusnya",
+      "done": "Selesai",
+      "noMatches": "Tiada acara sepadan dengan penapis"
     },
     "states": {
       "loading": "Memuatkan acara…",
@@ -4136,7 +4144,8 @@
       "archived": "Diarkibkan"
     },
     "actions": {
-      "edit": "Edit draf",
+      "edit": "Sunting",
+      "more": "Lagi tindakan untuk {{title}}",
       "submit": "Terbitkan",
       "approve": "Luluskan",
       "reject": "Minta perubahan",
@@ -4170,9 +4179,8 @@
       "ended": "Tamat"
     },
     "booths": {
-      "toggle": "Gerai",
+      "toggle": "Gerai ({{count}})",
       "pending": "{{count}} menunggu",
-      "empty": "Belum ada pendaftaran gerai",
       "truncated": "Menunjukkan 500 gerai pertama.",
       "pending_one": "{{count}} menunggu",
       "pending_other": "{{count}} menunggu"
@@ -4182,6 +4190,7 @@
     }
   },
   "eventRegistrations": {
+    "refreshNow": "Muat semula",
     "changeStall": "Tukar nombor gerai",
     "stallNumberLabel": "Nombor gerai baharu",
     "changeReason": "Sebab perubahan",

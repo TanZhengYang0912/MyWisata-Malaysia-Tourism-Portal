@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Ban, CalendarDays, Clock, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Ban, CalendarDays, ChevronLeft, Clock, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -10,10 +10,10 @@ import { MapView } from "@/components/map/map-view";
 import { useAppDialog } from "@/components/providers/app-dialog";
 import { useActionFeedback } from "@/components/providers/action-feedback";
 import { LocationSearch, type PlaceHit } from "./location-search";
+import { RowActionsMenu } from "./row-actions-menu";
 import { DEFAULT_LOCALE, isAppLocale } from "@/lib/i18n/locale";
 import { campaignLocationSchema } from "@/lib/promotion-campaigns/validation";
 import { malaysiaDateTimeLocalToIso } from "@/lib/datetime/malaysia";
-import { formatDateTime } from "@/lib/i18n/format";
 import { getMalaysiaDateTimeLocalValue } from "@/lib/datetime/date-input";
 import { createClient } from "@/lib/supabase/client";
 import { haversineKm } from "@/backend/core/helpers";
@@ -44,6 +44,8 @@ export type EditableLocation = {
   occupiedStalls?: number;
   pendingReviewCount?: number;
   changesRequestedCount?: number;
+  /** All booth registrations at this location, any status (drives the "Booths (n)" toggle). */
+  registrationCount?: number;
 };
 
 export type LocationDefaults = Pick<EditableLocation, "startsOn" | "endsOn" | "opensAt" | "closesAt">;
@@ -58,6 +60,12 @@ type Props = {
   disabled?: boolean;
   onDraftChange?: (open: boolean) => void;
   onSavedLocation?: (key: string) => void;
+  /** Locations dialog: no heading, editing replaces the list (with Back), Save and Add sit in sticky bars. */
+  inDialog?: boolean;
+  /** Extra content under a location card, e.g. its booth list. */
+  renderLocationExtra?: (location: EditableLocation) => React.ReactNode;
+  /** Reports a location's ⋯ menu opening or closing (the dialog keeps Escape for the menu while one is open). */
+  onMenuOpenChange?: (open: boolean) => void;
 };
 
 const KUALA_LUMPUR: [number, number] = [3.139, 101.6869];
@@ -101,7 +109,7 @@ function isValid(location: EditableLocation) {
   return campaignLocationSchema.safeParse(toLocationPayload(location)).success;
 }
 
-export function EventLocationsEditor({ campaignId, locations, defaults, onLocalChange, onSaved, onDraftChange, onSavedLocation, disabled = false }: Props) {
+export function EventLocationsEditor({ campaignId, locations, defaults, onLocalChange, onSaved, onDraftChange, onSavedLocation, disabled = false, inDialog = false, renderLocationExtra, onMenuOpenChange }: Props) {
   const { t, i18n } = useTranslation("admin");
   const { confirm, prompt } = useAppDialog();
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
@@ -280,69 +288,74 @@ export function EventLocationsEditor({ campaignId, locations, defaults, onLocalC
   const update = (patch: Partial<EditableLocation>) => setDraft((current) => (current ? { ...current, ...patch } : current));
   const pin: [number, number] | null = draft && draft.lat !== null && draft.lng !== null ? [draft.lat, draft.lng] : null;
 
+  const stickyBar = "sticky bottom-0 z-10 -mx-5 -mb-4 border-t border-border bg-card px-5 py-3";
+  const closeDraft = () => { setDraft(null); setError(null); };
+
   return (
     <div className="space-y-3">
-      <div>
-        <p className="text-sm font-semibold text-foreground">{t("promotionCampaigns.locations.title")}</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">{t("promotionCampaigns.locations.description")}</p>
-      </div>
+      {!inDialog && <p className="text-sm font-semibold text-foreground">{t("promotionCampaigns.locations.title")}</p>}
 
       {locations.length === 0 && !draft && (
         <p className="rounded-lg border border-dashed border-border px-3 py-3 text-xs text-muted-foreground">{t("promotionCampaigns.locations.empty")}</p>
       )}
 
-      {locations.length > 0 && (
-        <ul className="divide-y divide-border rounded-xl border border-border">
+      {locations.length > 0 && !(inDialog && draft) && (
+        <ul className="space-y-2.5">
           {locations.map((location, index) => (
-            <li key={location.key} className="flex flex-wrap items-start justify-between gap-3 p-3">
-              <div className="min-w-0 text-sm">
-                <p className="flex items-center gap-1.5 font-semibold text-foreground">
-                  <span className="flex size-[18px] shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10.5px] font-bold text-primary" aria-hidden="true">{index + 1}</span>{location.name}
-                  {location.status === "cancelled" && <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-bold text-destructive">{t("promotionCampaigns.locations.cancelled")}</span>}
-                </p>
-                <p className="mt-0.5 break-words pl-5 text-xs text-muted-foreground">{location.address || t("promotionCampaigns.locations.addressTba")}</p>
-                <p className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 pl-5 text-xs text-muted-foreground">
-                  <span className="flex items-center gap-1"><CalendarDays size={12} aria-hidden="true" />{formatEventDateRange(location.startsOn, location.endsOn, locale)}</span>
-                  <span className="flex items-center gap-1"><Clock size={12} aria-hidden="true" />{formatEventHours(location.opensAt, location.closesAt, locale)}</span>
-                </p>
-                <p className="mt-1 pl-5 text-xs text-muted-foreground">{location.maxStalls == null
-                  ? t("promotionCampaigns.locations.capacityUnconfirmed")
-                  : t("promotionCampaigns.locations.capacitySummary", { occupied: location.occupiedStalls ?? 0, capacity: location.maxStalls,
-                    remaining: Math.max(0, location.maxStalls - (location.occupiedStalls ?? 0)) })}</p>
-                <p className="mt-1 pl-5 text-xs text-muted-foreground">{t("promotionCampaigns.locations.reviewCounts", {
-                  pending: location.pendingReviewCount ?? 0, corrections: location.changesRequestedCount ?? 0 })}</p>
-                <p className="mt-1 pl-5 text-xs text-muted-foreground">{t(location.applicationsOpen && location.applicationsCloseAt && Date.parse(location.applicationsCloseAt) > clock
-                  ? "promotionCampaigns.locations.intakeOpen" : "promotionCampaigns.locations.intakeClosed")}</p>
-                {location.applicationsCloseAt && <p className="mt-1 pl-5 text-xs text-muted-foreground">{t("common:format.label", { text: t("promotionCampaigns.locations.applicationsCloseAt") })} {formatDateTime(location.applicationsCloseAt, locale)}</p>}
-                {location.approvalsCloseAt && <p className="mt-1 pl-5 text-xs text-muted-foreground">{t("common:format.label", { text: t("promotionCampaigns.locations.approvalsCloseAt") })} {formatDateTime(location.approvalsCloseAt, locale)}</p>}
-                {location.setupStartsAt && <p className="mt-1 pl-5 text-xs text-muted-foreground">{t("common:format.label", { text: t("promotionCampaigns.locations.setupStartsAt") })} {formatDateTime(location.setupStartsAt, locale)}</p>}
-              </div>
-              {!disabled && location.status !== "cancelled" && (
-                <div className="flex flex-wrap gap-2">
-                  <Button type="button" variant="outline" size="sm" disabled={busy || draftOpen} onClick={() => openDraft(location)}>
-                    <Pencil size={13} aria-hidden="true" /> {t("promotionCampaigns.locations.edit")}
-                  </Button>
-                  <Button type="button" variant="danger" size="sm" disabled={busy || draftOpen} onClick={() => void remove(location)}>
-                    <Trash2 size={13} aria-hidden="true" /> {t("promotionCampaigns.locations.remove")}
-                  </Button>
-                  {campaignId && location.id && (
-                    <Button type="button" variant="outline" size="sm" disabled={busy || draftOpen} onClick={() => void cancelLocation(location)} className="text-destructive">
-                      <Ban size={13} aria-hidden="true" /> {t("promotionCampaigns.locations.cancelLocation")}
-                    </Button>
-                  )}
+            <li key={location.key} className="rounded-xl border border-border bg-card">
+              <div className="flex items-start justify-between gap-3 p-3.5">
+                <div className="min-w-0 text-sm">
+                  <p className="flex items-center gap-1.5 font-semibold text-foreground">
+                    <span className="flex size-[18px] shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10.5px] font-bold text-primary" aria-hidden="true">{index + 1}</span>{location.name}
+                    {location.status === "cancelled" && <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-bold text-destructive">{t("promotionCampaigns.locations.cancelled")}</span>}
+                  </p>
+                  <p className="mt-0.5 break-words pl-[24px] text-xs text-muted-foreground">{location.address || t("promotionCampaigns.locations.addressTba")}</p>
+                  <p className="mt-1 flex flex-wrap gap-x-3.5 gap-y-0.5 pl-[24px] text-xs text-muted-foreground">
+                    <span className="flex items-center gap-1"><CalendarDays size={12} aria-hidden="true" />{formatEventDateRange(location.startsOn, location.endsOn, locale)}</span>
+                    <span className="flex items-center gap-1"><Clock size={12} aria-hidden="true" />{formatEventHours(location.opensAt, location.closesAt, locale)}</span>
+                    <span>{location.maxStalls == null
+                      ? t("promotionCampaigns.locations.capacityNotSet")
+                      : t("promotionCampaigns.locations.capacityShort", { occupied: location.occupiedStalls ?? 0, capacity: location.maxStalls })}</span>
+                    <span>{t(location.applicationsOpen && location.applicationsCloseAt && Date.parse(location.applicationsCloseAt) > clock
+                      ? "promotionCampaigns.locations.intakeOpen" : "promotionCampaigns.locations.intakeClosed")}</span>
+                  </p>
                 </div>
-              )}
+                {!disabled && location.status !== "cancelled" && (
+                  <div className="flex shrink-0 gap-2">
+                    <Button type="button" variant="outline" size="sm" disabled={busy || draftOpen} onClick={() => openDraft(location)}>
+                      <Pencil size={13} aria-hidden="true" /> {t("promotionCampaigns.locations.edit")}
+                    </Button>
+                    <RowActionsMenu
+                      label={t("promotionCampaigns.locations.more", { name: location.name })}
+                      disabled={busy || draftOpen}
+                      onOpenChange={onMenuOpenChange}
+                      actions={[
+                        ...(campaignId && location.id ? [{ key: "cancel", label: t("promotionCampaigns.locations.cancelLocation"), icon: <Ban size={13} aria-hidden="true" />, onSelect: () => void cancelLocation(location) }] : []),
+                        { key: "remove", label: t("promotionCampaigns.locations.remove"), icon: <Trash2 size={13} aria-hidden="true" />, destructive: true, onSelect: () => void remove(location) },
+                      ]}
+                    />
+                  </div>
+                )}
+              </div>
+              {renderLocationExtra?.(location)}
             </li>
           ))}
         </ul>
       )}
 
       {draft ? (
-        <div className="space-y-3 rounded-xl border border-primary/30 bg-primary/[0.03] p-4">
+        <div className={inDialog ? "space-y-3" : "space-y-3 rounded-xl border border-primary/30 bg-primary/[0.03] p-4"}>
           <div className="grid gap-3 md:grid-cols-2">
-            <h3 className="font-semibold md:col-span-2">{locations.some((location) => location.key === draft.key)
-              ? t("promotionCampaigns.locations.placeHeading")
-              : t("promotionCampaigns.locations.newLocation", { number: locations.length + 1 })}</h3>
+            <div className="flex items-center gap-2 md:col-span-2">
+              {inDialog && (
+                <Button type="button" variant="ghost" size="icon" className="size-8 shrink-0 rounded-full" aria-label={t("promotionCampaigns.locations.back")} disabled={busy} onClick={closeDraft}>
+                  <ChevronLeft size={18} aria-hidden="true" />
+                </Button>
+              )}
+              <h3 className="font-semibold">{locations.some((location) => location.key === draft.key)
+                ? t("promotionCampaigns.locations.placeHeading")
+                : t("promotionCampaigns.locations.newLocation", { number: locations.length + 1 })}</h3>
+            </div>
             <label className="text-xs font-semibold text-muted-foreground">{t("promotionCampaigns.locations.name")}
               <Input value={draft.name} maxLength={120} onChange={(event) => update({ name: event.target.value })} className={inputClass} />
             </label>
@@ -425,18 +438,20 @@ export function EventLocationsEditor({ campaignId, locations, defaults, onLocalC
           {impact && <p role="status" className="text-xs text-muted-foreground">{t("promotionCampaigns.locations.impact", impact)}</p>}
           {!isValid(draft) && <p className="text-xs text-muted-foreground">{t("promotionCampaigns.locations.missingFields", { fields: invalidFields })}</p>}
           {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
-          <div className="flex gap-2">
+          <div className={inDialog ? `${stickyBar} flex justify-end gap-2` : "flex gap-2"}>
             <Button type="button" size="sm" disabled={busy || !isValid(draft)} onClick={() => void saveDraft()}>{t("promotionCampaigns.locations.save")}</Button>
-            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => { setDraft(null); setError(null); }}>{t("promotionCampaigns.locations.cancel")}</Button>
+            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={closeDraft}>{t("promotionCampaigns.locations.cancel")}</Button>
           </div>
         </div>
       ) : (
         <>
           {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
           {!disabled && (
-            <Button type="button" variant="outline" size="sm" onClick={startAdd}>
-              <Plus size={14} aria-hidden="true" /> {t("promotionCampaigns.locations.add")}
-            </Button>
+            <div className={inDialog ? stickyBar : undefined}>
+              <Button type="button" variant="outline" size="sm" onClick={startAdd}>
+                <Plus size={14} aria-hidden="true" /> {t("promotionCampaigns.locations.add")}
+              </Button>
+            </div>
           )}
         </>
       )}

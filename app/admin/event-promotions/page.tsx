@@ -46,7 +46,8 @@ export default function AdminEventPromotionsPage() {
   const [pageSize, setPageSize] = useState(10);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
-  const [counts, setCounts] = useState<Record<string, number>>({});
+  // null until the first successful load, so the stat cards never show a fake 0.
+  const [counts, setCounts] = useState<Record<string, number> | null>(null);
   const [reviewId, setReviewId] = useState<string | null>(null);
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -117,6 +118,9 @@ export default function AdminEventPromotionsPage() {
   }
 
   const visible = promotions;
+  const metric = (key: string) => counts
+    ? counts[key] ?? 0
+    : loading ? <span aria-hidden="true" className="inline-block h-7 w-10 animate-pulse rounded-md bg-muted align-middle motion-reduce:animate-none" /> : "—";
   const reviewRefresh = useVisibleReviewRefresh({ enabled: true, onRefresh: load });
 
   return (
@@ -163,11 +167,11 @@ export default function AdminEventPromotionsPage() {
       </section>
 
       <AdminMetricGrid items={[
-        { label: t("eventPromotions.metrics.pending"), value: counts.pending ?? 0 },
-        { label: t("eventPromotions.metrics.changesRequested"), value: counts.changes_requested ?? 0 },
-        { label: t("eventPromotions.metrics.approved"), value: counts.approved ?? 0 },
-        { label: t("eventPromotions.metrics.paid"), value: counts.paid ?? 0 },
-        { label: t("eventPromotions.metrics.total"), value: counts.all ?? 0 },
+        { label: t("eventPromotions.metrics.pending"), value: metric("pending") },
+        { label: t("eventPromotions.metrics.changesRequested"), value: metric("changes_requested") },
+        { label: t("eventPromotions.metrics.approved"), value: metric("approved") },
+        { label: t("eventPromotions.metrics.paid"), value: metric("paid") },
+        { label: t("eventPromotions.metrics.total"), value: metric("all") },
       ]} />
 
       <AdminFilterBar>

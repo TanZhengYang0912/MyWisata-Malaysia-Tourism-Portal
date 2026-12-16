@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Pagination } from "@/components/shared/pagination";
 import { useActionFeedback } from "@/components/providers/action-feedback";
-import { CalendarClock, ImagePlus, Loader2, MapPin, Megaphone, Plus, RefreshCw, Save, Send, ShieldCheck, Store, X } from "lucide-react";
+import { CalendarClock, ImagePlus, Loader2, MapPin, Megaphone, Pencil, Plus, RefreshCw, Save, Send, ShieldCheck, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { AdminMobileRecordCard } from "@/components/admin/admin-mobile-record-card";
 import { AdminPageHeader, AdminPageShell } from "@/components/admin/admin-page-shell";
@@ -14,16 +14,18 @@ import { Textarea } from "@/components/ui/textarea";
 import { AdminFilterBar, adminFilterControlClassName } from "@/components/admin/filter-bar";
 import { paginateStaffConductRecords } from "@/components/admin/staff-conduct-filtering";
 import { campaignCreateSchema } from "@/lib/promotion-campaigns/validation";
-import { getAdminEventScheduleStatus } from "@/lib/promotion-campaigns/locations";
+import { formatEventDateRange, getAdminEventScheduleStatus } from "@/lib/promotion-campaigns/locations";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useAppDialog } from "@/components/providers/app-dialog";
-import { formatDate, formatDateTime } from "@/lib/i18n/format";
 import { DEFAULT_LOCALE, isAppLocale } from "@/lib/i18n/locale";
-import { getMalaysiaDateRangeDefaults } from "@/lib/datetime/date-input";
-import { isInvalidMalaysiaDateRange, isMalaysiaFullDayRange, malaysiaCalendarDateToIso } from "@/lib/datetime/malaysia";
+import { getMalaysiaDateInputValue, getMalaysiaDateRangeDefaults } from "@/lib/datetime/date-input";
+import type { DateRange } from "@/lib/customer/explore-events";
+import { isInvalidMalaysiaDateRange, malaysiaCalendarDateToIso } from "@/lib/datetime/malaysia";
 import { PROMOTION_CAMPAIGN_STATUSES, type PromotionCampaignStatus } from "@/lib/promotion-campaigns/types";
 import { EventLocationsEditor, toLocationPayload, type EditableLocation, type LocationDefaults } from "./event-locations-editor";
-import { EventBoothsPane } from "./event-booths-pane";
+import { EventLocationsDialog } from "./event-locations-dialog";
+import { DateRangeFilter } from "./date-range-filter";
+import { RowActionsMenu } from "./row-actions-menu";
 
 type LocationRow = {
   id: string; name: string; address: string | null; lat: number | null; lng: number | null;
@@ -50,6 +52,7 @@ function toEditableLocations(rows: LocationRow[] | undefined): EditableLocation[
       maxStalls: row.max_stalls ?? null, applicationsOpen: row.applications_open ?? false,
       applicationsCloseAt: row.applications_close_at ?? null, approvalsCloseAt: row.approvals_close_at ?? null, setupStartsAt: row.setup_starts_at ?? null, placeId: row.place_id ?? null,
       occupiedStalls: row.registrations?.filter((r) => r.status === "approved").length ?? 0,
+      registrationCount: row.registrations?.length ?? 0,
       pendingReviewCount: row.registrations?.filter((r) => r.status === "pending").length ?? 0,
       changesRequestedCount: row.registrations?.filter((r) => r.status === "changes_requested").length ?? 0,
     }));
@@ -123,7 +126,6 @@ export default function PromotionCampaignsPage() {
   const [hoursTo, setHoursTo] = useState("22:00");
   const [formLocations, setFormLocations] = useState<EditableLocation[]>([]);
   const [openLocationsFor, setOpenLocationsFor] = useState<string | null>(null);
-  const [openBoothsFor, setOpenBoothsFor] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [formLocationEditing, setFormLocationEditing] = useState(false);
   const [listLocationEditing, setListLocationEditing] = useState(false);
@@ -133,8 +135,7 @@ export default function PromotionCampaignsPage() {
   const [statusFilter, setStatusFilter] = useState("all");
   // Lists start on events that have not ended; "all" and each schedule state stay selectable.
   const [scheduleFilter, setScheduleFilter] = useState("not_ended");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
+  const [dateRange, setDateRange] = useState<DateRange | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
   const [clock, setClock] = useState(() => new Date());
@@ -170,13 +171,12 @@ export default function PromotionCampaignsPage() {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
-  const rangeInvalid = Boolean(dateFrom && dateTo && dateTo < dateFrom);
-  const filteredCampaigns = campaigns.filter(campaign => !rangeInvalid && (!query.trim() || `${campaign.title} ${campaign.slug}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
+  const filteredCampaigns = campaigns.filter(campaign => (!query.trim() || `${campaign.title} ${campaign.slug}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
     && (statusFilter === "all" || campaign.status === statusFilter)
     && (scheduleFilter === "all" || (scheduleFilter === "not_ended" ? getAdminEventScheduleStatus(campaign, clock) !== "ended" : getAdminEventScheduleStatus(campaign, clock) === scheduleFilter))
-    && (!dateFrom || malaysiaLocalDateTime(campaign.ends_at).slice(0, 10) >= dateFrom)
-    && (!dateTo || malaysiaLocalDateTime(campaign.starts_at).slice(0, 10) <= dateTo));
+    && (!dateRange || (malaysiaLocalDateTime(campaign.ends_at).slice(0, 10) >= dateRange.from && malaysiaLocalDateTime(campaign.starts_at).slice(0, 10) <= dateRange.to)));
   const pagedCampaigns = paginateStaffConductRecords(filteredCampaigns, page, pageSize);
+  const openLocationsCampaign = campaigns.find((campaign) => campaign.id === openLocationsFor) ?? null;
   function pendingBooths(campaign: CampaignRow) { return (campaign.locations ?? []).reduce((sum, location) => sum + (location.registrations?.filter((row) => row.status === "pending").length ?? 0), 0); }
   function canPublishRow(campaign: CampaignRow) { return Boolean(campaign.poster_url && campaign.locations?.some(location => location.status !== "cancelled" && Date.parse(`${location.ends_on}T${location.closes_at.slice(0, 5)}:00+08:00`) > clock.getTime())); }
   function fieldProps(field: string) { return { name: field, disabled: busy || awaitingApproval, "aria-invalid": Boolean(touched[field] && fieldIssues.includes(field)), onBlur: () => setTouched(old => ({ ...old, [field]: true })) }; }
@@ -394,28 +394,17 @@ export default function PromotionCampaignsPage() {
       : undefined;
 
     return (
-      <div className={mobile ? "grid grid-cols-2 gap-2" : "flex flex-wrap gap-2 xl:justify-end"}>
+      <div className={mobile ? "grid grid-cols-2 gap-2" : "flex flex-wrap justify-end gap-2"}>
         <Button
           type="button"
           variant="outline"
           size={mobile ? "default" : "sm"}
           className={buttonClassName}
           disabled={childEditing || busy || uploading}
-          aria-expanded={openLocationsFor === campaign.id}
-          onClick={() => setOpenLocationsFor((current) => (current === campaign.id ? null : campaign.id))}
+          aria-haspopup="dialog"
+          onClick={() => setOpenLocationsFor(campaign.id)}
         >
           <MapPin size={14} /> {t("promotionCampaigns.locations.toggle", { count: campaign.locations?.length ?? 0 })}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size={mobile ? "default" : "sm"}
-          className={buttonClassName}
-          disabled={childEditing}
-          aria-expanded={openBoothsFor === campaign.id}
-          onClick={() => setOpenBoothsFor((current) => (current === campaign.id ? null : campaign.id))}
-        >
-          <Store size={14} /> {t("promotionCampaigns.booths.toggle")}
           {pendingBooths(campaign) > 0 && <span className="rounded-full bg-amber-100 px-1.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-500/15 dark:text-amber-200"><span aria-hidden="true">{pendingBooths(campaign)}</span><span className="sr-only">{t("promotionCampaigns.booths.pending", { count: pendingBooths(campaign) })}</span></span>}
         </Button>
         {(campaign.status === "draft" || campaign.status === "rejected" || campaign.status === "approved" || campaign.status === "paused") && (
@@ -427,16 +416,16 @@ export default function PromotionCampaignsPage() {
             disabled={busy || childEditing || uploading}
             onClick={() => void editCampaign(campaign)}
           >
-            <Save size={14} /> {t("promotionCampaigns.actions.edit")}
+            <Pencil size={14} /> {t("promotionCampaigns.actions.edit")}
           </Button>
         )}
-        {actionForStatus(campaign.status).map((action) => (
+        {actionForStatus(campaign.status).filter((action) => action !== "pause" && action !== "archive").map((action) => (
           <Button
             key={action}
             type="button"
             size={mobile ? "default" : "sm"}
             className={buttonClassName}
-            variant={action === "reject" || action === "archive" ? "outline" : "default"}
+            variant={action === "reject" ? "outline" : "default"}
             disabled={busy || childEditing || uploading || editing?.id === campaign.id || ((action === "submit" || action === "approve" || action === "resume") && !canPublishRow(campaign))}
             title={(action === "submit" || action === "approve" || action === "resume") && !canPublishRow(campaign) ? t("promotionCampaigns.form.rowNotReady") : undefined}
             onClick={() => void transition(campaign, action)}
@@ -445,6 +434,17 @@ export default function PromotionCampaignsPage() {
             {t(`promotionCampaigns.actions.${action}`)}
           </Button>
         ))}
+        <RowActionsMenu
+          label={t("promotionCampaigns.actions.more", { title: campaign.title })}
+          size={mobile ? "mobile" : "sm"}
+          disabled={busy || childEditing || uploading || editing?.id === campaign.id}
+          actions={actionForStatus(campaign.status).filter((action) => action === "pause" || action === "archive").map((action) => ({
+            key: action,
+            label: t(`promotionCampaigns.actions.${action}`),
+            destructive: action === "archive",
+            onSelect: () => void transition(campaign, action),
+          }))}
+        />
       </div>
     );
   }
@@ -461,32 +461,39 @@ export default function PromotionCampaignsPage() {
       />
       <AdminHubTabs />
 
-      {loading ? <p role="status" className="text-sm text-muted-foreground">{t("promotionCampaigns.states.loading")}</p> : forbidden ? (
+      {loading ? (
+        <section className="rounded-2xl border border-border bg-card shadow-sm">
+          <p role="status" className="sr-only">{t("promotionCampaigns.states.loading")}</p>
+          <div aria-hidden="true" className="divide-y divide-border">
+            {Array.from({ length: 5 }, (_, index) => (
+              <div key={index} className="grid gap-4 p-5 xl:grid-cols-[minmax(0,1fr)_210px_120px_360px] xl:items-center">
+                <div className="space-y-2"><div className="h-4 w-2/3 animate-pulse rounded bg-muted motion-reduce:animate-none" /><div className="h-3 w-1/3 animate-pulse rounded bg-muted motion-reduce:animate-none" /></div>
+                <div className="h-4 w-40 animate-pulse rounded bg-muted motion-reduce:animate-none" />
+                <div className="h-6 w-20 animate-pulse rounded-full bg-muted motion-reduce:animate-none" />
+                <div className="flex gap-2 xl:justify-end">{[28, 16, 8].map((width) => <div key={width} style={{ width: width * 4 }} className="h-8 animate-pulse rounded-lg bg-muted motion-reduce:animate-none" />)}</div>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : forbidden ? (
         <div role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/10 p-5 text-sm text-destructive">{t("promotionCampaigns.errors.forbidden")}</div>
       ) : (
         <>
           {error && !formOpen && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
 
-          <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
+          {/* No overflow-hidden: the Dates calendar and the row ⋯ menus must be able to extend past the list. */}
+          <section className="rounded-2xl border border-border bg-card shadow-sm">
             <div className="border-b border-border px-5 py-4"><h2 className="font-bold text-foreground">{t("promotionCampaigns.list.title")}</h2><p className="mt-1 text-sm text-muted-foreground">{t("promotionCampaigns.list.description", { count: filteredCampaigns.length })}</p></div>
             <div className="p-4"><AdminFilterBar>
               <label className="text-xs text-muted-foreground">{t("promotionCampaigns.list.search")}<input disabled={childEditing} className={`${adminFilterControlClassName} ml-2`} type="search" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} /></label>
               <label className="text-xs text-muted-foreground">{t("promotionCampaigns.list.statusFilter")}<select disabled={childEditing} className={`${adminFilterControlClassName} ml-2`} value={statusFilter} onChange={event => { setStatusFilter(event.target.value); setPage(1); }}><option value="all">{tCommon("filters.all")}</option>{PROMOTION_CAMPAIGN_STATUSES.map(status => <option key={status} value={status}>{t(`promotionCampaigns.status.${status}`)}</option>)}</select></label>
               <label className="text-xs text-muted-foreground">{t("promotionCampaigns.list.scheduleLabel")}<select disabled={childEditing} className={`${adminFilterControlClassName} ml-2`} value={scheduleFilter} onChange={event => { setScheduleFilter(event.target.value); setPage(1); }}><option value="all">{tCommon("filters.all")}</option><option value="not_ended">{t("promotionCampaigns.filters.notEnded")}</option>{["unconfigured", "upcoming", "operating", "between_sessions", "ended"].map(status => <option key={status} value={status}>{t(`promotionCampaigns.schedule.${status}`)}</option>)}</select></label>
-              <label className="text-xs text-muted-foreground">{t("promotionCampaigns.list.dateFrom")}<input disabled={childEditing} type="date" className={`${adminFilterControlClassName} ml-2`} value={dateFrom} onChange={event => { setDateFrom(event.target.value); setPage(1); }} /></label>
-              <label className="text-xs text-muted-foreground">{t("promotionCampaigns.list.dateTo")}<input disabled={childEditing} type="date" className={`${adminFilterControlClassName} ml-2`} min={dateFrom || undefined} value={dateTo} onChange={event => { setDateTo(event.target.value); setPage(1); }} /></label>
+              <DateRangeFilter disabled={childEditing} today={getMalaysiaDateInputValue(clock)} value={dateRange} onChange={next => { setDateRange(next); setPage(1); }} />
               <select disabled={childEditing} aria-label={t("ui.pagination.perPage", { count: pageSize })} className={adminFilterControlClassName} value={pageSize} onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }}>{[15,25,50].map(size => <option key={size} value={size}>{t("ui.pagination.perPage", { count: size })}</option>)}</select>
-              <Button type="button" disabled={childEditing} variant="ghost" onClick={() => { setQuery(""); setStatusFilter("all"); setScheduleFilter("all"); setDateFrom(""); setDateTo(""); setPage(1); }}>{tCommon("filters.clear")}</Button>
-            </AdminFilterBar>{rangeInvalid && <p role="alert" className="mt-2 text-xs text-destructive">{t("promotionCampaigns.form.invalidRange")}</p>}</div>
+              <Button type="button" disabled={childEditing} variant="ghost" onClick={() => { setQuery(""); setStatusFilter("all"); setScheduleFilter("all"); setDateRange(null); setPage(1); }}>{tCommon("filters.clear")}</Button>
+            </AdminFilterBar></div>
             {filteredCampaigns.length === 0 ? <div className="p-8 text-center"><CalendarClock size={24} className="mx-auto text-muted-foreground" /><p className="mt-3 font-semibold text-foreground">{t(campaigns.length ? "promotionCampaigns.list.noMatches" : "promotionCampaigns.states.empty")}</p><p className="mt-1 text-sm text-muted-foreground">{t("promotionCampaigns.states.emptyDescription")}</p></div> : <div className="divide-y divide-border">{pagedCampaigns.items.map((campaign) => {
-              const isFullDayRange = isMalaysiaFullDayRange(campaign.starts_at, campaign.ends_at);
-              const startDate = isFullDayRange
-                ? formatDate(campaign.starts_at, locale, { timeZone: "Asia/Kuala_Lumpur" })
-                : formatDateTime(campaign.starts_at, locale, { timeZone: "Asia/Kuala_Lumpur" });
-              const endDate = isFullDayRange
-                ? formatDate(campaign.ends_at, locale, { timeZone: "Asia/Kuala_Lumpur" })
-                : formatDateTime(campaign.ends_at, locale, { timeZone: "Asia/Kuala_Lumpur" });
-              const scheduleStatus = getAdminEventScheduleStatus(campaign, clock);
+              const dateRangeText = formatEventDateRange(malaysiaLocalDateTime(campaign.starts_at).slice(0, 10), malaysiaLocalDateTime(campaign.ends_at).slice(0, 10), locale);
               const allLocationsCancelled = Boolean(campaign.locations?.length && campaign.locations.every((location) => location.status === "cancelled"));
 
               return (
@@ -506,20 +513,8 @@ export default function PromotionCampaignsPage() {
                     )}
                     footer={renderCampaignActions(campaign, true)}
                   >
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="min-w-0">
-                        <p className="break-words text-[10px] font-semibold text-muted-foreground">{t("promotionCampaigns.form.startsAt")}</p>
-                        <p className="mt-1 break-words text-xs leading-5 text-foreground">{startDate}</p>
-                      </div>
-                      <div className="min-w-0">
-                        <p className="break-words text-[10px] font-semibold text-muted-foreground">{t("promotionCampaigns.form.endsAt")}</p>
-                        <p className="mt-1 break-words text-xs leading-5 text-foreground">{endDate}</p>
-                      </div>
-                    </div>
                     <div className="min-w-0 space-y-1">
-                      <p className="break-words text-xs leading-5 text-muted-foreground">
-                        {t("promotionCampaigns.list.scheduleLine", { status: t(`promotionCampaigns.schedule.${scheduleStatus}`) })}
-                      </p>
+                      <p className="break-words text-xs leading-5 text-foreground tabular-nums">{dateRangeText}</p>
                       {allLocationsCancelled && <p className="break-words text-xs text-destructive">{t("promotionCampaigns.allLocationsCancelled")}</p>}
                     </div>
                     {campaign.rejection_note && (
@@ -529,41 +524,31 @@ export default function PromotionCampaignsPage() {
                     )}
                   </AdminMobileRecordCard>
 
-                  <article className="hidden gap-4 p-5 xl:grid xl:grid-cols-[minmax(220px,1fr)_220px_130px_minmax(260px,auto)] xl:items-center">
-                    <div className="min-w-0"><h3 className="break-words font-semibold text-foreground">{campaign.title}</h3><p className="mt-1 break-all text-xs text-muted-foreground">/customer/events/{campaign.slug}</p>{campaign.rejection_note && <p className="mt-2 break-words rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive"><span>{t("promotionCampaigns.list.rejection")}</span><span aria-hidden="true">: </span><span>{campaign.rejection_note}</span></p>}</div>
-                    <div className="text-xs text-muted-foreground"><p><span>{t("promotionCampaigns.form.startsAt")}</span><span aria-hidden="true">: </span><span>{startDate}</span></p><p className="mt-1"><span>{t("promotionCampaigns.form.endsAt")}</span><span aria-hidden="true">: </span><span>{endDate}</span></p></div>
+                  <article className="hidden gap-4 p-5 xl:grid xl:grid-cols-[minmax(0,1fr)_210px_120px_360px] xl:items-center">
+                    <div className="min-w-0"><h3 className="break-words font-semibold text-foreground">{campaign.title}</h3><p className="mt-1 truncate text-xs text-muted-foreground">/customer/events/{campaign.slug}</p>{campaign.rejection_note && <p className="mt-2 break-words rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive"><span>{t("promotionCampaigns.list.rejection")}</span><span aria-hidden="true">: </span><span>{campaign.rejection_note}</span></p>}</div>
+                    <p className="whitespace-nowrap text-sm text-foreground tabular-nums">{dateRangeText}</p>
                     <div><span className="w-fit rounded-full bg-secondary px-3 py-1 text-xs font-bold text-foreground">{t(`promotionCampaigns.status.${campaign.status}`)}</span>
-                    <p className="mt-2 text-xs text-muted-foreground">{t("promotionCampaigns.list.scheduleLine", { status: t(`promotionCampaigns.schedule.${scheduleStatus}`) })}</p>
-                    {allLocationsCancelled && <p className="text-xs text-destructive">{t("promotionCampaigns.allLocationsCancelled")}</p>}</div>
+                    {allLocationsCancelled && <p className="mt-2 text-xs text-destructive">{t("promotionCampaigns.allLocationsCancelled")}</p>}</div>
                     {renderCampaignActions(campaign, false)}
                   </article>
-
-                  {openBoothsFor === campaign.id && (
-                    <div className="mx-4 mb-4 rounded-xl border border-border bg-background p-4 xl:mx-5">
-                      <EventBoothsPane
-                        campaignId={campaign.id}
-                        locations={campaign.locations ?? []}
-                        onChanged={() => void load()}
-                      />
-                    </div>
-                  )}
-                  {openLocationsFor === campaign.id && (
-                    <div className="mx-4 mb-4 rounded-xl border border-border bg-background p-4 xl:mx-5">
-                      <EventLocationsEditor
-                        campaignId={campaign.id}
-                        locations={toEditableLocations(campaign.locations)}
-                        defaults={locationDefaultsFor(malaysiaLocalDateTime(campaign.starts_at), malaysiaLocalDateTime(campaign.ends_at))}
-                        onSaved={async () => { await load(); }}
-                        onDraftChange={setListLocationEditing}
-                        disabled={busy || campaign.status === "archived"}
-                      />
-                    </div>
-                  )}
                 </div>
               );
             })}</div>}
             <Pagination currentPage={pagedCampaigns.page} totalPages={pagedCampaigns.totalPages} totalItems={filteredCampaigns.length} pageSize={pageSize} onPageChange={setPage} disabled={childEditing} className="mt-0 border-t border-border px-5 py-3" />
           </section>
+
+          {openLocationsCampaign && (
+            <EventLocationsDialog
+              key={openLocationsCampaign.id}
+              campaign={openLocationsCampaign}
+              onClose={() => setOpenLocationsFor(null)}
+              locations={toEditableLocations(openLocationsCampaign.locations)}
+              defaults={locationDefaultsFor(malaysiaLocalDateTime(openLocationsCampaign.starts_at), malaysiaLocalDateTime(openLocationsCampaign.ends_at))}
+              disabled={busy || openLocationsCampaign.status === "archived"}
+              onChanged={async () => { await load(); }}
+              onDraftChange={setListLocationEditing}
+            />
+          )}
 
           <Dialog open={formOpen} onOpenChange={(open) => { if (!open) void closeForm(); }}>
             <DialogContent hideCloseButton className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">

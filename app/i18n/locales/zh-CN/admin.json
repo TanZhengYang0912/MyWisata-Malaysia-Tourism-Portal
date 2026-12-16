@@ -2,7 +2,7 @@
   "shell": {
     "panel": "管理面板",
     "signedInAs": "登录身份",
-    "portal": "商家门户",
+    "portal": "管理门户",
     "brand": "马来西亚旅游",
     "navigation": "门户导航",
     "context": {
@@ -4025,6 +4025,12 @@
       }
     },
     "locations": {
+      "dialogSubtitle_one": "{{title}} · {{count}} 个活动地点",
+      "dialogSubtitle_other": "{{title}} · {{count}} 个活动地点",
+      "capacityNotSet": "未设容量",
+      "capacityShort": "{{occupied}}/{{capacity}} 个摊位",
+      "more": "{{name}} 的更多操作",
+      "back": "返回活动地点",
       "changeReason": "修改原因",
       "impact": "受影响预订：{{affectedReservations}} · 商家：{{affectedVendors}} · 不兼容时段：{{incompatibleSlots}}",
       "previewConfirm": "此修改会通知 {{affectedVendors}} 位商家负责人。确定保存安排？",
@@ -4053,7 +4059,6 @@
         "SETUP_STARTED": "布展已经开始，不能重新开放或延长报名审批。"
       },
       "title": "活动地点",
-      "description": "每个地点都有各自的日期和每日营业时间。商家按地点注册。",
       "empty": "还没有地点。发布前请至少添加一个。",
       "add": "添加地点",
       "edit": "编辑",
@@ -4091,7 +4096,6 @@
       "maxStalls": "最多可分配摊位数",
       "capacityUnconfirmed": "容量待确认。确认场地容量后才能批准商家。",
       "capacitySummary": "已分配 {{occupied}} / {{capacity}} 个摊位 · 剩余 {{remaining}} 个",
-      "reviewCounts": "待审核 {{pending}} 家 · 待补资料 {{corrections}} 家",
       "intakeOpen": "接受新报名",
       "intakeClosed": "新报名已关闭",
       "acceptApplications": "接受商家新报名",
@@ -4117,10 +4121,14 @@
       "search": "搜索活动标题或页面地址",
       "statusFilter": "审批状态",
       "scheduleLabel": "运营安排",
-      "dateFrom": "活动范围起日",
-      "dateTo": "活动范围止日",
-      "noMatches": "没有符合筛选条件的活动",
-      "scheduleLine": "营业排期：{{status}}"
+      "dates": "日期",
+      "anyDates": "任何日期",
+      "clearDates": "清除日期",
+      "chooseDates": "选择日期",
+      "previousMonth": "上个月",
+      "nextMonth": "下个月",
+      "done": "完成",
+      "noMatches": "没有符合筛选条件的活动"
     },
     "states": {
       "loading": "正在加载活动…",
@@ -4136,7 +4144,8 @@
       "archived": "已归档"
     },
     "actions": {
-      "edit": "编辑草稿",
+      "edit": "编辑",
+      "more": "{{title}} 的更多操作",
       "submit": "发布",
       "approve": "批准",
       "reject": "要求修改",
@@ -4170,9 +4179,8 @@
       "ended": "已结束"
     },
     "booths": {
-      "toggle": "摊位",
+      "toggle": "摊位（{{count}}）",
       "pending": "{{count}} 个待审",
-      "empty": "还没有摊位报名",
       "truncated": "只显示前 500 个摊位。",
       "pending_one": "{{count}} 个待审",
       "pending_other": "{{count}} 个待审"
@@ -4182,6 +4190,7 @@
     }
   },
   "eventRegistrations": {
+    "refreshNow": "刷新",
     "changeStall": "修改摊位号",
     "stallNumberLabel": "新摊位号",
     "changeReason": "修改原因",
