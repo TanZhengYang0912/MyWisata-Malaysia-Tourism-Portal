@@ -1227,6 +1227,7 @@
       "counterPending": "Not reported yet",
       "statsFailed": "Counts could not refresh. The figures below may be out of date.",
       "customerPassKind": "Customer pass",
+      "orderPassKind": "Order QR",
       "customerPassSelectedCount": "{{selected}} of {{total}} selected",
       "customerPassSelectAll": "Select all",
       "customerPassClearSelection": "Clear selection",

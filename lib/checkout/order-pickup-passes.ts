@@ -176,6 +176,25 @@ export async function loadOrCreateRetailPickupCodes(db: SupabaseClient, orderIte
   return codeByOrderItemId;
 }
 
+/** The single O- code for an order: one QR covering its retail and food pickups. */
+export async function loadOrCreateOrderPickupCode(db: SupabaseClient, orderId: string) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const { data, error } = await db.from("order_pickup_codes").select("code").eq("order_id", orderId).maybeSingle();
+    if (error) throw new OrderPickupPassError("DB_ERROR", "Unable to load the order pickup code");
+    if (data?.code) return data.code as string;
+
+    // ignoreDuplicates: a concurrent first view wins and both read the same row back.
+    const { error: insertError } = await db.from("order_pickup_codes").upsert(
+      { order_id: orderId, code: createPickupCode("order") },
+      { onConflict: "order_id", ignoreDuplicates: true },
+    );
+    if (insertError && insertError.code !== "23505") {
+      throw new OrderPickupPassError("DB_ERROR", "Unable to create the order pickup code");
+    }
+  }
+  throw new OrderPickupPassError("DB_ERROR", "Unable to create a unique order pickup code");
+}
+
 export async function loadOrCreateEventPickupCodes(db: SupabaseClient, groups: EventPickupCodeContext[]) {
   const groupByKey = new Map(groups.map((group) => [group.groupKey, group]));
   const uniqueGroups = [...groupByKey.values()];

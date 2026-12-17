@@ -205,6 +205,55 @@ export async function POST(request: Request, { params }: Props) {
     }
   }
 
+  // Order QR (O- code): this outlet's open retail and food pickups from one order.
+  // The customer chooses the order by showing its QR; other vendors' items never appear.
+  const orderCode = normalizePickupCode(parsed.data.rawValue, "order");
+  if (orderCode) {
+    if (parsed.data.eventLocationId || parsed.data.pickupDate || authorizedVendor.kind === "event") {
+      return apiFail("INVALID_SCAN_CONTEXT", "Order QR codes are scanned at an outlet", 400);
+    }
+    const outlet = selectedOutlet(parsed.data.outletId, access.access.outletIds);
+    if (!outlet.ok) return outlet.response;
+
+    const { data: codeRow, error: codeError } = await access.access.serviceDb.from("order_pickup_codes")
+      .select("order_id")
+      .eq("code", orderCode)
+      .maybeSingle();
+    if (codeError) return apiFail("DB_ERROR", "Unable to verify this order code", 500);
+    if (!codeRow) return apiFail("INVALID_ORDER_CODE", "This order code is invalid", 400);
+
+    const { data: order, error: orderError } = await access.access.serviceDb.from("orders")
+      .select("id,display_id,status,user_id")
+      .eq("id", codeRow.order_id)
+      .maybeSingle();
+    if (orderError) return apiFail("DB_ERROR", "Unable to resolve order code.", 500);
+    if (!order || !["paid", "completed"].includes(String(order.status).toLowerCase())) {
+      return apiFail("ORDER_NOT_PAID", "This order has not been paid", 409);
+    }
+
+    try {
+      const resolved = await resolveCustomerPassAtStation(access.access.serviceDb, order.user_id ?? null, {
+        mode: "outlet",
+        vendorId,
+        outletId: outlet.outletId,
+        orderId: order.id,
+      });
+      if (resolved.items.length === 0) {
+        // Same code as My Pass so the scanner treats "all collected" as done, not an error.
+        return apiFail("CUSTOMER_PASS_EMPTY", "Nothing in this order is ready to collect at this outlet", 404);
+      }
+      return apiOk({ ...resolved, orderDisplayId: order.display_id ?? null });
+    } catch (error) {
+      if (error instanceof CustomerPassAggregatorError) return apiFail(error.code, error.message, error.status);
+      log("error", "scanner_order_pass_unexpected_error", {
+        vendorId,
+        errorName: error instanceof Error ? error.name : "UnknownError",
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
+      return apiFail("DB_ERROR", "Unable to resolve order code", 500);
+    }
+  }
+
   let eventPickup = parseEventPickupPayload(parsed.data.rawValue);
   if (!eventPickup) {
     const shortCode = normalizePickupCode(parsed.data.rawValue, "event");

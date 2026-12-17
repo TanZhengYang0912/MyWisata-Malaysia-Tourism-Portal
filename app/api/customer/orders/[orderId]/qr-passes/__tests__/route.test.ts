@@ -28,7 +28,7 @@ describe("GET customer order QR passes", () => {
       if (table === "orders") return query({ id: "1d4057cf-c821-4b05-a454-61dbdc42d32c", status: "paid", user_id: "customer-1" });
       if (table === "bookings") return query([{ id: "booking-1", order_items: { outlet_id: "outlet-1", vendor_id: "vendor-a", outlets: { id: "outlet-1", name: "North Outlet", vendor_id: "vendor-a", vendors: { id: "vendor-a", name: "Vendor A" } } }, ticket_passes: { id: "pass-1", policy: "multi_entry", entry_limit: 3, entries_used: 1, status: "active", valid_from: "2026-09-21T10:00:00Z", valid_until: "2026-10-21T10:00:00Z" } }]);
       if (table === "ticket_pickup_codes") return query([{ ticket_pass_id: "pass-1", code: "TABCDEFGHJK" }]);
-      if (table === "food_pickup_codes") return query([{ order_id: "1d4057cf-c821-4b05-a454-61dbdc42d32c", outlet_id: "food-outlet", code: "FABCDEFGHJK" }]);
+      if (table === "order_pickup_codes") return query({ code: "OABCDEFGHJK" });
       return query([{
         outlet_id: "food-outlet",
         vendor_id: "vendor-b",
@@ -56,6 +56,9 @@ describe("GET customer order QR passes", () => {
     expect(json.data.tickets[0]).toMatchObject({ vendorName: "Vendor A", outletName: "North Outlet" });
     expect(json.data.foodOrders[0]).toMatchObject({ outletId: "food-outlet", mode: "takeaway", status: "pending", vendorName: "Vendor B", outletName: "Kedai Makan" });
     expect(verifyFoodFulfilmentToken(json.data.foodOrders[0].foodToken).claims).toMatchObject({ orderId: "1d4057cf-c821-4b05-a454-61dbdc42d32c", outletId: "food-outlet" });
+    // Food and retail pickups share the one order QR instead of their own codes.
+    expect(json.data.orderCode).toBe("O-ABCDE-FGHJK");
+    expect(json.data.foodOrders[0]).toMatchObject({ foodCode: null, orderPickup: true });
   });
 
   it("does not issue ticket QR codes for a product that does not require booking", async () => {
@@ -293,7 +296,7 @@ describe('retail pickup database UUID compatibility through real order authoriza
       let data: unknown = [];
       if (table === 'guest_order_access_sessions') data = sessionAvailable ? { order_id: ids.orderId, created_at: '2020-01-01T00:00:00Z' } : null;
       if (table === 'orders') data = { id: ids.orderId, status: orderStatus, user_id: subject === 'account' ? 'customer-1' : null, guest_subject_id: subject === 'guest' ? 'guest-fixture' : null, guest_session_revoked_at: null };
-      if (table === 'retail_pickup_codes') data = [{ order_item_id: ids.orderItemId, code: 'PABCDEFGHJK' }];
+      if (table === 'order_pickup_codes') data = { code: 'OABCDEFGHJK' };
       if (table === 'order_items') data = [{
         id: ids.orderItemId, vendor_id: ids.vendorId, outlet_id: ids.outletId, product_name: 'Synthetic retail', variant_name: 'Box', quantity: 2,
         food_fulfilment_mode: null, food_qr_scanned_at: null, retail_qr_scanned_at: scannedAt, fulfil_status: fulfilStatus,
@@ -312,7 +315,7 @@ describe('retail pickup database UUID compatibility through real order authoriza
     const response = await load();
     expect(response.status).toBe(200);
     const pass = (await response.json()).data.retailPickups[0];
-    expect(pass).toMatchObject({ orderItemId: ids.orderItemId, quantity: 2, status: 'pending', retailCode: 'P-ABCDE-FGHJK' });
+    expect(pass).toMatchObject({ orderItemId: ids.orderItemId, quantity: 2, status: 'pending', retailCode: null, orderPickup: true });
     expect(verifyRetailPickupToken(pass.retailToken, secret)).toMatchObject({ valid: true, claims: ids });
     const orderRead = reads.find(read => read.table === 'orders')!.builder;
     expect(orderRead.eq).toHaveBeenCalledWith('id', ids.orderId);

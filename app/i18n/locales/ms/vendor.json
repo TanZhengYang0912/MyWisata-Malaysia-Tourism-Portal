@@ -1227,6 +1227,7 @@
       "counterPending": "Belum dilaporkan",
       "statsFailed": "Kiraan tidak dapat dikemas kini. Angka di bawah mungkin tidak terkini.",
       "customerPassKind": "Pas pelanggan",
+      "orderPassKind": "QR pesanan",
       "customerPassSelectedCount": "{{selected}} daripada {{total}} dipilih",
       "customerPassSelectAll": "Pilih semua",
       "customerPassClearSelection": "Kosongkan pilihan",
