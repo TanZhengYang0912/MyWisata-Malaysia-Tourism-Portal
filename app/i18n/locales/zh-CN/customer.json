@@ -3420,6 +3420,8 @@
       "locationsSection_other": "活动地点（{{count}}）",
       "addressTba": "地址待公布",
       "stops": "站点",
+      "earlierStops_one": "前面 {{count}} 站",
+      "earlierStops_other": "前面 {{count}} 站",
       "about": "简介",
       "readMore": "展开",
       "showLess": "收起",

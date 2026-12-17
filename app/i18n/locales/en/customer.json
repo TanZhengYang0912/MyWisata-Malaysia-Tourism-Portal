@@ -3420,6 +3420,8 @@
       "locationsSection_other": "Locations ({{count}})",
       "addressTba": "Address to be announced",
       "stops": "Stops",
+      "earlierStops_one": "{{count}} earlier stop",
+      "earlierStops_other": "{{count}} earlier stops",
       "about": "About",
       "readMore": "Read more",
       "showLess": "Show less",

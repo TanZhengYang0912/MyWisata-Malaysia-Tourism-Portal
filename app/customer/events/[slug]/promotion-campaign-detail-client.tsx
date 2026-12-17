@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -28,7 +28,9 @@ import {
   getLocationDayState,
   getLocationsOnDate,
   getNextSessionDate,
+  getStopListWindow,
   getTodaySessions,
+  PHASE_LABEL_KEY,
   type LocationDayState,
 } from "@/lib/promotion-campaigns/locations";
 import { isOptimizableImageUrl, storageImageLoader } from "@/lib/storage/optimizable-image";
@@ -53,59 +55,6 @@ type Location = PromotionCampaignPublicLocation;
 const STALL_PAGE_SIZE = 8;
 const MENU_PREVIEW_LINES = 2;
 const DATE_PARAM = /^\d{4}-\d{2}-\d{2}$/;
-
-/** A string of lights across the whole header: the page's one entrance moment (bulbs light left to right once). */
-function Festoon() {
-  const svgRef = useRef<SVGSVGElement>(null);
-  const [width, setWidth] = useState(0);
-  const [isLit, setIsLit] = useState(false);
-
-  useEffect(() => {
-    const svg = svgRef.current;
-    if (!svg) return;
-    const measure = () => setWidth(Math.round(svg.clientWidth));
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(svg);
-    return () => observer.disconnect();
-  }, []);
-
-  // Swags of about 260–420px, a bulb every ~62px; a resize redraws but does not replay the lighting.
-  const height = 70;
-  const swag = Math.max(260, Math.min(420, width / 4));
-  const swags = width ? Math.ceil(width / swag) : 0;
-  const swagWidth = swags ? width / swags : 0;
-  let wire = "M0,8";
-  const bulbs: { x: number; y: number }[] = [];
-  for (let index = 0; index < swags; index++) {
-    const x0 = index * swagWidth;
-    wire += ` Q${x0 + swagWidth / 2},${height - 4} ${x0 + swagWidth},8`;
-    const perSwag = Math.max(4, Math.round(swagWidth / 62));
-    for (let step = 1; step < perSwag; step++) {
-      const t = step / perSwag;
-      bulbs.push({ x: x0 + swagWidth * t, y: (1 - t) ** 2 * 8 + 2 * (1 - t) * t * (height - 4) + t ** 2 * 8 + 9 });
-    }
-  }
-
-  useEffect(() => {
-    if (!bulbs.length || isLit) return;
-    const timer = window.setTimeout(() => setIsLit(true), 400 + bulbs.length * 55 + 400);
-    return () => window.clearTimeout(timer);
-  }, [bulbs.length, isLit]);
-
-  return (
-    <svg ref={svgRef} className={styles.festoon} viewBox={`0 0 ${width || 1} ${height + 14}`} preserveAspectRatio="none" data-lit={isLit || undefined} aria-hidden="true" focusable="false">
-      {width > 0 && <path className={styles.festoonWire} d={wire} />}
-      {bulbs.map(({ x, y }, index) => (
-        <g key={index} style={{ "--delay": `${250 + index * 55 + (index % 3 === 1 ? 90 : 0)}ms` } as CSSProperties}>
-          <circle className={styles.festoonGlow} cx={x} cy={y} r="11" />
-          <ellipse className={styles.festoonBulb} cx={x} cy={y} rx="4.2" ry="5.8" />
-        </g>
-      ))}
-    </svg>
-  );
-}
 
 function StallBooth({
   campaignSlug,
@@ -260,15 +209,6 @@ function Stalls({
   );
 }
 
-function RemindButton({ isOn, size, onClick, children }: { isOn: boolean; size: "large" | "small"; onClick: () => void; children: ReactNode }) {
-  return (
-    <button type="button" className={size === "large" ? styles.remind : styles.remindSmall} aria-pressed={isOn} onClick={onClick}>
-      {size === "large" && (isOn ? <Check size={17} aria-hidden="true" /> : <Bell size={17} aria-hidden="true" />)}
-      {children}
-    </button>
-  );
-}
-
 export function PromotionCampaignDetailClient({
   slug,
   initialCampaign,
@@ -289,6 +229,10 @@ export function PromotionCampaignDetailClient({
   /** Expanded location; "none" = the visitor closed it. Starts from ?stop= (Back from a stall, a reminder link). */
   const [openStopId, setOpenStopId] = useState<string | null>(() => searchParams?.get("stop") ?? null);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
+  const [isStopListOpen, setIsStopListOpen] = useState(false);
+  const stopListRef = useRef<HTMLOListElement>(null);
+  // Only a click on a fold toggle moves focus; the first render must not take focus or scroll the page.
+  const focusFoldAfterToggle = useRef(false);
   const { reminders, toggle } = useEventReminders(campaign?.id ?? "");
 
   const orderedLocations = useMemo(() => [...(campaign?.locations ?? [])].sort((a, b) =>
@@ -307,6 +251,12 @@ export function PromotionCampaignDetailClient({
   })), [orderedLocations]);
 
   const isTour = orderedLocations.length > 1;
+
+  useEffect(() => {
+    if (!focusFoldAfterToggle.current) return;
+    focusFoldAfterToggle.current = false;
+    stopListRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+  }, [isStopListOpen]);
   const firstDay = orderedLocations.reduce((day, location) => (location.startsOn < day ? location.startsOn : day), orderedLocations[0]?.startsOn ?? today);
   const lastDay = orderedLocations.reduce((day, location) => (location.endsOn > day ? location.endsOn : day), orderedLocations[0]?.endsOn ?? today);
   const countOn = useCallback((day: string) => getLocationsOnDate(orderedLocations, day).length, [orderedLocations]);
@@ -415,18 +365,36 @@ export function PromotionCampaignDetailClient({
   if (summary.kind === "open") {
     const [only] = summary.locations;
     summaryHead = summary.locations.length > 1 ? t("ui.promotionCampaigns.todayOpenMany", { count: summary.locations.length }) : t("ui.promotionCampaigns.todayOpen");
-    if (summary.locations.length === 1) summarySub = `${isTour ? `${only.name} · ` : ""}${t("ui.promotionCampaigns.untilTime", { time: time(only.closesAt) })}`;
+    // The stop list right below names the places, so the line only adds the closing time.
+    if (summary.locations.length === 1) summarySub = t("ui.promotionCampaigns.untilTime", { time: time(only.closesAt) });
   } else if (summary.kind === "later") {
     summaryHead = t("ui.promotionCampaigns.todayOpensAt", { time: time(summary.location.opensAt) });
-    summarySub = summary.count > 1 ? t("ui.promotionCampaigns.locationCount", { count: summary.count }) : isTour ? summary.location.name : "";
   } else if (summary.kind === "next") {
     summaryHead = t(summary.date === addMalaysiaCalendarDays(today, 1) ? "ui.promotionCampaigns.todayNextTomorrow" : "ui.promotionCampaigns.todayNext", { date: longDate(summary.date) });
-    summarySub = summary.locations.length > 1 ? t("ui.promotionCampaigns.locationCount", { count: summary.locations.length }) : isTour ? summary.locations[0]?.name ?? "" : "";
   } else {
     summaryHead = t("ui.promotionCampaigns.eventOver");
   }
 
   const hasUpcoming = orderedLocations.some((location) => location.startsOn > today);
+
+  // Stop list: running stops are "open"; the first stop to come is "next" only while none is running.
+  const stopPhases = orderedLocations.map((location) => getEventLocationPhase(location, now));
+  const nextStopIndex = stopPhases.includes("running") ? -1 : stopPhases.indexOf("upcoming");
+  const stopWindow = getStopListWindow(stopPhases);
+  const isStopListFolded = stopWindow.start > 0 || stopWindow.end < orderedLocations.length;
+  const { start: firstStop, end: lastStop } = isStopListOpen ? { start: 0, end: orderedLocations.length } : stopWindow;
+  const toggleStopList = () => {
+    focusFoldAfterToggle.current = true;
+    setIsStopListOpen((open) => !open);
+  };
+  const stopFold = (label: string) => (
+    <li className={styles.stopFold}>
+      <span aria-hidden="true">···</span>
+      <button type="button" className={styles.moreButton} aria-expanded={isStopListOpen} onClick={toggleStopList}>
+        {label} <ChevronDown size={14} aria-hidden="true" />
+      </button>
+    </li>
+  );
   const dayHeading = selectedDate === today ? t("ui.promotionCampaigns.jumpToday")
     : selectedDate === addMalaysiaCalendarDays(today, 1) ? t("ui.promotionCampaigns.tomorrow")
       : new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "UTC" }).format(new Date(`${selectedDate}T00:00:00Z`));
@@ -442,13 +410,16 @@ export function PromotionCampaignDetailClient({
       {showDates && <li><CalendarDays size={16} aria-hidden="true" />{formatEventDateRange(location.startsOn, location.endsOn, locale)}</li>}
       <li><Clock size={16} aria-hidden="true" />{formatEventHours(location.opensAt, location.closesAt, locale)}</li>
       <li><MapPin size={16} aria-hidden="true" />{location.address ?? <span className={styles.tba}>{t("ui.promotionCampaigns.addressTba")}</span>}</li>
-      {isTour && location.startsOn > today && (
-        <li>
-          <RemindButton size="small" isOn={reminders.all || reminders.locationIds.has(location.id)} onClick={() => void toggle(location.id, location.name)}>
-            {reminders.all || reminders.locationIds.has(location.id) ? `${t("ui.promotionCampaigns.remindOneOn")} ✓` : t("ui.promotionCampaigns.remindOne")}
-          </RemindButton>
-        </li>
-      )}
+      {isTour && location.startsOn > today && (() => {
+        const isOn = reminders.all || reminders.locationIds.has(location.id);
+        return (
+          <li>
+            <Button type="button" size="sm" variant={isOn ? "secondary" : "outline"} aria-pressed={isOn} onClick={() => void toggle(location.id, location.name)}>
+              {isOn ? `${t("ui.promotionCampaigns.remindOneOn")} ✓` : t("ui.promotionCampaigns.remindOne")}
+            </Button>
+          </li>
+        );
+      })()}
     </ul>
   );
   const single = isTour ? null : orderedLocations[0] ?? null;
@@ -458,9 +429,9 @@ export function PromotionCampaignDetailClient({
   return (
     <>
       <header data-slot="campaign-overview" aria-labelledby="campaign-detail-title" className={styles.band}>
-        <Festoon />
-        <div className={`${styles.wrap} ${styles.bandInner}`}>
-          <div className={styles.bandText}>
+        <div className={`${styles.wrap} ${styles.bandInner}`} data-poster={campaign.posterUrl ? true : undefined}>
+          {/* DOM order is the phone order: title, poster, then the details. */}
+          <div className={styles.bandHead}>
             <Breadcrumbs className={styles.crumbs} label={t("ui.place.breadcrumb")} items={[
               { label: t("navigation.home"), href: "/customer" },
               { label: t("navigation.events"), href: "/customer/events" },
@@ -468,14 +439,40 @@ export function PromotionCampaignDetailClient({
             ]} />
             <p className={styles.eyebrow}>{t("ui.promotionCampaigns.detailEyebrow")}</p>
             <h1 id="campaign-detail-title" className={styles.title}>{title}</h1>
+          </div>
+          {campaign.posterUrl && (
+            <figure className={styles.poster}>
+              <span className={styles.boardBlue} aria-hidden="true" />
+              <span className={styles.boardYellow} aria-hidden="true" />
+              <span className={styles.boardRed} aria-hidden="true" />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={campaign.posterUrl} alt={campaign.title} className={styles.posterImage} />
+            </figure>
+          )}
+          <div className={styles.bandMeta}>
             <p className={styles.today} data-tone={tone}>
               <span className={styles.dot} aria-hidden="true" />
               <span>{summaryHead}{summarySub && <small> · {summarySub}</small>}</span>
             </p>
-            <p className={styles.range}>
-              {formatEventDateRange(getMalaysiaDateInputValue(new Date(campaign.startsAt)), getMalaysiaDateInputValue(new Date(campaign.endsAt)), locale)}
-              {isTour && ` · ${t("ui.promotionCampaigns.locationCount", { count: orderedLocations.length })}`}
-            </p>
+            <ol ref={stopListRef} className={styles.stops} aria-label={t("ui.promotionCampaigns.stops")}>
+              {!isStopListOpen && firstStop > 0 && stopFold(t("ui.promotionCampaigns.earlierStops", { count: firstStop }))}
+              {orderedLocations.slice(firstStop, lastStop).map((location, offset) => {
+                const index = firstStop + offset, phase = stopPhases[index];
+                const state = phase === "running" ? "open" : phase === "ended" ? "ended" : index === nextStopIndex ? "next" : "later";
+                return (
+                  <li key={location.id} className={styles.stop} data-state={state}>
+                    <span className={styles.stopNumber} aria-hidden="true">{index + 1}</span>
+                    <span className={styles.stopPlace}>
+                      {location.name}
+                      {phase !== "upcoming" && <span className="sr-only">, {t(PHASE_LABEL_KEY[phase])}</span>}
+                    </span>
+                    <span className={styles.stopDates}>{formatEventShortDateRange(location.startsOn, location.endsOn, locale, { omitYear: true })}</span>
+                  </li>
+                );
+              })}
+              {!isStopListOpen && lastStop < orderedLocations.length && stopFold(t("ui.promotionCampaigns.moreLocations", { count: orderedLocations.length - lastStop }))}
+              {isStopListOpen && isStopListFolded && stopFold(t("ui.promotionCampaigns.showLess"))}
+            </ol>
             {campaign.visibility === "upcoming" && <p className={styles.upcomingNotice}>{t("ui.promotionCampaigns.upcomingNotice")}</p>}
             {campaign.description.trim() && (
               <LocalizedContent
@@ -491,22 +488,22 @@ export function PromotionCampaignDetailClient({
               </LocalizedContent>
             )}
             {hasUpcoming && (
-              <RemindButton size="large" isOn={reminders.all} onClick={() => void toggle(null)}>
+              // h-auto + whitespace-normal let the long label wrap on a phone; one line stays 40px tall.
+              <Button
+                type="button"
+                size="lg"
+                variant={reminders.all ? "outline" : "default"}
+                aria-pressed={reminders.all}
+                className="mt-6 h-auto min-h-10 whitespace-normal py-2 text-left"
+                onClick={() => void toggle(null)}
+              >
+                {reminders.all ? <Check aria-hidden="true" /> : <Bell aria-hidden="true" />}
                 {isTour
                   ? t(reminders.all ? "ui.promotionCampaigns.remindAllOn" : "ui.promotionCampaigns.remindAll")
                   : t(reminders.all ? "ui.promotionCampaigns.remindOneOn" : "ui.promotionCampaigns.remindOne")}
-              </RemindButton>
+              </Button>
             )}
           </div>
-          {campaign.posterUrl && (
-            <figure className={styles.poster}>
-              <div className={styles.posterFrame}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={campaign.posterUrl} alt={campaign.title} className={styles.posterImage} />
-              </div>
-              <figcaption aria-hidden="true">{campaign.title}</figcaption>
-            </figure>
-          )}
         </div>
       </header>
 

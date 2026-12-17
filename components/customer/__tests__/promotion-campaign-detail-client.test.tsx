@@ -75,6 +75,8 @@ const dayFor = (label: string) => findOne(container, (element) => element.tagNam
 const venueRows = () => findElements(container, (element) => element.tagName === "BUTTON" && (element.getAttribute("aria-controls") ?? "").startsWith("venue-"));
 const expandedVenue = () => venueRows().find((row) => row.getAttribute("aria-expanded") === "true");
 const venueFor = (name: string) => findOne(container, (element) => element.tagName === "BUTTON" && (element.getAttribute("aria-controls") ?? "").startsWith("venue-") && element.textContent.includes(name));
+const stopList = () => findOne(container, (element) => element.tagName === "OL" && element.getAttribute("aria-label") === "ui.promotionCampaigns.stops");
+const stopRows = () => findElements(stopList(), (element) => element.tagName === "LI" && element.getAttribute("data-state") !== null);
 const stalls = () => {
   const grid = findElements(container, (element) => element.getAttribute("data-slot") === "event-stalls")[0];
   return grid ? grid.childNodes as TestElement[] : [];
@@ -193,8 +195,16 @@ describe("PromotionCampaignDetailClient overview", () => {
     expect(findOne(overview, (element) => element.tagName === "H1").textContent).toContain("Pop-up Fiesta");
     // 20 Oct noon: only Mont Kiara is open, until 10 PM.
     expect(overview.textContent).toContain("ui.promotionCampaigns.todayOpen");
-    expect(overview.textContent).toContain("Mont Kiara · ui.promotionCampaigns.untilTime");
-    expect(overview.textContent).toContain("ui.promotionCampaigns.locationCount 3");
+    // The stop list names the place, so the status line only says until when.
+    expect(overview.textContent).toContain("ui.promotionCampaigns.untilTime");
+    expect(overview.textContent).not.toContain("Mont Kiara · ui.promotionCampaigns.untilTime");
+    expect(overview.textContent).not.toContain("ui.promotionCampaigns.locationCount");
+    // Intl puts thin spaces around the range dash.
+    expect(stopRows().map((row) => [row.getAttribute("data-state"), row.textContent.replace(/\s+/g, " ")])).toEqual([
+      ["ended", "1Bangsar, ui.promotionCampaigns.locationEndedOct 1 – 5"],
+      ["open", "2Mont Kiara, ui.promotionCampaigns.liveOct 18 – 25"],
+      ["later", "3Heritage QuarterNov 10 – 14"],
+    ]);
     expect(overview.textContent).toContain("Three stops of food and crafts.");
     expect(overview.textContent).not.toContain(fiesta.summary);
     expect(findElements(overview, (element) => element.tagName === "IMG" && element.getAttribute("src") === fiesta.posterUrl)).toHaveLength(1);
@@ -206,17 +216,50 @@ describe("PromotionCampaignDetailClient overview", () => {
     expect(findElements(overview, (element) => element.tagName === "IMG")).toHaveLength(0);
   });
 
+  it("marks the first stop to come as next only while no stop is running", async () => {
+    await render({ ...fiesta, locations: [bangsar, heritage, location("loc-penang", "Penang", "2026-11-20", "2026-11-22")] });
+    expect(stopRows().map((row) => row.getAttribute("data-state"))).toEqual(["ended", "next", "later"]);
+  });
+
+  it("folds a long stop list around the first stop still to come and opens it in place", async () => {
+    const ampang = location("loc-ampang", "Ampang", "2026-10-06", "2026-10-07");
+    const cheras = location("loc-cheras", "Cheras", "2026-10-08", "2026-10-09");
+    const penang = location("loc-penang", "Penang", "2026-11-20", "2026-11-22");
+    await render({ ...fiesta, locations: [penang, cheras, heritage, bangsar, ampang] });
+
+    expect(stopRows().map((row) => row.textContent.replace(/\d/g, "").split(",")[0].replace(/Oct.*|Nov.*/, ""))).toEqual(["Cheras", "Heritage Quarter", "Penang"]);
+    const earlier = findOne(stopList(), (element) => element.tagName === "BUTTON");
+    expect(earlier.textContent).toContain("ui.promotionCampaigns.earlierStops 2");
+    expect(earlier.getAttribute("aria-expanded")).toBe("false");
+
+    await click(earlier);
+    expect(stopRows()).toHaveLength(5);
+    const less = findOne(stopList(), (element) => element.tagName === "BUTTON");
+    expect(less.textContent).toContain("ui.promotionCampaigns.showLess");
+    expect(less.getAttribute("aria-expanded")).toBe("true");
+
+    await click(less);
+    expect(stopRows()).toHaveLength(3);
+  });
+
+  it("shows four stops in full rather than folding one away", async () => {
+    const more = ["2026-11-20", "2026-11-25", "2026-11-28"].map((day, index) => location(`loc-${index}`, `Stop ${index}`, day, day));
+    await render({ ...fiesta, locations: [heritage, ...more] });
+    expect(stopRows()).toHaveLength(4);
+    expect(findElements(stopList(), (element) => element.tagName === "BUTTON")).toHaveLength(0);
+  });
+
   it("shows the upcoming notice for an upcoming campaign", async () => {
     await render({ ...fiesta, visibility: "upcoming", operationalStatus: "upcoming" });
     expect(container.textContent).toContain("ui.promotionCampaigns.upcomingNotice");
   });
 
-  it("plays the lights once and turns motion off for reduced motion", () => {
+  it("turns motion off for reduced motion and has no string of lights", () => {
     const css = readFileSync(resolve(process.cwd(), "app/customer/events/[slug]/promotion-campaign-detail.module.css"), "utf8");
     const reducedMotion = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
 
     expect(css).not.toMatch(/animation:[^;]*infinite/);
-    expect(reducedMotion).toContain(".festoonBulb");
+    expect(css).not.toContain("festoon");
     expect(reducedMotion).toContain("animation: none");
     expect(reducedMotion).toContain("transition: none");
   });
@@ -316,6 +359,10 @@ describe("PromotionCampaignDetailClient reminders", () => {
     await render(fiesta);
     const remind = findOne(container, (element) => element.tagName === "BUTTON" && element.textContent.includes("ui.promotionCampaigns.remindAll"));
     expect(remind.getAttribute("aria-pressed")).toBe("false");
+    // The shared Button (mocked to pass its props through), not a page-local look-alike. React drops the
+    // non-numeric size="lg" attribute in this mock, so the variant and the phone-wrap classes stand in for it.
+    expect(remind.getAttribute("variant")).toBe("default");
+    expect(remind.getAttribute("class")).toContain("whitespace-normal");
 
     await click(remind);
     expect(navigation.push).toHaveBeenCalledWith(expect.stringMatching(/^\/login\?next=/));
@@ -379,7 +426,7 @@ describe("PromotionCampaignDetailClient copy", () => {
   it("has the event page keys in English, Malay and Simplified Chinese", () => {
     for (const locale of ["en", "ms", "zh-CN"]) {
       const messages = JSON.parse(readFileSync(resolve(process.cwd(), `app/i18n/locales/${locale}/customer.json`), "utf8")) as { ui: { promotionCampaigns: Record<string, string> } };
-      for (const key of ["detailEyebrow", "todayOpen", "todayNext", "eventOver", "whichDay", "jumpToday", "locationsOpenOnDay_other", "howToReserve", "viewAllItems_other", "remindAll", "remindOne", "noStallsAtStop", "stallPages"]) {
+      for (const key of ["detailEyebrow", "todayOpen", "todayNext", "eventOver", "whichDay", "jumpToday", "locationsOpenOnDay_other", "howToReserve", "viewAllItems_other", "remindAll", "remindOne", "noStallsAtStop", "stallPages", "earlierStops_other"]) {
         expect(messages.ui.promotionCampaigns[key], `${locale} ${key}`).toBeTruthy();
       }
     }

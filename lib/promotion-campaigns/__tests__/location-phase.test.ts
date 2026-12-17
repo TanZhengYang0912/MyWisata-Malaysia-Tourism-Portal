@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatEventShortDateRange, getDefaultStopId, getEventLocationPhase } from "@/lib/promotion-campaigns/locations";
+import { formatEventShortDateRange, getDefaultStopId, getEventLocationPhase, getStopListWindow, type EventLocationPhase } from "@/lib/promotion-campaigns/locations";
 
 describe("getEventLocationPhase", () => {
   const stop = { startsOn: "2026-10-03", endsOn: "2026-10-08", closesAt: "23:00" };
@@ -27,6 +27,33 @@ describe("formatEventShortDateRange", () => {
     expect(formatEventShortDateRange("2026-10-03", "2026-10-08", "en")).not.toMatch(/2026/);
     expect(formatEventShortDateRange("2026-10-03", "2026-10-08", "en")).toMatch(/3.*8/);
     expect(formatEventShortDateRange("2026-11-14", "2026-11-14", "en")).toBe("Nov 14");
+  });
+
+  it("keeps the year off a range that crosses the new year only when asked", () => {
+    expect(formatEventShortDateRange("2026-12-26", "2027-01-02", "en", { omitYear: true })).toBe("Dec 26 – Jan 2");
+    expect(formatEventShortDateRange("2026-12-26", "2027-01-02", "en")).toMatch(/2027/);
+    expect(formatEventShortDateRange("2026-10-03", "2026-10-08", "en", { omitYear: true })).toBe(formatEventShortDateRange("2026-10-03", "2026-10-08", "en"));
+  });
+});
+
+describe("getStopListWindow", () => {
+  const phases = (...list: EventLocationPhase[]) => list;
+  const repeat = (phase: EventLocationPhase, count: number) => Array.from({ length: count }, () => phase);
+
+  it("shows three stops or fewer in full", () => {
+    expect(getStopListWindow(phases("upcoming", "upcoming"))).toEqual({ start: 0, end: 2 });
+  });
+  it("starts at the first stop that has not ended", () => {
+    expect(getStopListWindow([...repeat("ended", 5), ...repeat("upcoming", 5)])).toEqual({ start: 5, end: 8 });
+    expect(getStopListWindow(repeat("upcoming", 10))).toEqual({ start: 0, end: 3 });
+  });
+  it("shows the last three once every stop has ended", () => {
+    expect(getStopListWindow(repeat("ended", 10))).toEqual({ start: 7, end: 10 });
+  });
+  it("never folds a single stop", () => {
+    expect(getStopListWindow(phases("ended", "running", "upcoming", "upcoming", "upcoming"))).toEqual({ start: 0, end: 5 });
+    expect(getStopListWindow(repeat("upcoming", 4))).toEqual({ start: 0, end: 4 });
+    expect(getStopListWindow(phases("ended", "ended", "ended", "upcoming", "upcoming"))).toEqual({ start: 2, end: 5 });
   });
 });
 
