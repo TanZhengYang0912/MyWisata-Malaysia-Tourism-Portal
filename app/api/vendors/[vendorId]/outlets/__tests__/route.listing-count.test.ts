@@ -16,6 +16,7 @@ import { GET } from '../route';
 function createQuery(result: unknown) {
   const query = {
     eq: vi.fn(),
+    gt: vi.fn(),
     in: vi.fn(),
     is: vi.fn(),
     not: vi.fn(),
@@ -29,7 +30,7 @@ function createQuery(result: unknown) {
     ) => Promise.resolve(result).then(resolve, reject),
   };
 
-  for (const method of ['eq', 'in', 'is', 'not', 'or', 'order', 'range', 'select'] as const) {
+  for (const method of ['eq', 'gt', 'in', 'is', 'not', 'or', 'order', 'range', 'select'] as const) {
     query[method].mockReturnValue(query);
   }
 

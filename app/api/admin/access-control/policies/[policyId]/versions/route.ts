@@ -1,4 +1,4 @@
-import { createPolicyVersion, listAccessControlPolicyVersions } from "@/lib/entitlements/admin";
+import { createPolicyVersionWithReceipt, listAccessControlPolicyVersions } from "@/lib/entitlements/admin";
 import { requireAccessControlSuperAdmin } from "@/lib/entitlements/admin-guard";
 import { apiOk, parseBody } from "@/lib/validation/schemas";
 import { createPolicyVersionSchema, idParamSchema, parseSearchParams } from "@/lib/validation/entitlement-schemas";
@@ -40,7 +40,7 @@ export async function POST(request: Request, context: Context) {
   if (!parsed.ok) return parsed.response;
 
   try {
-    const policyVersionId = await createPolicyVersion({ policyId, ...parsed.data });
+    const { id: policyVersionId, auditEventId } = await createPolicyVersionWithReceipt({ policyId, ...parsed.data });
     return mutationReceipt(
       db,
       user.id,
@@ -48,6 +48,7 @@ export async function POST(request: Request, context: Context) {
       policyVersionId,
       { policyVersionId },
       201,
+      auditEventId,
     );
   } catch (error) {
     return accessControlFailure(error);

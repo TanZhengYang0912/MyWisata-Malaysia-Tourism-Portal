@@ -4,6 +4,7 @@ import { verifyActiveGlobalRoles } from '@/lib/entitlements/admin-guard';
 import { moderateWalletAction } from '@/lib/wallet/moderation-guard';
 import { walletReasonSchema } from '@/lib/validation/wallet-reason-schemas';
 import { createClient } from '@/lib/supabase/server';
+import { createServiceClient } from '@/lib/supabase/service';
 import { apiFail, apiOk, databaseUuidSchema, parseBody } from '@/lib/validation/schemas';
 import { enqueueUserTransactionEmail } from '@/lib/email/events';
 
@@ -14,7 +15,7 @@ const adjustmentSchema = z.object({
   amountSen: z.number().int().min(1).max(100_000_000),
   reason: z.string().trim().min(10).max(500),
   reasonCategory: z.string().trim().min(1).default('other'),
-  requestId: databaseUuidSchema.optional(),
+  requestId: databaseUuidSchema,
 }).strict();
 
 export async function POST(request: Request) {
@@ -37,21 +38,30 @@ export async function POST(request: Request) {
   const moderation = await moderateWalletAction({ actorId: user.id, action: 'adjustment', reasonCategory: validated.data.reasonCategory, reason: validated.data.reason });
   if (!moderation.ok) return apiFail(moderation.code, moderation.message, moderation.code === 'MODERATION_UNAVAILABLE' ? 503 : moderation.code === 'RATE_LIMITED' ? 429 : 422);
 
-  const { data, error } = await db.rpc('apply_wallet_adjustment', {
+  const service = createServiceClient();
+  const { data, error } = await service.rpc('apply_wallet_adjustment', {
     p_user_id: parsed.data.userId,
     p_bucket: parsed.data.bucket,
     p_direction: parsed.data.direction,
     p_amount_sen: parsed.data.amountSen,
     p_reason: parsed.data.reason,
-    p_request_id: parsed.data.requestId ?? null,
+    p_request_id: parsed.data.requestId,
     p_reason_category: parsed.data.reasonCategory,
+    p_actor_id: user.id,
   });
   if (error) {
     const rawMessage = error.message ?? '';
     if (rawMessage.includes('super_admin_required')) return apiFail('FORBIDDEN', 'Super Admin access required', 403);
+    if (rawMessage.includes('wallet_adjustment_idempotency_conflict')) {
+      return apiFail('IDEMPOTENCY_CONFLICT', 'This request ID was already used for a different Wallet adjustment.', 409);
+    }
     if (rawMessage.includes('insufficient_wallet_balance')) return apiFail('INSUFFICIENT_BALANCE', 'Insufficient balance in selected wallet bucket', 409);
     if (rawMessage.includes('wallet_not_found')) return apiFail('NOT_FOUND', 'Wallet not found', 404);
-    if (rawMessage.includes('invalid_wallet_adjustment') || rawMessage.includes('wallet_adjustment_reason_too_short')) {
+    if (
+      rawMessage.includes('invalid_wallet_adjustment')
+      || rawMessage.includes('wallet_adjustment_reason_too_short')
+      || rawMessage.includes('wallet_adjustment_request_id_required')
+    ) {
       return apiFail('VALIDATION_FAILED', 'Invalid wallet adjustment', 422);
     }
     console.error('[wallet-adjustment] apply_wallet_adjustment failed:', error);

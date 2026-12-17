@@ -1,11 +1,14 @@
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
+import { resolvePublicSiteOrigin } from "@/lib/auth/site-address";
+import { sendOutletManagerInvitationEmail } from "@/lib/email/sender";
 import { authorizeVendor } from "@/lib/vendor-authorization";
 import { apiFail, apiOk, parseBody, databaseUuidSchema } from "@/lib/validation/schemas";
 import {
   buildOutletManagerInvitationLink,
   hashInvitationToken,
   normalizeInvitationEmail,
+  privateInvitationResponse,
 } from "@/lib/vendor/outlet-manager-invitation";
 
 interface Props { params: Promise<{ vendorId: string }> }
@@ -13,66 +16,86 @@ interface Props { params: Promise<{ vendorId: string }> }
 const invitationSchema = z.object({
   outletId: databaseUuidSchema,
   email: z.string().trim().email().max(255),
+  replaceInvitationId: databaseUuidSchema.optional(),
 }).strict();
 
 export async function POST(request: Request, { params }: Props) {
   const { vendorId } = await params;
-  const access = await authorizeVendor(vendorId, ["vendor_owner"], { requireApproved: true });
+  const access = await authorizeVendor(vendorId, ["vendor_owner"], { requireApproved: true, includeOutlets: false });
   if (!access.ok) return access.response;
 
   const parsed = await parseBody(request, invitationSchema);
   if (!parsed.ok) return parsed.response;
 
+  let origin: string;
+  try {
+    if (!process.env.NEXT_PUBLIC_SITE_URL?.trim()) throw new Error("Missing public site origin");
+    origin = resolvePublicSiteOrigin(new URL(request.url));
+  } catch {
+    return apiFail("INVITATION_ORIGIN_UNAVAILABLE", "The invitation address is unavailable.", 503);
+  }
+
   const email = normalizeInvitationEmail(parsed.data.email);
   const db = access.access.serviceDb;
-  const [{ data: outlet, error: outletError }, { data: currentAssignment, error: assignmentError }] = await Promise.all([
-    db.from("outlets").select("id,name,city,state,vendor_id").eq("id", parsed.data.outletId).eq("vendor_id", vendorId).maybeSingle(),
-    db.from("outlet_managers").select("user_id").eq("outlet_id", parsed.data.outletId).maybeSingle(),
-  ]);
-
-  if (outletError || assignmentError) {
-    console.error("[outlet-manager-invitations] lookup failed:", (outletError || assignmentError)?.message);
-    return apiFail("DB_ERROR", "Unable to create invitation", 500);
-  }
-  if (!outlet) return apiFail("INVALID_OUTLET", "Outlet not found in this vendor", 400);
-  if (currentAssignment) return apiFail("OUTLET_ALREADY_ASSIGNED", "This outlet already has an Outlet Manager", 409);
-
   const rawToken = randomBytes(32).toString("hex");
-  const { error: invitationError } = await db
-    .from("outlet_manager_invitations")
-    .update({ status: "revoked" })
-    .eq("outlet_id", parsed.data.outletId)
-    .eq("status", "pending");
-  if (invitationError) {
-    console.error("[outlet-manager-invitations] revoke previous failed:", invitationError.message);
-    return apiFail("DB_ERROR", "Unable to create invitation", 500);
+  const tokenHash = hashInvitationToken(rawToken);
+  const { data, error } = await db.rpc("issue_outlet_manager_invitation", {
+    p_vendor_id: vendorId,
+    p_outlet_id: parsed.data.outletId,
+    p_actor_id: access.access.userId,
+    p_email: email,
+    p_token_hash: tokenHash,
+    p_expected_invitation_id: parsed.data.replaceInvitationId ?? null,
+  });
+  if (error || !data) return apiFail("DB_ERROR", "Unable to create invitation", 500);
+
+  switch (data.outcome) {
+    case "INVALID_OUTLET":
+      return apiFail("INVALID_OUTLET", "Outlet not found in this vendor", 400);
+    case "FORBIDDEN":
+      return apiFail("FORBIDDEN", "Vendor owner permission required", 403);
+    case "OUTLET_ALREADY_ASSIGNED":
+      return apiFail("OUTLET_ALREADY_ASSIGNED", "This outlet already has an Outlet Manager", 409);
+    case "INVITATION_PENDING":
+      return privateInvitationResponse(apiFail("INVITATION_PENDING", "This outlet already has a pending invitation", 409, {
+        id: data.id, email: data.invitedEmail, expiresAt: data.expiresAt, emailDeliveryStatus: data.emailDeliveryStatus,
+      }));
+    case "INVITATION_CHANGED":
+      return apiFail("INVITATION_CHANGED", "The previous invitation is no longer pending", 409);
+    case "created":
+      break;
+    default:
+      return apiFail("DB_ERROR", "Unable to create invitation", 500);
   }
 
-  const { data: created, error: createError } = await db
-    .from("outlet_manager_invitations")
-    .insert({
-      vendor_id: vendorId,
-      outlet_id: parsed.data.outletId,
-      invited_email: email,
-      invited_by: access.access.userId,
-      token_hash: hashInvitationToken(rawToken),
-      expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-    })
-    .select("id,status,expires_at")
-    .single();
-
-  if (createError || !created) {
-    console.error("[outlet-manager-invitations] insert failed:", createError?.message);
-    return apiFail("DB_ERROR", "Unable to create invitation", 500);
+  const inviteUrl = buildOutletManagerInvitationLink(origin, rawToken);
+  let sent = false;
+  try {
+    await sendOutletManagerInvitationEmail({ to: email, outletName: data.outlet.name, inviteUrl, expiresAt: data.expiresAt });
+    sent = true;
+  } catch {
+    // The SMTP server may have accepted the message. Preserve the link for manual sharing.
+    console.warn("[outlet-manager-invitations] email delivery unconfirmed");
   }
 
-  const origin = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
-  return apiOk({
-    id: created.id,
-    status: created.status,
+  let finalized = false;
+  try {
+    const result = await db.rpc("finish_outlet_manager_invitation_email", {
+      p_invitation_id: data.id, p_token_hash: tokenHash, p_sent: sent,
+    });
+    finalized = !result.error && result.data === true;
+  } catch {
+    // A failed acknowledgement must never trigger a second send.
+  }
+  if (!finalized) console.warn("[outlet-manager-invitations] email acknowledgement unavailable");
+
+  return privateInvitationResponse(apiOk({
+    id: data.id,
+    status: "pending",
     invitedEmail: email,
-    expiresAt: created.expires_at,
-    outlet: { id: outlet.id, name: outlet.name, city: outlet.city, state: outlet.state },
-    inviteUrl: buildOutletManagerInvitationLink(origin, rawToken),
-  }, { status: 201 });
+    expiresAt: data.expiresAt,
+    outlet: data.outlet,
+    emailDeliveryStatus: sent && finalized ? "sent" : "unconfirmed",
+    inviteUrl,
+  }, { status: 201 }));
 }

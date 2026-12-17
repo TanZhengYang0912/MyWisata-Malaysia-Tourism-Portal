@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { authorizeVendor } from '@/lib/vendor-authorization';
 import { apiFail, apiOk } from '@/lib/validation/schemas';
 import { validateVendorDocument, safeDocumentName } from '@/lib/vendor/onboarding-documents';
-import { auditAndNotify } from '@/lib/audit';
+import { AuditPersistenceError, requireAuditAndNotify } from '@/lib/audit';
 
 interface Props { params: Promise<{ vendorId: string }> }
 
@@ -38,13 +38,18 @@ async function applyOnboardingResubmissionTransition(
     .maybeSingle();
 
   if (resubmittedVendor) {
-    await auditAndNotify({
-      action: 'vendor.resubmitted',
-      entityType: 'vendor',
-      entityId: vendorId,
-      beforeData: { status: 'rejected' },
-      afterData: { status: 'pending', document_id: documentId },
-    }).catch(() => {});
+    try {
+      await requireAuditAndNotify({
+        action: 'vendor.resubmitted',
+        entityType: 'vendor',
+        entityId: vendorId,
+        beforeData: { status: 'rejected' },
+        afterData: { status: 'pending', document_id: documentId },
+      });
+    } catch (auditError) {
+      if (!(auditError instanceof AuditPersistenceError)) throw auditError;
+      console.error('[onboarding-documents] resubmission audit failed', { vendorId, documentId });
+    }
   }
 
   return Boolean(resubmittedVendor);

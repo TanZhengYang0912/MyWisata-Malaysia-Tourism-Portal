@@ -9,10 +9,14 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/staff-permissions/server", () => ({
   requireStaffRoleManagementSuperAdmin: mocks.guard,
 }));
-vi.mock("@/app/api/admin/access-control/_shared", () => ({
-  mutationReceipt: async (_db: unknown, _actorId: string, _action: string, entityId: string, data: Record<string, unknown>, status = 200) =>
-    Response.json({ data: { ...data, moduleId: entityId, auditEventId: "audit-id", generation: 1 }, error: null }, { status }),
-}));
+vi.mock("@/app/api/admin/access-control/_shared", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/app/api/admin/access-control/_shared")>();
+  return {
+    ...actual,
+    mutationReceipt: async (_db: unknown, _actorId: string, _action: string, entityId: string, data: Record<string, unknown>, status = 200, directAuditEventId?: string | null) =>
+      Response.json({ data: { ...data, moduleId: entityId, auditEventId: directAuditEventId ?? "audit-id", generation: 1 }, error: null }, { status }),
+  };
+});
 
 import * as modulesRoute from "../route";
 import * as moduleRoute from "../[moduleId]/route";
@@ -61,7 +65,7 @@ describe("Staff Module governance routes", () => {
       user: actor,
       response: null,
     });
-    mocks.rpc.mockResolvedValue({ data: moduleId, error: null });
+    mocks.rpc.mockResolvedValue({ data: { id: moduleId, auditEventId: "audit-id" }, error: null });
     mocks.from.mockImplementation((table: string) => {
       if (table === "staff_modules") return query([{
         id: moduleId, key: "catalogue_review", label: "Catalogue Review", label_key: "navigation.Catalogue Review",
@@ -96,7 +100,7 @@ describe("Staff Module governance routes", () => {
   it("creates a Module using a future database permission key", async () => {
     const response = await modulesRoute.POST(request("POST", validBody));
     expect(response.status).toBe(201);
-    expect(mocks.rpc).toHaveBeenCalledWith("create_staff_module", expect.objectContaining({
+    expect(mocks.rpc).toHaveBeenCalledWith("create_staff_module_with_receipt", expect.objectContaining({
       p_key: "support_triage",
       p_permission_keys: ["support.ticket.manage"],
       p_href: "/admin/support",
@@ -110,14 +114,14 @@ describe("Staff Module governance routes", () => {
   });
 
   it("updates Module metadata through the governed RPC", async () => {
-    mocks.rpc.mockResolvedValue({ data: null, error: null });
+    mocks.rpc.mockResolvedValue({ data: { auditEventId: "audit-id" }, error: null });
     const updateBody: Partial<typeof validBody> = { ...validBody };
     delete updateBody.key;
     const response = await moduleRoute.PATCH(request("PATCH", { ...updateBody, active: false }), {
       params: Promise.resolve({ moduleId }),
     });
     expect(response.status).toBe(200);
-    expect(mocks.rpc).toHaveBeenCalledWith("update_staff_module", expect.objectContaining({
+    expect(mocks.rpc).toHaveBeenCalledWith("update_staff_module_with_receipt", expect.objectContaining({
       p_module_id: moduleId,
       p_active: false,
       p_permission_keys: ["support.ticket.manage"],

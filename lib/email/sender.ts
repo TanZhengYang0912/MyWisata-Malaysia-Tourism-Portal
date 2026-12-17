@@ -14,6 +14,7 @@ import {
   type TransactionEmailInput,
   type VendorEmailInput,
 } from '@/lib/email/templates';
+import { renderOutletManagerInvitationEmail, type OutletManagerInvitationEmailInput } from '@/lib/email/outlet-manager-invitation';
 import { renderStaffInvitationEmail } from '@/lib/email/staff-invitation';
 import type { StaffInvitationEmailInput } from '@/lib/staff-invitations/types';
 import type { AppLocale } from '@/lib/i18n/locale';
@@ -93,6 +94,10 @@ export function sendVendorEmail(input: SendVendorEmailInput): Promise<{ id: stri
 
 export function sendStaffInvitationEmail(input: SendStaffInvitationEmailInput): Promise<{ id: string }> {
   return sendRenderedEmail(input.to, renderStaffInvitationEmail(input));
+}
+
+export function sendOutletManagerInvitationEmail(input: OutletManagerInvitationEmailInput & { to: string }): Promise<{ id: string }> {
+  return sendRenderedEmail(input.to, renderOutletManagerInvitationEmail(input));
 }
 
 export type SendCustomVendorEmailInput = { to: string; subject: string; body: string; locale?: AppLocale };

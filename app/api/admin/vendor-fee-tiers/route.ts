@@ -56,34 +56,18 @@ export async function PUT(request: Request) {
   const { tiers, eventDefaultPerItemSen, campaignFees, reason } = parsed.data;
 
   const service = createServiceClient();
-  const before = await loadFeeTiers(service).catch(() => null);
-  const now = new Date().toISOString();
-  const { error: tierError } = await service.from('vendor_fee_tiers').upsert(tiers.map((tier) => ({
-    rank: tier.rank,
-    name: tier.name,
-    fee_type: tier.feeType,
-    percent_rate: tier.feeType === 'percent' ? tier.percentRate : null,
-    fixed_per_item_sen: tier.feeType === 'fixed' ? tier.fixedPerItemSen : null,
-    min_sales_sen: tier.minSalesSen,
-    updated_at: now,
-    updated_by: user.id,
-  })), { onConflict: 'rank' });
-  if (tierError) return apiFail('FEE_TIERS_UPDATE_FAILED', 'Unable to save fee tiers', 500);
-
-  const { error: settingError } = eventDefaultPerItemSen === null
-    ? await service.from('platform_settings').delete().eq('key', EVENT_FEE_SETTING_KEY)
-    : await service.from('platform_settings').upsert({ key: EVENT_FEE_SETTING_KEY, value: String(eventDefaultPerItemSen), updated_by: user.id }, { onConflict: 'key' });
-  if (settingError) return apiFail('EVENT_FEE_UPDATE_FAILED', 'Unable to save the event fee default', 500);
-
-  // promotion_campaigns is write-protected for the server role; fees go through an RPC.
-  if (campaignFees.length > 0) {
-    const { error } = await service.rpc('set_campaign_platform_fees', { p_fees: campaignFees });
-    if (error) return apiFail('EVENT_FEE_UPDATE_FAILED', 'Unable to save an event fee', 500);
-  }
-
-  await service.from('audit_logs').insert({
-    actor_id: user.id, action: 'vendor.platform_fees_updated', entity_type: 'vendor_fee_tiers', entity_id: user.id,
-    before_data: { tiers: before }, after_data: { tiers, eventDefaultPerItemSen, campaignFees }, note: reason,
+  const { error } = await service.rpc('save_vendor_platform_fee_settings', {
+    p_actor_id: user.id,
+    p_tiers: tiers,
+    p_event_default_sen: eventDefaultPerItemSen,
+    p_campaign_fees: campaignFees,
+    p_reason: reason,
   });
+  if (error) {
+    if (error.message.includes('campaign_not_found') || error.message.includes('campaign_fees_invalid')) {
+      return apiFail('EVENT_FEE_UPDATE_FAILED', 'Unable to save an event fee', 500);
+    }
+    return apiFail('FEE_TIERS_UPDATE_FAILED', 'Unable to save fee tiers', 500);
+  }
   return apiOk({ saved: true });
 }

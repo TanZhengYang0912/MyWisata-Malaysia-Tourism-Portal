@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   cookie: undefined as string | undefined,
   set: vi.fn(), del: vi.fn(),
-  reserve: vi.fn(), audit: vi.fn(), signIn: vi.fn(), signOut: vi.fn(), listFactors: vi.fn(), verify: vi.fn(), rpc: vi.fn(),
+  reserve: vi.fn(), audit: vi.fn(), signIn: vi.fn(), signOut: vi.fn(), listFactors: vi.fn(), verify: vi.fn(), getClaims: vi.fn(), rpc: vi.fn(),
+  verified: false,
+  activityTouched: false,
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('next/headers', () => ({
@@ -13,7 +15,7 @@ vi.mock('@/lib/supabase/service', () => ({ createServiceClient: () => ({ rpc: mo
 vi.mock('@/lib/checkout/guest-session', () => ({ reserveGuestRateLimit: mocks.reserve }));
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
-    auth: { signInWithPassword: mocks.signIn, signOut: mocks.signOut, mfa: { listFactors: mocks.listFactors, challengeAndVerify: mocks.verify } },
+    auth: { signInWithPassword: mocks.signIn, signOut: mocks.signOut, mfa: { listFactors: mocks.listFactors, challengeAndVerify: mocks.verify }, getClaims: mocks.getClaims },
     rpc: mocks.rpc,
   }),
 }));
@@ -39,10 +41,18 @@ describe('POST /api/auth/staff-sign-in', () => {
     mocks.signIn.mockResolvedValue({ data: { user: { id: 'user-1' } }, error: null });
     mocks.listFactors.mockResolvedValue({ data: { totp: [{ id: 'factor-1', status: 'verified' }] }, error: null });
     mocks.verify.mockResolvedValue({ error: null });
-    let verified = false;
-    mocks.verify.mockImplementation(async () => { verified = true; return { error: null }; });
+    mocks.verified = false;
+    mocks.activityTouched = false;
+    mocks.getClaims.mockResolvedValue({ data: { claims: { sub: 'user-1', session_id: 'session-1' } }, error: null });
+    mocks.audit.mockImplementation(async (name: string) => {
+      if (name === 'touch_staff_session_activity') mocks.activityTouched = true;
+      return { data: null, error: null };
+    });
+    mocks.signIn.mockResolvedValue({ data: { user: { id: 'user-1' } }, error: null });
+    mocks.listFactors.mockResolvedValue({ data: { totp: [{ id: 'factor-1', status: 'verified' }] }, error: null });
+    mocks.verify.mockImplementation(async () => { mocks.verified = true; return { error: null }; });
     mocks.rpc.mockImplementation(async (name: string) => name === 'staff_passkey_status'
-      ? status({ required: true, verified })
+      ? status({ required: true, verified: mocks.verified && mocks.activityTouched })
       : { data: [{ role_name: 'approver' }], error: null });
   });
 
@@ -64,7 +74,11 @@ describe('POST /api/auth/staff-sign-in', () => {
     expect(mocks.signIn).toHaveBeenCalledWith({ email: 'admin@example.com', password: staffPasswordKey('MyPass123'), options: { captchaToken: 'proof' } });
     expect(mocks.verify).toHaveBeenCalledWith({ factorId: 'factor-1', code: '482913' });
     expect(mocks.del).toHaveBeenCalled();
-    expect(mocks.set).toHaveBeenCalledWith('staff_active_at', expect.stringMatching(/^\d+$/), expect.objectContaining({ httpOnly: true, path: '/' }));
+    expect(mocks.set).toHaveBeenCalledWith('staff_active_at', expect.stringMatching(/^\d+\.\d+\.[A-Za-z0-9_-]+$/), expect.objectContaining({ httpOnly: true, path: '/' }));
+    expect(mocks.audit).toHaveBeenCalledWith('touch_staff_session_activity', {
+      p_user_id: 'user-1',
+      p_session_id: 'session-1',
+    });
   });
 
   it('converts an account still holding the typed password, and that attempt still fails', async () => {
@@ -193,8 +207,23 @@ describe('POST /api/auth/staff-sign-in', () => {
   });
 
   it('still signs in when the audit log is unavailable', async () => {
-    mocks.audit.mockRejectedValue(new Error('network'));
+    mocks.audit.mockImplementation(async (name: string) => {
+      if (name === 'touch_staff_session_activity') mocks.activityTouched = true;
+      if (name === 'record_staff_sign_in') throw new Error('network');
+      return { data: null, error: null };
+    });
     expect((await POST(request({}))).status).toBe(200);
+  });
+
+  it('fails closed when touching server session activity fails', async () => {
+    mocks.audit.mockImplementation(async (name: string) => {
+      if (name === 'touch_staff_session_activity') return { data: null, error: { message: 'db unavailable' } };
+      return { data: null, error: null };
+    });
+    const response = await POST(request({}));
+    expect(response.status).toBe(503);
+    expect(mocks.signOut).toHaveBeenCalledWith({ scope: 'local' });
+    expect(mocks.set).not.toHaveBeenCalledWith('staff_active_at', expect.anything(), expect.anything());
   });
 
   it('is unavailable rather than open when the gate secret is missing', async () => {

@@ -167,17 +167,18 @@ describe("staff role management API", () => {
   });
 
   it("creates a role through the governed RPC and returns an audit receipt", async () => {
-    mocks.rpc.mockResolvedValue({ data: ROLE_ID, error: null });
+    mocks.rpc.mockResolvedValue({ data: { id: ROLE_ID, auditEventId: AUDIT_ID }, error: null });
 
     const response = await rolesRoute.POST(request("POST", createBody));
 
     expect(response.status).toBe(201);
-    expect(mocks.rpc).toHaveBeenCalledWith("create_staff_role_with_modules", {
+    expect(mocks.rpc).toHaveBeenCalledWith("create_staff_role_with_modules_with_receipt", {
       p_name: createBody.name,
       p_description: createBody.description,
       p_module_keys: createBody.moduleKeys,
       p_reason: createBody.reason,
     });
+    expect(mocks.from).not.toHaveBeenCalledWith("audit_logs");
     expect(await response.json()).toMatchObject({
       data: { roleId: ROLE_ID, auditEventId: AUDIT_ID },
       error: null,
@@ -185,12 +186,14 @@ describe("staff role management API", () => {
   });
 
   it("updates a custom role through the governed RPC", async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: { auditEventId: AUDIT_ID }, error: null });
     const response = await roleRoute.PATCH(request("PATCH", updateBody), {
       params: Promise.resolve({ roleId: ROLE_ID }),
     });
 
     expect(response.status).toBe(200);
-    expect(mocks.rpc).toHaveBeenCalledWith("update_staff_role_with_modules_and_jit", {
+    expect(mocks.from).not.toHaveBeenCalledWith("audit_logs");
+    expect(mocks.rpc).toHaveBeenCalledWith("update_staff_role_with_modules_and_jit_with_receipt", {
       p_role_id: ROLE_ID,
       p_name: updateBody.name,
       p_description: updateBody.description,
@@ -229,8 +232,8 @@ describe("staff role management API", () => {
 
   it("assigns and revokes a custom role through governed RPCs", async () => {
     mocks.rpc
-      .mockResolvedValueOnce({ data: ASSIGNMENT_ID, error: null })
-      .mockResolvedValueOnce({ data: null, error: null });
+      .mockResolvedValueOnce({ data: { id: ASSIGNMENT_ID, auditEventId: AUDIT_ID }, error: null })
+      .mockResolvedValueOnce({ data: { auditEventId: AUDIT_ID }, error: null });
 
     const assigned = await assignmentsRoute.POST(request("POST", {
       userId: USER_ID,
@@ -244,15 +247,15 @@ describe("staff role management API", () => {
     expect(assigned.status).toBe(201);
     expect(revoked.status).toBe(200);
     expect(mocks.rpc.mock.calls.slice(0, 2)).toEqual([
-      ["assign_staff_role", { p_role_id: ROLE_ID, p_user_id: USER_ID, p_reason: "Assign after staff capability review" }],
-      ["revoke_staff_role_assignment", { p_assignment_id: ASSIGNMENT_ID, p_reason: "Revoke after the scheduled rotation" }],
+      ["assign_staff_role_with_receipt", { p_role_id: ROLE_ID, p_user_id: USER_ID, p_reason: "Assign after staff capability review" }],
+      ["revoke_staff_role_assignment_with_receipt", { p_assignment_id: ASSIGNMENT_ID, p_reason: "Revoke after the scheduled rotation" }],
     ]);
   });
 
   it("accepts the seeded staff account's canonical PostgreSQL UUID", async () => {
     const seededUserId = "aaaaaaaa-0000-0000-0000-000000000002";
     const reason = "Grant campaign management access";
-    mocks.rpc.mockResolvedValue({ data: ASSIGNMENT_ID, error: null });
+    mocks.rpc.mockResolvedValue({ data: { id: ASSIGNMENT_ID, auditEventId: AUDIT_ID }, error: null });
 
     const response = await assignmentsRoute.POST(request("POST", {
       userId: seededUserId,
@@ -260,7 +263,7 @@ describe("staff role management API", () => {
     }), { params: Promise.resolve({ roleId: ROLE_ID }) });
 
     expect(response.status).toBe(201);
-    expect(mocks.rpc).toHaveBeenCalledWith("assign_staff_role", {
+    expect(mocks.rpc).toHaveBeenCalledWith("assign_staff_role_with_receipt", {
       p_role_id: ROLE_ID,
       p_user_id: seededUserId,
       p_reason: reason,
@@ -280,13 +283,13 @@ describe("staff role management API", () => {
   });
 
   it("accepts future database Module keys but rejects malformed and duplicate keys", async () => {
-    mocks.rpc.mockResolvedValueOnce({ data: ROLE_ID, error: null });
+    mocks.rpc.mockResolvedValueOnce({ data: { id: ROLE_ID, auditEventId: AUDIT_ID }, error: null });
     const future = await rolesRoute.POST(request("POST", {
       ...createBody,
       moduleKeys: ["future_support_module"],
     }));
     expect(future.status).toBe(201);
-    expect(mocks.rpc).toHaveBeenCalledWith("create_staff_role_with_modules", expect.objectContaining({ p_module_keys: ["future_support_module"] }));
+    expect(mocks.rpc).toHaveBeenCalledWith("create_staff_role_with_modules_with_receipt", expect.objectContaining({ p_module_keys: ["future_support_module"] }));
 
     mocks.rpc.mockClear();
     const malformed = await rolesRoute.POST(request("POST", {

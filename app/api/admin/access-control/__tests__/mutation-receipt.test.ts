@@ -30,6 +30,35 @@ describe("Access Control mutation receipts", () => {
     });
   });
 
+  it("returns the transaction-bound audit event ID directly without querying audit_logs", async () => {
+    const from = vi.fn();
+    const db = { from };
+    mocks.getGeneration.mockResolvedValue(12);
+
+    const response = await mutationReceipt(
+      db as never,
+      "actor-1",
+      "staff.role.updated",
+      "role-1",
+      { roleId: "role-1" },
+      200,
+      "tx-audit-99",
+    );
+
+    expect(response.status).toBe(200);
+    expect(from).not.toHaveBeenCalled();
+    expect(await response.json()).toMatchObject({
+      data: {
+        committed: true,
+        entityId: "role-1",
+        action: "staff.role.updated",
+        auditEventId: "tx-audit-99",
+        generation: 12,
+        receiptAvailable: true,
+      },
+    });
+  });
+
   it("returns a committed, refresh-required receipt when state refresh fails", async () => {
     const db = { from: vi.fn(() => auditQuery({ data: { id: "audit-1" }, error: null })) };
     mocks.getGeneration.mockRejectedValue(new Error("state unavailable"));

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { invitationFailure } from "@/lib/staff-invitations/route-helpers";
-import { mutationReceipt } from "@/app/api/admin/access-control/_shared";
+import { mutationReceipt, parseRpcAuditEventId } from "@/app/api/admin/access-control/_shared";
 import { requireStaffRoleManagementSuperAdmin } from "@/lib/staff-permissions/server";
 import { apiFail, parseBody, databaseUuidSchema } from "@/lib/validation/schemas";
 
@@ -20,10 +20,18 @@ export async function POST(request: Request, context: { params: Promise<{ invita
   const parsed = await parseBody(request, bodySchema);
   if (!parsed.ok) return parsed.response;
 
-  const { error } = await db.rpc("revoke_staff_invitation", {
+  const { data, error } = await db.rpc("revoke_staff_invitation_with_receipt", {
     p_invitation_id: invitationId,
     p_reason: parsed.data.reason,
   });
   if (error) return invitationFailure(error.message);
-  return mutationReceipt(db, user.id, "staff.invitation.revoked", invitationId, { id: invitationId, status: "revoked" });
+  return mutationReceipt(
+    db,
+    user.id,
+    "staff.invitation.revoked",
+    invitationId,
+    { id: invitationId, status: "revoked" },
+    200,
+    parseRpcAuditEventId(data),
+  );
 }

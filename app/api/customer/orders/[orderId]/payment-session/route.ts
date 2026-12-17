@@ -5,8 +5,10 @@ import { createServiceClient } from '@/lib/supabase/service';
 import { stripe } from '@/lib/stripe';
 import { resolveToyyibPayActionUrl } from '@/lib/payments/app-url';
 import {
-  checkToyyibPayBillPaid as isToyyibPayBillPaid,
+  closeToyyibPayBillForRelease,
+  inspectToyyibPayBillStatus,
   prepareExplicitCheckoutCancel,
+  stampProviderSessionExpired,
 } from '@/lib/payments/hold-protection';
 import { isSimulatorCheckoutProvider } from '@/lib/payments/providers';
 
@@ -48,14 +50,25 @@ function safeStripeCheckoutUrl(value: string | null): string | null {
   }
 }
 
-async function finalizeExpiredCheckout(service: ReturnType<typeof createServiceClient>, checkoutSessionId: string) {
-  const { error } = await service.rpc('finalize_checkout', {
+async function finalizeExpiredCheckout(
+  service: ReturnType<typeof createServiceClient>,
+  checkoutSessionId: string,
+  paymentIdToStamp: string | null = null,
+) {
+  const { data, error } = await service.rpc('finalize_checkout', {
     p_checkout_session_id: checkoutSessionId,
     p_outcome: 'expired',
     p_provider_payment_id: null,
     p_provider_event_id: null,
   });
-  return !error;
+  if (error || !data) {
+    return privateCheckoutJson({ error: 'The expired checkout could not be finalized safely' }, { status: 503 });
+  }
+  if ((data as { status?: string }).status === 'paid') {
+    return unavailable('processing');
+  }
+  await stampProviderSessionExpired(service, paymentIdToStamp);
+  return privateCheckoutJson({ data: { canReviewCart: true }, error: null });
 }
 
 export async function GET(request: Request, { params }: RouteContext) {
@@ -173,7 +186,15 @@ export async function GET(request: Request, { params }: RouteContext) {
           || paymentAmountSen <= 0
           || paymentAmountSen !== checkoutAmountSen
         ) return unavailable('unsupported');
-        if (await isToyyibPayBillPaid(providerPayment.provider_payment_id, session.id, paymentAmountSen) === 'paid') {
+        const billState = await inspectToyyibPayBillStatus(
+          providerPayment.provider_payment_id,
+          session.id,
+          paymentAmountSen,
+        );
+        if (billState === 'error') {
+          return privateCheckoutJson({ error: 'Payment status is temporarily unavailable' }, { status: 503 });
+        }
+        if (billState === 'paid' || billState === 'pending') {
           return unavailable('processing');
         }
         const url = resolveToyyibPayActionUrl(providerPayment.provider_payment_id);
@@ -241,36 +262,32 @@ export async function POST(request: Request, { params }: RouteContext) {
       // Two-stage cancel for external providers: block cancel while session creation is actively in-flight,
       // and expire the hosted Stripe Checkout session outside any DB lock first so a buyer
       // cannot pay an already-cancelled order in another tab.
-      const cancelGuard = await prepareExplicitCheckoutCancel(service, orderId, session.id, session.payment_method);
+      const cancelGuard = await prepareExplicitCheckoutCancel(
+        service,
+        orderId,
+        session.id,
+        session.payment_method,
+        session.expires_at,
+      );
       if (cancelGuard.kind === 'processing') return unavailable('processing');
       if (cancelGuard.kind === 'error') {
         return cancelGuard.code
           ? privateCheckoutJson({ data: null, error: { code: cancelGuard.code, message: cancelGuard.message } }, { status: cancelGuard.status })
           : privateCheckoutJson({ error: cancelGuard.message }, { status: cancelGuard.status });
       }
-      const closedStripePaymentId = cancelGuard.closedStripePaymentId;
+      const closedPaymentId = cancelGuard.closedStripePaymentId ?? cancelGuard.closedToyyibPayPaymentId;
       const { data, error } = await service.rpc('finalize_checkout', {
         p_checkout_session_id: session.id, p_outcome: 'cancelled',
         p_provider_payment_id: null, p_provider_event_id: null,
       });
       if (error || !data) return apiFail('CHECKOUT_CANCEL_FAILED', 'Checkout could not be cancelled safely', 503);
       if (data.status === 'paid') return unavailable('processing');
-      if (closedStripePaymentId) {
-        try {
-          const stampedAt = new Date().toISOString();
-          await service
-            .from('payments')
-            .update({ provider_session_expired_at: stampedAt, updated_at: stampedAt })
-            .eq('id', closedStripePaymentId);
-        } catch {
-          // Best-effort bookkeeping so the cron skips already-expired Stripe sessions.
-        }
-      }
+      await stampProviderSessionExpired(service, closedPaymentId);
       return privateCheckoutJson({ data: { canReviewCart: true }, error: null });
     }
     const { data: payment, error: paymentError } = await service
       .from('payments')
-      .select('provider,provider_payment_id,status,amount')
+      .select('id,provider,provider_payment_id,status,amount')
       .eq('order_id', orderId)
       .order('created_at', { ascending: false })
       .limit(1)
@@ -281,34 +298,48 @@ export async function POST(request: Request, { params }: RouteContext) {
       && ['pending_payment', 'requires_action'].includes(session.status);
 
     if (!['stripe_card', 'wallet_split'].includes(session.payment_method)) {
+      let closedToyyibPayId: string | null = null;
       if (payment?.provider === 'toyyibpay' && payment.provider_payment_id) {
-        const billState = await isToyyibPayBillPaid(
+        const expectedAmountSen = Math.round(Number(payment.amount) * 100);
+        if (checkoutIsActive) {
+          const billState = await inspectToyyibPayBillStatus(
+            payment.provider_payment_id,
+            session.id,
+            expectedAmountSen,
+          );
+          if (billState === 'error') {
+            return privateCheckoutJson({ error: 'Payment status is temporarily unavailable' }, { status: 503 });
+          }
+          if (billState === 'paid' || billState === 'pending') {
+            return unavailable('processing');
+          }
+          return privateCheckoutJson({ data: { canReviewCart: false, reason: 'active' }, error: null });
+        }
+        const closeResult = await closeToyyibPayBillForRelease(
           payment.provider_payment_id,
           session.id,
-          Math.round(Number(payment.amount) * 100),
+          expectedAmountSen,
+          session.expires_at,
         );
-        if (billState === 'error') {
-          return privateCheckoutJson({ error: 'Payment status is temporarily unavailable' }, { status: 503 });
+        if (closeResult.kind === 'error') {
+          return privateCheckoutJson({ error: closeResult.message }, { status: closeResult.status });
         }
-        if (billState === 'paid') {
+        if (closeResult.kind === 'processing') {
           return unavailable('processing');
         }
+        closedToyyibPayId = closeResult.providerClosed && typeof payment.id === 'string'
+          ? payment.id
+          : null;
       }
       if (checkoutIsActive) {
         return privateCheckoutJson({ data: { canReviewCart: false, reason: 'active' }, error: null });
       }
-      if (!await finalizeExpiredCheckout(service, session.id)) {
-        return privateCheckoutJson({ error: 'The expired checkout could not be finalized safely' }, { status: 503 });
-      }
-      return privateCheckoutJson({ data: { canReviewCart: true }, error: null });
+      return finalizeExpiredCheckout(service, session.id, closedToyyibPayId);
     }
 
     if (!payment || payment.provider !== 'stripe' || !payment.provider_payment_id) {
       if (checkoutIsActive) return unavailable('unsupported');
-      if (!await finalizeExpiredCheckout(service, session.id)) {
-        return privateCheckoutJson({ error: 'The expired checkout could not be finalized safely' }, { status: 503 });
-      }
-      return privateCheckoutJson({ data: { canReviewCart: true }, error: null });
+      return finalizeExpiredCheckout(service, session.id);
     }
 
     let stripeSession;
@@ -327,10 +358,7 @@ export async function POST(request: Request, { params }: RouteContext) {
       return unavailable('processing');
     }
     if (stripeSession.status === 'expired') {
-      if (!await finalizeExpiredCheckout(service, session.id)) {
-        return privateCheckoutJson({ error: 'The expired checkout could not be finalized safely' }, { status: 503 });
-      }
-      return privateCheckoutJson({ data: { canReviewCart: true }, error: null });
+      return finalizeExpiredCheckout(service, session.id);
     }
     if (stripeSession.status !== 'open' || stripeSession.payment_status !== 'unpaid') return unavailable('unsupported');
 
@@ -340,10 +368,7 @@ export async function POST(request: Request, { params }: RouteContext) {
 
     try {
       await stripe.checkout.sessions.expire(payment.provider_payment_id);
-      if (!await finalizeExpiredCheckout(service, session.id)) {
-        return privateCheckoutJson({ error: 'The expired checkout could not be finalized safely' }, { status: 503 });
-      }
-      return privateCheckoutJson({ data: { canReviewCart: true }, error: null });
+      return finalizeExpiredCheckout(service, session.id);
     } catch {
       // A payment can complete between retrieval and expiration. Re-read Stripe
       // before allowing a retry so the user is never encouraged to pay twice.
@@ -353,10 +378,7 @@ export async function POST(request: Request, { params }: RouteContext) {
           return unavailable('processing');
         }
         if (latestSession.status === 'expired') {
-          if (!await finalizeExpiredCheckout(service, session.id)) {
-            return privateCheckoutJson({ error: 'The expired checkout could not be finalized safely' }, { status: 503 });
-          }
-          return privateCheckoutJson({ data: { canReviewCart: true }, error: null });
+          return finalizeExpiredCheckout(service, session.id);
         }
       } catch {
         // Fall through to the stable unavailable response.

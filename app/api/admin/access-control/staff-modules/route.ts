@@ -1,4 +1,4 @@
-import { mutationReceipt } from "@/app/api/admin/access-control/_shared";
+import { mutationReceipt, parseRpcIdReceipt } from "@/app/api/admin/access-control/_shared";
 import { requireStaffRoleManagementSuperAdmin } from "@/lib/staff-permissions/server";
 import { apiFail, apiOk, parseBody } from "@/lib/validation/schemas";
 import { moduleFailure, staffModuleCreateSchema } from "./_shared";
@@ -97,7 +97,7 @@ export async function POST(request: Request) {
   const parsed = await parseBody(request, staffModuleCreateSchema);
   if (!parsed.ok) return parsed.response;
 
-  const { data: moduleId, error } = await db.rpc("create_staff_module", {
+  const { data, error } = await db.rpc("create_staff_module_with_receipt", {
     p_key: parsed.data.key,
     p_label: parsed.data.label,
     p_label_key: null,
@@ -113,7 +113,8 @@ export async function POST(request: Request) {
     p_group_key: parsed.data.groupKey,
     p_reason: parsed.data.reason,
   });
-  if (error || typeof moduleId !== "string") return moduleFailure(error?.message ?? "staff_module_id_unavailable");
+  const receipt = parseRpcIdReceipt(data);
+  if (error || !receipt) return moduleFailure(error?.message ?? "staff_module_id_unavailable");
 
-  return mutationReceipt(db, user.id, "staff.module.created", moduleId, { moduleId }, 201);
+  return mutationReceipt(db, user.id, "staff.module.created", receipt.id, { moduleId: receipt.id }, 201, receipt.auditEventId);
 }

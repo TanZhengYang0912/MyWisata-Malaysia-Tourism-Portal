@@ -1,17 +1,16 @@
 // ── Audit & Notification Helper ─────────────────────────────
-// Wraps the SECURITY DEFINER RPCs record_audit_and_notify + send_notification.
+// Wraps the service-role-only RPCs record_server_audit_and_notify and
+// send_server_notification after verifying the caller's server session.
 //
-// Why RPCs: audit_logs and notifications have RLS enabled with no INSERT
-// policies. Client inserts would silently fail. The RPC bypasses RLS by
-// running as postgres, while enforcing its own permission checks.
-//
-// Every approve/reject / state transition MUST end with a call to
-// auditAndNotify() — this is Gate 5 in the module plan.
+// Why service_role RPCs: audit_logs and notifications block client writes and
+// revoke authenticated execution of generic audit/notification RPCs so callers
+// cannot forge privileged events or arbitrary notifications via PostgREST.
 
 import { createClient } from '@/lib/supabase/server';
+import { createServiceClient } from '@/lib/supabase/service';
 
 export interface AuditParams {
-  /** @deprecated actor_id is derived from auth.uid() in the RPC, this field is ignored */
+  /** @deprecated actor_id is derived from auth.getUser() on the server; this field is ignored */
   actorId?: string;
   action: string;
   entityType: string;
@@ -34,6 +33,13 @@ export interface AuditResult {
   audit_id: string;
   notification_ids: string[];
   notification_count: number;
+}
+
+export class AuditPersistenceError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AuditPersistenceError';
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -59,16 +65,19 @@ export function parseAuditResult(value: unknown): AuditResult | null {
   };
 }
 
-/**
- * Combined audit + N notifications in ONE transaction.
- * Recipient check: users can only notify themselves; admins can notify anyone.
- */
-export async function auditAndNotify(
+async function persistAuditAndNotify(
   audit: AuditParams,
-  notifications: NotifyParams[] = [],
-): Promise<AuditResult | null> {
+  notifications: NotifyParams[],
+): Promise<{ result: AuditResult | null; errorMessage: string | null }> {
   const db = await createClient();
-  const { data, error } = await db.rpc('record_audit_and_notify', {
+  const { data: { user }, error: authError } = await db.auth.getUser();
+  if (authError || !user) {
+    return { result: null, errorMessage: authError?.message ?? 'Not authenticated' };
+  }
+
+  const service = createServiceClient();
+  const { data, error } = await service.rpc('record_server_audit_and_notify', {
+    p_actor_id:    user.id,
     p_action:      audit.action,
     p_entity_type: audit.entityType,
     p_entity_id:   audit.entityId,
@@ -81,24 +90,54 @@ export async function auditAndNotify(
       title:   n.title,
       body:    n.body ?? null,
       link:    n.link ?? null,
-      metadata: n.metadata ?? {},
+      ...(n.metadata ? { metadata: n.metadata } : {}),
     })),
   });
 
   if (error) {
-    console.error('[audit] RPC failed', {
-      action: audit.action,
-      entity: `${audit.entityType}:${audit.entityId}`,
-      error: error.message,
-    });
-    return null;
+    return { result: null, errorMessage: error.message };
   }
   const result = parseAuditResult(data);
   if (!result) {
-    console.error('[audit] RPC returned malformed data', {
+    return { result: null, errorMessage: 'Malformed audit RPC envelope' };
+  }
+  return { result, errorMessage: null };
+}
+
+/**
+ * Combined audit + N notifications in ONE transaction.
+ * Best-effort helper; critical mutations should call requireAuditAndNotify()
+ * or commit audit rows in an atomic database RPC.
+ */
+export async function auditAndNotify(
+  audit: AuditParams,
+  notifications: NotifyParams[] = [],
+): Promise<AuditResult | null> {
+  const { result, errorMessage } = await persistAuditAndNotify(audit, notifications);
+  if (errorMessage) {
+    console.error('[audit] RPC failed', {
       action: audit.action,
       entity: `${audit.entityType}:${audit.entityId}`,
+      error: errorMessage,
     });
+    return null;
+  }
+  return result;
+}
+
+/** Fail-closed audit + notification helper that throws AuditPersistenceError on failure. */
+export async function requireAuditAndNotify(
+  audit: AuditParams,
+  notifications: NotifyParams[] = [],
+): Promise<AuditResult> {
+  const { result, errorMessage } = await persistAuditAndNotify(audit, notifications);
+  if (!result || errorMessage) {
+    console.error('[audit] required RPC failed', {
+      action: audit.action,
+      entity: `${audit.entityType}:${audit.entityId}`,
+      error: errorMessage,
+    });
+    throw new AuditPersistenceError(errorMessage ?? 'Audit persistence failed');
   }
   return result;
 }
@@ -108,16 +147,29 @@ export async function recordAudit(audit: AuditParams): Promise<AuditResult | nul
   return auditAndNotify(audit, []);
 }
 
-/** Send a single notification. Uses send_notification RPC (no audit row). */
+/** Fail-closed audit without notifications. */
+export async function requireRecordAudit(audit: AuditParams): Promise<AuditResult> {
+  return requireAuditAndNotify(audit, []);
+}
+
+/** Send a single notification via service-role RPC (no audit row). */
 export async function sendNotification(params: NotifyParams): Promise<string | null> {
   const db = await createClient();
-  const { data, error } = await db.rpc(params.metadata ? 'send_notification_with_metadata' : 'send_notification', {
-    p_user_id: params.userId,
-    p_type:    params.type,
-    p_title:   params.title,
-    p_body:    params.body ?? null,
-    p_link:    params.link ?? null,
-    ...(params.metadata ? { p_metadata: params.metadata } : {}),
+  const { data: { user }, error: authError } = await db.auth.getUser();
+  if (authError || !user) {
+    console.error('[notify] unauthenticated caller', { recipient: params.userId });
+    return null;
+  }
+
+  const service = createServiceClient();
+  const { data, error } = await service.rpc('send_server_notification', {
+    p_actor_id: user.id,
+    p_user_id:  params.userId,
+    p_type:     params.type,
+    p_title:    params.title,
+    p_body:     params.body ?? null,
+    p_link:     params.link ?? null,
+    p_metadata: params.metadata ?? null,
   });
 
   if (error) {

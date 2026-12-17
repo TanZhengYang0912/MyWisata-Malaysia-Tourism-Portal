@@ -146,6 +146,9 @@ describe("authentication, invitation, lifecycle, and development i18n contract",
     expect(invitation).toContain("encodeURIComponent(params.token)");
     expect(invitation).toContain('method: "POST"');
     expect(invitation).toContain('router.push("/vendor/dashboard")');
+    expect(invitation).toContain("buildOutletManagerInvitationResumePath(params.token)");
+    expect(invitation).toContain("shouldAutoAcceptOutletManagerInvitation(window.location.search, invitation.email, sessionEmail)");
+    expect(invitation).toContain("autoAcceptAttempt.current === attemptKey");
 
     const wizard = source("components/vendor/vendor-invite-wizard.tsx");
     expect(wizard).toContain("submitGuidedVendorClaim");

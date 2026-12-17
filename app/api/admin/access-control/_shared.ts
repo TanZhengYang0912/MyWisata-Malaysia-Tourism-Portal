@@ -86,6 +86,22 @@ export async function loadAccessControlStateResponse() {
   }
 }
 
+export function parseRpcIdReceipt(value: unknown): { id: string; auditEventId: string | null } | null {
+  if (!value || typeof value !== "object") return null;
+  const row = value as Record<string, unknown>;
+  if (typeof row.id !== "string" || row.id.length === 0) return null;
+  const auditEventId = typeof row.auditEventId === "string" && row.auditEventId.length > 0
+    ? row.auditEventId
+    : null;
+  return { id: row.id, auditEventId };
+}
+
+export function parseRpcAuditEventId(value: unknown): string | null {
+  if (!value || typeof value !== "object") return null;
+  const auditEventId = (value as Record<string, unknown>).auditEventId;
+  return typeof auditEventId === "string" && auditEventId.length > 0 ? auditEventId : null;
+}
+
 export async function mutationReceipt(
   db: SupabaseClient,
   actorId: string,
@@ -93,19 +109,26 @@ export async function mutationReceipt(
   entityId: string,
   data: Record<string, unknown>,
   status = 200,
+  directAuditEventId?: string | null,
 ) {
-  const [{ data: auditEvent, error: auditError }, generationResult] = await Promise.all([
-    db.from("audit_logs")
-      .select("id")
-      .eq("actor_id", actorId)
-      .eq("action", action)
-      .eq("entity_id", entityId)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
+  const hasDirectAuditEventId = typeof directAuditEventId === "string" && directAuditEventId.length > 0;
+  const [auditResult, generationResult] = await Promise.all([
+    hasDirectAuditEventId
+      ? Promise.resolve({ data: { id: directAuditEventId }, error: null })
+      : db.from("audit_logs")
+        .select("id")
+        .eq("actor_id", actorId)
+        .eq("action", action)
+        .eq("entity_id", entityId)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
     getAccessControlGeneration().then((generation) => ({ generation, failed: false as const }))
       .catch(() => ({ generation: null, failed: true as const })),
   ]);
+  const auditEvent = auditResult.data;
+  const auditError = auditResult.error;
 
   if (auditError || !auditEvent?.id || generationResult.failed) {
     return apiOk({

@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   resolveEffectiveCapability: vi.fn(),
   providerConfigured: vi.fn(),
   createPayment: vi.fn(),
+  deactivateBill: vi.fn(async (_billCode: string): Promise<'deactivated' | 'unavailable'> => 'deactivated'),
   calls: [] as string[],
 }));
 
@@ -61,6 +62,7 @@ vi.mock('@/lib/payments/toyyibpay', () => ({
   ToyyibPayProvider: class {
     isConfigured() { return mocks.providerConfigured(); }
     createPayment(input: unknown) { return mocks.createPayment(input); }
+    deactivateBill(billCode: string) { return mocks.deactivateBill(billCode); }
   },
 }));
 
@@ -286,6 +288,54 @@ describe('POST /api/checkout/prepare with ToyyibPay', () => {
     expect(response.status).toBe(422);
     await expect(response.json()).resolves.toMatchObject({ error: { code } });
     expect(mocks.rpc).not.toHaveBeenCalledWith('account_prepare_checkout', expect.anything());
+  });
+
+  it('retries complete_toyyibpay_checkout once on transient failure before succeeding', async () => {
+    let completeAttempts = 0;
+    mocks.serviceRpc.mockImplementation(async (name: string) => {
+      if (name === 'reserve_guest_rate_limit') return { data: true, error: null };
+      if (name === 'begin_toyyibpay_checkout') {
+        return {
+          data: { state: 'ready', checkout_session_id: CHECKOUT_ID, order_id: ORDER_ID, user_id: USER_ID, amount_sen: 5000, currency: 'MYR' },
+          error: null,
+        };
+      }
+      if (name === 'complete_toyyibpay_checkout') {
+        completeAttempts += 1;
+        if (completeAttempts === 1) return { data: null, error: { message: 'transient_rpc_timeout' } };
+        return { data: { state: 'created', provider_payment_id: 'A1b2C3d4' }, error: null };
+      }
+      throw new Error(`unexpected service rpc ${name}`);
+    });
+
+    const response = await POST(request());
+
+    expect(response.status).toBe(200);
+    expect(completeAttempts).toBe(2);
+    expect(mocks.createPayment).toHaveBeenCalledTimes(1);
+    expect(mocks.deactivateBill).not.toHaveBeenCalled();
+  });
+
+  it('deactivates the created bill when complete_toyyibpay_checkout keeps failing', async () => {
+    mocks.serviceRpc.mockImplementation(async (name: string) => {
+      if (name === 'reserve_guest_rate_limit') return { data: true, error: null };
+      if (name === 'begin_toyyibpay_checkout') {
+        return {
+          data: { state: 'ready', checkout_session_id: CHECKOUT_ID, order_id: ORDER_ID, user_id: USER_ID, amount_sen: 5000, currency: 'MYR' },
+          error: null,
+        };
+      }
+      if (name === 'complete_toyyibpay_checkout') {
+        return { data: null, error: { message: 'db_write_failed' } };
+      }
+      throw new Error(`unexpected service rpc ${name}`);
+    });
+
+    const response = await POST(request());
+
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toMatchObject({ error: { code: 'TOYYIBPAY_CREATE_INDETERMINATE' } });
+    expect(mocks.deactivateBill).toHaveBeenCalledWith('A1b2C3d4');
   });
 
   it('rejects mismatched methods through the existing provider boundary', async () => {

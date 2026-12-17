@@ -532,4 +532,111 @@ describe('POST /api/checkout/prepare simulator provider', () => {
     });
     expect(mocks.rpc).not.toHaveBeenCalledWith('account_prepare_checkout', expect.anything());
   });
+
+  it('rejects an empty selectedKeys array instead of selecting the entire cart', async () => {
+    const response = await POST(new Request('http://localhost/api/checkout/prepare', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'http://localhost:3000' },
+      body: JSON.stringify({
+        selectedKeys: [],
+        paymentMethod: 'ewallet',
+        paymentProvider: 'tng_ewallet_simulator',
+        idempotencyKey: 'checkout-empty-selected-123456',
+      }),
+    }));
+
+    expect(response.status).toBe(422);
+    expect(mocks.rpc).not.toHaveBeenCalledWith('account_prepare_checkout', expect.anything());
+  });
+
+  it('rejects a non-booking product carrying a slot_id', async () => {
+    productRequiresBooking = false;
+    cartItemRow = {
+      ...cartItemRow,
+      slot_id: '99999999-9999-4999-8999-999999999999',
+      booking_slots: {
+        id: '99999999-9999-4999-8999-999999999999',
+        product_id: PRODUCT_ID,
+        outlet_id: OUTLET_ID,
+        starts_at: '2026-09-21T01:00:00.000Z',
+        price_override: null,
+      },
+    };
+
+    const response = await POST(request());
+
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toMatchObject({ error: { code: 'CART_ITEM_UNAVAILABLE' } });
+    expect(mocks.rpc).not.toHaveBeenCalledWith('account_prepare_checkout', expect.anything());
+  });
+
+  it('allows a cross-outlet offer and quotes with its outlet_offers price', async () => {
+    productOutletId = OTHER_OUTLET_ID;
+    outletOfferRows = [{ product_id: PRODUCT_ID, outlet_id: OUTLET_ID, price: 42.5, status: 'active' }];
+    mocks.unitPrice.mockImplementation((activity: { price: number }) => activity.price);
+    mocks.cartTotals.mockReturnValue({ subtotal: 42.5, discount: 0, total: 42.5 });
+
+    const response = await POST(request());
+
+    expect(response.status).toBe(200);
+    expect(mocks.unitPrice).toHaveBeenCalledWith(expect.objectContaining({ price: 42.5 }), VARIANT_ID, 1, expect.any(Date), [PRODUCT_ID]);
+    expect(mocks.rpc).toHaveBeenCalledWith('account_prepare_checkout', expect.objectContaining({
+      p_total: 42.5,
+      p_lines: [expect.objectContaining({ outlet_id: OUTLET_ID, unit_price: 42.5 })],
+    }));
+  });
+
+  it('409s with CHECKOUT_PRICE_CHANGED when expectedTotalRm differs from the authoritative total', async () => {
+    const response = await POST(new Request('http://localhost/api/checkout/prepare', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'http://localhost:3000' },
+      body: JSON.stringify({
+        expectedTotalRm: 40,
+        paymentMethod: 'ewallet',
+        paymentProvider: 'tng_ewallet_simulator',
+        idempotencyKey: 'checkout-price-drift-123456',
+      }),
+    }));
+
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toMatchObject({
+      error: {
+        code: 'CHECKOUT_PRICE_CHANGED',
+        authoritativeTotalRm: 50,
+      },
+    });
+    expect(mocks.rpc).not.toHaveBeenCalledWith('account_prepare_checkout', expect.anything());
+  });
+
+  it('changes p_request_hash when cart item quantity changes even with the same selectedKeys and idempotencyKey', async () => {
+    const bodyForSingle = {
+      selectedKeys: [`cart-item:${CART_ITEM_ID}`],
+      paymentMethod: 'ewallet',
+      paymentProvider: 'tng_ewallet_simulator',
+      idempotencyKey: 'checkout-qty-hash-123456',
+    };
+    cartItemRow = { ...cartItemRow, quantity: 1 };
+    const first = await POST(new Request('http://localhost/api/checkout/prepare', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'http://localhost:3000' },
+      body: JSON.stringify(bodyForSingle),
+    }));
+    expect(first.status).toBe(200);
+    const firstHash = mocks.rpc.mock.calls.find(([name]) => name === 'account_prepare_checkout')?.[1]?.p_request_hash;
+
+    mocks.rpc.mockClear();
+    cartItemRow = { ...cartItemRow, quantity: 2 };
+    mocks.cartTotals.mockReturnValue({ subtotal: 100, discount: 0, total: 100 });
+    const second = await POST(new Request('http://localhost/api/checkout/prepare', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'http://localhost:3000' },
+      body: JSON.stringify(bodyForSingle),
+    }));
+    expect(second.status).toBe(200);
+    const secondHash = mocks.rpc.mock.calls.find(([name]) => name === 'account_prepare_checkout')?.[1]?.p_request_hash;
+
+    expect(firstHash).toBeTruthy();
+    expect(secondHash).toBeTruthy();
+    expect(secondHash).not.toBe(firstHash);
+  });
 });

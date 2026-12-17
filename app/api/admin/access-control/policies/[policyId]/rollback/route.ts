@@ -1,4 +1,4 @@
-import { rollbackEntitlementPolicy } from "@/lib/entitlements/admin";
+import { rollbackEntitlementPolicyWithReceipt } from "@/lib/entitlements/admin";
 import { requireAccessControlSuperAdmin } from "@/lib/entitlements/admin-guard";
 import { parseBody } from "@/lib/validation/schemas";
 import { idParamSchema, rollbackPolicySchema } from "@/lib/validation/entitlement-schemas";
@@ -16,7 +16,11 @@ export async function POST(request: Request, context: Context) {
   if (!parsed.ok) return parsed.response;
 
   try {
-    const policyVersionId = await rollbackEntitlementPolicy(policyId, parsed.data.targetVersion, parsed.data.reason);
+    const { id: policyVersionId, auditEventId } = await rollbackEntitlementPolicyWithReceipt(
+      policyId,
+      parsed.data.targetVersion,
+      parsed.data.reason,
+    );
     return mutationReceipt(
       db,
       user.id,
@@ -24,6 +28,7 @@ export async function POST(request: Request, context: Context) {
       policyVersionId,
       { policyId, policyVersionId },
       201,
+      auditEventId,
     );
   } catch (error) {
     return accessControlFailure(error);

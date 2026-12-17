@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { mutationReceipt } from "@/app/api/admin/access-control/_shared";
+import { mutationReceipt, parseRpcIdReceipt } from "@/app/api/admin/access-control/_shared";
 import { requireStaffRoleManagementSuperAdmin } from "@/lib/staff-permissions/server";
 import { apiFail, apiOk, parseBody } from "@/lib/validation/schemas";
 
@@ -45,6 +45,9 @@ function staffRoleFailure(message: string) {
   }
   if (message.includes("super_admin_required")) {
     return apiFail("FORBIDDEN", "Super Admin access required", 403);
+  }
+  if (message.includes("staff_jit_admin_assurance_required")) {
+    return apiFail("FORBIDDEN", "Recent password and authenticator verification required", 403);
   }
   if (message.includes("staff_module_not_delegable")) return apiFail("MODULE_NOT_DELEGABLE", "This module is reserved for its existing system role", 422);
   if (message.includes("staff_reason_required") || message.includes("staff_role_name_required")
@@ -116,14 +119,15 @@ export async function POST(request: Request) {
   const parsed = await parseBody(request, createStaffRoleSchema);
   if (!parsed.ok) return parsed.response;
 
-  const { data: roleId, error } = await db.rpc("create_staff_role_with_modules", {
+  const { data, error } = await db.rpc("create_staff_role_with_modules_with_receipt", {
     p_name: parsed.data.name,
     p_description: parsed.data.description,
     p_module_keys: parsed.data.moduleKeys,
     p_reason: parsed.data.reason,
   });
 
-  if (error || typeof roleId !== "string") {
+  const receipt = parseRpcIdReceipt(data);
+  if (error || !receipt) {
     return staffRoleFailure(error?.message ?? "staff_role_id_unavailable");
   }
 
@@ -131,8 +135,9 @@ export async function POST(request: Request) {
     db,
     user.id,
     "staff.role.created",
-    roleId,
-    { roleId },
+    receipt.id,
+    { roleId: receipt.id },
     201,
+    receipt.auditEventId,
   );
 }

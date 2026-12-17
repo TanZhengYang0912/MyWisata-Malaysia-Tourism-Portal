@@ -719,10 +719,50 @@ export async function getActivitiesByIds(ids: string[], db: SupabaseClient = sup
   return ((data ?? []) as unknown as ProductRow[]).map((row) => mapActivity(row));
 }
 
+function mapBookingSlotRow(s: {
+  id: string;
+  product_id: string;
+  outlet_id: string;
+  starts_at: string;
+  ends_at: string;
+  capacity: number;
+  booked: number;
+  status: BookingSlot["status"];
+  price_override: number | string | null;
+}): BookingSlot {
+  return {
+    id: s.id,
+    activityId: s.product_id,
+    outletId: s.outlet_id,
+    startsAt: s.starts_at,
+    endsAt: s.ends_at,
+    capacity: s.capacity,
+    booked: s.booked,
+    status: s.status,
+    priceOverride: s.price_override === null ? undefined : Number(s.price_override),
+  };
+}
+
 export async function getBookingSlots(activityId: string, db: SupabaseClient = supabase): Promise<BookingSlot[]> {
-  const { data, error } = await db.from("booking_slots").select("id,product_id,outlet_id,starts_at,ends_at,capacity,booked,status,price_override").eq("product_id", activityId).order("starts_at");
+  const { data, error } = await db
+    .from("booking_slots")
+    .select("id,product_id,outlet_id,starts_at,ends_at,capacity,booked,status,price_override")
+    .eq("product_id", activityId)
+    .order("starts_at")
+    .limit(500);
   if (error) throw error;
-  return (data ?? []).map((s) => ({ id: s.id, activityId: s.product_id, outletId: s.outlet_id, startsAt: s.starts_at, endsAt: s.ends_at, capacity: s.capacity, booked: s.booked, status: s.status, priceOverride: s.price_override === null ? undefined : Number(s.price_override) }));
+  return (data ?? []).map(mapBookingSlotRow);
+}
+
+export async function getBookingSlotsByIds(slotIds: string[], db: SupabaseClient = supabase): Promise<BookingSlot[]> {
+  const uniqueIds = [...new Set(slotIds.filter(Boolean))];
+  if (uniqueIds.length === 0) return [];
+  const { data, error } = await db
+    .from("booking_slots")
+    .select("id,product_id,outlet_id,starts_at,ends_at,capacity,booked,status,price_override")
+    .in("id", uniqueIds);
+  if (error) throw error;
+  return (data ?? []).map(mapBookingSlotRow);
 }
 
 export async function getProductReviews(productId: string, db: SupabaseClient = supabase, options: { outletId?: string } = {}): Promise<ProductReview[]> {

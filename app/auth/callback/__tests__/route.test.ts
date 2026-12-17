@@ -126,6 +126,18 @@ describe("GET /auth/callback", () => {
     expect(unrelatedResponse.headers.get("location")).toBe("http://localhost/");
   });
 
+  it("returns a roleless account to its outlet invitation after confirmation", async () => {
+    mocks.rpc.mockResolvedValue({ data: [], error: null });
+    const path = `/outlet-manager-invitations/${"a".repeat(64)}`;
+    const response = await GET(new Request(`http://localhost/auth/callback?code=confirmed&next=${encodeURIComponent(path)}`));
+    expect(response.headers.get("location")).toBe(`http://localhost${path}`);
+    const resumedPath = `${path}?resume=accept`;
+    const resumed = await GET(new Request(`http://localhost/auth/callback?code=confirmed&next=${encodeURIComponent(resumedPath)}`));
+    expect(resumed.headers.get("location")).toBe(`http://localhost${resumedPath}`);
+    const malformed = await GET(new Request(`http://localhost/auth/callback?next=${encodeURIComponent(path + "/other")}`));
+    expect(malformed.headers.get("location")).toBe("http://localhost/");
+  });
+
   it("lets a roleless invited Staff identity finish password recovery", async () => {
     mocks.rpc.mockResolvedValue({ data: [], error: null });
     const response = await GET(new Request("http://localhost/auth/callback?code=recovery-code&next=%2Freset-password"));

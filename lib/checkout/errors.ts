@@ -1,6 +1,6 @@
 export type CheckoutErrorPayload =
   | string
-  | { code?: string; message?: string; activeOrderId?: string; details?: unknown }
+  | { code?: string; message?: string; activeOrderId?: string; authoritativeTotalRm?: number; details?: unknown }
   | null
   | undefined;
 
@@ -45,6 +45,8 @@ export type CheckoutErrorCode =
   | "VOUCHER_CLAIM_MISMATCH"
   | "NEW_ORDERS_PAUSED"
   | "ACTIVE_CHECKOUT_EXISTS"
+  | "CHECKOUT_HOLD_ACTIVE"
+  | "CHECKOUT_PRICE_CHANGED"
   | "CHECKOUT_COMMITMENT_UNAVAILABLE"
   | "CHECKOUT_FAILED";
 
@@ -100,7 +102,7 @@ export function getCheckoutErrorCode(payload: CheckoutErrorPayload): CheckoutErr
     'PAYMENT_STATUS_UNCERTAIN', 'CHECKOUT_SERVICE_UNAVAILABLE', 'CHECKOUT_DETAILS_INVALID', 'CHECKOUT_CONNECTION_FAILED',
     'CHECKOUT_RATE_LIMITED', 'GUEST_SESSION_UNAVAILABLE', 'CHECKOUT_CLOSED', 'CART_EMPTY', 'CART_SELECTION_REQUIRED',
     'STAY_DETAILS_REQUIRED', 'FOOD_SERVICE_MODE_REQUIRED', 'FOOD_SERVICE_MODE_UNAVAILABLE', 'WALLET_RESERVATION_UNAVAILABLE',
-    'STAY_NIGHT_UNAVAILABLE',
+    'STAY_NIGHT_UNAVAILABLE', 'CHECKOUT_PRICE_CHANGED', 'CHECKOUT_HOLD_ACTIVE',
   ] as const;
   for (const code of canonicalCodes) if (text.includes(code.toLowerCase())) return code;
   for (const [alias, code] of Object.entries(errorAliases)) if (text.includes(alias.toLowerCase())) return code;
@@ -108,6 +110,7 @@ export function getCheckoutErrorCode(payload: CheckoutErrorPayload): CheckoutErr
   if (text === 'select at least one cart item') return 'CART_SELECTION_REQUIRED';
   if (text === 'voucher is not available') return 'VOUCHER_NOT_AVAILABLE';
   if (text === 'food service options could not be verified') return 'CHECKOUT_SERVICE_UNAVAILABLE';
+  if (text.includes("cart_item_locked_by_active_checkout")) return "CHECKOUT_HOLD_ACTIVE";
   if (text.includes("active_checkout_exists")) return "ACTIVE_CHECKOUT_EXISTS";
   if (text.includes("checkout_commitment_unavailable")) return "CHECKOUT_COMMITMENT_UNAVAILABLE";
   if (text.includes("booking_capacity_unavailable")) return "BOOKING_CAPACITY_UNAVAILABLE";
@@ -156,6 +159,10 @@ export function getCheckoutErrorMessage(payload: CheckoutErrorPayload): string {
     case 'WALLET_RESERVATION_UNAVAILABLE': return 'Your Wallet payment could not be reserved. Refresh checkout and try again.';
     case "ACTIVE_CHECKOUT_EXISTS":
       return "Complete or cancel your existing unpaid order before starting another checkout.";
+    case "CHECKOUT_HOLD_ACTIVE":
+      return "This item is held by an unpaid checkout. Complete or cancel that order before editing your cart.";
+    case "CHECKOUT_PRICE_CHANGED":
+      return "Item prices updated while preparing checkout. Review and confirm the new total before paying.";
     case "CHECKOUT_COMMITMENT_UNAVAILABLE":
       return "Your checkout expired or purchase eligibility changed. Review your order before paying again.";
     case "BOOKING_CAPACITY_UNAVAILABLE":
@@ -212,7 +219,7 @@ export function getCheckoutErrorRecovery(payload: CheckoutErrorPayload): 'email'
   if (code === 'CONTACT_PHONE_REQUIRED' || code === 'CONTACT_PHONE_INVALID') return 'phone';
   if (code === 'CONTACT_NAME_INVALID') return 'name';
   if (code === 'WALLET_INSUFFICIENT') return 'wallet';
-  if (['ACTIVE_CHECKOUT_EXISTS', 'CHECKOUT_COMMITMENT_UNAVAILABLE', 'CHECKOUT_CLOSED', 'PAYMENT_STATUS_UNCERTAIN', 'CHECKOUT_CONNECTION_FAILED'].includes(code)) return 'orders';
+  if (['ACTIVE_CHECKOUT_EXISTS', 'CHECKOUT_HOLD_ACTIVE', 'CHECKOUT_COMMITMENT_UNAVAILABLE', 'CHECKOUT_CLOSED', 'PAYMENT_STATUS_UNCERTAIN', 'CHECKOUT_CONNECTION_FAILED'].includes(code)) return 'orders';
   if (code.startsWith('VOUCHER_') || ['BOOKING_CAPACITY_UNAVAILABLE', 'BOOKING_SLOT_INVALID', 'STAY_NIGHT_UNAVAILABLE', 'CART_ITEM_UNAVAILABLE', 'INVENTORY_UNAVAILABLE', 'CART_EMPTY', 'CART_SELECTION_REQUIRED', 'STAY_DETAILS_REQUIRED'].includes(code)) return 'cart';
   return 'retry';
 }

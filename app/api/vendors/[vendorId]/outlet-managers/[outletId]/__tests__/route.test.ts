@@ -1,96 +1,47 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-type Assignment = { outlet_id: string; user_id: string };
-
-const state = vi.hoisted(() => ({
-  ownerOutletIds: ["o1", "o2"] as string[],
-  assignments: [] as Assignment[],
-  roleDeletes: [] as Array<Record<string, string>>,
-  emitted: 0,
-}));
-
-vi.mock("@/lib/vendor-notifications/emit", () => ({
-  emitVendorNotification: vi.fn(async () => { state.emitted += 1; }),
-}));
-
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), emit: vi.fn(async () => {}) }));
+vi.mock("@/lib/vendor-notifications/emit", () => ({ emitVendorNotification: mocks.emit }));
 vi.mock("@/lib/vendor-authorization", () => ({
   authorizeVendor: vi.fn(async () => ({
-    ok: true,
-    access: {
-      userId: "owner-1",
-      vendorId: "v1",
-      isOwner: true,
-      outletIds: state.ownerOutletIds,
-      serviceDb: {
-        from(table: string) {
-          const filters: Record<string, string> = {};
-          let mode: "select" | "delete" = "select";
-          const chain = {
-            select: () => chain,
-            delete: () => { mode = "delete"; return chain; },
-            eq: (column: string, value: string) => { filters[column] = value; return chain; },
-            maybeSingle: async () => (table === "roles" ? { data: { id: "role-om" }, error: null } : { data: null, error: null }),
-            then(resolve: (value: { data: unknown; error: null }) => unknown) {
-              if (table === "outlet_managers" && mode === "select") {
-                return resolve({ data: state.assignments.filter((row) => row.outlet_id === filters.outlet_id), error: null });
-              }
-              if (table === "outlet_managers" && mode === "delete") {
-                state.assignments = state.assignments.filter((row) => !(row.outlet_id === filters.outlet_id && row.user_id === filters.user_id));
-                return resolve({ data: null, error: null });
-              }
-              if (table === "user_roles" && mode === "delete") state.roleDeletes.push({ ...filters });
-              return resolve({ data: null, error: null });
-            },
-          };
-          return chain;
-        },
-      },
-    },
+    ok: true, access: { userId: "owner", serviceDb: { rpc: mocks.rpc } },
   })),
 }));
 
-const route = await import("../route");
-const remove = (outletId: string, userId?: string) => route.DELETE(
-  new Request(`http://localhost/api/vendors/v1/outlet-managers/${outletId}${userId ? `?userId=${userId}` : ""}`, { method: "DELETE" }),
-  { params: Promise.resolve({ vendorId: "v1", outletId }) },
+import { DELETE } from "../route";
+
+const outletId = "cb580f34-1cbd-4455-80b0-4b745207668b";
+const manager = "a15632fb-f115-4307-a4f2-b9860eeca950";
+const remove = (userId?: string, id = outletId) => DELETE(
+  new Request(`http://localhost/api/vendors/v1/outlet-managers/${id}${userId ? `?userId=${userId}` : ""}`, { method: "DELETE" }),
+  { params: Promise.resolve({ vendorId: "v1", outletId: id }) },
 );
 
 describe("remove outlet manager", () => {
-  beforeEach(() => {
-    state.ownerOutletIds = ["o1", "o2"];
-    state.assignments = [];
-    state.roleDeletes = [];
-    state.emitted = 0;
+  beforeEach(() => vi.clearAllMocks());
+
+  it("sends the exact outlet and manager to the atomic removal and notifies that manager", async () => {
+    mocks.rpc.mockResolvedValue({ data: { outcome: "removed", userId: manager }, error: null });
+    expect((await remove(manager)).status).toBe(200);
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("remove_existing_outlet_manager", {
+      p_vendor_id: "v1", p_outlet_id: outletId, p_actor_id: "owner", p_user_id: manager,
+    });
+    expect(mocks.emit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      recipientOverrides: [{ userId: manager, role: "outlet_manager", outletId }],
+    }));
   });
 
-  it("refuses an outlet that does not belong to the caller's vendor", async () => {
-    state.assignments = [{ outlet_id: "foreign", user_id: "m9" }];
-    const response = await remove("foreign");
-    expect(response.status).toBe(404);
-    expect(state.assignments).toHaveLength(1);
-    expect(state.emitted).toBe(0);
-  });
+  it.each([["INVALID_OUTLET", 404], ["NOT_FOUND", 404], ["MANAGER_REQUIRED", 409]])(
+    "returns %s without notifying anyone", async (outcome, status) => {
+      mocks.rpc.mockResolvedValue({ data: { outcome }, error: null });
+      expect((await remove()).status).toBe(status);
+      expect(mocks.emit).not.toHaveBeenCalled();
+    },
+  );
 
-  it("removes only the target outlet assignment and keeps the manager's other outlets", async () => {
-    state.assignments = [{ outlet_id: "o1", user_id: "m1" }, { outlet_id: "o2", user_id: "m1" }];
-    const response = await remove("o1");
-    expect(response.status).toBe(200);
-    expect(state.assignments).toEqual([{ outlet_id: "o2", user_id: "m1" }]);
-    expect(state.roleDeletes).toEqual([{ user_id: "m1", role_id: "role-om", outlet_id: "o1" }]);
-  });
-
-  it("requires a userId when the outlet has more than one manager", async () => {
-    state.assignments = [{ outlet_id: "o1", user_id: "m1" }, { outlet_id: "o1", user_id: "m2" }];
-    expect((await remove("o1")).status).toBe(409);
-    expect(state.assignments).toHaveLength(2);
-    const response = await remove("o1", "m2");
-    expect(response.status).toBe(200);
-    expect(state.assignments).toEqual([{ outlet_id: "o1", user_id: "m1" }]);
-  });
-
-  it("returns 404 when the requested manager is not assigned", async () => {
-    state.assignments = [{ outlet_id: "o1", user_id: "m1" }];
-    expect((await remove("o1", "m7")).status).toBe(404);
-    expect(state.assignments).toHaveLength(1);
+  it("rejects invalid outlet or manager ids before the mutation", async () => {
+    expect((await remove(undefined, "bad")).status).toBe(404);
+    expect((await remove("bad")).status).toBe(404);
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 });

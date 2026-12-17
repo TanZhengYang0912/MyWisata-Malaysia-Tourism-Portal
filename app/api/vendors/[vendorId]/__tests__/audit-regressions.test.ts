@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   getScopedProduct: vi.fn(),
   scopeVariantInventory: vi.fn((v: unknown) => v),
   auditAndNotify: vi.fn(),
+  requireAuditAndNotify: vi.fn(),
   requireStaffPermission: vi.fn(),
   createServiceClient: vi.fn(),
 }));
@@ -19,7 +20,9 @@ vi.mock('@/lib/vendor/product-scope', () => ({
   scopeVariantInventory: mocks.scopeVariantInventory,
 }));
 vi.mock('@/lib/audit', () => ({
+  AuditPersistenceError: class AuditPersistenceError extends Error {},
   auditAndNotify: mocks.auditAndNotify,
+  requireAuditAndNotify: mocks.requireAuditAndNotify,
 }));
 vi.mock('@/lib/staff-permissions/server', () => ({
   requireStaffPermission: mocks.requireStaffPermission,
@@ -45,6 +48,7 @@ describe('Audit P1/P2 API regressions', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.auditAndNotify.mockResolvedValue(undefined);
+    mocks.requireAuditAndNotify.mockResolvedValue({ audit_id: 'audit-1', notification_ids: [], notification_count: 0 });
   });
 
   it('returns 409 INVENTORY_CONFLICT when checkout reserves units before quick restock writes', async () => {

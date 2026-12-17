@@ -57,4 +57,20 @@ describe("individual employee role revocation", () => {
     expect(mocks.mutation).toHaveBeenCalledWith(expect.objectContaining({ assignmentId: assignment, auditEventId: "audit-1" }), "accessControl.staffEmployees.revoked");
     expect(container.textContent).toContain("roles.approver");
   });
+  it("aborts employee role revocation if step-up verification is cancelled", async () => {
+    const cancelStepUp = vi.fn().mockResolvedValue(false);
+    await act(async () => { root.render(<StaffEmployeesPanel generation={0} permissions={[{ id: "p", key: "admin.withdrawal.approve", module: "withdrawal", action: "approve", description: "Approve withdrawals" }]} onMutation={mocks.mutation} onChanged={mocks.changed} onRequestStepUp={cancelStepUp} />); });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 5)); });
+    await click(button("accessControl.staffEmployees.viewAccess"));
+    await click(button("accessControl.staffEmployees.revoke"));
+    const input = findOne(container, (element) => element.tagName === "TEXTAREA");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")?.set?.call(input, "Employee transferred to another team");
+      input.dispatchEvent(new TestEvent("input", { bubbles: true }));
+    });
+    await click(button("accessControl.actions.reviewChange"));
+    await click(button("confirm-revoke"));
+    expect(cancelStepUp).toHaveBeenCalledTimes(1);
+    expect(mocks.fetch.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false);
+  });
 });

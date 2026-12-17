@@ -590,6 +590,9 @@
       "resumeHoldPayment": "Continue previous payment",
       "cancelHoldAndRetry": "Cancel hold & choose another method",
       "holdReleasedNotice": "Your previous checkout hold was cancelled. You can pay again now.",
+      "priceChangedTitle": "Order total updated",
+      "priceChangedSummary": "Updated from {{previous}} to {{current}}.",
+      "priceChangedConfirm": "Confirm {{total}} & continue",
       "voucherUnavailableNotice": "This voucher is not eligible for the current selection and was not applied.",
       "secureProtection": "Encrypted checkout and fraud protection"
     },
@@ -4690,6 +4693,8 @@
     "FOOD_SERVICE_MODE_UNAVAILABLE": "The selected dine-in or takeaway option is unavailable. Refresh checkout and choose an available option.",
     "WALLET_RESERVATION_UNAVAILABLE": "Your Wallet payment could not be reserved. Refresh checkout and try again.",
     "ACTIVE_CHECKOUT_EXISTS": "Complete or cancel your existing unpaid order before starting another checkout.",
+    "CHECKOUT_HOLD_ACTIVE": "This item is held by an unpaid checkout. Complete or cancel that order before editing your cart.",
+    "CHECKOUT_PRICE_CHANGED": "Item prices updated while preparing checkout. Review and confirm the new total before paying.",
     "CHECKOUT_COMMITMENT_UNAVAILABLE": "Your checkout expired or purchase eligibility changed. Review your order before paying again.",
     "BOOKING_CAPACITY_UNAVAILABLE": "This time slot was just booked by another customer. Please choose another available slot.",
     "BOOKING_SLOT_INVALID": "This time slot is no longer valid. Please return to your cart and choose another slot.",

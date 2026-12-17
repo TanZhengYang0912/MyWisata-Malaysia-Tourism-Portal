@@ -11,7 +11,7 @@ vi.mock('@/lib/auth/staff-assurance', async (importOriginal) => ({
 const getUser = vi.fn();
 const rpc = vi.fn();
 const sendCustomVendorEmail = vi.fn();
-const recordAudit = vi.fn();
+const requireRecordAudit = vi.fn();
 const createServiceClient = vi.fn();
 
 vi.mock('@/lib/supabase/server', () => ({
@@ -19,7 +19,11 @@ vi.mock('@/lib/supabase/server', () => ({
 }));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient }));
 vi.mock('@/lib/email/sender', () => ({ sendCustomVendorEmail }));
-vi.mock('@/lib/audit', () => ({ recordAudit }));
+vi.mock('@/lib/audit', () => ({
+  AuditPersistenceError: class AuditPersistenceError extends Error {},
+  recordAudit: requireRecordAudit,
+  requireRecordAudit,
+}));
 
 const { POST } = await import('../route');
 
@@ -84,12 +88,12 @@ describe('POST /api/admin/vendors/[id]/approval-email', () => {
     getUser.mockReset();
     rpc.mockReset();
     sendCustomVendorEmail.mockReset();
-    recordAudit.mockReset();
+    requireRecordAudit.mockReset();
     createServiceClient.mockReset();
     getUser.mockResolvedValue({ data: { user: { id: 'admin-1' } } });
     rpc.mockResolvedValue({ data: true, error: null });
     sendCustomVendorEmail.mockResolvedValue({ id: 'msg-1' });
-    recordAudit.mockResolvedValue(null);
+    requireRecordAudit.mockResolvedValue({ audit_id: 'audit-1', notification_ids: [], notification_count: 0 });
   });
 
   it('requires an authenticated user', async () => {
@@ -178,6 +182,16 @@ describe('POST /api/admin/vendors/[id]/approval-email', () => {
       approval_email_subject: 'Congratulations!',
       approval_email_body: expect.stringContaining('Visit your vendor dashboard:'),
     }));
-    expect(recordAudit).toHaveBeenCalledWith(expect.objectContaining({ action: 'vendor.approval_email_sent', entityId: VENDOR_ID }));
+    expect(requireRecordAudit).toHaveBeenCalledWith(expect.objectContaining({ action: 'vendor.approval_email_sent', entityId: VENDOR_ID }));
+  });
+
+  it('returns 503 when audit persistence fails after retries', async () => {
+    const { AuditPersistenceError } = await import('@/lib/audit');
+    mockVendorRow();
+    requireRecordAudit.mockRejectedValue(new AuditPersistenceError('audit_down'));
+
+    const response = await callRoute(VALID_BODY);
+    expect(response.status).toBe(503);
+    expect(requireRecordAudit).toHaveBeenCalledTimes(2);
   });
 });

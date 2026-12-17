@@ -1,6 +1,11 @@
 import 'server-only';
 
 import { createHash, timingSafeEqual } from 'node:crypto';
+import {
+  resolveToyyibPayEnvironment,
+  TOYYIBPAY_PRODUCTION_BASE_URL,
+  TOYYIBPAY_SANDBOX_BASE_URL,
+} from '@/lib/payments/app-url';
 import type {
   CheckoutPaymentProvider,
   CheckoutPaymentRequest,
@@ -8,8 +13,6 @@ import type {
   CheckoutPaymentStatus,
 } from '@/lib/payments/provider-contract';
 
-const SANDBOX_BASE_URL = 'https://dev.toyyibpay.com';
-const PRODUCTION_BASE_URL = 'https://toyyibpay.com';
 const BILL_CODE_PATTERN = /^[A-Za-z0-9]{8}$/;
 const CALLBACK_HASH_PATTERN = /^[0-9a-f]{32}$/i;
 
@@ -23,7 +26,7 @@ type ToyyibPayProviderOptions = {
 type ToyyibPayConfig = {
   userSecretKey: string;
   categoryCode: string;
-  baseUrl: typeof SANDBOX_BASE_URL | typeof PRODUCTION_BASE_URL;
+  baseUrl: typeof TOYYIBPAY_SANDBOX_BASE_URL | typeof TOYYIBPAY_PRODUCTION_BASE_URL;
 };
 
 export type ToyyibPayPaymentEvidence = {
@@ -37,23 +40,22 @@ export type ToyyibPayPaymentEvidence = {
 function readConfiguration(): ToyyibPayConfig | null {
   const userSecretKey = process.env.TOYYIBPAY_USER_SECRET_KEY?.trim() ?? '';
   const categoryCode = process.env.TOYYIBPAY_CATEGORY_CODE?.trim() ?? '';
-  const environment = process.env.TOYYIBPAY_ENV?.trim().toLowerCase() || 'sandbox';
-  const configuredBaseUrl = process.env.TOYYIBPAY_BASE_URL?.trim().replace(/\/$/, '') ?? '';
+  const resolvedEnv = resolveToyyibPayEnvironment();
 
-  if (!userSecretKey || !categoryCode) return null;
+  if (!userSecretKey || !categoryCode || !resolvedEnv) return null;
 
-  if (environment === 'production') {
-    if (configuredBaseUrl !== PRODUCTION_BASE_URL) return null;
-    return { userSecretKey, categoryCode, baseUrl: PRODUCTION_BASE_URL };
-  }
-
-  if (environment !== 'sandbox' && environment !== 'development') return null;
-  if (configuredBaseUrl && configuredBaseUrl !== SANDBOX_BASE_URL) return null;
-  return { userSecretKey, categoryCode, baseUrl: SANDBOX_BASE_URL };
+  return { userSecretKey, categoryCode, baseUrl: resolvedEnv.baseUrl };
 }
 
 export function isToyyibPayProduction(): boolean {
-  return readConfiguration()?.baseUrl === PRODUCTION_BASE_URL;
+  return readConfiguration()?.baseUrl === TOYYIBPAY_PRODUCTION_BASE_URL;
+}
+
+export function formatToyyibPayBillDescription(orderId: string): string {
+  // ToyyibPay billDescription permits max 100 alphanumeric chars, spaces, and '_'.
+  const safeOrderRef = orderId.replace(/[^A-Za-z0-9_ ]/g, '').trim();
+  const base = safeOrderRef ? `MYLawatan order ${safeOrderRef}` : 'MYLawatan order';
+  return base.slice(0, 100);
 }
 
 function isAllowedServerUrl(value: string): boolean {
@@ -164,8 +166,8 @@ export class ToyyibPayProvider implements CheckoutPaymentProvider {
     const form = new URLSearchParams({
       userSecretKey: config.userSecretKey,
       categoryCode: config.categoryCode,
-      billName: `MYLawatan ${input.orderId.slice(0, 8)}`,
-      billDescription: `MYLawatan order ${input.orderId}`,
+      billName: `MYLawatan ${input.orderId.replace(/[^A-Za-z0-9]/g, '').slice(0, 8)}`,
+      billDescription: formatToyyibPayBillDescription(input.orderId),
       billPriceSetting: '1',
       billPayorInfo: '1',
       billAmount: String(input.amountSen),
@@ -254,6 +256,34 @@ export class ToyyibPayProvider implements CheckoutPaymentProvider {
       ?? evidence.find((item) => item.status === 'pending')
       ?? evidence[0]
       ?? null;
+  }
+
+  async deactivateBill(providerPaymentId: string): Promise<'deactivated' | 'unavailable'> {
+    const config = readConfiguration();
+    if (!config || !BILL_CODE_PATTERN.test(providerPaymentId)) return 'unavailable';
+    try {
+      const payload = await postForm(
+        this.fetchImplementation,
+        `${config.baseUrl}/index.php/api/inactiveBill`,
+        new URLSearchParams({
+          secretKey: config.userSecretKey,
+          billCode: providerPaymentId,
+        }),
+        this.timeoutMs,
+      );
+      const record = Array.isArray(payload) ? payload[0] : payload;
+      if (!record || typeof record !== 'object') return 'unavailable';
+      const typed = record as { status?: unknown; msg?: unknown; result?: unknown };
+      const status = String(typed.status ?? '').trim().toLowerCase();
+      if (status === 'success') return 'deactivated';
+      const detail = `${String(typed.msg ?? '')} ${String(typed.result ?? '')}`.trim();
+      if (/(already\s+inactive|already\s+expired|bill\s+has\s+expired)/i.test(detail)) {
+        return 'deactivated';
+      }
+      return 'unavailable';
+    } catch {
+      return 'unavailable';
+    }
   }
 
   private async getBillTransactions(providerPaymentId: string): Promise<unknown[]> {

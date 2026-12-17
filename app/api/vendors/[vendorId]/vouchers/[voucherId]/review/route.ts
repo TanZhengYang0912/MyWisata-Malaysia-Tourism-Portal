@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
 import { authorizeVendor } from '@/lib/vendor-authorization';
 import { canVendorOwnerReviewVoucher, getVendorReviewUpdate } from '@/lib/vendor/voucher-review';
-import { auditAndNotify } from '@/lib/audit';
+import { AuditPersistenceError, requireAuditAndNotify } from '@/lib/audit';
 import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ vendorId: string; voucherId: string }> }
@@ -38,7 +38,21 @@ export async function PATCH(request: Request, { params }: Props) {
   if (error) return apiFail('DB_ERROR', 'Failed to review voucher', 400);
   if (!data) return apiFail('INVALID_STATE', 'Voucher changed. Refresh and try again.', 409);
   await db.from('content_reviews').insert({ entity_type: 'voucher', entity_id: voucherId, vendor_id: vendorId, reviewer_id: access.access.userId, action: parsed.data.action, note: update.vendor_review_note });
-  await auditAndNotify({ action: `voucher.vendor.${parsed.data.action}`, entityType: 'voucher', entityId: voucherId, beforeData: { vendor_review_status: voucher.vendor_review_status }, afterData: update, note: update.vendor_review_note ?? undefined });
+  try {
+    await requireAuditAndNotify({
+      action: `voucher.vendor.${parsed.data.action}`,
+      entityType: 'voucher',
+      entityId: voucherId,
+      beforeData: { vendor_review_status: voucher.vendor_review_status },
+      afterData: update,
+      note: update.vendor_review_note ?? undefined,
+    });
+  } catch (auditError) {
+    if (auditError instanceof AuditPersistenceError) {
+      return apiFail('AUDIT_UNAVAILABLE', 'Unable to record voucher review audit event', 503);
+    }
+    throw auditError;
+  }
   revalidatePublicCatalogue({ promotions: true });
   return apiOk(data);
 }

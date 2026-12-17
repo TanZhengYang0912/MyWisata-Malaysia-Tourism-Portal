@@ -50,6 +50,19 @@ export function preparedInvitation(value: unknown): PreparedStaffInvitation | nu
   return row as PreparedStaffInvitation;
 }
 
+export function preparedInvitationWithReceipt(
+  value: unknown,
+): { prepared: PreparedStaffInvitation; auditEventId: string | null } | null {
+  if (!value || typeof value !== "object") return null;
+  const payload = value as Record<string, unknown>;
+  const prepared = preparedInvitation(payload.data);
+  if (!prepared) return null;
+  const auditEventId = typeof payload.auditEventId === "string" && payload.auditEventId.length > 0
+    ? payload.auditEventId
+    : null;
+  return { prepared, auditEventId };
+}
+
 export async function deliverPreparedInvitation(
   db: SupabaseClient,
   prepared: PreparedStaffInvitation,

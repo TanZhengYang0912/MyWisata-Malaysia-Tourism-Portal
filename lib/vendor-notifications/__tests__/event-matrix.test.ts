@@ -57,7 +57,8 @@ describe('vendor notification event matrix', () => {
     const reschedule = read('app/api/bookings/[bookingId]/reschedule/route.ts');
     expect(reschedule).toContain('emitVendorNotification');
     const revoke = read('app/api/vendors/[vendorId]/outlet-managers/[outletId]/route.ts');
-    expect(revoke.indexOf('deleteRoleError')).toBeLessThan(revoke.indexOf('void emitVendorNotification'));
+    expect(revoke).toContain("db.rpc('remove_existing_outlet_manager'");
+    expect(revoke.indexOf("data.outcome !== 'removed'")).toBeLessThan(revoke.indexOf('void emitVendorNotification'));
     expect(revoke).toContain('recipientOverrides');
     expect(read('app/api/vendors/[vendorId]/batch/route.ts')).toContain('error: updateError');
   });

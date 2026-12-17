@@ -141,4 +141,80 @@ describe("AuditLogTab", () => {
     expect(inspectButton.textContent).toBe("Hide");
     expect(findOne(focusedCard, (element) => element.tagName === "DETAILS").hasAttribute("open")).toBe(false);
   });
+
+  it("discards stale slower responses when a newer request resolves first", async () => {
+    let resolveSlow!: (value: Response) => void;
+    const slowPromise = new Promise<Response>((resolve) => { resolveSlow = resolve; });
+    mocks.fetch.mockImplementation(async (url: string) => {
+      if (String(url).includes("entityId=role-1")) {
+        return response({
+          data: {
+            items: [{
+              id: "audit-newer",
+              actorId: "actor-1",
+              actorName: "Newer Admin",
+              action: "staff.role.updated",
+              entityType: "staff_role",
+              entityId: "role-1",
+              before: null,
+              after: null,
+              reason: "Newer result",
+              createdAt: "2026-10-20T01:00:00.000Z",
+            }],
+            page: 1,
+            pageSize: 25,
+            total: 1,
+            totalPages: 1,
+          },
+          error: null,
+        });
+      }
+      return slowPromise;
+    });
+
+    await act(async () => {
+      root?.render(<AuditLogTab focus={{ eventId: "audit-1" }} onViewEntity={vi.fn()} />);
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+
+    await act(async () => {
+      root?.render(<AuditLogTab focus={{ eventId: "audit-2", entityId: "role-1" }} onViewEntity={vi.fn()} />);
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      await Promise.resolve();
+    });
+
+    expect(container.textContent).toContain("staff.role.updated");
+
+    await act(async () => {
+      resolveSlow(response({
+        data: {
+          items: [{
+            id: "audit-stale",
+            actorId: "actor-1",
+            actorName: "Stale Admin",
+            action: "kyc.approve",
+            entityType: "vendor_kyc_submission",
+            entityId: "kyc-1",
+            before: null,
+            after: null,
+            reason: "Stale result",
+            createdAt: "2026-10-20T00:00:00.000Z",
+          }],
+          page: 1,
+          pageSize: 25,
+          total: 1,
+          totalPages: 1,
+        },
+        error: null,
+      }));
+      await Promise.resolve();
+    });
+
+    expect(container.textContent).toContain("staff.role.updated");
+    expect(container.textContent).not.toContain("Stale result");
+  });
 });

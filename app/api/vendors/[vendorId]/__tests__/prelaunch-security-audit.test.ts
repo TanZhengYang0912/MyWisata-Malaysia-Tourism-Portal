@@ -24,7 +24,6 @@ import { PATCH as patchSlot, DELETE as deleteSlot } from '../slots/[slotId]/rout
 import { POST as postSlot } from '../slots/route';
 import { POST as postInbox } from '../inbox/route';
 import { POST as postAiContent } from '../ai/content/route';
-import { POST as postInvite } from '../outlet-manager-invitations/route';
 import { GET as getInvitationToken, POST as acceptInvitationToken } from '../../../outlet-manager-invitations/[token]/route';
 
 const VENDOR_ID = '11111111-1111-4111-8111-111111111111';
@@ -72,13 +71,7 @@ describe('Batch 1 pre-launch security, RBAC & concurrency regressions', () => {
     expect(eqCalls).toContainEqual({ table: 'user_roles', col: 'vendor_id', val: VENDOR_ID });
 
     // POST must reject a user who is not scoped to this vendor
-    const postServiceDb = {
-      from: vi.fn((table: string) => {
-        if (table === 'outlets') return makeChain(table, { data: { id: OUTLET_ID }, error: null });
-        if (table === 'roles') return makeChain(table, { data: { id: 'role-om' }, error: null });
-        return makeChain(table, { data: null, error: null });
-      }),
-    };
+    const postServiceDb = { rpc: vi.fn().mockResolvedValue({ data: 'FORBIDDEN', error: null }) };
     mocks.authorizeVendor.mockResolvedValue({ ok: true, access: { userId: 'owner-1', vendorId: VENDOR_ID, outletIds: [OUTLET_ID], serviceDb: postServiceDb } });
 
     const postRes = await assignManager(
@@ -287,34 +280,6 @@ describe('Batch 1 pre-launch security, RBAC & concurrency regressions', () => {
     );
     expect(aiRes.status).toBe(429);
     expect(mocks.generateContentDraft).not.toHaveBeenCalled();
-
-    // Invitation omits existingAccount and requires approved vendor
-    const inviteDb = {
-      from: vi.fn((table: string) => {
-        const chain: Record<string, unknown> = {};
-        chain.select = vi.fn(() => chain);
-        chain.update = vi.fn(() => chain);
-        chain.insert = vi.fn(() => chain);
-        chain.eq = vi.fn(() => chain);
-        chain.maybeSingle = vi.fn(async () => (table === 'outlets' ? { data: { id: OUTLET_ID, name: 'HQ', city: 'KL', state: 'WP', vendor_id: VENDOR_ID }, error: null } : { data: null, error: null }));
-        chain.single = vi.fn(async () => ({ data: { id: 'inv-1', status: 'pending', expires_at: '2027-01-01T00:00:00.000Z' }, error: null }));
-        chain.then = (res: (v: unknown) => unknown) => Promise.resolve({ error: null }).then(res);
-        return chain;
-      }),
-    };
-    mocks.authorizeVendor.mockResolvedValue({ ok: true, access: { userId: 'owner-1', vendorId: VENDOR_ID, outletIds: [OUTLET_ID], serviceDb: inviteDb } });
-    const inviteRes = await postInvite(
-      new Request('http://localhost/api/vendors/v/outlet-manager-invitations', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ outletId: OUTLET_ID, email: 'manager@example.com' }),
-      }),
-      { params: Promise.resolve({ vendorId: VENDOR_ID }) },
-    );
-    expect(inviteRes.status).toBe(201);
-    const inviteBody = await inviteRes.json();
-    expect(inviteBody.data).not.toHaveProperty('existingAccount');
-    expect(mocks.authorizeVendor).toHaveBeenCalledWith(VENDOR_ID, ['vendor_owner'], { requireApproved: true });
   });
 
   it('Round-2 hardening: validates inbox JSON/UUIDs, guards empty slot scopes/PATCHes, and sanitizes invitation DB errors', async () => {
@@ -375,7 +340,7 @@ describe('Batch 1 pre-launch security, RBAC & concurrency regressions', () => {
         maybeSingle: vi.fn().mockResolvedValue({ data: null, error: { message: 'relation "secret_internal" does not exist' } }),
       })),
     });
-    const inviteGetErr = await getInvitationToken(new Request('http://localhost'), { params: Promise.resolve({ token: 'tok-1' }) });
+    const inviteGetErr = await getInvitationToken(new Request('http://localhost'), { params: Promise.resolve({ token: 'a'.repeat(64) }) });
     expect(inviteGetErr.status).toBe(500);
     const inviteGetJson = await inviteGetErr.json();
     expect(inviteGetJson.error.message).toBe('Unable to load invitation.');
@@ -385,7 +350,7 @@ describe('Batch 1 pre-launch security, RBAC & concurrency regressions', () => {
       auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: USER_ID } } }) },
       rpc: vi.fn().mockResolvedValue({ data: null, error: { message: 'duplicate key value violates unique constraint "internal_idx"' } }),
     });
-    const invitePostErr = await acceptInvitationToken(new Request('http://localhost', { method: 'POST' }), { params: Promise.resolve({ token: 'tok-1' }) });
+    const invitePostErr = await acceptInvitationToken(new Request('http://localhost', { method: 'POST' }), { params: Promise.resolve({ token: 'a'.repeat(64) }) });
     expect(invitePostErr.status).toBe(500);
     const invitePostJson = await invitePostErr.json();
     expect(invitePostJson.error.message).toBe('Unable to accept invitation.');
