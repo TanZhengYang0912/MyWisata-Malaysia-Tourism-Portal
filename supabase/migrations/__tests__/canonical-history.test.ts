@@ -50,6 +50,7 @@ const approvedForwardMigrations = [
   "20261214220000_profile_recommendation_security_hardening.sql",
   "20261215020000_payment_withdrawal_security_and_state_hardening.sql",
   "20261215100000_admin_platform_sales.sql",
+  "20261215120000_order_pickup_codes.sql",
   "20261215190000_harden_is_admin_and_rls_boundaries.sql",
   "20261215191000_harden_audit_kyc_provenance_and_governance.sql",
   "20261215192000_atomic_audit_rpcs_idle_and_receipts.sql",
