@@ -1,17 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
-const mocks = vi.hoisted(() => ({ createServerClient: vi.fn(), signOut: vi.fn() }));
+const mocks = vi.hoisted(() => ({ createServerClient: vi.fn(), signOut: vi.fn(), serviceRpc: vi.fn() }));
 vi.mock('server-only', () => ({}));
 vi.mock('@supabase/ssr', () => ({ createServerClient: mocks.createServerClient }));
+vi.mock('@/lib/supabase/service', () => ({ createServiceClient: () => ({ rpc: mocks.serviceRpc }) }));
 vi.mock('@/lib/auth/staff-assurance', () => ({ staffAssurance: async () => ({ required: true, verified: true }) }));
 
 import { updateSession } from '../proxy';
-import { STAFF_IDLE_MS } from '@/lib/auth/staff-idle';
+import { issueStaffActiveValue, parseStaffActiveCookie, parseStaffActiveTimestamp, STAFF_IDLE_MS } from '@/lib/auth/staff-idle';
 
-function request(path: string, { activeAt, method = 'GET', dest = 'document' }: { activeAt?: number; method?: string; dest?: string } = {}) {
+function request(path: string, { activeAt, serverTouchAt = activeAt, rawCookie, method = 'GET', dest = 'document' }: { activeAt?: number; serverTouchAt?: number; rawCookie?: string; method?: string; dest?: string } = {}) {
   const headers = new Headers({ 'sec-fetch-dest': dest });
-  if (activeAt !== undefined) headers.set('cookie', `staff_active_at=${activeAt}`);
+  if (rawCookie !== undefined) headers.set('cookie', `staff_active_at=${rawCookie}`);
+  else if (activeAt !== undefined) headers.set('cookie', `staff_active_at=${issueStaffActiveValue(activeAt, process.env, serverTouchAt)}`);
   return new NextRequest(new Request(`https://mylawatan.example${path}`, { method, headers }));
 }
 const activeCookie = (response: Response) => response.headers.getSetCookie().find(value => value.startsWith('staff_active_at='));
@@ -19,9 +21,11 @@ const activeCookie = (response: Response) => response.headers.getSetCookie().fin
 describe('staff idle sign-out in the proxy', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    process.env.STAFF_LOGIN_PRIME_SECRET = 'z'.repeat(40);
     mocks.signOut.mockResolvedValue({ error: null });
+    mocks.serviceRpc.mockResolvedValue({ data: null, error: null });
     mocks.createServerClient.mockReturnValue({
-      auth: { getClaims: async () => ({ data: { claims: { sub: 'staff-1', aal: 'aal2' } } }), signOut: mocks.signOut },
+      auth: { getClaims: async () => ({ data: { claims: { sub: 'staff-1', session_id: 'session-1', aal: 'aal2' } } }), signOut: mocks.signOut },
       rpc: async () => ({ data: null, error: null }),
     });
   });
@@ -30,7 +34,15 @@ describe('staff idle sign-out in the proxy', () => {
     const response = await updateSession(request('/admin/withdrawals', { activeAt: Date.now() - 60_000 }));
     expect(response.status).toBe(200);
     expect(mocks.signOut).not.toHaveBeenCalled();
-    expect(Number(activeCookie(response)?.split(/[=;]/)[1])).toBeGreaterThan(Date.now() - 5_000);
+    const value = activeCookie(response)?.split(/[=;]/)[1];
+    expect(parseStaffActiveTimestamp(value)).toBeGreaterThan(Date.now() - 5_000);
+  });
+
+  it('rejects an unsigned or tampered staff_active_at cookie', async () => {
+    const response = await updateSession(request('/admin/withdrawals', { rawCookie: String(Date.now()) }));
+    expect(mocks.signOut).toHaveBeenCalledWith({ scope: 'local' });
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe('https://mylawatan.example/staff-login?next=%2Fadmin%2Fwithdrawals&reason=idle');
   });
 
   it('signs out after 15 minutes without input and sends pages to staff sign-in', async () => {
@@ -76,5 +88,27 @@ describe('staff idle sign-out in the proxy', () => {
     const aal1StaffPage = await updateSession(request('/staff', { activeAt: Date.now() - 1_000 }));
     expect(aal1StaffPage.status).toBe(307);
     expect(aal1StaffPage.headers.get('location')).toContain('/staff-login');
+  });
+
+  it('preserves last server touch during rapid <60s navigations and fails closed on activity ping DB errors', async () => {
+    const now = Date.now();
+    const rapid = await updateSession(request('/admin/orders', { activeAt: now - 10_000, serverTouchAt: now - 20_000 }));
+    expect(rapid.status).toBe(200);
+    expect(mocks.serviceRpc).not.toHaveBeenCalled();
+    const rapidParsed = parseStaffActiveCookie(activeCookie(rapid)?.split(/[=;]/)[1]);
+    expect(rapidParsed?.serverTouchAt).toBe(Math.trunc(now - 20_000));
+
+    const due = await updateSession(request('/admin/kyc', { activeAt: now - 10_000, serverTouchAt: now - 65_000 }));
+    expect(due.status).toBe(200);
+    expect(mocks.serviceRpc).toHaveBeenCalledWith('touch_staff_session_activity', {
+      p_user_id: 'staff-1',
+      p_session_id: 'session-1',
+    });
+    const dueParsed = parseStaffActiveCookie(activeCookie(due)?.split(/[=;]/)[1]);
+    expect(dueParsed?.serverTouchAt).toBeGreaterThanOrEqual(now - 5_000);
+
+    mocks.serviceRpc.mockResolvedValueOnce({ data: null, error: { message: 'db failed' } });
+    const failedPing = await updateSession(request('/api/admin/activity', { activeAt: now - 10_000, method: 'POST', dest: 'empty' }));
+    expect(failedPing.status).toBe(503);
   });
 });

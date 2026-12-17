@@ -36,12 +36,19 @@ vi.mock("@/lib/entitlements/admin", () => ({
   listAccessControlPolicyVersions: mocks.listVersions,
   getAccessControlGeneration: mocks.getGeneration,
   createPolicyVersion: mocks.createVersion,
+  createPolicyVersionWithReceipt: mocks.createVersion,
   approvePolicyVersion: mocks.approveVersion,
+  approvePolicyVersionWithReceipt: mocks.approveVersion,
   activatePolicyVersion: mocks.activateVersion,
+  activatePolicyVersionWithReceipt: mocks.activateVersion,
   rollbackEntitlementPolicy: mocks.rollbackPolicy,
+  rollbackEntitlementPolicyWithReceipt: mocks.rollbackPolicy,
   setEntitlementAssignment: mocks.setAssignment,
+  setEntitlementAssignmentWithReceipt: mocks.setAssignment,
   revokeEntitlementAssignment: mocks.revokeAssignment,
+  revokeEntitlementAssignmentWithReceipt: mocks.revokeAssignment,
   updateEntitlementCapability: mocks.updateCapability,
+  updateEntitlementCapabilityWithReceipt: mocks.updateCapability,
 }));
 
 import * as overviewRoute from "@/app/api/admin/access-control/overview/route";
@@ -186,13 +193,13 @@ describe("Access Control route authorization", () => {
     mocks.getOverview.mockResolvedValue({ generation: 19, counts: {} });
     mocks.listVersions.mockResolvedValue({ items: [], pageSize: 25, hasMore: false, nextCursor: null, generation: 19, policy: null });
     mocks.getGeneration.mockResolvedValue(19);
-    mocks.createVersion.mockResolvedValue(VERSION_ID);
-    mocks.approveVersion.mockResolvedValue(undefined);
-    mocks.activateVersion.mockResolvedValue(undefined);
-    mocks.rollbackPolicy.mockResolvedValue(VERSION_ID);
-    mocks.setAssignment.mockResolvedValue(ASSIGNMENT_ID);
-    mocks.revokeAssignment.mockResolvedValue(undefined);
-    mocks.updateCapability.mockResolvedValue("66666666-6666-4666-8666-666666666666");
+    mocks.createVersion.mockResolvedValue({ id: VERSION_ID, auditEventId: AUDIT_ID });
+    mocks.approveVersion.mockResolvedValue({ auditEventId: AUDIT_ID });
+    mocks.activateVersion.mockResolvedValue({ auditEventId: AUDIT_ID });
+    mocks.rollbackPolicy.mockResolvedValue({ id: VERSION_ID, auditEventId: AUDIT_ID });
+    mocks.setAssignment.mockResolvedValue({ id: ASSIGNMENT_ID, auditEventId: AUDIT_ID });
+    mocks.revokeAssignment.mockResolvedValue({ auditEventId: AUDIT_ID });
+    mocks.updateCapability.mockResolvedValue({ id: "66666666-6666-4666-8666-666666666666", auditEventId: AUDIT_ID });
     mocks.createServiceClient.mockReturnValue({ from: vi.fn(() => queryBuilder([])) });
   });
 
@@ -234,13 +241,13 @@ describe("Access Control validation and governed mutations", () => {
     mocks.getOverview.mockResolvedValue({ generation: 19, counts: {} });
     mocks.listVersions.mockResolvedValue({ items: [], pageSize: 25, hasMore: false, nextCursor: null, generation: 19, policy: null });
     mocks.getGeneration.mockResolvedValue(19);
-    mocks.createVersion.mockResolvedValue(VERSION_ID);
-    mocks.approveVersion.mockResolvedValue(undefined);
-    mocks.activateVersion.mockResolvedValue(undefined);
-    mocks.rollbackPolicy.mockResolvedValue(VERSION_ID);
-    mocks.setAssignment.mockResolvedValue(ASSIGNMENT_ID);
-    mocks.revokeAssignment.mockResolvedValue(undefined);
-    mocks.updateCapability.mockResolvedValue("66666666-6666-4666-8666-666666666666");
+    mocks.createVersion.mockResolvedValue({ id: VERSION_ID, auditEventId: AUDIT_ID });
+    mocks.approveVersion.mockResolvedValue({ auditEventId: AUDIT_ID });
+    mocks.activateVersion.mockResolvedValue({ auditEventId: AUDIT_ID });
+    mocks.rollbackPolicy.mockResolvedValue({ id: VERSION_ID, auditEventId: AUDIT_ID });
+    mocks.setAssignment.mockResolvedValue({ id: ASSIGNMENT_ID, auditEventId: AUDIT_ID });
+    mocks.revokeAssignment.mockResolvedValue({ auditEventId: AUDIT_ID });
+    mocks.updateCapability.mockResolvedValue({ id: "66666666-6666-4666-8666-666666666666", auditEventId: AUDIT_ID });
     mocks.createServiceClient.mockReturnValue({ from: vi.fn(() => queryBuilder([])) });
   });
 
@@ -739,6 +746,52 @@ describe("Access Control Audit Log", () => {
     expect(builder.gte).toHaveBeenCalledWith("created_at", "2026-08-01T00:00:00.000Z");
     expect(builder.lte).toHaveBeenCalledWith("created_at", "2026-08-31T23:59:59.000Z");
     expect(builder.range).toHaveBeenCalledWith(25, 49);
+    expect(builder.order).toHaveBeenNthCalledWith(1, "created_at", { ascending: false });
+    expect(builder.order).toHaveBeenNthCalledWith(2, "id", { ascending: false });
     expect(builder.or).toHaveBeenCalledTimes(3);
+  });
+
+  it("supports paired keyset cursors for deterministic pagination without drift", async () => {
+    const partialCursor = await auditRoute.GET(new Request(
+      "http://localhost/api/admin/access-control/audit-log?cursorCreatedAt=2026-08-31T23:59:59.000Z",
+    ));
+    expect(partialCursor.status).toBe(422);
+
+    const row1 = {
+      id: AUDIT_ID,
+      actor_id: ACTOR_ID,
+      action: "entitlement.policy.updated",
+      entity_type: "entitlement_policy",
+      entity_id: POLICY_ID,
+      before_data: null,
+      after_data: null,
+      note: null,
+      created_at: "2026-08-30T00:00:02.000Z",
+    };
+    const row2 = {
+      ...row1,
+      id: "88888888-8888-4888-8888-888888888888",
+      created_at: "2026-08-30T00:00:01.000Z",
+    };
+    const builder = queryBuilder([row1, row2]);
+    mocks.requireSuperAdmin.mockResolvedValue({
+      db: { ...superAdminDb(), from: vi.fn(() => builder) },
+      user: { id: ACTOR_ID },
+      response: null,
+    });
+
+    const response = await auditRoute.GET(new Request(
+      `http://localhost/api/admin/access-control/audit-log?pageSize=1&cursorCreatedAt=2026-08-31T00:00:00.000Z&cursorId=${VERSION_ID}`,
+    ));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(builder.limit).toHaveBeenCalledWith(2);
+    expect(builder.range).not.toHaveBeenCalled();
+    expect(builder.or).toHaveBeenCalledWith(
+      `created_at.lt.2026-08-31T00:00:00.000Z,and(created_at.eq.2026-08-31T00:00:00.000Z,id.lt.${VERSION_ID})`,
+    );
+    expect(body.data.items).toHaveLength(1);
+    expect(body.data.nextCursor).toEqual({ createdAt: row1.created_at, id: row1.id });
   });
 });

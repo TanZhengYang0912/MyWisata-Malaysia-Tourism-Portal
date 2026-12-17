@@ -3,7 +3,7 @@ import { z } from "zod";
 import {
   deliverPreparedInvitation,
   invitationFailure,
-  preparedInvitation,
+  preparedInvitationWithReceipt,
 } from "@/lib/staff-invitations/route-helpers";
 import {
   createStaffInvitationToken,
@@ -31,18 +31,19 @@ export async function POST(request: Request, context: { params: Promise<{ invita
   const token = createStaffInvitationToken();
   const tokenHash = hashStaffInvitationToken(token);
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
-  const { data, error } = await db.rpc("prepare_staff_invitation_resend", {
+  const { data, error } = await db.rpc("prepare_staff_invitation_resend_with_receipt", {
     p_invitation_id: invitationId,
     p_token_hash: tokenHash,
     p_expires_at: expiresAt,
   });
   if (error) return invitationFailure(error.message);
 
-  const prepared = preparedInvitation(data);
-  if (!prepared) return apiFail("STAFF_INVITATION_FAILED", "Unable to prepare the staff invitation", 500);
+  const receipt = preparedInvitationWithReceipt(data);
+  if (!receipt) return apiFail("STAFF_INVITATION_FAILED", "Unable to prepare the staff invitation", 500);
+  const { prepared, auditEventId } = receipt;
   const delivery = await deliverPreparedInvitation(db, prepared, token, tokenHash);
   const deliveryStatus = !delivery.finalized ? "sending" : delivery.sent ? "sent" : "failed";
   return mutationReceipt(db, user.id, "staff.invitation.resent", prepared.id, {
     id: prepared.id, status: prepared.status, deliveryStatus, expiresAt: prepared.expires_at,
-  }, delivery.sent && delivery.finalized ? 200 : 202);
+  }, delivery.sent && delivery.finalized ? 200 : 202, auditEventId);
 }

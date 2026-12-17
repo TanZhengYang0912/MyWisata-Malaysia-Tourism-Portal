@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { issueStaffLoginGate, splitPasswordAndCode, staffLoginGatePassed, staffPasswordKey } from '../staff-login-gate';
-import { staffIdleExpired, STAFF_IDLE_MS } from '../staff-idle';
+import { issueStaffActiveValue, parseStaffActiveCookie, staffIdleExpired, STAFF_IDLE_MS } from '../staff-idle';
 
 const env = { STAFF_LOGIN_PRIME_SECRET: 'x'.repeat(40) };
 const now = 1_800_000_000_000;
@@ -46,11 +46,21 @@ describe('staff sign-in first-attempt gate', () => {
     expect(() => staffPasswordKey('MyPass123', {})).toThrow();
   });
 
-  it('treats staff as idle after 15 minutes, or with no or a bad activity record', () => {
-    expect(staffIdleExpired(String(now - STAFF_IDLE_MS + 1_000), now)).toBe(false);
-    expect(staffIdleExpired(String(now - STAFF_IDLE_MS - 1_000), now)).toBe(true);
-    expect(staffIdleExpired(undefined, now)).toBe(true);
-    expect(staffIdleExpired('abc', now)).toBe(true);
-    expect(staffIdleExpired(String(now + 60_000), now)).toBe(true);
+  it('treats staff as idle after 15 minutes, or with no, unsigned, or forged activity record', () => {
+    const validRecent = issueStaffActiveValue(now - STAFF_IDLE_MS + 1_000, env);
+    const validStale = issueStaffActiveValue(now - STAFF_IDLE_MS - 1_000, env);
+    const validFuture = issueStaffActiveValue(now + 60_000, env);
+    const forgedSignature = `${now}.forged-signature`;
+    expect(staffIdleExpired(validRecent, now, env)).toBe(false);
+    expect(staffIdleExpired(validStale, now, env)).toBe(true);
+    expect(staffIdleExpired(undefined, now, env)).toBe(true);
+    expect(staffIdleExpired('abc', now, env)).toBe(true);
+    expect(staffIdleExpired(String(now), now, env)).toBe(true);
+    expect(staffIdleExpired(forgedSignature, now, env)).toBe(true);
+    expect(staffIdleExpired(validRecent, now, { STAFF_LOGIN_PRIME_SECRET: 'y'.repeat(40) })).toBe(true);
+    expect(staffIdleExpired(validFuture, now, env)).toBe(true);
+    const preserved = issueStaffActiveValue(now - 5_000, env, now - 50_000);
+    expect(parseStaffActiveCookie(preserved, env)).toEqual({ activeAt: now - 5_000, serverTouchAt: now - 50_000 });
+    expect(parseStaffActiveCookie(`${now - 5_000}.${now}.${preserved.split('.')[2]}`, env)).toBeNull();
   });
 });

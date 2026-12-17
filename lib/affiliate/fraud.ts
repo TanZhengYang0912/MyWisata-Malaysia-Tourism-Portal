@@ -150,41 +150,31 @@ export async function autoDisableLink(
   note: string,
   actorId: string | null,
 ): Promise<void> {
-  const { data: link } = await service.from('affiliate_links').select('id, is_active').eq('id', linkId).maybeSingle();
-  if (!link || !link.is_active) return;
-
-  await service.from('affiliate_links').update({ is_active: false }).eq('id', linkId);
-  await service.from('audit_logs').insert({
-    actor_id: actorId,
-    action: 'affiliate.link.disabled',
-    entity_type: 'affiliate_links',
-    entity_id: linkId,
-    before_data: { is_active: true },
-    after_data: { is_active: false },
-    note,
+  const { error } = await service.rpc('set_affiliate_link_active_state', {
+    p_link_id: linkId,
+    p_active: false,
+    p_actor_id: actorId,
+    p_note: note,
   });
+  if (error) {
+    throw new Error(`Failed to disable affiliate link ${linkId}: ${error.message}`);
+  }
 }
 
 /**
  * Reverses autoDisableLink — sets is_active = true and writes an audit_logs
- * entry. Always a manual admin action (CLAUDE-PHASE2.md Section 4: "Admin
- * can re-enable it from the dashboard") — there is no automatic
- * re-enable. No-op if already active.
+ * entry in one transaction. Always a manual admin action.
  */
 export async function reactivateLink(service: SupabaseClient, linkId: string, actorId: string): Promise<void> {
-  const { data: link } = await service.from('affiliate_links').select('id, is_active').eq('id', linkId).maybeSingle();
-  if (!link || link.is_active) return;
-
-  await service.from('affiliate_links').update({ is_active: true }).eq('id', linkId);
-  await service.from('audit_logs').insert({
-    actor_id: actorId,
-    action: 'affiliate.link.reenabled',
-    entity_type: 'affiliate_links',
-    entity_id: linkId,
-    before_data: { is_active: false },
-    after_data: { is_active: true },
-    note: `admin re-enabled link ${linkId}`,
+  const { error } = await service.rpc('set_affiliate_link_active_state', {
+    p_link_id: linkId,
+    p_active: true,
+    p_actor_id: actorId,
+    p_note: `admin re-enabled link ${linkId}`,
   });
+  if (error) {
+    throw new Error(`Failed to reactivate affiliate link ${linkId}: ${error.message}`);
+  }
 }
 
 export interface DisabledLink {

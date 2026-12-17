@@ -16,6 +16,10 @@ import { Button } from "@/components/ui/button";
 import { PasswordStrengthMeter } from "@/components/shared/password-strength-meter";
 import { useTranslation } from "react-i18next";
 import { BRAND_NAME } from "@/lib/i18n/invariant-tokens";
+import {
+  buildOutletManagerInvitationResumePath,
+  shouldAutoAcceptOutletManagerInvitation,
+} from "@/lib/vendor/outlet-manager-invitation-resume";
 
 type Invitation = {
   email: string;
@@ -48,6 +52,8 @@ export default function OutletManagerInvitationPage() {
   const [loadedAt, setLoadedAt] = useState(0);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const autoAcceptAttempt = useRef<string | null>(null);
+  const acceptRef = useRef<() => Promise<void>>(() => Promise.resolve());
   const loading = loadedToken !== params.token;
 
   useEffect(() => {
@@ -114,6 +120,20 @@ export default function OutletManagerInvitationPage() {
     }
   }
 
+  useEffect(() => {
+    acceptRef.current = accept;
+  });
+
+  useEffect(() => {
+    if (loading || !invitation || !sessionEmail) return;
+    if (!shouldAutoAcceptOutletManagerInvitation(window.location.search, invitation.email, sessionEmail)) return;
+
+    const attemptKey = `${params.token}:${sessionEmail.trim().toLowerCase()}`;
+    if (autoAcceptAttempt.current === attemptKey) return;
+    autoAcceptAttempt.current = attemptKey;
+    void acceptRef.current();
+  }, [invitation, loading, params.token, sessionEmail]);
+
   async function switchAccount() {
     setBusy(true); setError(""); setMessage("");
     try {
@@ -150,7 +170,7 @@ export default function OutletManagerInvitationPage() {
       }
       const result = mode === "sign_in"
         ? await supabase.auth.signInWithPassword({ email: invitation.email, password, options: { captchaToken } })
-        : await supabase.auth.signUp({ email: invitation.email, password, options: { captchaToken, emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(`/outlet-manager-invitations/${params.token}`)}`, data: { full_name: fullName.trim(), preferred_locale: resolveAppLocale({ accountLocale: i18n.resolvedLanguage }) } } });
+        : await supabase.auth.signUp({ email: invitation.email, password, options: { captchaToken, emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(buildOutletManagerInvitationResumePath(params.token))}`, data: { full_name: fullName.trim(), preferred_locale: resolveAppLocale({ accountLocale: i18n.resolvedLanguage }) } } });
       if (result.error) {
         human.reset();
         setError(result.error.code === "captcha_failed" ? t("humanVerification.invalid") : result.error.message);
@@ -185,7 +205,7 @@ export default function OutletManagerInvitationPage() {
     try {
       const { error: resendError } = await supabase.auth.resend({
         type: "signup", email: invitation.email,
-        options: { captchaToken, emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(`/outlet-manager-invitations/${params.token}`)}` },
+        options: { captchaToken, emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(buildOutletManagerInvitationResumePath(params.token))}` },
       });
       if (resendError) {
         setError(t("errors.generic"));

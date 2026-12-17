@@ -4,6 +4,8 @@ import { log } from '@/lib/log';
 import { getRequestId } from '@/lib/request-id';
 
 const BATCH_SIZE = 1000;
+const GUEST_CART_RETENTION_DAYS = 30;
+const GUEST_CART_BATCH_LIMIT = 100;
 
 async function purgeGuestRateLimits(request: Request) {
   const requestId = getRequestId(request);
@@ -19,7 +21,39 @@ async function purgeGuestRateLimits(request: Request) {
       log('error', '[cron/purge-guest-rate-limits] purge failed', { requestId });
       return NextResponse.json({ error: 'purge_unavailable', requestId }, { status: 500 });
     }
-    return NextResponse.json({ deleted: data, batchLimit: BATCH_SIZE, limitReached: data === BATCH_SIZE, requestId });
+
+    const { data: guestCartPurge, error: guestCartError } = await service.rpc('purge_expired_guest_carts', {
+      p_retention_days: GUEST_CART_RETENTION_DAYS,
+    });
+    if (
+      guestCartError
+      || !guestCartPurge
+      || typeof guestCartPurge !== 'object'
+      || typeof (guestCartPurge as { deleted_subjects?: unknown }).deleted_subjects !== 'number'
+    ) {
+      log('error', '[cron/purge-guest-rate-limits] guest cart purge failed', { requestId });
+      return NextResponse.json({ error: 'purge_unavailable', requestId }, { status: 500 });
+    }
+
+    const counts = guestCartPurge as {
+      deleted_subjects: number;
+      deleted_carts?: number;
+      deleted_items?: number;
+    };
+
+    return NextResponse.json({
+      deleted: data,
+      batchLimit: BATCH_SIZE,
+      limitReached: data === BATCH_SIZE,
+      guestCarts: {
+        retentionDays: GUEST_CART_RETENTION_DAYS,
+        batchLimit: GUEST_CART_BATCH_LIMIT,
+        deletedSubjects: counts.deleted_subjects,
+        deletedCarts: counts.deleted_carts ?? 0,
+        deletedItems: counts.deleted_items ?? 0,
+      },
+      requestId,
+    });
   } catch {
     log('error', '[cron/purge-guest-rate-limits] purge failed', { requestId });
     return NextResponse.json({ error: 'purge_unavailable', requestId }, { status: 500 });

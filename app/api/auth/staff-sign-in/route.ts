@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { pickDemoRole } from '@/lib/auth/demo-user-role';
 import { roleHomePath } from '@/lib/auth/post-login-destination';
 import { staffAssurance } from '@/lib/auth/staff-assurance';
-import { STAFF_ACTIVE_COOKIE, staffActiveCookieOptions } from '@/lib/auth/staff-idle';
+import { issueStaffActiveValue, STAFF_ACTIVE_COOKIE, staffActiveCookieOptions } from '@/lib/auth/staff-idle';
 import { issueStaffLoginGate, splitPasswordAndCode, STAFF_LOGIN_GATE_COOKIE, STAFF_LOGIN_GATE_SECONDS, staffLoginGatePassed, staffPasswordKey } from '@/lib/auth/staff-login-gate';
 import { staffPasskeyEnforcementEnabled } from '@/lib/auth/staff-passkey-config';
 import { reserveGuestRateLimit } from '@/lib/checkout/guest-session';
@@ -58,6 +58,26 @@ async function upgradeStaffPassword(email: string, password: string, passwordKey
   } catch {
     log('warn', 'staff_password_upgrade_failed', {});
   }
+}
+
+async function touchSessionActivity(db: Awaited<ReturnType<typeof createClient>>, fallbackUserId: string): Promise<boolean> {
+  if (typeof db.auth.getClaims !== 'function') {
+    return false;
+  }
+  const { data: claimData, error: claimsError } = await db.auth.getClaims();
+  const sessionId = typeof claimData?.claims?.session_id === 'string' ? claimData.claims.session_id : null;
+  if (claimsError || !sessionId) {
+    return false;
+  }
+  const { error } = await createServiceClient().rpc('touch_staff_session_activity', {
+    p_user_id: fallbackUserId,
+    p_session_id: sessionId,
+  });
+  if (error) {
+    log('error', 'staff_session_activity_touch_failed', {});
+    return false;
+  }
+  return true;
 }
 
 export async function POST(request: Request) {
@@ -128,20 +148,28 @@ export async function POST(request: Request) {
       // Password-only sign-in is allowed only to set up the first authenticator.
       if (factor) return reject();
       const setupDestination = staffAuthenticatorSetupDestination(await destinationFor());
+      if (!(await touchSessionActivity(db, signIn.user.id))) {
+        await db.auth.signOut({ scope: 'local' });
+        return noStore(apiFail('AUTHORIZATION_UNAVAILABLE', 'Staff sign-in is unavailable', 503));
+      }
       await recordSignIn(email, 'setup');
-      cookieStore.set(STAFF_ACTIVE_COOKIE, String(Date.now()), staffActiveCookieOptions());
+      cookieStore.set(STAFF_ACTIVE_COOKIE, issueStaffActiveValue(), staffActiveCookieOptions());
       return noStore(apiOk({ destination: setupDestination }));
     }
 
     if (!factor) return reject();
     const { error: codeError } = await db.auth.mfa.challengeAndVerify({ factorId: factor.id, code: parts.code });
     if (codeError) return reject();
+    if (!(await touchSessionActivity(db, signIn.user.id))) {
+      await db.auth.signOut({ scope: 'local' });
+      return noStore(apiFail('AUTHORIZATION_UNAVAILABLE', 'Staff sign-in is unavailable', 503));
+    }
     if (staffPasskeyEnforcementEnabled() && !(await staffAssurance(db)).verified) return reject();
 
     const destination = await destinationFor();
     cookieStore.delete({ name: STAFF_LOGIN_GATE_COOKIE, path: '/api/auth/staff-sign-in' });
     await recordSignIn(email, 'success');
-    cookieStore.set(STAFF_ACTIVE_COOKIE, String(Date.now()), staffActiveCookieOptions());
+    cookieStore.set(STAFF_ACTIVE_COOKIE, issueStaffActiveValue(), staffActiveCookieOptions());
     return noStore(apiOk({ destination }));
   } catch {
     await db.auth.signOut({ scope: 'local' });

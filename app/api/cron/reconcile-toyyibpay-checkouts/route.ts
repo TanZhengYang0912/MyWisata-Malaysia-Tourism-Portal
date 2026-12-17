@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { enqueueUserTransactionEmail, scheduleReceiptDelivery } from '@/lib/email/events';
+import { stampProviderSessionExpired } from '@/lib/payments/hold-protection';
 import { isToyyibPayProduction, ToyyibPayProvider } from '@/lib/payments/toyyibpay';
 import { createServiceClient } from '@/lib/supabase/service';
 import { emitOrderVendorEvent } from '@/lib/vendor-notifications/order-events';
@@ -10,13 +11,15 @@ export const dynamic = 'force-dynamic';
 const MAX_CANDIDATES = 50;
 const MAX_RECENT_CANCELLED_CANDIDATES = 20;
 const MINIMUM_AGE_MS = 5 * 60 * 1000;
-const RECENT_CANCELLED_WINDOW_MS = 60 * 60 * 1000;
+const RECENT_CANCELLED_WINDOW_MS = 24 * 60 * 60 * 1000;
 const BILL_CODE_PATTERN = /^[A-Za-z0-9]{8}$/;
 
 type PaymentCandidate = {
+  id?: string;
   order_id: string;
   provider_payment_id: string;
   amount: number | string;
+  status?: string;
 };
 
 type CheckoutCandidate = {
@@ -52,7 +55,7 @@ export async function GET(request: Request) {
   const recentCancelledCutoff = new Date(Date.now() - RECENT_CANCELLED_WINDOW_MS).toISOString();
   const { data: paymentData, error: paymentError } = await service
     .from('payments')
-    .select('order_id,provider_payment_id,amount,status,updated_at,provider_create_status')
+    .select('id,order_id,provider_payment_id,amount,status,updated_at,provider_create_status')
     .eq('provider', 'toyyibpay')
     .eq('provider_create_status', 'created')
     .in('status', ['pending', 'requires_action'])
@@ -65,14 +68,20 @@ export async function GET(request: Request) {
   }
 
   let recentCancelledPayments: PaymentCandidate[] = [];
-  const cancelledQuery = service
+  let cancelledQuery = service
     .from('payments')
-    .select('order_id,provider_payment_id,amount,status,updated_at,provider_create_status')
+    .select('id,order_id,provider_payment_id,amount,status,updated_at,provider_create_status')
     .eq('provider', 'toyyibpay')
     .eq('provider_create_status', 'created')
-    .in('status', ['cancelled'])
+    .in('status', ['cancelled', 'failed'])
     .not('provider_payment_id', 'is', null)
     .lt('updated_at', cutoff);
+  if (typeof (cancelledQuery as { is?: unknown }).is === 'function') {
+    cancelledQuery = (cancelledQuery as unknown as { is: (col: string, val: null) => typeof cancelledQuery }).is(
+      'provider_session_expired_at',
+      null,
+    );
+  }
   if (typeof (cancelledQuery as { gte?: unknown }).gte === 'function') {
     const { data: cancelledData } = await (cancelledQuery as unknown as {
       gte: (column: string, value: string) => { order: (column: string, opts: { ascending: boolean }) => { limit: (count: number) => Promise<{ data: PaymentCandidate[] | null }> } };
@@ -97,7 +106,7 @@ export async function GET(request: Request) {
     .from('checkout_sessions')
     .select('id,order_id,user_id,currency,total_amount,status,payment_method')
     .in('order_id', orderIds)
-    .in('status', ['pending_payment', 'requires_action', 'expired', 'cancelled']);
+    .in('status', ['pending_payment', 'requires_action', 'expired', 'failed', 'cancelled']);
   if (checkoutError) {
     return NextResponse.json({ error: 'toyyibpay_reconciliation_unavailable' }, { status: 503 });
   }
@@ -186,6 +195,15 @@ export async function GET(request: Request) {
     if (outcome === 'succeeded') counts.settled += 1;
     else if (outcome === 'pending') counts.pending += 1;
     else counts.failed += 1;
+
+    if (
+      outcome === 'succeeded'
+      && (payment.status === 'cancelled' || payment.status === 'failed')
+      && payment.id
+      && typeof service.from === 'function'
+    ) {
+      await stampProviderSessionExpired(service, payment.id);
+    }
 
     const result = data as SettlementResult;
     if (outcome === 'succeeded' && !result.idempotent && result.status === 'paid') {

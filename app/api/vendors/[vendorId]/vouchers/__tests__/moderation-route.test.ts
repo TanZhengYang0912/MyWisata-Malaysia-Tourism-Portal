@@ -4,7 +4,11 @@ const { authorizeVendor, from, auditAndNotify } = vi.hoisted(() => ({
   authorizeVendor: vi.fn(), from: vi.fn(), auditAndNotify: vi.fn(),
 }));
 vi.mock('@/lib/vendor-authorization', () => ({ authorizeVendor }));
-vi.mock('@/lib/audit', () => ({ auditAndNotify }));
+vi.mock('@/lib/audit', () => ({
+  AuditPersistenceError: class AuditPersistenceError extends Error {},
+  auditAndNotify,
+  requireAuditAndNotify: auditAndNotify,
+}));
 
 import { POST } from '../route';
 import { PATCH } from '../[voucherId]/route';

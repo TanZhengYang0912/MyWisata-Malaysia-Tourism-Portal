@@ -45,7 +45,9 @@ function setup(seed: Record<string, Row[]> = {}) {
     event_staff_members: [],
     ...seed,
   });
-  (fake.db as unknown as { rpc: unknown }).rpc = mocks.rpc;
+  const fakeRpc = (fake.db as unknown as { rpc: (name: string, args: Record<string, unknown>) => Promise<unknown> }).rpc.bind(fake.db);
+  (fake.db as unknown as { rpc: unknown }).rpc = (name: string, args: Record<string, unknown>) =>
+    name.startsWith("event_staff_") ? fakeRpc(name, args) : mocks.rpc(name, args);
   mocks.service = fake.db;
   return fake;
 }

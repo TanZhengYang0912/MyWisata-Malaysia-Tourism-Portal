@@ -590,6 +590,9 @@
       "resumeHoldPayment": "继续完成刚才的付款",
       "cancelHoldAndRetry": "取消保留并重新付款",
       "holdReleasedNotice": "已取消刚才的付款保留，现在可以重新选择支付方式并付款。",
+      "priceChangedTitle": "订单金额已更新",
+      "priceChangedSummary": "总价已从 {{previous}} 更新为 {{current}}。",
+      "priceChangedConfirm": "确认 {{total}} 并继续付款",
       "voucherUnavailableNotice": "当前优惠券暂不适用于本次已选商品或金额，未计入本次折扣。",
       "secureProtection": "全程加密传输与交易安全保护"
     },
@@ -4671,6 +4674,8 @@
     "FOOD_SERVICE_MODE_UNAVAILABLE": "所选堂食或外带方式目前不可用，请刷新结账页面后重新选择。",
     "WALLET_RESERVATION_UNAVAILABLE": "暂时无法预留钱包付款金额，请刷新结账页面后再试。",
     "ACTIVE_CHECKOUT_EXISTS": "你已有一笔未付款订单，请先完成或取消该订单，再重新结账。",
+    "CHECKOUT_HOLD_ACTIVE": "此商品正在被未付款订单保留，请先完成或取消该订单后再修改购物车。",
+    "CHECKOUT_PRICE_CHANGED": "结账核价时商品价格已更新，请确认最新总价后再继续付款。",
     "CHECKOUT_COMMITMENT_UNAVAILABLE": "此次结账已过期，或购买资格已变更。请先查看订单，再尝试付款。",
     "BOOKING_CAPACITY_UNAVAILABLE": "这个时段的名额已不足，请选择其他可用时段。",
     "BOOKING_SLOT_INVALID": "这个预订时段已不可用，请返回购物车重新选择。",

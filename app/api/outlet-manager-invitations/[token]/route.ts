@@ -1,12 +1,16 @@
 import { createServiceClient } from "@/lib/supabase/service";
 import { createClient } from "@/lib/supabase/server";
-import { apiFail, apiOk } from "@/lib/validation/schemas";
-import { hashInvitationToken } from "@/lib/vendor/outlet-manager-invitation";
+import { apiFail as fail, apiOk as ok } from "@/lib/validation/schemas";
+import { hashInvitationToken, isOutletManagerInvitationToken, privateInvitationResponse } from "@/lib/vendor/outlet-manager-invitation";
+
+const apiFail = (...args: Parameters<typeof fail>) => privateInvitationResponse(fail(...args));
+const apiOk = <T>(data: T) => privateInvitationResponse(ok(data));
 
 interface Props { params: Promise<{ token: string }> }
 
 export async function GET(_request: Request, { params }: Props) {
   const { token } = await params;
+  if (!isOutletManagerInvitationToken(token)) return apiFail("NOT_FOUND", "Invitation not found", 404);
   const db = createServiceClient();
   const { data, error } = await db
     .from("outlet_manager_invitations")
@@ -35,8 +39,9 @@ export async function GET(_request: Request, { params }: Props) {
   });
 }
 
-export async function POST(request: Request, { params }: Props) {
+export async function POST(_request: Request, { params }: Props) {
   const { token } = await params;
+  if (!isOutletManagerInvitationToken(token)) return apiFail("NOT_FOUND", "Invitation not found", 404);
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return apiFail("UNAUTHORIZED", "Sign in or register with the invited email first", 401);

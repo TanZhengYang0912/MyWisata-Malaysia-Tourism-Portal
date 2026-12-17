@@ -163,3 +163,45 @@ export async function getEventReservationOperations(
     }),
   };
 }
+
+export interface IndeterminateToyyibPayPayment {
+  paymentId: string;
+  orderId: string;
+  orderDisplayId: string | null;
+  checkoutSessionId: string | null;
+  amountRm: number;
+  attemptedAt: string | null;
+}
+
+export async function getIndeterminateToyyibPayPayments(
+  service: SupabaseClient,
+): Promise<IndeterminateToyyibPayPayment[]> {
+  if (typeof service.from !== 'function') return [];
+  const { data: rows, error } = await service
+    .from('payments')
+    .select('id,order_id,amount,provider_create_attempted_at,orders(display_id,checkout_sessions(id))')
+    .eq('provider', 'toyyibpay')
+    .eq('provider_create_status', 'creating')
+    .is('provider_payment_id', null)
+    .order('provider_create_attempted_at', { ascending: true })
+    .limit(50);
+  if (error || !Array.isArray(rows)) return [];
+  return rows.map((row) => {
+    const order = Array.isArray(row.orders) ? row.orders[0] : row.orders;
+    const session = order && typeof order === 'object' && 'checkout_sessions' in order
+      ? (Array.isArray(order.checkout_sessions) ? order.checkout_sessions[0] : order.checkout_sessions)
+      : null;
+    return {
+      paymentId: String(row.id),
+      orderId: String(row.order_id),
+      orderDisplayId: order && typeof order === 'object' && 'display_id' in order && typeof order.display_id === 'string'
+        ? order.display_id
+        : null,
+      checkoutSessionId: session && typeof session === 'object' && 'id' in session && typeof session.id === 'string'
+        ? session.id
+        : null,
+      amountRm: Number(row.amount ?? 0),
+      attemptedAt: typeof row.provider_create_attempted_at === 'string' ? row.provider_create_attempted_at : null,
+    };
+  });
+}

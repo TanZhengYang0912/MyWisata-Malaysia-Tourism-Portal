@@ -6,7 +6,7 @@ import { parseBody, checkoutFinalizeSchema } from '@/lib/validation/schemas';
 import { getCheckoutErrorCode, getCheckoutErrorMessage } from '@/lib/checkout/errors';
 import { createServiceClient } from '@/lib/supabase/service';
 import { emitOrderVendorEvent } from '@/lib/vendor-notifications/order-events';
-import { prepareExplicitCheckoutCancel } from '@/lib/payments/hold-protection';
+import { prepareExplicitCheckoutCancel, stampProviderSessionExpired } from '@/lib/payments/hold-protection';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,6 +29,7 @@ export async function POST(request: Request) {
       access.order.id,
       access.session.id,
       String(access.session.payment_method ?? ''),
+      typeof access.session.expires_at === 'string' ? access.session.expires_at : null,
     );
     if (cancelGuard.kind === 'processing') {
       return privateCheckoutJson({ data: null, error: { code: 'PAYMENT_STATUS_UNCERTAIN', message: 'Your payment is still processing.' } }, { status: 409 });
@@ -43,13 +44,11 @@ export async function POST(request: Request) {
       p_guest_subject_id: access.guestSubjectId,
       p_outcome: parsed.data.outcome,
     });
-    if (!error && cancelGuard.closedStripePaymentId) {
-      const stampedAt = new Date().toISOString();
-      try {
-        await service.from('payments').update({ provider_session_expired_at: stampedAt, updated_at: stampedAt }).eq('id', cancelGuard.closedStripePaymentId);
-      } catch {
-        // Best-effort timestamp stamp after closing the Stripe session.
-      }
+    if (!error && (data as { status?: string } | null)?.status === 'paid') {
+      return privateCheckoutJson({ data: null, error: { code: 'PAYMENT_STATUS_UNCERTAIN', message: 'Your payment is still processing.' } }, { status: 409 });
+    }
+    if (!error) {
+      await stampProviderSessionExpired(service, cancelGuard.closedStripePaymentId ?? cancelGuard.closedToyyibPayPaymentId);
     }
     return privateCheckoutJson({ data: error ? null : data, error: error ? { code: 'CHECKOUT_FAILED', message: 'Unable to cancel checkout.' } : null }, { status: error ? 409 : 200 });
   }

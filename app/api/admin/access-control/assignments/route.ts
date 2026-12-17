@@ -1,4 +1,4 @@
-import { listAccessControlAssignments, setEntitlementAssignment } from "@/lib/entitlements/admin";
+import { listAccessControlAssignments, setEntitlementAssignmentWithReceipt } from "@/lib/entitlements/admin";
 import { getAdminUserLabel } from "@/lib/admin/identity";
 import { requireAccessControlSuperAdmin } from "@/lib/entitlements/admin-guard";
 import { apiOk, parseBody } from "@/lib/validation/schemas";
@@ -61,7 +61,7 @@ export async function POST(request: Request) {
   if (!parsed.ok) return parsed.response;
 
   try {
-    const assignmentId = await setEntitlementAssignment(parsed.data);
+    const { id: assignmentId, auditEventId } = await setEntitlementAssignmentWithReceipt(parsed.data);
     return mutationReceipt(
       db,
       user.id,
@@ -69,6 +69,7 @@ export async function POST(request: Request) {
       assignmentId,
       { assignmentId },
       201,
+      auditEventId,
     );
   } catch (error) {
     return accessControlFailure(error);

@@ -17,7 +17,7 @@ type Payment = { method: string; provider: string; provider_payment_id: string |
 /** A service-client stub that records updates per table. */
 function serviceStub(refund: Record<string, unknown> | null, queued: { id: string }[] = []) {
   const updates: Array<{ table: string; values: Record<string, unknown> }> = [];
-  const rpc = vi.fn(async () => ({ data: { status: 'processed' }, error: null }));
+  const rpc = vi.fn(async (_name: string, _params?: unknown): Promise<{ data: unknown; error: unknown }> => ({ data: { status: 'processed' }, error: null }));
   const from = vi.fn((table: string) => {
     const builder: Record<string, unknown> = {};
     const result = table === 'refunds' ? { data: refund, error: null } : { data: null, error: null };
@@ -145,6 +145,25 @@ describe('processRefund', () => {
     expect(result).toMatchObject({ ok: false, code: 'MANUAL_REFUND_REFERENCE_REQUIRED' });
     expect(updates).toEqual([]);
     expect(service.rpc).not.toHaveBeenCalledWith('complete_manual_order_refund', expect.anything());
+  });
+
+  it('returns 403 FORBIDDEN when complete_manual_order_refund rejects unauthorized actors', async () => {
+    const { service, rpc } = serviceStub(refundRow({ method: 'bank_transfer', provider: 'toyyibpay', provider_payment_id: 'bill-1' }));
+    rpc.mockImplementation(async (name: string) => (
+      name === 'complete_manual_order_refund'
+        ? { data: null, error: { message: 'super_admin_required' } }
+        : { data: null, error: null }
+    ));
+
+    const result = await processRefund({
+      service,
+      walletDb: service,
+      refundId: 'refund-1',
+      actorId: 'staff-1',
+      manualReference: 'TXN-123456',
+    });
+
+    expect(result).toMatchObject({ ok: false, code: 'FORBIDDEN', status: 403 });
   });
 
   it('refuses a refund that is no longer pending', async () => {

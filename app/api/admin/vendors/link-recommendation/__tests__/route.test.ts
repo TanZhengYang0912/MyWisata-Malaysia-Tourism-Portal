@@ -12,7 +12,6 @@ const mocks = vi.hoisted(() => ({
   getUser: vi.fn(),
   rpc: vi.fn(),
   from: vi.fn(),
-  auditAndNotify: vi.fn(),
 }));
 
 vi.mock('@/lib/supabase/server', () => ({
@@ -22,8 +21,6 @@ vi.mock('@/lib/supabase/server', () => ({
     from: mocks.from,
   })),
 }));
-
-vi.mock('@/lib/audit', () => ({ auditAndNotify: mocks.auditAndNotify }));
 
 import { POST } from '../route';
 
@@ -53,6 +50,5 @@ describe('POST /api/admin/vendors/link-recommendation', () => {
       p_permission_key: 'admin.vendor.manage',
     });
     expect(mocks.from).not.toHaveBeenCalled();
-    expect(mocks.auditAndNotify).not.toHaveBeenCalled();
   });
 });

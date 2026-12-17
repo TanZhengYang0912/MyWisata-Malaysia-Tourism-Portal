@@ -258,24 +258,40 @@ export async function startCheckoutPayment({ db, user, prepared, total, plan }: 
           ? { expiresAt: prepared.expires_at }
           : {}),
       });
-    } catch {
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      if (message === 'toyyibpay_not_configured' || message === 'toyyibpay_invalid_request') {
+        await releasePreparedCheckout(checkoutSessionId);
+        return privateCheckoutJson({
+          data: null,
+          error: { code: 'TOYYIBPAY_UNAVAILABLE', message: 'ToyyibPay could not create the payment bill.' },
+        }, { status: 503 });
+      }
       return privateCheckoutJson({
         data: null,
         error: { code: 'TOYYIBPAY_PREPARE_FAILED', message: 'ToyyibPay could not create the payment bill.' },
       }, { status: 503 });
     }
 
-    const { data: completeData, error: completeError } = await service.rpc('complete_toyyibpay_checkout', {
+    const persistToyyibPayAttempt = async () => service.rpc('complete_toyyibpay_checkout', {
       p_checkout_session_id: checkoutSessionId,
       p_provider_payment_id: providerSession.providerPaymentId,
     });
-    if (
-      completeError
-      || !completeData
-      || typeof completeData !== 'object'
-      || (completeData as Record<string, unknown>).state !== 'created'
-      || (completeData as Record<string, unknown>).provider_payment_id !== providerSession.providerPaymentId
-    ) {
+    const isPersisted = (data: unknown, err: unknown) =>
+      !err
+      && data
+      && typeof data === 'object'
+      && (data as Record<string, unknown>).state === 'created'
+      && (data as Record<string, unknown>).provider_payment_id === providerSession.providerPaymentId;
+
+    let { data: completeData, error: completeError } = await persistToyyibPayAttempt();
+    if (!isPersisted(completeData, completeError)) {
+      ({ data: completeData, error: completeError } = await persistToyyibPayAttempt());
+    }
+    if (!isPersisted(completeData, completeError)) {
+      if (typeof provider.deactivateBill === 'function') {
+        await provider.deactivateBill(providerSession.providerPaymentId).catch(() => 'unavailable' as const);
+      }
       return privateCheckoutJson({
         data: null,
         error: {

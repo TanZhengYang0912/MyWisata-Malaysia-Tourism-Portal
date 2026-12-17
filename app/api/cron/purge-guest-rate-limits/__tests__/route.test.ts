@@ -10,7 +10,12 @@ describe("guest rate limit purge cron", () => {
     vi.clearAllMocks();
     vi.stubEnv("CRON_SECRET", "test-cron-secret");
     mocks.createServiceClient.mockReturnValue({ rpc: mocks.rpc });
-    mocks.rpc.mockResolvedValue({ data: 12, error: null });
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "purge_expired_guest_carts") {
+        return { data: { deleted_subjects: 3, deleted_carts: 2, deleted_items: 5 }, error: null };
+      }
+      return { data: 12, error: null };
+    });
   });
 
   it("rejects unauthenticated requests before creating a service client", async () => {
@@ -19,13 +24,24 @@ describe("guest rate limit purge cron", () => {
     expect(mocks.createServiceClient).not.toHaveBeenCalled();
   });
 
-  it("runs one bounded purge batch and returns only the count", async () => {
+  it("runs bounded rate-limit and 30-day guest cart purge batches and returns only counts", async () => {
     const response = await GET(new Request("https://example.com/api/cron/purge-guest-rate-limits", {
       headers: { authorization: "Bearer test-cron-secret" },
     }));
     expect(response.status).toBe(200);
     expect(mocks.rpc).toHaveBeenCalledWith("purge_expired_guest_rate_limits", { p_batch_size: 1000 });
-    await expect(response.json()).resolves.toMatchObject({ deleted: 12, batchLimit: 1000 });
+    expect(mocks.rpc).toHaveBeenCalledWith("purge_expired_guest_carts", { p_retention_days: 30 });
+    await expect(response.json()).resolves.toMatchObject({
+      deleted: 12,
+      batchLimit: 1000,
+      guestCarts: {
+        retentionDays: 30,
+        batchLimit: 100,
+        deletedSubjects: 3,
+        deletedCarts: 2,
+        deletedItems: 5,
+      },
+    });
   });
 
   it("does not return database errors or internal keys", async () => {

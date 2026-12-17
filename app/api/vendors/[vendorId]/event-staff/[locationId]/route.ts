@@ -76,35 +76,17 @@ export async function POST(request: Request, props: Props) {
 
   const current = await activeLinkId(scope);
   if (current.error) return apiFail("DB_ERROR", "Unable to load the staff link", 500);
-  // Unchanged request: hand back the existing link without writing.
   if (current.id && !parsed.data.rotate) return apiOk({ link: linkBody(scope, current.id) });
 
-  if (current.id) {
-    // Rotation stops new joins through the old link; members who joined keep access.
-    const { error } = await scope.db.from("event_staff_links").update({ revoked_at: new Date().toISOString() })
-      .eq("id", current.id).is("revoked_at", null);
-    if (error) return apiFail("DB_ERROR", "Unable to reset the staff link", 500);
-  }
-
-  const { data: created, error: createError } = await scope.db.from("event_staff_links")
-    .insert({ vendor_id: scope.vendorId, campaign_id: scope.campaignId, event_location_id: scope.locationId, created_by: scope.userId })
-    .select("id").single();
-  if (createError) {
-    // A concurrent request created the one active link first: return that one.
-    if ((createError as { code?: string }).code === "23505") {
-      const winner = await activeLinkId(scope);
-      if (winner.id) return apiOk({ link: linkBody(scope, winner.id) });
-    }
-    return apiFail("DB_ERROR", "Unable to create the staff link", 500);
-  }
-  const linkId = (created as { id: string }).id;
-  const { error: auditError } = await scope.db.from("audit_logs").insert({
-    actor_id: scope.userId,
-    action: current.id ? "event_staff.link_rotated" : "event_staff.link_created",
-    entity_type: "event_staff_link",
-    entity_id: linkId,
-    after_data: { vendor_id: scope.vendorId, campaign_id: scope.campaignId, event_location_id: scope.locationId, ...(current.id ? { revoked_link_id: current.id } : {}) },
+  const { data, error } = await scope.db.rpc("event_staff_upsert_link", {
+    p_vendor_id: scope.vendorId,
+    p_campaign_id: scope.campaignId,
+    p_location_id: scope.locationId,
+    p_user_id: scope.userId,
+    p_rotate: Boolean(parsed.data.rotate),
   });
-  if (auditError) console.error("[event-staff] link audit failed", { linkId, message: auditError.message });
+  if (error) return apiFail("DB_ERROR", "Unable to update the staff link", 500);
+  const linkId = (data as { linkId?: string } | null)?.linkId;
+  if (!linkId) return apiFail("DB_ERROR", "Unable to create the staff link", 500);
   return apiOk({ link: linkBody(scope, linkId) });
 }

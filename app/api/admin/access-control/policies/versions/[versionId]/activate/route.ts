@@ -1,4 +1,4 @@
-import { activatePolicyVersion } from "@/lib/entitlements/admin";
+import { activatePolicyVersionWithReceipt } from "@/lib/entitlements/admin";
 import { requireAccessControlSuperAdmin } from "@/lib/entitlements/admin-guard";
 import { parseBody } from "@/lib/validation/schemas";
 import { idParamSchema, policyDecisionSchema } from "@/lib/validation/entitlement-schemas";
@@ -16,8 +16,16 @@ export async function POST(request: Request, context: Context) {
   if (!parsed.ok) return parsed.response;
 
   try {
-    await activatePolicyVersion(versionId, parsed.data.reason);
-    return mutationReceipt(db, user.id, "entitlement.policy_version.activated", versionId, { policyVersionId: versionId });
+    const { auditEventId } = await activatePolicyVersionWithReceipt(versionId, parsed.data.reason);
+    return mutationReceipt(
+      db,
+      user.id,
+      "entitlement.policy_version.activated",
+      versionId,
+      { policyVersionId: versionId },
+      200,
+      auditEventId,
+    );
   } catch (error) {
     return accessControlFailure(error);
   }

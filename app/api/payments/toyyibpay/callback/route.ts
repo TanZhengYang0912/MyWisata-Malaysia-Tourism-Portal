@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { enqueueUserTransactionEmail, scheduleReceiptDelivery } from '@/lib/email/events';
-import { isToyyibPayProduction, verifyToyyibPayCallback } from '@/lib/payments/toyyibpay';
+import { resolveToyyibPayEnvironment } from '@/lib/payments/app-url';
+import { verifyToyyibPayCallback } from '@/lib/payments/toyyibpay';
 import { createServiceClient } from '@/lib/supabase/service';
 import { emitOrderVendorEvent } from '@/lib/vendor-notifications/order-events';
 
@@ -65,6 +66,10 @@ export async function POST(request: Request) {
   })) {
     return NextResponse.json({ error: 'Invalid ToyyibPay callback' }, { status: 400 });
   }
+  const env = resolveToyyibPayEnvironment();
+  if (!env) {
+    return NextResponse.json({ error: 'ToyyibPay environment unavailable' }, { status: 503 });
+  }
 
   const service = createServiceClient();
   const { data: checkout, error: checkoutError } = await service
@@ -105,7 +110,7 @@ export async function POST(request: Request) {
   }
 
   const outcome = status === '1' ? 'succeeded' : status === '2' ? 'pending' : 'failed';
-  if (outcome === 'succeeded' && isToyyibPayProduction()) {
+  if (outcome === 'succeeded' && env.isProduction) {
     const { error: envError } = await service.rpc('mark_checkout_payment_environment', {
       p_checkout_session_id: checkoutSessionId,
       p_provider_payment_id: billcode,

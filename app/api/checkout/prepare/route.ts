@@ -141,27 +141,27 @@ export async function POST(request: Request) {
   }
   const stayLineDetails = selectedRows.flatMap((row) => row.stay_details ? [{ cartItemId: row.id, stayDetails: row.stay_details }] : [])
     .sort((a, b) => a.cartItemId.localeCompare(b.cartItemId));
-  const requestHash = buildCheckoutRequestHash({ ...normalized, stayLineDetails, subject, contact });
 
-  const sharedOutletProductIds = [...new Set(selectedRows.flatMap((row) => {
+  const offerProductIds = [...new Set(selectedRows.flatMap((row) => {
     const variant = relation(row.product_variants);
     const slot = relation(row.booking_slots);
     const productId = variant?.product_id ?? slot?.product_id ?? '';
     const product = productMap.get(productId);
-    return product?.outlet_id === null && row.outlet_id ? [productId] : [];
+    const needsOffer = product && row.outlet_id && (product.outlet_id === null || product.outlet_id !== row.outlet_id);
+    return needsOffer ? [productId] : [];
   }))];
-  const sharedOutletIds = [...new Set(selectedRows.flatMap((row) => {
+  const offerOutletIds = [...new Set(selectedRows.flatMap((row) => {
     const variant = relation(row.product_variants);
     const slot = relation(row.booking_slots);
     const productId = variant?.product_id ?? slot?.product_id ?? '';
-    return sharedOutletProductIds.includes(productId) && row.outlet_id ? [row.outlet_id] : [];
+    return offerProductIds.includes(productId) && row.outlet_id ? [row.outlet_id] : [];
   }))];
   let outletOffers: { product_id: string; outlet_id: string; price: number | string }[] = [];
-  if (sharedOutletProductIds.length > 0 && sharedOutletIds.length > 0) {
+  if (offerProductIds.length > 0 && offerOutletIds.length > 0) {
     const { data, error } = await db.from('outlet_offers')
       .select('product_id,outlet_id,price')
-      .in('product_id', sharedOutletProductIds)
-      .in('outlet_id', sharedOutletIds)
+      .in('product_id', offerProductIds)
+      .in('outlet_id', offerOutletIds)
       .eq('status', 'active');
     if (error) return privateCheckoutJson({
       error: {
@@ -173,23 +173,43 @@ export async function POST(request: Request) {
   }
   const outletOfferMap = new Map(outletOffers.map((offer) => [`${offer.product_id}|${offer.outlet_id}`, Number(offer.price)]));
 
-  // Multi-night stays: fetch each night's price_override so the total matches the SQL authority.
+  // Multi-night stays: fetch each night's price_override in a single batched query so the total matches the SQL authority.
   const stayOverrides = new Map<string, number[]>();
-  for (const row of selectedRows) {
+  const stayRequests = selectedRows.flatMap((row) => {
     const slot = relation(row.booking_slots);
     const nights = row.nights ?? 1;
-    if (!slot || nights < 2) continue;
+    if (!slot || nights < 2) return [];
     const product = productMap.get(slot.product_id) as { category_id?: string } | undefined;
-    if (product?.category_id !== ACCOMMODATION) continue;
-    const start = new Date(slot.starts_at).getTime();
-    const starts = Array.from({ length: nights }, (_, k) => new Date(start + k * 24 * 3600 * 1000).toISOString());
+    if (product?.category_id !== ACCOMMODATION) return [];
+    const startMs = new Date(slot.starts_at).getTime();
+    const startsMs = Array.from({ length: nights }, (_, k) => startMs + k * 24 * 3600 * 1000);
+    return [{ rowId: row.id, productId: slot.product_id, outletId: slot.outlet_id, startsMs }];
+  });
+  if (stayRequests.length > 0) {
+    const stayProductIds = [...new Set(stayRequests.map((req) => req.productId))];
+    const stayOutletIds = [...new Set(stayRequests.map((req) => req.outletId))];
+    const stayStartTimes = [...new Set(stayRequests.flatMap((req) => req.startsMs.map((ms) => new Date(ms).toISOString())))];
     const { data, error } = await db.from('booking_slots')
-      .select('starts_at,price_override')
-      .eq('product_id', slot.product_id).eq('outlet_id', slot.outlet_id).in('starts_at', starts);
+      .select('product_id,outlet_id,starts_at,price_override')
+      .in('product_id', stayProductIds)
+      .in('outlet_id', stayOutletIds)
+      .in('starts_at', stayStartTimes);
     if (error) return privateCheckoutJson({
       error: { code: 'PRODUCT_LOOKUP_FAILED', message: 'We could not verify cart items right now. Please try again shortly.' },
     }, { status: 503 });
-    stayOverrides.set(row.id, (data ?? []).flatMap((night: { price_override: number | null }) => night.price_override === null ? [] : [Number(night.price_override)]));
+    const overrideBySlotKey = new Map<string, number>();
+    for (const night of (data ?? []) as { product_id: string; outlet_id: string; starts_at: string; price_override: number | null }[]) {
+      if (night.price_override === null) continue;
+      overrideBySlotKey.set(`${night.product_id}|${night.outlet_id}|${Date.parse(night.starts_at)}`, Number(night.price_override));
+    }
+    for (const req of stayRequests) {
+      const overridesForRow: number[] = [];
+      for (const ms of req.startsMs) {
+        const match = overrideBySlotKey.get(`${req.productId}|${req.outletId}|${ms}`);
+        if (match !== undefined) overridesForRow.push(match);
+      }
+      stayOverrides.set(req.rowId, overridesForRow);
+    }
   }
 
   const candidateLines = selectedRows.map((row) => {
@@ -203,13 +223,14 @@ export async function POST(request: Request) {
       || !product
       || (!variant && (!product.requires_booking || row.variant_id !== null))
       || (product.requires_booking && !slot)
+      || (!product.requires_booking && row.slot_id !== null)
     ) return null;
     const isSharedProduct = product.outlet_id === null;
-    if (!isSharedProduct && product.outlet_id !== row.outlet_id) return null;
-    const offerPrice = isSharedProduct && row.outlet_id
+    const needsOutletOffer = isSharedProduct || product.outlet_id !== row.outlet_id;
+    const offerPrice = needsOutletOffer && row.outlet_id
       ? outletOfferMap.get(`${productId}|${row.outlet_id}`)
       : undefined;
-    if (isSharedProduct && row.outlet_id && offerPrice === undefined) return null;
+    if (needsOutletOffer && offerPrice === undefined) return null;
     const basePrice = offerPrice ?? Number(product.base_price);
     if (!Number.isFinite(basePrice) || basePrice < 0) return null;
     const nights = row.nights ?? 1;
@@ -266,6 +287,40 @@ export async function POST(request: Request) {
   const lines = pricedLines.map(({ line }) => line);
   const totals = cartTotals(pricedLines.map(({ cartItem }) => cartItem), activities, voucher);
   if (voucher && totals.voucherError) return privateCheckoutJson({ error: totals.voucherError }, { status: 422 });
+  if (
+    body.expectedTotalRm !== undefined
+    && Math.round(body.expectedTotalRm * 100) !== Math.round(totals.total * 100)
+  ) {
+    return privateCheckoutJson({
+      error: {
+        code: 'CHECKOUT_PRICE_CHANGED',
+        message: getCheckoutErrorMessage('CHECKOUT_PRICE_CHANGED'),
+        authoritativeTotalRm: totals.total,
+        authoritativeSubtotalRm: totals.subtotal,
+        authoritativeDiscountRm: totals.discount,
+        authoritativeLines: lines.map((line) => ({
+          cartItemId: line.cart_item_id,
+          unitPrice: line.unit_price,
+          quantity: line.quantity,
+          nights: line.nights,
+          lineTotal: line.line_total,
+        })),
+      },
+    }, { status: 409 });
+  }
+  const requestHash = buildCheckoutRequestHash({
+    ...normalized,
+    stayLineDetails,
+    lineSnapshots: lines.map((line) => ({
+      cartItemId: line.cart_item_id,
+      quantity: line.quantity,
+      unitPrice: line.unit_price,
+      nights: line.nights,
+      outletId: line.outlet_id,
+    })),
+    subject,
+    contact,
+  });
 
   const selectedFoodOutlets = [...new Set(lines.flatMap((line) => {
     const product = productMap.get(line.product_id) as { categories?: { slug?: string } | { slug?: string }[] | null } | undefined;

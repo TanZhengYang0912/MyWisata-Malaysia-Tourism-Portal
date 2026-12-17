@@ -12,10 +12,10 @@ import { buildAccessControlQuery, errorMessage, type ApiEnvelope, type MutationR
 
 type Assignment = StaffEmployeeAccess["assignments"][number];
 type PendingRevoke = { employeeId: string; employeeName: string; assignment: Assignment; remaining: StaffEmployeeAccess; reason: string };
-type Props = { generation: number; permissions: StaffPermissionRecord[]; onMutation: (receipt: MutationReceipt, message: string) => void; onChanged: () => Promise<void> };
+type Props = { generation: number; permissions: StaffPermissionRecord[]; onMutation: (receipt: MutationReceipt, message: string) => void; onChanged: () => Promise<void>; onRequestStepUp?: () => Promise<boolean> };
 const emptyPage: StaffEmployeePage = { items: [], page: 1, pageSize: 25, total: 0, totalPages: 0 };
 
-export function StaffEmployeesPanel({ generation, permissions, onMutation, onChanged }: Props) {
+export function StaffEmployeesPanel({ generation, permissions, onMutation, onChanged, onRequestStepUp = async () => true }: Props) {
   const { t } = useTranslation("admin");
   const [result, setResult] = useState(emptyPage);
   const [search, setSearch] = useState("");
@@ -90,6 +90,7 @@ export function StaffEmployeesPanel({ generation, permissions, onMutation, onCha
     const operation = pending;
     setBusy(true); setError("");
     try {
+      if (!(await onRequestStepUp())) return;
       const response = await fetch(`/api/admin/access-control/staff-roles/${operation.assignment.roleId}/assignments`, {
         method: "DELETE", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ assignmentId: operation.assignment.id, reason: operation.reason.trim() }),

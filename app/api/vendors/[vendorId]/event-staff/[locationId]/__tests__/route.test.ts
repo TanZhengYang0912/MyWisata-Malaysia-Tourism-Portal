@@ -127,16 +127,12 @@ describe("owner event staff link", () => {
     // The other request's row lands between our read and our insert.
     const links: Row[] = [];
     const fake = setup({ event_staff_links: links }, { failWrites: ["event_staff_links"], failCode: "23505" });
-    const from = fake.db.from.bind(fake.db);
-    fake.db.from = (table: string) => {
-      const query = from(table);
-      if (table !== "event_staff_links") return query;
-      const insert = query.insert;
-      query.insert = (values: Parameters<typeof insert>[0]) => {
+    const originalRpc = (fake.db as unknown as { rpc: (name: string, args: Record<string, unknown>) => Promise<unknown> }).rpc.bind(fake.db);
+    (fake.db as unknown as { rpc: unknown }).rpc = async (name: string, args: Record<string, unknown>) => {
+      if (name === "event_staff_upsert_link") {
         links.push({ id: "99999999-9999-4999-8999-999999999999", vendor_id: VENDOR_ID, campaign_id: CAMPAIGN_ID, event_location_id: LOCATION_ID, revoked_at: null });
-        return insert(values);
-      };
-      return query;
+      }
+      return originalRpc(name, args);
     };
     const response = await post({});
     expect(response.status).toBe(200);

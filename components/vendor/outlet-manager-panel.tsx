@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { CopyIcon } from '@solar-icons/react/linear/copy';
+import { useRef, useState } from 'react';
+import { VendorCopyButton } from '@/components/vendor/vendor-primitives';
 import { LetterIcon } from '@solar-icons/react/linear/letter';
 import { UserRoundedIcon } from '@solar-icons/react/linear/user-rounded';
 import { UserCrossRoundedIcon } from '@solar-icons/react/linear/user-cross-rounded';
@@ -9,7 +9,12 @@ import { useActionFeedback } from '@/components/providers/action-feedback';
 import { useTranslation } from 'react-i18next';
 import ActionConfirmationDialog from '@/components/vendor/action-confirmation-dialog';
 
-interface PendingInvitation { email: string; expiresAt: string }
+export interface PendingOutletManagerInvitation {
+  id: string;
+  email: string;
+  expiresAt: string;
+  emailDeliveryStatus: 'untracked' | 'sending' | 'sent' | 'unconfirmed';
+}
 interface Manager { id: string; fullName: string; email: string }
 
 interface Props {
@@ -17,11 +22,12 @@ interface Props {
   outletId: string;
   outletName?: string;
   manager?: Manager | null;
-  pendingInvitation?: PendingInvitation | null;
+  pendingInvitation?: PendingOutletManagerInvitation | null;
+  onInvitationChanged?: (invitation: PendingOutletManagerInvitation | null) => void;
   onChanged: () => void;
 }
 
-export default function OutletManagerPanel({ vendorId, outletId, outletName, manager, pendingInvitation, onChanged }: Props) {
+export default function OutletManagerPanel({ vendorId, outletId, outletName, manager, pendingInvitation, onInvitationChanged, onChanged }: Props) {
   const { t } = useTranslation('vendor');
   const { showFeedback } = useActionFeedback();
   const [busy, setBusy] = useState(false);
@@ -29,7 +35,14 @@ export default function OutletManagerPanel({ vendorId, outletId, outletName, man
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteBusy, setInviteBusy] = useState(false);
   const [inviteLink, setInviteLink] = useState('');
-  const [currentPendingInvitation, setCurrentPendingInvitation] = useState<PendingInvitation | null>(pendingInvitation || null);
+  const inviteInFlight = useRef(false);
+  const [currentPendingInvitation, setCurrentPendingInvitation] = useState(pendingInvitation ?? null);
+  const [replacement, setReplacement] = useState<{ id: string; email: string } | null>(null);
+
+  function updateInvitation(invitation: PendingOutletManagerInvitation | null) {
+    setCurrentPendingInvitation(invitation);
+    onInvitationChanged?.(invitation);
+  }
   const [removeConfirmationOpen, setRemoveConfirmationOpen] = useState(false);
 
   async function remove() {
@@ -43,22 +56,55 @@ export default function OutletManagerPanel({ vendorId, outletId, outletName, man
     setMessage(t('outletManager.removed')); setRemoveConfirmationOpen(false); showFeedback('success', t('outletManager.removed')); onChanged();
   }
 
-  async function invite() {
-    if (!inviteEmail.trim()) return;
-    setInviteBusy(true); setMessage(''); setInviteLink('');
-    const response = await fetch(`/api/vendors/${vendorId}/outlet-manager-invitations`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ outletId, email: inviteEmail.trim() }) });
-    const payload = await response.json();
-    setInviteBusy(false);
-    if (!response.ok) { setMessage(payload.error?.message || t('outletManager.inviteFailed')); return; }
-    setInviteEmail(''); setInviteLink(payload.data?.inviteUrl || ''); setCurrentPendingInvitation({ email: payload.data?.invitedEmail || inviteEmail.trim(), expiresAt: payload.data?.expiresAt || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString() });
-    setMessage(t('outletManager.inviteCreated'));
-    showFeedback('success', t('outletManager.inviteCreated'));
-  }
+  async function invite(confirmedReplacement?: { id: string; email: string }) {
+    const email = confirmedReplacement?.email ?? inviteEmail.trim();
+    if (!email || inviteInFlight.current) return;
+    const pending = currentPendingInvitation;
+    if (!confirmedReplacement && pending && Date.parse(pending.expiresAt) > Date.now()) {
+      setReplacement({ id: pending.id, email });
+      return;
+    }
 
-  async function copyInviteLink() {
-    if (!inviteLink) return;
-    await navigator.clipboard?.writeText(inviteLink);
-    setMessage(t('outletManager.linkCopied'));
+    inviteInFlight.current = true;
+    setInviteBusy(true);
+    setMessage('');
+    try {
+      const response = await fetch(`/api/vendors/${vendorId}/outlet-manager-invitations`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ outletId, email, replaceInvitationId: confirmedReplacement?.id }),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        const { code, details } = payload.error ?? {};
+        if (code === 'INVITATION_PENDING' && details?.id) {
+          if (details.id !== pending?.id) setInviteLink('');
+          updateInvitation(details);
+          setMessage(t(details.emailDeliveryStatus === 'sending'
+            ? 'outletManager.inviting' : 'outletManager.invitationStillActive'));
+        } else if (code === 'INVITATION_CHANGED') {
+          updateInvitation(null);
+          setInviteLink('');
+          setMessage(t('outletManager.invitationChanged'));
+        } else {
+          setMessage(t('outletManager.inviteFailed'));
+        }
+        return;
+      }
+
+      const { id, invitedEmail, expiresAt, emailDeliveryStatus, inviteUrl } = payload.data;
+      updateInvitation({ id, email: invitedEmail, expiresAt, emailDeliveryStatus });
+      setInviteEmail('');
+      setInviteLink(inviteUrl);
+      if (emailDeliveryStatus === 'sent') showFeedback('success', t('outletManager.emailSent'));
+    } catch {
+      if (confirmedReplacement) setInviteLink('');
+      setMessage(t('outletManager.inviteRequestUnknown'));
+    } finally {
+      inviteInFlight.current = false;
+      setInviteBusy(false);
+      setReplacement(null);
+    }
   }
 
   return (
@@ -89,15 +135,36 @@ export default function OutletManagerPanel({ vendorId, outletId, outletName, man
         <div className="rounded-xl border border-border bg-card p-3">
           <p className="flex items-center gap-1.5 text-sm font-medium text-foreground"><LetterIcon size={15} aria-hidden="true" className="text-muted-foreground" /> {t('outletManager.inviteTitle')}</p>
           <p className="mt-1 text-xs text-muted-foreground">{t('outletManager.inviteHint')}</p>
-          {currentPendingInvitation && !inviteLink && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">{t('outletManager.pendingInvitation')} <strong>{currentPendingInvitation.email}</strong>.</p>}
+          {currentPendingInvitation && (
+            <div role="status" className="mt-2 rounded-lg bg-muted px-3 py-2 text-xs text-foreground">
+              <p>{t('outletManager.pendingInvitation')} <strong className="break-all">{currentPendingInvitation.email}</strong></p>
+              {currentPendingInvitation.emailDeliveryStatus !== 'untracked' && (
+                <p className="mt-1">{t({
+                  sending: 'outletManager.inviting',
+                  sent: 'outletManager.emailSent',
+                  unconfirmed: inviteLink ? 'outletManager.emailUnconfirmed' : 'outletManager.emailUnconfirmedNoLink',
+                }[currentPendingInvitation.emailDeliveryStatus])}</p>
+              )}
+            </div>
+          )}
           <form className="mt-2 flex gap-2" onSubmit={(event) => { event.preventDefault(); void invite(); }}>
             <label className="sr-only" htmlFor={`invite-${outletId}`}>{t('outletManager.inviteByEmail')}</label>
-            <input id={`invite-${outletId}`} type="email" value={inviteEmail} onChange={(event) => setInviteEmail(event.target.value)} placeholder={t('outletManager.emailPlaceholder')} className="h-10 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
-            <button type="submit" disabled={!inviteEmail.trim() || inviteBusy} className="vp-btn-primary inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 px-4 text-sm font-semibold outline-none disabled:cursor-not-allowed disabled:opacity-50">{inviteBusy ? t('outletManager.inviting') : t('outletManager.invite')}</button>
+            <input id={`invite-${outletId}`} type="email" disabled={inviteBusy} value={inviteEmail} onChange={(event) => setInviteEmail(event.target.value)} placeholder={t('outletManager.emailPlaceholder')} className="h-10 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+            <button type="submit" disabled={!inviteEmail.trim() || inviteBusy} className="vp-btn-primary inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 px-4 text-sm font-semibold outline-none disabled:cursor-not-allowed disabled:opacity-50">{inviteBusy ? t('outletManager.inviting') : t(currentPendingInvitation ? 'outletManager.replaceInvitation' : 'outletManager.invite')}</button>
           </form>
-          {inviteLink && <div className="mt-2 flex items-center gap-2 rounded-lg bg-muted p-2"><input readOnly value={inviteLink} aria-label={t('outletManager.invitationLink')} className="min-w-0 flex-1 bg-transparent text-xs text-muted-foreground outline-none" /><button type="button" onClick={copyInviteLink} className="vp-btn-secondary inline-flex shrink-0 cursor-pointer items-center gap-1 px-3 py-1.5 text-xs font-semibold outline-none"><CopyIcon size={12} aria-hidden="true" /> {t('outletManager.copyLink')}</button></div>}
+          {inviteLink && <div className="mt-2 flex items-center gap-2 rounded-lg bg-muted p-2"><input readOnly value={inviteLink} aria-label={t('outletManager.invitationLink')} className="min-w-0 flex-1 bg-transparent text-xs text-muted-foreground outline-none" /><VendorCopyButton value={inviteLink} label={t('outletManager.copyLink')} copiedLabel={t('outletManager.linkCopied')} onCopyError={() => setMessage(t('outletManager.copyFailed'))} alwaysVisible size="sm" /></div>}
         </div>
       )}
+      <ActionConfirmationDialog
+        open={replacement !== null}
+        title={t('outletManager.replaceInvitation')}
+        description={t('outletManager.replaceConsequences', { email: replacement?.email })}
+        confirmLabel={t('outletManager.replaceInvitation')}
+        tone="danger"
+        busy={inviteBusy}
+        onCancel={() => setReplacement(null)}
+        onConfirm={() => { if (replacement) void invite(replacement); }}
+      />
       {message && <p role="status" className="text-xs text-muted-foreground">{message}</p>}
       <ActionConfirmationDialog
         open={removeConfirmationOpen}

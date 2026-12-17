@@ -3,7 +3,16 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { LOCALE_COOKIE, resolveAppLocale } from '@/lib/i18n/locale';
 import { staffAssurance } from '@/lib/auth/staff-assurance';
 import { staffPasskeyEnforcementEnabled } from '@/lib/auth/staff-passkey-config';
-import { STAFF_ACTIVE_COOKIE, STAFF_ACTIVITY_PATH, staffActiveCookieOptions, staffIdleExpired } from '@/lib/auth/staff-idle';
+import {
+  issueStaffActiveValue,
+  parseStaffActiveCookie,
+  STAFF_ACTIVE_COOKIE,
+  STAFF_ACTIVITY_PATH,
+  STAFF_ACTIVITY_TOUCH_INTERVAL_MS,
+  staffActiveCookieOptions,
+  staffIdleExpired,
+} from '@/lib/auth/staff-idle';
+import { createServiceClient } from '@/lib/supabase/service';
 import { isStaffProtectedPath, staffMfaDestination, staffVerificationDestination } from '@/lib/auth/staff-route-boundaries';
 import { pickDemoRole } from '@/lib/auth/demo-user-role';
 import { roleHomePath } from '@/lib/auth/post-login-destination';
@@ -138,19 +147,55 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   if (!gate && isStaffProtectedPath(request.nextUrl.pathname) && staffPasskeyEnforcementEnabled()) {
     try {
       const status = claims?.sub ? await staffAssurance(supabase) : null;
+      const rawActiveCookie = request.cookies.get(STAFF_ACTIVE_COOKIE)?.value;
+      const parsedActive = parseStaffActiveCookie(rawActiveCookie);
+      const isActivityPing = request.nextUrl.pathname === STAFF_ACTIVITY_PATH && request.method === 'POST';
       if (!status?.required || !status.verified) {
         supabaseResponse = request.nextUrl.pathname.startsWith('/api/')
           ? NextResponse.json({ data: null, error: { code: 'STAFF_PASSKEY_REQUIRED', message: 'Password and authenticator code required' } }, { status: claims?.sub ? 403 : 401 })
           : NextResponse.redirect(new URL(staffVerificationDestination(request.nextUrl.pathname + request.nextUrl.search), request.url));
-      } else if (staffIdleExpired(request.cookies.get(STAFF_ACTIVE_COOKIE)?.value)) {
-        // 15 minutes without input (or no record of any): end this session.
+      } else if (staffIdleExpired(rawActiveCookie)) {
+        // 15 minutes without input (or tampered/missing activity): end this session.
         await supabase.auth.signOut({ scope: 'local' });
         supabaseResponse = request.nextUrl.pathname.startsWith('/api/')
           ? NextResponse.json({ data: null, error: { code: 'STAFF_IDLE_TIMEOUT', message: 'Signed out after 15 minutes of inactivity' } }, { status: 401 })
           : NextResponse.redirect(new URL(`${staffVerificationDestination(request.nextUrl.pathname + request.nextUrl.search)}&reason=idle`, request.url));
         supabaseResponse.cookies.delete(STAFF_ACTIVE_COOKIE);
-      } else if (isDocumentNavigation || (request.nextUrl.pathname === STAFF_ACTIVITY_PATH && request.method === 'POST')) {
-        supabaseResponse.cookies.set(STAFF_ACTIVE_COOKIE, String(Date.now()), staffActiveCookieOptions());
+      } else if (isDocumentNavigation || isActivityPing) {
+        const nowMs = Date.now();
+        let nextServerTouchAt = parsedActive?.serverTouchAt ?? 0;
+        const shouldTouchServer =
+          isActivityPing
+          || !parsedActive
+          || nowMs - parsedActive.serverTouchAt >= STAFF_ACTIVITY_TOUCH_INTERVAL_MS;
+        if (shouldTouchServer && typeof claims?.sub === 'string' && typeof claims?.session_id === 'string') {
+          let touchFailed = false;
+          try {
+            const { error: touchError } = await createServiceClient().rpc('touch_staff_session_activity', {
+              p_user_id: claims.sub,
+              p_session_id: claims.session_id,
+            });
+            if (touchError) {
+              touchFailed = true;
+            } else {
+              nextServerTouchAt = nowMs;
+            }
+          } catch {
+            // Preserve the previous serverTouchAt so the next request retries the DB heartbeat.
+            touchFailed = true;
+          }
+          if (touchFailed && isActivityPing) {
+            return NextResponse.json(
+              { data: null, error: { code: 'AUTHORIZATION_UNAVAILABLE', message: 'Unable to record staff activity' } },
+              { status: 503 },
+            );
+          }
+        }
+        supabaseResponse.cookies.set(
+          STAFF_ACTIVE_COOKIE,
+          issueStaffActiveValue(nowMs, process.env, nextServerTouchAt),
+          staffActiveCookieOptions(),
+        );
       }
     } catch {
       supabaseResponse = request.nextUrl.pathname.startsWith('/api/')

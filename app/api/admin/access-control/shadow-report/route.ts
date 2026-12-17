@@ -102,6 +102,7 @@ export async function GET(request: Request) {
 
   const { data, error, count } = await query
     .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
     .range(offset, offset + filters.pageSize - 1);
   if (error) return apiFail("SHADOW_REPORT_UNAVAILABLE", "Unable to load the shadow report", 500);
 

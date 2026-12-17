@@ -17,6 +17,7 @@ export async function GET(request: Request) {
   const parsed = parseSearchParams(request.url, auditLogFiltersSchema);
   if (!parsed.success) return validationFailure();
   const filters = parsed.data;
+  const hasCursor = Boolean(filters.cursorCreatedAt && filters.cursorId);
   const offset = (filters.page - 1) * filters.pageSize;
 
   let query = db.from("audit_logs")
@@ -38,13 +39,22 @@ export async function GET(request: Request) {
   if (filters.traceReference) {
     query = query.or(`before_data->>traceReference.eq.${filters.traceReference},after_data->>traceReference.eq.${filters.traceReference}`);
   }
+  if (hasCursor && filters.cursorCreatedAt && filters.cursorId) {
+    query = query.or(
+      `created_at.lt.${filters.cursorCreatedAt},and(created_at.eq.${filters.cursorCreatedAt},id.lt.${filters.cursorId})`,
+    );
+  }
 
-  const { data, error, count } = await query
+  const orderedQuery = query
     .order("created_at", { ascending: false })
-    .range(offset, offset + filters.pageSize - 1);
+    .order("id", { ascending: false });
+  const { data, error, count } = hasCursor
+    ? await orderedQuery.limit(filters.pageSize + 1)
+    : await orderedQuery.range(offset, offset + filters.pageSize - 1);
   if (error) return apiFail("AUDIT_LOG_UNAVAILABLE", "Unable to load the Audit Log", 500);
 
-  const rows = data ?? [];
+  const rawRows = data ?? [];
+  const rows = hasCursor ? rawRows.slice(0, filters.pageSize) : rawRows;
   const kycSubmissionIds = [...new Set(rows
     .filter((row) => row.entity_type === "kyc_submission" && row.action.startsWith("kyc.") && row.entity_id)
     .map((row) => row.entity_id as string))];
@@ -125,6 +135,11 @@ export async function GET(request: Request) {
     };
   });
   const total = count ?? items.length;
+  const hasMore = hasCursor ? rawRows.length > filters.pageSize : offset + rows.length < total;
+  const lastRow = hasMore && rows.length > 0 ? rows[rows.length - 1] : null;
+  const nextCursor = lastRow
+    ? { createdAt: lastRow.created_at, id: lastRow.id }
+    : null;
 
   return apiOk({
     items,
@@ -132,5 +147,6 @@ export async function GET(request: Request) {
     pageSize: filters.pageSize,
     total,
     totalPages: Math.ceil(total / filters.pageSize),
+    nextCursor,
   });
 }

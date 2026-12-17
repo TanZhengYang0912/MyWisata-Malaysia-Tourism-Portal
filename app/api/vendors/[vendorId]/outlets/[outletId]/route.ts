@@ -5,7 +5,7 @@ import { hotelProfileSchema, outletUpdateSchema } from '@/lib/validation/vendor-
 import { authorizeOutlet, authorizeVendor } from '@/lib/vendor-authorization';
 import { isHotelOutlet } from '@/lib/customer/hotel-outlet';
 import { getPendingHotelProfile, loadLiveHotelProfile, upsertPendingHotelProfile } from '@/lib/vendor/hotel-profile';
-import { recordAudit } from '@/lib/audit';
+import { AuditPersistenceError, requireRecordAudit } from '@/lib/audit';
 import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ vendorId: string; outletId: string }> }
@@ -165,13 +165,20 @@ export async function PATCH(request: Request, { params }: Props) {
   ) {
     const beforeData = Object.fromEntries(changedCoreColumns.map((column) => [column, currentRow[column] ?? null]));
     const afterData = Object.fromEntries(changedCoreColumns.map((column) => [column, updateData[column] ?? null]));
-    void recordAudit({
-      action: 'outlet.core_details_updated',
-      entityType: 'outlet',
-      entityId: outletId,
-      beforeData,
-      afterData,
-    }).catch((auditError) => console.error('[outlets] core detail audit failed', auditError));
+    try {
+      await requireRecordAudit({
+        action: 'outlet.core_details_updated',
+        entityType: 'outlet',
+        entityId: outletId,
+        beforeData,
+        afterData,
+      });
+    } catch (auditError) {
+      if (auditError instanceof AuditPersistenceError) {
+        return apiFail('AUDIT_UNAVAILABLE', 'Unable to record outlet audit event', 503);
+      }
+      throw auditError;
+    }
   }
 
   revalidatePublicCatalogue({ outlets: true, vendors: true, activities: true });

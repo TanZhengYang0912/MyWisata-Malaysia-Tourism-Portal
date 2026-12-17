@@ -77,43 +77,22 @@ export async function GET(_request: Request, { params }: Props) {
 
 export async function POST(request: Request, { params }: Props) {
   const { vendorId } = await params;
-  const access = await authorizeVendor(vendorId, ['vendor_owner'], { requireApproved: true });
+  const access = await authorizeVendor(vendorId, ['vendor_owner'], { requireApproved: true, includeOutlets: false });
   if (!access.ok) return access.response;
   const parsed = await parseBody(request, assignmentSchema);
   if (!parsed.ok) return parsed.response;
   const { outletId, userId } = parsed.data;
   const db = access.access.serviceDb;
 
-  const [{ data: outlet }, { data: role }] = await Promise.all([
-    db.from('outlets').select('id').eq('id', outletId).eq('vendor_id', vendorId).maybeSingle(),
-    db.from('roles').select('id').eq('name', 'outlet_manager').maybeSingle(),
-  ]);
-  if (!outlet) return apiFail('INVALID_OUTLET', 'Outlet not found in this vendor', 400);
-  if (!role) return apiFail('DB_ERROR', 'Outlet Manager role is not configured', 500);
-
-  // Prevent cross-tenant takeover and silent re-instatement of revoked managers:
-  // target user must currently hold an outlet_manager role scoped to THIS vendor.
-  const [{ data: vendorScopedRole }, { data: outletAssignment }, { data: userAssignment }] = await Promise.all([
-    db.from('user_roles').select('user_id').eq('user_id', userId).eq('role_id', role.id).eq('vendor_id', vendorId).limit(1).maybeSingle(),
-    db.from('outlet_managers').select('user_id').eq('outlet_id', outletId).maybeSingle(),
-    db.from('outlet_managers').select('outlet_id').eq('user_id', userId).maybeSingle(),
-  ]);
-  if (!vendorScopedRole) {
-    return apiFail('FORBIDDEN', 'This user is not an active Outlet Manager in your vendor. Send an invitation instead.', 403);
-  }
-  if (outletAssignment && outletAssignment.user_id !== userId) return apiFail('CONFLICT', 'This outlet already has an Outlet Manager', 409);
-  if (userAssignment && userAssignment.outlet_id !== outletId) return apiFail('CONFLICT', 'This manager is already assigned to another outlet', 409);
-
-  const { error: assignmentError } = await db.from('outlet_managers').upsert({ outlet_id: outletId, user_id: userId }, { onConflict: 'outlet_id' });
-  if (assignmentError) {
-    console.error('[outlet-managers] failed to save assignment:', assignmentError.message);
-    return apiFail('DB_ERROR', 'Unable to assign outlet manager', 400);
-  }
-  const { error: roleError } = await db.from('user_roles').upsert({ user_id: userId, role_id: role.id, vendor_id: vendorId, outlet_id: outletId }, { onConflict: 'user_id,role_id,vendor_id,outlet_id' });
-  if (roleError) {
-    console.error('[outlet-managers] failed to save role assignment:', roleError.message);
-    return apiFail('DB_ERROR', 'Unable to assign outlet manager role', 400);
-  }
+  const { data, error } = await db.rpc('assign_existing_outlet_manager', {
+    p_vendor_id: vendorId, p_outlet_id: outletId, p_actor_id: access.access.userId, p_user_id: userId,
+  });
+  if (error) return apiFail('DB_ERROR', 'Unable to assign outlet manager', 500);
+  if (data === 'INVALID_OUTLET') return apiFail('INVALID_OUTLET', 'Outlet not found in this vendor', 400);
+  if (data === 'FORBIDDEN') return apiFail('FORBIDDEN', 'This user is not an active Outlet Manager in your vendor. Send an invitation instead.', 403);
+  if (data === 'CONFLICT') return apiFail('CONFLICT', 'An outlet manager assignment already exists', 409);
+  if (data === 'unchanged') return apiOk({ outletId, userId });
+  if (data !== 'assigned') return apiFail('DB_ERROR', 'Unable to assign outlet manager', 500);
   void emitVendorNotification({
     eventKey: `manager:grant:${vendorId}:${outletId}:${userId}`,
     vendorId,

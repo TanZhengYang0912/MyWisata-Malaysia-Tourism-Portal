@@ -158,9 +158,18 @@ export const auditLogFiltersSchema = z.object({
   dateFrom: timestampSchema.optional(),
   dateTo: timestampSchema.optional(),
   traceReference: z.string().trim().min(1).max(160).regex(/^[a-z0-9_.:-]+$/i).optional(),
+  cursorCreatedAt: timestampSchema.optional(),
+  cursorId: uuidSchema.optional(),
 }).strict().superRefine((value, context) => {
   if (value.dateFrom && value.dateTo && Date.parse(value.dateTo) < Date.parse(value.dateFrom)) {
     context.addIssue({ code: "custom", path: ["dateTo"], message: "dateTo must be on or after dateFrom" });
+  }
+  if (Boolean(value.cursorCreatedAt) !== Boolean(value.cursorId)) {
+    context.addIssue({
+      code: "custom",
+      path: [value.cursorCreatedAt ? "cursorId" : "cursorCreatedAt"],
+      message: "cursorCreatedAt and cursorId must be provided together",
+    });
   }
 });
 

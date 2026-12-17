@@ -241,4 +241,65 @@ describe('ToyyibPay checkout presentation', () => {
     act(() => root.unmount());
     document.body.removeChild(container);
   });
+
+  it('requires explicit confirmation before redirecting when authoritative price changes on prepare', async () => {
+    let attempt = 0;
+    const assigned: string[] = [];
+    (globalThis.window as unknown as { location: { search: string; href: string; assign?: (url: string) => void } }).location.assign = (url: string) => {
+      assigned.push(url);
+    };
+    mocks.fetch.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/wallet/summary') return Response.json({ data: { topupSen: 0, earningsSen: 0 } });
+      if (url === '/api/checkout/prepare') {
+        attempt += 1;
+        if (attempt === 1) {
+          return Response.json(
+            {
+              error: {
+                code: 'CHECKOUT_PRICE_CHANGED',
+                message: 'Price changed',
+                authoritativeTotalRm: 75,
+              },
+            },
+            { status: 409 },
+          );
+        }
+        return Response.json({
+          data: {
+            checkout_session_id: '11111111-1111-4111-8111-111111111111',
+            order_id: '22222222-2222-4222-8222-222222222222',
+            toyyibpayUrl: 'https://dev.toyyibpay.com/Bill1234',
+          },
+        });
+      }
+      return Response.json({});
+    });
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container as unknown as Element);
+    await act(async () => { root.render(<CheckoutPage />); await settle(); });
+
+    const toyyibOption = findOne(container, (element) => element.getAttribute('role') === 'radio' && element.textContent.includes('ToyyibPay — Sandbox'));
+    await act(async () => { toyyibOption.dispatchEvent(new TestEvent('click', { bubbles: true })); await settle(); });
+
+    const payButton = findOne(container, (element) => element.tagName === 'BUTTON' && element.textContent.includes('Continue to ToyyibPay Sandbox'));
+    await act(async () => { payButton.dispatchEvent(new TestEvent('click', { bubbles: true })); await settle(); });
+
+    expect(assigned).toEqual([]);
+    expect(container.textContent).toContain('ui.checkout.priceChangedTitle');
+
+    const confirmButton = findOne(container, (element) => element.tagName === 'BUTTON' && element.textContent.includes('ui.checkout.priceChangedConfirm'));
+    await act(async () => { confirmButton.dispatchEvent(new TestEvent('click', { bubbles: true })); await settle(); });
+
+    const prepareCalls = mocks.fetch.mock.calls.filter(([input]) => String(input) === '/api/checkout/prepare');
+    expect(prepareCalls).toHaveLength(2);
+    expect(JSON.parse(String(prepareCalls[0]?.[1]?.body))).toMatchObject({ expectedTotalRm: 50 });
+    expect(JSON.parse(String(prepareCalls[1]?.[1]?.body))).toMatchObject({ expectedTotalRm: 75 });
+    expect(assigned).toEqual(['https://dev.toyyibpay.com/Bill1234']);
+
+    act(() => root.unmount());
+    document.body.removeChild(container);
+  });
 });

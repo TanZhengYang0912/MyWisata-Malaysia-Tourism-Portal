@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { mutationReceipt } from "@/app/api/admin/access-control/_shared";
+import { mutationReceipt, parseRpcAuditEventId, parseRpcIdReceipt } from "@/app/api/admin/access-control/_shared";
 import { requireStaffRoleManagementSuperAdmin } from "@/lib/staff-permissions/server";
 import { apiFail, databaseUuidSchema, parseBody } from "@/lib/validation/schemas";
 
@@ -35,6 +35,9 @@ function staffAssignmentFailure(message: string) {
   if (message.includes("super_admin_required")) {
     return apiFail("FORBIDDEN", "Super Admin access required", 403);
   }
+  if (message.includes("staff_jit_admin_assurance_required")) {
+    return apiFail("FORBIDDEN", "Recent password and authenticator verification required", 403);
+  }
   if (message.includes("staff_reason_required") || message.includes("staff_assignment_target_required")) {
     return apiFail("VALIDATION_FAILED", "Request body failed validation", 422);
   }
@@ -56,13 +59,14 @@ export async function POST(request: Request, context: Context) {
   const parsed = await parseBody(request, assignStaffRoleSchema);
   if (!parsed.ok) return parsed.response;
 
-  const { data: assignmentId, error } = await db.rpc("assign_staff_role", {
+  const { data, error } = await db.rpc("assign_staff_role_with_receipt", {
     p_role_id: roleId,
     p_user_id: parsed.data.userId,
     p_reason: parsed.data.reason,
   });
 
-  if (error || typeof assignmentId !== "string") {
+  const receipt = parseRpcIdReceipt(data);
+  if (error || !receipt) {
     return staffAssignmentFailure(error?.message ?? "staff_assignment_id_unavailable");
   }
 
@@ -70,9 +74,10 @@ export async function POST(request: Request, context: Context) {
     db,
     user.id,
     "staff.role.assigned",
-    assignmentId,
-    { assignmentId, roleId, userId: parsed.data.userId },
+    receipt.id,
+    { assignmentId: receipt.id, roleId, userId: parsed.data.userId },
     201,
+    receipt.auditEventId,
   );
 }
 
@@ -91,7 +96,7 @@ export async function DELETE(request: Request, context: Context) {
   if (lookupError) return apiFail("STAFF_ROLE_OPERATION_FAILED", "Unable to verify the role assignment", 503);
   if (!assignment || assignment.role_id !== roleId) return apiFail("NOT_FOUND", "The requested role assignment was not found", 404);
 
-  const { error } = await db.rpc("revoke_staff_role_assignment", {
+  const { data: revokeData, error } = await db.rpc("revoke_staff_role_assignment_with_receipt", {
     p_assignment_id: parsed.data.assignmentId,
     p_reason: parsed.data.reason,
   });
@@ -104,5 +109,7 @@ export async function DELETE(request: Request, context: Context) {
     "staff.role.revoked",
     parsed.data.assignmentId,
     { assignmentId: parsed.data.assignmentId, roleId },
+    200,
+    parseRpcAuditEventId(revokeData),
   );
 }

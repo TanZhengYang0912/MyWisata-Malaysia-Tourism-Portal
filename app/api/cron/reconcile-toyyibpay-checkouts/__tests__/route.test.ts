@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => ({
 function queryResult(data: unknown) {
   const terminal = Promise.resolve({ data, error: null });
   const builder: Record<string, ReturnType<typeof vi.fn>> = {};
-  for (const method of ['select', 'eq', 'not', 'in', 'lt', 'gte', 'order', 'limit']) {
+  for (const method of ['select', 'eq', 'is', 'not', 'in', 'lt', 'gte', 'order', 'limit', 'update']) {
     builder[method] = vi.fn(() => builder);
   }
   builder.then = terminal.then.bind(terminal) as ReturnType<typeof vi.fn>;
@@ -72,6 +72,7 @@ describe('GET /api/cron/reconcile-toyyibpay-checkouts', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubEnv('CRON_SECRET', 'cron-test-secret');
+    mocks.isProduction.mockReturnValue(false);
     const payments = [
       payment('order-1', 'A1b2C3d4'),
       payment('order-2', 'E5f6G7h8'),
@@ -202,5 +203,45 @@ describe('GET /api/cron/reconcile-toyyibpay-checkouts', () => {
       p_provider: 'toyyibpay',
       p_outcome: 'succeeded',
     }));
+  });
+
+  it('queries cancelled and failed ToyyibPay bills not yet stamped expired and reconciles failed sessions', async () => {
+    const activeQuery = queryResult([]);
+    const cancelledFailedQuery = queryResult([
+      { id: 'pay-failed-1', order_id: 'order-1', provider_payment_id: 'A1b2C3d4', amount: 50, status: 'failed', updated_at: '2026-09-05T00:00:00.000Z' },
+    ]);
+    const sessionsQuery = queryResult([
+      { ...checkout(CHECKOUT_ONE, 'order-1'), status: 'failed' },
+    ]);
+    let paymentsCalls = 0;
+    mocks.from.mockImplementation((table: string) => {
+      if (table === 'payments') {
+        paymentsCalls += 1;
+        return paymentsCalls === 1 ? activeQuery : paymentsCalls === 2 ? cancelledFailedQuery : queryResult(null);
+      }
+      if (table === 'checkout_sessions') return sessionsQuery;
+      throw new Error(`unexpected table ${table}`);
+    });
+    mocks.getEvidence.mockReset().mockResolvedValueOnce({
+      status: 'succeeded',
+      rawStatus: '1',
+      amountSen: 5000,
+      providerEventReference: 'TP900',
+      externalReference: CHECKOUT_ONE,
+    });
+    mocks.rpc.mockResolvedValueOnce({
+      data: { checkout_session_id: CHECKOUT_ONE, order_id: 'order-1', status: 'payment_exception', idempotent: false },
+      error: null,
+    });
+
+    const response = await GET(request());
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ examined: 1, settled: 1, pending: 0, failed: 0, skipped: 0, errors: 0 });
+    expect(cancelledFailedQuery.in).toHaveBeenCalledWith('status', ['cancelled', 'failed']);
+    expect(cancelledFailedQuery.is).toHaveBeenCalledWith('provider_session_expired_at', null);
+    expect(sessionsQuery.in).toHaveBeenCalledWith('status', ['pending_payment', 'requires_action', 'expired', 'failed', 'cancelled']);
+    expect(mocks.enqueueEmail).not.toHaveBeenCalled();
+    expect(mocks.emitVendorEvent).not.toHaveBeenCalled();
   });
 });
