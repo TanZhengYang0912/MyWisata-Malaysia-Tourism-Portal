@@ -117,7 +117,7 @@ describe("Home Featured Highlights sponsored analytics", () => {
     await act(async () => { root.render(<CustomerHomeClient highlightItems={[]} campaigns={[]} />); });
     expect(spotlight()).toHaveLength(1);
     expect(hero()).toHaveLength(0);
-    await act(async () => { root.render(<CustomerHomeClient highlightItems={[]} campaigns={[fiesta]} />); });
+    await act(async () => { root.render(<CustomerHomeClient highlightItems={[]} campaigns={[{ slot: 1, campaign: fiesta, card: null }]} />); });
     expect(spotlight()).toHaveLength(0);
     expect(hero()).toHaveLength(1);
     // The hero holds the page's one h1, visually hidden; the event title is its h2.
@@ -126,7 +126,7 @@ describe("Home Featured Highlights sponsored analytics", () => {
 
   it("renders no vendor sections", async () => {
     const { CustomerHomeClient } = await import("@/app/customer/customer-home-client");
-    await act(async () => { root.render(<CustomerHomeClient highlightItems={[]} campaigns={[fiesta]} />); });
+    await act(async () => { root.render(<CustomerHomeClient highlightItems={[]} campaigns={[{ slot: 1, campaign: fiesta, card: null }]} />); });
     const text = container.textContent ?? "";
     for (const heading of ["ui.home.eventFeaturedPartners", "ui.home.nearbyPartners", "ui.home.featuredPartners"]) expect(text).not.toContain(heading);
     expect(findElements(container, (element) => (element.getAttribute("href") ?? "").startsWith("/customer/vendors"))).toHaveLength(0);

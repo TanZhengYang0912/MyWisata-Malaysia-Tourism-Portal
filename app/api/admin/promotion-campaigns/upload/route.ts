@@ -35,8 +35,10 @@ export async function POST(request: Request) {
   const bytes = await file.arrayBuffer();
   if (!(await validateMagicBytes(bytes, file.type))) return apiFail('INVALID_FILE_CONTENT', 'This file is not a valid JPG, PNG, or WebP image.', 422);
 
+  // Home event card photos (app/api/admin/home-event-cards) live under their own prefix so their cleanup never touches posters.
+  const folder = formData.get('purpose') === 'home-card' ? 'home-cards' : 'campaigns';
   const service = createServiceClient();
-  const path = ['campaigns', crypto.randomUUID() + '-' + safeName(file.name)].join('/');
+  const path = [folder, crypto.randomUUID() + '-' + safeName(file.name)].join('/');
   const { error } = await service.storage.from(BUCKET).upload(path, bytes, {
     contentType: file.type,
     cacheControl: '3600',

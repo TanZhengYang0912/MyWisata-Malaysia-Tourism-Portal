@@ -128,6 +128,21 @@ export function getEventLocationPhase(location: Pick<PromotionCampaignPublicLoca
   return day < location.startsOn ? "upcoming" : "running";
 }
 
+/**
+ * Rows of a folded stop list (`end` exclusive): every stop when there are `foldAt` or fewer, else `foldAt` rows from the
+ * first stop that has not ended (the last ones once all have ended). Folding away a single stop saves no space, so it never happens.
+ */
+export function getStopListWindow(phases: EventLocationPhase[], foldAt = 3): { start: number; end: number } {
+  const count = phases.length;
+  if (count <= foldAt) return { start: 0, end: count };
+  const firstLive = phases.findIndex((phase) => phase !== "ended");
+  let start = Math.min(firstLive < 0 ? count - foldAt : firstLive, count - foldAt);
+  let end = start + foldAt;
+  if (start === 1) start = 0;
+  if (count - end === 1) end = count;
+  return { start, end };
+}
+
 /** Status label for a location's phase (stops stepper, stall page "Also at"). */
 export const PHASE_LABEL_KEY: Record<EventLocationPhase, string> = {
   ended: "ui.promotionCampaigns.locationEnded",
@@ -166,10 +181,13 @@ export function formatEventDateRange(startsOn: string, endsOn: string, locale: A
 }
 
 /** Day and month only ("Oct 3 – 8"), for compact lists where the year is shown elsewhere. */
-export function formatEventShortDateRange(startsOn: string, endsOn: string, locale: AppLocale): string {
+export function formatEventShortDateRange(startsOn: string, endsOn: string, locale: AppLocale, { omitYear = false }: { omitYear?: boolean } = {}): string {
   const format = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" });
-  const start = new Date(`${startsOn}T00:00:00Z`);
-  return startsOn === endsOn ? format.format(start) : format.formatRange(start, new Date(`${endsOn}T00:00:00Z`));
+  const start = new Date(`${startsOn}T00:00:00Z`), end = new Date(`${endsOn}T00:00:00Z`);
+  if (startsOn === endsOn) return format.format(start);
+  // formatRange adds both years once a range crosses the new year; a stop list beside the full dates does not need them.
+  if (omitYear && startsOn.slice(0, 4) !== endsOn.slice(0, 4)) return `${format.format(start)} – ${format.format(end)}`;
+  return format.formatRange(start, end);
 }
 
 export function formatEventTime(hhmm: string, locale: AppLocale): string {

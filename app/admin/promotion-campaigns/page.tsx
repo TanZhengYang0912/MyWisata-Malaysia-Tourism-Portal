@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Pagination } from "@/components/shared/pagination";
 import { useActionFeedback } from "@/components/providers/action-feedback";
-import { CalendarClock, ImagePlus, Loader2, MapPin, Megaphone, Pencil, Plus, RefreshCw, Save, Send, ShieldCheck, X } from "lucide-react";
+import { CalendarClock, ImagePlus, LayoutGrid, Loader2, MapPin, Megaphone, Pencil, Plus, RefreshCw, Save, Send, ShieldCheck, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { AdminMobileRecordCard } from "@/components/admin/admin-mobile-record-card";
 import { AdminPageHeader, AdminPageShell } from "@/components/admin/admin-page-shell";
@@ -26,6 +26,7 @@ import { EventLocationsEditor, toLocationPayload, type EditableLocation, type Lo
 import { EventLocationsDialog } from "./event-locations-dialog";
 import { DateRangeFilter } from "./date-range-filter";
 import { RowActionsMenu } from "./row-actions-menu";
+import { HomeCardsDialog } from "./home-cards-dialog";
 
 type LocationRow = {
   id: string; name: string; address: string | null; lat: number | null; lng: number | null;
@@ -139,6 +140,9 @@ export default function PromotionCampaignsPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
   const [clock, setClock] = useState(() => new Date());
+  const [homeCardsOpen, setHomeCardsOpen] = useState(false);
+  // Home hero picks by event id, for the "Home N" pills; a failed read just shows no pills.
+  const [homeSlots, setHomeSlots] = useState<Map<string, number>>(() => new Map());
   const childEditing = formLocationEditing || listLocationEditing;
   const awaitingApproval = editing?.status === "pending_approval";
   // Live and paused events can be corrected in place; the address stays fixed (shared links).
@@ -211,6 +215,25 @@ export default function PromotionCampaignsPage() {
 
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    let isCurrent = true;
+    fetch("/api/admin/home-event-cards", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((payload: { data?: { cards?: { campaignId: string; slot: number }[] } } | null) => {
+        if (isCurrent && payload?.data?.cards) setHomeSlots(new Map(payload.data.cards.map((card) => [card.campaignId, card.slot])));
+      })
+      .catch(() => {});
+    return () => { isCurrent = false; };
+  }, []);
+  // A pick shows its pill only while Home can show it (published and not ended); otherwise Home auto-fills that slot.
+  function homeSlotOf(campaign: CampaignRow) {
+    return campaign.status === "approved" && getAdminEventScheduleStatus(campaign, clock) !== "ended" ? homeSlots.get(campaign.id) : undefined;
+  }
+  function homePill(campaign: CampaignRow, className = "") {
+    const slot = homeSlotOf(campaign);
+    return slot ? <span className={`w-fit rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-primary ${className}`}>{t("promotionCampaigns.homeCards.pill", { slot })}</span> : null;
+  }
 
   function resetForm() {
     const next = initialForm();
@@ -456,6 +479,7 @@ export default function PromotionCampaignsPage() {
         title={t("promotionCampaigns.title")}
         actions={<div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" onClick={() => void reload()} disabled={loading || refreshing || busy || childEditing}><RefreshCw size={15} className="vp-ico-spin" /> {t("promotionCampaigns.refresh")}</Button>
+          <Button type="button" variant="outline" onClick={() => setHomeCardsOpen(true)} disabled={loading || forbidden || busy || childEditing}><LayoutGrid size={15} /> {t("promotionCampaigns.homeCards.title")}</Button>
           <Button type="button" onClick={openNewEvent} disabled={loading || forbidden || busy || uploading || childEditing}><Plus size={15} /> {t("promotionCampaigns.actions.newEvent")}</Button>
         </div>}
       />
@@ -505,6 +529,7 @@ export default function PromotionCampaignsPage() {
                         <div className="min-w-0 flex-1">
                           <h3 className="break-words text-sm font-semibold leading-5 text-foreground">{campaign.title}</h3>
                           <p className="mt-1 break-all text-[11px] leading-4 text-muted-foreground">/customer/events/{campaign.slug}</p>
+                          {homePill(campaign, "mt-1.5 inline-block")}
                         </div>
                         <span className="max-w-[42%] shrink-0 break-words rounded-full bg-secondary px-2.5 py-1 text-center text-[11px] font-bold leading-tight text-foreground">
                           {t(`promotionCampaigns.status.${campaign.status}`)}
@@ -525,7 +550,7 @@ export default function PromotionCampaignsPage() {
                   </AdminMobileRecordCard>
 
                   <article className="hidden gap-4 p-5 xl:grid xl:grid-cols-[minmax(0,1fr)_210px_120px_360px] xl:items-center">
-                    <div className="min-w-0"><h3 className="break-words font-semibold text-foreground">{campaign.title}</h3><p className="mt-1 truncate text-xs text-muted-foreground">/customer/events/{campaign.slug}</p>{campaign.rejection_note && <p className="mt-2 break-words rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive"><span>{t("promotionCampaigns.list.rejection")}</span><span aria-hidden="true">: </span><span>{campaign.rejection_note}</span></p>}</div>
+                    <div className="min-w-0"><h3 className="break-words font-semibold text-foreground">{campaign.title}</h3><p className="mt-1 truncate text-xs text-muted-foreground">/customer/events/{campaign.slug}</p>{homePill(campaign, "mt-2 inline-block")}{campaign.rejection_note && <p className="mt-2 break-words rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive"><span>{t("promotionCampaigns.list.rejection")}</span><span aria-hidden="true">: </span><span>{campaign.rejection_note}</span></p>}</div>
                     <p className="whitespace-nowrap text-sm text-foreground tabular-nums">{dateRangeText}</p>
                     <div><span className="w-fit rounded-full bg-secondary px-3 py-1 text-xs font-bold text-foreground">{t(`promotionCampaigns.status.${campaign.status}`)}</span>
                     {allLocationsCancelled && <p className="mt-2 text-xs text-destructive">{t("promotionCampaigns.allLocationsCancelled")}</p>}</div>
@@ -536,6 +561,8 @@ export default function PromotionCampaignsPage() {
             })}</div>}
             <Pagination currentPage={pagedCampaigns.page} totalPages={pagedCampaigns.totalPages} totalItems={filteredCampaigns.length} pageSize={pageSize} onPageChange={setPage} disabled={childEditing} className="mt-0 border-t border-border px-5 py-3" />
           </section>
+
+          {homeCardsOpen && <HomeCardsDialog onClose={() => setHomeCardsOpen(false)} onSaved={setHomeSlots} />}
 
           {openLocationsCampaign && (
             <EventLocationsDialog

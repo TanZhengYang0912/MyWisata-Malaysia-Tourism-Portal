@@ -1,11 +1,14 @@
 import {
   getCachedComputedActivities,
   getCachedPublicPromotionCampaigns,
+  getCachedHomeEventCards,
   getCachedSponsoredPlacements,
 } from "@/lib/cache/catalogue-cache";
 import type { SponsoredPlacement } from "@/backend/core/types";
 import { CustomerHomeClient } from "./customer-home-client";
 import { selectFeaturedPublicCampaigns } from "@/lib/customer/promotion-campaigns";
+import { fillHomeEventSlots, homeCardFromRow, type HomeEventCardRow } from "@/lib/customer/home-event-cards";
+import { log } from "@/lib/log";
 import { resolvePromotionCampaignImages } from "@/lib/promotion-campaigns/images";
 import type { PromotionCampaignPublic } from "@/lib/promotion-campaigns/types";
 import { getMalaysiaDateInputValue } from "@/lib/datetime/date-input";
@@ -23,10 +26,16 @@ export default async function CustomerHomePage() {
     (data) => ({ campaigns: resolvePromotionCampaignImages(Array.isArray(data) ? data as unknown as PromotionCampaignPublic[] : []), error: false }),
     () => ({ campaigns: [] as PromotionCampaignPublic[], error: true }),
   );
-  const [activities, { campaigns: publicCampaigns, error: campaignUnavailable }, placementRows] = await Promise.all([
+  // Admin Home picks: a failed read only means every hero slot auto-fills.
+  const homeCardsPromise = getCachedHomeEventCards().then(
+    (rows) => ((rows ?? []) as HomeEventCardRow[]).map(homeCardFromRow),
+    (error: unknown) => { log("warn", "[home] home event cards unavailable", { error: error instanceof Error ? error.message : String(error) }); return []; },
+  );
+  const [activities, { campaigns: publicCampaigns, error: campaignUnavailable }, placementRows, homeCards] = await Promise.all([
     activitiesPromise,
     campaignsPromise,
     getCachedSponsoredPlacements().catch(() => null),
+    homeCardsPromise,
   ]);
   const placements = ((placementRows ?? []) as Array<{
     id: string;
@@ -51,7 +60,7 @@ export default async function CustomerHomePage() {
   // Home has no For You section (approved B2 Home, 2026-12-17), so it reads no recommendation feed.
   const { highlightItems } = selectHomeDiscoverySections(activities, [], placements, requestedAt);
 
-  const featuredCampaigns = selectFeaturedPublicCampaigns(publicCampaigns);
+  const heroEvents = fillHomeEventSlots(selectFeaturedPublicCampaigns(publicCampaigns), homeCards);
   const today = getMalaysiaDateInputValue();
   // A state shows on Home only when it has something to open: a listed product or experience there, or a
   // public event stop there that has not ended. Both lists are already loaded above, so this costs no read.
@@ -64,5 +73,5 @@ export default async function CustomerHomePage() {
 
   const stateEventCounts = countEventsByStateName(publicCampaigns, today);
 
-  return <CustomerHomeClient stateEventCounts={stateEventCounts} destinationStates={destinationStates} highlightItems={highlightItems} campaigns={featuredCampaigns} campaignUnavailable={campaignUnavailable} />;
+  return <CustomerHomeClient stateEventCounts={stateEventCounts} destinationStates={destinationStates} highlightItems={highlightItems} campaigns={heroEvents} campaignUnavailable={campaignUnavailable} />;
 }

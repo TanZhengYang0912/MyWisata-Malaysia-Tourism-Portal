@@ -6,6 +6,7 @@ import { findElements, findOne, installTestDom, TestEvent, type TestDocument, ty
 
 const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
+  homeCardsFetch: vi.fn(),
   currentUser: { id: "creator-1" } as { id: string } | null,
   confirm: vi.fn(async () => true),
   showFeedback: vi.fn(),
@@ -159,7 +160,9 @@ describe("Admin promotion campaign workbench", () => {
   beforeEach(() => {
     mocks.confirm.mockResolvedValue(true);
     mocks.currentUser = { id: "creator-1" };
-    vi.stubGlobal("fetch", mocks.fetch);
+    // Home cards requests get their own mock so the event-list mocks below keep their call order.
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => String(url).startsWith("/api/admin/home-event-cards") ? mocks.homeCardsFetch(url, init) : mocks.fetch(url, init));
+    mocks.homeCardsFetch.mockReset().mockResolvedValue(response({ data: { cards: [], updatedAt: null } }));
     mocks.fetch.mockReset().mockResolvedValue(campaignPayload());
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -676,5 +679,19 @@ describe("Admin promotion campaign workbench", () => {
       startsAt: "2026-09-30T16:00:00.000Z",
       endsAt: "2026-10-08T15:59:59.999Z",
     });
+  });
+
+  it("marks an event picked for Home with its slot while it can show there", async () => {
+    mocks.homeCardsFetch.mockResolvedValue(response({ data: { cards: [{ campaignId: "campaign-1", slot: 2 }], updatedAt: null } }));
+    mocks.fetch.mockResolvedValue(campaignPayload("approved"));
+    await renderLoadedPage();
+    expect(container.textContent).toContain("promotionCampaigns.homeCards.pill");
+    expect(findOne(container, (element) => element.tagName === "BUTTON" && element.textContent.includes("promotionCampaigns.homeCards.title")).disabled).toBe(false);
+
+    await act(async () => root.unmount());
+    root = createRoot(container as unknown as Element);
+    mocks.fetch.mockResolvedValue(campaignPayload("draft"));
+    await renderLoadedPage();
+    expect(container.textContent).not.toContain("promotionCampaigns.homeCards.pill");
   });
 });

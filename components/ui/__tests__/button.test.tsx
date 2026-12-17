@@ -16,21 +16,21 @@ function classesOf(variant: Variant, size?: "icon"): string[] {
 }
 
 describe("Button variants", () => {
-  it("primary has a yellow edge that rises on hover", () => {
+  it("primary has no edge at rest and yellow rises on hover", () => {
     const c = classesOf("default");
     expect(c).toEqual(expect.arrayContaining([
-      "shadow-[inset_0_-4px_0_var(--accent)]",
+      "shadow-[inset_0_0_0_var(--accent)]",
       "hover:shadow-[inset_0_-6rem_0_var(--accent)]",
       "hover:text-accent-foreground",
     ]));
   });
 
-  it("secondary is a navy outline with a navy edge and a light blue rise", () => {
+  it("secondary is a navy outline with no edge and a light blue rise", () => {
     const c = classesOf("outline");
     expect(c).toEqual(expect.arrayContaining([
       "border-primary",
       "text-primary",
-      "shadow-[inset_0_-3px_0_var(--primary)]",
+      "shadow-[inset_0_0_0_var(--secondary)]",
       "hover:shadow-[inset_0_-6rem_0_var(--secondary)]",
     ]));
     expect(c).not.toContain("hover:bg-secondary");
@@ -41,16 +41,16 @@ describe("Button variants", () => {
     expect(c).toEqual(expect.arrayContaining([
       "border-destructive",
       "text-destructive",
-      "shadow-[inset_0_-3px_0_var(--destructive)]",
+      "shadow-[inset_0_0_0_var(--destructive)]",
       "hover:shadow-[inset_0_-6rem_0_var(--destructive)]",
       "hover:text-destructive-foreground",
     ]));
   });
 
-  it("danger confirm has a deep red edge", () => {
+  it("danger confirm has no edge at rest and deep red rises on hover", () => {
     const c = classesOf("destructive");
     expect(c).toEqual(expect.arrayContaining([
-      "shadow-[inset_0_-4px_0_#a30001]",
+      "shadow-[inset_0_0_0_#a30001]",
       "hover:shadow-[inset_0_-6rem_0_#a30001]",
     ]));
   });
@@ -105,6 +105,14 @@ describe("Button variants", () => {
 
     for (const c of [light, dark, danger]) {
       expect(c.some((x) => /^shadow-\[inset_0_-[34]px/.test(x))).toBe(false);
+    }
+  });
+
+  it("no kind shows a bottom edge at rest (plan D13); colour appears only on hover", () => {
+    const variants: Variant[] = ["default", "destructive", "outline", "danger", "onDark", "icon", "iconOnDark", "iconDanger"];
+    for (const variant of variants) {
+      const rest = classesOf(variant).filter((x) => x.startsWith("shadow-[inset"));
+      expect(rest.every((x) => x.startsWith("shadow-[inset_0_0_0_")), variant).toBe(true);
     }
   });
 });

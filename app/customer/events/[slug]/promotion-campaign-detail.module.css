@@ -10,14 +10,16 @@
   background: var(--secondary);
 }
 
-/* "Market entrance": a night-blue band with a string of lights and a pinned poster, then a card that
-   overlaps its lower edge for choosing the day, then that day's locations and stalls. */
+/* Light hero: title and stop list on the left, the poster on a navy, yellow and red board on the right,
+   then a card that overlaps its lower edge for choosing the day, then that day's locations and stalls. */
 .band,
 .body {
   --night: #010066;
   --cream: #fbf3e0;
-  --cream-soft: rgb(251 243 224 / 0.74);
   --paper: color-mix(in oklab, var(--accent) 9%, var(--card));
+  --ink-2: color-mix(in oklab, var(--primary) 70%, transparent);
+  --ink-3: color-mix(in oklab, var(--primary) 42%, transparent);
+  --running: #059669;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -34,38 +36,46 @@
   padding-right: clamp(16px, 4vw, 40px);
 }
 
+/* The board stops at the navbar's content edge (its max-w-7xl, 1280px box), not at the screen edge (user decision);
+   on narrower screens that edge is the screen itself. The page behind has the same background, so nothing else shows. */
 .band {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  padding: 64px 0 108px;
-  background: var(--night);
-  color: var(--cream);
-}
-
-.band::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background:
-    radial-gradient(60% 80% at 85% 10%, rgb(255 204 0 / 0.16), transparent 60%),
-    radial-gradient(50% 60% at 10% 0%, rgb(124 139 255 / 0.25), transparent 70%);
+  clip-path: inset(0 max(0px, calc((100% - 1280px) / 2)));
+  padding: 0 0 108px;
+  background: var(--background);
+  color: var(--primary);
 }
 
 .band :focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 3px solid var(--primary);
   outline-offset: 2px;
 }
 
 .bandInner {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 360px);
-  gap: clamp(28px, 5vw, 72px);
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "head" "meta";
 }
 
-.bandText {
+/* With a poster: rows "auto 1fr" keep the details right under the title when the poster is the taller side. */
+.bandInner[data-poster] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 420px);
+  grid-template-rows: auto 1fr;
+  grid-template-areas: "head poster" "meta poster";
+  column-gap: 64px;
+  align-items: start;
+}
+
+.bandHead {
+  grid-area: head;
+  min-width: 0;
+  padding-top: 48px;
+}
+
+.bandMeta {
+  grid-area: meta;
   min-width: 0;
 }
 
@@ -77,16 +87,16 @@
 .crumbs,
 .crumbs a,
 .crumbs [aria-current] {
-  color: var(--cream-soft);
+  color: var(--ink-2);
 }
 
 .crumbs a:hover {
-  color: var(--cream);
+  color: var(--primary);
 }
 
 .eyebrow {
   margin: 0;
-  color: var(--accent);
+  color: var(--ink-2);
   font-size: 12.5px;
   font-weight: 800;
   letter-spacing: 0.18em;
@@ -95,9 +105,9 @@
 
 .title {
   margin: 10px 0 0;
-  color: var(--cream);
+  color: var(--primary);
   font-family: var(--font-display);
-  font-size: clamp(48px, 7vw, 92px);
+  font-size: clamp(48px, 6.2vw, 84px);
   font-weight: 900;
   line-height: 0.95;
   letter-spacing: -0.025em;
@@ -109,13 +119,13 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 22px 0 0;
+  margin: 24px 0 0;
   font-size: 18px;
   font-weight: 700;
 }
 
 .today small {
-  color: var(--cream-soft);
+  color: var(--ink-2);
   font-size: 15px;
   font-weight: 500;
 }
@@ -125,40 +135,157 @@
   height: 10px;
   flex: none;
   border-radius: 50%;
-  background: var(--cream-soft);
+  background: var(--ink-3);
 }
 
 .today[data-tone="running"] .dot {
-  background: #34d399;
+  background: var(--running);
   animation: ping 1.6s var(--ease) 3;
 }
 
 .today[data-tone="upcoming"] .dot {
   background: var(--accent);
+  box-shadow: 0 0 0 1px rgb(120 80 0 / 0.5);
 }
 
-.range {
-  margin: 4px 0 0 20px;
-  color: var(--cream-soft);
-  font-size: 14.5px;
+/* Stop list: one numbered row per location with its own dates. */
+.stops {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  max-width: 34em;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stops::before {
+  content: "";
+  position: absolute;
+  top: 16px;
+  bottom: 16px;
+  left: 11px;
+  width: 2px;
+  background: var(--border);
+}
+
+.stop {
+  position: relative;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  column-gap: 14px;
+  align-items: baseline;
+  padding: 7px 0;
+  color: var(--ink-2);
+  font-size: 15px;
+}
+
+.stopNumber {
+  position: relative;
+  top: -1px;
+  display: grid;
+  place-items: center;
+  align-self: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--background);
+  box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--primary) 30%, transparent);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.stopPlace {
+  min-width: 0;
+}
+
+.stopDates {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.stop[data-state="next"],
+.stop[data-state="open"] {
+  color: var(--primary);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.stop[data-state="next"] .stopNumber {
+  background: var(--accent);
+  box-shadow: none;
+  color: #010066;
+}
+
+.stop[data-state="open"] .stopNumber {
+  background: var(--running);
+  box-shadow: none;
+  color: #fff;
+}
+
+.stop[data-state="ended"] {
+  color: var(--ink-3);
+}
+
+.stop[data-state="ended"] .stopPlace {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.stopFold {
+  position: relative;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  column-gap: 14px;
+  align-items: center;
+  padding: 4px 0;
+}
+
+.stopFold > span {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--background);
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+
+.stopFold .moreButton {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+  margin-top: 0;
+}
+
+.stopFold svg {
+  transition: transform 0.2s var(--ease);
+}
+
+.stopFold [aria-expanded="true"] svg {
+  transform: rotate(180deg);
 }
 
 .upcomingNotice {
-  margin: 10px 0 0;
-  color: var(--cream-soft);
+  margin: 14px 0 0;
+  color: var(--ink-2);
   font-size: 14px;
 }
 
 .about {
   display: -webkit-box;
   max-width: 36em;
-  margin: 18px 0 0;
+  margin: 16px 0 0;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 5;
-  color: var(--cream-soft);
-  font-size: 15px;
-  line-height: 1.65;
+  color: var(--ink-2);
+  font-size: 16px;
+  line-height: 1.75;
   white-space: pre-line;
 }
 
@@ -175,117 +302,68 @@
   padding: 6px 0;
   border: 0;
   background: none;
-  color: var(--cream);
+  color: var(--primary);
   font-size: 14px;
   font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, var(--primary) 30%, transparent);
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 
 .moreButton:hover,
 .moreButton:active {
-  color: var(--accent);
+  text-decoration-color: var(--primary);
 }
 
-.remind {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 22px;
-  padding: 11px 18px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--accent);
-  color: #010066;
-  font-size: 14.5px;
-  font-weight: 800;
-  cursor: pointer;
-  transition: transform 0.15s var(--ease);
-}
-
-.remind:hover {
-  transform: translateY(-1px);
-}
-
-.remind[aria-pressed="true"] {
-  background: transparent;
-  color: var(--accent);
-  box-shadow: inset 0 0 0 1.5px var(--accent);
-}
-
+/* Poster on the board. The figure hugs the image, so every block offset is measured from the image.
+   Flat colours only: no shadow, gradient or filter (user decision). */
 .poster {
-  justify-self: end;
-  width: 100%;
-  margin: 0;
-  transform: rotate(1.6deg);
-}
-
-.posterFrame {
-  padding: 10px 10px 34px;
-  border-radius: 4px;
-  background: var(--cream);
-  box-shadow: 0 30px 60px -20px rgb(0 0 0 / 0.6);
+  --top: 84px;
+  position: relative;
+  grid-area: poster;
+  margin: var(--top) 0 0;
 }
 
 .posterImage {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   aspect-ratio: 4 / 5;
-  border-radius: 2px;
   object-fit: cover;
 }
 
-.poster figcaption {
-  margin-top: -24px;
-  overflow: hidden;
-  padding: 0 12px;
-  color: #010066;
-  font-family: var(--font-display);
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: 0.04em;
-  text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.festoon {
+.boardBlue,
+.boardYellow,
+.boardRed {
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 84px;
-  pointer-events: none;
+  z-index: 0;
 }
 
-.festoonWire {
-  fill: none;
-  stroke: rgb(251 243 224 / 0.55);
-  stroke-width: 1.3;
-  vector-effect: non-scaling-stroke;
+/* --primary is #010066 in light mode and stays visible on the dark background in dark mode. */
+.boardBlue {
+  top: calc(var(--top) * -1);
+  bottom: 39%;
+  left: 62%;
+  right: -100vw;
+  background: var(--primary);
 }
 
-.festoonGlow {
-  fill: #ffd84d;
-  opacity: 0;
-  animation: glow-on 0.4s ease forwards;
-  animation-delay: var(--delay);
+.boardYellow {
+  top: 61%;
+  left: 100%;
+  right: -100vw;
+  height: 16px;
+  background: var(--accent);
 }
 
-.festoonBulb {
-  fill: #4a4a7a;
-  animation: bulb-on 0.15s ease forwards;
-  animation-delay: var(--delay);
-}
-
-.festoon[data-lit] .festoonGlow {
-  animation: none;
-  opacity: 0.35;
-}
-
-.festoon[data-lit] .festoonBulb {
-  animation: none;
-  fill: #ffd84d;
+.boardRed {
+  top: 45%;
+  bottom: -16px;
+  left: -16px;
+  right: calc(56% - 16px);
+  background: var(--malaysia-red);
 }
 
 /* ---------- the card over the band's edge ---------- */
@@ -560,8 +638,14 @@
   border-left: 1px dashed var(--border);
 }
 
+/* Auto margins centre a short row of days and fall back to 0 once the row scrolls, so the first day is never clipped
+   (justify-content: center would clip it). */
 .day[data-first] {
-  margin-left: 0;
+  margin-left: auto;
+}
+
+.day:last-child {
+  margin-right: auto;
 }
 
 .day[data-first]::before {
@@ -772,22 +856,6 @@
   font-style: italic;
 }
 
-.remindSmall {
-  padding: 4px 12px;
-  border: 1.5px solid var(--primary);
-  border-radius: 999px;
-  background: var(--card);
-  color: var(--primary);
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.remindSmall[aria-pressed="true"] {
-  border-color: var(--secondary);
-  background: var(--secondary);
-}
-
 .howTo {
   display: inline-flex;
   align-items: center;
@@ -852,23 +920,11 @@
 
 @keyframes ping {
   from {
-    box-shadow: 0 0 0 0 rgb(52 211 153 / 0.6);
+    box-shadow: 0 0 0 0 rgb(5 150 105 / 0.6);
   }
 
   to {
-    box-shadow: 0 0 0 12px rgb(52 211 153 / 0);
-  }
-}
-
-@keyframes glow-on {
-  to {
-    opacity: 0.35;
-  }
-}
-
-@keyframes bulb-on {
-  to {
-    fill: #ffd84d;
+    box-shadow: 0 0 0 12px rgb(5 150 105 / 0);
   }
 }
 
@@ -881,22 +937,57 @@
 
 @media (max-width: 900px) {
   .band {
-    padding: 56px 0 96px;
+    padding: 0 0 96px;
   }
 
-  .bandInner {
+  /* Phone order follows the DOM: title, poster, details. */
+  .bandInner[data-poster] {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas: "head" "poster" "meta";
   }
 
+  .bandHead {
+    padding-top: 22px;
+  }
+
+  .crumbs {
+    margin-bottom: 16px;
+  }
+
+  .title {
+    font-size: clamp(44px, 9vw, 64px);
+  }
+
+  /* 28px from the screen's left and 24px from its right at 375px, as in the approved sample. */
   .poster {
-    order: -1;
-    justify-self: start;
-    width: min(260px, 70%);
-    transform: rotate(-1.5deg);
+    --top: 28px;
+    margin: calc(var(--top) + 8px) 8px 28px 12px;
   }
 
   .posterImage {
     aspect-ratio: 4 / 3;
+  }
+
+  .boardYellow {
+    height: 10px;
+  }
+
+  .boardRed {
+    bottom: -12px;
+    left: -12px;
+    right: calc(56% - 12px);
+  }
+
+  .stop {
+    grid-template-columns: 24px minmax(0, 1fr);
+  }
+
+  .stopDates {
+    grid-column: 2;
+    margin-top: 2px;
+    font-size: 14px;
+    font-weight: 500;
   }
 
   .about {
@@ -947,26 +1038,12 @@
     animation: none;
   }
 
-  .festoonGlow {
-    animation: none;
-    opacity: 0.35;
-  }
-
-  .festoonBulb {
-    animation: none;
-    fill: #ffd84d;
-  }
-
-  .remind,
+  .stopFold svg,
   .chevron,
   .day,
   .venueRow,
   .stripWrap::before,
   .stripWrap::after {
     transition: none;
-  }
-
-  .remind:hover {
-    transform: none;
   }
 }

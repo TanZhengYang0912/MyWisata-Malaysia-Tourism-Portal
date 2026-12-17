@@ -11,7 +11,7 @@ export const ATLAS_BRAND_NAME = "MYLawatan / Atlas";
 export const ATLAS_PRODUCT_NAME = "Atlas";
 export const MYR_CODE = "RM";
 /** The made-up pickup code on Home's decorative Order ahead phone. */
-export const DEMO_PICKUP_CODE = "ML-2041";
+export const DEMO_PICKUP_CODE = "MLS-0831";
 export const DISTANCE_UNIT_KM = "km";
 export const HIDDEN_GEM_SYMBOL = "💎";
 export const TRENDING_SYMBOL = "🔥";

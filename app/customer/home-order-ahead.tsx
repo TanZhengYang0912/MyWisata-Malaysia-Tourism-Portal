@@ -1,6 +1,6 @@
 "use client";
 
-import { Check } from "lucide-react";
+import { Check, Pause, Play } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { buttonVariants } from "@/components/ui/button";
@@ -12,19 +12,17 @@ const STEP_KEYS = ["choose", "pay", "show"] as const;
 const SCREEN_PARTS = [3, 3, 2];
 const stepWait = (step: number) => 3200 + SCREEN_PARTS[step] * 160;
 
-// A decorative, non-scannable 21×21 pattern that only looks like a QR code: three finder squares and fixed noise.
-const QR_CELLS = (() => {
+type QrCells = { size: number; cells: [number, number][] };
+
+// A real QR: scanning the demo phone opens the site's Home. qrcode loads only once the phone is on screen or the QR step is picked.
+async function loadHomeQr(): Promise<QrCells> {
+  const QRCode = (await import("qrcode")).default;
+  const origin = process.env.NEXT_PUBLIC_SITE_URL || window.location.origin;
+  const { modules } = QRCode.create(`${origin}/customer`, { errorCorrectionLevel: "M" });
   const cells: [number, number][] = [];
-  const finder = (x: number, y: number) => x < 7 && y < 7 && (x === 0 || y === 0 || x === 6 || y === 6 || (x > 1 && x < 5 && y > 1 && y < 5));
-  for (let y = 0; y < 21; y += 1) {
-    for (let x = 0; x < 21; x += 1) {
-      const inFinder = (x < 8 && y < 8) || (x > 12 && y < 8) || (x < 8 && y > 12);
-      const on = inFinder ? finder(x % 14, y % 14) : ((x * 7 + y * 13 + x * y) % 5) < 2;
-      if (on) cells.push([x, y]);
-    }
-  }
-  return cells;
-})();
+  for (let y = 0; y < modules.size; y += 1) for (let x = 0; x < modules.size; x += 1) if (modules.get(y, x)) cells.push([x, y]);
+  return { size: modules.size, cells };
+}
 
 function Part({ index, children, className = "" }: { index: number; children: ReactNode; className?: string }) {
   return (
@@ -34,13 +32,17 @@ function Part({ index, children, className = "" }: { index: number; children: Re
   );
 }
 
-/** Home's "Order ahead" band (approved B2 Home): three steps beside a drawn phone that plays them once and stops on the QR. */
+/** Home's "Order ahead" band (approved B2 Home): three steps beside a drawn phone that loops them, with a pause button (WCAG 2.2.2). */
 export function HomeOrderAhead() {
   const { t } = useTranslation("customer");
   const [step, setStep] = useState(0);
   const [visible, setVisible] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [qr, setQr] = useState<QrCells | null>(null);
   const phoneRef = useRef<HTMLDivElement>(null);
+  // Time left on the current step, so pausing or scrolling away and back resumes where the bar stopped.
+  const left = useRef({ step: 0, ms: stepWait(0) });
 
   useEffect(() => {
     const query = window.matchMedia?.("(prefers-reduced-motion: reduce)");
@@ -60,13 +62,26 @@ export function HomeOrderAhead() {
     return () => observer.disconnect();
   }, []);
 
-  useEffect(() => {
-    if (!visible || reducedMotion || step >= 2) return;
-    const timer = window.setTimeout(() => setStep(step + 1), stepWait(step));
-    return () => window.clearTimeout(timer);
-  }, [step, visible, reducedMotion]);
+  const isPlaying = visible && !reducedMotion && !paused;
 
-  const isPlaying = visible && !reducedMotion && step < 2;
+  useEffect(() => {
+    if (left.current.step !== step) left.current = { step, ms: stepWait(step) };
+    if (!isPlaying) return;
+    const startedAt = Date.now();
+    const timer = window.setTimeout(() => setStep((step + 1) % STEP_KEYS.length), left.current.ms);
+    return () => {
+      window.clearTimeout(timer);
+      if (left.current.step === step) left.current.ms = Math.max(0, left.current.ms - (Date.now() - startedAt));
+    };
+  }, [step, isPlaying]);
+
+  useEffect(() => {
+    if (qr || (!visible && step !== 2)) return;
+    let isCurrent = true;
+    loadHomeQr().then((next) => { if (isCurrent) setQr(next); }, () => {});
+    return () => { isCurrent = false; };
+  }, [qr, visible, step]);
+
   const screens: ReactNode[] = [
     <Fragment key="choose">
       <Part index={0}><p className="m-0 mt-1.5 font-[family-name:var(--font-display)] text-[30px] font-extrabold text-primary">{t("ui.home.orderAhead.phone.stall")}</p></Part>
@@ -83,10 +98,13 @@ export function HomeOrderAhead() {
       <Part index={2}><p className="m-0 text-center text-xs font-semibold text-[#047857]">{t("ui.home.orderAhead.phone.ready")}</p></Part>
     </Fragment>,
     <div key="show" className="grid justify-items-center gap-3 rounded-2xl bg-white p-4">
-      <Part index={0} className="w-full max-w-[180px] rounded-2xl bg-secondary p-3">
-        <svg viewBox="0 0 21 21" className="block w-full" shapeRendering="crispEdges">
-          {QR_CELLS.map(([x, y]) => <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill="currentColor" className="text-primary" />)}
-        </svg>
+      {/* Light-theme navy on light grey in every theme: an inverted (light on dark) QR fails on some scanners. */}
+      <Part index={0} className="aspect-square w-full max-w-[180px] rounded-2xl bg-[#eef2ff] p-3">
+        {qr && (
+          <svg viewBox={`0 0 ${qr.size} ${qr.size}`} className="block w-full" shapeRendering="crispEdges">
+            {qr.cells.map(([x, y]) => <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill="#010066" />)}
+          </svg>
+        )}
       </Part>
       <Part index={1}><span className="font-[family-name:var(--font-ibm-plex-mono)] text-xs font-bold tracking-[.12em] text-primary">{DEMO_PICKUP_CODE}</span></Part>
     </div>,
@@ -112,8 +130,8 @@ export function HomeOrderAhead() {
                   >
                     <span className={`grid size-11 shrink-0 place-items-center rounded-full font-[family-name:var(--font-display)] text-xl font-black ${isCurrent ? "bg-accent text-primary" : "bg-white/[.14]"}`}>{index + 1}</span>
                     {t(`ui.home.orderAhead.steps.${key}`)}
-                    {isCurrent && isPlaying && (
-                      <span aria-hidden="true" className="absolute bottom-0 left-0 h-[3px] animate-[home-step-fill_linear_forwards] bg-accent" style={{ animationDuration: `${stepWait(index)}ms` } as CSSProperties} />
+                    {isCurrent && !reducedMotion && (
+                      <span aria-hidden="true" className="absolute bottom-0 left-0 h-[3px] animate-[home-step-fill_linear_forwards] bg-accent" style={{ animationDuration: `${stepWait(index)}ms`, animationPlayState: isPlaying ? "running" : "paused" } as CSSProperties} />
                     )}
                   </button>
                 </li>
@@ -121,11 +139,23 @@ export function HomeOrderAhead() {
             })}
           </ol>
         </div>
-        <div ref={phoneRef} data-reveal="" aria-hidden="true" className="relative mx-auto h-[600px] w-[300px] rounded-[44px] bg-[#0b0a3a] p-3 shadow-[0_30px_80px_rgba(0,0,0,.35)]">
-          <span className="absolute left-1/2 top-5 z-10 h-6 w-[90px] -translate-x-1/2 rounded-full bg-[#0b0a3a]" />
-          <div key={step} className="grid h-full content-start gap-3 overflow-hidden rounded-[34px] bg-background px-4 pb-4 pt-[54px]">
-            {screens[step]}
+        <div className="grid justify-items-center gap-5">
+          <div ref={phoneRef} data-reveal="" aria-hidden="true" className="relative h-[600px] w-[300px] rounded-[44px] bg-[#0b0a3a] p-3 shadow-[0_30px_80px_rgba(0,0,0,.35)]">
+            <span className="absolute left-1/2 top-5 z-10 h-6 w-[90px] -translate-x-1/2 rounded-full bg-[#0b0a3a]" />
+            <div key={step} className="grid h-full content-start gap-3 overflow-hidden rounded-[34px] bg-background px-4 pb-4 pt-[54px]">
+              {screens[step]}
+            </div>
           </div>
+          {!reducedMotion && (
+            <button
+              type="button"
+              aria-label={t(paused ? "ui.home.orderAhead.play" : "ui.home.orderAhead.pause")}
+              onClick={() => setPaused(!paused)}
+              className="grid size-11 cursor-pointer place-items-center rounded-full bg-white text-primary shadow-[0_6px_20px_rgba(0,0,0,.25)] transition-colors hover:bg-accent active:bg-accent focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              {paused ? <Play size={18} fill="currentColor" strokeWidth={0} /> : <Pause size={18} fill="currentColor" strokeWidth={0} />}
+            </button>
+          )}
         </div>
       </div>
     </section>
