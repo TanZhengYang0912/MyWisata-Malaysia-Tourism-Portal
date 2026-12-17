@@ -1,17 +1,21 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { NextConfig } from "next";
 
-async function loadConfig(nodeEnv: string, supabaseUrl: string) {
+type HeaderRule = Awaited<ReturnType<NonNullable<NextConfig["headers"]>>>[number];
+type ConfigHeader = HeaderRule["headers"][number];
+
+async function loadConfig(nodeEnv: string, supabaseUrl: string): Promise<NextConfig> {
   vi.stubEnv("NODE_ENV", nodeEnv);
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", supabaseUrl);
   vi.resetModules();
   return (await import("./next.config")).default;
 }
 
-async function getImageSourceDirective(config: Awaited<ReturnType<typeof loadConfig>>) {
+async function getImageSourceDirective(config: NextConfig): Promise<string> {
   const rules = await config.headers!();
-  const pageRule = rules.find((rule) => rule.source === "/(.*)");
-  const csp = pageRule?.headers.find((header) => header.key === "Content-Security-Policy")?.value ?? "";
-  return csp.split("; ").find((directive) => directive.startsWith("img-src ")) ?? "";
+  const pageRule = rules.find((rule: HeaderRule) => rule.source === "/(.*)");
+  const csp = pageRule?.headers.find((header: ConfigHeader) => header.key === "Content-Security-Policy")?.value ?? "";
+  return csp.split("; ").find((directive: string) => directive.startsWith("img-src ")) ?? "";
 }
 
 afterEach(() => {

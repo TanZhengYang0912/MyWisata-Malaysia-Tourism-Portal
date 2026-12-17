@@ -1,12 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import nextConfig from "../../../next.config";
+import type { NextConfig } from "next";
+import * as nextConfigModule from "../../../next.config";
+
+const nextConfig: NextConfig = nextConfigModule.default;
+type HeaderRule = Awaited<ReturnType<NonNullable<NextConfig["headers"]>>>[number];
+type ConfigHeader = HeaderRule["headers"][number];
 
 afterEach(() => vi.unstubAllEnvs());
 
 async function headerMap() {
   const rules = await nextConfig.headers!();
-  const all = rules.find((rule) => rule.source === "/(.*)");
-  return new Map((all?.headers ?? []).map((header) => [header.key, header.value]));
+  const all = rules.find((rule: HeaderRule) => rule.source === "/(.*)");
+  return new Map((all?.headers ?? []).map((header: ConfigHeader) => [header.key, header.value]));
 }
 
 describe("security headers", () => {
@@ -43,7 +48,7 @@ describe("single indexed host", () => {
       destination: "https://mylawatan.my/:path*",
       permanent: true,
     }]);
-    const canonical = (await nextConfig.headers!()).filter((rule) => rule.headers.some((header) => header.key === "Link"));
+    const canonical = (await nextConfig.headers!()).filter((rule: HeaderRule) => rule.headers.some((header: ConfigHeader) => header.key === "Link"));
     expect(canonical).toEqual([
       { source: "/", headers: [{ key: "Link", value: '<https://mylawatan.my/>; rel="canonical"' }] },
       { source: "/:path+", headers: [{ key: "Link", value: '<https://mylawatan.my/:path+>; rel="canonical"' }] },
@@ -53,6 +58,6 @@ describe("single indexed host", () => {
   it.each(["http://localhost:3000", "", "not a url"])("adds neither on localhost or without a site URL (%j)", async (siteUrl) => {
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", siteUrl);
     expect((await nextConfig.redirects!()).filter((rule) => rule.has)).toEqual([]);
-    expect((await nextConfig.headers!()).some((rule) => rule.headers.some((header) => header.key === "Link"))).toBe(false);
+    expect((await nextConfig.headers!()).some((rule: HeaderRule) => rule.headers.some((header: ConfigHeader) => header.key === "Link"))).toBe(false);
   });
 });
