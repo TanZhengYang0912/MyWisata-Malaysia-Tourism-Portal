@@ -10,7 +10,9 @@ const navigation = vi.hoisted(() => ({ searchParams: new URLSearchParams(), push
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string, values?: Record<string, unknown>) => `${key}${values ? ` ${Object.values(values).join(" ")}` : ""}`,
+    t: (key: string, values?: Record<string, unknown>) => key === "ui.promotionCampaigns.stopPhaseStatus"
+      ? `Status: ${String(values?.phase ?? "")}`
+      : `${key}${values ? ` ${Object.values(values).join(" ")}` : ""}`,
     i18n: { resolvedLanguage: "en" },
   }),
 }));
@@ -201,8 +203,8 @@ describe("PromotionCampaignDetailClient overview", () => {
     expect(overview.textContent).not.toContain("ui.promotionCampaigns.locationCount");
     // Intl puts thin spaces around the range dash.
     expect(stopRows().map((row) => [row.getAttribute("data-state"), row.textContent.replace(/\s+/g, " ")])).toEqual([
-      ["ended", "1Bangsar, ui.promotionCampaigns.locationEndedOct 1 – 5"],
-      ["open", "2Mont Kiara, ui.promotionCampaigns.liveOct 18 – 25"],
+      ["ended", "1Bangsar Status: ui.promotionCampaigns.locationEndedOct 1 – 5"],
+      ["open", "2Mont Kiara Status: ui.promotionCampaigns.liveOct 18 – 25"],
       ["later", "3Heritage QuarterNov 10 – 14"],
     ]);
     expect(overview.textContent).toContain("Three stops of food and crafts.");
@@ -227,7 +229,7 @@ describe("PromotionCampaignDetailClient overview", () => {
     const penang = location("loc-penang", "Penang", "2026-11-20", "2026-11-22");
     await render({ ...fiesta, locations: [penang, cheras, heritage, bangsar, ampang] });
 
-    expect(stopRows().map((row) => row.textContent.replace(/\d/g, "").split(",")[0].replace(/Oct.*|Nov.*/, ""))).toEqual(["Cheras", "Heritage Quarter", "Penang"]);
+    expect(stopRows().map((row) => row.textContent.replace(/\d/g, "").replace(/ Status:.*/, "").replace(/Oct.*|Nov.*/, ""))).toEqual(["Cheras", "Heritage Quarter", "Penang"]);
     const earlier = findOne(stopList(), (element) => element.tagName === "BUTTON");
     expect(earlier.textContent).toContain("ui.promotionCampaigns.earlierStops 2");
     expect(earlier.getAttribute("aria-expanded")).toBe("false");

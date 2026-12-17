@@ -3424,6 +3424,7 @@
       "stops": "Hentian",
       "earlierStops_one": "{{count}} hentian sebelumnya",
       "earlierStops_other": "{{count}} hentian sebelumnya",
+      "stopPhaseStatus": "Status: {{phase}}",
       "about": "Tentang",
       "readMore": "Baca lagi",
       "showLess": "Tunjuk kurang",

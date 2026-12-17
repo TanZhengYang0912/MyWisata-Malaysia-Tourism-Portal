@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { BackLink } from "@/components/shared/back-link";
 import { Breadcrumbs } from "@/components/shared/breadcrumbs";
-import { ArrowLeft, Bell, CalendarDays, Check, ChevronDown, Clock, MapPin, QrCode, RefreshCw, Sparkles } from "lucide-react";
+import { ArrowLeft, Bell, CalendarDays, Check, ChevronDown, Clock, MapPin, MoreHorizontal, QrCode, RefreshCw, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { CardFrame } from "@/components/customer/card-frame";
@@ -389,7 +389,7 @@ export function PromotionCampaignDetailClient({
   };
   const stopFold = (label: string) => (
     <li className={styles.stopFold}>
-      <span aria-hidden="true">···</span>
+      <span aria-hidden="true"><MoreHorizontal size={14} /></span>
       <button type="button" className={styles.moreButton} aria-expanded={isStopListOpen} onClick={toggleStopList}>
         {label} <ChevronDown size={14} aria-hidden="true" />
       </button>
@@ -454,25 +454,29 @@ export function PromotionCampaignDetailClient({
               <span className={styles.dot} aria-hidden="true" />
               <span>{summaryHead}{summarySub && <small> · {summarySub}</small>}</span>
             </p>
-            <ol ref={stopListRef} className={styles.stops} aria-label={t("ui.promotionCampaigns.stops")}>
-              {!isStopListOpen && firstStop > 0 && stopFold(t("ui.promotionCampaigns.earlierStops", { count: firstStop }))}
-              {orderedLocations.slice(firstStop, lastStop).map((location, offset) => {
-                const index = firstStop + offset, phase = stopPhases[index];
-                const state = phase === "running" ? "open" : phase === "ended" ? "ended" : index === nextStopIndex ? "next" : "later";
-                return (
-                  <li key={location.id} className={styles.stop} data-state={state}>
-                    <span className={styles.stopNumber} aria-hidden="true">{index + 1}</span>
-                    <span className={styles.stopPlace}>
-                      {location.name}
-                      {phase !== "upcoming" && <span className="sr-only">, {t(PHASE_LABEL_KEY[phase])}</span>}
-                    </span>
-                    <span className={styles.stopDates}>{formatEventShortDateRange(location.startsOn, location.endsOn, locale, { omitYear: true })}</span>
-                  </li>
-                );
-              })}
-              {!isStopListOpen && lastStop < orderedLocations.length && stopFold(t("ui.promotionCampaigns.moreLocations", { count: orderedLocations.length - lastStop }))}
-              {isStopListOpen && isStopListFolded && stopFold(t("ui.promotionCampaigns.showLess"))}
-            </ol>
+            {isTour && (
+              <ol ref={stopListRef} className={styles.stops} aria-label={t("ui.promotionCampaigns.stops")}>
+                {!isStopListOpen && firstStop > 0 && stopFold(t("ui.promotionCampaigns.earlierStops", { count: firstStop }))}
+                {orderedLocations.slice(firstStop, lastStop).map((location, offset) => {
+                  const index = firstStop + offset, phase = stopPhases[index];
+                  const state = phase === "running" ? "open" : phase === "ended" ? "ended" : index === nextStopIndex ? "next" : "later";
+                  return (
+                    <li key={location.id} className={styles.stop} data-state={state}>
+                      <span className={styles.stopNumber} aria-hidden="true">{index + 1}</span>
+                      <span className={styles.stopPlace}>
+                        {location.name}
+                        {phase !== "upcoming" && (
+                          <span className="sr-only"> {t("ui.promotionCampaigns.stopPhaseStatus", { phase: t(PHASE_LABEL_KEY[phase]) })}</span>
+                        )}
+                      </span>
+                      <span className={styles.stopDates}>{formatEventShortDateRange(location.startsOn, location.endsOn, locale, { omitYear: true })}</span>
+                    </li>
+                  );
+                })}
+                {!isStopListOpen && lastStop < orderedLocations.length && stopFold(t("ui.promotionCampaigns.moreLocations", { count: orderedLocations.length - lastStop }))}
+                {isStopListOpen && isStopListFolded && stopFold(t("ui.promotionCampaigns.showLess"))}
+              </ol>
+            )}
             {campaign.visibility === "upcoming" && <p className={styles.upcomingNotice}>{t("ui.promotionCampaigns.upcomingNotice")}</p>}
             {campaign.description.trim() && (
               <LocalizedContent

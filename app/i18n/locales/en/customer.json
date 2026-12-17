@@ -3424,6 +3424,7 @@
       "stops": "Stops",
       "earlierStops_one": "{{count}} earlier stop",
       "earlierStops_other": "{{count}} earlier stops",
+      "stopPhaseStatus": "Status: {{phase}}",
       "about": "About",
       "readMore": "Read more",
       "showLess": "Show less",

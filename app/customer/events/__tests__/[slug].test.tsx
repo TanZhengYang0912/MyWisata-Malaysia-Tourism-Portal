@@ -84,6 +84,7 @@ describe("customer promotion campaign detail", () => {
       ...campaign,
       startsAt: "2026-09-30T16:00:00.000Z",
       endsAt: "2026-10-08T15:59:59.999Z",
+      locations: campaign.locations.map((location) => ({ ...location, startsOn: "2026-10-01", endsOn: "2026-10-08" })),
     }], error: false });
 
     const markup = renderToStaticMarkup(await CustomerEventDetailPage({ params: Promise.resolve({ slug: campaign.slug }) }));

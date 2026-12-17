@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { requireStaffPermission } from "@/lib/staff-permissions/server";
 import { createServiceClient } from "@/lib/supabase/service";
-import { apiFail, apiOk, parseBody } from "@/lib/validation/schemas";
+import { apiFail, apiOk, databaseUuidSchema, parseBody } from "@/lib/validation/schemas";
 import { revalidatePublicCatalogue } from "@/lib/cache/revalidate-catalogue";
 import { log } from "@/lib/log";
 import { homeCardFromRow, HOME_EVENT_SLOTS, type HomeEventCardRow } from "@/lib/customer/home-event-cards";
@@ -17,10 +17,10 @@ const title = z.string().trim().max(120).nullable().transform((value) => value |
 const saveSchema = z.object({
   cards: z.array(z.object({
     slot: z.number().int().min(1).max(HOME_EVENT_SLOTS),
-    campaignId: z.string().uuid(),
+    campaignId: databaseUuidSchema,
     titles: z.object({ en: title, ms: title, "zh-CN": title }),
     imagePath: z.string().regex(HOME_CARD_PATH).nullable(),
-    locationId: z.string().uuid().nullable(),
+    locationId: databaseUuidSchema.nullable(),
     showStalls: z.boolean(),
   })).max(HOME_EVENT_SLOTS)
     .refine((cards) => new Set(cards.map((card) => card.slot)).size === cards.length, "Each slot can hold one event")

@@ -3424,6 +3424,7 @@
       "stops": "站点",
       "earlierStops_one": "前面 {{count}} 站",
       "earlierStops_other": "前面 {{count}} 站",
+      "stopPhaseStatus": "状态：{{phase}}",
       "about": "简介",
       "readMore": "展开",
       "showLess": "收起",
