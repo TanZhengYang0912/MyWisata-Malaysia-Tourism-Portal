@@ -2437,6 +2437,8 @@
       "placesToGo": "Places to go",
       "orderAhead": {
         "title": "Order ahead.\nPick up with a QR.",
+        "pause": "Pause steps",
+        "play": "Play steps",
         "steps": {
           "choose": "Choose a stall at the event",
           "pay": "Pay in MYLawatan",

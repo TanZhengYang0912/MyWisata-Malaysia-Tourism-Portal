@@ -2437,6 +2437,8 @@
       "placesToGo": "去哪里玩",
       "orderAhead": {
         "title": "提前下单。\n凭二维码取货。",
+        "pause": "暂停步骤",
+        "play": "播放步骤",
         "steps": {
           "choose": "在活动里选一个摊位",
           "pay": "用 MYLawatan 付款",

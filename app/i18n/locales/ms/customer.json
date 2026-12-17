@@ -2437,6 +2437,8 @@
       "placesToGo": "Tempat untuk dikunjungi",
       "orderAhead": {
         "title": "Pesan awal.\nAmbil dengan QR.",
+        "pause": "Jeda langkah",
+        "play": "Main langkah",
         "steps": {
           "choose": "Pilih gerai di acara",
           "pay": "Bayar dalam MYLawatan",
