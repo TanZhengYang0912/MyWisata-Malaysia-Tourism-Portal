@@ -36,11 +36,13 @@
   padding-right: clamp(16px, 4vw, 40px);
 }
 
-/* overflow clips the board, which runs past the page's right edge. */
+/* The board stops at the navbar's content edge (its max-w-7xl, 1280px box), not at the screen edge (user decision);
+   on narrower screens that edge is the screen itself. The page behind has the same background, so nothing else shows. */
 .band {
   position: relative;
   isolation: isolate;
   overflow: hidden;
+  clip-path: inset(0 max(0px, calc((100% - 1280px) / 2)));
   padding: 0 0 108px;
   background: var(--background);
   color: var(--primary);
