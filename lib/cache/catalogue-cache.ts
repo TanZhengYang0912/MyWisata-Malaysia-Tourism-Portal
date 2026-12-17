@@ -125,6 +125,16 @@ export const getCachedPublicPromotionCampaigns = cachedPublicRead(
   ['promotions'],
 );
 
+/** The admin's Home hero picks (at most four rows); Home fills empty slots itself. */
+export const getCachedHomeEventCards = cachedPublicRead(
+  'home-event-cards',
+  (db) => db
+    .from('home_event_cards')
+    .select('slot,campaign_id,title_en,title_ms,title_zh,image_path,location_id,show_stalls')
+    .order('slot'),
+  ['promotions'],
+);
+
 export const getCachedSponsoredPlacements = cachedPublicRead(
   'home-sponsored-placements',
   (db) => db.rpc('list_active_sponsored_discovery_placements'),

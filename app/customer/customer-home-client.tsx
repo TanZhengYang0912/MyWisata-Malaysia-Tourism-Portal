@@ -14,7 +14,7 @@ import { placeImageUrl } from "@/lib/storage/place-image";
 import { isOptimizableImageUrl, storageImageLoader } from "@/lib/storage/optimizable-image";
 import { localizeMalaysiaState } from "@/lib/i18n/malaysia-states";
 import { PromotionCampaignSpotlight } from "@/components/customer/promotion-campaign-spotlight";
-import type { PromotionCampaignPublic } from "@/lib/promotion-campaigns/types";
+import type { FilledHomeEvent } from "@/lib/customer/home-event-cards";
 import { HomeEventHero } from "@/components/customer/home-event-hero";
 import { SeeMoreLink } from "@/components/customer/see-more-link";
 import { CustomerSectionHeader } from "@/components/customer/customer-page-shell";
@@ -84,7 +84,8 @@ export function CustomerHomeClient({
   stateEventCounts,
 }: {
   highlightItems: (DiscoveryResult & { property?: DiscoveryPropertySummary })[];
-  campaigns?: PromotionCampaignPublic[];
+  /** The Home hero's events, slots already filled (admin picks first, then today's order). */
+  campaigns?: FilledHomeEvent[];
   campaignUnavailable?: boolean;
   /** States with a listed product or experience, or a current event stop; left out, every state shows. */
   destinationStates?: string[];

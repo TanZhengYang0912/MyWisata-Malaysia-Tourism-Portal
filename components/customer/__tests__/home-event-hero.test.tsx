@@ -2,6 +2,7 @@ import React, { act } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { findElements, findOne, installTestDom, TestEvent, type TestDocument, type TestElement } from "@/components/shared/__tests__/render-test-dom";
 import type { PromotionCampaignPublic } from "@/lib/promotion-campaigns/types";
+import type { FilledHomeEvent, HomeEventCard } from "@/lib/customer/home-event-cards";
 
 vi.mock("next/image", () => ({ default: () => null }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => <a href={href} {...props}>{children}</a> }));
@@ -45,9 +46,10 @@ describe("HomeEventHero", () => {
     vi.useRealTimers();
   });
 
-  const render = async (campaigns: PromotionCampaignPublic[]) => {
+  const render = async (campaigns: (PromotionCampaignPublic | FilledHomeEvent)[]) => {
     const { HomeEventHero } = await import("@/components/customer/home-event-hero");
-    await act(async () => { root.render(<HomeEventHero campaigns={campaigns} />); });
+    const filled = campaigns.map((entry, position) => ("campaign" in entry ? entry : { slot: position + 1, campaign: entry, card: null }));
+    await act(async () => { root.render(<HomeEventHero campaigns={filled} />); });
     // The clock is read just after mount.
     await act(async () => { vi.advanceTimersByTime(0); });
   };
@@ -103,5 +105,39 @@ describe("HomeEventHero", () => {
     await render([fiesta]);
     expect(tiles()).toHaveLength(0);
     expect(findElements(container, (element) => element.tagName === "BUTTON")).toHaveLength(0);
+  });
+
+  describe("an admin's Home card", () => {
+    const card = (extra: Partial<HomeEventCard>): HomeEventCard => ({
+      slot: 1, campaignId: "c1", titles: { en: null, ms: null, "zh-CN": null }, imagePath: null, imageUrl: null, locationId: null, showStalls: true, ...extra,
+    });
+    const twoStops: PromotionCampaignPublic = {
+      ...fiesta,
+      locations: [...fiesta.locations, { ...fiesta.locations[0], id: "c1-penang", name: "Gurney Drive", lat: 5.437, lng: 100.31, opensAt: "18:00", closesAt: "23:00" }],
+      vendors: [{ vendorId: "v1", vendorName: "Satay Kajang", vendorLogoUrl: null, vendorKind: "shop", stalls: [
+        { registrationId: "r1", locationId: "c1-l1", stallNumber: "1", stallDescription: "", stallPosterUrl: "", products: [] },
+      ] }],
+    };
+
+    it("uses the custom title in the heading, link name and tile, and leaves auto cards alone", async () => {
+      await render([{ slot: 1, campaign: fiesta, card: card({ titles: { en: "Fiesta Weekend", ms: null, "zh-CN": null } }) }, heritage]);
+      expect(title()).toBe("Fiesta Weekend");
+      expect(cover().getAttribute("aria-label")).toBe("ui.home.eventHero.openEvent|Fiesta Weekend");
+      expect(tiles()[0].textContent).toContain("Fiesta Weekend");
+      expect(tiles()[1].textContent).toContain("Heritage Walk KL");
+    });
+
+    it("describes the chosen stop and can hide the stall count", async () => {
+      await render([{ slot: 1, campaign: twoStops, card: card({ locationId: "c1-penang" }) }]);
+      expect(text()).toContain("Gurney Drive, ");
+      expect(text()).not.toContain("Central Market Annexe");
+      expect(text()).toContain("ui.promotionCampaigns.stallCount|1");
+
+      await act(async () => root.unmount());
+      root = (await import("react-dom/client")).createRoot(container as unknown as Element);
+      await render([{ slot: 1, campaign: twoStops, card: card({ showStalls: false }) }]);
+      expect(text()).toContain("Central Market Annexe, ");
+      expect(text()).not.toContain("ui.promotionCampaigns.stallCount");
+    });
   });
 });

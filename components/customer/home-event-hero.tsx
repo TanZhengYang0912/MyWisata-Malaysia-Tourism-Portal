@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { CalendarDays, MapPin } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { LocalizedContent } from "@/components/customer/localized-content";
 import { getState } from "@/lib/demo-map/data";
@@ -11,7 +11,8 @@ import { localizeMalaysiaState } from "@/lib/i18n/malaysia-states";
 import { isOptimizableImageUrl, storageImageLoader } from "@/lib/storage/optimizable-image";
 import { DEFAULT_LOCALE, isAppLocale, type AppLocale } from "@/lib/i18n/locale";
 import { resolveEventLocationState } from "@/lib/promotion-campaigns/event-state-counts";
-import { countLocationStalls, formatEventHours, formatEventShortDateRange, getTodaySessions } from "@/lib/promotion-campaigns/locations";
+import { countLocationStalls, formatEventHours, formatEventShortDateRange, getEventLocationPhase, getTodaySessions } from "@/lib/promotion-campaigns/locations";
+import { homeCardTitle, type FilledHomeEvent } from "@/lib/customer/home-event-cards";
 import type { PromotionCampaignPublic, PromotionCampaignPublicLocation } from "@/lib/promotion-campaigns/types";
 
 const MAX_CAMPAIGNS = 4;
@@ -23,12 +24,17 @@ const LEAD_LINE = "animate-[home-lead-in_.75s_cubic-bezier(.2,.8,.2,1)_both] mot
 
 type HeroStop = { location: PromotionCampaignPublicLocation; status: { kind: "open" | "later"; hours: string } | { kind: "next"; date: string } | null };
 
-/** The stop the hero describes: open now, else opening later today, else the next session, else the first by date. */
-function heroStop(campaign: PromotionCampaignPublic, locale: AppLocale, now: Date | null): HeroStop | null {
-  const byStart = [...campaign.locations].sort((a, b) => a.startsOn.localeCompare(b.startsOn));
+/**
+ * The stop the hero describes: open now, else opening later today, else the next session, else the first by date.
+ * A stop an admin chose for the Home card (`locationId`) is used instead while it has not ended.
+ */
+function heroStop(campaign: PromotionCampaignPublic, locale: AppLocale, now: Date | null, locationId?: string | null): HeroStop | null {
+  const chosen = locationId ? campaign.locations.find((location) => location.id === locationId) : undefined;
+  const locations = chosen && (!now || getEventLocationPhase(chosen, now) !== "ended") ? [chosen] : campaign.locations;
+  const byStart = [...locations].sort((a, b) => a.startsOn.localeCompare(b.startsOn));
   if (!byStart.length) return null;
   if (!now) return { location: byStart[0], status: null };
-  const sessions = getTodaySessions(campaign.locations, now);
+  const sessions = getTodaySessions(locations, now);
   if (sessions.kind === "over") return { location: byStart[0], status: null };
   if (sessions.kind === "next") return { location: sessions.locations[0], status: { kind: "next", date: formatEventShortDateRange(sessions.date, sessions.date, locale) } };
   const location = sessions.kind === "open" ? sessions.locations[0] : sessions.location;
@@ -46,9 +52,10 @@ function LiveDot({ pulse, size = 8 }: { pulse: boolean; size?: number }) {
 /**
  * Home's first screen (approved B2 Home): one event photo to every edge with its status, title, stop and stalls; the
  * other events wait as tiles (desktop) or thumbnails (phones) and change it only when picked. No autoplay. It sits
- * under the sticky customer header, which shows its over-photo look while the hero is behind it.
+ * under the sticky customer header, which shows its over-photo look while the hero is behind it. A card an admin
+ * picked (Home cards) may carry its own title, photo, stop and stall-count choice; everything else is unchanged.
  */
-export function HomeEventHero({ campaigns }: { campaigns: PromotionCampaignPublic[] }) {
+export function HomeEventHero({ campaigns }: { campaigns: FilledHomeEvent[] }) {
   const { t, i18n } = useTranslation("customer");
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
   const shown = campaigns.slice(0, MAX_CAMPAIGNS);
@@ -81,10 +88,15 @@ export function HomeEventHero({ campaigns }: { campaigns: PromotionCampaignPubli
     return () => { observer.disconnect(); setIsUnderHeader(false); };
   }, [headerHeight]);
 
-  const current = shown[Math.min(index, shown.length - 1)];
-  const stop = heroStop(current, locale, now);
+  const photo = ({ campaign, card }: FilledHomeEvent) => card?.imageUrl ?? campaign.posterUrl;
+  const titleOf = ({ campaign, card }: FilledHomeEvent) => homeCardTitle(card, locale) ?? campaign.title;
+  const stopOf = ({ campaign, card }: FilledHomeEvent) => heroStop(campaign, locale, now, card?.locationId);
+  const currentEntry = shown[Math.min(index, shown.length - 1)];
+  const { campaign: current, card: currentCard } = currentEntry;
+  const customTitle = homeCardTitle(currentCard, locale);
+  const stop = stopOf(currentEntry);
   const stateName = stop ? getState(resolveEventLocationState(stop.location) ?? "")?.name : undefined;
-  const stalls = current.locations.reduce((total, location) => total + countLocationStalls(current, location.id), 0);
+  const stalls = currentCard?.showStalls === false ? 0 : current.locations.reduce((total, location) => total + countLocationStalls(current, location.id), 0);
   const faces = current.vendors.slice(0, 4);
   const hasPicker = shown.length > 1;
   const eventHref = `/customer/events/${encodeURIComponent(current.slug)}`;
@@ -96,6 +108,15 @@ export function HomeEventHero({ campaigns }: { campaigns: PromotionCampaignPubli
     setLeaving(true);
     leaveTimer.current = window.setTimeout(() => { setIndex(next); setLeaving(false); }, 200);
   };
+
+  const titleBlock = (text: string, control?: ReactNode) => (
+    <>
+      <div className="-ml-[.1em] mt-3 overflow-hidden pb-[.12em] pl-[.1em] font-[family-name:var(--font-display)] text-[clamp(46px,13vw,64px)] min-[861px]:text-[clamp(48px,5.6vw,88px)]">
+        <h2 className={`m-0 max-w-[11ch] text-balance text-[1em] font-black leading-[.86] tracking-[-0.045em] text-accent [animation-delay:70ms] ${LEAD_LINE}`} style={{ textShadow: TITLE_OFFSET }}>{text}</h2>
+      </div>
+      {control && <div className="pointer-events-auto mt-1 text-xs text-white/80">{control}</div>}
+    </>
+  );
 
   const statusLine = (status: HeroStop["status"], short = false) => {
     if (!status) return null;
@@ -114,11 +135,11 @@ export function HomeEventHero({ campaigns }: { campaigns: PromotionCampaignPubli
     >
       <h1 className="sr-only">{t("ui.home.placesToGo")}</h1>
 
-      <Link href={eventHref} aria-label={t("ui.home.eventHero.openEvent", { title: current.title })} className="absolute inset-0 block focus-visible:outline-[3px] focus-visible:outline-offset-[-6px] focus-visible:outline-accent">
-        {shown.map((campaign, position) => campaign.posterUrl && (
+      <Link href={eventHref} aria-label={t("ui.home.eventHero.openEvent", { title: titleOf(currentEntry) })} className="absolute inset-0 block focus-visible:outline-[3px] focus-visible:outline-offset-[-6px] focus-visible:outline-accent">
+        {shown.map((entry, position) => photo(entry) && (
           <Image
-            key={campaign.id}
-            {...imageSource(campaign.posterUrl)}
+            key={entry.campaign.id}
+            {...imageSource(photo(entry)!)}
             alt=""
             fill
             sizes="100vw"
@@ -138,16 +159,12 @@ export function HomeEventHero({ campaigns }: { campaigns: PromotionCampaignPubli
           {stop?.status && (
             <div className="overflow-hidden"><p className={`m-0 flex items-center gap-2 text-[15px] font-bold ${LEAD_LINE}`}>{statusLine(stop.status)}</p></div>
           )}
-          <LocalizedContent entityType="promotion_campaign" entityId={current.id} field="title" sourceText={current.title}>
-            {({ text, control }) => (
-              <>
-                <div className="-ml-[.1em] mt-3 overflow-hidden pb-[.12em] pl-[.1em] font-[family-name:var(--font-display)] text-[clamp(46px,13vw,64px)] min-[861px]:text-[clamp(48px,5.6vw,88px)]">
-                  <h2 className={`m-0 max-w-[11ch] text-balance text-[1em] font-black leading-[.86] tracking-[-0.045em] text-accent [animation-delay:70ms] ${LEAD_LINE}`} style={{ textShadow: TITLE_OFFSET }}>{text}</h2>
-                </div>
-                {control && <div className="pointer-events-auto mt-1 text-xs text-white/80">{control}</div>}
-              </>
-            )}
-          </LocalizedContent>
+          {/* An admin's custom title is already per language, so it skips the machine translation. */}
+          {customTitle ? titleBlock(customTitle) : (
+            <LocalizedContent entityType="promotion_campaign" entityId={current.id} field="title" sourceText={current.title}>
+              {({ text, control }) => titleBlock(text, control)}
+            </LocalizedContent>
+          )}
           <div className="mt-4 overflow-hidden">
             <div className={`flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-semibold text-white/[.88] [animation-delay:140ms] min-[861px]:text-base ${LEAD_LINE}`}>
               {stop && (
@@ -178,28 +195,30 @@ export function HomeEventHero({ campaigns }: { campaigns: PromotionCampaignPubli
       {hasPicker && (
         <>
           <div role="group" aria-label={t("ui.home.campaigns")} className="absolute bottom-10 right-24 z-10 hidden gap-3.5 min-[861px]:flex">
-            {shown.map((campaign, position) => {
+            {shown.map((entry, position) => {
               const isCurrent = position === index;
-              const tileStatus = heroStop(campaign, locale, now)?.status ?? null;
+              const tileStatus = stopOf(entry)?.status ?? null;
+              const tilePhoto = photo(entry);
               return (
-                <button key={campaign.id} type="button" data-hero-tile="" aria-current={isCurrent ? "true" : undefined} onClick={() => select(position)} className={`group/tile w-[200px] text-left transition-colors focus-visible:outline-none ${isCurrent ? "text-white" : "text-white/[.72] hover:text-white"}`}>
+                <button key={entry.campaign.id} type="button" data-hero-tile="" aria-current={isCurrent ? "true" : undefined} onClick={() => select(position)} className={`group/tile w-[200px] text-left transition-colors focus-visible:outline-none ${isCurrent ? "text-white" : "text-white/[.72] hover:text-white"}`}>
                   <span className={`relative block aspect-[16/10] overflow-hidden rounded-xl bg-primary group-focus-visible/tile:outline-[3px] group-focus-visible/tile:outline-offset-[3px] group-focus-visible/tile:outline-accent ${isCurrent ? "outline-2 outline-offset-[3px] outline-accent" : ""}`}>
-                    {campaign.posterUrl && <Image {...imageSource(campaign.posterUrl)} alt="" fill sizes="200px" className="object-cover" />}
+                    {tilePhoto && <Image {...imageSource(tilePhoto)} alt="" fill sizes="200px" className="object-cover" />}
                   </span>
-                  <span className="mt-2.5 line-clamp-2 font-[family-name:var(--font-display)] text-lg font-bold leading-tight">{campaign.title}</span>
+                  <span className="mt-2.5 line-clamp-2 font-[family-name:var(--font-display)] text-lg font-bold leading-tight">{titleOf(entry)}</span>
                   {tileStatus && <span className="mt-1 flex items-center gap-1.5 text-[13px] font-semibold">{statusLine(tileStatus, true)}</span>}
                 </button>
               );
             })}
           </div>
           <div role="group" aria-label={t("ui.home.campaigns")} className="absolute inset-x-0 bottom-0 z-10 flex h-[92px] items-center gap-2.5 overflow-x-auto pl-5 pr-[84px] min-[861px]:hidden">
-            {shown.map((campaign, position) => {
+            {shown.map((entry, position) => {
               const isCurrent = position === index;
-              const thumbStatus = heroStop(campaign, locale, now)?.status ?? null;
+              const thumbStatus = stopOf(entry)?.status ?? null;
+              const thumbPhoto = photo(entry);
               return (
-                <button key={campaign.id} type="button" aria-current={isCurrent ? "true" : undefined} onClick={() => select(position)} className={`relative h-[54px] w-20 shrink-0 overflow-hidden rounded-[10px] bg-primary focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-accent ${isCurrent ? "opacity-100 outline-2 outline-offset-2 outline-accent" : "opacity-70"}`}>
-                  {campaign.posterUrl && <Image {...imageSource(campaign.posterUrl)} alt="" fill sizes="80px" className="object-cover" />}
-                  <span className="sr-only">{campaign.title}{thumbStatus && <>, {statusLine(thumbStatus, true)}</>}</span>
+                <button key={entry.campaign.id} type="button" aria-current={isCurrent ? "true" : undefined} onClick={() => select(position)} className={`relative h-[54px] w-20 shrink-0 overflow-hidden rounded-[10px] bg-primary focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-accent ${isCurrent ? "opacity-100 outline-2 outline-offset-2 outline-accent" : "opacity-70"}`}>
+                  {thumbPhoto && <Image {...imageSource(thumbPhoto)} alt="" fill sizes="80px" className="object-cover" />}
+                  <span className="sr-only">{titleOf(entry)}{thumbStatus && <>, {statusLine(thumbStatus, true)}</>}</span>
                 </button>
               );
             })}
