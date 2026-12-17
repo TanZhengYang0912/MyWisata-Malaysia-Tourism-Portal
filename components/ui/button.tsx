@@ -9,16 +9,16 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        // Every coloured kind keeps a bottom edge at rest; on hover that colour rises
-        // (an inset shadow growing past the button height) until it fills the button.
+        // No edge at rest (plan D13): each coloured kind holds a zero-height inset shadow, and on hover that colour rises
+        // (growing past the button height) until it fills the button. Zero height, not none, keeps the colour during the rise.
         default:
-          "bg-primary text-primary-foreground shadow-[inset_0_-4px_0_var(--accent)] hover:shadow-[inset_0_-6rem_0_var(--accent)] hover:text-accent-foreground",
+          "bg-primary text-primary-foreground shadow-[inset_0_0_0_var(--accent)] hover:shadow-[inset_0_-6rem_0_var(--accent)] hover:text-accent-foreground",
         destructive:
-          "bg-destructive text-white shadow-[inset_0_-4px_0_#a30001] hover:shadow-[inset_0_-6rem_0_#a30001] focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/60",
+          "bg-destructive text-white shadow-[inset_0_0_0_#a30001] hover:shadow-[inset_0_-6rem_0_#a30001] focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/60",
         outline:
-          "border border-primary bg-transparent text-primary shadow-[inset_0_-3px_0_var(--primary)] hover:shadow-[inset_0_-6rem_0_var(--secondary)]",
+          "border border-primary bg-transparent text-primary shadow-[inset_0_0_0_var(--secondary)] hover:shadow-[inset_0_-6rem_0_var(--secondary)]",
         danger:
-          "border border-destructive bg-transparent text-destructive shadow-[inset_0_-3px_0_var(--destructive)] hover:shadow-[inset_0_-6rem_0_var(--destructive)] hover:text-destructive-foreground focus-visible:ring-destructive/20",
+          "border border-destructive bg-transparent text-destructive shadow-[inset_0_0_0_var(--destructive)] hover:shadow-[inset_0_-6rem_0_var(--destructive)] hover:text-destructive-foreground focus-visible:ring-destructive/20",
         // Dark or photo surfaces: no edge, only text and border turn yellow.
         onDark:
           "border border-white/70 bg-transparent text-white hover:border-accent hover:text-accent focus-visible:ring-accent",

@@ -15,15 +15,18 @@ describe("HomeVendorBand", () => {
     expect(markup).not.toMatch(/vendor login|vendorLogin/i);
   });
 
-  it("puts the photo in the wider column, aligned with the content's left edge on desktop", () => {
+  it("puts the title and action inside the illustration's card, words first in reading order", () => {
     const markup = renderToStaticMarkup(<HomeVendorBand sectionClassName="" wrapClassName="" />);
-    // User, 2026-12-17: photo aligned left (no bleed past the content edge), columns 6:5 (photo : title).
-    expect(markup).toContain("min-[861px]:grid-cols-[6fr_5fr]");
-    expect(markup).toContain("min-[861px]:h-[clamp(320px,32vw,480px)]");
-    expect(markup).toContain("min-[861px]:rounded-[28px]");
-    expect(markup).not.toContain("ml-[calc(-1");
-    // Phones keep the full-width photo; that bleed stops at 861 px.
-    expect(markup).toContain("max-[860px]:-mx-4");
-    expect(markup).not.toMatch(/(?<![\w-])sm:-mx-6/);
+    // User, 2026-12-17: words inside the picture's card; desktop side by side and centred, phones picture on top.
+    expect(markup).toContain("bg-[#edeffc]");
+    expect(markup).toContain("flex-col-reverse");
+    expect(markup).toContain("min-[861px]:flex-row");
+    expect(markup).toContain("min-[861px]:justify-center");
+    expect(markup).toContain("min-[861px]:h-[clamp(360px,36vw,520px)]");
+    expect(markup.indexOf('id="home-vendor-heading"')).toBeLessThan(markup.indexOf("vendor-setup-stall"));
+    // The illustration stays decorative, and the old two-column photo with its phone bleed is gone.
+    expect(markup).toMatch(/<img[^>]*alt=""/);
+    expect(markup).not.toContain("grid-cols-[6fr_5fr]");
+    expect(markup).not.toContain("max-[860px]:-mx-4");
   });
 });
