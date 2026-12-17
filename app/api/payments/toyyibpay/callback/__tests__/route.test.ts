@@ -207,4 +207,34 @@ describe('POST /api/payments/toyyibpay/callback', () => {
     expect(paymentsBuilder.limit).toHaveBeenCalledWith(1);
     expect(paymentsBuilder.maybeSingle).toHaveBeenCalledTimes(1);
   });
+
+  it('fails closed with 503 when TOYYIBPAY_ENV contradicts NEXT_PUBLIC_TOYYIBPAY_ENV', async () => {
+    vi.stubEnv('TOYYIBPAY_ENV', 'production');
+    vi.stubEnv('TOYYIBPAY_BASE_URL', 'https://toyyibpay.com');
+    vi.stubEnv('NEXT_PUBLIC_TOYYIBPAY_ENV', 'sandbox');
+
+    const response = await POST(callbackRequest());
+
+    expect(response.status).toBe(503);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it('marks payments as live when callback environment is production', async () => {
+    vi.stubEnv('TOYYIBPAY_ENV', 'production');
+    vi.stubEnv('TOYYIBPAY_BASE_URL', 'https://toyyibpay.com');
+    vi.stubEnv('NEXT_PUBLIC_TOYYIBPAY_ENV', 'production');
+
+    const response = await POST(callbackRequest());
+
+    expect(response.status).toBe(200);
+    expect(mocks.rpc).toHaveBeenNthCalledWith(1, 'mark_checkout_payment_environment', {
+      p_checkout_session_id: CHECKOUT_ID,
+      p_provider_payment_id: BILL_CODE,
+      p_is_live: true,
+    });
+    expect(mocks.rpc).toHaveBeenNthCalledWith(2, 'settle_provider_checkout', expect.objectContaining({
+      p_checkout_session_id: CHECKOUT_ID,
+      p_outcome: 'succeeded',
+    }));
+  });
 });

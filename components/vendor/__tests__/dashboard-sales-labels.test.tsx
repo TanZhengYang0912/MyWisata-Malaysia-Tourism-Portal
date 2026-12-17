@@ -9,6 +9,31 @@ import OutletPieChart from '@/components/vendor/outlet-pie-chart';
 import PerformanceRankingCard from '@/components/vendor/performance-ranking-card';
 
 describe('dashboard sales scope labels', () => {
+  it('replaces Average order and Repeat customers only when static metrics are given', () => {
+    const metrics = { revenueLabel: 'Platform sales', totalRevenue: 10, revenueGrowth: 5, totalOrders: 2, ordersGrowth: null, averageOrder: 5, averageOrderGrowth: null, repeatCustomerShare: 50 };
+    const vendor = renderToStaticMarkup(<SalesChart data={[]} salesMode="all" metrics={metrics} />);
+    expect(vendor).toContain('ui.dashboard.home.kpi.averageOrder');
+    expect(vendor).toContain('ui.dashboard.home.kpi.repeatCustomers');
+
+    const admin = renderToStaticMarkup(
+      <SalesChart
+        data={[]}
+        salesMode="all"
+        metrics={metrics}
+        staticMetrics={[
+          { key: 'payouts', label: 'Pending payouts', value: 'RM 1,200.00', note: '3 requests' },
+          { key: 'vendors', label: 'Active vendors', value: '176' },
+        ]}
+      />,
+    );
+    expect(admin).toContain('Platform sales');
+    expect(admin).toContain('Pending payouts');
+    expect(admin).toContain('3 requests');
+    expect(admin).toContain('Active vendors');
+    expect(admin).not.toContain('ui.dashboard.home.kpi.averageOrder');
+    expect(admin).not.toContain('ui.dashboard.home.kpi.repeatCustomers');
+  });
+
   it('labels demo charts and their empty state without calling them live sales', () => {
     const markup = renderToStaticMarkup(<SalesChart data={[]} salesMode="demo" />);
     expect(markup).toContain('ui.dashboard.salesMode.demo');

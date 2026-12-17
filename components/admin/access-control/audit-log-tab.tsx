@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowRight, ArrowUpRight, RefreshCw, Search } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Pagination } from "@/components/shared/pagination";
@@ -33,7 +33,14 @@ export function AuditLogTab({ focus, onViewEntity }: { focus: AuditFocus | null;
   const focusEventId = focus?.eventId;
   const [result, setResult] = useState<PageResult<AuditRecord>>({ items: [], page: 1, pageSize: PAGE_SIZE, total: 0, totalPages: 0 });
   const [actorId, setActorId] = useState(""); const [actionPrefix, setActionPrefix] = useState(""); const [entityType, setEntityType] = useState(""); const [capabilityKey, setCapabilityKey] = useState(""); const [traceReference, setTraceReference] = useState(""); const [dateFrom, setDateFrom] = useState(""); const [dateTo, setDateTo] = useState(""); const [page, setPage] = useState(1);
+  const [debouncedFilters, setDebouncedFilters] = useState({ actorId: "", actionPrefix: "", entityType: "", traceReference: "" });
   const [loading, setLoading] = useState(true); const [error, setError] = useState(""); const [expanded, setExpanded] = useState<string | null>(null);
+  const requestSeqRef = useRef(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const tRef = useRef(t);
+  useEffect(() => {
+    tRef.current = t;
+  }, [t]);
 
   function primeDateRange() {
     const defaults = getMalaysiaDateRangeDefaults();
@@ -51,35 +58,68 @@ export function AuditLogTab({ focus, onViewEntity }: { focus: AuditFocus | null;
       return true;
     }
   }, [dateFrom, dateTo]);
-  const query = useMemo(() => buildAccessControlQuery({ page, pageSize: PAGE_SIZE, actorId, actionPrefix, entityType, capabilityKey, traceReference, entityId: focus?.entityId, dateFrom: dateFrom && !invalidDateRange ? malaysiaCalendarDateToIso(dateFrom, "start") : "", dateTo: dateTo && !invalidDateRange ? malaysiaCalendarDateToIso(dateTo, "end") : "" }), [actionPrefix, actorId, capabilityKey, dateFrom, dateTo, entityType, focus?.entityId, invalidDateRange, page, traceReference]);
+  const query = useMemo(() => buildAccessControlQuery({ page, pageSize: PAGE_SIZE, actorId: debouncedFilters.actorId, actionPrefix: debouncedFilters.actionPrefix, entityType: debouncedFilters.entityType, capabilityKey, traceReference: debouncedFilters.traceReference, entityId: focus?.entityId, dateFrom: dateFrom && !invalidDateRange ? malaysiaCalendarDateToIso(dateFrom, "start") : "", dateTo: dateTo && !invalidDateRange ? malaysiaCalendarDateToIso(dateTo, "end") : "" }), [capabilityKey, dateFrom, dateTo, debouncedFilters, focus?.entityId, invalidDateRange, page]);
   const load = useCallback(async () => {
+    abortControllerRef.current?.abort();
+    const requestSeq = ++requestSeqRef.current;
     if (invalidDateRange) {
-      setError(t("accessControl.errors.invalidAuditDateRange"));
+      abortControllerRef.current = null;
+      setError(tRef.current("accessControl.errors.invalidAuditDateRange"));
       setLoading(false);
       return;
     }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
     setLoading(true); setError("");
     try {
-      const response = await fetch(`/api/admin/access-control/audit-log?${query}`, { cache: "no-store" });
+      const response = await fetch(`/api/admin/access-control/audit-log?${query}`, { cache: "no-store", signal: controller.signal });
       const body = await response.json() as ApiEnvelope<PageResult<AuditRecord>>;
-      if (!response.ok || !body.data) throw new Error(errorMessage(body, t("accessControl.errors.loadAudit")));
+      if (controller.signal.aborted || requestSeq !== requestSeqRef.current) return;
+      if (!response.ok || !body.data) throw new Error(errorMessage(body, tRef.current("accessControl.errors.loadAudit")));
       setResult(body.data);
-      if (focus?.eventId && body.data.items.some((item) => item.id === focus.eventId)) setExpanded(focus.eventId);
-    } catch (caught) { setError(caught instanceof Error ? caught.message : t("accessControl.errors.loadAudit")); }
-    finally { setLoading(false); }
-  }, [focus, invalidDateRange, query, t]);
+      if (focusEventId && body.data.items.some((item) => item.id === focusEventId)) setExpanded(focusEventId);
+    } catch (caught) {
+      if (controller.signal.aborted || requestSeq !== requestSeqRef.current) return;
+      if (caught instanceof Error && caught.name === "AbortError") return;
+      setError(caught instanceof Error ? caught.message : tRef.current("accessControl.errors.loadAudit"));
+    } finally {
+      if (requestSeq === requestSeqRef.current && !controller.signal.aborted) {
+        setLoading(false);
+      }
+    }
+  }, [focusEventId, invalidDateRange, query]);
   useEffect(() => {
     const timeoutId = setTimeout(() => { void load(); }, 0);
-    return () => clearTimeout(timeoutId);
+    return () => {
+      clearTimeout(timeoutId);
+      abortControllerRef.current?.abort();
+    };
   }, [load]);
+  useEffect(() => {
+    if (
+      debouncedFilters.actorId === actorId
+      && debouncedFilters.actionPrefix === actionPrefix
+      && debouncedFilters.entityType === entityType
+      && debouncedFilters.traceReference === traceReference
+    ) {
+      return;
+    }
+    const timeoutId = setTimeout(() => {
+      setDebouncedFilters({ actorId, actionPrefix, entityType, traceReference });
+      setPage(1);
+    }, 250);
+    return () => clearTimeout(timeoutId);
+  }, [actionPrefix, actorId, debouncedFilters, entityType, traceReference]);
   useEffect(() => {
     const timeoutId = setTimeout(() => setPage(1), 0);
     return () => clearTimeout(timeoutId);
-  }, [actionPrefix, actorId, capabilityKey, dateFrom, dateTo, entityType, focus?.entityId, traceReference]);
+  }, [capabilityKey, dateFrom, dateTo, focus?.entityId]);
   useEffect(() => {
     if (!focusActionPrefix && !focusEntityId && !focusEventId) return;
     const timeoutId = setTimeout(() => {
-      setActionPrefix(focusActionPrefix ?? "");
+      const nextPrefix = focusActionPrefix ?? "";
+      setActionPrefix(nextPrefix);
+      setDebouncedFilters((current) => (current.actionPrefix === nextPrefix ? current : { ...current, actionPrefix: nextPrefix }));
       setPage(1);
     }, 0);
     return () => clearTimeout(timeoutId);

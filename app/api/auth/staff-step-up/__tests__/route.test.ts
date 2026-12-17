@@ -47,7 +47,9 @@ describe('POST /api/auth/staff-step-up', () => {
     const response = await POST(request(approve));
     expect(response.status).toBe(200);
     expect((await response.json()).data.proofId).toBe('44444444-4444-4444-8444-444444444444');
-    expect(mocks.order).toEqual(['code', 'staff_password_matches', 'record_staff_step_up']);
+    expect(mocks.order).toEqual(['code', 'staff_password_matches', 'record_staff_step_up', 'touch_staff_session_activity']);
+    expect(mocks.serviceRpc).toHaveBeenCalledWith('touch_staff_session_activity', { p_user_id: USER, p_session_id: SESSION });
+    expect(response.headers.get('set-cookie')).toMatch(/staff_active_at=\d+\.\d+\.[A-Za-z0-9_-]+/);
     expect(mocks.verify).toHaveBeenCalledWith({ factorId: 'factor-1', code: '482913' });
     expect(mocks.serviceRpc).toHaveBeenCalledWith('staff_password_matches', { p_user_id: USER, p_password: staffPasswordKey('MyPass123') });
     expect(staffPasswordKey('MyPass123')).not.toBe('MyPass123');

@@ -39,6 +39,8 @@ describe("Home Featured Highlights sponsored analytics", () => {
 
   beforeAll(async () => {
     document = installTestDom();
+    // The hero looks for the customer header, which this test does not render.
+    Object.assign(document, { querySelector: () => null });
     ({ createRoot } = await import("react-dom/client"));
   });
   beforeEach(() => {
@@ -65,7 +67,7 @@ describe("Home Featured Highlights sponsored analytics", () => {
 
   it.skipIf(SHOW_FEATURED_HIGHLIGHTS)("renders nothing and records no sponsored impressions while Featured Highlights is hidden", async () => {
     const { CustomerHomeClient } = await import("@/app/customer/customer-home-client");
-    await act(async () => { root.render(<CustomerHomeClient highlightItems={[item("paid", "pl-1"), item("plain")]} forYouItems={[]} />); });
+    await act(async () => { root.render(<CustomerHomeClient highlightItems={[item("paid", "pl-1"), item("plain")]} />); });
     await act(async () => { vi.advanceTimersByTime(1_000); });
     expect(container.textContent).not.toContain("ui.home.featuredHighlights");
     expect(events()).toEqual([]);
@@ -75,9 +77,9 @@ describe("Home Featured Highlights sponsored analytics", () => {
   it.skipIf(!SHOW_FEATURED_HIGHLIGHTS)("records one impression per placement across re-renders and a click on a sponsored card only", async () => {
     const { CustomerHomeClient } = await import("@/app/customer/customer-home-client");
     const items = [item("paid", "pl-1"), item("plain")];
-    await act(async () => { root.render(<CustomerHomeClient highlightItems={items} forYouItems={[]} />); });
+    await act(async () => { root.render(<CustomerHomeClient highlightItems={items} />); });
     await act(async () => { vi.advanceTimersByTime(300); });
-    await act(async () => { root.render(<CustomerHomeClient highlightItems={[...items]} forYouItems={[]} />); });
+    await act(async () => { root.render(<CustomerHomeClient highlightItems={[...items]} />); });
     await act(async () => { vi.advanceTimersByTime(300); });
     expect(events()).toEqual([["/api/sponsored-placements/pl-1/events", "impression"]]);
 
@@ -93,7 +95,7 @@ describe("Home Featured Highlights sponsored analytics", () => {
     const { CustomerHomeClient } = await import("@/app/customer/customer-home-client");
     // Without matchMedia (no desktop query) a page holds 2 cards, so pl-3 sits on page 2.
     const items = [item("a", "pl-1"), item("b", "pl-2"), item("c", "pl-3")];
-    await act(async () => { root.render(<CustomerHomeClient highlightItems={items} forYouItems={[]} />); });
+    await act(async () => { root.render(<CustomerHomeClient highlightItems={items} />); });
     await act(async () => { vi.advanceTimersByTime(299); });
     expect(events()).toEqual([]);
     await act(async () => { vi.advanceTimersByTime(1); });
@@ -112,18 +114,19 @@ describe("Home Featured Highlights sponsored analytics", () => {
 
   it("zero campaigns shows the campaign empty card, not the hero", async () => {
     const { CustomerHomeClient } = await import("@/app/customer/customer-home-client");
-    await act(async () => { root.render(<CustomerHomeClient highlightItems={[]} forYouItems={[]} campaigns={[]} />); });
+    await act(async () => { root.render(<CustomerHomeClient highlightItems={[]} campaigns={[]} />); });
     expect(spotlight()).toHaveLength(1);
     expect(hero()).toHaveLength(0);
-    await act(async () => { root.render(<CustomerHomeClient highlightItems={[]} forYouItems={[]} campaigns={[fiesta]} />); });
+    await act(async () => { root.render(<CustomerHomeClient highlightItems={[]} campaigns={[fiesta]} />); });
     expect(spotlight()).toHaveLength(0);
     expect(hero()).toHaveLength(1);
-    expect(findElements(container, (element) => element.tagName === "H1").map((element) => element.textContent)).toEqual(["Pop-up Fiesta"]);
+    // The hero holds the page's one h1, visually hidden; the event title is its h2.
+    expect(findElements(container, (element) => element.tagName === "H1").map((element) => element.textContent)).toEqual(["ui.home.placesToGo"]);
   });
 
   it("renders no vendor sections", async () => {
     const { CustomerHomeClient } = await import("@/app/customer/customer-home-client");
-    await act(async () => { root.render(<CustomerHomeClient highlightItems={[]} forYouItems={[]} campaigns={[fiesta]} />); });
+    await act(async () => { root.render(<CustomerHomeClient highlightItems={[]} campaigns={[fiesta]} />); });
     const text = container.textContent ?? "";
     for (const heading of ["ui.home.eventFeaturedPartners", "ui.home.nearbyPartners", "ui.home.featuredPartners"]) expect(text).not.toContain(heading);
     expect(findElements(container, (element) => (element.getAttribute("href") ?? "").startsWith("/customer/vendors"))).toHaveLength(0);

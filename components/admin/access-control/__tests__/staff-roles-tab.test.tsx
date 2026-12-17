@@ -10,7 +10,7 @@ import {
   type TestElement,
 } from "@/components/shared/__tests__/render-test-dom";
 
-const mocks = vi.hoisted(() => ({ fetch: vi.fn(), t: (key: string) => key }));
+const mocks = vi.hoisted(() => ({ fetch: vi.fn(), requestStepUp: vi.fn(), t: (key: string) => key }));
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: mocks.t, i18n: { resolvedLanguage: "en" } }),
@@ -33,6 +33,12 @@ vi.mock("@/components/providers/app-dialog", () => ({
     prompt: vi.fn().mockResolvedValue(null),
     confirm: vi.fn().mockResolvedValue(true),
     alert: vi.fn().mockResolvedValue(undefined),
+  }),
+}));
+vi.mock("@/components/admin/staff-step-up", () => ({
+  useStaffStepUp: () => ({
+    requestStepUp: mocks.requestStepUp,
+    stepUpDialog: null,
   }),
 }));
 vi.mock("@/components/admin/confirm-dialog", () => ({
@@ -127,6 +133,7 @@ describe("StaffRolesTab", () => {
   beforeEach(() => {
     roleAssignments = [];
     mocks.fetch.mockReset();
+    mocks.requestStepUp.mockReset().mockResolvedValue({ proofId: null });
     vi.stubGlobal("fetch", mocks.fetch);
     mocks.fetch.mockImplementation(async (url: string, init?: RequestInit) => {
       if (url.startsWith("/api/admin/access-control/staff-employees?")) {

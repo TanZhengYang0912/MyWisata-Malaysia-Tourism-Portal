@@ -44,6 +44,11 @@ describe("platform branding contract", () => {
     expect(read("app/customer/layout.tsx")).toContain("/branding/mylawatan-logo-transparent.png?v=7");
   });
 
+  it("loads the Fraunces optical-size axis so large display titles use the display cut", () => {
+    // User, 2026-12-17: without opsz, 72 px titles use the 14 px cut and run about 10% wider than the approved sample.
+    expect(layoutSource).toMatch(/Fraunces\(\{[^}]*axes: \["opsz"\]/);
+  });
+
   it("exposes the MYLawatan browser title and App Router icon", () => {
     expect(layoutSource).toContain('title: "MYLawatan — Malaysia Tourism Portal"');
     expect(layoutSource).toContain("metadataBase");

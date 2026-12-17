@@ -1,7 +1,7 @@
 import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
 import { normalizeVendorBusinessTypes, vendorUpdateSchema } from '@/lib/validation/vendor-schemas';
 import { authorizeVendor } from '@/lib/vendor-authorization';
-import { auditAndNotify } from '@/lib/audit';
+import { AuditPersistenceError, requireAuditAndNotify } from '@/lib/audit';
 import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ vendorId: string }> }
@@ -120,7 +120,20 @@ export async function PATCH(request: Request, { params }: Props) {
     logo_url: before.logo_url,
     cover_url: before.cover_url,
   };
-  await auditAndNotify({ action: 'vendor.profile_updated', entityType: 'vendor', entityId: vendorId, beforeData: beforeSnapshot, afterData: effectiveUpdate });
+  try {
+    await requireAuditAndNotify({
+      action: 'vendor.profile_updated',
+      entityType: 'vendor',
+      entityId: vendorId,
+      beforeData: beforeSnapshot,
+      afterData: effectiveUpdate,
+    });
+  } catch (auditError) {
+    if (auditError instanceof AuditPersistenceError) {
+      return apiFail('AUDIT_UNAVAILABLE', 'Unable to record vendor profile audit event', 503);
+    }
+    throw auditError;
+  }
   revalidatePublicCatalogue({ vendors: true, vendorMedia: true });
   return apiOk(data);
 }

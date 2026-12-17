@@ -34,7 +34,7 @@ describe("customer home state row", () => {
       renderErrors.push(args);
     });
     const markup = renderToStaticMarkup(
-      <CustomerHomeClient highlightItems={[]} forYouItems={[]} />,
+      <CustomerHomeClient highlightItems={[]} />,
     );
     const unexpectedRenderErrors = renderErrors.filter(
       ([message, ...values]) => !(
@@ -55,40 +55,31 @@ describe("customer home state row", () => {
     expect(markup).not.toContain("ui.home.experienceCount");
 
     const stateSection = markup.match(
-      /<section aria-labelledby="home-states-heading"[\s\S]*?<\/section>/,
+      /<section[^>]*aria-labelledby="home-states-heading"[\s\S]*?<\/section>/,
     )?.[0] ?? "";
     const firstPageDestinations = ["Kuala Lumpur", "Penang", "Sabah", "Melaka"];
     const destinationPositions = firstPageDestinations.map((destination) =>
-      stateSection.indexOf(`>${destination}</a>`),
+      stateSection.indexOf(`>${destination}</h3>`),
     );
 
     expect(stateSection).toContain('href="/customer/explore"');
     expect(stateSection).not.toContain('aria-label="ui.home.viewDestination"');
-    expect(stateSection.match(/<a\b(?=[^>]*href="\/customer\/destination\/)(?=[^>]*data-card-link)[^>]*>/g)).toHaveLength(MALAYSIA_DESTINATIONS.length);
+    expect(stateSection.match(/<a\b(?=[^>]*href="\/customer\/destination\/)[^>]*>/g)).toHaveLength(MALAYSIA_DESTINATIONS.length);
     expect(destinationPositions.every((position) => position >= 0)).toBe(true);
     expect(destinationPositions).toEqual([...destinationPositions].sort((left, right) => left - right));
   });
 
-  it("offers a direct Saved toggle on every visible state card", () => {
+  it("has no save toggle on the state cards", () => {
     const markup = renderToStaticMarkup(
-      <CustomerHomeClient highlightItems={[]} forYouItems={[]} />,
+      <CustomerHomeClient highlightItems={[]} />,
     );
-    const stateSection = markup.match(
-      /<section aria-labelledby="home-states-heading"[\s\S]*?<\/section>/,
-    )?.[0] ?? "";
-    const saveLabels = Array.from(
-      stateSection.matchAll(/aria-label="(ui\.map\.(?:saveToAtlas|savedToAtlas))"/g),
-      ([, label]) => label,
-    );
-
-    expect(saveLabels).toHaveLength(MALAYSIA_DESTINATIONS.length);
-    expect(saveLabels[0]).toBe("ui.map.saveToAtlas");
-    expect(saveLabels[1]).toBe("ui.map.savedToAtlas");
+    // Removed from Home in the approved B2 Home (Q5); saving a state stays on the map and its preview.
+    expect(markup).not.toMatch(/ui\.map\.(?:saveToAtlas|savedToAtlas)/);
   });
 
   it("uses the refreshed local photography for the first four destinations", () => {
     const markup = renderToStaticMarkup(
-      <CustomerHomeClient highlightItems={[]} forYouItems={[]} />,
+      <CustomerHomeClient highlightItems={[]} />,
     );
 
     expect(markup).toContain("kuala-lumpur-home.webp");
@@ -114,9 +105,9 @@ describe("customer home state row", () => {
 
   it("shows a photo on every state card", () => {
     const markup = renderToStaticMarkup(
-      <CustomerHomeClient highlightItems={[]} forYouItems={[]} />,
+      <CustomerHomeClient highlightItems={[]} />,
     );
-    const stateSection = markup.match(/<section aria-labelledby="home-states-heading"[\s\S]*?<\/section>/)?.[0] ?? "";
+    const stateSection = markup.match(/<section[^>]*aria-labelledby="home-states-heading"[\s\S]*?<\/section>/)?.[0] ?? "";
 
     expect(stateSection.match(/<img\b/g)).toHaveLength(MALAYSIA_DESTINATIONS.length);
   });

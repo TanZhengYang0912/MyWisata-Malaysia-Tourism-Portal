@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { STAFF_ACTIVITY_PATH, STAFF_IDLE_MS } from "@/lib/auth/staff-idle";
+import { STAFF_ACTIVITY_PATH, STAFF_IDLE_MS } from "@/lib/auth/staff-idle-config";
 import { createClient } from "@/lib/supabase/client";
 
 const LAST_INPUT_KEY = "staff-last-input";

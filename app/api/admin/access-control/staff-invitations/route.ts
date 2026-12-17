@@ -8,7 +8,7 @@ import {
 import {
   deliverPreparedInvitation,
   invitationFailure,
-  preparedInvitation,
+  preparedInvitationWithReceipt,
 } from "@/lib/staff-invitations/route-helpers";
 import { mutationReceipt } from "@/app/api/admin/access-control/_shared";
 import { requireStaffRoleManagementSuperAdmin } from "@/lib/staff-permissions/server";
@@ -82,7 +82,7 @@ export async function POST(request: Request) {
   const token = createStaffInvitationToken();
   const tokenHash = hashStaffInvitationToken(token);
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
-  const { data, error } = await db.rpc("prepare_staff_invitation", {
+  const { data, error } = await db.rpc("prepare_staff_invitation_with_receipt", {
     p_invited_email: normalizeStaffInvitationEmail(parsed.data.email),
     p_staff_role_id: parsed.data.staffRoleId,
     p_reason: parsed.data.reason,
@@ -91,8 +91,9 @@ export async function POST(request: Request) {
   });
   if (error) return invitationFailure(error.message);
 
-  const prepared = preparedInvitation(data);
-  if (!prepared) return apiFail("STAFF_INVITATION_FAILED", "Unable to prepare the staff invitation", 500);
+  const receipt = preparedInvitationWithReceipt(data);
+  if (!receipt) return apiFail("STAFF_INVITATION_FAILED", "Unable to prepare the staff invitation", 500);
+  const { prepared, auditEventId } = receipt;
   const delivery = await deliverPreparedInvitation(db, prepared, token, tokenHash);
   const deliveryStatus = !delivery.finalized ? "sending" : delivery.sent ? "sent" : "failed";
   return mutationReceipt(db, user.id, "staff.invitation.created", prepared.id, {
@@ -100,5 +101,5 @@ export async function POST(request: Request) {
     status: prepared.status,
     deliveryStatus,
     expiresAt: prepared.expires_at,
-  }, delivery.sent && delivery.finalized ? 201 : 202);
+  }, delivery.sent && delivery.finalized ? 201 : 202, auditEventId);
 }

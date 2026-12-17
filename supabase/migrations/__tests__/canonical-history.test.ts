@@ -46,8 +46,16 @@ const approvedForwardMigrations = [
   "20261214090000_payment_live_provenance_and_hold_safety.sql",
   "20261214150000_payment_withdrawal_audit_fixes.sql",
   "20261214160000_event_location_place.sql",
+  "20261214200000_seed_federal_territory_region_images.sql",
   "20261214220000_profile_recommendation_security_hardening.sql",
   "20261215020000_payment_withdrawal_security_and_state_hardening.sql",
+  "20261215100000_admin_platform_sales.sql",
+  "20261215190000_harden_is_admin_and_rls_boundaries.sql",
+  "20261215191000_harden_audit_kyc_provenance_and_governance.sql",
+  "20261215192000_atomic_audit_rpcs_idle_and_receipts.sql",
+  "20261215221500_harden_toyyibpay_and_wallet_adjustment.sql",
+  "20261216001500_harden_cart_checkout_and_toyyibpay_recovery.sql",
+  "20261216022500_outlet_manager_invitation_delivery_state.sql",
 ];
 
 function migrationFiles() {

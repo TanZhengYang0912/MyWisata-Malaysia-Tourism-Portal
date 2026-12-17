@@ -22,8 +22,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({}) }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { resolvedLanguage: "en" } }) }));
 // Toolbar controls have their own providers; this test exercises the real role-filtered layout.
-vi.mock("@/components/shared/appearance-control", () => ({ AppearanceControl: () => null }));
-vi.mock("@/components/shared/language-switcher", () => ({ LanguageSwitcher: () => null }));
+vi.mock("@/components/layout/vendor-preferences-menu", () => ({ VendorPreferencesMenu: () => null }));
 
 import AdminLayout from "@/app/admin/layout";
 
@@ -63,6 +62,16 @@ describe("admin navigation role rendering", () => {
     mocks.role = "approver";
     mocks.pathname = "/admin/withdrawals";
     mocks.staffModules = [moduleFor("/admin/withdrawals", 0)];
+  });
+
+  it("wraps the admin area in the shared vendor portal look", () => {
+    const markup = renderLayout();
+    expect(markup).toContain('class="vendor-portal flex h-screen overflow-hidden bg-sidebar"');
+    expect(markup).toContain('data-vp-shell="admin"');
+    expect(markup).toContain('data-vp-material="solid"');
+    expect(markup).toContain('data-vendor-canvas="true"');
+    expect(markup).toContain('data-vendor-topbar="true"');
+    expect(markup).toContain('class="vp-route-enter min-w-0"');
   });
 
   it("withholds page content until staff verification completes", () => {

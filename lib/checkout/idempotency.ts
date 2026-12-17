@@ -36,12 +36,27 @@ export function normalizeCheckoutRequest(input: CheckoutRequest): NormalizedChec
   };
 }
 
+export type CheckoutLineSnapshot = {
+  cartItemId: string;
+  quantity: number;
+  unitPrice: number;
+  nights: number;
+  outletId: string | null;
+};
+
 export function buildCheckoutRequestHash(input: NormalizedCheckoutRequest & {
   subject?: unknown;
   contact?: unknown;
   stayLineDetails?: { cartItemId: string; stayDetails: StayBookingDetails }[];
+  lineSnapshots?: CheckoutLineSnapshot[];
 }): string {
-  return createHash("sha256").update(JSON.stringify(input)).digest("hex");
+  const normalized = input.lineSnapshots
+    ? {
+      ...input,
+      lineSnapshots: [...input.lineSnapshots].sort((a, b) => a.cartItemId.localeCompare(b.cartItemId)),
+    }
+    : input;
+  return createHash("sha256").update(JSON.stringify(normalized)).digest("hex");
 }
 
 export function createIdempotencyKey(): string {

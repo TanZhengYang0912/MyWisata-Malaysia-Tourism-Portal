@@ -9,6 +9,7 @@ type AdminQueueSummaryContextValue = {
   error: boolean;
   refresh: () => void;
   staffModules?: readonly StaffModule[];
+  staffPermissionKeys?: readonly string[];
 };
 
 const AdminQueueSummaryContext = createContext<AdminQueueSummaryContextValue>({

@@ -97,6 +97,8 @@ const priorTaskFiles = new Set([
   'app/vendor/scanner/page.tsx',
   'components/layout/portal-sidebar.tsx',
   'components/layout/vendor-portal-shell.tsx',
+  // Shared portal look hook split out of vendor-portal-shell; renders no copy.
+  'components/layout/portal-look.tsx',
   'components/layout/vendor-sidebar.tsx',
   'components/vendor/compact-filter-bar.tsx',
   'components/shared/pagination.tsx',

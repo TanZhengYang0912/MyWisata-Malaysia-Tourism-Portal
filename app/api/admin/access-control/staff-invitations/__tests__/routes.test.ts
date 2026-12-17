@@ -78,7 +78,7 @@ describe("staff invitation administration routes", () => {
     mocks.listAccessControlState.mockResolvedValue({ generation: 4 });
     mocks.getAccessControlGeneration.mockResolvedValue(4);
     mocks.rpc
-      .mockResolvedValueOnce({ data: PREPARED, error: null })
+      .mockResolvedValueOnce({ data: { data: PREPARED, auditEventId: "audit-1" }, error: null })
       .mockResolvedValueOnce({ data: null, error: null });
   });
 
@@ -106,7 +106,7 @@ describe("staff invitation administration routes", () => {
     const body = await response.json();
 
     expect(response.status).toBe(201);
-    expect(mocks.rpc.mock.calls[0][0]).toBe("prepare_staff_invitation");
+    expect(mocks.rpc.mock.calls[0][0]).toBe("prepare_staff_invitation_with_receipt");
     expect(mocks.rpc.mock.calls[1]).toEqual(["finalize_staff_invitation_delivery", expect.objectContaining({
       p_invitation_id: INVITATION_ID,
       p_succeeded: true,
@@ -223,16 +223,16 @@ describe("staff invitation administration routes", () => {
     }), { params: Promise.resolve({ invitationId: INVITATION_ID }) });
     expect(resent.status).toBe(200);
     expect((await resent.json()).data).toMatchObject({ action: "staff.invitation.resent", entityId: INVITATION_ID, auditEventId: "audit-1" });
-    expect(mocks.rpc.mock.calls[0][0]).toBe("prepare_staff_invitation_resend");
+    expect(mocks.rpc.mock.calls[0][0]).toBe("prepare_staff_invitation_resend_with_receipt");
 
     mocks.rpc.mockReset();
-    mocks.rpc.mockResolvedValue({ data: null, error: null });
+    mocks.rpc.mockResolvedValue({ data: { auditEventId: "audit-1" }, error: null });
     const revoked = await revoke(request(`/api/admin/access-control/staff-invitations/${INVITATION_ID}/revoke`, {
       reason: "Employee no longer requires the invitation",
     }), { params: Promise.resolve({ invitationId: INVITATION_ID }) });
     expect(revoked.status).toBe(200);
     expect((await revoked.json()).data).toMatchObject({ action: "staff.invitation.revoked", entityId: INVITATION_ID, auditEventId: "audit-1" });
-    expect(mocks.rpc).toHaveBeenCalledWith("revoke_staff_invitation", {
+    expect(mocks.rpc).toHaveBeenCalledWith("revoke_staff_invitation_with_receipt", {
       p_invitation_id: INVITATION_ID,
       p_reason: "Employee no longer requires the invitation",
     });

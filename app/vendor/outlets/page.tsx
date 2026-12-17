@@ -17,7 +17,7 @@ import { VendorListFilters } from '@/components/vendor/vendor-list-filters';
 import CompactThumbnail from '@/components/vendor/compact-thumbnail';
 import { Pagination as SharedPagination } from '@/components/shared/pagination';
 import BatchActionBar from '@/components/vendor/batch-action-bar';
-import OutletManagerPanel from '@/components/vendor/outlet-manager-panel';
+import OutletManagerPanel, { type PendingOutletManagerInvitation } from '@/components/vendor/outlet-manager-panel';
 const OutletPageBuilder = dynamic(
   () => import('@/components/vendor/outlet-page-builder'),
   {
@@ -90,7 +90,7 @@ interface OutletData {
   wheelchair_accessible?: boolean | null;
   pet_friendly?: boolean | null;
   manager?: { id: string; fullName: string; email: string } | null;
-  pendingInvitation?: { email: string; expiresAt: string } | null;
+  pendingInvitation?: PendingOutletManagerInvitation | null;
 }
 interface Pagination {
   page: number;
@@ -899,11 +899,18 @@ export default function VendorOutletsPage() {
               <h3 id="outlet-team-heading" className="text-sm font-semibold text-foreground">{t('ui.outlets.sectionTeam')}</h3>
               <div className="mt-2">
                 <OutletManagerPanel
+                  key={selectedOutlet.id}
                   vendorId={vendorId}
                   outletId={selectedOutlet.id}
                   outletName={outletShortName(selectedOutlet.name)}
                   manager={selectedOutlet.manager}
                   pendingInvitation={selectedOutlet.pendingInvitation}
+                  onInvitationChanged={(pendingInvitation) => {
+                    setSelectedOutlet((current) => current?.id === selectedOutlet.id ? { ...current, pendingInvitation } : current);
+                    setOutlets((current) => current.map((outlet) =>
+                      outlet.id === selectedOutlet.id ? { ...outlet, pendingInvitation } : outlet,
+                    ));
+                  }}
                   onChanged={() => {
                     setSelectedOutlet(null);
                     loadOutlets(pagination.page);

@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   serviceRpc: vi.fn(),
   toyyibpayConfigured: vi.fn(() => true),
   toyyibpayEvidence: vi.fn(),
+  toyyibpayDeactivate: vi.fn(async (_billCode: string): Promise<'deactivated' | 'unavailable'> => 'deactivated'),
 }));
 
 vi.mock('@/lib/supabase/server', () => ({
@@ -50,6 +51,9 @@ vi.mock('@/lib/payments/toyyibpay', () => ({
     }
     getPaymentEvidence(billCode: string) {
       return mocks.toyyibpayEvidence(billCode);
+    }
+    deactivateBill(billCode: string) {
+      return mocks.toyyibpayDeactivate(billCode);
     }
   },
 }));
@@ -137,12 +141,57 @@ describe('resolveCheckoutSubject guest ToyyibPay hold protection', () => {
     expect(mocks.serviceRpc).not.toHaveBeenCalledWith('guest_cancel_checkout', expect.anything());
   });
 
-  it('cancels a guest ToyyibPay hold once bill verification confirms unpaid', async () => {
+  it('skips cancelling a guest ToyyibPay hold when live bill evidence confirms pending (2 or 4)', async () => {
+    setupGuestHold({});
+    mocks.toyyibpayEvidence.mockResolvedValue({
+      status: 'pending',
+      rawStatus: '4',
+      externalReference: SESSION_ID,
+      amountSen: 12000,
+    });
+
+    await resolveCheckoutSubject(new Request('https://app.example/api/checkout/prepare', { method: 'POST' }));
+
+    expect(mocks.serviceRpc).not.toHaveBeenCalledWith('guest_cancel_checkout', expect.anything());
+  });
+
+  it('skips cancelling a guest ToyyibPay hold when ToyyibPay is unconfigured or evidence mismatches', async () => {
+    setupGuestHold({});
+    mocks.toyyibpayConfigured.mockReturnValueOnce(false);
+
+    await resolveCheckoutSubject(new Request('https://app.example/api/checkout/prepare', { method: 'POST' }));
+    expect(mocks.serviceRpc).not.toHaveBeenCalledWith('guest_cancel_checkout', expect.anything());
+
+    mocks.toyyibpayConfigured.mockReturnValue(true);
+    mocks.toyyibpayEvidence.mockResolvedValueOnce({
+      status: 'failed',
+      rawStatus: '3',
+      externalReference: 'wrong-session',
+      amountSen: 12000,
+    });
+
+    await resolveCheckoutSubject(new Request('https://app.example/api/checkout/prepare', { method: 'POST' }));
+    expect(mocks.serviceRpc).not.toHaveBeenCalledWith('guest_cancel_checkout', expect.anything());
+  });
+
+  it('skips cancelling a guest ToyyibPay hold when bill deactivation is unavailable', async () => {
+    setupGuestHold({});
+    mocks.toyyibpayEvidence.mockResolvedValue(null);
+    mocks.toyyibpayDeactivate.mockResolvedValueOnce('unavailable');
+
+    await resolveCheckoutSubject(new Request('https://app.example/api/checkout/prepare', { method: 'POST' }));
+
+    expect(mocks.toyyibpayDeactivate).toHaveBeenCalledWith('bill1234');
+    expect(mocks.serviceRpc).not.toHaveBeenCalledWith('guest_cancel_checkout', expect.anything());
+  });
+
+  it('deactivates and cancels a guest ToyyibPay hold once bill verification confirms unpaid', async () => {
     setupGuestHold({});
     mocks.toyyibpayEvidence.mockResolvedValue(null);
 
     await resolveCheckoutSubject(new Request('https://app.example/api/checkout/prepare', { method: 'POST' }));
 
+    expect(mocks.toyyibpayDeactivate).toHaveBeenCalledWith('bill1234');
     expect(mocks.serviceRpc).toHaveBeenCalledWith('guest_cancel_checkout', {
       p_checkout_session_id: SESSION_ID,
       p_guest_subject_id: GUEST_SUBJECT_ID,

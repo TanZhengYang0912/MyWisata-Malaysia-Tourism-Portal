@@ -66,12 +66,17 @@ vi.mock("@/lib/vendor/hotel-profile", () => ({
   getPendingHotelProfile: vi.fn(async () => state.pending),
   upsertPendingHotelProfile: vi.fn(async (_db: unknown, input: { profile: Record<string, unknown> }) => { state.upserts.push(input); return { id: "s1", created: true }; }),
 }));
-vi.mock("@/lib/audit", () => ({
-  recordAudit: vi.fn(async (audit: Record<string, unknown>) => {
+vi.mock("@/lib/audit", () => {
+  const fn = vi.fn(async (audit: Record<string, unknown>) => {
     state.audits.push(audit);
     return { audit_id: "a1", notification_ids: [], notification_count: 0 };
-  }),
-}));
+  });
+  return {
+    AuditPersistenceError: class AuditPersistenceError extends Error {},
+    recordAudit: fn,
+    requireRecordAudit: fn,
+  };
+});
 
 const route = await import("../route");
 const params = { params: Promise.resolve({ vendorId: "v1", outletId: "o1" }) };

@@ -188,4 +188,26 @@ describe("StaffModulesPanel is_system lock and centered confirmation", () => {
     expect(activeCheckbox.hasAttribute("disabled") || activeCheckbox.disabled).toBe(false);
     expect(permCheckboxes.every((checkbox) => !(checkbox.hasAttribute("disabled") || checkbox.disabled))).toBe(true);
   });
+
+  it("requires step-up verification before saving a staff module", async () => {
+    const denyStepUp = vi.fn().mockResolvedValue(false);
+    await act(async () => {
+      root.render(<StaffModulesPanel modules={[systemModule, customModule]} permissions={permissions} groups={[]} onSaved={mocks.onSaved} onRequestStepUp={denyStepUp} />);
+    });
+    const editButtons = findElements(container, (el) => el.tagName === "BUTTON" && el.textContent === "admin:accessControl.staffModules.edit");
+    await act(async () => {
+      editButtons[1].dispatchEvent(new TestEvent("click", { bubbles: true }));
+    });
+    const reason = findOne(container, byName("module-reason"));
+    await act(async () => {
+      setControlValue(reason, "Update custom ops module metadata");
+    });
+    const saveButton = findOne(container, (el) => el.tagName === "BUTTON" && el.textContent === "admin:accessControl.staffModules.update");
+    await act(async () => {
+      saveButton.dispatchEvent(new TestEvent("click", { bubbles: true }));
+      await Promise.resolve();
+    });
+    expect(denyStepUp).toHaveBeenCalledTimes(1);
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
 });

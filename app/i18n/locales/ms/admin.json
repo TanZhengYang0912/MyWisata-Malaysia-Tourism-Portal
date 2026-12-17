@@ -2,7 +2,7 @@
   "shell": {
     "panel": "Panel pentadbir",
     "signedInAs": "Log masuk sebagai",
-    "portal": "Portal Vendor",
+    "portal": "Portal Admin",
     "brand": "Pelancongan Malaysia",
     "navigation": "Navigasi portal",
     "context": {
@@ -47,7 +47,7 @@
     "Sponsored Placements": "Iklan Ditaja",
     "Promotion Campaigns": "Acara",
     "Orders": "Pesanan",
-    "Event Promos": "Iklan Acara",
+    "Event Promos": "Iklan Luar",
     "Event Registrations": "Gerai Acara",
     "Announcements": "Pengumuman",
     "System Settings": "Tetapan Sistem",
@@ -1549,7 +1549,26 @@
     "walletPending_other": "{{count}} permintaan memerlukan keputusan, dengan {{amount}} dalam semakan.",
     "someSourcesUnavailable": "Sesetengah sumber tidak tersedia",
     "queueUnavailable": "Data barisan tidak tersedia buat sementara waktu",
-    "staleData": "Muat semula gagal. Memaparkan hasil terakhir yang berjaya."
+    "staleData": "Muat semula gagal. Memaparkan hasil terakhir yang berjaya.",
+    "platform": {
+      "title": "Prestasi platform",
+      "sales": "Jualan platform",
+      "activeVendors": "Vendor aktif",
+      "rangeLabel": "Julat",
+      "ranges": {
+        "12m": "12 bulan",
+        "30d": "30 hari",
+        "7d": "7 hari"
+      },
+      "error": "Jualan platform tidak dapat dimuatkan."
+    },
+    "spotlight": {
+      "title": "Acara semasa dan akan datang",
+      "empty": "Tiada acara semasa atau akan datang.",
+      "pendingBooths": "{{count}} gerai menunggu semakan",
+      "pendingBooths_one": "{{count}} gerai menunggu semakan",
+      "pendingBooths_other": "{{count}} gerai menunggu semakan"
+    }
   },
   "kyc": {
     "accessibility": {
@@ -3999,9 +4018,19 @@
       "slugLocked": "Alamat ditetapkan sebaik sahaja acara diterbitkan, supaya pautan dan kod QR yang dikongsi terus berfungsi:",
       "replacePoster": "Ganti poster",
       "liveSaveConfirm": "Acara ini sedang aktif. Simpan perubahan ini dan paparkan kepada pelanggan sekarang?",
-      "liveSaved": "Perubahan disimpan dan kini aktif"
+      "liveSaved": "Perubahan disimpan dan kini aktif",
+      "hints": {
+        "summary": "Gunakan 10–240 aksara.",
+        "description": "Gunakan 10–5000 aksara."
+      }
     },
     "locations": {
+      "dialogSubtitle_one": "{{title}} · {{count}} lokasi",
+      "dialogSubtitle_other": "{{title}} · {{count}} lokasi",
+      "capacityNotSet": "Kapasiti belum ditetapkan",
+      "capacityShort": "{{occupied}}/{{capacity}} gerai",
+      "more": "Lagi tindakan untuk {{name}}",
+      "back": "Kembali ke lokasi",
       "changeReason": "Sebab perubahan",
       "impact": "Tempahan terjejas: {{affectedReservations}} · Vendor: {{affectedVendors}} · Slot tidak serasi: {{incompatibleSlots}}",
       "previewConfirm": "Perubahan ini akan memaklumkan {{affectedVendors}} pemilik vendor. Simpan aturan ini?",
@@ -4030,7 +4059,6 @@
         "SETUP_STARTED": "Permohonan tidak boleh dibuka semula selepas persediaan bermula."
       },
       "title": "Lokasi",
-      "description": "Setiap lokasi mempunyai tarikh dan waktu harian tersendiri. Vendor mendaftar mengikut lokasi.",
       "empty": "Belum ada lokasi. Tambah sekurang-kurangnya satu sebelum menerbitkan.",
       "add": "Tambah lokasi",
       "edit": "Sunting",
@@ -4068,7 +4096,6 @@
       "maxStalls": "Maksimum gerai disahkan",
       "capacityUnconfirmed": "Kapasiti belum disahkan. Sahkan kapasiti sebelum meluluskan peniaga.",
       "capacitySummary": "{{occupied}} / {{capacity}} gerai digunakan · {{remaining}} tersedia",
-      "reviewCounts": "{{pending}} menunggu semakan · {{corrections}} menunggu pembetulan",
       "intakeOpen": "Menerima permohonan baharu",
       "intakeClosed": "Permohonan baharu ditutup",
       "acceptApplications": "Terima permohonan peniaga baharu",
@@ -4082,7 +4109,8 @@
       "placeNone": "Bukan di tempat tersenarai",
       "scheduleHeading": "2. Tarikh dan waktu harian",
       "intakeHeading": "3. Permohonan vendor dan persediaan",
-      "missingFields": "Lengkapkan atau betulkan: {{fields}}"
+      "missingFields": "Lengkapkan atau betulkan: {{fields}}",
+      "newLocation": "Lokasi baharu {{number}}"
     },
     "list": {
       "title": "Aliran kerja acara",
@@ -4093,10 +4121,14 @@
       "search": "Cari tajuk acara atau alamat halaman",
       "statusFilter": "Status kelulusan",
       "scheduleLabel": "Jadual operasi",
-      "dateFrom": "Bertindih dari",
-      "dateTo": "Bertindih hingga",
-      "noMatches": "Tiada acara sepadan dengan penapis",
-      "scheduleLine": "Jadual operasi: {{status}}"
+      "dates": "Tarikh",
+      "anyDates": "Sebarang tarikh",
+      "clearDates": "Kosongkan tarikh",
+      "chooseDates": "Pilih tarikh",
+      "previousMonth": "Bulan sebelumnya",
+      "nextMonth": "Bulan seterusnya",
+      "done": "Selesai",
+      "noMatches": "Tiada acara sepadan dengan penapis"
     },
     "states": {
       "loading": "Memuatkan acara…",
@@ -4112,13 +4144,15 @@
       "archived": "Diarkibkan"
     },
     "actions": {
-      "edit": "Edit draf",
+      "edit": "Sunting",
+      "more": "Lagi tindakan untuk {{title}}",
       "submit": "Terbitkan",
       "approve": "Luluskan",
       "reject": "Minta perubahan",
       "pause": "Jeda tempahan baharu",
       "resume": "Sambung semula",
-      "archive": "Arkibkan"
+      "archive": "Arkibkan",
+      "newEvent": "Acara baharu"
     },
     "prompts": {
       "rejectReason": "Terangkan perubahan yang diperlukan dalam sekurang-kurangnya 10 aksara.",
@@ -4143,9 +4177,22 @@
       "operating": "Sedang dibuka",
       "between_sessions": "Antara sesi operasi",
       "ended": "Tamat"
+    },
+    "booths": {
+      "toggle": "Gerai ({{count}})",
+      "toggle_one": "Gerai ({{count}})",
+      "toggle_other": "Gerai ({{count}})",
+      "pending": "{{count}} menunggu",
+      "truncated": "Menunjukkan 500 gerai pertama.",
+      "pending_one": "{{count}} menunggu",
+      "pending_other": "{{count}} menunggu"
+    },
+    "filters": {
+      "notEnded": "Belum tamat"
     }
   },
   "eventRegistrations": {
+    "refreshNow": "Muat semula",
     "changeStall": "Tukar nombor gerai",
     "stallNumberLabel": "Nombor gerai baharu",
     "changeReason": "Sebab perubahan",

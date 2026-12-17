@@ -100,6 +100,10 @@ export async function processRefund({ service, walletDb, refundId, actorId, note
         p_actor_id: actorId,
       });
       if (error) {
+        const rawMessage = error.message ?? '';
+        if (rawMessage.includes('super_admin_required')) {
+          return { ok: false, code: 'FORBIDDEN', message: 'Super Admin access required', status: 403 };
+        }
         console.error('[process-refund] restore wallet-funded order failed:', error);
         return { ok: false, code: 'REFUND_FAILED', message: 'Unable to restore wallet-funded order', status: 409 };
       }
@@ -131,6 +135,10 @@ export async function processRefund({ service, walletDb, refundId, actorId, note
         p_note: note ?? null,
       });
       if (outcomeError) {
+        const rawMessage = outcomeError.message ?? '';
+        if (rawMessage.includes('super_admin_required')) {
+          return { ok: false, code: 'FORBIDDEN', message: 'Super Admin access required', status: 403 };
+        }
         console.error('[process-refund] record_order_refund_provider_outcome failed:', outcomeError);
         return { ok: false, code: 'REFUND_FAILED', message: 'Unable to record Stripe refund outcome', status: 409 };
       }
@@ -153,6 +161,10 @@ export async function processRefund({ service, walletDb, refundId, actorId, note
     p_note: note ?? null,
   });
   if (manualError) {
+    const rawMessage = manualError.message ?? '';
+    if (rawMessage.includes('super_admin_required')) {
+      return { ok: false, code: 'FORBIDDEN', message: 'Super Admin access required', status: 403 };
+    }
     console.error('[process-refund] complete_manual_order_refund failed:', manualError);
     return { ok: false, code: 'REFUND_FAILED', message: 'Unable to record the manual refund', status: 409 };
   }

@@ -18,9 +18,9 @@ Allow a vendor owner to assign one primary manager to each outlet without requir
 
 1. Owner submits an email and outlet ID.
 2. Server verifies the owner owns the approved vendor and the outlet belongs to that vendor.
-3. Server revokes any previous pending invite for that outlet, stores a hashed token, and returns a shareable invitation URL.
-4. Invitee opens the URL, signs in or registers, and submits acceptance.
-5. Server verifies the token, expiry, invite email, outlet availability, and one-outlet-per-manager constraint.
+3. Server creates a pending invitation and sends a dedicated email using the configured public origin. A normal repeat request preserves the existing link. An explicit replacement names the previous invitation and warns that its link will stop working. The server stores the token hash and returns the link to the owner as a copy fallback.
+4. Invitee opens the URL, signs in or registers, and explicitly accepts. If signup requires email confirmation, the callback returns to the invitation.
+5. Server verifies the token, expiry, confirmed authentication email, outlet availability, and existing manager assignments. New assignments are serialized by outlet and account, including manual assignment and removal.
 6. Server creates the `outlet_managers` assignment and scoped `outlet_manager` role, then marks the invite accepted.
 
 ## Security decisions
@@ -36,4 +36,4 @@ Allow a vendor owner to assign one primary manager to each outlet without requir
 - The outlet panel gets an email field and `Invite manager` action.
 - After creation, the owner can copy the invitation link for the manager.
 - The panel shows pending invitation state and the assigned manager after acceptance.
-- Email delivery is intentionally not coupled to this implementation; the returned link supports the current demo and can be passed to an email provider later.
+- The panel distinguishes SMTP acceptance from unconfirmed delivery and supports copying the link from the creation response. It does not assume old invitations were emailed.

@@ -9,7 +9,6 @@ function source(path: string) {
 const entryPoints = [
   "app/login/page.tsx",
   "app/guest/layout.tsx",
-  "app/admin/layout.tsx",
 ];
 
 function renderedLanguageSwitcher(sourceText: string) {
@@ -31,6 +30,9 @@ describe("shared language entry points", () => {
 
     const vendor = source("components/layout/vendor-header.tsx");
     expect(vendor.match(/<VendorPreferencesMenu\b[^>]*\/>/g) ?? []).toHaveLength(1);
+    // Admin shares the vendor portal look and its preferences menu (language inside).
+    const adminLayout = source("app/admin/layout.tsx");
+    expect(adminLayout.match(/<VendorPreferencesMenu\b[^>]*\/>/g) ?? []).toHaveLength(1);
     const vendorPrefs = source("components/layout/vendor-preferences-menu.tsx");
     expect(vendorPrefs).toContain('from "@/components/shared/language-switcher"');
     expect(vendorPrefs).toContain("LANGUAGE_OPTIONS");
@@ -56,7 +58,8 @@ describe("shared language entry points", () => {
     expect(vendor).not.toContain("<AppearanceControl");
 
     const admin = source("app/admin/layout.tsx");
-    expect(admin).toMatch(/<header className="sticky top-0 z-40[\s\S]*?<LanguageSwitcher compact className="w-28" \/>[\s\S]*?<AppearanceControl \/>[\s\S]*?actions\.signOut/);
+    expect(admin).toMatch(/<header data-vendor-topbar="true" className="sticky top-0 z-40[\s\S]*?<VendorPreferencesMenu transparency={transparencyOption} \/>[\s\S]*?actions\.signOut/);
+    expect(admin).not.toContain("<LanguageSwitcher");
     expect(admin).not.toContain('AppearanceControl variant="sidebar-dark"');
   });
 

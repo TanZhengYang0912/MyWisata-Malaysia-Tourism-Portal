@@ -1,9 +1,11 @@
+import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { passwordSessionClaims, staffAssurance } from '@/lib/auth/staff-assurance';
+import { issueStaffActiveValue, STAFF_ACTIVE_COOKIE, staffActiveCookieOptions } from '@/lib/auth/staff-idle';
 import { splitPasswordAndCode, staffPasswordKey } from '@/lib/auth/staff-login-gate';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
-import { apiFail, apiOk, parseBody, databaseUuidSchema } from '@/lib/validation/schemas';
+import { apiFail, parseBody, databaseUuidSchema } from '@/lib/validation/schemas';
 import { walletReasonSchema } from '@/lib/validation/wallet-reason-schemas';
 
 export const dynamic = 'force-dynamic';
@@ -101,7 +103,10 @@ export async function POST(request: Request) {
     if (error) return rpcFailure(error.message ?? '');
     const proofId = typeof data?.proofId === 'string' ? data.proofId : null;
     if (parsed.data.operation !== 'manage' && !proofId) return fail('STAFF_STEP_UP_UNAVAILABLE', 503);
-    const response = apiOk({ proofId });
+    const { error: touchError } = await service.rpc('touch_staff_session_activity', { p_user_id: user.id, p_session_id: session.sessionId });
+    if (touchError) return rpcFailure(touchError.message ?? '');
+    const response = NextResponse.json({ data: { proofId }, error: null });
+    response.cookies.set(STAFF_ACTIVE_COOKIE, issueStaffActiveValue(), staffActiveCookieOptions());
     response.headers.set('Cache-Control', 'private, no-store');
     return response;
   } catch {

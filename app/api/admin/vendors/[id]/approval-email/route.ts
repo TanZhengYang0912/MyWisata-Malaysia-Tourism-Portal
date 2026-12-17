@@ -23,7 +23,7 @@ import { createServiceClient } from '@/lib/supabase/service';
 import { parseBody, apiOk, apiFail, databaseUuidSchema } from '@/lib/validation/schemas';
 import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { sendCustomVendorEmail } from '@/lib/email/sender';
-import { recordAudit } from '@/lib/audit';
+import { AuditPersistenceError, requireRecordAudit } from '@/lib/audit';
 
 const schema = z
   .object({
@@ -105,12 +105,28 @@ export async function POST(request: Request, { params }: Props) {
     return apiFail('EMAIL_SEND_FAILED', 'Could not send the approval email. Please try again.', 502);
   }
 
-  await recordAudit({
-    action: 'vendor.approval_email_sent',
-    entityType: 'vendor',
-    entityId: vendorId,
-    afterData: { approval_email_sent_at: sentAt },
-  });
+  try {
+    await requireRecordAudit({
+      action: 'vendor.approval_email_sent',
+      entityType: 'vendor',
+      entityId: vendorId,
+      afterData: { approval_email_sent_at: sentAt },
+    });
+  } catch (firstAuditError) {
+    try {
+      await requireRecordAudit({
+        action: 'vendor.approval_email_sent',
+        entityType: 'vendor',
+        entityId: vendorId,
+        afterData: { approval_email_sent_at: sentAt },
+      });
+    } catch (retryAuditError) {
+      if (retryAuditError instanceof AuditPersistenceError || firstAuditError instanceof AuditPersistenceError) {
+        return apiFail('AUDIT_UNAVAILABLE', 'Approval email was sent, but audit persistence failed', 503);
+      }
+      throw retryAuditError;
+    }
+  }
 
   return apiOk({ id: vendorId, approvalEmailSentAt: sentAt });
 }

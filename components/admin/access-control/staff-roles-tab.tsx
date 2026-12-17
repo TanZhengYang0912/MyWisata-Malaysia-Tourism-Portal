@@ -248,8 +248,8 @@ export function StaffRolesTab({ onMutation = () => undefined }: { onViewAudit?: 
     setSaving(true);
     setError("");
     try {
+      if (!(await requestStepUp({ operation: "manage" }))) return;
       const editing = Boolean(form.id);
-      if (editing && !(await requestStepUp({ operation: "manage" }))) return;
       const response = await fetch(
         editing ? `/api/admin/access-control/staff-roles/${form.id}` : "/api/admin/access-control/staff-roles",
         {
@@ -289,6 +289,7 @@ export function StaffRolesTab({ onMutation = () => undefined }: { onViewAudit?: 
     setSaving(true);
     setError("");
     try {
+      if (!(await requestStepUp({ operation: "manage" }))) return;
       const response = await fetch(`/api/admin/access-control/staff-roles/${assignmentRoleId}/assignments`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -541,8 +542,8 @@ export function StaffRolesTab({ onMutation = () => undefined }: { onViewAudit?: 
         </section>
       </div>
     </div>
-    <StaffEmployeesPanel generation={employeeGeneration} onMutation={onMutation} permissions={permissions} onChanged={load} />
-    <StaffModulesPanel modules={modules} permissions={permissions} groups={moduleGroups} onSaved={load} />
+    <StaffEmployeesPanel generation={employeeGeneration} onMutation={onMutation} permissions={permissions} onChanged={load} onRequestStepUp={() => requestStepUp({ operation: "manage" }).then(Boolean)} />
+    <StaffModulesPanel modules={modules} permissions={permissions} groups={moduleGroups} onSaved={load} onRequestStepUp={() => requestStepUp({ operation: "manage" }).then(Boolean)} />
     <AdminConfirmDialog open={confirmOpen} title={t("accessControl.staffRoles.confirmTitle")} description={t("accessControl.staffRoles.confirmDescription")} confirmLabel="accessControl.staffRoles.confirmSave" confirmationPhrase="CONFIRM" confirmationResetKey={JSON.stringify(form)} busy={saving} onCancel={() => setConfirmOpen(false)} onConfirm={() => void saveRole()} />
     <AdminConfirmDialog open={inviteConfirmOpen} title={t("accessControl.staffRoles.confirmInvitationTitle")} description={selectedInvitationRole ? <div className="space-y-2 text-sm"><p>{invitationEmail.trim()}</p><p className="font-semibold">{selectedInvitationRole.name}</p><ul>{selectedInvitationRole.permissionKeys.map((key) => <li key={key}>{permissionLabel(key)}</li>)}</ul><p>{invitationReason.trim()}</p></div> : t("accessControl.staffRoles.inviteHelp")} confirmLabel="accessControl.staffRoles.sendInvitation" confirmationPhrase="CONFIRM" confirmationResetKey={`${invitationEmail}|${selectedInvitationRole?.id ?? ""}|${invitationReason}`} busy={saving} onCancel={() => setInviteConfirmOpen(false)} onConfirm={() => void sendInvitation()} />
     <AdminConfirmDialog

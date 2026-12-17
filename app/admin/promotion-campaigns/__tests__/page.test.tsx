@@ -1,4 +1,5 @@
 import React, { act } from "react";
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { findElements, findOne, installTestDom, TestEvent, type TestDocument, type TestElement } from "@/components/shared/__tests__/render-test-dom";
@@ -7,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
   currentUser: { id: "creator-1" } as { id: string } | null,
   confirm: vi.fn(async () => true),
+  showFeedback: vi.fn(),
 }));
 
 vi.mock("react-i18next", () => {
@@ -19,8 +21,16 @@ vi.mock("react-i18next", () => {
 });
 vi.mock("@/components/providers/app-dialog", () => ({ useAppDialog: () => ({ confirm: mocks.confirm, prompt: vi.fn() }) }));
 vi.mock("@/components/map/map-view", () => ({ MapView: () => <div /> }));
-vi.mock("@/components/providers/action-feedback", () => ({ useActionFeedback: () => ({ showFeedback: vi.fn() }) }));
+// The real provider's showFeedback is a stable useCallback; the booth review reloads whenever it changes.
+vi.mock("@/components/providers/action-feedback", () => ({ useActionFeedback: () => ({ showFeedback: mocks.showFeedback }) }));
 vi.mock("@/components/providers/auth", () => ({ useAuth: () => ({ currentUser: mocks.currentUser }) }));
+vi.mock("next/link", () => ({ default: ({ children, ...props }: React.ComponentProps<"a">) => <a {...props}>{children}</a> }));
+// Dialogs render inline when open, so the event form is queried like page content.
+vi.mock("@/components/ui/dialog", () => ({
+  Dialog: ({ open, children }: { open: boolean; children: React.ReactNode }) => open ? <div data-testid="dialog">{children}</div> : null,
+  DialogContent: ({ children }: { children: React.ReactNode }) => <section role="dialog">{children}</section>,
+  DialogTitle: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,
+}));
 
 import PromotionCampaignsPage from "@/app/admin/promotion-campaigns/page";
 
@@ -71,6 +81,69 @@ async function renderLoadedPage() {
   });
 }
 
+async function openNewEvent() {
+  await click(findOne(container, element => element.tagName === 'BUTTON' && element.textContent.includes('promotionCampaigns.actions.newEvent')));
+}
+
+function desktopRow() {
+  return findOne(container, element => element.tagName === 'ARTICLE' && (element.getAttribute('class') ?? '').includes('xl:grid '));
+}
+
+function moreTrigger() {
+  return findOne(container, element => element.tagName === 'BUTTON' && element.getAttribute('aria-label') === 'promotionCampaigns.actions.more');
+}
+
+const boothState = { approved: false };
+
+async function renderBoothPage() {
+  boothState.approved = false;
+  const payload = await campaignPayload().json();
+  mocks.fetch.mockReset().mockImplementation(async (url: string, init?: RequestInit) => {
+    const status = boothState.approved ? 'approved' : 'pending';
+    if (String(url).endsWith('/registrations')) {
+      return response({ data: { registrations: [{ id: 'reg-1', locationId: 'location-1', vendorName: 'Nasi Stall', status, stallNumber: boothState.approved ? 'B2' : '', requestedStallNumber: 'B2', createdAt: '2026-12-01T00:00:00Z' }], truncated: false } });
+    }
+    if (url === '/api/admin/event-registrations/reg-1' && init?.method === 'PATCH') {
+      boothState.approved = true;
+      return response({ data: { notificationQueued: false } });
+    }
+    if (String(url).startsWith('/api/admin/event-registrations/reg-1')) {
+      return response({ data: { registration: {
+        id: 'reg-1', campaignId: 'campaign-1', campaignTitle: 'Heritage Walk KL', locationName: 'Main Hall', vendorId: 'vendor-1', vendorName: 'Nasi Stall',
+        stallNumber: boothState.approved ? 'B2' : '', requestedStallNumber: 'B2', locationMaxStalls: 10, locationOccupiedStalls: 1, stallDescription: 'Rice.',
+        stallPosterUrl: 'https://x/stall.jpg', status, rejectionReason: null, closedReason: null, changesRequestedReason: null, products: [],
+        createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z',
+      } } });
+    }
+    const next = structuredClone(payload);
+    next.data.campaigns[0].locations[0].registrations = boothState.approved
+      ? [{ status: 'approved' }, { status: 'approved' }]
+      : [{ status: 'pending' }, { status: 'pending' }, { status: 'approved' }];
+    return response(next);
+  });
+  await renderLoadedPage();
+}
+
+function locationsButton() {
+  return findOne(container, element => element.tagName === 'BUTTON' && element.getAttribute('aria-haspopup') === 'dialog' && element.textContent.includes('promotionCampaigns.locations.toggle'));
+}
+
+function boothToggle() {
+  return findOne(container, element => element.tagName === 'BUTTON' && element.textContent.includes('promotionCampaigns.booths.toggle'));
+}
+
+function registrationCalls() {
+  return mocks.fetch.mock.calls.filter(([url]) => String(url).endsWith('/registrations'));
+}
+
+async function openBoothReview() {
+  const link = findOne(container, element => element.tagName === 'A' && element.getAttribute('href') === '/admin/event-registrations/reg-1');
+  await act(async () => {
+    link.dispatchEvent(Object.assign(new TestEvent('click', { bubbles: true }), { button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
 function campaignMobileRows() {
   return findElements(container, element =>
     element.tagName === 'ARTICLE' && (element.getAttribute('class') ?? '').includes('xl:hidden'),
@@ -99,17 +172,127 @@ describe("Admin promotion campaign workbench", () => {
     expect(container.textContent).toContain('promotionCampaigns.errors.forbidden');
     await click(findOne(container, element => element.tagName === 'BUTTON' && element.textContent.includes('promotionCampaigns.refresh')));
     expect(container.textContent).not.toContain('promotionCampaigns.errors.forbidden');
-    expect(findElements(container, element => element.tagName === 'FORM')).toHaveLength(1);
+    expect(findOne(container, element => element.tagName === 'BUTTON' && element.textContent.includes('promotionCampaigns.actions.newEvent')).disabled).toBe(false);
+  });
+
+  it('lists events first and opens the form in a dialog from New event', async () => {
+    await renderLoadedPage();
+    expect(findElements(container, element => element.tagName === 'FORM')).toHaveLength(0);
+    expect(container.textContent).toContain('Heritage Walk KL');
+    await openNewEvent();
+    const dialog = findOne(container, element => element.getAttribute('role') === 'dialog');
+    expect(findElements(dialog, element => element.tagName === 'FORM')).toHaveLength(1);
+    expect(dialog.textContent).toContain('promotionCampaigns.form.title');
+    expect(dialog.textContent).toContain('promotionCampaigns.form.hints.summary');
+    expect(dialog.textContent).toContain('promotionCampaigns.form.hints.description');
+  });
+
+  it('closes an untouched form without asking', async () => {
+    await renderLoadedPage();
+    await openNewEvent();
+    await click(findOne(container, element => element.tagName === 'BUTTON' && element.textContent.includes('actions.cancel')));
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    expect(findElements(container, element => element.tagName === 'FORM')).toHaveLength(0);
   });
 
   it.each(['date', 'time'])('confirms before discarding a new form with only %s changes', async (type) => {
     await renderLoadedPage();
+    await openNewEvent();
     const form = findOne(container, element => element.tagName === 'FORM');
     await setInputValue(findElements(form, element => element.tagName === 'INPUT' && element.type === type)[0], type === 'date' ? '2027-01-01' : '11:00');
     mocks.confirm.mockResolvedValue(false);
-    await click(findOne(container, element => element.tagName === 'BUTTON' && element.textContent.includes('promotionCampaigns.actions.edit')));
+    await click(findOne(container, element => element.tagName === 'BUTTON' && element.textContent.includes('actions.cancel')));
     expect(mocks.confirm).toHaveBeenCalledWith('promotionCampaigns.form.discardConfirm');
-    expect(findElements(form, element => element.tagName === 'INPUT' && element.value === 'Heritage Walk KL — Local Explorer Picks')).toHaveLength(0);
+    expect(findElements(container, element => element.tagName === 'FORM')).toHaveLength(1);
+    mocks.confirm.mockResolvedValue(true);
+    await click(findOne(container, element => element.tagName === 'BUTTON' && element.textContent.includes('actions.cancel')));
+    expect(findElements(container, element => element.tagName === 'FORM')).toHaveLength(0);
+  });
+
+  it('hides ended events by default and shows them under All', async () => {
+    mocks.fetch.mockReset().mockResolvedValue(response({ data: { campaigns: [{
+      id: 'campaign-old', slug: 'old-fair', title: 'Old Fair', summary: 'An event that has ended', description: 'An event that has ended.',
+      poster_url: 'https://x/p.jpg', operating_hours: null, status: 'approved', starts_at: '2025-01-01T00:00:00.000Z', ends_at: '2025-01-03T00:00:00.000Z',
+      created_by: 'creator-1', updated_at: '2025-01-01T00:00:00.000Z', rejection_note: null,
+      locations: [{ id: 'location-old', name: 'Old Hall', address: null, lat: null, lng: null, starts_on: '2025-01-01', ends_on: '2025-01-03', opens_at: '10:00', closes_at: '18:00', status: 'active' }],
+    }] }, error: null }));
+    await renderLoadedPage();
+    expect(container.textContent).not.toContain('Old Fair');
+    const schedule = findOne(container, element => element.tagName === 'SELECT' && findElements(element, option => option.getAttribute('value') === 'not_ended').length === 1);
+    expect(schedule.value).toBe('not_ended');
+    await setInputValue(schedule, 'all');
+    expect(container.textContent).toContain('Old Fair');
+  });
+
+  it('shows the event\'s pending booths on the Locations button', async () => {
+    await renderBoothPage();
+    const button = locationsButton();
+    expect(button.textContent).toContain('2');
+    expect(button.textContent).toContain('promotionCampaigns.booths.pending');
+  });
+
+  it('opens one Locations dialog per event with booths collapsed', async () => {
+    await renderBoothPage();
+    expect(findElements(container, element => element.tagName === 'BUTTON' && element.textContent.includes('promotionCampaigns.booths.toggle'))).toHaveLength(0);
+    await click(locationsButton());
+    const dialog = findOne(container, element => element.getAttribute('role') === 'dialog');
+    expect(dialog.textContent).toContain('promotionCampaigns.locations.title');
+    expect(dialog.textContent).toContain('Main Hall');
+    expect(registrationCalls()).toHaveLength(0);
+    const toggle = boothToggle();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.textContent).toContain('2');
+  });
+
+  it('loads booths once and reviews a booth in the same dialog', async () => {
+    await renderBoothPage();
+    await click(locationsButton());
+    await click(boothToggle());
+    await click(boothToggle());
+    await click(boothToggle());
+    expect(registrationCalls()).toHaveLength(1);
+    await openBoothReview();
+    expect(container.textContent).toContain('eventRegistrations.actions.approve');
+    await click(findOne(container, element => element.tagName === 'BUTTON' && element.getAttribute('aria-label') === 'promotionCampaigns.locations.back'));
+    expect(container.textContent).not.toContain('eventRegistrations.actions.approve');
+    expect(boothToggle().getAttribute('aria-expanded')).toBe('true');
+    expect(container.textContent).toContain('Nasi Stall');
+  });
+
+  it('asks before closing the dialog with an open location edit', async () => {
+    await renderBoothPage();
+    await click(locationsButton());
+    const dialog = findOne(container, element => element.getAttribute('role') === 'dialog');
+    await click(findOne(dialog, element => element.tagName === 'BUTTON' && element.textContent.includes('promotionCampaigns.locations.edit')));
+    mocks.confirm.mockResolvedValue(false);
+    await click(findOne(container, element => element.tagName === 'BUTTON' && element.getAttribute('aria-label') === 'actions.close'));
+    expect(mocks.confirm).toHaveBeenCalledWith('promotionCampaigns.form.discardConfirm');
+    expect(findElements(container, element => element.getAttribute('role') === 'dialog')).toHaveLength(1);
+    mocks.confirm.mockResolvedValue(true);
+    await click(findOne(container, element => element.tagName === 'BUTTON' && element.getAttribute('aria-label') === 'actions.close'));
+    expect(findElements(container, element => element.getAttribute('role') === 'dialog')).toHaveLength(0);
+  });
+
+  it('refreshes booths and the row badges after a review', async () => {
+    await renderBoothPage();
+    await click(locationsButton());
+    await click(boothToggle());
+    await openBoothReview();
+    const campaignCalls = () => mocks.fetch.mock.calls.filter(([url, init]) => url === '/api/admin/promotion-campaigns' && !init?.method);
+    const before = campaignCalls().length;
+    const stall = findOne(container, element => element.tagName === 'INPUT' && element.id === 'confirmed-stall-number');
+    await setInputValue(stall, 'B2');
+    const approve = () => findElements(container, element => element.tagName === 'BUTTON' && element.textContent === 'eventRegistrations.actions.approve');
+    await click(approve()[0]);
+    await act(async () => {
+      approve().at(-1)!.dispatchEvent(new TestEvent('click', { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(boothState.approved).toBe(true);
+    expect(registrationCalls()).toHaveLength(2);
+    expect(campaignCalls().length).toBeGreaterThan(before);
+    expect(locationsButton().textContent).not.toContain('promotionCampaigns.booths.pending');
   });
 
   it('locks campaign switching and cancellation while a poster is uploading', async () => {
@@ -144,8 +327,10 @@ describe("Admin promotion campaign workbench", () => {
 
   it('disables publishing before required information is ready and while a location is being edited', async () => {
     await renderLoadedPage();
+    await openNewEvent();
     const publish = () => findOne(container, element => element.tagName === 'BUTTON' && element.textContent.includes('promotionCampaigns.form.saveDraft'));
     expect(publish().disabled).toBe(true);
+    await click(findOne(container, element => element.tagName === 'BUTTON' && element.textContent.includes('actions.cancel')));
     await click(findOne(container, element => element.tagName === 'BUTTON' && element.textContent.includes('promotionCampaigns.actions.edit')));
     expect(publish().disabled).toBe(false);
     await click(findOne(container, element => element.tagName === 'BUTTON' && element.textContent.includes('promotionCampaigns.locations.add')));
@@ -248,12 +433,6 @@ describe("Admin promotion campaign workbench", () => {
     expect(rows()).toHaveLength(5);
     expect(container.textContent).toContain('pagination.range:26-30/30');
 
-    const from = findOne(container, element => element.tagName === 'INPUT' && Boolean(element.parentNode?.textContent.includes('promotionCampaigns.list.dateFrom')));
-    await setInputValue(from, '2027-03-14');
-    expect(rows()).toHaveLength(0);
-    expect(container.textContent).not.toContain('pagination.range');
-    await setInputValue(from, '');
-    expect(container.textContent).toContain('pagination.range:1-25/30');
     await setInputValue(perPage, '50');
     expect(rows()).toHaveLength(30);
     expect(container.textContent).toContain('pagination.range:1-30/30');
@@ -268,10 +447,76 @@ describe("Admin promotion campaign workbench", () => {
     expect(container.textContent).toContain('pagination.range:1-50/61');
   });
 
+  it('shows one date range and no schedule line per event', async () => {
+    await renderLoadedPage();
+    const [mobile] = campaignMobileRows();
+    expect(desktopRow().textContent).toContain('Sep 25, 2026 – Mar 13, 2027');
+    expect(mobile.textContent).toContain('Sep 25, 2026 – Mar 13, 2027');
+    for (const row of [mobile, desktopRow()]) {
+      expect(row.textContent).not.toContain('promotionCampaigns.list.scheduleLine');
+      expect(row.textContent).not.toContain('promotionCampaigns.form.startsAt');
+    }
+  });
+
+  it('moves pause and archive into the More menu', async () => {
+    mocks.fetch.mockResolvedValue(campaignPayload('approved'));
+    await renderLoadedPage();
+    expect(findElements(container, element => element.tagName === 'BUTTON' && element.textContent === 'promotionCampaigns.actions.pause')).toHaveLength(0);
+    await click(moreTrigger());
+    expect(findElements(container, element => element.tagName === 'BUTTON' && element.textContent === 'promotionCampaigns.actions.archive')).toHaveLength(1);
+    mocks.confirm.mockResolvedValue(false);
+    await click(findOne(container, element => element.tagName === 'BUTTON' && element.textContent === 'promotionCampaigns.actions.pause'));
+    expect(mocks.confirm).toHaveBeenCalledWith('promotionCampaigns.prompts.confirm.pause');
+  });
+
+  it('keeps resume visible for a paused event', async () => {
+    mocks.fetch.mockResolvedValue(campaignPayload('paused'));
+    await renderLoadedPage();
+    expect(findElements(desktopRow(), element => element.tagName === 'BUTTON' && element.textContent === 'promotionCampaigns.actions.resume')).toHaveLength(1);
+    await click(moreTrigger());
+    const panel = findOne(container, element => element.id === moreTrigger().getAttribute('aria-controls'));
+    expect(findElements(panel, element => element.tagName === 'BUTTON').map(item => item.textContent)).toEqual(['promotionCampaigns.actions.archive']);
+  });
+
+  it('uses fixed desktop columns', async () => {
+    await renderLoadedPage();
+    expect(desktopRow().getAttribute('class')).toContain('xl:grid-cols-[minmax(0,1fr)_210px_120px_360px]');
+  });
+
+  it('lets the date calendar and row menus overflow the event list', async () => {
+    await renderLoadedPage();
+    const list = findOne(container, element => element.tagName === 'SECTION' && findElements(element, child => child.getAttribute('aria-haspopup') === 'dialog' && child.textContent.includes('promotionCampaigns.list.anyDates')).length === 1);
+    expect(list.getAttribute('class')).not.toContain('overflow-hidden');
+  });
+
+  it('labels the admin sidebar Admin Portal', () => {
+    const portal = (locale: string, file = 'admin') => JSON.parse(readFileSync(`app/i18n/locales/${locale}/${file}.json`, 'utf8')).shell.portal;
+    expect([portal('en'), portal('ms'), portal('zh-CN')]).toEqual(['Admin Portal', 'Portal Admin', '管理门户']);
+    expect(portal('en', 'vendor')).toBe('Vendor Portal');
+  });
+
+  it('filters events that overlap the chosen dates', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-03-10T04:00:00Z'));
+    const row = (await campaignPayload().json()).data.campaigns[0];
+    mocks.fetch.mockResolvedValue(response({ data: { campaigns: Array.from({ length: 3 }, (_, index) => ({ ...row, id: `campaign-${index}`, title: `Event ${index}` })) } }));
+    await renderLoadedPage();
+    expect(campaignMobileRows()).toHaveLength(3);
+    const day = () => findOne(container, element => element.getAttribute('data-day') === '2027-03-14');
+    await click(findOne(container, element => element.tagName === 'BUTTON' && element.getAttribute('aria-haspopup') === 'dialog' && element.textContent.includes('promotionCampaigns.list.anyDates')));
+    await click(day());
+    expect(campaignMobileRows()).toHaveLength(0);
+    expect(container.textContent).not.toContain('pagination.range');
+    await click(day());
+    expect(campaignMobileRows()).toHaveLength(3);
+    expect(container.textContent).toContain('pagination.range:1-3/3');
+  });
+
   afterEach(() => {
     act(() => root.unmount());
     document.body.removeChild(container);
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   it("renders a localized loading state while staff campaigns load", () => {
@@ -280,6 +525,7 @@ describe("Admin promotion campaign workbench", () => {
     expect(markup).toContain("promotionCampaigns.title");
     expect(markup).toContain('role="status"');
     expect(markup).toContain("promotionCampaigns.states.loading");
+    expect(markup).toContain("animate-pulse");
     expect(markup).not.toContain("promotionCampaigns.form.saveDraft");
   });
 
@@ -378,6 +624,7 @@ describe("Admin promotion campaign workbench", () => {
 
   it("uses inclusive event dates and rejects equal daily opening and closing times", async () => {
     await renderLoadedPage();
+    await openNewEvent();
     const dates = findElements(findOne(container, element => element.tagName === "FORM"), (element) => element.tagName === "INPUT" && element.type === "date");
     expect(dates).toHaveLength(2);
     expect(findElements(container, (element) => element.tagName === "INPUT" && element.type === "datetime-local")).toHaveLength(0);

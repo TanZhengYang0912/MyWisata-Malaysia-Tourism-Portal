@@ -25,6 +25,9 @@ export const staffModuleCreateSchema = z.object({
 
 export function moduleFailure(message: string) {
   if (message.includes("super_admin_required")) return apiFail("FORBIDDEN", "Super Admin access required", 403);
+  if (message.includes("staff_jit_admin_assurance_required")) {
+    return apiFail("FORBIDDEN", "Recent password and authenticator verification required", 403);
+  }
   if (message.includes("staff_module_not_found") || message.includes("staff_module_group_not_found")) {
     return apiFail("NOT_FOUND", "The requested Staff Module record was not found", 404);
   }

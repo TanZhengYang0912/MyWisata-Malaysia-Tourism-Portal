@@ -3,19 +3,23 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { findElements, findOne, installTestDom, TestEvent, type TestDocument, type TestElement } from "@/components/shared/__tests__/render-test-dom";
 import type { PromotionCampaignPublic } from "@/lib/promotion-campaigns/types";
 
-vi.mock("next/image", () => ({ default: () => null, getImageProps: ({ src }: { src: string }) => ({ props: { src } }) }));
+vi.mock("next/image", () => ({ default: () => null }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => <a href={href} {...props}>{children}</a> }));
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { resolvedLanguage: "en" } }) }));
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string, values?: Record<string, unknown>) => (values ? `${key}|${Object.values(values).join("|")}` : key), i18n: { resolvedLanguage: "en" } }) }));
 vi.mock("@/components/customer/localized-content", () => ({ LocalizedContent: ({ sourceText, children }: { sourceText: string; children: (value: { text: string; control: null }) => React.ReactNode }) => children({ text: sourceText, control: null }) }));
 
-const campaign = (id: string, slug: string, title: string): PromotionCampaignPublic => ({
+// Malaysia time is UTC+8: 2026-10-12T04:00Z is 12:00 noon on 12 Oct.
+const NOON = new Date("2026-10-12T04:00:00Z");
+
+const campaign = (id: string, slug: string, title: string, location: Partial<PromotionCampaignPublic["locations"][number]> = {}): PromotionCampaignPublic => ({
   id, slug, title, summary: "", description: "", posterUrl: null, operatingHours: null,
   startsAt: "2026-10-01T00:00:00+08:00", endsAt: "2026-12-31T23:59:59+08:00", visibility: "live",
-  locations: [{ id: `${id}-l1`, name: "Central Market Annexe", address: null, lat: null, lng: null, startsOn: "2026-10-10", endsOn: "2026-12-31", opensAt: "10:00", closesAt: "22:00" }],
+  locations: [{ id: `${id}-l1`, name: "Central Market Annexe", address: null, lat: 3.139, lng: 101.6869, startsOn: "2026-10-10", endsOn: "2026-12-31", opensAt: "10:00", closesAt: "22:00", ...location }],
   vendors: [],
 });
 const fiesta = campaign("c1", "demo-popup-fiesta", "Pop-up Fiesta");
-const heritage = campaign("c2", "heritage-walk-kl", "Heritage Walk KL");
+const heritage = campaign("c2", "heritage-walk-kl", "Heritage Walk KL", { opensAt: "18:00", closesAt: "23:00" });
+const later = campaign("c3", "night-bazaar", "Night Bazaar", { startsOn: "2026-11-01" });
 
 describe("HomeEventHero", () => {
   let document: TestDocument;
@@ -25,9 +29,12 @@ describe("HomeEventHero", () => {
 
   beforeAll(async () => {
     document = installTestDom();
+    Object.assign(document, { querySelector: () => null });
     ({ createRoot } = await import("react-dom/client"));
   });
   beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOON);
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container as unknown as Element);
@@ -35,69 +42,66 @@ describe("HomeEventHero", () => {
   afterEach(() => {
     act(() => root.unmount());
     document.body.removeChild(container);
+    vi.useRealTimers();
   });
 
   const render = async (campaigns: PromotionCampaignPublic[]) => {
     const { HomeEventHero } = await import("@/components/customer/home-event-hero");
     await act(async () => { root.render(<HomeEventHero campaigns={campaigns} />); });
+    // The clock is read just after mount.
+    await act(async () => { vi.advanceTimersByTime(0); });
   };
-  const heading = () => findOne(container, (element) => element.tagName === "H1").textContent;
-  const pickers = () => findElements(container, (element) => element.tagName === "BUTTON" && element.getAttribute("aria-pressed") !== null);
-  const button = (label: string) => findElements(container, (element) => element.tagName === "BUTTON" && element.getAttribute("aria-label") === label);
-  const link = (text: string) => findOne(container, (element) => element.tagName === "A" && (element.textContent ?? "").startsWith(text));
-  const fire = async (element: TestElement, type: string) => { await act(async () => { element.dispatchEvent(new TestEvent(type, { bubbles: true })); }); };
-  const progress = () => findOne(container, (element) => element.getAttribute("data-hero-progress") !== null);
+  const title = () => findOne(container, (element) => element.tagName === "H2").textContent;
+  const tiles = () => findElements(container, (element) => element.getAttribute("data-hero-tile") !== null);
+  const cover = () => findOne(container, (element) => element.tagName === "A");
+  const text = () => container.textContent ?? "";
+  const click = async (element: TestElement) => {
+    await act(async () => { element.dispatchEvent(new TestEvent("click", { bubbles: true })); });
+    await act(async () => { vi.advanceTimersByTime(200); });
+  };
 
-  it("edges start in night blue and stay there when the photo colour cannot be read", async () => {
-    // The test DOM has no Image or canvas, so sampling returns null: the fallback stays and nothing throws.
-    await render([{ ...fiesta, posterUrl: "https://example.test/fiesta.jpg" }, heritage]);
-    const section = findOne(container, (element) => element.tagName === "SECTION");
-    expect(section.style["--hero-edge"]).toBe("14 22 48");
-    const viewEvent = link("ui.home.eventHero.viewEvent").getAttribute("class") ?? "";
-    expect(viewEvent).toContain("shadow-[inset_0_-4px_0_var(--accent)]");
-    expect(viewEvent).toContain("focus-visible:ring-accent");
-    expect(viewEvent).not.toContain("rounded-full");
+  it("shows the first event, a hidden page h1, a cover link and one tile per campaign, at most four", async () => {
+    await render([fiesta, heritage, later, campaign("c4", "d", "Four"), campaign("c5", "e", "Five")]);
+    expect(findOne(container, (element) => element.tagName === "H1").textContent).toBe("ui.home.placesToGo");
+    expect(title()).toBe("Pop-up Fiesta");
+    expect(cover().getAttribute("href")).toBe("/customer/events/demo-popup-fiesta");
+    expect(cover().getAttribute("aria-label")).toBe("ui.home.eventHero.openEvent|Pop-up Fiesta");
+    expect(tiles()).toHaveLength(4);
+    expect(tiles()[0].getAttribute("aria-current")).toBe("true");
   });
 
-  it("renders the first campaign title, its View event link and one picker per campaign", async () => {
+  it("changes the event only when a tile is picked, never on a timer", async () => {
     await render([fiesta, heritage]);
-    expect(heading()).toBe("Pop-up Fiesta");
-    expect(link("ui.home.eventHero.viewEvent").getAttribute("href")).toBe("/customer/events/demo-popup-fiesta");
-    expect(pickers()).toHaveLength(2);
-    expect(pickers()[0].getAttribute("aria-pressed")).toBe("true");
+    await act(async () => { vi.advanceTimersByTime(60_000); });
+    expect(title()).toBe("Pop-up Fiesta");
+    await click(tiles()[1]);
+    expect(title()).toBe("Heritage Walk KL");
+    expect(tiles()[1].getAttribute("aria-current")).toBe("true");
+    expect(tiles()[0].getAttribute("aria-current")).toBeNull();
+    expect(cover().getAttribute("href")).toBe("/customer/events/heritage-walk-kl");
   });
 
-  it("advances to the next campaign when the progress bar ends", async () => {
-    await render([fiesta, heritage]);
-    await fire(progress(), "animationend");
-    expect(heading()).toBe("Heritage Walk KL");
-    expect(link("ui.home.eventHero.viewEvent").getAttribute("href")).toBe("/customer/events/heritage-walk-kl");
-  });
-
-  it("pause stops advancing and picking keeps it paused", async () => {
-    await render([fiesta, heritage]);
-    await fire(button("ui.home.eventHero.pause")[0], "click");
-    await fire(progress(), "animationend");
-    expect(heading()).toBe("Pop-up Fiesta");
-    expect(button("ui.home.eventHero.play")).toHaveLength(1);
-    await fire(pickers()[1], "click");
-    expect(heading()).toBe("Heritage Walk KL");
-    expect(button("ui.home.eventHero.play")).toHaveLength(1);
-  });
-
-  it("shows at most four campaigns", async () => {
-    await render(Array.from({ length: 6 }, (_, index) => campaign(`c${index}`, `event-${index}`, `Event ${index}`)));
-    expect(pickers()).toHaveLength(4);
-  });
-
-  it("single campaign shows no pickers or pause button", async () => {
+  it("says Open today with its hours and a pulsing dot for an open stop, and names the stop and state", async () => {
     await render([fiesta]);
-    expect(pickers()).toHaveLength(0);
-    expect(button("ui.home.eventHero.pause")).toHaveLength(0);
+    expect(text()).toContain("ui.home.eventHero.openToday|");
+    expect(findElements(container, (element) => element.getAttribute("data-live-pulse") !== null)).toHaveLength(1);
+    expect(text()).toContain("Central Market Annexe, ");
   });
 
-  it("All events links to Explore List", async () => {
-    await render([fiesta, heritage]);
-    expect(link("ui.promotionCampaigns.allEvents").getAttribute("href")).toBe("/customer/explore?tab=experiences");
+  it("shows a stop opening later today without the pulse, and a future stop as Opens", async () => {
+    await render([heritage]);
+    expect(text()).toContain("ui.home.eventHero.openToday|");
+    expect(findElements(container, (element) => element.getAttribute("data-live-pulse") !== null)).toHaveLength(0);
+    await act(async () => root.unmount());
+    root = (await import("react-dom/client")).createRoot(container as unknown as Element);
+    await render([later]);
+    expect(text()).toContain("ui.home.eventHero.opensOn|");
+    expect(text()).not.toContain("ui.home.eventHero.openToday");
+  });
+
+  it("shows no tiles or thumbnails for one event", async () => {
+    await render([fiesta]);
+    expect(tiles()).toHaveLength(0);
+    expect(findElements(container, (element) => element.tagName === "BUTTON")).toHaveLength(0);
   });
 });

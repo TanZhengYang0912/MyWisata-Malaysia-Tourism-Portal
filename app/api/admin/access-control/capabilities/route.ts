@@ -1,5 +1,5 @@
 import { requireAccessControlSuperAdmin } from "@/lib/entitlements/admin-guard";
-import { listAccessControlCapabilities, updateEntitlementCapability } from "@/lib/entitlements/admin";
+import { listAccessControlCapabilities, updateEntitlementCapabilityWithReceipt } from "@/lib/entitlements/admin";
 import { apiFail, apiOk, parseBody } from "@/lib/validation/schemas";
 import { capabilitiesFiltersSchema, parseSearchParams, updateCapabilitySchema } from "@/lib/validation/entitlement-schemas";
 import {
@@ -46,13 +46,15 @@ export async function PATCH(request: Request) {
   if (!parsed.ok) return parsed.response;
 
   try {
-    const capabilityId = await updateEntitlementCapability(parsed.data);
+    const { id: capabilityId, auditEventId } = await updateEntitlementCapabilityWithReceipt(parsed.data);
     return mutationReceipt(
       db,
       user.id,
       "entitlement.capability.updated",
       capabilityId,
       { capabilityId, capabilityKey: parsed.data.key },
+      200,
+      auditEventId,
     );
   } catch (error) {
     if (error instanceof Error && error.message.includes("capability_no_changes")) {

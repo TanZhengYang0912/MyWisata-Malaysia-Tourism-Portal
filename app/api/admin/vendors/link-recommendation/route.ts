@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
-import { auditAndNotify } from '@/lib/audit';
 
 const linkSchema = z.object({
   vendorId:         z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i),
@@ -58,21 +57,6 @@ export async function POST(request: Request) {
     return apiFail('RPC_ERROR', 'Unable to link vendor recommendation', 500);
   }
 
-  await auditAndNotify(
-    {
-      action:     'recommendation.converted',
-      entityType: 'vendor_recommendation',
-      entityId:   recommendationId,
-      afterData:  { convertedVendorId: vendorId, conversionId },
-    },
-    [{
-      userId: rec.recommender_id,
-      type:   'recommendation_converted',
-      title:  `"${rec.vendor_name}" has joined MYLawatan!`,
-      body:   `Your recommendation led to a new vendor. You will earn commission from their sales for 90 days.`,
-      link:   '/customer/recommendations',
-    }],
-  );
-
+  // Audit and notification are written atomically inside the database conversion RPCs.
   return apiOk({ conversionId, vendorId, recommendationId });
 }

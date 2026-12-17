@@ -38,8 +38,8 @@ describe("Super Admin narrow dialogs and detail values", () => {
   });
 
   it.each([
-    "app/admin/event-promotions/[id]/page.tsx",
-    "app/admin/event-registrations/[id]/page.tsx",
+    "components/admin/event-promotion-review.tsx",
+    "components/admin/event-registration-review.tsx",
     "app/admin/promotion-campaigns/page.tsx",
   ])("bounds %s poster previews to the dynamic viewport", (path) => {
     const pageSource = source(path);

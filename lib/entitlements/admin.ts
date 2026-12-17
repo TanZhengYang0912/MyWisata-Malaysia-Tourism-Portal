@@ -198,6 +198,24 @@ function parseAccessControlState(value: unknown): AccessControlState | null {
 
 const isUuid = isDatabaseUuid;
 
+export type MutationReceiptResult = { id: string; auditEventId: string | null };
+export type VoidReceiptResult = { auditEventId: string | null };
+
+function parseIdReceipt(value: unknown): MutationReceiptResult | null {
+  if (!value || typeof value !== "object") return null;
+  const row = value as Record<string, unknown>;
+  if (!isUuid(row.id)) return null;
+  const auditEventId = isUuid(row.auditEventId) ? row.auditEventId : null;
+  return { id: row.id, auditEventId };
+}
+
+function parseVoidReceipt(value: unknown): VoidReceiptResult | null {
+  if (!value || typeof value !== "object") return null;
+  const row = value as Record<string, unknown>;
+  const auditEventId = isUuid(row.auditEventId) ? row.auditEventId : null;
+  return { auditEventId };
+}
+
 async function callRpc<T>(
   name: string,
   params: Record<string, unknown>,
@@ -307,4 +325,80 @@ export async function updateEntitlementCapability(input: UpdateCapabilityInput):
     p_enabled: input.enabled,
     p_reason: input.reason,
   }, (value) => isUuid(value) ? value : null);
+}
+
+export async function createPolicyVersionWithReceipt(input: CreatePolicyVersionInput): Promise<MutationReceiptResult> {
+  return callRpc("create_entitlement_policy_version_with_receipt", {
+    p_policy_id: input.policyId,
+    p_effect: input.effect,
+    p_effective_from: input.effectiveFrom,
+    p_effective_until: input.effectiveUntil,
+    p_requirements: input.requirements.map((requirement) => ({
+      alternativeGroup: requirement.alternativeGroup,
+      factKey: requirement.factKey,
+      operator: requirement.operator,
+      expectedValue: requirement.expectedValue,
+    })),
+    p_reason: input.reason,
+  }, parseIdReceipt);
+}
+
+export async function approvePolicyVersionWithReceipt(versionId: string, reason: string): Promise<VoidReceiptResult> {
+  return callRpc("approve_entitlement_policy_version_with_receipt", {
+    p_version_id: versionId,
+    p_reason: reason,
+  }, parseVoidReceipt);
+}
+
+export async function activatePolicyVersionWithReceipt(versionId: string, reason: string): Promise<VoidReceiptResult> {
+  return callRpc("activate_entitlement_policy_version_with_receipt", {
+    p_version_id: versionId,
+    p_reason: reason,
+  }, parseVoidReceipt);
+}
+
+export async function rollbackEntitlementPolicyWithReceipt(
+  policyId: string,
+  targetVersion: number,
+  reason: string,
+): Promise<MutationReceiptResult> {
+  return callRpc("rollback_entitlement_policy_with_receipt", {
+    p_policy_id: policyId,
+    p_target_version: targetVersion,
+    p_reason: reason,
+  }, parseIdReceipt);
+}
+
+export async function setEntitlementAssignmentWithReceipt(input: AssignmentInput): Promise<MutationReceiptResult> {
+  return callRpc("set_entitlement_assignment_with_receipt", {
+    p_subject_type: input.subjectType,
+    p_subject_id: input.subjectId,
+    p_capability_key: input.capabilityKey,
+    p_effect: input.effect,
+    p_starts_at: input.startsAt,
+    p_expires_at: input.expiresAt,
+    p_reason: input.reason,
+  }, parseIdReceipt);
+}
+
+export async function revokeEntitlementAssignmentWithReceipt(
+  assignmentId: string,
+  reason: string,
+): Promise<VoidReceiptResult> {
+  return callRpc("revoke_entitlement_assignment_with_receipt", {
+    p_assignment_id: assignmentId,
+    p_reason: reason,
+  }, parseVoidReceipt);
+}
+
+export async function updateEntitlementCapabilityWithReceipt(input: UpdateCapabilityInput): Promise<MutationReceiptResult> {
+  return callRpc("update_entitlement_capability_with_receipt", {
+    p_capability_key: input.key,
+    p_category: input.category,
+    p_risk_level: input.riskLevel,
+    p_customer_visible: input.customerVisible,
+    p_manually_assignable: input.manuallyAssignable,
+    p_enabled: input.enabled,
+    p_reason: input.reason,
+  }, parseIdReceipt);
 }

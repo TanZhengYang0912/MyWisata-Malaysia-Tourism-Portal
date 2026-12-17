@@ -57,6 +57,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const activeOwner = useRef(ownerKey);
   const loadedOwner = useRef(ownerKey);
   const cartHasLoaded = useRef(false);
+  const mutationEpochRef = useRef(0);
+  const pendingLineOpsRef = useRef<Map<string, Promise<unknown>>>(new Map());
   useEffect(() => { activeOwner.current = ownerKey; }, [ownerKey]);
   const activityIdsKey = JSON.stringify([...new Set(items.map((item) => item.activityId))].sort());
   const activities = useMemo(
@@ -82,16 +84,19 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     setItemsLoading(true);
     setItemsLoadError(false);
     const userId=ownerKey === "guest" ? null : ownerKey;
+    const requestEpoch = mutationEpochRef.current;
     if (userId) {
       commerce.getCart(userId)
         .then((nextItems) => {
           if (!active) return;
-          setItems(nextItems);
-          try {
-            const saved = sessionStorage.getItem(`customer-cart-selection-${userId}`);
-            setSelectedKeysState(saved ? new Set((JSON.parse(saved) as string[]).filter((key) => nextItems.some((item) => cartItemKey(item) === key))) : new Set(nextItems.map(cartItemKey)));
-          } catch {
-            setSelectedKeysState(new Set(nextItems.map(cartItemKey)));
+          if (mutationEpochRef.current === requestEpoch) {
+            setItems(nextItems);
+            try {
+              const saved = sessionStorage.getItem(`customer-cart-selection-${userId}`);
+              setSelectedKeysState(saved ? new Set((JSON.parse(saved) as string[]).filter((key) => nextItems.some((item) => cartItemKey(item) === key))) : new Set(nextItems.map(cartItemKey)));
+            } catch {
+              setSelectedKeysState(new Set(nextItems.map(cartItemKey)));
+            }
           }
           setMounted(true);
           setItemsLoading(false);
@@ -108,12 +113,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     else {
       guestCart.getGuestCart().then((nextItems) => {
         if (!active) return;
-        setItems(nextItems);
-        try {
-          const saved = sessionStorage.getItem("customer-cart-selection-guest");
-          setSelectedKeysState(saved ? new Set((JSON.parse(saved) as string[]).filter((key) => nextItems.some((item) => cartItemKey(item) === key))) : new Set(nextItems.map(cartItemKey)));
-        } catch {
-          setSelectedKeysState(new Set(nextItems.map(cartItemKey)));
+        if (mutationEpochRef.current === requestEpoch) {
+          setItems(nextItems);
+          try {
+            const saved = sessionStorage.getItem("customer-cart-selection-guest");
+            setSelectedKeysState(saved ? new Set((JSON.parse(saved) as string[]).filter((key) => nextItems.some((item) => cartItemKey(item) === key))) : new Set(nextItems.map(cartItemKey)));
+          } catch {
+            setSelectedKeysState(new Set(nextItems.map(cartItemKey)));
+          }
         }
         setMounted(true);
         setItemsLoading(false);
@@ -211,7 +218,23 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     }
   }, [currentUser]);
 
+  const enqueueLineOp = useCallback(<T,>(lineKey: string, op: () => Promise<T>): Promise<T> => {
+    const previous = pendingLineOpsRef.current.get(lineKey) ?? Promise.resolve();
+    const run = previous.catch(() => undefined).then(() => {
+      mutationEpochRef.current += 1;
+      return op();
+    });
+    const tracked = run.finally(() => {
+      if (pendingLineOpsRef.current.get(lineKey) === tracked) {
+        pendingLineOpsRef.current.delete(lineKey);
+      }
+    });
+    pendingLineOpsRef.current.set(lineKey, tracked);
+    return tracked;
+  }, []);
+
   const addItem = useCallback(async (item: CartItem) => {
+    mutationEpochRef.current += 1;
     const result = currentUser
       ? await commerce.addToCart(currentUser.id, item)
       : { items: await guestCart.addGuestCartItem(item) };
@@ -227,20 +250,32 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, [currentUser, ownerKey]);
 
   const updateQty = useCallback(async (index: number, qty: number) => {
-    if (!items[index]) return;
     const item = items[index];
+    if (!item) return;
     if (!item.cartItemId) throw new Error("cart_line_not_saved");
-    const nextItems = currentUser ? await commerce.updateCartQty(currentUser.id, item.cartItemId, qty) : await guestCart.updateGuestCartQty(cartItemKey(item), qty);
-    if (activeOwner.current === ownerKey) setItems(nextItems);
-  }, [currentUser, items, ownerKey]);
+    const cartItemId = item.cartItemId;
+    const key = cartItemKey(item);
+    await enqueueLineOp(cartItemId, async () => {
+      const nextItems = currentUser
+        ? await commerce.updateCartQty(currentUser.id, cartItemId, qty)
+        : await guestCart.updateGuestCartQty(key, qty);
+      if (activeOwner.current === ownerKey) setItems(nextItems);
+    });
+  }, [currentUser, enqueueLineOp, items, ownerKey]);
 
   const removeItem = useCallback(async (index: number) => {
-    if (!items[index]) return;
     const item = items[index];
+    if (!item) return;
     if (!item.cartItemId) throw new Error("cart_line_not_saved");
-    const nextItems = currentUser ? await commerce.removeFromCart(currentUser.id, item.cartItemId) : await guestCart.removeGuestCartItem(cartItemKey(item));
-    if (activeOwner.current === ownerKey) setItems(nextItems);
-  }, [currentUser, items, ownerKey]);
+    const cartItemId = item.cartItemId;
+    const key = cartItemKey(item);
+    await enqueueLineOp(cartItemId, async () => {
+      const nextItems = currentUser
+        ? await commerce.removeFromCart(currentUser.id, cartItemId)
+        : await guestCart.removeGuestCartItem(key);
+      if (activeOwner.current === ownerKey) setItems(nextItems);
+    });
+  }, [currentUser, enqueueLineOp, items, ownerKey]);
 
   const removeItems = useCallback(async (keys: string[]) => {
     const uniqueKeys = [...new Set(keys)];

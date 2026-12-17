@@ -74,13 +74,21 @@ export async function POST(request: Request) {
     return apiFail('EMAIL_DELIVERY_FAILED', 'The event vendor invitation email could not be sent', 502);
   }
 
-  await service.from('audit_logs').insert({
+  const auditPayload = {
     actor_id: user?.id ?? null,
     action: 'vendor.event_invite_sent',
     entity_type: 'vendor_invite',
     entity_id: data.id,
-    after_data: { vendor_kind: 'event', business_name: businessName, email },
-  });
+    after_data: { vendor_kind: 'event', business_name: businessName },
+  };
+  const { error: firstAuditError } = await service.from('audit_logs').insert(auditPayload);
+  if (firstAuditError) {
+    const { error: retryAuditError } = await service.from('audit_logs').insert(auditPayload);
+    if (retryAuditError) {
+      console.error('[event-vendor-invite] audit insert failed:', retryAuditError);
+      return apiFail('AUDIT_UNAVAILABLE', 'Invitation email was sent, but audit persistence failed', 503);
+    }
+  }
 
   return apiOk({ ...data, emailSent: true }, { status: 201 });
 }

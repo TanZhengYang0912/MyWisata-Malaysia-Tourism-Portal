@@ -6,9 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { LifeBuoy, LogOut, Search, Sparkles } from "lucide-react";
 import { useRequireRole } from "@/components/providers/auth";
 import { createClient } from "@/lib/supabase/client";
-import { AppearanceControl } from "@/components/shared/appearance-control";
 import { useTranslation } from "react-i18next";
-import { LanguageSwitcher } from "@/components/shared/language-switcher";
 import { GlobalCommandPalette } from "@/components/shared/global-command-palette";
 import { staffCommandModules, staffNavigationSections, type StaffNavigationItem } from "@/lib/staff-permissions/navigation";
 import { useCommandShortcutLabel } from "@/components/shared/command-shortcut";
@@ -18,6 +16,9 @@ import { AdminQueueSummaryProvider } from "@/app/admin/admin-queue-summary-conte
 import type { AdminDashboardSummary } from "@/lib/admin/queue-summary";
 import { AdminMobileActions } from "@/components/admin/admin-mobile-actions";
 import { StaffIdleGuard } from "@/components/providers/staff-idle-guard";
+import { usePortalLook } from "@/components/layout/portal-look";
+import { VendorPreferencesMenu } from "@/components/layout/vendor-preferences-menu";
+import { VendorRouteStage } from "@/components/vendor/vendor-primitives";
 
 const UNREAD_POLL_MS = 30_000;
 
@@ -46,11 +47,23 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const staffAccessReady = !staffMfaRequired && (!staffPasskeyRequired || staffVerified);
   const { t: tAdmin } = useTranslation("admin");
   const { t: tCommon } = useTranslation("common");
+  const { t: tVendor } = useTranslation("vendor");
   const commandShortcutLabel = useCommandShortcutLabel();
 
   const pathname = usePathname();
   const router = useRouter();
   const mainContentRef = useRef<HTMLDivElement>(null);
+  // The admin area shares the vendor portal look (app/globals.css, .vendor-portal and
+  // [data-vp-shell]); its content scrolls inside admin-main, not the window.
+  const { material, forced, changeTransparency, shellProps } = usePortalLook({ enabled: true, scope: "admin", scrollTarget: mainContentRef });
+  const transparencyOption = useMemo(
+    () => material
+      ? { label: tVendor("ui.bookings.reduceTransparency"), reduced: material === "solid", onChange: forced ? undefined : changeTransparency }
+      : undefined,
+    // changeTransparency is recreated each render but only writes the preference.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [material, forced, tVendor],
+  );
 
   useEffect(() => {
     if (mainContentRef.current) {
@@ -262,7 +275,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     error: dashboardErrorOwner === currentUser?.id && dashboardSummaryError,
     refresh: () => pendingPollRef.current?.(),
     staffModules,
-  }), [currentUser?.id, dashboardErrorOwner, dashboardSummary, dashboardSummaryError, dashboardSummaryOwner, pathname, staffModules]);
+    staffPermissionKeys,
+  }), [currentUser?.id, dashboardErrorOwner, dashboardSummary, dashboardSummaryError, dashboardSummaryOwner, pathname, staffModules, staffPermissionKeys]);
 
   if (loading || !currentUser || !staffAccessReady || outsideAssignedWork) {
     return <div className="min-h-screen flex items-center justify-center text-muted-foreground text-sm">{tCommon("states.loadingEllipsis")}</div>;
@@ -331,7 +345,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   return (
     <AdminQueueSummaryProvider value={dashboardContext}>
     <StaffIdleGuard />
-    <div className="flex h-screen overflow-hidden">
+    <div {...shellProps} className="vendor-portal flex h-screen overflow-hidden bg-sidebar">
       <PortalSidebar
         portalName={tAdmin("shell.portal")}
         brandName={tAdmin("shell.brand")}
@@ -342,21 +356,23 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         storageKey="mw_admin_sidebar_collapsed_v1"
         menuLabel={tCommon("accessibility.openNavigation")}
         fixed
+        variant="calm"
       />
-      <div ref={mainContentRef} data-scroll-container="admin-main" className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto lg:ml-60" style={{ backgroundColor: "var(--background)" }}>
-        <header className="sticky top-0 z-40 flex h-16 items-center justify-end gap-2 bg-background/95 pl-16 pr-4 backdrop-blur-md sm:pr-6 lg:pl-6">
+      <div ref={mainContentRef} data-scroll-container="admin-main" data-vendor-canvas="true" className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-background lg:my-3 lg:mr-3 lg:ml-60 lg:rounded-2xl lg:shadow-[var(--vp-canvas-shadow)] lg:ring-1 lg:ring-[var(--vp-canvas-ring)]">
+        <header data-vendor-topbar="true" className="sticky top-0 z-40 flex h-16 items-center justify-end gap-2 bg-background/90 pl-16 pr-4 backdrop-blur-md sm:pr-6 lg:rounded-t-2xl lg:pl-6 lg:pr-6 xl:pl-12 xl:pr-12">
           {currentUser.role !== "staff" && <button
             type="button"
+            data-vp-command
             onClick={() => setCommandPaletteOpen(true)}
             aria-label={tCommon("command.openPalette")}
-            className="mr-auto inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-card/70 text-xs text-muted-foreground transition hover:border-primary/40 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:h-9 lg:w-auto lg:justify-start lg:gap-2 lg:px-3 lg:py-1.5"
+            className="group mr-auto flex size-9 cursor-pointer items-center justify-center gap-2 rounded-full bg-muted/85 px-0 text-xs font-medium text-muted-foreground transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-[0.98] motion-reduce:transform-none sm:h-8.5 sm:w-auto sm:justify-start sm:px-3 md:min-w-44 lg:min-w-52"
           >
-            <Search size={18} className="text-muted-foreground lg:size-3.5" />
-            <span className="hidden lg:inline">{tCommon("command.searchAdminPlaceholder")}</span>
-            <kbd className="ml-1 hidden shrink-0 items-center rounded border border-border bg-muted px-1.5 font-mono text-[10px] text-muted-foreground xl:inline-flex">{commandShortcutLabel}</kbd>
+            <Search size={15} className="vp-ico-tilt shrink-0 text-muted-foreground transition-colors duration-150 group-hover:text-foreground" aria-hidden="true" />
+            <span className="hidden truncate md:inline">{tCommon("command.searchAdminPlaceholder")}</span>
+            <kbd className="ml-auto hidden shrink-0 items-center rounded bg-background/90 px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-muted-foreground shadow-[0_1px_1px_rgba(15,23,42,0.05)] dark:bg-card/80 sm:inline-flex">{commandShortcutLabel}</kbd>
           </button>}
           {staffPermissionKeys.includes("admin.withdrawal.approve") && <NotificationBell scope="staff" allHref="/admin/notifications" />}
-          <div className="hidden items-center gap-2 lg:flex">
+          <div className="vp-action-group hidden items-center gap-1.5 lg:flex">
             {aiAssistantModule && (() => {
               const aiActive = pathname === aiAssistantModule.href || pathname.startsWith(`${aiAssistantModule.href}/`);
               const aiLabel = aiAssistantModule.labelKey ? tAdmin(aiAssistantModule.labelKey) : aiAssistantModule.label;
@@ -366,9 +382,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                   aria-current={aiActive ? "page" : undefined}
                   aria-label={aiLabel}
                   title={aiLabel}
-                  className={aiActive
-                    ? "inline-flex h-9 items-center gap-1.5 rounded-full border border-primary bg-primary px-3 text-xs font-semibold text-primary-foreground shadow-sm"
-                    : "inline-flex h-9 items-center gap-1.5 rounded-full border border-primary/20 bg-secondary px-3 text-xs font-semibold text-secondary-foreground transition hover:border-primary/40"}
+                  className={aiActive ? "vp-btn-secondary-active inline-flex h-8.5 items-center gap-1.5 px-3 text-xs font-semibold" : "group inline-flex h-8.5 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-medium text-muted-foreground transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-[0.97] motion-reduce:transform-none"}
                 >
                   <Sparkles size={14} aria-hidden="true" />
                   <span className="hidden sm:inline">{aiLabel}</span>
@@ -379,21 +393,20 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               href="/admin/help"
               aria-label={tAdmin("staffHelp.headerLink")}
               title={tAdmin("staffHelp.headerLink")}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-card/80 px-3 text-xs font-semibold text-foreground transition hover:border-primary/30 hover:bg-secondary"
+              className="group inline-flex h-8.5 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-medium text-muted-foreground transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-[0.97] motion-reduce:transform-none"
             >
               <LifeBuoy size={15} aria-hidden="true" />
               <span className="hidden sm:inline">{tAdmin("staffHelp.headerLink")}</span>
             </Link>
-            <LanguageSwitcher compact className="w-28" />
-            <AppearanceControl />
+            <VendorPreferencesMenu transparency={transparencyOption} />
             <button
               type="button"
               onClick={() => void signOut()}
               aria-label={tCommon("actions.signOut")}
-              className="inline-flex h-9 items-center gap-2 rounded-full border border-border bg-card/80 px-3 text-xs font-semibold text-foreground transition hover:border-primary/30 hover:bg-secondary"
+              className="group inline-flex h-8.5 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-medium text-muted-foreground transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-[0.97] motion-reduce:transform-none"
             >
               <span className="max-w-32 truncate">{currentUser.name}</span>
-              <LogOut size={15} aria-hidden="true" />
+              <LogOut size={15} className="vp-ico-arrow-r shrink-0" aria-hidden="true" />
             </button>
           </div>
           <div className="lg:hidden">
@@ -405,9 +418,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             />
           </div>
         </header>
-        {children}
+        <VendorRouteStage>{children}</VendorRouteStage>
         {currentUser.role !== "staff" && <GlobalCommandPalette
           scope="admin"
+          material={material}
           navigationItems={commandNavigationItems}
           triggerOpen={commandPaletteOpen}
           onOpenChange={setCommandPaletteOpen}

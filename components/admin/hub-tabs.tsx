@@ -12,6 +12,7 @@ import type { StaffModule } from '@/lib/staff-permissions/types';
 export type ResolvedHubTabs = {
   hub: AdminHubDefinition;
   tabs: AuthorizedHubTab[];
+  activeHref: string;
 };
 
 /**
@@ -27,13 +28,15 @@ export function resolveVisibleHubTabs(
   const hub = findHubByPathname(pathname);
   if (!hub) return null;
 
-  const tabs = authorizedHubTabs(hub, staffModules);
+  const authorized = authorizedHubTabs(hub, staffModules);
+  if (!authorized.some((tab) => isPathMatch(pathname, tab.href))) return null;
+
+  const tabs = authorized.filter((tab) => !tab.hideFromTabStrip);
   if (tabs.length < 2) return null;
 
-  const matchesAuthorizedTab = tabs.some((tab) => isPathMatch(pathname, tab.href));
-  if (!matchesAuthorizedTab) return null;
-
-  return { hub, tabs };
+  // On a hidden tab's page, the hub's first visible tab (Events) reads as active.
+  const activeHref = tabs.find((tab) => isPathMatch(pathname, tab.href))?.href ?? tabs[0].href;
+  return { hub, tabs, activeHref };
 }
 
 export function AdminHubTabs({ className = '' }: { className?: string }) {
@@ -44,7 +47,7 @@ export function AdminHubTabs({ className = '' }: { className?: string }) {
   const resolved = resolveVisibleHubTabs(pathname, staffModules);
   if (!resolved) return null;
 
-  const { hub, tabs } = resolved;
+  const { hub, tabs, activeHref } = resolved;
 
   return (
     <nav
@@ -53,7 +56,7 @@ export function AdminHubTabs({ className = '' }: { className?: string }) {
       className={`w-full min-w-0 ${ADMIN_SEGMENTED_BAR_BASE_CLASS} ${className}`.trim()}
     >
       {tabs.map((tab) => {
-        const active = isPathMatch(pathname, tab.href);
+        const active = tab.href === activeHref;
         return (
           <Link
             key={tab.href}

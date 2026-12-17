@@ -18,7 +18,8 @@ describe("hotel-first discovery surfaces", () => {
   });
 
   it("groups rooms into hotels on the home pages and For You", () => {
-    expect(read("app/customer/page.tsx")).toContain("selectHomeDiscoverySections(activities, recommended, placements, requestedAt)");
+    // Home no longer shows For You (B2 landing, 2026-12-17), so it passes no recommendations; its activities still group.
+    expect(read("app/customer/page.tsx")).toContain("selectHomeDiscoverySections(activities, [], placements, requestedAt)");
     expect(read("lib/customer/discovery-ranking.ts")).toContain("groupAccommodationByProperty(activities)");
     expect(read("lib/customer/discovery-ranking.ts")).toContain("groupAccommodationByProperty(recommended)");
     expect(read("app/customer/for-you/for-you-client.tsx")).toContain("groupRankedByProperty(");

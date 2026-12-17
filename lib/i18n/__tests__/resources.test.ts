@@ -39,7 +39,9 @@ describe("translation resources", () => {
     const englishResources = resources.en;
 
     for (const namespace of APP_NAMESPACES) {
-      const englishKeys = [...flattenJson(englishResources[namespace]).keys()].sort();
+      // Flatten English once per namespace: re-flattening it for every key made this test quadratic and time out in CI.
+      const englishEntries = flattenJson(englishResources[namespace]);
+      const englishKeys = [...englishEntries.keys()].sort();
 
       for (const locale of APP_LOCALES.filter((candidate) => candidate !== "en")) {
         const localeEntries = flattenJson(resources[locale][namespace]);
@@ -51,7 +53,7 @@ describe("translation resources", () => {
             expect(
               interpolationVariables(value),
               `${locale}/${namespace}/${key} interpolation parity`,
-            ).toEqual(interpolationVariables(flattenJson(englishResources[namespace]).get(key)));
+            ).toEqual(interpolationVariables(englishEntries.get(key)));
           }
         }
       }

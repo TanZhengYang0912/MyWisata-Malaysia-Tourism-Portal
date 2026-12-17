@@ -98,6 +98,8 @@ describe("Access Control shadow report", () => {
     expect(query.is).toHaveBeenCalledWith("actor_id", null);
     expect(query.eq).toHaveBeenCalledWith("after_data->>classification", "expected_change");
     expect(query.eq).toHaveBeenCalledWith("after_data->>capability", "wallet.request_withdrawal");
+    expect(query.order).toHaveBeenNthCalledWith(1, "created_at", { ascending: false });
+    expect(query.order).toHaveBeenNthCalledWith(2, "id", { ascending: false });
     expect(query.range).toHaveBeenCalledWith(25, 49);
     expect(body.data).toEqual({
       items: [{

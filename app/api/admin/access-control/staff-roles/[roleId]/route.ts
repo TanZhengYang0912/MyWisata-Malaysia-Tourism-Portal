@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { mutationReceipt } from "@/app/api/admin/access-control/_shared";
+import { mutationReceipt, parseRpcAuditEventId } from "@/app/api/admin/access-control/_shared";
 import { requireStaffRoleManagementSuperAdmin } from "@/lib/staff-permissions/server";
 import { apiFail, parseBody, databaseUuidSchema } from "@/lib/validation/schemas";
 
@@ -62,7 +62,7 @@ export async function PATCH(request: Request, context: Context) {
   const parsed = await parseBody(request, updateStaffRoleSchema);
   if (!parsed.ok) return parsed.response;
 
-  const { error } = await db.rpc("update_staff_role_with_modules_and_jit", {
+  const { data, error } = await db.rpc("update_staff_role_with_modules_and_jit_with_receipt", {
     p_role_id: roleId,
     p_name: parsed.data.name,
     p_description: parsed.data.description,
@@ -75,5 +75,5 @@ export async function PATCH(request: Request, context: Context) {
 
   if (error) return staffRoleFailure(error.message);
 
-  return mutationReceipt(db, user.id, "staff.role.updated", roleId, { roleId });
+  return mutationReceipt(db, user.id, "staff.role.updated", roleId, { roleId }, 200, parseRpcAuditEventId(data));
 }

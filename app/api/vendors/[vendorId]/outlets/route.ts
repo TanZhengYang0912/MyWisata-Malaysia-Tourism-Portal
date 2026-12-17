@@ -31,7 +31,7 @@ export async function GET(request: Request, { params }: Props) {
   const sort = url.searchParams.get('sort') || 'newest';
 
   const operationalFields = 'id,display_id,name,slug,address,city,state,postcode,country,lat,lng,phone,email,operating_hours,welcome_message,welcome_enabled,food_service_modes,badge_slugs,accommodation_type_slugs,status,review_status,review_note,created_at,outlet_pages(hero_url,brand_colour)';
-  const ownerFields = 'outlet_managers(user_id,users(id,full_name,email)),outlet_manager_invitations(invited_email,expires_at,status)';
+  const ownerFields = 'outlet_managers(user_id,users(id,full_name,email)),outlet_manager_invitations(id,invited_email,expires_at,email_delivery_status,email_delivery_started_at)';
   const selection = metadataOnly
     ? 'id,name,city,state,status,operating_hours'
     : access.access.isOwner ? `${operationalFields},${ownerFields}` : operationalFields;
@@ -40,6 +40,13 @@ export async function GET(request: Request, { params }: Props) {
     .select(selection, { count: 'exact' })
     .in('id', access.access.outletIds.length ? access.access.outletIds : ['none'])
     .range((page - 1) * pageSize, page * pageSize - 1);
+
+  const now = new Date();
+  if (!metadataOnly && access.access.isOwner) {
+    // Filter the embedded relation without filtering out outlets with no invite.
+    query = query.eq('outlet_manager_invitations.status', 'pending')
+      .gt('outlet_manager_invitations.expires_at', now.toISOString());
+  }
 
   if (q) {
     const safeQ = postgrestSearchTerm(q);
@@ -179,9 +186,13 @@ export async function GET(request: Request, { params }: Props) {
     const outletGalleryUrl = selectEntityGallery(outletMediaById.get(outlet.id) ?? [])[0]?.url;
     const assignment = Array.isArray(outlet.outlet_managers) ? outlet.outlet_managers[0] : outlet.outlet_managers;
     const manager = Array.isArray(assignment?.users) ? assignment.users[0] : assignment?.users;
-    const pendingInvite = (Array.isArray(outlet.outlet_manager_invitations) ? outlet.outlet_manager_invitations : []).find((invite: { invited_email: string; status: string; expires_at: string }) => invite.status === 'pending' && new Date(invite.expires_at).getTime() > Date.now());
+    const { outlet_manager_invitations: invitations, ...outletFields } = outlet;
+    const pendingInvite = Array.isArray(invitations) ? invitations[0] : null;
+    const emailDeliveryStatus = pendingInvite?.email_delivery_status === 'sending'
+      && Date.parse(pendingInvite.email_delivery_started_at) <= now.getTime() - 120_000
+      ? 'unconfirmed' : pendingInvite?.email_delivery_status;
     const listingSummary = listingSummaryByOutletId.get(outlet.id);
-    return { ...outlet, coverUrl: resolveOutletImage({ outletName: outlet.name, outletGalleryUrl, outletHeroUrl: outletPage?.hero_url, managedPlaceImages }), productsCount: listingSummary?.products_count ?? 0, isAccommodationOutlet: listingSummary?.is_accommodation_outlet ?? false, manager: manager ? { id: manager.id, fullName: manager.full_name, email: manager.email } : null, pendingInvitation: pendingInvite ? { email: pendingInvite.invited_email, expiresAt: pendingInvite.expires_at } : null };
+    return { ...outletFields, coverUrl: resolveOutletImage({ outletName: outlet.name, outletGalleryUrl, outletHeroUrl: outletPage?.hero_url, managedPlaceImages }), productsCount: listingSummary?.products_count ?? 0, isAccommodationOutlet: listingSummary?.is_accommodation_outlet ?? false, manager: manager ? { id: manager.id, fullName: manager.full_name, email: manager.email } : null, pendingInvitation: pendingInvite ? { id: pendingInvite.id, email: pendingInvite.invited_email, expiresAt: pendingInvite.expires_at, emailDeliveryStatus } : null };
   });
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return apiOk({ items, availableStates: [...new Set((stateRows || []).map((row: any) => row.state))], pagination: { page, pageSize, total: count || 0, totalPages: Math.max(1, Math.ceil((count || 0) / pageSize)) } });

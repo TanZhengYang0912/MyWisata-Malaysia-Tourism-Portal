@@ -10,6 +10,7 @@ import { useAuth } from "@/components/providers/auth";
 import { useActionFeedback } from "@/components/providers/action-feedback";
 import { ArrowRight, CalendarClock, Check, ChevronDown, ImageOff, Info, Minus, Plus, Search, ShoppingCart, Tag, Trash2, X } from "lucide-react";
 import { cartItemKey, useCart } from "@/components/providers/cart";
+import * as catalogueApi from "@/backend/domains/catalogue";
 import { mapWithConcurrencyTwo, getBookingSlots, getOutlets, getVoucherByCode, getVouchers } from "@/backend/domains/catalogue";
 import { getSelectedOutletStock } from "@/lib/customer/outlet-shop";
 import { resolveCartLinePrice } from "@/backend/core/helpers";
@@ -114,6 +115,9 @@ export default function CartPage() {
   const [deepLinkedVoucher, setDeepLinkedVoucher] = useState<{ code: string; claimId: string | null } | null>(null);
   const [voucherError, setVoucherError] = useState<string | null>(null);
   const [cartActionError, setCartActionError] = useState(false);
+  const [cartActionErrorCode, setCartActionErrorCode] = useState<string | null>(null);
+  const [pendingMutationKeys, setPendingMutationKeys] = useState<Set<string>>(() => new Set());
+  const pendingMutationKeysRef = useRef<Set<string>>(new Set());
   const [removingUnavailable, setRemovingUnavailable] = useState(false);
   const removingUnavailableRef = useRef(false);
   const [outlets, setOutlets] = useState<Map<string, Outlet>>(new Map());
@@ -142,6 +146,11 @@ export default function CartPage() {
     if (voucher) setDeepLinkedVoucher({ code: voucher, claimId: params.get("claim") });
   }, []);
 
+  const bookingSlotIds = useMemo(
+    () => [...new Set(items.flatMap((item) => (item.slotId ? [item.slotId] : [])))],
+    [items],
+  );
+  const bookingSlotKey = bookingSlotIds.join(",");
   const bookingActivityIds = useMemo(
     () => [...new Set(items.filter((item) => item.slotId).map((item) => item.activityId))],
     [items],
@@ -156,12 +165,18 @@ export default function CartPage() {
 
   useEffect(() => {
     let active = true;
-    if (!bookingActivityKey) {
+    if (!bookingActivityKey || !bookingSlotKey) {
       return () => { active = false; };
     }
 
+    const slotIds = bookingSlotKey.split(",");
     const activityIds = bookingActivityKey.split(",");
-    Promise.all(activityIds.map((id) => getBookingSlots(id)))
+    const hasBatchedByIds = "getBookingSlotsByIds" in catalogueApi
+      && typeof catalogueApi.getBookingSlotsByIds === "function";
+    const loadBatchedSlots = hasBatchedByIds
+      ? catalogueApi.getBookingSlotsByIds(slotIds).then((slots) => [slots])
+      : Promise.all(activityIds.map((id) => getBookingSlots(id)));
+    loadBatchedSlots
       .then((lists) => {
         if (!active) return;
         setSlotsById(new Map(lists.flat().map((slot) => [slot.id, slot])));
@@ -173,7 +188,7 @@ export default function CartPage() {
         setBookingSlotsLoad({ requestToken: bookingActivityRequestToken, status: "error" });
       });
     return () => { active = false; };
-  }, [bookingActivityKey, bookingActivityRequestToken]);
+  }, [bookingActivityKey, bookingSlotKey, bookingActivityRequestToken]);
 
   const linePriceFor = useCallback((activity: Activity, item: CartItem) => {
     const resolved = resolveCartLinePrice(activity, item, { now: new Date(), productIds: items.map(line => line.activityId), slotPriceOverride: item.slotId ? slotsById.get(item.slotId)?.priceOverride : undefined });
@@ -416,6 +431,17 @@ export default function CartPage() {
     await updateStayDetails(index, details);
   }
 
+  if (itemsLoading && items.length === 0) {
+    return (
+      <>
+        <h1 className="sr-only">{tCustomer("ui.cart.title")}</h1>
+        <div role="status" className="mx-auto max-w-5xl px-4 py-12 text-sm text-muted-foreground">
+          {tCustomer("ui.cart.loadingItems")}
+        </div>
+      </>
+    );
+  }
+
   if (items.length === 0) {
     if (itemsLoadError) return <><h1 className="sr-only">{tCustomer("ui.cart.title")}</h1><EmptyState icon={<ShoppingCart size={40} />} title={tCustomer("ui.cart.loadErrorTitle")} description={tCustomer("ui.cart.loadErrorDescription")} action={<Button type="button" onClick={reloadItems}>{tCustomer("ui.actions.retry")}</Button>} /></>;
     return (
@@ -438,25 +464,51 @@ export default function CartPage() {
     );
   }
 
-  async function updateCartQuantity(index: number, quantity: number) {
+  async function runLineMutation(index: number, task: () => Promise<void>) {
+    const targetItem = items[index];
+    if (!targetItem) return;
+    const key = cartItemKey(targetItem);
+    if (pendingMutationKeysRef.current.has(key)) return;
+    pendingMutationKeysRef.current.add(key);
+    setPendingMutationKeys(new Set(pendingMutationKeysRef.current));
     setCartActionError(false);
-    try { await updateQty(index, quantity); }
-    catch { setCartActionError(true); }
+    setCartActionErrorCode(null);
+    try {
+      await task();
+    } catch (error) {
+      const errorCode = typeof error === "object" && error !== null && "code" in error && typeof error.code === "string"
+        ? error.code
+        : null;
+      setCartActionErrorCode(errorCode);
+      setCartActionError(true);
+    } finally {
+      pendingMutationKeysRef.current.delete(key);
+      setPendingMutationKeys(new Set(pendingMutationKeysRef.current));
+    }
+  }
+
+  async function updateCartQuantity(index: number, quantity: number) {
+    await runLineMutation(index, () => updateQty(index, quantity));
   }
 
   async function removeCartItem(index: number) {
-    setCartActionError(false);
-    try { await removeItem(index); }
-    catch { setCartActionError(true); }
+    await runLineMutation(index, () => removeItem(index));
   }
 
   async function removeUnavailableItems() {
     if (unavailableKeys.length === 0 || removingUnavailableRef.current) return;
     removingUnavailableRef.current = true;
     setCartActionError(false);
+    setCartActionErrorCode(null);
     setRemovingUnavailable(true);
     try { await removeItems(unavailableKeys); }
-    catch { setCartActionError(true); }
+    catch (error) {
+      const errorCode = typeof error === "object" && error !== null && "code" in error && typeof error.code === "string"
+        ? error.code
+        : null;
+      setCartActionErrorCode(errorCode);
+      setCartActionError(true);
+    }
     finally {
       removingUnavailableRef.current = false;
       setRemovingUnavailable(false);
@@ -493,8 +545,18 @@ export default function CartPage() {
       )}
       {cartActionError && (
         <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/25 bg-destructive/5 px-5 py-3.5 text-sm">
-          <span>{tCustomer("ui.cart.actionError")}</span>
-          <Button type="button" size="sm" variant="outline" onClick={reloadItems}>{tCustomer("ui.actions.retry")}</Button>
+          <span>
+            {cartActionErrorCode === "CHECKOUT_HOLD_ACTIVE"
+              ? tCustomer("checkoutErrors.CHECKOUT_HOLD_ACTIVE")
+              : tCustomer("ui.cart.actionError")}
+          </span>
+          {cartActionErrorCode === "CHECKOUT_HOLD_ACTIVE" ? (
+            <Link href="/customer/orders" className="text-xs font-semibold text-primary underline underline-offset-2">
+              {tCustomer("checkoutErrors.reviewOrder")}
+            </Link>
+          ) : (
+            <Button type="button" size="sm" variant="outline" onClick={reloadItems}>{tCustomer("ui.actions.retry")}</Button>
+          )}
         </div>
       )}
 
@@ -764,12 +826,16 @@ export default function CartPage() {
                               </div>
 
                               <div className="flex items-center gap-1.5">
-                                <div className="inline-flex h-8 items-center rounded-full border border-slate-200/90 bg-white p-0.5 dark:border-border dark:bg-secondary/40">
+                                <div
+                                  aria-busy={pendingMutationKeys.has(key)}
+                                  className={`inline-flex h-8 items-center rounded-full border border-slate-200/90 bg-white p-0.5 dark:border-border dark:bg-secondary/40 ${pendingMutationKeys.has(key) ? "pointer-events-none opacity-60" : ""}`}
+                                >
                                   <button
                                     type="button"
                                     aria-label={tCustomer("ui.activityDetail.decreaseQuantity")}
+                                    disabled={pendingMutationKeys.has(key)}
                                     onClick={() => void updateCartQuantity(index, item.qty - 1)}
-                                    className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-foreground transition-colors hover:bg-slate-100 active:scale-95 dark:hover:bg-secondary"
+                                    className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-foreground transition-colors hover:bg-slate-100 active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 dark:hover:bg-secondary"
                                   >
                                     <Minus size={13} aria-hidden="true" />
                                   </button>
@@ -789,8 +855,9 @@ export default function CartPage() {
 
                                 <button
                                   type="button"
+                                  disabled={pendingMutationKeys.has(key)}
                                   onClick={() => void removeCartItem(index)}
-                                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground/70 transition-colors hover:bg-destructive/10 hover:text-destructive active:scale-95"
+                                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground/70 transition-colors hover:bg-destructive/10 hover:text-destructive active:scale-95 disabled:cursor-not-allowed disabled:opacity-35"
                                   title={tCustomer("ui.cart.remove")}
                                   aria-label={tCustomer("ui.cart.remove")}
                                 >

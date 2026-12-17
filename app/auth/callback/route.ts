@@ -38,7 +38,8 @@ export async function GET(request: Request) {
   }));
   if (assignments.length === 0) {
     const parsedNext = next ? new URL(next, "https://mylawatan.invalid") : null;
-    const invitationDestination = parsedNext?.pathname.startsWith("/staff-invitations/") || parsedNext?.pathname === "/reset-password"
+    const outletInvitation = parsedNext && /^\/outlet-manager-invitations\/[0-9a-f]{64}$/.test(parsedNext.pathname);
+    const invitationDestination = parsedNext?.pathname.startsWith("/staff-invitations/") || outletInvitation || parsedNext?.pathname === "/reset-password"
       ? `${parsedNext.pathname}${parsedNext.search}${parsedNext.hash}`
       : "/";
     return NextResponse.redirect(new URL(invitationDestination, redirectOrigin));

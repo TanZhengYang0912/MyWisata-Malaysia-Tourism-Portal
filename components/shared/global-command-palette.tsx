@@ -231,17 +231,17 @@ export function GlobalCommandPalette({ scope, material, isOutletManager = false,
     <Dialog open={isOpen} onOpenChange={setOpen}>
       <DialogContent
         hideCloseButton
-        onOpenAutoFocus={scope === 'vendor' && material ? () => {
+        onOpenAutoFocus={material ? () => {
           returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         } : undefined}
-        onCloseAutoFocus={scope === 'vendor' && material ? event => {
+        onCloseAutoFocus={material ? event => {
           event.preventDefault();
           const target = returnFocus.current;
           const fallback = document.querySelector<HTMLElement>('[data-vp-shell] [data-vp-command]');
           (target?.isConnected && target !== document.body ? target : fallback)?.focus({ preventScroll: true });
         } : undefined}
-        data-vp-spotlight={scope === 'vendor' ? material : undefined}
-        overlayClassName={scope === 'vendor' && material
+        data-vp-spotlight={material}
+        overlayClassName={material
           ? 'vp-command-overlay bg-primary/15'
           : 'bg-slate-950/25 backdrop-blur-[2px] dark:bg-black/55'}
         className="top-[16vh] translate-y-0 max-w-[540px] gap-0 overflow-hidden rounded-2xl border border-[#EAECF0] bg-white p-0 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.18),0_4px_12px_rgba(15,23,42,0.06)] dark:border-border dark:bg-card dark:shadow-2xl"
@@ -254,7 +254,7 @@ export function GlobalCommandPalette({ scope, material, isOutletManager = false,
         <div className="flex items-center gap-3 border-b border-[#F1F3F7] px-4 py-3.5 dark:border-border">
           <MagnifierIcon size={18} className="shrink-0 text-muted-foreground" aria-hidden="true" />
           <input
-            autoFocus={!(scope === 'vendor' && material)}
+            autoFocus={!(material)}
             type="text"
             value={query}
             onChange={(e) => {

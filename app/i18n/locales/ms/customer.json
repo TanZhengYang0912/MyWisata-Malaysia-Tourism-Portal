@@ -590,6 +590,9 @@
       "resumeHoldPayment": "Teruskan bayaran terdahulu",
       "cancelHoldAndRetry": "Batal pegangan & pilih cara lain",
       "holdReleasedNotice": "Pegangan pembayaran sebelumnya telah dibatalkan. Anda boleh membayar semula sekarang.",
+      "priceChangedTitle": "Jumlah pesanan dikemas kini",
+      "priceChangedSummary": "Dikemas kini daripada {{previous}} kepada {{current}}.",
+      "priceChangedConfirm": "Sahkan {{total}} & teruskan",
       "voucherUnavailableNotice": "Baucar ini tidak layak untuk pilihan semasa anda dan tidak digunakan.",
       "secureProtection": "Pembayaran disulitkan dan perlindungan penipuan"
     },
@@ -2374,7 +2377,6 @@
       "destinationPage": "Halaman {{page}} daripada {{total}}",
       "exploreDestinations": "Teroka Destinasi",
       "swipeDestinations": "Leret untuk meneroka semua {{count}} negeri dan wilayah persekutuan.",
-      "forYou": "Untuk Anda",
       "nearbyPartners": "Peniaga Berdekatan",
       "nearbyPrompt": "Kongsi lokasi anda untuk mencari rakan niaga dalam lingkungan 20 km.",
       "nearbyFromCurrentLocation": "Jarak dikira dari lokasi semasa anda.",
@@ -2426,13 +2428,33 @@
       "eventCalendarAsideDescription": "Pilih acara untuk menyemak cawangan, masa dan kapasiti berbaki.",
       "eventCalendarLoadFailed": "Kalendar acara tidak dapat dimuatkan.",
       "eventHero": {
-        "openUntil": "Dibuka hari ini · hingga {{date}}",
-        "startsOn": "Akan datang · dari {{date}}",
-        "viewEvent": "Lihat acara",
-        "pause": "Jeda",
-        "play": "Main"
+        "openToday": "Dibuka hari ini · {{hours}}",
+        "openTodayShort": "Dibuka hari ini",
+        "opensOn": "Dibuka {{date}}",
+        "openEvent": "Buka {{title}}"
       },
-      "exploreByState": "Terokai mengikut negeri"
+      "exploreByState": "Terokai mengikut negeri",
+      "placesToGo": "Tempat untuk dikunjungi",
+      "orderAhead": {
+        "title": "Pesan awal.\nAmbil dengan QR.",
+        "steps": {
+          "choose": "Pilih gerai di acara",
+          "pay": "Bayar dalam MYLawatan",
+          "show": "Tunjukkan QR anda di gerai"
+        },
+        "phone": {
+          "stall": "Gerai 12",
+          "buyNow": "Beli sekarang",
+          "paid": "Pesanan dibayar",
+          "ready": "Sedia untuk diambil tidak lama lagi"
+        }
+      },
+      "vendor": {
+        "title": "Buka gerai di pop-up seterusnya",
+        "cta": "Jadi peniaga"
+      },
+      "stateCardLabel_one": "{{state}}, {{count}} acara",
+      "stateCardLabel_other": "{{state}}, {{count}} acara"
     },
     "destination": {
       "notFound": "Destinasi tidak ditemui",
@@ -4677,6 +4699,8 @@
     "FOOD_SERVICE_MODE_UNAVAILABLE": "Pilihan makan di kedai atau bungkus ini tidak tersedia. Muat semula halaman dan pilih pilihan yang tersedia.",
     "WALLET_RESERVATION_UNAVAILABLE": "Amaun pembayaran Dompet belum dapat diperuntukkan. Muat semula halaman dan cuba lagi.",
     "ACTIVE_CHECKOUT_EXISTS": "Anda mempunyai pesanan yang belum dibayar. Selesaikan atau batalkannya sebelum membuat pembayaran baharu.",
+    "CHECKOUT_HOLD_ACTIVE": "Item ini sedang dipegang oleh pembayaran yang belum diselesaikan. Selesaikan atau batalkan pesanan itu sebelum mengemas kini troli.",
+    "CHECKOUT_PRICE_CHANGED": "Harga item berubah semasa menyediakan pembayaran. Semak dan sahkan jumlah baharu sebelum membayar.",
     "CHECKOUT_COMMITMENT_UNAVAILABLE": "Sesi pembayaran telah tamat tempoh atau kelayakan pembelian telah berubah. Semak pesanan sebelum membayar lagi.",
     "BOOKING_CAPACITY_UNAVAILABLE": "Kapasiti slot masa ini tidak mencukupi. Pilih slot lain yang tersedia.",
     "BOOKING_SLOT_INVALID": "Slot masa ini tidak lagi tersedia. Kembali ke troli dan pilih slot lain.",

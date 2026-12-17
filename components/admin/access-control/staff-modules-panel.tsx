@@ -15,6 +15,7 @@ type Props = {
   permissions: StaffPermissionRecord[];
   groups: StaffModuleGroupRecord[];
   onSaved: () => Promise<void>;
+  onRequestStepUp?: () => Promise<boolean>;
 };
 
 type ModuleForm = {
@@ -53,7 +54,7 @@ const EMPTY_FORM: ModuleForm = {
   reason: "",
 };
 
-export function StaffModulesPanel({ modules, permissions, groups, onSaved }: Props) {
+export function StaffModulesPanel({ modules, permissions, groups, onSaved, onRequestStepUp = async () => true }: Props) {
   const { t } = useTranslation("admin");
   const [form, setForm] = useState<ModuleForm>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
@@ -110,6 +111,7 @@ export function StaffModulesPanel({ modules, permissions, groups, onSaved }: Pro
     setError("");
     setReceipt(null);
     try {
+      if (!(await onRequestStepUp())) return;
       const editing = Boolean(form.id);
       const response = await fetch(
         editing ? `/api/admin/access-control/staff-modules/${form.id}` : "/api/admin/access-control/staff-modules",

@@ -29,3 +29,11 @@ export const PAYMENT_CHOICES: PaymentChoice[] = ALL_METHODS.filter(
   (choice) => (choice.id !== "toyyibpay" || TOYYIBPAY_ENABLED)
     && (!choice.simulated || process.env.NODE_ENV !== "production"),
 );
+
+export function defaultPaymentChoiceId(choices: readonly PaymentChoice[] = PAYMENT_CHOICES): string {
+  if (process.env.NEXT_PUBLIC_TOYYIBPAY_DEFAULT === "true") {
+    const tp = choices.find((choice) => choice.id === "toyyibpay");
+    if (tp) return tp.id;
+  }
+  return choices[0]?.id ?? "stripe_card";
+}

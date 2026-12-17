@@ -9,6 +9,7 @@ import { CustomerPageShell } from "@/components/customer/customer-page-shell";
 import { AlertCircle, ArrowLeft, CalendarClock, Check, ChevronRight, ImageOff, ShieldCheck, ShoppingBag, Ticket, UtensilsCrossed } from "lucide-react";
 import { useAuth } from "@/components/providers/auth";
 import { useCart } from "@/components/providers/cart";
+import * as catalogueApi from "@/backend/domains/catalogue";
 import { getBookingSlots, getOutlets, getVoucherByCode } from "@/backend/domains/catalogue";
 import { resolveCartLinePrice } from "@/backend/core/helpers";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -27,7 +28,7 @@ import { useCustomerCapabilityGate } from "@/components/customer/use-customer-ca
 import { CUSTOMER_CAPABILITY } from "@/lib/auth/customer-capabilities";
 import {getSelectedOutletStock} from "@/lib/customer/outlet-shop";
 import {getCartLineAvailability,resolveBookingSlotLookupStatus,type BookingSlotLookupState} from "@/lib/customer/cart-availability";
-import { PAYMENT_CHOICES as METHODS, TOYYIBPAY_SANDBOX } from "@/lib/checkout/payment-choices";
+import { defaultPaymentChoiceId, PAYMENT_CHOICES as METHODS, TOYYIBPAY_SANDBOX } from "@/lib/checkout/payment-choices";
 import { NAV_FORWARD } from "@/lib/customer/page-transitions";
 import {
   CHECKOUT_IDEMPOTENCY_STORAGE_KEY,
@@ -54,12 +55,17 @@ export default function CheckoutPage() {
   const [claimId, setClaimId] = useState<string | null>(null);
   const [voucher, setVoucher] = useState<Voucher | undefined>(undefined);
   const [voucherInvalid, setVoucherInvalid] = useState(false);
-  const [methodId, setMethodId] = useState("stripe_card");
+  const [methodId, setMethodId] = useState(() => defaultPaymentChoiceId(METHODS));
   const [paying, setPaying] = useState(false);
   const payingRef = useRef(false);
   const awaitingNavRef = useRef(false);
   const navTimerRef = useRef<number | null>(null);
   const [checkoutError, setCheckoutError] = useState<CheckoutErrorCode | null>(null);
+  const [priceChangedNotice, setPriceChangedNotice] = useState<{
+    previousTotalRm: number;
+    authoritativeTotalRm: number;
+    selectionKey: string;
+  } | null>(null);
   const emailInputRef = useRef<HTMLInputElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const checkoutRecovery = checkoutError ? getCheckoutErrorRecovery(checkoutError) : null;
@@ -120,24 +126,36 @@ export default function CheckoutPage() {
     return () => { active = false; };
   }, []);
 
+  const bookingSlotIds = useMemo(
+    () => [...new Set(selectedItems.flatMap((item) => (item.slotId ? [item.slotId] : [])))],
+    [selectedItems],
+  );
+  const bookingSlotKey = bookingSlotIds.join(",");
   const bookingActivityIds = useMemo(
     () => [...new Set(selectedItems.filter((item) => item.slotId).map((item) => item.activityId))],
     [selectedItems],
   );
   const bookingActivityKey = bookingActivityIds.join(",");
 
-  const bookingRequestToken=useMemo(()=>Symbol(`${bookingActivityKey}:${bookingSlotRetry}`),[bookingActivityKey,bookingSlotRetry]);
+  const bookingRequestToken=useMemo(()=>Symbol(`${bookingActivityKey}:${bookingSlotKey}:${bookingSlotRetry}`),[bookingActivityKey,bookingSlotKey,bookingSlotRetry]);
   const bookingSlotsStatus=resolveBookingSlotLookupStatus(bookingActivityIds.length>0,bookingRequestToken,bookingSlotsLoad);
   useEffect(() => {
-    if (!bookingActivityKey) return;
+    if (!bookingActivityKey || !bookingSlotKey) return;
     let active=true;
-    Promise.all(bookingActivityKey.split(",").map(id=>getBookingSlots(id))).then(lists=>{
+    const slotIds = bookingSlotKey.split(",");
+    const activityIds = bookingActivityKey.split(",");
+    const hasBatchedByIds = "getBookingSlotsByIds" in catalogueApi
+      && typeof catalogueApi.getBookingSlotsByIds === "function";
+    const loadSlots = hasBatchedByIds
+      ? catalogueApi.getBookingSlotsByIds(slotIds).then((slots) => [slots])
+      : Promise.all(activityIds.map((id) => getBookingSlots(id)));
+    loadSlots.then((lists) => {
       if (!active) return;
       setSlotsById(new Map(lists.flat().map(slot=>[slot.id,slot])));
       setBookingSlotsLoad({requestToken:bookingRequestToken,status:"loaded"});
     }).catch(()=>{if(active) setBookingSlotsLoad({requestToken:bookingRequestToken,status:"error"});});
     return ()=>{active=false;};
-  },[bookingActivityKey,bookingRequestToken]);
+  },[bookingActivityKey,bookingSlotKey,bookingRequestToken]);
 
   const findActiveCheckoutOrder = useCallback(async () => {
     try {
@@ -261,6 +279,11 @@ export default function CheckoutPage() {
     return Boolean(activity && resolveCartLinePrice(activity,item,{now:new Date(),productIds:selectedItems.map(line=>line.activityId),slotPriceOverride:item.slotId ? slotPrices.get(item.slotId) : undefined}).available && getCartLineAvailability({slotId:item.slotId,slot:item.slotId ? slotsById.get(item.slotId) : undefined,slotLookupStatus:bookingSlotsStatus,quantity:item.qty,stockLimit:activity.requiresBooking ? undefined : getSelectedOutletStock(activity,item.outletId ?? activity.outletId)}).available);
   });
   const { subtotal, discount, total } = totals(currentUser ? voucher : undefined, slotPrices);
+  const priceConfirmationSelectionKey = useMemo(
+    () => `${[...selectedKeys].sort().join(",")}|${voucherCode ?? ""}|${claimId ?? ""}|${selectedItems.map((i) => `${i.cartItemId ?? i.activityId}:${i.qty}:${i.nights ?? 1}`).join(";")}`,
+    [claimId, selectedItems, selectedKeys, voucherCode],
+  );
+  const activePriceChange = priceChangedNotice?.selectionKey === priceConfirmationSelectionKey ? priceChangedNotice : null;
   const totalSen = Math.round(total * 100);
   const isFreeReservation = pricingReady && total === 0;
   const walletSpendableSen = (walletSummary?.topupSen ?? 0) + (walletSummary?.earningsSen ?? 0);
@@ -455,8 +478,30 @@ export default function CheckoutPage() {
     try {
       const paymentMethod = isFreeReservation ? "free_reservation" : selectedMethod.paymentMethod;
       const paymentProvider = isFreeReservation ? null : selectedMethod.paymentProvider;
+      const expectedTotalRm = Number((activePriceChange ? activePriceChange.authoritativeTotalRm : total).toFixed(2));
+      const lineSnapshots = selectedItems.map((item) => {
+        const activity = activities.find((candidate) => candidate.id === item.activityId);
+        const slotPriceOverride = item.slotId ? slotPrices.get(item.slotId) : undefined;
+        const resolved = activity ? resolveCartLinePrice(activity, item, {
+          now: new Date(),
+          productIds: selectedItems.map((line) => line.activityId),
+          slotPriceOverride,
+        }) : null;
+        return {
+          cartItemId: item.cartItemId ?? null,
+          activityId: item.activityId,
+          variantId: item.variantId,
+          slotId: item.slotId ?? null,
+          outletId: item.outletId ?? null,
+          qty: item.qty,
+          nights: item.nights ?? 1,
+          unitPrice: resolved?.available ? resolved.unitPrice : null,
+          stayDetails: item.stayDetails ?? null,
+        };
+      });
       const checkoutRequest = {
         selectedKeys: [...selectedKeys],
+        expectedTotalRm,
         voucherCode: currentUser ? voucherCode : null,
         claimId: currentUser ? claimId : null,
         contact: contactValidation.data,
@@ -464,7 +509,7 @@ export default function CheckoutPage() {
         paymentMethod,
         paymentProvider,
       };
-      const fingerprint = JSON.stringify({ subjectId: currentUser?.id ?? "guest", ...checkoutRequest });
+      const fingerprint = JSON.stringify({ subjectId: currentUser?.id ?? "guest", ...checkoutRequest, lineSnapshots });
       let idempotencyKey = getOrCreateClientIdempotencyKey(CHECKOUT_IDEMPOTENCY_STORAGE_KEY, fingerprint);
 
       if (!currentUser) {
@@ -483,7 +528,10 @@ export default function CheckoutPage() {
       if (await gate.handleResponse(prepareResponse, "/customer/checkout")) {
         return;
       }
-      type PreparedBody = { data?: { checkout_session_id?: string; order_id?: string; stripeUrl?: string; simulatorUrl?: string; toyyibpayUrl?: string; externalAmountSen?: number }; error?: CheckoutErrorPayload };
+      type PreparedBody = {
+        data?: { checkout_session_id?: string; order_id?: string; stripeUrl?: string; simulatorUrl?: string; toyyibpayUrl?: string; externalAmountSen?: number };
+        error?: CheckoutErrorPayload;
+      };
       let prepared = await prepareResponse.json() as PreparedBody;
       // If the stored idempotency key belongs to a cancelled/expired session, rotate once and retry cleanly.
       if (!prepareResponse.ok && prepareResponse.status === 409 && getCheckoutErrorCode(prepared.error) === 'CHECKOUT_CLOSED') {
@@ -493,6 +541,22 @@ export default function CheckoutPage() {
           return;
         }
         prepared = await prepareResponse.json() as PreparedBody;
+      }
+      if (!prepareResponse.ok && prepareResponse.status === 409 && getCheckoutErrorCode(prepared.error) === 'CHECKOUT_PRICE_CHANGED') {
+        const authoritativeTotalRm = typeof prepared.error === 'object' && prepared.error !== null && 'authoritativeTotalRm' in prepared.error && typeof prepared.error.authoritativeTotalRm === 'number'
+          ? prepared.error.authoritativeTotalRm
+          : null;
+        clearClientIdempotencyKey(CHECKOUT_IDEMPOTENCY_STORAGE_KEY);
+        if (authoritativeTotalRm !== null) {
+          setPriceChangedNotice({
+            previousTotalRm: expectedTotalRm,
+            authoritativeTotalRm,
+            selectionKey: priceConfirmationSelectionKey,
+          });
+        }
+        void reloadActivities?.();
+        reportCheckoutError('CHECKOUT_PRICE_CHANGED');
+        return;
       }
       if (!prepareResponse.ok || !prepared.data?.checkout_session_id) {
         const pendingId = typeof prepared.error === 'object' && prepared.error?.code === 'ACTIVE_CHECKOUT_EXISTS' ? prepared.error.activeOrderId : null;
@@ -504,6 +568,7 @@ export default function CheckoutPage() {
         reportCheckoutError(prepareResponse.status === 429 ? 'CHECKOUT_RATE_LIMITED' : code === 'CHECKOUT_FAILED' && prepareResponse.status >= 500 ? 'CHECKOUT_SERVICE_UNAVAILABLE' : code);
         return;
       }
+      setPriceChangedNotice(null);
       if (isFreeReservation) {
         if (!prepared.data.order_id) { reportCheckoutError('CHECKOUT_FAILED'); return; }
         clearClientIdempotencyKey(CHECKOUT_IDEMPOTENCY_STORAGE_KEY);
@@ -1029,8 +1094,30 @@ export default function CheckoutPage() {
             </div>
           )}
 
+          {activePriceChange && (
+            <div role="alert" className="rounded-2xl border border-amber-300/80 bg-amber-50/90 p-4 text-sm text-amber-950 dark:border-amber-500/40 dark:bg-amber-950/35 dark:text-amber-200">
+              <p className="font-semibold">{tCustomer("ui.checkout.priceChangedTitle")}</p>
+              <p className="mt-1 text-xs leading-relaxed opacity-90">
+                {tCustomer("ui.checkout.priceChangedSummary", {
+                  previous: formatMYRFromSen(Math.round(activePriceChange.previousTotalRm * 100)),
+                  current: formatMYRFromSen(Math.round(activePriceChange.authoritativeTotalRm * 100)),
+                })}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button type="button" size="sm" disabled={paying} onClick={() => void handlePay()}>
+                  {tCustomer("ui.checkout.priceChangedConfirm", {
+                    total: formatMYRFromSen(Math.round(activePriceChange.authoritativeTotalRm * 100)),
+                  })}
+                </Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => router.push("/customer/cart")}>
+                  {tCustomer("strictMigration.checkout.returnToCart")}
+                </Button>
+              </div>
+            </div>
+          )}
+
           {/* 5. Error Banner (Stays in left column before primary Pay CTA) */}
-          {checkoutError && !["email", "phone", "name"].includes(checkoutRecovery ?? "") && (
+          {checkoutError && !activePriceChange && !["email", "phone", "name"].includes(checkoutRecovery ?? "") && (
             <div role="alert" className="rounded-2xl border border-destructive/25 bg-destructive/5 p-4 text-sm text-destructive">
               <div className="flex items-start gap-2.5">
                 <AlertCircle size={16} className="mt-0.5 shrink-0" />

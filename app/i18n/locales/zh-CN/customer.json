@@ -590,6 +590,9 @@
       "resumeHoldPayment": "继续完成刚才的付款",
       "cancelHoldAndRetry": "取消保留并重新付款",
       "holdReleasedNotice": "已取消刚才的付款保留，现在可以重新选择支付方式并付款。",
+      "priceChangedTitle": "订单金额已更新",
+      "priceChangedSummary": "总价已从 {{previous}} 更新为 {{current}}。",
+      "priceChangedConfirm": "确认 {{total}} 并继续付款",
       "voucherUnavailableNotice": "当前优惠券暂不适用于本次已选商品或金额，未计入本次折扣。",
       "secureProtection": "全程加密传输与交易安全保护"
     },
@@ -2374,7 +2377,6 @@
       "destinationPage": "第 {{page}} 页，共 {{total}} 页",
       "exploreDestinations": "探索目的地",
       "swipeDestinations": "滑动探索全部 {{count}} 个州和联邦直辖区。",
-      "forYou": "为你推荐",
       "nearbyPartners": "附近商家",
       "nearbyPrompt": "分享你的位置，查找 20 公里内的合作伙伴。",
       "nearbyFromCurrentLocation": "距离根据你的当前位置计算。",
@@ -2426,13 +2428,33 @@
       "eventCalendarAsideDescription": "选择活动后查看分店、时间和剩余名额。",
       "eventCalendarLoadFailed": "活动日历加载失败。",
       "eventHero": {
-        "openUntil": "今天开放 · 至 {{date}}",
-        "startsOn": "即将开始 · {{date}} 起",
-        "viewEvent": "查看活动",
-        "pause": "暂停",
-        "play": "播放"
+        "openToday": "今天开放 · {{hours}}",
+        "openTodayShort": "今天开放",
+        "opensOn": "{{date}} 开放",
+        "openEvent": "打开 {{title}}"
       },
-      "exploreByState": "按州探索"
+      "exploreByState": "按州探索",
+      "placesToGo": "去哪里玩",
+      "orderAhead": {
+        "title": "提前下单。\n凭二维码取货。",
+        "steps": {
+          "choose": "在活动里选一个摊位",
+          "pay": "用 MYLawatan 付款",
+          "show": "在摊位出示你的二维码"
+        },
+        "phone": {
+          "stall": "12 号摊位",
+          "buyNow": "立即购买",
+          "paid": "订单已付款",
+          "ready": "即将可以取货"
+        }
+      },
+      "vendor": {
+        "title": "在下一场快闪市集摆摊",
+        "cta": "成为商家"
+      },
+      "stateCardLabel_one": "{{state}}，{{count}} 个活动",
+      "stateCardLabel_other": "{{state}}，{{count}} 个活动"
     },
     "destination": {
       "notFound": "未找到目的地",
@@ -4677,6 +4699,8 @@
     "FOOD_SERVICE_MODE_UNAVAILABLE": "所选堂食或外带方式目前不可用，请刷新结账页面后重新选择。",
     "WALLET_RESERVATION_UNAVAILABLE": "暂时无法预留钱包付款金额，请刷新结账页面后再试。",
     "ACTIVE_CHECKOUT_EXISTS": "你已有一笔未付款订单，请先完成或取消该订单，再重新结账。",
+    "CHECKOUT_HOLD_ACTIVE": "此商品正在被未付款订单保留，请先完成或取消该订单后再修改购物车。",
+    "CHECKOUT_PRICE_CHANGED": "结账核价时商品价格已更新，请确认最新总价后再继续付款。",
     "CHECKOUT_COMMITMENT_UNAVAILABLE": "此次结账已过期，或购买资格已变更。请先查看订单，再尝试付款。",
     "BOOKING_CAPACITY_UNAVAILABLE": "这个时段的名额已不足，请选择其他可用时段。",
     "BOOKING_SLOT_INVALID": "这个预订时段已不可用，请返回购物车重新选择。",

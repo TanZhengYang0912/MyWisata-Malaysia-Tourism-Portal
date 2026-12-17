@@ -51,6 +51,8 @@ describe('ToyyibPay checkout adapter', () => {
       expect.objectContaining({ method: 'POST', signal: expect.any(AbortSignal) }),
     );
     const body = new URLSearchParams(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(body.get('billDescription')).toMatch(/^[A-Za-z0-9_ ]{1,100}$/);
+    expect(body.get('billDescription')).not.toContain('-');
     expect(Object.fromEntries(body)).toMatchObject({
       userSecretKey: 'test-user-secret',
       categoryCode: 'test-category',
@@ -110,6 +112,13 @@ describe('ToyyibPay checkout adapter', () => {
     const unsafe = new ToyyibPayProvider();
     expect(unsafe.isConfigured()).toBe(false);
     await expect(unsafe.createPayment(request)).rejects.toThrow('toyyibpay_not_configured');
+
+    vi.stubEnv('TOYYIBPAY_ENV', 'sandbox');
+    vi.stubEnv('TOYYIBPAY_BASE_URL', '');
+    vi.stubEnv('NEXT_PUBLIC_TOYYIBPAY_ENV', 'production');
+    const mismatched = new ToyyibPayProvider();
+    expect(mismatched.isConfigured()).toBe(false);
+    await expect(mismatched.createPayment(request)).rejects.toThrow('toyyibpay_not_configured');
   });
 
   it.each([
@@ -179,6 +188,30 @@ describe('ToyyibPay checkout adapter', () => {
       providerEventReference: 'TP24000001',
       externalReference: request.checkoutSessionId,
     });
+  });
+
+  it('deactivates open ToyyibPay bills with documented secretKey and billCode fields', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      Response.json({ status: 'success', result: 'Bill status changed to inactive' }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(new ToyyibPayProvider().deactivateBill('A1b2C3d4')).resolves.toBe('deactivated');
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://dev.toyyibpay.com/index.php/api/inactiveBill',
+      expect.objectContaining({ method: 'POST' }),
+    );
+    const body = new URLSearchParams(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(Object.fromEntries(body)).toEqual({
+      secretKey: 'test-user-secret',
+      billCode: 'A1b2C3d4',
+    });
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ status: 'error' })));
+    await expect(new ToyyibPayProvider().deactivateBill('A1b2C3d4')).resolves.toBe('unavailable');
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ status: 'error', msg: 'Bill already inactive' })));
+    await expect(new ToyyibPayProvider().deactivateBill('A1b2C3d4')).resolves.toBe('deactivated');
   });
 });
 

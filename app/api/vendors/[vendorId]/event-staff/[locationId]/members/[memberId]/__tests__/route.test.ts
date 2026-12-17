@@ -43,6 +43,15 @@ describe("owner removes event staff", () => {
     expect(response.status).toBe(404);
     await expect(response.json()).resolves.toMatchObject({ error: { code: "MEMBER_NOT_FOUND" } });
   });
+
+  it("fails closed and does not mutate member state if audit persistence fails", async () => {
+    const row = { id: MEMBER_ID, vendor_id: VENDOR_ID, campaign_id: CAMPAIGN_ID, event_location_id: LOCATION_ID, user_id: "staff-1", removed_at: null };
+    const fake = makeFakeDb({ event_staff_members: [row] }, { failWrites: ["audit_logs"] });
+    mocks.authorizeVendor.mockResolvedValue({ ok: true, access: { userId: "owner-1", serviceDb: fake.db } });
+    const response = await DELETE(new Request("http://localhost/x", { method: "DELETE" }), params());
+    expect(response.status).toBe(500);
+    expect(row.removed_at).toBeNull();
+  });
 });
 
 describe("owner approves and restores event staff", () => {

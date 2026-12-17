@@ -38,7 +38,8 @@ describe("customer activity image handling", () => {
     expect(cardSource).not.toContain("AiTag");
     expect(cardSource).not.toContain("recommendationReason");
     expect(customerHomeSource).not.toContain("recommendationReason=");
-    expect(customerHomePageSource).toContain("getRecommendedFeed");
+    // Home dropped its For You row (approved B2 Home, 2026-12-17), so it no longer reads the recommendation feed.
+    expect(customerHomePageSource).not.toContain("getRecommendedFeed");
     expect(customerHomePageSource).not.toContain("reasonLabel");
   });
 
@@ -62,7 +63,6 @@ describe("customer activity image handling", () => {
     expect(saveToggleSource).toMatch(/bg-white(?: dark:bg-card)? text-primary/);
     expect(cardSource).toContain('appearance="icon"');
     expect(storyMapSource).toContain('appearance="icon"');
-    expect(customerHomeSource).toContain('appearance="icon"');
     expect(designDemoSource).toContain('appearance="pill"');
     expect(destinationPreviewSource).toContain('appearance="pill"');
   });

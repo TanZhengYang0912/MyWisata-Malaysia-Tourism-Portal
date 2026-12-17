@@ -1,6 +1,3 @@
-import { createClient } from "@/lib/supabase/server";
-import { getClaimsUserId } from "@/lib/auth/claims-user";
-import { getRecommendedFeed } from "@/backend/domains/recommend";
 import {
   getCachedComputedActivities,
   getCachedPublicPromotionCampaigns,
@@ -13,36 +10,23 @@ import { resolvePromotionCampaignImages } from "@/lib/promotion-campaigns/images
 import type { PromotionCampaignPublic } from "@/lib/promotion-campaigns/types";
 import { getMalaysiaDateInputValue } from "@/lib/datetime/date-input";
 import { selectHomeDiscoverySections } from "@/lib/customer/discovery-ranking";
-import { resolveEventLocationState } from "@/lib/promotion-campaigns/event-state-counts";
+import { countEventsByStateName, resolveEventLocationState } from "@/lib/promotion-campaigns/event-state-counts";
 import { getState } from "@/lib/demo-map/data";
-import { Instrument_Serif } from "next/font/google";
-
-const discoverTitleFont = Instrument_Serif({
-  variable: "--font-discover-title",
-  subsets: ["latin"],
-  weight: "400",
-  style: "italic",
-  display: "swap",
-});
 
 export default async function CustomerHomePage() {
-  const db = await createClient();
   const requestedAt = new Date().toISOString();
   // Each read waits only for the result it needs. Public reads are shared by
   // every visitor and cached for up to 60 s; a failed read degrades its section.
-  // The proxy already verified the session; the feed only needs the id.
-  const userIdPromise = getClaimsUserId(db).catch(() => null);
   // Cached for 60 s — same data for all visitors, no user-specific filtering
   const activitiesPromise = getCachedComputedActivities().catch(() => []);
   const campaignsPromise = getCachedPublicPromotionCampaigns().then(
     (data) => ({ campaigns: resolvePromotionCampaignImages(Array.isArray(data) ? data as unknown as PromotionCampaignPublic[] : []), error: false }),
     () => ({ campaigns: [] as PromotionCampaignPublic[], error: true }),
   );
-  const [activities, { campaigns: publicCampaigns, error: campaignUnavailable }, placementRows, feed] = await Promise.all([
+  const [activities, { campaigns: publicCampaigns, error: campaignUnavailable }, placementRows] = await Promise.all([
     activitiesPromise,
     campaignsPromise,
     getCachedSponsoredPlacements().catch(() => null),
-    Promise.all([userIdPromise, activitiesPromise]).then(([userId, candidates]) => getRecommendedFeed(userId, { limit: 8, candidates }, db).catch(() => [])),
   ]);
   const placements = ((placementRows ?? []) as Array<{
     id: string;
@@ -64,8 +48,8 @@ export default async function CustomerHomePage() {
     status: placement.status,
   }));
 
-  const recommended = feed.map((item) => item.activity);
-  const { highlightItems, forYouItems } = selectHomeDiscoverySections(activities, recommended, placements, requestedAt);
+  // Home has no For You section (approved B2 Home, 2026-12-17), so it reads no recommendation feed.
+  const { highlightItems } = selectHomeDiscoverySections(activities, [], placements, requestedAt);
 
   const featuredCampaigns = selectFeaturedPublicCampaigns(publicCampaigns);
   const today = getMalaysiaDateInputValue();
@@ -78,5 +62,7 @@ export default async function CustomerHomePage() {
       .map((location) => { const stateId = resolveEventLocationState(location); return stateId ? getState(stateId)?.name : undefined; })),
   ].filter((state): state is string => Boolean(state))));
 
-  return <CustomerHomeClient destinationStates={destinationStates} titleFontClassName={discoverTitleFont.variable} highlightItems={highlightItems} forYouItems={forYouItems} campaigns={featuredCampaigns} campaignUnavailable={campaignUnavailable} />;
+  const stateEventCounts = countEventsByStateName(publicCampaigns, today);
+
+  return <CustomerHomeClient stateEventCounts={stateEventCounts} destinationStates={destinationStates} highlightItems={highlightItems} campaigns={featuredCampaigns} campaignUnavailable={campaignUnavailable} />;
 }

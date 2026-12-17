@@ -8,6 +8,9 @@ import { formatMYR } from "@/lib/i18n/format";
 import { AdminPageHeader, AdminPageShell } from "@/components/admin/admin-page-shell";
 import { useAdminQueueSummary } from "@/app/admin/admin-queue-summary-context";
 import { isUsableQueueCount, totalAvailableQueueItems } from "@/lib/admin/queue-summary";
+import { Button } from "@/components/ui/button";
+import { DASHBOARD_CARD, DASHBOARD_KPI_CARD, DASHBOARD_SECTION_TITLE } from "@/components/vendor/dashboard-styles";
+import { EventSpotlightCard, PlatformPerformanceCard } from "./dashboard-panels";
 
 function formatAge(createdAt: string | null, translate: (key: string, options?: Record<string, unknown>) => string) {
   if (!createdAt) return translate("withdrawals.queue.noOpenRequests");
@@ -20,7 +23,10 @@ function formatAge(createdAt: string | null, translate: (key: string, options?: 
 export default function AdminDashboardPage() {
   const { t, i18n } = useTranslation("admin");
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
-  const { summary, error, refresh } = useAdminQueueSummary();
+  const { summary, error, refresh, staffPermissionKeys = [] } = useAdminQueueSummary();
+  // Same permissions the APIs check: platform sales follow get_platform_funds, events the campaign APIs.
+  const canSeePlatformSales = staffPermissionKeys.includes("admin.reconciliation.manage");
+  const canSeeEvents = staffPermissionKeys.includes("admin.promotion_campaign.manage");
   const queues = summary?.queues;
   const activity = queues?.withdrawals.activity?.map((entry) => entry.count) ?? [];
   const data = queues ? {
@@ -60,7 +66,7 @@ export default function AdminDashboardPage() {
       <AdminPageHeader
         eyebrow={<span className="flex items-center gap-2"><Shield size={14} /> {t("dashboard.eyebrow")}</span>}
         title={t("dashboard.title")}
-        actions={<button type="button" onClick={refresh} className="inline-flex w-fit items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-semibold text-foreground shadow-sm transition hover:-translate-y-0.5 hover:border-primary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><RefreshCw size={15} /> {t("dashboard.refresh")}</button>}
+        actions={<Button type="button" variant="outline" onClick={refresh}><RefreshCw className="vp-ico-spin" aria-hidden="true" /> {t("dashboard.refresh")}</Button>}
       />
 
         {error && <div role="alert" className="flex items-center gap-3 rounded-2xl border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-4 py-3 text-sm text-red-800 dark:text-red-200"><AlertCircle size={17} /> {summary ? t("dashboard.staleData") : t("dashboard.errors.load")}</div>}
@@ -74,7 +80,7 @@ export default function AdminDashboardPage() {
               { label: t("dashboard.metrics.dualApproval"), value: countLabel(data?.dualApproval ?? null), supporting: t("dashboard.metrics.twoApprovers"), icon: UsersRound, accent: "text-primary bg-primary/10" },
               { label: t("dashboard.metrics.openSupport"), value: countLabel(data?.tickets ?? null), supporting: t("dashboard.metrics.openConversations"), icon: AlertCircle, accent: "text-rose-700 dark:text-rose-200 bg-rose-50 dark:bg-rose-500/10" },
             ].map((metric) => (
-              <div key={metric.label} className="relative overflow-hidden rounded-2xl border border-border bg-card p-5 shadow-[0_1px_10px_rgba(1,0,102,0.07)]">
+              <div key={metric.label} className={`${DASHBOARD_KPI_CARD} relative overflow-hidden p-5`}>
                 <div className={`mb-4 flex h-10 w-10 items-center justify-center rounded-xl ${metric.accent}`}><metric.icon size={18} /></div>
                 {/* An unavailable tile shows a sentence, which must not use the big-number size. */}
                 <p className={`mt-4 font-bold text-foreground ${metric.value === unavailable ? "text-base leading-6" : "text-3xl tracking-[-0.05em]"}`}>{metric.value}</p>
@@ -84,20 +90,23 @@ export default function AdminDashboardPage() {
             ))}
           </section>
 
+          {canSeePlatformSales && <PlatformPerformanceCard pendingPayout={data?.pendingPayoutValue ?? null} pendingRequests={data?.withdrawals ?? null} />}
+          {canSeeEvents && <EventSpotlightCard />}
+
           <section className="grid gap-5 xl:grid-cols-[1.45fr_0.9fr_0.8fr]">
-            <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-[0_1px_10px_rgba(1,0,102,0.07)]">
-              <div className="flex items-start justify-between border-b border-border px-5 py-4"><div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary">{t("dashboard.priorityLanes")}</p><h2 className="mt-1 text-lg font-bold text-foreground">{t("dashboard.actionCentre")}</h2></div><span className="rounded-full bg-muted px-2.5 py-1 text-[11px] font-semibold text-muted-foreground">{t("dashboard.openItems", { count: totalAttention })}</span></div>
+            <div className={`${DASHBOARD_CARD} overflow-hidden`}>
+              <div className="flex items-start justify-between border-b border-border px-5 py-4"><div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary">{t("dashboard.priorityLanes")}</p><h2 className={`mt-1 ${DASHBOARD_SECTION_TITLE}`}>{t("dashboard.actionCentre")}</h2></div><span className="rounded-full bg-muted px-2.5 py-1 text-[11px] font-semibold text-muted-foreground">{t("dashboard.openItems", { count: totalAttention })}</span></div>
               <div className="divide-y divide-border">
-                {actionRows.map((row) => <Link key={row.key} href={row.href} className="group flex items-center gap-3 px-5 py-4 transition hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary">
+                {actionRows.map((row) => <Link key={row.key} href={row.href} className="vp-row-interactive group flex items-center gap-3 px-5 py-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary">
                   <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${row.tone === "amber" ? "bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-200" : row.tone === "rose" ? "bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-200" : row.tone === "blue" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"}`}><row.icon size={17} /></div>
                   <div className="min-w-0 flex-1"><div className="flex items-center gap-2"><p className="truncate text-sm font-semibold text-foreground">{row.title}</p>{(!isUsableQueueCount(row.queue) || row.queue.count > 0) && <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-bold text-foreground">{countLabel(row.queue.count)}</span>}</div><p className="mt-1 truncate text-xs text-muted-foreground">{row.queue.availability === "unavailable" ? unavailable : row.detail}</p></div>
-                  <span className="hidden shrink-0 items-center gap-1 text-xs font-semibold text-primary sm:inline-flex">{row.cta} <ArrowUpRight size={14} className="transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" /></span>
+                  <span className="hidden shrink-0 items-center gap-1 text-xs font-semibold text-primary sm:inline-flex">{row.cta} <ArrowUpRight size={14} className="vp-ico-arrow-ur" aria-hidden="true" /></span>
                 </Link>)}
               </div>
             </div>
 
-            <div className="rounded-2xl border border-border bg-card p-5 shadow-[0_1px_10px_rgba(1,0,102,0.07)]">
-              <div className="flex items-start justify-between"><div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary">{t("dashboard.lastSevenDays")}</p><h2 className="mt-1 text-lg font-bold text-foreground">{t("dashboard.queueActivity")}</h2></div><Clock3 size={18} className="text-muted-foreground" /></div>
+            <div className={`${DASHBOARD_CARD} p-5`}>
+              <div className="flex items-start justify-between"><div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary">{t("dashboard.lastSevenDays")}</p><h2 className={`mt-1 ${DASHBOARD_SECTION_TITLE}`}>{t("dashboard.queueActivity")}</h2></div><Clock3 size={18} className="text-muted-foreground" /></div>
               <div className="mt-7 flex h-36 items-end gap-2 border-b border-border pb-0">
                 {activity.map((value, index) => <div key={`${value}-${index}`} className="flex h-full flex-1 flex-col items-center justify-end gap-2"><span className="text-[10px] font-semibold text-muted-foreground">{value || ""}</span><div className="w-full max-w-8 rounded-t-lg bg-primary transition-all" style={{ height: `${Math.max(value > 0 ? 14 : 4, (value / maxActivity) * 100)}%`, opacity: value > 0 ? 0.9 : 0.18 }} /></div>)}
               </div>
@@ -105,8 +114,8 @@ export default function AdminDashboardPage() {
               <p className="mt-5 rounded-xl bg-muted/60 px-3 py-2.5 text-xs leading-5 text-muted-foreground">{t("dashboard.activityNote")}</p>
             </div>
 
-            <div className="rounded-2xl border border-border bg-card p-5 shadow-[0_1px_10px_rgba(1,0,102,0.07)]">
-              <div className="flex items-start justify-between"><div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary">{t("dashboard.guardrails")}</p><h2 className="mt-1 text-lg font-bold text-foreground">{t("dashboard.queueHealth")}</h2></div><Database size={18} className="text-primary" /></div>
+            <div className={`${DASHBOARD_CARD} p-5`}>
+              <div className="flex items-start justify-between"><div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary">{t("dashboard.guardrails")}</p><h2 className={`mt-1 ${DASHBOARD_SECTION_TITLE}`}>{t("dashboard.queueHealth")}</h2></div><Database size={18} className="text-primary" /></div>
               <div className="mt-6 space-y-4"><div className="flex items-start gap-3">{unavailableSources ? <AlertCircle size={17} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-300" /> : <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-300" />}<div><p className="text-sm font-semibold text-foreground">{unavailableSources ? t("dashboard.someSourcesUnavailable") : t("dashboard.allSources")}</p><p className="mt-1 text-xs leading-5 text-muted-foreground">{unavailableSources ? unavailable : t("dashboard.sourcesLoaded")}</p></div></div><div className="flex items-start gap-3"><Clock3 size={17} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-300" /><div><p className="text-sm font-semibold text-foreground">{t("dashboard.oldestWithdrawal")}</p><p className="mt-1 text-xs leading-5 text-muted-foreground">{queues?.withdrawals.availability === "available" ? `${formatAge(data?.oldestWithdrawalAt ?? null, t)} · ${t("dashboard.reviewOldest")}` : unavailable}</p></div></div></div>
               <div className="mt-7 border-t border-border pt-4"><p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{t("dashboard.lastRefreshed")}</p><p className="mt-1 text-sm font-semibold text-foreground">{refreshedAt?.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }) ?? "—"}</p><p className="mt-1 text-xs text-muted-foreground">{t("dashboard.liveWorkspace")}</p></div>
             </div>

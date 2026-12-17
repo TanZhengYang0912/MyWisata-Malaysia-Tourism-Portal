@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 // Owner: Member 2/4 (Cart/Order/Booking/Wallet)
 import { supabase } from "@/backend/supabase";
 import { assertCartItemHasBackingRecord, canMergeCartItemLines, cartItemKey, cartTotals, sameStayDetails, unitPrice } from "@/backend/core/helpers";
+import { CartMutationError } from "@/lib/customer/guest-cart";
 import { emit } from "@/backend/core/events";
 import { getActivities, getVoucherByCode } from "./catalogue";
 import type { PaymentMethod } from "@/lib/constants";
@@ -35,6 +36,31 @@ type CartItemRow = {
 };
 
 const CART_ITEM_SELECT = "id,variant_id,slot_id,outlet_id,quantity,nights,unit_price,stay_details,product_variants(product_id),booking_slots(product_id)";
+
+function isBrowserCartTransport(): boolean {
+  return typeof window !== "undefined" && typeof fetch === "function";
+}
+
+async function customerCartRequest<T extends { items: CartItem[] } = { items: CartItem[] }>(
+  method: "GET" | "POST" | "PATCH" | "DELETE",
+  body?: unknown,
+): Promise<T> {
+  const response = await fetch("/api/customer/cart", {
+    method,
+    credentials: "same-origin",
+    cache: "no-store",
+    ...(body !== undefined ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
+  });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null) as { error?: { code?: string; message?: string } } | null;
+    if (payload?.error?.code) {
+      throw new CartMutationError(payload.error.code, payload.error.message ?? "Unable to update cart", response.status);
+    }
+    throw new Error("Unable to update cart");
+  }
+  const payload = await response.json() as { data: T };
+  return payload.data;
+}
 
 function relation<T>(value: T | T[] | null): T | null {
   return Array.isArray(value) ? value[0] ?? null : value;
@@ -70,12 +96,27 @@ export function mapCartItem(row: CartItemRow): CartItem {
 }
 
 export async function getCart(userId: string): Promise<CartItem[]> {
+  if (isBrowserCartTransport()) {
+    return (await customerCartRequest("GET")).items;
+  }
   return (await getCartRows(userId)).map(mapCartItem).filter((item) => item.activityId);
 }
 
 export async function addToCart(userId: string, item: CartItem): Promise<{ items: CartItem[]; cartItemId: string }> {
   assertCartItemHasBackingRecord(item);
   const parsedDetails = item.stayDetails ? await parseStayBookingDetails(item.stayDetails) : null;
+  if (isBrowserCartTransport()) {
+    const data = await customerCartRequest<{ items: CartItem[]; cartItemId?: string }>("POST", {
+      item: {
+        ...item,
+        ...(parsedDetails ? { stayDetails: parsedDetails } : {}),
+      },
+    });
+    const savedLine = data.items.find((candidate) => canMergeCartItemLines(candidate, { ...item, stayDetails: parsedDetails }));
+    const cartItemId = data.cartItemId ?? savedLine?.cartItemId;
+    if (!cartItemId) throw new Error("cart_line_not_saved");
+    return { items: data.items, cartItemId };
+  }
   const { data: product, error: productError } = await supabase.from("products").select("id,categories(slug)").eq("id", item.activityId).maybeSingle();
   if (productError) throw productError;
   if (!product) throw new Error("cart_product_unavailable");
@@ -91,13 +132,14 @@ export async function addToCart(userId: string, item: CartItem): Promise<{ items
     const { error } = await supabase
       .from("cart_items")
       .update({
-        quantity: existing.quantity + item.qty,
+        quantity: Math.min(99, existing.quantity + item.qty),
         last_added_at: new Date().toISOString(),
       })
       .eq("id", existing.id);
     if (error) throw error;
   } else {
-    const { error } = await supabase.from("cart_items").insert({ cart_id: cart.id, variant_id: item.variantId || null, slot_id: item.slotId ?? null, outlet_id: item.outletId ?? null, quantity: item.qty, nights: item.nights ?? 1, unit_price: item.priceOverride ?? 0, stay_details: parsedDetails });
+    if (rows.length >= 100) throw new Error("cart_limit_exceeded");
+    const { error } = await supabase.from("cart_items").insert({ cart_id: cart.id, variant_id: item.variantId || null, slot_id: item.slotId ?? null, outlet_id: item.outletId ?? null, quantity: Math.min(99, item.qty), nights: item.nights ?? 1, unit_price: item.priceOverride ?? 0, stay_details: parsedDetails });
     if (error) throw error;
   }
   const items = await getCart(userId);
@@ -108,6 +150,9 @@ export async function addToCart(userId: string, item: CartItem): Promise<{ items
 
 export async function updateCartStayDetails(userId: string, cartItemId: string, input: StayBookingDetails): Promise<CartItem[]> {
   const details = await parseStayBookingDetails(input);
+  if (isBrowserCartTransport()) {
+    return (await customerCartRequest("PATCH", { cartItemId, stayDetails: details })).items;
+  }
   const cart = await getOrCreateCart(userId);
   const { data: row, error: rowError } = await supabase.from("cart_items")
     .select("id,variant_id,slot_id,stay_details,product_variants(product_id),booking_slots(product_id)")
@@ -130,11 +175,15 @@ export async function updateCartStayDetails(userId: string, cartItemId: string, 
 }
 
 export async function updateCartQty(userId: string, cartItemId: string, qty: number): Promise<CartItem[]> {
+  const safeQty = Math.max(0, Math.min(99, Math.trunc(qty)));
+  if (isBrowserCartTransport()) {
+    return (await customerCartRequest("PATCH", { cartItemId, quantity: safeQty })).items;
+  }
   const cart = await getOrCreateCart(userId);
-  const { error } = qty <= 0
+  const { error } = safeQty <= 0
     ? await supabase.from("cart_items").delete().eq("id", cartItemId).eq("cart_id", cart.id)
     // neq: an unchanged quantity matches no row, so Postgres writes nothing.
-    : await supabase.from("cart_items").update({ quantity: qty }).eq("id", cartItemId).eq("cart_id", cart.id).neq("quantity", qty);
+    : await supabase.from("cart_items").update({ quantity: safeQty }).eq("id", cartItemId).eq("cart_id", cart.id).neq("quantity", safeQty);
   if (error) throw error;
   return getCart(userId);
 }
@@ -144,6 +193,10 @@ export async function removeFromCart(userId: string, cartItemId: string): Promis
 }
 
 export async function clearCart(userId: string): Promise<void> {
+  if (isBrowserCartTransport()) {
+    await customerCartRequest("DELETE");
+    return;
+  }
   const cart = await getOrCreateCart(userId);
   const { error } = await supabase.from("cart_items").delete().eq("cart_id", cart.id);
   if (error) throw error;
@@ -151,6 +204,11 @@ export async function clearCart(userId: string): Promise<void> {
 
 /** Removes only the cart rows matching the given item keys, leaving the rest. */
 export async function clearCartItems(userId: string, keys: string[]): Promise<void> {
+  if (keys.length === 0) return;
+  if (isBrowserCartTransport()) {
+    await customerCartRequest("DELETE", { keys });
+    return;
+  }
   const rows = await getCartRows(userId);
   const keySet = new Set(keys);
   const idsToDelete = rows.filter((row) => keySet.has(cartItemKey(mapCartItem(row)))).map((row) => row.id);

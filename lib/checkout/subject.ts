@@ -16,7 +16,7 @@ import {
   resolveGuestSession,
 } from './guest-session';
 import { reserveSlidingWindowRateLimit } from '@/lib/rate-limit/sliding-window';
-import { checkToyyibPayBillPaid, isProviderCreatingActive } from '@/lib/payments/hold-protection';
+import { closeToyyibPayBillForRelease, isProviderCreatingActive, stampProviderSessionExpired } from '@/lib/payments/hold-protection';
 
 export type CheckoutSubject = { kind: 'account'; userId: string } | { kind: 'guest'; guestSubjectId: string };
 export type CheckoutContact = { email: string; name: string | null; phone: string | null; locale?: AppLocale };
@@ -32,7 +32,7 @@ async function releaseOrphanedGuestHoldsOnAccountCheckout(request: Request): Pro
     const service = createServiceClient();
     const { data: activeGuestSessions } = await service
       .from('checkout_sessions')
-      .select('id,order_id,payment_method')
+      .select('id,order_id,payment_method,expires_at')
       .eq('guest_subject_id', guest.guestSubjectId)
       .is('user_id', null)
       .in('status', ['pending_payment', 'requires_action'])
@@ -41,7 +41,7 @@ async function releaseOrphanedGuestHoldsOnAccountCheckout(request: Request): Pro
     if (!Array.isArray(activeGuestSessions) || activeGuestSessions.length === 0) return;
     for (const row of activeGuestSessions) {
       if (typeof row?.id !== 'string') continue;
-      let stripePaymentRowId: string | null = null;
+      let closedPaymentRowId: string | null = null;
       if (
         ['stripe_card', 'wallet_split', 'bank_transfer'].includes(String(row.payment_method ?? ''))
         && typeof row.order_id === 'string'
@@ -57,14 +57,18 @@ async function releaseOrphanedGuestHoldsOnAccountCheckout(request: Request): Pro
           continue;
         }
         if (payment?.provider === 'toyyibpay' && typeof payment.provider_payment_id === 'string' && payment.provider_payment_id) {
-          const billState = await checkToyyibPayBillPaid(
+          const closeResult = await closeToyyibPayBillForRelease(
             payment.provider_payment_id,
             row.id,
             Math.round(Number(payment.amount) * 100),
+            typeof row.expires_at === 'string' ? row.expires_at : null,
           );
-          if (billState !== 'unpaid') {
+          if (closeResult.kind !== 'closed') {
             continue;
           }
+          closedPaymentRowId = closeResult.providerClosed && typeof payment.id === 'string'
+            ? payment.id
+            : null;
         } else if (payment?.provider === 'stripe' && process.env.STRIPE_SECRET_KEY) {
           if (typeof payment.provider_payment_id === 'string' && payment.provider_payment_id) {
             try {
@@ -75,9 +79,9 @@ async function releaseOrphanedGuestHoldsOnAccountCheckout(request: Request): Pro
               }
               if (stripeSession.status === 'open') {
                 await stripe.checkout.sessions.expire(payment.provider_payment_id);
-                stripePaymentRowId = typeof payment.id === 'string' ? payment.id : null;
+                closedPaymentRowId = typeof payment.id === 'string' ? payment.id : null;
               } else if (stripeSession.status === 'expired') {
-                stripePaymentRowId = typeof payment.id === 'string' ? payment.id : null;
+                closedPaymentRowId = typeof payment.id === 'string' ? payment.id : null;
               }
             } catch {
               // If Stripe status cannot be verified safely, leave this guest hold to cron expiry.
@@ -86,21 +90,13 @@ async function releaseOrphanedGuestHoldsOnAccountCheckout(request: Request): Pro
           }
         }
       }
-      await service.rpc('guest_cancel_checkout', {
+      const { data: cancelData, error: cancelError } = await service.rpc('guest_cancel_checkout', {
         p_checkout_session_id: row.id,
         p_guest_subject_id: guest.guestSubjectId,
         p_outcome: 'cancelled',
       });
-      if (stripePaymentRowId) {
-        try {
-          const stampedAt = new Date().toISOString();
-          await service
-            .from('payments')
-            .update({ provider_session_expired_at: stampedAt, updated_at: stampedAt })
-            .eq('id', stripePaymentRowId);
-        } catch {
-          // Best-effort bookkeeping.
-        }
+      if (!cancelError && (cancelData as { status?: string } | null)?.status !== 'paid') {
+        await stampProviderSessionExpired(service, closedPaymentRowId);
       }
     }
   } catch {

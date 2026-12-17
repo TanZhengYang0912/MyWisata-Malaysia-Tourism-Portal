@@ -31,20 +31,38 @@ export function resolvePaymentAppUrl(): string {
   return url.origin;
 }
 
-export function resolveToyyibPayActionUrl(providerPaymentId: string): string {
-  if (!BILL_CODE_PATTERN.test(providerPaymentId)) throw new Error('toyyibpay_invalid_response');
+export const TOYYIBPAY_SANDBOX_BASE_URL = 'https://dev.toyyibpay.com';
+export const TOYYIBPAY_PRODUCTION_BASE_URL = 'https://toyyibpay.com';
+
+export function resolveToyyibPayEnvironment(): {
+  baseUrl: typeof TOYYIBPAY_SANDBOX_BASE_URL | typeof TOYYIBPAY_PRODUCTION_BASE_URL;
+  isProduction: boolean;
+} | null {
   const environment = process.env.TOYYIBPAY_ENV?.trim().toLowerCase() || 'sandbox';
   const configuredBaseUrl = process.env.TOYYIBPAY_BASE_URL?.trim().replace(/\/$/, '') ?? '';
+  const publicEnvironment = process.env.NEXT_PUBLIC_TOYYIBPAY_ENV?.trim().toLowerCase() ?? '';
+
+  if (publicEnvironment) {
+    if (!['production', 'sandbox', 'development'].includes(publicEnvironment)) return null;
+    if ((publicEnvironment === 'production') !== (environment === 'production')) return null;
+  }
 
   if (environment === 'production') {
-    if (configuredBaseUrl !== 'https://toyyibpay.com') throw new Error('toyyibpay_not_configured');
-    return `https://toyyibpay.com/${providerPaymentId}`;
+    if (configuredBaseUrl !== TOYYIBPAY_PRODUCTION_BASE_URL) return null;
+    return { baseUrl: TOYYIBPAY_PRODUCTION_BASE_URL, isProduction: true };
   }
   if (
     !['sandbox', 'development'].includes(environment)
-    || (configuredBaseUrl && configuredBaseUrl !== 'https://dev.toyyibpay.com')
+    || (configuredBaseUrl && configuredBaseUrl !== TOYYIBPAY_SANDBOX_BASE_URL)
   ) {
-    throw new Error('toyyibpay_not_configured');
+    return null;
   }
-  return `https://dev.toyyibpay.com/${providerPaymentId}`;
+  return { baseUrl: TOYYIBPAY_SANDBOX_BASE_URL, isProduction: false };
+}
+
+export function resolveToyyibPayActionUrl(providerPaymentId: string): string {
+  if (!BILL_CODE_PATTERN.test(providerPaymentId)) throw new Error('toyyibpay_invalid_response');
+  const resolved = resolveToyyibPayEnvironment();
+  if (!resolved) throw new Error('toyyibpay_not_configured');
+  return `${resolved.baseUrl}/${providerPaymentId}`;
 }
