@@ -36,6 +36,7 @@ import { TripBudgetGuard } from "./trip-budget-guard";
 import { useRouter } from "next/navigation";
 import { useCart } from "@/components/providers/cart";
 import { countTripPurchasableItems, resolveTripCheckoutLines, tripItemOutletId } from "@/lib/customer/trip-checkout";
+import { clearTripCheckoutAttempt, getTripCheckoutAttempt } from "@/lib/customer/trip-checkout-idempotency";
 import { getTripTimeChoices, getTripTimeProblem, getDaySlots, slotClockTime, normalizeTripTime, type TripTimeChoices } from "@/lib/customer/trip-time-options";
 import { getOptionalDiscoveryCategoryLabelKey } from "@/lib/customer/discovery-categories";
 import { requestContentTranslation } from "@/lib/content-translations/client-batcher";
@@ -701,10 +702,23 @@ export function MapClient({
         return;
       }
 
+      const attemptState = getTripCheckoutAttempt(window.sessionStorage, tripData.id, purchasableLines.length);
+      if (attemptState.status === "expired") {
+        const cartResponse = await fetch("/api/customer/cart", { cache: "no-store" });
+        if (!cartResponse.ok) throw new Error("trip_checkout_cart_refresh_failed");
+        clearTripCheckoutAttempt(window.sessionStorage, tripData.id, attemptState.attemptId);
+        cart.reloadItems();
+        await showAlert(tCustomer("ui.states.loadingError"));
+        return;
+      }
+
       const addedKeys: string[] = [];
-      for (const line of purchasableLines) {
+      for (const [index, line] of purchasableLines.entries()) {
         try {
-          addedKeys.push(await cart.addItem({ activityId: line.activityId, variantId: line.variantId, outletId: line.outletId, slotId: line.slotId, qty: line.qty }));
+          addedKeys.push(await cart.addItem(
+            { activityId: line.activityId, variantId: line.variantId, outletId: line.outletId, slotId: line.slotId, qty: line.qty },
+            attemptState.attempt.lineKeys[index],
+          ));
         } catch {
           if (addedKeys.length > 0) cart.setSelectedKeys(addedKeys);
           const matchedSlot = line.slotId
@@ -723,6 +737,7 @@ export function MapClient({
         }
       }
       cart.setSelectedKeys(addedKeys);
+      clearTripCheckoutAttempt(window.sessionStorage, tripData.id, attemptState.attempt.attemptId);
 
       const notes = [
         selectionNote,

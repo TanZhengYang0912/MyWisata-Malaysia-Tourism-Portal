@@ -1,5 +1,5 @@
 // Owner: Member 3 (Discovery/Recommendation/Growth)
-import { supabase } from "@/backend/supabase";
+import { getPublicSupabaseClient, supabase } from "@/backend/supabase";
 import type { VendorRecommendation } from "@/backend/core/types";
 import { getPublicUsers } from "@/backend/domains/identity";
 
@@ -31,7 +31,7 @@ function mapRecommendation(row: RecRow, authors: Map<string, VendorRecommendatio
 }
 
 export async function getVendorRecommendations(): Promise<VendorRecommendation[]> {
-  const { data, error } = await supabase
+  const { data, error } = await getPublicSupabaseClient()
     .from("public_vendor_recommendations")
     .select(PUBLIC_REC_SELECT)
     .order("created_at", { ascending: false })

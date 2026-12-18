@@ -6,13 +6,18 @@ const state = vi.hoisted(() => ({
   pathname: "/customer/checkout",
   currentUser: { id: "customer-1" },
   getCart: vi.fn(),
+  addToCart: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ usePathname: () => state.pathname }));
 vi.mock("@/components/providers/auth", () => ({ useAuth: () => ({ currentUser: state.currentUser }) }));
-vi.mock("@/backend/domains/commerce", () => ({ getCart: state.getCart }));
+vi.mock("@/backend/domains/commerce", () => ({ getCart: state.getCart, addToCart: state.addToCart }));
 vi.mock("@/backend/domains/catalogue", () => ({ getActivitiesByIds: vi.fn(async () => []) }));
-vi.mock("@/backend/core/helpers", () => ({ cartItemKey: vi.fn(() => "product-1|variant-1||outlet-1"), cartTotals: vi.fn() }));
+vi.mock("@/backend/core/helpers", () => ({
+  canMergeCartItemLines: vi.fn(() => true),
+  cartItemKey: vi.fn(() => "product-1|variant-1||outlet-1"),
+  cartTotals: vi.fn(),
+}));
 
 import { CartProvider, useCart } from "@/components/providers/cart";
 
@@ -38,6 +43,7 @@ describe("cart state after completed checkout", () => {
   beforeEach(() => {
     state.pathname = "/customer/checkout";
     state.getCart.mockReset();
+    state.addToCart.mockReset();
     state.getCart
       .mockResolvedValueOnce([{ activityId: "product-1", variantId: "variant-1", outletId: "outlet-1", qty: 1 }])
       .mockResolvedValueOnce([]);
@@ -79,6 +85,32 @@ describe("cart state after completed checkout", () => {
     expect(cart.selectedItems).toHaveLength(1);
     expect(state.getCart).toHaveBeenCalledTimes(1);
     await act(async()=>root.unmount());vi.unstubAllGlobals();
+  });
+
+  it("forwards a Trip Planner idempotency key through the cart provider", async () => {
+    state.getCart.mockReset().mockResolvedValueOnce([]);
+    const item = { activityId: "product-1", variantId: "variant-1", outletId: "outlet-1", qty: 1 };
+    state.addToCart.mockResolvedValue({ items: [{ ...item, cartItemId: "cart-item-1" }], cartItemId: "cart-item-1" });
+    let cart!: ReturnType<typeof useCart>;
+    function Probe() {
+      const value = useCart();
+      React.useLayoutEffect(() => { cart = value; });
+      return null;
+    }
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container as unknown as Element);
+
+    await act(async () => { root.render(<CartProvider><Probe /></CartProvider>); await settle(); });
+    await act(async () => { await cart.addItem(item, "88888888-8888-4888-8888-888888888888"); });
+
+    expect(state.addToCart).toHaveBeenCalledWith(
+      "customer-1",
+      item,
+      "88888888-8888-4888-8888-888888888888",
+    );
+    act(() => root.unmount());
+    document.body.removeChild(container);
   });
 
 });
