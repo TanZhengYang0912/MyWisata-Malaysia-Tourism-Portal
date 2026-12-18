@@ -8,7 +8,8 @@ async function loadConfig(nodeEnv: string, supabaseUrl: string): Promise<NextCon
   vi.stubEnv("NODE_ENV", nodeEnv);
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", supabaseUrl);
   vi.resetModules();
-  return (await import("./next.config")).nextConfig;
+  const configModule = await import("./next.config");
+  return (configModule as unknown as { default: NextConfig }).default;
 }
 
 async function getImageSourceDirective(config: NextConfig): Promise<string> {

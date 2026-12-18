@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { NextConfig } from 'next';
-import { nextConfig } from '../../../next.config';
+import * as nextConfigModule from '../../../next.config';
 import { buildProductPath, getVendorHref } from '@/lib/customer/navigation-context';
 import { getOutletShopHref } from '@/lib/customer/shop-navigation';
 import { isPublicCustomerPath } from '@/lib/auth/public-customer-paths';
 
+const nextConfig = (nextConfigModule as unknown as { default: NextConfig }).default;
 type RedirectRule = Awaited<ReturnType<NonNullable<NextConfig['redirects']>>>[number];
 
 describe('canonical catalogue routes', () => {

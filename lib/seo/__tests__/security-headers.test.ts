@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { NextConfig } from "next";
-import { nextConfig } from "../../../next.config";
+import * as nextConfigModule from "../../../next.config";
 
+const nextConfig = (nextConfigModule as unknown as { default: NextConfig }).default;
 type HeaderRule = Awaited<ReturnType<NonNullable<NextConfig["headers"]>>>[number];
 type ConfigHeader = HeaderRule["headers"][number];
 type RedirectRule = Awaited<ReturnType<NonNullable<NextConfig["redirects"]>>>[number];
