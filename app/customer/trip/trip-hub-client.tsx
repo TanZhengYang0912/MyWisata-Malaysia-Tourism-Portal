@@ -3,15 +3,16 @@
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { useTranslation } from "react-i18next";
-import type { Trip } from "@/backend/domains/trips";
+import type { Trip, TripHubPage } from "@/backend/domains/trips";
 import { ArrowUpRight, Calendar, Filter, Navigation, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { DiscoverySearchField } from "@/components/customer/discovery-filters";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { Pagination } from "@/components/shared/pagination";
 import { createTripAction, deleteTripAction, restoreLegacyTripsAction, updateTripDatesAction } from "./actions";
 import { CustomerPageShell, CustomerPageTitle } from "@/components/customer/customer-page-shell";
-import { filterTrips, type TripFilters, type TripFilterStatus, type TripSort } from "@/lib/customer/trip-filters";
-import { getMalaysiaDateInputValue, getMalaysiaDateRangeDefaults } from "@/lib/datetime/date-input";
+import { type TripFilters, type TripFilterStatus, type TripSort } from "@/lib/customer/trip-filters";
+import { getMalaysiaDateRangeDefaults } from "@/lib/datetime/date-input";
 import { useAppDialog } from "@/components/providers/app-dialog";
 import { DEFAULT_LOCALE, matchAcceptedLocale } from "@/lib/i18n/locale";
 import { isMeaningfulTripIdea, nextDefaultTripName, parseSubmittedTripDates, tripDuration } from "@/lib/customer/trip-name";
@@ -33,17 +34,29 @@ function CreateTripSubmitButton({ label }: { label: string }) {
   );
 }
 
-export function TripHubClient({ initialTrips, initialTripNameSequence, hasLegacyTrips=false, initialError }: { initialTrips: Trip[]; initialTripNameSequence: number; hasLegacyTrips?:boolean; initialError?: string }) {
+export function TripHubClient({ initialPage, hasLegacyTrips=false, initialError }: { initialPage: TripHubPage; hasLegacyTrips?:boolean; initialError?: string }) {
   const { t, i18n } = useTranslation("customer");
   const { confirm, alert } = useAppDialog();
   const [legacyVisible,setLegacyVisible]=useState(hasLegacyTrips);
   const [restoring,setRestoring]=useState(false);
-  const [trips, setTrips] = useState<Trip[]>(initialTrips);
-  const [syncedInitialTrips, setSyncedInitialTrips] = useState<Trip[]>(initialTrips);
-  if (syncedInitialTrips !== initialTrips) {
-    setSyncedInitialTrips(initialTrips);
-    setTrips(initialTrips);
+  const [pageData, setPageData] = useState<TripHubPage>(initialPage);
+  const [syncedInitialPage, setSyncedInitialPage] = useState(initialPage);
+  const [currentPage, setCurrentPage] = useState(initialPage.page);
+  const [hasTrips, setHasTrips] = useState(initialPage.total > 0);
+  const [pageLoading, setPageLoading] = useState(false);
+  const [pageError, setPageError] = useState(false);
+  const [pageRequestVersion, setPageRequestVersion] = useState(0);
+  const pageRequestSequenceRef = useRef(0);
+  const pageRequestEnabledRef = useRef(false);
+  const currentPageRef = useRef(initialPage.page);
+  const previousQueryRef = useRef("");
+  if (syncedInitialPage !== initialPage) {
+    setSyncedInitialPage(initialPage);
+    setPageData(initialPage);
+    setCurrentPage(initialPage.page);
+    setHasTrips(initialPage.total > 0);
   }
+  const trips = pageData.items;
   const [editingTripId, setEditingTripId] = useState<string | null>(null);
   const [editStartDate, setEditStartDate] = useState("");
   const [editEndDate, setEditEndDate] = useState("");
@@ -53,8 +66,8 @@ export function TripHubClient({ initialTrips, initialTripNameSequence, hasLegacy
   const [isCreating, setIsCreating] = useState(false);
   const initialDateRange = useMemo(() => getMalaysiaDateRangeDefaults(), []);
   const initialDefaultTripName = useMemo(
-    () => nextDefaultTripName(initialTrips, initialTripNameSequence),
-    [initialTripNameSequence, initialTrips],
+    () => nextDefaultTripName(initialPage.items, initialPage.defaultTripNameSequence),
+    [initialPage],
   );
   const [defaultTripName, setDefaultTripName] = useState(initialDefaultTripName);
   const [tripName, setTripName] = useState(initialDefaultTripName);
@@ -74,21 +87,91 @@ export function TripHubClient({ initialTrips, initialTripNameSequence, hasLegacy
   const nameReqControllerRef = useRef<AbortController | null>(null);
   const [tripFilters, setTripFilters] = useState<TripFilters>(DEFAULT_TRIP_FILTERS);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
-  const today = getMalaysiaDateInputValue();
-  const visibleTrips = useMemo(() => filterTrips(trips, tripFilters, today), [today, tripFilters, trips]);
   const hasActiveFilters = Boolean(tripFilters.query.trim() || tripFilters.status !== "all" || tripFilters.from || tripFilters.to);
   const activeFilterCount = [Boolean(tripFilters.query.trim()), tripFilters.status !== "all", Boolean(tripFilters.from), Boolean(tripFilters.to)].filter(Boolean).length;
 
+  const requestTripPage = () => {
+    pageRequestEnabledRef.current = true;
+    setPageRequestVersion((version) => version + 1);
+  };
+
   const updateTripFilter = <K extends keyof TripFilters>(key: K, value: TripFilters[K]) => {
+    if (tripFilters[key] === value) return;
     setTripFilters((current) => ({ ...current, [key]: value }));
+    setCurrentPage(1);
+    requestTripPage();
   };
 
   const primeDateRange = () => {
     const defaults = getMalaysiaDateRangeDefaults();
-    setTripFilters((current) => ({ ...current, from: current.from || defaults.from, to: current.to || defaults.to }));
+    const nextFrom = tripFilters.from || defaults.from;
+    const nextTo = tripFilters.to || defaults.to;
+    if (nextFrom === tripFilters.from && nextTo === tripFilters.to) return;
+    setTripFilters((current) => ({ ...current, from: nextFrom, to: nextTo }));
+    setCurrentPage(1);
+    requestTripPage();
   };
 
-  const clearFilters = () => setTripFilters(DEFAULT_TRIP_FILTERS);
+  const clearFilters = () => {
+    setTripFilters(DEFAULT_TRIP_FILTERS);
+    setCurrentPage(1);
+    requestTripPage();
+  };
+
+  useEffect(() => {
+    currentPageRef.current = currentPage;
+  }, [currentPage]);
+
+  useEffect(() => {
+    if (!pageRequestEnabledRef.current) return;
+
+    const controller = new AbortController();
+    const requestSequence = ++pageRequestSequenceRef.current;
+    const queryChanged = previousQueryRef.current !== tripFilters.query;
+    previousQueryRef.current = tripFilters.query;
+    const isCurrentRequest = () => requestSequence === pageRequestSequenceRef.current && !controller.signal.aborted;
+    const params = new URLSearchParams({
+      page: String(currentPageRef.current),
+      query: tripFilters.query,
+      status: tripFilters.status,
+      from: tripFilters.from,
+      to: tripFilters.to,
+      sort: tripFilters.sort,
+    });
+
+    setPageLoading(true);
+    setPageError(false);
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch(`/api/customer/trips?${params.toString()}`, { signal: controller.signal });
+        const body = await response.json() as { data?: TripHubPage };
+        const nextPage = body.data;
+        if (!response.ok || !nextPage || !Array.isArray(nextPage.items) || nextPage.items.length > 10
+          || !Number.isSafeInteger(nextPage.total) || !Number.isSafeInteger(nextPage.page)
+          || nextPage.pageSize !== 10 || !Number.isSafeInteger(nextPage.totalPages)) {
+          throw new Error("Trip page request failed");
+        }
+        if (!isCurrentRequest()) return;
+        setPageData(nextPage);
+        setCurrentPage(nextPage.page);
+        if (hasActiveFilters) {
+          if (nextPage.total > 0) setHasTrips(true);
+        } else {
+          setHasTrips(nextPage.total > 0);
+        }
+      } catch {
+        if (!isCurrentRequest()) return;
+        setPageError(true);
+      } finally {
+        if (isCurrentRequest()) setPageLoading(false);
+      }
+    }, queryChanged ? 250 : 0);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [hasActiveFilters, pageRequestVersion, tripFilters]);
 
   const renderTripStatusOptions = (compact = false) => (
     <div role="group" aria-label={t("ui.trip.status")} className="flex flex-wrap gap-2">
@@ -111,7 +194,7 @@ export function TripHubClient({ initialTrips, initialTripNameSequence, hasLegacy
 
   const openCreateForm = () => {
     abortNameSuggestions();
-    const nextName = nextDefaultTripName(trips, initialTripNameSequence);
+    const nextName = nextDefaultTripName(trips, pageData.defaultTripNameSequence);
     const dates = getMalaysiaDateRangeDefaults();
     setDefaultTripName(nextName);
     setTripName(nextName);
@@ -233,7 +316,9 @@ export function TripHubClient({ initialTrips, initialTripNameSequence, hasLegacy
     try {
       if (!(await confirm(t("ui.trip.confirmDelete")))) return;
       const result = await deleteTripAction(tripId, target.updated_at);
-      if (result.ok) setTrips((current) => current.filter((trip) => trip.id !== tripId));
+      if (result.ok) {
+        requestTripPage();
+      }
       else await alert(t(result.code === "TRIP_CHANGED" ? "ui.trip.versionConflict" : "strictMigration.tripPlanner.scheduleFailed"));
     } catch {
       await alert(t("strictMigration.tripPlanner.scheduleFailed"));
@@ -261,8 +346,8 @@ export function TripHubClient({ initialTrips, initialTripNameSequence, hasLegacy
     try {
       const result = await updateTripDatesAction(trip.id, { start_date: editStartDate, end_date: editEndDate }, trip.updated_at);
       if (result.ok) {
-        setTrips((current) => current.map((currentTrip) => currentTrip.id === trip.id ? result.value : currentTrip));
         setEditingTripId(null);
+        requestTripPage();
       } else {
         const messageKey = result.code === "TRIP_CHANGED" ? "ui.trip.versionConflict"
           : result.code === "TRIP_INVALID" ? "ui.trip.dateRangeConflict"
@@ -308,6 +393,14 @@ export function TripHubClient({ initialTrips, initialTripNameSequence, hasLegacy
             </button>
           </div>
         )}
+        {pageError && (
+          <div role="alert" className="mb-6 flex items-center justify-between gap-3 rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm font-medium text-destructive">
+            <span>{t("strictMigration.tripPlanner.scheduleFailed")}</span>
+            <button type="button" onClick={requestTripPage} className="rounded-full px-3 py-1 font-bold hover:bg-destructive/10">
+              {t("ui.actions.retry")}
+            </button>
+          </div>
+        )}
         {legacyVisible && <div className="mb-6 rounded-2xl border border-border bg-card p-5">
           <p className="mb-3 text-sm text-muted-foreground">{t("ui.trip.legacyRestoreHint")}</p>
           <Button disabled={restoring} onClick={async () => {
@@ -317,8 +410,8 @@ export function TripHubClient({ initialTrips, initialTripNameSequence, hasLegacy
               setRestoring(true);
               const result = await restoreLegacyTripsAction();
               if (result.ok) {
-                setTrips(result.trips);
                 setLegacyVisible(false);
+                requestTripPage();
               } else {
                 await alert(t("strictMigration.tripPlanner.scheduleFailed"));
               }
@@ -394,8 +487,8 @@ export function TripHubClient({ initialTrips, initialTripNameSequence, hasLegacy
           </form>
         )}
 
-        {trips.length > 0 && (
-          <section aria-label={t("ui.trip.filterTitle")} className="mb-6 overflow-hidden rounded-2xl border border-border bg-card shadow-[0_8px_24px_rgba(1,0,102,0.06)]">
+        {hasTrips && (
+          <section aria-label={t("ui.trip.filterTitle")} aria-busy={pageLoading} className="mb-6 overflow-hidden rounded-2xl border border-border bg-card shadow-[0_8px_24px_rgba(1,0,102,0.06)]">
             <div className="flex flex-col gap-3 px-4 py-3 md:flex-row md:items-center md:justify-between md:px-5 md:py-4">
               <div>
                 <div className="flex items-center gap-2">
@@ -403,7 +496,7 @@ export function TripHubClient({ initialTrips, initialTripNameSequence, hasLegacy
                   <h2 className="text-sm font-bold text-foreground">{t("ui.trip.filterTitle")}</h2>
                   {activeFilterCount > 0 && <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[10px] font-bold text-white">{activeFilterCount}</span>}
                 </div>
-                <p className="mt-1 pl-10 text-xs text-muted-foreground">{t("ui.trip.results", { count: visibleTrips.length })}</p>
+                <p className="mt-1 pl-10 text-xs text-muted-foreground">{t("ui.trip.results", { count: pageData.total })}</p>
               </div>
               <div className="flex min-w-0 gap-2 md:hidden">
                 <DiscoverySearchField value={tripFilters.query} onChange={(query) => updateTripFilter("query", query)} placeholder={t("ui.trip.searchPlaceholder")} ariaLabel={t("ui.trip.searchPlaceholder")} />
@@ -475,7 +568,7 @@ export function TripHubClient({ initialTrips, initialTripNameSequence, hasLegacy
           </section>
         )}
 
-        {trips.length === 0 && !isCreating ? (
+        {!hasTrips && !isCreating ? (
           <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-border bg-card px-6 py-24 text-center shadow-sm">
             <Navigation className="mb-4 h-12 w-12 text-primary opacity-50" />
             <h3 className="text-lg font-bold text-foreground">{t("ui.trip.emptyTitle")}</h3>
@@ -483,7 +576,7 @@ export function TripHubClient({ initialTrips, initialTripNameSequence, hasLegacy
               {t("ui.trip.createFirst")}
             </button>
           </div>
-        ) : visibleTrips.length === 0 ? (
+        ) : hasTrips && pageData.total === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-border bg-card px-6 py-20 text-center shadow-sm">
             <Filter className="mb-4 h-10 w-10 text-primary opacity-50" aria-hidden="true" />
             <h3 className="text-lg font-bold text-foreground">{t("ui.trip.noMatches")}</h3>
@@ -493,8 +586,8 @@ export function TripHubClient({ initialTrips, initialTripNameSequence, hasLegacy
             </button>
           </div>
         ) : (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {visibleTrips.map((trip) => (
+          <div aria-busy={pageLoading} className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {trips.map((trip) => (
               <div key={trip.id} className="group relative flex flex-col justify-between rounded-2xl border border-border bg-card p-4 shadow-[0_8px_24px_rgba(1,0,102,0.06)] md:p-6">
                 <div>
                   <div className="mb-4 flex items-center justify-between gap-3 md:mb-5">
@@ -557,6 +650,19 @@ export function TripHubClient({ initialTrips, initialTripNameSequence, hasLegacy
               </div>
             ))}
           </div>
+        )}
+        {hasTrips && pageData.total > 0 && (
+          <Pagination
+            currentPage={currentPage}
+            totalPages={pageData.totalPages}
+            totalItems={pageData.total}
+            pageSize={10}
+            onPageChange={(page) => {
+              setCurrentPage(page);
+              requestTripPage();
+            }}
+            disabled={pageLoading}
+          />
         )}
       </CustomerPageShell>
     </>

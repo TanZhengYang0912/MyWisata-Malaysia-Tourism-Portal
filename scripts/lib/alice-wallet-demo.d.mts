@@ -34,6 +34,8 @@ export const ADJUSTMENT_DEBIT_NOTE: string;
 export const WITHDRAWAL_REJECTION_NOTE: string;
 export const DEMO_DESTINATION_REFERENCE: string;
 
+export function aliceWalletAdjustmentRequestId(direction: "credit" | "debit"): string;
+
 export function createDemoKycHashes(secret: string): {
   identity: string;
   document: string;

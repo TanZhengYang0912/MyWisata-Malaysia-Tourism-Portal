@@ -26,6 +26,7 @@ export const cartAddItemSchema = z.object({
 
 export const cartAddBodySchema = z.object({
   item: cartAddItemSchema,
+  idempotencyKey: uuid.optional(),
 }).strict();
 
 export const cartUpdateQuantitySchema = z.union([

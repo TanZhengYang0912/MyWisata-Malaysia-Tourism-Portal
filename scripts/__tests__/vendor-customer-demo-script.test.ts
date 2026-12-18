@@ -78,6 +78,17 @@ describe("vendor customer demo scripts", () => {
     expect(aliceWalletSource).not.toContain('adminClient.rpc("reject_wallet_withdrawal"');
   });
 
+  it("uses the service-only wallet adjustment RPC with a verified actor and stable request IDs", () => {
+    const adjustmentCalls = [...aliceWalletSource.matchAll(/service\.rpc\("apply_wallet_adjustment",\s*\{([\s\S]*?)\}\)/g)];
+    expect(adjustmentCalls).toHaveLength(2);
+    expect(aliceWalletSource).not.toContain('adminClient.rpc("apply_wallet_adjustment"');
+    expect(adjustmentCalls[0][1]).toContain('p_request_id: aliceWalletAdjustmentRequestId("credit")');
+    expect(adjustmentCalls[1][1]).toContain('p_request_id: aliceWalletAdjustmentRequestId("debit")');
+    for (const [, args] of adjustmentCalls) {
+      expect(args).toContain("p_actor_id: ADMIN_ID");
+    }
+  });
+
   it("provides a read-only coverage and ownership verifier", () => {
     expect(packageJson.scripts["verify:vendor-customer-demo"]).toBe(
       "node scripts/verify-all-vendor-customer-demo.mjs",

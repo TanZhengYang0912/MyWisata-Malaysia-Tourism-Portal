@@ -27,6 +27,23 @@ const DEMO_PNG = Buffer.from(
   "base64",
 );
 
+export function aliceWalletAdjustmentRequestId(direction) {
+  if (direction !== "credit" && direction !== "debit") {
+    throw new Error("alice_wallet_demo_invalid_adjustment_direction");
+  }
+  const hex = crypto.createHash("sha256")
+    .update(`vendor-customer-demo:alice:wallet-adjustment:${direction}:v1`)
+    .digest("hex")
+    .slice(0, 32);
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    hex.slice(12, 16),
+    hex.slice(16, 20),
+    hex.slice(20),
+  ].join("-");
+}
+
 export function createDemoKycHashes(secret) {
   if (!secret) throw new Error("KYC_IC_HMAC_KEY must be configured");
   const digest = (value) => crypto.createHmac("sha256", secret).update(value).digest("hex");
@@ -286,12 +303,14 @@ export async function seedAliceWalletDemo({ service, url, anonKey, kycHmacKey })
     unrelatedActiveWithdrawal: state.unrelatedActiveWithdrawal,
   });
   if (actions.creditAmountSen > 0) {
-    required(await adminClient.rpc("apply_wallet_adjustment", {
+    required(await service.rpc("apply_wallet_adjustment", {
       p_user_id: ALICE_ID,
       p_bucket: "earnings",
       p_direction: "credit",
       p_amount_sen: actions.creditAmountSen,
       p_reason: ADJUSTMENT_CREDIT_NOTE,
+      p_request_id: aliceWalletAdjustmentRequestId("credit"),
+      p_actor_id: ADMIN_ID,
     }), "Alice funding adjustment failed");
   }
 
@@ -344,12 +363,14 @@ export async function seedAliceWalletDemo({ service, url, anonKey, kycHmacKey })
     unrelatedActiveWithdrawal: state.unrelatedActiveWithdrawal,
   });
   if (actions.debitAmountSen > 0) {
-    required(await adminClient.rpc("apply_wallet_adjustment", {
+    required(await service.rpc("apply_wallet_adjustment", {
       p_user_id: ALICE_ID,
       p_bucket: "earnings",
       p_direction: "debit",
       p_amount_sen: actions.debitAmountSen,
       p_reason: ADJUSTMENT_DEBIT_NOTE,
+      p_request_id: aliceWalletAdjustmentRequestId("debit"),
+      p_actor_id: ADMIN_ID,
     }), "Alice compensating adjustment failed");
   }
 

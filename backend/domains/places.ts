@@ -7,7 +7,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/backend/supabase";
 import { haversineKm } from "@/backend/core/helpers";
 import type { Outlet, Place, PlaceAccess, PlaceAccessType, PlaceInformationalActivity, PlaceInformationalActivityType, PlaceLevel, PlaceProduct, PlaceRelation } from "@/backend/core/types";
-import { getActivitiesByIds, getOutlets, getVendors } from "@/backend/domains/catalogue";
+import { getDiscoveryProductActivities, getOutlets, getVendors } from "@/backend/domains/catalogue";
 import { selectEntityGallery, type EntityMediaRow } from "@/lib/customer/entity-media";
 import { placeImageUrl } from "@/lib/storage/place-image";
 
@@ -146,6 +146,7 @@ type ProductPlaceRow = {
   place_id: string;
   product_id: string;
   relation_type: PlaceRelation;
+  products: { vendor_id: string } | null;
 };
 
 /** Load linked products for several places with one relation query and one scoped product read. */
@@ -159,7 +160,7 @@ export async function getPlaceProductsForPlaces(
 
   const { data, error } = await db
     .from("product_places")
-    .select("place_id,product_id,relation_type")
+    .select("place_id,product_id,relation_type,products!inner(vendor_id)")
     .in("place_id", uniquePlaceIds);
   if (error) throw error;
 
@@ -174,9 +175,10 @@ export async function getPlaceProductsForPlaces(
   }
 
   const productIds = [...new Set(links.map((link) => link.product_id).filter(Boolean))];
+  const vendorIds = [...new Set(links.map((link) => link.products?.vendor_id).filter((id): id is string => Boolean(id)))];
   const [activities, vendors] = await Promise.all([
-    getActivitiesByIds(productIds, db),
-    getVendors(db),
+    getDiscoveryProductActivities(db, productIds),
+    getVendors(db, vendorIds),
   ]);
   const vendorById = new Map(vendors.map((vendor) => [vendor.id, vendor]));
 

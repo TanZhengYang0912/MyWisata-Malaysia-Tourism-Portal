@@ -85,3 +85,33 @@ describe('getTripCount',()=>{
     expect(from).not.toHaveBeenCalled();
   });
 });
+
+describe('getTripHubPage',()=>{
+  it('uses one authenticated bounded RPC and returns its exact page receipt',async()=>{
+    const {getTripHubPage}=await import('../trips');
+    const page={items:[{id:'trip-1',user_id:'owner-1',name:'Trip 1',start_date:null,end_date:null,created_at:'2026-01-01T00:00:00Z',updated_at:'2026-01-01T00:00:00Z'}],total:11,page:2,pageSize:10,totalPages:2,defaultTripNameSequence:4};
+    const rpc=vi.fn(async(_name:string,_args:Record<string,unknown>)=>({data:page,error:null}));
+    const db={
+      rpc,
+      from:vi.fn(),
+    } as unknown as SupabaseClient;
+
+    await expect(getTripHubPage(db,{
+      page:2,query:'Penang',status:'upcoming',from:'2026-09-01',to:'2026-09-30',sort:'oldest',
+    })).resolves.toEqual(page);
+    expect(rpc).toHaveBeenCalledWith('get_customer_trip_hub_page',expect.objectContaining({
+      p_page:2,p_query:'Penang',p_status:'upcoming',p_from:'2026-09-01',p_to:'2026-09-30',p_sort:'oldest',
+    }));
+    expect(rpc.mock.calls[0][1]).toMatchObject({p_today:expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/)});
+    expect(db.from).not.toHaveBeenCalled();
+  });
+
+  it('relies on the owner-checked RPC to reject unauthenticated reads',async()=>{
+    const {getTripHubPage}=await import('../trips');
+    const rpc=vi.fn(async()=>({data:null,error:{message:'authentication_required'}}));
+    const db={rpc} as unknown as SupabaseClient;
+
+    await expect(getTripHubPage(db,{page:1,query:'',status:'all',from:'',to:'',sort:'newest'})).rejects.toThrow('authentication_required');
+    expect(rpc).toHaveBeenCalledOnce();
+  });
+});

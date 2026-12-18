@@ -27,7 +27,7 @@ const NUMBER_WORDS: Record<string, number> = {
   eight: 8, eighth: 8, lapan: 8, kelapan: 8, 八: 8,
   nine: 9, ninth: 9, sembilan: 9, kesembilan: 9, 九: 9,
   ten: 10, tenth: 10, sepuluh: 10, kesepuluh: 10, 十: 10,
-  两: 2, 两个: 2,
+  两: 2, 两个: 2, 兩: 2,
 };
 
 function parseNumber(value: string): number | null {
@@ -38,7 +38,7 @@ function parseNumber(value: string): number | null {
 }
 
 function parseRequestedCount(preference: string): number | null {
-  const number = "(\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|satu|dua|tiga|empat|lima|enam|tujuh|lapan|sembilan|sepuluh|[一二两三四五六七八九十])";
+  const number = "(\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|satu|dua|tiga|empat|lima|enam|tujuh|lapan|sembilan|sepuluh|[一二两兩三四五六七八九十])";
   const countPattern = new RegExp(`${number}\\s*(?:个|家|间|places?|spots?|venues?|restaurants?|eateries|tempat|lokasi)|${number}\\s+(?:food|makan|美食)?\\s*(?:places?\\s+to\\s+eat|places?|spots?|venues?|restaurants?|eateries|tempat makan)`, "giu");
   for (const match of preference.matchAll(countPattern)) {
     const count = parseNumber(match[1] ?? match[2]);
@@ -49,7 +49,7 @@ function parseRequestedCount(preference: string): number | null {
 
 const CATEGORY_PATTERNS: Array<{ categorySlug: Exclude<TripPlanCategory, null>; pattern: RegExp }> = [
   { categorySlug: "food", pattern: /(?:food|makanan|makan|kuliner|restaurant|restaurants|dining|eat|eating|eateries|美食|食物|吃|餐)/iu },
-  { categorySlug: "activity", pattern: /(?:activity|activities|attraction|attractions|aktiviti|aktivitas|活动|景点)/iu },
+  { categorySlug: "activity", pattern: /(?:\bactivity\b|\bactivities\b|\battraction\b|\battractions\b|\baktiviti\b|\baktivitas\b|\bmuseum\b|\bmuseums\b|\bmuzium\b|活动|景点|博物馆|博物館)/iu },
   { categorySlug: "accommodation", pattern: /(?:accommodation|hotel|stay|penginapan|住宿|酒店)/iu },
   { categorySlug: "retail", pattern: /(?:retail|shopping|shop|kedai|souvenir|零售|购物|纪念品)/iu },
 ];
@@ -58,7 +58,7 @@ function parseGroupCount(preference: string, pattern: RegExp): number | null {
   const categoryIndex = preference.search(pattern);
   if (categoryIndex < 0) return null;
   const beforeCategory = preference.slice(Math.max(0, categoryIndex - 28), categoryIndex);
-  const match = [...beforeCategory.matchAll(/(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|several|some|few|beberapa|satu|dua|tiga|empat|lima|enam|tujuh|lapan|sembilan|sepuluh|[一二两三四五六七八九十]+|几|幾)\s*(?:个|家|间|處|处|places?|spots?|venues?|restaurants?|eateries|tempat|lokasi)?/giu)].at(-1)?.[1];
+  const match = [...beforeCategory.matchAll(/(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|several|some|few|beberapa|satu|dua|tiga|empat|lima|enam|tujuh|lapan|sembilan|sepuluh|[一二两兩三四五六七八九十]+|几|幾)\s*(?:个|家|间|處|处|places?|spots?|venues?|restaurants?|eateries|tempat|lokasi)?/giu)].at(-1)?.[1];
   if (!match) return null;
   if (match === "几" || match === "幾") return 2;
   if (["several", "some", "few", "beberapa"].includes(match.toLocaleLowerCase())) return 2;
@@ -88,7 +88,7 @@ function parseRequestedDay(preference: string): number | null {
 
 function parseCategory(preference: string): TripPlanCategory {
   if (/\b(food|makanan|makan|kuliner|restaurant|restaurants|dining|eat|eating|eateries)\b|美食|吃|餐/iu.test(preference)) return "food";
-  if (/\b(activity|activities|attraction|attractions|aktiviti|aktivitas)\b|活动|景点/iu.test(preference)) return "activity";
+  if (/\b(activity|activities|attraction|attractions|aktiviti|aktivitas|museum|museums|muzium)\b|活动|景点|博物馆|博物館/iu.test(preference)) return "activity";
   if (/\b(accommodation|hotel|stay|penginapan)\b|住宿|酒店/iu.test(preference)) return "accommodation";
   if (/\b(retail|shopping|shop|kedai|souvenir)\b|零售|购物|纪念品/iu.test(preference)) return "retail";
   return null;

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 const migrationsDirectory = resolve(process.cwd(), "supabase/migrations");
 const baselinePath = resolve(process.cwd(), "supabase/canonical-migration-baseline.json");
-// Keep post-baseline migrations explicit; this is separate from the canonical baseline.
+// Keep post-snapshot migrations explicit; this is not a production apply list.
 const approvedForwardMigrations = [
   "20261105200653_admin_dashboard_withdrawal_summary.sql",
   "20261106113000_admin_support_queue_pagination.sql",
@@ -58,6 +58,10 @@ const approvedForwardMigrations = [
   "20261216001500_harden_cart_checkout_and_toyyibpay_recovery.sql",
   "20261216022500_outlet_manager_invitation_delivery_state.sql",
   "20261217143500_home_event_cards.sql",
+  "20261217042547_trip_checkout_cart_add_idempotency.sql",
+  "20261217044219_customer_trip_hub_page.sql",
+  "20261218035100_harden_public_rpc_permissions.sql",
+  "20261218060300_public_recommendation_projection_invoker.sql",
 ];
 
 function migrationFiles() {
@@ -70,11 +74,12 @@ describe("canonical production migration history", () => {
     expect(new Set(versions).size).toBe(versions.length);
   });
 
-  it("records the exact linked-production baseline", () => {
+  it("preserves the captured migration snapshot and explicit forward inventory", () => {
     expect(existsSync(baselinePath)).toBe(true);
     if (!existsSync(baselinePath)) return;
 
-    const baseline = JSON.parse(readFileSync(baselinePath, "utf8")) as { migrations: string[] };
+    const baseline = JSON.parse(readFileSync(baselinePath, "utf8")) as { fetchedAt: string; migrations: string[] };
+    expect(baseline.fetchedAt).toBe("2026-11-22");
     expect(baseline.migrations).toHaveLength(576);
     expect(migrationFiles()).toEqual([...baseline.migrations, ...approvedForwardMigrations].sort());
   });

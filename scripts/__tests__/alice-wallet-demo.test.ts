@@ -5,11 +5,24 @@ import {
   ADJUSTMENT_CREDIT_NOTE,
   ADJUSTMENT_DEBIT_NOTE,
   WITHDRAWAL_AMOUNT_SEN,
+  aliceWalletAdjustmentRequestId,
   createDemoKycHashes,
   planAliceWalletActions,
 } from "../lib/alice-wallet-demo.mjs";
 
 describe("Alice Wallet demo action planner", () => {
+  it("uses stable and distinct request IDs for credit and debit adjustments", () => {
+    const creditRequestId = aliceWalletAdjustmentRequestId("credit");
+    const debitRequestId = aliceWalletAdjustmentRequestId("debit");
+
+    expect(creditRequestId).toMatch(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+    expect(aliceWalletAdjustmentRequestId("credit")).toBe(creditRequestId);
+    expect(debitRequestId).not.toBe(creditRequestId);
+    expect(() => aliceWalletAdjustmentRequestId("refund" as never)).toThrow(
+      "alice_wallet_demo_invalid_adjustment_direction",
+    );
+  });
+
   it("uses the configured keyed HMAC for both demo KYC fingerprints", () => {
     const secret = "test-only-hmac-key";
     const expected = (value: string) => createHmac("sha256", secret).update(value).digest("hex");

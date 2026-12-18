@@ -6,6 +6,8 @@ import { getRequestId } from '@/lib/request-id';
 const BATCH_SIZE = 1000;
 const GUEST_CART_RETENTION_DAYS = 30;
 const GUEST_CART_BATCH_LIMIT = 100;
+const TRIP_CHECKOUT_CART_ADD_RETENTION_DAYS = 90;
+const TRIP_CHECKOUT_CART_ADD_BATCH_LIMIT = 100;
 
 async function purgeGuestRateLimits(request: Request) {
   const requestId = getRequestId(request);
@@ -41,6 +43,21 @@ async function purgeGuestRateLimits(request: Request) {
       deleted_items?: number;
     };
 
+    const { data: tripCheckoutCartAddPurge, error: tripCheckoutCartAddError } = await service.rpc(
+      'purge_expired_trip_checkout_cart_adds',
+      { p_batch_size: TRIP_CHECKOUT_CART_ADD_BATCH_LIMIT },
+    );
+    if (
+      tripCheckoutCartAddError
+      || typeof tripCheckoutCartAddPurge !== 'number'
+      || !Number.isInteger(tripCheckoutCartAddPurge)
+      || tripCheckoutCartAddPurge < 0
+      || tripCheckoutCartAddPurge > TRIP_CHECKOUT_CART_ADD_BATCH_LIMIT
+    ) {
+      log('error', '[cron/purge-guest-rate-limits] trip cart receipt purge failed', { requestId });
+      return NextResponse.json({ error: 'purge_unavailable', requestId }, { status: 500 });
+    }
+
     return NextResponse.json({
       deleted: data,
       batchLimit: BATCH_SIZE,
@@ -51,6 +68,11 @@ async function purgeGuestRateLimits(request: Request) {
         deletedSubjects: counts.deleted_subjects,
         deletedCarts: counts.deleted_carts ?? 0,
         deletedItems: counts.deleted_items ?? 0,
+      },
+      tripCheckoutCartAdds: {
+        retentionDays: TRIP_CHECKOUT_CART_ADD_RETENTION_DAYS,
+        batchLimit: TRIP_CHECKOUT_CART_ADD_BATCH_LIMIT,
+        deleted: tripCheckoutCartAddPurge,
       },
       requestId,
     });

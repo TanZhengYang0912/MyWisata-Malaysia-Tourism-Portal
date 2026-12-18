@@ -37,7 +37,7 @@ describe("trip hub layout contract", () => {
   });
 
   it("exposes detailed trip filters and a filter-specific empty state", () => {
-    expect(hubSource).toContain('filterTrips, type TripFilters');
+    expect(hubSource).toContain('type TripFilters, type TripFilterStatus, type TripSort');
     expect(hubSource).toContain('from "@/lib/customer/trip-filters"');
     expect(hubSource).toContain('t("ui.trip.filterTitle")');
     expect(hubSource).toContain('t("ui.trip.searchPlaceholder")');

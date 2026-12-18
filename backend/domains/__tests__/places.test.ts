@@ -17,14 +17,17 @@ const { getPlaceAccesses, getPlaceBySlug, getPlaceAncestors, getPlaceInformation
  */
 function makeDb(
   tables: Record<string, Record<string, unknown>[]>,
-  records: { filters?: Record<string, unknown>[]; seen?: string[] } = {},
+  records: { filters?: Record<string, unknown>[]; seen?: string[]; selects?: { table: string; columns: string }[] } = {},
 ) {
   return {
     from(table: string) {
       records.seen?.push(table);
       let rows = tables[table] ?? [];
       const builder: Record<string, unknown> = {
-        select: () => builder,
+        select: (columns = "*") => {
+          records.selects?.push({ table, columns });
+          return builder;
+        },
         eq: (col: string, val: unknown) => {
           records.filters?.push({ table, column: col, value: val });
           rows = rows.filter((row) => row[col] === val);
@@ -145,19 +148,20 @@ describe("getPlaceProducts", () => {
   it("loads multiple POI product lists with one link read and a unique ID-scoped product read", async () => {
     const filters: Record<string, unknown>[] = [];
     const seen: string[] = [];
+    const selects: { table: string; columns: string }[] = [];
     const db = makeDb({
       product_places: [
-        { product_id: "p1", place_id: "poi-1", relation_type: "guide_service" },
-        { product_id: "p1", place_id: "poi-2", relation_type: "admission" },
-        { product_id: "p2", place_id: "poi-2", relation_type: "addon" },
-        { product_id: "inactive", place_id: "poi-1", relation_type: "admission" },
+        { product_id: "p1", place_id: "poi-1", relation_type: "guide_service", products: { vendor_id: "v1" } },
+        { product_id: "p1", place_id: "poi-2", relation_type: "admission", products: { vendor_id: "v1" } },
+        { product_id: "p2", place_id: "poi-2", relation_type: "addon", products: { vendor_id: "v1" } },
+        { product_id: "inactive", place_id: "poi-1", relation_type: "admission", products: { vendor_id: "v1" } },
       ],
       products: [
         BASE_PRODUCT_ROW,
         { ...BASE_PRODUCT_ROW, id: "p2", name: "Second experience" },
       ],
       vendors: [VENDOR_ROW],
-    }, { filters, seen });
+    }, { filters, seen, selects });
 
     const result = await getPlaceProductsForPlaces(["poi-1", "poi-2", "poi-1"], db);
 
@@ -168,7 +172,12 @@ describe("getPlaceProducts", () => {
     expect(seen.filter((table) => table === "product_places")).toHaveLength(1);
     expect(seen).not.toContain("product_review_metrics");
     expect(filters).toContainEqual({ table: "product_places", column: "place_id", value: ["poi-1", "poi-2"] });
-    expect(filters).toContainEqual({ table: "products", column: "id", value: ["p1", "p2", "inactive"] });
+    expect(filters).toContainEqual({ table: "products", column: "id", value: ["inactive", "p1", "p2"] });
+    expect(filters).toContainEqual({ table: "vendors", column: "id", value: ["v1"] });
+    expect(selects.find(({ table }) => table === "product_places")?.columns).toContain("products!inner(vendor_id)");
+    const productProjection = selects.find(({ table }) => table === "products")?.columns ?? "";
+    expect(productProjection).not.toContain("product_variants");
+    expect(productProjection).not.toContain("price_rules");
   });
 });
 

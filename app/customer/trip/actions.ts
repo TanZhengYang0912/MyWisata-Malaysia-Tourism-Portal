@@ -1,7 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
-import { createTrip, deleteTrip, getTripById, getTripItems, getTripNameSequence, getTrips, updateTripDates } from "@/backend/domains/trips";
+import { createTrip, deleteTrip, getTripById, getTripItems, getTripNameSequence, updateTripDates } from "@/backend/domains/trips";
 import type { AddTripItemInput, AddTripItemsBatchInput, TripWrite, TripMutationCode } from "@/backend/domains/trips";
 import { searchTripActivities } from "@/backend/domains/catalogue";
 import { getCachedDiscoveryActivityData } from "@/lib/cache/catalogue-cache";
@@ -325,7 +325,7 @@ export async function restoreLegacyTripsAction() {
     const db=await createClient();
     await import("@/backend/domains/trips").then(m=>m.restoreLegacyCustomerTrips(db));
     revalidatePath("/customer/trip");
-    return {ok:true as const,trips:await getTrips(db)};
+    return {ok:true as const};
   } catch {return {ok:false as const};}
 }
 
