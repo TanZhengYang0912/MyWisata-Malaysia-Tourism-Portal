@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { NextConfig } from "next";
-import * as nextConfigModule from "../../../next.config";
+import { nextConfig } from "../../../next.config";
 
-const nextConfig: NextConfig = nextConfigModule.default;
 type HeaderRule = Awaited<ReturnType<NonNullable<NextConfig["headers"]>>>[number];
 type ConfigHeader = HeaderRule["headers"][number];
+type RedirectRule = Awaited<ReturnType<NonNullable<NextConfig["redirects"]>>>[number];
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -42,7 +42,7 @@ describe("security headers", () => {
 describe("single indexed host", () => {
   it("redirects www to the public site permanently and names each page's canonical URL", async () => {
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://mylawatan.my");
-    expect((await nextConfig.redirects!()).filter((rule) => rule.has)).toEqual([{
+    expect((await nextConfig.redirects!()).filter((rule: RedirectRule) => rule.has)).toEqual([{
       source: "/:path*",
       has: [{ type: "host", value: "www\\.mylawatan\\.my" }],
       destination: "https://mylawatan.my/:path*",
@@ -57,7 +57,7 @@ describe("single indexed host", () => {
 
   it.each(["http://localhost:3000", "", "not a url"])("adds neither on localhost or without a site URL (%j)", async (siteUrl) => {
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", siteUrl);
-    expect((await nextConfig.redirects!()).filter((rule) => rule.has)).toEqual([]);
+    expect((await nextConfig.redirects!()).filter((rule: RedirectRule) => rule.has)).toEqual([]);
     expect((await nextConfig.headers!()).some((rule: HeaderRule) => rule.headers.some((header: ConfigHeader) => header.key === "Link"))).toBe(false);
   });
 });

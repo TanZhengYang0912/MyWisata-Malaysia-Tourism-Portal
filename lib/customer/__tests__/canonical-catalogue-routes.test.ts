@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { NextConfig } from 'next';
-import * as nextConfigModule from '../../../next.config';
+import { nextConfig } from '../../../next.config';
 import { buildProductPath, getVendorHref } from '@/lib/customer/navigation-context';
 import { getOutletShopHref } from '@/lib/customer/shop-navigation';
 import { isPublicCustomerPath } from '@/lib/auth/public-customer-paths';
 
-const nextConfig: NextConfig = nextConfigModule.default;
 type RedirectRule = Awaited<ReturnType<NonNullable<NextConfig['redirects']>>>[number];
 
 describe('canonical catalogue routes', () => {
@@ -25,7 +24,7 @@ describe('canonical catalogue routes', () => {
       expect.objectContaining({ source: '/customer/outlet/:outletId', destination: '/customer/outlets/:outletId', permanent: true }),
       expect.objectContaining({ source: '/customer/experience/:id', destination: '/customer/products/:id', permanent: true }),
     ]));
-    expect(catalogue.some((rule) => rule.source === '/customer/activity')).toBe(false);
-    expect(catalogue.some((rule) => rule.source.includes('/outlet/:outletId') && rule.source.includes('/vendor/'))).toBe(false);
+    expect(catalogue.some((rule: RedirectRule) => rule.source === '/customer/activity')).toBe(false);
+    expect(catalogue.some((rule: RedirectRule) => rule.source.includes('/outlet/:outletId') && rule.source.includes('/vendor/'))).toBe(false);
   });
 });

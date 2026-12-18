@@ -119,7 +119,7 @@ const kycOcrTraceFiles = [
   './node_modules/{bmp-js,idb-keyval,is-url,node-fetch,whatwg-url,tr46,webidl-conversions,regenerator-runtime,wasm-feature-detect,zlibjs}/**/*',
 ];
 
-const nextConfig: NextConfig = {
+export const nextConfig: NextConfig = {
   // Self-contained server for the Docker image (Dockerfile); Vercel builds it too.
   output: 'standalone',
   compress: true,
