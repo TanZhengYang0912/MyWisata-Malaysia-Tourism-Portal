@@ -103,9 +103,18 @@ async function settle() {
   for (let index = 0; index < 8; index += 1) await Promise.resolve();
 }
 
-async function settlePageRequest() {
-  await new Promise((resolve) => setTimeout(resolve, 5));
+async function waitForTestCondition(predicate: () => boolean, description: string) {
+  const timeoutAt = Date.now() + 2000;
+  while (!predicate()) {
+    if (Date.now() >= timeoutAt) throw new Error(`Timed out waiting for ${description}`);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await settle();
+  }
   await settle();
+}
+
+async function waitForFetchCallCount(expectedCallCount: number) {
+  await waitForTestCondition(() => mocks.fetch.mock.calls.length >= expectedCallCount, "fetch request");
 }
 
 function setInputValue(input: TestElement, value: string) {
@@ -193,17 +202,23 @@ describe("TripHubClient hardening", () => {
     });
 
     const nextPage = findOne(container, (el) => el.getAttribute("aria-label") === "accessibility.nextPage");
+    const callsBeforePageChange = mocks.fetch.mock.calls.length;
     await act(async () => {
       nextPage.dispatchEvent(new TestEvent("click", { bubbles: true }));
-      await settlePageRequest();
+    });
+    await act(async () => {
+      await waitForFetchCallCount(callsBeforePageChange + 1);
     });
     expect(mocks.fetch).toHaveBeenCalledWith(expect.stringContaining("page=2"), expect.objectContaining({ signal: expect.any(AbortSignal) }));
     expect(container.textContent).toContain("Langkawi Escape");
 
     const upcoming = findOne(container, (el) => el.tagName === "BUTTON" && el.textContent === "ui.trip.upcoming");
+    const callsBeforeStatusChange = mocks.fetch.mock.calls.length;
     await act(async () => {
       upcoming.dispatchEvent(new TestEvent("click", { bubbles: true }));
-      await settlePageRequest();
+    });
+    await act(async () => {
+      await waitForFetchCallCount(callsBeforeStatusChange + 1);
     });
     const lastFetchCall = mocks.fetch.mock.calls[mocks.fetch.mock.calls.length - 1];
     const lastRequest = new URL(String(lastFetchCall?.[0]), "https://example.test");
@@ -211,9 +226,12 @@ describe("TripHubClient hardening", () => {
     expect(lastRequest.searchParams.get("status")).toBe("upcoming");
 
     const sort = findOne(container, (el) => el.tagName === "SELECT" && el.getAttribute("aria-label") === "ui.trip.sortBy");
+    const callsBeforeSortChange = mocks.fetch.mock.calls.length;
     await act(async () => {
       setSelectValue(sort, "oldest");
-      await settlePageRequest();
+    });
+    await act(async () => {
+      await waitForFetchCallCount(callsBeforeSortChange + 1);
     });
     const lastSortFetchCall = mocks.fetch.mock.calls[mocks.fetch.mock.calls.length - 1];
     const sortRequest = new URL(String(lastSortFetchCall?.[0]), "https://example.test");
@@ -227,29 +245,40 @@ describe("TripHubClient hardening", () => {
       await settle();
     });
     const nextPage = () => findOne(container, (el) => el.getAttribute("aria-label") === "accessibility.nextPage");
+    const callsBeforePageChange = mocks.fetch.mock.calls.length;
     await act(async () => {
       nextPage().dispatchEvent(new TestEvent("click", { bubbles: true }));
-      await settlePageRequest();
+    });
+    await act(async () => {
+      await waitForFetchCallCount(callsBeforePageChange + 1);
     });
 
     const search = findOne(container, (el) => el.tagName === "INPUT" && el.getAttribute("aria-label") === "ui.trip.searchPlaceholder");
+    const callsBeforeSearch = mocks.fetch.mock.calls.length;
     await act(async () => {
       setInputValue(search, "Penang");
-      await new Promise((resolve) => setTimeout(resolve, 275));
-      await settle();
+    });
+    await act(async () => {
+      await waitForFetchCallCount(callsBeforeSearch + 1);
     });
     let requestUrl = new URL(String(mocks.fetch.mock.calls[mocks.fetch.mock.calls.length - 1]?.[0]), "https://example.test");
     expect(requestUrl.searchParams.get("page")).toBe("1");
     expect(requestUrl.searchParams.get("query")).toBe("Penang");
 
+    const callsBeforePageChangeAfterSearch = mocks.fetch.mock.calls.length;
     await act(async () => {
       nextPage().dispatchEvent(new TestEvent("click", { bubbles: true }));
-      await settlePageRequest();
+    });
+    await act(async () => {
+      await waitForFetchCallCount(callsBeforePageChangeAfterSearch + 1);
     });
     const fromDate = findOne(container, (el) => el.tagName === "INPUT" && el.getAttribute("aria-label") === "ui.trip.fromDate");
+    const callsBeforeDateChange = mocks.fetch.mock.calls.length;
     await act(async () => {
       setInputValue(fromDate, "2026-09-01");
-      await settlePageRequest();
+    });
+    await act(async () => {
+      await waitForFetchCallCount(callsBeforeDateChange + 1);
     });
     requestUrl = new URL(String(mocks.fetch.mock.calls[mocks.fetch.mock.calls.length - 1]?.[0]), "https://example.test");
     expect(requestUrl.searchParams.get("page")).toBe("1");
@@ -267,14 +296,20 @@ describe("TripHubClient hardening", () => {
       await settle();
     });
     const nextPage = findOne(container, (el) => el.getAttribute("aria-label") === "accessibility.nextPage");
+    const callsBeforePageChange = mocks.fetch.mock.calls.length;
     await act(async () => {
       nextPage.dispatchEvent(new TestEvent("click", { bubbles: true }));
-      await settlePageRequest();
+    });
+    await act(async () => {
+      await waitForFetchCallCount(callsBeforePageChange + 1);
     });
     const past = findOne(container, (el) => el.tagName === "BUTTON" && el.textContent === "ui.trip.past");
+    const callsBeforeFilterChange = mocks.fetch.mock.calls.length;
     await act(async () => {
       past.dispatchEvent(new TestEvent("click", { bubbles: true }));
-      await settlePageRequest();
+    });
+    await act(async () => {
+      await waitForFetchCallCount(callsBeforeFilterChange + 1);
     });
     await act(async () => {
       stalePage.resolve(pageResponse(makeHubPage([tripB], 2, 12)));
@@ -294,13 +329,13 @@ describe("TripHubClient hardening", () => {
     });
 
     const deleteButton = findOne(container, (el) => el.tagName === "BUTTON" && el.getAttribute("aria-label") === "ui.trip.delete");
+    const callsBeforeDelete = mocks.fetch.mock.calls.length;
     await act(async () => {
       deleteButton.dispatchEvent(new TestEvent("click", { bubbles: true }));
-      await settlePageRequest();
     });
-    await act(async () => {
-      await settlePageRequest();
-    });
+    await waitForTestCondition(() => mocks.deleteTripAction.mock.calls.length === 1, "delete action");
+    await waitForFetchCallCount(callsBeforeDelete + 1);
+    await act(async () => settle());
     expect(mocks.deleteTripAction).toHaveBeenCalledWith(tripB.id, tripB.updated_at);
     expect(mocks.fetch).toHaveBeenCalledTimes(1);
     expect(container.textContent).toContain("Penang Food Trail");
@@ -393,10 +428,13 @@ describe("TripHubClient hardening", () => {
       container,
       (el) => el.tagName === "BUTTON" && el.textContent.includes("ui.trip.aiNameAction"),
     );
+    expect(aiBtn.disabled).toBe(false);
+    const callsBeforeFirstSuggestion = signals.length;
     await act(async () => {
       aiBtn.dispatchEvent(new TestEvent("click", { bubbles: true }));
       await settle();
     });
+    await waitForTestCondition(() => signals.length === callsBeforeFirstSuggestion + 1, "first name suggestion request");
     expect(signals).toHaveLength(1);
     expect(signals[0].aborted).toBe(false);
 
@@ -416,10 +454,13 @@ describe("TripHubClient hardening", () => {
       container,
       (el) => el.tagName === "BUTTON" && el.textContent.includes("ui.trip.aiNameAction"),
     );
+    expect(aiBtn2.disabled).toBe(false);
+    const callsBeforeSecondSuggestion = signals.length;
     await act(async () => {
       aiBtn2.dispatchEvent(new TestEvent("click", { bubbles: true }));
       await settle();
     });
+    await waitForTestCondition(() => signals.length === callsBeforeSecondSuggestion + 1, "second name suggestion request");
     expect(signals).toHaveLength(2);
     expect(signals[1].aborted).toBe(false);
 
@@ -444,10 +485,13 @@ describe("TripHubClient hardening", () => {
       container,
       (el) => el.tagName === "BUTTON" && el.textContent.includes("ui.trip.aiNameAction"),
     );
+    expect(aiBtn3.disabled).toBe(false);
+    const callsBeforeThirdSuggestion = signals.length;
     await act(async () => {
       aiBtn3.dispatchEvent(new TestEvent("click", { bubbles: true }));
       await settle();
     });
+    await waitForTestCondition(() => signals.length === callsBeforeThirdSuggestion + 1, "third name suggestion request");
     expect(signals).toHaveLength(3);
     expect(signals[2].aborted).toBe(false);
 
