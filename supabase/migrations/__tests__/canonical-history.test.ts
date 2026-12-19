@@ -58,6 +58,9 @@ const approvedForwardMigrations = [
   "20261216001500_harden_cart_checkout_and_toyyibpay_recovery.sql",
   "20261216022500_outlet_manager_invitation_delivery_state.sql",
   "20261217143500_home_event_cards.sql",
+  "20261219041500_split_guest_catalogue_read_policies.sql",
+  "20261219042000_scope_public_policies_to_roles.sql",
+  "20261219042500_close_guest_access_by_default.sql",
 ];
 
 function migrationFiles() {
