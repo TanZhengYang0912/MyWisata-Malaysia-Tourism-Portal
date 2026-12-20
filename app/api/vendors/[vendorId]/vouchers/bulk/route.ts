@@ -96,11 +96,26 @@ export async function POST(request: Request, { params }: Props) {
   });
 
   const generatedRows = parsedRows.filter((item) => item.generated && item.errors.length === 0);
-  const { data: existingCodes, error: existingCodesError } = await access.access.serviceDb.from('vouchers').select('code').eq('vendor_id', vendorId);
+  const explicitCodes = [...new Set(parsedRows.filter((item) => !item.generated && item.record.code).map((item) => item.record.code))];
+  const [explicitCodeChunks, prefixCodeResult] = await Promise.all([
+    Promise.all(
+      chunkIds(explicitCodes).map((chunk) =>
+        access.access.serviceDb.from('vouchers').select('code').in('code', chunk),
+      ),
+    ),
+    generatedRows.length && codePrefix
+      ? access.access.serviceDb.from('vouchers').select('code').ilike('code', `${codePrefix}%`)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  const existingCodesError = explicitCodeChunks.find((result) => result.error)?.error ?? prefixCodeResult.error;
   if (existingCodesError) return apiFail('DB_ERROR', 'Could not check existing voucher codes.', 500);
-  const existingCodeSet = new Set((existingCodes ?? []).map((item) => item.code.toUpperCase()));
+  const existingCodes = [
+    ...explicitCodeChunks.flatMap((result) => result.data ?? []),
+    ...(prefixCodeResult.data ?? []),
+  ];
+  const existingCodeSet = new Set(existingCodes.map((item) => item.code.toUpperCase()));
   const knownCodes = new Set(existingCodeSet);
-  parsedRows.filter((item) => !item.generated && item.record.code).forEach((item) => knownCodes.add(item.record.code));
+  explicitCodes.forEach((code) => knownCodes.add(code));
   let nextSequence = 1;
   const assignGeneratedCodes = () => {
     const generatedCodes = allocateVoucherCodes(codePrefix, generatedRows.length, knownCodes, nextSequence);

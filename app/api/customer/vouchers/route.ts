@@ -114,23 +114,47 @@ export async function GET(request: Request) {
   if (rawTab !== "deals" && rawTab !== "mine") return apiFail("INVALID_TAB", "Choose a voucher tab", 400);
   const tab = rawTab as CustomerVoucherTab;
 
-  const voucherQuery = db.from("vouchers")
-    .select("id,vendor_id,outlet_id,product_id,code,name,voucher_type,discount_value,min_spend,valid_from,valid_until,max_uses,uses_count,reserved_uses,redemption_mode,vendors(id,name,logo_url,cover_url),outlets(id,name,city,state,status,review_status,outlet_pages(hero_url),media_assets(url,alt_text,media_type,sort_order)),products(id,name,status,review_status,cover_url,outlet_offers(outlet_id,status,outlets(id,name,city,state,outlet_pages(hero_url),media_assets(url,alt_text,media_type,sort_order))))");
-  const filteredVoucherQuery = tab === "deals"
-    ? voucherQuery.eq("is_active", true).eq("review_status", "approved").eq("is_claimable", true).in("redemption_mode", ["online", "in_store", "both"])
-    : voucherQuery.eq("review_status", "approved");
-
-  const [{ data: rows, error: voucherError }, { data: claims, error: claimError }] = await Promise.all([
-    filteredVoucherQuery.order("created_at", { ascending: false }),
-    db.from("customer_voucher_claims")
-      .select("id,voucher_id,status,claimed_at,redeemed_at,expires_at")
-      .eq("user_id", user.id)
-      .order("claimed_at", { ascending: false }),
-  ]);
-  if (voucherError) return apiFail("DB_ERROR", "Unable to load voucher deals", 500);
+  const { data: claims, error: claimError } = await db.from("customer_voucher_claims")
+    .select("id,voucher_id,status,claimed_at,redeemed_at,expires_at")
+    .eq("user_id", user.id)
+    .order("claimed_at", { ascending: false });
   if (claimError) return apiFail("DB_ERROR", "Unable to load your vouchers", 500);
 
-  const vendorIds = [...new Set((rows ?? []).map((row) => row.vendor_id).filter(Boolean))];
+  const claimByVoucher = new Map((claims ?? []).map((claim) => [claim.voucher_id, claim as ClaimRow]));
+  const claimedVoucherIds = new Set(claimByVoucher.keys());
+  if (tab === "mine" && claimedVoucherIds.size === 0) {
+    return apiOk({ tab, vouchers: [] });
+  }
+
+  const nowIso = new Date().toISOString();
+  const voucherQuery = db.from("vouchers")
+    .select("id,vendor_id,outlet_id,product_id,code,name,voucher_type,discount_value,min_spend,valid_from,valid_until,claim_from,claim_until,max_uses,uses_count,reserved_uses,redemption_mode,vendors(id,name,logo_url,cover_url),outlets(id,name,city,state,status,review_status,outlet_pages(hero_url),media_assets(url,alt_text,media_type,sort_order)),products(id,name,status,review_status,cover_url,outlet_offers(outlet_id,status,outlets(id,name,city,state,outlet_pages(hero_url),media_assets(url,alt_text,media_type,sort_order))))");
+  const filteredVoucherQuery = tab === "deals"
+    ? voucherQuery
+      .eq("is_active", true)
+      .eq("review_status", "approved")
+      .eq("is_claimable", true)
+      .in("redemption_mode", ["online", "in_store", "both"])
+      .or(`valid_until.is.null,valid_until.gte.${nowIso}`)
+    : voucherQuery
+      .eq("review_status", "approved")
+      .in("id", [...claimedVoucherIds]);
+
+  const { data: rows, error: voucherError } = await filteredVoucherQuery.order("created_at", { ascending: false });
+  if (voucherError) return apiFail("DB_ERROR", "Unable to load voucher deals", 500);
+
+  const nowMs = Date.now();
+  const visibleRows = (rows ?? []).filter((row) => {
+    if (tab !== "deals") return true;
+    const claimFrom = (row as { claim_from?: string | null }).claim_from;
+    const claimUntil = (row as { claim_until?: string | null }).claim_until;
+    if (claimFrom && Date.parse(claimFrom) > nowMs) return false;
+    if (claimUntil && Date.parse(claimUntil) < nowMs) return false;
+    if (row.max_uses !== null && Number(row.uses_count ?? 0) + Number(row.reserved_uses ?? 0) >= row.max_uses) return false;
+    return true;
+  });
+
+  const vendorIds = [...new Set(visibleRows.map((row) => row.vendor_id).filter(Boolean))];
   const { data: managedPlaces, error: managedPlacesError } = vendorIds.length
     ? await db.from("places").select("managed_by_vendor_id,name,image_url").in("managed_by_vendor_id", vendorIds).eq("level", "poi").eq("status", "active")
     : { data: [], error: null };
@@ -143,7 +167,7 @@ export async function GET(request: Request) {
     managedPlaceImagesByVendor.set(place.managed_by_vendor_id, images);
   }
 
-  const outletIds = [...new Set((rows ?? []).map((row) => row.outlet_id).filter((outletId): outletId is string => Boolean(outletId)))];
+  const outletIds = [...new Set(visibleRows.map((row) => row.outlet_id).filter((outletId): outletId is string => Boolean(outletId)))];
   const { data: offerRows, error: offerError } = outletIds.length
     ? await db.from("outlet_offers")
       .select("outlet_id,product_id,status,products(id,name,status,review_status,cover_url)")
@@ -161,9 +185,7 @@ export async function GET(request: Request) {
     eligibleProductsByOutlet.set(offer.outlet_id, products);
   }
 
-  const claimByVoucher = new Map((claims ?? []).map((claim) => [claim.voucher_id, claim as ClaimRow]));
-  const claimedVoucherIds = new Set(claimByVoucher.keys());
-  const vouchers = (rows ?? [])
+  const vouchers = visibleRows
     .filter((row) => !row.outlet_id || (relation((row as unknown as VoucherRow).outlets)?.status === "active" && relation((row as unknown as VoucherRow).outlets)?.review_status === "approved"))
     .map((row) => mapVoucher(row as unknown as VoucherRow, claimByVoucher.get(row.id), eligibleProductsByOutlet, managedPlaceImagesByVendor.get(row.vendor_id) ?? []));
   return apiOk({

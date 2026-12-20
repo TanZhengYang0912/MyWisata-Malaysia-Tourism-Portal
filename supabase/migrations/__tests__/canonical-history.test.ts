@@ -61,6 +61,7 @@ const approvedForwardMigrations = [
   "20261219041500_split_guest_catalogue_read_policies.sql",
   "20261219042000_scope_public_policies_to_roles.sql",
   "20261219042500_close_guest_access_by_default.sql",
+  "20261220151500_voucher_cross_channel_customer_limit.sql",
 ];
 
 function migrationFiles() {
