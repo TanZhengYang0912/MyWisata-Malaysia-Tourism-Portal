@@ -73,8 +73,9 @@ async function mockVendorNotifications(page: Page, options?: { total?: number; m
       },
     });
   });
-  await page.route('**/api/notifications/*/read', async (route) => {
-    readIds.push(route.request().url().split('/').at(-2) ?? '');
+  await page.route('**/api/notifications/*/read*', async (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    readIds.push(pathname.split('/').at(-2) ?? '');
     await route.fulfill({ json: { data: { read: true }, error: null } });
   });
   await page.route('**/api/notifications/read-all*', async (route) => {
@@ -148,7 +149,7 @@ test.describe('Vendor notification journeys', () => {
 
     // This request is intentionally not mocked: the server must reject a
     // valid, approved vendor outside the manager's assigned outlet scope.
-    const otherVendorId = assignedVendorId === VENDOR_ONE ? VENDOR_TWO : VENDOR_ONE;
+    const otherVendorId = assignedVendorId === VENDOR_TWO ? VENDOR_ONE : VENDOR_TWO;
     const crossVendor = await page.request.get(`/api/notifications?scope=vendor&vendorId=${otherVendorId}&page=1&pageSize=15`);
     expect(crossVendor.status()).toBe(403);
     const payload = await crossVendor.json() as { error?: { code?: string } };

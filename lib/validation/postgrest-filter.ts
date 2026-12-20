@@ -7,14 +7,20 @@
 // - In like/ilike patterns, % _ and * are wildcards (PostgREST treats * as %), so
 //   an exact lookup done with .ilike() can match rows the user should not reach.
 
-const FILTER_SYNTAX = /[%*,()"\\]/g;
+const FILTER_SYNTAX = /[%*,()"\\<>;]/g;
 
 /**
  * Search text for a `%term%` pattern inside an .or() filter string. Characters that
- * structure the filter (or act as wildcards) become spaces; result is trimmed and capped.
+ * structure the filter (or act as wildcards / trigger upstream WAF blocks like
+ * HTML tags, SQL comment sequences, or semicolons) become spaces; result is trimmed and capped.
  */
 export function postgrestSearchTerm(value: string | null | undefined, maxLength = 100): string {
-  return (value ?? '').replace(FILTER_SYNTAX, ' ').replace(/\s+/g, ' ').trim().slice(0, maxLength);
+  return (value ?? '')
+    .replace(/--+/g, ' ')
+    .replace(FILTER_SYNTAX, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLength);
 }
 
 /** Voucher codes are stored uppercase; mirrors the checkout RPC's upper(trim(code)) match. */

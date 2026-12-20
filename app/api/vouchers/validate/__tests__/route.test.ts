@@ -68,6 +68,68 @@ describe("POST voucher validation", () => {
 
     expect((await response.json()).data).toMatchObject({ valid: true, discountAmount: 10 });
   });
+
+  it("blocks a voucher when cross-channel usage reaches per_customer_limit", async () => {
+    const { createClient } = await import("@/lib/supabase/server");
+    const rpc = vi.fn(async () => ({ data: 1, error: null }));
+    vi.mocked(createClient).mockResolvedValueOnce({
+      auth: { getUser: vi.fn(async () => ({ data: { user: { id: "customer-a" } } })) },
+      rpc,
+      from: (table: string) => table === "vouchers"
+        ? query({ ...voucherBase, redemption_mode: "both", per_customer_limit: 1 })
+        : table === "products"
+          ? query([{ id: "00000000-0000-4000-8000-000000000001", vendor_id: "vendor-a", outlet_id: "00000000-0000-4000-8000-000000000011", outlet_offers: [] }])
+          : table === "outlets"
+            ? query([{ id: "00000000-0000-4000-8000-000000000011", vendor_id: "vendor-a" }])
+            : query([]),
+    } as never);
+
+    const response = await POST(new Request("http://localhost/api/vouchers/validate", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        code: "SAVE10", cartSubtotal: 100,
+        items: [{ productId: "00000000-0000-4000-8000-000000000001", outletId: "00000000-0000-4000-8000-000000000011", quantity: 1, unitPrice: 100 }],
+      }),
+    }));
+
+    expect(rpc).toHaveBeenCalledWith("get_customer_voucher_usage_count", { p_voucher_id: "voucher-a" });
+    expect((await response.json()).data).toMatchObject({ valid: false, reason: expect.stringContaining("per-customer limit") });
+  });
+
+  it("counts active voucher_holds in fallback mode when RPC is unavailable", async () => {
+    const { createClient } = await import("@/lib/supabase/server");
+    const countQuery = (count: number) => {
+      const result = Promise.resolve({ count, error: null });
+      const builder: Record<string, unknown> = {};
+      for (const method of ["select", "eq"]) builder[method] = vi.fn(() => builder);
+      builder.then = result.then.bind(result);
+      return builder;
+    };
+    vi.mocked(createClient).mockResolvedValueOnce({
+      auth: { getUser: vi.fn(async () => ({ data: { user: { id: "customer-a" } } })) },
+      from: (table: string) => table === "vouchers"
+        ? query({ ...voucherBase, per_customer_limit: 1 })
+        : table === "products"
+          ? query([{ id: "00000000-0000-4000-8000-000000000001", vendor_id: "vendor-a", outlet_id: "00000000-0000-4000-8000-000000000011", outlet_offers: [] }])
+          : table === "outlets"
+            ? query([{ id: "00000000-0000-4000-8000-000000000011", vendor_id: "vendor-a" }])
+            : table === "voucher_redemptions"
+              ? countQuery(0)
+              : table === "voucher_holds"
+                ? countQuery(1)
+                : query([]),
+    } as never);
+
+    const response = await POST(new Request("http://localhost/api/vouchers/validate", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        code: "SAVE10", cartSubtotal: 100,
+        items: [{ productId: "00000000-0000-4000-8000-000000000001", outletId: "00000000-0000-4000-8000-000000000011", quantity: 1, unitPrice: 100 }],
+      }),
+    }));
+
+    expect((await response.json()).data).toMatchObject({ valid: false, reason: expect.stringContaining("per-customer limit") });
+  });
 });
 
 describe("voucher view events", () => {

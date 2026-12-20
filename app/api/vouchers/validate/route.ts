@@ -121,8 +121,21 @@ export async function POST(request: Request) {
   if (!verifiedItems.length) return invalid('This voucher is not valid for the selected items');
   const eligibleSubtotal = verifiedItems.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
   if (voucher.per_customer_limit !== null && user) {
-    const { count } = await supabase.from('voucher_redemptions').select('id', { count: 'exact', head: true }).eq('voucher_id', voucher.id).eq('user_id', user.id);
-    if (Number(count ?? 0) >= Number(voucher.per_customer_limit)) {
+    let usedCount: number | null = null;
+    if (typeof supabase.rpc === 'function') {
+      const { data: rpcCount, error: rpcError } = await supabase.rpc('get_customer_voucher_usage_count', { p_voucher_id: voucher.id });
+      if (!rpcError && typeof rpcCount === 'number' && Number.isFinite(rpcCount)) {
+        usedCount = rpcCount;
+      }
+    }
+    if (usedCount === null) {
+      const [{ count: redemptionCount }, { count: holdCount }] = await Promise.all([
+        supabase.from('voucher_redemptions').select('id', { count: 'exact', head: true }).eq('voucher_id', voucher.id).eq('user_id', user.id),
+        supabase.from('voucher_holds').select('id', { count: 'exact', head: true }).eq('voucher_id', voucher.id).eq('user_id', user.id).eq('status', 'held'),
+      ]);
+      usedCount = Number(redemptionCount ?? 0) + Number(holdCount ?? 0);
+    }
+    if (usedCount >= Number(voucher.per_customer_limit)) {
       return invalid('You have reached this voucher’s per-customer limit');
     }
   }

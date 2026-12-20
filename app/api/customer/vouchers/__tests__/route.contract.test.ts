@@ -22,6 +22,9 @@ describe("customer voucher API contracts", () => {
     expect(browse).toContain(".eq(\"user_id\", user.id)");
     expect(browse).toContain("tab");
     expect(browse).toContain("claimedVoucherIds");
+    expect(browse).toContain('.in("id", [...claimedVoucherIds])');
+    expect(browse).toContain("claimedVoucherIds.size === 0");
+    expect(browse).toContain("valid_until.is.null,valid_until.gte.");
     expect(browse).toContain("!claimedVoucherIds.has(voucher.id)");
   });
 

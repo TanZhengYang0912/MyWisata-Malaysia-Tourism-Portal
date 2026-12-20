@@ -41,6 +41,7 @@ const REVIEWED_SERVER_VALUES: Record<string, string> = {
   'lib/affiliate/earnings-export.ts': 'cursor timestamps and ids come from the previous database page',
   'app/api/admin/orders/[orderId]/guest-contact/route.ts': 'orderId is UUID-validated before constructing the PostgREST filter',
   'app/api/admin/navigation/counts/route.ts': 'WITHDRAWAL_REVIEW_STATUSES is a server-owned static status tuple',
+  'app/api/customer/vouchers/route.ts': 'server-generated ISO timestamp (nowIso)',
 };
 
 function sourceFiles(dir: string): string[] {
