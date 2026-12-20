@@ -58,7 +58,11 @@ async function signInWithLocalAdminSession(page: Page, email: string) {
   expect(anonKey, 'NEXT_PUBLIC_SUPABASE_ANON_KEY is required in the local test environment').toBeTruthy();
 
   const service = createClient(supabaseUrl!, serviceKey!, { auth: { autoRefreshToken: false, persistSession: false } });
-  const generated = await service.auth.admin.generateLink({ type: 'magiclink', email });
+  let generated = await service.auth.admin.generateLink({ type: 'magiclink', email });
+  for (let attempt = 1; generated.error && attempt < 3; attempt += 1) {
+    await new Promise((r) => setTimeout(r, attempt * 1500));
+    generated = await service.auth.admin.generateLink({ type: 'magiclink', email });
+  }
   expect(generated.error, 'Supabase could not create a test session').toBeNull();
   expect(generated.data.user?.email?.toLowerCase(), 'session target must be the requested seeded demo account').toBe(email.toLowerCase());
   const tokenHash = generated.data.properties?.hashed_token;
@@ -71,7 +75,11 @@ async function signInWithLocalAdminSession(page: Page, email: string) {
       setAll: (cookies) => { for (const { name, value, options } of cookies) cookieValues.set(name, { value, options }); },
     },
   });
-  const verified = await authenticated.auth.verifyOtp({ token_hash: tokenHash!, type: 'magiclink' });
+  let verified = await authenticated.auth.verifyOtp({ token_hash: tokenHash!, type: 'magiclink' });
+  for (let attempt = 1; verified.error && attempt < 3; attempt += 1) {
+    await new Promise((r) => setTimeout(r, attempt * 1500));
+    verified = await authenticated.auth.verifyOtp({ token_hash: tokenHash!, type: 'magiclink' });
+  }
   expect(verified.error, 'Supabase could not verify the one-time test session').toBeNull();
   expect(verified.data.user?.email?.toLowerCase()).toBe(email.toLowerCase());
   expect(verified.data.session, 'Supabase did not return an authenticated session').toBeTruthy();
