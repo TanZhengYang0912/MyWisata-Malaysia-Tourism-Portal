@@ -60,14 +60,13 @@ describe("ProductCard on the shared CardFrame", () => {
     expect(markup.indexOf("border-t border-border pt-3")).toBeGreaterThan(markup.indexOf("Brinchang, Pahang"));
   });
 
-  it("serves this project's Supabase photos through Supabase's resizer, other projects through /_next/image, and other hosts as-is", () => {
+  it("serves Supabase photos through /_next/image and other hosts as-is", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://abcdefghijklmnop.supabase.co");
     const supabasePhoto = "https://abcdefghijklmnop.supabase.co/storage/v1/object/public/product-images/x.jpg";
     const resized = renderToStaticMarkup(<ProductCard vendorListing={{ ...product, imageUrl: supabasePhoto }} returnTo="/customer/vendor/v1" />).match(/<img [^>]*>/)?.[0] ?? "";
-    expect(resized).toContain("https://abcdefghijklmnop.supabase.co/storage/v1/render/image/public/product-images/x.jpg?width=");
-    expect(resized).toContain("resize=contain");
+    expect(resized).toContain("/_next/image?url=");
+    expect(resized).not.toContain("/render/image/");
     expect(resized).toContain("srcSet=");
-    expect(resized).not.toContain("/_next/image");
     const otherProject = renderToStaticMarkup(<ProductCard vendorListing={{ ...product, imageUrl: "https://otherprojectabcdef.supabase.co/storage/v1/object/public/product-images/x.jpg" }} returnTo="/customer/vendor/v1" />).match(/<img [^>]*>/)?.[0] ?? "";
     expect(otherProject).toContain("/_next/image?url=");
     vi.unstubAllEnvs();
@@ -166,12 +165,13 @@ describe("VendorCard and OutletCard", () => {
     expect(markup).toContain("border-[3px] border-background");
   });
 
-  it("serves a Supabase logo through Supabase's resizer", () => {
+  it("serves a Supabase logo through Next's /_next/image optimizer", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://abcdefghijklmnop.supabase.co");
     const logoUrl = "https://abcdefghijklmnop.supabase.co/storage/v1/object/public/vendor-images/entities/vendor/v1/logo.png";
     const markup = renderToStaticMarkup(<VendorCard vendor={{ ...vendor, logoUrl }} />);
     vi.unstubAllEnvs();
-    expect(markup).toMatch(/<img [^>]*src="https:\/\/abcdefghijklmnop\.supabase\.co\/storage\/v1\/render\/image\/public\/vendor-images\/[^"]*resize=contain/);
+    expect(markup).toContain("/_next/image?url=");
+    expect(markup).not.toContain("/storage/v1/render/image/public/");
   });
 
   it("leaves out the rating and open state when they are unknown", () => {

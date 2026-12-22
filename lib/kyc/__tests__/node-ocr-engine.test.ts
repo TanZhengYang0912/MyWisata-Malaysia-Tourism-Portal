@@ -6,7 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { mkdtemp, mkdir, copyFile, symlink, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import sharp from 'sharp';
-import { extractKycFieldsInNode, parseNodeKycOcrOutcome } from '../node-ocr-engine';
+import { extractKycFieldsInNode, parseNodeKycOcrOutcome, resolveNodeOcrExecutionMode } from '../node-ocr-engine';
 import { bridgeTesseractWorkerEvents, classifyTesseractFailure, createTesseractInitializationReporter, initializationStageForTesseractStatus } from '../runtime/tesseract-diagnostics.cjs';
 import { EventEmitter } from 'node:events';
 
@@ -521,3 +521,99 @@ it('preserves trailing I over a cyan dome curve on padded MyKad crops', async ()
     expect(result.fields.holderName).toBe('ISMAIL BIN SUHAIMI');
   }
 }, 20000);
+
+it('resolves KYC_NODE_OCR_EXECUTION strictly and fails closed on unknown values', async () => {
+  vi.stubEnv('KYC_NODE_OCR_EXECUTION', '');
+  expect(resolveNodeOcrExecutionMode()).toBe('fork');
+  vi.stubEnv('KYC_NODE_OCR_EXECUTION', 'fork');
+  expect(resolveNodeOcrExecutionMode()).toBe('fork');
+  vi.stubEnv('KYC_NODE_OCR_EXECUTION', 'worker-thread');
+  expect(resolveNodeOcrExecutionMode()).toBe('worker-thread');
+  vi.stubEnv('KYC_NODE_OCR_EXECUTION', 'typo');
+  expect(resolveNodeOcrExecutionMode()).toBeNull();
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    expect(await extractKycFieldsInNode({ documentType: 'national_id', front: image, back: image }, 2000))
+      .toEqual({ ok: false, failureCode: 'configuration', retryable: false });
+    expect(warning).toHaveBeenCalledWith('kyc_node_ocr_failed', { failureCode: 'configuration', failureStage: 'runtime_setup' });
+  } finally {
+    warning.mockRestore();
+  }
+});
+
+it('rejects malformed evidence in worker-thread mode without leaking parent secrets', async () => {
+  vi.stubEnv('KYC_NODE_OCR_EXECUTION', 'worker-thread');
+  vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'sentinel-never-in-worker');
+  const result = await extractKycFieldsInNode({ documentType: 'national_id', front: image, back: image }, 2000);
+  expect(result).toMatchObject({ ok: false, failureCode: 'evidence_invalid', retryable: false });
+  expect(JSON.stringify(result)).not.toContain('sentinel');
+}, 10000);
+
+it('terminates a timed-out worker thread and rejects reentry before exit', async () => {
+  vi.stubEnv('KYC_NODE_OCR_EXECUTION', 'worker-thread');
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const first = extractKycFieldsInNode({ documentType: 'national_id', front: image, back: image }, 1);
+    expect(await extractKycFieldsInNode({ documentType: 'national_id', front: image, back: image }, 2000))
+      .toMatchObject({ ok: false, failureCode: 'service_unavailable' });
+    expect(await first).toMatchObject({ ok: false, failureCode: 'timeout' });
+    expect(warning.mock.calls[0]?.[1]).toMatchObject({ executionMode: 'worker-thread', parentTimedOut: true, parentStopReason: 'parent_timeout' });
+    expect(await extractKycFieldsInNode({ documentType: 'national_id', front: image, back: image }, 2000))
+      .toMatchObject({ ok: false, failureCode: 'evidence_invalid' });
+  } finally {
+    warning.mockRestore();
+  }
+}, 10000);
+
+it('extracts MyKad fields end-to-end inside a worker thread with Tesseract and sharp', async () => {
+  vi.stubEnv('KYC_NODE_OCR_EXECUTION', 'worker-thread');
+  const frontSvg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="856" height="540">
+    <rect width="100%" height="100%" fill="#ffffff"/>
+    <text x="260" y="65" font-family="sans-serif" font-size="24" font-weight="bold" fill="#111111">KAD PENGENALAN MALAYSIA</text>
+    <text x="280" y="145" font-family="monospace" font-size="30" font-weight="bold" fill="#111111">900101-14-5678</text>
+    <text x="280" y="235" font-family="sans-serif" font-size="24" font-weight="bold" fill="#111111">TAN ZHENG YANG</text>
+    <text x="280" y="325" font-family="sans-serif" font-size="18" font-weight="bold" fill="#111111">NO 10 JALAN AMPANG</text>
+  </svg>`);
+  const backSvg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="856" height="540">
+    <rect width="100%" height="100%" fill="#ffffff"/>
+    <text x="280" y="290" font-family="monospace" font-size="26" font-weight="bold" fill="#111111">900101-14-5678-01-02</text>
+  </svg>`);
+  const front = new Uint8Array(await sharp(frontSvg).png().toBuffer());
+  const back = new Uint8Array(await sharp(backSvg).png().toBuffer());
+  const result = await extractKycFieldsInNode({
+    documentType: 'national_id',
+    front: { mimeType: 'image/png', bytes: front },
+    back: { mimeType: 'image/png', bytes: back },
+  }, 15000);
+  expect(result.ok).toBe(true);
+  if (result.ok) {
+    expect(result.fields.unreadable).toBe(false);
+    expect(result.fields.documentNumber).toBe('900101145678');
+    expect(result.fields.holderName).toBe('TAN ZHENG YANG');
+  }
+}, 20000);
+
+it('reports a safe failure and does not leak secrets when a worker thread rejects', async () => {
+  vi.stubEnv('KYC_NODE_OCR_EXECUTION', 'worker-thread');
+  const root = await mkdtemp(resolve(tmpdir(), 'kyc-worker-fatal-'));
+  const runtime = resolve(root, 'lib/kyc/runtime');
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    await mkdir(runtime, { recursive: true });
+    const source = await readFile(resolve('lib/kyc/runtime/tesseract-process.cjs'), 'utf8');
+    const fatalSource = source.replace("reportPhase('runtime_load');", "reportPhase('worker_initialize'); Promise.reject(new Error('private raw error')); await new Promise(() => {});");
+    expect(fatalSource).not.toBe(source);
+    await writeFile(resolve(runtime, 'tesseract-process.cjs'), fatalSource);
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(root);
+    let pending: ReturnType<typeof extractKycFieldsInNode>;
+    try { pending = extractKycFieldsInNode({ documentType: 'national_id', front: image, back: image }, 2000); }
+    finally { cwd.mockRestore(); }
+
+    expect(await pending).toEqual({ ok: false, failureCode: 'service_unavailable', retryable: true, failureStage: 'worker_initialize', failureReason: 'unknown' });
+    expect(JSON.stringify(warning.mock.calls)).not.toContain('private raw error');
+    expect(warning.mock.calls[0]?.[1]).toMatchObject({ executionMode: 'worker-thread', failureStage: 'worker_initialize', failureReason: 'unknown', received: true, spawned: true, childStartedAck: true, sendStatus: 'sent', exitCode: 0, signal: null });
+  } finally {
+    warning.mockRestore();
+    await rm(root, { recursive: true, force: true });
+  }
+}, 10000);

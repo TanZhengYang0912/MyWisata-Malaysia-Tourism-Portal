@@ -13,16 +13,15 @@ function render(urls: string[]) {
 describe("MediaGallery images", () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  it("serves this project's Storage photos resized by Supabase instead of the original", () => {
+  it("serves this project's Storage photos through Next's /_next/image optimizer instead of Supabase's resizer", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", PROJECT);
     const [first, second] = render([
       `${PROJECT}/storage/v1/object/public/vendor-products/v1/gallery/a.jpg`,
       `${PROJECT}/storage/v1/object/public/vendor-products/v1/gallery/b.jpg`,
     ]);
-    expect(first).toContain(`${PROJECT}/storage/v1/render/image/public/vendor-products/v1/gallery/a.jpg?width=`);
-    expect(first).toContain("resize=contain");
+    expect(first).toContain("/_next/image?url=");
+    expect(first).not.toContain("/render/image/");
     expect(first).toContain("srcSet=");
-    expect(first).not.toContain(`src="${PROJECT}/storage/v1/object/public/`);
     expect(first).not.toContain('loading="lazy"');
     expect(second).toContain('loading="lazy"');
   });

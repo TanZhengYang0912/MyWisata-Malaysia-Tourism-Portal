@@ -2,6 +2,7 @@ import 'server-only';
 import { fork } from 'node:child_process';
 import { accessSync } from 'node:fs';
 import path from 'node:path';
+import { Worker } from 'node:worker_threads';
 import type { KycOcrInput } from './ocr';
 import type { ExtractedKycFields } from './runtime/ocr-fields.cjs';
 
@@ -16,6 +17,7 @@ export type NodeOcrFailureReason = 'module_not_found' | 'invalid_worker_path' | 
 export type NodeKycOcrOutcome = { ok: true; fields: ExtractedKycFields; metrics: NodeOcrMetrics } |
   { ok: false; failureCode: 'configuration' | 'service_unavailable' | 'timeout' | 'invalid_response' | 'evidence_invalid'; retryable: boolean; failureStage?: NodeOcrFailureStage; failureReason?: NodeOcrFailureReason };
 let busy = false;
+let workerThreadStuck = false;
 const failureStages = new Set<NodeOcrFailureStage>(['message_validation', 'runtime_load', 'image_decode', 'model_manifest', 'worker_initialize',
   'worker_core_load', 'worker_wasm_initialize', 'worker_language_load', 'worker_api_initialize', 'worker_set_parameters', 'worker_error_callback',
   'recognition_front', 'recognition_back', 'passport_recovery', 'unexpected_child_error', 'child_bootstrap', 'child_no_response',
@@ -90,10 +92,25 @@ export function parseNodeKycOcrOutcome(value: unknown): NodeKycOcrOutcome {
   } catch { return failure('invalid_response'); }
 }
 
+export type NodeOcrExecutionMode = 'fork' | 'worker-thread';
+export function resolveNodeOcrExecutionMode(): NodeOcrExecutionMode | null {
+  const mode = process.env.KYC_NODE_OCR_EXECUTION;
+  if (!mode || mode === 'fork') return 'fork';
+  if (mode === 'worker-thread') return 'worker-thread';
+  return null;
+}
+
 export async function extractKycFieldsInNode(input: Pick<KycOcrInput, 'documentType' | 'front' | 'back'>, timeoutMs: number): Promise<NodeKycOcrOutcome> {
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 20000) return failure('configuration');
-  if (busy) return failure('service_unavailable', true);
+  const executionMode = resolveNodeOcrExecutionMode();
+  if (!executionMode) {
+    console.warn('kyc_node_ocr_failed', { failureCode: 'configuration', failureStage: 'runtime_setup' });
+    return failure('configuration');
+  }
+  if (busy || (executionMode === 'worker-thread' && workerThreadStuck)) return failure('service_unavailable', true);
   busy = true;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let killTimer: ReturnType<typeof setTimeout> | undefined;
   try {
     // Next start's project root is the deployment root; tracing includes this
     // fixed runtime tree. Resolve it as a real CJS file, never a webpack chunk.
@@ -101,24 +118,23 @@ export async function extractKycFieldsInNode(input: Pick<KycOcrInput, 'documentT
     accessSync(runtime);
     const startedAt = performance.now();
     return await new Promise<NodeKycOcrOutcome>((resolve) => {
-      const child = fork(runtime, [], { execPath: process.execPath, execArgv: [], env: { NODE_ENV: 'production' }, serialization: 'advanced', stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
       let outcome: NodeKycOcrOutcome = failure('service_unavailable', true), received = false, childStartedAck = false, timedOut = false;
+      let settled = false;
       let childPhase: NodeOcrFailureStage | undefined;
       let spawned = false, launchError: string | undefined;
       let sendFailed = false, sendStatus: 'pending' | 'sent' | 'failed' = 'pending';
       let childIpcDisconnected = false;
       let parentStopReason: 'parent_timeout' | 'child_process_error' | 'ipc_send_error' | undefined;
       let parentKillRequested = false;
-      let killTimer: ReturnType<typeof setTimeout> | undefined;
+      let requestStop: () => void = () => {};
       const stop = (reason: NonNullable<typeof parentStopReason>) => {
         parentStopReason ??= reason;
         parentKillRequested = true;
-        child.kill('SIGTERM');
-        killTimer ??= setTimeout(() => child.kill('SIGKILL'), 2000);
+        requestStop();
       };
-      const timer = setTimeout(() => { timedOut = true; stop('parent_timeout'); }, timeoutMs);
-      child.once('spawn', () => { spawned = true; });
-      child.on('message', (message: unknown) => {
+      timer = setTimeout(() => { timedOut = true; stop('parent_timeout'); }, timeoutMs);
+      const handleMessage = (message: unknown) => {
+        if (settled) return;
         if (message && typeof message === 'object' && !Array.isArray(message)
           && Object.keys(message).length === 1 && (message as { kind?: unknown }).kind === 'started') {
           childStartedAck = true;
@@ -129,7 +145,75 @@ export async function extractKycFieldsInNode(input: Pick<KycOcrInput, 'documentT
           return;
         }
         if (!received) { received = true; outcome = parseNodeKycOcrOutcome(message); }
-      });
+      };
+      const handleExit = (code: number | null, signal: NodeJS.Signals | null) => {
+        clearTimeout(timer); clearTimeout(killTimer);
+        if (executionMode === 'worker-thread') workerThreadStuck = false;
+        if (settled) return;
+        settled = true;
+        let result = outcome;
+        if (timedOut) result = failure('timeout', true, childPhase);
+        else if (launchError && !spawned) result = failure('configuration');
+        else if (!received || (code !== 0 && outcome.ok)) result = failure('service_unavailable', true,
+          sendFailed ? 'child_ipc_disconnected' : childPhase ?? (childStartedAck ? 'child_no_response' : 'child_bootstrap'));
+        if (!result.ok && result.failureCode !== 'evidence_invalid') {
+          // Log runtime status only. Worker output and error messages can contain private data.
+          console.warn('kyc_node_ocr_failed', { executionMode, failureCode: result.failureCode,
+            ...(result.failureStage ? { failureStage: result.failureStage } : {}), received, spawned, childStartedAck, sendStatus,
+            ...('failureReason' in result && result.failureReason ? { failureReason: result.failureReason } : {}),
+            exitCode: code, signal, launchError, sendFailed, childIpcDisconnected, parentStopReason, parentKillRequested, parentTimedOut: timedOut, durationMs: Math.round(performance.now() - startedAt) });
+        }
+        resolve(result);
+      };
+      const payload = { documentType: input.documentType, front: input.front, back: input.back, timeoutMs };
+      if (executionMode === 'worker-thread') {
+        const worker = new Worker(runtime, { env: { NODE_ENV: 'production' }, execArgv: [] });
+        requestStop = () => {
+          worker.terminate().catch(() => {});
+          // Do not spawn overlapping native threads if V8 cannot interrupt a stalled call;
+          // settle the request and keep worker-thread mode paused until exit actually fires.
+          killTimer ??= setTimeout(() => {
+            if (settled) return;
+            workerThreadStuck = true;
+            settled = true;
+            clearTimeout(timer);
+            const result = timedOut ? failure('timeout', true, childPhase) : failure('service_unavailable', true, childPhase ?? 'child_no_response');
+            if (!result.ok) {
+              console.warn('kyc_node_ocr_failed', { executionMode, failureCode: result.failureCode,
+                ...(result.failureStage ? { failureStage: result.failureStage } : {}), received, spawned, childStartedAck, sendStatus,
+                exitCode: null, signal: null, launchError, sendFailed, childIpcDisconnected, parentStopReason, parentKillRequested, parentTimedOut: timedOut, durationMs: Math.round(performance.now() - startedAt) });
+            }
+            resolve(result);
+          }, 2000);
+        };
+        worker.once('online', () => { spawned = true; });
+        worker.on('message', handleMessage);
+        worker.on('error', (error) => {
+          const code = (error as NodeJS.ErrnoException).code;
+          if (!spawned) launchError = code && launchErrorCodes.has(code) ? code : 'other';
+          stop('child_process_error');
+        });
+        worker.once('exit', (code) => {
+          childIpcDisconnected = true;
+          handleExit(code, null);
+        });
+        try {
+          worker.postMessage(payload);
+          sendStatus = 'sent';
+        } catch {
+          sendFailed = true;
+          sendStatus = 'failed';
+          stop('ipc_send_error');
+        }
+        return;
+      }
+      const child = fork(runtime, [], { execPath: process.execPath, execArgv: [], env: { NODE_ENV: 'production' }, serialization: 'advanced', stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
+      requestStop = () => {
+        child.kill('SIGTERM');
+        killTimer ??= setTimeout(() => child.kill('SIGKILL'), 2000);
+      };
+      child.once('spawn', () => { spawned = true; });
+      child.on('message', handleMessage);
       child.on('error', (error) => {
         const code = (error as NodeJS.ErrnoException).code;
         if (code === 'ERR_IPC_CHANNEL_CLOSED') { sendFailed = true; sendStatus = 'failed'; }
@@ -137,23 +221,8 @@ export async function extractKycFieldsInNode(input: Pick<KycOcrInput, 'documentT
         stop(code === 'ERR_IPC_CHANNEL_CLOSED' ? 'ipc_send_error' : 'child_process_error');
       });
       child.on('disconnect', () => { childIpcDisconnected = true; });
-      child.on('close', (code, signal) => {
-        clearTimeout(timer); clearTimeout(killTimer);
-        let result = outcome;
-        if (timedOut) result = failure('timeout', true, childPhase);
-        else if (launchError && !spawned) result = failure('configuration');
-        else if (!received || (code !== 0 && outcome.ok)) result = failure('service_unavailable', true,
-          sendFailed ? 'child_ipc_disconnected' : childPhase ?? (childStartedAck ? 'child_no_response' : 'child_bootstrap'));
-        if (!result.ok && result.failureCode !== 'evidence_invalid') {
-          // Log process status only. Child output and error messages can contain private data.
-          console.warn('kyc_node_ocr_failed', { failureCode: result.failureCode,
-            ...(result.failureStage ? { failureStage: result.failureStage } : {}), received, spawned, childStartedAck, sendStatus,
-            ...('failureReason' in result && result.failureReason ? { failureReason: result.failureReason } : {}),
-            exitCode: code, signal, launchError, sendFailed, childIpcDisconnected, parentStopReason, parentKillRequested, parentTimedOut: timedOut, durationMs: Math.round(performance.now() - startedAt) });
-        }
-        resolve(result);
-      });
-      child.send({ documentType: input.documentType, front: input.front, back: input.back, timeoutMs }, (error) => {
+      child.on('close', handleExit);
+      child.send(payload, (error) => {
         if (error) { sendFailed = true; sendStatus = 'failed'; stop('ipc_send_error'); }
         else sendStatus = 'sent';
       });
@@ -162,5 +231,9 @@ export async function extractKycFieldsInNode(input: Pick<KycOcrInput, 'documentT
     console.warn('kyc_node_ocr_failed', { failureCode: 'configuration', failureStage: 'runtime_setup' });
     return failure('configuration');
   }
-  finally { busy = false; }
+  finally {
+    clearTimeout(timer);
+    clearTimeout(killTimer);
+    busy = false;
+  }
 }

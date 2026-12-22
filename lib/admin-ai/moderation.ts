@@ -6,6 +6,7 @@
 // verdict, never auto-approves/rejects.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import sharp from 'sharp';
 import { z } from 'zod';
 import { databaseUuidSchema } from '@/lib/validation/uuid';
 import { prepareExternalText, redactPII } from '@/lib/chatbot/pii';
@@ -541,15 +542,23 @@ export async function loadRecommendationImages(
       const load = (async () => {
         const { data, error } = await service.storage
           .from('recommendation-images')
-          .createSignedUrl(row.storage_path, 60, {
-            transform: { width: 1024, height: 1024, resize: 'contain' },
-          });
+          .createSignedUrl(row.storage_path, 60);
         if (error || !data?.signedUrl) throw new Error('signed_image_unavailable');
 
         const response = await fetch(data.signedUrl, { cache: 'no-store', signal: controller.signal });
         if (!response.ok) throw new Error('image_fetch_failed');
         const mimeType = normalizeImageMime(response.headers.get('content-type'));
-        const bytes = await readResponseBytes(response, MAX_RECOMMENDATION_PHOTO_BYTES);
+        const rawBytes = await readResponseBytes(response, MAX_RECOMMENDATION_PHOTO_BYTES);
+        // Resize locally with sharp to avoid paid Supabase Storage image transformations.
+        let bytes = rawBytes;
+        try {
+          bytes = await sharp(rawBytes, { limitInputPixels: 20_000_000, animated: false })
+            .rotate()
+            .resize({ width: 1024, height: 1024, fit: 'inside', withoutEnlargement: true })
+            .toBuffer();
+        } catch {
+          bytes = rawBytes;
+        }
 
         return { id: row.id, mimeType, data: bytes.toString('base64') };
       })();

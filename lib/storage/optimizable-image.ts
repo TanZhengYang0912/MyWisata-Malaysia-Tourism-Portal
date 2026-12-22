@@ -30,26 +30,11 @@ export const supabaseImageLoader: ImageLoader = ({ src, width, quality }) => {
 };
 
 /**
- * The Supabase loader for public Storage objects of this project only (transformations are billed per
- * source image, so other projects' URLs keep Next's resizer); undefined otherwise, which keeps
- * next/image's default /_next/image loader. Local Supabase has no resizer enabled (supabase/config.toml).
+ * Disabled by default to avoid paid Supabase Storage Image Transformations quota.
+ * Public Storage objects fall back to Next.js's built-in /_next/image optimizer.
  */
-export function storageImageLoader(src: string | null | undefined): ImageLoader | undefined {
-  if (!src) return undefined;
-  let url: URL;
-  try {
-    url = new URL(src);
-  } catch {
-    return undefined;
-  }
-  const host = configuredSupabaseHost();
-  return url.protocol === "https:"
-    && !!host
-    && url.hostname === host
-    && !LOCAL_HOSTS.includes(host.replace(/^\[|\]$/g, ""))
-    && url.pathname.startsWith(PUBLIC_STORAGE_PATH)
-    ? supabaseImageLoader
-    : undefined;
+export function storageImageLoader(_src: string | null | undefined): ImageLoader | undefined {
+  return undefined;
 }
 
 /** True when next/image may optimize this src under next.config.ts supabaseStorageRemotePattern() and localPatterns; keep the two in sync. */

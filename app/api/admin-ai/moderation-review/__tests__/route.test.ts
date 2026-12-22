@@ -4,6 +4,11 @@ const mocks = vi.hoisted(() => ({
   requireStaffPermission: vi.fn(),
   reviewRecommendation: vi.fn(),
   createServiceClient: vi.fn(),
+  recordAudit: vi.fn(),
+}));
+
+vi.mock('@/lib/audit', () => ({
+  recordAudit: mocks.recordAudit,
 }));
 
 vi.mock('@/lib/supabase/service', () => ({
@@ -45,6 +50,7 @@ describe('POST /api/admin-ai/moderation-review', () => {
     mocks.requireStaffPermission.mockReset();
     mocks.reviewRecommendation.mockReset();
     mocks.createServiceClient.mockReset();
+    mocks.recordAudit.mockReset();
   });
 
   it('does not create a service client for an unauthenticated request', async () => {
@@ -79,6 +85,17 @@ describe('POST /api/admin-ai/moderation-review', () => {
     expect(response.status).toBe(200);
     expect(mocks.requireStaffPermission).toHaveBeenCalledWith('admin.ai_assistant.manage');
     expect(mocks.reviewRecommendation).toHaveBeenCalledWith(service, recommendationId);
+    expect(mocks.recordAudit).toHaveBeenCalledWith({
+      action: 'recommendation.ai_review',
+      entityType: 'vendor_recommendation',
+      entityId: recommendationId,
+      afterData: {
+        aiAvailable: true,
+        photoCount: 0,
+        suggestedAction: 'approve',
+        confidence: 'high',
+      },
+    });
   });
 
   it('returns the deterministic assessment when Gemini is unavailable', async () => {
