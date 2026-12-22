@@ -1,0 +1,81 @@
+name: Vendor & Outlet E2E QA
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "app/vendor/**"
+      - "app/api/vendor/**"
+      - "app/api/vendors/**"
+      - "components/vendor/**"
+      - "lib/vendor/**"
+      - "tests/e2e/vendor-*.spec.ts"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-vendor-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  playwright-vendor-qa:
+    name: Playwright Vendor & Outlet E2E
+    runs-on: ubuntu-24.04
+    if: ${{ secrets.E2E_SUPABASE_URL != '' && secrets.E2E_SUPABASE_SERVICE_ROLE_KEY != '' }}
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.E2E_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.E2E_SUPABASE_ANON_KEY }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.E2E_SUPABASE_SERVICE_ROLE_KEY }}
+      E2E_AUTH_MODE: admin-session
+      E2E_TEST_DB_CONFIRM: ${{ secrets.E2E_TEST_DB_CONFIRM }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Build Next.js production bundle
+        run: npm run build
+
+      - name: Run Vendor & Outlet Playwright E2E suites
+        run: |
+          npm run start > /tmp/next-ci-e2e.log 2>&1 &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID 2>/dev/null || true" EXIT
+          for i in $(seq 1 30); do
+            if curl -s -o /dev/null http://localhost:3000/login; then break; fi
+            sleep 1
+          done
+          npx playwright test \
+            tests/e2e/vendor-liquid-glass.spec.ts \
+            tests/e2e/vendor-notifications.spec.ts \
+            tests/e2e/vendor-outlet-final-qa.spec.ts \
+            tests/e2e/vendor-outlet-live-api-qa.spec.ts \
+            tests/e2e/vendor-outlet-mutations-qa.spec.ts \
+            tests/e2e/vendor-registration-qa.spec.ts \
+            --reporter=html,list
+
+      - name: Upload Playwright Report & Screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vendor-outlet-playwright-report
+          path: |
+            playwright-report/
+            e2e-shots/
+          retention-days: 14

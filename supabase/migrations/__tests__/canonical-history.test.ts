@@ -62,6 +62,10 @@ const approvedForwardMigrations = [
   "20261217044219_customer_trip_hub_page.sql",
   "20261218035100_harden_public_rpc_permissions.sql",
   "20261218060300_public_recommendation_projection_invoker.sql",
+  "20261219041500_split_guest_catalogue_read_policies.sql",
+  "20261219042000_scope_public_policies_to_roles.sql",
+  "20261219042500_close_guest_access_by_default.sql",
+  "20261220151500_voucher_cross_channel_customer_limit.sql",
 ];
 
 function migrationFiles() {

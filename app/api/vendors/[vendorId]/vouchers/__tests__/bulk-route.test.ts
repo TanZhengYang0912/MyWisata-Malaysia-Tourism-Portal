@@ -24,7 +24,19 @@ vi.mock('@/lib/vendor-authorization', () => ({
           if (table === 'vouchers') {
             return {
               select() {
-                return { eq: async () => ({ data: fixtures.existingCodes, error: null }) };
+                return {
+                  in: async (_column: string, codes: string[]) => ({
+                    data: fixtures.existingCodes.filter((item) => codes.includes(item.code.toUpperCase())),
+                    error: null,
+                  }),
+                  ilike: async (_column: string, pattern: string) => {
+                    const prefix = pattern.replace(/%$/, '').toUpperCase();
+                    return {
+                      data: fixtures.existingCodes.filter((item) => item.code.toUpperCase().startsWith(prefix)),
+                      error: null,
+                    };
+                  },
+                };
               },
               insert(records: Record<string, unknown>[]) {
                 fixtures.inserted = records;
@@ -104,5 +116,20 @@ describe('POST /api/vendors/[vendorId]/vouchers/bulk', () => {
 
     expect(response.status).toBe(400);
     expect(fixtures.inserted).toEqual([]);
+  });
+
+  it('rejects codes already taken globally by another vendor with a per-row error', async () => {
+    fixtures.existingCodes = [{ code: 'GLOBAL10' }];
+    const response = await upload([
+      'code,name,voucherType,discountValue,maxUses,redemptionMode,outletId',
+      `GLOBAL10,Duplicate global code,percent,10,20,online,${OUTLET_ID}`,
+    ].join('\n'));
+
+    expect(response.status).toBe(400);
+    expect(fixtures.inserted).toEqual([]);
+    const payload = await response.json();
+    expect(payload.error.details.failed).toEqual([
+      { row: 2, errors: ['code already exists'] },
+    ]);
   });
 });

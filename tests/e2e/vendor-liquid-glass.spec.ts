@@ -38,7 +38,7 @@ for (const email of ['vendor.owner@demo.local', 'outlet.manager@demo.local']) {
     const calls: string[] = [];
     await bookingFixture(page, calls);
     await page.goto('/vendor/bookings');
-    const rows = page.locator('article');
+    const rows = page.locator('article:visible');
     await expect(rows).toHaveCount(10);
     await expect(page.locator('[data-vp-workspace="bookings"]')).toBeVisible();
     await expect(page.locator('.vp-landscape')).toHaveCount(0);

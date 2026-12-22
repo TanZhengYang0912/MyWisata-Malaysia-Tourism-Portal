@@ -8,8 +8,15 @@ export interface VoucherStoreTokenPayload {
   exp: number;
 }
 
+const DEV_FALLBACK_SECRET = "mywisata-voucher-store-secret-dev";
+
 function signingSecret() {
-  return process.env.VOUCHER_STORE_TOKEN_SECRET || process.env.TICKET_QR_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || "mywisata-voucher-store-secret-dev";
+  const secret = process.env.VOUCHER_STORE_TOKEN_SECRET || process.env.TICKET_QR_SECRET;
+  if (secret) return secret;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("Missing VOUCHER_STORE_TOKEN_SECRET (or TICKET_QR_SECRET) in production");
+  }
+  return DEV_FALLBACK_SECRET;
 }
 
 function encode(value: string | Buffer) {
