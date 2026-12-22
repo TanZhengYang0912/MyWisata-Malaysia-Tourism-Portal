@@ -23,7 +23,6 @@ jobs:
   playwright-vendor-qa:
     name: Playwright Vendor & Outlet E2E
     runs-on: ubuntu-24.04
-    if: ${{ secrets.E2E_SUPABASE_URL != '' && secrets.E2E_SUPABASE_SERVICE_ROLE_KEY != '' }}
     env:
       NODE_OPTIONS: --max-old-space-size=4096
       NEXT_PUBLIC_SITE_URL: http://localhost:3000
@@ -34,25 +33,42 @@ jobs:
       E2E_TEST_DB_CONFIRM: ${{ secrets.E2E_TEST_DB_CONFIRM }}
 
     steps:
+      - name: Check E2E secrets
+        id: config
+        shell: bash
+        run: |
+          if [[ -n "$NEXT_PUBLIC_SUPABASE_URL" && -n "$SUPABASE_SERVICE_ROLE_KEY" ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::E2E Supabase secrets are not configured; skipping Vendor & Outlet E2E."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Checkout
+        if: steps.config.outputs.ready == 'true'
         uses: actions/checkout@v7
 
       - name: Setup Node.js
+        if: steps.config.outputs.ready == 'true'
         uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
 
       - name: Install dependencies
+        if: steps.config.outputs.ready == 'true'
         run: npm ci
 
       - name: Install Playwright Chromium
+        if: steps.config.outputs.ready == 'true'
         run: npx playwright install --with-deps chromium
 
       - name: Build Next.js production bundle
+        if: steps.config.outputs.ready == 'true'
         run: npm run build
 
       - name: Run Vendor & Outlet Playwright E2E suites
+        if: steps.config.outputs.ready == 'true'
         run: |
           npm run start > /tmp/next-ci-e2e.log 2>&1 &
           SERVER_PID=$!
@@ -71,7 +87,7 @@ jobs:
             --reporter=html,list
 
       - name: Upload Playwright Report & Screenshots
-        if: always()
+        if: always() && steps.config.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: vendor-outlet-playwright-report
