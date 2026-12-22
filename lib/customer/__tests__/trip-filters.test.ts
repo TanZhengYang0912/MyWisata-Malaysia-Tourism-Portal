@@ -54,9 +54,35 @@ describe("filterTrips", () => {
     expect(filterTrips(trips, filters({ from: "2026-09-25" }), "2026-09-12").map((trip) => trip.id)).toEqual([]);
   });
 
+  it("uses the available endpoint when a trip has only one date", () => {
+    const oneDateTrips: Trip[] = [
+      { ...trips[0], id: "start-only", start_date: "2026-09-20", end_date: null },
+      { ...trips[0], id: "end-only", start_date: null, end_date: "2026-09-20" },
+      { ...trips[2], id: "undated" },
+    ];
+
+    expect(filterTrips(oneDateTrips, filters({ from: "2026-09-20", to: "2026-09-20" }), "2026-09-12")
+      .map((trip) => trip.id).sort()).toEqual(["end-only", "start-only"]);
+  });
+
+  it("returns no trips for a reversed date range", () => {
+    expect(filterTrips(trips, filters({ from: "2026-09-25", to: "2026-09-21" }), "2026-09-12")).toEqual([]);
+  });
+
   it("sorts by recent changes, creation age, or trip date", () => {
     expect(filterTrips(trips, filters({ sort: "newest" }), "2026-09-12").map((trip) => trip.id)).toEqual(["penang", "flexible", "melaka"]);
     expect(filterTrips(trips, filters({ sort: "oldest" }), "2026-09-12").map((trip) => trip.id)).toEqual(["melaka", "penang", "flexible"]);
     expect(filterTrips(trips, filters({ sort: "tripDate" }), "2026-09-12").map((trip) => trip.id)).toEqual(["melaka", "penang", "flexible"]);
+  });
+
+  it("uses stable IDs after equal newest, oldest, and trip-date sort keys", () => {
+    const tiedTrips: Trip[] = [
+      { ...trips[0], id: "trip-b", name: "Same name", created_at: "2026-09-01T00:00:00.000Z", updated_at: "2026-09-02T00:00:00.000Z" },
+      { ...trips[0], id: "trip-a", name: "Same name", created_at: "2026-09-01T00:00:00.000Z", updated_at: "2026-09-02T00:00:00.000Z" },
+    ];
+
+    expect(filterTrips(tiedTrips, filters({ sort: "newest" }), "2026-09-12").map((trip) => trip.id)).toEqual(["trip-a", "trip-b"]);
+    expect(filterTrips(tiedTrips, filters({ sort: "oldest" }), "2026-09-12").map((trip) => trip.id)).toEqual(["trip-a", "trip-b"]);
+    expect(filterTrips(tiedTrips, filters({ sort: "tripDate" }), "2026-09-12").map((trip) => trip.id)).toEqual(["trip-a", "trip-b"]);
   });
 });

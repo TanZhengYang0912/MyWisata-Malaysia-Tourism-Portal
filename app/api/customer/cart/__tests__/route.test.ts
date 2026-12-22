@@ -18,6 +18,9 @@ vi.mock('@/lib/rate-limit/sliding-window', () => ({
   reserveSlidingWindowRateLimit: mocks.limit,
 }));
 vi.mock('@/backend/supabase', () => ({ supabase: {} }));
+vi.mock('@/lib/supabase/service', () => ({
+  createServiceClient: () => ({ rpc: mocks.rpc }),
+}));
 
 import { DELETE, GET, PATCH, POST } from '../route';
 
@@ -28,6 +31,7 @@ const VARIANT_ID = '44444444-4444-4444-8444-444444444444';
 const OUTLET_ID = '55555555-5555-4555-8555-555555555555';
 const OTHER_OUTLET_ID = '66666666-6666-4666-8666-666666666666';
 const CART_ITEM_ID = '77777777-7777-4777-8777-777777777777';
+const IDEMPOTENCY_KEY = '88888888-8888-4888-8888-888888888888';
 
 function makeReq(method: string, body?: unknown, origin = 'https://mylawatan.example') {
   return new Request('https://mylawatan.example/api/customer/cart', {
@@ -134,7 +138,9 @@ describe('/api/customer/cart authenticated boundary', () => {
     }));
 
     expect(res.status).toBe(200);
-    expect(mocks.rpc).toHaveBeenCalledWith('upsert_authenticated_cart_item', {
+    expect(mocks.rpc).toHaveBeenCalledWith('add_trip_checkout_cart_item', {
+      p_user_id: USER_ID,
+      p_request_id: null,
       p_variant_id: VARIANT_ID,
       p_slot_id: null,
       p_outlet_id: OUTLET_ID,
@@ -143,6 +149,49 @@ describe('/api/customer/cart authenticated boundary', () => {
       p_unit_price: 35,
       p_stay_details: null,
     });
+  });
+
+  it('uses a stable request key and database-bound payload for identical trip checkout retries', async () => {
+    const body = {
+      idempotencyKey: IDEMPOTENCY_KEY,
+      item: { activityId: PRODUCT_ID, variantId: VARIANT_ID, outletId: OUTLET_ID, qty: 2 },
+    };
+
+    const first = await POST(makeReq('POST', body));
+    const replay = await POST(makeReq('POST', body));
+
+    expect(first.status).toBe(200);
+    expect(replay.status).toBe(200);
+    const calls = mocks.rpc.mock.calls.filter(([name]) => name === 'add_trip_checkout_cart_item');
+    expect(calls).toHaveLength(2);
+    expect(calls[0][1]).toMatchObject({
+      p_user_id: USER_ID,
+      p_request_id: IDEMPOTENCY_KEY,
+      p_variant_id: VARIANT_ID,
+      p_slot_id: null,
+      p_outlet_id: OUTLET_ID,
+      p_qty: 2,
+      p_nights: 1,
+      p_unit_price: 25,
+      p_stay_details: null,
+    });
+    expect(calls[1][1]).toEqual(calls[0][1]);
+  });
+
+  it('returns a conflict when a request key is reused for a different server-normalized line', async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { message: 'idempotency_key_reused' } });
+
+    const response = await POST(makeReq('POST', {
+      idempotencyKey: IDEMPOTENCY_KEY,
+      item: { activityId: PRODUCT_ID, variantId: VARIANT_ID, outletId: OUTLET_ID, qty: 2 },
+    }));
+
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toMatchObject({ error: { code: 'IDEMPOTENCY_KEY_REUSED' } });
+    expect(mocks.rpc).toHaveBeenCalledWith('add_trip_checkout_cart_item', expect.objectContaining({
+      p_user_id: USER_ID,
+      p_request_id: IDEMPOTENCY_KEY,
+    }));
   });
 
   it('returns 409 CHECKOUT_HOLD_ACTIVE when modifying or deleting a line held by active checkout', async () => {

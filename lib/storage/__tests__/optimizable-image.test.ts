@@ -56,14 +56,10 @@ describe("storageImageLoader", () => {
   const project = "https://abcdefghijklmnop.supabase.co";
   afterEach(() => vi.unstubAllEnvs());
 
-  it("routes this project's public Storage objects through Supabase's resizer", () => {
+  it("keeps this project's public Storage objects on Next's default loader to avoid paid transformations", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", project);
     const src = `${project}${PUBLIC_PATH}`;
-    const loader = storageImageLoader(src);
-    expect(loader).toBe(supabaseImageLoader);
-    expect(loader?.({ src, width: 640, quality: 90 })).toBe(
-      `${project}/storage/v1/render/image/public/product-images/x.jpg?width=640&quality=90&resize=contain`,
-    );
+    expect(storageImageLoader(src)).toBeUndefined();
   });
 
   it("caps the width at Supabase's 2500 limit and defaults the quality to 75", () => {

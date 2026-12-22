@@ -8,7 +8,7 @@ import {
   TestEvent,
   type TestDocument,
 } from "@/components/shared/__tests__/render-test-dom";
-import type { Trip } from "@/backend/domains/trips";
+import type { Trip, TripHubPage } from "@/backend/domains/trips";
 
 const mocks = vi.hoisted(() => ({
   createTripAction: vi.fn(),
@@ -84,13 +84,47 @@ const tripB: Trip = {
   updated_at: "2026-07-02T00:00:00.000Z",
 };
 
+function makeHubPage(items: Trip[], page = 1, total = items.length): TripHubPage {
+  return {
+    items,
+    total,
+    page,
+    pageSize: 10,
+    totalPages: Math.ceil(total / 10),
+    defaultTripNameSequence: 0,
+  };
+}
+
+function pageResponse(page: TripHubPage) {
+  return { ok: true, json: async () => ({ data: page }) };
+}
+
 async function settle() {
   for (let index = 0; index < 8; index += 1) await Promise.resolve();
+}
+
+async function waitForTestCondition(predicate: () => boolean, description: string) {
+  const timeoutAt = Date.now() + 2000;
+  while (!predicate()) {
+    if (Date.now() >= timeoutAt) throw new Error(`Timed out waiting for ${description}`);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await settle();
+  }
+  await settle();
+}
+
+async function waitForFetchCallCount(expectedCallCount: number) {
+  await waitForTestCondition(() => mocks.fetch.mock.calls.length >= expectedCallCount, "fetch request");
 }
 
 function setInputValue(input: TestElement, value: string) {
   Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")?.set?.call(input, value);
   input.dispatchEvent(new TestEvent("input", { bubbles: true }));
+}
+
+function setSelectValue(select: TestElement, value: string) {
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(select), "value")?.set?.call(select, value);
+  select.dispatchEvent(new TestEvent("change", { bubbles: true }));
 }
 
 function findInputByName(rootEl: TestElement, name: string) {
@@ -123,6 +157,11 @@ beforeEach(() => {
   Object.assign(window, { location: { search: "" } });
   mocks.confirm.mockResolvedValue(true);
   mocks.alert.mockResolvedValue(undefined);
+  mocks.fetch.mockImplementation(async (input: string | URL | Request) => {
+    const url = new URL(String(input), "https://example.test");
+    const page = Number(url.searchParams.get("page") ?? "1");
+    return pageResponse(makeHubPage(page === 2 ? [tripB] : [tripA], page, 12));
+  });
   vi.stubGlobal("fetch", mocks.fetch);
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -139,7 +178,7 @@ afterEach(async () => {
 
 async function renderHub(trips: Trip[] = []) {
   await act(async () => {
-    root.render(<TripHubClient initialTrips={trips} initialTripNameSequence={0} />);
+    root.render(<TripHubClient initialPage={makeHubPage(trips)} />);
     await settle();
   });
 }
@@ -156,6 +195,154 @@ async function openCreateForm() {
 }
 
 describe("TripHubClient hardening", () => {
+  it("loads page two with the active filters and resets to page one when filters change", async () => {
+    await act(async () => {
+      root.render(<TripHubClient initialPage={makeHubPage([tripA], 1, 12)} />);
+      await settle();
+    });
+
+    const nextPage = findOne(container, (el) => el.getAttribute("aria-label") === "accessibility.nextPage");
+    const callsBeforePageChange = mocks.fetch.mock.calls.length;
+    await act(async () => {
+      nextPage.dispatchEvent(new TestEvent("click", { bubbles: true }));
+    });
+    await act(async () => {
+      await waitForFetchCallCount(callsBeforePageChange + 1);
+    });
+    expect(mocks.fetch).toHaveBeenCalledWith(expect.stringContaining("page=2"), expect.objectContaining({ signal: expect.any(AbortSignal) }));
+    expect(container.textContent).toContain("Langkawi Escape");
+
+    const upcoming = findOne(container, (el) => el.tagName === "BUTTON" && el.textContent === "ui.trip.upcoming");
+    const callsBeforeStatusChange = mocks.fetch.mock.calls.length;
+    await act(async () => {
+      upcoming.dispatchEvent(new TestEvent("click", { bubbles: true }));
+    });
+    await act(async () => {
+      await waitForFetchCallCount(callsBeforeStatusChange + 1);
+    });
+    const lastFetchCall = mocks.fetch.mock.calls[mocks.fetch.mock.calls.length - 1];
+    const lastRequest = new URL(String(lastFetchCall?.[0]), "https://example.test");
+    expect(lastRequest.searchParams.get("page")).toBe("1");
+    expect(lastRequest.searchParams.get("status")).toBe("upcoming");
+
+    const sort = findOne(container, (el) => el.tagName === "SELECT" && el.getAttribute("aria-label") === "ui.trip.sortBy");
+    const callsBeforeSortChange = mocks.fetch.mock.calls.length;
+    await act(async () => {
+      setSelectValue(sort, "oldest");
+    });
+    await act(async () => {
+      await waitForFetchCallCount(callsBeforeSortChange + 1);
+    });
+    const lastSortFetchCall = mocks.fetch.mock.calls[mocks.fetch.mock.calls.length - 1];
+    const sortRequest = new URL(String(lastSortFetchCall?.[0]), "https://example.test");
+    expect(sortRequest.searchParams.get("page")).toBe("1");
+    expect(sortRequest.searchParams.get("sort")).toBe("oldest");
+  });
+
+  it("debounces search and resets page for name and date filters", async () => {
+    await act(async () => {
+      root.render(<TripHubClient initialPage={makeHubPage([tripA], 1, 12)} />);
+      await settle();
+    });
+    const nextPage = () => findOne(container, (el) => el.getAttribute("aria-label") === "accessibility.nextPage");
+    const callsBeforePageChange = mocks.fetch.mock.calls.length;
+    await act(async () => {
+      nextPage().dispatchEvent(new TestEvent("click", { bubbles: true }));
+    });
+    await act(async () => {
+      await waitForFetchCallCount(callsBeforePageChange + 1);
+    });
+
+    const search = findOne(container, (el) => el.tagName === "INPUT" && el.getAttribute("aria-label") === "ui.trip.searchPlaceholder");
+    const callsBeforeSearch = mocks.fetch.mock.calls.length;
+    await act(async () => {
+      setInputValue(search, "Penang");
+    });
+    await act(async () => {
+      await waitForFetchCallCount(callsBeforeSearch + 1);
+    });
+    let requestUrl = new URL(String(mocks.fetch.mock.calls[mocks.fetch.mock.calls.length - 1]?.[0]), "https://example.test");
+    expect(requestUrl.searchParams.get("page")).toBe("1");
+    expect(requestUrl.searchParams.get("query")).toBe("Penang");
+
+    const callsBeforePageChangeAfterSearch = mocks.fetch.mock.calls.length;
+    await act(async () => {
+      nextPage().dispatchEvent(new TestEvent("click", { bubbles: true }));
+    });
+    await act(async () => {
+      await waitForFetchCallCount(callsBeforePageChangeAfterSearch + 1);
+    });
+    const fromDate = findOne(container, (el) => el.tagName === "INPUT" && el.getAttribute("aria-label") === "ui.trip.fromDate");
+    const callsBeforeDateChange = mocks.fetch.mock.calls.length;
+    await act(async () => {
+      setInputValue(fromDate, "2026-09-01");
+    });
+    await act(async () => {
+      await waitForFetchCallCount(callsBeforeDateChange + 1);
+    });
+    requestUrl = new URL(String(mocks.fetch.mock.calls[mocks.fetch.mock.calls.length - 1]?.[0]), "https://example.test");
+    expect(requestUrl.searchParams.get("page")).toBe("1");
+    expect(requestUrl.searchParams.get("from")).toBe("2026-09-01");
+  });
+
+  it("ignores a stale page response after a newer filter request completes", async () => {
+    const stalePage = deferred<ReturnType<typeof pageResponse>>();
+    mocks.fetch
+      .mockImplementationOnce(() => stalePage.promise)
+      .mockImplementationOnce(async () => pageResponse(makeHubPage([tripA], 1, 2)));
+
+    await act(async () => {
+      root.render(<TripHubClient initialPage={makeHubPage([tripA], 1, 12)} />);
+      await settle();
+    });
+    const nextPage = findOne(container, (el) => el.getAttribute("aria-label") === "accessibility.nextPage");
+    const callsBeforePageChange = mocks.fetch.mock.calls.length;
+    await act(async () => {
+      nextPage.dispatchEvent(new TestEvent("click", { bubbles: true }));
+    });
+    await act(async () => {
+      await waitForFetchCallCount(callsBeforePageChange + 1);
+    });
+    const past = findOne(container, (el) => el.tagName === "BUTTON" && el.textContent === "ui.trip.past");
+    const callsBeforeFilterChange = mocks.fetch.mock.calls.length;
+    await act(async () => {
+      past.dispatchEvent(new TestEvent("click", { bubbles: true }));
+    });
+    await act(async () => {
+      await waitForFetchCallCount(callsBeforeFilterChange + 1);
+    });
+    await act(async () => {
+      stalePage.resolve(pageResponse(makeHubPage([tripB], 2, 12)));
+      await settle();
+    });
+
+    expect(container.textContent).toContain("Penang Food Trail");
+    expect(container.textContent).not.toContain("Langkawi Escape");
+  });
+
+  it("refreshes after deletion and accepts the server-clamped final page", async () => {
+    mocks.fetch.mockResolvedValueOnce(pageResponse(makeHubPage([tripA], 1, 10)));
+    mocks.deleteTripAction.mockResolvedValueOnce({ ok: true, value: undefined, version: "v2" });
+    await act(async () => {
+      root.render(<TripHubClient initialPage={makeHubPage([tripB], 2, 11)} />);
+      await settle();
+    });
+
+    const deleteButton = findOne(container, (el) => el.tagName === "BUTTON" && el.getAttribute("aria-label") === "ui.trip.delete");
+    const callsBeforeDelete = mocks.fetch.mock.calls.length;
+    await act(async () => {
+      deleteButton.dispatchEvent(new TestEvent("click", { bubbles: true }));
+    });
+    await waitForTestCondition(() => mocks.deleteTripAction.mock.calls.length === 1, "delete action");
+    await waitForFetchCallCount(callsBeforeDelete + 1);
+    await act(async () => settle());
+    expect(mocks.deleteTripAction).toHaveBeenCalledWith(tripB.id, tripB.updated_at);
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain("Penang Food Trail");
+    expect(container.textContent).not.toContain("Langkawi Escape");
+    expect(findElements(container, (el) => el.getAttribute("aria-label") === "accessibility.nextPage")).toHaveLength(0);
+  });
+
   it("prevents submitting invalid or reversed dates and shows an error without calling createTripAction", async () => {
     await renderHub([]);
     await openCreateForm();
@@ -241,10 +428,13 @@ describe("TripHubClient hardening", () => {
       container,
       (el) => el.tagName === "BUTTON" && el.textContent.includes("ui.trip.aiNameAction"),
     );
+    expect(aiBtn.disabled).toBe(false);
+    const callsBeforeFirstSuggestion = signals.length;
     await act(async () => {
       aiBtn.dispatchEvent(new TestEvent("click", { bubbles: true }));
       await settle();
     });
+    await waitForTestCondition(() => signals.length === callsBeforeFirstSuggestion + 1, "first name suggestion request");
     expect(signals).toHaveLength(1);
     expect(signals[0].aborted).toBe(false);
 
@@ -264,10 +454,13 @@ describe("TripHubClient hardening", () => {
       container,
       (el) => el.tagName === "BUTTON" && el.textContent.includes("ui.trip.aiNameAction"),
     );
+    expect(aiBtn2.disabled).toBe(false);
+    const callsBeforeSecondSuggestion = signals.length;
     await act(async () => {
       aiBtn2.dispatchEvent(new TestEvent("click", { bubbles: true }));
       await settle();
     });
+    await waitForTestCondition(() => signals.length === callsBeforeSecondSuggestion + 1, "second name suggestion request");
     expect(signals).toHaveLength(2);
     expect(signals[1].aborted).toBe(false);
 
@@ -292,10 +485,13 @@ describe("TripHubClient hardening", () => {
       container,
       (el) => el.tagName === "BUTTON" && el.textContent.includes("ui.trip.aiNameAction"),
     );
+    expect(aiBtn3.disabled).toBe(false);
+    const callsBeforeThirdSuggestion = signals.length;
     await act(async () => {
       aiBtn3.dispatchEvent(new TestEvent("click", { bubbles: true }));
       await settle();
     });
+    await waitForTestCondition(() => signals.length === callsBeforeThirdSuggestion + 1, "third name suggestion request");
     expect(signals).toHaveLength(3);
     expect(signals[2].aborted).toBe(false);
 
@@ -387,7 +583,7 @@ describe("TripHubClient hardening", () => {
   it("syncs initialTrips updates and handles restoreLegacyTripsAction rejections", async () => {
     await act(async () => {
       root.render(
-        <TripHubClient initialTrips={[tripA]} initialTripNameSequence={0} hasLegacyTrips />,
+        <TripHubClient initialPage={makeHubPage([tripA])} hasLegacyTrips />,
       );
       await settle();
     });
@@ -398,7 +594,7 @@ describe("TripHubClient hardening", () => {
     // Re-rendering with updated initialTrips syncs visible trips
     await act(async () => {
       root.render(
-        <TripHubClient initialTrips={[tripA, tripB]} initialTripNameSequence={0} hasLegacyTrips />,
+        <TripHubClient initialPage={makeHubPage([tripA, tripB])} hasLegacyTrips />,
       );
       await settle();
     });

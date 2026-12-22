@@ -180,6 +180,39 @@ describe("POST /api/trips/plan", () => {
     expect(mocks.generateSuggestions).toHaveBeenCalledWith(expect.anything(), [candidate], "en", "Add ten food places on day 2", { signal: expect.any(AbortSignal), limit: 10 });
   });
 
+  it("routes an explicit museum add request through the activity candidate path", async () => {
+    const activity = { ...candidate, category: "Attraction", categorySlug: "activity" };
+    mocks.resolveScope.mockReturnValueOnce({ state: "Kuala Lumpur", categorySlug: "activity", ambiguousStates: [] });
+    mocks.getCandidates.mockResolvedValueOnce([activity]);
+    mocks.generateSuggestions.mockResolvedValueOnce({
+      mode: "llm",
+      suggestions: [{ productId: activity.productId, productName: activity.name, message: "A museum visit." }],
+    });
+
+    const response = await POST(request({
+      tripId: "trip-1",
+      preference: "Add two museums on day two",
+      locale: "en",
+      selectedDate: "2026-10-09",
+      travelMode: "DRIVING",
+    }));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.data).toMatchObject({
+      directAdd: true,
+      targetDate: "2026-10-10",
+      requestedTotal: 2,
+      requestedGroups: [{ categorySlug: "activity", requestedCount: 2 }],
+    });
+    expect(body.data.mode).not.toBe("needs-category");
+    expect(mocks.getCandidates).toHaveBeenCalledWith(
+      expect.objectContaining({ categorySlugs: ["activity"], limit: 30 }),
+      expect.anything(),
+      { discoveryData: { activities: [], outlets: [] } },
+    );
+  });
+
   it("loads one bounded mixed candidate pool and returns grounded partial results", async () => {
     const activity = { ...candidate, productId: "activity-1", name: "Penang Heritage Walk", category: "Attraction", categorySlug: "activity" };
     const food = { ...candidate, productId: "food-1", name: "Penang Noodle Tour", categorySlug: "food" };

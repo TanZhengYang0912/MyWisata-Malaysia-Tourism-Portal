@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const sql = readFileSync(new URL("../20261117112128_restore_account_ui_language.sql", import.meta.url), "utf8");
+const sql = readFileSync(new URL("../20261120151353_restore_account_ui_language.sql", import.meta.url), "utf8");
 const snapshot = readFileSync(new URL("../20261116193729_preserve_account_ui_language.sql", import.meta.url), "utf8");
 
 describe("restore account interface language migration", () => {

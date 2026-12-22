@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server';
+import { createServiceClient } from '@/lib/supabase/service';
 import { apiFail } from '@/lib/validation/schemas';
 import { cartItemKey, sameStayDetails } from '@/backend/core/helpers';
 import { mapCartItem } from '@/backend/domains/commerce';
@@ -87,7 +88,10 @@ async function mutate(request: Request, method: 'POST' | 'PATCH' | 'DELETE') {
       const validated = await validateAndPriceCartAdd(db, parsed.data.item);
       if (!validated.ok) return apiFail(validated.code, validated.message, validated.status);
 
-      const { data: savedCartItemId, error: rpcError } = await db.rpc('upsert_authenticated_cart_item', {
+      const idempotencyKey = parsed.data.idempotencyKey;
+      const { data: savedCartItemId, error: rpcError } = await createServiceClient().rpc('add_trip_checkout_cart_item', {
+        p_user_id: user.id,
+        p_request_id: idempotencyKey ?? null,
         p_variant_id: validated.data.variantId,
         p_slot_id: validated.data.slotId,
         p_outlet_id: validated.data.outletId,
@@ -97,6 +101,9 @@ async function mutate(request: Request, method: 'POST' | 'PATCH' | 'DELETE') {
         p_stay_details: validated.data.stayDetails,
       });
       if (rpcError) {
+        if (idempotencyKey && rpcError.message === 'idempotency_key_reused') {
+          return apiFail('IDEMPOTENCY_KEY_REUSED', 'Refresh the trip checkout before retrying', 409);
+        }
         const mapped = resolveCartMutationError(rpcError);
         return apiFail(mapped.code, mapped.message, mapped.status);
       }

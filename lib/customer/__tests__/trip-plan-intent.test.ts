@@ -86,6 +86,30 @@ describe("parseTripPlanIntent", () => {
     });
   });
 
+  it.each([
+    ["Add two museums on day two", "2026-11-17", "en"],
+    ["Tambah dua muzium pada hari kedua", "2026-11-17", "ms"],
+    ["第二天加入两家博物馆", "2026-11-17", "zh-CN"],
+    ["第二天加入兩家博物館", "2026-11-17", "zh-CN"],
+  ])("maps explicit museum requests to activities: %s", (preference, targetDate) => {
+    expect(parseTripPlanIntent(preference, trip, "2026-11-16")).toMatchObject({
+      directAdd: true,
+      targetDate,
+      requestedDay: 2,
+      groups: [{ categorySlug: "activity", requestedCount: 2 }],
+      requestedTotal: 2,
+      needsCategory: false,
+    });
+  });
+
+  it("does not treat museum discovery as a direct add", () => {
+    expect(parseTripPlanIntent("Show me museums on day two", trip, "2026-11-16")).toMatchObject({
+      directAdd: false,
+      groups: [],
+      needsCategory: false,
+    });
+  });
+
   it("recognizes a written ordinal day and the common places-to-eat phrasing", () => {
     expect(parseTripPlanIntent("Add ten places to eat on the second day", trip, "2026-11-16")).toMatchObject({
       directAdd: true,

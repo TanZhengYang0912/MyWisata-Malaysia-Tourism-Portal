@@ -102,7 +102,7 @@ export async function getCart(userId: string): Promise<CartItem[]> {
   return (await getCartRows(userId)).map(mapCartItem).filter((item) => item.activityId);
 }
 
-export async function addToCart(userId: string, item: CartItem): Promise<{ items: CartItem[]; cartItemId: string }> {
+export async function addToCart(userId: string, item: CartItem, idempotencyKey?: string): Promise<{ items: CartItem[]; cartItemId: string }> {
   assertCartItemHasBackingRecord(item);
   const parsedDetails = item.stayDetails ? await parseStayBookingDetails(item.stayDetails) : null;
   if (isBrowserCartTransport()) {
@@ -111,6 +111,7 @@ export async function addToCart(userId: string, item: CartItem): Promise<{ items
         ...item,
         ...(parsedDetails ? { stayDetails: parsedDetails } : {}),
       },
+      ...(idempotencyKey ? { idempotencyKey } : {}),
     });
     const savedLine = data.items.find((candidate) => canMergeCartItemLines(candidate, { ...item, stayDetails: parsedDetails }));
     const cartItemId = data.cartItemId ?? savedLine?.cartItemId;

@@ -9,6 +9,7 @@ import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { apiOk, apiFail, parseBody } from '@/lib/validation/schemas';
 import { adminAiModerationReviewSchema } from '@/lib/validation/admin-ai-schemas';
+import { recordAudit } from '@/lib/audit';
 import { reviewRecommendation } from '@/lib/admin-ai/moderation';
 
 export async function POST(request: Request) {
@@ -21,6 +22,17 @@ export async function POST(request: Request) {
   try {
     const service = createServiceClient();
     const assessment = await reviewRecommendation(service, parsed.data.recommendationId);
+    await recordAudit({
+      action: 'recommendation.ai_review',
+      entityType: 'vendor_recommendation',
+      entityId: parsed.data.recommendationId,
+      afterData: {
+        aiAvailable: assessment.aiAvailable,
+        photoCount: assessment.photoAssessments.length,
+        suggestedAction: assessment.suggestedAction,
+        confidence: assessment.confidence,
+      },
+    });
     return apiOk(assessment);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'unknown_error';

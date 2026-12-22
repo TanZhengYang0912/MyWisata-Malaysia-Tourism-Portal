@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { highestDefaultTripNumber } from "@/lib/customer/trip-name";
+import { getMalaysiaDateInputValue } from "@/lib/datetime/date-input";
 
 export type Trip = {
   id: string;
@@ -10,6 +10,24 @@ export type Trip = {
   end_date: string | null;
   created_at: string;
   updated_at: string;
+};
+
+export type TripHubFilters = {
+  page: number;
+  query: string;
+  status: "all" | "upcoming" | "past" | "unscheduled";
+  from: string;
+  to: string;
+  sort: "newest" | "oldest" | "tripDate";
+};
+
+export type TripHubPage = {
+  items: Trip[];
+  total: number;
+  page: number;
+  pageSize: 10;
+  totalPages: number;
+  defaultTripNameSequence: number;
 };
 
 export type TripItem = {
@@ -120,7 +138,50 @@ export async function getTripCount(db: SupabaseClient): Promise<number> {
 }
 
 export async function getTripNameSequence(db: SupabaseClient) {
-  return highestDefaultTripNumber(await getTrips(db));
+  return (await getTripHubPage(db, {
+    page: 1,
+    query: "",
+    status: "all",
+    from: "",
+    to: "",
+    sort: "newest",
+  })).defaultTripNameSequence;
+}
+
+export async function getTripHubPage(db: SupabaseClient, filters: TripHubFilters): Promise<TripHubPage> {
+  const { data, error } = await db.rpc("get_customer_trip_hub_page", {
+    p_query: filters.query,
+    p_status: filters.status,
+    p_from: filters.from || null,
+    p_to: filters.to || null,
+    p_sort: filters.sort,
+    p_page: filters.page,
+    p_today: getMalaysiaDateInputValue(),
+  });
+  throwOnError(error, "Could not load trips");
+
+  if (!data || typeof data !== "object") throw new Error("Trip page response invalid");
+  const result = data as Record<string, unknown>;
+  const isTrip = (value: unknown): value is Trip => {
+    if (!value || typeof value !== "object") return false;
+    const trip = value as Record<string, unknown>;
+    return typeof trip.id === "string"
+      && typeof trip.user_id === "string"
+      && typeof trip.name === "string"
+      && (typeof trip.start_date === "string" || trip.start_date === null)
+      && (typeof trip.end_date === "string" || trip.end_date === null)
+      && typeof trip.created_at === "string"
+      && typeof trip.updated_at === "string";
+  };
+  if (!Array.isArray(result.items) || result.items.length > 10 || !result.items.every(isTrip)
+    || !Number.isSafeInteger(result.total) || Number(result.total) < 0
+    || !Number.isSafeInteger(result.page) || Number(result.page) < 1
+    || result.pageSize !== 10
+    || !Number.isSafeInteger(result.totalPages) || Number(result.totalPages) < 0
+    || !Number.isSafeInteger(result.defaultTripNameSequence) || Number(result.defaultTripNameSequence) < 0) {
+    throw new Error("Trip page response invalid");
+  }
+  return result as unknown as TripHubPage;
 }
 
 export type TripMutationCode = "TRIP_CHANGED" | "TRIP_INVALID" | "TRIP_NOT_AVAILABLE" | "TRIP_ACCESS_DENIED" | "TRIP_UNAVAILABLE" | "TRIP_RESULT_UNKNOWN";

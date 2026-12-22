@@ -13,9 +13,9 @@ describe("trip page sign-in and read contract", () => {
   });
 
   it("reads the trip list once on the hub", () => {
-    expect(hubPageSource.match(/getTrips\(db\)/g)).toHaveLength(1);
-    expect(hubPageSource).not.toContain("await getTripNameSequence");
-    expect(hubPageSource).toContain("highestDefaultTripNumber(trips)");
+    expect(hubPageSource.match(/getTripHubPage\(db,/g)).toHaveLength(1);
+    expect(hubPageSource).toContain('page: 1, query: "", status: "all", from: "", to: "", sort: "newest"');
+    expect(hubPageSource).toContain("legacyCustomerTrips(userId)");
   });
 
   it("loads the planner trip and its stops together", () => {

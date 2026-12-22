@@ -30,7 +30,7 @@ interface CartContextValue {
   setAllSelected: (selected: boolean, keys?: string[]) => void;
   setGroupSelected: (keys: string[], selected: boolean) => void;
   setSelectedKeys: (keys: string[]) => void;
-  addItem: (item: CartItem) => Promise<string>;
+  addItem: (item: CartItem, idempotencyKey?: string) => Promise<string>;
   updateQty: (index: number, qty: number) => Promise<void>;
   removeItem: (index: number) => Promise<void>;
   removeItems: (keys: string[]) => Promise<void>;
@@ -233,10 +233,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     return tracked;
   }, []);
 
-  const addItem = useCallback(async (item: CartItem) => {
+  const addItem = useCallback(async (item: CartItem, idempotencyKey?: string) => {
     mutationEpochRef.current += 1;
+    if (idempotencyKey && !currentUser) throw new Error("trip_checkout_requires_authenticated_cart");
     const result = currentUser
-      ? await commerce.addToCart(currentUser.id, item)
+      ? await commerce.addToCart(currentUser.id, item, idempotencyKey)
       : { items: await guestCart.addGuestCartItem(item) };
     const nextItems = result.items;
     const savedLine = nextItems.find((candidate) => canMergeCartItemLines(candidate, item));

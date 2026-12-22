@@ -38,11 +38,15 @@ function stateToSlug(state: string): string {
 
 const PLACE_FIRST_DESTINATION_SLUGS = new Set(["kuala-lumpur", "putrajaya", "labuan"]);
 
-const getDestinationData = cache(async (destinationId: string) => {
+function getDestinationById(destinationId: string) {
   const stateName = slugToState(destinationId);
-  const destination = MALAYSIA_DESTINATIONS.find(
+  return MALAYSIA_DESTINATIONS.find(
     (d) => stateToSlug(d.state) === destinationId || d.state === stateName
   );
+}
+
+const getDestinationData = cache(async (destinationId: string) => {
+  const destination = getDestinationById(destinationId);
   if (!destination) return null;
 
   const db = await createClient();
@@ -66,6 +70,24 @@ const getDestinationData = cache(async (destinationId: string) => {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { destinationId } = await params;
+  if (PLACE_FIRST_DESTINATION_SLUGS.has(destinationId)) {
+    const { t } = await getServerTranslation("customer");
+    const destination = getDestinationById(destinationId);
+    if (!destination) return { title: t("ui.destination.notFound") };
+    const localized = localizeMalaysiaDestination(destination, t);
+    return {
+      title: t("ui.destination.metaTitle", { state: localized.state }),
+      description:
+        localized.intro ||
+        t("ui.destination.metaDescription", { state: localized.state }),
+      openGraph: {
+        title: t("ui.destination.metaExploreTitle", { state: localized.state }),
+        description: localized.intro,
+        images: destination.image ? [{ url: destination.image }] : undefined,
+      },
+    };
+  }
+
   const result = await getDestinationData(destinationId);
   const { t } = await getServerTranslation("customer");
   if (!result) return { title: t("ui.destination.notFound") };
@@ -86,6 +108,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function DestinationPage({ params }: Props) {
   const { destinationId } = await params;
+  if (PLACE_FIRST_DESTINATION_SLUGS.has(destinationId)) {
+    redirect(`/customer/place/${destinationId}`);
+  }
+
   const result = await getDestinationData(destinationId);
   if (!result) notFound();
 
@@ -97,7 +123,7 @@ export default async function DestinationPage({ params }: Props) {
   // D7: a state renders the new place-first page only once it has places rows;
   // every other state falls through to this page unchanged. No flag day.
   const stateSlug = stateToSlug(destination.state);
-  if (PLACE_FIRST_DESTINATION_SLUGS.has(stateSlug) || (await getPlaceBySlug(stateSlug))) {
+  if (await getPlaceBySlug(stateSlug)) {
     redirect(`/customer/place/${stateSlug}`);
   }
 
