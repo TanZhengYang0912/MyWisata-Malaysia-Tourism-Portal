@@ -74,7 +74,7 @@ export function selectHomeDestinations(destinationStates?: readonly string[]) {
 // Approved B2 Home (docs/plans/2026-12-16-2317-b2-home-landing.md): generous section spacing and larger section titles.
 const SECTION_CLASS = "py-[72px] min-[961px]:py-36";
 const WRAP_CLASS = "mx-auto max-w-7xl px-4 sm:px-6 lg:px-8";
-const SECTION_HEADER_CLASS = "mb-8 border-b-0 pb-0 [&_:is(h1,h2)]:text-[32px] [&_:is(h1,h2)]:leading-[1.05] [&_:is(h1,h2)]:tracking-[-0.02em] min-[961px]:[&_:is(h1,h2)]:text-[48px]";
+const SECTION_HEADER_CLASS = "[&_:is(h1,h2)]:text-[32px] [&_:is(h1,h2)]:leading-[1.05] [&_:is(h1,h2)]:tracking-[-0.02em] min-[961px]:[&_:is(h1,h2)]:text-[48px]";
 
 export function CustomerHomeClient({
   highlightItems,

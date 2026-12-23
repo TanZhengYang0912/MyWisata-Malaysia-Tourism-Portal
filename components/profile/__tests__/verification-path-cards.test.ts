@@ -15,7 +15,7 @@ describe("VerificationPathCards contract", () => {
   });
 
   it("uses a compact responsive two-card row and existing status copy", () => {
-    expect(source).toContain("grid gap-3 sm:grid-cols-2");
+    expect(source).toContain("grid gap-4 sm:grid-cols-2");
     expect(source).toContain("phoneVerified");
     expect(source).toContain("kycStatus");
     expect(source).toContain('kycStatus === "approved"');

@@ -82,6 +82,6 @@ export async function POST(request: Request, { params }: Props) {
     serviceDb: createServiceClient(),
   }).catch((notificationError) => console.error('[vendor-notifications] vendor status event failed', notificationError));
 
-  revalidatePublicCatalogue({ vendors: true, outlets: true, activities: true });
+  revalidatePublicCatalogue({ vendors: true, outlets: true, activities: true, promotions: true });
   return apiOk({ id: vendorId, status: newStatus });
 }

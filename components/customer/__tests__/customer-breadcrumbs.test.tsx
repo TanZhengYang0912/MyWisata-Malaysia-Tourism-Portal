@@ -14,6 +14,17 @@ describe("CustomerBreadcrumbs", () => {
     expect(markup).toContain('href="/customer"');
     expect(markup).toContain("navigation.explore");
     expect(markup).toContain('aria-current="page"');
+    expect(markup).not.toContain("lg:px-8");
+  });
+
+  it("shows only a back link on pages people reach from several places", () => {
+    state.pathname = "/customer/kyc";
+    const markup = renderToStaticMarkup(<CustomerBreadcrumbs />);
+    expect(markup).toContain('href="/customer/profile"');
+    expect(markup).toContain("actions.back");
+    expect(markup).not.toContain("aria-current");
+    // An inline link takes the parent's 24px line and pushes the title down.
+    expect(markup).not.toContain("inline-flex");
   });
 
   it("does not add a trail to page-owned detail or checkout routes", () => {

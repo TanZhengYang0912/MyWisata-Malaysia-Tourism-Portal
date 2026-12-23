@@ -207,7 +207,7 @@ describe("promotion campaign home spotlight", () => {
         <div />
       </FeaturedRecommendationsFrame>,
     );
-    expect(markup).toMatch(/<div class="[^"]*border-b border-border\/70 pb-4[^"]*"><div class="min-w-0"><h2 id="h"/);
+    expect(markup).toMatch(/<div [^>]*class="[^"]*border-b border-border pb-6[^"]*"><div class="min-w-0 -mb-2"><h2 id="h"/);
     const arrows = markup.match(/<button(?=[^>]*aria-label="accessibility\.(?:previous|next)Page")[^>]*>/g) ?? [];
     expect(arrows).toHaveLength(2);
     for (const arrow of arrows) {

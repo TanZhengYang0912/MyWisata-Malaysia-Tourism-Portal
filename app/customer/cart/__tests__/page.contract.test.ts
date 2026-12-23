@@ -14,6 +14,10 @@ describe("cart voucher outlet validation", () => {
 
   it("shows the cart line's selected outlet next to the product", () => {
     expect(source).toContain("const outlet = outlets.get(item.outletId ?? activity.outletId);");
+    // Only the outlets in the cart are read, and a pending read is not shown as "Unavailable items".
+    expect(source).toContain("useOutletsByIds(cartOutletIds(items, activities))");
+    expect(source).not.toContain("getOutlets(");
+    expect(source).toContain('group.outletId !== "unavailable" && outletsStatus === "loading"');
   });
 
   it("validates only vouchers matching the selected vendor, outlet, and product", () => {

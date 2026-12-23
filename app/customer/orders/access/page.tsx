@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRouter } from 'next/navigation';
+import { CustomerPageShell, CustomerPageTitle } from '@/components/customer/customer-page-shell';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 export default function GuestOrderAccessPage() {
@@ -50,16 +51,18 @@ export default function GuestOrderAccessPage() {
     } catch {setMessage(t("guestCheckout.requestFailed"));}
     finally {setSending(false);}
   }
-  return <div className="mx-auto max-w-lg px-4 py-16 text-foreground">
-    {!failed ? <p>{t("guestCheckout.opening")}</p> : <form onSubmit={recover} className="space-y-4 rounded-2xl border border-border bg-card p-6">
-      <h1 className="text-xl font-semibold">{t("guestCheckout.accessTitle")}</h1>
+  return <>
+    <CustomerPageTitle eyebrow={t("accountGroups.paymentsVerification")} title={t("guestCheckout.accessTitle")} />
+    <CustomerPageShell><div className="max-w-lg text-foreground">
+    {!failed ? <p>{t("guestCheckout.opening")}</p> : <form onSubmit={recover} className="space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-6">
       <p className="text-sm text-muted-foreground">{t("guestCheckout.recoveryHint")}</p>
-      <label className="block text-sm">{t("guestCheckout.orderNumber")}<Input value={orderId} onChange={event=>setOrderId(event.target.value)} /></label>
-      <label className="block text-sm">{t("guestCheckout.email")}<Input required type="email" autoComplete="email" value={email} onChange={event=>setEmail(event.target.value)} /></label>
+      <label className="block text-sm">{t("guestCheckout.orderNumber")}<Input className="mt-2" value={orderId} onChange={event=>setOrderId(event.target.value)} /></label>
+      <label className="block text-sm">{t("guestCheckout.email")}<Input className="mt-2" required type="email" autoComplete="email" value={email} onChange={event=>setEmail(event.target.value)} /></label>
       <div className="flex justify-center sm:justify-start">
         <Button type="submit" disabled={sending}>{t("guestCheckout.emailLink")}</Button>
       </div>
       {message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
     </form>}
-  </div>;
+    </div></CustomerPageShell>
+  </>;
 }

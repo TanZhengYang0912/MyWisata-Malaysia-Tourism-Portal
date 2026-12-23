@@ -129,7 +129,7 @@ describe("customer discovery filter contract", () => {
   });
 
   it("matches the compact Events pill style with the Explore switch in the page title's actions", () => {
-    expect(exploreSource).toMatch(/actions=\{\s*<div className="ml-auto inline-flex shrink-0 rounded-full border border-border bg-card p-1 lg:ml-0">/);
+    expect(exploreSource).toMatch(/actions=\{\s*<div className="inline-flex shrink-0 rounded-full border border-border bg-card p-1">/);
     expect(exploreSource).toContain("rounded-full border border-border bg-card p-1");
     expect(exploreSource).toContain("min-h-10 items-center gap-1.5 rounded-full px-4 text-sm font-semibold");
     expect(exploreSource).toContain('aria-pressed={tab === "destinations"}');
@@ -141,5 +141,12 @@ describe("customer discovery filter contract", () => {
     expect(exploreSource).not.toContain("<StoryMap");
     expect(exploreSource).not.toContain("ZONE_ORDER");
     expect(exploreSource).toContain("<ExplorePostcardBoard activities={displayActivities}");
+  });
+
+  it("starts the search row 24px under the line without shrinking its 48px fields", () => {
+    expect(filterSource).toContain('"md:flex-row md:items-end md:gap-8 md:*:-mt-3.5"');
+    expect(filterSource).toContain('"sm:flex-row sm:items-end sm:gap-8 sm:*:-mt-3.5"');
+    expect(filterSource).toContain("flex flex-col gap-1 [&>*:first-child]:-mt-3.5 ${layout}");
+    expect(filterSource).toContain("flex min-h-12 min-w-0 flex-1 items-center");
   });
 });

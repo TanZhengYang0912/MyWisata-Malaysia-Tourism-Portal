@@ -129,7 +129,7 @@ export default async function DestinationPage({ params }: Props) {
 
   return (
     <main className="min-h-screen bg-background">
-      <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-6"><Breadcrumbs label={t("ui.place.breadcrumb")} items={[
+      <div className="mx-auto max-w-7xl px-4 pt-5 pb-5 sm:px-6"><Breadcrumbs label={t("ui.place.breadcrumb")} items={[
         { label: t("navigation.home"), href: "/customer" },
         { label: t("navigation.explore"), href: "/customer/explore?tab=destinations" },
         { label: localized.state },

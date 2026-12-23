@@ -37,7 +37,7 @@ function preferenceLabelKey(options: ReadonlyArray<{ value: string; labelKey: st
 }
 
 function SectionCard({ id, title, description, children }: { id?: string; title: string; description?: string; children: React.ReactNode }) {
-  return <section id={id} className="scroll-mt-24 rounded-2xl border border-border bg-card p-5 sm:p-6"><div className="mb-4"><h2 className="font-bold text-foreground">{title}</h2>{description && <p className="mt-1 text-xs text-muted-foreground">{description}</p>}</div>{children}</section>;
+  return <section id={id} className="scroll-mt-24 rounded-2xl border border-border bg-card p-4 sm:p-6"><div className="mb-4"><h2 className="font-bold text-foreground">{title}</h2>{description && <p className="mt-1 text-xs text-muted-foreground">{description}</p>}</div>{children}</section>;
 }
 
 function StatusBadge({ label, good = false }: { label: string; good?: boolean }) {
@@ -301,7 +301,7 @@ export function ProfileSections({ shellClassName, showHeader = true, wide = fals
 
   return (
     <CustomerPageShell wide={wide} className={shellClassName}>
-      <main className="space-y-5">
+      <main className="space-y-6">
       {showHeader && <CustomerPageHeader
         eyebrow={tCustomer("accountGroups.account")}
         title={summary.displayName || summary.fullName || currentUser?.email || tCustomer("ui.profileWizard.title")}
@@ -443,7 +443,7 @@ export function ProfileSections({ shellClassName, showHeader = true, wide = fals
         </Button>
       </SectionCard>
 
-      <section className="rounded-2xl border border-destructive/25 bg-destructive/[0.03] p-5 sm:p-6"><div className="flex items-center gap-2"><Trash2 size={17} className="text-destructive" /><h2 className="font-bold text-foreground">{tCustomer("ui.profileSections.dangerZone")}</h2></div><p className="mt-2 text-sm text-muted-foreground">{tCustomer("ui.profileSections.closeWarning")}</p><div className="mt-4 flex flex-col gap-2 sm:flex-row"><input value={deleteConfirm} onChange={(e) => setDeleteConfirm(e.target.value)} placeholder={tCustomer("ui.profileSections.deletePlaceholder")} className="rounded-xl border border-border bg-background px-3 py-2.5 text-sm" /><Button variant="destructive" onClick={closeAccount} disabled={busy || deleteConfirm !== "DELETE"}>{tCustomer("ui.profileSections.closeAccount")}</Button></div></section>
+      <section className="rounded-2xl border border-destructive/25 bg-destructive/[0.03] p-4 sm:p-6"><div className="flex items-center gap-2"><Trash2 size={17} className="text-destructive" /><h2 className="font-bold text-foreground">{tCustomer("ui.profileSections.dangerZone")}</h2></div><p className="mt-2 text-sm text-muted-foreground">{tCustomer("ui.profileSections.closeWarning")}</p><div className="mt-4 flex flex-col gap-2 sm:flex-row"><input value={deleteConfirm} onChange={(e) => setDeleteConfirm(e.target.value)} placeholder={tCustomer("ui.profileSections.deletePlaceholder")} className="rounded-xl border border-border bg-background px-3 py-2.5 text-sm" /><Button variant="destructive" onClick={closeAccount} disabled={busy || deleteConfirm !== "DELETE"}>{tCustomer("ui.profileSections.closeAccount")}</Button></div></section>
       </main>
     </CustomerPageShell>
   );

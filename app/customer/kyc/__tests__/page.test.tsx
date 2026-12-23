@@ -37,6 +37,7 @@ vi.mock('@/components/customer/kyc-liveness-recorder-dialog', () => ({
   KycLivenessRecorderDialog: () => null,
 }));
 vi.mock('@/components/customer/customer-page-shell', () => ({
+  CustomerField: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
   CustomerPageShell: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
   CustomerPageTitle: ({ title }: { title?: React.ReactNode }) => <h1>{title}</h1>,
 }));

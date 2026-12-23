@@ -1,6 +1,6 @@
 export default function ActivityLoading() {
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 animate-pulse">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 pb-12 animate-pulse">
       {/* Hero image */}
       <div className="h-72 rounded-2xl bg-muted mb-8 w-full" />
 

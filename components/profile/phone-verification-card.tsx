@@ -8,6 +8,7 @@ import { HumanVerification, useHumanVerification } from "@/components/shared/hum
 import { useOtpResend } from "@/components/shared/use-otp-resend";
 import { phoneOtpFeedbackKey } from "@/lib/phone/otp-feedback";
 import { Button } from "@/components/ui/button";
+import { CustomerField } from "@/components/customer/customer-page-shell";
 import { InternationalPhoneInput } from "@/components/profile/international-phone-input";
 import { parseInternationalPhone } from "@/lib/phone/international";
 
@@ -98,7 +99,7 @@ export function PhoneVerificationCard({ onVerified }: PhoneVerificationCardProps
   }
 
   return (
-    <div className="rounded-2xl border border-border bg-card p-6 space-y-4">
+    <div className="rounded-2xl border border-border bg-card p-4 sm:p-6 space-y-4">
       <div className="flex items-center gap-2">
         <Phone size={18} className="text-primary" />
         <h2 className="font-bold text-foreground">{tCustomer("ui.profileWizard.verifyPhone")}</h2>
@@ -108,7 +109,7 @@ export function PhoneVerificationCard({ onVerified }: PhoneVerificationCardProps
       {phase === "enter" ? (
         <>
           <p className="text-xs text-muted-foreground">{tCustomer("ui.profileWizard.phoneDescription")}</p>
-          <div className="space-y-1">
+          <CustomerField>
             <label htmlFor="verification-phone" className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{tCustomer("ui.profileWizard.phoneNumber")}</label>
             <InternationalPhoneInput
               id="verification-phone"
@@ -120,7 +121,7 @@ export function PhoneVerificationCard({ onVerified }: PhoneVerificationCardProps
               onKeyDown={handlePhoneKeyDown}
             />
             {error && <p className="text-xs text-destructive">{error}</p>}
-          </div>
+          </CustomerField>
           <Button onClick={sendOtp} disabled={busy || resend.seconds > 0} className="w-full">
             {busy && <Loader2 size={14} className="animate-spin mr-1.5" />}
             {busy ? tCustomer("ui.profileWizard.sending") : tCustomer("ui.profileWizard.sendOtp")}
@@ -129,7 +130,7 @@ export function PhoneVerificationCard({ onVerified }: PhoneVerificationCardProps
       ) : (
         <>
           <p className="text-xs text-muted-foreground">{tCustomer("ui.profileWizard.otpDescription", { phone })}</p>
-          <div className="space-y-1">
+          <CustomerField>
             <label htmlFor="verification-otp" className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{tCustomer("ui.profileWizard.otpCode")}</label>
             <input
               id="verification-otp"
@@ -146,7 +147,7 @@ export function PhoneVerificationCard({ onVerified }: PhoneVerificationCardProps
               style={{ borderColor: error ? "var(--destructive)" : "var(--border)" }}
             />
             {error && <p className="text-xs text-destructive">{error}</p>}
-          </div>
+          </CustomerField>
           <div className="flex gap-2">
             <Button
               type="button"

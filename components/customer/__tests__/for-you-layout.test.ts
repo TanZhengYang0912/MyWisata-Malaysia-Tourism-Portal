@@ -1,13 +1,14 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { getCustomerBreadcrumbModel } from "@/lib/customer/breadcrumbs";
 
 const source = readFileSync(resolve(process.cwd(), "app/customer/for-you/for-you-client.tsx"), "utf8");
 
 describe("For You discovery layout contract", () => {
   it("uses the shared Home product card and four-column discovery grid", () => {
     expect(source).toContain("from '@/components/customer/activity-card'");
-    expect(source).toContain("grid-cols-2 gap-4 sm:gap-5 md:grid-cols-4");
+    expect(source).toContain('<CustomerCardGrid className="items-stretch grid-cols-2 md:grid-cols-4">');
     expect(source).not.toContain("md:grid-cols-3");
     expect(source).toContain("<ActivityCard");
     expect(source).toContain("<ProductCard");
@@ -21,9 +22,9 @@ describe("For You discovery layout contract", () => {
     expect(source).toContain("whyItFits");
   });
 
-  it("provides a visible route back to the customer home", () => {
-    expect(source).toContain('href="/customer"');
-    expect(source).toContain("t('ui.forYou.backHome')");
-    expect(source).toContain("ArrowLeft");
+  it("leaves the way back to the customer home to the breadcrumb row", () => {
+    expect(getCustomerBreadcrumbModel("/customer/for-you").items[0]).toEqual({ labelKey: "navigation.home", href: "/customer" });
+    expect(source).not.toContain("backHome");
+    expect(source).not.toContain("ArrowLeft");
   });
 });

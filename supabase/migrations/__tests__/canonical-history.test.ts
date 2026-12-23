@@ -69,6 +69,10 @@ const approvedForwardMigrations = [
   "20261222234500_vendor_transaction_integrity.sql",
   "20261222235400_retire_demo_vouchers.sql",
   "20261222235500_platform_vouchers.sql",
+  "20261223040000_rls_staff_check_once_orders.sql",
+  "20261223040500_rls_staff_check_once_payments.sql",
+  "20261223041000_rls_staff_check_once_chat.sql",
+  "20261223041500_rls_staff_check_once_catalogue.sql",
 ];
 
 function migrationFiles() {

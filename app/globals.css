@@ -1329,7 +1329,7 @@ body {
    exactly the track's width and the pager's page step is clientWidth. */
 .mw-card-carousel {
   --per-page: 2;
-  --gap: 0.75rem;
+  --gap: 1rem;
   display: flex;
   gap: var(--gap);
   padding-right: var(--gap);
@@ -1340,6 +1340,9 @@ body {
 }
 
 .mw-card-carousel::-webkit-scrollbar { display: none; }
+
+/* Home keeps its approved, looser rows (see the 640px rule below). */
+[data-home-reveal] .mw-card-carousel { --gap: 0.75rem; }
 
 .mw-card-carousel:focus-visible { outline: 3px solid var(--primary); outline-offset: -3px; }
 
@@ -1407,7 +1410,7 @@ body {
 @keyframes home-live-ping { 75%, 100% { transform: scale(2.4); opacity: 0; } }
 
 @media (min-width: 640px) {
-  .mw-card-carousel { --gap: 1.25rem; }
+  [data-home-reveal] .mw-card-carousel { --gap: 1.25rem; }
 }
 
 @media (min-width: 1024px) {

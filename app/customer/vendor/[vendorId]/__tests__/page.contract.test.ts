@@ -12,6 +12,8 @@ const cacheSource = readFileSync(resolve(process.cwd(), "lib/cache/catalogue-cac
 describe("customer vendor profile image contract", () => {
   it("passes the vendor id to Event items so each stop row can open the vendor's stall page", () => {
     expect(pageSource).toContain("<EventItemsTable items={eventItems} vendorId={vendor.id} />");
+    expect(pageSource).toContain("getCachedPublicPromotionCampaignsResult()");
+    expect(pageSource).not.toMatch(/\bgetPublicPromotionCampaigns\b/);
   });
 
   it("uses only the vendor cover for the vendor hero", () => {
@@ -114,7 +116,7 @@ describe("customer vendor mobile layout", () => {
   it("uses a shorter mobile hero and a denser mobile content rhythm", () => {
     expect(pageSource).toContain("h-[200px]");
     expect(pageSource).toContain("sm:h-[300px]");
-    expect(pageSource).toContain("space-y-12 sm:space-y-16");
+    expect(pageSource).toContain('<CustomerStack gap="section">');
     expect(pageSource).toContain('<CustomerSectionHeader id="event-items-heading"');
   });
 

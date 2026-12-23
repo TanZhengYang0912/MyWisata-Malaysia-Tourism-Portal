@@ -314,7 +314,7 @@ export default function RegisterVendorForm({ onClose }: Props) {
     }
   }
 
-  const labelClass = 'mb-1.5 flex items-center justify-between gap-3 text-sm font-medium text-foreground';
+  const labelClass = 'mb-2 flex items-center justify-between gap-3 text-sm font-medium text-foreground';
   const optionalClass = 'shrink-0 text-xs font-normal text-muted-foreground';
   const inputClass = 'h-10 rounded-xl border-slate-200/90 bg-white px-3.5 text-sm shadow-none transition focus-visible:border-primary/60 focus-visible:ring-4 focus-visible:ring-primary/10 dark:border-border dark:bg-background';
   const textareaClass = 'min-h-24 resize-y rounded-xl border-slate-200/90 bg-white px-3.5 py-2.5 text-sm shadow-none transition focus-visible:border-primary/60 focus-visible:ring-4 focus-visible:ring-primary/10 dark:border-border dark:bg-background';
@@ -350,7 +350,7 @@ export default function RegisterVendorForm({ onClose }: Props) {
         </div>
       )}
 
-      <section aria-labelledby="business-profile-heading" className="grid gap-6 pb-8 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-10">
+      <section aria-labelledby="business-profile-heading" className="grid gap-6 pb-6 lg:grid-cols-[240px_minmax(0,1fr)]">
         <div className="flex items-start justify-between gap-3 lg:block">
           <div className="flex items-center gap-3">
             <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-primary dark:bg-secondary">
@@ -365,13 +365,13 @@ export default function RegisterVendorForm({ onClose }: Props) {
           </div>
         </div>
 
-        <div className="min-w-0 space-y-6">
+        <div className="min-w-0 space-y-4">
           <fieldset
             onChange={onVendorKindChange}
             aria-invalid={Boolean(errors.vendorKind)}
             aria-describedby={errors.vendorKind ? 'vendor-kind-error' : 'vendor-kind-hint'}
           >
-            <legend className="mb-1.5 block w-full p-0 text-sm font-medium text-foreground">
+            <legend className="mb-2 block w-full p-0 text-sm font-medium text-foreground">
               <span>
                 {t('registration.fields.vendorKind')}
                 {requiredMark}
@@ -492,7 +492,7 @@ export default function RegisterVendorForm({ onClose }: Props) {
             aria-invalid={Boolean(errors.businessTypes || errors.businessType)}
             aria-describedby={errors.businessTypes || errors.businessType ? 'business-types-hint business-types-error' : 'business-types-hint'}
           >
-            <legend className="mb-1.5 block w-full p-0 text-sm font-medium text-foreground">
+            <legend className="mb-2 block w-full p-0 text-sm font-medium text-foreground">
               <span className="flex w-full items-center justify-between gap-3">
                 <span className="flex flex-wrap items-center gap-1.5">
                   <span>
@@ -562,7 +562,7 @@ export default function RegisterVendorForm({ onClose }: Props) {
         </div>
       </section>
 
-      <section aria-labelledby="legal-contact-heading" className="grid gap-6 py-8 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-10">
+      <section aria-labelledby="legal-contact-heading" className="grid gap-6 py-6 lg:grid-cols-[240px_minmax(0,1fr)]">
         <div className="flex items-start justify-between gap-3 lg:block">
           <div className="flex items-center gap-3">
             <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-primary dark:bg-secondary">
@@ -577,7 +577,7 @@ export default function RegisterVendorForm({ onClose }: Props) {
           </div>
         </div>
 
-        <div className="min-w-0 space-y-5">
+        <div className="min-w-0 space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="legal-business-name" className={labelClass}>
@@ -804,7 +804,7 @@ export default function RegisterVendorForm({ onClose }: Props) {
         </div>
       </section>
 
-      <section aria-labelledby="brand-assets-heading" className="grid gap-6 py-8 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-10">
+      <section aria-labelledby="brand-assets-heading" className="grid gap-6 py-6 lg:grid-cols-[240px_minmax(0,1fr)]">
         <div className="flex items-start justify-between gap-3 lg:block">
           <div className="flex items-center gap-3">
             <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-primary dark:bg-secondary">
@@ -820,7 +820,7 @@ export default function RegisterVendorForm({ onClose }: Props) {
         </div>
 
         <div className="min-w-0">
-          <div className="grid gap-5 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <p className={labelClass}>
                 <span>{t('registration.fields.logo')}</span>

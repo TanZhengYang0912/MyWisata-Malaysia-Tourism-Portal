@@ -16,7 +16,7 @@ vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => k
 vi.mock("@/components/providers/auth", () => ({ useAuth: () => ({ currentUser: null }) }));
 vi.mock("@/components/providers/cart", () => ({ useCart: () => ({ addItem: vi.fn() }) }));
 vi.mock("@/components/customer/use-customer-capability-gate", () => ({ useCustomerCapabilityGate: () => vi.fn() }));
-vi.mock("@/components/shared/back-link", () => ({ BackLink: () => null }));
+vi.mock("@/components/shared/back-link", () => ({ BackLink: ({ fallbackHref }: { fallbackHref: string }) => <span data-back-to={fallbackHref} /> }));
 vi.mock("@/components/shared/share-button", () => ({ ShareButton: ({ title, leading }: { title: string; leading?: React.ReactNode }) => <span data-share-title={title}>{leading}</span> }));
 vi.mock("@/components/shared/reference-price", () => ({ ReferencePrice: () => null }));
 vi.mock("@/app/customer/activity/[id]/bodies/booking-panel", () => ({ BookingPanel: () => null }));
@@ -52,34 +52,36 @@ function render(search: string, choices: OutletChoice[], base = activity(), loca
 }
 
 const crumbs = (markup: string) => [...markup.matchAll(/<nav[^>]*aria-label="ui\.place\.breadcrumb"[\s\S]*?<\/nav>/g)];
-const hrefs = (markup: string) => [...(crumbs(markup)[0]?.[0].matchAll(/href="([^"]+)"/g) ?? [])].map((match) => match[1]);
+const chosenOutlet = (markup: string) => /data-chat-outlet="([^"]+)"/.exec(markup)?.[1];
 
-describe("product breadcrumb context", () => {
+describe("product outlet context", () => {
   beforeEach(() => {
     fetchMock.mockReset();
     vi.stubGlobal("fetch", fetchMock);
   });
 
-  it("shows Home, Vendors, vendor, the default outlet and the product for a direct Home entry", () => {
+  it("shows one back link instead of a trail, with the default outlet chosen, for a direct Home entry", () => {
     const markup = render("", [outlet("cheap", 5), outlet("dear", 9)]);
-    expect(crumbs(markup)).toHaveLength(1);
-    expect(hrefs(markup)).toEqual(["/customer", "/customer/vendors", "/customer/vendors/v1", "/customer/outlets/cheap"]);
+    expect(crumbs(markup)).toHaveLength(0);
+    expect(markup.match(/data-back-to="\/customer"/g)).toHaveLength(1);
+    expect(chosenOutlet(markup)).toBe("cheap");
+    expect(markup).toContain('href="/customer/outlets/cheap"');
     expect(markup).toContain("Boat ride");
   });
 
   it("uses the outlet named in the link when it sells the product", () => {
-    expect(hrefs(render("outletId=dear", [outlet("cheap", 5), outlet("dear", 9)]))).toContain("/customer/outlets/dear");
+    expect(chosenOutlet(render("outletId=dear", [outlet("cheap", 5), outlet("dear", 9)]))).toBe("dear");
   });
 
   it("falls back to the default outlet for an outlet that does not sell the product", () => {
-    const trail = hrefs(render("outletId=nope", [outlet("cheap", 5), outlet("dear", 9)]));
-    expect(trail).toContain("/customer/outlets/cheap");
-    expect(trail.join()).not.toContain("nope");
+    const markup = render("outletId=nope", [outlet("cheap", 5), outlet("dear", 9)]);
+    expect(chosenOutlet(markup)).toBe("cheap");
+    expect(markup).not.toContain("nope");
   });
 
   it("selects the default outlet for a multi-outlet product reached from a vendor page, ready to buy", () => {
     const markup = render("source=vendor", [outlet("cheap", 5), outlet("dear", 9)], activity("cheap", "food"));
-    expect(hrefs(markup)).toEqual(["/customer", "/customer/vendors", "/customer/vendors/v1", "/customer/outlets/cheap"]);
+    expect(chosenOutlet(markup)).toBe("cheap");
     expect(markup).toContain("strictMigration.activityDetail.availableAtChoose");
     expect(markup).toContain("ui.actions.addToCart");
     expect(markup).not.toContain("ui.activity.chooseOutletContinue");
@@ -87,17 +89,17 @@ describe("product breadcrumb context", () => {
   });
 
   it("includes the single actual outlet for a one-outlet product", () => {
-    expect(hrefs(render("source=vendor", []))).toContain("/customer/outlets/cheap");
+    expect(chosenOutlet(render("source=vendor", []))).toBe("cheap");
   });
 
-  it("renders breadcrumbs without any client fetch", () => {
+  it("renders without any client fetch", () => {
     render("", [outlet("cheap", 5), outlet("dear", 9)]);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it.each([["zh-CN", "槟城海上之旅"], ["ms", "Lawatan Bot"]] as const)("uses the same %s product name in all detail entry points", (locale, translatedName) => {
     const markup = render("", [outlet("cheap", 5)], activity(), locale);
-    expect(markup.match(new RegExp(translatedName, "g"))).toHaveLength(6);
+    expect(markup.match(new RegExp(translatedName, "g"))).toHaveLength(5);
     expect(markup).toContain(`alt="${translatedName}"`);
     expect(markup).toContain(`data-share-title="${translatedName}"`);
     expect(markup).toContain(`data-chat-name="${translatedName}"`);

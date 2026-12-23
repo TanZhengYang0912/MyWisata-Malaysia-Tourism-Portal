@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { BackLink } from "@/components/shared/back-link";
-import { ArrowLeft, CheckCircle2, Phone } from "lucide-react";
+import { CheckCircle2, Phone } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import { CustomerPageShell, CustomerPageTitle } from "@/components/customer/customer-page-shell";
@@ -38,18 +37,10 @@ export default function PhoneVerificationPage() {
         title={tCustomer("ui.phoneVerification.title")}
         description={tCustomer("ui.phoneVerification.description")}
         icon={<Phone size={14} />}
-        actions={
-          <Button asChild variant="outline">
-            <BackLink fallbackHref="/customer/profile">
-              <ArrowLeft size={16} />
-              {tCustomer("actions.back", { ns: "common" })}
-            </BackLink>
-          </Button>
-        }
       />
       <CustomerPageShell wide className="pt-0 sm:pt-0">
         {verificationFacts?.phoneVerified ? (
-          <div className="rounded-2xl border border-primary/20 bg-primary/[0.04] p-6">
+          <div className="rounded-2xl border border-primary/20 bg-primary/[0.04] p-4 sm:p-6">
             <div className="flex items-start gap-3">
               <CheckCircle2 className="mt-0.5 shrink-0 text-primary" size={20} />
               <div>

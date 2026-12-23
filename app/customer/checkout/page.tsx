@@ -4,13 +4,13 @@ import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { BackLink } from "@/components/shared/back-link";
-import { CustomerPageShell } from "@/components/customer/customer-page-shell";
-import { AlertCircle, ArrowLeft, CalendarClock, Check, ChevronRight, ImageOff, ShieldCheck, ShoppingBag, Ticket, UtensilsCrossed } from "lucide-react";
+import { CUSTOMER_ROW_CLASS, CustomerPageShell, CustomerPageTitle } from "@/components/customer/customer-page-shell";
+import { AlertCircle, CalendarClock, Check, ChevronRight, ImageOff, ShieldCheck, ShoppingBag, Ticket, UtensilsCrossed } from "lucide-react";
 import { useAuth } from "@/components/providers/auth";
 import { useCart } from "@/components/providers/cart";
 import * as catalogueApi from "@/backend/domains/catalogue";
-import { getBookingSlots, getOutlets, getVoucherByCode } from "@/backend/domains/catalogue";
+import { getBookingSlots, getVoucherByCode } from "@/backend/domains/catalogue";
+import { cartOutletIds, useOutletsByIds } from "@/hooks/use-outlets-by-ids";
 import { resolveCartLinePrice } from "@/backend/core/helpers";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ReferencePrice } from "@/components/shared/reference-price";
@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { getCheckoutErrorCode, getCheckoutErrorRecovery, getCheckoutErrorTranslationKey, type CheckoutErrorCode, type CheckoutErrorPayload } from "@/lib/checkout/errors";
 import { checkoutContactSchema } from "@/lib/checkout/contact";
 import { attributeCheckout } from "@/lib/checkout/attribute-checkout";
-import type { BookingSlot, Outlet, Voucher } from "@/backend/core/types";
+import type { BookingSlot, Voucher } from "@/backend/core/types";
 import { formatMYRFromSen } from "@/lib/i18n/format";
 import { formatStayRange } from "@/lib/customer/booking-view";
 import { useReferenceCurrency } from "@/components/providers/reference-currency";
@@ -77,8 +77,7 @@ export default function CheckoutPage() {
   const [walletSummary, setWalletSummary] = useState<WalletSummary | null>(null);
   const [walletSummaryState, setWalletSummaryState] = useState<"idle" | "loaded" | "error">("idle");
   const walletSummaryLoaded = walletSummaryState !== "idle";
-  const [outlets, setOutlets] = useState<Outlet[]>([]);
-  const [outletsLoadState, setOutletsLoadState] = useState<"loading" | "loaded" | "error">("loading");
+  const { outlets, status: outletsLoadState, retry: retryLoadOutlets } = useOutletsByIds(cartOutletIds(selectedItems, activities));
   const [slotsById, setSlotsById] = useState<Map<string, BookingSlot>>(new Map());
   const [bookingSlotRetry, setBookingSlotRetry] = useState(0);
   const [bookingSlotsLoad,setBookingSlotsLoad]=useState<BookingSlotLookupState>({requestToken:null,status:"loaded"});
@@ -92,39 +91,6 @@ export default function CheckoutPage() {
   const contactPhone = typedPhone ?? currentUser?.phone ?? "";
   const checkoutAllowed = !currentUser || capabilities.checkout.allowed;
   const availableMethods = currentUser ? METHODS : METHODS.filter(choice => !["wallet", "wallet_split"].includes(choice.paymentMethod));
-
-  const fetchOutletsList = useCallback(() => {
-    return getOutlets()
-      .then((list) => {
-        setOutlets(list);
-        setOutletsLoadState("loaded");
-      })
-      .catch(() => {
-        setOutlets([]);
-        setOutletsLoadState("error");
-      });
-  }, []);
-
-  const retryLoadOutlets = useCallback(() => {
-    setOutletsLoadState("loading");
-    void fetchOutletsList();
-  }, [fetchOutletsList]);
-
-  useEffect(() => {
-    let active = true;
-    getOutlets()
-      .then((list) => {
-        if (!active) return;
-        setOutlets(list);
-        setOutletsLoadState("loaded");
-      })
-      .catch(() => {
-        if (!active) return;
-        setOutlets([]);
-        setOutletsLoadState("error");
-      });
-    return () => { active = false; };
-  }, []);
 
   const bookingSlotIds = useMemo(
     () => [...new Set(selectedItems.flatMap((item) => (item.slotId ? [item.slotId] : [])))],
@@ -376,7 +342,7 @@ export default function CheckoutPage() {
 
   if (itemsLoading && selectedItems.length === 0) {
     return (
-      <CustomerPageShell wide className="pt-6 sm:pt-8">
+      <CustomerPageShell wide>
         <div className="space-y-4">
           <div className="h-8 w-44 animate-pulse rounded-lg bg-muted" />
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
@@ -390,7 +356,7 @@ export default function CheckoutPage() {
 
   if (selectedItems.length === 0) {
     return (
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-16">
         <h1 className="sr-only">{tCustomer("ui.checkout.title")}</h1>
         <EmptyState
           title={tCustomer("ui.checkout.nothing")}
@@ -632,43 +598,29 @@ export default function CheckoutPage() {
   }
 
   return (
-    <CustomerPageShell wide className="pt-6 sm:pt-8">
-      {/* Calm Header with Inline Progress Breadcrumb */}
-      <header className="mb-6 border-b border-slate-200/80 pb-5 dark:border-border">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <BackLink
-            fallbackHref="/customer/cart"
-            sameOriginOnly
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-primary"
-          >
-            <ArrowLeft size={14} aria-hidden="true" />
-            <span>{tCommon("actions.back")}</span>
-          </BackLink>
-
-          <nav aria-label={tCustomer("ui.checkout.progress")} className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Link href="/customer/cart" className="font-medium text-muted-foreground transition-colors hover:text-primary">
-              {tCustomer("ui.cart.title")}
-            </Link>
-            <ChevronRight size={13} aria-hidden="true" className="text-muted-foreground/45" />
-            <span className="font-semibold text-primary" aria-current="step">
-              {tCustomer("ui.checkout.title")}
-            </span>
-            <ChevronRight size={13} aria-hidden="true" className="text-muted-foreground/45" />
-            <span className="text-muted-foreground/70">{tCustomer("ui.checkout.confirmation")}</span>
-          </nav>
-        </div>
-
-        <h1 className="mt-3 font-[family-name:var(--font-display)] text-3xl font-bold leading-tight tracking-tight text-foreground sm:text-4xl">
-          {tCustomer("ui.checkout.title")}
-        </h1>
-      </header>
+    <>
+      <div className={CUSTOMER_ROW_CLASS}>
+        <nav aria-label={tCustomer("ui.checkout.progress")} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Link href="/customer/cart" className="font-medium text-muted-foreground transition-colors hover:text-primary">
+            {tCustomer("ui.cart.title")}
+          </Link>
+          <ChevronRight size={13} aria-hidden="true" className="text-muted-foreground/45" />
+          <span className="font-semibold text-primary" aria-current="step">
+            {tCustomer("ui.checkout.title")}
+          </span>
+          <ChevronRight size={13} aria-hidden="true" className="text-muted-foreground/45" />
+          <span className="text-muted-foreground/70">{tCustomer("ui.checkout.confirmation")}</span>
+        </nav>
+      </div>
+      <CustomerPageTitle eyebrow={tCustomer("accountGroups.paymentsVerification")} title={tCustomer("ui.checkout.title")} />
+      <CustomerPageShell wide className="pt-0 sm:pt-0">
 
       {/* Unified 2-Column Layout from Top */}
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-8">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
         {/* Left Column: Contact -> Food Mode -> Items -> Payment */}
         <div className="min-w-0 space-y-6">
           {/* 1. Contact Details (Desktop 2-col inputs, crisp hairline white fields) */}
-          <section className="rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-border dark:bg-card sm:p-6">
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-4 dark:border-border dark:bg-card sm:p-6">
             <h2 className="text-sm font-semibold tracking-tight text-foreground">
               {!currentUser ? tCustomer("guestCheckout.title") : tCustomer("ui.property.contactDetails")}
             </h2>
@@ -694,7 +646,7 @@ export default function CheckoutPage() {
                     setContactEmail(event.target.value);
                     if (checkoutRecovery === "email") setCheckoutError(null);
                   }}
-                  className="mt-1.5 h-10 rounded-xl border-slate-200/90 bg-white px-3.5 text-sm shadow-none transition focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 dark:border-border dark:bg-secondary/40"
+                  className="mt-2 h-10 rounded-xl border-slate-200/90 bg-white px-3.5 text-sm shadow-none transition focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 dark:border-border dark:bg-secondary/40"
                 />
                 {checkoutRecovery === "email" && (
                   <p id="checkout-email-error" role="alert" className="mt-1.5 text-xs font-medium text-destructive">
@@ -718,7 +670,7 @@ export default function CheckoutPage() {
                     setContactName(event.target.value);
                     if (checkoutRecovery === "name") setCheckoutError(null);
                   }}
-                  className="mt-1.5 h-10 rounded-xl border-slate-200/90 bg-white px-3.5 text-sm shadow-none transition focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 dark:border-border dark:bg-secondary/40"
+                  className="mt-2 h-10 rounded-xl border-slate-200/90 bg-white px-3.5 text-sm shadow-none transition focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 dark:border-border dark:bg-secondary/40"
                 />
                 {checkoutRecovery === "name" && (
                   <p id="checkout-name-error" role="alert" className="mt-1.5 text-xs font-medium text-destructive">
@@ -732,7 +684,7 @@ export default function CheckoutPage() {
                   <label className="block text-xs font-medium text-foreground" htmlFor="checkout-contact-phone">
                     {tCustomer("guestCheckout.phone")}
                   </label>
-                  <div className="mt-1.5">
+                  <div className="mt-2">
                     <InternationalPhoneInput
                       id="checkout-contact-phone"
                       value={contactPhone}
@@ -828,7 +780,9 @@ export default function CheckoutPage() {
                         })}
                       </div>
                       {supportedModes.length === 0 && (
-                        outletsLoadState === "error" || !outlet ? (
+                        !outlet && outletsLoadState === "loading" ? (
+                          <p role="status" className="mt-2 text-xs text-muted-foreground">{tCustomer("ui.states.loading")}</p>
+                        ) : outletsLoadState === "error" || !outlet ? (
                           <div role="alert" className="mt-3 rounded-xl border border-destructive/25 bg-destructive/5 p-3 text-xs text-destructive">
                             <p>{tCustomer("ui.checkout.outletsLoadFailed")}</p>
                             <Button type="button" variant="outline" size="sm" onClick={retryLoadOutlets} className="mt-2.5 h-8 text-xs">
@@ -1167,7 +1121,7 @@ export default function CheckoutPage() {
 
         {/* Right Column: Sticky Order Summary */}
         <aside className="lg:sticky lg:top-24">
-          <section className="rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-border dark:bg-card sm:p-6">
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-4 dark:border-border dark:bg-card sm:p-6">
             <h2 className="text-base font-semibold tracking-tight text-foreground">
               {tCustomer("ui.checkout.orderSummary", "Order Summary")}
             </h2>
@@ -1288,6 +1242,7 @@ export default function CheckoutPage() {
           </section>
         </aside>
       </div>
-    </CustomerPageShell>
+      </CustomerPageShell>
+    </>
   );
 }

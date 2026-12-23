@@ -3,12 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { BackLink } from "@/components/shared/back-link";
-import { Breadcrumbs } from "@/components/shared/breadcrumbs";
-import { getProductBreadcrumbAncestors } from "@/lib/customer/breadcrumbs";
+import { CustomerBackLink } from "@/components/customer/customer-breadcrumbs";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, CheckCircle, Clock3, ImageOff, MapPin, MessageCircle, Sparkles, Star, Store } from "lucide-react";
+import { CheckCircle, Clock3, ImageOff, MapPin, MessageCircle, Sparkles, Star, Store } from "lucide-react";
 import { useAuth } from "@/components/providers/auth";
 import { useCart } from "@/components/providers/cart";
 import { unitPrice } from "@/backend/core/helpers";
@@ -17,7 +15,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { ShareButton } from "@/components/shared/share-button";
 import { Button } from "@/components/ui/button";
 import { SeeMoreLink } from "@/components/customer/see-more-link";
-import { CustomerSectionHeader } from "@/components/customer/customer-page-shell";
+import { CustomerCardGrid, CustomerSectionHeader } from "@/components/customer/customer-page-shell";
 import { ActivityReviews } from "@/components/customer/activity-reviews";
 import { ProductCard } from "@/components/customer/product-card";
 import { toOutletCatalogueCard } from "@/lib/customer/product-catalogue";
@@ -256,32 +254,8 @@ export function ActivityDetailClient({
   const heroImage = placeBound ? getPlaceActivityImage(activity) : activity.image;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-7">
-      <Breadcrumbs className="mb-3" label={t("ui.place.breadcrumb")} items={[
-        { label: t("navigation.home"), href: "/customer" },
-        ...getProductBreadcrumbAncestors({ vendorId: selectedOutlet?.vendorId ?? "", vendorName: selectedOutlet?.vendorName ?? t("ui.labels.localVendor"), outletId: selectedOutlet?.outletId ?? "", outletName: selectedOutlet?.outletName ?? "" }, publicPlace).map((item, index) => {
-          if (index === 0) return { ...item, label: t(publicPlace ? "navigation.explore" : "navigation.search") };
-          if (!publicPlace && index === 1 && selectedOutlet?.vendorId && selectedOutlet?.vendorName) {
-            return {
-              ...item,
-              label: <LocalizedContent entityType="vendor" entityId={selectedOutlet.vendorId} field="name" sourceText={selectedOutlet.vendorName} initialLocale={initialContentLocale} initialResult={initialVendorNameTranslation}>{({ text }) => text}</LocalizedContent>,
-            };
-          }
-          if (!publicPlace && index === 2 && selectedOutlet?.outletId && selectedOutlet?.outletName) {
-            return {
-              ...item,
-              label: <LocalizedContent entityType="outlet" entityId={selectedOutlet.outletId} field="name" sourceText={selectedOutlet.outletName} initialLocale={initialContentLocale} initialResult={outletNameTranslation(selectedOutlet.outletId)}>{({ text }) => text}</LocalizedContent>,
-            };
-          }
-          return item;
-        }),
-        { label: <LocalizedContent entityType="product" entityId={activity.id} field="name" sourceText={activity.name} initialLocale={initialContentLocale} initialResult={initialNameTranslation} /> },
-      ]} />
-      <div className="mb-4">
-        <BackLink fallbackHref={returnTo} className="inline-flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-semibold text-primary transition hover:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-primary/30">
-          <ArrowLeft size={16} aria-hidden="true" /> {t("actions.back", { ns: "common" })}
-        </BackLink>
-      </div>
+    <div className="mx-auto max-w-7xl px-4 pt-5 pb-12 sm:px-6">
+      <div className="mb-5"><CustomerBackLink fallbackHref={returnTo} /></div>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(340px,0.65fr)]">
       <div className="min-w-0">
@@ -394,7 +368,7 @@ export function ActivityDetailClient({
       </div>
 
       <aside>
-        <div className="rounded-3xl border border-border bg-card p-5 shadow-[0_12px_35px_rgba(1,0,102,0.08)]">
+        <div className="rounded-3xl border border-border bg-card p-4 shadow-[0_12px_35px_rgba(1,0,102,0.08)] sm:p-6">
           <div className="mb-5 flex items-start justify-between gap-3 border-b border-border pb-4">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-primary">{t(body.panelKickerKey)}</p>
@@ -560,7 +534,7 @@ export function ActivityDetailClient({
         </div>
 
         {chips.length > 0 && (
-          <div className="mt-4 rounded-3xl border border-border bg-card p-5 shadow-[0_12px_35px_rgba(1,0,102,0.08)]">
+          <div className="mt-6 rounded-3xl border border-border bg-card p-4 shadow-[0_12px_35px_rgba(1,0,102,0.08)] sm:p-6">
             <h2 className="mb-4 text-sm font-bold text-foreground">{t("ui.labels.details")}</h2>
             <div className="space-y-3">
               {chips.map((d) => {
@@ -586,7 +560,7 @@ export function ActivityDetailClient({
       </div>
 
       {relatedProducts.length > 0 && selectedOutlet && (
-        <section className="mt-10" aria-labelledby="more-from-outlet-heading">
+        <section className="mt-12" aria-labelledby="more-from-outlet-heading">
           <CustomerSectionHeader
             id="more-from-outlet-heading"
             eyebrow={relatedScope === "vendor" ? undefined : t("ui.activity.moreFromOutlet")}
@@ -610,7 +584,7 @@ export function ActivityDetailClient({
               </p>
             )}
           </CustomerSectionHeader>
-          <div className="grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-4">
+          <CustomerCardGrid className="grid-cols-2 xl:grid-cols-4">
             {relatedProducts.map((product) => (
               <ProductCard
                 key={product.id}
@@ -619,7 +593,7 @@ export function ActivityDetailClient({
                 source={relatedScope === "vendor" ? "vendor" : undefined}
               />
             ))}
-          </div>
+          </CustomerCardGrid>
         </section>
       )}
 

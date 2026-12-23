@@ -13,7 +13,7 @@ import {
   getMyWithdrawalById,
 } from "@/backend/domains/commerce";
 import { Button } from "@/components/ui/button";
-import { CustomerPageShell, CustomerPageTitle } from "@/components/customer/customer-page-shell";
+import { CustomerField, CustomerPageShell, CustomerPageTitle } from "@/components/customer/customer-page-shell";
 import type { WithdrawalRequest } from "@/backend/core/types";
 import { getWithdrawalDisplayGroups } from "@/lib/wallet/withdrawal-display";
 import { isPayoutDestinationInCooldown, selectDefaultPayoutDestination, type PayoutDestination } from "@/lib/payouts/destinations";
@@ -842,6 +842,7 @@ function WalletContent() {
   return (
     <>
       <CustomerPageTitle
+        eyebrow={tCustomer("accountGroups.paymentsVerification")}
         title={tCustomer("ui.wallet.title")}
       />
 
@@ -939,9 +940,9 @@ function WalletContent() {
 
       {/* ── Top-up form ── */}
       {showTopUp && (
-        <form onSubmit={handleTopUp} className="rounded-2xl border border-border bg-card p-5 mb-6 space-y-4">
+        <form onSubmit={handleTopUp} className="rounded-2xl border border-border bg-card p-4 sm:p-6 space-y-4">
           <h2 className="font-bold text-foreground">{tCustomer("ui.wallet.topUpCard")}</h2>
-          <div className="space-y-1">
+          <CustomerField>
             <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{tCustomer("ui.wallet.amountRm")}</label>
             <input
               type="number" min={STRIPE_TOP_UP_MINIMUM_RM} max={STRIPE_TOP_UP_MAXIMUM_RM} step="0.01" required
@@ -956,7 +957,7 @@ function WalletContent() {
               className="w-full px-3 py-2.5 text-sm rounded-xl border border-border bg-background text-foreground outline-none focus:ring-2 focus:ring-primary/30"
             />
             <p className="text-xs text-muted-foreground">{tCustomer("ui.wallet.maximumTopUp", { amount: topUpMaximumAmountLabel })}</p>
-          </div>
+          </CustomerField>
           <p className="text-xs text-muted-foreground">{tCustomer("ui.wallet.stripeRedirect")}</p>
           {topUpError && <p className="text-xs text-red-500">{topUpError}</p>}
           <div className="flex gap-2">
@@ -970,7 +971,7 @@ function WalletContent() {
 
       {/* ── Withdrawal form ── */}
       {showWithdraw && (
-        <form onSubmit={handleWithdraw} className="rounded-2xl border border-border bg-card p-5 mb-6 space-y-4">
+        <form onSubmit={handleWithdraw} className="rounded-2xl border border-border bg-card p-4 sm:p-6 space-y-4">
           <h2 className="font-bold text-foreground">{tCustomer("ui.wallet.requestWithdrawal")}</h2>
 
           {/* Earnings are already reduced by the submission RPC; reserved is shown separately. */}
@@ -991,7 +992,7 @@ function WalletContent() {
             </div>
           </div>
 
-          <div className="space-y-1">
+          <CustomerField>
             <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{tCustomer("ui.wallet.amountRm")}</label>
             <input
               type="number" min={minimumWithdrawalRm} step="0.01" required disabled={withdrawalOutcomePending}
@@ -1000,7 +1001,7 @@ function WalletContent() {
               placeholder={tCustomer("ui.wallet.amountPlaceholder")}
               className="w-full px-3 py-2.5 text-sm rounded-xl border border-border bg-background text-foreground outline-none focus:ring-2 focus:ring-primary/30"
             />
-          </div>
+          </CustomerField>
 
           <div className="space-y-2">
             <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{tCustomer("ui.wallet.destination")}</label>

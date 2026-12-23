@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
   push: vi.fn(),
   replace: vi.fn(),
-  getOutlets: vi.fn(),
+  readOutlets: vi.fn(),
   cart: vi.fn(),
   currentUser: { id: 'user-1', name: 'Aisyah', email: 'aisyah@example.com', phone: '+60177143951' } as {
     id: string;
@@ -58,7 +58,7 @@ vi.mock('@/components/customer/use-customer-capability-gate', () => ({
 }));
 vi.mock('@/components/providers/cart', () => ({ useCart: () => mocks.cart() }));
 vi.mock('@/backend/domains/catalogue', () => ({
-  getOutlets: () => mocks.getOutlets(),
+  getDiscoveryOutletsByIds: (ids: string[]) => mocks.readOutlets(ids),
   getBookingSlots: async () => [],
   getVoucherByCode: async () => undefined,
 }));
@@ -84,7 +84,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.currentUser = { id: 'user-1', name: 'Aisyah', email: 'aisyah@example.com', phone: '+60177143951' };
   Object.assign(globalThis.window, { location: { search: '' } });
-  mocks.getOutlets.mockResolvedValue([
+  mocks.readOutlets.mockResolvedValue([
     { id: 'outlet-1', name: 'KLCC Kopitiam', foodServiceModes: ['dine_in', 'takeaway'] },
   ]);
   mocks.cart.mockReturnValue({
@@ -150,8 +150,23 @@ describe('Checkout UX honest states & recovery', () => {
     expect(payBtn.textContent).toContain('Pay RM45.00 Wallet + RM75.00 Card');
   });
 
+  it('reads only the outlets in the order', async () => {
+    await act(async () => { root.render(<CheckoutPage />); await settle(); });
+
+    expect(mocks.readOutlets.mock.calls).toEqual([[['outlet-1']]]);
+  });
+
+  it('shows loading, not a failure, while food outlets are still loading', async () => {
+    mocks.readOutlets.mockReturnValue(new Promise(() => {}));
+
+    await act(async () => { root.render(<CheckoutPage />); await settle(); });
+
+    expect(container.textContent).toContain(en.ui.states.loading);
+    expect(container.textContent).not.toContain(en.ui.checkout.outletsLoadFailed);
+  });
+
   it('explains why Pay is blocked when food outlets fail to load and recovers via Reload options', async () => {
-    mocks.getOutlets
+    mocks.readOutlets
       .mockRejectedValueOnce(new Error('network'))
       .mockResolvedValueOnce([{ id: 'outlet-1', name: 'KLCC Kopitiam', foodServiceModes: ['dine_in', 'takeaway'] }]);
 

@@ -127,7 +127,7 @@ export function Pagination({
       aria-label={ariaLabel ?? t("pagination.navLabel")}
       data-slot="pagination"
       className={cn(
-        "mt-[22px] flex flex-col items-center gap-1.5 sm:flex-row sm:gap-3",
+        "mt-6 flex flex-col items-center gap-1.5 sm:flex-row sm:gap-3",
         centered ? "justify-center sm:justify-center" : "sm:justify-between",
         className,
       )}

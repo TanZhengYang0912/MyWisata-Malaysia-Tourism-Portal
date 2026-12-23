@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BackLink } from "@/components/shared/back-link";
 import { Breadcrumbs } from "@/components/shared/breadcrumbs";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ArrowRight, CalendarDays, ChevronRight, Clock, MapPin, Store } from "lucide-react";
+import { ArrowRight, CalendarDays, ChevronRight, Clock, MapPin, Store } from "lucide-react";
 import { getServerTranslation } from "@/lib/i18n/server";
 import { BRAND_NAME } from "@/lib/i18n/invariant-tokens";
 import { getPublicPromotionCampaigns } from "@/lib/promotion-campaigns/public";
@@ -18,7 +17,7 @@ import {
   type EventLocationPhase,
 } from "@/lib/promotion-campaigns/locations";
 import type { PromotionCampaignPublic, PromotionCampaignPublicLocation, PromotionCampaignPublicStall, PromotionCampaignPublicVendor } from "@/lib/promotion-campaigns/types";
-import { CustomerPageHeader, CustomerPageShell, CustomerSectionHeader } from "@/components/customer/customer-page-shell";
+import { CUSTOMER_ROW_CLASS, CustomerCardGrid, CustomerPageShell, CustomerPageTitle, CustomerSectionHeader, CustomerStack } from "@/components/customer/customer-page-shell";
 import { StallProductCard } from "./stall-product-card";
 
 type Props = {
@@ -73,7 +72,6 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 export default async function EventVendorStallPage({ params, searchParams }: Props) {
   const [{ slug, vendorId }, { stop }] = await Promise.all([params, searchParams]);
   const { t, locale } = await getServerTranslation("customer");
-  const { t: tCommon } = await getServerTranslation("common");
   const found = await findVendor(slug, vendorId);
   if (!found) notFound();
   const { campaign, vendor } = found;
@@ -83,31 +81,31 @@ export default async function EventVendorStallPage({ params, searchParams }: Pro
   const stallHref = (locationId: string) => `/customer/events/${encodeURIComponent(slug)}/${encodeURIComponent(vendorId)}?stop=${encodeURIComponent(locationId)}`;
   const eventHref = `/customer/events/${encodeURIComponent(slug)}?stop=${encodeURIComponent(location.id)}`;
   return (
-    <CustomerPageShell wide>
-      <Breadcrumbs className="mb-4" label={t("ui.place.breadcrumb")} items={[
-        { label: t("navigation.home"), href: "/customer" },
-        { label: t("navigation.events"), href: "/customer/events" },
-        { label: campaign.title, href: eventHref },
-        { label: vendor.vendorName },
-      ]} />
-      <BackLink fallbackHref={eventHref} className="mb-6 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-4" aria-hidden="true" /> {tCommon("actions.back")}
-      </BackLink>
-
-      <CustomerPageHeader
+    <>
+      <div className={CUSTOMER_ROW_CLASS}>
+        <Breadcrumbs label={t("ui.place.breadcrumb")} items={[
+          { label: t("navigation.home"), href: "/customer" },
+          { label: t("navigation.events"), href: "/customer/events" },
+          { label: campaign.title, href: eventHref },
+          { label: vendor.vendorName },
+        ]} />
+      </div>
+      <CustomerPageTitle
+        eyebrow={t("ui.promotionCampaigns.eyebrow")}
         title={vendor.vendorName}
         description={vendor.vendorKind === "event" ? (
           <span className="inline-flex rounded-full bg-amber-100 dark:bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-900 dark:text-amber-200">{t("ui.eventPartners.badge")}</span>
         ) : undefined}
         actions={
-          <Link href={`/customer/vendors/${encodeURIComponent(vendorId)}`} className="inline-flex min-h-10 shrink-0 items-center gap-1.5 text-sm font-bold text-primary transition-colors hover:text-accent active:text-accent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20">
+          <Link href={`/customer/vendors/${encodeURIComponent(vendorId)}`} className="inline-flex min-h-10 shrink-0 items-center gap-1.5 text-sm font-bold text-primary transition-colors max-lg:-my-3.5 hover:text-accent active:text-accent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20">
             {t("ui.actions.visitVendor")} <ArrowRight size={16} aria-hidden="true" />
           </Link>
         }
       />
-
+      <CustomerPageShell wide className="pt-0 sm:pt-0">
+      <CustomerStack gap="section">
       <section aria-label={location.name}>
-        <div className="mb-4 rounded-3xl border border-border bg-card p-4 shadow-sm sm:mb-5 sm:p-5">
+        <div className="mb-6 rounded-3xl border border-border bg-card p-4 shadow-sm sm:p-6">
           <p className="flex items-center gap-2 font-semibold text-foreground"><MapPin size={16} className="text-primary" aria-hidden="true" />{location.name}</p>
           <p className="mt-1 break-words pl-6 text-sm text-muted-foreground">{location.address ?? t("ui.promotionCampaigns.addressTba")}</p>
           <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 pl-6 text-sm text-muted-foreground">
@@ -120,13 +118,13 @@ export default async function EventVendorStallPage({ params, searchParams }: Pro
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={stall.stallPosterUrl} alt="" className="h-52 w-full rounded-3xl border border-border object-cover shadow-sm sm:h-72 lg:h-80" />
 
-        <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-muted-foreground sm:mt-5">{stall.stallDescription}</p>
+        <p className="mt-6 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{stall.stallDescription}</p>
       </section>
 
       {stall.products.length > 0 && (
-        <section aria-labelledby="stall-products-heading" className="mt-12">
+        <section aria-labelledby="stall-products-heading">
           <CustomerSectionHeader id="stall-products-heading" title={t("ui.promotionCampaigns.stallProducts")} />
-          <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
+          <CustomerCardGrid className="grid-cols-2 lg:grid-cols-4">
             {stall.products.map((product) => (
               <StallProductCard
                 key={product.id}
@@ -136,12 +134,12 @@ export default async function EventVendorStallPage({ params, searchParams }: Pro
                 isEnded={phase === "ended"}
               />
             ))}
-          </div>
+          </CustomerCardGrid>
         </section>
       )}
 
       {others.length > 0 && (
-        <section aria-labelledby="stall-also-at-heading" className="mt-12">
+        <section aria-labelledby="stall-also-at-heading">
           <CustomerSectionHeader id="stall-also-at-heading" title={t("ui.promotionCampaigns.alsoAt")} />
           <ul className="divide-y divide-border">
             {others.map((entry) => (
@@ -165,6 +163,8 @@ export default async function EventVendorStallPage({ params, searchParams }: Pro
           </ul>
         </section>
       )}
-    </CustomerPageShell>
+      </CustomerStack>
+      </CustomerPageShell>
+    </>
   );
 }

@@ -10,7 +10,7 @@ import { Breadcrumbs } from "@/components/shared/breadcrumbs";
 import { voucherWindowFilters } from "@/lib/validation/postgrest-filter";
 import { MerchantVouchers } from "@/components/customer/merchant-vouchers";
 import { VendorListingGrid } from "@/components/customer/vendor-listing-grid";
-import { CustomerSectionHeader } from "@/components/customer/customer-page-shell";
+import { CUSTOMER_ROW_CLASS, CustomerSectionHeader, CustomerStack } from "@/components/customer/customer-page-shell";
 import { VendorLocationList, type VendorLocationRow } from "@/components/customer/vendor-location-list";
 import { VendorOperatingHours } from "@/components/customer/vendor-operating-hours";
 import { VendorSectionNav } from "@/components/customer/vendor-section-nav";
@@ -32,7 +32,7 @@ import { selectEntityGallery, selectEntityLogo, type EntityMediaRow } from '@/li
 import type { GalleryItem } from '@/lib/vendor/outlet-page-schema';
 import { EventItemsTable } from '@/components/customer/event-items-table';
 import { getMalaysiaDateInputValue } from '@/lib/datetime/date-input';
-import { getPublicPromotionCampaigns } from '@/lib/promotion-campaigns/public';
+import { getCachedPublicPromotionCampaignsResult } from '@/lib/promotion-campaigns/public-cached';
 import { vendorEventItems } from '@/lib/promotion-campaigns/vendor-events';
 import { serializeJsonLd } from '@/lib/seo/json-ld';
 
@@ -180,7 +180,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export default async function VendorBrandPage({ params }: { params: Promise<{ vendorId: string }> }) {
-  const [result, publicEvents] = await Promise.all([getVendor((await params).vendorId), getPublicPromotionCampaigns()]);
+  const [result, publicEvents] = await Promise.all([getVendor((await params).vendorId), getCachedPublicPromotionCampaignsResult()]);
   if (!result) notFound();
   const [{ t }, locale] = await Promise.all([
     getServerTranslation('customer'),
@@ -291,7 +291,7 @@ export default async function VendorBrandPage({ params }: { params: Promise<{ ve
   const jsonLd = { '@context': 'https://schema.org', '@type': 'Organization', name: vendor.name, description: vendor.description, url: `${process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'}/customer/vendors/${vendor.id}` };
 
   return <main className="min-h-screen bg-background text-foreground">
-    <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-6 lg:px-8"><Breadcrumbs label={t('ui.place.breadcrumb')} items={[
+    <div className={CUSTOMER_ROW_CLASS}><Breadcrumbs label={t('ui.place.breadcrumb')} items={[
       { label: t('navigation.home'), href: '/customer' },
       { label: t('navigation.search'), href: '/customer/vendors' },
       { label: <LocalizedContent entityType="vendor" entityId={vendor.id} field="name" sourceText={vendor.name} initialLocale={locale} initialResult={vendorNameTranslation} pollPending /> },
@@ -299,12 +299,12 @@ export default async function VendorBrandPage({ params }: { params: Promise<{ ve
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
 
     {/* Header: eyebrow, name and badge, with Share as the only action. */}
-    <div className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl px-4 pt-5 sm:px-6">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-primary">{t('ui.vendor.partnerProfile')}</p>
-          <h1 className="mt-1 break-words font-[family-name:var(--font-display)] text-3xl font-bold leading-[1.15] text-foreground sm:text-4xl"><LocalizedContent entityType="vendor" entityId={vendor.id} field="name" sourceText={vendor.name} initialLocale={locale} initialResult={vendorNameTranslation} pollPending /></h1>
-          <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-1 text-xs font-bold text-primary">
+          <h1 className="mt-3.5 break-words font-[family-name:var(--font-display)] text-[26px] font-bold leading-[1.15] text-foreground sm:mt-3 sm:text-4xl"><LocalizedContent entityType="vendor" entityId={vendor.id} field="name" sourceText={vendor.name} initialLocale={locale} initialResult={vendorNameTranslation} pollPending /></h1>
+          <span className="mt-4 inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-1 text-xs font-bold text-primary">
             <CheckCircle2 size={14} aria-hidden="true" />
             {isEventVendor ? t('ui.vendor.eventItems.eventPartner') : t('ui.labels.verifiedVendor')}
           </span>
@@ -314,7 +314,7 @@ export default async function VendorBrandPage({ params }: { params: Promise<{ ve
     </div>
 
     {/* Hero: the cover image only. */}
-    <div className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6">
       <section
         aria-label={vendor.name}
         className="relative h-[200px] overflow-hidden rounded-[18px] border border-border bg-primary sm:h-[300px] sm:rounded-[24px]"
@@ -325,7 +325,7 @@ export default async function VendorBrandPage({ params }: { params: Promise<{ ve
       </section>
     </div>
 
-    <div className="outlet-public-content mx-auto max-w-7xl px-4 pb-16 sm:px-6 lg:px-8">
+    <div className="outlet-public-content mx-auto max-w-7xl px-4 pb-12 sm:px-6">
       {!isEventVendor && <section className="relative z-10 mx-2.5 -mt-[26px] mb-6 overflow-hidden rounded-[20px] border border-border bg-border shadow-lg sm:mx-[22px] sm:-mt-[38px]" aria-label={t('ui.vendor.information')}>
         <div className="grid gap-px min-[600px]:grid-cols-2 min-[900px]:grid-cols-[1fr_1.4fr_1fr_1fr]">
           <Fact label={t('ui.labels.location')}>
@@ -357,13 +357,13 @@ export default async function VendorBrandPage({ params }: { params: Promise<{ ve
         <VendorSectionNav items={sectionNavItems} />
       </div>
 
-      {visibleVendorGallery.length > 0 && <div id="gallery" className={`mb-8 ${sectionScroll}`}>
+      {visibleVendorGallery.length > 0 && <div id="gallery" className={`mb-6 ${sectionScroll}`}>
         <MediaGallery items={visibleVendorGallery} label={t('ui.vendor.galleryLabel', { vendor: vendor.name })} previousLabel={t('ui.vendor.previousGallery')} nextLabel={t('ui.vendor.nextGallery')} slideLabel={t('ui.vendor.gallerySlide')} roleDescription={t('ui.accessibility.carousel')} />
       </div>}
 
       <MerchantVouchers vouchers={merchantVouchers} />
       {/* Content Sections */}
-      <div className="space-y-12 sm:space-y-16">
+      <CustomerStack gap="section">
         {showEventItems && (
           <section id="event-items" aria-labelledby="event-items-heading" className={sectionScroll}>
             <CustomerSectionHeader id="event-items-heading" eyebrow={t('ui.vendor.eventItems.eyebrow')} title={t('ui.vendor.eventItems.title')} />
@@ -377,18 +377,18 @@ export default async function VendorBrandPage({ params }: { params: Promise<{ ve
           {listingCards.length ? (
             <VendorListingGrid products={listingCards} vendorName={vendor.name} returnTo={`/customer/vendors/${vendor.id}`} />
           ) : (
-            <div className="mt-6 rounded-2xl border border-dashed border-border bg-card p-10 text-center text-sm text-muted-foreground">{t('ui.vendor.noExperiences')}</div>
+            <div className="rounded-2xl border border-dashed border-border bg-card p-10 text-center text-sm text-muted-foreground">{t('ui.vendor.noExperiences')}</div>
           )}
         </section>
 
         <section id="locations" aria-labelledby="locations-heading" className={sectionScroll}>
           <CustomerSectionHeader id="locations-heading" eyebrow={t('ui.vendor.findAcrossMalaysia')} title={t('ui.vendor.chooseLocationTitle')} />
-          {locations.length ? <VendorLocationList locations={locationRows} /> : <div className="mt-6 rounded-2xl border border-dashed border-border bg-card p-10 text-center text-sm text-muted-foreground">{t('ui.vendor.noPublicOutlets')}</div>}
+          {locations.length ? <VendorLocationList locations={locationRows} /> : <div className="rounded-2xl border border-dashed border-border bg-card p-10 text-center text-sm text-muted-foreground">{t('ui.vendor.noPublicOutlets')}</div>}
         </section>
         </>}
 
         <section className={`grid gap-6 ${isEventVendor ? '' : 'min-[900px]:grid-cols-[minmax(0,1.2fr)_minmax(0,.8fr)]'}`} aria-label={t('ui.vendor.information')}>
-          <div id="about" className={`rounded-2xl border border-border bg-card p-6 shadow-sm ${sectionScroll}`}>
+          <div id="about" className={`rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6 ${sectionScroll}`}>
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">{t('ui.vendor.about')}</p>
             <h2 className="mt-2 text-2xl font-black">{t('ui.vendor.localPartnerTitle')}</h2>
             <p className="mt-4 text-sm leading-7 text-muted-foreground">{vendor.description ? <LocalizedContent entityType="vendor" entityId={vendor.id} field="description" sourceText={vendor.description} initialLocale={locale} initialResult={vendorDescriptionTranslation} pollPending /> : t('ui.vendor.fallbackDescription', { vendor: vendor.name })}</p>
@@ -398,7 +398,7 @@ export default async function VendorBrandPage({ params }: { params: Promise<{ ve
               <span className="rounded-full bg-secondary px-3 py-1.5 text-xs font-semibold text-primary">{t('ui.vendor.bookThrough')}</span>
             </div>
           </div>
-          {!isEventVendor && <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
+          {!isEventVendor && <div className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6">
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">{t('ui.vendor.policiesSupport')}</p>
             <h2 className="mt-2 text-2xl font-black">{t('ui.vendor.planDetails')}</h2>
             <div className="mt-5 space-y-4">
@@ -422,7 +422,7 @@ export default async function VendorBrandPage({ params }: { params: Promise<{ ve
         </section>
 
         {reviewSummary.reviews > 0 && (
-          <section id="reviews" aria-labelledby="reviews-heading" className={`rounded-2xl border border-border bg-card p-6 shadow-sm ${sectionScroll}`}>
+          <section id="reviews" aria-labelledby="reviews-heading" className={`rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6 ${sectionScroll}`}>
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-700 dark:text-amber-200">{t('ui.vendor.travellerFavourites')}</p>
@@ -448,7 +448,7 @@ export default async function VendorBrandPage({ params }: { params: Promise<{ ve
             />
           </section>
         )}
-      </div>
+      </CustomerStack>
     </div>
   </main>;
 }

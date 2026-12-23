@@ -14,7 +14,7 @@ describe('withdrawal receipt provider presentation', () => {
     expect(source).toContain('statusGuidanceCode');
     expect(source).toContain('payoutAccountActionRequired');
     expect(source).toContain('role="alert"');
-    expect(source).toContain('<BackLink fallbackHref={walletHref}');
+    expect(source).toContain('<CustomerBackLink fallbackHref={walletHref}');
     expect(source).toContain('"/vendor/wallet"');
     expect(source).toContain('"/customer/wallet"');
   });

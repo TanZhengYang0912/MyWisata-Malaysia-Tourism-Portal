@@ -102,7 +102,7 @@ export function PlaceList({
   }
 
   return (
-    <section className="mt-14" aria-labelledby="places-to-visit-heading">
+    <section aria-labelledby="places-to-visit-heading">
       <CustomerSectionHeader
         id="places-to-visit-heading"
         eyebrow={t("ui.explore.eyebrow")}
@@ -169,7 +169,7 @@ export function PlaceList({
         </div>
       ) : (
         <>
-          <div className="mt-6 grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+          <div className="mt-6 grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
             {filtered.slice(pageStart, pageStart + PAGE_SIZE).map((poi) => (
               <PlaceCard key={poi.id} place={poi} productCount={productCounts[poi.id] ?? 0} events={events[poi.id]} />
             ))}

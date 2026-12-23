@@ -10,7 +10,7 @@ import { ActivityCard } from "@/components/customer/activity-card";
 import { toDiscoveryCatalogueCard } from "@/lib/customer/product-catalogue";
 import { CustomerDiscoveryFilterPanel, DiscoveryToolbar } from "@/components/customer/discovery-filters";
 import { Pagination } from "@/components/shared/pagination";
-import { CustomerPageTitle } from "@/components/customer/customer-page-shell";
+import { CustomerCardGrid, CustomerPageTitle, CustomerSectionHeader } from "@/components/customer/customer-page-shell";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ExplorePostcardBoard } from "@/components/customer/explore-postcard-board";
@@ -21,7 +21,6 @@ import { groupAccommodationByProperty, rankDiscoveryResults } from "@/lib/custom
 import type { DiscoveryResult, SponsoredPlacement } from "@/backend/core/types";
 import { CATEGORY_DETAILS } from "@/lib/customer/category-details";
 import { canonicalCategorySlug, type RealCategorySlug } from "@/lib/customer/discovery-categories";
-import { CustomerSectionHeader } from "@/components/customer/customer-page-shell";
 import { EventCard } from "@/components/customer/event-card";
 import { VendorCard, type CustomerVendorCardVendor } from "@/components/customer/vendor-card";
 import { EventsMonthGrid, formatExploreRange, SEE_MORE_TEXT } from "@/app/customer/events/events-date-header";
@@ -418,7 +417,7 @@ export function ExploreClient({
           eyebrow={t("ui.explore.eyebrow")}
           title={t("ui.explore.title")}
           actions={
-            <div className="ml-auto inline-flex shrink-0 rounded-full border border-border bg-card p-1 lg:ml-0">
+            <div className="inline-flex shrink-0 rounded-full border border-border bg-card p-1">
               <button
                 type="button"
                 aria-pressed={tab === "destinations"}
@@ -458,7 +457,7 @@ export function ExploreClient({
       {/* Experiences tab */}
       {tab === "experiences" && (
         <Dialog open={experienceFiltersOpen} onOpenChange={setExperienceFiltersOpen}>
-          <div className="mx-auto max-w-7xl px-4 pb-8 sm:px-6">
+          <div className="mx-auto max-w-7xl px-4 pb-12 sm:px-6">
             <section className="min-w-0">
               <DiscoveryToolbar
                 className="mb-6"
@@ -497,11 +496,11 @@ export function ExploreClient({
                   </button>
                 </div>
               )}
-              <section aria-labelledby="explore-events-heading" className="mb-10">
+              <section aria-labelledby="explore-events-heading" className="mb-12">
                 <CustomerSectionHeader
                   id="explore-events-heading"
                   title={dateRange ? formatExploreRange(dateRange, locale) : t("ui.promotionCampaigns.allEvents")}
-                  action={campaignsUnavailable ? undefined : <span className="text-sm font-semibold text-muted-foreground">{t("ui.promotionCampaigns.map.eventCount", { count: visibleEvents.length })}</span>}
+                  action={campaignsUnavailable ? undefined : <span className="text-sm font-semibold leading-none text-muted-foreground">{t("ui.promotionCampaigns.map.eventCount", { count: visibleEvents.length })}</span>}
                 />
                 {campaignsUnavailable ? (
                   <div role="alert" className="rounded-2xl border border-destructive/25 bg-destructive/5 p-5">
@@ -513,9 +512,9 @@ export function ExploreClient({
                   </div>
                 ) : (
                   <>
-                    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                    <CustomerCardGrid className="grid-cols-1 lg:grid-cols-2">
                       {pagedEvents.map((campaign) => <EventCard key={campaign.id} campaign={campaign} day={eventDay} now={now} />)}
-                    </div>
+                    </CustomerCardGrid>
                     {visibleEvents.length > EVENT_PAGE_SIZE && (
                       <Pagination
                         ariaLabel={t("ui.pagination.eventPages")}
@@ -530,9 +529,9 @@ export function ExploreClient({
                 )}
               </section>
               {vendorResults.length > 0 && (
-                <section aria-labelledby="explore-vendors-heading" className="mb-10">
+                <section aria-labelledby="explore-vendors-heading" className="mb-12">
                   <CustomerSectionHeader id="explore-vendors-heading" title={t("navigation.search")} />
-                  <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
+                  <CustomerCardGrid className="grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                     {vendorResults.map((vendor, index) => (
                       <VendorCard
                         key={vendor.id}
@@ -541,7 +540,7 @@ export function ExploreClient({
                         info={vendor.eventTitle ? <span className="text-xs font-semibold text-emerald-700">{t("ui.explore.atEvent", { event: vendor.eventTitle })}</span> : undefined}
                       />
                     ))}
-                  </div>
+                  </CustomerCardGrid>
                 </section>
               )}
               <CustomerSectionHeader id="explore-products-heading" title={t("ui.explore.moreAroundMalaysia")} />
@@ -554,13 +553,13 @@ export function ExploreClient({
                   </div>
                 )
               ) : (
-                <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
+                <CustomerCardGrid className="grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                   {visibleActivities.map((a) => (
                     a.property
                       ? <ActivityCard key={a.id} activity={a} returnTo={buildExploreHref(filters, tab, activeSort, currentExperiencePage, dateRange)} onSponsoredClick={a.sponsorship ? () => recordSponsoredEvent(a, "click") : undefined} />
                       : <ActivityCard key={a.id} listing={toDiscoveryCatalogueCard(a)} returnTo={buildExploreHref(filters, tab, activeSort, currentExperiencePage, dateRange)} onSponsoredClick={a.sponsorship ? () => recordSponsoredEvent(a, "click") : undefined} />
                   ))}
-                </div>
+                </CustomerCardGrid>
               )}
               {displayActivities.length > 0 && (
                 <Pagination

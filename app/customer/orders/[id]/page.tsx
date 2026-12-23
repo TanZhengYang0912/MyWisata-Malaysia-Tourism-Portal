@@ -4,9 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { BackLink } from "@/components/shared/back-link";
 import {
-  ArrowLeft,
   CalendarDays,
   Check,
   Clock3,
@@ -21,7 +19,7 @@ import {
   X,
 } from "lucide-react";
 
-import { getOutlets } from "@/backend/domains/catalogue";
+import { getDiscoveryOutletsByIds } from "@/backend/domains/catalogue";
 import { formatStayRange } from "@/lib/customer/booking-view";
 import { STATUS_LABEL_KEYS } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -30,7 +28,7 @@ import { Button } from "@/components/ui/button";
 import type { Booking, Order, Outlet } from "@/backend/core/types";
 import { productImageUrl } from "@/lib/storage/product-image";
 import { formatMYR } from "@/lib/i18n/format";
-import { CustomerPageShell } from "@/components/customer/customer-page-shell";
+import { CustomerPageShell, CustomerPageTitle } from "@/components/customer/customer-page-shell";
 import { MyPassTrigger } from "@/components/customer/my-pass-dialog";
 import { HoldCountdown } from "@/components/customer/hold-countdown";
 import { formatRefundItemLabel, pendingRefundStatus, type PublicRefundStatus, RefundRequestDialog } from "@/components/customer/refund-request-dialog";
@@ -225,7 +223,9 @@ export default function OrderDetailPage() {
       setRefundStatus(payload.data.refundStatus ?? null);
       setRefundStatusUnavailable(payload.data.refundStatusUnavailable ?? false);
       try {
-        setOutlets(await getOutlets());
+        const nextOutlets = await getDiscoveryOutletsByIds([...payload.data.order.items, ...(payload.data.bookings ?? [])].map((row) => row.outletId));
+        if (generation !== orderLoadGeneration.current) return;
+        setOutlets(nextOutlets);
         setOutletsUnavailable(false);
       } catch {
         if (generation === orderLoadGeneration.current) { setOutlets([]); setOutletsUnavailable(true); }
@@ -497,26 +497,26 @@ export default function OrderDetailPage() {
 
   if (order === undefined && orderLoadError) {
     return (
-      <div className="mx-auto max-w-5xl px-4 py-16 text-center sm:px-6">
+      <CustomerPageShell className="py-16 text-center sm:py-16">
         <p role="alert" className="text-sm text-destructive">{tCustomer("ui.orders.detailLoadError")}</p>
-        <Button className="mt-4" variant="outline" onClick={() => void loadOrder()}>{tCustomer("ui.actions.retry")}</Button>
-      </div>
+        <Button className="self-center" variant="outline" onClick={() => void loadOrder()}>{tCustomer("ui.actions.retry")}</Button>
+      </CustomerPageShell>
     );
   }
 
   if (order === undefined) {
     return (
-      <div className="mx-auto max-w-5xl px-4 py-16 text-center text-sm text-muted-foreground sm:px-6">
+      <CustomerPageShell className="py-16 text-center text-sm text-muted-foreground sm:py-16">
         {tCustomer("ui.states.loading")}
-      </div>
+      </CustomerPageShell>
     );
   }
 
   if (order === null) {
     return (
-      <div className="mx-auto max-w-5xl px-4 py-16 sm:px-6">
+      <CustomerPageShell className="py-16 sm:py-16">
         <EmptyState title={tCustomer("ui.states.noOrder")} />
-      </div>
+      </CustomerPageShell>
     );
   }
 
@@ -533,43 +533,11 @@ export default function OrderDetailPage() {
       {/* 1. INTERACTIVE WEB VIEW                                                   */}
       {/* ========================================================================= */}
       <div className="print:hidden">
-        <CustomerPageShell wide className="pt-6 sm:pt-8">
-          {/* Calm Page Header with inline metadata (replaces redundant metadata banner card) */}
-          <header className="pb-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <BackLink fallbackHref="/customer/orders">
-                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-primary">
-                  <ArrowLeft size={14} aria-hidden="true" />
-                  <span>{tCustomer("actions.back", { ns: "common" })}</span>
-                </span>
-              </BackLink>
-
-              <div className="flex flex-wrap items-center gap-2">
-                {currentUser && isPaid && <MyPassTrigger />}
-                {currentUser?.role === "customer" && order && (
-                  <button
-                    type="button"
-                    onClick={() => selectChat({ kind: "support" }, { type: "order", orderId: order.id })}
-                    className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-slate-200/90 bg-white px-4 text-xs font-medium text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition hover:border-slate-300 hover:bg-slate-50 active:scale-[0.98] dark:border-border dark:bg-secondary/60 dark:hover:bg-secondary"
-                  >
-                    <MessageCircle size={14} aria-hidden="true" className="text-muted-foreground" />
-                    <span>{tCustomer("ui.orders.askSupport")}</span>
-                  </button>
-                )}
-                <Link
-                  href="/customer"
-                  className="inline-flex h-9 items-center rounded-full bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-[0_4px_12px_-4px_rgba(1,0,102,0.35)] transition hover:bg-primary/90 active:scale-[0.98]"
-                >
-                  {tCustomer("ui.actions.continueExploring")}
-                </Link>
-              </div>
-            </div>
-
-            <h1 className="mt-4 font-[family-name:var(--font-display)] text-3xl font-bold leading-tight tracking-tight text-foreground sm:text-4xl">
-              {tCustomer("ui.orders.details")}
-            </h1>
-
-            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
+        <CustomerPageTitle
+          eyebrow={tCustomer("accountGroups.paymentsVerification")}
+          title={tCustomer("ui.orders.details")}
+          description={(
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
               <button
                 type="button"
                 onClick={copyOrderId}
@@ -590,8 +558,31 @@ export default function OrderDetailPage() {
                 <CalendarDays size={13} aria-hidden="true" className="text-muted-foreground" />
                 <span>{dateTimeLabel(order.createdAt, locale)}</span>
               </span>
-            </div>
-          </header>
+            </span>
+          )}
+          actions={(
+            <>
+              {currentUser && isPaid && <MyPassTrigger />}
+              {currentUser?.role === "customer" && order && (
+                <button
+                  type="button"
+                  onClick={() => selectChat({ kind: "support" }, { type: "order", orderId: order.id })}
+                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-slate-200/90 bg-white px-4 text-xs font-medium text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition hover:border-slate-300 hover:bg-slate-50 active:scale-[0.98] dark:border-border dark:bg-secondary/60 dark:hover:bg-secondary"
+                >
+                  <MessageCircle size={14} aria-hidden="true" className="text-muted-foreground" />
+                  <span>{tCustomer("ui.orders.askSupport")}</span>
+                </button>
+              )}
+              <Link
+                href="/customer"
+                className="inline-flex h-9 items-center rounded-full bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-[0_4px_12px_-4px_rgba(1,0,102,0.35)] transition hover:bg-primary/90 active:scale-[0.98]"
+              >
+                {tCustomer("ui.actions.continueExploring")}
+              </Link>
+            </>
+          )}
+        />
+        <CustomerPageShell wide className="pt-0 sm:pt-0">
 
           {/* Status banners */}
           {(bookingsUnavailable || outletsUnavailable) && (
@@ -637,7 +628,7 @@ export default function OrderDetailPage() {
           )}
 
           {/* Main 2-column layout with Sticky Order Summary */}
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-8">
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
             {/* Left Column: Purchased Items, Stay Details & Unified QR Passes */}
             <div className="min-w-0 space-y-6">
               <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white dark:border-border dark:bg-card">

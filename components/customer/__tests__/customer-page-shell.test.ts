@@ -18,23 +18,23 @@ const requestedRoutes = [
 
 describe("customer page dimensions", () => {
   it("defines the shared responsive page frame and panel scale", () => {
-    expect(shellSource).toContain("max-w-5xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8");
-    expect(shellSource).toContain("max-w-7xl px-4 pt-8 sm:px-6 sm:pt-10");
+    expect(shellSource).toContain("max-w-7xl flex-col gap-6 px-4 pt-6 pb-12 sm:px-6");
+    expect(shellSource).toContain("max-w-7xl px-4 pt-6 pb-6 sm:px-6");
     expect(shellSource).toContain("export function CustomerPageTitle");
     expect(shellSource).toContain("export function CustomerPageHeader");
-    expect(shellSource).toContain("text-3xl font-bold leading-tight tracking-tight");
-    expect(shellSource).toContain("mb-8 flex flex-col gap-5 border-b border-border pb-5");
+    expect(shellSource).toContain("text-[26px] font-bold leading-tight tracking-tight");
+    expect(shellSource).toContain("col-span-full border-b border-border lg:row-start-2");
     expect(shellSource).toContain("export function CustomerSectionHeader");
-    expect(shellSource).toContain("mb-5 flex flex-wrap items-center justify-between gap-4 border-b border-border/70 pb-4");
+    expect(shellSource).toContain("mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-border pb-6");
     expect(shellSource).toContain("rounded-2xl border border-border bg-card");
-    expect(shellSource).toContain("p-5 shadow-[0_8px_24px_rgba(1,0,102,0.06)] sm:p-6");
+    expect(shellSource).toContain("p-4 shadow-[0_8px_24px_rgba(1,0,102,0.06)] sm:p-6");
   });
 
-  it("allows a page title without an eyebrow", () => {
+  it("keeps the title label optional and gives Wallet one", () => {
     expect(shellSource).toContain("eyebrow?: ReactNode");
     expect(shellSource).toContain("{hasEyebrow && (");
     const walletSource = readFileSync(resolve(workspace, "app/customer/wallet/page.tsx"), "utf8");
-    expect(walletSource).toContain('<CustomerPageTitle\n        title={tCustomer("ui.wallet.title")}\n      />');
+    expect(walletSource).toContain('<CustomerPageTitle\n        eyebrow={tCustomer("accountGroups.paymentsVerification")}\n        title={tCustomer("ui.wallet.title")}\n      />');
     expect(walletSource).not.toContain('description={tCustomer("ui.wallet.description")}');
     expect(walletSource).not.toContain('eyebrow={tCustomer("accountGroups.account")}');
   });

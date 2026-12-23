@@ -8,7 +8,7 @@ import { ArrowRight, Check, ChevronDown, Gift, MessageCircle, Package, QrCode, T
 import { useActionFeedback } from "@/components/providers/action-feedback";
 import { useSupportChat } from "@/components/providers/support-chat";
 import { Button } from "@/components/ui/button";
-import { CustomerPageHeader, CustomerPageShell } from "@/components/customer/customer-page-shell";
+import { CustomerCardGrid, CustomerPageHeader, CustomerPageShell, CustomerStack } from "@/components/customer/customer-page-shell";
 import { PlatformTicket } from "./platform-ticket";
 import { DiscoveryToolbar } from "@/components/customer/discovery-filters";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -480,8 +480,8 @@ export default function VoucherHubClient() {
   return (
     <CustomerPageShell wide className="min-h-full">
       <CustomerPageHeader
+        eyebrow={tCustomer("ui.voucherHub.eyebrow")}
         title={tCustomer("ui.voucherHub.title")}
-        className="mb-5 gap-3 border-0 pb-0 lg:items-center sm:mb-6"
         actions={(
           <Button type="button" variant="outline" onClick={() => selectChat({ kind: "support" })} aria-label={tCommon("accessibility.openChat")} title={tCommon("chatbot.openChat")} className="relative min-h-10 px-3 text-sm font-semibold md:hidden sm:px-4">
             <MessageCircle size={16} aria-hidden="true" /> <span className="max-sm:sr-only">{tCommon("chatbot.openChat")}</span>
@@ -502,7 +502,7 @@ export default function VoucherHubClient() {
           switchTab(next);
           event.currentTarget.querySelectorAll("button")[next === "mine" ? 1 : 0]?.focus();
         }}
-        className="mb-6 flex items-center gap-7 border-b border-border/80 sm:mb-7"
+        className="flex items-center gap-7 border-b border-border/80"
         role="tablist" aria-label={tCustomer("ui.voucherHub.viewsLabel")}
       >
         {(["deals", "mine"] as const).map((value) => {
@@ -517,7 +517,7 @@ export default function VoucherHubClient() {
               aria-selected={tab === value}
               tabIndex={tab === value ? 0 : -1}
               onClick={() => switchTab(value)}
-              className="relative inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap pb-3 pt-1 text-sm font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus:outline-none focus-visible:rounded-md focus-visible:ring-2 focus-visible:ring-primary/35 aria-selected:font-semibold aria-selected:text-primary after:pointer-events-none after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-full after:bg-primary after:opacity-0 after:transition-opacity aria-selected:after:opacity-100"
+              className="relative -mt-3 inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap pb-3 pt-1 text-sm font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus:outline-none focus-visible:rounded-md focus-visible:ring-2 focus-visible:ring-primary/35 aria-selected:font-semibold aria-selected:text-primary after:pointer-events-none after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-full after:bg-primary after:opacity-0 after:transition-opacity aria-selected:after:opacity-100"
             >
               <Icon size={15.5} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
               {value === "deals" ? tCustomer("ui.voucherHub.browseDeals") : tCustomer("ui.voucherHub.myVouchers")}
@@ -649,7 +649,7 @@ export default function VoucherHubClient() {
         )}
 
         {loading ? (
-          <div className="space-y-5" aria-busy="true">
+          <div className="space-y-4" aria-busy="true">
             {Array.from({ length: 2 }, (_, index) => <div key={index} className="h-48 rounded-2xl bg-muted motion-safe:animate-pulse" />)}
           </div>
         ) : error ? (
@@ -681,11 +681,11 @@ export default function VoucherHubClient() {
           </section>
         ) : tab === "deals" ? (
           <>
-            <div className="grid gap-5 lg:grid-cols-2">
+            <CustomerCardGrid className="lg:grid-cols-2">
               {pageDeals.map((voucher, index) => (
                 <PlatformTicket key={voucher.id} voucher={voucher} featured={index === 0 && pageDeals.length % 2 === 1} onClaim={claim} busy={claimingId !== null} />
               ))}
-            </div>
+            </CustomerCardGrid>
             {dealTotalPages > 1 && <Pagination
               currentPage={safeDealPage}
               onPageChange={(next) => setPageState({ key: listKey, page: next })}
@@ -695,7 +695,7 @@ export default function VoucherHubClient() {
             />}
           </>
         ) : (
-          <div className="space-y-8">
+          <CustomerStack gap="section">
             {activeMyVouchers.length > 0 && (
               <section aria-label={tCustomer("ui.voucherHub.activeVouchers", { count: activeMyVouchers.length })}>
                 {pastMyVouchers.length > 0 && (
@@ -703,7 +703,7 @@ export default function VoucherHubClient() {
                     {tCustomer("ui.voucherHub.activeVouchers", { count: activeMyVouchers.length })}
                   </p>
                 )}
-                <div className="space-y-5">
+                <div className="space-y-4">
                   {activeMyVouchers.slice(activePageStart, activePageStart + VOUCHER_PAGE_SIZE).map((voucher) => (
                     <VoucherCard key={voucher.id} voucher={voucher} onClaim={claim} claiming={claimingId === voucher.id} onShowInStore={setRedeemVoucher} />
                   ))}
@@ -754,7 +754,7 @@ export default function VoucherHubClient() {
                 )}
               </section>
             )}
-          </div>
+          </CustomerStack>
         )}
 
       </div>

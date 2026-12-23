@@ -180,11 +180,11 @@ export function PlaceCommunitySection({ placeId }: { placeId: string }) {
   };
 
   return (
-    <section className="mt-10 rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6 lg:p-7" aria-labelledby="local-notes-heading">
+    <section className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6" aria-labelledby="local-notes-heading">
       <CustomerSectionHeader
         id="local-notes-heading"
         title={t("ui.place.localNotes.title")}
-        className="flex-nowrap"
+        className="flex-nowrap items-center pb-3.5"
         action={
           <>
             {total >= 2 && (
@@ -302,9 +302,9 @@ export function PlaceCommunitySection({ placeId }: { placeId: string }) {
         </form>
       )}
 
-      {error && <p role="alert" className="mt-4 text-sm font-semibold text-destructive">{error}</p>}
+      {error && <p role="alert" className="mt-6 text-sm font-semibold text-destructive">{error}</p>}
 
-      <div className="mt-5 grid gap-3 md:grid-cols-2" aria-live="polite" aria-busy={loading}>
+      <div className="mt-6 grid gap-4 md:grid-cols-2" aria-live="polite" aria-busy={loading}>
         {loading && comments.length === 0 ? (
           <p className="text-sm text-muted-foreground md:col-span-2">{t("ui.place.localNotes.loading")}</p>
         ) : (
@@ -326,7 +326,7 @@ export function PlaceCommunitySection({ placeId }: { placeId: string }) {
         onPageChange={(nextPage) => void loadComments(nextPage, sortOrder)}
         ariaLabel={t("ui.place.localNotes.pages")}
         disabled={loading}
-        className="mt-5"
+        className="mt-6"
       />
     </section>
   );

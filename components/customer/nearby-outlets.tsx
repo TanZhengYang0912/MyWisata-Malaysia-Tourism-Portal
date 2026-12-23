@@ -48,7 +48,7 @@ export function NearbyOutlets({
   }
 
   return (
-    <section className="mt-14" aria-labelledby="nearby-businesses-heading">
+    <section aria-labelledby="nearby-businesses-heading">
       <CustomerSectionHeader
         id="nearby-businesses-heading"
         eyebrow={t("ui.nearbyOutlets.eyebrow")}
@@ -161,11 +161,6 @@ export function NearbyOutlets({
           />
         </div>
       )}
-
-      <p className="mt-4 flex items-start gap-1.5 text-[11px] leading-5 text-muted-foreground">
-        <MapPin size={12} aria-hidden="true" className="mt-0.5 shrink-0" />
-        {t("ui.nearbyOutlets.coordinateNote")}
-      </p>
     </section>
   );
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { CustomerSectionHeader } from "@/components/customer/customer-page-shell";
+import { CustomerCardGrid, CustomerSectionHeader } from "@/components/customer/customer-page-shell";
 import { EventCard } from "@/components/customer/event-card";
 import { SeeMoreLink } from "@/components/customer/see-more-link";
 import { Pagination, getPageRange } from "@/components/shared/pagination";
@@ -27,14 +27,14 @@ export function PlaceEventsSection({ events, placeName }: { events: PlaceEvent[]
   const { from, to } = getPageRange(currentPage, PAGE_SIZE, events.length);
 
   return (
-    <section className="mt-10" aria-labelledby="place-events-heading">
+    <section aria-labelledby="place-events-heading">
       <CustomerSectionHeader
         id="place-events-heading"
         eyebrow={t("ui.place.withinKm", { distance: RADIUS_KM })}
         title={t("ui.place.eventsNearby")}
         action={<SeeMoreLink href="/customer/events" ariaLabel={t("ui.promotionCampaigns.allEvents")} />}
       />
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+      <CustomerCardGrid className="grid-cols-1 items-start lg:grid-cols-2">
         {events.slice(from - 1, to).map(({ campaign, location, distanceKm, atPlace }) => (
           <EventCard
             key={campaign.id}
@@ -47,7 +47,7 @@ export function PlaceEventsSection({ events, placeName }: { events: PlaceEvent[]
               : t("ui.place.eventDistance", { distance: distanceKm.toFixed(1), place: placeName })}
           />
         ))}
-      </div>
+      </CustomerCardGrid>
       {totalPages > 1 && <Pagination ariaLabel={t("ui.place.eventsNearby")} currentPage={currentPage} onPageChange={setPage} pageSize={PAGE_SIZE} totalItems={events.length} totalPages={totalPages} />}
     </section>
   );

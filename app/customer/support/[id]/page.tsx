@@ -5,9 +5,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
-import Link from "next/link";
-import { ArrowLeft, Bell, BellOff, FileText, Mic, MicOff, Paperclip, Send, X } from "lucide-react";
+import { Bell, BellOff, FileText, Mic, MicOff, Paperclip, Send, X } from "lucide-react";
 import { useAuth } from "@/components/providers/auth";
+import { CustomerPageShell, CustomerPageTitle } from "@/components/customer/customer-page-shell";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Button } from "@/components/ui/button";
 import { TicketThread, type ReplyMessage, type TranscriptMessage } from "@/components/shared/ticket-thread";
@@ -176,48 +176,43 @@ export default function CustomerTicketDetailPage() {
     return <EmptyState title={tCustomer("ui.support.ticketLoadError")} description={tCustomer("ui.support.ticketLoadRetry")} action={<Button variant="outline" onClick={() => { setTicket(undefined); void loadTicket(); }}>{tCustomer("ui.actions.retry")}</Button>} />;
   }
   if (ticket === undefined || !currentUser) {
-    return <div role="status" aria-live="polite" className="max-w-2xl mx-auto px-4 sm:px-6 py-16 text-sm text-muted-foreground">{tCustomer("ui.states.loading")}</div>;
+    return <CustomerPageShell><div role="status" aria-live="polite" className="py-8 text-sm text-muted-foreground">{tCustomer("ui.states.loading")}</div></CustomerPageShell>;
   }
   if (ticket === null) {
     return <EmptyState title={tCustomer("ui.support.ticketLoadError")} description={tCustomer("ui.support.ticketNotFound")} />;
   }
 
   return (
-    <div className="max-w-2xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
-      <Link href="/customer/support" className="text-xs text-muted-foreground flex items-center gap-1 mb-4 hover:opacity-70">
-        <ArrowLeft size={13} aria-hidden="true" /> {tCustomer("ui.support.myTickets")}
-      </Link>
-
-      <div className="flex items-start justify-between gap-3 mb-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="font-[family-name:var(--font-display)] text-3xl font-bold leading-tight tracking-tight text-foreground sm:text-4xl">{ticket.subject}</h1>
-          {ticket.muted && (
-            <span className="flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-[0.625rem] font-semibold text-muted-foreground" title={tCustomer("ui.support.mutedHint")}>
-              <BellOff size={10} /> {tCustomer("ui.support.muted")}
+    <>
+      <CustomerPageTitle
+        eyebrow={tCustomer("accountGroups.help")}
+        title={ticket.subject}
+        description={<>{ticket.category} · {tCustomer("ui.support.opened")} {new Date(ticket.createdAt).toLocaleDateString(i18n.resolvedLanguage || undefined)}</>}
+        actions={(
+          <>
+            {ticket.muted && (
+              <span className="flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-[0.625rem] font-semibold text-muted-foreground" title={tCustomer("ui.support.mutedHint")}>
+                <BellOff size={10} /> {tCustomer("ui.support.muted")}
+              </span>
+            )}
+            <span className="text-xs font-semibold rounded-full px-3 py-1.5 bg-muted text-muted-foreground">
+              {tCustomer(`ui.support.status.${ticket.status}`)}
             </span>
-          )}
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <span className="text-xs font-semibold rounded-full px-3 py-1.5 bg-muted text-muted-foreground">
-            {tCustomer(`ui.support.status.${ticket.status}`)}
-          </span>
-          <button
-            type="button"
-            onClick={toggleMute}
-            disabled={muting}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
-            aria-label={ticket.muted ? tCustomer("ui.support.unmute") : tCustomer("ui.support.mute")}
-            title={ticket.muted ? tCustomer("ui.support.unmute") : tCustomer("ui.support.muteHint")}
-          >
-            {ticket.muted ? <BellOff size={14} /> : <Bell size={14} />}
-          </button>
-          <ReportChatButton chatType="user_admin" threadId={ticket.id} />
-        </div>
-      </div>
-      <p className="text-xs text-muted-foreground mb-6">
-        {ticket.category} · {tCustomer("ui.support.opened")} {new Date(ticket.createdAt).toLocaleDateString(i18n.resolvedLanguage || undefined)}
-      </p>
-
+            <button
+              type="button"
+              onClick={toggleMute}
+              disabled={muting}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+              aria-label={ticket.muted ? tCustomer("ui.support.unmute") : tCustomer("ui.support.mute")}
+              title={ticket.muted ? tCustomer("ui.support.unmute") : tCustomer("ui.support.muteHint")}
+            >
+              {ticket.muted ? <BellOff size={14} /> : <Bell size={14} />}
+            </button>
+            <ReportChatButton chatType="user_admin" threadId={ticket.id} />
+          </>
+        )}
+      />
+      <CustomerPageShell wide className="pt-0 sm:pt-0">
       <div className="rounded-xl border border-border overflow-hidden mb-4">
         <div className="max-h-[50vh] overflow-y-auto px-4 py-4">
           <TicketThread
@@ -298,6 +293,7 @@ export default function CustomerTicketDetailPage() {
           </div>
         </div>
       )}
-    </div>
+      </CustomerPageShell>
+    </>
   );
 }

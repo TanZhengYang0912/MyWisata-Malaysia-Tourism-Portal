@@ -122,7 +122,7 @@ export default function CheckoutSuccessPage() {
 
   return (
     <CustomerPageShell className="py-16 sm:py-20">
-      <CustomerPanel className="mx-auto flex max-w-xl flex-col items-center text-center">
+      <CustomerPanel className="mx-auto flex w-full max-w-xl flex-col items-center text-center">
         <div className="mb-5 flex size-14 items-center justify-center rounded-full bg-primary/10 text-primary" aria-hidden="true">
           {isConfirmed ? (
             <CheckCircle2 className="size-7" />

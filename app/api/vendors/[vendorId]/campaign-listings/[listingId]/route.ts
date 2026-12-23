@@ -2,6 +2,7 @@ import { apiFail, apiOk, databaseUuidSchema, parseBody } from '@/lib/validation/
 import { campaignListingUpdateSchema } from '@/lib/validation/vendor-schemas';
 import { authorizeVendor } from '@/lib/vendor-authorization';
 import { updateCampaignListing } from '@/lib/vendor/campaign-registrations';
+import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ vendorId: string; listingId: string }> }
 
@@ -23,5 +24,6 @@ export async function PATCH(request: Request, { params }: Props) {
     if (result.code === 'invalid') return apiFail('VALIDATION_FAILED', 'The listing details are invalid', 422);
     return apiFail('DB_ERROR', 'Failed to update the listing', 500);
   }
+  revalidatePublicCatalogue({ promotions: true });
   return apiOk({ ok: true });
 }

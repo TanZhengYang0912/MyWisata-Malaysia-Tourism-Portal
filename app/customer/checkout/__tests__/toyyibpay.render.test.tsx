@@ -98,7 +98,7 @@ vi.mock('@/backend/domains/catalogue', () => ({
     id: 'product-1', name: 'Rainforest Walk', image: '', outletId: 'outlet-1',
     categorySlug: 'accommodation', variants: [{ id: 'variant-1', label: 'Standard' }], requiresBooking: true,
   }]),
-  getOutlets: vi.fn(async () => [{ id: 'outlet-1', name: 'Eco Tours' }]),
+  getDiscoveryOutletsByIds: vi.fn(async () => [{ id: 'outlet-1', name: 'Eco Tours' }]),
   getBookingSlots: vi.fn(async () => []),
   getVoucherByCode: vi.fn(async () => undefined),
 }));

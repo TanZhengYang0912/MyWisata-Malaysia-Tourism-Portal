@@ -13,12 +13,14 @@ const reviewsSource = readFileSync(
 
 describe("activity detail booking layout", () => {
   it("keeps product content and recommendations in natural document flow", () => {
-    const wrapper = source.match(/<div className="mx-auto max-w-7xl px-4 py-5[^"]*"/)?.[0] ?? "";
+    const wrapper = source.match(/<div className="mx-auto max-w-7xl px-4 pt-5 pb-12[^"]*"/)?.[0] ?? "";
     const grid = source.match(/<div className="grid items-start gap-6[^"]*"/)?.[0] ?? "";
     for (const classes of [wrapper, grid]) {
+      expect(classes).not.toBe("");
       expect(classes).not.toMatch(/\bh-\[|lg:h-|lg:overflow-hidden/);
     }
-    expect(source.indexOf("<Breadcrumbs")).toBeLessThan(source.indexOf('<section className="min-w-0">'));
+    expect(source.indexOf("<CustomerBackLink")).toBeGreaterThan(-1);
+    expect(source.indexOf("<CustomerBackLink")).toBeLessThan(source.indexOf('<section className="min-w-0">'));
     expect(source.indexOf("{relatedProducts.length > 0")).toBeGreaterThan(source.indexOf("<aside>"));
   });
   it("places the shorter hero and content before the desktop booking card inside one grid", () => {
@@ -41,7 +43,7 @@ describe("activity detail booking layout", () => {
   it("provides a safe in-app return path and clear next steps after adding", () => {
     expect(source).toContain("useSearchParams");
     expect(source).toContain("getCustomerReturnPath");
-    expect(source).toContain('<BackLink fallbackHref={returnTo}');
+    expect(source).toContain('<CustomerBackLink fallbackHref={returnTo}');
     expect(source).toContain('role="status"');
     expect(source).toContain('t("ui.actions.viewCart")');
     expect(source).toContain('t("ui.actions.continueExploring")');

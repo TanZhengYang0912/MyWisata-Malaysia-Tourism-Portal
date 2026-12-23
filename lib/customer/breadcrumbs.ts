@@ -1,19 +1,8 @@
-import { outletRepeatsVendor } from "@/lib/outlet-display";
-
 export type CustomerBreadcrumbToken = { labelKey: string; href?: string };
-export type CustomerBreadcrumbModel = { mode: "automatic" | "page-owned" | "hidden"; items: readonly CustomerBreadcrumbToken[] };
-
-export function getProductBreadcrumbAncestors(
-  outlet: { vendorId: string; vendorName: string; outletId: string; outletName: string },
-  publicPlace: boolean,
-): Array<{ label: string; href: string }> {
-  if (publicPlace) return [{ label: 'explore', href: '/customer/explore?tab=experiences' }];
-  return [
-    { label: 'vendors', href: '/customer/vendors' },
-    { label: outlet.vendorName, href: `/customer/vendors/${encodeURIComponent(outlet.vendorId)}` },
-    ...(outletRepeatsVendor(outlet.outletName, outlet.vendorName) ? [] : [{ label: outlet.outletName, href: `/customer/outlets/${encodeURIComponent(outlet.outletId)}` }]),
-  ];
-}
+/** `back` is for pages people reach from several places, where one fixed parent would be wrong. */
+export type CustomerBreadcrumbModel =
+  | { mode: "automatic" | "page-owned" | "hidden"; items: readonly CustomerBreadcrumbToken[] }
+  | { mode: "back"; items: readonly []; fallbackHref: string };
 
 const home = { labelKey: "navigation.home", href: "/customer" };
 const topLevel: Record<string, string> = {
@@ -22,16 +11,18 @@ const topLevel: Record<string, string> = {
   vouchers: "accountItems.vouchers.label", wallet: "accountItems.wallet.label", notifications: "accountItems.notifications.label",
   profile: "accountItems.profile.label", preferences: "accountItems.preferences.label", support: "accountItems.support.label",
   recommendations: "accountItems.recommendVendor.label", affiliate: "accountItems.earnShare.label",
-  calendar: "ui.breadcrumbs.calendar", map: "navigation.map", phone: "ui.breadcrumbs.phone",
-  kyc: "ui.breadcrumbs.kyc", "for-you": "ui.breadcrumbs.forYou",
+  calendar: "ui.breadcrumbs.calendar", map: "navigation.map", cart: "ui.cart.title",
+  "for-you": "ui.breadcrumbs.forYou",
 };
+const back: Array<{ pattern: RegExp; fallbackHref: string }> = [
+  { pattern: /^\/customer\/(kyc|phone)$/, fallbackHref: "/customer/profile" },
+  { pattern: /^\/customer\/bookings\/[^/]+$/, fallbackHref: "/customer/activity?tab=itinerary" },
+];
 const hidden = { mode: "hidden", items: [] } as const;
 const owned = { mode: "page-owned", items: [] } as const;
 const nested: Array<{ pattern: RegExp; parent?: string; labelKey: string }> = [
   { pattern: /^\/customer\/orders\/access$/, parent: "orders", labelKey: "ui.breadcrumbs.orderAccess" },
   { pattern: /^\/customer\/orders\/[^/]+$/, parent: "orders", labelKey: "ui.breadcrumbs.orderDetails" },
-  { pattern: /^\/customer\/bookings\/[^/]+$/, parent: "orders", labelKey: "ui.breadcrumbs.bookingDetails" },
-  { pattern: /^\/customer\/wallet\/withdrawals\/[^/]+$/, parent: "wallet", labelKey: "ui.breadcrumbs.withdrawalDetails" },
   { pattern: /^\/customer\/support\/[^/]+$/, parent: "support", labelKey: "ui.breadcrumbs.supportDetails" },
   { pattern: /^\/customer\/recommendations\/[^/]+$/, parent: "recommendations", labelKey: "ui.breadcrumbs.recommendationDetails" },
   { pattern: /^\/customer\/affiliate\/earnings$/, parent: "affiliate", labelKey: "ui.breadcrumbs.earnings" },
@@ -41,10 +32,14 @@ const nested: Array<{ pattern: RegExp; parent?: string; labelKey: string }> = [
 ];
 
 export function getCustomerBreadcrumbModel(pathname: string): CustomerBreadcrumbModel {
-  if (pathname === "/customer" || /^\/customer\/(cart|checkout)(\/|$)/.test(pathname)
+  if (pathname === "/customer" || /^\/customer\/checkout(\/|$)/.test(pathname)
     || /^\/customer\/trip\/[^/]+/.test(pathname)
     || /^\/customer\/(outlet|wishlist|search|verification)(\/|$)/.test(pathname)) return hidden;
   if (/^\/customer\/(place|destination|vendor|vendors|outlets|products|activity|experience|events)\/[^/]+/.test(pathname)) return owned;
+  // Withdrawals open from the customer and the vendor wallet, so the page picks its own way back.
+  if (/^\/customer\/wallet\/withdrawals\/[^/]+$/.test(pathname)) return owned;
+  const backMatch = back.find(({ pattern }) => pattern.test(pathname));
+  if (backMatch) return { mode: "back", items: [], fallbackHref: backMatch.fallbackHref };
   const nestedMatch = nested.find(({ pattern }) => pattern.test(pathname));
   if (nestedMatch) return { mode: "automatic", items: [
     home,

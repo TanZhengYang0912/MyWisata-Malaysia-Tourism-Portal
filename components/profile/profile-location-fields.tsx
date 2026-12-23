@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
+import { CustomerField } from "@/components/customer/customer-page-shell";
 import { CityAutocomplete } from "@/components/profile/city-autocomplete";
 import { CountryCombobox } from "@/components/profile/country-combobox";
 import { findCountryCode, getCanonicalCountryName } from "@/lib/location/countries";
@@ -21,7 +22,7 @@ export function ProfileLocationFields({ value, onChange, error = false, disabled
 
   return (
     <div className={compact ? "grid gap-3 sm:grid-cols-2" : "space-y-4"}>
-      <div className="space-y-1">
+      <CustomerField>
         <label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tCustomer("ui.profileWizard.country")}</label>
         <CountryCombobox
           valueCode={resolvedCountryCode}
@@ -35,8 +36,8 @@ export function ProfileLocationFields({ value, onChange, error = false, disabled
             countryCode: option.code,
           })}
         />
-      </div>
-      <div className="space-y-1">
+      </CustomerField>
+      <CustomerField>
         <label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tCustomer("ui.profileWizard.city")}</label>
         <CityAutocomplete
           value={value.city}
@@ -47,7 +48,7 @@ export function ProfileLocationFields({ value, onChange, error = false, disabled
           onChange={(city, cityId) => onChange({ ...value, city, cityId, countryCode: resolvedCountryCode })}
         />
         <p className="text-xs text-muted-foreground">{tCustomer("ui.profileLocation.cityManualHint")}</p>
-      </div>
+      </CustomerField>
     </div>
   );
 }

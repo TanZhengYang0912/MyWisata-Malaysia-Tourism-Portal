@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { getCustomerBreadcrumbModel } from "@/lib/customer/breadcrumbs";
 
 function read(file: string) {
   return readFileSync(resolve(process.cwd(), file), "utf8");
@@ -30,7 +31,8 @@ describe("customer purchase flow", () => {
 
   it("offers both history and discovery after an order is confirmed", () => {
     const source = read("app/customer/orders/[id]/page.tsx");
-    expect(source).toContain('<BackLink fallbackHref="/customer/orders">');
+    expect(source).not.toContain("<BackLink");
+    expect(getCustomerBreadcrumbModel("/customer/orders/o1").items.map((item) => item.href)).toContain("/customer/orders");
     expect(source).toContain('href="/customer"');
     expect(source).toContain('tCustomer("ui.actions.continueExploring")');
   });

@@ -91,8 +91,10 @@ function CustomerLayoutInner({ children }: { children: React.ReactNode }) {
   // infra exists elsewhere in this repo to piggyback on.
   const [unreadTickets, setUnreadTickets] = useState(0);
 
+  // Depends on the id: the profile object is replaced on every tab focus.
+  const currentUserId = currentUser?.id;
   useEffect(() => {
-    if (!currentUser) return;
+    if (!currentUserId) return;
     let cancelled = false;
     let inFlight = false;
     async function poll() {
@@ -119,7 +121,7 @@ function CustomerLayoutInner({ children }: { children: React.ReactNode }) {
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", refreshWhenVisible);
     };
-  }, [currentUser]);
+  }, [currentUserId]);
 
   // Vendor-chat unread count moved into SupportChatProvider — it's now the
   // floating widget's own toggle-bubble badge, not the account avatar's,

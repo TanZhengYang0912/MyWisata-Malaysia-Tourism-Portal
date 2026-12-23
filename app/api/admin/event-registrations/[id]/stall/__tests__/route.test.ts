@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ auth: vi.fn(), rpc: vi.fn(), process: vi.fn() }));
+const mocks = vi.hoisted(() => ({ auth: vi.fn(), rpc: vi.fn(), process: vi.fn(), revalidate: vi.fn() }));
 vi.mock('@/lib/staff-permissions/server', () => ({ requireStaffPermission: mocks.auth }));
 vi.mock('@/lib/email/outbox', () => ({ processEmailOutbox: mocks.process }));
+vi.mock('@/lib/cache/revalidate-catalogue', () => ({ revalidatePublicCatalogue: mocks.revalidate }));
 import { PATCH } from '@/app/api/admin/event-registrations/[id]/stall/route';
 
 const id = '11111111-1111-4111-8111-111111111111';
@@ -49,5 +50,15 @@ describe('Admin stall changes', () => {
     expect((await PATCH(req(data), { params: Promise.resolve({ id: 'bad' }) })).status).toBe(422);
     expect((await PATCH(req({ ...data, toEmail: 'someone@example.com' }), context)).status).toBe(422);
     expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+  it('clears the public event list after a change, even when mail fails, and never after a rejected one', async () => {
+    mocks.process.mockRejectedValueOnce(new Error('SMTP unavailable'));
+    await PATCH(req(data), context);
+    expect(mocks.revalidate.mock.calls).toEqual([[{ promotions: true }]]);
+
+    mocks.revalidate.mockClear();
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { message: 'event_change_stale' } });
+    await PATCH(req(data), context);
+    expect(mocks.revalidate).not.toHaveBeenCalled();
   });
 });

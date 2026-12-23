@@ -11,7 +11,7 @@ const localeSources = [
 
 describe("trip hub layout contract", () => {
   it("uses the shared customer title and page shell", () => {
-    expect(hubSource).toContain('import { CustomerPageShell, CustomerPageTitle } from "@/components/customer/customer-page-shell";');
+    expect(hubSource).toContain('import { CustomerCardGrid, CustomerPageShell, CustomerPageTitle } from "@/components/customer/customer-page-shell";');
     expect(hubSource).toContain("<CustomerPageTitle");
     expect(hubSource).toContain('<CustomerPageShell wide className="pt-0 sm:pt-0">');
     expect(hubSource).not.toContain("<div className=\"mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8\">");
@@ -24,8 +24,8 @@ describe("trip hub layout contract", () => {
   });
 
   it("keeps the trip cards readable at wide desktop sizes", () => {
-    expect(hubSource).toContain("grid gap-5 sm:grid-cols-2 lg:grid-cols-3");
-    expect(hubSource).toContain("rounded-2xl border border-border bg-card p-5");
+    expect(hubSource).toContain('<CustomerCardGrid aria-busy={pageLoading} className="sm:grid-cols-2 lg:grid-cols-3">');
+    expect(hubSource).toContain("rounded-2xl border border-border bg-card p-4 sm:p-6");
     expect(hubSource).toContain("text-xl font-bold text-foreground");
   });
 
