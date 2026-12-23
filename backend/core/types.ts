@@ -363,6 +363,7 @@ export interface CartItem {
 }
 
 export interface Voucher {
+  platformCap?: number;
   id: string;
   vendorId?: string;
   outletId?: string;

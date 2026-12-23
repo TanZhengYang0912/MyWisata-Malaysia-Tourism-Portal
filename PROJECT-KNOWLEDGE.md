@@ -1,0 +1,99 @@
+# MYLawatan 项目知识速查
+
+依据 2243b30a 工作区及本地历史计划整理。按问题查一节即可。以下是排查线索与回归场景，覆盖范围以当前代码和测试为准。历史计划不代表完成、验收或发布许可。来源文件位于原机 Docs/plans/，恢复后无需原文即可使用。
+
+## 预约归属
+
+订单项与预约时段的门店可能冲突。先看订单项，缺失才回退到时段。用跨店冲突和空关联两种数据验收。旧页面试点记录不能授权后续改版。
+
+核对 `lib/vendor/__tests__/booking-scope.test.ts`
+
+历史来源 `2026-07-31-2300-booking-outlet-consistency.md`、`2026-09-12-1324-customer-calendar-vendor-outlet-governance.md`、`2026-10-06-2231-vendor-outlet-customer-integration.md`、`2026-12-11-2330-vendor-outlet-workflow-and-bug-fixes.md`、`2026-12-13-1955-vendor-outlet-liquid-glass.md`
+
+## 门店交易
+
+变体接口将默认项、变体与本店库存一起提交。测试同时修改名称、默认项和数量，若库存已有预留且新数量过低，应返回 409，三项原值均保留。负价差只有在最终基础价和有效门店报价均不为负时才允许。核对 `supabase/migrations/20261222234500_vendor_transaction_integrity.sql`。
+
+商家聚合页能展示商品，不代表任意门店都能卖。沿库存、报价、结算追踪所选门店，用同一商品在两店不同报价验证。
+
+核对 `supabase/migrations/__tests__/20260910114500_fix_multi_outlet_checkout.test.ts`
+
+历史来源 `2026-07-31-2305-outlet-aware-inventory-upsert.md`、`2026-08-05-vendor-outlet-commerce-boundary.md`、`2026-08-16-1803-single-outlet-commerce-flow.md`、`2026-09-12-1911-fix-vendor-product-permissions-and-outlet-modal.md`
+
+## 优惠券
+
+Browse Deals 只展示已发布、在有效期内且可领取的平台券。My Vouchers 保留全部来源的已领券。商家券从商家或门店详情领取。只有全局 Super Admin 可以管理平台券。侧栏和快捷搜索在已有 Events 入口的同一分区独立显示 Platform vouchers（`/admin/platform-vouchers`），不新增可分配权限。回归时确认普通 Staff 看不到入口，Super Admin 打开新建表单只读取列表、不发布。核对 `lib/staff-permissions/__tests__/navigation.test.ts` 和 `app/admin/promotion-campaigns/__tests__/page.test.tsx`。草稿不开放领取，发布后锁定优惠条件。核对 `app/api/admin/platform-vouchers/route.test.ts` 和 `app/customer/vouchers/__tests__/page.render.test.tsx`。
+
+百分比折扣统一用整数 sen 和基点计算，RM14.50 的 15% 应减 RM2.18。核对 `lib/vouchers/platform.test.ts`。平台券每单限一张，必须保留正数应付金额。每单封顶金额乘以总数量是最大补贴承诺。订单按商品行金额分摊到分，商家按折前金额结算。回归用 RM100 订单配 RM10 平台券，重复预留、失败释放、重新付款和重复冲回均应保持单次效果。核对 `tests/integration/platform-vouchers.sql` 的回滚测试。
+
+店主审核使用 approve / reject，平台审核使用 approved / rejected。店主审批须携带页面展示的 updated_at，若提交前条款已修改则返回 409。店主决定、历史和审计必须原子提交。重复审核不得新增历史或触发平台通知。跨渠道用量无法确认时验券接口返回 503，不能只统计线上核销。核对 `app/api/vendors/[vendorId]/vouchers/__tests__/moderation-route.test.ts` 和 `app/api/vouchers/validate/__tests__/route.test.ts`。
+
+把审批状态和商品适用范围分开核对。门店自有商品与有有效报价的共享商品分别测试，停用报价和其他门店报价不能作为适用依据。
+
+核对 `lib/vendor/__tests__/voucher-scope.test.ts`
+
+历史来源 `2026-09-12-1509-two-stage-voucher-approval.md`、`2026-09-12-outlet-manager-voucher-scope.md`、`2026-09-25-0058-scoped-voucher-checkout.md`
+
+## 活动员工
+
+区分邀请、审批、恢复与实际扫码权限。核对摊位绑定，测试其他摊位和非扫码接口拒绝访问。新增接口不能沿用全店员工权限假设。
+
+核对 `app/api/__tests__/event-staff-access.contract.test.ts`
+
+历史来源 `2026-11-17-1504-event-staff-approval-and-restore.md`、`2026-11-17-1620-event-staff-per-stall-links.md`
+
+## 入场票
+
+分开验证单次、团体、多次入场和旧票缺少策略的场景。检查生效日期、剩余次数及历史记录，不从有二维码推断可入场。
+
+核对 `lib/tickets/__tests__/product-ticket-policy.test.ts`
+
+历史来源 `2026-09-13-0900-multi-entry-ticket-policy.md`、`2026-10-06-1835-booking-ticket-full-flow-testing.md`、`2026-11-06-1719-food-ticket-eligibility.md`、`2026-11-08-1623-instant-admission-ticket-qr.md`、`2026-11-08-1912-instant-admission-scan-history.md`、`2026-11-08-2016-future-entry-pass-qr-repair.md`
+
+## 食品交付
+
+分别检查备餐、待取和实际交付。扫码时验证令牌、门店与活动范围，核对原子履约结果，重复扫描不能二次交付。
+
+核对 `app/api/vendors/[vendorId]/scanner/fulfil-food-order/__tests__/route.test.ts`
+
+历史来源 `2026-09-21-1609-complete-ticket-and-food-fulfilment-flow.md`、`2026-10-07-0143-event-pickup-slot-scan-validation.md`、`2026-11-07-2336-food-scan-history-and-event-scope.md`
+
+## 取货码
+
+零售与活动取货要核对码的用途。实际解码 PNG 并比对短码，接口拒绝取货时检查可重试状态和旧码是否消失。
+
+核对 `app/customer/orders/[id]/__tests__/order-pickup-qr-codes.test.tsx`
+
+历史来源 `2026-09-24-2305-order-data-system-testing.md`、`2026-11-08-0053-retail-pickup-short-code.md`、`2026-11-08-1131-event-pickup-short-code-unification.md`
+
+## 支付与退款
+
+区分退款失败与处理结果未知。活动推广回调结果未知时不能盲目退款，失败不能记为成功。分别验证重试和定时补偿，避免重复退款。
+
+核对 `app/api/stripe/webhook/__tests__/event-promotion.test.ts`、`app/api/cron/process-event-refunds/__tests__/route.test.ts`
+
+历史来源 `2026-10-08-0128-refund-webhook-cron-tests.md`、`2026-11-14-1530-event-promotion-checkout-refund-safety.md`
+
+## 仪表盘
+
+数据为空先查演示与真实交易口径，再查筛选与订阅。按商家限定实时事件，同一订单的突发更新合并刷新，隐藏标签页检查轮询。
+
+核对 `lib/vendor/dashboard-metrics.ts`、`components/vendor/__tests__/dashboard-realtime.test.tsx`
+
+历史来源 `2026-11-05-2122-vendor-dashboard-all-data.md`、`2026-11-14-1107-narrow-realtime-subscriptions.md`
+
+## 媒体清理
+
+候选不等于可删除。默认预演，核对认领令牌和商家目录边界，越界路径不能删除。
+
+核对 `app/api/cron/purge-vendor-media/__tests__/route.test.ts`
+
+历史来源 `2026-11-14-1610-vendor-media-upload-cleanup.md`
+
+## 迁移历史
+
+本地时间戳与远端登记版本可能不同。先比对规范迁移历史、实际结构与权限。历史修复步骤不能直接重放，离线测试不能证明线上已同步。
+
+核对 `supabase/migrations/__tests__/canonical-history.test.ts`
+
+历史来源 `2026-10-04-2129-fix-canonical-migration-history-ci.md`、`2026-11-06-2301-supabase-migration-history-alignment.md`

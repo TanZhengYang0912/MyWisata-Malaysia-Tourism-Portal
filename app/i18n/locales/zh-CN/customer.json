@@ -3251,8 +3251,8 @@
       }
     },
     "voucherHub": {
-      "eyebrow": "MYLawatan 优惠券",
-      "dealsTitle": "用更少预算探索更多",
+      "eyebrow": "MYLawatan 专属礼遇",
+      "dealsTitle": "轻松出游，尽享优惠",
       "mineTitle": "你的优惠券",
       "viewsLabel": "优惠券视图",
       "browseDeals": "浏览优惠",
@@ -3270,7 +3270,7 @@
         "bogo": "买一送一"
       },
       "searchLabel": "搜索优惠券",
-      "searchPlaceholder": "搜索优惠券或合作伙伴",
+      "searchPlaceholder": "搜索平台优惠券",
       "tryAgain": "重试",
       "emptyMineTitle": "尚未领取优惠券",
       "emptyDealsTitle": "没有符合条件的优惠券",
@@ -3284,11 +3284,12 @@
       "voucherCode": "优惠券代码",
       "barcode": "在门店出示",
       "percentOff": "{{value}}% 折扣",
+      "claimNamed": "领取 · {{name}}",
       "fixedOff": "减 RM{{value}}",
       "ends": "截止 {{date}}",
       "noExpiry": "无到期日",
       "limitedTime": "限时优惠",
-      "remaining": "剩余 {{count}} 张",
+      "remaining": "剩余 {{count}} 次使用名额",
       "malaysia": "马来西亚",
       "outletVoucher": "门店优惠券",
       "freebie": "赠品优惠",
@@ -3333,8 +3334,8 @@
         "expired": "已过期",
         "claimed": "已领取"
       },
-      "remaining_one": "剩余 {{count}} 张",
-      "remaining_other": "剩余 {{count}} 张",
+      "remaining_one": "剩余 {{count}} 次使用名额",
+      "remaining_other": "剩余 {{count}} 次使用名额",
       "productsAvailable_one": "{{count}} 件商品适用",
       "productsAvailable_other": "{{count}} 件商品适用",
       "moreProducts_one": "另有 {{count}} 件",
@@ -3353,7 +3354,16 @@
       "pastVouchers_one": "历史优惠券（{{count}}）",
       "pastVouchers_other": "历史优惠券（{{count}}）",
       "redemptionFilterLabel": "使用方式",
-      "locationFilterLabel": "地点"
+      "locationFilterLabel": "地点",
+      "platform": "平台优惠券",
+      "cap": "最高减 RM{{value}}",
+      "quiet": "暂时没有新优惠",
+      "unavailable": "暂不可用",
+      "shopOffers": "商家优惠",
+      "viewMine": "查看我的优惠券",
+      "title": "优惠券",
+      "searchMine": "搜索优惠券或商家",
+      "resetSearch": "清除搜索和筛选条件"
     },
     "promotionCampaigns": {
       "locationVendorSummary": "{{locations}} · {{vendors}}",

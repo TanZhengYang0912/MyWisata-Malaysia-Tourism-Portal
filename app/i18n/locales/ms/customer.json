@@ -3251,8 +3251,8 @@
       }
     },
     "voucherHub": {
-      "eyebrow": "Baucar MYLawatan",
-      "dealsTitle": "Teroka lebih dengan lebih jimat",
+      "eyebrow": "Eksklusif MYLawatan",
+      "dealsTitle": "Jimat dalam perjalanan",
       "mineTitle": "Baucar anda",
       "viewsLabel": "Paparan baucar",
       "browseDeals": "Lihat tawaran",
@@ -3270,7 +3270,7 @@
         "bogo": "Beli satu, percuma satu"
       },
       "searchLabel": "Cari baucar",
-      "searchPlaceholder": "Cari baucar atau rakan kongsi",
+      "searchPlaceholder": "Cari baucar platform",
       "tryAgain": "Cuba lagi",
       "emptyMineTitle": "Belum ada baucar dituntut",
       "emptyDealsTitle": "Tiada baucar sepadan",
@@ -3284,11 +3284,12 @@
       "voucherCode": "Kod baucar",
       "barcode": "Tunjukkan di cawangan",
       "percentOff": "Diskaun {{value}}%",
+      "claimNamed": "Tuntut · {{name}}",
       "fixedOff": "Diskaun RM{{value}}",
       "ends": "Tamat {{date}}",
       "noExpiry": "Tiada tarikh luput",
       "limitedTime": "Masa terhad",
-      "remaining": "{{count}} berbaki",
+      "remaining": "{{count}} penebusan berbaki",
       "malaysia": "Malaysia",
       "outletVoucher": "Baucar cawangan",
       "freebie": "Tawaran item percuma",
@@ -3333,8 +3334,8 @@
         "expired": "Tamat tempoh",
         "claimed": "Dituntut"
       },
-      "remaining_one": "{{count}} berbaki",
-      "remaining_other": "{{count}} berbaki",
+      "remaining_one": "{{count}} penebusan berbaki",
+      "remaining_other": "{{count}} penebusan berbaki",
       "productsAvailable_one": "{{count}} produk tersedia",
       "productsAvailable_other": "{{count}} produk tersedia",
       "moreProducts_one": "+{{count}} lagi",
@@ -3353,7 +3354,16 @@
       "pastVouchers_one": "Baucar terdahulu ({{count}})",
       "pastVouchers_other": "Baucar terdahulu ({{count}})",
       "redemptionFilterLabel": "Cara penebusan",
-      "locationFilterLabel": "Lokasi"
+      "locationFilterLabel": "Lokasi",
+      "platform": "Baucar platform",
+      "cap": "Sehingga RM{{value}}",
+      "quiet": "Tiada tawaran baharu buat masa ini",
+      "unavailable": "Tidak tersedia",
+      "shopOffers": "Tawaran kedai",
+      "viewMine": "Lihat baucar saya",
+      "title": "Baucar",
+      "searchMine": "Cari baucar atau peniaga",
+      "resetSearch": "Kosongkan carian dan penapis"
     },
     "promotionCampaigns": {
       "locationVendorSummary": "{{locations}} · {{vendors}}",

@@ -7,6 +7,8 @@ import { getCachedOutletRatings, getCachedPublicVendorPage } from '@/lib/cache/c
 import { ShareButton } from '@/components/shared/share-button';
 import { ReferencePrice } from "@/components/shared/reference-price";
 import { Breadcrumbs } from "@/components/shared/breadcrumbs";
+import { voucherWindowFilters } from "@/lib/validation/postgrest-filter";
+import { MerchantVouchers } from "@/components/customer/merchant-vouchers";
 import { VendorListingGrid } from "@/components/customer/vendor-listing-grid";
 import { CustomerSectionHeader } from "@/components/customer/customer-page-shell";
 import { VendorLocationList, type VendorLocationRow } from "@/components/customer/vendor-location-list";
@@ -185,6 +187,16 @@ export default async function VendorBrandPage({ params }: { params: Promise<{ ve
     getRequestLocale().catch(() => 'en' as const),
   ]);
   const { vendor, vendorGallery, locations, catalogue, listing, outletRatings, reviewSummary, reviews, reviewRatingBuckets } = result;
+  const windowFilters = voucherWindowFilters();
+  const offers = await createServiceClient().from("vouchers")
+    .select("id,code,name,voucher_type,discount_value,min_spend,valid_until,max_uses,uses_count,reserved_uses")
+    .eq("vendor_id", vendor.id).is("outlet_id", null).is("product_id", null)
+    .eq("is_active", true).eq("is_claimable", true).eq("review_status", "approved").eq("vendor_review_status", "approved")
+    .or(windowFilters.started).or(windowFilters.unexpired)
+    .or(windowFilters.claimStarted).or(windowFilters.claimOpen)
+    .order("created_at", { ascending: false }).limit(24);
+  if (offers.error) console.error("Vendor voucher lookup failed", offers.error.code);
+  const merchantVouchers = (offers.data ?? []).filter((row) => row.max_uses == null || row.uses_count + row.reserved_uses < row.max_uses).slice(0, 6);
   let initialReviewTranslations: Record<string, PublicTranslationResult> | undefined;
   let initialVendorTranslations: Record<string, PublicTranslationResult> | undefined;
   try {
@@ -349,6 +361,7 @@ export default async function VendorBrandPage({ params }: { params: Promise<{ ve
         <MediaGallery items={visibleVendorGallery} label={t('ui.vendor.galleryLabel', { vendor: vendor.name })} previousLabel={t('ui.vendor.previousGallery')} nextLabel={t('ui.vendor.nextGallery')} slideLabel={t('ui.vendor.gallerySlide')} roleDescription={t('ui.accessibility.carousel')} />
       </div>}
 
+      <MerchantVouchers vouchers={merchantVouchers} />
       {/* Content Sections */}
       <div className="space-y-12 sm:space-y-16">
         {showEventItems && (

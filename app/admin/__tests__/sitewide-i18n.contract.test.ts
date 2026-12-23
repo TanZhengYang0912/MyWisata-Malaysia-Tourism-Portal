@@ -88,6 +88,7 @@ const ADMIN_ROUTE_TRANSLATION_DELEGATES: Record<string, string> = {
   "app/admin/catalogue/hotel-amenities/page.tsx": "app/admin/hotel-amenities/page.tsx",
   "app/admin/kyc/[submissionId]/page.tsx": "components/admin/kyc-review-detail.tsx",
   "app/admin/kyc/mfa/page.tsx": "components/admin/kyc-mfa.tsx",
+  "app/admin/platform-vouchers/page.tsx": "app/admin/promotion-campaigns/platform-vouchers.tsx",
   "app/admin/orders/[orderId]/page.tsx": "app/admin/orders/[orderId]/page-client.tsx",
   "app/admin/recommendations/[id]/page.tsx": "components/admin/recommendation-detail-view.tsx",
 };
@@ -213,7 +214,7 @@ function callsBoundTranslator(source: string): boolean {
 
 describe("admin component sitewide i18n contract", () => {
   it("covers every Admin route with its own or delegated translation binding", () => {
-    expect(ADMIN_ROUTE_I18N_FILES).toHaveLength(44);
+    expect(ADMIN_ROUTE_I18N_FILES).toHaveLength(45);
     for (const file of ADMIN_ROUTE_I18N_FILES) {
       const source = read(file);
       if (file === "app/admin/security/page.tsx") {

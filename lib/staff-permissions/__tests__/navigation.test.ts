@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ADMIN_HUBS, authorizedHubTabs, findHubByPathname, HEADER_UTILITY_MODULE_KEYS } from "@/lib/staff-permissions/hubs";
-import { staffCommandModules, staffNavigationSections } from "@/lib/staff-permissions/navigation";
+import { adminMenuModules, staffCommandModules, staffNavigationSections } from "@/lib/staff-permissions/navigation";
 import type { StaffModule } from "@/lib/staff-permissions/types";
 
 function moduleRecord(overrides: Partial<StaffModule>): StaffModule {
@@ -275,4 +275,16 @@ describe("database-driven Staff navigation", () => {
       }
     }
   });
+});
+
+it("separates platform vouchers from Events only for Super Admin without granting permissions", () => {
+  const events = moduleRecord({ key: "promotion_campaigns", href: "/admin/promotion-campaigns" });
+  const path = "/admin/platform-vouchers";
+  const menu = adminMenuModules([events], "super_admin");
+  expect(staffCommandModules(menu).map(item => item.href)).toEqual([events.href, path]);
+  expect(staffNavigationSections(menu)[0].items.find(item => item.href === path)?.permissionKeys).toEqual([]);
+  for (const role of ["admin", "staff", "approver", undefined]) {
+    expect(adminMenuModules(menu, role)).toEqual([events]);
+  }
+  expect(adminMenuModules([], "super_admin")).toEqual([]);
 });

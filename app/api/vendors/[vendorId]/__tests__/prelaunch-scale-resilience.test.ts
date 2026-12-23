@@ -109,15 +109,11 @@ describe('Pre-launch Batch 3: multi-outlet scale, voucher pagination/bulk cap, d
   });
 
   it('computes voucher status stats before applying the active status filter at runtime', async () => {
-    const past = '2020-01-01T00:00:00.000Z';
-    const future = '2030-01-01T00:00:00.000Z';
-    const voucherRows = [
-      { id: 'v1', code: 'ACT1', name: 'Active Deal', is_active: true, review_status: 'approved', vendor_review_status: 'approved', valid_from: null, valid_until: future, uses_count: 0, max_uses: 10 },
-      { id: 'v2', code: 'EXP1', name: 'Expired Deal', is_active: true, review_status: 'approved', vendor_review_status: 'approved', valid_from: null, valid_until: past, uses_count: 0, max_uses: 10 },
-      { id: 'v3', code: 'OFF1', name: 'Inactive Deal', is_active: false, review_status: 'approved', vendor_review_status: 'approved', valid_from: null, valid_until: future, uses_count: 0, max_uses: 10 },
-    ];
     const vouchersDb = {
-      from: vi.fn(() => makeQueryChain({ data: voucherRows, error: null })),
+      rpc: vi.fn().mockResolvedValue({
+        data: { items: [{ code: 'EXP1', status: 'expired' }], stats: { active: 1, expired: 1, inactive: 1 }, total: 1 },
+        error: null,
+      }),
     };
     mocks.authorizeVendor.mockResolvedValue({
       ok: true,
@@ -131,6 +127,9 @@ describe('Pre-launch Batch 3: multi-outlet scale, voucher pagination/bulk cap, d
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.data.items).toHaveLength(1);
+    expect(vouchersDb.rpc).toHaveBeenCalledWith('vendor_voucher_page', expect.objectContaining({
+      p_vendor: VENDOR_ID, p_outlets: null, p_status: 'expired', p_size: 10, p_page: 1,
+    }));
     expect(json.data.items[0].code).toBe('EXP1');
     expect(json.data.stats).toMatchObject({ active: 1, expired: 1, inactive: 1 });
   });
@@ -181,18 +180,8 @@ describe('Pre-launch Batch 3: multi-outlet scale, voucher pagination/bulk cap, d
   });
 
   it('validates MYT date filters, prevents [' + "'none'" + '] UUID crashes, and accepts seeded canonical UUIDs in bookings/slots/voucher analytics', async () => {
-    const gteCalls: Array<[string, unknown]> = [];
-    const lteCalls: Array<[string, unknown]> = [];
-    const eqCalls: Array<[string, unknown]> = [];
     const bookingDb = {
-      from: vi.fn(() => makeQueryChain(
-        { data: [], error: null, count: 0 },
-        {
-          onGte: (c, v) => gteCalls.push([c, v]),
-          onLte: (c, v) => lteCalls.push([c, v]),
-          onEq: (c, v) => eqCalls.push([c, v]),
-        },
-      )),
+      rpc: vi.fn().mockResolvedValue({ data: { ids: [], total: 0, stats: { confirmed: 5101 } }, error: null }),
     };
     mocks.authorizeVendor.mockResolvedValue({
       ok: true,
@@ -224,9 +213,11 @@ describe('Pre-launch Batch 3: multi-outlet scale, voucher pagination/bulk cap, d
       { params: Promise.resolve({ vendorId: VENDOR_ID }) },
     );
     expect(validBookingRes.status).toBe(200);
-    expect(gteCalls).toContainEqual(['booking_slots.starts_at', '2026-08-15T16:00:00.000Z']);
-    expect(lteCalls).toContainEqual(['booking_slots.starts_at', '2026-08-16T15:59:59.999Z']);
-    expect(eqCalls).toContainEqual(['id', SEEDED_BOOKING_ID]);
+    expect(bookingDb.rpc).toHaveBeenCalledWith('vendor_booking_page', expect.objectContaining({
+      p_from: '2026-08-15T16:00:00.000Z', p_to: '2026-08-16T15:59:59.999Z',
+      p_booking: SEEDED_BOOKING_ID, p_outlets: [OUTLET_ID], p_vendor: VENDOR_ID,
+    }));
+    expect((await validBookingRes.json()).data.stats.confirmed).toBe(5101);
 
     // Empty outletIds on slots must short-circuit without calling .from('booking_slots')
     const emptySlotsDb = { from: vi.fn() };

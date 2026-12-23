@@ -81,17 +81,19 @@ export async function POST(request: Request) {
   let voucher: Voucher | undefined;
   if (body.voucherCode) {
     const { data: voucherRow, error: voucherError } = await db.from('vouchers')
-      .select('id,code,name,voucher_type,discount_value,min_spend,max_uses,uses_count,valid_until,vendor_id,outlet_id,product_id,buy_quantity,free_quantity')
+      .select('id,code,name,voucher_type,discount_value,min_spend,max_uses,uses_count,valid_until,vendor_id,outlet_id,product_id,buy_quantity,free_quantity,platform_cap')
       // Exact match, like the checkout RPC's upper(trim(code)); .ilike would treat % _ * as wildcards.
       .eq('code', normalizeVoucherCode(body.voucherCode))
       .eq('is_active', true)
       .eq('review_status', 'approved')
+      .eq('vendor_review_status', 'approved')
       .in('redemption_mode', ['online', 'both'])
       .maybeSingle();
     if (voucherError) return privateCheckoutJson({ error: { code: 'VOUCHER_LOOKUP_FAILED', message: 'Unable to load voucher.' } }, { status: 500 });
     if (!voucherRow) return privateCheckoutJson({ error: 'Voucher is not available' }, { status: 422 });
     voucher = {
       id: voucherRow.id,
+      platformCap: voucherRow.platform_cap ?? undefined,
       code: voucherRow.code,
       name: voucherRow.name ?? undefined,
       type: voucherRow.voucher_type,
@@ -286,6 +288,9 @@ export async function POST(request: Request) {
   const pricedLines = candidateLines.filter((line) => line !== null);
   const lines = pricedLines.map(({ line }) => line);
   const totals = cartTotals(pricedLines.map(({ cartItem }) => cartItem), activities, voucher);
+  if (voucher?.platformCap && (totals.total <= 0 || totals.discount <= 0)) {
+    return privateCheckoutJson({ error: 'Platform vouchers require a positive discount and payable balance.' }, { status: 422 });
+  }
   if (voucher && totals.voucherError) return privateCheckoutJson({ error: totals.voucherError }, { status: 422 });
   if (
     body.expectedTotalRm !== undefined

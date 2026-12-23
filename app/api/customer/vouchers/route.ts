@@ -13,7 +13,9 @@ type EligibleProduct = { id: string; name: string; status: string | null; review
 type EligibleOfferRow = { outlet_id: string; product_id: string; status: string | null; products: Relation<EligibleProduct> };
 type VoucherRow = {
   id: string;
-  vendor_id: string;
+  vendor_id: string | null;
+  platform_cap: number | null;
+  is_active: boolean;
   outlet_id: string | null;
   code: string;
   name: string;
@@ -65,8 +67,10 @@ function mapVoucher(row: VoucherRow, claim: ClaimRow | undefined, eligibleProduc
       : [];
   return {
     id: row.id,
-    vendorId: row.vendor_id,
-    vendorName: vendor?.name ?? "Verified partner",
+    vendorId: row.vendor_id ?? "platform",
+    vendorName: row.vendor_id === null ? "MYLawatan" : vendor?.name ?? "Verified partner",
+    platformCap: row.platform_cap ?? undefined,
+    unavailable: !row.is_active,
     vendorLogoUrl: vendorImageUrl(vendor?.logo_url),
     vendorCoverUrl: vendorImageUrl(vendor?.cover_url),
     outletId: row.outlet_id,
@@ -96,7 +100,7 @@ function mapVoucher(row: VoucherRow, claim: ClaimRow | undefined, eligibleProduc
       claimedAt: claim.claimed_at,
       redeemedAt: claim.redeemed_at,
       expiresAt: claim.expires_at,
-      storeToken: claim.status === "claimed" && ["in_store", "both"].includes(row.redemption_mode)
+      storeToken: row.is_active && claim.status === "claimed" && ["in_store", "both"].includes(row.redemption_mode)
         ? signVoucherStoreToken({ claimId: claim.id, voucherId: row.id, outletId: row.outlet_id, exp: Math.floor(new Date(claim.expires_at ?? row.valid_until ?? Date.now() + 86_400_000).getTime() / 1000) })
         : undefined,
     } : null,
@@ -128,9 +132,13 @@ export async function GET(request: Request) {
 
   const nowIso = new Date().toISOString();
   const voucherQuery = db.from("vouchers")
-    .select("id,vendor_id,outlet_id,product_id,code,name,voucher_type,discount_value,min_spend,valid_from,valid_until,claim_from,claim_until,max_uses,uses_count,reserved_uses,redemption_mode,vendors(id,name,logo_url,cover_url),outlets(id,name,city,state,status,review_status,outlet_pages(hero_url),media_assets(url,alt_text,media_type,sort_order)),products(id,name,status,review_status,cover_url,outlet_offers(outlet_id,status,outlets(id,name,city,state,outlet_pages(hero_url),media_assets(url,alt_text,media_type,sort_order))))");
+    .select("id,vendor_id,platform_cap,is_active,outlet_id,product_id,code,name,voucher_type,discount_value,min_spend,valid_from,valid_until,claim_from,claim_until,max_uses,uses_count,reserved_uses,redemption_mode,vendors(id,name,logo_url,cover_url),outlets(id,name,city,state,status,review_status,outlet_pages(hero_url),media_assets(url,alt_text,media_type,sort_order)),products(id,name,status,review_status,cover_url,outlet_offers(outlet_id,status,outlets(id,name,city,state,outlet_pages(hero_url),media_assets(url,alt_text,media_type,sort_order))))");
   const filteredVoucherQuery = tab === "deals"
     ? voucherQuery
+      .is("vendor_id", null)
+      .eq("platform_state", "published")
+      .lte("valid_from", nowIso)
+      .eq("vendor_review_status", "approved")
       .eq("is_active", true)
       .eq("review_status", "approved")
       .eq("is_claimable", true)
@@ -154,7 +162,7 @@ export async function GET(request: Request) {
     return true;
   });
 
-  const vendorIds = [...new Set(visibleRows.map((row) => row.vendor_id).filter(Boolean))];
+  const vendorIds = [...new Set(visibleRows.map((row) => row.vendor_id).filter((id): id is string => Boolean(id)))];
   const { data: managedPlaces, error: managedPlacesError } = vendorIds.length
     ? await db.from("places").select("managed_by_vendor_id,name,image_url").in("managed_by_vendor_id", vendorIds).eq("level", "poi").eq("status", "active")
     : { data: [], error: null };
@@ -187,7 +195,7 @@ export async function GET(request: Request) {
 
   const vouchers = visibleRows
     .filter((row) => !row.outlet_id || (relation((row as unknown as VoucherRow).outlets)?.status === "active" && relation((row as unknown as VoucherRow).outlets)?.review_status === "approved"))
-    .map((row) => mapVoucher(row as unknown as VoucherRow, claimByVoucher.get(row.id), eligibleProductsByOutlet, managedPlaceImagesByVendor.get(row.vendor_id) ?? []));
+    .map((row) => mapVoucher(row as unknown as VoucherRow, claimByVoucher.get(row.id), eligibleProductsByOutlet, managedPlaceImagesByVendor.get(row.vendor_id ?? "") ?? []));
   return apiOk({
     tab,
     vouchers: tab === "mine"

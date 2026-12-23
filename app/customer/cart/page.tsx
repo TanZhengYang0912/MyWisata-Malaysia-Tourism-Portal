@@ -44,6 +44,7 @@ function voucherDiscountLabel(voucher: Voucher, t: CustomerTranslator) {
 }
 
 function resolveVoucherScopeLabel(voucher: Voucher, outlets: Map<string, Outlet>, activities: Activity[], t: CustomerTranslator) {
+  if (voucher.platformCap) return t("ui.voucherHub.platform", { ns: "customer" });
   const outletName = voucher.outletId ? outlets.get(voucher.outletId)?.name : undefined;
   const partnerName = voucher.vendorId
     ? [...outlets.values()].find((outlet) => outlet.vendorId === voucher.vendorId)?.vendorName
@@ -136,7 +137,6 @@ export default function CartPage() {
 
   useEffect(() => {
     getOutlets().then((list) => setOutlets(new Map(list.map((o) => [o.id, o]))));
-    getVouchers().then(setVouchers).catch(() => setVouchers([]));
   }, []);
 
   useEffect(() => {
@@ -283,6 +283,16 @@ export default function CartPage() {
       .map((item) => item.outletId ? outlets.get(item.outletId)?.vendorId : undefined)
       .filter((vendorId): vendorId is string => Boolean(vendorId)),
   ), [outlets, voucherValidationItems]);
+
+  const vendorKey = [...selectedVendorIds].sort().join(",");
+  useEffect(() => {
+    if (!currentUser || !vendorKey) return;
+    const controller = new AbortController();
+    getVouchers(vendorKey.split(","), controller.signal)
+      .then((list) => { if (!controller.signal.aborted) setVouchers(list); })
+      .catch(() => { if (!controller.signal.aborted) setVouchers([]); });
+    return () => controller.abort();
+  }, [currentUser, vendorKey]);
 
   const candidateVouchers = useMemo(() => {
     const selectedProductIds = new Set(voucherValidationItems.map((item) => item.productId));

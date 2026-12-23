@@ -8,7 +8,7 @@ import { useRequireRole } from "@/components/providers/auth";
 import { createClient } from "@/lib/supabase/client";
 import { useTranslation } from "react-i18next";
 import { GlobalCommandPalette } from "@/components/shared/global-command-palette";
-import { staffCommandModules, staffNavigationSections, type StaffNavigationItem } from "@/lib/staff-permissions/navigation";
+import { adminMenuModules, staffCommandModules, staffNavigationSections, type StaffNavigationItem } from "@/lib/staff-permissions/navigation";
 import { useCommandShortcutLabel } from "@/components/shared/command-shortcut";
 import { PortalSidebar, type PortalSidebarSection } from "@/components/layout/portal-sidebar";
 import { NotificationBell } from "@/components/shared/notification-bell";
@@ -71,15 +71,16 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     }
   }, [pathname]);
 
-  const dynamicNavigation = useMemo(() => staffNavigationSections(staffModules), [staffModules]);
-  const commandModules = useMemo(() => staffCommandModules(staffModules), [staffModules]);
+  const menuModules = useMemo(() => adminMenuModules(staffModules, currentUser?.role), [staffModules, currentUser?.role]);
+  const dynamicNavigation = useMemo(() => staffNavigationSections(menuModules), [menuModules]);
+  const commandModules = useMemo(() => staffCommandModules(menuModules), [menuModules]);
   const aiAssistantModule = useMemo(
     () => staffModules.find((staffModule) => staffModule.key === "ai_assistant") ?? null,
     [staffModules],
   );
   const navigationHrefs = useMemo(
-    () => staffModules.map((staffModule) => staffModule.href),
-    [staffModules],
+    () => menuModules.map((staffModule) => staffModule.href),
+    [menuModules],
   );
   // /admin/security is where unverified staff sessions are sent to enter their
   // authenticator code (lib/supabase/proxy.ts), so it is open to every staff role.

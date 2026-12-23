@@ -28,10 +28,12 @@ function query(data?: unknown) {
   };
 }
 
+const rpc = vi.fn();
+
 function access(isOutletManager: boolean) {
   authorizeVendor.mockResolvedValue({
     ok: true,
-    access: { userId: isOutletManager ? 'manager' : 'owner', isOutletManager, outletIds: [outletId], serviceDb: { from } },
+    access: { userId: isOutletManager ? 'manager' : 'owner', isOutletManager, outletIds: [outletId], serviceDb: { from, rpc } },
   });
 }
 
@@ -98,16 +100,45 @@ describe('regular voucher moderation through vendor routes', () => {
 
   it('lets the Vendor Owner publish the reviewed version of a manager voucher', async () => {
     access(false);
-    const update = query({ id: voucherId, is_active: true });
     from.mockReturnValueOnce(query({ owner_id: 'owner' }))
-      .mockReturnValueOnce(query({ ...voucherSnapshot, vendor_review_status: 'pending', is_active: false }))
-      .mockReturnValueOnce(update)
-      .mockReturnValueOnce(query());
-    const response = await reviewVoucher(request('PATCH', { action: 'approve' }), { params: Promise.resolve({ vendorId, voucherId }) });
+      .mockReturnValueOnce(query({ ...voucherSnapshot, vendor_review_status: 'pending', is_active: false }));
+    rpc.mockResolvedValue({ data: { id: voucherId, is_active: true }, error: null });
+    const response = await reviewVoucher(request('PATCH', { action: 'approve', version }), { params: Promise.resolve({ vendorId, voucherId }) });
     expect(response.status).toBe(200);
     expect(authorizeVendor).toHaveBeenCalledWith(vendorId, ['vendor_owner'], { requireApproved: true });
-    expect(update.update).toHaveBeenCalledWith(expect.objectContaining({ vendor_review_status: 'approved', is_active: true }));
-    expect(update.eq).toHaveBeenCalledWith('updated_at', version);
-    expect(auditAndNotify).toHaveBeenCalledOnce();
+    expect(rpc).toHaveBeenCalledWith('review_vendor_voucher_atomic', {
+      p_actor: 'owner', p_vendor: vendorId, p_voucher: voucherId, p_action: 'approve', p_version: version, p_note: null,
+    });
+    expect(auditAndNotify).not.toHaveBeenCalled();
+  });
+
+  it('checks the version shown to the owner even if terms changed before PATCH', async () => {
+    access(false);
+    from.mockReturnValueOnce(query({ owner_id: 'owner' }))
+      .mockReturnValueOnce(query({ ...voucherSnapshot, updated_at: '2026-12-12T00:00:00Z', vendor_review_status: 'pending' }));
+    rpc.mockResolvedValue({ data: null, error: { message: 'voucher_review_conflict' } });
+    const response = await reviewVoucher(request('PATCH', { action: 'approve', version }), { params: Promise.resolve({ vendorId, voucherId }) });
+    expect(rpc).toHaveBeenCalledWith('review_vendor_voucher_atomic', expect.objectContaining({ p_version: version }));
+    expect(response.status).toBe(409);
+  });
+
+  it.each([['voucher_review_conflict', 409], ['vendor_scope_changed', 403], ['audit_unavailable', 503]])(
+    'does not report success after %s', async (message, status) => {
+      access(false);
+      from.mockReturnValueOnce(query({ owner_id: 'owner' }))
+        .mockReturnValueOnce(query({ ...voucherSnapshot, vendor_review_status: 'pending' }));
+      rpc.mockResolvedValue({ data: null, error: { message } });
+      const response = await reviewVoucher(request('PATCH', { action: 'reject', version }), { params: Promise.resolve({ vendorId, voucherId }) });
+      expect(response.status).toBe(status);
+      expect(rpc).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('rejects a cap below committed and reserved uses', async () => {
+    access(false);
+    from.mockReturnValueOnce(query({ ...voucherSnapshot, uses_count: 2, reserved_uses: 1 }));
+    const response = await PATCH(request('PATCH', { maxUses: 2 }), { params: Promise.resolve({ vendorId, voucherId }) });
+    expect(response.status).toBe(409);
+    expect(from).toHaveBeenCalledOnce();
   });
 });
