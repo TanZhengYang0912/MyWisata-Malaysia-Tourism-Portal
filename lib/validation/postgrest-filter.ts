@@ -1,3 +1,5 @@
+import { databaseUuidSchema } from './uuid';
+
 // Helpers for putting user input into Supabase (PostgREST) filters safely.
 //
 // Supabase sends values separately from SQL, so classic SQL injection is not
@@ -31,4 +33,19 @@ export function normalizeVoucherCode(value: string): string {
 /** Emails are stored lowercase; use with .eq() for an exact, case-insensitive lookup. */
 export function normalizeEmail(value: string): string {
   return value.trim().toLowerCase();
+}
+
+/** Only server time and a validated database ID may enter these raw PostgREST filters. */
+export function voucherWindowFilters(now = new Date()) {
+  const iso = now.toISOString();
+  return {
+    started: `valid_from.is.null,valid_from.lte.${iso}`,
+    unexpired: `valid_until.is.null,valid_until.gt.${iso}`,
+    claimStarted: `claim_from.is.null,claim_from.lte.${iso}`,
+    claimOpen: `claim_until.is.null,claim_until.gt.${iso}`,
+  };
+}
+
+export function voucherOutletFilter(outletId: string) {
+  return `outlet_id.is.null,outlet_id.eq.${databaseUuidSchema.parse(outletId)}`;
 }

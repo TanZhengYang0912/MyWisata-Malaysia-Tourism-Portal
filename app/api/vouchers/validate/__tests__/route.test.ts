@@ -19,7 +19,7 @@ function query(data: unknown) {
 
 const voucherBase = {
   id: "voucher-a", vendor_id: "vendor-a", outlet_id: null, product_id: null,
-  code: "SAVE10", is_active: true, review_status: "approved", redemption_mode: "online",
+  code: "SAVE10", is_active: true, review_status: "approved", vendor_review_status: "approved", redemption_mode: "online",
   valid_from: null, valid_until: "2026-12-31", max_uses: null, uses_count: 0, reserved_uses: 0,
   per_customer_limit: null, min_spend: 0, voucher_type: "percent", discount_value: 10,
 };
@@ -96,28 +96,18 @@ describe("POST voucher validation", () => {
     expect((await response.json()).data).toMatchObject({ valid: false, reason: expect.stringContaining("per-customer limit") });
   });
 
-  it("counts active voucher_holds in fallback mode when RPC is unavailable", async () => {
+  it("does not approve a discount if cross-channel usage is unavailable", async () => {
     const { createClient } = await import("@/lib/supabase/server");
-    const countQuery = (count: number) => {
-      const result = Promise.resolve({ count, error: null });
-      const builder: Record<string, unknown> = {};
-      for (const method of ["select", "eq"]) builder[method] = vi.fn(() => builder);
-      builder.then = result.then.bind(result);
-      return builder;
-    };
     vi.mocked(createClient).mockResolvedValueOnce({
       auth: { getUser: vi.fn(async () => ({ data: { user: { id: "customer-a" } } })) },
+      rpc: vi.fn(async () => ({ data: null, error: { message: "offline" } })),
       from: (table: string) => table === "vouchers"
         ? query({ ...voucherBase, per_customer_limit: 1 })
         : table === "products"
           ? query([{ id: "00000000-0000-4000-8000-000000000001", vendor_id: "vendor-a", outlet_id: "00000000-0000-4000-8000-000000000011", outlet_offers: [] }])
           : table === "outlets"
             ? query([{ id: "00000000-0000-4000-8000-000000000011", vendor_id: "vendor-a" }])
-            : table === "voucher_redemptions"
-              ? countQuery(0)
-              : table === "voucher_holds"
-                ? countQuery(1)
-                : query([]),
+            : query([]),
     } as never);
 
     const response = await POST(new Request("http://localhost/api/vouchers/validate", {
@@ -128,7 +118,7 @@ describe("POST voucher validation", () => {
       }),
     }));
 
-    expect((await response.json()).data).toMatchObject({ valid: false, reason: expect.stringContaining("per-customer limit") });
+    expect(response.status).toBe(503);
   });
 });
 

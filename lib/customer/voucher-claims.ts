@@ -11,6 +11,8 @@ export interface CustomerVoucherClaim {
 }
 
 export interface CustomerVoucher {
+  platformCap?: number;
+  unavailable?: boolean;
   id: string;
   vendorId: string;
   vendorName: string;

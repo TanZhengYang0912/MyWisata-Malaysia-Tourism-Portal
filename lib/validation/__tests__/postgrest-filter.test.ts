@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { normalizeEmail, normalizeVoucherCode, postgrestSearchTerm } from '@/lib/validation/postgrest-filter';
+import { normalizeEmail, normalizeVoucherCode, postgrestSearchTerm, voucherWindowFilters, voucherOutletFilter } from '@/lib/validation/postgrest-filter';
 
 describe('postgrestSearchTerm', () => {
   it('cannot add conditions to an .or() filter string', () => {
@@ -65,5 +65,18 @@ describe('.or() filter strings', () => {
       offenders.push(rel);
     }
     expect(offenders).toEqual([]);
+  });
+});
+
+it('restricts voucher filters to a database UUID and ISO dates', () => {
+  const id = '00000000-0000-0000-0000-000000000001';
+  expect(voucherOutletFilter(id)).toBe(`outlet_id.is.null,outlet_id.eq.${id}`);
+  expect(() => voucherOutletFilter(id + ',is_active.eq.false')).toThrow();
+  const now = new Date('2030-01-01T00:00:00Z');
+  expect(voucherWindowFilters(now)).toEqual({
+    started: 'valid_from.is.null,valid_from.lte.2030-01-01T00:00:00.000Z',
+    unexpired: 'valid_until.is.null,valid_until.gt.2030-01-01T00:00:00.000Z',
+    claimStarted: 'claim_from.is.null,claim_from.lte.2030-01-01T00:00:00.000Z',
+    claimOpen: 'claim_until.is.null,claim_until.gt.2030-01-01T00:00:00.000Z',
   });
 });

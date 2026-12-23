@@ -13,6 +13,7 @@ import {
   vendorRegisterSchema,
   vendorUpdateSchema,
   voucherCreateSchema,
+  voucherUpdateSchema,
   voucherValidateSchema,
 } from '@/lib/validation/vendor-schemas';
 
@@ -238,6 +239,22 @@ describe('voucherCreateSchema', () => {
     validFrom: '2026-07-31T11:33:00.000Z',
     validUntil: '2026-08-23T11:29:00.000Z',
   };
+
+  it.each([
+    { discountValue: -1 }, { discountValue: 0 }, { discountValue: 0.001 },
+    { discountValue: Infinity }, { discountValue: NaN }, { minSpend: -0.01 },
+    { maxUses: -1 }, { maxUses: 0 }, { maxUses: 1.5 }, { perCustomerLimit: 0 },
+    { buyQuantity: -1 }, { freeQuantity: 0 },
+  ])('rejects invalid creation and edit terms %o', (terms) => {
+    expect(voucherCreateSchema.safeParse({ ...validVoucher, ...terms }).success).toBe(false);
+    expect(voucherUpdateSchema.safeParse(terms).success).toBe(false);
+  });
+
+  it.each([[0.01, true], [100, true], [100.01, false]] as const)('checks percentage %s', (value, success) => {
+    expect(voucherCreateSchema.safeParse({
+      ...validVoucher, voucherType: 'percent', discountValue: value, minSpend: 0,
+    }).success).toBe(success);
+  });
 
   it('rejects an end date that is not after the start date', () => {
     const result = voucherCreateSchema.safeParse({

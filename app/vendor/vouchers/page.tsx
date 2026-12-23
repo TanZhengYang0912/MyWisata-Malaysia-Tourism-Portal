@@ -56,7 +56,7 @@ import { MobileFilterToggle } from '@/components/vendor/compact-filter-bar';
 import { VendorListFilters } from '@/components/vendor/vendor-list-filters';
 import { VendorMobileRecordCard } from '@/components/vendor/mobile-record-card';
 
-interface VoucherData { id: string; code: string; name: string; voucher_type: string; discount_value: number; min_spend: number; max_uses: number | null; uses_count: number; valid_from: string | null; valid_until: string | null; is_active: boolean; status: string; vendor_review_status?: string | null; buy_quantity?: number | null; free_quantity?: number | null; product_id?: string | null; outlets?: { id?: string; name?: string; city?: string; state?: string } | null }
+interface VoucherData { id: string; updated_at: string; code: string; name: string; voucher_type: string; discount_value: number; min_spend: number; max_uses: number | null; uses_count: number; valid_from: string | null; valid_until: string | null; is_active: boolean; status: string; vendor_review_status?: string | null; buy_quantity?: number | null; free_quantity?: number | null; product_id?: string | null; outlets?: { id?: string; name?: string; city?: string; state?: string } | null }
 interface VoucherAnalytics { voucherId: string; code: string; name: string; outletName: string; views: number; entries: number; applies: number; redemptions: number; uniqueCustomers: number; redemptionRate: number | null; discount: number; revenue: number; revenueImpact: number }
 interface OutletOption { id: string; name: string; coverUrl?: string | null }
 interface ProductOption { id: string; name: string }
@@ -234,7 +234,7 @@ export default function VendorVouchersPage() {
   async function reviewVoucher(voucher: VoucherData, action: 'approve' | 'reject') {
     if (!vendorId) return;
     try {
-      const response = await fetch(`/api/vendors/${vendorId}/vouchers/${voucher.id}/review`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) });
+      const response = await fetch(`/api/vendors/${vendorId}/vouchers/${voucher.id}/review`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, version: voucher.updated_at }) });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error?.message || t('ui.vouchers.reviewFailed'));
       await loadVouchers(pagination.page);

@@ -50,37 +50,17 @@ export async function POST(request: Request, { params }: Props) {
   if (!parsed.ok) return parsed.response;
   const body = parsed.data;
 
-  // If setting as default, unset other defaults
-  if (body.isDefault) {
-    await supabase
-      .from('product_variants')
-      .update({ is_default: false })
-      .eq('product_id', productId);
+  const { data, error } = await supabase.rpc('write_vendor_variant_atomic', {
+    p_vendor: vendorId, p_actor: access.access.userId, p_outlet: productOutlet.id,
+    p_product: productId, p_variant: null, p_body: body,
+  });
+  if (error?.message === 'vendor_scope_changed') return apiFail('FORBIDDEN', 'Outlet permission changed', 403);
+  if (error?.message === 'variant_not_found') return apiFail('NOT_FOUND', 'Product not found', 404);
+  if (error?.message === 'invalid_variant_price') return apiFail('VALIDATION_FAILED', 'Final price cannot be negative', 422);
+  if (error || !data?.variant) {
+    console.error('[variants] create failed:', error?.code);
+    return apiFail('DB_ERROR', 'Unable to confirm variant creation. Refresh before retrying.', 503);
   }
-
-  const { data: variant, error } = await supabase.from('product_variants').insert({
-    product_id: productId,
-    name: body.name,
-    price_offset: body.priceOffset,
-    is_default: body.isDefault,
-    sku: body.sku ?? null,
-  }).select().single();
-
-  if (error) {
-    console.error('[variants] create failed:', error.message);
-    return apiFail('DB_ERROR', 'Unable to create variant.', 400);
-  }
-
-  // Create inventory for non-booking products
-  if (!product.requires_booking && variant) {
-    await supabase.from('inventory').insert({
-      variant_id: variant.id,
-      outlet_id: productOutlet.id,
-      quantity: 0,
-      reserved: 0,
-    });
-  }
-
   revalidatePublicCatalogue({ activities: true, outlets: true });
-  return apiOk(variant, { status: 201 });
+  return apiOk(data.variant, { status: 201 });
 }

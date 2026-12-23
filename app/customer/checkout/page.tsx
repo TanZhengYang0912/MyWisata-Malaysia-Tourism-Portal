@@ -278,19 +278,23 @@ export default function CheckoutPage() {
 
   useEffect(() => {
     if (!currentUser || !voucher || !pricingReady || voucherInvalid) return;
-    let active = true;
+    const controller = new AbortController();
+    const productIds = selectedItems.map((row) => row.activityId);
+    const now = new Date();
     const vendorIds = [...new Set(selectedItems.map((item) => activities.find((candidate) => candidate.id === item.activityId)?.vendorId).filter((id): id is string => Boolean(id)))];
     const items = selectedItems.map((item) => {
       const activity = activities.find((candidate) => candidate.id === item.activityId);
       const slot = item.slotId ? slotsById.get(item.slotId) : undefined;
-      const line = activity ? resolveCartLinePrice(activity, item, { now: new Date(), productIds: selectedItems.map((row) => row.activityId), slotPriceOverride: slot?.priceOverride }) : null;
+      const line = activity ? resolveCartLinePrice(activity, item, { now, productIds, slotPriceOverride: slot?.priceOverride }) : null;
       return {
         productId: item.activityId,
-        vendorId: activity?.vendorId,
-        subtotal: (line?.available ? line.unitPrice : 0) * item.qty,
+        outletId: item.outletId ?? activity?.outletId,
+        quantity: item.qty,
+        unitPrice: line?.available ? line.unitPrice : 0,
       };
     });
     fetch("/api/vouchers/validate", {
+      signal: controller.signal,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -303,14 +307,14 @@ export default function CheckoutPage() {
     })
       .then((res) => (res.ok ? res.json() : null))
       .then((body: { data?: { valid?: boolean } } | null) => {
-        if (!active || !body?.data) return;
+        if (controller.signal.aborted || !body?.data) return;
         if (body.data.valid === false) {
           setVoucherInvalid(true);
           setVoucher(undefined);
         }
       })
       .catch(() => undefined);
-    return () => { active = false; };
+    return () => controller.abort();
   }, [activities, currentUser, pricingReady, selectedItems, slotsById, subtotal, voucher, voucherInvalid]);
 
   if (toyyibPayReturned) {
@@ -468,8 +472,8 @@ export default function CheckoutPage() {
       const checkoutRequest = {
         selectedKeys: [...selectedKeys],
         expectedTotalRm,
-        voucherCode: currentUser ? voucherCode : null,
-        claimId: currentUser ? claimId : null,
+        voucherCode: currentUser && !voucherInvalid ? voucherCode : null,
+        claimId: currentUser && !voucherInvalid ? claimId : null,
         contact: contactValidation.data,
         foodServiceModes: foodOutletGroups.map(({ outletId }) => ({ outletId, mode: foodModeByOutlet[outletId]! })),
         paymentMethod,

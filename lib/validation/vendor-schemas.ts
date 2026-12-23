@@ -557,7 +557,7 @@ export const voucherValidateSchema = z.object({
   items: z.array(z.object({
     productId: uuid,
     outletId: uuid.optional(),
-    quantity: z.number().int().positive(),
+    quantity: z.number().int().positive().max(999_999),
     unitPrice: rmMoney,
   })).max(100).optional(),
 }).strict();

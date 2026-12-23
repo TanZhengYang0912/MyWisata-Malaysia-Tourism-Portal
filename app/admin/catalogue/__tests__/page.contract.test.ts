@@ -51,3 +51,12 @@ describe('catalogue mobile review cards', () => {
     expect(pageSource).toContain('lg:hidden');
   });
 });
+
+it('keeps a single tracked refresh and scopes published voucher lookup to its queue', () => {
+  expect(pageSource.match(/actions\.refresh/g)).toHaveLength(1);
+  expect(pageSource).toContain('onClick={reviewRefresh.refresh}');
+  expect(pageSource).not.toContain('AdminMetricGrid');
+  expect(pageSource).toContain("{filter === 'voucher' && (");
+  expect(pageSource).toContain('lookupRequest.current?.abort()');
+  expect(pageSource).toContain('/admin/catalogue/hotel-amenities');
+});

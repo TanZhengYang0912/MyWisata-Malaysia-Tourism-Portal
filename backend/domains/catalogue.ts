@@ -3,7 +3,8 @@ import { getOutletStock } from '@/lib/vendor/product-scope';
 // Owner: Member 2 / catalogue side (Vendor/Outlet/Product)
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/backend/supabase";
-import { postgrestSearchTerm } from "@/lib/validation/postgrest-filter";
+import { isDatabaseUuid } from "@/lib/validation/uuid";
+import { normalizeVoucherCode, postgrestSearchTerm } from "@/lib/validation/postgrest-filter";
 import { haversineKm } from "@/backend/core/helpers";
 import type { Activity, BookingSlot, ComputedActivity, OperatingHourWeekday, OperatingHours, Outlet, PlaceLocation, PriceRule, ProductReview, TripDiscoveryActivity, VendorSummary, Voucher } from "@/backend/core/types";
 import type { ReviewMetric } from "@/backend/domains/review-metrics";
@@ -1483,12 +1484,14 @@ export async function searchTripActivities(
 
 // ─── Vouchers ───────────────────────────────────────────────────────────────
 function mapVoucher(row: {
+  platform_cap?: number | null;
   id: string; vendor_id: string; outlet_id: string | null; code: string; name?: string | null; voucher_type: string; discount_value: number; min_spend: number | null;
   max_uses: number | null; uses_count: number; per_customer_limit?: number | null; valid_until: string | null;
   product_id?: string | null; buy_quantity?: number | null; free_quantity?: number | null;
 }): Voucher {
   return {
     id: row.id,
+    platformCap: row.platform_cap ?? undefined,
     vendorId: row.vendor_id,
     outletId: row.outlet_id ?? undefined,
     code: row.code,
@@ -1506,14 +1509,23 @@ function mapVoucher(row: {
   };
 }
 
-export async function getVouchers(): Promise<Voucher[]> {
-  const { data, error } = await supabase.from("vouchers").select("*").eq("is_active", true).eq("review_status", "approved").in("redemption_mode", ["online", "both"]);
+const voucherColumns = "id,vendor_id,outlet_id,product_id,code,name,voucher_type,discount_value,platform_cap,min_spend,max_uses,uses_count,per_customer_limit,valid_until,buy_quantity,free_quantity";
+
+export async function getVouchers(vendorIds: string[], signal: AbortSignal): Promise<Voucher[]> {
+  const ids = vendorIds.filter(isDatabaseUuid);
+  if (!ids.length) return [];
+  const now = new Date().toISOString();
+  const { data, error } = await supabase.from("vouchers").select(voucherColumns)
+    .eq("is_active", true).eq("review_status", "approved").eq("vendor_review_status", "approved").in("redemption_mode", ["online", "both"])
+    .or(`vendor_id.is.null,vendor_id.in.(${ids.join(",")})`)
+    .or(`valid_from.is.null,valid_from.lte.${now}`).or(`valid_until.is.null,valid_until.gt.${now}`)
+    .order("valid_until").order("id").limit(100).abortSignal(signal);
   if (error) throw error;
   return (data ?? []).map(mapVoucher);
 }
 
 export async function getVoucherByCode(code: string): Promise<Voucher | undefined> {
-  const { data, error } = await supabase.from("vouchers").select("*").ilike("code", code).eq("is_active", true).eq("review_status", "approved").in("redemption_mode", ["online", "both"]).maybeSingle();
+  const { data, error } = await supabase.from("vouchers").select(voucherColumns).eq("code", normalizeVoucherCode(code)).eq("is_active", true).eq("review_status", "approved").eq("vendor_review_status", "approved").in("redemption_mode", ["online", "both"]).maybeSingle();
   if (error) throw error;
   return data ? mapVoucher(data) : undefined;
 }

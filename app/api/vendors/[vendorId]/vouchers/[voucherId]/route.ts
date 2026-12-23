@@ -33,6 +33,9 @@ export async function PATCH(request: Request, { params }: Props) {
   if (access.access.isOutletManager && body.isActive !== undefined) {
     return apiFail('FORBIDDEN', 'Voucher activation is available after HQ approval', 403);
   }
+  if (body.maxUses != null && body.maxUses < Number(existing.uses_count ?? 0) + Number(existing.reserved_uses ?? 0)) {
+    return apiFail('INVALID_STATE', 'Usage limit cannot be below used and reserved vouchers', 409);
+  }
   const updateData: Record<string, unknown> = {};
   if (body.name !== undefined) updateData.name = body.name;
   if (body.discountValue !== undefined) updateData.discount_value = body.discountValue;

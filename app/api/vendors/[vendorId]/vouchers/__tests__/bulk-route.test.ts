@@ -86,6 +86,14 @@ describe('POST /api/vendors/[vendorId]/vouchers/bulk', () => {
     fixtures.outletIds = [OUTLET_ID];
   });
 
+  it.each(['fixed,-1,1,0', 'percent,101,1,0', 'fixed,0,1,0', 'fixed,5,-1,0', 'fixed,5,1,-1'])(
+    'rejects invalid CSV terms %s without inserting a voucher', async (terms) => {
+      const result = await upload('code,name,voucherType,discountValue,maxUses,minSpend\nQA10,QA offer,' + terms);
+      expect(result.status).toBe(400);
+      expect(fixtures.inserted).toEqual([]);
+    },
+  );
+
   it.each([
     ['outlet manager', true, 'pending'],
     ['vendor owner', false, 'approved'],

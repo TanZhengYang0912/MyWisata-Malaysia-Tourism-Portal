@@ -17,6 +17,17 @@ const now = new Date("2026-07-10T00:00:00Z");
 describe("validateVoucher", () => {
   const base: Voucher = { id: "v1", code: "TEST", type: "percent", value: 10, minSpend: 0, usageCap: 10, usageCount: 0, expiresAt: "2026-12-31" };
 
+  it.each([-1, 0, 100.01, NaN, Infinity])("rejects invalid percent %s without changing the payable amount", (value) => {
+    const voucher = { ...base, value };
+    expect(validateVoucher(voucher, 50, now).ok).toBe(false);
+    expect(voucherDiscount(voucher, 50)).toBe(0);
+  });
+
+  it("rejects negative fixed amounts and invalid BOGO quantities", () => {
+    expect(voucherDiscount({ ...base, type: "fixed", value: -5 }, 20)).toBe(0);
+    expect(validateVoucher({ ...base, type: "bogo", buyQuantity: -1, freeQuantity: 1 }, 20, now).ok).toBe(false);
+  });
+
   it("accepts a valid voucher", () => {
     expect(validateVoucher(base, 100, now)).toEqual({ ok: true });
   });

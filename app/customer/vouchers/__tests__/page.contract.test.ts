@@ -74,8 +74,8 @@ describe("customer voucher hub UI contract", () => {
 
   it("explains why the browse list is empty without inventing partner data", () => {
     const source = read("app/customer/vouchers/voucher-hub-client.tsx");
-    expect(source).toContain('tab === "mine" ? "ui.voucherHub.emptyMineTitle" : "ui.voucherHub.emptyDealsTitle"');
-    expect(source).toContain('tab === "mine" ? "ui.voucherHub.emptyMineDescription" : "ui.voucherHub.emptyDealsDescription"');
+    expect(source).toContain('tab === "deals" ? "ui.voucherHub.quiet" : "ui.voucherHub.emptyMineTitle"');
+    expect(source).toContain('ui.voucherHub.resetSearch');
   });
 
   it("adds a customer voucher route to the account navigation", () => {

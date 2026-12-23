@@ -67,7 +67,8 @@ describe('admin navigation shell', () => {
   });
 
   it('shows content-review queues only to content reviewers and withdrawals only to wallet approvers', () => {
-    expect(layoutSource).toContain('staffNavigationSections(staffModules)');
+    expect(layoutSource).toContain('adminMenuModules(staffModules, currentUser?.role)');
+    expect(layoutSource).toContain('staffNavigationSections(menuModules)');
     expect(layoutSource).not.toContain('CONTENT_REVIEW_ROLES');
     expect(layoutSource).not.toContain('WITHDRAWAL_REVIEW_ROLES');
     expect(moduleMigrationSource).toContain("('kyc_review', 'admin', TRUE)");

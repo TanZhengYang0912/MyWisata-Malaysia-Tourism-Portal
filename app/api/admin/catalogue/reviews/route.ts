@@ -33,6 +33,7 @@ export async function GET(request: Request) {
     const { data: voucher, error: voucherError } = await db.from('vouchers')
       .select('id,code,name,vendor_id,created_at,updated_at')
       .eq('code', voucherCode)
+      .not('vendor_id', 'is', null)
       .eq('review_status', 'approved')
       .maybeSingle();
     if (voucherError) return apiFail('DB_ERROR', 'Unable to look up the voucher', 500);
