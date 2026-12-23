@@ -178,7 +178,7 @@ export function NotificationCenter({ scope = "customer", vendorId = null, catego
                 role="tab"
                 aria-selected={active}
                 onClick={() => setFilter(tab.value)}
-                className={`relative cursor-pointer whitespace-nowrap pb-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${
+                className={`relative cursor-pointer whitespace-nowrap -mt-1 pb-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${
                   active
                     ? "font-semibold text-primary"
                     : "font-medium text-muted-foreground hover:text-foreground"
@@ -196,7 +196,7 @@ export function NotificationCenter({ scope = "customer", vendorId = null, catego
         <button
           type="button"
           onClick={() => void markAll()}
-          className="mb-2 inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+          className="mb-2 inline-flex shrink-0 sm:-mt-2 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
         >
           <CheckReadIcon size={15} aria-hidden />
           <span>{t("notifications.markAllAsRead")}</span>

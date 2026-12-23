@@ -184,7 +184,7 @@ export function PlaceCommunitySection({ placeId }: { placeId: string }) {
       <CustomerSectionHeader
         id="local-notes-heading"
         title={t("ui.place.localNotes.title")}
-        className="flex-nowrap"
+        className="flex-nowrap items-center pb-3.5"
         action={
           <>
             {total >= 2 && (

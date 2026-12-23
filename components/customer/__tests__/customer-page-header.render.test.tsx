@@ -2,6 +2,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
+  CUSTOMER_ROW_CLASS,
   CustomerCardGrid,
   CustomerField,
   CustomerPageHeader,
@@ -23,11 +24,36 @@ describe("customer page header", () => {
   it("adds nothing under the line when there are no details or buttons", () => {
     expect(renderToStaticMarkup(<CustomerPageHeader title="Title" />)).toMatch(/data-title-line[^>]*><\/div><\/header>$/);
   });
+
+  it("cancels the blank space inside each line of text, so people see 24px", () => {
+    const html = renderToStaticMarkup(<CustomerPageHeader eyebrow="Label" icon={<i />} title="Title" description="Details" actions={<b />} />);
+    const classOf = (pattern: RegExp) => (pattern.exec(html)?.[1] ?? "").split(" ");
+    expect(CUSTOMER_ROW_CLASS.split(" ")).toEqual(expect.arrayContaining(["pt-5", "-mb-1"]));
+    expect(classOf(/<p class="([^"]*)"><i>/)).toContain("-mt-1");
+    expect(classOf(/<h1 class="([^"]*)"/)).toEqual(expect.arrayContaining(["mt-3", "sm:mt-2.5"]));
+    expect(classOf(/<div class="(min-w-0[^"]*)"/)).toEqual(expect.arrayContaining(["pb-4", "sm:pb-3.5"]));
+    expect(classOf(/<p class="([^"]*)">Details/)).toEqual(expect.arrayContaining(["mt-4", "-mb-2"]));
+    expect(classOf(/<div class="([^"]*)"><b>/)).toContain("mt-6");
+  });
 });
 
 describe("customer section header", () => {
   it("never lets a wide action push the page wider than the screen", () => {
     expect(renderToStaticMarkup(<CustomerSectionHeader title="x" action={<i />} />)).toMatch(/<div class="[^"]*max-w-full[^"]*"><i>/);
+  });
+
+  it("keeps 24px on both sides of a line in the page title's colour", () => {
+    const plain = renderToStaticMarkup(<CustomerSectionHeader title="x" />);
+    const summary = renderToStaticMarkup(<CustomerSectionHeader eyebrow="Label" title="x"><p>Summary</p></CustomerSectionHeader>);
+    const root = /^<div data-section-title="" class="([^"]*)"/.exec(plain)?.[1].split(" ") ?? [];
+    expect(root).toEqual(expect.arrayContaining(["mb-6", "items-end", "border-b", "border-border", "pb-6"]));
+    expect(plain).toMatch(/<div class="min-w-0 -mb-2"><h2 class="-mt-1\.5 /);
+    expect(summary).toMatch(/<div class="min-w-0 -mb-1"><p class="-mt-1 [^"]*">Label<\/p><h2 class="mt-2 /);
+  });
+
+  it("does not count the touch area of a plain link as visible space", () => {
+    const html = renderToStaticMarkup(<CustomerSectionHeader title="x" action={<a href="#top">More</a>} />).replaceAll("&gt;", ">").replaceAll("&amp;", "&");
+    expect(html).toContain("[&>a]:-my-3.5");
   });
 });
 

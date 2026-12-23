@@ -254,8 +254,8 @@ export function ActivityDetailClient({
   const heroImage = placeBound ? getPlaceActivityImage(activity) : activity.image;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pt-4 pb-12 sm:px-6">
-      <div className="mb-6"><CustomerBackLink fallbackHref={returnTo} /></div>
+    <div className="mx-auto max-w-7xl px-4 pt-5 pb-12 sm:px-6">
+      <div className="mb-5"><CustomerBackLink fallbackHref={returnTo} /></div>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(340px,0.65fr)]">
       <div className="min-w-0">

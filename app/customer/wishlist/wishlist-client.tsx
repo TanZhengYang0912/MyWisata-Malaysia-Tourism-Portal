@@ -188,7 +188,7 @@ export function SavedHubClient({ ownerId, activities, destinations, hotelRooms =
       />
 
       <div className="border-b border-border/70">
-        <div className="-mb-px flex items-center gap-6 overflow-x-auto" role="tablist" aria-label={tCustomer("ui.wishlist.savedContent")}>
+        <div className="-mb-px -mt-2 flex items-center gap-6 overflow-x-auto" role="tablist" aria-label={tCustomer("ui.wishlist.savedContent")}>
           {tabs.map((item) => {
             const active = tab === item.id;
             return (

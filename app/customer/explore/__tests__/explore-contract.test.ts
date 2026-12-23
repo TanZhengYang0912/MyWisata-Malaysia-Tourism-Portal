@@ -142,4 +142,11 @@ describe("customer discovery filter contract", () => {
     expect(exploreSource).not.toContain("ZONE_ORDER");
     expect(exploreSource).toContain("<ExplorePostcardBoard activities={displayActivities}");
   });
+
+  it("starts the search row 24px under the line without shrinking its 48px fields", () => {
+    expect(filterSource).toContain('"md:flex-row md:items-end md:gap-8 md:*:-mt-3.5"');
+    expect(filterSource).toContain('"sm:flex-row sm:items-end sm:gap-8 sm:*:-mt-3.5"');
+    expect(filterSource).toContain("flex flex-col gap-1 [&>*:first-child]:-mt-3.5 ${layout}");
+    expect(filterSource).toContain("flex min-h-12 min-w-0 flex-1 items-center");
+  });
 });

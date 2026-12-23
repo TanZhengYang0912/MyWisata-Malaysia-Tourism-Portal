@@ -195,7 +195,7 @@ export default function OrdersPage() {
                 type="button"
                 aria-pressed={active}
                 onClick={() => { setStatus(option.value); setPage(1); }}
-                className={`relative shrink-0 cursor-pointer whitespace-nowrap pb-3 text-sm transition-colors focus-visible:outline-none focus-visible:text-primary ${
+                className={`relative shrink-0 cursor-pointer whitespace-nowrap -mt-1 pb-3 text-sm transition-colors focus-visible:outline-none focus-visible:text-primary ${
                   active
                     ? "font-semibold text-primary"
                     : "font-medium text-muted-foreground hover:text-foreground"

@@ -352,7 +352,7 @@ function RecommendationsContent() {
             onChange={(next) => { setStatusFilter(next); setPage(1); }}
             ariaLabel={tCustomer("ui.recommendations.historyStatus")}
             borderless
-            className="min-w-0 flex-1 border-b border-border sm:border-b-0"
+            className="-mt-4 min-w-0 flex-1 border-b border-border sm:border-b-0"
           />
           <p role="status" className="shrink-0 pb-1 text-xs font-medium tabular-nums text-muted-foreground sm:pb-3">
             {loading ? tCustomer("ui.recommendations.historyLoading") : tCustomer("ui.recommendations.historyTotal", { total: list.total })}

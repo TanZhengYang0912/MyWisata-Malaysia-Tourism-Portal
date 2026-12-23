@@ -69,11 +69,11 @@ describe("customer home first viewport", () => {
     expect(activityCardSource).toContain("<CardFrame");
   });
 
-  it("gives Home's section headers the larger, line-free B2 title and keeps the shared defaults", () => {
-    expect(shellSource).toContain("mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-border/70 pb-4");
+  it("gives Home's section headers the larger title and the shared line", () => {
+    expect(shellSource).toContain("mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-border pb-6");
     expect(homeSource.match(/<CustomerSectionHeader\b/g)).toHaveLength(2);
     expect(homeSource.match(/className=\{SECTION_HEADER_CLASS\}/g)).toHaveLength(2);
-    expect(homeSource).toContain("border-b-0 pb-0");
+    expect(homeSource).not.toContain("border-b-0");
     expect(homeSource.match(/<CardCarousel /g)).toHaveLength(2);
     expect(eventPartnersSource).toContain("<CardCarousel ");
   });

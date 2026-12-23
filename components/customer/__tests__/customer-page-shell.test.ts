@@ -25,7 +25,7 @@ describe("customer page dimensions", () => {
     expect(shellSource).toContain("text-[26px] font-bold leading-tight tracking-tight");
     expect(shellSource).toContain("col-span-full border-b border-border lg:row-start-2");
     expect(shellSource).toContain("export function CustomerSectionHeader");
-    expect(shellSource).toContain("mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-border/70 pb-4");
+    expect(shellSource).toContain("mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-border pb-6");
     expect(shellSource).toContain("rounded-2xl border border-border bg-card");
     expect(shellSource).toContain("p-4 shadow-[0_8px_24px_rgba(1,0,102,0.06)] sm:p-6");
   });

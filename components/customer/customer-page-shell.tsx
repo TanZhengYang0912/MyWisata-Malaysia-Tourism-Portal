@@ -5,6 +5,8 @@ import { cn } from "@/components/utils";
 // The pieces in this file own those gaps: a shell or stack cancels the top and bottom margins of its direct
 // children (*:my-0!), so a leftover margin on a page cannot add to the gap. A child that is a link or button needs
 // self-start, and a centred child needs w-full, because the column stretches its children.
+// 24px is what people see: from capital top, baseline, line or box edge. A line of text has blank space above its
+// capitals and under its baseline, so each piece here cancels its own with a small negative margin.
 const CUSTOMER_PAGE_SHELL_CLASS =
   "mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 pt-6 pb-12 sm:px-6 *:my-0! [[data-customer-title]+&]:pt-0";
 
@@ -12,7 +14,7 @@ const CUSTOMER_PAGE_TITLE_CLASS =
   "mx-auto w-full max-w-7xl px-4 pt-6 pb-6 sm:px-6";
 
 /** The single row above a page title: a breadcrumb trail, a back link or the purchase progress. */
-export const CUSTOMER_ROW_CLASS = "mx-auto w-full max-w-7xl px-4 pt-4 sm:px-6";
+export const CUSTOMER_ROW_CLASS = "mx-auto -mb-1 w-full max-w-7xl px-4 pt-5 sm:px-6";
 
 const CUSTOMER_PANEL_CLASS =
   "rounded-2xl border border-border bg-card p-4 shadow-[0_8px_24px_rgba(1,0,102,0.06)] sm:p-6";
@@ -72,20 +74,20 @@ export function CustomerPageHeader({
   // The line stays right under the title on every page: details go below it, and buttons do too until lg.
   return (
     <header className={cn("grid gap-x-6 lg:grid-cols-[minmax(0,1fr)_auto]", className)}>
-      <div className="min-w-0 pb-4">
+      <div className="min-w-0 pb-4 sm:pb-3.5">
         {hasEyebrow && (
-          <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-primary">
+          <p className="-mt-1 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-primary">
             {icon}
             <span>{eyebrow}</span>
           </p>
         )}
-        <h1 className={cn(hasEyebrow ? "mt-2" : "", "font-[family-name:var(--font-display)] text-[26px] font-bold leading-tight tracking-tight text-foreground sm:text-4xl")}>
+        <h1 className={cn(hasEyebrow ? "mt-3 sm:mt-2.5" : "", "font-[family-name:var(--font-display)] text-[26px] font-bold leading-tight tracking-tight text-foreground sm:text-4xl")}>
           {title}
         </h1>
       </div>
       <div data-title-line="" aria-hidden="true" className="col-span-full border-b border-border lg:row-start-2" />
-      {description && <p className="col-span-full mt-6 max-w-2xl text-sm leading-6 text-muted-foreground lg:row-start-3">{description}</p>}
-      {actions && <div className={cn(description ? "mt-4" : "mt-6", "flex flex-wrap items-center gap-2 lg:col-start-2 lg:row-start-1 lg:mt-0 lg:self-end lg:pb-4")}>{actions}</div>}
+      {description && <p className="col-span-full mt-4 -mb-2 max-w-2xl text-sm leading-6 text-muted-foreground lg:row-start-3">{description}</p>}
+      {actions && <div className="mt-6 flex flex-wrap items-center gap-2 lg:col-start-2 lg:row-start-1 lg:mt-0 lg:self-end lg:pb-4">{actions}</div>}
     </header>
   );
 }
@@ -106,16 +108,17 @@ type CustomerSectionHeaderProps = {
 /** The Home section title: display font, a line underneath and an optional action (See more) on the right. */
 export function CustomerSectionHeader({ id, as: Heading = "h2", title, eyebrow, icon, action, children, className }: CustomerSectionHeaderProps) {
   return (
-    <div className={cn("mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-border/70 pb-4", className)}>
-      <div className="min-w-0">
-        {eyebrow && <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary">{eyebrow}</p>}
-        <Heading id={id} className={cn(eyebrow && "mt-2", "flex items-center gap-2 font-[family-name:var(--font-display)] text-2xl font-bold text-foreground")}>
+    <div data-section-title="" className={cn("mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-border pb-6", className)}>
+      <div className={cn("min-w-0", children ? "-mb-1" : "-mb-2")}>
+        {eyebrow && <p className="-mt-1 text-[11px] font-bold uppercase tracking-[0.18em] text-primary">{eyebrow}</p>}
+        <Heading id={id} className={cn(eyebrow ? "mt-2" : "-mt-1.5", "flex items-center gap-2 font-[family-name:var(--font-display)] text-2xl font-bold text-foreground")}>
           {icon}
           {title}
         </Heading>
         {children}
       </div>
-      {action && <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{action}</div>}
+      {/* A plain link has a 40px touch area but no visible box, so its blank space is cancelled too. */}
+      {action && <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2 [&>a]:-my-3.5">{action}</div>}
     </div>
   );
 }

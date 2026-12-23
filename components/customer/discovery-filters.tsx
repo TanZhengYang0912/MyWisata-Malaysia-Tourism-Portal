@@ -126,13 +126,15 @@ export function DiscoveryToolbar<T extends string>({
   testIds?: { bar?: string; filters?: string; sort?: string };
   className?: string;
 }) {
-  const layout = trailing ? "md:flex-row md:items-end md:gap-8" : "sm:flex-row sm:items-end sm:gap-8";
+  // The 48px fields have 14px of blank space above their icons. It is cancelled on the children, because a page
+  // shell cancels margins on this row itself.
+  const layout = trailing ? "md:flex-row md:items-end md:gap-8 md:*:-mt-3.5" : "sm:flex-row sm:items-end sm:gap-8 sm:*:-mt-3.5";
   const controlsLayout = trailing
     ? "grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-end gap-x-5 md:flex md:shrink-0 md:gap-8"
     : `flex shrink-0 items-end gap-5 sm:gap-8${sortOptions?.length ? "" : " sm:ml-auto"}`;
 
   return (
-    <div data-testid={testIds.bar} className={`flex flex-col gap-1 ${layout} ${className}`}>
+    <div data-testid={testIds.bar} className={`flex flex-col gap-1 [&>*:first-child]:-mt-3.5 ${layout} ${className}`}>
       {searchLabel === undefined
         ? <DiscoverySearchField value={query} onChange={onQueryChange} placeholder={placeholder} maxLength={maxLength} />
         : <DiscoverySearchField value={query} onChange={onQueryChange} placeholder={placeholder} ariaLabel={searchLabel} maxLength={maxLength} />}
