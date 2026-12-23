@@ -1,3 +1,4 @@
+import { applyPercent } from "@/lib/money";
 import { round2 } from "./money";
 import type { Activity, CartItem, OrderStatus, PriceRule, StayBookingDetails, Voucher } from "./types";
 
@@ -59,12 +60,26 @@ export function canTransition(from: OrderStatus, to: OrderStatus): boolean {
 // ─── Voucher validation ────────────────────────────────────────────────────
 export type VoucherValidation = { ok: true } | { ok: false; reason: string };
 
+export function hasValidVoucherTerms(voucher: Pick<Voucher, "type" | "value" | "minSpend" | "buyQuantity" | "freeQuantity">): boolean {
+  if (!Number.isFinite(voucher.minSpend) || voucher.minSpend < 0) return false;
+  if (!Number.isFinite(voucher.value) || voucher.value < 0) return false;
+  if (voucher.type === "bogo") {
+    return [voucher.buyQuantity, voucher.freeQuantity].every(
+      (quantity) => Number.isSafeInteger(quantity) && (quantity ?? 0) > 0,
+    );
+  }
+  return voucher.value > 0 && (voucher.type === "fixed" || (voucher.type === "percent" && voucher.value <= 100));
+}
+
 export function validateVoucher(
   voucher: Voucher | undefined,
   subtotal: number,
   now: Date = new Date(),
 ): VoucherValidation {
   if (!voucher) return { ok: false, reason: "Voucher code not found." };
+  if (!hasValidVoucherTerms(voucher) || !Number.isFinite(subtotal) || subtotal < 0) {
+    return { ok: false, reason: "Invalid voucher terms." };
+  }
   if (new Date(voucher.expiresAt) < now) return { ok: false, reason: "This voucher has expired." };
   if (voucher.usageCount >= voucher.usageCap) return { ok: false, reason: "This voucher has reached its usage limit." };
   if (subtotal < voucher.minSpend) return { ok: false, reason: `Minimum spend of RM ${voucher.minSpend} not met.` };
@@ -85,22 +100,24 @@ function voucherEligibleLines(voucher: Voucher, items: CartItem[], activities: A
 }
 
 export function voucherDiscount(voucher: Voucher, subtotal: number, items: CartItem[] = [], activities: Activity[] = [], now: Date = new Date()): number {
+  if (!hasValidVoucherTerms(voucher) || !Number.isFinite(subtotal) || subtotal <= 0) return 0;
   const eligibleLines = voucherEligibleLines(voucher, items, activities, now);
   const hasScopedRule = Boolean(voucher.vendorId || voucher.outletId || voucher.productId);
   const eligibleSubtotal = hasScopedRule
     ? round2(eligibleLines.reduce((sum, line) => sum + line.linePrice * line.cartItem.qty, 0))
     : subtotal;
-  if (hasScopedRule && eligibleLines.length === 0) return 0;
+  if (!Number.isFinite(eligibleSubtotal) || eligibleSubtotal <= 0) return 0;
 
   if (voucher.type === "bogo") {
     if (!voucher.buyQuantity || !voucher.freeQuantity) return 0;
     const rawDiscount = eligibleLines.reduce((sum, { cartItem, linePrice }) => (
       sum + Math.floor(cartItem.qty / voucher.buyQuantity!) * voucher.freeQuantity! * linePrice
     ), 0);
-    return round2(Math.min(rawDiscount, eligibleSubtotal));
+    return round2(Math.max(0, Math.min(rawDiscount, eligibleSubtotal, subtotal)));
   }
-  const raw = voucher.type === "percent" ? (eligibleSubtotal * voucher.value) / 100 : voucher.value;
-  return round2(Math.min(raw, eligibleSubtotal));
+  const raw = voucher.type === "percent" ? applyPercent(eligibleSubtotal, voucher.value) : voucher.value;
+  if (voucher.platformCap !== undefined && (!Number.isFinite(voucher.platformCap) || voucher.platformCap <= 0)) return 0;
+  return round2(Math.min(raw, eligibleSubtotal, subtotal, voucher.platformCap ?? Infinity));
 }
 
 // ─── Cart totals ────────────────────────────────────────────────────────────

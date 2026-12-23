@@ -7,7 +7,7 @@ import { findElements, findOne, installTestDom, TestEvent, type TestDocument, ty
 const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
   homeCardsFetch: vi.fn(),
-  currentUser: { id: "creator-1" } as { id: string } | null,
+  currentUser: { id: "creator-1" } as { id: string; role?: string } | null,
   confirm: vi.fn(async () => true),
   showFeedback: vi.fn(),
 }));
@@ -33,6 +33,7 @@ vi.mock("@/components/ui/dialog", () => ({
   DialogTitle: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,
 }));
 
+import PlatformVoucherPage from "@/app/admin/platform-vouchers/page";
 import PromotionCampaignsPage from "@/app/admin/promotion-campaigns/page";
 
 let createRoot: typeof import("react-dom/client").createRoot;
@@ -167,6 +168,18 @@ describe("Admin promotion campaign workbench", () => {
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container as unknown as Element);
+  });
+
+  it("loads the independent voucher manager once for Super Admin and opens a draft without writing", async () => {
+    mocks.fetch.mockResolvedValue(response({ data: { rows: [], more: false } }));
+    await act(async () => { root.render(<PlatformVoucherPage />); });
+    expect(mocks.fetch).not.toHaveBeenCalled();
+    mocks.currentUser = { id: "super", role: "super_admin" };
+    await act(async () => { root.render(<React.StrictMode><PlatformVoucherPage /></React.StrictMode>); });
+    expect(mocks.fetch).toHaveBeenCalledWith("/api/admin/platform-vouchers?page=1", expect.anything());
+    await click(findOne(container, element => element.tagName === "BUTTON" && element.textContent === "platformVouchers.new"));
+    expect(container.textContent).toContain("platformVouchers.save");
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
   });
 
   it('recovers the workbench after permissions are restored and Refresh succeeds', async () => {

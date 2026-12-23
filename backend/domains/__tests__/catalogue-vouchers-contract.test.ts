@@ -9,7 +9,8 @@ describe("catalogue voucher checkout scope", () => {
     expect(getVouchers).toContain('.eq("is_active", true)');
     expect(getVouchers).toContain('.eq("review_status", "approved")');
     expect(getVouchers).toContain('.in("redemption_mode", ["online", "both"])');
-    expect(getVouchers).toContain('getVoucherByCode');
+    expect(getVouchers).toContain('.eq("vendor_review_status", "approved")');
+    expect(getVouchers).toContain('.eq("code", normalizeVoucherCode(code))');
   });
 
   it("maps vendor and outlet IDs so the cart can filter unrelated vouchers", () => {

@@ -28,7 +28,7 @@ describe("vendor voucher catalogue linkage", () => {
     expect(createSource).toContain("resolveVoucherModerationState({ isOutletManager: access.access.isOutletManager");
     expect(reviewSource).toContain("authorizeVendor(vendorId, ['vendor_owner'], { requireApproved: true })");
     expect(reviewSource).toContain("getVendorReviewUpdate");
-    expect(reviewSource).toContain("content_reviews");
+    expect(reviewSource).toContain("review_vendor_voucher_atomic");
   });
 
   it("resets the intermediate review stage when voucher content changes", () => {

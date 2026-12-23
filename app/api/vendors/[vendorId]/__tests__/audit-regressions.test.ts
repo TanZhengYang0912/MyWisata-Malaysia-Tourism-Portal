@@ -52,34 +52,10 @@ describe('Audit P1/P2 API regressions', () => {
   });
 
   it('returns 409 INVENTORY_CONFLICT when checkout reserves units before quick restock writes', async () => {
-    const invUpdate = vi.fn().mockReturnValue({
-      eq: vi.fn().mockReturnThis(),
-      lte: vi.fn().mockReturnThis(),
-      select: vi.fn().mockReturnThis(),
-      maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
-    });
-    const invSelect = vi.fn().mockReturnValue({
-      eq: vi.fn().mockReturnThis(),
-      maybeSingle: vi.fn().mockResolvedValue({
-        data: { quantity: 5, reserved: 3, updated_at: '2026-12-12T00:05:00.000Z' },
-        error: null,
-      }),
-    });
-
     const serviceDb = {
-      from: vi.fn((table: string) => {
-        if (table === 'product_variants') {
-          return {
-            select: () => ({
-              eq: vi.fn().mockReturnThis(),
-              maybeSingle: vi.fn().mockResolvedValue({ data: { id: VARIANT_ID }, error: null }),
-            }),
-          };
-        }
-        if (table === 'inventory') {
-          return { update: invUpdate, select: invSelect };
-        }
-        throw new Error(`Unexpected table ${table}`);
+      rpc: vi.fn().mockResolvedValue({
+        data: { conflict: { currentQuantity: 5, currentReserved: 3, currentUpdatedAt: '2026-12-12T00:05:00.000Z' } },
+        error: null,
       }),
     };
 
@@ -107,6 +83,10 @@ describe('Audit P1/P2 API regressions', () => {
     const payload = await response.json();
 
     expect(response.status).toBe(409);
+    expect(serviceDb.rpc).toHaveBeenCalledWith('write_vendor_variant_atomic', expect.objectContaining({
+      p_variant: VARIANT_ID, p_outlet: OUTLET_ID, p_product: PRODUCT_ID,
+      p_body: { quantity: 1, expectedReserved: 0, expectedUpdatedAt: '2026-12-12T00:00:00.000Z' },
+    }));
     expect(payload.error.code).toBe('INVENTORY_CONFLICT');
     expect(payload.error.details).toMatchObject({ currentQuantity: 5, currentReserved: 3 });
   });

@@ -19,6 +19,7 @@ import {
   ShieldCog,
   Sparkles,
   Store,
+  Ticket,
   UserRoundCheck,
   UsersRound,
   UserX,
@@ -53,6 +54,7 @@ const ICONS: Record<string, LucideIcon> = {
   "shield-cog": ShieldCog,
   sparkles: Sparkles,
   store: Store,
+  ticket: Ticket,
   "user-round-check": UserRoundCheck,
   "users-round": UsersRound,
   "user-x": UserX,
@@ -123,6 +125,29 @@ function toHubNavigationItem(
     memberKeys: orderedMembers.map((member) => member.key),
     hubKey: hub.key,
   };
+}
+
+// Split the existing Super Admin tool out of Events for display only.
+// Never feed this projection into staff grants or permission checks.
+export function adminMenuModules(modules: StaffModule[], role?: string): StaffModule[] {
+  const href = "/admin/platform-vouchers";
+  const base = modules.filter(item => item.href !== href);
+  const events = base.find(item => item.href === "/admin/promotion-campaigns");
+  if (role !== "super_admin" || !events) return base;
+  return [...base, {
+    ...events,
+    id: "platform-vouchers",
+    key: "platform_vouchers",
+    href,
+    label: "Platform vouchers",
+    labelKey: "platformVouchers.title",
+    description: null,
+    iconKey: "ticket",
+    sortOrder: events.sortOrder + 0.5,
+    groupKey: null,
+    groupName: null,
+    permissionKeys: [],
+  }];
 }
 
 export function staffNavigationSections(modules: readonly StaffModule[]): StaffNavigationSection[] {

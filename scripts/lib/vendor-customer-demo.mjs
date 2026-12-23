@@ -373,7 +373,8 @@ export function buildVendorCustomerDemoPlan({
       uses_count: 0,
       valid_from: iso(dateFrom(now, -30, 0)),
       valid_until: iso(dateFrom(now, 180, 23)),
-      is_active: true,
+      is_active: false,
+      is_claimable: false,
       review_status: "approved",
       created_at: iso(dateFrom(now, -30, 0)),
     };

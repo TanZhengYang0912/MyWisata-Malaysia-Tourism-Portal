@@ -59,7 +59,10 @@ export function multiply(amount: number, factor: number): number {
 /** Apply a percentage (0..100). applyPercent(200, 15) = 30.00 */
 export function applyPercent(amount: number, pct: number): number {
   if (pct < 0 || pct > 100) throw new MoneyError('Percentage out of range 0..100', pct);
-  return multiply(amount, pct / 100);
+  // Integer basis points keep half-sen discounts aligned with PostgreSQL numeric.
+  const basisPoints = Math.round(pct * 100);
+  if (basisPoints / 100 !== pct) return multiply(amount, pct / 100);
+  return fromSen(Math.round(toSen(amount) * basisPoints / 10000));
 }
 
 /** Format for user display using the app-wide RM34,000.00 contract. */

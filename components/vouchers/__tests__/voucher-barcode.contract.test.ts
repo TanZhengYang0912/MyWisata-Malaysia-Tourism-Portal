@@ -19,8 +19,9 @@ describe("voucher barcode contract", () => {
   });
 
   it("gates the voucher code behind usable claimed status so unclaimed, redeemed, or expired deals do not leak promo codes", () => {
-    expect(customerSource).toContain("const usableClaim = Boolean(voucher.claim && isClaimUsable(voucher.claim));");
+    expect(customerSource).toContain("const usableClaim = Boolean(!voucher.unavailable && voucher.claim && isClaimUsable(voucher.claim));");
     expect(customerSource).toContain("code: usableClaim ? voucher.code : null");
+    expect(customerSource).toContain('barcodeValue: usableClaim && ["in_store", "both"].includes(voucher.redemptionMode)');
 
     const now = new Date("2026-12-14T00:00:00Z");
     expect(isClaimUsable({ status: "claimed", expiresAt: null, now })).toBe(true);

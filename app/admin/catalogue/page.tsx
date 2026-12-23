@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Pagination } from '@/components/shared/pagination';
 import { Button } from '@/components/ui/button';
@@ -13,7 +13,7 @@ import { useAppDialog } from '@/components/providers/app-dialog';
 import { AdminBatchActionBar } from '@/components/admin/batch-action-bar';
 import { AdminSegmentedFilter } from '@/components/admin/segmented-filter';
 import { AdminFilterBar } from '@/components/admin/filter-bar';
-import { AdminMetricGrid, AdminPageHeader, AdminPageShell } from '@/components/admin/admin-page-shell';
+import { AdminPageHeader, AdminPageShell } from '@/components/admin/admin-page-shell';
 import { AdminMobileRecordCard } from '@/components/admin/admin-mobile-record-card';
 import { useTranslation } from 'react-i18next';
 import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
@@ -107,22 +107,33 @@ export default function CatalogueReviewPage() {
   useEffect(() => { void load(); }, [load]);
   const reviewRefresh = useVisibleReviewRefresh({ enabled: true, onRefresh: load });
 
+  const lookupRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => lookupRequest.current?.abort(), []);
+
   async function lookupApprovedVoucher() {
+    if (filter !== 'voucher' || lookupRequest.current) return;
+    const controller = new AbortController();
+    lookupRequest.current = controller;
     setLookingUpVoucher(true);
     setApprovedVoucher(null);
     try {
       const query = new URLSearchParams({ voucherCode: voucherCode.trim() });
-      const response = await fetch(`/api/admin/catalogue/reviews?${query}`, { cache: 'no-store' });
+      const response = await fetch(`/api/admin/catalogue/reviews?${query}`, { cache: 'no-store', signal: controller.signal });
+      if (controller.signal.aborted) return;
       if (!response.ok) {
         showFeedback('error', response.status === 404 ? t('catalogue.voucherLookup.notFound') : t('catalogue.voucherLookup.failed'));
         return;
       }
       const { data: voucher } = await response.json();
+      if (controller.signal.aborted) return;
       setApprovedVoucher({ ...voucher, entityType: 'voucher', entityLabel: `${voucher.code} · ${voucher.name}`, context: '' });
     } catch {
-      showFeedback('error', t('catalogue.voucherLookup.failed'));
+      if (!controller.signal.aborted) showFeedback('error', t('catalogue.voucherLookup.failed'));
     } finally {
-      setLookingUpVoucher(false);
+      if (lookupRequest.current === controller) {
+        lookupRequest.current = null;
+        setLookingUpVoucher(false);
+      }
     }
   }
 
@@ -264,13 +275,21 @@ export default function CatalogueReviewPage() {
 
   return (
     <AdminPageShell>
-      <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground"><Button type="button" size="sm" variant="outline" onClick={reviewRefresh.refresh}>{t("actions.refresh")}</Button><span role="status">{reviewRefresh.hasRefreshError ? t("reviewRefresh.stale") : t("dashboard.lastRefreshed")} · {reviewRefresh.lastSuccessAt ? new Date(reviewRefresh.lastSuccessAt).toLocaleTimeString() : "—"}</span></div>
       <AdminPageHeader
         eyebrow={<><ClipboardCheck size={15} /> {t('catalogue.eyebrow')}</>}
         title={t('catalogue.title')}
-        actions={<div className="flex flex-wrap items-center justify-end gap-2"><Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}><RefreshCw size={14} />{t('actions.refresh')}</Button><Button asChild variant="outline" size="sm"><Link href="/admin/catalogue/hotel-amenities">{t('hotelAmenities.manage')}</Link></Button></div>}
+        actions={(
+          <>
+            <span role="status" className="text-xs text-muted-foreground">
+              {reviewRefresh.hasRefreshError ? t("reviewRefresh.stale") : t("dashboard.lastRefreshed")} · {reviewRefresh.lastSuccessAt ? new Date(reviewRefresh.lastSuccessAt).toLocaleTimeString() : "—"}
+            </span>
+            <Button variant="outline" size="sm" onClick={reviewRefresh.refresh} disabled={loading || !!busy}>
+              <RefreshCw size={14} />{t('actions.refresh')}
+            </Button>
+            <Button asChild variant="outline" size="sm"><Link href="/admin/catalogue/hotel-amenities">{t('hotelAmenities.manage')}</Link></Button>
+          </>
+        )}
       />
-      <AdminMetricGrid items={[{ label: t('catalogue.waiting'), value: total }]} />
 
         <AdminFilterBar>
           <AdminSegmentedFilter
@@ -278,29 +297,41 @@ export default function CatalogueReviewPage() {
             ariaLabel="catalogue.accessibility.itemType"
             fullWidth={false}
             items={(['all', 'outlet', 'product', 'voucher', 'hotel_profile'] as const).map((value) => ({ value, label: value === 'all' ? t('catalogue.filters.allItems') : t(labelKeys[value]), count: counts[value] }))}
-            onChange={(value) => { setFilter(value as 'all' | ReviewItem['entityType']); setPage(1); setSelectedIds(new Set()); }}
+            onChange={(value) => {
+              if (value === filter) return;
+              lookupRequest.current?.abort();
+              lookupRequest.current = null;
+              setLookingUpVoucher(false);
+              setVoucherCode('');
+              setApprovedVoucher(null);
+              setFilter(value as 'all' | ReviewItem['entityType']);
+              setPage(1);
+              setSelectedIds(new Set());
+            }}
           />
           <select aria-label={t('catalogue.pagination.pageSize')} value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value) as 10 | 25 | 50); setPage(1); setSelectedIds(new Set()); }} className="h-10 rounded-lg border border-border bg-background px-3 text-sm">
             {[10, 25, 50].map((size) => <option key={size} value={size}>{t('catalogue.pagination.perPage', { count: size })}</option>)}
           </select>
         </AdminFilterBar>
 
-        <AdminFilterBar>
-          <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); void lookupApprovedVoucher(); }}>
-            <label className="grid gap-1 text-sm font-medium">
-              {t('catalogue.voucherLookup.code')}
-              <Input value={voucherCode} minLength={3} maxLength={50} required disabled={lookingUpVoucher || !!busy} onChange={(event) => { setVoucherCode(event.target.value); setApprovedVoucher(null); }} />
-            </label>
-            <Button type="submit" variant="outline" disabled={voucherCode.trim().length < 3 || lookingUpVoucher || !!busy}>
-              {lookingUpVoucher ? t('catalogue.voucherLookup.searching') : t('catalogue.voucherLookup.search')}
-            </Button>
-          </form>
-          {approvedVoucher && <div className="flex flex-wrap items-center gap-2" aria-live="polite">
-            <span className="break-all text-sm font-medium">{approvedVoucher.entityLabel}</span>
-            <Button type="button" size="sm" variant="outline" disabled={!!busy} onClick={() => void review(approvedVoucher, 'change_requested')}>{t('batchActions.request_changes')}</Button>
-            <Button type="button" size="sm" variant="destructive" disabled={!!busy} onClick={() => void review(approvedVoucher, 'reject')}>{t('batchActions.reject')}</Button>
-          </div>}
-        </AdminFilterBar>
+        {filter === 'voucher' && (
+          <AdminFilterBar>
+            <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); void lookupApprovedVoucher(); }}>
+              <label className="grid gap-1 text-sm font-medium">
+                {t('catalogue.voucherLookup.code')}
+                <Input value={voucherCode} minLength={3} maxLength={50} required disabled={lookingUpVoucher || !!busy} onChange={(event) => { setVoucherCode(event.target.value); setApprovedVoucher(null); }} />
+              </label>
+              <Button type="submit" variant="outline" disabled={voucherCode.trim().length < 3 || lookingUpVoucher || !!busy}>
+                {lookingUpVoucher ? t('catalogue.voucherLookup.searching') : t('catalogue.voucherLookup.search')}
+              </Button>
+            </form>
+            {approvedVoucher && <div className="flex flex-wrap items-center gap-2" aria-live="polite">
+              <span className="break-all text-sm font-medium">{approvedVoucher.entityLabel}</span>
+              <Button type="button" size="sm" variant="outline" disabled={!!busy} onClick={() => void review(approvedVoucher, 'change_requested')}>{t('batchActions.request_changes')}</Button>
+              <Button type="button" size="sm" variant="destructive" disabled={!!busy} onClick={() => void review(approvedVoucher, 'reject')}>{t('batchActions.reject')}</Button>
+            </div>}
+          </AdminFilterBar>
+        )}
 
         {error && <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div>}
         <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">

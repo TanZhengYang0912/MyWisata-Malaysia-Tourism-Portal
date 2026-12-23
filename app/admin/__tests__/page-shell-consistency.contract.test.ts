@@ -27,6 +27,7 @@ const ADMIN_ROUTE_PAGES = [
   "app/admin/notifications/page.tsx",
   "app/admin/orders/page.tsx",
   "app/admin/orders/[orderId]/page.tsx",
+  "app/admin/platform-vouchers/page.tsx",
   "app/admin/promotion-campaigns/page.tsx",
   "app/admin/recommendations/[id]/page.tsx",
   "app/admin/recommendations/page.tsx",
@@ -73,8 +74,8 @@ function discoverAdminRoutePages(directory = "app/admin"): string[] {
 
 describe("admin page-shell consistency contract", () => {
   it("keeps the complete Admin route inventory", () => {
-    expect(ADMIN_ROUTE_PAGES).toHaveLength(44);
-    expect(new Set(ADMIN_ROUTE_PAGES)).toHaveLength(44);
+    expect(ADMIN_ROUTE_PAGES).toHaveLength(45);
+    expect(new Set(ADMIN_ROUTE_PAGES)).toHaveLength(45);
     expect(discoverAdminRoutePages()).toEqual([...ADMIN_ROUTE_PAGES].sort());
 
     for (const route of ADMIN_ROUTE_PAGES) {
@@ -83,7 +84,7 @@ describe("admin page-shell consistency contract", () => {
   });
 
   it("requires each direct Admin route to import and render the shared shell", () => {
-    expect(DIRECT_ADMIN_SHELL_ROUTE_PAGES).toHaveLength(40);
+    expect(DIRECT_ADMIN_SHELL_ROUTE_PAGES).toHaveLength(41);
     for (const route of DIRECT_ADMIN_SHELL_ROUTE_PAGES) {
       const source = read(route);
       expect(source, `${route} must import AdminPageShell`).toMatch(/import[\s\S]*AdminPageShell[\s\S]*from[\s\S]*admin-page-shell/);

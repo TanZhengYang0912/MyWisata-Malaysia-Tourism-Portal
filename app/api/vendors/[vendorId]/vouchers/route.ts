@@ -22,38 +22,24 @@ export async function GET(request: Request, { params }: Props) {
   const q = postgrestSearchTerm(url.searchParams.get('q'));
   const statusFilter = url.searchParams.get('status') || 'all';
 
-  let query = supabase.from('vouchers').select('*, outlets(id,name,city,state)', { count: 'exact' }).eq('vendor_id', vendorId).order('created_at', { ascending: false });
-  if (access.access.isOutletManager) query = query.in('outlet_id', access.access.outletIds);
-  if (q) query = query.or(`code.ilike.%${q}%,name.ilike.%${q}%`);
-  const { data, error } = await query;
-
-  if (error) return apiFail('DB_ERROR', 'Failed to load vouchers', 500);
-  const now = Date.now();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const allWithStatus = (data ?? []).map((voucher: any) => {
-    if (voucher.vendor_review_status === 'pending' || voucher.vendor_review_status === 'rejected' || (voucher.review_status && voucher.review_status !== 'approved')) {
-      const status = voucher.vendor_review_status === 'rejected' ? 'rejected'
-        : voucher.vendor_review_status === 'pending' && voucher.review_status === 'approved' ? 'pending_review'
-        : voucher.review_status;
-      return { ...voucher, outlets: voucher.outlets ? { ...voucher.outlets, full_name: voucher.outlets.name, name: outletShortName(voucher.outlets.name) } : voucher.outlets, status };
-    }
-    const validFrom = voucher.valid_from ? new Date(voucher.valid_from).getTime() : null;
-    const validUntil = voucher.valid_until ? new Date(voucher.valid_until).getTime() : null;
-    const status = !voucher.is_active ? 'inactive' : validFrom && validFrom > now ? 'scheduled' : validUntil && validUntil < now ? 'expired' : voucher.max_uses && voucher.uses_count >= voucher.max_uses ? 'expired' : 'active';
-    return { ...voucher, outlets: voucher.outlets ? { ...voucher.outlets, full_name: voucher.outlets.name, name: outletShortName(voucher.outlets.name) } : voucher.outlets, status };
+  if (!Number.isSafeInteger(page) || page > 2_147_483_647) return apiFail('INVALID_PAGE', 'Invalid page', 422);
+  const { data, error } = await supabase.rpc('vendor_voucher_page', {
+    p_vendor: vendorId, p_outlets: access.access.isOutletManager ? access.access.outletIds : null,
+    p_query: q, p_status: statusFilter, p_page: page, p_size: pageSize,
   });
-  // Compute status counts before filtering by the active tab so every status
-  // tab badge keeps its true count instead of collapsing to zero.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const stats = allWithStatus.reduce((result: Record<string, number>, voucher: any) => {
-    result[voucher.status] = (result[voucher.status] || 0) + 1;
-    return result;
-  }, {});
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const filtered = allWithStatus.filter((voucher: any) => statusFilter === 'all' || voucher.status === statusFilter);
-  const start = (page - 1) * pageSize;
-  const items = filtered.slice(start, start + pageSize);
-  return apiOk({ items, stats, pagination: { page, pageSize, total: filtered.length, totalPages: Math.max(1, Math.ceil(filtered.length / pageSize)) } });
+  if (error || !Array.isArray(data?.items) || !Number.isSafeInteger(data.total)) {
+    return apiFail('DB_ERROR', 'Failed to load vouchers', 500);
+  }
+  const items = data.items.map((voucher: { outlets: { name: string } | null }) => ({
+    ...voucher,
+    outlets: voucher.outlets ? {
+      ...voucher.outlets, full_name: voucher.outlets.name, name: outletShortName(voucher.outlets.name),
+    } : null,
+  }));
+  return apiOk({
+    items, stats: data.stats,
+    pagination: { page, pageSize, total: data.total, totalPages: Math.max(1, Math.ceil(data.total / pageSize)) },
+  });
 }
 
 export async function POST(request: Request, { params }: Props) {
