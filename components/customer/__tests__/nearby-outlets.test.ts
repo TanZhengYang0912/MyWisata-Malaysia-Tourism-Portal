@@ -30,7 +30,8 @@ describe("nearby outlets section", () => {
     expect(nearbySource).toContain('aria-label={t("ui.nearbyOutlets.filterType"');
     expect(nearbySource).toContain('aria-label={t("ui.nearbyOutlets.filterDistance"');
     expect(nearbySource).toContain("useState(Math.min(3, maxRadiusKm))");
-    expect(nearbySource).toContain('t("ui.nearbyOutlets.coordinateNote"');
+    // A developer note, not for customers.
+    expect(nearbySource).not.toContain('coordinateNote');
   });
 
   it("keeps the distance controls fixed instead of deriving them from the server radius", () => {

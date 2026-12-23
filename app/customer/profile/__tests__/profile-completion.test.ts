@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { getCustomerBreadcrumbModel } from '@/lib/customer/breadcrumbs';
 
 describe('profile completion display contract', () => {
   it('renders one server-derived verification progress story at a time', () => {
@@ -68,7 +69,8 @@ describe('profile completion display contract', () => {
     expect(kycPage).toContain('verificationFacts?.kycStatus');
     expect(kycPage).not.toContain('TIER_STEPS');
     expect(kycPage).not.toContain('isProfileComplete');
-    expect(kycPage).toContain('<BackLink fallbackHref="/customer/profile">');
+    expect(kycPage).not.toContain('<BackLink');
+    expect(getCustomerBreadcrumbModel('/customer/kyc')).toMatchObject({ mode: 'back', fallbackHref: '/customer/profile' });
   });
 
   it('uses the same upload and camera picker in wizard and completed Profile settings', () => {

@@ -15,7 +15,7 @@ type PlaceAreaHeroProps = {
 /** Landscape hero for state, region and place pages. */
 export function PlaceAreaHero({ kicker, title, intro, image, imageAlt, focusX, actions }: PlaceAreaHeroProps) {
   return (
-    <header className={`relative isolate mt-3 flex items-end overflow-hidden bg-primary ${styles.frame}`}>
+    <header className={`relative isolate mt-6 flex items-end overflow-hidden bg-primary ${styles.frame}`}>
       {image ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img

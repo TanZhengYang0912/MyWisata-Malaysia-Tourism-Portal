@@ -212,7 +212,7 @@ function AffiliateDashboardOwner() {
           icon={<Gift size={14} />}
         />
         <CustomerPageShell wide className="pt-0 sm:pt-0">
-          <div className="mx-auto max-w-md py-4 text-center sm:py-8">
+          <div className="mx-auto w-full max-w-md py-4 text-center sm:py-8">
             <div className="w-14 h-14 rounded-2xl bg-primary/10 flex items-center justify-center mx-auto mb-4">
               <Gift size={24} className="text-primary" />
             </div>
@@ -329,7 +329,7 @@ function AffiliateDashboardOwner() {
         {/* Balanced 2-column hero: Referral Link + Tier Progress paired with Monthly Rank */}
         <div className="mb-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-stretch">
           <div className="flex flex-col justify-between divide-y divide-slate-100 rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:divide-border dark:border-border dark:bg-card dark:shadow-none">
-            <div className="p-5 sm:p-6">
+            <div className="p-4 sm:p-6">
               <div className="mb-3 flex items-center gap-2.5">
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-primary dark:bg-secondary">
                   <Link2 size={15} aria-hidden="true" />
@@ -365,7 +365,7 @@ function AffiliateDashboardOwner() {
               )}
             </div>
 
-            <div className="p-5 sm:p-6">
+            <div className="p-4 sm:p-6">
               <div className="mb-2 flex items-center justify-between gap-3">
                 <p className="text-sm font-semibold capitalize text-foreground">
                   {stats.tier.tierName}
@@ -399,7 +399,7 @@ function AffiliateDashboardOwner() {
         {/* Campaigns + Share Funnel side-by-side */}
         <div className={`mb-6 grid gap-6 ${stats.affiliateCode ? "xl:grid-cols-2" : ""} xl:items-start`}>
           {stats.affiliateCode && (
-            <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-6 dark:border-border dark:bg-card dark:shadow-none">
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-6 dark:border-border dark:bg-card dark:shadow-none">
               <div className="mb-3 flex items-center gap-2.5">
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-primary dark:bg-secondary">
                   <Megaphone size={15} aria-hidden="true" />
@@ -468,7 +468,7 @@ function AffiliateDashboardOwner() {
             </div>
           )}
 
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-6 dark:border-border dark:bg-card dark:shadow-none">
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-6 dark:border-border dark:bg-card dark:shadow-none">
             <div className="mb-4 flex items-center gap-2.5">
               <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-primary dark:bg-secondary">
                 <Share2 size={15} aria-hidden="true" />
@@ -530,7 +530,7 @@ function AffiliateDashboardOwner() {
             </table>
           </div>
 
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-6 dark:border-border dark:bg-card dark:shadow-none">
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-6 dark:border-border dark:bg-card dark:shadow-none">
             <h2 className="mb-4 text-sm font-semibold text-foreground">{tCustomer("strictMigration.affiliate.clicksLast30Days")}</h2>
             <AffiliateClicksChart data={stats.clicksByDay} />
           </div>

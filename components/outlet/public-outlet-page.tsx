@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { CUSTOMER_ROW_CLASS } from "@/components/customer/customer-page-shell";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { selectPublicDocument } from "@/lib/vendor/outlet-page-persistence";
@@ -325,14 +326,14 @@ export async function renderPublicOutletPage({ params, searchParams }: PublicOut
 
   return (
     <main className="min-h-screen bg-background text-foreground">
-      <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-6 lg:px-8"><Breadcrumbs label={t("ui.place.breadcrumb")} items={[
+      <div className={CUSTOMER_ROW_CLASS}><Breadcrumbs label={t("ui.place.breadcrumb")} items={[
         { label: t("navigation.home"), href: "/customer" },
         { label: t("navigation.search"), href: "/customer/vendors" },
         ...(vendor?.name ? [{ label: <LocalizedContent entityType="vendor" entityId={vendorId} field="name" sourceText={vendor.name} pollPending />, href: `/customer/vendors/${vendorId}` }] : []),
         { label: <LocalizedContent entityType="outlet" entityId={outlet.id} field="name" sourceText={outlet.name} pollPending /> },
       ]} /></div>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
-      {!stayIds.length && <div className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:px-8">
+      {!stayIds.length && <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6">
         <div className="flex items-center justify-between gap-4 border-b border-border pb-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">{vendor?.name ? <a href={`/customer/vendors/${vendorId}`} className="hover:text-primary hover:underline"><LocalizedContent entityType="vendor" entityId={vendorId} field="name" sourceText={vendor.name} pollPending /></a> : t("ui.labels.mylawatanOutlet")}</p>
@@ -349,7 +350,7 @@ export async function renderPublicOutletPage({ params, searchParams }: PublicOut
         </div>
         </div>
       </div>}
-      {!stayIds.length && outletNavigation.hasMultipleOutlets && <div className="mx-auto max-w-7xl px-6 pt-5">
+      {!stayIds.length && outletNavigation.hasMultipleOutlets && <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6">
         <div className="flex flex-col gap-3 rounded-2xl border border-primary/10 bg-card p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">{t("ui.outlet.exploreOutlet")}</p>

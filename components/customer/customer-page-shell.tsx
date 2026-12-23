@@ -1,19 +1,45 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/components/utils";
 
+// Customer pages use four gaps only: 8px joined, 16px same group, 24px block to block, 48px section to section.
+// The pieces in this file own those gaps: a shell or stack cancels the top and bottom margins of its direct
+// children (*:my-0!), so a leftover margin on a page cannot add to the gap. A child that is a link or button needs
+// self-start, and a centred child needs w-full, because the column stretches its children.
 const CUSTOMER_PAGE_SHELL_CLASS =
-  "mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8";
-const CUSTOMER_PAGE_WIDE_SHELL_CLASS =
-  "mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 sm:py-10";
+  "mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 pt-6 pb-12 sm:px-6 *:my-0! [[data-customer-title]+&]:pt-0";
 
 const CUSTOMER_PAGE_TITLE_CLASS =
-  "mx-auto w-full max-w-7xl px-4 pt-8 sm:px-6 sm:pt-10";
+  "mx-auto w-full max-w-7xl px-4 pt-6 pb-6 sm:px-6";
+
+/** The single row above a page title: a breadcrumb trail, a back link or the purchase progress. */
+export const CUSTOMER_ROW_CLASS = "mx-auto w-full max-w-7xl px-4 pt-4 sm:px-6";
 
 const CUSTOMER_PANEL_CLASS =
-  "rounded-2xl border border-border bg-card p-5 shadow-[0_8px_24px_rgba(1,0,102,0.06)] sm:p-6";
+  "rounded-2xl border border-border bg-card p-4 shadow-[0_8px_24px_rgba(1,0,102,0.06)] sm:p-6";
 
-export function CustomerPageShell({ children, className, wide = false }: { children: ReactNode; className?: string; wide?: boolean }) {
-  return <div className={cn(wide ? CUSTOMER_PAGE_WIDE_SHELL_CLASS : CUSTOMER_PAGE_SHELL_CLASS, className)}>{children}</div>;
+/** Page body. Its direct children sit 24px apart; a hidden child leaves no gap. */
+export function CustomerPageShell({ children, className }: {
+  children: ReactNode;
+  className?: string;
+  /** @deprecated Every page has the same width now; this has no effect. */
+  wide?: boolean;
+}) {
+  return <div data-customer-stack="" className={cn(CUSTOMER_PAGE_SHELL_CLASS, className)}>{children}</div>;
+}
+
+/** A column of blocks (24px apart) or of titled sections (48px apart). */
+export function CustomerStack({ className, gap = "block", ...props }: ComponentProps<"div"> & { gap?: "block" | "section" }) {
+  return <div data-customer-stack="" className={cn("flex flex-col *:my-0!", gap === "section" ? "gap-12" : "gap-6", className)} {...props} />;
+}
+
+/** Cards 16px apart. Pass the columns in className. */
+export function CustomerCardGrid({ className, ...props }: ComponentProps<"div">) {
+  return <div className={cn("grid gap-4", className)} {...props} />;
+}
+
+/** A label, its control and its hint, 8px apart. A flex column, because margins do nothing on an inline label. */
+export function CustomerField({ className, ...props }: ComponentProps<"div">) {
+  return <div className={cn("flex flex-col gap-2", className)} {...props} />;
 }
 
 type CustomerPageHeaderProps = {
@@ -27,7 +53,7 @@ type CustomerPageHeaderProps = {
 
 export function CustomerPageTitle(props: CustomerPageHeaderProps) {
   return (
-    <div className={CUSTOMER_PAGE_TITLE_CLASS}>
+    <div data-customer-title="" className={CUSTOMER_PAGE_TITLE_CLASS}>
       <CustomerPageHeader {...props} />
     </div>
   );
@@ -43,21 +69,23 @@ export function CustomerPageHeader({
 }: CustomerPageHeaderProps) {
   const hasEyebrow = eyebrow !== null && eyebrow !== undefined && eyebrow !== false;
 
+  // The line stays right under the title on every page: details go below it, and buttons do too until lg.
   return (
-    <header className={cn("mb-8 flex flex-col gap-5 border-b border-border pb-5 lg:flex-row lg:items-end lg:justify-between", className)}>
-      <div className="min-w-0">
+    <header className={cn("grid gap-x-6 lg:grid-cols-[minmax(0,1fr)_auto]", className)}>
+      <div className="min-w-0 pb-4">
         {hasEyebrow && (
           <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-primary">
             {icon}
             <span>{eyebrow}</span>
           </p>
         )}
-        <h1 className={cn(hasEyebrow ? "mt-2" : "", "font-[family-name:var(--font-display)] text-3xl font-bold leading-tight tracking-tight text-foreground sm:text-4xl")}>
+        <h1 className={cn(hasEyebrow ? "mt-2" : "", "font-[family-name:var(--font-display)] text-[26px] font-bold leading-tight tracking-tight text-foreground sm:text-4xl")}>
           {title}
         </h1>
-        {description && <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">{description}</p>}
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      <div data-title-line="" aria-hidden="true" className="col-span-full border-b border-border lg:row-start-2" />
+      {description && <p className="col-span-full mt-6 max-w-2xl text-sm leading-6 text-muted-foreground lg:row-start-3">{description}</p>}
+      {actions && <div className={cn(description ? "mt-4" : "mt-6", "flex flex-wrap items-center gap-2 lg:col-start-2 lg:row-start-1 lg:mt-0 lg:self-end lg:pb-4")}>{actions}</div>}
     </header>
   );
 }
@@ -78,7 +106,7 @@ type CustomerSectionHeaderProps = {
 /** The Home section title: display font, a line underneath and an optional action (See more) on the right. */
 export function CustomerSectionHeader({ id, as: Heading = "h2", title, eyebrow, icon, action, children, className }: CustomerSectionHeaderProps) {
   return (
-    <div className={cn("mb-5 flex flex-wrap items-center justify-between gap-4 border-b border-border/70 pb-4", className)}>
+    <div className={cn("mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-border/70 pb-4", className)}>
       <div className="min-w-0">
         {eyebrow && <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary">{eyebrow}</p>}
         <Heading id={id} className={cn(eyebrow && "mt-2", "flex items-center gap-2 font-[family-name:var(--font-display)] text-2xl font-bold text-foreground")}>
@@ -87,7 +115,7 @@ export function CustomerSectionHeader({ id, as: Heading = "h2", title, eyebrow, 
         </Heading>
         {children}
       </div>
-      {action && <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div>}
+      {action && <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{action}</div>}
     </div>
   );
 }

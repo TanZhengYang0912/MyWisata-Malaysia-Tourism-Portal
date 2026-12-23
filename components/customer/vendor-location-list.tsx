@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { CustomerCardGrid } from "@/components/customer/customer-page-shell";
 import type { OperatingHours } from "@/backend/core/types";
 import { formatPeriods } from "@/components/customer/operating-hours-summary";
 import { Pagination } from "@/components/shared/pagination";
@@ -57,8 +58,8 @@ export function VendorLocationList({ locations }: { locations: VendorLocationRow
   const pageStart = (safePage - 1) * PAGE_SIZE;
 
   return (
-    <div className="mt-6">
-      <div className="grid grid-cols-2 items-start gap-3 sm:gap-5 lg:grid-cols-4">
+    <div>
+      <CustomerCardGrid className="grid-cols-2 items-start lg:grid-cols-4">
         {locations.slice(pageStart, pageStart + PAGE_SIZE).map((location) => (
           <OutletCard
             key={location.id}
@@ -71,7 +72,7 @@ export function VendorLocationList({ locations }: { locations: VendorLocationRow
             }}
           />
         ))}
-      </div>
+      </CustomerCardGrid>
       <Pagination ariaLabel={t("ui.vendor.activeLocations")} currentPage={safePage} onPageChange={setPage} pageSize={PAGE_SIZE} totalItems={locations.length} totalPages={totalPages} />
     </div>
   );

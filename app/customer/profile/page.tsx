@@ -16,7 +16,7 @@ import { VerificationPathCards } from "@/components/profile/verification-path-ca
 import { ProfileLocationFields } from "@/components/profile/profile-location-fields";
 import { ProfilePhotoPicker } from "@/components/profile/profile-photo-picker";
 import { ProfileSections } from "@/components/profile/profile-sections";
-import { CustomerPageShell, CustomerPageTitle } from "@/components/customer/customer-page-shell";
+import { CustomerField, CustomerPageShell, CustomerPageTitle } from "@/components/customer/customer-page-shell";
 import { canVisitWizardStep, getWizardProgress, WIZARD_STEPS, type WizardStep } from "./wizard-progress";
 import { NAV_FORWARD, PAGE_TRANSITION } from "@/lib/customer/page-transitions";
 import { GuestAccountEmptyState } from "@/components/customer/guest-account-empty-state";
@@ -329,7 +329,7 @@ function ProfileWizard({ userId }: { userId: string | null }) {
         eyebrow={tCustomer("accountGroups.account")}
         title={tCustomer("ui.profileWizard.title")}
       />
-      <CustomerPageShell wide className="pt-0 pb-0 sm:pt-0">
+      <CustomerPageShell wide className="pt-0 pb-6 sm:pt-0">
         <BusinessShareBanner />
         <VerificationPathCards
           phoneVerified={profile.phoneVerified}
@@ -338,8 +338,8 @@ function ProfileWizard({ userId }: { userId: string | null }) {
         <div className="text-sm font-semibold text-primary" aria-label={tCustomer("ui.profileWizard.verificationComplete")}>
           {tCustomer("ui.profileWizard.stepOf", { current: wizardProgress.totalSteps, total: wizardProgress.totalSteps })} · {tCustomer("ui.profileWizard.current", { label: tCustomer("ui.profileWizard.steps.complete") })} · {tCustomer("ui.profileWizard.percentComplete", { percent: wizardProgress.percentage })}
         </div>
-        {continuation && <Button asChild className="mt-4"><Link href={continuation}>{tCustomer("ui.profileWizard.continue")}</Link></Button>}
-        <Button asChild variant="outline" className="mt-4"><Link href="/customer/preferences">{tCustomer("ui.preferencesPage.title")}</Link></Button>
+        {continuation && <Button asChild className="self-start"><Link href={continuation}>{tCustomer("ui.profileWizard.continue")}</Link></Button>}
+        <Button asChild variant="outline" className="self-start"><Link href="/customer/preferences">{tCustomer("ui.preferencesPage.title")}</Link></Button>
       </CustomerPageShell>
       <ProfileSections wide shellClassName="pt-0 sm:pt-0" showHeader={false} />
     </>
@@ -401,12 +401,12 @@ function ProfileWizard({ userId }: { userId: string | null }) {
       <ViewTransition key={activeStep} enter={PAGE_TRANSITION} exit={PAGE_TRANSITION} default="none">
       {/* ── Step 1: Identity ─────────────────────────────────────────────── */}
       {activeStep === "identity" && (
-        <fieldset disabled={isSaving} className="rounded-2xl border border-border bg-card p-6 space-y-4">
+        <fieldset disabled={isSaving} className="rounded-2xl border border-border bg-card p-4 sm:p-6 space-y-4">
           <div className="flex items-center gap-2">
             <User size={18} className="text-primary" />
             <h2 className="font-bold text-foreground">{tCustomer("ui.profileWizard.identity")}</h2>
           </div>
-          <div className="space-y-1">
+          <CustomerField>
             <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{tCustomer("ui.profileWizard.fullName")}</label>
             <input
               value={fullName}
@@ -415,7 +415,7 @@ function ProfileWizard({ userId }: { userId: string | null }) {
               className="w-full px-3 py-2.5 text-sm rounded-xl border bg-background text-foreground outline-none focus:ring-2 focus:ring-primary/30"
               style={{ borderColor: identityError ? "var(--destructive)" : "var(--border)" }}
             />
-          </div>
+          </CustomerField>
           <ProfileLocationFields
             value={{ city, country, cityId, countryCode }}
             error={Boolean(identityError)}
@@ -428,7 +428,7 @@ function ProfileWizard({ userId }: { userId: string | null }) {
               setIdentityError(null);
             }}
           />
-          <div className="space-y-1.5">
+          <CustomerField>
             <label htmlFor="wizard-dob" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               {tCustomer("ui.travelDetails.dateOfBirth")}
             </label>
@@ -449,7 +449,7 @@ function ProfileWizard({ userId }: { userId: string | null }) {
                 {tCustomer("ui.profileWizard.ageYears", { age: identityAge })}
               </p>
             )}
-          </div>
+          </CustomerField>
           {identityError && <p className="text-xs text-destructive">{identityError}</p>}
           <Button onClick={submitIdentity} disabled={identityBusy} className="w-full">
             {identityBusy && <Loader2 size={14} className="animate-spin mr-1.5" />}
@@ -461,7 +461,7 @@ function ProfileWizard({ userId }: { userId: string | null }) {
 
       {/* ── Step 2: Avatar ───────────────────────────────────────────────── */}
       {activeStep === "avatar" && (
-        <fieldset disabled={isSaving} className="rounded-2xl border border-border bg-card p-6 space-y-4">
+        <fieldset disabled={isSaving} className="rounded-2xl border border-border bg-card p-4 sm:p-6 space-y-4">
           <div className="flex items-center gap-2">
             <Camera size={18} className="text-primary" />
             <h2 className="font-bold text-foreground">{tCustomer("ui.profileWizard.profilePhoto")}</h2>
@@ -487,12 +487,12 @@ function ProfileWizard({ userId }: { userId: string | null }) {
 
       {/* ── Step 3: Bio ──────────────────────────────────────────────────── */}
       {activeStep === "bio" && (
-        <fieldset disabled={isSaving} className="rounded-2xl border border-border bg-card p-6 space-y-4">
+        <fieldset disabled={isSaving} className="rounded-2xl border border-border bg-card p-4 sm:p-6 space-y-4">
           <div className="flex items-center gap-2">
             <MessageSquare size={18} className="text-primary" />
             <h2 className="font-bold text-foreground">{tCustomer("ui.profileWizard.bio")}</h2>
           </div>
-          <div className="space-y-1">
+          <CustomerField>
             <textarea
               value={bio}
               onChange={(e) => { setBio(e.target.value); setBioError(null); }}
@@ -505,7 +505,7 @@ function ProfileWizard({ userId }: { userId: string | null }) {
               {bioError ? <p className="text-xs text-destructive">{bioError}</p> : <span />}
               <p className="text-xs text-muted-foreground">{unicodeCharLength(bio)}/{PROFILE_BIO_MAX_LENGTH}</p>
             </div>
-          </div>
+          </CustomerField>
           <div className="grid grid-cols-2 gap-3">
             <Button variant="outline" className="w-full min-w-0" onClick={() => advanceTo("avatar")}><ArrowLeft aria-hidden="true" />{tCustomer("ui.profileWizard.previous")}</Button>
             <Button onClick={submitBio} disabled={bioBusy} className="w-full min-w-0">

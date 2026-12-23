@@ -180,7 +180,7 @@ export function OrderPickupQrCodes({ orderId, tickets: ticketPresentations = [] 
   );
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {hasOrderQr && currentData.orderCode && (
         <CustomerQrPassSection
           headingId="order-pickup-qr-heading"

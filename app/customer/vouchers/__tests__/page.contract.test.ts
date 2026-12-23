@@ -48,7 +48,7 @@ describe("customer voucher hub UI contract", () => {
     const source = read("app/customer/vouchers/voucher-hub-client.tsx");
     const ticket = read("components/vouchers/voucher-ticket.tsx");
     expect(source).toContain("<VoucherTicket");
-    expect(source).toContain('className="space-y-5"');
+    expect(source).toContain('className="space-y-4"');
     expect(ticket).toContain("sm:w-[34%]");
     expect(ticket).toContain("max-sm:flex-col");
     expect(ticket).toContain("loading=\"lazy\"");

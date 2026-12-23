@@ -10,7 +10,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/shared/pagination";
 import { createTripAction, deleteTripAction, restoreLegacyTripsAction, updateTripDatesAction } from "./actions";
-import { CustomerPageShell, CustomerPageTitle } from "@/components/customer/customer-page-shell";
+import { CustomerCardGrid, CustomerPageShell, CustomerPageTitle } from "@/components/customer/customer-page-shell";
 import { type TripFilters, type TripFilterStatus, type TripSort } from "@/lib/customer/trip-filters";
 import { getMalaysiaDateRangeDefaults } from "@/lib/datetime/date-input";
 import { useAppDialog } from "@/components/providers/app-dialog";
@@ -368,7 +368,6 @@ export function TripHubClient({ initialPage, hasLegacyTrips=false, initialError 
         eyebrow={t("accountGroups.myTravel")}
         title={t("ui.trip.title")}
         icon={<Navigation size={14} />}
-        className="max-md:-mt-4 max-md:mb-4 max-md:flex-row max-md:items-end max-md:gap-3 max-[399px]:flex-col max-[399px]:items-start"
         actions={
           <button
             onClick={openCreateForm}
@@ -401,7 +400,7 @@ export function TripHubClient({ initialPage, hasLegacyTrips=false, initialError 
             </button>
           </div>
         )}
-        {legacyVisible && <div className="mb-6 rounded-2xl border border-border bg-card p-5">
+        {legacyVisible && <div className="rounded-2xl border border-border bg-card p-4 sm:p-6">
           <p className="mb-3 text-sm text-muted-foreground">{t("ui.trip.legacyRestoreHint")}</p>
           <Button disabled={restoring} onClick={async () => {
             if (restoring) return;
@@ -423,11 +422,11 @@ export function TripHubClient({ initialPage, hasLegacyTrips=false, initialError 
           }}>{t("ui.trip.legacyRestore")}</Button>
         </div>}
         {isCreating && (
-          <form action={createTripAction} onSubmit={handleCreateSubmit} className="mb-6 rounded-2xl border border-border bg-card p-5 shadow-[0_8px_24px_rgba(1,0,102,0.06)] sm:p-6">
+          <form action={createTripAction} onSubmit={handleCreateSubmit} className="rounded-2xl border border-border bg-card p-4 shadow-[0_8px_24px_rgba(1,0,102,0.06)] sm:p-6">
             <h2 className="mb-4 text-lg font-bold text-foreground">{t("ui.trip.newTitle")}</h2>
             <div className="grid gap-4 sm:grid-cols-3">
               <div>
-                <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-muted-foreground">{t("ui.trip.name")}</label>
+                <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-muted-foreground">{t("ui.trip.name")}</label>
                 <input
                   ref={nameInputRef}
                   name="name"
@@ -451,11 +450,11 @@ export function TripHubClient({ initialPage, hasLegacyTrips=false, initialError 
                 </button>
               </div>
               <div>
-                <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-muted-foreground">{t("ui.trip.startDate")}</label>
+                <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-muted-foreground">{t("ui.trip.startDate")}</label>
                 <input name="start_date" type="date" value={createStartDate} onChange={(event) => handleCreateStartDateChange(event.target.value)} className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" />
               </div>
               <div>
-                <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-muted-foreground">{t("ui.trip.endDate")}</label>
+                <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-muted-foreground">{t("ui.trip.endDate")}</label>
                 <input name="end_date" type="date" value={createEndDate} min={createStartDate} onChange={(event) => { setCreateEndDate(event.target.value); setCreateDateError(null); }} className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" />
               </div>
             </div>
@@ -586,7 +585,7 @@ export function TripHubClient({ initialPage, hasLegacyTrips=false, initialError 
             </button>
           </div>
         ) : (
-          <div aria-busy={pageLoading} className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <CustomerCardGrid aria-busy={pageLoading} className="sm:grid-cols-2 lg:grid-cols-3">
             {trips.map((trip) => (
               <div key={trip.id} className="group relative flex flex-col justify-between rounded-2xl border border-border bg-card p-4 shadow-[0_8px_24px_rgba(1,0,102,0.06)] md:p-6">
                 <div>
@@ -649,7 +648,7 @@ export function TripHubClient({ initialPage, hasLegacyTrips=false, initialError 
                 </div>
               </div>
             ))}
-          </div>
+          </CustomerCardGrid>
         )}
         {hasTrips && pageData.total > 0 && (
           <Pagination

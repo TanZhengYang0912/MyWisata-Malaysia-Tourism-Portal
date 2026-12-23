@@ -36,7 +36,7 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { readCachedPublicTranslationsFromSources } from "@/lib/content-translations/server";
 import type { PublicTranslationResult } from "@/lib/content-translations/contract";
 import { BRAND_NAME } from "@/lib/i18n/invariant-tokens";
-import { CustomerSectionHeader } from "@/components/customer/customer-page-shell";
+import { CustomerCardGrid, CustomerSectionHeader, CustomerStack } from "@/components/customer/customer-page-shell";
 
 export const dynamic = "force-dynamic";
 
@@ -162,7 +162,7 @@ export default async function PlacePage({ params }: Props) {
     : nearby;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-7xl px-4 pt-4 pb-12 sm:px-6">
       <PlaceBreadcrumb trail={trail} />
 
       {place.level === "poi" ? (
@@ -187,6 +187,7 @@ export default async function PlacePage({ params }: Props) {
         />
       )}
 
+      <CustomerStack gap="section" className="mt-12">
       {/* State: places to visit, flat, filterable by region + bookability. */}
       {place.level === "state" && bookablePois.length > 0 && (
         <PlaceList
@@ -200,18 +201,18 @@ export default async function PlacePage({ params }: Props) {
 
       {/* Region: places to visit, flat. */}
       {place.level === "region" && bookableChildren.length > 0 && (
-        <section className="mt-8">
+        <section>
           <CustomerSectionHeader title={t("ui.place.placesToVisit", { count: bookableChildren.length })} />
-          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+          <CustomerCardGrid className="grid-cols-1 items-start lg:grid-cols-2">
             {bookableChildren.map((child) => (
               <PlaceCard key={child.id} place={child} productCount={productCounts.get(child.id) ?? 0} events={eventsByPoi[child.id]} />
             ))}
-          </div>
+          </CustomerCardGrid>
         </section>
       )}
 
       {place.level !== "poi" && bookablePois.length === 0 && (
-        <section className="mt-10 rounded-2xl border border-dashed border-border p-8 text-center">
+        <section className="rounded-2xl border border-dashed border-border p-8 text-center">
           <p className="text-sm text-muted-foreground">{t("ui.place.noBookablePlaces")}</p>
         </section>
       )}
@@ -222,9 +223,9 @@ export default async function PlacePage({ params }: Props) {
 
       {/* POI: know-before-you-go detail. */}
       {place.detail && (
-        <section className="mt-8 rounded-2xl border border-border bg-card p-5 shadow-sm">
+        <section className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6">
           <h2 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">{t("ui.place.knowBefore")}</h2>
-          <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+          <dl className="mt-4 grid gap-4 sm:grid-cols-2">
             {place.detail.difficulty && (
               <div className="flex gap-2">
                 <Mountain size={15} className="mt-0.5 shrink-0 text-primary" />
@@ -268,6 +269,7 @@ export default async function PlacePage({ params }: Props) {
       <PlaceCommunitySection placeId={place.id} />
 
       <NearbyOutlets outlets={nearbyBusinesses} maxRadiusKm={nearbyRadiusKm(place.level)} />
+      </CustomerStack>
     </div>
   );
 }

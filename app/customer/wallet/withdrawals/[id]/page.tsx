@@ -2,16 +2,16 @@
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { BackLink } from "@/components/shared/back-link";
+import { CustomerBackLink } from "@/components/customer/customer-breadcrumbs";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, ArrowRight, CheckCircle2, Printer, ReceiptText, ShieldCheck } from "lucide-react";
+import { ArrowRight, CheckCircle2, Printer, ReceiptText, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { useAuth } from "@/components/providers/auth";
 import { GuestAccountEmptyState } from "@/components/customer/guest-account-empty-state";
 import { formatMYR, formatMYRFromSen } from "@/lib/i18n/format";
 import type { CustomerSettlementProof } from "@/lib/payouts/settlement-proof";
-import { CustomerPageShell, CustomerPageTitle } from "@/components/customer/customer-page-shell";
+import { CUSTOMER_ROW_CLASS, CustomerPageShell, CustomerPageTitle } from "@/components/customer/customer-page-shell";
 import { isSettlementPending, startSettlementPolling } from "@/lib/wallet/settlement-polling";
 
 type Receipt = {
@@ -103,11 +103,15 @@ export default function WithdrawalReceiptPage() {
     ? `${proof.event.payloadSha256.slice(0, 12)}…${proof.event.payloadSha256.slice(-8)}`
     : null;
 
-  return <><CustomerPageTitle eyebrow={tCustomer("accountGroups.account")} title={tCustomer("strictMigration.walletReceipt.title")} icon={<ReceiptText size={14} />} /><CustomerPageShell className="max-w-2xl pt-0 sm:pt-0 print:px-0">
-    <div className="mb-6 flex items-center justify-between print:hidden">
-      <BackLink fallbackHref={walletHref} className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft size={16} /> {tCustomer("actions.back", { ns: "common" })}</BackLink>
-      {receipt && <Button variant="outline" size="sm" onClick={() => window.print()}><Printer size={15} className="mr-2" /> {tCustomer("ui.actions.printReceipt")}</Button>}
-    </div>
+  return <>
+    <div className={`${CUSTOMER_ROW_CLASS} print:hidden`}><CustomerBackLink fallbackHref={walletHref} /></div>
+    <CustomerPageTitle
+      eyebrow={tCustomer("accountGroups.account")}
+      title={tCustomer("strictMigration.walletReceipt.title")}
+      icon={<ReceiptText size={14} />}
+      actions={receipt && <Button variant="outline" size="sm" className="print:hidden" onClick={() => window.print()}><Printer size={15} className="mr-2" /> {tCustomer("ui.actions.printReceipt")}</Button>}
+    />
+    <CustomerPageShell className="pt-0 sm:pt-0 print:px-0"><div className="max-w-2xl">
     {loading ? <div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground">{tCustomer("ui.states.loadingReceipt")}</div> : error ? <div role="alert" className="rounded-2xl border border-destructive/30 bg-card p-10 text-center text-destructive"><p>{error}</p><p className="mt-2 text-sm">{tCustomer("ui.states.loadingError")}</p></div> : receipt && <section className="rounded-2xl border border-border bg-card p-6 sm:p-8">
       <div className="flex items-start justify-between gap-4 border-b border-border pb-5"><div><p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">{tCustomer("strictMigration.walletReceipt.eyebrow")}</p><h1 className="mt-1 text-2xl font-bold">{tCustomer("strictMigration.walletReceipt.title")}</h1><p className="mt-1 text-sm text-muted-foreground">{receipt.reference}</p></div><ReceiptText size={30} className="text-primary" /></div>
       <div className="grid grid-cols-2 gap-4 py-6 text-sm"><div><p className="text-xs text-muted-foreground">{tCustomer("ui.checkout.total")}</p><p className="mt-1 font-sans text-xl font-bold">{formatMYR(receipt.amountRm)}</p></div><div><p className="text-xs text-muted-foreground">{tCustomer("ui.labels.status")}</p><div className="mt-2"><StatusBadge status={receipt.status} /></div></div><div><p className="text-xs text-muted-foreground">{tCustomer("ui.labels.date")}</p><p className="mt-1">{new Date(receipt.createdAt).toLocaleString(i18n.resolvedLanguage)}</p></div><div><p className="text-xs text-muted-foreground">{tCustomer("ui.labels.history")}</p><p className="mt-1">{new Date(receipt.updatedAt).toLocaleString(i18n.resolvedLanguage)}</p></div>{typeof receipt.payoutFeeRm === "number" && receipt.payoutFeeRm > 0 && <><div><p className="text-xs text-muted-foreground">{tCustomer("strictMigration.walletReceipt.payoutFee")}</p><p className="mt-1 font-sans font-semibold">{formatMYR(receipt.payoutFeeRm)}</p></div><div><p className="text-xs text-muted-foreground">{tCustomer("strictMigration.walletReceipt.netPayout")}</p><p className="mt-1 font-sans font-semibold">{formatMYR(receipt.netAmountRm ?? Math.max(0, receipt.amountRm - receipt.payoutFeeRm))}</p></div></>}</div>
@@ -141,5 +145,6 @@ export default function WithdrawalReceiptPage() {
       {receipt.customerReason && <div className="mt-4 rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 p-4 text-sm"><p className="font-semibold">{tCustomer("strictMigration.walletReceipt.reviewNote")}</p><p className="mt-1">{receipt.customerReason}</p></div>}
       <p className="mt-6 text-xs text-muted-foreground">{tCustomer("strictMigration.walletReceipt.settlementNotice", { provider: receipt.payoutProvider === "tng_direct_credit" ? "Touch 'n Go eWallet" : "Stripe Connect" })}</p>
     </section>}
-  </CustomerPageShell></>;
+    </div></CustomerPageShell>
+  </>;
 }

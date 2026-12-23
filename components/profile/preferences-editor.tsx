@@ -146,7 +146,7 @@ export function PreferencesEditor({ onSaved, submitLabel, onBack, onBeforeSave, 
   const topLearned = Object.entries(learned).sort((a, b) => b[1] - a[1]).slice(0, 3);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {topLearned.length > 0 && (
         <div className="rounded-xl border border-primary/20 bg-primary/[0.04] p-3">
           <p className="flex items-center gap-1.5 text-xs font-semibold text-primary"><Sparkles size={13} /> {t("ui.preferencesEditor.basedOnActivity")}</p>

@@ -1,8 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BackLink } from "@/components/shared/back-link";
-import { ArrowLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/components/providers/auth";
 import { CustomerPageHeader, CustomerPageShell } from "@/components/customer/customer-page-shell";
@@ -36,10 +34,7 @@ export default function AffiliateEarningsPage() {
 
   return (
     <CustomerPageShell wide>
-      <BackLink fallbackHref="/customer/affiliate" className="mb-4 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft size={16} aria-hidden="true" /> {tCustomer("actions.back", { ns: "common" })}
-      </BackLink>
-      <CustomerPageHeader title={tCustomer("strictMigration.affiliate.earnings.allTitle")} description={tCustomer("strictMigration.affiliate.earnings.allDescription")} />
+      <CustomerPageHeader eyebrow={tCustomer("ui.recommendations.community")} title={tCustomer("strictMigration.affiliate.earnings.allTitle")} description={tCustomer("strictMigration.affiliate.earnings.allDescription")} />
       {commissions === undefined ? (
         <div className="py-8 text-sm text-muted-foreground">{tCustomer("ui.affiliate.loadingDashboard")}</div>
       ) : commissions === null ? (

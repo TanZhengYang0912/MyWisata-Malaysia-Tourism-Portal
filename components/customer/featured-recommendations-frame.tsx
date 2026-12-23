@@ -108,7 +108,7 @@ export function FeaturedRecommendationsFrame({
 
   return (
     <>
-      <CustomerSectionHeader id={headingId} eyebrow={eyebrow} title={title} action={action}>
+      <CustomerSectionHeader id={headingId} eyebrow={eyebrow} title={title} action={action} className="mb-5">
         {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
       </CustomerSectionHeader>
 

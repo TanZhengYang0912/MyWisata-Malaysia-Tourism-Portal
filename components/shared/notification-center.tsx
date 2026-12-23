@@ -163,7 +163,7 @@ export function NotificationCenter({ scope = "customer", vendorId = null, catego
   return (
     <div>
       {/* Clean UnderlineTabs filter bar + quiet Mark all as read action */}
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-4 border-b border-border">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-border">
         <div
           role="tablist"
           aria-label={t("filters.filter")}
@@ -204,7 +204,7 @@ export function NotificationCenter({ scope = "customer", vendorId = null, catego
       </div>
 
       {visibleError && (
-        <p role="alert" className="mb-4 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+        <p role="alert" className="mb-6 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
           {visibleError}
         </p>
       )}

@@ -6,7 +6,7 @@ import { CardPrice } from "@/components/customer/product-card";
 import { Compass } from "lucide-react";
 import type { PlaceProduct } from "@/backend/core/types";
 import { PlaceActivityCard } from "@/components/customer/place-activity-card";
-import { CustomerSectionHeader } from "@/components/customer/customer-page-shell";
+import { CustomerCardGrid, CustomerSectionHeader } from "@/components/customer/customer-page-shell";
 import { ProductSaveButton } from "@/components/customer/product-save-button";
 import { PhotoRatingBadge } from "@/components/customer/photo-rating-badge";
 import { ShareButton } from "@/components/shared/share-button";
@@ -41,13 +41,13 @@ export function PlaceActivitySection({ products, returnTo }: { products: PlacePr
   const providerCount = new Set(products.map(({ vendor }) => vendor.id)).size;
 
   return (
-    <section className="mt-10" aria-labelledby="place-activities-heading">
+    <section aria-labelledby="place-activities-heading">
       <CustomerSectionHeader
         id="place-activities-heading"
         eyebrow={t("ui.outlet.planVisit")}
         title={t("ui.placeActivity.title")}
         action={
-          <div className="flex shrink-0 rounded-full border border-border bg-card p-1 shadow-sm" role="group" aria-label={t("ui.placeActivity.filterLabel")}>
+          <div className="flex max-w-full overflow-x-auto rounded-full border border-border bg-card p-1 shadow-sm hide-scrollbar" role="group" aria-label={t("ui.placeActivity.filterLabel")}>
             {FILTERS.map(({ value, key }) => {
               const count = counts[value];
               const isActive = filter === value;
@@ -57,7 +57,7 @@ export function PlaceActivitySection({ products, returnTo }: { products: PlacePr
                   type="button"
                   aria-pressed={isActive}
                   onClick={() => { setFilter(value); setPage(1); }}
-                  className={`rounded-full px-3 py-2 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 sm:px-3.5 ${
+                  className={`shrink-0 rounded-full px-3 py-2 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 sm:px-3.5 ${
                     isActive ? "bg-primary text-white shadow-sm" : "text-muted-foreground hover:bg-secondary hover:text-foreground"
                   }`}
                 >
@@ -74,14 +74,14 @@ export function PlaceActivitySection({ products, returnTo }: { products: PlacePr
       </CustomerSectionHeader>
 
       {filtered.length === 0 ? (
-        <div className="mt-6 rounded-2xl border border-dashed border-border bg-secondary/30 px-6 py-10 text-center">
+        <div className="rounded-2xl border border-dashed border-border bg-secondary/30 px-6 py-10 text-center">
           <p className="font-semibold text-foreground">{t("ui.placeActivity.empty")}</p>
           <button type="button" onClick={() => setFilter("all")} className="mt-2 text-sm font-bold text-primary hover:underline">
             {t("ui.actions.clearFilters")}
           </button>
         </div>
       ) : (
-        <div className="mt-6 grid items-start gap-6 lg:gap-8 lg:grid-cols-2">
+        <CustomerCardGrid className="items-start lg:grid-cols-2">
           {filtered.slice(from - 1, to).map(({ product, vendor }) => {
             const activityHref = buildActivityPath(product.id, returnTo);
             return (
@@ -106,7 +106,7 @@ export function PlaceActivitySection({ products, returnTo }: { products: PlacePr
               />
             );
           })}
-        </div>
+        </CustomerCardGrid>
       )}
       {totalPages > 1 && <Pagination ariaLabel={t("ui.placeActivity.title")} currentPage={currentPage} onPageChange={setPage} pageSize={PAGE_SIZE} totalItems={filtered.length} totalPages={totalPages} />}
     </section>

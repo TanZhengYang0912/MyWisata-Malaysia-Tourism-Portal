@@ -247,12 +247,12 @@ function PublicOutletTemplate({
 
     return (
       <div style={{ fontFamily: resolveBodyFontCss(document.fontFamily, theme.fontPairing), backgroundColor: theme.canvasBackground }}>
-        <div className="mx-auto max-w-7xl px-3 pt-3 sm:px-6 sm:pt-6 lg:px-8">
+        <div className="mx-auto max-w-7xl px-4 pt-3 sm:px-6 sm:pt-6">
           <div className="overflow-hidden rounded-[1.5rem] border border-border bg-primary shadow-lg sm:rounded-[1.75rem]">
             <OutletHeroRenderer hero={hero} brandColour={document.brandColour} theme={theme} outlet={outlet} mode="public" />
           </div>
         </div>
-        <div className="outlet-public-content mx-auto max-w-7xl px-3 pb-10 sm:px-6 sm:pb-16 lg:px-8">
+        <div className="outlet-public-content mx-auto max-w-7xl px-4 pb-12 sm:px-6">
           <VisitSummary
             outlet={outlet}
             mode="public"
@@ -301,12 +301,12 @@ function PublicOutletTemplate({
 
   return (
     <div style={{ fontFamily: resolveBodyFontCss(document.fontFamily, theme.fontPairing), backgroundColor: theme.canvasBackground }}>
-      <div className="mx-auto max-w-7xl px-3 pt-3 sm:px-6 sm:pt-6 lg:px-8">
+      <div className="mx-auto max-w-7xl px-4 pt-3 sm:px-6 sm:pt-6">
         <div className="overflow-hidden rounded-[1.75rem] border border-border bg-primary shadow-lg">
           <OutletHeroRenderer hero={hero} brandColour={document.brandColour} theme={theme} outlet={outlet} mode="public" />
         </div>
       </div>
-      <div className="outlet-public-content mx-auto max-w-7xl px-3 pb-10 sm:px-6 sm:pb-16 lg:px-8">
+      <div className="outlet-public-content mx-auto max-w-7xl px-4 pb-12 sm:px-6">
         {hasDedicatedHoursBlock
           ? <VisitSummary outlet={outlet} mode="public" showOperatingHours={false} />
           : <VisitSummary outlet={outlet} mode="public" />}

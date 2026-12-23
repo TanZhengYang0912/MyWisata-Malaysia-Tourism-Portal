@@ -200,8 +200,8 @@ export default function CustomerCalendarPage() {
     );
   }
 
-  if (!currentUser) return <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6"><GuestAccountEmptyState title={tCustomer("ui.states.noBooking")} description={tCustomer("ui.guest.accountHint")} nextPath="/customer/calendar" value={`0 ${tCustomer("ui.labels.bookings")}`} /></div>;
-  if (bookings === null || monthStart === null || loadedUserId !== currentUser.id) return <div className="mx-auto max-w-6xl px-4 py-16 text-sm text-muted-foreground">{tCustomer("ui.calendar.loading")}</div>;
+  if (!currentUser) return <CustomerPageShell><GuestAccountEmptyState title={tCustomer("ui.states.noBooking")} description={tCustomer("ui.guest.accountHint")} nextPath="/customer/calendar" value={`0 ${tCustomer("ui.labels.bookings")}`} /></CustomerPageShell>;
+  if (bookings === null || monthStart === null || loadedUserId !== currentUser.id) return <CustomerPageShell className="py-16 text-sm text-muted-foreground sm:py-16">{tCustomer("ui.calendar.loading")}</CustomerPageShell>;
 
   return (
     <div className="min-h-full bg-background">
@@ -210,7 +210,6 @@ export default function CustomerCalendarPage() {
         title={localizedViewCopy.title}
         description={localizedViewCopy.description}
         icon={<CalendarDays size={14} />}
-        className="mb-6"
       />
       <CustomerPageShell wide className="pt-0 sm:pt-0">
         <section aria-label={tCustomer("ui.booking.calendar")} className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:border-border dark:bg-card">

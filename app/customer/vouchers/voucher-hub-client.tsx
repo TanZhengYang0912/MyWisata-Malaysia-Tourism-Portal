@@ -8,7 +8,7 @@ import { ArrowRight, Check, ChevronDown, Gift, MessageCircle, Package, QrCode, T
 import { useActionFeedback } from "@/components/providers/action-feedback";
 import { useSupportChat } from "@/components/providers/support-chat";
 import { Button } from "@/components/ui/button";
-import { CustomerPageHeader, CustomerPageShell } from "@/components/customer/customer-page-shell";
+import { CustomerCardGrid, CustomerPageHeader, CustomerPageShell, CustomerStack } from "@/components/customer/customer-page-shell";
 import { CardLocation } from "@/components/customer/card-frame";
 import { DiscoveryToolbar } from "@/components/customer/discovery-filters";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -644,7 +644,6 @@ export default function VoucherHubClient() {
       <CustomerPageHeader
         eyebrow={tCustomer("ui.voucherHub.eyebrow")}
         title={tCustomer(tab === "deals" ? "ui.voucherHub.dealsTitle" : "ui.voucherHub.mineTitle")}
-        className="mb-5 gap-4 border-b-0 pb-0"
         actions={(
           <div className="flex w-full flex-col gap-2 lg:w-auto lg:items-end">
             <div className="inline-flex w-full items-center gap-6 lg:w-auto" role="tablist" aria-label={tCustomer("ui.voucherHub.viewsLabel")}>
@@ -784,7 +783,7 @@ export default function VoucherHubClient() {
 
       {loading ? (
         tab === "deals" ? (
-          <div className="grid grid-cols-1 gap-x-6 gap-y-9 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-busy="true">
+          <CustomerCardGrid className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-busy="true">
             {Array.from({ length: 8 }, (_, index) => (
               <div key={index} className="flex flex-col">
                 <div className="aspect-[1.3] w-full rounded-[6px] bg-muted" />
@@ -796,9 +795,9 @@ export default function VoucherHubClient() {
                 </div>
               </div>
             ))}
-          </div>
+          </CustomerCardGrid>
         ) : (
-          <div className="space-y-5" aria-busy="true">
+          <div className="space-y-4" aria-busy="true">
             {Array.from({ length: 3 }, (_, index) => <div key={index} className="h-48 rounded-2xl bg-muted" />)}
           </div>
         )
@@ -817,11 +816,11 @@ export default function VoucherHubClient() {
         </div>
       ) : tab === "deals" ? (
         <>
-          <div className="grid grid-cols-1 gap-x-6 gap-y-9 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <CustomerCardGrid className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {vendorGroups.slice(vendorPageStart, vendorPageStart + VENDOR_PAGE_SIZE).map((group) => (
               <VendorDealCard key={group.vendorId} group={group} onSelect={openVendorDrawer} />
             ))}
-          </div>
+          </CustomerCardGrid>
           <Pagination
             currentPage={safeVendorPage}
             onPageChange={(next) => setPageState({ key: listKey, page: next })}
@@ -831,7 +830,7 @@ export default function VoucherHubClient() {
           />
         </>
       ) : (
-        <div className="space-y-8">
+        <CustomerStack gap="section">
           {activeMyVouchers.length > 0 && (
             <section aria-label={tCustomer("ui.voucherHub.activeVouchers", { count: activeMyVouchers.length })}>
               {pastMyVouchers.length > 0 && (
@@ -839,7 +838,7 @@ export default function VoucherHubClient() {
                   {tCustomer("ui.voucherHub.activeVouchers", { count: activeMyVouchers.length })}
                 </p>
               )}
-              <div className="space-y-5">
+              <div className="space-y-4">
                 {activeMyVouchers.slice(activePageStart, activePageStart + VOUCHER_PAGE_SIZE).map((voucher) => (
                   <VoucherCard key={voucher.id} voucher={voucher} onClaim={claim} claiming={claimingId === voucher.id} onShowInStore={setRedeemVoucher} />
                 ))}
@@ -874,7 +873,7 @@ export default function VoucherHubClient() {
 
               {pastExpanded && (
                 <div className={activeMyVouchers.length > 0 ? "mt-4" : undefined}>
-                  <div className="space-y-5">
+                  <div className="space-y-4">
                     {pastMyVouchers.slice(pastPageStart, pastPageStart + VOUCHER_PAGE_SIZE).map((voucher) => (
                       <VoucherCard key={voucher.id} voucher={voucher} onClaim={claim} claiming={claimingId === voucher.id} onShowInStore={setRedeemVoucher} />
                     ))}
@@ -890,7 +889,7 @@ export default function VoucherHubClient() {
               )}
             </section>
           )}
-        </div>
+        </CustomerStack>
       )}
 
       <Dialog open={Boolean(selectedVendorGroup)} onOpenChange={(open) => { if (!open) setSelectedVendorId(null); }}>

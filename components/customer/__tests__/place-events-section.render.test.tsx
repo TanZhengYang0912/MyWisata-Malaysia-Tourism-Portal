@@ -31,7 +31,7 @@ describe("PlaceEventsSection", () => {
 
   it("lays the cards out two per row and labels distance or the place link", () => {
     const markup = render([entry(1), entry(2, { atPlace: true, distanceKm: null })]);
-    expect(markup).toContain("grid grid-cols-1 items-start gap-6 lg:grid-cols-2");
+    expect(markup).toContain("grid gap-4 grid-cols-1 items-start lg:grid-cols-2");
     expect(markup).toContain('ui.place.eventDistance:{"distance":"0.6","place":"Jalan Alor"}');
     expect(markup).toContain('ui.place.eventAtPlace:{"place":"Jalan Alor"}');
   });

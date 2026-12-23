@@ -11,7 +11,7 @@ import { ActivityCard } from "@/components/customer/activity-card";
 import { CardCarousel } from "@/components/customer/card-carousel";
 import { ProductCard } from "@/components/customer/product-card";
 import { toDiscoveryCatalogueCard } from "@/lib/customer/product-catalogue";
-import { CustomerPageHeader, CustomerPageShell } from "@/components/customer/customer-page-shell";
+import { CustomerPageHeader, CustomerPageShell, CustomerSectionHeader, CustomerStack } from "@/components/customer/customer-page-shell";
 import { SavedDestinationCard } from "@/components/customer/saved-destination-card";
 import { useSavedDestinations } from "@/components/providers/saved-destinations";
 import { useWishlist } from "@/components/providers/wishlist";
@@ -162,7 +162,6 @@ export function SavedHubClient({ ownerId, activities, destinations, hotelRooms =
       <CustomerPageHeader icon={<Bookmark size={15} fill="currentColor" aria-hidden="true" />}
         eyebrow={tCustomer("ui.wishlist.shortlist")}
         title={tCustomer("ui.wishlist.title")}
-        className="mb-5 gap-4 border-b-0 pb-0 sm:flex-row sm:items-end sm:justify-between"
         actions={totalSaved > 0 ? (
           <div className="relative w-full sm:w-64 md:w-72">
             <Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
@@ -216,7 +215,7 @@ export function SavedHubClient({ ownerId, activities, destinations, hotelRooms =
       </div>
 
       {!hasVisibleContent ? (
-        <div className="mt-8">
+        <div>
           {hasSearchQuery && totalSaved > 0 ? (
             <EmptySearchState onClear={() => setSearchQuery("")} />
           ) : (
@@ -224,17 +223,14 @@ export function SavedHubClient({ ownerId, activities, destinations, hotelRooms =
           )}
         </div>
       ) : (
-        <div className="mt-8 space-y-12">
+        <CustomerStack gap="section">
           {showPlaces && filteredPlaces.length > 0 && (
             <section aria-labelledby="saved-places-heading" className="scroll-mt-24">
-              <div className="mb-5 flex items-baseline justify-between gap-4">
-                <h2 id="saved-places-heading" className="font-[family-name:var(--font-display)] text-2xl font-bold text-foreground">
-                  {tCustomer("ui.wishlist.savedPlaces")}
-                </h2>
-                <span className="text-xs font-medium text-muted-foreground">
-                  {tCustomer("ui.wishlist.placeCount", { count: filteredPlaces.length })}
-                </span>
-              </div>
+              <CustomerSectionHeader
+                id="saved-places-heading"
+                title={tCustomer("ui.wishlist.savedPlaces")}
+                action={<span className="text-xs font-medium text-muted-foreground">{tCustomer("ui.wishlist.placeCount", { count: filteredPlaces.length })}</span>}
+              />
               <CardCarousel key={normalizedQuery} label={tCustomer("ui.wishlist.savedPlaces")}>
                 {filteredPlaces.map(({ record, destination }) => (
                   <SavedDestinationCard key={record.state} destination={destination} />
@@ -245,14 +241,11 @@ export function SavedHubClient({ ownerId, activities, destinations, hotelRooms =
 
           {showExperiences && filteredHotels.length > 0 && (
             <section aria-labelledby="saved-hotels-heading" className="scroll-mt-24">
-              <div className="mb-5 flex items-baseline justify-between gap-4">
-                <h2 id="saved-hotels-heading" className="font-[family-name:var(--font-display)] text-2xl font-bold text-foreground">
-                  {tCustomer("ui.wishlist.savedHotels")}
-                </h2>
-                <span className="text-xs font-medium text-muted-foreground">
-                  {tCustomer("ui.wishlist.experienceCount", { count: filteredHotels.length })}
-                </span>
-              </div>
+              <CustomerSectionHeader
+                id="saved-hotels-heading"
+                title={tCustomer("ui.wishlist.savedHotels")}
+                action={<span className="text-xs font-medium text-muted-foreground">{tCustomer("ui.wishlist.experienceCount", { count: filteredHotels.length })}</span>}
+              />
               <CardCarousel
                 key={normalizedQuery}
                 label={tCustomer("ui.wishlist.savedHotels")}
@@ -268,14 +261,11 @@ export function SavedHubClient({ ownerId, activities, destinations, hotelRooms =
 
           {showExperiences && filteredProducts.length > 0 && (
             <section aria-labelledby="saved-experiences-heading" className="scroll-mt-24">
-              <div className="mb-5 flex items-baseline justify-between gap-4">
-                <h2 id="saved-experiences-heading" className="font-[family-name:var(--font-display)] text-2xl font-bold text-foreground">
-                  {tCustomer("ui.wishlist.savedExperiences")}
-                </h2>
-                <span className="text-xs font-medium text-muted-foreground">
-                  {tCustomer("ui.wishlist.experienceCount", { count: filteredProducts.length })}
-                </span>
-              </div>
+              <CustomerSectionHeader
+                id="saved-experiences-heading"
+                title={tCustomer("ui.wishlist.savedExperiences")}
+                action={<span className="text-xs font-medium text-muted-foreground">{tCustomer("ui.wishlist.experienceCount", { count: filteredProducts.length })}</span>}
+              />
               <CardCarousel
                 key={normalizedQuery}
                 label={tCustomer("ui.wishlist.savedExperiences")}
@@ -288,7 +278,7 @@ export function SavedHubClient({ ownerId, activities, destinations, hotelRooms =
               />
             </section>
           )}
-        </div>
+        </CustomerStack>
       )}
     </CustomerPageShell>
   );

@@ -4,7 +4,7 @@ import { formatStayRange } from "@/lib/customer/booking-view";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { CustomerPageShell } from "@/components/customer/customer-page-shell";
+import { CustomerPageShell, CustomerPageTitle } from "@/components/customer/customer-page-shell";
 import { SeeMoreLink } from "@/components/customer/see-more-link";
 import { useAuth } from "@/components/providers/auth";
 import { useActionFeedback } from "@/components/providers/action-feedback";
@@ -518,22 +518,22 @@ export default function CartPage() {
 
 
   return (
-    <CustomerPageShell wide className="pb-28 pt-6 sm:pt-8 lg:pb-12">
-      {/* Clean Page Header */}
-      <header className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-slate-200/80 pb-5 dark:border-border">
-        <div className="min-w-0">
-          <h1 className="font-[family-name:var(--font-display)] text-3xl font-bold leading-tight tracking-tight text-foreground sm:text-4xl">
-            {tCustomer("ui.cart.title")}
-          </h1>
-        </div>
-        <Link
-          href="/customer"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-primary"
-        >
-          <span>{tCustomer("ui.cart.continueShopping")}</span>
-          <ArrowRight size={14} aria-hidden="true" />
-        </Link>
-      </header>
+    <>
+      <CustomerPageTitle
+        eyebrow={tCustomer("accountGroups.paymentsVerification")}
+        title={tCustomer("ui.cart.title")}
+        actions={(
+          <Link
+            href="/customer"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-primary"
+          >
+            <span>{tCustomer("ui.cart.continueShopping")}</span>
+            <ArrowRight size={14} aria-hidden="true" />
+          </Link>
+        )}
+      />
+      {/* The bottom padding keeps the last item clear of the fixed checkout bar below lg. */}
+      <CustomerPageShell wide className="pt-0 pb-28 lg:pb-12">
 
       {itemsLoadError && (
         <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/25 bg-destructive/5 px-5 py-3.5 text-sm">
@@ -562,10 +562,10 @@ export default function CartPage() {
       )}
 
       {/* Desktop 2-Column Layout: Left Shop Groups + Right Sticky Checkout Rail */}
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-8">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
         {/* Left Column: Select All & Outlet Groups (Zero Card-in-Card) */}
         <div className="min-w-0">
-          <div className="mb-3.5 flex items-center justify-between gap-3 px-1">
+          <div className="mb-4 flex items-center justify-between gap-3 px-1">
             <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-foreground">
               <input
                 ref={selectAllRef}
@@ -887,7 +887,7 @@ export default function CartPage() {
 
         {/* Right Column: Sticky Order Summary & Integrated Vouchers */}
         <aside className="lg:sticky lg:top-24">
-          <section className="rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-border dark:bg-card sm:p-6">
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-4 dark:border-border dark:bg-card sm:p-6">
             <h2 className="text-base font-semibold tracking-tight text-foreground">
               {tCustomer("ui.checkout.orderSummary")}
             </h2>
@@ -1172,6 +1172,7 @@ export default function CartPage() {
           onSave={(details) => saveStayDetails(stayEditIndex, details)}
         />
       )}
-    </CustomerPageShell>
+      </CustomerPageShell>
+    </>
   );
 }

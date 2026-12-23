@@ -4,9 +4,8 @@ import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { BackLink } from "@/components/shared/back-link";
-import { CustomerPageShell } from "@/components/customer/customer-page-shell";
-import { AlertCircle, ArrowLeft, CalendarClock, Check, ChevronRight, ImageOff, ShieldCheck, ShoppingBag, Ticket, UtensilsCrossed } from "lucide-react";
+import { CUSTOMER_ROW_CLASS, CustomerPageShell, CustomerPageTitle } from "@/components/customer/customer-page-shell";
+import { AlertCircle, CalendarClock, Check, ChevronRight, ImageOff, ShieldCheck, ShoppingBag, Ticket, UtensilsCrossed } from "lucide-react";
 import { useAuth } from "@/components/providers/auth";
 import { useCart } from "@/components/providers/cart";
 import * as catalogueApi from "@/backend/domains/catalogue";
@@ -339,7 +338,7 @@ export default function CheckoutPage() {
 
   if (itemsLoading && selectedItems.length === 0) {
     return (
-      <CustomerPageShell wide className="pt-6 sm:pt-8">
+      <CustomerPageShell wide>
         <div className="space-y-4">
           <div className="h-8 w-44 animate-pulse rounded-lg bg-muted" />
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
@@ -353,7 +352,7 @@ export default function CheckoutPage() {
 
   if (selectedItems.length === 0) {
     return (
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-16">
         <h1 className="sr-only">{tCustomer("ui.checkout.title")}</h1>
         <EmptyState
           title={tCustomer("ui.checkout.nothing")}
@@ -595,43 +594,29 @@ export default function CheckoutPage() {
   }
 
   return (
-    <CustomerPageShell wide className="pt-6 sm:pt-8">
-      {/* Calm Header with Inline Progress Breadcrumb */}
-      <header className="mb-6 border-b border-slate-200/80 pb-5 dark:border-border">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <BackLink
-            fallbackHref="/customer/cart"
-            sameOriginOnly
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-primary"
-          >
-            <ArrowLeft size={14} aria-hidden="true" />
-            <span>{tCommon("actions.back")}</span>
-          </BackLink>
-
-          <nav aria-label={tCustomer("ui.checkout.progress")} className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Link href="/customer/cart" className="font-medium text-muted-foreground transition-colors hover:text-primary">
-              {tCustomer("ui.cart.title")}
-            </Link>
-            <ChevronRight size={13} aria-hidden="true" className="text-muted-foreground/45" />
-            <span className="font-semibold text-primary" aria-current="step">
-              {tCustomer("ui.checkout.title")}
-            </span>
-            <ChevronRight size={13} aria-hidden="true" className="text-muted-foreground/45" />
-            <span className="text-muted-foreground/70">{tCustomer("ui.checkout.confirmation")}</span>
-          </nav>
-        </div>
-
-        <h1 className="mt-3 font-[family-name:var(--font-display)] text-3xl font-bold leading-tight tracking-tight text-foreground sm:text-4xl">
-          {tCustomer("ui.checkout.title")}
-        </h1>
-      </header>
+    <>
+      <div className={CUSTOMER_ROW_CLASS}>
+        <nav aria-label={tCustomer("ui.checkout.progress")} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Link href="/customer/cart" className="font-medium text-muted-foreground transition-colors hover:text-primary">
+            {tCustomer("ui.cart.title")}
+          </Link>
+          <ChevronRight size={13} aria-hidden="true" className="text-muted-foreground/45" />
+          <span className="font-semibold text-primary" aria-current="step">
+            {tCustomer("ui.checkout.title")}
+          </span>
+          <ChevronRight size={13} aria-hidden="true" className="text-muted-foreground/45" />
+          <span className="text-muted-foreground/70">{tCustomer("ui.checkout.confirmation")}</span>
+        </nav>
+      </div>
+      <CustomerPageTitle eyebrow={tCustomer("accountGroups.paymentsVerification")} title={tCustomer("ui.checkout.title")} />
+      <CustomerPageShell wide className="pt-0 sm:pt-0">
 
       {/* Unified 2-Column Layout from Top */}
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-8">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
         {/* Left Column: Contact -> Food Mode -> Items -> Payment */}
         <div className="min-w-0 space-y-6">
           {/* 1. Contact Details (Desktop 2-col inputs, crisp hairline white fields) */}
-          <section className="rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-border dark:bg-card sm:p-6">
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-4 dark:border-border dark:bg-card sm:p-6">
             <h2 className="text-sm font-semibold tracking-tight text-foreground">
               {!currentUser ? tCustomer("guestCheckout.title") : tCustomer("ui.property.contactDetails")}
             </h2>
@@ -657,7 +642,7 @@ export default function CheckoutPage() {
                     setContactEmail(event.target.value);
                     if (checkoutRecovery === "email") setCheckoutError(null);
                   }}
-                  className="mt-1.5 h-10 rounded-xl border-slate-200/90 bg-white px-3.5 text-sm shadow-none transition focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 dark:border-border dark:bg-secondary/40"
+                  className="mt-2 h-10 rounded-xl border-slate-200/90 bg-white px-3.5 text-sm shadow-none transition focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 dark:border-border dark:bg-secondary/40"
                 />
                 {checkoutRecovery === "email" && (
                   <p id="checkout-email-error" role="alert" className="mt-1.5 text-xs font-medium text-destructive">
@@ -681,7 +666,7 @@ export default function CheckoutPage() {
                     setContactName(event.target.value);
                     if (checkoutRecovery === "name") setCheckoutError(null);
                   }}
-                  className="mt-1.5 h-10 rounded-xl border-slate-200/90 bg-white px-3.5 text-sm shadow-none transition focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 dark:border-border dark:bg-secondary/40"
+                  className="mt-2 h-10 rounded-xl border-slate-200/90 bg-white px-3.5 text-sm shadow-none transition focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 dark:border-border dark:bg-secondary/40"
                 />
                 {checkoutRecovery === "name" && (
                   <p id="checkout-name-error" role="alert" className="mt-1.5 text-xs font-medium text-destructive">
@@ -695,7 +680,7 @@ export default function CheckoutPage() {
                   <label className="block text-xs font-medium text-foreground" htmlFor="checkout-contact-phone">
                     {tCustomer("guestCheckout.phone")}
                   </label>
-                  <div className="mt-1.5">
+                  <div className="mt-2">
                     <InternationalPhoneInput
                       id="checkout-contact-phone"
                       value={contactPhone}
@@ -1132,7 +1117,7 @@ export default function CheckoutPage() {
 
         {/* Right Column: Sticky Order Summary */}
         <aside className="lg:sticky lg:top-24">
-          <section className="rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-border dark:bg-card sm:p-6">
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-4 dark:border-border dark:bg-card sm:p-6">
             <h2 className="text-base font-semibold tracking-tight text-foreground">
               {tCustomer("ui.checkout.orderSummary", "Order Summary")}
             </h2>
@@ -1253,6 +1238,7 @@ export default function CheckoutPage() {
           </section>
         </aside>
       </div>
-    </CustomerPageShell>
+      </CustomerPageShell>
+    </>
   );
 }

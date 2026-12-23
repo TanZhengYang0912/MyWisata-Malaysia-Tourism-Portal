@@ -6,6 +6,7 @@ import type { VerificationFacts } from "@/lib/entitlements/types";
 const mocks = vi.hoisted(() => ({
   useAuth: vi.fn(),
   searchParams: new URLSearchParams(),
+  pathname: "/customer/phone",
   push: vi.fn(),
 }));
 
@@ -15,6 +16,7 @@ vi.mock("@/backend/supabase", () => ({ supabase: {} }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mocks.push }),
   useSearchParams: () => mocks.searchParams,
+  usePathname: () => mocks.pathname,
 }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),
@@ -22,6 +24,7 @@ vi.mock("react-i18next", () => ({
 
 import PhoneVerificationPage from "@/app/customer/phone/page";
 import KycPage from "@/app/customer/kyc/page";
+import { CustomerBreadcrumbs } from "@/components/customer/customer-breadcrumbs";
 import { ActionFeedbackProvider } from "@/components/providers/action-feedback";
 
 const user: User = {
@@ -63,7 +66,9 @@ describe("independent verification page presentation", () => {
     for (const verified of [false, true]) {
       it(`${name} offers a profile return link without next when verified=${verified}`, () => {
         setAccount({ ...unverified, phoneVerified: verified, kycStatus: verified ? "approved" : "unverified" });
-        const markup = renderPage(Page);
+        // The back link sits in the layout's row above the title.
+        mocks.pathname = name === "Phone" ? "/customer/phone" : "/customer/kyc";
+        const markup = renderToStaticMarkup(<CustomerBreadcrumbs />) + renderPage(Page);
         expect(markup).toMatch(/<a\b[^>]*href="\/customer\/profile"[^>]*>[\s\S]*?actions\.back[\s\S]*?<\/a>/);
       });
     }

@@ -70,7 +70,7 @@ describe("customer home first viewport", () => {
   });
 
   it("gives Home's section headers the larger, line-free B2 title and keeps the shared defaults", () => {
-    expect(shellSource).toContain("mb-5 flex flex-wrap items-center justify-between gap-4 border-b border-border/70 pb-4");
+    expect(shellSource).toContain("mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-border/70 pb-4");
     expect(homeSource.match(/<CustomerSectionHeader\b/g)).toHaveLength(2);
     expect(homeSource.match(/className=\{SECTION_HEADER_CLASS\}/g)).toHaveLength(2);
     expect(homeSource).toContain("border-b-0 pb-0");

@@ -3,8 +3,7 @@
 import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { BackLink } from "@/components/shared/back-link";
-import { ArrowLeft, CalendarDays, Clock3, MapPin, Printer, ReceiptText, Users } from "lucide-react";
+import { CalendarDays, Clock3, MapPin, Printer, ReceiptText, Users } from "lucide-react";
 import { useParams } from "next/navigation";
 import { getBookingForUser, getBookingsForOrder } from "@/backend/domains/commerce";
 import { getDiscoveryOutletsByIds } from "@/backend/domains/catalogue";
@@ -123,28 +122,21 @@ export default function CustomerBookingDetailsPage() {
 
   return (
     <main className="min-h-full bg-background">
-      <CustomerPageShell wide className="pb-0 sm:pb-0">
-        <BackLink fallbackHref="/customer/activity?tab=itinerary" className="inline-flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-semibold text-primary transition hover:bg-secondary focus:outline-none focus:ring-2 focus:ring-primary/30">
-          <ArrowLeft size={16} aria-hidden="true" /> {tCustomer("actions.back", { ns: "common" })}
-        </BackLink>
-      </CustomerPageShell>
-
       <CustomerPageTitle
         eyebrow={tCustomer("strictMigration.bookingReceipt.eyebrow")}
         title={booking.activityName}
         description={tCustomer("strictMigration.bookingReceipt.description")}
         icon={<CalendarDays size={14} />}
         actions={<StatusBadge status={booking.status} />}
-        className="mb-6"
       />
 
       <CustomerPageShell wide className="pt-0 sm:pt-0">
         <section className="mt-7 overflow-hidden rounded-3xl border border-border bg-card shadow-[0_12px_32px_rgba(1,0,102,0.06)]" aria-labelledby="booking-summary-heading">
-          <div className="flex items-center justify-between gap-3 border-b border-border bg-secondary/45 px-4 py-3.5 sm:px-7 sm:py-4">
+          <div className="flex items-center justify-between gap-3 border-b border-border bg-secondary/45 px-4 py-3.5 sm:px-6 sm:py-4">
             <h2 id="booking-summary-heading" className="text-sm font-bold uppercase tracking-[0.14em] text-primary">{tCustomer("ui.booking.details")}</h2>
             <Button type="button" variant="outline" size="sm" className="h-8 px-3.5 text-xs font-semibold print:hidden" onClick={() => window.print()}><Printer size={14} aria-hidden="true" /> {tCustomer("ui.actions.printReceipt")}</Button>
           </div>
-          <dl className="grid gap-x-4 gap-y-4 p-4 min-[380px]:grid-cols-2 sm:gap-x-6 sm:gap-y-5 sm:p-7">
+          <dl className="grid gap-x-4 gap-y-4 p-4 min-[380px]:grid-cols-2 sm:gap-x-6 sm:gap-y-5 sm:p-6">
             <div className="min-w-0 rounded-xl bg-secondary/50 p-3 sm:p-4">
               <dt className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.1em] text-muted-foreground"><CalendarDays size={14} className="shrink-0 text-primary" /> {tCustomer("ui.labels.date")}</dt>
               <dd className="mt-1.5 break-words text-sm font-bold text-foreground">{booking.slotStartsAt && (booking.nights ?? 1) > 1 ? `${formatStayRange(booking.slotStartsAt, booking.nights!)} · ${tCustomer("ui.property.nightsSummary", { count: booking.nights })}` : formatBookingDate(booking.slotStartsAt)}</dd>

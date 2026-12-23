@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { getCustomerBreadcrumbModel } from "@/lib/customer/breadcrumbs";
 
 const pageSource = readFileSync(
   resolve(process.cwd(), "app/customer/bookings/[id]/page.tsx"),
@@ -28,7 +29,8 @@ describe("customer booking details", () => {
     expect(pageSource).toContain("showFullReceipt");
     expect(pageSource).toContain('tCustomer("strictMigration.bookingReceipt.viewFullReceipt")');
     expect(pageSource).toContain("/customer/orders/${booking.orderId}");
-    expect(pageSource).toContain('<BackLink fallbackHref="/customer/activity?tab=itinerary"');
+    expect(pageSource).not.toContain("<BackLink");
+    expect(getCustomerBreadcrumbModel("/customer/bookings/b1")).toMatchObject({ mode: "back", fallbackHref: "/customer/activity?tab=itinerary" });
     expect(pageSource).not.toContain("booking.qrCode");
     expect(pageSource).not.toContain("DEMO-QR");
   });
@@ -50,7 +52,7 @@ describe("customer booking details", () => {
   });
 
   it("keeps booking facts compact and easy to scan on mobile", () => {
-    expect(pageSource).toContain('className="grid gap-x-4 gap-y-4 p-4 min-[380px]:grid-cols-2 sm:gap-x-6 sm:gap-y-5 sm:p-7"');
+    expect(pageSource).toContain('className="grid gap-x-4 gap-y-4 p-4 min-[380px]:grid-cols-2 sm:gap-x-6 sm:gap-y-5 sm:p-6"');
     expect(pageSource).toContain("break-words text-sm font-bold text-foreground");
     expect(pageSource).not.toContain('tCustomer("ui.booking.confirmedInfo")');
   });

@@ -116,7 +116,7 @@ describe("customer vendor mobile layout", () => {
   it("uses a shorter mobile hero and a denser mobile content rhythm", () => {
     expect(pageSource).toContain("h-[200px]");
     expect(pageSource).toContain("sm:h-[300px]");
-    expect(pageSource).toContain("space-y-12 sm:space-y-16");
+    expect(pageSource).toContain('<CustomerStack gap="section">');
     expect(pageSource).toContain('<CustomerSectionHeader id="event-items-heading"');
   });
 

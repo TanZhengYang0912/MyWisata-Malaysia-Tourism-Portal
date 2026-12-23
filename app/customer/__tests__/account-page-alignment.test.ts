@@ -34,7 +34,7 @@ describe("customer account page alignment", () => {
   it("keeps the vendor application panel and fields aligned to the wide step shell", () => {
     const source = page("../profile/register-vendor/page.tsx");
     expect(source).not.toContain("max-w-5xl");
-    expect(source).toContain('<CustomerPanel className="p-5 sm:p-7">');
+    expect(source).toContain('<CustomerPanel>');
   });
 
   it.each(["../calendar/page.tsx", "../orders/page.tsx"])(

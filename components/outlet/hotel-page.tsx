@@ -292,7 +292,7 @@ export function HotelPage({ outlet, rooms, previewProducts = [], additionalProdu
   }
 
   return (
-    <div className={embeddedInShop ? "mx-0 max-w-none px-0 pb-0 pt-0" : "mx-auto max-w-7xl px-3 pb-10 pt-4 sm:px-6 sm:pb-16 sm:pt-6 lg:px-8"}>
+    <div className={embeddedInShop ? "mx-0 max-w-none px-0 pb-0 pt-0" : "mx-auto max-w-7xl px-4 pb-12 pt-4 sm:px-6 sm:pt-6"}>
       <header className="mb-4 flex flex-wrap items-start justify-between gap-3 sm:gap-4">
         <div className="min-w-0">
           {!embeddedInShop && (
@@ -360,7 +360,7 @@ export function HotelPage({ outlet, rooms, previewProducts = [], additionalProdu
         </div>
       )}
 
-      <nav aria-label={t("ui.property.sections")} className="sticky top-0 z-20 -mx-3 mb-5 flex items-center gap-4 overflow-x-auto border-b border-border bg-background/95 px-3 py-3 text-sm font-semibold backdrop-blur sm:-mx-6 sm:mb-6 sm:gap-5 sm:px-6">
+      <nav aria-label={t("ui.property.sections")} className="sticky top-0 z-20 -mx-4 mb-5 flex items-center gap-4 overflow-x-auto border-b border-border bg-background/95 px-4 py-3 text-sm font-semibold backdrop-blur sm:-mx-6 sm:mb-6 sm:gap-5 sm:px-6">
         {sections.map(([id, label]) => <a key={id} href={`#${id}`} className="whitespace-nowrap text-primary hover:underline">{label}</a>)}
         {lowestRoomPrice !== null && Number.isFinite(lowestRoomPrice) && <div className="ml-auto hidden shrink-0 items-center gap-3 sm:flex"><span><span className="mr-1 text-xs font-normal text-muted-foreground">{t("ui.hotel.from")}</span><ReferencePrice amountMYR={lowestRoomPrice} className="font-semibold text-foreground" /></span><Button asChild size="sm"><a href="#rooms">{t("ui.hotel.selectRoom")}</a></Button></div>}
       </nav>

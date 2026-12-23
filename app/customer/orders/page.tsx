@@ -145,7 +145,7 @@ export default function OrdersPage() {
   return (
     <div className="min-h-full bg-background">
       <CustomerPageTitle
-        className="mb-5 border-b-0 pb-0"
+        eyebrow={tCustomer("accountGroups.paymentsVerification")}
         title={tCustomer("ui.orders.title")}
         description={data ? (
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">

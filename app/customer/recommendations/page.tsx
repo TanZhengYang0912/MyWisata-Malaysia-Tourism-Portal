@@ -13,7 +13,7 @@ import { useActionFeedback } from "@/components/providers/action-feedback";
 import { useAppDialog } from "@/components/providers/app-dialog";
 import { RECOMMENDATION_STATUSES, groupRecommendations } from "@/lib/customer/recommendation-status";
 import Link from "next/link";
-import { CustomerPageShell, CustomerPageTitle, CustomerPanel } from "@/components/customer/customer-page-shell";
+import { CustomerField, CustomerPageShell, CustomerPageTitle, CustomerPanel } from "@/components/customer/customer-page-shell";
 import { GooglePlacePicker, type RecommendationLocation } from "@/components/recommendations/google-place-picker";
 import { allowRecommendationImageSelection, appendSelectedRecommendationImages, partitionRecommendationImages, type EditableRecommendation } from "@/lib/recommendations/submission";
 import { unicodeCharLength } from "@/lib/verification/eligibility";
@@ -377,7 +377,7 @@ function RecommendationsContent() {
         {showForm && (
           <form
             onSubmit={handleSubmit}
-            className="mb-6 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-7 dark:border-border dark:bg-card dark:shadow-none"
+            className="mb-6 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-6 dark:border-border dark:bg-card dark:shadow-none"
           >
             <div className="mb-6 flex items-center justify-between gap-3 border-b border-slate-100 pb-4 dark:border-border">
               <h2 className="text-base font-semibold tracking-tight text-foreground">
@@ -397,9 +397,9 @@ function RecommendationsContent() {
 
             <div className="space-y-6">
               <div className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:items-start">
-                <div className="min-w-0 space-y-5">
+                <div className="min-w-0 space-y-4">
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="space-y-1.5">
+                    <CustomerField>
                       <label htmlFor="recommendation-name" className={fieldLabelClass}>
                         {tCustomer("ui.recommendations.vendorBusinessName")}
                       </label>
@@ -411,9 +411,9 @@ function RecommendationsContent() {
                         placeholder={tCustomer("ui.recommendations.vendorNamePlaceholder")}
                         className={fieldInputClass}
                       />
-                    </div>
+                    </CustomerField>
 
-                    <div className="space-y-1.5">
+                    <CustomerField>
                       <label htmlFor="recommendation-category" className={fieldLabelClass}>
                         {tCustomer("ui.recommendations.category")}
                       </label>
@@ -432,10 +432,10 @@ function RecommendationsContent() {
                         <ChevronDown size={16} aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                       </div>
                       {categories.length === 0 && <p className="text-xs text-destructive">{tCustomer("ui.recommendations.noCategories")}</p>}
-                    </div>
+                    </CustomerField>
                   </div>
 
-                  <div className="space-y-1.5">
+                  <CustomerField>
                     <label htmlFor="recommendation-description" className={fieldLabelClass}>
                       {tCustomer("ui.recommendations.descriptionLabel")}
                     </label>
@@ -449,9 +449,9 @@ function RecommendationsContent() {
                       className={fieldTextareaClass}
                     />
                     <p className="text-right text-xs tabular-nums text-muted-foreground">{unicodeCharLength(form.description)}/2000</p>
-                  </div>
+                  </CustomerField>
 
-                  <div className="space-y-1.5">
+                  <CustomerField>
                     <label htmlFor="why-recommend" className={fieldLabelClass}>
                       {tCustomer("ui.recommendations.why")}
                     </label>
@@ -465,22 +465,22 @@ function RecommendationsContent() {
                       className={fieldTextareaClass}
                     />
                     <p className="text-right text-xs tabular-nums text-muted-foreground">{unicodeCharLength(form.whyRecommend)}/500</p>
-                  </div>
+                  </CustomerField>
 
-                  <div className="space-y-1.5">
+                  <CustomerField>
                     <p className={fieldLabelClass}>{tCustomer("ui.recommendations.contact")}</p>
-                    <div className="grid gap-3 sm:grid-cols-3">
+                    <div className="grid gap-4 sm:grid-cols-3">
                       <input aria-label={tCustomer("ui.recommendations.phone")} value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} placeholder={tCustomer("ui.recommendations.phone")} className={fieldInputClass} />
                       <input aria-label={tCustomer("ui.recommendations.email")} value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder={tCustomer("ui.recommendations.email")} type="email" className={fieldInputClass} />
                       <input aria-label={tCustomer("ui.recommendations.website")} value={form.website} onChange={(e) => setForm((f) => ({ ...f, website: e.target.value }))} placeholder={tCustomer("ui.recommendations.website")} type="url" className={fieldInputClass} />
                     </div>
-                  </div>
+                  </CustomerField>
                 </div>
 
-                <div className="min-w-0 space-y-5">
+                <div className="min-w-0 space-y-4">
                   <GooglePlacePicker value={location} onChange={setLocation} />
 
-                  <div className="space-y-2.5">
+                  <CustomerField>
                     <p className={fieldLabelClass}>{tCustomer("ui.recommendations.photos")}</p>
                     <label className="group flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300/90 bg-slate-50/40 px-4 py-5 text-center transition hover:border-primary/50 hover:bg-primary/[0.02] dark:border-border dark:bg-muted/25">
                       <span className="mb-2 flex size-10 items-center justify-center rounded-xl bg-white text-primary ring-1 ring-slate-200/80 transition-transform group-hover:scale-105 dark:bg-secondary dark:ring-border">
@@ -491,7 +491,7 @@ function RecommendationsContent() {
                       <input aria-label={tCustomer("ui.recommendations.photosLabel")} type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={handlePhotoSelection} className="sr-only" />
                     </label>
                     {retainedImages.length > 0 && (
-                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
                         {retainedImages.map((image) => (
                           <div key={image.id} className="relative overflow-hidden rounded-xl border border-slate-200/80 dark:border-border">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -511,7 +511,7 @@ function RecommendationsContent() {
                       </div>
                     )}
                     {imagePreviews.length > 0 && (
-                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
                         {imagePreviews.map(({ file, url }, index) => (
                           <div key={`${file.name}-${index}`} className="group relative min-w-0 overflow-hidden rounded-xl border border-slate-200/80 bg-slate-50 dark:border-border dark:bg-secondary">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -535,7 +535,7 @@ function RecommendationsContent() {
                         : tCustomer("ui.recommendations.uploadHint")}
                     </p>
                     {photoError && <p role="alert" className="text-xs font-medium text-destructive">{photoError}</p>}
-                  </div>
+                  </CustomerField>
 
                   <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/50 px-3.5 py-3 text-xs leading-5 text-muted-foreground dark:border-border dark:bg-muted/25">
                     <input
