@@ -7,7 +7,7 @@ import { BackLink } from "@/components/shared/back-link";
 import { ArrowLeft, CalendarDays, Clock3, MapPin, Printer, ReceiptText, Users } from "lucide-react";
 import { useParams } from "next/navigation";
 import { getBookingForUser, getBookingsForOrder } from "@/backend/domains/commerce";
-import { getOutlets } from "@/backend/domains/catalogue";
+import { getDiscoveryOutletsByIds } from "@/backend/domains/catalogue";
 import { useAuth } from "@/components/providers/auth";
 import { CustomerQrPassCard } from "@/components/customer/customer-qr-pass-card";
 import { BookingQrCode } from "@/components/customer/booking-qr-code";
@@ -39,7 +39,9 @@ export default function CustomerBookingDetailsPage() {
   useEffect(() => {
     if (!userId || !params.id) return;
     let active = true;
-    void Promise.all([getBookingForUser(userId, params.id), getOutlets()]).then(async ([nextBooking, nextOutlets]) => {
+    void getBookingForUser(userId, params.id).then(async (nextBooking) => {
+      // Without its outlet the booking still opens, with the generic outlet label.
+      const nextOutlets = nextBooking && active ? await getDiscoveryOutletsByIds([nextBooking.outletId]).catch(() => []) : [];
       if (!active) return;
       setBooking(nextBooking ?? null);
       setOutlets(nextOutlets);

@@ -134,6 +134,7 @@ export async function PATCH(request: Request, { params }: Props) {
     }
     throw auditError;
   }
-  revalidatePublicCatalogue({ vendors: true, vendorMedia: true });
+  // The public event list shows the vendor's name and logo.
+  revalidatePublicCatalogue({ vendors: true, vendorMedia: true, promotions: true });
   return apiOk(data);
 }

@@ -10,7 +10,8 @@ import { AlertCircle, ArrowLeft, CalendarClock, Check, ChevronRight, ImageOff, S
 import { useAuth } from "@/components/providers/auth";
 import { useCart } from "@/components/providers/cart";
 import * as catalogueApi from "@/backend/domains/catalogue";
-import { getBookingSlots, getOutlets, getVoucherByCode } from "@/backend/domains/catalogue";
+import { getBookingSlots, getVoucherByCode } from "@/backend/domains/catalogue";
+import { cartOutletIds, useOutletsByIds } from "@/hooks/use-outlets-by-ids";
 import { resolveCartLinePrice } from "@/backend/core/helpers";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ReferencePrice } from "@/components/shared/reference-price";
@@ -20,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { getCheckoutErrorCode, getCheckoutErrorRecovery, getCheckoutErrorTranslationKey, type CheckoutErrorCode, type CheckoutErrorPayload } from "@/lib/checkout/errors";
 import { checkoutContactSchema } from "@/lib/checkout/contact";
 import { attributeCheckout } from "@/lib/checkout/attribute-checkout";
-import type { BookingSlot, Outlet, Voucher } from "@/backend/core/types";
+import type { BookingSlot, Voucher } from "@/backend/core/types";
 import { formatMYRFromSen } from "@/lib/i18n/format";
 import { formatStayRange } from "@/lib/customer/booking-view";
 import { useReferenceCurrency } from "@/components/providers/reference-currency";
@@ -77,8 +78,7 @@ export default function CheckoutPage() {
   const [walletSummary, setWalletSummary] = useState<WalletSummary | null>(null);
   const [walletSummaryState, setWalletSummaryState] = useState<"idle" | "loaded" | "error">("idle");
   const walletSummaryLoaded = walletSummaryState !== "idle";
-  const [outlets, setOutlets] = useState<Outlet[]>([]);
-  const [outletsLoadState, setOutletsLoadState] = useState<"loading" | "loaded" | "error">("loading");
+  const { outlets, status: outletsLoadState, retry: retryLoadOutlets } = useOutletsByIds(cartOutletIds(selectedItems, activities));
   const [slotsById, setSlotsById] = useState<Map<string, BookingSlot>>(new Map());
   const [bookingSlotRetry, setBookingSlotRetry] = useState(0);
   const [bookingSlotsLoad,setBookingSlotsLoad]=useState<BookingSlotLookupState>({requestToken:null,status:"loaded"});
@@ -92,39 +92,6 @@ export default function CheckoutPage() {
   const contactPhone = typedPhone ?? currentUser?.phone ?? "";
   const checkoutAllowed = !currentUser || capabilities.checkout.allowed;
   const availableMethods = currentUser ? METHODS : METHODS.filter(choice => !["wallet", "wallet_split"].includes(choice.paymentMethod));
-
-  const fetchOutletsList = useCallback(() => {
-    return getOutlets()
-      .then((list) => {
-        setOutlets(list);
-        setOutletsLoadState("loaded");
-      })
-      .catch(() => {
-        setOutlets([]);
-        setOutletsLoadState("error");
-      });
-  }, []);
-
-  const retryLoadOutlets = useCallback(() => {
-    setOutletsLoadState("loading");
-    void fetchOutletsList();
-  }, [fetchOutletsList]);
-
-  useEffect(() => {
-    let active = true;
-    getOutlets()
-      .then((list) => {
-        if (!active) return;
-        setOutlets(list);
-        setOutletsLoadState("loaded");
-      })
-      .catch(() => {
-        if (!active) return;
-        setOutlets([]);
-        setOutletsLoadState("error");
-      });
-    return () => { active = false; };
-  }, []);
 
   const bookingSlotIds = useMemo(
     () => [...new Set(selectedItems.flatMap((item) => (item.slotId ? [item.slotId] : [])))],
@@ -824,7 +791,9 @@ export default function CheckoutPage() {
                         })}
                       </div>
                       {supportedModes.length === 0 && (
-                        outletsLoadState === "error" || !outlet ? (
+                        !outlet && outletsLoadState === "loading" ? (
+                          <p role="status" className="mt-2 text-xs text-muted-foreground">{tCustomer("ui.states.loading")}</p>
+                        ) : outletsLoadState === "error" || !outlet ? (
                           <div role="alert" className="mt-3 rounded-xl border border-destructive/25 bg-destructive/5 p-3 text-xs text-destructive">
                             <p>{tCustomer("ui.checkout.outletsLoadFailed")}</p>
                             <Button type="button" variant="outline" size="sm" onClick={retryLoadOutlets} className="mt-2.5 h-8 text-xs">

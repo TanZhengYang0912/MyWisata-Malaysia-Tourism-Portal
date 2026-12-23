@@ -21,7 +21,7 @@ import {
   X,
 } from "lucide-react";
 
-import { getOutlets } from "@/backend/domains/catalogue";
+import { getDiscoveryOutletsByIds } from "@/backend/domains/catalogue";
 import { formatStayRange } from "@/lib/customer/booking-view";
 import { STATUS_LABEL_KEYS } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -225,7 +225,9 @@ export default function OrderDetailPage() {
       setRefundStatus(payload.data.refundStatus ?? null);
       setRefundStatusUnavailable(payload.data.refundStatusUnavailable ?? false);
       try {
-        setOutlets(await getOutlets());
+        const nextOutlets = await getDiscoveryOutletsByIds([...payload.data.order.items, ...(payload.data.bookings ?? [])].map((row) => row.outletId));
+        if (generation !== orderLoadGeneration.current) return;
+        setOutlets(nextOutlets);
         setOutletsUnavailable(false);
       } catch {
         if (generation === orderLoadGeneration.current) { setOutlets([]); setOutletsUnavailable(true); }

@@ -11,7 +11,8 @@ import { useActionFeedback } from "@/components/providers/action-feedback";
 import { ArrowRight, CalendarClock, Check, ChevronDown, ImageOff, Info, Minus, Plus, Search, ShoppingCart, Tag, Trash2, X } from "lucide-react";
 import { cartItemKey, useCart } from "@/components/providers/cart";
 import * as catalogueApi from "@/backend/domains/catalogue";
-import { mapWithConcurrencyTwo, getBookingSlots, getOutlets, getVoucherByCode, getVouchers } from "@/backend/domains/catalogue";
+import { mapWithConcurrencyTwo, getBookingSlots, getVoucherByCode, getVouchers } from "@/backend/domains/catalogue";
+import { cartOutletIds, useOutletsByIds } from "@/hooks/use-outlets-by-ids";
 import { getSelectedOutletStock } from "@/lib/customer/outlet-shop";
 import { resolveCartLinePrice } from "@/backend/core/helpers";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -120,7 +121,8 @@ export default function CartPage() {
   const pendingMutationKeysRef = useRef<Set<string>>(new Set());
   const [removingUnavailable, setRemovingUnavailable] = useState(false);
   const removingUnavailableRef = useRef(false);
-  const [outlets, setOutlets] = useState<Map<string, Outlet>>(new Map());
+  const { outlets: outletRows, status: outletsStatus } = useOutletsByIds(cartOutletIds(items, activities));
+  const outlets = useMemo(() => new Map(outletRows.map((outlet) => [outlet.id, outlet])), [outletRows]);
   const [slotsById, setSlotsById] = useState<Map<string, BookingSlot>>(new Map());
   const [bookingSlotsLoad, setBookingSlotsLoad] = useState<BookingSlotLookupState>({ requestToken: null, status: "loaded" });
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
@@ -135,7 +137,6 @@ export default function CartPage() {
   const [stayDialogKey, setStayDialogKey] = useState(0);
 
   useEffect(() => {
-    getOutlets().then((list) => setOutlets(new Map(list.map((o) => [o.id, o]))));
     getVouchers().then(setVouchers).catch(() => setVouchers([]));
   }, []);
 
@@ -646,7 +647,7 @@ export default function CartPage() {
                           className="h-4 w-4 shrink-0 accent-primary disabled:cursor-not-allowed disabled:opacity-50"
                         />
                         <span className="break-words whitespace-normal text-sm font-semibold text-foreground">
-                          {group.outlet?.name ?? tCustomer("ui.cart.unavailableOutlet")}
+                          {group.outlet?.name ?? tCustomer(group.outletId !== "unavailable" && outletsStatus === "loading" ? "ui.states.loading" : "ui.cart.unavailableOutlet")}
                         </span>
                       </label>
                       {group.outlet && <SeeMoreLink href={`/customer/outlets/${group.outletId}`} ariaLabel={tCustomer("ui.cart.viewOutlet")} />}

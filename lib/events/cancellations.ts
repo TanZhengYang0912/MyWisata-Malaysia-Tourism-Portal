@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { apiFail, apiOk } from '@/lib/validation/schemas';
 import { createServiceClient } from '@/lib/supabase/service';
 import { processQueuedEventRefunds } from '@/lib/refunds/process-queued-event-refunds';
+import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 // Cancelling a location or closing a vendor's stall. The database cancels the
 // affected reservations and queues their refunds (cancel_event_reservations);
@@ -27,6 +28,7 @@ async function refundNow() {
 export async function cancelLocation(db: SupabaseClient, locationId: string, reason: string) {
   const { error } = await db.rpc('cancel_promotion_campaign_location', { p_location_id: locationId, p_reason: reason });
   if (error) return failure(error.message ?? '');
+  revalidatePublicCatalogue({ promotions: true });
   const refunds = await refundNow();
   return apiOk({ ok: true, refundsProcessed: refunds?.processed ?? 0 });
 }
@@ -34,6 +36,7 @@ export async function cancelLocation(db: SupabaseClient, locationId: string, rea
 export async function closeRegistration(db: SupabaseClient, registrationId: string, action: 'withdraw' | 'remove', reason: string) {
   const { error } = await db.rpc('close_campaign_registration', { p_registration_id: registrationId, p_action: action, p_reason: reason });
   if (error) return failure(error.message ?? '');
+  revalidatePublicCatalogue({ promotions: true });
   const refunds = await refundNow();
   return apiOk({ ok: true, refundsProcessed: refunds?.processed ?? 0 });
 }

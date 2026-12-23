@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const CAMPAIGN_ID = "11111111-1111-4111-8111-111111111111";
 const UPDATED_AT = "2026-09-25T12:00:00.000Z";
 
-const mocks = vi.hoisted(() => ({ requireStaffPermission: vi.fn(), rpc: vi.fn(), from: vi.fn(), tables: {} as Record<string, ReturnType<typeof query>> }));
+const mocks = vi.hoisted(() => ({ requireStaffPermission: vi.fn(), revalidate: vi.fn(), processRefundsAfterArchive: vi.fn(), rpc: vi.fn(), from: vi.fn(), tables: {} as Record<string, ReturnType<typeof query>> }));
 
 function query(result: unknown) {
   const terminal = Promise.resolve(result);
@@ -14,6 +14,12 @@ function query(result: unknown) {
 }
 
 vi.mock("@/lib/staff-permissions/server", () => ({ requireStaffPermission: mocks.requireStaffPermission }));
+
+vi.mock("@/lib/cache/revalidate-catalogue", () => ({ revalidatePublicCatalogue: mocks.revalidate }));
+vi.mock("@/lib/events/cancellations", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/events/cancellations")>(),
+  processRefundsAfterArchive: mocks.processRefundsAfterArchive,
+}));
 
 import * as collectionRoute from "@/app/api/admin/promotion-campaigns/route";
 import * as itemRoute from "@/app/api/admin/promotion-campaigns/[id]/route";
@@ -164,5 +170,22 @@ describe("Admin promotion campaign APIs", () => {
     const response = await collectionRoute.GET(request("GET"));
     expect(response.status).toBe(503);
     expect(JSON.stringify(await response.json())).not.toContain("secret database detail");
+  });
+
+  it("clears the public event list after every saved change, before refunds, and never after a rejected one", async () => {
+    const context = { params: Promise.resolve({ id: CAMPAIGN_ID }) };
+    await itemRoute.PATCH(request("PATCH", { action: "save_draft", campaign: { ...validCampaign, expectedUpdatedAt: UPDATED_AT } }), context);
+    expect(mocks.revalidate.mock.calls).toEqual([[{ promotions: true }]]);
+
+    mocks.revalidate.mockClear();
+    mocks.processRefundsAfterArchive.mockImplementationOnce(async () => { expect(mocks.revalidate).toHaveBeenCalledWith({ promotions: true }); });
+    const archived = await itemRoute.PATCH(request("PATCH", { action: "archive", expectedUpdatedAt: UPDATED_AT, note: "Event cancelled by the organiser" }), context);
+    expect(archived.status).toBe(200);
+    expect(mocks.processRefundsAfterArchive).toHaveBeenCalledOnce();
+
+    mocks.revalidate.mockClear();
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { message: "stale" } });
+    await itemRoute.PATCH(request("PATCH", { action: "submit", expectedUpdatedAt: UPDATED_AT }), context);
+    expect(mocks.revalidate).not.toHaveBeenCalled();
   });
 });

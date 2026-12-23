@@ -3,6 +3,7 @@ import { apiFail, apiOk, databaseUuidSchema, parseBody } from '@/lib/validation/
 import { campaignStallChangeSchema } from '@/lib/promotion-campaigns/validation';
 import { locationFailure } from '@/lib/admin/campaign-locations';
 import { processEmailOutbox } from '@/lib/email/outbox';
+import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
   const auth = await requireStaffPermission('admin.promotion_campaign.manage');
@@ -16,6 +17,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     p_stall_number: parsed.data.stallNumber, p_reason: parsed.data.reason ?? null,
   });
   if (error) return locationFailure(error);
+  revalidatePublicCatalogue({ promotions: true });
   if (data?.notificationQueued) {
     try { await processEmailOutbox(20); } catch { console.error('[event-notice] Delivery deferred to the outbox processor'); }
   }

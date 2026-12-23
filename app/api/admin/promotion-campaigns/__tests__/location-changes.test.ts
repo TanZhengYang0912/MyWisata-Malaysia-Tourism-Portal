@@ -8,12 +8,16 @@ const mocks = vi.hoisted(() => ({
   requireStaffPermission: vi.fn(),
   rpc: vi.fn(),
   processEmailOutbox: vi.fn(),
+  revalidate: vi.fn(),
 }));
 
 vi.mock("@/lib/staff-permissions/server", () => ({ requireStaffPermission: mocks.requireStaffPermission }));
 vi.mock("@/lib/email/outbox", () => ({ processEmailOutbox: mocks.processEmailOutbox }));
 
+vi.mock("@/lib/cache/revalidate-catalogue", () => ({ revalidatePublicCatalogue: mocks.revalidate }));
+
 import * as previewRoute from "@/app/api/admin/promotion-campaigns/[id]/locations/[locationId]/preview/route";
+import * as locationsRoute from "@/app/api/admin/promotion-campaigns/[id]/locations/route";
 import * as locationRoute from "@/app/api/admin/promotion-campaigns/[id]/locations/[locationId]/route";
 
 const location = {
@@ -124,5 +128,19 @@ describe("protected Admin location changes", () => {
 
     expect(noNotice.status).toBe(200);
     expect(mocks.processEmailOutbox).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["adding", () => locationsRoute.POST(request("POST", location), { params: Promise.resolve({ id: CAMPAIGN_ID }) })],
+    ["changing", () => locationRoute.PATCH(request("PATCH", { ...location, expectedUpdatedAt: UPDATED_AT, reason: "Move the entrance" }), context)],
+    ["deleting", () => locationRoute.DELETE(request("DELETE", {}), context)],
+  ])("clears the public event list after %s a location, never after a failure", async (_action, send) => {
+    expect((await send()).ok).toBe(true);
+    expect(mocks.revalidate.mock.calls).toEqual([[{ promotions: true }]]);
+
+    mocks.revalidate.mockClear();
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { message: "location_change_has_reservations" } });
+    expect((await send()).ok).toBe(false);
+    expect(mocks.revalidate).not.toHaveBeenCalled();
   });
 });

@@ -5,6 +5,7 @@ import { installTestDom, type TestDocument, type TestElement } from '@/component
 const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
   push: vi.fn(),
+  readOutlets: vi.fn(async () => []),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -18,7 +19,7 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en', resolvedLanguage: 'en' } }),
 }));
 vi.mock('@/backend/domains/catalogue', () => ({
-  getOutlets: async () => [],
+  getDiscoveryOutletsByIds: mocks.readOutlets,
 }));
 vi.mock('@/components/providers/auth', () => ({
   useAuth: () => ({ currentUser: { id: 'user-1', role: 'customer', email: 'buyer@example.com' } }),
@@ -211,5 +212,20 @@ describe('OrderDetailPage bounded settlement polling', () => {
       }),
     );
     expect(container.textContent).toContain('ui.actions.requestRefund');
+  });
+
+  it('reads only the outlets of the order lines and bookings', async () => {
+    mocks.fetch.mockImplementation(async (input: RequestInfo | URL) => {
+      if (String(input) !== '/api/customer/orders/ord-1') return Response.json({ data: {} });
+      const payload = orderPayload('PAID');
+      return Response.json({ data: { ...payload.data, bookings: [{ id: 'b-1', orderId: 'ord-1', activityId: 'act-1', activityName: 'Batik Class', outletId: 'out-2', qty: 1, status: 'confirmed', qrCode: '' }] } });
+    });
+
+    await act(async () => {
+      root.render(<OrderDetailPage />);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(mocks.readOutlets.mock.calls).toEqual([[['out-1', 'out-2']]]);
   });
 });

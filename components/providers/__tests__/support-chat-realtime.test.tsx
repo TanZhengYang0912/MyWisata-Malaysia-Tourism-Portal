@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   useAuth: vi.fn(),
   fetch: vi.fn(),
   subscriptions: [] as Subscription[],
+  subscribed: undefined as ((status: string) => void) | undefined,
 }));
 
 vi.mock("@/components/providers/auth", () => ({ useAuth: mocks.useAuth }));
@@ -20,7 +21,10 @@ vi.mock("@/backend/supabase", () => ({
           mocks.subscriptions.push({ ...config, handler });
           return channel;
         },
-        subscribe: () => channel,
+        subscribe: (callback?: (status: string) => void) => {
+          mocks.subscribed = callback;
+          return channel;
+        },
       };
       return channel;
     },
@@ -88,5 +92,45 @@ describe("SupportChatProvider unread realtime", () => {
     });
 
     expect(unreadCountRequests()).toBe(before + 1);
+  });
+
+  async function signInAs(currentUser: { id: string; name?: string }) {
+    mocks.useAuth.mockReturnValue({ currentUser });
+    await act(async () => {
+      root?.render(<SupportChatProvider>{null}</SupportChatProvider>);
+      await vi.advanceTimersByTimeAsync(300);
+    });
+  }
+
+  it("does not refetch or resubscribe when the same user's profile reloads", async () => {
+    const requests = unreadCountRequests();
+    const subscriptions = mocks.subscriptions.length;
+
+    await signInAs({ id: "customer-1", name: "New name" });
+
+    expect(unreadCountRequests()).toBe(requests);
+    expect(mocks.subscriptions).toHaveLength(subscriptions);
+  });
+
+  it("refetches when a different user signs in", async () => {
+    const requests = unreadCountRequests();
+
+    await signInAs({ id: "customer-2" });
+
+    expect(unreadCountRequests()).toBe(requests + 1);
+    expect(mocks.subscriptions.at(-1)?.filter).toBe("user_id=eq.customer-2");
+  });
+
+  it("catches up after the socket reconnects, but not on the first connection", async () => {
+    const requests = unreadCountRequests();
+    const connect = () => act(async () => {
+      mocks.subscribed?.("SUBSCRIBED");
+      await vi.advanceTimersByTimeAsync(300);
+    });
+
+    await connect();
+    expect(unreadCountRequests()).toBe(requests);
+    await connect();
+    expect(unreadCountRequests()).toBe(requests + 1);
   });
 });

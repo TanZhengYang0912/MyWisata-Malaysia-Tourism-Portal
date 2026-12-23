@@ -5,6 +5,7 @@ import { getCampaignRegistration, reviewCampaignRegistration } from '@/lib/admin
 
 import { locationFailure } from '@/lib/admin/campaign-locations';
 import { processEmailOutbox } from '@/lib/email/outbox';
+import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ id: string }> }
 
@@ -36,6 +37,8 @@ export async function PATCH(request: Request, { params }: Props) {
     if (result.code === 'note_required') return apiFail('VALIDATION_FAILED', 'A note is required for this action', 422);
     return locationFailure({ message: result.message });
   }
+  // Only approval puts a stall on the public list; the other actions leave a pending one hidden.
+  if (parsed.data.action === 'approve') revalidatePublicCatalogue({ promotions: true });
   if (result.notificationQueued) {
     try { await processEmailOutbox(20); } catch { console.error('[event-notice] Delivery deferred to the outbox processor'); }
   }

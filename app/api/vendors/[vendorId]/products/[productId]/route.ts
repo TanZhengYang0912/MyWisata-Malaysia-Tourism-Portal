@@ -328,7 +328,11 @@ export async function PATCH(request: Request, { params }: Props) {
 
     return apiOk(data);
   } finally {
-    if (didWrite) revalidateTag('activities', { expire: 0 });
+    if (didWrite) {
+      revalidateTag('activities', { expire: 0 });
+      // The public event list shows product names and images.
+      revalidateTag('promotions', { expire: 0 });
+    }
   }
 }
 

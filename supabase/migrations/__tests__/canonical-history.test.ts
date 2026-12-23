@@ -66,6 +66,10 @@ const approvedForwardMigrations = [
   "20261219042000_scope_public_policies_to_roles.sql",
   "20261219042500_close_guest_access_by_default.sql",
   "20261220151500_voucher_cross_channel_customer_limit.sql",
+  "20261223040000_rls_staff_check_once_orders.sql",
+  "20261223040500_rls_staff_check_once_payments.sql",
+  "20261223041000_rls_staff_check_once_chat.sql",
+  "20261223041500_rls_staff_check_once_catalogue.sql",
 ];
 
 function migrationFiles() {

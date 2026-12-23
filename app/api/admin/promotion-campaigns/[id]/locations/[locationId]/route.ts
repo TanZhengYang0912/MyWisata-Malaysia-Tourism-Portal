@@ -3,6 +3,7 @@ import { apiFail, apiOk, databaseUuidSchema, parseBody } from "@/lib/validation/
 import { campaignLocationMutationSchema } from "@/lib/promotion-campaigns/validation";
 import { locationFailure, protectedLocationParameters } from "@/lib/admin/campaign-locations";
 import { processEmailOutbox } from "@/lib/email/outbox";
+import { revalidatePublicCatalogue } from "@/lib/cache/revalidate-catalogue";
 
 type Context = { params: Promise<{ id: string; locationId: string }> };
 
@@ -24,6 +25,7 @@ export async function PATCH(request: Request, context: Context) {
 
   const { data, error } = await auth.db.rpc("save_promotion_campaign_location_protected", protectedLocationParameters(id, locationId, parsed.data));
   if (error) return locationFailure(error);
+  revalidatePublicCatalogue({ promotions: true });
   if (data?.notificationQueued) {
     try { await processEmailOutbox(20); } catch { console.error("[event-notice] Delivery deferred to the outbox processor"); }
   }
@@ -39,5 +41,6 @@ export async function DELETE(_request: Request, context: Context) {
 
   const { error } = await auth.db.rpc("delete_promotion_campaign_location", { p_location_id: locationId });
   if (error) return locationFailure(error);
+  revalidatePublicCatalogue({ promotions: true });
   return apiOk({ ok: true });
 }

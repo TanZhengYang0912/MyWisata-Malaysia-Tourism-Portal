@@ -12,7 +12,7 @@ vi.mock("@/components/providers/auth",()=>({useAuth:()=>({currentUser:{id:"u"},c
 vi.mock("@/components/providers/reference-currency",()=>({useReferenceCurrency:()=>({currency:"MYR",snapshot:{date:"today"}})}));
 vi.mock("@/components/shared/reference-price",()=>({ReferencePrice:({amountMYR}:{amountMYR:number})=><span>RM{amountMYR.toFixed(2)}</span>}));
 vi.mock("@/components/customer/use-customer-capability-gate",()=>({useCustomerCapabilityGate:()=>()=>true}));
-vi.mock("@/backend/domains/catalogue",()=>({getBookingSlots:state.slots,getOutlets:async()=>[],getVoucherByCode:async()=>undefined}));
+vi.mock("@/backend/domains/catalogue",()=>({getBookingSlots:state.slots,getDiscoveryOutletsByIds:async()=>[],getVoucherByCode:async()=>undefined}));
 vi.mock("@/components/providers/cart",()=>({useCart:()=>({selectedItems:[item],selectedKeys:new Set(["p|v|s|o"]),activities:[state.activity],totals:(_voucher:unknown,prices?:Map<string,number>)=>cartTotals([{...item,priceOverride:prices?.get("s")}],[state.activity])})}));
 import CheckoutPage from "../page";
 let createRoot:typeof import("react-dom/client").createRoot;

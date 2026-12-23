@@ -81,12 +81,15 @@ export function SupportChatProvider({ children, countUnread = true }: { children
   // fetch-once-then-realtime-refetch shape, just exposed through context now
   // so the widget's own toggle bubble can badge it instead of the account
   // avatar (vendor chat no longer has any affordance in the account menu).
+  // Depends on the id: the profile object is replaced on every tab focus.
+  const currentUserId = currentUser?.id;
   useEffect(() => {
-    if (!currentUser || !countUnread) return;
+    if (!currentUserId || !countUnread) return;
     let cancelled = false;
     let inFlight = false;
     let refreshPending = false;
     let refreshTimer: number | null = null;
+    let connectedBefore = false;
     async function load() {
       if (cancelled) return;
       if (document.visibilityState !== "visible") {
@@ -130,10 +133,15 @@ export function SupportChatProvider({ children, countUnread = true }: { children
     // thread UPDATE signals a new message without making Realtime check
     // chat_messages RLS for every customer tab on every message platform-wide.
     const channel = supabase
-      .channel(`nav-chat-unread-${currentUser.id}`)
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "chat_threads", filter: `customer_id=eq.${currentUser.id}` }, scheduleLoad)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_message_reads", filter: `user_id=eq.${currentUser.id}` }, scheduleLoad)
-      .subscribe();
+      .channel(`nav-chat-unread-${currentUserId}`)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "chat_threads", filter: `customer_id=eq.${currentUserId}` }, scheduleLoad)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_message_reads", filter: `user_id=eq.${currentUserId}` }, scheduleLoad)
+      .subscribe((status) => {
+        if (status !== "SUBSCRIBED") return;
+        // Messages that arrived while the socket was down sent no event.
+        if (connectedBefore) scheduleLoad();
+        connectedBefore = true;
+      });
     document.addEventListener("visibilitychange", refreshWhenVisible);
     return () => {
       cancelled = true;
@@ -141,7 +149,7 @@ export function SupportChatProvider({ children, countUnread = true }: { children
       document.removeEventListener("visibilitychange", refreshWhenVisible);
       void supabase.removeChannel(channel);
     };
-  }, [currentUser, countUnread]);
+  }, [currentUserId, countUnread]);
 
   const value = useMemo(
     () => ({ open, setOpen, selected, selectChat, pendingContext: pendingContextUserId === (currentUser?.id ?? null) ? pendingContext : null, clearPendingContext, unreadChatCount }),

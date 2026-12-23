@@ -15,8 +15,8 @@ describe("place page layout and copy", () => {
 
   it("puts events first, then bookable experiences, and no informational activity blocks", () => {
     // Every level reads events: POI pages list them, state and region cards show them (events-first).
-    expect(pageSource).toContain("getPublicPromotionCampaigns(),");
-    expect(pageSource).not.toContain('place.level === "poi" ? getPublicPromotionCampaigns()');
+    expect(pageSource).toContain("getCachedPublicPromotionCampaignsResult(),");
+    expect(pageSource).not.toContain('place.level === "poi" ? getCachedPublicPromotionCampaignsResult()');
     expect(pageSource).toContain("selectPlaceEvents(");
     const eventsAt = pageSource.indexOf("<PlaceEventsSection");
     const productsAt = pageSource.indexOf("<PlaceActivitySection");

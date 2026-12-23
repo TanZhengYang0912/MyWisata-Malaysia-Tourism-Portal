@@ -111,6 +111,9 @@ describe('Pre-launch Batch 2: data flow, cache revalidation, MYT boundaries, and
       const content = readFileSync(resolve(process.cwd(), file), 'utf8');
       expect(content, `${file} must call revalidatePublicCatalogue`).toContain('revalidatePublicCatalogue');
     }
+    // Vendor and product names also appear in the public event list.
+    expect(readFileSync(resolve(process.cwd(), 'app/api/vendors/[vendorId]/route.ts'), 'utf8')).toContain('promotions: true');
+    expect(readFileSync(resolve(process.cwd(), 'app/api/vendors/[vendorId]/products/[productId]/route.ts'), 'utf8')).toContain("revalidateTag('promotions'");
     const catalogueReviews = readFileSync(resolve(process.cwd(), 'app/api/admin/catalogue/reviews/route.ts'), 'utf8');
     expect(catalogueReviews).toContain("revalidateTag('activities'");
     expect(catalogueReviews).toContain("revalidateTag('outlets'");

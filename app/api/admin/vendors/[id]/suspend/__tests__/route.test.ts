@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   sendNotification: vi.fn(),
   emitVendorNotification: vi.fn(),
   createServiceClient: vi.fn(),
+  revalidate: vi.fn(),
 }));
 
 function db() {
@@ -27,6 +28,8 @@ vi.mock("@/lib/audit", () => ({
 }));
 vi.mock("@/lib/supabase/service", () => ({ createServiceClient: mocks.createServiceClient }));
 vi.mock("@/lib/vendor-notifications/emit", () => ({ emitVendorNotification: mocks.emitVendorNotification }));
+
+vi.mock("@/lib/cache/revalidate-catalogue", () => ({ revalidatePublicCatalogue: mocks.revalidate }));
 
 import { POST } from "../route";
 
@@ -93,6 +96,8 @@ describe("POST /api/admin/vendors/:id/suspend", () => {
       p_action: "suspend",
       p_reason: "Repeated policy violations",
     });
+    // A suspended vendor's stalls leave the public event list too.
+    expect(mocks.revalidate).toHaveBeenCalledWith({ vendors: true, outlets: true, activities: true, promotions: true });
     expect(mocks.auditAndNotify).not.toHaveBeenCalled();
     expect(mocks.sendNotification).toHaveBeenCalledWith(expect.objectContaining({
       userId: "owner-1",

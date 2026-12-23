@@ -12,6 +12,8 @@ const cacheSource = readFileSync(resolve(process.cwd(), "lib/cache/catalogue-cac
 describe("customer vendor profile image contract", () => {
   it("passes the vendor id to Event items so each stop row can open the vendor's stall page", () => {
     expect(pageSource).toContain("<EventItemsTable items={eventItems} vendorId={vendor.id} />");
+    expect(pageSource).toContain("getCachedPublicPromotionCampaignsResult()");
+    expect(pageSource).not.toMatch(/\bgetPublicPromotionCampaigns\b/);
   });
 
   it("uses only the vendor cover for the vendor hero", () => {

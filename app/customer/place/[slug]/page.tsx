@@ -22,7 +22,7 @@ import { PlaceActivitySection } from "@/components/customer/place-activity-secti
 import { PlaceEventsSection } from "@/components/customer/place-events-section";
 import { buttonVariants } from "@/components/ui/button";
 import { selectPlaceEvents, type PlaceEvent } from "@/lib/customer/promotion-campaigns";
-import { getPublicPromotionCampaigns } from "@/lib/promotion-campaigns/public";
+import { getCachedPublicPromotionCampaignsResult } from "@/lib/promotion-campaigns/public-cached";
 import { PlaceCommunitySection } from "@/components/customer/place-community-section";
 import { LocalizedContent } from "@/components/customer/localized-content";
 import { NearbyOutlets } from "@/components/customer/nearby-outlets";
@@ -87,8 +87,8 @@ export default async function PlacePage({ params }: Props) {
     place.level === "poi" ? getPlaceProducts(place.id) : Promise.resolve([]),
     getNearbyOutlets({ lat: place.lat, lng: place.lng }, nearbyRadiusKm(place.level)),
     // Events are the priority content on every place page: listed on a POI, shown on state and region cards. This is
-    // the same bounded read Home makes (every live public event, about ten today); if it fails, events are left out.
-    getPublicPromotionCampaigns(),
+    // the 60-second cached list Home shares (every live public event, about ten today); if it fails, events are left out.
+    getCachedPublicPromotionCampaignsResult(),
   ]);
   const requestTime = new Date();
   const campaigns = publicCampaigns.error ? [] : publicCampaigns.campaigns;

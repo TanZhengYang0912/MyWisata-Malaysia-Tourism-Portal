@@ -30,7 +30,7 @@ import { selectEntityGallery, selectEntityLogo, type EntityMediaRow } from '@/li
 import type { GalleryItem } from '@/lib/vendor/outlet-page-schema';
 import { EventItemsTable } from '@/components/customer/event-items-table';
 import { getMalaysiaDateInputValue } from '@/lib/datetime/date-input';
-import { getPublicPromotionCampaigns } from '@/lib/promotion-campaigns/public';
+import { getCachedPublicPromotionCampaignsResult } from '@/lib/promotion-campaigns/public-cached';
 import { vendorEventItems } from '@/lib/promotion-campaigns/vendor-events';
 import { serializeJsonLd } from '@/lib/seo/json-ld';
 
@@ -178,7 +178,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export default async function VendorBrandPage({ params }: { params: Promise<{ vendorId: string }> }) {
-  const [result, publicEvents] = await Promise.all([getVendor((await params).vendorId), getPublicPromotionCampaigns()]);
+  const [result, publicEvents] = await Promise.all([getVendor((await params).vendorId), getCachedPublicPromotionCampaignsResult()]);
   if (!result) notFound();
   const [{ t }, locale] = await Promise.all([
     getServerTranslation('customer'),

@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ permission: vi.fn(), rpc: vi.fn(), mail: vi.fn() }));
+const mocks = vi.hoisted(() => ({ permission: vi.fn(), rpc: vi.fn(), mail: vi.fn(), revalidate: vi.fn() }));
 vi.mock('@/lib/staff-permissions/server', () => ({ requireStaffPermission: mocks.permission }));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: vi.fn() }));
 vi.mock('@/lib/email/outbox', () => ({ processEmailOutbox: mocks.mail }));
+vi.mock('@/lib/cache/revalidate-catalogue', () => ({ revalidatePublicCatalogue: mocks.revalidate }));
 import { PATCH } from '../route';
 const id = '11111111-1111-4111-8111-111111111111';
 const expectedUpdatedAt = '2026-10-08T00:00:00Z';
@@ -29,5 +30,16 @@ describe('confirmed event booth approval', () => {
     expect(body.error.code).toBe('STALL_CONFLICT');
     expect(JSON.stringify(body)).not.toContain('secret-internal-id');
     expect(mocks.mail).not.toHaveBeenCalled();
+  });
+  it('clears the public event list only when a stall is approved', async () => {
+    mocks.mail.mockRejectedValueOnce(new Error('SMTP unavailable'));
+    await PATCH(request({ action: 'approve', stallNumber: 'A12', expectedUpdatedAt }), context);
+    expect(mocks.revalidate.mock.calls).toEqual([[{ promotions: true }]]);
+
+    mocks.revalidate.mockClear();
+    expect((await PATCH(request({ action: 'reject', note: 'Not a fit for this event', expectedUpdatedAt }), context)).status).toBe(200);
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: 'event_stall_conflict' } });
+    await PATCH(request({ action: 'approve', stallNumber: 'A12', expectedUpdatedAt }), context);
+    expect(mocks.revalidate).not.toHaveBeenCalled();
   });
 });
