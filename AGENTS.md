@@ -15,7 +15,7 @@ Tech Stack:
 
 Before making any code changes:
 
-1. Inventory the real documentation available under `docs/`.
+1. Inventory the real documentation available under `Docs/`.
 2. Read the relevant existing ADRs, research, audits, and plans. Do not assume a
    named document exists; report a missing referenced document once and continue
    with the available repository evidence.
@@ -201,7 +201,7 @@ Always:
 - Reuse existing code.
 - Reuse existing UI components (buttons, inputs, cards, back links, and other
   shared primitives) instead of building new look-alikes. Consistency first.
-  See `docs/coding-standards.md` → "Reuse existing UI components".
+  Check `components/ui/` and `components/shared/` first.
 - Use layout to explain controls; remove redundant visible labels and descriptions while preserving accessible names.
 - Default to concise UI copy: section titles, field labels or placeholders, values, and actions. Do not add explanatory subtitles, introductory paragraphs, redundant helper text, privacy boilerplate, or descriptions of future functionality beneath headings or controls unless the user explicitly requests them or the text is essential to an immediate decision, validation error, or action consequence. Prefer a clear label or control option instead of an extra sentence. Preserve accessible names and meaningful loading, empty, error, and confirmation states.
 - Use existing design tokens.
@@ -216,8 +216,7 @@ Always:
   pool), filter and bound them at the database layer where possible, and do not
   paginate before ranking when that would change the result. Preserve RLS and
   ownership checks; validate index changes against query evidence rather than
-  applying Advisor suggestions blindly. See `docs/coding-standards.md` →
-  "Database Reads and Query Efficiency".
+  applying Advisor suggestions blindly.
 
 Never:
 
@@ -281,6 +280,17 @@ Run if possible:
 - affected tests
 
 If unable, explain why.
+
+During verification of authorized edits, maintain `PROJECT-KNOWLEDGE.md`
+without waiting for a reminder. If this task adds, changes or retires a durable
+business rule, permission or cross-feature invariant, or exposes a stale entry,
+check only the relevant section against current code and passing tests.
+Correct or replace obsolete guidance in place, remove retired claims and add
+a short section only for a new topic. Include a regression scenario and a
+valid code or test path. Avoid duplicate entries, logs, secrets and proposals.
+Skip cosmetic edits, behavior-preserving refactors and read-only tasks.
+Leave unverified claims out and flag unresolved conflicts. Mention updates
+or gaps at handoff. Respect explicit file limits.
 
 ---
 
@@ -378,44 +388,29 @@ prove safety). Check every applicable item below:
 
 ## Documentation
 
-The repository's documentation root is `docs/`. Inventory it before relying on a
-specific filename. Relevant maintained material currently lives in:
+Use this index to narrow the initial inventory. Read only relevant entries.
+Check the active request and plan status for scope, current code and tests for
+behavior. Flag conflicts. Do not recreate missing guides or treat plans as approval.
 
-- `docs/adr/` — architecture and security decisions
-- `docs/audits/` — completed audits
-- `docs/research/` — implementation research
-- `docs/plans/` — approved, active, and deferred implementation plans
+| Task | Start here |
+| --- | --- |
+| Cross-feature regressions | Read the relevant section of `PROJECT-KNOWLEDGE.md` only. If missing, check the private snapshot `~/.ai-profile/codex/MYLawatan-KNOWLEDGE.md` against current tests. |
+| Requirements and design | `Docs/plans/`, `Docs/design/`, then the affected route in `app/` |
+| Architecture and research | `Docs/adr/` for decisions, `Docs/research/` for background |
+| Bookings and access | `app/vendor/bookings/`, `lib/vendor/`, `lib/vendor-scope.ts`, `lib/vendor-authorization.ts`, `lib/auth/` |
+| Payments and data | `lib/payments/`, `lib/wallet/`, `supabase/migrations/` for schema, RPCs and RLS |
+| Coding and agent rules | This file, nearby implementations and applicable local instructions |
+| Verification | Nearby tests, `tests/integration/`, `tests/e2e/`, `package.json`, `.github/workflows/ci.yml` |
 
-Do not fabricate or duplicate missing `requirements.md`, `architecture.md`,
-`auth.md`, `database.md`, `testing.md`, `coding-standards.md`, or
-`ai-guidelines.md` files. Use the existing evidence and note genuine documentation
-gaps in the implementation plan when relevant.
-
-For quick routing, the maintained documents currently include:
-
-- Requirements: `docs/requirements.md`
-- Architecture: `docs/architecture.md`
-- Database: `docs/database.md`
-- Testing: `docs/testing.md`
-- Coding Standards: `docs/coding-standards.md`
-- Prompt Rules: `docs/ai-guidelines.md`
-- Full QA audit: `docs/qa-audit.md`
-
-There is currently no maintained `docs/auth.md`; use the existing authentication
-ADRs, research, and implementation evidence instead of inventing that file.
-
-Full QA audit rule:
-
-Only when the user explicitly asks to "run a full testing", "run a full QA
-audit", or requests release-readiness testing, read and follow
-`docs/qa-audit.md`. Do not load that document for ordinary feature work or
-routine test runs.
+Only for explicit full testing, full QA or release readiness, derive coverage
+from the requested flows, roles and CI. Check local audit or deployment notes
+if present. Report missing evidence. Prior reports cannot establish a pass.
 
 ---
 
 ## Plans
 
-All plans live in `docs/plans/`.
+All plans live in `Docs/plans/`.
 
 Never write plans to `~/.claude/plans/` — that directory is global and mixes
 plans from other projects. It is scratch only.
@@ -443,7 +438,7 @@ contains both:
 3. Phases — ordered lowest-risk first, with files to modify
 4. Verification — how to prove each phase works
 
-Deferred plans stay in `docs/plans/` with their status marked at the top.
+Deferred plans stay in `Docs/plans/` with their status marked at the top.
 
 ---
 
