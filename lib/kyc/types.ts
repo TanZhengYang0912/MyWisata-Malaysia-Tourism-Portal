@@ -35,7 +35,8 @@ export type KycReviewAction = 'reject' | 'request_info';
 export const KYC_SECURITY_KINDS = ['purge_failed', 'purge_stalled', 'purge_missed', 'access_volume', 'monitor_test'] as const;
 export type KycSecurityKind = typeof KYC_SECURITY_KINDS[number];
 export type KycSecurityStatus = {
-  monitor: { enabledAt: string; lastCheckedAt: string | null };
+  /** Null until the monitoring row exists in this database. */
+  monitor: { enabledAt: string; lastCheckedAt: string | null } | null;
   latestRun: { startedAt: string; completedAt: string | null; status: 'running' | 'succeeded' | 'failed'; claimed: number; purged: number; failed: number } | null;
   pendingAlerts: number;
   emailRecipients: number;

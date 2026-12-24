@@ -150,9 +150,6 @@ export async function GET(request: Request, { params }: Props) {
   if (from) query = query.gte('created_at', from);
   if (to) query = query.lte('created_at', to);
 
-  const { data, error, count } = await query.range((page - 1) * pageSize, page * pageSize - 1);
-  if (error) return apiFail('DB_ERROR', 'Failed to load orders', 500);
-
   // Totals cover every filtered order, not just this page. The two tab counts
   // ignore the fulfilment tab, so opening "Completed" never hides open work. Unpaid, cancelled and
   // refunded orders are listed but are neither sales nor work for the vendor.
@@ -174,12 +171,17 @@ export async function GET(request: Request, { params }: Props) {
 
   const stats = { attention: 0, fulfilled: 0, totalSales: 0 };
   let salesSen = 0;
+  const partlyFulfilledIds: string[] = [];
   for (const row of statsRows ?? []) {
     const scoped = (row.order_items ?? []).filter((item) => item.vendor_id === vendorId && outletIds.includes(item.outlet_id));
     if (!scoped.length) continue;
     const status = summarizeFulfilStatus(row.status, scoped.map((item) => item.fulfil_status));
     if (status === 'fulfilled') stats.fulfilled += 1;
     else if (status === 'pending') stats.attention += 1;
+    if (fulfilStatus === 'fulfilled' && status !== 'fulfilled') {
+      if (scoped.some((item) => item.fulfil_status === 'fulfilled')) partlyFulfilledIds.push(row.id);
+      continue;
+    }
     const listed = scoped.filter((item) => {
       if (!fulfilStatus) return true;
       const itemStatus = item.fulfil_status === 'ready' ? 'pending' : item.fulfil_status;
@@ -188,6 +190,12 @@ export async function GET(request: Request, { params }: Props) {
     if (listed.length) salesSen += Math.round(salesTotal(row, listed) * 100);
   }
   stats.totalSales = salesSen / 100;
+
+  // The item filter alone would list an order as Completed after its first item
+  // is handed over. The ids travel in the URL, so they share the search limit.
+  if (partlyFulfilledIds.length) query = query.not('id', 'in', `(${partlyFulfilledIds.slice(0, SEARCH_ID_LIMIT).join(',')})`);
+  const { data, error, count } = await query.range((page - 1) * pageSize, page * pageSize - 1);
+  if (error) return apiFail('DB_ERROR', 'Failed to load orders', 500);
 
   const items = (data ?? []).map(({ subtotal, total_amount, order_settlements, ...order }: OrderMoney & { id: string; status?: string; order_items: Array<{ id: string; vendor_id: string; fulfil_status: string; line_total: number | string | null; outlets: { id?: string; name: string; } | { id?: string; name: string; }[] | null; quantity: number; product_name: string; stay_details?: StayBookingDetails | null; products?: { categories?: { slug: string } | { slug: string }[] | null } | { categories?: { slug: string } | { slug: string }[] | null }[] | null }>; [key: string]: unknown; }) => {
     // Defense in depth: never return another vendor's item or an outlet outside this user's scope.

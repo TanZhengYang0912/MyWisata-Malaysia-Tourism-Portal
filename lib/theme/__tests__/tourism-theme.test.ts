@@ -35,7 +35,9 @@ describe("tourism theme", () => {
     const salesChart = readFileSync(resolve(workspace, "components/vendor/sales-chart.tsx"), "utf8");
     const dashboard = readFileSync(resolve(workspace, "lib/vendor-dashboard.ts"), "utf8");
 
-    expect(globals).toContain("--muted-foreground: #64748b;");
+    // Darkest shared surfaces still give grey text at least 4.5:1.
+    expect(globals).toContain("--muted-foreground: #5f6e85;");
+    expect(globals.match(/--muted-foreground: #666d7a;/g)).toHaveLength(2);
     expect(globals).toContain("--border: rgba(1, 0, 102, 0.12);");
     expect(outletPage).not.toMatch(/emerald-|#0d5c4a|#15332c|#f8faf8/);
     expect(salesChart).not.toContain("#0f766e");

@@ -28,6 +28,9 @@ export default function AdminDashboardPage() {
   const canSeePlatformSales = staffPermissionKeys.includes("admin.reconciliation.manage");
   const canSeeEvents = staffPermissionKeys.includes("admin.promotion_campaign.manage");
   const queues = summary?.queues;
+  // A queue this person may not review is left out; "unavailable" is only for real failures.
+  const canSeeWithdrawals = queues?.withdrawals.availability !== "forbidden";
+  const canSeeSupport = queues?.support.availability !== "forbidden";
   const activity = queues?.withdrawals.activity?.map((entry) => entry.count) ?? [];
   const data = queues ? {
     vendors: queues.vendors.count,
@@ -74,12 +77,12 @@ export default function AdminDashboardPage() {
         {!summary ? <p className="text-sm text-muted-foreground">{error ? t("dashboard.errors.load") : t("dashboard.loading")}</p> : <>
           <section aria-label={t("dashboard.approvalSummary")} className="grid grid-cols-2 gap-3 xl:grid-cols-5">
             {[
-              { label: t("dashboard.metrics.needsAttention"), value: countLabel(totalAttention), supporting: t("dashboard.metrics.authorizedQueues"), icon: AlertCircle, accent: "text-amber-700 dark:text-amber-200 bg-amber-50 dark:bg-amber-500/10" },
-              { label: t("dashboard.metrics.pendingPayout"), value: data?.pendingPayoutValue === null ? unavailable : formatMYR(data?.pendingPayoutValue ?? 0, locale), supporting: data?.withdrawals == null ? "" : t("dashboard.metrics.withdrawalRequests", { count: countLabel(data.withdrawals) }), icon: Banknote, accent: "text-amber-700 dark:text-amber-200 bg-amber-50 dark:bg-amber-500/10" },
-              { label: t("dashboard.metrics.overdue"), value: countLabel(data?.overdueWithdrawals ?? null), supporting: t("dashboard.metrics.reviewTarget"), icon: TimerReset, accent: "text-red-700 dark:text-red-200 bg-red-50 dark:bg-red-500/10" },
-              { label: t("dashboard.metrics.dualApproval"), value: countLabel(data?.dualApproval ?? null), supporting: t("dashboard.metrics.twoApprovers"), icon: UsersRound, accent: "text-primary bg-primary/10" },
-              { label: t("dashboard.metrics.openSupport"), value: countLabel(data?.tickets ?? null), supporting: t("dashboard.metrics.openConversations"), icon: AlertCircle, accent: "text-rose-700 dark:text-rose-200 bg-rose-50 dark:bg-rose-500/10" },
-            ].map((metric) => (
+              { visible: true, label: t("dashboard.metrics.needsAttention"), value: countLabel(totalAttention), supporting: t("dashboard.metrics.authorizedQueues"), icon: AlertCircle, accent: "text-amber-700 dark:text-amber-200 bg-amber-50 dark:bg-amber-500/10" },
+              { visible: canSeeWithdrawals, label: t("dashboard.metrics.pendingPayout"), value: data?.pendingPayoutValue === null ? unavailable : formatMYR(data?.pendingPayoutValue ?? 0, locale), supporting: data?.withdrawals == null ? "" : t("dashboard.metrics.withdrawalRequests", { count: countLabel(data.withdrawals) }), icon: Banknote, accent: "text-amber-700 dark:text-amber-200 bg-amber-50 dark:bg-amber-500/10" },
+              { visible: canSeeWithdrawals, label: t("dashboard.metrics.overdue"), value: countLabel(data?.overdueWithdrawals ?? null), supporting: t("dashboard.metrics.reviewTarget"), icon: TimerReset, accent: "text-red-700 dark:text-red-200 bg-red-50 dark:bg-red-500/10" },
+              { visible: canSeeWithdrawals, label: t("dashboard.metrics.dualApproval"), value: countLabel(data?.dualApproval ?? null), supporting: t("dashboard.metrics.twoApprovers"), icon: UsersRound, accent: "text-primary bg-primary/10" },
+              { visible: canSeeSupport, label: t("dashboard.metrics.openSupport"), value: countLabel(data?.tickets ?? null), supporting: t("dashboard.metrics.openConversations"), icon: AlertCircle, accent: "text-rose-700 dark:text-rose-200 bg-rose-50 dark:bg-rose-500/10" },
+            ].filter((metric) => metric.visible).map((metric) => (
               <div key={metric.label} className={`${DASHBOARD_KPI_CARD} relative overflow-hidden p-5`}>
                 <div className={`mb-4 flex h-10 w-10 items-center justify-center rounded-xl ${metric.accent}`}><metric.icon size={18} /></div>
                 {/* An unavailable tile shows a sentence, which must not use the big-number size. */}
@@ -93,7 +96,7 @@ export default function AdminDashboardPage() {
           {canSeePlatformSales && <PlatformPerformanceCard pendingPayout={data?.pendingPayoutValue ?? null} pendingRequests={data?.withdrawals ?? null} />}
           {canSeeEvents && <EventSpotlightCard />}
 
-          <section className="grid gap-5 xl:grid-cols-[1.45fr_0.9fr_0.8fr]">
+          <section className={`grid gap-5 ${canSeeWithdrawals ? "xl:grid-cols-[1.45fr_0.9fr_0.8fr]" : "xl:grid-cols-[1.45fr_0.8fr]"}`}>
             <div className={`${DASHBOARD_CARD} overflow-hidden`}>
               <div className="flex items-start justify-between border-b border-border px-5 py-4"><div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary">{t("dashboard.priorityLanes")}</p><h2 className={`mt-1 ${DASHBOARD_SECTION_TITLE}`}>{t("dashboard.actionCentre")}</h2></div><span className="rounded-full bg-muted px-2.5 py-1 text-[11px] font-semibold text-muted-foreground">{t("dashboard.openItems", { count: totalAttention })}</span></div>
               <div className="divide-y divide-border">
@@ -105,18 +108,18 @@ export default function AdminDashboardPage() {
               </div>
             </div>
 
-            <div className={`${DASHBOARD_CARD} p-5`}>
+            {canSeeWithdrawals && <div className={`${DASHBOARD_CARD} p-5`}>
               <div className="flex items-start justify-between"><div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary">{t("dashboard.lastSevenDays")}</p><h2 className={`mt-1 ${DASHBOARD_SECTION_TITLE}`}>{t("dashboard.queueActivity")}</h2></div><Clock3 size={18} className="text-muted-foreground" /></div>
               <div className="mt-7 flex h-36 items-end gap-2 border-b border-border pb-0">
                 {activity.map((value, index) => <div key={`${value}-${index}`} className="flex h-full flex-1 flex-col items-center justify-end gap-2"><span className="text-[10px] font-semibold text-muted-foreground">{value || ""}</span><div className="w-full max-w-8 rounded-t-lg bg-primary transition-all" style={{ height: `${Math.max(value > 0 ? 14 : 4, (value / maxActivity) * 100)}%`, opacity: value > 0 ? 0.9 : 0.18 }} /></div>)}
               </div>
               <div className="mt-3 flex justify-between text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"><span>{t("dashboard.sixDaysAgo")}</span><span>{t("dashboard.today")}</span></div>
               <p className="mt-5 rounded-xl bg-muted/60 px-3 py-2.5 text-xs leading-5 text-muted-foreground">{t("dashboard.activityNote")}</p>
-            </div>
+            </div>}
 
             <div className={`${DASHBOARD_CARD} p-5`}>
               <div className="flex items-start justify-between"><div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary">{t("dashboard.guardrails")}</p><h2 className={`mt-1 ${DASHBOARD_SECTION_TITLE}`}>{t("dashboard.queueHealth")}</h2></div><Database size={18} className="text-primary" /></div>
-              <div className="mt-6 space-y-4"><div className="flex items-start gap-3">{unavailableSources ? <AlertCircle size={17} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-300" /> : <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-300" />}<div><p className="text-sm font-semibold text-foreground">{unavailableSources ? t("dashboard.someSourcesUnavailable") : t("dashboard.allSources")}</p><p className="mt-1 text-xs leading-5 text-muted-foreground">{unavailableSources ? unavailable : t("dashboard.sourcesLoaded")}</p></div></div><div className="flex items-start gap-3"><Clock3 size={17} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-300" /><div><p className="text-sm font-semibold text-foreground">{t("dashboard.oldestWithdrawal")}</p><p className="mt-1 text-xs leading-5 text-muted-foreground">{queues?.withdrawals.availability === "available" ? `${formatAge(data?.oldestWithdrawalAt ?? null, t)} · ${t("dashboard.reviewOldest")}` : unavailable}</p></div></div></div>
+              <div className="mt-6 space-y-4"><div className="flex items-start gap-3">{unavailableSources ? <AlertCircle size={17} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-300" /> : <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-300" />}<div><p className="text-sm font-semibold text-foreground">{unavailableSources ? t("dashboard.someSourcesUnavailable") : t("dashboard.allSources")}</p><p className="mt-1 text-xs leading-5 text-muted-foreground">{unavailableSources ? unavailable : t("dashboard.sourcesLoaded")}</p></div></div>{canSeeWithdrawals && <div className="flex items-start gap-3"><Clock3 size={17} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-300" /><div><p className="text-sm font-semibold text-foreground">{t("dashboard.oldestWithdrawal")}</p><p className="mt-1 text-xs leading-5 text-muted-foreground">{queues?.withdrawals.availability === "available" ? `${formatAge(data?.oldestWithdrawalAt ?? null, t)} · ${t("dashboard.reviewOldest")}` : unavailable}</p></div></div>}</div>
               <div className="mt-7 border-t border-border pt-4"><p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{t("dashboard.lastRefreshed")}</p><p className="mt-1 text-sm font-semibold text-foreground">{refreshedAt?.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }) ?? "—"}</p><p className="mt-1 text-xs text-muted-foreground">{t("dashboard.liveWorkspace")}</p></div>
             </div>
           </section>

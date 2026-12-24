@@ -27,6 +27,7 @@ const ADMIN_ROUTE_PAGES = [
   "app/admin/notifications/page.tsx",
   "app/admin/orders/page.tsx",
   "app/admin/orders/[orderId]/page.tsx",
+  "app/admin/page.tsx",
   "app/admin/platform-vouchers/page.tsx",
   "app/admin/promotion-campaigns/page.tsx",
   "app/admin/recommendations/[id]/page.tsx",
@@ -54,6 +55,7 @@ const ADMIN_SHELL_EXCEPTIONS = [
   "app/admin/catalogue/hotel-amenities/page.tsx",
   "app/admin/kyc/mfa/page.tsx",
   "app/admin/orders/[orderId]/page.tsx",
+  "app/admin/page.tsx",
   "app/admin/security/page.tsx",
 ] as const;
 
@@ -74,8 +76,8 @@ function discoverAdminRoutePages(directory = "app/admin"): string[] {
 
 describe("admin page-shell consistency contract", () => {
   it("keeps the complete Admin route inventory", () => {
-    expect(ADMIN_ROUTE_PAGES).toHaveLength(45);
-    expect(new Set(ADMIN_ROUTE_PAGES)).toHaveLength(45);
+    expect(ADMIN_ROUTE_PAGES).toHaveLength(46);
+    expect(new Set(ADMIN_ROUTE_PAGES)).toHaveLength(46);
     expect(discoverAdminRoutePages()).toEqual([...ADMIN_ROUTE_PAGES].sort());
 
     for (const route of ADMIN_ROUTE_PAGES) {
@@ -97,8 +99,12 @@ describe("admin page-shell consistency contract", () => {
       "app/admin/catalogue/hotel-amenities/page.tsx",
       "app/admin/kyc/mfa/page.tsx",
       "app/admin/orders/[orderId]/page.tsx",
+      "app/admin/page.tsx",
       "app/admin/security/page.tsx",
     ]);
+
+    // Staff sign-in accepts /admin as a return address, so it must resolve.
+    expect(read("app/admin/page.tsx")).toContain("redirect('/admin/dashboard')");
 
     const catalogueAlias = read("app/admin/catalogue/hotel-amenities/page.tsx");
     expect(catalogueAlias).toContain("export { default } from '@/app/admin/hotel-amenities/page';");

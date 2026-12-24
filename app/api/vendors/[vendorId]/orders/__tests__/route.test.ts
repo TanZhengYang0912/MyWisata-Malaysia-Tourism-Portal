@@ -324,4 +324,27 @@ describe('GET vendor orders search', () => {
     expect(await statsFor('attention')).toEqual({ attention: 1, fulfilled: 1, totalSales: 4 });
     expect(await statsFor('fulfilled')).toEqual({ attention: 1, fulfilled: 1, totalSales: 6 });
   });
+
+  it('lists a partly fulfilled order as open work, never under Completed', async () => {
+    vi.clearAllMocks();
+    const line = (id: string, fulfil_status: string, total: number) => ({
+      id, product_name: 'Chendul', quantity: 1, line_total: total, fulfil_status, vendor_id: VENDOR_ID, outlet_id: OUTLET_ID,
+      outlets: { id: OUTLET_ID, name: 'Main' }, products: null,
+    });
+    const partial = { id: 'partial', status: 'paid', order_items: [line('given', 'fulfilled', 3), line('waiting', 'pending', 5)] };
+    const done = { id: 'done', status: 'completed', order_items: [line('all', 'fulfilled', 6), line('dropped', 'cancelled', 2)] };
+    const b: Record<string, ReturnType<typeof vi.fn>> = {};
+    for (const method of ['select', 'eq', 'in', 'not', 'order']) b[method] = vi.fn(() => b);
+    b.range = vi.fn(async () => ({ data: [partial, done], error: null, count: 2 }));
+    mocks.authorizeVendor.mockResolvedValue({
+      ok: true,
+      access: { vendorId: VENDOR_ID, outletIds: [OUTLET_ID], serviceDb: { from: vi.fn(() => b) } },
+    });
+
+    const response = await GET(new Request(`http://localhost/api/vendors/${VENDOR_ID}/orders?fulfil_status=fulfilled`), { params: Promise.resolve({ vendorId: VENDOR_ID }) });
+    const { data } = await response.json();
+
+    expect(b.not).toHaveBeenCalledWith('id', 'in', '(partial)');
+    expect(data.stats).toEqual({ attention: 1, fulfilled: 1, totalSales: 6 });
+  });
 });

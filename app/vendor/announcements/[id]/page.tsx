@@ -23,7 +23,9 @@ interface Announcement {
 export default function VendorAnnouncementDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { t, i18n } = useTranslation('vendor');
-  const { user } = useAuth();
+  const { user, isVendorOwner, isEventVendor } = useAuth();
+  // Outlet managers read event news here but may not open the event pages.
+  const canOpenEvents = isVendorOwner || isEventVendor;
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
   const vendorId = user?.activeVendorId;
 
@@ -90,7 +92,7 @@ export default function VendorAnnouncementDetailPage({ params }: { params: Promi
         <article className="vp-stage-tint rounded-[22px] p-6 sm:p-8">
           {readError && <p role="alert" className="mb-4 rounded-xl bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">{readError}</p>}
           <p className="whitespace-pre-wrap text-[15px] leading-7 text-foreground">{announcement.body}</p>
-          {announcement.campaignId && (
+          {canOpenEvents && announcement.campaignId && (
             <Link
               href={`/vendor/events/${announcement.campaignId}`}
               className="vp-btn-primary group mt-7 inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-semibold outline-none"
