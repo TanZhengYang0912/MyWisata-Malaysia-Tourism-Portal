@@ -4,8 +4,10 @@ import type { RecentOrder } from '@/components/vendor/recent-transactions';
 import { outletLocation, outletShortName } from '@/lib/outlet-display';
 import { isInventoryConfiguredForOutlets, isRatingEligibleProduct, isVisibleActiveProduct, resolveProductOutlet } from '@/lib/vendor/product-scope';
 import { productImageUrl } from '@/lib/storage/product-image';
+import { readAllRows } from '@/lib/supabase/read-all';
 import { isOperatingHoursOpenNow } from '@/lib/customer/operating-hours';
 import type { OperatingHours } from '@/backend/core/types';
+import { effectiveFulfilStatus, summarizeFulfilStatus } from '@/lib/orders/fulfilment-status';
 import { allocateDashboardRevenue, classifyDashboardSale, matchesDashboardSalesMode, summarizeDashboardPayments, type DashboardPayment, type DashboardSaleClass, type DashboardSalesMode } from '@/lib/vendor/dashboard-metrics';
 
 export type DashboardFilter = 'today' | '7d' | '30d' | '12m' | 'custom';
@@ -32,7 +34,7 @@ type DashboardRow = {
   requires_booking?: boolean | null;
   rating?: number;
   operating_hours?: OperatingHours | null;
-  orders?: { display_id?: string | null; user_id?: string | null; status?: string | null; subtotal?: number | string | null; total_amount?: number | string | null; paid_at?: string | null; completed_at?: string | null; payments?: DashboardPayment[] | null };
+  orders?: { display_id?: string | null; user_id?: string | null; status?: string | null; subtotal?: number | string | null; total_amount?: number | string | null; order_settlements?: Array<{ gross_sen: number | string | null }> | null; paid_at?: string | null; completed_at?: string | null; payments?: DashboardPayment[] | null };
 };
 
 type DashboardProduct = {
@@ -204,17 +206,17 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
 
   const [itemsResult, productsResult, pendingResult, inventoryResult] = await Promise.all([
     outletIds.length
-      ? db.from('order_items').select('id,order_id,outlet_id,product_id,product_name,quantity,line_total,fulfil_status,slot_id,slot_starts_at,created_at,orders!inner(display_id,user_id,status,subtotal,total_amount,created_at,paid_at,completed_at,payments(status,provider,is_live))').in('outlet_id', outletIds).gte('created_at', previousStart.toISOString()).lte('created_at', now.toISOString()).order('created_at', { ascending: false }).limit(10000)
+      ? readAllRows<DashboardRow>((from, to) => db.from('order_items').select('id,order_id,outlet_id,product_id,product_name,quantity,line_total,fulfil_status,slot_id,slot_starts_at,created_at,orders!inner(display_id,user_id,status,subtotal,total_amount,created_at,paid_at,completed_at,payments(status,provider,is_live),order_settlements(*))').in('outlet_id', outletIds).gte('created_at', previousStart.toISOString()).lte('created_at', now.toISOString()).order('created_at', { ascending: false }).order('id').range(from, to))
       : Promise.resolve({ data: [], error: null }),
     outletIds.length
-      ? db.from('products').select('id,name,base_price,product_type,requires_booking,status,outlet_id,cover_url,outlet_offers(outlet_id,status),product_variants(id,is_active,inventory(outlet_id))').eq('vendor_id', vendor.id).or(`outlet_id.in.(${outletIds.join(',')}),outlet_id.is.null`)
+      ? readAllRows<DashboardProduct>((from, to) => db.from('products').select('id,name,base_price,product_type,requires_booking,status,outlet_id,cover_url,outlet_offers(outlet_id,status),product_variants(id,is_active,inventory(outlet_id))').eq('vendor_id', vendor.id).or(`outlet_id.in.(${outletIds.join(',')}),outlet_id.is.null`).order('id').range(from, to))
       : Promise.resolve({ data: [], error: null }),
     outletIds.length
-      ? db.from('order_items').select('id,order_id,product_name,quantity,fulfil_status,outlet_id,created_at,food_fulfilment_mode,food_qr_scanned_at,retail_qr_scanned_at,event_location_id,event_listing_id,slot_starts_at,products(product_type,requires_booking,categories(slug)),orders!inner(display_id,status)').in('outlet_id', outletIds).in('fulfil_status', ['pending', 'ready']).eq('orders.status', 'paid').order('created_at', { ascending: true })
+      ? readAllRows((from, to) => db.from('order_items').select('id,order_id,product_name,quantity,fulfil_status,outlet_id,created_at,food_fulfilment_mode,food_qr_scanned_at,retail_qr_scanned_at,event_location_id,event_listing_id,slot_starts_at,products(product_type,requires_booking,categories(slug)),orders!inner(display_id,status)').in('outlet_id', outletIds).in('fulfil_status', ['pending', 'ready']).eq('orders.status', 'paid').order('created_at', { ascending: true }).order('id').range(from, to))
       : Promise.resolve({ data: [], error: null }),
     // Scoped in the database: the service client must never scan every vendor's stock rows.
     outletIds.length
-      ? db.from('inventory').select('variant_id,outlet_id,quantity,reserved,low_stock_threshold,updated_at,product_variants!inner(id,name,product_id,is_active,products!inner(id,name,status,outlet_id,cover_url,outlet_offers(outlet_id,status)))').in('outlet_id', outletIds)
+      ? readAllRows((from, to) => db.from('inventory').select('variant_id,outlet_id,quantity,reserved,low_stock_threshold,updated_at,product_variants!inner(id,name,product_id,is_active,products!inner(id,name,status,outlet_id,cover_url,outlet_offers(outlet_id,status)))').in('outlet_id', outletIds).order('id').range(from, to))
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (itemsResult.error) throw itemsResult.error;
@@ -408,8 +410,9 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
     order.order_amount += orderAmountByItem.get(item.id) ?? 0;
     order.quantity += number(item.quantity);
     order.item_count += 1;
-    order.fulfil_statuses.push(item.fulfil_status);
-    order.items.push({ id: item.id, product_name: item.product_name, quantity: item.quantity, line_total: item.line_total, fulfil_status: item.fulfil_status, outlet_name: itemWithNames.outlet_name, outlet_id: item.outlet_id, outlet_location: itemWithNames.outlet_location });
+    const fulfilStatus = effectiveFulfilStatus(item.orders?.status, item.fulfil_status);
+    order.fulfil_statuses.push(fulfilStatus);
+    order.items.push({ id: item.id, product_name: item.product_name, quantity: item.quantity, line_total: item.line_total, fulfil_status: fulfilStatus, outlet_name: itemWithNames.outlet_name, outlet_id: item.outlet_id, outlet_location: itemWithNames.outlet_location });
   }
   const recentTransactions = [...recentOrderMap.values()]
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
@@ -417,7 +420,7 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
     .map((order) => ({
       ...order,
       product_name: order.item_count > 1 ? order.product_name + ' + ' + (order.item_count - 1) + ' more' : order.product_name,
-      fulfil_status: order.fulfil_statuses.includes('pending') || order.fulfil_statuses.includes('ready') ? 'pending' : order.fulfil_statuses.every((status) => status === 'fulfilled') ? 'fulfilled' : order.fulfil_statuses[0] || 'pending',
+      fulfil_status: summarizeFulfilStatus(order.order_status, order.fulfil_statuses),
     }));
   const totalRevenue = sumRevenue(currentItems, salesMode);
   const previousRevenue = sumRevenue(previousItems, salesMode);

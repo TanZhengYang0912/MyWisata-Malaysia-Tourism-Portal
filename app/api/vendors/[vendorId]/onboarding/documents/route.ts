@@ -17,18 +17,30 @@ function normalizeUploadId(rawValue: FormDataEntryValue | null, headerValue: str
   return candidate;
 }
 
+class ResubmissionError extends Error {}
+
+/** The document is saved but the application was not sent for review; the same uploadId can be retried. */
+function resubmissionFailed(error: unknown) {
+  if (!(error instanceof ResubmissionError)) throw error;
+  console.error('[onboarding/documents] resubmission failed:', error.message);
+  return apiFail('RESUBMISSION_FAILED', 'Your document was saved but not sent for review. Please upload it again.', 500);
+}
+
 async function applyOnboardingResubmissionTransition(
   serviceDb: SupabaseClient,
   vendorId: string,
   documentId: string,
 ) {
   const nowIso = new Date().toISOString();
-  await serviceDb
+  // An approved business that adds a document later stays approved.
+  const { error: profileError } = await serviceDb
     .from('vendor_onboarding_profiles')
     .update({ status: 'submitted', updated_at: nowIso })
-    .eq('vendor_id', vendorId);
+    .eq('vendor_id', vendorId)
+    .neq('status', 'approved');
+  if (profileError) throw new ResubmissionError(profileError.message);
 
-  const { data: resubmittedVendor } = await serviceDb
+  const { data: resubmittedVendor, error: vendorError } = await serviceDb
     .from('vendors')
     .update({ status: 'pending', updated_at: nowIso })
     .eq('id', vendorId)
@@ -36,6 +48,7 @@ async function applyOnboardingResubmissionTransition(
     .neq('kind', 'event')
     .select('id,status')
     .maybeSingle();
+  if (vendorError) throw new ResubmissionError(vendorError.message);
 
   if (resubmittedVendor) {
     try {
@@ -89,7 +102,12 @@ export async function POST(request: Request, { params }: Props) {
       return apiFail('DB_ERROR', 'Unable to check existing document upload.', 500);
     }
     if (existing) {
-      const resubmitted = await applyOnboardingResubmissionTransition(serviceDb, vendorId, existing.id);
+      let resubmitted: boolean;
+      try {
+        resubmitted = await applyOnboardingResubmissionTransition(serviceDb, vendorId, existing.id);
+      } catch (transitionError) {
+        return resubmissionFailed(transitionError);
+      }
       return apiOk({ ...existing, deduplicated: true, vendorStatus: resubmitted ? 'pending' : undefined }, { status: 200 });
     }
   }
@@ -133,7 +151,12 @@ export async function POST(request: Request, { params }: Props) {
       if (existing.storage_path && existing.storage_path !== path) {
         await storage.remove([path]).catch(() => {});
       }
-      const resubmitted = await applyOnboardingResubmissionTransition(serviceDb, vendorId, existing.id);
+      let resubmitted: boolean;
+      try {
+        resubmitted = await applyOnboardingResubmissionTransition(serviceDb, vendorId, existing.id);
+      } catch (transitionError) {
+        return resubmissionFailed(transitionError);
+      }
       const { storage_path: _ignoredPath, ...publicExisting } = existing;
       void _ignoredPath;
       return apiOk({ ...publicExisting, deduplicated: true, vendorStatus: resubmitted ? 'pending' : undefined }, { status: 200 });
@@ -158,7 +181,12 @@ export async function POST(request: Request, { params }: Props) {
     return apiFail('DB_ERROR', 'Unable to save document metadata.', 500);
   }
 
-  const resubmitted = await applyOnboardingResubmissionTransition(serviceDb, vendorId, data.id);
+  let resubmitted: boolean;
+  try {
+    resubmitted = await applyOnboardingResubmissionTransition(serviceDb, vendorId, data.id);
+  } catch (transitionError) {
+    return resubmissionFailed(transitionError);
+  }
   return apiOk({ ...data, ...(resubmitted ? { vendorStatus: 'pending' } : {}) }, { status: 201 });
 }
 

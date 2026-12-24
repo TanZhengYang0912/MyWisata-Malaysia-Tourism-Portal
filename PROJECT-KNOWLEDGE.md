@@ -18,6 +18,12 @@
 
 核对 `supabase/migrations/__tests__/20260910114500_fix_multi_outlet_checkout.test.ts`
 
+商品编辑只提交改动过的字段。库存输入的是可售量，保存时加回已预留数量，并带上打开页面时的数量做比对，不一致返回 409。回归：预留 3 件时输入 30，库存应为 33；期间卖出一件，再保存应被拒绝。时段的可用或满额由容量与预约数推导，容量不能低于已预约数。核对 `app/api/vendors/[vendorId]/products/[productId]/__tests__/route.test.ts`、`app/api/vendors/[vendorId]/slots/[slotId]/__tests__/route.test.ts`
+
+订单取消或退款后，未完成的商品行可能仍是 `pending`。给商家显示、统计和筛选时用 `lib/orders/fulfilment-status.ts`，一律视为已取消。核对 `lib/orders/__tests__/fulfilment-status.test.ts`
+
+`outlets` 与 `vendors` 之间有两条外键，PostgREST 关联查询必须写明外键名，否则请求失败。核对 `lib/supabase/__tests__/ambiguous-embed.contract.test.ts`
+
 历史来源 `2026-07-31-2305-outlet-aware-inventory-upsert.md`、`2026-08-05-vendor-outlet-commerce-boundary.md`、`2026-08-16-1803-single-outlet-commerce-flow.md`、`2026-09-12-1911-fix-vendor-product-permissions-and-outlet-modal.md`
 
 ## 优惠券
@@ -72,6 +78,8 @@ Browse Deals 只展示已发布、在有效期内且可领取的平台券。My V
 
 核对 `app/api/stripe/webhook/__tests__/event-promotion.test.ts`、`app/api/cron/process-event-refunds/__tests__/route.test.ts`
 
+退款处于待审、已批准或已处理时，签到、交付与批量操作全部暂停，只有被拒绝的退款会解除暂停。核对 `lib/orders/active-refund.ts`、`app/api/vendors/[vendorId]/orders/[orderItemId]/fulfil/__tests__/route.test.ts`
+
 历史来源 `2026-10-08-0128-refund-webhook-cron-tests.md`、`2026-11-14-1530-event-promotion-checkout-refund-safety.md`
 
 ## 仪表盘
@@ -79,6 +87,8 @@ Browse Deals 只展示已发布、在有效期内且可领取的平台券。My V
 数据为空先查演示与真实交易口径，再查筛选与订阅。按商家限定实时事件，同一订单的突发更新合并刷新，隐藏标签页检查轮询。
 
 核对 `lib/vendor/dashboard-metrics.ts`、`components/vendor/__tests__/dashboard-realtime.test.tsx`
+
+商家销售额取折扣后的结算额，平台券由平台补贴的部分仍算商家收入。商家自己的券只由该商家承担，按券的门店和商品范围扣到商品行，不影响同一订单的其他商家。每行结算额存在 `order_settlements.line_gross_sen`。仪表盘、数据分析与订单页共用 `lib/vendor/dashboard-metrics.ts`，订单页另列商品原价小计，且不返回整张订单的金额。回归：原价 RM10、结算 RM9 的跨商家订单，三处都应显示 RM9。读取可能超过 1000 行的数据用 `lib/supabase/read-all.ts` 分页。核对 `app/api/vendors/[vendorId]/orders/__tests__/route.test.ts`、`lib/vendor/__tests__/dashboard-metrics.test.ts`
 
 历史来源 `2026-11-05-2122-vendor-dashboard-all-data.md`、`2026-11-14-1107-narrow-realtime-subscriptions.md`
 

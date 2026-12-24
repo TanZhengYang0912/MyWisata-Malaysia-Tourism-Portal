@@ -247,4 +247,34 @@ describe("PortalSidebar", () => {
     expect(markup).not.toContain("/vendor/orders");
     mockNav.pathname = "/vendor/products";
   });
+
+  it("renders the workspace logo in calm variant when contextAvatarUrl is provided and falls back to initials when absent", () => {
+    const withLogo = renderToStaticMarkup(
+      <PortalSidebar
+        variant="calm"
+        portalName="Vendor Portal"
+        brandName="MYLawatan"
+        navigationLabel="Vendor navigation"
+        contextLabel="Ghee Hiang"
+        contextDetail="Vendor Owner"
+        contextAvatarUrl="https://cdn.example.test/ghee-hiang-logo.png"
+        sections={[]}
+      />,
+    );
+    expect(withLogo).toMatch(/data-portal-sidebar-avatar="true"[^>]*><img[^>]*src="https:\/\/cdn\.example\.test\/ghee-hiang-logo\.png"/);
+
+    const withoutLogo = renderToStaticMarkup(
+      <PortalSidebar
+        variant="calm"
+        portalName="Vendor Portal"
+        brandName="MYLawatan"
+        navigationLabel="Vendor navigation"
+        contextLabel="Ghee Hiang"
+        contextDetail="Vendor Owner"
+        contextAvatarUrl={null}
+        sections={[]}
+      />,
+    );
+    expect(withoutLogo).toMatch(/data-portal-sidebar-avatar="true"[^>]*>GH<\/span>/);
+  });
 });

@@ -91,6 +91,7 @@ export default function VendorSidebar() {
       navigationLabel={tVendor('shell.navigation')}
       contextLabel={contextLabel}
       contextDetail={contextDetail}
+      contextAvatarUrl={user?.vendorLogoUrl ?? null}
       sections={navSections}
       storageKey={sidebarStorageKey}
       portalSwitchLink={isCustomer ? { href: '/customer', label: tVendor('shell.switchToCustomer'), icon: TransferHorizontalIcon } : undefined}

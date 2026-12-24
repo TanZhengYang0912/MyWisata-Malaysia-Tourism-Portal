@@ -44,6 +44,8 @@ export type PortalSidebarProps = {
   /** Primary workspace line: who or what this session is working as (e.g. the vendor name, or the staff role). */
   contextLabel: ReactNode;
   contextDetail?: ReactNode;
+  /** Optional workspace/vendor logo URL rendered in the calm-variant footer badge before falling back to initials. */
+  contextAvatarUrl?: string | null;
   sections: PortalSidebarSection[];
   /** Optional localStorage key for persisting collapsible section states across reloads. */
   storageKey?: string;
@@ -115,6 +117,7 @@ function SidebarBody({
   navigationLabel,
   contextLabel,
   contextDetail,
+  contextAvatarUrl,
   sections,
   storageKey,
   portalSwitchLink,
@@ -130,6 +133,9 @@ function SidebarBody({
   const activeLinkRef = useRef<HTMLAnchorElement>(null);
   const visibleSections = sections.filter((section) => section.items.length > 0);
   const [persistedCollapsed, setPersistedCollapsed] = useState<Record<string, boolean>>({});
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
+  const normalizedContextAvatarUrl = contextAvatarUrl?.trim() || null;
+  const showContextAvatar = Boolean(normalizedContextAvatarUrl && failedAvatarUrl !== normalizedContextAvatarUrl);
 
   useEffect(() => {
     if (!storageKey || typeof window === "undefined") return;
@@ -401,9 +407,22 @@ function SidebarBody({
               <span
                 aria-hidden="true"
                 data-portal-sidebar-avatar="true"
-                className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-primary/[0.09] text-[11px] font-semibold tracking-[-0.01em] text-primary ring-1 ring-inset ring-primary/[0.12] dark:bg-primary/20 dark:text-secondary-foreground dark:ring-white/10"
+                className={cn(
+                  "flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-primary/[0.09] text-[11px] font-semibold tracking-[-0.01em] text-primary ring-1 ring-inset ring-primary/[0.12] dark:bg-primary/20 dark:text-secondary-foreground dark:ring-white/10",
+                  showContextAvatar && "bg-white dark:bg-white",
+                )}
               >
-                {workspaceInitials(contextLabel)}
+                {showContextAvatar ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={normalizedContextAvatarUrl!}
+                    alt=""
+                    className="size-full object-cover"
+                    onError={() => setFailedAvatarUrl(normalizedContextAvatarUrl)}
+                  />
+                ) : (
+                  workspaceInitials(contextLabel)
+                )}
               </span>
               <div className="min-w-0">
                 <p className="line-clamp-2 break-words text-[13px] font-semibold leading-snug text-foreground" title={typeof contextLabel === "string" ? contextLabel : undefined}>{contextLabel}</p>

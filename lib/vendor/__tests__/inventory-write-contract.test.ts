@@ -15,8 +15,8 @@ describe('outlet-aware inventory write contract', () => {
   });
 
   it('inserts or updates edited product inventory on the composite variant and outlet identity', () => {
-    expect(productPatchRoute).toMatch(/inventoryWrite\.insert\(\{\s*variant_id:\s*inventoryVariant\.id,\s*outlet_id:\s*productOutlet\.id/);
-    expect(productPatchRoute).toContain(".eq('variant_id', inventoryVariant.id).eq('outlet_id', productOutlet.id)");
+    expect(productPatchRoute).toMatch(/from\('inventory'\)\.insert\(\{\s*variant_id:\s*inventoryVariant!\.id,\s*outlet_id:\s*productOutlet\.id/);
+    expect(productPatchRoute).toContain(".eq('variant_id', inventoryVariant!.id).eq('outlet_id', productOutlet.id)");
   });
 
   it('writes newly created variant inventory with its scoped outlet', () => {

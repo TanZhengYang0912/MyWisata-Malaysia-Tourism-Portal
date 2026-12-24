@@ -18,11 +18,13 @@ function mockDb(bookingProducts: { id: string; name: string }[], slotPages: Slot
               neq: () => ({
                 lt: () => ({
                   gte: () => ({
-                    range: () => {
-                      const page = slotPages[slotCallCount] ?? [];
-                      slotCallCount += 1;
-                      return Promise.resolve({ data: page });
-                    },
+                    order: () => ({
+                      range: () => {
+                        const page = slotPages[slotCallCount] ?? [];
+                        slotCallCount += 1;
+                        return Promise.resolve({ data: page });
+                      },
+                    }),
                   }),
                 }),
               }),

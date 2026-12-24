@@ -23,7 +23,7 @@ export async function GET(request: Request) {
   const db = await createClient();
   const { data, error } = await db
     .from("booking_slots")
-    .select("id,product_id,outlet_id,starts_at,ends_at,capacity,booked,status,products!inner(id,name,cover_url,requires_booking,status,review_status,categories(slug)),outlets!inner(id,name,status,review_status,vendors!inner(name,status))")
+    .select("id,product_id,outlet_id,starts_at,ends_at,capacity,booked,status,products!inner(id,name,cover_url,requires_booking,status,review_status,categories(slug)),outlets!inner(id,name,status,review_status,vendors!outlets_vendor_id_fkey!inner(name,status))")
     .gte("starts_at", from.toISOString())
     .lt("starts_at", to.toISOString())
     .eq("products.status", "active")

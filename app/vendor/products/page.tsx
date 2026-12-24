@@ -141,10 +141,10 @@ export default function VendorProductsPage() {
   const showOutletColumn = outletCount > 1;
   const tableGridClass = canManageOutlet
     ? (showOutletColumn
-      ? 'xl:min-w-[1040px] xl:grid-cols-[32px_minmax(240px,1.7fr)_minmax(170px,1.1fr)_minmax(150px,1fr)_112px_104px_124px]'
+      ? 'xl:min-w-[916px] xl:grid-cols-[32px_minmax(180px,1.7fr)_minmax(136px,1.1fr)_minmax(140px,1fr)_96px_96px_124px]'
       : 'xl:min-w-[840px] xl:grid-cols-[32px_minmax(260px,1.8fr)_minmax(180px,1.1fr)_116px_108px_124px]')
     : (showOutletColumn
-      ? 'xl:min-w-[1020px] xl:grid-cols-[minmax(240px,1.7fr)_minmax(170px,1.1fr)_minmax(150px,1fr)_112px_104px_136px]'
+      ? 'xl:min-w-[912px] xl:grid-cols-[minmax(220px,1.7fr)_minmax(150px,1.1fr)_minmax(140px,1fr)_96px_96px_108px]'
       : 'xl:min-w-[820px] xl:grid-cols-[minmax(260px,1.8fr)_minmax(180px,1.1fr)_116px_108px_136px]');
   // Status and featured remain mutually exclusive, as in the previous toolbar.
   const selectStatusTab = (value: string) => setFilters((current) => ({ ...current, status: value, featured: false }));
@@ -336,13 +336,16 @@ export default function VendorProductsPage() {
     router.replace(nextQuery ? `${pathname}?${nextQuery}` : pathname, { scroll: false });
   }, [canManageOutlet, pathname, router, searchParams, user]);
 
+  // Each save sends the whole list, so saving before it has loaded would drop the other picks.
+  const featuredLoadedRef = useRef(false);
   const loadFeaturedIds = useCallback(async () => {
     if (!vendorId) return;
     try {
       const res = await fetch(`/api/vendors/${vendorId}/featured-products`, { cache: 'no-store' });
       const payload = await res.json();
-      if (payload.data?.featuredProductIds) {
+      if (res.ok && payload.data?.featuredProductIds) {
         setFeaturedIds(payload.data.featuredProductIds);
+        featuredLoadedRef.current = true;
       }
     } catch {
       // ignore
@@ -356,6 +359,11 @@ export default function VendorProductsPage() {
 
   async function toggleFeatured(productId: string) {
     if (!vendorId || !isOwner) return;
+    if (!featuredLoadedRef.current) {
+      showFeedback('error', t('ui.common.failed'));
+      void loadFeaturedIds();
+      return;
+    }
     const isFeatured = featuredIds.includes(productId);
     if (!isFeatured && featuredIds.length >= 4) {
       showFeedback('error', t('ui.products.featuredLimitReached'));
@@ -528,7 +536,7 @@ export default function VendorProductsPage() {
     const inactive = serverStats?.inactive ?? products.filter((p) => p.status === 'inactive').length;
     const archived = serverStats?.archived ?? products.filter((p) => p.status === 'archived').length;
     const attention = serverStats?.needsAttention ?? products.filter(
-      (p) => p.requires_booking || (p.product_type !== 'digital' && (p.inventoryConfigured === false || (p.inventoryConfigured && p.availableStock !== undefined && p.availableStock <= (p.lowStockThreshold ?? 5))))
+      (p) => !p.requires_booking && (p.product_type !== 'digital' && (p.inventoryConfigured === false || (p.inventoryConfigured && p.availableStock !== undefined && p.availableStock <= (p.lowStockThreshold ?? 5))))
     ).length;
     const total = serverStats ? serverStats.active + serverStats.inactive + serverStats.archived : pagination.total;
     return {
@@ -1094,7 +1102,7 @@ export default function VendorProductsPage() {
           onClick={(event) => { if (event.target === event.currentTarget) { setShowForm(false); setEditingProduct(null); } }}
         >
           <div className="vp-drawer-right-in flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-[24px] border border-border bg-card shadow-[-12px_0_40px_-14px_rgba(15,23,42,0.18)] sm:h-dvh sm:max-h-dvh sm:rounded-none sm:rounded-l-[24px] dark:shadow-2xl">
-            <ProductForm vendorId={vendorId} outletIds={isOwner ? undefined : user?.activeOutletIds} initialData={editingProduct ? { id: editingProduct.id, outletId: editingProduct.outlet_id, categoryId: editingProduct.category_id || undefined, name: editingProduct.name, description: editingProduct.description || undefined, productType: editingProduct.product_type as 'product' | 'activity' | 'experience' | 'food' | 'digital' | 'service', basePrice: editingProduct.base_price, requiresBooking: editingProduct.requires_booking, ticketEntryPolicy: editingProduct.ticket_entry_policy ?? 'single_entry', ticketEntryLimit: editingProduct.ticket_entry_limit ?? 1, ticketValidityDays: editingProduct.ticket_validity_days ?? undefined, coverUrl: productImageUrl(editingProduct.cover_url) || undefined, tags: editingProduct.tags || undefined, submissionMode: 'review', gallery: editingProduct.media_assets?.map((media) => ({ url: media.url, alt: media.alt_text || undefined })), availableStock: editingProduct.inventoryConfigured && (editingProduct.variants ?? []).filter((variant) => variant.is_active !== false).length === 1 ? editingProduct.availableStock : undefined, lowStockThreshold: editingProduct.inventoryConfigured && (editingProduct.variants ?? []).filter((variant) => variant.is_active !== false).length === 1 ? editingProduct.lowStockThreshold : undefined, inventoryConfigured: editingProduct.inventoryConfigured, inventorySetupSingleEntry: (editingProduct.variants ?? []).filter((variant) => variant.is_active !== false).length <= 1, defaultCapacity: editingProduct.default_capacity || undefined, digitalAssetUrl: editingProduct.digital_asset_url || undefined, digitalAssetName: editingProduct.digital_asset_name || undefined, digitalAssetType: editingProduct.digital_asset_type || undefined, digitalAssetSize: editingProduct.digital_asset_size || undefined } : undefined} onSuccess={() => { setShowForm(false); setEditingProduct(null); setSelectedProduct(null); loadProducts(pagination.page); }} onClose={() => { setShowForm(false); setEditingProduct(null); }} />
+            <ProductForm vendorId={vendorId} outletIds={isOwner ? undefined : user?.activeOutletIds} initialData={editingProduct ? { id: editingProduct.id, outletId: editingProduct.outlet_id, categoryId: editingProduct.category_id || undefined, name: editingProduct.name, description: editingProduct.description || undefined, productType: editingProduct.product_type as 'product' | 'activity' | 'experience' | 'food' | 'digital' | 'service', basePrice: editingProduct.base_price, requiresBooking: editingProduct.requires_booking, ticketEntryPolicy: editingProduct.ticket_entry_policy ?? 'single_entry', ticketEntryLimit: editingProduct.ticket_entry_limit ?? 1, ticketValidityDays: editingProduct.ticket_validity_days ?? undefined, coverUrl: productImageUrl(editingProduct.cover_url) || undefined, tags: editingProduct.tags || undefined, submissionMode: 'review', gallery: editingProduct.media_assets?.map((media) => ({ url: media.url, alt: media.alt_text || undefined })), availableStock: editingProduct.inventoryConfigured && (editingProduct.outlets_count ?? 1) <= 1 && (editingProduct.variants ?? []).filter((variant) => variant.is_active !== false).length === 1 ? editingProduct.availableStock : undefined, lowStockThreshold: editingProduct.inventoryConfigured && (editingProduct.outlets_count ?? 1) <= 1 && (editingProduct.variants ?? []).filter((variant) => variant.is_active !== false).length === 1 ? editingProduct.lowStockThreshold : undefined, inventoryConfigured: editingProduct.inventoryConfigured, inventorySetupSingleEntry: (editingProduct.variants ?? []).filter((variant) => variant.is_active !== false).length <= 1 && (editingProduct.outlets_count ?? 1) <= 1, defaultCapacity: editingProduct.default_capacity || undefined, digitalAssetUrl: editingProduct.digital_asset_url || undefined, digitalAssetName: editingProduct.digital_asset_name || undefined, digitalAssetType: editingProduct.digital_asset_type || undefined, digitalAssetSize: editingProduct.digital_asset_size || undefined } : undefined} onSuccess={() => { setShowForm(false); setEditingProduct(null); setSelectedProduct(null); loadProducts(pagination.page); }} onClose={() => { setShowForm(false); setEditingProduct(null); }} />
           </div>
         </div>
       )}

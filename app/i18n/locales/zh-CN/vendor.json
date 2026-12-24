@@ -929,7 +929,7 @@
       },
       "dataNote": {
         "title": "数据说明：",
-        "description": "收入使用已付款和已完成订单项。此视图暂未追踪商品浏览、取消、退款、回头客和容量。"
+        "description": "收入使用已付款和已完成订单项，包括测试和演示付款。此视图暂未追踪商品浏览、取消、退款、回头客和容量。"
       },
       "empty": {
         "trend": "此期间没有确认订单活动。",
@@ -1876,6 +1876,7 @@
       "bestVoucherSummary_other": "使用 {{count}} 次 · 销售 RM{{revenue}} · 折扣 RM{{discount}} · 净影响 RM{{impact}}"
     },
     "settlement": {
+      "loadFailed": "无法加载订单收入，您的余额不受影响。",
       "simulated": "测试付款 · 不可提现",
       "title": "订单收益",
       "description": "扣除平台佣金后，你在每笔已付款订单中的分成。冻结数日后转入可提现余额。",
@@ -2432,6 +2433,7 @@
     "fallbacks": {
       "unknownOutlet": "未知门店",
       "unassignedOutlet": "未分配门店",
+      "multipleOutlets": "多个门店",
       "unnamedExperience": "未命名商品",
       "noPriorPeriodData": "暂无上期数据"
     }
@@ -2828,7 +2830,7 @@
     "aiUnavailable": "AI 建议暂不可用。",
     "availability": "可用情况",
     "stockSetupHint": "此门店的商品尚未完成库存设置。输入真实数量后，系统会创建或更新默认规格及库存记录；留空不会自动填入库存。",
-    "variantStockHint": "此商品有多个规格。请在“规格与库存”区域分别更新每个规格的库存，确保数量准确。",
+    "variantStockHint": "此商品有多个规格或在多家门店销售。请在“规格与库存”区域分别更新库存，确保数量准确。",
     "stockQuantityPlaceholder": "请输入真实库存数量",
     "basePrice": "基础价格（RM）*",
     "capacityHint": "保存后可从预订页面创建准确的时间段。",

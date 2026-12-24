@@ -33,6 +33,7 @@ interface MyPassTriggerProps {
   isSignedIn?: boolean;
   onRequireSignIn?: () => void;
   className?: string;
+  underMaintenance?: boolean;
 }
 
 interface MyPassDialogProps {
@@ -43,15 +44,21 @@ interface MyPassDialogProps {
 
 // The universal QR is paused: one scan let the vendor pick across several
 // orders, so customers collect with each order's own QR for now. Flip to false
-// to bring it back.
-const MY_PASS_QR_UNDER_MAINTENANCE = true;
+// to bring it back (both the entry points and the QR view).
+export const MY_PASS_QR_UNDER_MAINTENANCE = true;
 
 const AUTO_REFRESH_INTERVAL_MS = 60_000;
 const VISIBLE_REFRESH_THRESHOLD_MS = 30_000;
 
-export function MyPassTrigger({ isSignedIn = true, onRequireSignIn, className }: MyPassTriggerProps) {
+export function MyPassTrigger({
+  isSignedIn = true,
+  onRequireSignIn,
+  className,
+  underMaintenance = MY_PASS_QR_UNDER_MAINTENANCE,
+}: MyPassTriggerProps) {
   const { t } = useTranslation("customer");
   const [open, setOpen] = useState(false);
+  if (underMaintenance) return null;
   const dialogOpen = isSignedIn && open;
 
   function handleClick() {

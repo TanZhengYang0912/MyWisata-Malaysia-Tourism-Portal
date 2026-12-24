@@ -1,7 +1,8 @@
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
-import { isRatingEligibleProduct, isVisibleActiveProduct, resolveProductOutlet } from '@/lib/vendor/product-scope';
-import { allocateDashboardRevenue, classifyDashboardSale, matchesDashboardSalesMode, type DashboardPayment, type DashboardSaleClass, type DashboardSalesMode } from '@/lib/vendor/dashboard-metrics';
+import { readAllRows } from '@/lib/supabase/read-all';
+import { isRatingEligibleProduct, isVisibleActiveProduct } from '@/lib/vendor/product-scope';
+import { allocateDashboardRevenue, classifyDashboardSale, matchesDashboardSalesMode, type DashboardPayment, type DashboardSaleClass, type DashboardSalesMode, type OrderSettlementAmount } from '@/lib/vendor/dashboard-metrics';
 
 export type AnalyticsFilter = '7d' | '30d' | '12m';
 
@@ -150,8 +151,7 @@ function localParts(value: string | Date): LocalParts {
 }
 
 function isRevenueItem(item: AnalyticsItem, salesMode: DashboardSalesMode = 'live') {
-  // Matches the Dashboard default "live" sales scope so test/demo payments
-  // never inflate production revenue unless explicitly requested.
+  // Uses the Dashboard's sales classes, so both pages count the same orders in the same scope.
   if (item.sale_class) return matchesDashboardSalesMode(item.sale_class, salesMode);
   return REVENUE_STATUSES.has(item.order_status);
 }
@@ -248,20 +248,19 @@ export function buildAnalyticsSnapshot(
   }
   const demand = [...demandMap.values()].map((cell) => ({ weekday: cell.weekday, hour: cell.hour, orders: cell.orders.size }));
 
-  const productMap = new Map<string, { units: number; orders: Set<string>; revenue: number }>();
+  const productMap = new Map<string, { units: number; orders: Set<string>; revenue: number; outletIds: Set<string> }>();
   for (const item of scopedItems) {
     const key = item.product_id || item.product_name;
-    const current = productMap.get(key) || { units: 0, orders: new Set<string>(), revenue: 0 };
+    const current = productMap.get(key) || { units: 0, orders: new Set<string>(), revenue: 0, outletIds: new Set<string>() };
     current.units += number(item.quantity);
     current.orders.add(item.order_id);
     current.revenue += number(item.line_total);
+    current.outletIds.add(item.outlet_id);
     productMap.set(key, current);
   }
   const products = [...productMap.entries()].map(([id, stats]) => {
     const product = productById.get(id);
     const rating = product ? reviewMap.get(product.id) : undefined;
-    const outletId = product ? resolveProductOutlet(product, viewOutletIds)?.id : undefined;
-    const fallbackOutletId = scopedItems.find((item) => (item.product_id || item.product_name) === id)?.outlet_id;
     return {
       id,
       name: product?.name || scopedItems.find((item) => (item.product_id || item.product_name) === id)?.product_name || 'Unnamed experience',
@@ -272,7 +271,8 @@ export function buildAnalyticsSnapshot(
       rating: rating ? round(rating.total / rating.count) : null,
       reviews: rating?.count || 0,
       price: number(product?.base_price),
-      outletName: outletNames.get(outletId || fallbackOutletId || '') || 'Unassigned outlet',
+      // Where it was sold, so this agrees with the outlet figures below.
+      outletName: stats.outletIds.size > 1 ? 'Multiple outlets' : outletNames.get([...stats.outletIds][0]) || 'Unassigned outlet',
     } satisfies AnalyticsProductPerformance;
   }).sort((a, b) => b.revenue - a.revenue || b.units - a.units);
 
@@ -398,10 +398,10 @@ export async function getVendorAnalyticsData(filterValue: AnalyticsFilter = '30d
 
   const [itemsResult, productsResult, reviewsResult] = await Promise.all([
     queryOutletIds.length
-      ? db.from('order_items').select('id,order_id,outlet_id,product_id,product_name,quantity,line_total,created_at,slot_starts_at,orders!inner(status,subtotal,total_amount,payments(status,provider,is_live))').in('outlet_id', queryOutletIds).gte('created_at', range.start).lte('created_at', range.end).order('created_at', { ascending: false }).limit(10000)
+      ? readAllRows((from, to) => db.from('order_items').select('id,order_id,outlet_id,product_id,product_name,quantity,line_total,created_at,slot_starts_at,orders!inner(status,subtotal,total_amount,payments(status,provider,is_live),order_settlements(*))').in('outlet_id', queryOutletIds).gte('created_at', range.start).lte('created_at', range.end).order('created_at', { ascending: false }).order('id').range(from, to))
       : Promise.resolve({ data: [], error: null }),
-    db.from('products').select('id,name,base_price,status,outlet_id,outlet_offers(outlet_id,status)').eq('vendor_id', vendor.id),
-    db.from('reviews').select('product_id,rating,created_at').eq('vendor_id', vendor.id).eq('is_visible', true).gte('created_at', range.start).lte('created_at', range.end),
+    readAllRows((from, to) => db.from('products').select('id,name,base_price,status,outlet_id,outlet_offers(outlet_id,status)').eq('vendor_id', vendor.id).order('id').range(from, to)),
+    readAllRows((from, to) => db.from('reviews').select('product_id,rating,created_at').eq('vendor_id', vendor.id).eq('is_visible', true).gte('created_at', range.start).lte('created_at', range.end).order('created_at').order('id').range(from, to)),
   ]);
   if (itemsResult.error) throw itemsResult.error;
   if (productsResult.error) throw productsResult.error;
@@ -409,7 +409,7 @@ export async function getVendorAnalyticsData(filterValue: AnalyticsFilter = '30d
 
   const products = ((productsResult.data || []) as Array<AnalyticsProduct & { base_price: number | string | null }>).map((product) => ({ ...product, base_price: number(product.base_price) }));
   const productIds = new Set(products.map((product) => product.id));
-  type AnalyticsOrderJoin = { status?: string | null; subtotal?: number | string | null; total_amount?: number | string | null; payments?: DashboardPayment[] | null };
+  type AnalyticsOrderJoin = { status?: string | null; subtotal?: number | string | null; total_amount?: number | string | null; order_settlements?: OrderSettlementAmount[] | null; payments?: DashboardPayment[] | null };
   type AnalyticsItemRow = AnalyticsItem & { id: string; orders?: AnalyticsOrderJoin | AnalyticsOrderJoin[] };
   const itemRows = (itemsResult.data || []) as AnalyticsItemRow[];
   // Revenue is what the vendor received after order-level voucher discounts,

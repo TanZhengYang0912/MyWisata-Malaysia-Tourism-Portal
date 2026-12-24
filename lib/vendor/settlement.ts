@@ -9,6 +9,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { add } from '@/lib/money';
+import { readAllRows } from '@/lib/supabase/read-all';
 import type { VendorFeeSummary } from '@/lib/vendor/fee-tiers';
 
 export interface VendorSettlementRow {
@@ -48,11 +49,6 @@ export interface VendorSettlements {
   fee?: VendorFeeSummary | null;
 }
 
-const EMPTY: VendorSettlements = {
-  totals: { pendingSen: 0, clearedSen: 0, lifetimePlatformFeesSen: 0 },
-  settlements: [],
-};
-
 type Row = {
   id: string;
   order_id: string;
@@ -78,19 +74,24 @@ function clearsInDays(holdUntil: string | null): number | null {
   return Math.max(0, Math.ceil((new Date(holdUntil).getTime() - Date.now()) / 86_400_000));
 }
 
-/** `service` may be the cookie-aware client — order_settlements has an own-vendor SELECT policy. */
+/**
+ * `service` may be the cookie-aware client — order_settlements has an own-vendor SELECT policy.
+ * Throws when the rows cannot be read: a failed read must never look like RM0 owed.
+ */
 export async function getVendorSettlements(
   service: SupabaseClient,
   vendorId: string,
 ): Promise<VendorSettlements> {
-  const { data, error } = await service
+  const { data, error } = await readAllRows<Row>((from, to) => service
     .from('order_settlements')
     .select('id, order_id, gross_sen, platform_fee_sen, vendor_net_sen, platform_rate, fee_type, fee_source, fee_per_item_sen, item_count, base_fee_sen, status, is_simulated, hold_until, reversed_amount_sen, created_at, orders(display_id)')
     .eq('vendor_id', vendorId)
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false })
+    .order('id')
+    .range(from, to));
 
-  if (error || !data) return EMPTY;
-  const rows = data as unknown as Row[];
+  if (error || !data) throw new Error(`vendor settlements unavailable: ${error?.message ?? 'no data'}`);
+  const rows = data;
 
   const settlements: VendorSettlementRow[] = rows.map((row) => {
     const status = row.status === 'confirmed' || row.status === 'reversed' ? row.status : 'pending';
@@ -202,9 +203,10 @@ export async function runVendorSettlementMaintenance(
 
   // Re-check the payout floor before held money clears: a referral payout may
   // have been attributed late, or rejected by an admin, since settlement.
-  const { data: held, error: heldError } = await service.from('order_settlements').select('order_id').eq('status', 'pending');
+  const { data: held, error: heldError } = await readAllRows<{ order_id: string }>((from, to) => service
+    .from('order_settlements').select('order_id').eq('status', 'pending').order('id').range(from, to));
   if (heldError) result.failed += 1;
-  for (const orderId of new Set(((held ?? []) as { order_id: string }[]).map((row) => row.order_id))) {
+  for (const orderId of new Set((held ?? []).map((row) => row.order_id))) {
     if (!(await applyOrderPlatformFeeFloor(service, orderId))) result.failed += 1;
   }
 

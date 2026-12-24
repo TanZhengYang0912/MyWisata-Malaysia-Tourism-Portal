@@ -18,7 +18,7 @@ vi.mock("@/components/providers/support-chat", () => ({ SupportChatProvider: pas
 vi.mock("@/components/customer/customer-capability-gate-dialog", () => ({ CustomerCapabilityGateProvider: passThrough }));
 vi.mock("@/components/customer/use-customer-capability-gate", () => ({ useCustomerCapabilityGate: () => () => false }));
 vi.mock("@/components/customer/use-customer-header-layout", () => ({ useCustomerHeaderLayout: () => undefined }));
-vi.mock("@/components/customer/my-pass-dialog", () => ({ MyPassDialog: () => null }));
+vi.mock("@/components/customer/my-pass-dialog", () => ({ MY_PASS_QR_UNDER_MAINTENANCE: true, MyPassDialog: () => null }));
 vi.mock("@/components/ui/avatar", () => ({ Avatar: () => null, AvatarFallback: () => null, AvatarImage: () => null }));
 vi.mock("@/backend/supabase", () => ({ supabase: { auth: { signOut: vi.fn() } } }));
 vi.mock("@/components/shared/notification-bell", () => ({ NotificationBell: () => null }));

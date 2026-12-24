@@ -37,6 +37,7 @@ export interface User {
   vendorId?: string; // set for vendor_owner
   vendorName?: string;
   vendorKind?: "shop" | "event";
+  vendorLogoUrl?: string | null;
   outletId?: string; // set for outlet_manager
 }
 

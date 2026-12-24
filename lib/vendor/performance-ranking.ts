@@ -19,7 +19,10 @@ export function rankingPercent(value: number, leader: number) {
 
 export function formatAnalyticsTrendBucket(key: string, granularity: 'week' | 'month', locale: string): string {
   const date = new Date(granularity === 'month' ? `${key}-01T00:00:00+08:00` : `${key}T00:00:00+08:00`);
-  return new Intl.DateTimeFormat(locale, granularity === 'month'
-    ? { timeZone: 'Asia/Kuala_Lumpur', month: 'short', year: '2-digit' }
-    : { timeZone: 'Asia/Kuala_Lumpur', day: 'numeric', month: 'short' }).format(date);
+  if (granularity === 'month') {
+    return new Intl.DateTimeFormat(locale, { timeZone: 'Asia/Kuala_Lumpur', month: 'short', year: '2-digit' }).format(date);
+  }
+  // Show the whole Monday-Sunday week; a single date reads as that day's sales.
+  const lastDay = new Date(date.getTime() + 6 * 86_400_000);
+  return new Intl.DateTimeFormat(locale, { timeZone: 'Asia/Kuala_Lumpur', day: 'numeric', month: 'short' }).formatRange(date, lastDay);
 }

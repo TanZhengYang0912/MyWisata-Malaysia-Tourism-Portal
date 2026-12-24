@@ -240,5 +240,88 @@ describe('GET vendor orders search', () => {
     const payload = await response.json();
     expect(payload.data.items[0].vendor_fulfil_status).toBe('pending');
     expect(payload.data.stats).toEqual({ attention: 1, fulfilled: 0, totalSales: 32 });
+    // Unpaid, cancelled and refunded orders never reach the totals.
+    expect(b.in).toHaveBeenCalledWith('status', ['paid', 'completed']);
+  });
+
+  it('shows sales after vouchers, keeps the list price apart and never returns whole-order amounts', async () => {
+    vi.clearAllMocks();
+    const line = (id: string, vendorId: string, lineTotal: number) => ({
+      id, order_id: ORDER_ID, product_name: 'Box', quantity: 1, line_total: lineTotal, fulfil_status: 'fulfilled',
+      vendor_id: vendorId, outlet_id: OUTLET_ID, outlets: { id: OUTLET_ID, name: 'Main' }, products: null,
+    });
+    // RM40 order over two vendors; the customer paid RM32 and the platform covered RM4.
+    const orderRow = {
+      id: ORDER_ID, display_id: 'ORD-1', status: 'completed', subtotal: 40, total_amount: 32,
+      order_settlements: [{ gross_sen: 900 }, { gross_sen: 2700 }],
+      order_items: [line('mine', VENDOR_ID, 10), line('theirs', 'other-vendor', 30)],
+    };
+    const b: Record<string, ReturnType<typeof vi.fn>> = {};
+    for (const method of ['select', 'eq', 'in', 'order']) b[method] = vi.fn(() => b);
+    b.range = vi.fn(async () => ({ data: [orderRow], error: null, count: 1 }));
+    mocks.authorizeVendor.mockResolvedValue({
+      ok: true,
+      access: { vendorId: VENDOR_ID, outletIds: [OUTLET_ID], serviceDb: { from: vi.fn(() => b) } },
+    });
+
+    const response = await GET(new Request(`http://localhost/api/vendors/${VENDOR_ID}/orders`), { params: Promise.resolve({ vendorId: VENDOR_ID }) });
+    const { data } = await response.json();
+
+    expect(data.items[0]).toMatchObject({ vendor_total: 9, vendor_items_subtotal: 10 });
+    expect(data.stats.totalSales).toBe(9);
+    for (const key of ['subtotal', 'total_amount', 'order_settlements']) expect(data.items[0]).not.toHaveProperty(key);
+  });
+
+  it('shows and finds a cancelled order as cancelled even when its items were left pending', async () => {
+    vi.clearAllMocks();
+    const orderRow = {
+      id: ORDER_ID, display_id: 'ORD-2', status: 'cancelled',
+      order_items: [{ id: ORDER_ITEM_ID, product_name: 'Chendul', quantity: 1, line_total: 5, fulfil_status: 'pending', vendor_id: VENDOR_ID, outlet_id: OUTLET_ID, outlets: { id: OUTLET_ID, name: 'Main' }, products: null }],
+    };
+    const b: Record<string, ReturnType<typeof vi.fn>> = {};
+    for (const method of ['select', 'eq', 'neq', 'in', 'or', 'order']) b[method] = vi.fn(() => b);
+    const line = (id: string, fulfil_status: string) => ({ ...orderRow.order_items[0], id, fulfil_status });
+    const openOrder = { ...orderRow, id: 'open-order', status: 'paid', order_items: [line('dropped', 'cancelled'), line('open', 'pending')] };
+    b.range = vi.fn(async () => ({ data: [orderRow, openOrder], error: null, count: 2 }));
+    b.limit = vi.fn(async () => ({ data: [{ order_id: 'open-order' }], error: null }));
+    mocks.authorizeVendor.mockResolvedValue({
+      ok: true,
+      access: { vendorId: VENDOR_ID, outletIds: [OUTLET_ID], serviceDb: { from: vi.fn(() => b) } },
+    });
+
+    const response = await GET(new Request(`http://localhost/api/vendors/${VENDOR_ID}/orders?fulfil_status=cancelled`), { params: Promise.resolve({ vendorId: VENDOR_ID }) });
+    const { data } = await response.json();
+
+    expect(b.or).toHaveBeenCalledWith('status.in.(cancelled,refunded),id.in.(open-order)');
+    expect(data.items[0].vendor_fulfil_status).toBe('cancelled');
+    expect(data.items[0].vendor_items[0].fulfil_status).toBe('cancelled');
+    // The open order keeps its pending item out of this tab.
+    expect(data.items[1].vendor_items.map((item: { id: string }) => item.id)).toEqual(['dropped']);
+    // A second order_items embed silently disables the vendor and outlet filters.
+    for (const [columns] of b.select.mock.calls) expect(String(columns).split('order_items').length).toBeLessThanOrEqual(2);
+  });
+
+  it('keeps the tab counts while the sales total follows the selected tab', async () => {
+    vi.clearAllMocks();
+    const order = (id: string, status: string, fulfil: string, total: number) => ({
+      id, display_id: id, status,
+      order_items: [{ id: `item-${id}`, product_name: 'Chendul', quantity: 1, line_total: total, fulfil_status: fulfil, vendor_id: VENDOR_ID, outlet_id: OUTLET_ID, outlets: { id: OUTLET_ID, name: 'Main' }, products: null }],
+    });
+    const rows = [order('open', 'paid', 'ready', 4), order('done', 'completed', 'fulfilled', 6)];
+    const b: Record<string, ReturnType<typeof vi.fn>> = {};
+    for (const method of ['select', 'eq', 'in', 'order']) b[method] = vi.fn(() => b);
+    b.range = vi.fn(async () => ({ data: rows, error: null, count: 2 }));
+    mocks.authorizeVendor.mockResolvedValue({
+      ok: true,
+      access: { vendorId: VENDOR_ID, outletIds: [OUTLET_ID], serviceDb: { from: vi.fn(() => b) } },
+    });
+    const statsFor = async (tab: string) => {
+      const response = await GET(new Request(`http://localhost/api/vendors/${VENDOR_ID}/orders?fulfil_status=${tab}`), { params: Promise.resolve({ vendorId: VENDOR_ID }) });
+      return (await response.json()).data.stats;
+    };
+
+    expect(await statsFor('')).toEqual({ attention: 1, fulfilled: 1, totalSales: 10 });
+    expect(await statsFor('attention')).toEqual({ attention: 1, fulfilled: 1, totalSales: 4 });
+    expect(await statsFor('fulfilled')).toEqual({ attention: 1, fulfilled: 1, totalSales: 6 });
   });
 });

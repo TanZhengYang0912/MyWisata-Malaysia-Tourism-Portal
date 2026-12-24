@@ -24,11 +24,13 @@ function mockDb(products: Product[], slotPages: { product_id: string }[][] = [[]
             in: () => ({
               eq: () => ({
                 gte: () => ({
-                  range: () => {
-                    const page = slotPages[slotCallCount] ?? [];
-                    slotCallCount += 1;
-                    return Promise.resolve({ data: page });
-                  },
+                  order: () => ({
+                    range: () => {
+                      const page = slotPages[slotCallCount] ?? [];
+                      slotCallCount += 1;
+                      return Promise.resolve({ data: page });
+                    },
+                  }),
                 }),
               }),
             }),

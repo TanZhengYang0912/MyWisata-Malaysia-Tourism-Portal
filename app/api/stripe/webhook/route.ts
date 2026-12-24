@@ -367,7 +367,8 @@ export async function POST(req: Request) {
     const db = createServiceClient();
     let orderId: string | null = null;
     if (chargeId) {
-      const { data: payment } = await db.from('payments').select('order_id').eq('provider_payment_id', chargeId).maybeSingle();
+      const { data: payment, error: paymentError } = await db.from('payments').select('order_id').eq('provider_payment_id', chargeId).maybeSingle();
+      if (paymentError) return NextResponse.json({ error: 'Unable to match dispute payment' }, { status: 500 });
       orderId = payment?.order_id ?? null;
     }
     if (!orderId && paymentIntentId) {
@@ -375,16 +376,34 @@ export async function POST(req: Request) {
         const sessions = await stripe.checkout.sessions.list({ payment_intent: paymentIntentId, limit: 1 });
         const matchedSession = sessions.data[0];
         if (matchedSession?.id) {
-          const { data: payment } = await db.from('payments').select('order_id').eq('provider_payment_id', matchedSession.id).maybeSingle();
+          const { data: payment, error: paymentError } = await db.from('payments').select('order_id').eq('provider_payment_id', matchedSession.id).maybeSingle();
+          if (paymentError) return NextResponse.json({ error: 'Unable to match dispute payment' }, { status: 500 });
           orderId = payment?.order_id ?? matchedSession.metadata?.order_id ?? null;
         }
       } catch (lookupError) {
-        log('warn', '[stripe-webhook] dispute session lookup failed', { requestId, error: lookupError instanceof Error ? lookupError.message : String(lookupError) });
+        log('error', '[stripe-webhook] dispute session lookup failed', { requestId, error: lookupError instanceof Error ? lookupError.message : String(lookupError) });
+        // Stripe retries on a non-2xx answer; acknowledging here would lose the dispute.
+        return NextResponse.json({ error: 'Unable to look up the disputed payment' }, { status: 500 });
       }
     }
     if (orderId) {
       const { error } = await db.rpc('mark_order_financial_outcome', { p_order_id: orderId, p_status: 'chargeback', p_actor_id: null, p_provider_event_id: event.id });
-      if (error) log('error', '[stripe-webhook] dispute outcome failed', { requestId, error: error.message });
+      if (error) {
+        log('error', '[stripe-webhook] dispute outcome failed', { requestId, error: error.message });
+        return NextResponse.json({ error: 'Unable to record the dispute' }, { status: 500 });
+      }
+    } else {
+      // Not an order payment (for example a wallet top-up): needs a person to follow up in Stripe.
+      log('error', '[stripe-webhook] dispute has no matching order', { requestId, disputeId: dispute.id, eventId: event.id });
+      const { error } = await db.from('audit_logs').insert({
+        actor_id: null,
+        action: 'payment.dispute_unmatched',
+        entity_type: 'stripe_dispute',
+        entity_id: crypto.randomUUID(),
+        after_data: { dispute_id: dispute.id, charge_id: chargeId ?? null, payment_intent_id: paymentIntentId ?? null, provider_event_id: event.id, amount: dispute.amount, currency: dispute.currency },
+        note: 'No order matches this Stripe dispute; review it in Stripe',
+      });
+      if (error) return NextResponse.json({ error: 'Unable to record the dispute' }, { status: 500 });
     }
   }
 

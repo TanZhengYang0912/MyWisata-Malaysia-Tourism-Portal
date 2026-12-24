@@ -131,6 +131,7 @@ export async function checkListingQuality(scope: VendorScope, db: SupabaseClient
         .in('product_id', bookingRequiredIds)
         .eq('status', 'available')
         .gte('starts_at', new Date().toISOString())
+        .order('id')
         .range(from, from + pageSize - 1);
       if (slotError) throw slotError;
       for (const row of page ?? []) withFutureSlots.add(row.product_id);
@@ -224,6 +225,7 @@ export async function computeOccupancySignal(scope: VendorScope, db: SupabaseCli
       .neq('status', 'cancelled')
       .lt('starts_at', now.toISOString())
       .gte('starts_at', lookbackStart.toISOString())
+      .order('id')
       .range(from, from + pageSize - 1);
     if (slotError) throw slotError;
     slots.push(...(page ?? []));

@@ -160,13 +160,13 @@ describe("GET /api/auth/me", () => {
     expect(mocks.resolveServerCustomerCapabilities).toHaveBeenCalledWith("user-1");
   });
 
-  it("returns the active vendor name and kind with vendor workspace details", async () => {
+  it("returns the active vendor name, kind, and resolved logo URL with vendor workspace details", async () => {
     const originalFrom = mocks.from.getMockImplementation()!;
     mocks.from.mockImplementation((table: string) => {
       if (table === "user_roles") {
         return queryResult([{ vendor_id: "vendor-1", outlet_id: null, roles: { name: "vendor_owner" }, outlets: null }]);
       }
-      if (table === "vendors") return queryResult({ name: "Ghee Hiang", kind: "event" });
+      if (table === "vendors") return queryResult({ name: "Ghee Hiang", kind: "event", logo_url: "https://cdn.example.test/ghee-hiang.png" });
       return originalFrom(table);
     });
 
@@ -176,8 +176,24 @@ describe("GET /api/auth/me", () => {
       activeVendorId: "vendor-1",
       activeVendorName: "Ghee Hiang",
       activeVendorKind: "event",
+      activeVendorLogoUrl: "https://cdn.example.test/ghee-hiang.png",
     });
     expect(mocks.from).toHaveBeenCalledWith("vendors");
+  });
+
+  it("returns null activeVendorLogoUrl when vendor logo_url is blank or absent", async () => {
+    const originalFrom = mocks.from.getMockImplementation()!;
+    mocks.from.mockImplementation((table: string) => {
+      if (table === "user_roles") {
+        return queryResult([{ vendor_id: "vendor-1", outlet_id: null, roles: { name: "vendor_owner" }, outlets: null }]);
+      }
+      if (table === "vendors") return queryResult({ name: "Ghee Hiang", kind: "shop", logo_url: "   " });
+      return originalFrom(table);
+    });
+
+    const body = await (await GET()).json();
+
+    expect(body.user.activeVendorLogoUrl).toBeNull();
   });
 
   it("fails closed with 503 when the active vendor lookup fails", async () => {

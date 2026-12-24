@@ -143,9 +143,9 @@ function signedAmount(transaction: WalletTransaction) {
 }
 
 function transactionIcon(transaction: WalletTransaction) {
-  if (transaction.direction === "credit") return <CheckCircleIcon size={18} className="text-emerald-600 dark:text-emerald-300" />;
-  if (transaction.type === "withdrawal_reserve") return <ClockCircleIcon size={18} className="text-amber-600 dark:text-amber-300" />;
-  return <CloseCircleIcon size={18} className="text-rose-600 dark:text-rose-300" />;
+  if (transaction.direction === "credit") return <CheckCircleIcon size={18} className="shrink-0 text-emerald-600 dark:text-emerald-300" />;
+  if (transaction.type === "withdrawal_reserve") return <ClockCircleIcon size={18} className="shrink-0 text-amber-600 dark:text-amber-300" />;
+  return <CloseCircleIcon size={18} className="shrink-0 text-rose-600 dark:text-rose-300" />;
 }
 
 export default function VendorWalletPage() {
@@ -917,29 +917,29 @@ export default function VendorWalletPage() {
                   <h3 className="mt-4 text-sm font-semibold text-foreground">{transactions.length === 0 ? t('ui.wallet.noActivity') : t('ui.wallet.noMatches')}</h3>
                   <p className="mx-auto mt-1.5 max-w-sm text-sm leading-6 text-muted-foreground">{transactions.length === 0 ? t('ui.wallet.noActivityDescription') : t('ui.wallet.noMatchesDescription')}</p>
                   {transactions.length === 0 ? (
-                    <a href="/vendor/orders" className="vp-btn-secondary mt-4 inline-flex items-center justify-center px-4 py-2 text-sm font-semibold outline-none">{t('ui.wallet.viewOrders')}</a>
+                    <a href="/vendor/orders" className="vp-btn-secondary mt-4 inline-flex items-center justify-center px-4 py-2 text-sm font-semibold outline-none max-lg:min-h-11">{t('ui.wallet.viewOrders')}</a>
                   ) : (
-                    <button type="button" onClick={() => setActiveFilter("all")} className="vp-btn-secondary mt-4 inline-flex cursor-pointer items-center justify-center px-4 py-2 text-sm font-semibold outline-none">{t('ui.wallet.showAll')}</button>
+                    <button type="button" onClick={() => setActiveFilter("all")} className="vp-btn-secondary mt-4 inline-flex cursor-pointer items-center justify-center px-4 py-2 text-sm font-semibold outline-none max-lg:min-h-11">{t('ui.wallet.showAll')}</button>
                   )}
                 </div>
               ) : (
                 <>
                   <div className="hidden overflow-x-auto xl:block">
-                    <table className="w-full min-w-[680px] text-left">
+                    <table className="w-full min-w-[560px] text-left">
                       <thead className="border-b border-border/70 bg-transparent text-[12px] font-medium text-muted-foreground">
                         <tr>
-                          <th className="py-3 pr-4 font-medium">{t('ui.wallet.dateColumn')}</th>
-                          <th className="px-4 py-3 font-medium">{t('ui.wallet.descriptionColumn')}</th>
-                          <th className="px-4 py-3 font-medium">{t('ui.wallet.referenceColumn')}</th>
-                          <th className="px-4 py-3 font-medium">{t('ui.wallet.typeColumn')}</th>
-                          <th className="py-3 pl-4 text-right font-medium">{t('ui.wallet.amountColumn')}</th>
+                          <th className="py-3 pr-2.5 font-medium">{t('ui.wallet.dateColumn')}</th>
+                          <th className="px-2.5 py-3 font-medium">{t('ui.wallet.descriptionColumn')}</th>
+                          <th className="px-2.5 py-3 font-medium">{t('ui.wallet.referenceColumn')}</th>
+                          <th className="px-2.5 py-3 font-medium">{t('ui.wallet.typeColumn')}</th>
+                          <th className="py-3 pl-2.5 text-right font-medium">{t('ui.wallet.amountColumn')}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border/60">
                         {filteredTransactions.map((transaction) => (
                           <tr key={transaction.id} className="vp-row-interactive">
-                            <td className="whitespace-nowrap py-4 pr-4 text-sm tabular-nums text-muted-foreground">{formatDate(transaction.createdAt, locale)}</td>
-                            <td className="px-4 py-4">
+                            <td className="whitespace-nowrap py-4 pr-2.5 text-sm tabular-nums text-muted-foreground">{formatDate(transaction.createdAt, locale)}</td>
+                            <td className="px-2.5 py-4">
                               <div className="flex items-center gap-3">
                                 {transactionIcon(transaction)}
                                 <div className="min-w-0">
@@ -948,9 +948,9 @@ export default function VendorWalletPage() {
                                 </div>
                               </div>
                             </td>
-                            <td className="whitespace-nowrap px-4 py-4 text-xs tabular-nums text-muted-foreground">{referenceLabel(transaction)}</td>
-                            <td className="px-4 py-4"><span className="rounded-full bg-secondary/80 px-2.5 py-1 text-xs font-medium text-foreground">{transactionTypeLabel(transaction.type)}</span></td>
-                            <td className={`whitespace-nowrap py-4 pl-4 text-right font-semibold tabular-nums ${transactionTone(transaction.direction) === "positive" ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300"}`}>{signedAmount(transaction)}</td>
+                            <td className="whitespace-nowrap px-2.5 py-4 text-xs tabular-nums text-muted-foreground">{referenceLabel(transaction)}</td>
+                            <td className="px-2.5 py-4"><span className="inline-block rounded-2xl bg-secondary/80 px-2.5 py-1 text-xs font-medium text-foreground">{transactionTypeLabel(transaction.type)}</span></td>
+                            <td className={`whitespace-nowrap py-4 pl-2.5 text-right font-semibold tabular-nums ${transactionTone(transaction.direction) === "positive" ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300"}`}>{signedAmount(transaction)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -979,7 +979,7 @@ export default function VendorWalletPage() {
                           </div>
                         }
                       >
-                        <div className="rounded-xl bg-[var(--vp-soft,#f3f4f6)] px-3 py-2 text-xs text-muted-foreground dark:bg-white/[0.04]">
+                        <div className="rounded-xl bg-[var(--vp-soft,#f3f4f6)] px-3 py-2 text-xs text-foreground/75 dark:bg-white/[0.04]">
                           {transaction.direction === "credit" ? t('ui.wallet.moneyAdded') : t('ui.wallet.moneyMovedOut')}
                         </div>
                       </VendorMobileRecordCard>

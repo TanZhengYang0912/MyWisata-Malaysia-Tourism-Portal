@@ -1,3 +1,5 @@
+const roundMoney = (value: number) => Math.round(value * 100) / 100;
+
 export interface VoucherAnalyticsSeed {
   id: string;
   code: string;
@@ -15,6 +17,7 @@ export interface VoucherAnalyticsEvent {
 export interface VoucherAnalyticsRedemption {
   voucherId: string;
   discount: number | null;
+  /** This vendor's sales on the order before the voucher discount. */
   revenue: number | null;
   userId: string | null;
 }
@@ -33,6 +36,31 @@ export interface VoucherAnalyticsRow {
   discount: number;
   revenue: number;
   revenueImpact: number;
+}
+
+/**
+ * The part of a voucher order that belongs to this vendor (and outlet, when
+ * filtered): its line totals before discount, and the discount shared by value
+ * over the lines the voucher applies to.
+ * Null when nothing on the order was sold in that scope.
+ */
+export function voucherOrderShare(
+  lines: Array<{ vendor_id: string | null; outlet_id: string | null; product_id?: string | null; line_total: number | string | null }>,
+  vendorId: string,
+  outletId: string | null,
+  discount: number,
+  voucher: { outlet_id: string | null; product_id: string | null } = { outlet_id: null, product_id: null },
+): { revenue: number; discount: number } | null {
+  const vendorLines = lines.filter((line) => line.vendor_id === vendorId);
+  const scopedLines = outletId ? vendorLines.filter((line) => line.outlet_id === outletId) : vendorLines;
+  if (!scopedLines.length) return null;
+  const totalSen = (rows: typeof lines) => rows.reduce((sum, line) => sum + Math.round(Number(line.line_total || 0) * 100), 0);
+  const discountable = (rows: typeof lines) => totalSen(rows.filter((line) =>
+    (!voucher.outlet_id || line.outlet_id === voucher.outlet_id) && (!voucher.product_id || line.product_id === voucher.product_id)));
+  const eligibleSen = discountable(vendorLines);
+  const scopedSen = totalSen(scopedLines);
+  const discountSen = eligibleSen > 0 ? Math.round(discount * 100 * (discountable(scopedLines) / eligibleSen)) : 0;
+  return { revenue: scopedSen / 100, discount: discountSen / 100 };
 }
 
 export function aggregateVoucherAnalytics(
@@ -86,7 +114,9 @@ export function aggregateVoucherAnalytics(
     const current = result.get(voucherId);
     if (current) {
       current.uniqueCustomers = customers.size;
-      current.revenueImpact = current.revenue - current.discount;
+      current.discount = roundMoney(current.discount);
+      current.revenue = roundMoney(current.revenue);
+      current.revenueImpact = roundMoney(current.revenue - current.discount);
     }
   }
 

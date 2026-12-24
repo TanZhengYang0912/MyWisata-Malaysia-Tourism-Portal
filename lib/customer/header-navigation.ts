@@ -120,6 +120,24 @@ export function getCustomerDisplayName(user: { name?: string | null; email?: str
   return email?.split("@")[0]?.trim() || name || localizedFallback;
 }
 
+export function getCustomerAvatarInitials(displayName?: string | null, fallback = "?"): string {
+  const safeFallback = fallback?.trim() || "?";
+  const trimmed = displayName?.trim();
+  if (!trimmed) return safeFallback;
+  const wordHeads = trimmed
+    .split(/\s+/)
+    .map((word) => word.match(/[\p{L}\p{N}]/u)?.[0] ?? "")
+    .filter(Boolean);
+  if (wordHeads.length >= 2) {
+    return wordHeads.slice(0, 2).join("").toUpperCase();
+  }
+  const letters = trimmed.match(/[\p{L}\p{N}]/gu) ?? [];
+  if (letters.length > 0) {
+    return letters.slice(0, 2).join("").toUpperCase();
+  }
+  return safeFallback;
+}
+
 export function isCustomerNavActive(pathname: string, href: string, _source?: string): boolean {
   const targetPath = href.split("?")[0];
   // Home is exactly /customer — use strict equality so it does not light up on every sub-route.

@@ -3,6 +3,7 @@ import type { VendorAccess } from '@/lib/vendor-authorization';
 import { emitVendorNotification } from '@/lib/vendor-notifications/emit';
 import { getBookingOrderItem } from '@/lib/vendor/booking-scope';
 import { verifyTicketPassToken } from '@/lib/tickets/tokens';
+import { findOrdersWithActiveRefund } from '@/lib/orders/active-refund';
 
 export async function checkInBooking(request: Request, vendorId: string, bookingId: string, access: VendorAccess) {
   const supabase = access.serviceDb;
@@ -53,6 +54,11 @@ export async function checkInBooking(request: Request, vendorId: string, booking
   if (orderError) return apiFail('DB_ERROR', orderError.message, 500);
   if (!order || !['paid', 'completed'].includes(String(order.status).toLowerCase())) {
     return apiFail('ORDER_NOT_PAID', 'This ticket cannot be admitted until its order is paid', 409);
+  }
+  const refunds = await findOrdersWithActiveRefund(supabase, [orderId]);
+  if (refunds.error) return apiFail('DB_ERROR', 'Unable to verify the refund status', 500);
+  if (refunds.orderIds.has(orderId)) {
+    return apiFail('REFUND_ACTIVE', 'This order has a refund request, so its ticket cannot be admitted', 409);
   }
 
   const slotId = (booking as { slot_id?: unknown }).slot_id;

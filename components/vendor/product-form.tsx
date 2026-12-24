@@ -264,7 +264,15 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
               ...(normalizedData.availableStock !== undefined ? { availableStock: normalizedData.availableStock } : {}),
               ...(dirtyFields.lowStockThreshold && normalizedData.lowStockThreshold !== undefined ? { lowStockThreshold: normalizedData.lowStockThreshold } : {}),
             }
-          : normalizedData;
+          : {
+              ...normalizedData,
+              // Stock moves with every sale, so an edit sends it only when the vendor changed it.
+              ...(isEdit && !dirtyFields.availableStock ? { availableStock: undefined } : {}),
+              ...(isEdit && !dirtyFields.lowStockThreshold ? { lowStockThreshold: undefined } : {}),
+              ...(isEdit && dirtyFields.availableStock && initialData.inventoryConfigured && initialData.availableStock !== undefined
+                ? { expectedAvailableStock: initialData.availableStock }
+                : {}),
+            };
       const res = await fetch(url, {
         method: isEdit ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },

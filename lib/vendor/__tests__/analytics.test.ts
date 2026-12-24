@@ -41,8 +41,18 @@ describe('vendor analytics aggregation', () => {
     expect(withUnverified.metrics.orders).toBe(verified.metrics.orders - 1);
   });
 
+  it('labels a product with the outlet that sold it, not the listing home outlet', () => {
+    const sold = (outletIds: string[]) => buildAnalyticsSnapshot({
+      ...input,
+      items: outletIds.map((outletId, index) => ({ ...input.items[0], order_id: `order-${index}`, outlet_id: outletId })),
+    }).products[0].outletName;
+    expect(sold(['outlet-b'])).toBe('Batu Ferringhi');
+    expect(sold(['outlet-a', 'outlet-b'])).toBe('Multiple outlets');
+  });
+
   it('formats machine trend buckets by display locale while preserving Malaysia bucket boundaries', () => {
     expect(formatAnalyticsTrendBucket('2026-10-26', 'week', 'zh-CN')).not.toBe('26 Oct');
+    expect(formatAnalyticsTrendBucket('2026-12-14', 'week', 'en')).toMatch(/14.*20/);
     expect(formatAnalyticsTrendBucket('2026-10', 'month', 'ms')).toMatch(/2026|26/);
     const snapshot = buildAnalyticsSnapshot(input);
     expect(snapshot.trend.every((point) => point.bucketKey && point.bucketGranularity === 'week')).toBe(true);

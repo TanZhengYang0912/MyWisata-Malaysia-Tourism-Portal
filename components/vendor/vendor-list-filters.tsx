@@ -77,6 +77,8 @@ export function VendorListFilters<TTab extends string = string>({
   const hasDrawer = children !== undefined && children !== null;
   const hasUtilityActions = hasDrawer || hasSort || Boolean(trailing);
   const singleBaseline = Boolean(embedded && tabs);
+  // Search, filters and sort leave no room for the tabs beside them below 2xl.
+  const sharesRow = singleBaseline && !hasSort;
 
   return (
     <Dialog open={isOpen} onOpenChange={changeOpen}>
@@ -91,12 +93,17 @@ export function VendorListFilters<TTab extends string = string>({
         <div
           className={cn(
             singleBaseline
-              ? "flex flex-col gap-3 sm:gap-3.5 xl:flex-row xl:items-end xl:justify-between xl:gap-6"
+              ? cn(
+                  "flex flex-col gap-3 sm:gap-3.5",
+                  sharesRow
+                    ? "xl:flex-row xl:items-end xl:justify-between xl:gap-6"
+                    : "2xl:flex-row 2xl:items-end 2xl:justify-between 2xl:gap-6",
+                )
               : "space-y-3.5",
           )}
         >
           {tabs && (
-            <div className={cn("min-w-0", singleBaseline && "xl:flex-1")}>
+            <div className={cn("min-w-0", singleBaseline && (sharesRow ? "xl:flex-1" : "2xl:flex-1"))}>
               <UnderlineTabs
                 options={tabs.options}
                 value={tabs.value}

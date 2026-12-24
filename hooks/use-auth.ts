@@ -32,6 +32,7 @@ export function useAuth() {
     activeVendorId: activeVendorId ?? null,
     vendorName: currentUser.vendorName ?? null,
     vendorKind: activeVendorKind ?? currentUser.vendorKind ?? null,
+    vendorLogoUrl: currentUser.vendorLogoUrl ?? null,
     activeOutletIds: activeOutletIds ?? [],
     activeOutletName,
   } : null;
