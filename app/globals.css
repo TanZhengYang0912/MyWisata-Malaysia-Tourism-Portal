@@ -186,6 +186,12 @@
   --vp-canvas-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.55);
 }
 
+/* Cuts a block of text to its capitals and baseline, so a 24px gap next to it looks like 24px at every font size.
+   It has no effect on a flex or grid box: put it on the text inside. */
+@utility trim-text {
+  text-box: trim-both cap alphabetic;
+}
+
 @layer utilities {
   /* =========================================================================
      Vendor & Outlet Portal — Inset Studio Shell & Calm Control System

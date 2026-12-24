@@ -180,7 +180,7 @@ export function SearchClient({ initialQuery, initialVendors, recommendedVendors,
       <div className="min-h-screen overflow-x-clip bg-background text-foreground">
         <CustomerPageTitle eyebrow={t("ui.search.verifiedPartners")} title={t("ui.search.title")} />
 
-        <section className="mx-auto max-w-7xl px-4 pb-6 sm:px-6 sm:pb-8">
+        <section className="mx-auto max-w-7xl px-4 pb-6 sm:px-6">
           <DiscoveryToolbar
             testIds={{ bar: "partner-filter-bar", filters: "partner-filters-trigger", sort: "partner-sort-control" }}
             query={filters.q}

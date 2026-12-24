@@ -23,8 +23,9 @@ describe("CustomerBreadcrumbs", () => {
     expect(markup).toContain('href="/customer/profile"');
     expect(markup).toContain("actions.back");
     expect(markup).not.toContain("aria-current");
-    // An inline link takes the parent's 24px line and pushes the title down.
-    expect(markup).not.toContain("inline-flex");
+    // The trimmed text is around the link, so the link keeps its tap height and focus ring.
+    expect(markup).toMatch(/<div class="trim-text text-xs"><a [^>]*href="\/customer\/profile"/);
+    expect(markup).not.toContain("flex");
   });
 
   it("does not add a trail to page-owned detail or checkout routes", () => {

@@ -45,7 +45,7 @@ describe("customer home state row", () => {
 
     expect(unexpectedRenderErrors).toEqual([]);
     // No event hero: the states heading is the page h1.
-    expect(markup).toMatch(/<h1 id="home-states-heading"[^>]*>ui\.home\.exploreByState<\/h1>/);
+    expect(markup).toMatch(/<h1 id="home-states-heading"[^>]*><span[^>]*>ui\.home\.exploreByState<\/span><\/h1>/);
     expect(markup).not.toContain("Discover Malaysia");
     expect(markup).not.toContain("ui.home.exploreDestinations");
     expect(markup).not.toContain("ui.home.searchAria");

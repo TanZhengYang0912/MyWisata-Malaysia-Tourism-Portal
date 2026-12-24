@@ -11,7 +11,7 @@ describe("SeeMoreLink", () => {
   it("shows See More with no underline, and names its destination after the visible text", () => {
     const markup = renderToStaticMarkup(<SeeMoreLink href="/customer/outlets/o1" ariaLabel="Visit outlet" />);
     expect(markup).toContain('href="/customer/outlets/o1"');
-    expect(markup).toContain(">See More</a>");
+    expect(markup).toContain('><span class="trim-text">See More</span></a>');
     expect(markup).toContain('aria-label="See More: Visit outlet"');
     expect(markup).not.toContain("underline");
   });
@@ -26,7 +26,7 @@ describe("SeeMoreLink", () => {
 
   it("can carry another label, keeping the See more type and hover colour", () => {
     const markup = renderToStaticMarkup(<SeeMoreLink href="/customer/events" label="Get directions" />);
-    expect(markup).toContain(">Get directions</a>");
+    expect(markup).toContain('><span class="trim-text">Get directions</span></a>');
     expect(markup).not.toContain("rounded-full");
     expect(markup).toContain("hover:text-accent");
   });

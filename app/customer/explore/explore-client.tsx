@@ -500,7 +500,7 @@ export function ExploreClient({
                 <CustomerSectionHeader
                   id="explore-events-heading"
                   title={dateRange ? formatExploreRange(dateRange, locale) : t("ui.promotionCampaigns.allEvents")}
-                  action={campaignsUnavailable ? undefined : <span className="text-sm font-semibold leading-none text-muted-foreground">{t("ui.promotionCampaigns.map.eventCount", { count: visibleEvents.length })}</span>}
+                  action={campaignsUnavailable ? undefined : <span className="text-sm font-semibold text-muted-foreground">{t("ui.promotionCampaigns.map.eventCount", { count: visibleEvents.length })}</span>}
                 />
                 {campaignsUnavailable ? (
                   <div role="alert" className="rounded-2xl border border-destructive/25 bg-destructive/5 p-5">

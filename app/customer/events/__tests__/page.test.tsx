@@ -100,7 +100,7 @@ describe("customer promotion campaign listing", () => {
   it("lists every event that has not ended, earliest start first, as place cards", async () => {
     const markup = await render();
 
-    expect(markup).toMatch(/<h2 id="events-list-heading"[^>]*>ui\.promotionCampaigns\.allEvents<\/h2>/);
+    expect(markup).toMatch(/<h2 id="events-list-heading"[^>]*><span[^>]*>ui\.promotionCampaigns\.allEvents<\/span><\/h2>/);
     expect(markup).toContain("ui.promotionCampaigns.map.eventCount:2");
     expect(titlesIn(markup)).toEqual([campaign.slug, laterCampaign.slug]);
     expect(markup).not.toContain(endedCampaign.title);
@@ -127,7 +127,7 @@ describe("customer promotion campaign listing", () => {
     const markup = await render("2026-12-02");
 
     expect(titlesIn(markup)).toEqual([laterCampaign.slug]);
-    expect(markup).toMatch(/<h2 id="events-list-heading"[^>]*>Wednesday 2 Dec<\/h2>/);
+    expect(markup).toMatch(/<h2 id="events-list-heading"[^>]*><span[^>]*>Wednesday 2 Dec<\/span><\/h2>/);
     expect(markup).toContain("ui.promotionCampaigns.datePicker.dayEvents Wednesday, December 2 1");
     expect(markup).toContain('aria-label="ui.promotionCampaigns.datePicker.previousDay"');
     expect(markup).toContain('aria-label="ui.promotionCampaigns.datePicker.nextDay"');

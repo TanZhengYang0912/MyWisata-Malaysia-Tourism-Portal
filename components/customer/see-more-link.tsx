@@ -17,14 +17,16 @@ export function SeeMoreLink({ href, ariaLabel, onClick, label: customLabel, clas
   const { t } = useTranslation("customer");
   const label = customLabel ?? t("ui.actions.seeMore");
   const classes = cn(BASE_CLASS, className);
+  // Trimmed, so the letters sit exactly in the middle of the 40px touch area.
+  const text = <span className="trim-text">{label}</span>;
   // The accessible name starts with the visible text (WCAG 2.5.3), then says where it goes.
   const name = ariaLabel ? `${label}: ${ariaLabel}` : undefined;
   if (/^https?:\/\//.test(href)) {
-    return <a href={href} target="_blank" rel="noopener noreferrer" onClick={onClick} aria-label={name} className={classes}>{label}</a>;
+    return <a href={href} target="_blank" rel="noopener noreferrer" onClick={onClick} aria-label={name} className={classes}>{text}</a>;
   }
   return (
     <Link href={href} onClick={onClick} aria-label={name} className={classes}>
-      {label}
+      {text}
     </Link>
   );
 }

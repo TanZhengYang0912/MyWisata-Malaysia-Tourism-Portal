@@ -13,7 +13,7 @@ const reviewsSource = readFileSync(
 
 describe("activity detail booking layout", () => {
   it("keeps product content and recommendations in natural document flow", () => {
-    const wrapper = source.match(/<div className="mx-auto max-w-7xl px-4 pt-5 pb-12[^"]*"/)?.[0] ?? "";
+    const wrapper = source.match(/<div className="mx-auto max-w-7xl px-4 pt-6 pb-12[^"]*"/)?.[0] ?? "";
     const grid = source.match(/<div className="grid items-start gap-6[^"]*"/)?.[0] ?? "";
     for (const classes of [wrapper, grid]) {
       expect(classes).not.toBe("");

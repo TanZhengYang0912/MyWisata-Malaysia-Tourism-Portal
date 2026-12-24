@@ -8,13 +8,15 @@ import { BackLink } from "@/components/shared/back-link";
 import { Breadcrumbs } from "@/components/shared/breadcrumbs";
 import { getCustomerBreadcrumbModel } from "@/lib/customer/breadcrumbs";
 
-/** Same height as a trail. `flex`, not `inline-flex`: an inline link takes the parent's taller line. */
+/** Same height as a trail. The block around the link is trimmed, so the link keeps its tap height and focus ring. */
 export function CustomerBackLink({ fallbackHref }: { fallbackHref: string }) {
   const { t } = useTranslation("common");
   return (
-    <BackLink fallbackHref={fallbackHref} className="flex w-fit items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
-      <ArrowLeft size={12} aria-hidden="true" /> {t("actions.back")}
-    </BackLink>
+    <div className="trim-text text-xs">
+      <BackLink fallbackHref={fallbackHref} className="py-px font-medium text-muted-foreground hover:text-foreground">
+        <ArrowLeft size={12} aria-hidden="true" className="mr-1 inline align-[-2px]" />{t("actions.back")}
+      </BackLink>
+    </div>
   );
 }
 

@@ -299,12 +299,12 @@ export default async function VendorBrandPage({ params }: { params: Promise<{ ve
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
 
     {/* Header: eyebrow, name and badge, with Share as the only action. */}
-    <div className="mx-auto max-w-7xl px-4 pt-5 sm:px-6">
+    <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-primary">{t('ui.vendor.partnerProfile')}</p>
-          <h1 className="mt-3.5 break-words font-[family-name:var(--font-display)] text-[26px] font-bold leading-[1.15] text-foreground sm:mt-3 sm:text-4xl"><LocalizedContent entityType="vendor" entityId={vendor.id} field="name" sourceText={vendor.name} initialLocale={locale} initialResult={vendorNameTranslation} pollPending /></h1>
-          <span className="mt-4 inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-1 text-xs font-bold text-primary">
+          <p className="trim-text text-[11px] font-extrabold uppercase tracking-[0.16em] text-primary">{t('ui.vendor.partnerProfile')}</p>
+          <h1 className="trim-text mt-6 break-words font-[family-name:var(--font-display)] text-[26px] font-bold leading-[1.15] text-foreground sm:text-4xl"><LocalizedContent entityType="vendor" entityId={vendor.id} field="name" sourceText={vendor.name} initialLocale={locale} initialResult={vendorNameTranslation} pollPending /></h1>
+          <span className="mt-6 flex w-fit items-center gap-1 rounded-full bg-secondary px-2.5 py-1 text-xs font-bold text-primary">
             <CheckCircle2 size={14} aria-hidden="true" />
             {isEventVendor ? t('ui.vendor.eventItems.eventPartner') : t('ui.labels.verifiedVendor')}
           </span>
