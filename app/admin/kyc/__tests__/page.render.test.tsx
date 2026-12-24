@@ -85,6 +85,15 @@ describe('named KYC review entry', () => {
     expect(element('A', 'kyc.detail.viewDetails').getAttribute('href')).toContain(queue.submissions[0].id);
     expect(element('A', 'kyc.detail.viewDetails').getAttribute('data-prefetch')).toBe('false');
   });
+  it('keeps the review queue usable when the monitoring record is missing', async () => {
+    const respond = fetchMock.getMockImplementation() as (input: string, init?: RequestInit) => Promise<Response>;
+    fetchMock.mockImplementation(async (input: string, init?: RequestInit) => input.endsWith('/security-status')
+      ? Response.json({ data: { emailRecipients: 0, latestRun: null, monitor: null, pendingAlerts: 0, incidents: [] } })
+      : respond(input, init));
+    await render();
+    expect(container.textContent).toContain('Customer Alice');
+    expect(container.textContent).toContain('kyc.security.checked');
+  });
   it('offers continue review for the named case already assigned to the actor', async () => {
     mocks.candidate = { ...alice, isAssignedToCurrentUser: true }; await render();
     expect(element('A', 'kyc.queue.continueReview').getAttribute('href')).toContain(alice.submissionId);

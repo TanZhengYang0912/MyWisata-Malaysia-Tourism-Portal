@@ -254,6 +254,41 @@ describe("GET /api/auth/me", () => {
     expect(body.user.staffModules).toEqual([expect.objectContaining({ key: "kyc_review", href: "/admin/kyc" })]);
   });
 
+  it("hides menu modules whose permissions the admin does not hold", async () => {
+    mocks.from.mockImplementation((table: string) => {
+      if (table === "users") return queryResult({
+        id: "user-1", email: "admin@example.com", full_name: "Admin", avatar_url: null,
+        kyc_status: "unverified", tier: "email_verified", email_verified_at: "2026-08-01T00:00:00.000Z",
+        phone_verified_at: null, profile_completed_at: null, status: "active",
+      });
+      if (table === "user_roles") return queryResult([{ vendor_id: null, outlet_id: null, roles: { name: "admin" }, outlets: null }]);
+      if (table === "outlet_managers") return queryResult([]);
+      if (table === "preference_survey_responses") return queryResult({ interests: [] });
+      throw new Error(`unexpected table ${table}`);
+    });
+    const staffModule = (key: string, href: string, permissionKeys: string[]) => ({
+      id: key, key, label: key, labelKey: null, description: null, sectionKey: "workspace", sectionLabel: "Workspace",
+      sectionLabelKey: null, sectionSortOrder: 10, href, iconKey: "shield", sortOrder: 10, groupKey: null, groupName: null, permissionKeys,
+    });
+    const modules = [
+      staffModule("overview", "/admin/dashboard", ["admin.overview.read"]),
+      staffModule("kyc_review", "/admin/kyc", ["admin.kyc.review"]),
+      staffModule("refunds", "/admin/refunds", ["admin.refunds.manage"]),
+    ];
+    const visible = async (permissionKeys: string[]) => {
+      mocks.rpc.mockResolvedValue({ data: { roleNames: [], permissionKeys, modules }, error: null });
+      const body = await (await GET()).json();
+      return body.user.staffModules.map((item: { key: string }) => item.key);
+    };
+
+    expect(await visible(["admin.kyc.review"])).toEqual(["overview", "kyc_review"]);
+    expect(await visible(["admin.kyc.review", "admin.refunds.manage"])).toEqual(["overview", "kyc_review", "refunds"]);
+    expect(await visible([])).toEqual(["overview"]);
+    // No permission is confirmed before the authenticator code; the menu must not collapse then.
+    mocks.getClaims.mockResolvedValue({ data: { claims: { sub: "user-1", aal: "aal1" } }, error: null });
+    expect(await visible([])).toEqual(["overview", "kyc_review", "refunds"]);
+  });
+
   it("loads database navigation Modules for a legacy Admin identity", async () => {
     mocks.from.mockImplementation((table: string) => {
       if (table === "users") return queryResult({

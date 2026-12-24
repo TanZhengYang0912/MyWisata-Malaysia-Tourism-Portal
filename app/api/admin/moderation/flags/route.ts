@@ -4,6 +4,7 @@
 // affiliate admin surface.
 
 import { createClient } from '@/lib/supabase/server';
+import { createServiceClient } from '@/lib/supabase/service';
 import { apiOk, apiFail } from '@/lib/validation/schemas';
 import { isSuperAdmin } from '@/lib/affiliate/admin-guard';
 import { getModerationFlags } from '@/lib/moderation/flags';
@@ -17,7 +18,11 @@ export async function GET() {
   }
 
   // moderation_flags has an is_admin()-only SELECT policy (migration 036) —
-  // the cookie-aware client is enough here, same as the affiliate fraud panel.
-  const flags = await getModerationFlags(supabase);
-  return apiOk(flags);
+  // the cookie-aware client reads the flags, same as the affiliate fraud panel.
+  try {
+    return apiOk(await getModerationFlags(supabase, createServiceClient()));
+  } catch (error) {
+    console.error('[moderation-flags] load failed', error);
+    return apiFail('DB_ERROR', 'Unable to load moderation flags', 500);
+  }
 }

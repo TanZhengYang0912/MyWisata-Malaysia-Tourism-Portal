@@ -49,4 +49,13 @@ describe('admin approval overview workbench', () => {
     expect(panels).toContain('<LazySalesChart');
     expect(panels).toContain('staticMetrics={[');
   });
+
+  it('leaves out withdrawal and support figures the staff member may not review', () => {
+    expect(pageSource).toContain('queues?.withdrawals.availability !== "forbidden"');
+    for (const key of ['pendingPayout', 'overdue', 'dualApproval']) {
+      expect(pageSource).toContain(`{ visible: canSeeWithdrawals, label: t("dashboard.metrics.${key}")`);
+    }
+    expect(pageSource).toContain('{ visible: canSeeSupport, label: t("dashboard.metrics.openSupport")');
+    expect(pageSource).toContain('.filter((metric) => metric.visible)');
+  });
 });

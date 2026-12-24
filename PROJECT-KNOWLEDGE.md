@@ -100,6 +100,12 @@ Browse Deals 只展示已发布、在有效期内且可领取的平台券。My V
 
 历史来源 `2026-11-05-2122-vendor-dashboard-all-data.md`、`2026-11-14-1107-narrow-realtime-subscriptions.md`
 
+订单页的 Completed 只列出该商家全部未取消商品都已交付的订单，列表、数量和销售额用同一口径。回归：同一订单交付一件、另一件待处理时，只出现在 Needs attention。核对 `app/api/vendors/[vendorId]/orders/__tests__/route.test.ts`
+
+## 管理后台菜单
+
+数据库会给每位 Admin 列出部分没有授权的模块。`/api/auth/me` 只返回当前账号有权限的模块，Overview 例外，因为它自行过滤各队列。隐藏入口不是授权，接口仍各自检查权限。Dashboard 不显示无权查看的队列，“暂时无法使用”只用于真实故障。回归：没有 `admin.refunds.manage` 的 Admin 看不到 Refunds。核对 `app/api/auth/me/__tests__/route.test.ts`
+
 ## 媒体清理
 
 候选不等于可删除。默认预演，核对认领令牌和商家目录边界，越界路径不能删除。

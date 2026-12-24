@@ -27,7 +27,9 @@ type AnnouncementFilter = 'all' | 'unread';
 
 export default function VendorAnnouncementsPage() {
   const { t, i18n } = useTranslation('vendor');
-  const { user } = useAuth();
+  const { user, isVendorOwner, isEventVendor } = useAuth();
+  // Outlet managers read event news here but may not open the event pages.
+  const canOpenEvents = isVendorOwner || isEventVendor;
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
   const vendorId = user?.activeVendorId;
 
@@ -291,7 +293,7 @@ export default function VendorAnnouncementsPage() {
                         <span className="inline-flex items-center rounded-full bg-secondary px-2.5 py-0.5 text-[11px] font-semibold text-foreground">
                           {announcement.senderCode}
                         </span>
-                        {announcement.campaignId && (
+                        {canOpenEvents && announcement.campaignId && (
                           <Link
                             href={`/vendor/events/${announcement.campaignId}`}
                             className="inline-flex items-center text-[11px] font-semibold text-primary hover:underline"
@@ -424,7 +426,7 @@ export default function VendorAnnouncementsPage() {
             >
               {t('ui.announcements.openFullPage')} <ArrowRightIcon size={14} className="vp-ico-arrow-r" aria-hidden="true" />
             </Link>
-            {activeAnnouncement.campaignId && (
+            {canOpenEvents && activeAnnouncement.campaignId && (
               <Link
                 href={`/vendor/events/${activeAnnouncement.campaignId}`}
                 className="vp-btn-primary group inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold outline-none"
