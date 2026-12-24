@@ -2,6 +2,13 @@ import type { ProductCreate } from '@/lib/validation/vendor-schemas';
 
 export const PRODUCT_TAG_LIMIT = 20;
 export const BOOKABLE_PRODUCT_TYPES = ['activity', 'experience', 'service'] as const;
+export const PRICE_REQUIRED_MESSAGE = 'Price must be at least RM0.01.';
+
+/** Free public routes are stored at RM0 and stay editable; a priced listing cannot be changed to free. */
+export function canProductKeepPrice(nextPrice: number, currentPrice: unknown): boolean {
+  return nextPrice > 0 || (nextPrice === 0 && currentPrice != null && Number(currentPrice) === 0);
+}
+
 export const BOOKING_UNSUPPORTED_MESSAGE = 'Only activities, experiences, and services can require booking timeslots.';
 
 export function canProductRequireBooking(productType: string | null | undefined): boolean {

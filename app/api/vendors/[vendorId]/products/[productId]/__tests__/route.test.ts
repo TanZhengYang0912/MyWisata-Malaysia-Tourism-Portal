@@ -142,6 +142,42 @@ describe('PATCH vendor product shared outlet scope', () => {
     }
   });
 
+  it.each([
+    ['keeps a free listing free while its text changes', 0, 0, 200],
+    ['lets a free listing get a price', 0, 12, 200],
+    ['rejects making a priced listing free', 25, 0, 422],
+    ['rejects a negative price on a free listing', 0, -1, 422],
+  ])('%s', async (_label, currentPrice, basePrice, status) => {
+    const product = {
+      id: productId, outlet_id: assignedOutletId, name: 'Heritage walk', base_price: currentPrice,
+      review_status: 'approved', status: 'active', product_type: 'food',
+      requires_booking: false, categories: { slug: 'food' }, updated_at: '2026-12-11T00:00:00Z',
+    };
+    const productQuery = {
+      select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), or: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: product, error: null }),
+    };
+    const updateQuery = {
+      update: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), select: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: product, error: null }),
+    };
+    mocks.from.mockReset();
+    mocks.from.mockReturnValueOnce(productQuery);
+    if (status === 200) mocks.from.mockReturnValueOnce(updateQuery);
+
+    const response = await PATCH(
+      new Request('http://localhost', { method: 'PATCH', body: JSON.stringify({ name: 'New text', basePrice }) }),
+      { params: Promise.resolve({ vendorId, productId }) },
+    );
+
+    expect(response.status).toBe(status);
+    if (status === 200) {
+      expect(updateQuery.update).toHaveBeenCalledWith({ name: 'New text', ...(basePrice === currentPrice ? {} : { base_price: basePrice }) });
+    } else {
+      expect(updateQuery.update).not.toHaveBeenCalled();
+    }
+  });
+
   it('does not persist active status when a combined content edit and activation sends an inactive high-risk listing to pending review', async () => {
     const version = '2026-12-11T00:00:00Z';
     const product = {

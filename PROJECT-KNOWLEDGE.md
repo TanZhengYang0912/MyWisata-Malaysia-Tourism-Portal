@@ -26,6 +26,14 @@
 
 历史来源 `2026-07-31-2305-outlet-aware-inventory-upsert.md`、`2026-08-05-vendor-outlet-commerce-boundary.md`、`2026-08-16-1803-single-outlet-commerce-flow.md`、`2026-09-12-1911-fix-vendor-product-permissions-and-outlet-modal.md`
 
+## 免费公共路线
+
+0 元、无需预订的文化、自然、冒险类地点是免费公共路线，不是定价错误。顾客页显示免费且没有购买入口。新建商品最低 RM0.01，编辑时只有原本 0 元的项目可以保持 0 元，前端和服务器都要检查。
+
+回归场景：免费路线改文字后仍是 0 元，收费商品改成 0 元返回 422。
+
+核对 `lib/customer/category-details.ts`、`app/api/vendors/[vendorId]/products/[productId]/__tests__/route.test.ts`
+
 ## 优惠券
 
 Browse Deals 只展示已发布、在有效期内且可领取的平台券。My Vouchers 保留全部来源的已领券。商家券从商家或门店详情领取。只有全局 Super Admin 可以管理平台券。侧栏和快捷搜索在已有 Events 入口的同一分区独立显示 Platform vouchers（`/admin/platform-vouchers`），不新增可分配权限。回归时确认普通 Staff 看不到入口，Super Admin 打开新建表单只读取列表、不发布。核对 `lib/staff-permissions/__tests__/navigation.test.ts` 和 `app/admin/promotion-campaigns/__tests__/page.test.tsx`。草稿不开放领取，发布后锁定优惠条件。核对 `app/api/admin/platform-vouchers/route.test.ts` 和 `app/customer/vouchers/__tests__/page.render.test.tsx`。

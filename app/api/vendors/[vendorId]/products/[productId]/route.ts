@@ -6,7 +6,7 @@ import { authorizeVendor, authorizeVendorProductWrite } from '@/lib/vendor-autho
 import { revalidateTag } from 'next/cache';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { resolveProductModerationState } from '@/lib/vendor/moderation-policy';
-import { BOOKING_UNSUPPORTED_MESSAGE, canProductRequireBooking, normalizeProductTags } from '@/lib/vendor/product-form-helpers';
+import { BOOKING_UNSUPPORTED_MESSAGE, canProductKeepPrice, canProductRequireBooking, normalizeProductTags, PRICE_REQUIRED_MESSAGE } from '@/lib/vendor/product-form-helpers';
 import { getScopedProduct } from '@/lib/vendor/product-scope';
 import { isValidProductTypeSelection } from '@/lib/vendor/taxonomy';
 import { scheduleProductTranslation } from '@/lib/content-translations/worker';
@@ -115,6 +115,10 @@ export async function PATCH(request: Request, { params }: Props) {
   const parsed = await parseBody(request, productUpdateSchema);
   if (!parsed.ok) return parsed.response;
   const body = parsed.data;
+
+  if (body.basePrice !== undefined && !canProductKeepPrice(body.basePrice, existingProduct.base_price)) {
+    return apiFail('INVALID_PRICE', PRICE_REQUIRED_MESSAGE, 422);
+  }
 
   const effectiveProductType = body.productType ?? existingProduct.product_type;
   const effectiveRequiresBooking = body.requiresBooking ?? existingProduct.requires_booking;

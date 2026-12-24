@@ -39,6 +39,11 @@ describe('productCreateSchema', () => {
     expect(productCreateSchema.safeParse({ ...product, categoryId: 'retail' }).success).toBe(false);
   });
 
+  it('requires a price above zero when a listing is created', () => {
+    expect(productCreateSchema.safeParse({ ...product, basePrice: 0 }).success).toBe(false);
+    expect(productCreateSchema.safeParse({ ...product, basePrice: 0.01 }).success).toBe(true);
+  });
+
   it('accepts only controlled product types and rejects duplicates', () => {
     expect(productCreateSchema.safeParse({ ...product, typeSlugs: ['nyonya', 'seafood'] }).success).toBe(true);
     expect(productCreateSchema.safeParse({ ...product, typeSlugs: ['made-up'] }).success).toBe(false);
