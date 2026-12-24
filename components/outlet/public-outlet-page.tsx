@@ -345,8 +345,8 @@ export async function renderPublicOutletPage({ params, searchParams }: PublicOut
       ]} /></div>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
       {!stayIds.length && <div className="mx-auto max-w-7xl px-4 pt-5 sm:px-6">
-        <div className="flex items-center justify-between gap-4 border-b border-border pb-4">
-        <div>
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
+        <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">{vendor?.name ? <a href={`/customer/vendors/${vendorId}`} className="hover:text-primary hover:underline"><LocalizedContent entityType="vendor" entityId={vendorId} field="name" sourceText={vendor.name} pollPending /></a> : t("ui.labels.mylawatanOutlet")}</p>
           <p className="mt-3.5 text-sm font-semibold text-foreground"><LocalizedContent entityType="outlet" entityId={outlet.id} field="name" sourceText={outlet.name} pollPending /></p>
           {vendor && (
