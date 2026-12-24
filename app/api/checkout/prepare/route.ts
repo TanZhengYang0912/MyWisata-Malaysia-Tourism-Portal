@@ -54,8 +54,10 @@ export async function POST(request: Request) {
     .from('cart_items')
     .select('id,variant_id,slot_id,outlet_id,quantity,nights,stay_details,product_variants(id,product_id,name),booking_slots(id,product_id,outlet_id,starts_at,price_override)')
     .eq('cart_id', cart.id)
-    .order('created_at');
+    .order('created_at')
+    .limit(101);
   if (rowsError) return privateCheckoutJson({ error: { code: 'CART_LOOKUP_FAILED', message: 'Unable to load cart items.' } }, { status: 500 });
+  if ((rows ?? []).length > 100) return privateCheckoutJson({ error: { code: 'CART_LIMIT_EXCEEDED', message: 'Cart exceeds the 100-item limit. Remove items before checkout.' } }, { status: 400 });
 
   let activities;
   try {

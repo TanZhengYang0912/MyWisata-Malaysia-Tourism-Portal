@@ -20,14 +20,28 @@ export async function PATCH(request: Request) {
   // Fetch current moderation state
   const { data: profile, error: profileErr } = await supabase
     .from('users')
-    .select('bio,bio_violation_count,bio_cooldown_until,tier,bio_moderated_at')
+    .select('bio,bio_violation_count,bio_cooldown_until,tier,bio_moderated_at,profile_completed_at')
     .eq('id', user.id)
     .single();
 
   if (profileErr || !profile) return apiFail('NOT_FOUND', 'Profile not found', 404);
 
-  // A validated no-op that was already moderated must not call moderation or update timestamps.
+  // A validated no-op that was already moderated must not call moderation or update timestamps,
+  // but still retries promotion if profile completion has not been promoted yet.
   if (profile.bio === bio && profile.bio_moderated_at != null) {
+    if (profile.profile_completed_at == null) {
+      const { error: promoteError } = await supabase.rpc('promote_to_profile_complete', { p_user_id: user.id });
+      if (promoteError) {
+        console.error('[profile/bio] profile completion promotion failed on retry', promoteError);
+        return apiFail(
+          'PROFILE_PROMOTION_FAILED',
+          'Your bio was saved, but updating your verification status failed. Please try saving again shortly.',
+          503,
+        );
+      }
+      const { data: updated } = await supabase.from('users').select('tier').eq('id', user.id).single();
+      return apiOk({ updated: true, changed: false, tier: updated?.tier ?? profile.tier ?? null });
+    }
     return apiOk({ updated: true, changed: false, tier: profile.tier ?? null });
   }
 
@@ -114,7 +128,7 @@ export async function PATCH(request: Request) {
   }
 
   const saved = (saveResult ?? {}) as { changed?: boolean; tier?: string | null };
-  if (saved.changed === false) {
+  if (saved.changed === false && profile.profile_completed_at != null) {
     return apiOk({ updated: true, changed: false, tier: saved.tier ?? profile.tier ?? null });
   }
 
@@ -130,5 +144,5 @@ export async function PATCH(request: Request) {
 
   const { data: updated } = await supabase.from('users').select('tier').eq('id', user.id).single();
 
-  return apiOk({ updated: true, changed: true, tier: updated?.tier ?? null });
+  return apiOk({ updated: true, changed: saved.changed !== false, tier: updated?.tier ?? saved.tier ?? null });
 }

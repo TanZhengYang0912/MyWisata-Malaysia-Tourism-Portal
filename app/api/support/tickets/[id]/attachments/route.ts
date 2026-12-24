@@ -139,6 +139,14 @@ export async function GET(request: Request, { params }: Props) {
   const path = new URL(request.url).searchParams.get('path');
   if (!path || !path.startsWith(`${id}/`)) return apiFail('NOT_FOUND', 'Attachment not found', 404);
 
+  const { data: ownedReply, error: lookupError } = await service
+    .from('support_ticket_replies')
+    .select('id')
+    .eq('ticket_id', id)
+    .eq('attachment_url', path)
+    .maybeSingle();
+  if (lookupError || !ownedReply) return apiFail('NOT_FOUND', 'Attachment not found', 404);
+
   const signed = await service.storage.from('ticket-attachments').createSignedUrl(path, 300);
   if (signed.error || !signed.data?.signedUrl) return apiFail('ATTACHMENT_UNAVAILABLE', 'Attachment is temporarily unavailable', 500);
 

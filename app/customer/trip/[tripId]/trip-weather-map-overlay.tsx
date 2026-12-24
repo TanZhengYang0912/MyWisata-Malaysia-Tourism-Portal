@@ -655,9 +655,6 @@ export function TripWeatherMapOverlay({
   const ringProgress = mode === "now" && radarFrames.length > 1
     ? selectedRadarFrameIndex / (radarFrames.length - 1)
     : Math.max(0, Math.min(1, (hour - forecastMinHour) / (forecastMaxHour - forecastMinHour)));
-  const isProgressRingPlaying = mode === "now"
-    ? enabled && radarPlaying && radarFrames.length > 1 && !pageHidden && !mapMoving
-    : enabled && rainPlaying && rainAnimationAvailable && !pageHidden && !mapMoving;
   const cardTitle = mode === "now"
     ? radarStatus === "loading"
       ? t("strictMigration.tripPlanner.weather.loading")
@@ -807,76 +804,68 @@ export function TripWeatherMapOverlay({
             data-weather-status-card
             role="status"
             aria-live="polite"
-            className="pointer-events-auto absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 w-[min(620px,calc(100%-24px))] -translate-x-1/2 gap-0 overflow-hidden rounded-[26px] border-white/80 bg-white/95 text-slate-900 shadow-[0_22px_70px_rgba(12,21,43,0.28)] backdrop-blur-xl"
+            className="pointer-events-auto absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 w-[min(680px,calc(100%-24px))] -translate-x-1/2 gap-0 overflow-hidden rounded-2xl border-border bg-card/95 text-foreground shadow-[0_16px_44px_rgba(0,0,0,0.45)] backdrop-blur-xl"
           >
-            <div className="grid grid-cols-[minmax(0,1fr)_92px] items-center gap-3 px-4 py-3 sm:px-5 sm:py-4">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3.5 py-2.5 sm:px-4">
               <div className="min-w-0">
-                <p className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-slate-500">
-                  {t(mode === "now"
-                    ? selectedRadarFrame && !showingLatestRadarFrame
-                      ? "strictMigration.tripPlanner.weather.historicalRadar"
-                      : "strictMigration.tripPlanner.weather.liveRadar"
-                    : "strictMigration.tripPlanner.weather.forecast")}
-                </p>
-                <h2 className="mt-1 break-words text-[20px] font-black leading-tight tracking-tight sm:text-[22px]" data-weather-status-title>
-                  {cardTitle}
-                </h2>
-                <p className="mt-1 text-xs text-slate-500">
-                  {mode === "now"
-                    ? selectedRadarFrame
-                      ? t("strictMigration.tripPlanner.weather.radarFrameTime", { time: formatMalaysiaDateTime(selectedRadarFrame.frameTime) })
-                      : t("strictMigration.tripPlanner.weather.radarUnavailable")
-                    : `${t("strictMigration.tripPlanner.weather.forecastHour")} · ${t("strictMigration.tripPlanner.weather.timeLabel", { hour: String(hour).padStart(2, "0") })}`}
-                </p>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span aria-hidden="true" className={mode === "now" ? "size-2 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_0_3px_rgba(52,211,153,0.18)]" : "size-2 shrink-0 rounded-full bg-primary"} />
+                  <h2 className="truncate text-sm font-bold leading-tight tracking-tight text-foreground" data-weather-status-title>
+                    {cardTitle}
+                  </h2>
+                  <span className="text-xs text-muted-foreground">
+                    · {mode === "now"
+                      ? selectedRadarFrame
+                        ? t("strictMigration.tripPlanner.weather.radarFrameTime", { time: formatMalaysiaDateTime(selectedRadarFrame.frameTime) })
+                        : t("strictMigration.tripPlanner.weather.radarUnavailable")
+                      : `${t("strictMigration.tripPlanner.weather.forecastHour")} · ${t("strictMigration.tripPlanner.weather.timeLabel", { hour: String(hour).padStart(2, "0") })}`}
+                  </span>
+                </div>
                 {mode === "now" && maskStatus === "ready" && hasRadar && radarZoomSupported && (
-                  <div data-radar-echo-legend className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] font-semibold text-slate-600">
+                  <div data-radar-echo-legend className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] font-semibold text-muted-foreground">
                     <span>{t("strictMigration.tripPlanner.weather.radarEchoStrength")}</span>
                     <span>{t("strictMigration.tripPlanner.weather.radarEchoWeak")}</span>
-                    <span aria-hidden="true" className="h-2 w-24 rounded-full" style={{ background: `linear-gradient(90deg, rgb(${RADAR_ECHO_WEAK.join(",")}), rgb(${RADAR_ECHO_STRONG.join(",")}))` }} />
+                    <span aria-hidden="true" className="h-1.5 w-16 rounded-full" style={{ background: `linear-gradient(90deg, rgb(${RADAR_ECHO_WEAK.join(",")}), rgb(${RADAR_ECHO_STRONG.join(",")}))` }} />
                     <span>{t("strictMigration.tripPlanner.weather.radarEchoStrong")}</span>
                   </div>
                 )}
               </div>
-              <div className="relative grid size-[92px] place-items-center justify-self-end" aria-hidden="true" data-weather-progress={showProgressRing ? ringProgress.toFixed(3) : "unavailable"}>
-                {showProgressRing && (
-                  <svg className="absolute inset-0 -rotate-90" viewBox="0 0 100 100">
-                    <circle className={isProgressRingPlaying && !reducedMotion ? "weather-progress-ring is-playing" : "weather-progress-ring"} cx="50" cy="50" r="44" fill="none" stroke="#3d936e" strokeWidth="8" strokeLinecap="round" strokeDasharray="276" strokeDashoffset={276 * (1 - ringProgress)} />
-                  </svg>
-                )}
-                {hasRainVisual ? <CloudRain size={30} strokeWidth={1.8} className="text-emerald-700" /> : result?.availability === "forecast" ? <Cloud size={30} strokeWidth={1.8} className="text-slate-500" /> : <CloudOff size={30} strokeWidth={1.8} className="text-slate-500" />}
-              </div>
-            </div>
-
-            {mode === "forecast" && liveRadarAvailable && !simulationEnabled && (
-              <div className="flex flex-wrap items-center gap-2 px-4 pb-3 sm:px-5">
-                <Button
-                  type="button"
-                  variant="outline"
-                  data-weather-nearby-radar
-                  aria-describedby={tripCoordinates.length === 0 ? "weather-nearby-radar-no-stops" : undefined}
-                  disabled={!canOpenNearbyRadar}
-                  onClick={openNearbyRadar}
-                  className="min-h-10 px-3 text-xs"
-                >
-                  {t("strictMigration.tripPlanner.weather.viewNearbyRadar")}
-                </Button>
-                {tripCoordinates.length === 0 && <span id="weather-nearby-radar-no-stops" className="text-[10px] text-slate-500">{t("strictMigration.tripPlanner.weather.nearbyRadarNeedsStop")}</span>}
-              </div>
-            )}
-            {mode === "now" && (
-              <div className="flex flex-wrap items-center gap-2 px-4 pb-3 sm:px-5">
-                <Button type="button" variant="outline" data-weather-return-to-trip onClick={returnToTripMap} className="min-h-10 px-3 text-xs">
-                  {t("strictMigration.tripPlanner.weather.backToTripMap")}
-                </Button>
-                {!radarZoomSupported && (
-                  <Button type="button" variant="outline" data-weather-nearby-radar onClick={openNearbyRadar} className="min-h-10 px-3 text-xs">
+              <div className="flex shrink-0 items-center gap-2">
+                {mode === "forecast" && liveRadarAvailable && !simulationEnabled && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    data-weather-nearby-radar
+                    aria-describedby={tripCoordinates.length === 0 ? "weather-nearby-radar-no-stops" : undefined}
+                    disabled={!canOpenNearbyRadar}
+                    onClick={openNearbyRadar}
+                    className="h-8 px-2.5 text-xs"
+                  >
                     {t("strictMigration.tripPlanner.weather.viewNearbyRadar")}
                   </Button>
                 )}
+                {mode === "now" && (
+                  <>
+                    <Button type="button" variant="outline" data-weather-return-to-trip onClick={returnToTripMap} className="h-8 px-2.5 text-xs">
+                      {t("strictMigration.tripPlanner.weather.backToTripMap")}
+                    </Button>
+                    {!radarZoomSupported && (
+                      <Button type="button" variant="outline" data-weather-nearby-radar onClick={openNearbyRadar} className="h-8 px-2.5 text-xs">
+                        {t("strictMigration.tripPlanner.weather.viewNearbyRadar")}
+                      </Button>
+                    )}
+                  </>
+                )}
+                <div className="hidden size-7 place-items-center text-muted-foreground sm:grid" aria-hidden="true" data-weather-progress={showProgressRing ? ringProgress.toFixed(3) : "unavailable"}>
+                  {hasRainVisual ? <CloudRain size={18} strokeWidth={1.8} className="text-primary" /> : result?.availability === "forecast" ? <Cloud size={18} strokeWidth={1.8} className="text-muted-foreground" /> : <CloudOff size={18} strokeWidth={1.8} className="text-muted-foreground" />}
+                </div>
               </div>
-            )}
+              {mode === "forecast" && liveRadarAvailable && !simulationEnabled && tripCoordinates.length === 0 && (
+                <span id="weather-nearby-radar-no-stops" className="w-full text-[10px] text-muted-foreground">{t("strictMigration.tripPlanner.weather.nearbyRadarNeedsStop")}</span>
+              )}
+            </div>
 
-            <div className="grid grid-cols-[38px_minmax(0,1fr)] items-center gap-3 border-t border-slate-200/80 px-4 py-3 sm:grid-cols-[38px_minmax(0,1fr)_auto] sm:px-5" data-weather-timeline>
+            <div className="grid grid-cols-[32px_minmax(0,1fr)] items-center gap-2.5 border-t border-border/80 px-3.5 py-2 sm:grid-cols-[32px_minmax(0,1fr)_auto] sm:px-4" data-weather-timeline>
               {mode === "now" && radarFrames.length > 1 ? (
                 <>
                   <Button
@@ -893,18 +882,14 @@ export function TripWeatherMapOverlay({
                         setRadarPlaying(true);
                       }
                     }}
-                    className="bg-card size-9"
+                    className="size-8 bg-primary text-primary-foreground hover:bg-primary/90"
                   >
-                    {radarPlaying ? <Pause /> : <Play />}
+                    {radarPlaying ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
                   </Button>
                   <div className="min-w-0">
-                    <div className="mb-1 flex justify-between gap-2 text-[10px] text-slate-500">
-                      <span>{t("strictMigration.tripPlanner.weather.historicalRadar")}</span>
-                      {selectedRadarFrame && <time>{t("strictMigration.tripPlanner.weather.radarFrameTime", { time: formatMalaysiaDateTime(selectedRadarFrame.frameTime) })}</time>}
-                    </div>
-                    <input aria-label={t("strictMigration.tripPlanner.weather.historicalRadar")} type="range" min={0} max={radarFrames.length - 1} step={1} value={selectedRadarFrameIndex} disabled={!radarZoomSupported || radarStatus !== "ready"} onChange={(event) => { setRadarPlaying(false); setRadarFrameIndex(Number(event.target.value)); }} className="h-1.5 w-full cursor-pointer accent-emerald-700 disabled:cursor-not-allowed disabled:opacity-40" />
+                    <input aria-label={t("strictMigration.tripPlanner.weather.historicalRadar")} type="range" min={0} max={radarFrames.length - 1} step={1} value={selectedRadarFrameIndex} disabled={!radarZoomSupported || radarStatus !== "ready"} onChange={(event) => { setRadarPlaying(false); setRadarFrameIndex(Number(event.target.value)); }} className="h-1.5 w-full cursor-pointer accent-primary disabled:cursor-not-allowed disabled:opacity-40" />
                   </div>
-                  <a href={radarResult?.attributionUrl ?? "https://www.rainviewer.com/"} target="_blank" rel="noreferrer" className="col-span-2 max-w-28 justify-self-end text-right text-[10px] leading-tight font-semibold text-slate-500 underline-offset-2 hover:underline sm:col-span-1">{t("strictMigration.tripPlanner.weather.rainViewerAttribution")}</a>
+                  <a href={radarResult?.attributionUrl ?? "https://www.rainviewer.com/"} target="_blank" rel="noreferrer" className="col-span-2 max-w-28 justify-self-end text-right text-[10px] leading-tight font-medium text-muted-foreground underline-offset-2 hover:underline sm:col-span-1">{t("strictMigration.tripPlanner.weather.rainViewerAttribution")}</a>
                 </>
               ) : mode === "forecast" ? (
                 <>

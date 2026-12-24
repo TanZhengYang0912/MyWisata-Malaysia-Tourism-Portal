@@ -39,15 +39,16 @@ export async function GET(request: Request) {
   if (queueError) return apiFail('DB_ERROR', 'Unable to load refund requests', 500);
   const ids = (queue?.items ?? []).map((item: { id: string }) => item.id);
   if (ids.length === 0) return apiOk({ ...queue, refunds: [] });
-  const { data, error } = await service
-    .from('refunds')
-    .select('id,order_id,amount,reason,reason_code,status,provider_refund_id,manual_reference,wallet_topup_sen,wallet_earnings_sen,external_amount_sen,funding_snapshot_at,provider_failure_code,provider_failure_message,attempt_count,created_at,updated_at,payments(method,provider),orders(display_id)')
-    .in('id', ids)
-    .order('created_at', { ascending: false })
-    .order('id', { ascending: false });
+  const [{ data, error }, { data: evidenceById, error: evidenceError }] = await Promise.all([
+    service
+      .from('refunds')
+      .select('id,order_id,amount,reason,reason_code,status,provider_refund_id,manual_reference,wallet_topup_sen,wallet_earnings_sen,external_amount_sen,funding_snapshot_at,provider_failure_code,provider_failure_message,attempt_count,created_at,updated_at,payments(method,provider),orders(display_id)')
+      .in('id', ids)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false }),
+    service.rpc('get_event_refund_evidence_batch', { p_refunds: ids }),
+  ]);
   if (error) return apiFail('DB_ERROR', 'Unable to load refund requests', 500);
-
-  const { data: evidenceById, error: evidenceError } = await service.rpc('get_event_refund_evidence_batch', { p_refunds: ids });
   if (evidenceError) return apiFail('DB_ERROR', 'Unable to load refund evidence', 500);
   const evidenceMap = (evidenceById ?? {}) as Record<string, Json>;
 

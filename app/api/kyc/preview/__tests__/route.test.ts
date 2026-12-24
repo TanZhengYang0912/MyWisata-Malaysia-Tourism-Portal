@@ -130,6 +130,7 @@ describe('/api/kyc/preview', () => {
 
     const form = new FormData(); form.set('draftId', draftId); form.set('version', '2');
     form.set('frontFile', new File(['original'], 'front.jpg', { type: 'image/jpeg' }));
+    form.set('backFile', new File(['back'], 'back.jpg', { type: 'image/jpeg' }));
     form.set('backFile', new File(['backoriginal'], 'back.jpg', { type: 'image/jpeg' }));
     const response = await POST(formRequest(form));
     const body = await response.json();
@@ -143,8 +144,9 @@ describe('/api/kyc/preview', () => {
   it('forwards passport mrzBirthDate for DOB comparison and allowlisted passportFieldEvidence', async () => {
     vi.stubEnv('KYC_CHINESE_PASSPORT_OCR_ENABLED', 'true');
     const digest = createHash('sha256').update('original').digest('hex');
+    const backDigest = createHash('sha256').update('back').digest('hex');
     rpc.mockReset()
-      .mockResolvedValueOnce({ data: [{ id: draftId, version: 2, document_type: 'passport', evidence_revision: 'a'.repeat(64), front_input_sha256: digest, back_input_sha256: null }], error: null })
+      .mockResolvedValueOnce({ data: [{ id: draftId, version: 2, document_type: 'passport', evidence_revision: 'a'.repeat(64), front_input_sha256: digest, back_input_sha256: backDigest }], error: null })
       .mockResolvedValueOnce({ data: draftId, error: null });
     extract.mockResolvedValueOnce({
       status: 'extracted',
@@ -164,6 +166,7 @@ describe('/api/kyc/preview', () => {
     form.set('draftId', draftId);
     form.set('version', '2');
     form.set('frontFile', new File(['original'], 'front.jpg', { type: 'image/jpeg' }));
+    form.set('backFile', new File(['back'], 'back.jpg', { type: 'image/jpeg' }));
     const response = await POST(formRequest(form));
     const body = await response.json();
     expect(response.status).toBe(200);

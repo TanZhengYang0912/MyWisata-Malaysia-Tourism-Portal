@@ -32,7 +32,7 @@ describe('wallet summary readiness contract', () => {
   });
 
   it('returns the configured withdrawal minimum and rejects values below the admin policy minimum', () => {
-    expect(source).toContain(".eq('key', 'withdrawal.min_amount_sen')");
+    expect(source).toContain(".in('key', ['withdrawal.min_amount_sen', 'withdrawal.dual_approval_threshold_sen'])");
     expect(source).toContain('minimumWithdrawalSen: configuredMinimum');
     expect(source).toContain('configuredMinimum < 100');
   });

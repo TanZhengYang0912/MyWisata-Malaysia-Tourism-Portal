@@ -44,7 +44,7 @@ export async function POST(request: Request) {
     .from('kyc_submissions')
     .select('id')
     .eq('user_id', user.id)
-    .in('status', ['draft', 'pending'])
+    .eq('status', 'pending')
     .limit(1);
   if (activeError || !Array.isArray(activeCases)) {
     return withPrivateHeaders(apiFail('KYC_UNAVAILABLE', 'Live verification is temporarily unavailable', 503));
