@@ -82,6 +82,7 @@ type AuthMeUser = {
   activeVendorId: string | null;
   activeVendorName: string | null;
   activeVendorKind?: "shop" | "event" | null;
+  activeVendorLogoUrl?: string | null;
   activeOutletIds: string[];
   activeOutletName: string | null;
   city: string | null;
@@ -206,6 +207,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         vendorId: row.activeVendorId ?? undefined,
         vendorName: row.activeVendorName ?? undefined,
         vendorKind: row.activeVendorKind ?? undefined,
+        vendorLogoUrl: row.activeVendorLogoUrl ?? null,
         outletId: row.activeOutletIds[0] ?? undefined,
       };
       if (!isCurrentRequest(request)) return null;

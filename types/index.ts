@@ -18,6 +18,7 @@ export interface AuthUser {
   activeVendorId: string | null;
   vendorName?: string | null;
   vendorKind?: 'shop' | 'event' | null;
+  vendorLogoUrl?: string | null;
   activeOutletIds: string[];
   activeOutletName?: string | null;
 }

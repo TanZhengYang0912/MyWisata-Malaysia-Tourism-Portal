@@ -7,10 +7,11 @@ vi.mock("@/hooks/use-auth", () => ({ useAuth: mockUseAuth }));
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({}) }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("@/components/layout/portal-sidebar", () => ({
-  PortalSidebar: ({ contextLabel, contextDetail }: { contextLabel?: string; contextDetail?: string }) => (
+  PortalSidebar: ({ contextLabel, contextDetail, contextAvatarUrl }: { contextLabel?: string; contextDetail?: string; contextAvatarUrl?: string | null }) => (
     <div>
       <p data-context-label>{contextLabel}</p>
       <p data-context-detail>{contextDetail}</p>
+      <p data-context-avatar>{contextAvatarUrl ?? ""}</p>
     </div>
   ),
 }));
@@ -19,9 +20,9 @@ vi.mock("@/components/legal/legal-nav", () => ({ legalNavItems: () => [] }));
 import VendorSidebar from "../vendor-sidebar";
 
 describe("VendorSidebar workspace context", () => {
-  it("shows the vendor name for a vendor owner", () => {
+  it("shows the vendor name and forwards the vendor logo for a vendor owner", () => {
     mockUseAuth.mockReturnValue({
-      user: { vendorName: "Ghee Hiang" },
+      user: { vendorName: "Ghee Hiang", vendorLogoUrl: "https://cdn.example.test/gh.png" },
       isOutletManager: false,
       isVendorOwner: true,
       isEventVendor: false,
@@ -31,6 +32,7 @@ describe("VendorSidebar workspace context", () => {
 
     expect(markup).toContain('<p data-context-label="true">Ghee Hiang</p>');
     expect(markup).toContain('<p data-context-detail="true">shell.roles.vendorOwner</p>');
+    expect(markup).toContain('<p data-context-avatar="true">https://cdn.example.test/gh.png</p>');
     expect(markup).not.toContain("shell.workspace");
   });
 

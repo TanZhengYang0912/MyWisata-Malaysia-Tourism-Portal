@@ -10,6 +10,7 @@ import { resolveServerCustomerCapabilities } from '@/lib/auth/customer-capabilit
 import type { VerificationFacts } from '@/lib/entitlements/types';
 import { computeProfileVerification } from '@/lib/verification/eligibility';
 import { isStaffPermissionKey, parseStaffModules, type StaffModule, type StaffPermissionKey } from '@/lib/staff-permissions/types';
+import { vendorImageUrl } from '@/lib/storage/vendor-image';
 
 export const dynamic = 'force-dynamic';
 
@@ -114,10 +115,11 @@ export async function GET() {
   const activeVendorId = vendorIds[0] || null;
   let activeVendorName: string | null = null;
   let activeVendorKind: 'shop' | 'event' | null = null;
+  let activeVendorLogoUrl: string | null = null;
   if (activeVendorId) {
     const { data: activeVendor, error: activeVendorError } = await supabase
       .from('vendors')
-      .select('name, kind')
+      .select('name, kind, logo_url')
       .eq('id', activeVendorId)
       .maybeSingle();
     if (activeVendorError) {
@@ -128,6 +130,8 @@ export async function GET() {
       activeVendorName = activeVendor?.name || null;
     }
     activeVendorKind = activeVendor?.kind === 'event' ? 'event' : activeVendor?.kind === 'shop' ? 'shop' : null;
+    const rawLogoUrl = activeVendor?.logo_url?.trim() || null;
+    activeVendorLogoUrl = rawLogoUrl ? vendorImageUrl(rawLogoUrl) : null;
   }
   const outletIds = [...new Set(managerAssignments.map((row) => row.outlet_id))];
   const assignedOutletRelation = managerAssignments[0] ? (Array.isArray(managerAssignments[0].outlets) ? managerAssignments[0].outlets[0] : managerAssignments[0].outlets) : null;
@@ -173,6 +177,7 @@ export async function GET() {
       activeVendorId,
       activeVendorName,
       activeVendorKind,
+      activeVendorLogoUrl,
       activeOutletIds: outletIds,
       activeOutletName: assignedOutletRelation?.name || null,
       city: profileRow?.city || null,

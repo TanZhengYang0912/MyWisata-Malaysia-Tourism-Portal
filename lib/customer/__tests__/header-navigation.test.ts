@@ -6,6 +6,7 @@ import {
   ACCOUNT_MENU_GROUPS,
   CUSTOMER_NAV,
   PARTNER_MENU_ITEMS,
+  getCustomerAvatarInitials,
   getCustomerDisplayName,
   getAllAccountRoutes,
   isCustomerNavActive,
@@ -76,6 +77,16 @@ describe("customer header navigation", () => {
     expect(getCustomerDisplayName({ name: "Aisha Lim", email: "aisha@example.com" }, "账户")).toBe("Aisha Lim");
     expect(getCustomerDisplayName({ name: "mock_cf_7@example.com", email: "mock_cf_7@example.com" }, "账户")).toBe("mock_cf_7");
     expect(getCustomerDisplayName({ name: "", email: "" }, "账户")).toBe("账户");
+  });
+
+  it("derives two-character initials for signed-in customer avatars without colliding with single-letter guest fallback", () => {
+    expect(getCustomerAvatarInitials("Ghee Hiang Owner", "G")).toBe("GH");
+    expect(getCustomerAvatarInitials("Aisha Lim", "A")).toBe("AL");
+    expect(getCustomerAvatarInitials("alice", "A")).toBe("AL");
+    expect(getCustomerAvatarInitials("O'Brien", "O")).toBe("OB");
+    expect(getCustomerAvatarInitials("[VIP] Alice", "A")).toBe("VA");
+    expect(getCustomerAvatarInitials("陈俊杰", "陈")).toBe("陈俊");
+    expect(getCustomerAvatarInitials("", "?")).toBe("?");
   });
 
   it("matches navigation items by their pathname even when a link has a query", () => {

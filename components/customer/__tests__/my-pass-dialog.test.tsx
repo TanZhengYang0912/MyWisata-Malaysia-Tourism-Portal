@@ -145,6 +145,20 @@ describe("MyPassDialog", () => {
 
   const bodyText = () => document.body.textContent ?? "";
 
+  it("hides MyPassTrigger while My Pass is under maintenance by default, and renders it when maintenance is off", async () => {
+    const { MyPassTrigger } = await import("@/components/customer/my-pass-dialog");
+    await act(async () => {
+      root.render(<MyPassTrigger />);
+    });
+    expect(findElements(document.body, (el) => el.tagName === "BUTTON")).toHaveLength(0);
+
+    await act(async () => {
+      root.render(<MyPassTrigger underMaintenance={false} />);
+    });
+    expect(findElements(document.body, (el) => el.tagName === "BUTTON")).toHaveLength(1);
+    expect(bodyText()).toContain("ui.myPass.openButton");
+  });
+
   it("shows a maintenance notice instead of the QR by default, but keeps the ready items", async () => {
     fetchMock.mockResolvedValueOnce(
       new Response(JSON.stringify({ data: makePassPayload(), error: null }), {
