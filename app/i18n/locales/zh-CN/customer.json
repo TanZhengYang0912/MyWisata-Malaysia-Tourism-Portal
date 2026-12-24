@@ -643,7 +643,14 @@
         "pending": "等待门店处理订单",
         "checked_in": "已到店 · 等待上餐",
         "fulfilled": "订单已交付"
-      }
+      },
+      "chooseDate": "选择日期",
+      "chooseTime": "选择时间",
+      "chooseDateFirst": "请先选择日期",
+      "chooseTimeFirst": "请先选择时间",
+      "timeOption_one": "{{time}}，剩 {{count}} 个",
+      "timeOption_other": "{{time}}，剩 {{count}} 个",
+      "timeFull": "{{time}}，已满"
     },
     "promotion": {
       "previous": "上一个推广项目",
@@ -1228,7 +1235,13 @@
       "alreadyReviewed": "您已经评价过这笔购买记录。",
       "reviewStatusLoading": "我们正在检查您的购买记录，请稍后再试。",
       "reviewRequired": "提交前请选择星级评分。",
-      "submitError": "评价提交失败，请稍后再试。"
+      "submitError": "评价提交失败，请稍后再试。",
+      "title": "评论",
+      "sort": {
+        "newest": "最新",
+        "highest": "评分最高",
+        "lowest": "评分最低"
+      }
     },
     "search": {
       "showing": "显示第 {{start}}–{{end}} 项，共 {{total}} 个{{items}}",
@@ -3744,6 +3757,75 @@
         "other": "其他",
         "prefer_not_to_say": "不愿透露"
       }
+    },
+    "shop": {
+      "popular": "热门",
+      "products": "产品",
+      "searchShop": "搜索这家店的产品",
+      "searchOutlet": "搜索这间分店的产品",
+      "search": "搜索",
+      "noProducts": "找不到产品",
+      "showAll": "显示全部产品",
+      "empty": "还没有产品",
+      "sortBy": "排序方式",
+      "sort": {
+        "recommended": "推荐",
+        "name": "名称",
+        "priceLow": "价格：从低到高",
+        "rating": "评分最高"
+      },
+      "events": "活动",
+      "nowOn": "进行中",
+      "upcoming": "即将开始",
+      "chooseLocation": "选择地点",
+      "outlets": "分店",
+      "otherOutlets": "其他分店",
+      "reviews": "评论",
+      "gallery": "相册",
+      "faq": "常见问题",
+      "readMore": "展开",
+      "readLess": "收起",
+      "chat": "聊天",
+      "chooseOutlet": "选择要聊天的分店",
+      "facts": {
+        "products": "产品",
+        "outlets": "分店",
+        "rating": "评分",
+        "joined": "加入时间",
+        "address": "地址",
+        "hours": "营业时间",
+        "phone": "电话",
+        "email": "邮箱",
+        "goodFor": "适合",
+        "goodToKnow": "须知"
+      },
+      "reviewCount_one": "{{rating}}（{{count}} 条评论）",
+      "reviewCount_other": "{{rating}}（{{count}} 条评论）",
+      "noReviews": "还没有评论"
+    },
+    "product": {
+      "description": "产品介绍",
+      "specifications": "规格",
+      "category": "分类",
+      "type": "类型",
+      "tags": "标签",
+      "soldBy": "商家",
+      "outlet": "分店",
+      "phone": "电话",
+      "location": "地点",
+      "pickup": "取货",
+      "pickupFrom": "取货分店",
+      "option": "款式",
+      "freeEntry": "免费进入",
+      "viewShop": "查看店铺",
+      "chat": "聊天",
+      "sameVendor": "同商家的其他产品",
+      "previousPhotos": "上一组照片",
+      "nextPhotos": "下一组照片",
+      "photo": "照片 {{number}}",
+      "left_one": "剩 {{count}} 个",
+      "left_other": "剩 {{count}} 个",
+      "outOfStock": "缺货"
     }
   },
   "strictMigration": {

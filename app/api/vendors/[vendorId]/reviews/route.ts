@@ -1,4 +1,4 @@
-import { getReviewRatingSummary, getScopedReviewPage } from "@/backend/domains/vendor-reviews";
+import { getReviewRatingSummary, getScopedReviewPage, parseReviewSort } from "@/backend/domains/vendor-reviews";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { apiFail, apiOk } from "@/lib/validation/schemas";
@@ -28,6 +28,8 @@ export async function GET(request: Request, { params }: Props) {
   if (rating !== undefined && (!Number.isInteger(rating) || rating < 1 || rating > 5)) {
     return apiFail("INVALID_QUERY", "rating must be an integer between 1 and 5", 400);
   }
+  const sort = parseReviewSort(query.get("sort"));
+  if (!sort) return apiFail("INVALID_QUERY", "sort must be newest, highest or lowest", 400);
 
   try {
     const db = await createClient();
@@ -41,7 +43,7 @@ export async function GET(request: Request, { params }: Props) {
     if (!vendor) return apiFail("NOT_FOUND", "Vendor not found", 404);
 
     const [reviews, summary] = await Promise.all([
-      getScopedReviewPage("vendor", vendorId, { page, pageSize, rating }, db),
+      getScopedReviewPage("vendor", vendorId, { page, pageSize, rating, sort }, db),
       getReviewRatingSummary("vendor", vendorId, createServiceClient()),
     ]);
     return apiOk({ ...reviews, ratingBuckets: summary.buckets });

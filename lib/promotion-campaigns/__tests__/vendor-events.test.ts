@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PromotionCampaignPublic, PromotionCampaignPublicLocation } from "@/lib/promotion-campaigns/types";
-import { groupVendorEventItems, nextVendorEvent, vendorEventItems } from "@/lib/promotion-campaigns/vendor-events";
+import { nextVendorEvent, vendorEvents } from "@/lib/promotion-campaigns/vendor-events";
 
 const location = (id: string, startsOn: string, endsOn: string): PromotionCampaignPublicLocation => ({
   id, name: `Location ${id}`, address: null, lat: null, lng: null, startsOn, endsOn, opensAt: "10:00", closesAt: "18:00",
@@ -25,37 +25,47 @@ const campaign: PromotionCampaignPublic = {
   ],
 };
 
-describe("vendor event items", () => {
-  it("lists only this vendor's items at locations that have not ended, soonest first, keeping item order", () => {
-    const rows = vendorEventItems([campaign], "v1", "2026-09-30");
-    expect(rows.map((row) => `${row.location.id}:${row.product.id}`)).toEqual(["soon:c", "late:a", "late:b"]);
-    expect(rows[0]).toMatchObject({ campaignSlug: "fair", stallNumber: "A1" });
-  });
-
-  it("keeps a location on its last day and drops it the day after", () => {
-    expect(vendorEventItems([campaign], "v1", "2026-11-12").map((row) => row.product.id)).toEqual(["a", "b"]);
-    expect(vendorEventItems([campaign], "v1", "2026-11-13")).toEqual([]);
-  });
-
+describe("next vendor event", () => {
   it("finds the soonest upcoming location, or none for a vendor without one", () => {
     expect(nextVendorEvent([campaign], "v1", "2026-09-30")?.location.id).toBe("soon");
     expect(nextVendorEvent([campaign], "v2", "2026-09-30")).toBeNull();
     expect(nextVendorEvent([campaign], "missing", "2026-09-30")).toBeNull();
   });
+});
 
-  it("groups an item across stops in first-seen order, keeping stops in date order and flagging price changes", () => {
-    const repeat = (registrationId: string, locationId: string, products: ReturnType<typeof product>[]) => ({ registrationId, locationId, stallNumber: "C1", stallDescription: "", stallPosterUrl: "", products });
-    const touring: PromotionCampaignPublic = {
-      ...campaign,
-      vendors: [{ ...campaign.vendors[0], stalls: [
-        repeat("r-soon", "soon", [product("a")]),
-        repeat("r-late", "late", [{ ...product("x"), name: "Item a" }, { ...product("b"), price: 12 }]),
-      ] }],
-    };
-    const groups = groupVendorEventItems(vendorEventItems([touring], "v1", "2026-10-01"));
-    expect(groups.map((group) => group.product.name)).toEqual(["Item a", "Item b"]);
-    expect(groups[0].stops.map((stop) => stop.location.id)).toEqual(["soon", "late"]);
-    expect(groups[0].samePrice).toBe(true);
-    expect(groupVendorEventItems([...groups[0].stops, { ...groups[0].stops[1], key: "z", product: { ...groups[0].stops[1].product, price: 99 } }])[0].samePrice).toBe(false);
+describe("vendor events", () => {
+  const stall = (registrationId: string, locationId: string, products: ReturnType<typeof product>[] = []) => ({ registrationId, locationId, stallNumber: registrationId, stallDescription: "", stallPosterUrl: "", products });
+  const event = (id: string, locations: PromotionCampaignPublicLocation[], stalls: ReturnType<typeof stall>[]): PromotionCampaignPublic => ({
+    ...campaign, id, slug: id, title: `Event ${id}`, posterUrl: `https://img.test/${id}.jpg`, locations, vendors: [{ ...campaign.vendors[0], stalls }],
+  });
+
+  it("keeps the event with its stops in date order, and drops the ended location", () => {
+    const [fair] = vendorEvents([campaign], "v1", "2026-09-30");
+    expect(fair).toMatchObject({ id: "c1", slug: "fair", title: "Fair", posterUrl: null });
+    expect(fair.stops.map((stop) => [stop.location.id, stop.stallNumber, stop.registrationId, stop.products.map((item) => item.id)])).toEqual([
+      ["soon", "A1", "r-soon", ["c"]],
+      ["late", "B2", "r-late", ["a", "b"]],
+    ]);
+  });
+
+  it("keeps a location on its last day and drops an event left without one", () => {
+    expect(vendorEvents([campaign], "v1", "2026-11-12")[0].stops.map((stop) => stop.location.id)).toEqual(["late"]);
+    expect(vendorEvents([campaign], "v1", "2026-11-13")).toEqual([]);
+    expect(vendorEvents([campaign], "v2", "2026-09-30")).toEqual([]);
+    expect(vendorEvents([campaign], "missing", "2026-09-30")).toEqual([]);
+  });
+
+  it("keeps a stall that has no products", () => {
+    const bare = event("bare", [location("soon", "2026-10-05", "2026-10-06")], [stall("r1", "soon")]);
+    expect(vendorEvents([bare], "v1", "2026-10-01")[0].stops).toMatchObject([{ registrationId: "r1", products: [] }]);
+  });
+
+  it("sorts stops by start date then name, and events by their first stop", () => {
+    const places = [location("z", "2026-10-05", "2026-10-06"), location("a", "2026-10-05", "2026-10-06"), location("early", "2026-10-02", "2026-10-03")];
+    const later = event("later", places, [stall("1", "z"), stall("2", "a")]);
+    const sooner = event("sooner", places, [stall("3", "z"), stall("4", "early")]);
+    const result = vendorEvents([later, sooner], "v1", "2026-10-01");
+    expect(result.map((entry) => entry.id)).toEqual(["sooner", "later"]);
+    expect(result[1].stops.map((stop) => stop.location.id)).toEqual(["a", "z"]);
   });
 });

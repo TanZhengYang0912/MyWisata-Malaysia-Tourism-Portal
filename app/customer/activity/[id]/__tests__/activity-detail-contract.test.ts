@@ -2,40 +2,41 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const source = readFileSync(resolve(process.cwd(), "app/customer/activity/[id]/activity-detail-client.tsx"), "utf8");
+const clientSource = readFileSync(resolve(process.cwd(), "app/customer/activity/[id]/activity-detail-client.tsx"), "utf8");
+const panelSource = readFileSync(resolve(process.cwd(), "app/customer/activity/[id]/purchase-panel.tsx"), "utf8");
+const source = clientSource + panelSource;
+const gallerySource = readFileSync(resolve(process.cwd(), "app/customer/activity/[id]/product-gallery.tsx"), "utf8");
 const pageSource = readFileSync(resolve(process.cwd(), "app/customer/activity/[id]/page.tsx"), "utf8");
 
 describe("activity add-to-cart error handling", () => {
   it("awaits the cart write and handles persistence failures in the UI", () => {
-    expect(source).toContain("await addItem");
-    expect(source).toContain("catch (error)");
+    expect(source).toContain("await addItem(item)");
+    expect(source).toContain("await buyNow(item)");
+    expect(source).toContain("catch (reason)");
     expect(source).toContain('t("ui.activity.cartError"');
   });
 });
 
 describe("place-bound activity presentation", () => {
-  it("uses place-first copy while retaining vendor copy for ordinary activities", () => {
-    expect(source).toContain('t("ui.labels.placeBasedExperience"');
-    expect(source).toContain('t("ui.labels.providedBy"');
+  it("never offers to buy a place without a provider", () => {
+    expect(source).toContain("const publicPlace = placeBound && !vendorBacked;");
     expect(source).toContain("isPlaceBound");
     expect(source).toContain("getActivityCommerceMode");
     expect(source).toContain('t("ui.activity.noVendorBooking")');
-    expect(source).toContain('t("ui.labels.freeToExplore")');
+    expect(source).toContain('t("ui.product.freeEntry")');
   });
 });
 
 describe("vendor-to-outlet commerce boundary", () => {
   it("never blocks purchase behind a separate outlet-selection step", () => {
-    expect(source).toContain('const vendorDiscovery = searchParams.get("source") === "vendor";');
     expect(source).toContain("getEffectiveOutletCount");
     expect(source).not.toContain("shouldRequireOutletSelection");
     expect(source).not.toContain("outletSelectionRequired");
     expect(source).not.toContain('t("ui.activity.chooseOutletContinue")');
     expect(source).not.toContain('t("ui.labels.priceAvailability")');
     expect(source).toContain("outletChoices.map");
-    expect(source).toContain('publicPlace ? "ui.labels.publicPlace" : body.panelKickerKey');
-    expect(source).toContain('publicPlace ? "ui.outlet.planVisit" : body.panelTitleKey(activity)');
-    expect(source).toContain("{!publicPlace && <div className=\"fixed inset-x-0 bottom-0");
+    // The panel returns early for a public place, before quantity, buttons and the phone bar.
+    expect(panelSource.indexOf("if (publicPlace) return <>")).toBeLessThan(panelSource.indexOf("data-buy-bar"));
   });
 
   it("shows each outlet choice's live open status, falling back to the server's closed flag", () => {
@@ -51,7 +52,7 @@ describe("vendor-to-outlet commerce boundary", () => {
 
   it("reloads server-backed detail data when the customer changes outlet", () => {
     expect(source).toContain("router.replace(buildActivityPath(");
-    expect(source).toContain("choice.outletId");
+    expect(source).toContain("value={choice.outletId}");
     expect(pageSource).toContain("requestedOutletId");
     expect(pageSource).toContain('key={`${activity?.id ?? id}:${selectedOutletId ?? ""}`}');
   });
@@ -71,16 +72,16 @@ describe("vendor-to-outlet commerce boundary", () => {
   });
 
   it("shows operating hours for the selected outlet", () => {
-    expect(source).toContain("selectedOutlet!.hours");
-    expect(source).toContain('t("ui.labels.operatingHours")');
+    expect(source).toContain("formatPeriods(outlet.operatingHours, getMalaysiaTodayKey()");
+    expect(source).toContain(": outlet.hours;");
   });
 });
 
 describe("product hero image", () => {
   it("resizes the hero instead of downloading the original, through Supabase's resizer for Storage photos", () => {
-    expect(source).not.toContain("<img");
+    expect(source + gallerySource).not.toContain("<img");
     expect(source).toContain("const heroImage = placeBound ? getPlaceActivityImage(activity) : activity.image;");
-    expect(source).toContain('<Image src={heroImage} alt={productDisplayName} fill sizes="(min-width: 1024px) 820px, 100vw" loading="eager" fetchPriority="high" unoptimized={!isOptimizableImageUrl(heroImage)} loader={storageImageLoader(heroImage)}');
+    expect(gallerySource).toContain('<Image src={src} alt={alt} fill sizes="(min-width: 640px) 440px, 100vw" loading="eager" fetchPriority="high" unoptimized={!isOptimizableImageUrl(src)} loader={storageImageLoader(src)}');
   });
 });
 
@@ -89,10 +90,9 @@ describe("related vendor section", () => {
     expect(source).not.toContain('t("ui.activity.moreFromVendorSubtitle"');
     expect(source).not.toContain('<p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">{t("ui.activity.moreFromVendor")}</p>');
     expect(source).toContain('id="more-from-outlet-heading"');
-    expect(source).toContain('title={relatedScope === "vendor" ? t("ui.activity.moreFromVendor") : t("ui.activity.moreFromOutlet")}');
-    expect(source).toContain('eyebrow={relatedScope === "vendor" ? undefined : t("ui.activity.moreFromOutlet")}');
+    expect(source).toContain('title={t(isVendorScope ? "ui.product.sameVendor" : "ui.activity.moreFromOutlet")}');
     expect(source).toContain('t("ui.actions.visitVendor")');
-    expect(source).toContain("relatedProducts.map((product) => (");
+    expect(source).toContain("related.map((product) => (");
     expect(source).toContain("<ProductCard");
   });
 });

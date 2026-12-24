@@ -75,4 +75,17 @@ describe("public product review authors", () => {
     expect(queries[1].order).toHaveBeenNthCalledWith(2, "id", { ascending: false });
     expect(queries[1].range).toHaveBeenCalledWith(0, 1);
   });
+
+  it("sorts by rating before the newest-first tie breaker when asked", async () => {
+    const queries = [resultQuery({ count: 0, error: null }), resultQuery({ data: [], error: null })];
+    const from = vi.fn().mockReturnValueOnce(queries[0]).mockReturnValueOnce(queries[1]);
+
+    await getProductReviewsPage("product-1", { sort: "lowest" }, { from } as unknown as SupabaseClient);
+
+    expect(queries[1].order.mock.calls).toEqual([
+      ["rating", { ascending: true }],
+      ["created_at", { ascending: false }],
+      ["id", { ascending: false }],
+    ]);
+  });
 });

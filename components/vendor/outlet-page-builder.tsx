@@ -2059,6 +2059,7 @@ export default function OutletPageBuilder({
                     }}
                   >
                     <OutletPageRenderer
+                      published
                       document={document}
                       outlet={outletContext}
                       products={products}
@@ -2403,6 +2404,7 @@ export default function OutletPageBuilder({
               </div>
             ) : (
               <OutletPageRenderer
+                published
                 document={
                   previewMode === "draft" ? document : publishedDocument!
                 }

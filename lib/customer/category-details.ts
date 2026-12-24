@@ -6,7 +6,8 @@ import {
 } from "lucide-react";
 import type { ComputedActivity, Outlet } from "@/backend/core/types";
 
-export type DetailChip = { label: string; value: string; icon: typeof Clock; href?: string };
+/** `key` is the attribute key, or "_address", "_type", "_goodFor", "_hours", "_tags" and "_contact" for shared data. */
+export type DetailChip = { key: string; label: string; value: string; icon: typeof Clock; href?: string };
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
 export type OutletTaxonomyLabel = { slug: string; label: string; kind: "badge" | "propertyType" };
@@ -248,6 +249,12 @@ export function getActivityCommerceMode(activity: Pick<ComputedActivity, "outlet
   return activity.outlet.vendorId && activity.outlet.vendorName ? "vendor" : "public";
 }
 
+/** A product type's name; a slug the category does not know is shown as stored. */
+export function getTypeLabel(categorySlug: string | null | undefined, slug: string, translate?: Translate): string {
+  const known = (CATEGORY_DETAILS[categorySlug ?? ""] ?? GENERIC_DETAIL).types.find((option) => option.slug === slug);
+  return known && translate ? translate(`strictMigration.activityDetail.types.${known.slug}`) : known?.label ?? slug;
+}
+
 /** What one unit is — "per person", "each", "per night". */
 export function getPriceUnit(categorySlug?: string | null, translate?: Translate): string {
   const unit = (CATEGORY_DETAILS[categorySlug ?? ""] ?? GENERIC_DETAIL).priceUnit;
@@ -295,16 +302,13 @@ export function getCategoryChips(
   const chips: DetailChip[] = [];
 
   if (activity.outlet.address) {
-    chips.push({ label: translate ? translate("strictMigration.activityDetail.fields.address") : "Address", value: activity.outlet.address, icon: MapPin });
+    chips.push({ key: "_address", label: translate ? translate("strictMigration.activityDetail.fields.address") : "Address", value: activity.outlet.address, icon: MapPin });
   }
   const typeSlugs = isAccommodation ? outlet.accommodationTypeSlugs : activity.typeSlugs;
   if (typeSlugs && typeSlugs.length > 0) {
-    const labels = typeSlugs.map((slug) => {
-      const known = detail.types.find((option) => option.slug === slug);
-      return known && translate ? translate(`strictMigration.activityDetail.types.${known.slug}`) : known?.label ?? slug;
-    });
+    const labels = typeSlugs.map((slug) => getTypeLabel(activity.categorySlug, slug, translate));
     const label = isAccommodation ? "strictMigration.activityDetail.fields.propertyType" : "strictMigration.activityDetail.fields.type";
-    chips.push({ label: translate ? translate(label) : isAccommodation ? "Property type" : "Type", value: labels.join(" · "), icon: Tag });
+    chips.push({ key: "_type", label: translate ? translate(label) : isAccommodation ? "Property type" : "Type", value: labels.join(" · "), icon: Tag });
   }
   const badgeSlugs = outlet.badgeSlugs ?? [];
   const badgeLabels = [
@@ -312,13 +316,14 @@ export function getCategoryChips(
     badgeSlugs.includes("couple_friendly") && (translate ? translate("strictMigration.activityDetail.coupleFriendly") : "Couple Friendly"),
   ].filter(Boolean) as string[];
   if (badgeLabels.length > 0) {
-    chips.push({ label: translate ? translate("strictMigration.activityDetail.fields.goodFor") : "Good For", value: badgeLabels.join(" · "), icon: Heart });
+    chips.push({ key: "_goodFor", label: translate ? translate("strictMigration.activityDetail.fields.goodFor") : "Good For", value: badgeLabels.join(" · "), icon: Heart });
   }
 
   for (const field of detail.fields) {
     const value = resolveValue(field, activity, translate);
     if (value === null) continue;
     chips.push({
+      key: field.key,
       label: translate ? translate(`strictMigration.activityDetail.fields.${field.key}`) : field.label,
       value,
       icon: field.icon,

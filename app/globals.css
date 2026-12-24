@@ -54,13 +54,6 @@
   --cta-orange: #f97316;
   --cta-orange-foreground: #0f172a;
   --highlight-yellow: #ffcc00;
-  --mw-hours-open: #6cc36a;
-  --mw-hours-closed: #d14a4a;
-  --mw-hours-unknown: #cbd5e1;
-  --mw-hours-track: #eceef4;
-  --mw-hours-segment: #a7e8a5;
-  --mw-hours-hatch: #fde2e2;
-  --mw-hours-hatch-border: #fecaca;
   --highlight-yellow-foreground: #010066;
   --ai-purple: #7c3aed;
   --ai-purple-surface: #f3e8ff;
@@ -140,13 +133,6 @@
   --cta-orange: #fb923c;
   --cta-orange-foreground: #1a0f00;
   --highlight-yellow: #ffd84d;
-  --mw-hours-open: #4ade80;
-  --mw-hours-closed: #f87171;
-  --mw-hours-unknown: #475569;
-  --mw-hours-track: #263042;
-  --mw-hours-segment: #3f9d5a;
-  --mw-hours-hatch: #4c1d1d;
-  --mw-hours-hatch-border: #7f1d1d;
   --highlight-yellow-foreground: #1a1600;
   --ai-purple: #a78bfa;
   --ai-purple-surface: #241a3d;
@@ -3603,5 +3589,16 @@ body:has([data-vp-material="solid"]) [data-vp-filter-sheet] .vp-filter-footer {
   .mw-login-brush-draw {
     animation: none;
     stroke-dashoffset: 0;
+  }
+}
+
+/* The product page's buy bar sits at the bottom on phones; the chat button moves above it, and higher while the bar shows a message. */
+@media (max-width: 767px) {
+  body:has([data-buy-bar]) [data-chat-widget] {
+    bottom: calc(85px + env(safe-area-inset-bottom));
+  }
+
+  body:has([data-buy-bar] :is([role="status"], [role="alert"])) [data-chat-widget] {
+    bottom: calc(133px + env(safe-area-inset-bottom));
   }
 }

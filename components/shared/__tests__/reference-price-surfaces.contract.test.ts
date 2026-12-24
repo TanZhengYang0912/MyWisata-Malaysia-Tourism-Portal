@@ -9,9 +9,8 @@ const priceSurfaces = [
   "components/demo-map/story-map.tsx",
   "components/demo-map/discovery-pin-preview.tsx",
   "app/customer/search/search-client.tsx",
-  "app/customer/activity/[id]/activity-detail-client.tsx",
+  "app/customer/activity/[id]/purchase-panel.tsx",
   "app/customer/experience/[experienceId]/experience-booking-sidebar.tsx",
-  "app/customer/vendor/[vendorId]/page.tsx",
 ];
 
 describe("reference price discovery surfaces", () => {

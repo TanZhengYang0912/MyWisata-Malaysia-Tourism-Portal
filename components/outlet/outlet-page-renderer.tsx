@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import type { OutletPageRendererProps } from '@/components/outlet/outlet-block-types';
 import { Accessibility, ArrowUpRight, Clock3, MapPin, Navigation, PawPrint, Phone } from 'lucide-react';
 import { OutletBlockRenderer, OutletHeroRenderer, formatHours } from '@/components/outlet/outlet-block-renderer';
-import { OutletMenu } from '@/components/outlet/outlet-menu';
+import { OutletShop } from '@/components/outlet/outlet-shop';
 import { HotelPage } from '@/components/outlet/hotel-page';
 import { readingOrder, resolveMobileColSpan, resolvePublicBentoSpans, resolveTabletColSpan } from '@/lib/vendor/outlet-grid';
 import { DEFAULT_OUTLET_THEME, type OutletPageBlock, type OutletPageSection } from '@/lib/vendor/outlet-page-schema';
@@ -15,6 +15,9 @@ import { getOutletTaxonomyLabels } from '@/lib/customer/category-details';
 import { Badge } from '@/components/ui/badge';
 import { canonicalCategorySlug } from '@/lib/customer/discovery-categories';
 import { localizeMalaysiaLocation } from '@/lib/i18n/malaysia-states';
+
+/** Blocks the shop page already covers with its own header and sections. */
+const SHOP_PAGE_BLOCK_TYPES = new Set<OutletPageBlock['type']>(['faq', 'hours', 'contact', 'review_highlight']);
 
 function outletAddress(outlet: OutletPageRendererProps['outlet'], localize: (key: string) => string) {
   return outlet.address || localizeMalaysiaLocation(outlet.city, outlet.state, localize);
@@ -216,9 +219,11 @@ function PublicOutletTemplate({
   reviewRatingBuckets = [],
   reviewTotal,
   previewOnly = false,
+  published = false,
+  shop,
 }: Pick<
   OutletPageRendererProps,
-  'document' | 'outlet' | 'products' | 'vouchers' | 'reviews' | 'reviewRatingBuckets' | 'reviewTotal' | 'previewOnly'
+  'document' | 'outlet' | 'products' | 'vouchers' | 'reviews' | 'reviewRatingBuckets' | 'reviewTotal' | 'previewOnly' | 'published' | 'shop'
 >) {
   const { t } = useTranslation('customer');
   const theme = document.theme ?? DEFAULT_OUTLET_THEME;
@@ -299,42 +304,15 @@ function PublicOutletTemplate({
     );
   }
 
+  const extraBlocks = published ? publicBlocks.filter((block) => !SHOP_PAGE_BLOCK_TYPES.has(block.type)) : [];
   return (
-    <div style={{ fontFamily: resolveBodyFontCss(document.fontFamily, theme.fontPairing), backgroundColor: theme.canvasBackground }}>
-      <div className="mx-auto max-w-7xl px-4 pt-3 sm:px-6 sm:pt-6">
-        <div className="overflow-hidden rounded-[1.75rem] border border-border bg-primary shadow-lg">
-          <OutletHeroRenderer hero={hero} brandColour={document.brandColour} theme={theme} outlet={outlet} mode="public" />
+    <OutletShop document={document} outlet={outlet} products={products} published={published} shop={shop}>
+      {extraBlocks.some((block) => block.type !== 'spacer' && block.type !== 'divider') && (
+        <div className="outlet-public-content" style={{ fontFamily: resolveBodyFontCss(document.fontFamily, theme.fontPairing) }}>
+          <PublicBentoSections document={document} blocks={extraBlocks} outlet={outlet} products={products} vouchers={vouchers} />
         </div>
-      </div>
-      <div className="outlet-public-content mx-auto max-w-7xl px-4 pb-12 sm:px-6">
-        {hasDedicatedHoursBlock
-          ? <VisitSummary outlet={outlet} mode="public" showOperatingHours={false} />
-          : <VisitSummary outlet={outlet} mode="public" />}
-        {document.gallery.length > 0 && (
-          <div className="mb-8">
-            <MediaGallery items={document.gallery}
-              label={t('ui.outlet.galleryLabel', { outlet: outlet.name })}
-              previousLabel={t('ui.outlet.previousGallery')}
-              nextLabel={t('ui.outlet.nextGallery')}
-              slideLabel={t('ui.outlet.gallerySlide')}
-              roleDescription={t('ui.accessibility.carousel')}
-            />
-          </div>
-        )}
-        {publicBlocks.length > 0 && (
-          <PublicBentoSections
-            document={document}
-            blocks={publicBlocks}
-            outlet={outlet}
-            products={products}
-            vouchers={vouchers}
-          />
-        )}
-        <div className="mt-6">
-          <OutletMenu outlet={outlet} products={products} />
-        </div>
-      </div>
-    </div>
+      )}
+    </OutletShop>
   );
 }
 
@@ -348,6 +326,8 @@ export function OutletPageRenderer({
   reviewTotal,
   mode = 'public',
   previewOnly = false,
+  published = false,
+  shop,
   selectedBlockId,
   onSelect,
 }: OutletPageRendererProps) {
@@ -363,6 +343,8 @@ export function OutletPageRenderer({
         reviewRatingBuckets={reviewRatingBuckets}
         reviewTotal={reviewTotal}
         previewOnly={previewOnly}
+        published={published}
+        shop={shop}
       />
     );
   }

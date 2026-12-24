@@ -643,7 +643,14 @@
         "pending": "Waiting for outlet fulfilment",
         "checked_in": "Arrived at outlet · awaiting service",
         "fulfilled": "Order fulfilled"
-      }
+      },
+      "chooseDate": "Choose a date",
+      "chooseTime": "Choose a time",
+      "chooseDateFirst": "Choose a date first",
+      "chooseTimeFirst": "Choose a time first",
+      "timeOption_one": "{{time}}, {{count}} left",
+      "timeOption_other": "{{time}}, {{count}} left",
+      "timeFull": "{{time}}, Full"
     },
     "promotion": {
       "previous": "Previous promotion",
@@ -1228,7 +1235,13 @@
       "alreadyReviewed": "You have already reviewed this purchase.",
       "reviewStatusLoading": "We are checking your purchase history. Please try again shortly.",
       "reviewRequired": "Choose a star rating before submitting.",
-      "submitError": "Could not submit your review. Please try again."
+      "submitError": "Could not submit your review. Please try again.",
+      "title": "Reviews",
+      "sort": {
+        "newest": "Newest",
+        "highest": "Highest rated",
+        "lowest": "Lowest rated"
+      }
     },
     "search": {
       "showing": "Showing {{start}}–{{end}} of {{total}} {{items}}",
@@ -3744,6 +3757,75 @@
         "other": "Other",
         "prefer_not_to_say": "Prefer not to say"
       }
+    },
+    "shop": {
+      "popular": "Popular",
+      "products": "Products",
+      "searchShop": "Search products in this shop",
+      "searchOutlet": "Search products in this outlet",
+      "search": "Search",
+      "noProducts": "No products found",
+      "showAll": "Show All Products",
+      "empty": "No products yet",
+      "sortBy": "Sort by",
+      "sort": {
+        "recommended": "Recommended",
+        "name": "Name",
+        "priceLow": "Price: Low to High",
+        "rating": "Highest Rated"
+      },
+      "events": "Events",
+      "nowOn": "Now on",
+      "upcoming": "Upcoming",
+      "chooseLocation": "Choose a location",
+      "outlets": "Outlets",
+      "otherOutlets": "Other Outlets",
+      "reviews": "Reviews",
+      "gallery": "Gallery",
+      "faq": "FAQ",
+      "readMore": "Read more",
+      "readLess": "Read less",
+      "chat": "Chat",
+      "chooseOutlet": "Choose an outlet to chat with",
+      "facts": {
+        "products": "Products",
+        "outlets": "Outlets",
+        "rating": "Rating",
+        "joined": "Joined",
+        "address": "Address",
+        "hours": "Hours",
+        "phone": "Phone",
+        "email": "Email",
+        "goodFor": "Good For",
+        "goodToKnow": "Good to Know"
+      },
+      "reviewCount_one": "{{rating}} ({{count}} review)",
+      "reviewCount_other": "{{rating}} ({{count}} reviews)",
+      "noReviews": "No reviews yet"
+    },
+    "product": {
+      "description": "Description",
+      "specifications": "Specifications",
+      "category": "Category",
+      "type": "Type",
+      "tags": "Tags",
+      "soldBy": "Sold by",
+      "outlet": "Outlet",
+      "phone": "Phone",
+      "location": "Location",
+      "pickup": "Pickup",
+      "pickupFrom": "Pickup from",
+      "option": "Option",
+      "freeEntry": "Free entry",
+      "viewShop": "View shop",
+      "chat": "Chat",
+      "sameVendor": "From the Same Vendor",
+      "previousPhotos": "Previous photos",
+      "nextPhotos": "Next photos",
+      "photo": "Photo {{number}}",
+      "left_one": "{{count}} left",
+      "left_other": "{{count}} left",
+      "outOfStock": "Out of stock"
     }
   },
   "strictMigration": {

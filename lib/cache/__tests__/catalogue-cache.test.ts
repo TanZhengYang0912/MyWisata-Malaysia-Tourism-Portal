@@ -251,7 +251,7 @@ describe("public vendor page cache", () => {
   it("reads only guest-visible rows and stores them as one entry per vendor", async () => {
     const { getCachedPublicVendorPage } = await import("@/lib/cache/catalogue-cache");
     const { db, calls } = recordingDb({
-      single: { vendors: { id: VENDOR_ID, name: "Vendor", slug: "vendor", description: null, logo_url: null, cover_url: null, business_type: null, featured_product_ids: null, kind: "shop" } },
+      single: { vendors: { id: VENDOR_ID, name: "Vendor", slug: "vendor", description: null, logo_url: null, cover_url: null, business_type: null, created_at: "2026-08-01T00:00:00Z", featured_product_ids: null, kind: "shop" } },
       rows: {
         outlets: [{ id: "o1", name: "Outlet", city: null, state: null, address: null, lat: null, lng: null, operating_hours: null, outlet_pages: null }],
         products: [{ id: "p1", name: "Product", product_type: null, requires_booking: false, base_price: 10, cover_url: null, outlet_id: "o1", tags: [], outlet_offers: [] }],
@@ -264,9 +264,10 @@ describe("public vendor page cache", () => {
 
     expect(rows).toMatchObject({ vendor: { id: VENDOR_ID }, outlets: [{ id: "o1" }], products: [{ id: "p1" }], metricRows: [{ product_id: "p1" }] });
     expect(cacheState.entries).toHaveLength(1);
-    expect(cacheState.entries[0]).toMatchObject({ keyParts: ["public-vendor-page"], args: [VENDOR_ID] });
+    expect(cacheState.entries[0]).toMatchObject({ keyParts: ["public-vendor-page-v2"], args: [VENDOR_ID] });
     expect(JSON.parse(JSON.stringify(rows))).toEqual(rows);
     expect(filtersOn(calls, "vendors")).toContainEqual(["eq", "status", "approved"]);
+    expect(calls.find((call) => call.table === "vendors" && call.method === "select")?.args[0]).toContain("created_at");
     expect(filtersOn(calls, "outlets")).toEqual(expect.arrayContaining([["eq", "status", "active"], ["eq", "review_status", "approved"]]));
     expect(filtersOn(calls, "products")).toEqual(expect.arrayContaining([["eq", "status", "active"], ["eq", "review_status", "approved"]]));
     expect(filtersOn(calls, "places")).toContainEqual(["eq", "status", "active"]);

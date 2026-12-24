@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Star, X } from "lucide-react";
+import { PenLine, Star, X } from "lucide-react";
 import { Pagination } from "@/components/shared/pagination";
 import type { ProductReview } from "@/backend/core/types";
 import { DEFAULT_REVIEW_PAGE_SIZE, getReviewPageState } from "@/lib/customer/review-pagination";
@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { LocalizedContent } from "@/components/customer/localized-content";
-import { FeedbackCollection, type FeedbackReviewItem } from "@/components/customer/feedback/feedback-collection";
+import { FeedbackCollection, FIRST_REVIEW_VIEW, ReviewsPanel, type FeedbackReviewItem, type ReviewView } from "@/components/customer/feedback/feedback-collection";
 import type { ReviewRatingBucket } from "@/backend/domains/vendor-reviews";
 
 interface Props {
@@ -24,6 +24,8 @@ interface Props {
   rating: number;
   totalReviews: number;
   initialReviews: ProductReview[];
+  /** False on a free public place, which nobody can buy and so nobody can review. */
+  canWrite?: boolean;
 }
 
 type ReviewViewer = {
@@ -32,14 +34,17 @@ type ReviewViewer = {
   orderItemId: string | null;
 };
 
-function reviewsQueryString(page: number, pageSize: number, outletId?: string, rating?: number | null): string {
-  const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+function reviewsQueryString(view: ReviewView, outletId?: string): string {
+  const params = new URLSearchParams({ page: String(view.page), pageSize: String(DEFAULT_REVIEW_PAGE_SIZE), sort: view.sort });
   if (outletId) params.set("outletId", outletId);
-  if (rating !== undefined && rating !== null) params.set("rating", String(rating));
+  if (view.rating !== null) params.set("rating", String(view.rating));
   return params.toString();
 }
 
-export function ActivityReviews({ productId, outletId, rating, totalReviews, initialReviews }: Props) {
+/** Page 1 of all ratings, newest first, is the preview already loaded with the page. */
+const isPreviewView = (view: ReviewView) => view.page === 1 && view.rating === null && view.sort === "newest";
+
+export function ActivityReviews({ productId, outletId, rating, totalReviews, initialReviews, canWrite = true }: Props) {
   const { t, i18n } = useTranslation("customer");
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
   const gate = useCustomerCapabilityGate();
@@ -55,18 +60,28 @@ export function ActivityReviews({ productId, outletId, rating, totalReviews, ini
   const [reviewSubmitting, setReviewSubmitting] = useState(false);
   const [reviewMessage, setReviewMessage] = useState("");
   const [reviewError, setReviewError] = useState("");
-  const [page, setPage] = useState(1);
+  const [view, setView] = useState(FIRST_REVIEW_VIEW);
   const [reviews, setReviews] = useState<ProductReview[]>([]);
   const [ratingBuckets, setRatingBuckets] = useState<ReviewRatingBucket[]>([]);
-  const [selectedRating, setSelectedRating] = useState<number | null>(null);
-  const [filteredTotal, setFilteredTotal] = useState(totalReviews);
+  const [loadedTotal, setLoadedTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const pageState = getReviewPageState(filteredTotal, page, DEFAULT_REVIEW_PAGE_SIZE);
+  const showsPreview = isPreviewView(view);
+  const listTotal = showsPreview ? summaryTotal : loadedTotal;
+  const pageState = getReviewPageState(listTotal, view.page, DEFAULT_REVIEW_PAGE_SIZE);
+  const latestRequest = useRef(0);
   const previousOutletId = useRef(outletId);
 
+  /** Shows the preview and drops the answer of any list request still running. */
+  function showPreview() {
+    latestRequest.current += 1;
+    setView(FIRST_REVIEW_VIEW);
+    setLoading(false);
+    setError("");
+  }
+
   async function refreshPreview() {
-    const response = await fetch(`/api/products/${productId}/reviews?${reviewsQueryString(1, DEFAULT_REVIEW_PAGE_SIZE, outletId)}`, { cache: "no-store" });
+    const response = await fetch(`/api/products/${productId}/reviews?${reviewsQueryString(FIRST_REVIEW_VIEW, outletId)}`, { cache: "no-store" });
     const payload = await response.json();
     if (!response.ok || !payload.data) throw new Error(payload.error?.message || t("ui.reviews.loadError"));
     setPreview(payload.data.items);
@@ -74,9 +89,7 @@ export function ActivityReviews({ productId, outletId, rating, totalReviews, ini
     setViewer(payload.data.viewer ?? null);
     setRatingBuckets(payload.data.ratingBuckets ?? []);
     // A new review lands on page 1 of all ratings, so the list goes back there.
-    setSelectedRating(null);
-    setPage(1);
-    setFilteredTotal(payload.data.total);
+    showPreview();
   }
 
   // The SSR preview remains visible while this request also loads the viewer's
@@ -85,19 +98,17 @@ export function ActivityReviews({ productId, outletId, rating, totalReviews, ini
     const changedOutlet = previousOutletId.current !== outletId;
     previousOutletId.current = outletId;
     if (changedOutlet) {
-      setPage(1);
-      setError("");
+      showPreview();
       setReviewFormOpen(false);
       setReviewMessage("");
       setReviewError("");
       setSummaryRating(rating);
-      setSelectedRating(null);
-      setFilteredTotal(totalReviews);
+      setSummaryTotal(totalReviews);
       setRatingBuckets([]);
       setPreviewLoading(true);
     }
     let cancelled = false;
-    void fetch(`/api/products/${productId}/reviews?${reviewsQueryString(1, DEFAULT_REVIEW_PAGE_SIZE, outletId)}`, { cache: "no-store" })
+    void fetch(`/api/products/${productId}/reviews?${reviewsQueryString(FIRST_REVIEW_VIEW, outletId)}`, { cache: "no-store" })
       .then(async (response) => {
         const payload = await response.json();
         if (!response.ok || !payload.data) throw new Error(payload.error?.message || t("ui.reviews.loadError"));
@@ -106,7 +117,6 @@ export function ActivityReviews({ productId, outletId, rating, totalReviews, ini
           setSummaryTotal(payload.data.total);
           setViewer(payload.data.viewer ?? null);
           setRatingBuckets(payload.data.ratingBuckets ?? []);
-          setFilteredTotal(payload.data.total);
         }
       })
       .catch(() => undefined)
@@ -114,25 +124,32 @@ export function ActivityReviews({ productId, outletId, rating, totalReviews, ini
     return () => { cancelled = true; };
   }, [outletId, productId, rating, t, totalReviews]);
 
-  async function loadPage(nextPage: number, nextRating = selectedRating) {
+  async function loadPage(next: ReviewView) {
+    if (isPreviewView(next)) {
+      showPreview();
+      return;
+    }
+    const request = ++latestRequest.current;
+    setView(next);
     setLoading(true);
     setError("");
     try {
-      const response = await fetch(`/api/products/${productId}/reviews?${reviewsQueryString(nextPage, DEFAULT_REVIEW_PAGE_SIZE, outletId, nextRating)}`, { cache: "no-store" });
+      const response = await fetch(`/api/products/${productId}/reviews?${reviewsQueryString(next, outletId)}`, { cache: "no-store" });
       const payload = await response.json();
       if (!response.ok || !payload.data) throw new Error(payload.error?.message || t("ui.reviews.loadError"));
+      // A newer choice or another outlet was picked while this one was loading.
+      if (request !== latestRequest.current) return;
       setReviews(payload.data.items);
-      setPage(payload.data.page);
-      setFilteredTotal(payload.data.total);
+      setView({ ...next, page: payload.data.page });
+      setLoadedTotal(payload.data.total);
       setRatingBuckets(payload.data.ratingBuckets ?? []);
       setViewer(payload.data.viewer ?? null);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t("ui.reviews.loadError"));
+      if (request === latestRequest.current) setError(reason instanceof Error ? reason.message : t("ui.reviews.loadError"));
     } finally {
-      setLoading(false);
+      if (request === latestRequest.current) setLoading(false);
     }
   }
-
 
   function reviewPresentation(review: ProductReview): FeedbackReviewItem {
     const reviewTitle = review.title
@@ -219,29 +236,25 @@ export function ActivityReviews({ productId, outletId, rating, totalReviews, ini
   }
 
   return (
-    <>
-      <section className="mb-6 rounded-2xl border border-border bg-card p-4 sm:p-5">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">{t("ui.reviews.eyebrow")}</p>
-            <p className="mt-1 text-sm text-muted-foreground">{t("ui.reviews.summary")}</p>
-          </div>
-          <div className="shrink-0 text-right">
-            <div className="flex items-center justify-end gap-1.5">
-              <Star size={15} fill="var(--highlight-yellow)" stroke="none" />
-              <span className="text-lg font-bold text-foreground">{summaryRating}</span>
-            </div>
-            <p className="text-[11px] text-muted-foreground">{t("ui.reviews.count", { count: summaryTotal })}</p>
-          </div>
-        </div>
-
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <Button type="button" variant="outline" onClick={openReviewForm}>{t("ui.reviews.writeReview")}</Button>
-          {reviewMessage && <p className="text-sm text-muted-foreground" role="status">{reviewMessage}</p>}
-        </div>
-
+    <ReviewsPanel
+      rating={summaryRating}
+      total={summaryTotal}
+      buckets={ratingBuckets}
+      view={view}
+      onViewChange={(next) => void loadPage(next)}
+      loading={loading || (previewLoading && showsPreview)}
+      error={error}
+      onRetry={() => void loadPage(view)}
+      action={canWrite && (
+        <Button type="button" variant="outline" aria-expanded={reviewFormOpen} onClick={openReviewForm} className="h-10 max-sm:size-11 max-sm:rounded-full max-sm:px-0">
+          <PenLine aria-hidden="true" />
+          <span className="max-sm:sr-only">{t("ui.reviews.writeReview")}</span>
+        </Button>
+      )}
+      notice={canWrite && <>
+        {reviewMessage && <p className="mb-4 text-sm text-muted-foreground" role="status">{reviewMessage}</p>}
         {reviewFormOpen && (
-          <form onSubmit={submitReview} className="mt-4 rounded-xl border border-primary/20 bg-secondary/40 p-4" aria-label={t("ui.reviews.shareExperience")}>
+          <form onSubmit={submitReview} className="mb-4 rounded-xl border border-primary/20 bg-secondary/40 p-4" aria-label={t("ui.reviews.shareExperience")}>
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="font-semibold text-foreground">{t("ui.reviews.shareExperience")}</h3>
@@ -267,37 +280,14 @@ export function ActivityReviews({ productId, outletId, rating, totalReviews, ini
             </div>
           </form>
         )}
-
-        {previewLoading ? (
-          <p className="mt-4 rounded-xl bg-muted px-3 py-3 text-sm text-muted-foreground">{t("ui.reviews.loading")}</p>
-        ) : summaryTotal === 0 ? (
-          <p className="mt-4 rounded-xl bg-muted px-3 py-3 text-sm text-muted-foreground">{t("ui.states.noReviews")}</p>
-        ) : (
-          <div className="mt-4">
-            {loading ? <p className="py-10 text-center text-sm text-muted-foreground">{t("ui.reviews.loading")}</p> : error ? <div className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}<button type="button" onClick={() => void loadPage(page)} className="ml-2 font-semibold underline">{t("ui.actions.retry")}</button></div> : (
-              <FeedbackCollection
-                mode="reviews"
-                // Page 1 of all ratings is the preview already loaded with the page; other pages and ratings come from loadPage.
-                items={(page === 1 && selectedRating === null ? preview : reviews).slice(0, DEFAULT_REVIEW_PAGE_SIZE).map(reviewPresentation)}
-                emptyState={<p className="rounded-xl border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">{t("ui.reviews.noReviewsForRating")}</p>}
-                controls={ratingBuckets.length > 1 ? (
-                  <>
-                    <Button type="button" size="sm" variant={selectedRating === null ? "default" : "outline"} onClick={() => { setSelectedRating(null); setPage(1); setFilteredTotal(summaryTotal); setError(""); }}>
-                      {t("common:format.total", { text: t("ui.reviews.allRatings"), total: summaryTotal })}
-                    </Button>
-                    {ratingBuckets.map(({ rating: stars, count }) => (
-                      <Button key={stars} type="button" size="sm" variant={selectedRating === stars ? "default" : "outline"} onClick={() => { setSelectedRating(stars); void loadPage(1, stars); }}>
-                        <Star size={13} aria-hidden="true" /> {t("ui.reviews.ratingBucketLabel", { rating: stars, reviewCount: count })}
-                      </Button>
-                    ))}
-                  </>
-                ) : undefined}
-              />
-            )}
-            {!error && <Pagination ariaLabel={t("ui.reviews.pages")} currentPage={pageState.page} totalPages={pageState.totalPages} totalItems={filteredTotal} pageSize={DEFAULT_REVIEW_PAGE_SIZE} disabled={loading} onPageChange={(nextPage) => void loadPage(nextPage)} />}
-          </div>
-        )}
-      </section>
-    </>
+      </>}
+    >
+      <FeedbackCollection
+        mode="reviews"
+        items={(showsPreview ? preview : reviews).slice(0, DEFAULT_REVIEW_PAGE_SIZE).map(reviewPresentation)}
+        emptyState={<p className="rounded-xl border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">{t("ui.reviews.noReviewsForRating")}</p>}
+      />
+      <Pagination ariaLabel={t("ui.reviews.pages")} currentPage={pageState.page} totalPages={pageState.totalPages} totalItems={listTotal} pageSize={DEFAULT_REVIEW_PAGE_SIZE} onPageChange={(page) => void loadPage({ ...view, page })} />
+    </ReviewsPanel>
   );
 }

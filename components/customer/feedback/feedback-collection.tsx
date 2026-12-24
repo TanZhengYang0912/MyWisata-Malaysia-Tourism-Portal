@@ -9,6 +9,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { CustomerSectionHeader } from "@/components/customer/customer-page-shell";
+import { SortSelect } from "@/components/customer/sort-select";
+import type { ReviewRatingBucket, ReviewSort } from "@/backend/domains/vendor-reviews";
 
 interface FeedbackItemBase {
   id: string;
@@ -67,6 +71,102 @@ function RatingStars({ rating, label }: { rating: number; label: string }) {
   );
 }
 
+export interface ReviewView {
+  page: number;
+  rating: number | null;
+  sort: ReviewSort;
+}
+
+export const FIRST_REVIEW_VIEW: ReviewView = { page: 1, rating: null, sort: "newest" };
+
+/** The frame of the vendor, outlet and product review lists: title, rating filters, sort and the list states. */
+export function ReviewsPanel({ rating, total, buckets, view, onViewChange, loading, error, onRetry, action, notice, children }: {
+  rating: number | null;
+  /** Reviews of every rating, not of the chosen one. */
+  total: number;
+  buckets: ReviewRatingBucket[];
+  view: ReviewView;
+  onViewChange: (view: ReviewView) => void;
+  loading: boolean;
+  error: string | null;
+  onRetry: () => void;
+  action?: ReactNode;
+  /** Shown between the title and the filters, such as the review form. */
+  notice?: ReactNode;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation("customer");
+  const ratingOptions = [
+    { value: null, label: t("common:format.total", { text: t("ui.reviews.allRatings"), total }) },
+    ...buckets.map((bucket) => ({ value: bucket.rating, label: t("ui.reviews.ratingBucketLabel", { rating: bucket.rating, reviewCount: bucket.count }) })),
+  ];
+  const changeView = (next: Pick<ReviewView, "rating" | "sort">) => {
+    if (next.rating !== view.rating || next.sort !== view.sort) onViewChange({ ...next, page: 1 });
+  };
+
+  return (
+    <section aria-labelledby="reviews-heading" className="rounded-2xl border border-border bg-card p-4 sm:p-6">
+      <CustomerSectionHeader
+        id="reviews-heading"
+        className="items-center"
+        title={<>
+          {t("ui.reviews.title")}
+          {total > 0 && rating !== null && (
+            <span className="ml-3 whitespace-nowrap font-sans text-sm font-medium text-muted-foreground">
+              <Star size={14} className="mr-1 inline-block align-[-2px] fill-[var(--highlight-yellow)] text-[var(--highlight-yellow)]" aria-hidden="true" />
+              {rating.toFixed(1)} ({total})
+            </span>
+          )}
+        </>}
+        action={action}
+      />
+      {notice}
+      {total > 1 && (
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+          {(buckets.length > 1 || view.rating !== null) && (
+            <div role="group" aria-label={t("ui.reviews.allRatings")} className="flex min-w-0 flex-wrap gap-2">
+              {ratingOptions.map((option) => (
+                <Button
+                  key={option.value ?? "all"}
+                  type="button"
+                  variant={view.rating === option.value ? "default" : "outline"}
+                  aria-pressed={view.rating === option.value}
+                  className={view.rating === option.value ? "h-10" : "h-10 border-border text-foreground hover:border-primary"}
+                  onClick={() => changeView({ rating: option.value, sort: view.sort })}
+                >
+                  {option.label}
+                </Button>
+              ))}
+            </div>
+          )}
+          <div className="ml-auto shrink-0">
+            <SortSelect
+              value={view.sort}
+              onChange={(sort) => changeView({ rating: view.rating, sort })}
+              options={[
+                { value: "newest", label: t("ui.reviews.sort.newest") },
+                { value: "highest", label: t("ui.reviews.sort.highest") },
+                { value: "lowest", label: t("ui.reviews.sort.lowest") },
+              ]}
+              label={t("ui.shop.sortBy")}
+            />
+          </div>
+        </div>
+      )}
+      {loading ? (
+        <p role="status" className="py-10 text-center text-sm text-muted-foreground">{t("ui.reviews.loading")}</p>
+      ) : error ? (
+        <div role="alert" className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          {error}
+          <button type="button" onClick={onRetry} className="ml-2 font-semibold underline">{t("ui.actions.retry")}</button>
+        </div>
+      ) : total === 0 ? (
+        <p className="rounded-xl border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">{t("ui.shop.noReviews")}</p>
+      ) : children}
+    </section>
+  );
+}
+
 export function FeedbackCollection(props: FeedbackCollectionProps) {
   const { t } = useTranslation("customer");
   // Keep only the id: the open item is read from the current list, so a note that was
@@ -112,7 +212,7 @@ export function FeedbackCollection(props: FeedbackCollectionProps) {
                         </div>
                         {review && <RatingStars rating={review.rating} label={review.ratingLabel} />}
                       </div>
-                      <p className={`${review ? "line-clamp-1" : "line-clamp-2"} text-sm text-foreground/80 ${previewSpacing}`}>{item.preview}</p>
+                      <p className={`line-clamp-2 text-sm text-foreground/80 ${previewSpacing}`}>{item.preview}</p>
                       {item.metadata && <div className={`flex flex-wrap items-center gap-2 ${metadataSpacing}`}>{item.metadata}</div>}
                       {item.verifiedLabel && <p className={`text-xs font-semibold text-emerald-600 dark:text-emerald-400 ${verifiedSpacing}`}>{item.verifiedLabel}</p>}
                     </div>

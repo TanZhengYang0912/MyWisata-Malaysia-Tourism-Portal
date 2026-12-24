@@ -38,6 +38,21 @@ export interface ScopedReviewPageOptions {
   productCategorySlug?: string;
 }
 
+const REVIEW_SORTS = ["newest", "highest", "lowest"] as const;
+export type ReviewSort = (typeof REVIEW_SORTS)[number];
+
+/** The `sort` query value: newest when absent, null when unknown. */
+export function parseReviewSort(value: string | null): ReviewSort | null {
+  if (value === null) return "newest";
+  return REVIEW_SORTS.find((sort) => sort === value) ?? null;
+}
+
+/** Newest first; highest and lowest put the rating before it. The id keeps pages stable when dates are equal. */
+export function applyReviewOrder<Q extends { order(column: string, options: { ascending: boolean }): Q }>(query: Q, sort: ReviewSort = "newest"): Q {
+  const sorted = sort === "newest" ? query : query.order("rating", { ascending: sort === "lowest" });
+  return sorted.order("created_at", { ascending: false }).order("id", { ascending: false });
+}
+
 type MetricRow = { rating: number | string; review_count: number | string };
 
 function roundOneDecimal(value: number): number {
@@ -105,7 +120,7 @@ function firstRelation<T>(value: T | T[] | null | undefined): T | null {
 export async function getScopedReviewPage(
   scopeType: ReviewScopeType,
   scopeId: string,
-  options: ScopedReviewPageOptions,
+  options: ScopedReviewPageOptions & { sort?: ReviewSort },
   db: SupabaseClient,
 ): Promise<ScopedReviewPage> {
   const scopeColumn = `${scopeType}_id`;
@@ -138,9 +153,7 @@ export async function getScopedReviewPage(
     .eq("is_visible", true);
   if (rating !== undefined) dataQuery = dataQuery.eq("rating", rating);
   if (options.productCategorySlug) dataQuery = dataQuery.eq("products.categories.slug", options.productCategorySlug);
-  const { data, error } = await dataQuery
-    .order("created_at", { ascending: false })
-    .order("id", { ascending: false })
+  const { data, error } = await applyReviewOrder(dataQuery, options.sort)
     .range(offset, offset + pageSize - 1);
   if (error) throw error;
 

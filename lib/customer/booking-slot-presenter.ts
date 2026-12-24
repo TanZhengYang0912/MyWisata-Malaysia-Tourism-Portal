@@ -170,19 +170,3 @@ export function getAdjacentBookingMonth(monthKey: string, offset: number): strin
   const date = new Date(Date.UTC(year, month - 1 + offset, 1));
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
 }
-
-export function getTodayBookingDateKey(now = new Date()): string {
-  return dateKey(now.toISOString());
-}
-
-export function getBookingDatePreview(
-  groups: BookingDateGroup[],
-  activeKey: string,
-  limit = 3,
-): BookingDateGroup[] {
-  const preview = groups.slice(0, limit);
-  if (!activeKey || preview.some((group) => group.key === activeKey)) return preview;
-
-  const activeGroup = groups.find((group) => group.key === activeKey);
-  return activeGroup ? [activeGroup, ...preview.slice(0, Math.max(0, limit - 1))] : preview;
-}

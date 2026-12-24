@@ -191,6 +191,70 @@ describe("VendorCard and OutletCard", () => {
   });
 });
 
+describe("tile cards", () => {
+  const listing = toVendorCatalogueCard(product);
+
+  it("shows a square photo and a one-line title in the body font, with no hairline, and stays one link", () => {
+    const markup = renderToStaticMarkup(<CardFrame layout="tile" href="/customer/x" imageUrl={null} imageAlt="A" title="A long name" footer="RM5" />);
+    expect(markup).toContain('data-card-frame="tile"');
+    expect(markup).toMatch(/<div class="[^"]*rounded-\[8px\][^"]*aspect-square/);
+    const heading = markup.match(/<h3 [^>]*>/)?.[0] ?? "";
+    for (const name of ["truncate", "text-base", "font-semibold"]) expect(heading).toContain(name);
+    expect(heading).not.toContain("font-[family-name:var(--font-display)]");
+    expect(heading).toContain('title="A long name"');
+    expect(markup).not.toContain("border-t");
+    expect(linkOf(markup)).toContain('data-card-link=""');
+    expect(linkOf(markup)).toContain("after:absolute after:inset-0");
+  });
+
+  it("ProductCard: one save button and no share, price before rating, no meta line", () => {
+    const markup = renderToStaticMarkup(<ProductCard tile listing={listing} returnTo="/customer/vendor/v1" />);
+    expect(markup.match(/data-save/g)).toHaveLength(1);
+    expect(markup).not.toContain("data-share");
+    expect(markup).not.toContain("photo-rating-badge");
+    expect(markup).not.toContain("categories.activity");
+    expect(markup.indexOf("RM80")).toBeGreaterThan(-1);
+    expect(markup.indexOf("RM80")).toBeLessThan(markup.indexOf("4.8 (12)"));
+    expect(markup).toContain("outletId=o1");
+  });
+
+  it("ProductCard: no rating without reviews or when the lookup failed", () => {
+    for (const patch of [{ rating: 0, reviews: 0 }, { ratingKnown: false }]) {
+      const markup = renderToStaticMarkup(<ProductCard tile listing={{ ...listing, ...patch }} returnTo="/customer" />);
+      expect(markup).not.toContain("lucide-star");
+      expect(markup).not.toContain("ui.activity.noReviewsYet");
+    }
+  });
+
+  it("ProductCard: Popular only when asked, Free for a zero price, From for several outlets", () => {
+    const tile = (patch: Partial<typeof listing>, popular?: boolean) => renderToStaticMarkup(<ProductCard tile popular={popular} listing={{ ...listing, ...patch }} returnTo="/customer" />);
+    expect(tile({})).not.toContain("ui.shop.popular");
+    expect(tile({}, true)).toContain("ui.shop.popular");
+    expect(tile({})).not.toContain("ui.vendor.from");
+    expect(tile({ sales: { outletCount: 1, fromPrice: 0 } })).toContain("ui.placeActivity.free");
+    const several = tile({ sales: { outletCount: 2, fromPrice: 60 } });
+    expect(several.indexOf("ui.vendor.from")).toBeGreaterThan(-1);
+    expect(several.indexOf("ui.vendor.from")).toBeLessThan(several.indexOf("RM60"));
+  });
+
+  it("OutletCard: short name with the full name as tooltip, city, rating and open state, and no share", () => {
+    const outlet = { id: "o1", name: "Hameediyah — Lebuh Campbell", vendorName: "Hameediyah", city: "George Town", state: "Penang", rating: { value: 4.4, count: 5 }, openNow: true };
+    const markup = renderToStaticMarkup(<OutletCard tile outlet={outlet} href="/customer/shop/o1" />);
+    expect(linkOf(markup)).toMatch(/>Lebuh Campbell<\/a>/);
+    expect(markup).toContain('title="Hameediyah — Lebuh Campbell"');
+    expect(markup).toContain("George Town");
+    expect(markup).not.toContain("Penang");
+    expect(markup).toContain("4.4 (5)");
+    expect(markup).toContain("ui.operatingHours.openNow");
+    expect(markup).toContain("text-emerald-700");
+    expect(markup).not.toContain("data-share");
+    const closed = renderToStaticMarkup(<OutletCard tile outlet={{ ...outlet, openNow: false, rating: null }} href="/customer/shop/o1" />);
+    expect(closed).toContain("text-red-700");
+    expect(closed).not.toContain("lucide-star");
+    expect(renderToStaticMarkup(<OutletCard tile outlet={{ ...outlet, openNow: undefined }} href="/customer/shop/o1" />)).not.toContain("ui.operatingHours");
+  });
+});
+
 describe("PlaceActivityCard", () => {
   it("keeps the approved readable phone typography instead of compact product-card sizing", () => {
     const markup = renderToStaticMarkup(<PlaceActivityCard imageUrl={null} imageAlt="Trail" imageFallback={null} title="Trail" description="Full description" footer="Free Entry" />);

@@ -13,7 +13,7 @@
 // every render — same lazy-resolution shape ShareButton itself already
 // uses for its own share actions.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Download, QrCode as QrCodeIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -29,23 +29,34 @@ interface AffiliateQrCodeProps {
    * dashboard's "My link" row. "icon" — a large circular icon button
    * matching ShareButton's own w-12 h-12 icon row. "compact" — a tiny
    * icon-only trigger matching ShareButton's compact grid-card variant.
+   * "menuItem" — a text row inside ShareButton's menu.
    */
-  variant?: "text" | "icon" | "compact";
+  variant?: "text" | "icon" | "compact" | "menuItem";
+  /** Called as the dialog opens, e.g. to close the menu the trigger sits in. */
+  onOpen?: () => void;
+  /** Gets the focus back when the dialog closes. Default: the button that opened it; a menu item is hidden by then. */
+  returnFocusRef?: RefObject<HTMLButtonElement | null>;
 }
+
+/** One row of ShareButton's menu; exported so the QR row and its neighbours match. */
+export const SHARE_MENU_ITEM_CLASS =
+  "flex min-h-10 w-full cursor-pointer items-center rounded-[8px] px-3 text-left text-sm text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-wait disabled:opacity-60";
 
 function fileNameFor(label: string): string {
   const slug = label.replace(/[^a-z0-9]+/gi, "-").toLowerCase().replace(/^-+|-+$/g, "") || "mylawatan";
   return `mylawatan-qr-${slug}.png`;
 }
 
-export function AffiliateQrCode({ resolveUrl, label, variant = "text" }: AffiliateQrCodeProps) {
+export function AffiliateQrCode({ resolveUrl, label, variant = "text", onOpen, returnFocusRef }: AffiliateQrCodeProps) {
   const { t } = useTranslation("admin");
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   async function handleOpen() {
+    onOpen?.();
     setOpen(true);
     setUrl(null);
     setError(null);
@@ -85,6 +96,7 @@ export function AffiliateQrCode({ resolveUrl, label, variant = "text" }: Affilia
     <>
       {variant === "compact" && (
         <button
+          ref={triggerRef}
           type="button"
           onClick={handleOpen}
           aria-label={t("affiliate.qr.showFor", { label })}
@@ -96,6 +108,7 @@ export function AffiliateQrCode({ resolveUrl, label, variant = "text" }: Affilia
       )}
       {variant === "icon" && (
         <Button
+          ref={triggerRef}
           variant="icon"
           size="icon"
           className="w-12 h-12"
@@ -108,6 +121,7 @@ export function AffiliateQrCode({ resolveUrl, label, variant = "text" }: Affilia
       )}
       {variant === "text" && (
         <Button
+          ref={triggerRef}
           variant="outline"
           size="sm"
           onClick={handleOpen}
@@ -116,9 +130,15 @@ export function AffiliateQrCode({ resolveUrl, label, variant = "text" }: Affilia
           <QrCodeIcon size={14} aria-hidden="true" /> {t("affiliate.qr.showShort")}
         </Button>
       )}
+      {variant === "menuItem" && (
+        <button ref={triggerRef} type="button" onClick={handleOpen} className={SHARE_MENU_ITEM_CLASS}>{t("share.actions.qrCode")}</button>
+      )}
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-sm">
+        <DialogContent
+          className="sm:max-w-sm"
+          onCloseAutoFocus={(event) => { event.preventDefault(); (returnFocusRef ?? triggerRef).current?.focus(); }}
+        >
           <DialogHeader>
             <DialogTitle>{t("affiliate.qr.scanToOpen")}</DialogTitle>
             <DialogDescription>{label}</DialogDescription>

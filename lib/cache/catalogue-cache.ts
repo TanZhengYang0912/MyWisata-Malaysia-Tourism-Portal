@@ -14,6 +14,7 @@
  */
 import { unstable_cache } from 'next/cache';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { productImageUrl } from '@/lib/storage/product-image';
 import { createServiceClient } from '@/lib/supabase/service';
 import {
   applyDiscoveryReviewMetrics,
@@ -255,6 +256,7 @@ type PublicVendorRow = {
   logo_url: string | null;
   cover_url: string | null;
   business_type: string | null;
+  created_at: string;
   featured_product_ids?: string[] | null;
   kind?: 'shop' | 'event';
 };
@@ -269,7 +271,7 @@ async function readPublicVendorPage(db: SupabaseClient, vendorId: string) {
   const vendorQuery = (columns: string) => db.from('vendors').select(columns).eq('id', vendorId).eq('status', 'approved').maybeSingle();
   // Everything except outlet media and product metrics needs only the vendor id, so it runs in one round.
   const [vendorResult, outletsResult, productsResult, placesResult, vendorMediaResult, reviewPage, reviewSummary] = await Promise.all([
-    vendorQuery('id,name,slug,description,logo_url,cover_url,business_type,featured_product_ids,kind'),
+    vendorQuery('id,name,slug,description,logo_url,cover_url,business_type,created_at,featured_product_ids,kind'),
     db.from('outlets').select('id,name,city,state,address,lat,lng,operating_hours,outlet_pages(hero_url)').eq('vendor_id', vendorId).eq('status', 'active').eq('review_status', 'approved').order('name'),
     db.from('products').select('id,name,product_type,requires_booking,base_price,cover_url,outlet_id,tags,outlet_offers(outlet_id,price,status)').eq('vendor_id', vendorId).eq('status', 'active').eq('review_status', 'approved').order('name'),
     db.from('places').select('name,image_url').eq('managed_by_vendor_id', vendorId).eq('level', 'poi').eq('status', 'active'),
@@ -278,7 +280,7 @@ async function readPublicVendorPage(db: SupabaseClient, vendorId: string) {
     getReviewRatingSummary('vendor', vendorId, db),
   ]);
   // Older schemas lack featured_product_ids; read the vendor without it.
-  const vendorRow = vendorResult.error ? await vendorQuery('id,name,slug,description,logo_url,cover_url,business_type,kind') : vendorResult;
+  const vendorRow = vendorResult.error ? await vendorQuery('id,name,slug,description,logo_url,cover_url,business_type,created_at,kind') : vendorResult;
   if (vendorRow.error) throw vendorRow.error;
   const vendor = vendorRow.data as unknown as PublicVendorRow | null;
   if (!vendor) return null;
@@ -311,7 +313,7 @@ async function readPublicVendorPage(db: SupabaseClient, vendorId: string) {
 }
 
 /** The vendor page's public rows, or null for an unknown or unapproved vendor. */
-export const getCachedPublicVendorPage = cachedPublicEntity('public-vendor-page', readPublicVendorPage, ['vendors', 'activities', 'outlets']);
+export const getCachedPublicVendorPage = cachedPublicEntity('public-vendor-page-v2', readPublicVendorPage, ['vendors', 'activities', 'outlets']);
 
 /**
  * A product page's public data for one of the product's own outlets (undefined = the default outlet), or null when
@@ -319,18 +321,37 @@ export const getCachedPublicVendorPage = cachedPublicEntity('public-vendor-page'
  * of entries stays bounded by real offers. Booking slots are live and read by the page itself.
  */
 export const getCachedPublicProductPage = cachedPublicEntity(
-  'public-product-page',
+  'public-product-page-v2',
   async (db, id: string, outletId: string | undefined) => {
     const activity = await getComputedActivity(id, undefined, db, outletId);
     if (!activity) return null;
-    const [outletChoices, reviews] = await Promise.all([
+    const outletIds = [...new Set([activity.outletId, ...(activity.offers ?? []).map((offer) => offer.outletId)].filter(Boolean))];
+    const vendorId = activity.outlet.vendorId;
+    const [outletChoices, reviews, mediaResult, contactsResult, vendorResult] = await Promise.all([
       getOutletChoices(activity, db),
       // Scoped to the outlet the page pre-selects, as before.
       getProductReviews(activity.id, db, { outletId: activity.outletId }),
+      db.from('media_assets').select('url').eq('product_id', activity.id).eq('media_type', 'image').order('sort_order').limit(20),
+      // The service client skips RLS, so the public filters are written out here.
+      outletIds.length
+        ? db.from('outlets').select('id,address,phone').in('id', outletIds).eq('status', 'active').eq('review_status', 'approved')
+        : Promise.resolve({ data: [], error: null }),
+      vendorId
+        ? db.from('vendors').select('logo_url').eq('id', vendorId).eq('status', 'approved').maybeSingle()
+        : Promise.resolve({ data: null, error: null }),
     ]);
-    return { activity, outletChoices, reviews };
+    if (vendorResult.error) throw vendorResult.error;
+    const extraPhotos = rowsOrThrow<{ url: string }>(mediaResult).map((row) => productImageUrl(row.url));
+    return {
+      activity,
+      outletChoices,
+      reviews,
+      photos: [...new Set([activity.image, ...extraPhotos].filter((url): url is string => Boolean(url)))],
+      vendorLogoUrl: (vendorResult.data as { logo_url: string | null } | null)?.logo_url ?? null,
+      outletContacts: Object.fromEntries(rowsOrThrow<{ id: string; address: string | null; phone: string | null }>(contactsResult).map(({ id: contactOutletId, address, phone }) => [contactOutletId, { address, phone }])),
+    };
   },
-  ['activities', 'outlets'],
+  ['activities', 'outlets', 'vendors'],
 );
 
 /**

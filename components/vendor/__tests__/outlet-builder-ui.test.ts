@@ -282,6 +282,9 @@ describe("outlet builder UI rules", () => {
     expect(pageRendererSource).toContain("section.background");
     expect(pageRendererSource).toContain("section.paddingY");
     expect(shopPreviewSource).toContain("vouchers={vouchers}");
+    // A page that was never published previews without the default blocks, as on the public page.
+    expect(shopPreviewSource).toContain("published={preview.isPublished && preview.document.blocks.length > 0}");
+    expect(readFileSync(resolve(process.cwd(), "components/vendor/outlet-page-builder.tsx"), "utf8").match(/<OutletPageRenderer\s+published\s/g)).toHaveLength(2);
     expect(shopPreviewSource).toContain("hotel.phone ?? outlet.phone");
     expect(publicOutletSource).toContain('from("vouchers")');
     expect(publicOutletSource).toContain("vouchers={publicVouchers}");

@@ -34,6 +34,7 @@ const contentCardFiles = [
   "components/customer/recommendation-earnings-panel.tsx",
   "app/customer/affiliate/page.tsx",
   "app/customer/activity/[id]/activity-detail-client.tsx",
+  "app/customer/activity/[id]/purchase-panel.tsx",
   "app/customer/trip/[tripId]/trip-planner-client.tsx",
   "app/customer/recommendations/page.tsx",
   "app/customer/support/[id]/page.tsx",

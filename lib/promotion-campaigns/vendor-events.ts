@@ -4,74 +4,32 @@ import type {
   PromotionCampaignPublicProduct,
 } from "@/lib/promotion-campaigns/types";
 
-/** One item a vendor offers at one event location — a row of the vendor's event table. */
-export type VendorEventItem = {
-  key: string;
-  /** The vendor's registration at this location — reservations and pickup slots belong to it. */
-  registrationId: string;
-  campaignSlug: string;
-  campaignTitle: string;
+/** The vendor's stall at one location of an event; `products` is empty when the stall lists nothing. */
+export type VendorEventStop = {
   location: PromotionCampaignPublicLocation;
   stallNumber: string;
-  product: PromotionCampaignPublicProduct;
+  registrationId: string;
+  products: PromotionCampaignPublicProduct[];
 };
 
-/**
- * Items the vendor offers at event locations that have not ended yet,
- * soonest location first. `today` is the Malaysia calendar date (YYYY-MM-DD).
- */
-export function vendorEventItems(campaigns: PromotionCampaignPublic[], vendorId: string, today: string): VendorEventItem[] {
-  const rows: VendorEventItem[] = [];
-  for (const campaign of campaigns) {
-    const vendor = campaign.vendors.find((entry) => entry.vendorId === vendorId);
-    if (!vendor) continue;
-    for (const stall of vendor.stalls) {
-      const location = campaign.locations.find((entry) => entry.id === stall.locationId);
-      if (!location || location.endsOn < today) continue;
-      for (const product of stall.products) {
-        rows.push({
-          key: `${stall.registrationId}:${product.id}`,
-          registrationId: stall.registrationId,
-          campaignSlug: campaign.slug,
-          campaignTitle: campaign.title,
-          location,
-          stallNumber: stall.stallNumber,
-          product,
-        });
-      }
-    }
-  }
-  // Stable sort keeps the vendor's own item order within a location.
-  return rows.sort((a, b) => a.location.startsOn.localeCompare(b.location.startsOn) || a.location.name.localeCompare(b.location.name));
-}
+export type VendorEvent = { id: string; slug: string; title: string; posterUrl: string | null; stops: VendorEventStop[] };
 
-export type VendorEventItemGroup = {
-  key: string;
-  /** The first stop's item: its photo, name and kind stand for the group. */
-  product: PromotionCampaignPublicProduct;
-  /** True when every stop sells it at the same price, so the price shows once. */
-  samePrice: boolean;
-  stops: VendorEventItem[];
-};
+const byStartThenName = (a: VendorEventStop, b: VendorEventStop) =>
+  a.location.startsOn.localeCompare(b.location.startsOn) || a.location.name.localeCompare(b.location.name);
 
 /**
- * One group per item across stops, in the order each item first appears in `items` (already soonest stop first),
- * so stops inside a group stay in date order. Each stop is its own listing with its own id, so items are matched by
- * kind and name; two different items with the same name would share a group, and each stop row keeps its own price.
+ * Events the vendor has a stall at, with only the locations that have not ended, soonest first.
+ * `today` is the Malaysia calendar date (YYYY-MM-DD).
  */
-export function groupVendorEventItems(items: VendorEventItem[]): VendorEventItemGroup[] {
-  const groups = new Map<string, VendorEventItemGroup>();
-  for (const item of items) {
-    const key = `${item.product.kind}:${item.product.name}`;
-    const group = groups.get(key);
-    if (group) {
-      group.stops.push(item);
-      group.samePrice &&= item.product.price === group.product.price;
-    } else {
-      groups.set(key, { key, product: item.product, samePrice: true, stops: [item] });
-    }
-  }
-  return [...groups.values()];
+export function vendorEvents(campaigns: PromotionCampaignPublic[], vendorId: string, today: string): VendorEvent[] {
+  return campaigns.flatMap((campaign) => {
+    const stalls = campaign.vendors.find((entry) => entry.vendorId === vendorId)?.stalls ?? [];
+    const stops = stalls.flatMap(({ locationId, stallNumber, registrationId, products }) => {
+      const location = campaign.locations.find((entry) => entry.id === locationId);
+      return location && location.endsOn >= today ? [{ location, stallNumber, registrationId, products }] : [];
+    }).sort(byStartThenName);
+    return stops.length ? [{ id: campaign.id, slug: campaign.slug, title: campaign.title, posterUrl: campaign.posterUrl, stops }] : [];
+  }).sort((a, b) => byStartThenName(a.stops[0], b.stops[0]));
 }
 
 /** The soonest event location the vendor is taking part in, or null when there is none. */

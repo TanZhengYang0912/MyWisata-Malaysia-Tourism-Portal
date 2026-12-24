@@ -3357,7 +3357,11 @@
       "share": "分享",
       "shareAsImage": "以图片分享",
       "shareImageTitle": "将 {{title}} 作为图片分享",
-      "verifyToEarn": "验证后赚取奖励"
+      "verifyToEarn": "验证后赚取奖励",
+      "menu": "分享选项",
+      "copyLink": "分享链接",
+      "poster": "海报",
+      "qrCode": "二维码"
     }
   },
   "withdrawals": {

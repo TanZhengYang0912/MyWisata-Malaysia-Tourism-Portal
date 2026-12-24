@@ -1,23 +1,24 @@
 export default function ActivityLoading() {
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 pb-12 animate-pulse">
-      {/* Hero image */}
-      <div className="h-72 rounded-2xl bg-muted mb-8 w-full" />
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Main content */}
-        <div className="lg:col-span-2 space-y-4">
-          <div className="h-8 w-3/4 rounded bg-muted" />
-          <div className="h-4 w-1/3 rounded bg-muted" />
-          <div className="space-y-2 mt-4">
-            <div className="h-3 w-full rounded bg-muted" />
-            <div className="h-3 w-full rounded bg-muted" />
-            <div className="h-3 w-4/5 rounded bg-muted" />
+    <div className="mx-auto w-full max-w-7xl animate-pulse space-y-6 px-4 pt-6 pb-12 motion-reduce:animate-none sm:px-6">
+      <div className="h-3 w-64 max-w-full rounded bg-muted" />
+      <div className="grid gap-6 rounded-2xl border border-border bg-card p-4 sm:p-6 lg:grid-cols-[minmax(0,440px)_minmax(0,1fr)] lg:gap-12">
+        <div className="mx-auto w-full max-w-[440px]">
+          <div className="aspect-square rounded-[8px] bg-muted" />
+          <div className="mt-4 flex justify-center gap-2 lg:mt-5">
+            {[0, 1, 2, 3].map((item) => <div key={item} className="size-12 rounded-full bg-muted" />)}
           </div>
         </div>
-        {/* Sidebar / booking panel */}
-        <div className="rounded-xl bg-muted h-64" />
+        <div className="space-y-6">
+          <div className="h-9 w-3/4 rounded bg-muted" />
+          <div className="h-5 w-40 rounded bg-muted" />
+          <div className="h-9 w-36 rounded bg-muted" />
+          <div className="h-28 rounded-[8px] bg-muted" />
+          <div className="h-12 rounded-[8px] bg-muted" />
+        </div>
       </div>
+      <div className="h-24 rounded-2xl bg-muted" />
+      <div className="h-32 rounded-2xl bg-muted" />
     </div>
   );
 }

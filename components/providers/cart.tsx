@@ -31,6 +31,8 @@ interface CartContextValue {
   setGroupSelected: (keys: string[], selected: boolean) => void;
   setSelectedKeys: (keys: string[]) => void;
   addItem: (item: CartItem, idempotencyKey?: string) => Promise<string>;
+  /** Resolves when the cart holds this line with exactly `item.qty` and it is the only ticked one. */
+  buyNow: (item: CartItem) => Promise<void>;
   updateQty: (index: number, qty: number) => Promise<void>;
   removeItem: (index: number) => Promise<void>;
   removeItems: (keys: string[]) => Promise<void>;
@@ -40,6 +42,9 @@ interface CartContextValue {
 }
 
 const CartContext = createContext<CartContextValue | null>(null);
+
+/** Ticks as they were before Buy now, kept until the customer opens the cart again. */
+const beforeBuyNowKey = (ownerKey: string) => `customer-cart-selection-before-buy-now-${ownerKey}`;
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
@@ -182,6 +187,22 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     });
   }, [items]);
 
+  useEffect(() => {
+    // cartHasLoaded turns false as soon as the owner changes, before `mounted` does.
+    if (pathname !== "/customer/cart" || !mounted || itemsLoading || itemsLoadError || !cartHasLoaded.current) return;
+    try {
+      const saved = sessionStorage.getItem(beforeBuyNowKey(ownerKey));
+      if (!saved) return;
+      sessionStorage.removeItem(beforeBuyNowKey(ownerKey));
+      const inCart = new Set(items.map(cartItemKey));
+      const restored = (JSON.parse(saved) as string[]).filter((key) => inCart.has(key));
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSelectedKeysState((prev) => new Set([...prev, ...restored]));
+    } catch {
+      // Best-effort, like the selection above.
+    }
+  }, [items, itemsLoadError, itemsLoading, mounted, ownerKey, pathname]);
+
   const toggleSelected = useCallback((key: string) => {
     setSelectedKeysState((prev) => {
       const next = new Set(prev);
@@ -212,7 +233,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const replaceSelectedKeys = useCallback((keys: string[]) => {
     setSelectedKeysState(new Set(keys));
     try {
-      sessionStorage.setItem(`customer-cart-selection-${currentUser?.id ?? "guest"}`, JSON.stringify(keys));
+      const selectionKey = `customer-cart-selection-${currentUser?.id ?? "guest"}`;
+      // A caller that drops ticked lines (trip checkout) chose the whole selection; do not add earlier ticks to it later.
+      const previous = JSON.parse(sessionStorage.getItem(selectionKey) ?? "[]") as string[];
+      if (previous.some((key) => !keys.includes(key))) sessionStorage.removeItem(beforeBuyNowKey(currentUser?.id ?? "guest"));
+      sessionStorage.setItem(selectionKey, JSON.stringify(keys));
     } catch {
       // Selection persistence is best-effort; checkout still works in-memory.
     }
@@ -249,6 +274,46 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     }
     return key;
   }, [currentUser, ownerKey]);
+
+  const buyNow = useCallback((item: CartItem) => {
+    // Quantity changes, or an earlier Buy now, that are still being saved.
+    const pending = [...pendingLineOpsRef.current.values()];
+    if (itemsLoading) return Promise.reject(new Error("cart_not_loaded"));
+    return enqueueLineOp("buy-now", async () => {
+      await Promise.allSettled(pending);
+      const isOwner = () => activeOwner.current === ownerKey;
+      const findLine = (lines: CartItem[]) => lines.find((candidate) => canMergeCartItemLines(candidate, item));
+      let lines = items;
+      if (itemsLoadError || pending.length > 0) {
+        lines = currentUser ? await commerce.getCart(currentUser.id) : await guestCart.getGuestCart();
+      }
+      let line = findLine(lines);
+      if (!line) {
+        lines = currentUser ? (await commerce.addToCart(currentUser.id, item)).items : await guestCart.addGuestCartItem(item);
+        // Shown even if the quantity below cannot be corrected: the line is in the cart now.
+        if (isOwner()) setItems(lines);
+        line = findLine(lines);
+      }
+      if (!line?.cartItemId) throw new Error("cart_line_not_saved");
+      const key = cartItemKey(line);
+      // The server adds to a line this page did not know about, so the quantity can differ even after adding.
+      if (line.qty !== item.qty) {
+        lines = currentUser
+          ? await commerce.updateCartQty(currentUser.id, line.cartItemId, item.qty)
+          : await guestCart.updateGuestCartQty(key, item.qty);
+      }
+      if (!isOwner()) throw new Error("cart_owner_changed");
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(beforeBuyNowKey(ownerKey)) ?? "[]") as string[];
+        sessionStorage.setItem(beforeBuyNowKey(ownerKey), JSON.stringify([...new Set([...saved, ...selectedKeys])]));
+      } catch {
+        // Selection persistence is best-effort; checkout still works in-memory.
+      }
+      setItems(lines);
+      setItemsLoadError(false);
+      setSelectedKeysState(new Set([key]));
+    });
+  }, [currentUser, enqueueLineOp, items, itemsLoadError, itemsLoading, ownerKey, selectedKeys]);
 
   const updateQty = useCallback(async (index: number, qty: number) => {
     const item = items[index];
@@ -352,7 +417,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <CartContext.Provider
-      value={{ items, itemsLoading, itemsLoadError, reloadItems, count, activities, activitiesReady, activitiesFailed, reloadActivities, selectedKeys, selectedItems, toggleSelected, setAllSelected, setGroupSelected, setSelectedKeys: replaceSelectedKeys, addItem, updateQty, removeItem, removeItems, updateStayDetails, clear, totals }}
+      value={{ items, itemsLoading, itemsLoadError, reloadItems, count, activities, activitiesReady, activitiesFailed, reloadActivities, selectedKeys, selectedItems, toggleSelected, setAllSelected, setGroupSelected, setSelectedKeys: replaceSelectedKeys, addItem, buyNow, updateQty, removeItem, removeItems, updateStayDetails, clear, totals }}
     >
       {children}
     </CartContext.Provider>

@@ -14,6 +14,7 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/components/providers/auth", () => ({
   useAuth: () => ({ currentUser: null, capabilities: {}, refreshUser: vi.fn() }),
 }));

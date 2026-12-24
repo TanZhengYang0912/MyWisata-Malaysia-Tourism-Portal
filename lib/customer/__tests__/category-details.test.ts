@@ -65,6 +65,12 @@ describe("getCategoryChips", () => {
     expect(chips.find((c) => c.label === "What to Bring")?.value).toBe("Water · Shoes");
   });
 
+  it("gives every chip its own key, so a page can leave out rows it already shows", () => {
+    const chips = getCategoryChips(makeActivity({ tags: ["a"], typeSlugs: ["nature"], attributes: { difficulty: "Easy" }, outlet: { ...makeActivity().outlet, address: "1 Jalan Satu", phone: "+60 1" } }));
+    expect(chips.map((chip) => chip.key)).toEqual(expect.arrayContaining(["_address", "_type", "_contact", "difficulty"]));
+    expect(new Set(chips.map((chip) => chip.key)).size).toBe(chips.length);
+  });
+
   it("falls back to the generic set for an unconfigured category", () => {
     const chips = getCategoryChips(makeActivity({ categorySlug: "some-future-category", typeSlugs: undefined, attributes: {} }));
     expect(chips.map((c) => c.label)).toEqual(expect.arrayContaining(["Hours", "Contact"]));
