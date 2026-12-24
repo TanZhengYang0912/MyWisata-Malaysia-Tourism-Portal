@@ -10,7 +10,8 @@ export type TripCheckoutAttempt = {
 
 export type TripCheckoutAttemptState =
   | { status: "ready"; attempt: TripCheckoutAttempt }
-  | { status: "expired"; attemptId: string };
+  | { status: "expired"; attemptId: string }
+  | { status: "changed"; attemptId: string };
 
 type AttemptStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -56,7 +57,9 @@ export function getTripCheckoutAttempt(
   if (stored !== null) {
     const existing = parseAttempt(stored);
     if (!existing) throw new Error("trip_checkout_attempt_invalid");
-    if (existing.lineKeys.length !== lineCount) throw new Error("trip_checkout_attempt_changed");
+    if (existing.lineKeys.length !== lineCount) {
+      return { status: "changed", attemptId: existing.attemptId };
+    }
     if (now - existing.createdAt >= TRIP_CHECKOUT_RECEIPT_RETENTION_MS) {
       return { status: "expired", attemptId: existing.attemptId };
     }

@@ -352,37 +352,48 @@ risk under the rules above.
 ### Post-Implementation Adversarial Reverse Audit
 
 Before finishing any new function, endpoint, webhook, background job, or SQL
-migration/RPC, run one focused read-only reverse audit specifically against the
-**new and modified code itself** (do not assume tests or happy-path verification
-prove safety). Check every applicable item below:
+migration/RPC, run one focused read-only reverse audit against **both the new/modified
+code and every unmodified sibling entry point that shares the same helper, lock,
+config, or table** (do not assume passing `tsc`, `lint`, or mocked unit tests
+proves safety). When a task changes payment state machines, authentication,
+authorization, RLS/RPC boundaries, or migrations, use an **independent read-only
+reviewer subagent** (`research` / `luna_worker`) before declaring completion rather
+than relying solely on self-review. Check every applicable item below:
 
-- **Live DB ACL Boundaries**: Verify actual Postgres privileges (`has_table_privilege`,
-  `has_column_privilege`, `has_function_privilege`) for `anon` and
-  `authenticated` on every created or modified table, view, column, and
-  `SECURITY DEFINER` RPC. Never rely on `REVOKE ... FROM PUBLIC` alone to strip
-  direct role grants, and never rely solely on in-function `auth.role()` guards
-  as an excuse to leave excess `EXECUTE` or table/column privileges in place.
-- **External State Machines & Manual Reconciliation**: Verify webhooks, refunds,
-  payouts, and admin/manual override actions against documented provider enums
-  and retry behavior (for example `requires_action`, partial/unknown states).
-  Never map catch-all `else` / unknown statuses straight to `failed` or trigger
-  balance releases/completions from local notes or non-null IDs without verifiable
-  provider finality, and never return `200` on unmatched webhooks without
-  metadata reconciliation or durable recovery queueing.
-- **Return-Value Error & Partial-Failure Ordering**: Verify database/SDK calls
-  (such as Supabase `.rpc()` and `.from()`) inspect returned `{ error }` values
-  rather than relying only on `try/catch` (which misses non-throwing `{ error }`
-  responses). Verify multi-step writes (audit logs, cooldowns, notifications,
-  emails) cannot lock out retries or introduce concurrent cooldown races when a
-  downstream step fails.
-- **Control-Flow (`IF` Nesting) & Query Bounds**: Inspect TypeScript and SQL/PLpgSQL
-  control flow for deeply nested `if`/`else` chains, catch-all `else` fallbacks,
-  unbounded `jsonb_agg` / collection reads, and silently truncated summary ranges
-  (e.g. `.range(0, 999)` undercounting queue totals). Prefer explicit state checks
-  and early returns/raises.
+- **Cross-Entry-Point & Sibling Consistency**: Trace webhooks, callbacks, crons,
+  cancel/finalizer routes, and client helpers that touch the same provider,
+  environment flag, lock lease, or table. Verify symmetric behavior across create,
+  resume, cancel, callback, and cron expiry (for example, callbacks must enforce the
+  same environment/livemode parity checks as prepare/reconciliation routes, and
+  explicit-cancel/creation-lease timeouts must not contradict DB lock rules).
+- **Live DB ACL, Overload, & Deploy-Order Parity**: Query live Postgres privileges
+  (`has_table_privilege`, `has_column_privilege`, `has_function_privilege`) for
+  `anon` and `authenticated`, plus active overloads (`pg_proc`) and migration
+  history on the linked target database (read-only). Never rely on `REVOKE ... FROM
+  PUBLIC` alone, verify private helper schemas (`app_private`) and old dropped
+  overloads, and explicitly flag app-to-DB signature changes that require pushing
+  migrations before deploying application code.
+- **External State Machines, Queue Starvation, & Manual Reconciliation**: Verify
+  webhooks, refunds, payouts, bill/session closures, and manual overrides against
+  documented provider responses—especially non-happy outcomes such as pre-request
+  rejection, already-expired/already-inactive bills, `requires_action`/pending, and
+  unknown results. Ensure `ORDER BY ... LIMIT N` cleanup crons cannot be starved
+  forever by unstamped `'unavailable'`/already-expired rows, and never map catch-all
+  `else`/unknown statuses straight to `failed` or bypass finality/ownership checks.
+- **Return-Value Error, Concurrency, & Partial-Failure Ordering**: Verify `.rpc()`
+  and `.from()` calls inspect both `{ data, error }` (including concurrent `'paid'`
+  statuses returned inside cancellation RPCs) rather than only `try/catch`. Verify
+  multi-step writes cannot permanently lock a recoverable session on pre-create error
+  or corrupt retries/cooldowns on partial failure.
+- **Control-Flow (`IF` Nesting), PL/pgSQL `NULL` Safety, & Query Bounds**: Inspect
+  TypeScript and PL/pgSQL control flow for `LEFT JOIN` / nullable boolean traps
+  (`NOT COALESCE(expr, FALSE)` so `NULL` never silently passes a check), catch-all
+  `else` fallbacks, unbounded collection reads, and truncated summary ranges. Prefer
+  explicit state checks and early returns/raises.
 - **Mock vs. Reality Disclosure**: When verification relies on mocked unit tests
-  or missing live provider traffic, explicitly report unverified runtime/ACL
-  assumptions instead of claiming full behavioral proof.
+  or missing live provider traffic, treat mocked tests only as contract checks,
+  report unverified sandbox/live-DB assumptions explicitly, and never present them
+  as live behavioral proof.
 
 ---
 

@@ -41,12 +41,10 @@ export async function PATCH(request: Request) {
   if (!saved) return apiFail('DB_ERROR', 'Unable to update profile identity', 500);
   const changed = saved.changed === true;
 
-  // Only a real identity change can alter profile-completion eligibility.
-  const { error: promoteErr } = changed ? await supabase.rpc('promote_to_profile_complete', {
+  // Retry profile-completion promotion even when identity is unchanged if not promoted yet.
+  const { error: promoteErr } = await supabase.rpc('promote_to_profile_complete', {
     p_user_id: user.id,
-  }) : { error: null };
-
-  // Promotion errors are non-fatal: other fields may not be complete yet
+  });
   const promoted = !promoteErr;
 
   return apiOk({ updated: true, changed, tier: saved.tier ?? null, promoted });

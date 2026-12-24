@@ -21,7 +21,10 @@ export async function GET(request: Request) {
   const offset = (filters.page - 1) * filters.pageSize;
 
   let query = db.from("audit_logs")
-    .select("id,actor_id,action,entity_type,entity_id,before_data,after_data,note,created_at", { count: "exact" });
+    .select(
+      "id,actor_id,action,entity_type,entity_id,before_data,after_data,note,created_at",
+      hasCursor ? undefined : { count: "exact" },
+    );
   if (filters.actorId) query = query.eq("actor_id", filters.actorId);
   if (filters.actionPrefix) {
     query = query.gte("action", filters.actionPrefix).lt("action", `${filters.actionPrefix}\uffff`);
@@ -71,33 +74,39 @@ export async function GET(request: Request) {
     if (isActiveGlobalSuperAdmin !== true) {
       return apiFail("FORBIDDEN", "Super Admin access required", 403);
     }
-    const { data: reviewEvents, error: reviewError } = await createServiceClient()
-      .from("kyc_review_events")
-      .select("submission_id,from_status,to_status,action,reason_category,created_at")
-      .in("submission_id", kycSubmissionIds);
-    if (reviewError) return apiFail("AUDIT_LOG_UNAVAILABLE", "Unable to load the Audit Log", 500);
-    for (const reviewEvent of reviewEvents ?? []) {
-      if (typeof reviewEvent.submission_id !== "string"
-          || typeof reviewEvent.action !== "string"
-          || typeof reviewEvent.created_at !== "string") continue;
-      kycReviews.set(
-        kycReviewKey(reviewEvent.submission_id, reviewEvent.action, reviewEvent.created_at),
-        reviewEvent,
-      );
-    }
   }
 
   const actorIds = [...new Set(rows.map((row) => row.actor_id).filter((id): id is string => typeof id === "string"))];
   const actorNames = new Map<string, string>();
-  if (actorIds.length > 0) {
-    const { data: actors } = await createServiceClient().from("users")
-      .select("id,full_name,display_name").in("id", actorIds);
-    for (const actor of actors ?? []) {
-      const name = typeof actor.display_name === "string" && actor.display_name.trim()
-        ? actor.display_name.trim()
-        : typeof actor.full_name === "string" && actor.full_name.trim() ? actor.full_name.trim() : null;
-      if (name) actorNames.set(actor.id, name);
-    }
+  const [reviewResult, actorResult] = await Promise.all([
+    kycSubmissionIds.length > 0
+      ? createServiceClient()
+        .from("kyc_review_events")
+        .select("submission_id,from_status,to_status,action,reason_category,created_at")
+        .in("submission_id", kycSubmissionIds)
+      : Promise.resolve({ data: null, error: null }),
+    actorIds.length > 0
+      ? createServiceClient()
+        .from("users")
+        .select("id,full_name,display_name")
+        .in("id", actorIds)
+      : Promise.resolve({ data: null, error: null }),
+  ]);
+  if (reviewResult.error) return apiFail("AUDIT_LOG_UNAVAILABLE", "Unable to load the Audit Log", 500);
+  for (const reviewEvent of reviewResult.data ?? []) {
+    if (typeof reviewEvent.submission_id !== "string"
+        || typeof reviewEvent.action !== "string"
+        || typeof reviewEvent.created_at !== "string") continue;
+    kycReviews.set(
+      kycReviewKey(reviewEvent.submission_id, reviewEvent.action, reviewEvent.created_at),
+      reviewEvent,
+    );
+  }
+  for (const actor of actorResult.data ?? []) {
+    const name = typeof actor.display_name === "string" && actor.display_name.trim()
+      ? actor.display_name.trim()
+      : typeof actor.full_name === "string" && actor.full_name.trim() ? actor.full_name.trim() : null;
+    if (name) actorNames.set(actor.id, name);
   }
 
   const items = rows.map((row) => {
@@ -134,8 +143,9 @@ export async function GET(request: Request) {
       createdAt: row.created_at,
     };
   });
-  const total = count ?? items.length;
-  const hasMore = hasCursor ? rawRows.length > filters.pageSize : offset + rows.length < total;
+  const total = hasCursor ? null : (count ?? items.length);
+  const totalPages = total === null ? null : Math.ceil(total / filters.pageSize);
+  const hasMore = hasCursor ? rawRows.length > filters.pageSize : offset + rows.length < (total ?? 0);
   const lastRow = hasMore && rows.length > 0 ? rows[rows.length - 1] : null;
   const nextCursor = lastRow
     ? { createdAt: lastRow.created_at, id: lastRow.id }
@@ -146,7 +156,7 @@ export async function GET(request: Request) {
     page: filters.page,
     pageSize: filters.pageSize,
     total,
-    totalPages: Math.ceil(total / filters.pageSize),
+    totalPages,
     nextCursor,
   });
 }

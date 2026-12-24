@@ -144,7 +144,7 @@ describe('POST /api/kyc/upload', () => {
     expect(serviceRpc).not.toHaveBeenCalledWith('mark_kyc_draft_submitted', expect.anything());
   });
 
-  it('submits a Chinese passport with one front page and finalizes without a back path', async () => {
+  it('submits a Chinese passport with both front and back pages', async () => {
     const owner = '11111111-1111-4111-8111-111111111111';
     const submissionId = '33333333-3333-4333-8333-333333333333';
     const operationId = '44444444-4444-4444-8444-444444444444';
@@ -154,10 +154,11 @@ describe('POST /api/kyc/upload', () => {
     const form = new FormData();
     for (const [key, value] of Object.entries({ ocrConsent: 'true', holderName: 'LI WEI MING', operationId, icNumber: 'EA1234567', docType: 'passport' })) form.set(key, value);
     form.set('frontFile', new File(['passport page'], 'passport.jpg', { type: 'image/jpeg' }));
+    form.set('backFile', new File(['passport back'], 'passport-back.jpg', { type: 'image/jpeg' }));
     const response = await POST(new Request('http://localhost/api/kyc/upload', { method: 'POST', body: form }));
     expect(response.status).toBe(201);
-    expect(upload).toHaveBeenCalledTimes(1);
-    expect(authenticatedRpc).toHaveBeenCalledWith('finalize_kyc_submission', expect.objectContaining({ p_back_path: null }));
+    expect(upload).toHaveBeenCalledTimes(2);
+    expect(authenticatedRpc).toHaveBeenCalledWith('finalize_kyc_submission', expect.objectContaining({ p_back_path: expect.stringContaining('/back.jpg') }));
   });
 
   it('rejects undecodable photos without superseding an earlier information request', async () => {

@@ -6,15 +6,15 @@ const input = {
   cleanTransformVersion: 'clean-v1',
   frontInputSha256: 'a'.repeat(64),
   frontCleanSha256: 'b'.repeat(64),
-  backInputSha256: null,
-  backCleanSha256: null,
+  backInputSha256: 'c'.repeat(64),
+  backCleanSha256: 'd'.repeat(64),
 };
 
 describe('KYC OCR observation source binding', () => {
-  it('builds a deterministic passport source revision with no back side', () => {
+  it('builds a deterministic passport source revision requiring both sides', () => {
     expect(buildKycOcrSourceRevision(input)).toMatch(/^[a-f0-9]{64}$/);
     expect(buildKycOcrSourceRevision(input)).toBe(buildKycOcrSourceRevision({ ...input }));
-    expect(() => buildKycOcrSourceRevision({ ...input, backCleanSha256: 'c'.repeat(64) })).toThrow('invalid_kyc_ocr_source');
+    expect(() => buildKycOcrSourceRevision({ ...input, backCleanSha256: null })).toThrow('invalid_kyc_ocr_source');
   });
 
   it('reuses an observation only when owner, draft, source, artifact and parser policy all match', () => {

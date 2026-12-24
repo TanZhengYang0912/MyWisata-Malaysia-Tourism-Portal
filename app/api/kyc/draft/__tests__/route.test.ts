@@ -112,16 +112,17 @@ describe('/api/kyc/draft', () => {
     expect(save).toMatchObject({ p_front_storage_path: `${owner}/drafts/${draftId}/front.jpg`, p_back_storage_path: `${owner}/drafts/${draftId}/back.jpg` });
   });
 
-  it('saves a Chinese passport draft with one page and no back-side object', async () => {
+  it('saves a Chinese passport draft with front and back pages', async () => {
     rpc.mockResolvedValueOnce({ data: [], error: null }).mockResolvedValueOnce({ data: [{ draft_id: draftId, version: 1, expires_at: '2026-11-02T01:00:00Z', changed: true }], error: null });
     const form = new FormData();
     form.set('draftId', draftId); form.set('documentType', 'passport'); form.set('holderName', 'LI WEI MING');
     form.set('frontFile', new File(['passport page'], 'passport.jpg', { type: 'image/jpeg' }));
+    form.set('backFile', new File(['passport back'], 'passport-back.jpg', { type: 'image/jpeg' }));
     const response = await POST(new Request('https://example.test/api/kyc/draft', { method: 'POST', body: form }));
     expect(response.status).toBe(200);
     const save = rpc.mock.calls.find(([name]) => name === 'save_kyc_draft_v2')?.[1];
-    expect(save).toMatchObject({ p_document_type: 'passport', p_back_storage_path: null, p_back_evidence_sha256: null });
-    expect(JSON.stringify(save)).not.toContain('/back.');
+    expect(save).toMatchObject({ p_document_type: 'passport' });
+    expect(save.p_back_storage_path).toContain('/back.');
   });
 
   it('cleans newly uploaded evidence when the save RPC returns no row', async () => {
@@ -129,10 +130,11 @@ describe('/api/kyc/draft', () => {
     const form = new FormData();
     form.set('draftId', draftId); form.set('documentType', 'passport'); form.set('holderName', 'LI WEI MING');
     form.set('frontFile', new File(['passport page'], 'passport.jpg', { type: 'image/jpeg' }));
+    form.set('backFile', new File(['passport back'], 'passport-back.jpg', { type: 'image/jpeg' }));
     const response = await POST(new Request('https://example.test/api/kyc/draft', { method: 'POST', body: form }));
     expect(response.status).toBe(503);
     expect(remove).toHaveBeenCalledOnce();
-    expect(remove.mock.calls[0][0]).toHaveLength(1);
+    expect(remove.mock.calls[0][0]).toHaveLength(2);
   });
 
   it('saves and recognizes each original photo in one request using clean bytes only for OCR', async () => {
@@ -145,16 +147,17 @@ describe('/api/kyc/draft', () => {
     form.set('intent','save_and_recognize'); form.set('operationId','44444444-4444-4444-8444-444444444444'); form.set('ocrConsent','true');
     form.set('draftId',draftId); form.set('documentType','passport'); form.set('holderName','LI WEI MING');
     form.set('frontFile',new File(['passport page'],'passport.jpg',{type:'image/jpeg'}));
+    form.set('backFile',new File(['passport back'],'passport-back.jpg',{type:'image/jpeg'}));
     const response=await POST(new Request('https://example.test/api/kyc/draft',{method:'POST',body:form}));
     expect(response.status).toBe(200);
-    expect(upload).toHaveBeenCalledTimes(1);
-    expect(Buffer.from(upload.mock.calls[0][1]).toString()).toBe('watermarked:passport page');
+    expect(upload).toHaveBeenCalledTimes(2);
+    expect(upload.mock.calls.map((call)=>Buffer.from(call[1]).toString()).sort()).toEqual(['watermarked:passport back','watermarked:passport page']);
     expect(extractKycPreviewFields).toHaveBeenCalledWith(expect.objectContaining({front:expect.objectContaining({bytes:expect.any(Uint8Array)})}));
     const ocrInput=vi.mocked(extractKycPreviewFields).mock.calls[0][0];
-    expect(Object.keys(ocrInput).sort()).toEqual(['documentType', 'front']);
+    expect(Object.keys(ocrInput).sort()).toEqual(['back', 'documentType', 'front']);
     expect(Buffer.from(ocrInput.front.bytes).toString()).toBe('clean:passport page');
     expect(rpc).toHaveBeenCalledWith('claim_kyc_draft_ocr_operation',expect.objectContaining({p_operation_id:'44444444-4444-4444-8444-444444444444'}));
-    expect(rpc).toHaveBeenCalledWith('register_kyc_draft_ocr_staging_paths',expect.objectContaining({p_storage_paths:[`${owner}/drafts/${draftId}/staging/44444444-4444-4444-8444-444444444444/front.jpg`]}));
+    expect(rpc).toHaveBeenCalledWith('register_kyc_draft_ocr_staging_paths',expect.objectContaining({p_storage_paths:[`${owner}/drafts/${draftId}/staging/44444444-4444-4444-8444-444444444444/front.jpg`,`${owner}/drafts/${draftId}/staging/44444444-4444-4444-8444-444444444444/back.jpg`]}));
     expect(rpc).toHaveBeenCalledWith('complete_kyc_draft_ocr_operation_v2',expect.objectContaining({p_status:'extracted',p_document_number_hmac:'a'.repeat(64)}));
     const body = await response.json();
     expect(body).toMatchObject({data:{draft:{id:draftId,version:1},preview:{holderName:'LI WEI MING',passportFieldEvidence:{holderName:'matched',documentNumber:'matched'}}}});
@@ -168,6 +171,7 @@ describe('/api/kyc/draft', () => {
     const form=new FormData(); form.set('intent','save_and_recognize'); form.set('operationId','44444444-4444-4444-8444-444444444444');
     form.set('ocrConsent','true'); form.set('draftId',draftId); form.set('documentType','passport'); form.set('holderName','LI WEI MING');
     form.set('frontFile',new File(['passport page'],'passport.jpg',{type:'image/jpeg'}));
+    form.set('backFile',new File(['passport back'],'passport-back.jpg',{type:'image/jpeg'}));
     const response=await POST(new Request('https://example.test/api/kyc/draft',{method:'POST',body:form}));
     expect(response.status).toBe(409); expect(upload).not.toHaveBeenCalled();
   });
@@ -196,6 +200,7 @@ describe('/api/kyc/draft', () => {
     const form=new FormData(); form.set('intent','save_and_recognize'); form.set('operationId','44444444-4444-4444-8444-444444444444');
     form.set('ocrConsent','true'); form.set('draftId',draftId); form.set('documentType','passport'); form.set('holderName','LI WEI MING');
     form.set('frontFile',new File(['passport page'],'passport.jpg',{type:'image/jpeg'}));
+    form.set('backFile',new File(['passport back'],'passport-back.jpg',{type:'image/jpeg'}));
     const response=await POST(new Request('https://example.test/api/kyc/draft',{method:'POST',body:form}));
     expect(response.status).toBe(503); expect(upload).not.toHaveBeenCalled();
   });
@@ -261,6 +266,7 @@ describe('/api/kyc/draft', () => {
     form.set('documentType', 'passport');
     form.set('holderName', 'LI WEI MING');
     form.set('frontFile', new File(['passport page'], 'passport.jpg', { type: 'image/jpeg' }));
+    form.set('backFile', new File(['passport back'], 'passport-back.jpg', { type: 'image/jpeg' }));
     const okRes = await POST(new Request('https://example.test/api/kyc/draft', { method: 'POST', body: form }));
     expect(okRes.status).toBe(200);
     const okBody = await okRes.json();
@@ -286,6 +292,7 @@ describe('/api/kyc/draft', () => {
     failForm.set('documentType', 'passport');
     failForm.set('holderName', 'LI WEI MING');
     failForm.set('frontFile', new File(['passport page'], 'passport.jpg', { type: 'image/jpeg' }));
+    failForm.set('backFile', new File(['passport back'], 'passport-back.jpg', { type: 'image/jpeg' }));
     const failRes = await POST(new Request('https://example.test/api/kyc/draft', { method: 'POST', body: failForm }));
     expect(failRes.status).toBe(429);
     const failBody = await failRes.json();
