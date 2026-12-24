@@ -28,7 +28,7 @@ vi.mock('@/lib/entitlements/server', () => ({ resolveEffectiveCapability: mocks.
 function queryResult(data: unknown, error: unknown = null) {
   const terminal = Promise.resolve({ data, error });
   const builder: Record<string, unknown> = {};
-  for (const method of ['select', 'eq', 'in', 'ilike', 'order', 'update']) {
+  for (const method of ['select', 'eq', 'in', 'ilike', 'order', 'limit', 'update']) {
     builder[method] = vi.fn(() => builder);
   }
   builder.maybeSingle = vi.fn(() => terminal);
