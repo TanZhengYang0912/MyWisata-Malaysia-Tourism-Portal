@@ -80,6 +80,7 @@ const approvedForwardMigrations = [
   "20261223150400_payout_event_read_for_reconciliation.sql",
   "20261223150500_fix_trip_function_runtime_errors.sql",
   "20261223150600_vendor_voucher_funded_by_its_vendor.sql",
+  "20261224120500_vendor_read_indexes_and_unread_count.sql",
 ];
 
 function migrationFiles() {
