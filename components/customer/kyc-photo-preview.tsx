@@ -47,8 +47,8 @@ export function KycPhotoPreview({
           type="button"
           disabled={disabled}
           onClick={() => onRemove()}
-          aria-label={t("actions.remove", { ns: "common", defaultValue: "Remove" })}
-          title={t("actions.remove", { ns: "common", defaultValue: "Remove" })}
+          aria-label={t("actions.clear", { ns: "common" })}
+          title={t("actions.clear", { ns: "common" })}
           className="absolute right-2 top-2 z-10 flex size-7 cursor-pointer items-center justify-center rounded-full border border-border bg-card/90 text-foreground shadow-sm backdrop-blur-sm transition-colors hover:border-destructive/60 hover:bg-destructive hover:text-destructive-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-60"
         >
           <X size={14} aria-hidden="true" />
