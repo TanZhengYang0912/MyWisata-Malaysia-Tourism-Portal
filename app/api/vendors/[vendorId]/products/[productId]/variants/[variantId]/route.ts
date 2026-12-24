@@ -13,17 +13,20 @@ async function writeVariant(request: Request, { params }: Props, deactivate: boo
   const access = await authorizeVendorProductWrite(vendorId);
   if (!access.ok) return access.response;
   const { serviceDb, outletIds, userId } = access.access;
-  const scoped = await getScopedProduct<{ id: string }>(serviceDb, vendorId, productId, outletIds, 'id,outlet_id');
-  if (scoped.error) return apiFail('DB_ERROR', 'Could not verify product scope', 503);
-  if (!scoped.outlet) return apiFail('NOT_FOUND', 'Product not found', 404);
-
   const parsed = deactivate
     ? { ok: true as const, data: { isActive: false } }
     : await parseBody(request, variantUpdateSchema);
   if (!parsed.ok) return parsed.response;
+  const { outletId, ...change } = { outletId: undefined, ...parsed.data };
+  if (outletId && !outletIds.includes(outletId)) return apiFail('FORBIDDEN', 'This outlet is outside your assigned scope', 403);
+
+  const scoped = await getScopedProduct<{ id: string }>(serviceDb, vendorId, productId, outletId ? [outletId] : outletIds, 'id,outlet_id');
+  if (scoped.error) return apiFail('DB_ERROR', 'Could not verify product scope', 503);
+  if (!scoped.outlet) return apiFail('NOT_FOUND', 'Product not found', 404);
+
   const { data, error } = await serviceDb.rpc('write_vendor_variant_atomic', {
     p_vendor: vendorId, p_actor: userId, p_outlet: scoped.outlet.id,
-    p_product: productId, p_variant: variantId, p_body: parsed.data,
+    p_product: productId, p_variant: variantId, p_body: change,
   });
   if (error?.message === 'vendor_scope_changed') return apiFail('FORBIDDEN', 'Outlet permission changed', 403);
   if (error?.message === 'variant_not_found') return apiFail('NOT_FOUND', 'Variant not found', 404);

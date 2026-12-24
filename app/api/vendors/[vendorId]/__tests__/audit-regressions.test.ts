@@ -170,8 +170,9 @@ describe('Audit P1/P2 API regressions', () => {
       select: vi.fn().mockReturnThis(),
       maybeSingle: vi.fn().mockResolvedValue({ data: { id: VENDOR_ID, status: 'pending' }, error: null }),
     });
+    const onboardingStatusGuard = vi.fn().mockResolvedValue({ error: null });
     const onboardingUpdate = vi.fn().mockReturnValue({
-      eq: vi.fn().mockResolvedValue({ error: null }),
+      eq: vi.fn().mockReturnValue({ neq: onboardingStatusGuard }),
     });
 
     const existingDoc = {
@@ -224,6 +225,8 @@ describe('Audit P1/P2 API regressions', () => {
       vendorStatus: 'pending',
     });
     expect(vendorUpdate).toHaveBeenCalledWith(expect.objectContaining({ status: 'pending' }));
+    // An approved business that adds a document must not fall back to "submitted".
+    expect(onboardingStatusGuard).toHaveBeenCalledWith('status', 'approved');
   });
 
   it('mints a fresh signed URL on demand when admin requests a single documentId', async () => {

@@ -5,7 +5,9 @@ import { signOutletIcalToken } from '@/lib/integrations/ical-token';
 const mocks = vi.hoisted(() => ({
   authorizeOutlet: vi.fn(),
   createServiceClient: vi.fn(),
+  slotsFrom: vi.fn(),
 }));
+const { slotsFrom } = mocks;
 
 vi.mock('@/lib/vendor-authorization', () => ({ authorizeOutlet: mocks.authorizeOutlet }));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: mocks.createServiceClient }));
@@ -31,8 +33,10 @@ function makeMockDb(outletRow: unknown, slotsData: unknown[] = []) {
           select: vi.fn().mockReturnValue({
             eq: vi.fn().mockReturnValue({
               neq: vi.fn().mockReturnValue({
-                order: vi.fn().mockReturnValue({
-                  limit: vi.fn().mockResolvedValue({ data: slotsData, error: null }),
+                gte: slotsFrom.mockReturnValue({
+                  order: vi.fn().mockReturnValue({
+                    limit: vi.fn().mockResolvedValue({ data: slotsData, error: null }),
+                  }),
                 }),
               }),
             }),
@@ -103,6 +107,9 @@ describe('GET /api/vendors/[vendorId]/outlets/[outletId]/calendar.ics', () => {
     expect(text).toContain('BEGIN:VCALENDAR');
     expect(text).toContain('Old Town Heritage Tour (12/20 Booked)');
     expect(text).toContain('UID:slot-100@mylawatan.my');
+    // Past slots must not use up the feed: only slots that have not ended are read.
+    expect(slotsFrom).toHaveBeenCalledWith('ends_at', expect.any(String));
+    expect(Math.abs(Date.parse(slotsFrom.mock.calls[0][1]) - Date.now())).toBeLessThan(60_000);
   });
 
   it('allows calendar subscription clients presenting a valid signed token for an active outlet', async () => {

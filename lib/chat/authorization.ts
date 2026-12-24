@@ -17,9 +17,14 @@ export async function accessibleChatThreadIds(
 
   const outletIds = [...new Set(others.map((thread) => thread.outlet_id))];
   const [owned, managed] = await Promise.all([
-    db.from('outlets').select('id,vendors!inner(owner_id)').in('id', outletIds).eq('vendors.owner_id', userId),
+    // outlets and vendors reference each other, so the embed must name its foreign key.
+    db.from('outlets').select('id,vendors!outlets_vendor_id_fkey!inner(owner_id)').in('id', outletIds).eq('vendors.owner_id', userId),
     db.from('outlet_managers').select('outlet_id').in('outlet_id', outletIds).eq('user_id', userId),
   ]);
+  // Access stays closed on a failed read, but it must not look like an ordinary refusal.
+  for (const { error } of [owned, managed]) {
+    if (error) console.error('[chat/authorization] participation lookup failed:', error.message);
+  }
   const participatingOutlets = new Set([
     ...(!owned.error ? (owned.data ?? []).map((outlet) => outlet.id) : []),
     ...(!managed.error ? (managed.data ?? []).map((manager) => manager.outlet_id) : []),

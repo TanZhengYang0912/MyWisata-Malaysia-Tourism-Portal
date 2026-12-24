@@ -60,7 +60,7 @@ describe('vendor notification event matrix', () => {
     expect(revoke).toContain("db.rpc('remove_existing_outlet_manager'");
     expect(revoke.indexOf("data.outcome !== 'removed'")).toBeLessThan(revoke.indexOf('void emitVendorNotification'));
     expect(revoke).toContain('recipientOverrides');
-    expect(read('app/api/vendors/[vendorId]/batch/route.ts')).toContain('error: updateError');
+    expect(read('app/api/vendors/[vendorId]/batch/route.ts')).toContain('if (batchFailed(result)) return');
   });
 
   it('keeps chat messages App-only in both directions', () => {

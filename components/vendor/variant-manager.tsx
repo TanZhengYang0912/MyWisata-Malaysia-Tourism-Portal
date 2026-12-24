@@ -15,7 +15,7 @@ interface VariantData {
   price_offset: number;
   is_default: boolean;
   sku: string | null;
-  inventory: { outlet_id?: string; quantity: number; reserved: number }[];
+  inventory: { outlet_id?: string; quantity: number; reserved: number; updated_at?: string | null }[];
 }
 
 interface Props {
@@ -88,15 +88,33 @@ export default function VariantManager({
     } catch { showFeedback('error', t('variants.archiveTryAgain')); }
   }
 
-  async function handleInventoryUpdate(variantId: string, currentQty: number) {
-    const newQty = await prompt(t('variants.quantityPrompt'), String(currentQty));
+  async function handleInventoryUpdate(variant: VariantData) {
+    const current = inventoryFor(variant);
+    const outletId = current?.outlet_id ?? selectedOutletId;
+    const newQty = await prompt(t('variants.quantityPrompt'), String(current?.quantity ?? 0));
     if (newQty === null) return;
-    const qty = parseInt(newQty, 10);
-    if (isNaN(qty) || qty < 0) { await alert(t('variants.invalidQuantity')); return; }
+    if (!/^\d+$/.test(newQty.trim())) { await alert(t('variants.invalidQuantity')); return; }
+    const qty = Number(newQty.trim());
+    if (current && qty === current.quantity) return;
 
     try {
-      const response = await fetch(`/api/vendors/${vendorId}/products/${productId}/variants/${variantId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ quantity: qty }) });
-      if (!response.ok) { const payload = await response.json().catch(() => ({})); showFeedback('error', payload.error?.message || t('variants.inventoryFailed')); return; }
+      const response = await fetch(`/api/vendors/${vendorId}/products/${productId}/variants/${variant.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        // The expected values make the server refuse a count typed over stock that sold meanwhile.
+        body: JSON.stringify({
+          quantity: qty,
+          ...(outletId ? { outletId } : {}),
+          ...(current ? { expectedReserved: current.reserved } : {}),
+          ...(current?.updated_at ? { expectedUpdatedAt: current.updated_at } : {}),
+        }),
+      });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({}));
+        showFeedback('error', payload.error?.message || t('variants.inventoryFailed'));
+        if (response.status === 409) onUpdate();
+        return;
+      }
       showFeedback('success', t('variants.inventoryUpdated')); onUpdate();
     } catch { showFeedback('error', t('variants.inventoryTryAgain')); }
   }
@@ -160,10 +178,10 @@ export default function VariantManager({
                       {v.is_default && <span className="rounded-full bg-primary/[0.08] px-2 py-0.5 text-[10px] font-semibold text-primary dark:bg-primary/20">{t('variants.default')}</span>}
                     </div>
                   </td>
-                  <td className="px-4 py-3.5 text-right tabular-nums text-foreground">{formatMYR(Math.abs(v.price_offset))}</td>
+                  <td className="px-4 py-3.5 text-right tabular-nums text-foreground">{v.price_offset > 0 ? '+' : v.price_offset < 0 ? '−' : ''}{formatMYR(Math.abs(v.price_offset))}</td>
                   {!requiresBooking && (
                     <td className="px-4 py-3.5 text-right tabular-nums">
-                      {readOnly ? <span className="font-medium text-foreground">{inventoryFor(v)?.quantity ?? 0}</span> : <button type="button" onClick={() => handleInventoryUpdate(v.id, inventoryFor(v)?.quantity ?? 0)} className="inline-flex cursor-pointer items-center rounded-full px-2 py-0.5 font-semibold text-primary transition-[background-color,scale] duration-150 hover:bg-primary/10 active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 motion-reduce:active:scale-100">{inventoryFor(v)?.quantity ?? 0}</button>}
+                      {readOnly ? <span className="font-medium text-foreground">{inventoryFor(v)?.quantity ?? 0}</span> : <button type="button" onClick={() => handleInventoryUpdate(v)} className="inline-flex cursor-pointer items-center rounded-full px-2 py-0.5 font-semibold text-primary transition-[background-color,scale] duration-150 hover:bg-primary/10 active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 motion-reduce:active:scale-100">{inventoryFor(v)?.quantity ?? 0}</button>}
                       <span className="ml-1.5 text-xs text-muted-foreground">{t('variants.reservedQuantity', { quantity: inventoryFor(v)?.reserved ?? 0 })}</span>
                     </td>
                   )}

@@ -10,7 +10,7 @@ import { POST } from '../route';
 
 const params = Promise.resolve({ vendorId: 'vendor', orderItemId: 'item' });
 
-function prepare(status: 'pending' | 'ready', scanned: boolean, mode = 'dine_in') {
+function prepare(status: 'pending' | 'ready', scanned: boolean, mode = 'dine_in', refundRows: unknown[] = []) {
   const read = {
     select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(),
     single: vi.fn().mockResolvedValue({ data: {
@@ -25,7 +25,8 @@ function prepare(status: 'pending' | 'ready', scanned: boolean, mode = 'dine_in'
     select: vi.fn().mockReturnThis(), maybeSingle: vi.fn().mockResolvedValue({ data: { id: 'item' }, error: null }),
   };
   const related = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockResolvedValue({ data: [{ fulfil_status: 'fulfilled' }] }) };
-  from.mockReturnValueOnce(read).mockReturnValueOnce(write).mockReturnValueOnce(related);
+  const refunds = { select: () => ({ in: () => ({ in: async () => ({ data: refundRows, error: null }) }) }) };
+  from.mockReturnValueOnce(read).mockReturnValueOnce(refunds).mockReturnValueOnce(write).mockReturnValueOnce(related);
   return write;
 }
 
@@ -46,6 +47,14 @@ describe('food fulfilment from the order workspace', () => {
     expect(response.status).toBe(200);
     expect(write.update).toHaveBeenCalledWith(expect.objectContaining({ fulfil_status: 'fulfilled' }));
     expect(write.in).toHaveBeenCalledWith('fulfil_status', ['pending', 'ready']);
+  });
+
+  it('does not hand over an order that has a refund request', async () => {
+    const write = prepare('pending', true, 'dine_in', [{ order_id: 'order' }]);
+    const response = await fulfil();
+    expect(response.status).toBe(409);
+    expect((await response.json()).error.code).toBe('REFUND_ACTIVE');
+    expect(write.update).not.toHaveBeenCalled();
   });
 
   it.each(['dine_in', 'takeaway'])('requires a QR scan for %s', async (mode) => {

@@ -7,6 +7,9 @@ interface Props {
   params: Promise<{ vendorId: string; outletId: string }>;
 }
 
+// One PostgREST page: the next 1000 upcoming slots.
+const MAX_FEED_SLOTS = 1000;
+
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request, { params }: Props) {
@@ -47,8 +50,9 @@ export async function GET(request: Request, { params }: Props) {
     .select('id, starts_at, ends_at, capacity, booked, status, products(name)')
     .eq('outlet_id', outletId)
     .neq('status', 'cancelled')
+    .gte('ends_at', new Date().toISOString())
     .order('starts_at', { ascending: true })
-    .limit(200);
+    .limit(MAX_FEED_SLOTS);
 
   if (slotsError) {
     return new Response('Unable to load calendar slots', { status: 500 });

@@ -19,6 +19,7 @@ import {
   isMissingProductTicketAdmissionSchemaError,
   resolveProductTicketAdmission,
 } from '@/lib/tickets/product-ticket-policy';
+import { readAllRows } from '@/lib/supabase/read-all';
 import { postgrestSearchTerm } from '@/lib/validation/postgrest-filter';
 import { isValidProductTypeSelection } from '@/lib/vendor/taxonomy';
 
@@ -271,30 +272,30 @@ export async function GET(request: Request, { params }: Props) {
           const safeQ = postgrestSearchTerm(q);
           statsQuery = statsQuery.or(`display_id.ilike.%${safeQ}%,name.ilike.%${safeQ}%,slug.ilike.%${safeQ}%`);
         }
-        if (typeof statsQuery?.limit === 'function') {
-          const { data: statusRows } = await statsQuery.limit(2000);
+        const orderedStats = statsQuery.order('id');
+        if (typeof orderedStats?.range === 'function') {
+          type StatusRow = {
+            status?: string | null;
+            review_status?: string | null;
+            requires_booking?: boolean | null;
+            product_type?: string | null;
+            outlet_id?: string | null;
+            outlets?: { id?: string; status?: string | null } | Array<{ id?: string; status?: string | null }> | null;
+            outlet_offers?: Array<{ outlet_id: string; status?: string | null; outlets?: { id?: string; status?: string | null } | Array<{ id?: string; status?: string | null }> | null }> | null;
+            product_variants?: Array<{ is_active?: boolean | null; inventory?: Array<{ outlet_id?: string | null; quantity?: number | null; reserved?: number | null; low_stock_threshold?: number | null }> | null }> | null;
+            };
+          const { data: statusRows } = await readAllRows<StatusRow>((from, to) => orderedStats.range(from, to));
           if (Array.isArray(statusRows)) {
             const allowedOutletIdSet = new Set(outletId ? [outletId] : access.access.outletIds);
             const counters = { active: 0, inactive: 0, archived: 0, pendingReview: 0, needsAttention: 0 };
-            for (const row of statusRows as Array<{
-              status?: string | null;
-              review_status?: string | null;
-              requires_booking?: boolean | null;
-              product_type?: string | null;
-              outlet_id?: string | null;
-              outlets?: { id?: string; status?: string | null } | Array<{ id?: string; status?: string | null }> | null;
-              outlet_offers?: Array<{ outlet_id: string; status?: string | null; outlets?: { id?: string; status?: string | null } | Array<{ id?: string; status?: string | null }> | null }> | null;
-              product_variants?: Array<{ is_active?: boolean | null; inventory?: Array<{ outlet_id?: string | null; quantity?: number | null; reserved?: number | null; low_stock_threshold?: number | null }> | null }> | null;
-            }>) {
+            for (const row of statusRows) {
               if (row.status === 'active') counters.active += 1;
               else if (row.status === 'archived') counters.archived += 1;
               else counters.inactive += 1;
               if (row.review_status === 'pending_review' || row.review_status === 'change_requested') {
                 counters.pendingReview += 1;
               }
-              if (row.requires_booking) {
-                counters.needsAttention += 1;
-              } else if (typeof row.product_type === 'string' && row.product_type !== 'digital') {
+              if (!row.requires_booking && typeof row.product_type === 'string' && row.product_type !== 'digital') {
                 const activeOutletIds = new Set<string>();
                 const directOutlet = Array.isArray(row.outlets) ? row.outlets[0] : row.outlets;
                 if (directOutlet?.id && allowedOutletIdSet.has(directOutlet.id) && directOutlet.status !== 'inactive') {

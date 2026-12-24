@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ authorizeVendor: vi.fn(), admit: vi.fn(), getOutletProductIds: vi.fn(), rows: {} as Record<string, Record<string, unknown>[]>, mutations: [] as string[] }));
 vi.mock('@/lib/vendor-authorization', () => ({ authorizeVendor: mocks.authorizeVendor }));
 vi.mock('@/lib/vendor/booking-checkin', () => ({ checkInBooking: mocks.admit }));
@@ -16,6 +16,11 @@ function db() {
       select: vi.fn().mockReturnThis(),
       eq(key: string, value: unknown) { filters.push(row => key.includes('.') ? (row[key.split('.')[0]] as Record<string, unknown>)?.[key.split('.')[1]] === value : row[key] === value); return query; },
       in(key: string, values: unknown[]) { filters.push(row => key.includes('.') ? values.includes((row[key.split('.')[0]] as Record<string, unknown>)?.[key.split('.')[1]]) : values.includes(row[key])); return query; },
+      order: vi.fn().mockReturnThis(),
+      range(from: number, to: number) {
+        const rows = (mocks.rows[table] || []).filter(row => filters.every(filter => filter(row)));
+        return Promise.resolve({ data: rows.slice(from, Math.min(to + 1, from + 1000)), error: null });
+      },
       update: vi.fn(() => { mutation = true; return query; }),
       then(resolve: (value: unknown) => unknown) {
         const rows = (mocks.rows[table] || []).filter(row => filters.every(filter => filter(row)));
@@ -126,5 +131,37 @@ it('allows closing a pending outlet while preserving vendor scope', async () => 
   expect(mocks.mutations).toEqual([assigned]);
   expect((await response.json()).data).toMatchObject({
     requested: 2, updated: 1, skipped: 1, skippedIds: [foreign],
+  });
+});
+
+describe('order batch fulfilment', () => {
+  const item = (id: string, overrides: Record<string, unknown> = {}) => ({
+    id, order_id: `order-${id}`, vendor_id: 'vendor', outlet_id: assigned, fulfil_status: 'pending',
+    retail_qr_scanned_at: '2026-12-20T01:00:00Z', food_qr_scanned_at: null, food_fulfilment_mode: null,
+    created_at: '2026-12-20T00:00:00Z', products: { requires_booking: false, product_type: 'product', categories: { slug: 'retail' } },
+    orders: { status: 'paid' }, ...overrides,
+  });
+  const selectAll = () => POST(new Request('http://localhost/batch', { method: 'POST', body: JSON.stringify({
+    entity: 'orders', action: 'fulfilled', ids: [], selectAllFiltered: true, filters: { fulfilStatus: 'attention' },
+  }) }), { params: Promise.resolve({ vendorId: 'vendor' }) });
+
+  it('fulfils pending and ready items when everything needing attention is selected', async () => {
+    mocks.rows.order_items = [item('a'), item('b', { fulfil_status: 'ready' }), item('c', { fulfil_status: 'fulfilled' }), item('d', { orders: { status: 'cancelled' } })];
+    const response = await selectAll();
+    expect(response.status).toBe(200);
+    expect(mocks.mutations).toEqual(['a', 'b']);
+  });
+
+  it('leaves out orders with an open refund request', async () => {
+    mocks.rows.order_items = [item('a'), item('b')];
+    mocks.rows.refunds = [{ order_id: 'order-a', status: 'pending' }, { order_id: 'order-b', status: 'rejected' }];
+    const response = await selectAll();
+    expect(mocks.mutations).toEqual(['b']);
+    expect((await response.json()).data).toMatchObject({ updated: 1, skipped: 1, skippedIds: ['a'] });
+  });
+
+  it('reaches items past the 1000-row response limit', async () => {
+    mocks.rows.order_items = Array.from({ length: 1205 }, (_, index) => item(`i${index}`));
+    expect((await (await selectAll()).json()).data).toMatchObject({ requested: 1205, updated: 1205 });
   });
 });

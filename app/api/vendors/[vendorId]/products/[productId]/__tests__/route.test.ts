@@ -442,6 +442,89 @@ describe('PATCH vendor product shared outlet scope', () => {
     expect(inventoryUpdate).toEqual({ low_stock_threshold: 2 });
   });
 
+  describe('stock edits', () => {
+    function setupStock(inventory: { quantity: number; reserved: number }, status = 'active', written: unknown = { id: 'inventory' }, otherVariantStock = 0) {
+      let stockReads = 0;
+      const product = {
+        id: productId, outlet_id: assignedOutletId, product_type: 'product', requires_booking: false, name: 'Kaya',
+        review_status: 'approved', status, updated_at: '2026-12-11T00:00:00Z',
+        ticket_entry_policy: 'single_entry', ticket_entry_limit: 1, ticket_validity_days: null, categories: { slug: 'retail' },
+      };
+      const productQuery = {
+        select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), or: vi.fn().mockReturnThis(), update: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({ data: product, error: null }),
+      };
+      const variantQuery = {
+        select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({ data: { id: 'variant' }, error: null }),
+        then: (resolve: (value: unknown) => unknown) => Promise.resolve({
+          // First read is the stock before saving, the next one after it.
+          data: [
+            { is_active: true, inventory: [stockReads++ === 0 && status === 'inactive' ? inventory : { quantity: 50, reserved: 0 }] },
+            { is_active: true, inventory: [{ quantity: otherVariantStock, reserved: 0 }] },
+          ],
+          error: null,
+        }).then(resolve),
+      };
+      const inventoryRead = {
+        select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({ data: { ...inventory, low_stock_threshold: 5 }, error: null }),
+      };
+      const inventoryWrite = {
+        update: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), select: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({ data: written, error: null }),
+      };
+      let inventoryCalls = 0;
+      mocks.from.mockImplementation((table: string) => table === 'products' ? productQuery
+        : table === 'product_variants' ? variantQuery : inventoryCalls++ === 0 ? inventoryRead : inventoryWrite);
+      return { productQuery, inventoryWrite };
+    }
+    const patch = (body: unknown) => PATCH(
+      new Request('http://localhost', { method: 'PATCH', body: JSON.stringify(body) }),
+      { params: Promise.resolve({ vendorId, productId }) },
+    );
+
+    it('adds units held by open checkouts on top of the available stock entered', async () => {
+      const { inventoryWrite } = setupStock({ quantity: 10, reserved: 3 });
+      expect((await patch({ availableStock: 20, expectedAvailableStock: 7 })).status).toBe(200);
+      expect(inventoryWrite.update).toHaveBeenCalledWith(expect.objectContaining({ quantity: 23 }));
+      expect(inventoryWrite.eq).toHaveBeenCalledWith('quantity', 10);
+      expect(inventoryWrite.eq).toHaveBeenCalledWith('reserved', 3);
+    });
+
+    it('saves nothing when stock sold while the form was open', async () => {
+      const { productQuery, inventoryWrite } = setupStock({ quantity: 8, reserved: 0 });
+      const response = await patch({ name: 'Kaya Jam', availableStock: 20, expectedAvailableStock: 10 });
+      expect(response.status).toBe(409);
+      expect((await response.json()).error.code).toBe('INVENTORY_CONFLICT');
+      expect(productQuery.update).not.toHaveBeenCalled();
+      expect(inventoryWrite.update).not.toHaveBeenCalled();
+    });
+
+    it('reports a sale that lands between the check and the write', async () => {
+      setupStock({ quantity: 10, reserved: 0 }, 'active', null);
+      expect((await patch({ availableStock: 20, expectedAvailableStock: 10 })).status).toBe(409);
+    });
+
+    it('does not republish a listing that was hidden while it had stock', async () => {
+      const { productQuery } = setupStock({ quantity: 10, reserved: 0 }, 'inactive');
+      expect((await patch({ availableStock: 20 })).status).toBe(200);
+      expect(productQuery.update).not.toHaveBeenCalled();
+    });
+
+    it('does not republish a hidden listing whose other option still had stock', async () => {
+      const { productQuery } = setupStock({ quantity: 0, reserved: 0 }, 'inactive', { id: 'inventory' }, 4);
+      expect((await patch({ availableStock: 20 })).status).toBe(200);
+      expect(productQuery.update).not.toHaveBeenCalled();
+    });
+
+    it('publishes a sold-out listing again once it is restocked', async () => {
+      const { productQuery } = setupStock({ quantity: 0, reserved: 0 }, 'inactive');
+      expect((await patch({ availableStock: 20 })).status).toBe(200);
+      expect(productQuery.update).toHaveBeenCalledWith({ status: 'active' });
+    });
+  });
+
   it('rejects enabling requiresBooking on a non-bookable product or switching a bookable activity to product without disabling booking', async () => {
     const retailQuery = {
       select: vi.fn().mockReturnThis(),

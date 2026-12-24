@@ -39,9 +39,9 @@ describe("vendor order actions UI contract", () => {
     expect(source).toContain('flex items-center justify-end gap-2');
     expect(source).toContain('aria-label={`${t("ui.orders.viewDetails")} ${displayOrderId}`}');
     expect(source).toContain("overflow-x-auto");
-    expect(source).toContain("xl:min-w-[1000px]");
+    expect(source).toContain("xl:min-w-[912px]");
     expect(source).toContain("xl:grid-cols-[32px_minmax(140px,1.2fr)");
-    expect(source).toContain("_170px]");
+    expect(source).toContain("_132px]");
     // The two stacked full-width buttons per row are gone.
     expect(source).not.toContain("xl:max-w-[14rem] xl:justify-self-center");
     expect(source).not.toContain("pl-[4.25rem]");

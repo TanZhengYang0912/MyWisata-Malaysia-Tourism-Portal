@@ -20,6 +20,7 @@ import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
 import type { VendorAnalyticsSnapshot } from '@/lib/vendor/analytics';
 import { localizeVendorFallback } from '@/lib/vendor/localize-fallback';
 import { formatAnalyticsTrendBucket } from '@/lib/vendor/performance-ranking';
+import { outletShortName } from '@/lib/outlet-display';
 import { VendorShareAnalytics } from '@/components/vendor/vendor-share-analytics';
 import { useAuth } from '@/hooks/use-auth';
 import { DataFreshness } from '@/components/vendor/data-freshness';
@@ -69,11 +70,11 @@ export function VendorAnalyticsWorkspace({ data, generatedAt }: { data: VendorAn
   const localizedProducts = data.products.map((product) => ({
     ...product,
     name: localizeVendorFallback(product.name, t),
-    outletName: localizeVendorFallback(product.outletName, t),
+    outletName: localizeVendorFallback(outletShortName(product.outletName), t),
   }));
   const localizedOutlets = data.outlets.map((outlet) => ({
     ...outlet,
-    name: localizeVendorFallback(outlet.name, t),
+    name: localizeVendorFallback(outletShortName(outlet.name), t),
   }));
   const productScatter = localizedProducts.map((product) => ({ ...product, x: product.units, y: product.revenue, z: Math.max(40, product.reviews * 30) }));
   const weekdayLabels = [
@@ -177,7 +178,7 @@ export function VendorAnalyticsWorkspace({ data, generatedAt }: { data: VendorAn
             <SelectContent>
               <SelectItem value="__all__">{t('ui.analytics.controls.allOutlets')}</SelectItem>
               {data.outletsAvailable.map((outlet) => (
-                <SelectItem key={outlet.id} value={outlet.id}>{outlet.name}</SelectItem>
+                <SelectItem key={outlet.id} value={outlet.id}>{outletShortName(outlet.name)}</SelectItem>
               ))}
             </SelectContent>
           </Select>
@@ -210,7 +211,7 @@ export function VendorAnalyticsWorkspace({ data, generatedAt }: { data: VendorAn
             <SelectContent>
               <SelectItem value="__all__">{t('ui.analytics.controls.allOutlets')}</SelectItem>
               {data.outletsAvailable.map((outlet) => (
-                <SelectItem key={outlet.id} value={outlet.id}>{outlet.name}</SelectItem>
+                <SelectItem key={outlet.id} value={outlet.id}>{outletShortName(outlet.name)}</SelectItem>
               ))}
             </SelectContent>
           </Select>

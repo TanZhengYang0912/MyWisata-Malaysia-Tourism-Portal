@@ -6,6 +6,7 @@ import { Pagination } from '@/components/shared/pagination';
 import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
 import { formatDateTime } from '@/lib/i18n/format';
 import { getMalaysiaTodayDate } from '@/lib/datetime/malaysia';
+import { outletShortName } from '@/lib/outlet-display';
 import { BoxMinimalisticIcon } from '@solar-icons/react/linear/box-minimalistic';
 import { ClipboardCheckIcon } from '@solar-icons/react/linear/clipboard-check';
 import { DownloadMinimalisticIcon } from '@solar-icons/react/linear/download-minimalistic';
@@ -514,19 +515,19 @@ export default function VendorRedemptionsPage() {
             <table className="w-full min-w-[52rem] text-left text-sm">
               <thead className="border-b border-border bg-transparent text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
                 <tr>
-                  <th className="py-3.5 pl-2 pr-4">{t('ui.redemptions.table.type', 'Type')}</th>
-                  <th className="px-4 py-3.5">{t('ui.redemptions.table.item', 'Item & Code')}</th>
-                  {outlets.length > 1 && <th className="px-4 py-3.5">{t('ui.redemptions.table.outlet', 'Outlet')}</th>}
-                  <th className="px-4 py-3.5">{t('ui.redemptions.table.customer', 'Customer')}</th>
-                  <th className="px-4 py-3.5">{t('ui.redemptions.table.verifiedBy', 'Verified By')}</th>
-                  <th className="py-3.5 pl-4 pr-2">{t('ui.redemptions.table.time', 'Time')}</th>
+                  <th className="py-3.5 pl-2 pr-2.5">{t('ui.redemptions.table.type', 'Type')}</th>
+                  <th className="px-2.5 py-3.5">{t('ui.redemptions.table.item', 'Item & Code')}</th>
+                  {outlets.length > 1 && <th className="px-2.5 py-3.5">{t('ui.redemptions.table.outlet', 'Outlet')}</th>}
+                  <th className="px-2.5 py-3.5">{t('ui.redemptions.table.customer', 'Customer')}</th>
+                  <th className="px-2.5 py-3.5">{t('ui.redemptions.table.verifiedBy', 'Verified By')}</th>
+                  <th className="py-3.5 pl-2.5 pr-2">{t('ui.redemptions.table.time', 'Time')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border text-foreground">
                 {records.map((r) => (
                   <tr key={r.id} className="vp-row-interactive">
                     {/* Type Badge */}
-                    <td className="whitespace-nowrap py-4.5 pl-2 pr-4">
+                    <td className="whitespace-nowrap py-4.5 pl-2 pr-2.5">
                       {r.kind === 'voucher' ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-200">
                           <TicketSaleIcon size={13} aria-hidden="true" />
@@ -556,9 +557,9 @@ export default function VendorRedemptionsPage() {
                     </td>
 
                     {/* Item & Code */}
-                    <td className="px-4 py-4.5">
+                    <td className="px-2.5 py-4.5">
                       <p className="font-semibold text-foreground">{r.item.name}</p>
-                      <div className="mt-1 flex items-center gap-1.5">
+                      <div className="mt-1 flex flex-wrap items-center gap-x-1.5">
                         <span className="whitespace-nowrap font-mono text-xs font-bold text-primary">
                           {r.item.code || '—'}
                         </span>
@@ -576,10 +577,10 @@ export default function VendorRedemptionsPage() {
 
                     {/* Outlet (multi-outlet only) */}
                     {outlets.length > 1 && (
-                      <td className="px-4 py-4.5">
+                      <td className="px-2.5 py-4.5">
                         <p className="flex items-center gap-1 font-medium text-foreground">
                           <Shop2Icon size={14} className="shrink-0 text-primary" aria-hidden="true" />
-                          <span>{r.outlet.name}</span>
+                          <span>{outletShortName(r.outlet.name)}</span>
                         </p>
                         <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
                           <MapPointIcon size={11} aria-hidden="true" />
@@ -589,28 +590,28 @@ export default function VendorRedemptionsPage() {
                     )}
 
                     {/* Customer */}
-                    <td className="px-4 py-4.5">
+                    <td className="px-2.5 py-4.5">
                       <div className="flex min-w-0 items-center gap-2.5">
                         <VendorCustomerAvatar
                           name={r.customer.name}
                           src={r.customer.avatarUrl}
                         />
-                        <div className="min-w-0">
+                        <div className="min-w-0 max-w-[8.5rem] 2xl:max-w-none">
                           <p className="truncate font-semibold text-foreground">{r.customer.name}</p>
-                          <p className="truncate text-xs text-muted-foreground">{r.customer.email}</p>
+                          <p className="truncate text-xs text-muted-foreground" title={r.customer.email ?? undefined}>{r.customer.email}</p>
                         </div>
                       </div>
                     </td>
 
                     {/* Verified By */}
-                    <td className="px-4 py-4.5">
+                    <td className="px-2.5 py-4.5">
                       {r.staff ? (
                         <div>
                           <p className="flex items-center gap-1 text-xs font-semibold text-foreground">
                             <UsersGroupRoundedIcon size={12} className="text-primary" aria-hidden="true" />
                             <span>{r.staff.name}</span>
                           </p>
-                          <p className="text-[11px] text-muted-foreground">{r.staff.email}</p>
+                          <p className="max-w-[8.5rem] truncate text-[11px] text-muted-foreground 2xl:max-w-none" title={r.staff.email ?? undefined}>{r.staff.email}</p>
                         </div>
                       ) : (
                         <span className="text-xs text-muted-foreground">{t('ui.redemptions.staffNotRecorded', 'Not recorded')}</span>
@@ -618,7 +619,7 @@ export default function VendorRedemptionsPage() {
                     </td>
 
                     {/* Time */}
-                    <td className="whitespace-nowrap py-4.5 pl-4 pr-2 text-xs font-medium text-gray-500 dark:text-muted-foreground">
+                    <td className="py-4.5 pl-2.5 pr-2 text-xs font-medium text-gray-500 dark:text-muted-foreground">
                       {formatDateTime(r.redeemedAt, locale, { timeZone: 'Asia/Kuala_Lumpur' })}
                     </td>
                   </tr>

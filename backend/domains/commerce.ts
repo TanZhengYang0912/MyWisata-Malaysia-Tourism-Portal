@@ -2,11 +2,9 @@ import { WITHDRAWAL_IN_PROGRESS_STATUSES } from "@/lib/wallet/withdrawal-display
 import type { SupabaseClient } from "@supabase/supabase-js";
 // Owner: Member 2/4 (Cart/Order/Booking/Wallet)
 import { supabase } from "@/backend/supabase";
-import { assertCartItemHasBackingRecord, canMergeCartItemLines, cartItemKey, cartTotals, sameStayDetails, unitPrice } from "@/backend/core/helpers";
+import { assertCartItemHasBackingRecord, canMergeCartItemLines, cartItemKey, sameStayDetails } from "@/backend/core/helpers";
 import { CartMutationError } from "@/lib/customer/guest-cart";
 import { emit } from "@/backend/core/events";
-import { getActivities, getVoucherByCode } from "./catalogue";
-import type { PaymentMethod } from "@/lib/constants";
 import type { Booking, CartItem, LegacyStayBookingDetails, Order, OrderItem, StayBookingDetails, WalletTransaction, WithdrawalRequest } from "@/backend/core/types";
 import { buildCustomerHistoryQuery, type CustomerHistoryFilters } from "@/lib/wallet/customer-transaction-filters";
 
@@ -446,136 +444,6 @@ export async function getSettledBookingsForUser(userId: string): Promise<Booking
     .order("created_at", { ascending: true });
   if (error) throw error;
   return (data as unknown as BookingRow[]).map(mapBooking).filter((b): b is Booking => b !== null);
-}
-
-/** Checkout: creates a PAID order from the current cart (or, if `selectedKeys` is
- * given, only the matching subset), snapshots items, generates bookings for
- * requiresBooking activities, and clears just those cart rows. */
-export async function createOrder(userId: string, voucherCode?: string, paymentMethod: PaymentMethod = "mock_card", selectedKeys?: string[]): Promise<Order> {
-  const fullCart = await getCart(userId);
-  const cart = selectedKeys ? fullCart.filter((item) => selectedKeys.includes(cartItemKey(item))) : fullCart;
-  const activities = await getActivities();
-  const voucher = voucherCode ? await getVoucherByCode(voucherCode) : undefined;
-  const totals = cartTotals(cart, activities, voucher);
-  const appliedVoucherCode = voucher && !totals.voucherError ? voucher.code : undefined;
-
-  const outletIds = [...new Set(cart.map((c) => activities.find((a) => a.id === c.activityId)?.outletId).filter(Boolean))] as string[];
-  const { data: outletRows } = await supabase.from("outlets").select("id,vendor_id").in("id", outletIds);
-  const vendorByOutlet = new Map((outletRows ?? []).map((o) => [o.id, o.vendor_id]));
-
-  const { data: orderRow, error: orderErr } = await supabase
-    .from("orders")
-    .insert({
-      user_id: userId,
-      status: "paid",
-      subtotal: totals.subtotal,
-      discount_amount: totals.discount,
-      total_amount: totals.total,
-      payment_method: paymentMethod,
-      voucher_code: appliedVoucherCode ?? null,
-      paid_at: new Date().toISOString(),
-    })
-    .select("*")
-    .single();
-  if (orderErr) throw orderErr;
-
-  // Compatibility path for the legacy demo helper. The customer checkout UI
-  // uses prepare_checkout/finalize_checkout now, but every order created here
-  // must still have an auditable payment row.
-  const { error: paymentErr } = await supabase.from("payments").insert({
-    order_id: orderRow.id,
-    method: paymentMethod,
-    amount: totals.total,
-    status: "succeeded",
-    processed_at: new Date().toISOString(),
-  });
-  if (paymentErr) throw paymentErr;
-
-  const cartProductIds = cart.map((item) => item.activityId);
-  const itemRows = cart.map((c) => {
-    const activity = activities.find((a) => a.id === c.activityId)!;
-    const variant = activity.variants.find((v) => v.id === c.variantId);
-    const lineUnitPrice = c.priceOverride ?? unitPrice(activity, c.variantId, c.qty, new Date(), cartProductIds);
-    return {
-      order_id: orderRow.id,
-      vendor_id: vendorByOutlet.get(activity.outletId) ?? null,
-      outlet_id: activity.outletId,
-      product_id: activity.id,
-      variant_id: c.variantId,
-      slot_id: c.slotId ?? null,
-      product_name: activity.name,
-      image_url: activity.image || null,
-      variant_name: variant?.label ?? "Standard",
-      unit_price: lineUnitPrice,
-      quantity: c.qty,
-      line_total: lineUnitPrice * c.qty,
-      fulfil_status: "fulfilled",
-    };
-  });
-
-  const { data: insertedItems, error: itemsErr } = await supabase.from("order_items").insert(itemRows).select("*");
-  if (itemsErr) throw itemsErr;
-
-  for (const item of cart) {
-    const activity = activities.find((candidate) => candidate.id === item.activityId);
-    if (!activity || activity.requiresBooking) continue;
-    // Inventory is keyed by (variant, outlet) — without the outlet this can
-    // decrement another outlet's stock for the same variant.
-    const { data: stockUpdated, error: stockError } = await supabase.rpc("decrement_inventory", { p_variant_id: item.variantId, p_quantity: item.qty, p_outlet_id: activity.outletId });
-    if (stockError || stockUpdated !== true) throw new Error("One or more products are out of stock.");
-  }
-
-  const bookingRows = insertedItems
-    .filter((item) => item.slot_id && activities.find((a) => a.id === item.product_id)?.requiresBooking)
-    .map((item) => ({
-      order_item_id: item.id,
-      slot_id: item.slot_id,
-      customer_id: userId,
-    }));
-  if (bookingRows.length > 0) {
-    const { error: bookingErr } = await supabase.from("bookings").insert(bookingRows);
-    if (bookingErr) throw bookingErr;
-  }
-
-  if (appliedVoucherCode && voucher) {
-    const { data: redeemed, error: redemptionError } = await supabase.rpc("redeem_voucher", {
-      p_voucher_id: voucher.id,
-      p_order_id: orderRow.id,
-      p_user_id: userId,
-      p_discount: totals.discount,
-    });
-    if (redemptionError || redeemed !== true) throw new Error("This voucher is no longer available.");
-  }
-
-  if (selectedKeys) await clearCartItems(userId, selectedKeys);
-  else await clearCart(userId);
-  emit("order.paid", { orderId: orderRow.id, userId, total: totals.total });
-
-  return {
-    id: orderRow.id,
-    userId,
-    items: cart.map((c) => {
-      const activity = activities.find((a) => a.id === c.activityId)!;
-      const variant = activity.variants.find((v) => v.id === c.variantId);
-      const lineUnitPrice = c.priceOverride ?? unitPrice(activity, c.variantId, c.qty, new Date(), cartProductIds);
-      return {
-        activityId: activity.id,
-        activityName: activity.name,
-        imageUrl: activity.image || undefined,
-        variantLabel: variant?.label ?? "Standard",
-        unitPrice: lineUnitPrice,
-        qty: c.qty,
-        outletId: activity.outletId,
-      };
-    }),
-    subtotal: totals.subtotal,
-    discount: totals.discount,
-    total: totals.total,
-    voucherCode: appliedVoucherCode,
-    status: "PAID",
-    createdAt: orderRow.created_at,
-    paymentMethod,
-  };
 }
 
 // ─── Withdrawals (P4 wallet governance) ────────────────────────────────────

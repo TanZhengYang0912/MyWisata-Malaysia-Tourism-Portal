@@ -25,12 +25,37 @@ export type DashboardPaymentSummary = {
   provider: DashboardPaymentProvider;
 };
 
+/**
+ * Select these with `order_settlements(*)`: naming `line_gross_sen` would fail on
+ * a database that does not have migration 20261223150600 yet.
+ */
+export type OrderSettlementAmount = {
+  gross_sen: number | string | null;
+  /** Settled sen per order line; a merchant's own voucher only lowers its own lines. */
+  line_gross_sen?: Record<string, number | string> | null;
+};
+
 export type DashboardRevenueLine = {
   id: string;
   order_id: string;
   line_total: number | string;
-  orders?: { subtotal?: number | string | null; total_amount?: number | string | null } | null;
+  orders?: {
+    subtotal?: number | string | null;
+    total_amount?: number | string | null;
+    order_settlements?: OrderSettlementAmount[] | null;
+  } | null;
 };
+
+/**
+ * What the vendors on an order are paid for. A platform voucher lowers what the
+ * customer pays (`total_amount`) but the platform covers the difference, so the
+ * settlement gross is higher and is the sales figure vendors must see.
+ */
+function vendorOrderTotal(order: DashboardRevenueLine['orders']): number {
+  const paid = Number(order?.total_amount);
+  const settled = (order?.order_settlements ?? []).reduce((sum, row) => sum + (Number(row.gross_sen) || 0), 0) / 100;
+  return Number.isFinite(paid) ? Math.max(paid, settled) : paid;
+}
 
 function paymentProviderKey(provider: string | null | undefined): DashboardPaymentProvider {
   const normalized = provider?.trim().toLowerCase();
@@ -87,9 +112,9 @@ export function classifyDashboardSale(orderStatus: string | null | undefined, pa
 }
 
 /**
- * Allocate the settled order total across the visible order lines by their
- * subtotal weight. This matches the vendor settlement's pro-rata discount
- * allocation while preserving cents across the lines in the current scope.
+ * Uses the settled amount of each line. Orders without a settlement (unpaid, or
+ * older records) fall back to an estimate: the order total across the visible
+ * lines by their subtotal weight, preserving cents.
  */
 export function allocateDashboardRevenue<T extends DashboardRevenueLine>(lines: T[]): Map<string, number> {
   const groups = new Map<string, T[]>();
@@ -97,8 +122,14 @@ export function allocateDashboardRevenue<T extends DashboardRevenueLine>(lines: 
 
   const revenue = new Map<string, number>();
   for (const orderLines of groups.values()) {
+    const settledSen: Record<string, number | string> = Object.assign({}, ...(orderLines[0]?.orders?.order_settlements ?? []).map((row) => row.line_gross_sen ?? {}));
+    if (orderLines.every((line) => settledSen[line.id] !== undefined)) {
+      for (const line of orderLines) revenue.set(line.id, Number(settledSen[line.id]) / 100);
+      continue;
+    }
+
     const subtotal = Number(orderLines[0]?.orders?.subtotal);
-    const totalAmount = Number(orderLines[0]?.orders?.total_amount);
+    const totalAmount = vendorOrderTotal(orderLines[0]?.orders);
     const weights = orderLines.map((line) => Math.max(0, Number(line.line_total) || 0));
     const visibleSubtotal = weights.reduce((sum, weight) => sum + weight, 0);
     if (!Number.isFinite(subtotal) || subtotal <= 0 || !Number.isFinite(totalAmount) || totalAmount < 0 || !visibleSubtotal) {
@@ -122,4 +153,16 @@ export function allocateDashboardRevenue<T extends DashboardRevenueLine>(lines: 
     for (const allocation of allocations) revenue.set(allocation.id, allocation.cents / 100);
   }
   return revenue;
+}
+
+/**
+ * One order's sales for the given lines, by the same rule as the Dashboard.
+ * Orders without a usable subtotal keep the plain line total.
+ */
+export function orderSalesTotal(lines: DashboardRevenueLine[]): number {
+  const itemsSen = lines.reduce((sum, line) => sum + Math.round(Number(line.line_total || 0) * 100), 0);
+  const order = lines[0]?.orders;
+  const hasTotals = Number(order?.subtotal) > 0 && order?.total_amount !== null && order?.total_amount !== undefined;
+  if (!hasTotals) return itemsSen / 100;
+  return [...allocateDashboardRevenue(lines).values()].reduce((sum, amount) => sum + Math.round(amount * 100), 0) / 100;
 }

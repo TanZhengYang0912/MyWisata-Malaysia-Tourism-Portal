@@ -7,6 +7,7 @@ import { fulfilSchema } from '@/lib/validation/vendor-schemas';
 import { authorizeVendor } from '@/lib/vendor-authorization';
 import { emitVendorNotification } from '@/lib/vendor-notifications/emit';
 import { canUseGenericFoodFulfilment } from '@/lib/food/generic-fulfil-policy';
+import { findOrdersWithActiveRefund } from '@/lib/orders/active-refund';
 
 interface Props { params: Promise<{ vendorId: string; orderItemId: string }> }
 
@@ -52,6 +53,12 @@ export async function POST(request: Request, { params }: Props) {
 
   if (item.fulfil_status !== 'pending' && item.fulfil_status !== 'ready') {
     return apiFail('INVALID_STATE', `Cannot fulfil: current status is ${item.fulfil_status}`, 400);
+  }
+
+  const refunds = await findOrdersWithActiveRefund(supabase, [item.order_id]);
+  if (refunds.error) return apiFail('DB_ERROR', 'Unable to verify the refund status', 500);
+  if (refunds.orderIds.has(item.order_id)) {
+    return apiFail('REFUND_ACTIVE', 'This order has a refund request, so it cannot be fulfilled', 409);
   }
 
   const updateData = { fulfil_status: newStatus, fulfilled_at: new Date().toISOString() };

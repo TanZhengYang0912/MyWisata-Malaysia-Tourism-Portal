@@ -93,6 +93,7 @@ describe('POST vendor booking check-in outlet scope', () => {
         eq: vi.fn().mockReturnThis(),
         maybeSingle: vi.fn().mockResolvedValue({ data: { status: 'paid' }, error: null }),
       };
+      if (table === 'refunds') return { select: () => ({ in: () => ({ in: async () => ({ data: [], error: null }) }) }) };
       return updateQuery;
     });
   });

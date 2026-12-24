@@ -46,6 +46,15 @@ export async function PATCH(request: Request, { params }: Props) {
   if (body.priceOverride !== undefined) updateData.price_override = body.priceOverride;
   if (body.status !== undefined) updateData.status = body.status;
   if (Object.keys(updateData).length === 0) return apiOk(existing);
+  // Checkout only sells `available` slots and marks one `full` at capacity, so a
+  // capacity change (or reopening a slot) must settle which of the two it is.
+  const nextStatus = body.status ?? existing.status;
+  const isStatusDerived = (body.capacity !== undefined || body.status !== undefined)
+    && (nextStatus === 'available' || (nextStatus === 'full' && body.status === undefined));
+  if (isStatusDerived) {
+    const isFull = Number(existing.booked ?? 0) >= Number(body.capacity ?? existing.capacity);
+    updateData.status = isFull ? 'full' : 'available';
+  }
 
   // Apply atomic database-level guards against concurrent bookings during PATCH.
   let updateQuery = supabase
@@ -53,6 +62,8 @@ export async function PATCH(request: Request, { params }: Props) {
     .update(updateData)
     .eq('id', slotId)
     .in('outlet_id', access.access.outletIds);
+  // The derived status is only true for the booking count it was read with.
+  if (isStatusDerived) updateQuery = updateQuery.eq('booked', existing.booked).eq('status', existing.status);
   if (body.capacity !== undefined) updateQuery = updateQuery.lte('booked', body.capacity);
   if (body.status === 'cancelled') updateQuery = updateQuery.eq('booked', 0);
 

@@ -25,6 +25,8 @@ function query(rows: Row[], calls: Array<[string, string, unknown]>) {
     order: (_field: string, _options?: unknown) => builder,
     or: (_filter: string) => builder,
     limit: (count: number) => { selected = selected.slice(0, count); return builder; },
+    // PostgREST answers at most 1000 rows, whatever range is asked for.
+    range: (from: number, to: number) => { selected = selected.slice(from, Math.min(to + 1, from + 1000)); return builder; },
     then: (resolve: (value: { data: Row[]; error: null }) => unknown) => Promise.resolve({ data: selected, error: null }).then(resolve),
   };
   return builder;

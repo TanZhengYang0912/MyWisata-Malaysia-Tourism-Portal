@@ -929,7 +929,7 @@
       },
       "dataNote": {
         "title": "Nota data:",
-        "description": "Hasil menggunakan item pesanan berbayar dan selesai. Paparan ini belum menjejaki paparan produk, pembatalan, bayaran balik, pelanggan berulang atau kapasiti."
+        "description": "Hasil menggunakan item pesanan berbayar dan selesai, termasuk bayaran ujian dan demo. Paparan ini belum menjejaki paparan produk, pembatalan, bayaran balik, pelanggan berulang atau kapasiti."
       },
       "empty": {
         "trend": "Tiada aktiviti pesanan diiktiraf dalam tempoh ini.",
@@ -1876,6 +1876,7 @@
       "bestVoucherSummary_other": "{{count}} penggunaan · Jualan RM{{revenue}} · diskaun RM{{discount}} · kesan bersih RM{{impact}}"
     },
     "settlement": {
+      "loadFailed": "Pendapatan pesanan tidak dapat dimuatkan. Baki anda tidak terjejas.",
       "simulated": "Bayaran ujian · tidak boleh dikeluarkan",
       "title": "Pendapatan pesanan",
       "description": "Bahagian anda bagi setiap pesanan yang dibayar, selepas komisen platform. Ditahan beberapa hari, kemudian dipindahkan ke baki boleh dikeluarkan.",
@@ -2432,6 +2433,7 @@
     "fallbacks": {
       "unknownOutlet": "Cawangan tidak diketahui",
       "unassignedOutlet": "Cawangan belum ditetapkan",
+      "multipleOutlets": "Beberapa cawangan",
       "unnamedExperience": "Pengalaman tanpa nama",
       "noPriorPeriodData": "Tiada data tempoh sebelumnya"
     }
@@ -2828,7 +2830,7 @@
     "aiUnavailable": "Cadangan AI belum tersedia.",
     "availability": "Ketersediaan",
     "stockSetupHint": "Senarai ini belum mempunyai persediaan inventori lengkap untuk outlet ini. Masukkan kuantiti sebenar untuk mencipta atau mengemas kini varian stok lalai dan rekodnya; stok tidak akan direka jika dibiarkan kosong.",
-    "variantStockHint": "Senarai ini mempunyai beberapa varian. Kemas kini stok setiap varian dalam bahagian Varian & inventori supaya setiap kuantiti kekal tepat.",
+    "variantStockHint": "Senarai ini mempunyai beberapa varian atau cawangan. Kemas kini setiap stok dalam bahagian Varian & inventori supaya setiap kuantiti kekal tepat.",
     "stockQuantityPlaceholder": "Masukkan kuantiti sebenar",
     "basePrice": "Harga Asas (RM) *",
     "capacityHint": "Cipta slot masa tepat daripada halaman Tempahan selepas menyimpan.",

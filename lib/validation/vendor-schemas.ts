@@ -389,6 +389,8 @@ export const productUpdateBaseSchema = productCreateBaseSchema.partial().omit({ 
   ticketEntryPolicy: productCreateBaseSchema.shape.ticketEntryPolicy.removeDefault().optional(),
   ticketEntryLimit: productCreateBaseSchema.shape.ticketEntryLimit.removeDefault().optional(),
   submissionMode: productCreateBaseSchema.shape.submissionMode.removeDefault().optional(),
+  /** Available stock the form was opened with, so a stale form cannot overwrite newer sales. */
+  expectedAvailableStock: z.number().int().min(0).max(999_999).optional(),
   typeSlugs: productTypeSlugsSchema.optional(),
   status: z.enum(['active', 'inactive', 'archived']).optional(),
 });
@@ -425,6 +427,8 @@ export const variantUpdateSchema = z.object({
   quantity: z.number().int().min(0).max(999_999).optional(), // inventory update
   expectedUpdatedAt: z.string().trim().min(1).max(64).optional(),
   expectedReserved: z.number().int().min(0).max(999_999).optional(),
+  /** Outlet whose stock is edited; needed when a listing is sold at several of the caller's outlets. */
+  outletId: uuid.optional(),
 }).strict();
 
 // ── Booking Slot ───────────────────────────────────────────

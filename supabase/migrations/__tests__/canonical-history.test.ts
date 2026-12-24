@@ -73,6 +73,13 @@ const approvedForwardMigrations = [
   "20261223040500_rls_staff_check_once_payments.sql",
   "20261223041000_rls_staff_check_once_chat.sql",
   "20261223041500_rls_staff_check_once_catalogue.sql",
+  "20261223150000_lock_customer_commerce_writes.sql",
+  "20261223150100_kyc_finalize_named_arguments.sql",
+  "20261223150200_refund_stock_and_admission_integrity.sql",
+  "20261223150300_vendor_read_performance.sql",
+  "20261223150400_payout_event_read_for_reconciliation.sql",
+  "20261223150500_fix_trip_function_runtime_errors.sql",
+  "20261223150600_vendor_voucher_funded_by_its_vendor.sql",
 ];
 
 function migrationFiles() {

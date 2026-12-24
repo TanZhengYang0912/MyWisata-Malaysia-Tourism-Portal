@@ -12,6 +12,7 @@ import { QuestionCircleIcon } from "@solar-icons/react/linear/question-circle";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { StatusBadge } from "@/components/ui/badge";
+import { localizeVendorFallback } from "@/lib/vendor/localize-fallback";
 import CompactThumbnail from "@/components/vendor/compact-thumbnail";
 import { Pagination as SharedPagination } from "@/components/shared/pagination";
 import BatchActionBar from "@/components/vendor/batch-action-bar";
@@ -76,7 +77,9 @@ interface VendorOrderData {
   users?:
     | { full_name?: string; email?: string; avatar_url?: string | null }
     | Array<{ full_name?: string; email?: string; avatar_url?: string | null }>;
+  /** What the vendor sells the items for after vouchers; matches the Dashboard and Wallet. */
   vendor_total: number;
+  vendor_items_subtotal: number;
   vendor_items: OrderItemData[];
   outlets_summary: string;
   vendor_fulfil_status: string;
@@ -625,8 +628,9 @@ export default function VendorOrdersPage() {
     let fulfilled = 0;
     let totalSales = 0;
     for (const order of items) {
+      if (order.status !== 'paid' && order.status !== 'completed') continue;
       const fulfilStatus = displayFulfilStatus(order.vendor_fulfil_status);
-      if (fulfilStatus === 'pending' || order.status === 'pending_payment') attention++;
+      if (fulfilStatus === 'pending') attention++;
       else if (fulfilStatus === 'fulfilled') fulfilled++;
       totalSales += Number(order.vendor_total) || 0;
     }
@@ -649,8 +653,8 @@ export default function VendorOrdersPage() {
     }
   }
   const tableGridClass = showOutletColumn
-    ? "xl:grid-cols-[32px_minmax(145px,1.1fr)_minmax(190px,1.5fr)_minmax(115px,0.9fr)_112px_112px_170px]"
-    : "xl:grid-cols-[32px_minmax(140px,1.2fr)_minmax(230px,1.8fr)_116px_116px_170px]";
+    ? "xl:grid-cols-[32px_minmax(145px,1.1fr)_minmax(190px,1.5fr)_minmax(100px,0.9fr)_96px_104px_132px]"
+    : "xl:grid-cols-[32px_minmax(140px,1.2fr)_minmax(230px,1.8fr)_104px_112px_132px]";
 
   function secondaryOrderStatusLabel(order: VendorOrderData): string | null {
     if (order.status === "pending_payment" || order.status === "refunded") {
@@ -732,7 +736,7 @@ export default function VendorOrdersPage() {
       { header: t("ui.orders.csv.customer"), accessor: (o) => customerFor(o).full_name || t("ui.bookings.guest") },
       { header: t("ui.orders.csv.email"), accessor: (o) => customerFor(o).email || "" },
       { header: t("ui.orders.csv.products"), accessor: (o) => o.product_summary },
-      { header: t("ui.orders.csv.outlets"), accessor: (o) => o.outlets_summary },
+      { header: t("ui.orders.csv.outlets"), accessor: (o) => localizeVendorFallback(o.outlets_summary, t) },
       { header: t("ui.orders.csv.total"), accessor: (o) => formatMYR(Number(o.vendor_total)) },
       { header: t("ui.orders.csv.fulfilmentStatus"), accessor: (o) => i18n.exists(`ui.status.${o.vendor_fulfil_status}`) ? t(`ui.status.${o.vendor_fulfil_status}`) : o.vendor_fulfil_status },
       { header: t("ui.orders.csv.orderStatus"), accessor: (o) => i18n.exists(`ui.status.${o.status}`) ? t(`ui.status.${o.status}`) : o.status },
@@ -1096,7 +1100,8 @@ export default function VendorOrdersPage() {
             ))}
           </div>
         ) : items.length === 0 ? (
-          <div className="px-6 py-16 text-center text-sm text-muted-foreground">
+          // A failed load is not an empty shop: the alert above already explains it.
+          error ? null : <div className="px-6 py-16 text-center text-sm text-muted-foreground">
             <BoxMinimalisticIcon
               className="mx-auto mb-3 opacity-30"
               size={34}
@@ -1280,7 +1285,7 @@ export default function VendorOrdersPage() {
                     </div>
                     {showOutletColumn && (
                       <p className="truncate text-xs text-muted-foreground">
-                        {order.outlets_summary}
+                        {localizeVendorFallback(order.outlets_summary, t)}
                       </p>
                     )}
                   </VendorMobileRecordCard>
@@ -1288,7 +1293,7 @@ export default function VendorOrdersPage() {
               })}
             </div>
             <div className="hidden overflow-x-auto xl:block">
-              <div className="xl:min-w-[1000px]">
+              <div className="xl:min-w-[912px]">
                 <div className={`hidden ${tableGridClass} items-center gap-4 border-b border-border bg-transparent px-2 py-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground xl:grid`}>
                   <div className="flex items-center">
                     <PageSelectionCheckbox
@@ -1409,7 +1414,7 @@ export default function VendorOrdersPage() {
                         </div>
                         {showOutletColumn && (
                           <p className="truncate text-xs text-muted-foreground">
-                            {order.outlets_summary}
+                            {localizeVendorFallback(order.outlets_summary, t)}
                           </p>
                         )}
                         <p className="whitespace-nowrap text-right text-sm font-semibold tabular-nums text-foreground">
@@ -1509,6 +1514,12 @@ export default function VendorOrdersPage() {
                   <p className="mt-1 font-semibold tabular-nums text-foreground">
                     {formatMYR(Number(selectedItem.vendor_total))}
                   </p>
+                  {Number(selectedItem.vendor_items_subtotal) !== Number(selectedItem.vendor_total) && (
+                    <p className="mt-0.5 flex flex-wrap gap-x-1.5 text-xs tabular-nums text-muted-foreground">
+                      <span>{t("transactions.itemsSubtotal")}</span>
+                      <span>{formatMYR(Number(selectedItem.vendor_items_subtotal))}</span>
+                    </p>
+                  )}
                 </div>
               </div>
               <div className="vp-stage-tint flex flex-col gap-3 rounded-[18px] p-4 sm:flex-row sm:items-center sm:justify-between">

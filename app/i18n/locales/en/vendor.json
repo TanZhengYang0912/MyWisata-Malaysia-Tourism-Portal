@@ -929,7 +929,7 @@
       },
       "dataNote": {
         "title": "Data note:",
-        "description": "Revenue uses paid and completed order items. Product views, cancellations, refunds, repeat customers and capacity are not tracked in this view."
+        "description": "Revenue uses paid and completed order items, including test and demo payments. Product views, cancellations, refunds, repeat customers and capacity are not tracked in this view."
       },
       "empty": {
         "trend": "No recognised order activity in this period.",
@@ -1876,6 +1876,7 @@
       "bestVoucherSummary_other": "{{count}} uses · RM{{revenue}} sales · RM{{discount}} discount · RM{{impact}} net impact"
     },
     "settlement": {
+      "loadFailed": "Order earnings could not be loaded. Your balance is not affected.",
       "simulated": "Test payment · not withdrawable",
       "title": "Order Earnings",
       "description": "Your share of each paid order, after the platform commission. Held for a few days, then moved to your withdrawable balance.",
@@ -2432,6 +2433,7 @@
     "fallbacks": {
       "unknownOutlet": "Unknown outlet",
       "unassignedOutlet": "Unassigned outlet",
+      "multipleOutlets": "Multiple outlets",
       "unnamedExperience": "Unnamed experience",
       "noPriorPeriodData": "No prior period data"
     }
@@ -2828,7 +2830,7 @@
     "aiUnavailable": "AI suggestions are not available yet.",
     "availability": "Availability",
     "stockSetupHint": "This listing has no complete inventory setup for this outlet. Enter the real quantity to create or update its default stock variant and record; leaving this blank will not invent stock.",
-    "variantStockHint": "This listing has multiple variants. Update stock for each variant in the Variants & inventory section so each quantity stays accurate.",
+    "variantStockHint": "This listing has several variants or outlets. Update each stock count in the Variants & inventory section so every quantity stays accurate.",
     "stockQuantityPlaceholder": "Enter actual quantity",
     "basePrice": "Base Price (RM) *",
     "capacityHint": "Create exact time slots from the Bookings page after saving.",

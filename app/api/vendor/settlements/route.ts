@@ -33,6 +33,11 @@ export async function GET(request: Request) {
   }
 
   const service = createServiceClient();
-  const [settlements, fee] = await Promise.all([getVendorSettlements(service, vendorId), getVendorFee(service, vendorId)]);
-  return apiOk({ ...settlements, fee });
+  try {
+    const [settlements, fee] = await Promise.all([getVendorSettlements(service, vendorId), getVendorFee(service, vendorId)]);
+    return apiOk({ ...settlements, fee });
+  } catch (error) {
+    console.error('[vendor-settlements] load failed:', error instanceof Error ? error.message : error);
+    return apiFail('DB_ERROR', 'Unable to load settlements', 500);
+  }
 }

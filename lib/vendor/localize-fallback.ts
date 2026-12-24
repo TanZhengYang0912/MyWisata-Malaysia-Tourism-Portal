@@ -3,6 +3,7 @@ type TranslateFn = (key: string) => string;
 const FALLBACK_KEY_BY_LABEL: Record<string, string> = {
   'unknown outlet': 'ui.fallbacks.unknownOutlet',
   'unassigned outlet': 'ui.fallbacks.unassignedOutlet',
+  'multiple outlets': 'ui.fallbacks.multipleOutlets',
   'unnamed experience': 'ui.fallbacks.unnamedExperience',
   'no prior period data': 'ui.fallbacks.noPriorPeriodData',
 };

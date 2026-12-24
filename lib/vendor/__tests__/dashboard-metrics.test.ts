@@ -1,3 +1,4 @@
+import type { OrderSettlementAmount } from '@/lib/vendor/dashboard-metrics';
 import { describe, expect, it } from 'vitest';
 import * as dashboardMetrics from '@/lib/vendor/dashboard-metrics';
 
@@ -93,6 +94,31 @@ describe('allocateDashboardRevenue', () => {
     ]);
 
     expect(revenue.get('line-visible')).toBe(16);
+  });
+
+  it('counts the platform-funded part of a voucher as vendor sales', () => {
+    // RM100 of goods, RM20 platform voucher: the customer pays RM80, vendors are settled on RM100.
+    const orders = { subtotal: 100, total_amount: 80, order_settlements: [{ gross_sen: 6000 }, { gross_sen: 4000 }] };
+    const revenue = allocateDashboardRevenue([
+      { id: 'line-a', order_id: 'order-1', line_total: 60, orders },
+      { id: 'line-b', order_id: 'order-1', line_total: 40, orders },
+    ]);
+
+    expect(revenue.get('line-a')).toBe(60);
+    expect(revenue.get('line-b')).toBe(40);
+  });
+
+  it('uses the settled amount of each line, so another vendor\'s voucher never lowers these sales', () => {
+    // RM74 order, RM6.40 off from the other vendor's own voucher.
+    const order_settlements: OrderSettlementAmount[] = [
+      { gross_sen: 1000, line_gross_sen: { mine: 1000 } },
+      { gross_sen: 5760, line_gross_sen: { theirs: 5760 } },
+    ];
+    const orders = { subtotal: 74, total_amount: 67.6, order_settlements };
+    expect(allocateDashboardRevenue([{ id: 'mine', order_id: 'order-1', line_total: 10, orders }]).get('mine')).toBe(10);
+    // An older settlement without a line split keeps the estimate.
+    const older = { ...orders, order_settlements: [{ gross_sen: 914, line_gross_sen: {} }, { gross_sen: 5846 }] };
+    expect(allocateDashboardRevenue([{ id: 'mine', order_id: 'order-1', line_total: 10, orders: older }]).get('mine')).toBe(9.14);
   });
 
   it('returns zero rather than inventing gross sales when order subtotal is unavailable', () => {

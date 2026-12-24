@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyOrderPlatformFeeFloor, getVendorSettlements, runVendorSettlementMaintenance } from '@/lib/vendor/settlement';
 
 function serviceFor(rows: unknown[], error: unknown = null) {
-  const order = vi.fn(async () => ({ data: error ? null : rows, error }));
+  const range = vi.fn(async (from: number, to: number) => ({ data: error ? null : rows.slice(from, Math.min(to + 1, from + 1000)), error }));
+  const order = vi.fn(() => ({ order, range }));
   const eq = vi.fn(() => ({ order }));
   const select = vi.fn(() => ({ eq }));
   return { service: { from: vi.fn(() => ({ select })) } as never, eq };
@@ -57,11 +58,17 @@ describe('getVendorSettlements', () => {
     expect(b.clearsInDays).toBeNull();
   });
 
-  it('scopes the query to the vendor and returns empty on error', async () => {
+  it('scopes the query to the vendor and never reports a failed read as RM0', async () => {
     const { service, eq } = serviceFor([], { message: 'boom' });
-    const result = await getVendorSettlements(service, 'vendor-9');
+    await expect(getVendorSettlements(service, 'vendor-9')).rejects.toThrow('boom');
     expect(eq).toHaveBeenCalledWith('vendor_id', 'vendor-9');
-    expect(result).toEqual({ totals: { pendingSen: 0, clearedSen: 0, lifetimePlatformFeesSen: 0 }, settlements: [] });
+  });
+
+  it('totals every settlement past the 1000-row response limit', async () => {
+    const { service } = serviceFor(Array.from({ length: 2300 }, (_, index) => row({ id: `s${index}`, vendor_net_sen: 100 })));
+    const result = await getVendorSettlements(service, 'vendor-1');
+    expect(result.settlements).toHaveLength(2300);
+    expect(result.totals.pendingSen).toBe(230_000);
   });
 });
 
@@ -87,7 +94,7 @@ it('counts a fee floor RPC failure in vendor maintenance', async () => {
       chain.eq = () => {
         if (table === 'order_settlements' && service.firstHoldQuery) {
           service.firstHoldQuery = false;
-          return Promise.resolve({ data: [{ order_id: 'order-1' }], error: null });
+          return { order: () => ({ range: async () => ({ data: [{ order_id: 'order-1' }], error: null }) }) };
         }
         return chain;
       };

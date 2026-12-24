@@ -20,7 +20,7 @@ describe("POST /api/vendors/[vendorId]/bookings/[bookingId]/checkin (Multi-Entry
   const bookingId = "33333333-3333-4333-8333-333333333333";
   const passId = "44444444-4444-4444-8444-444444444444";
 
-  function setupAuth({ policy = 'group_entry', entryLimit = 2, entriesUsed = 0, orderStatus = 'paid', slotStartsAt = null, passValidFrom = null, passValidUntil = null }: { policy?: 'single_entry' | 'group_entry' | 'multi_entry'; entryLimit?: number; entriesUsed?: number; orderStatus?: string; slotStartsAt?: string | null; passValidFrom?: string | null; passValidUntil?: string | null } = {}) {
+  function setupAuth({ policy = 'group_entry', entryLimit = 2, entriesUsed = 0, orderStatus = 'paid', slotStartsAt = null, passValidFrom = null, passValidUntil = null, activeRefund = false }: { policy?: 'single_entry' | 'group_entry' | 'multi_entry'; entryLimit?: number; entriesUsed?: number; orderStatus?: string; slotStartsAt?: string | null; passValidFrom?: string | null; passValidUntil?: string | null; activeRefund?: boolean } = {}) {
     const state = { entriesUsed, rpc: vi.fn() };
     vi.mocked(authorizeVendor).mockResolvedValue({
       ok: true,
@@ -119,6 +119,11 @@ describe("POST /api/vendors/[vendorId]/bookings/[bookingId]/checkin (Multi-Entry
                 }),
               };
             }
+            if (table === "refunds") {
+              const orderId = "55555555-5555-4555-8555-555555555555";
+              const refunds = Promise.resolve({ data: activeRefund ? [{ order_id: orderId }] : [], error: null });
+              return { select: () => ({ in: () => ({ in: () => refunds }) }) };
+            }
             if (table === "vendors") {
               return {
                 select: vi.fn().mockReturnValue({
@@ -170,6 +175,19 @@ describe("POST /api/vendors/[vendorId]/bookings/[bookingId]/checkin (Multi-Entry
     });
     return state;
   }
+
+  it("does not admit a ticket while its order has a refund request", async () => {
+    const state = setupAuth({ activeRefund: true });
+    const response = await POST(new Request(`http://localhost:3000/api/vendors/${vendorId}/bookings/${bookingId}/checkin`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    }), { params: Promise.resolve({ vendorId, bookingId }) });
+
+    expect(response.status).toBe(409);
+    expect((await response.json()).error.code).toBe("REFUND_ACTIVE");
+    expect(state.rpc).not.toHaveBeenCalled();
+  });
 
   it("admits partial entries for a group ticket and keeps status in_use", async () => {
     const state = setupAuth({ entryLimit: 3 });

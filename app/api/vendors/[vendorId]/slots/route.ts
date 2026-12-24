@@ -91,6 +91,9 @@ export async function POST(request: Request, { params }: Props) {
   if (!access.access.outletIds.includes(body.outletId)) {
     return apiFail('FORBIDDEN', 'This outlet is outside your assigned scope', 403);
   }
+  if (new Date(body.startsAt).getTime() <= Date.now()) {
+    return apiFail('SLOT_IN_PAST', 'Choose a start time in the future', 422);
+  }
 
   // Verify product requires booking and belongs to vendor (supports outlet-owned and shared multi-outlet offers).
   const { data: product, error: productError } = await supabase

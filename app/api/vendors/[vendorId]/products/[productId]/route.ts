@@ -21,11 +21,16 @@ import {
 interface Props { params: Promise<{ vendorId: string; productId: string }> }
 type StockVariant = { is_active: boolean; inventory?: { outlet_id?: string; quantity?: number | null; reserved?: number | null }[] };
 
+async function hasSellableStock(serviceDb: SupabaseClient, productId: string) {
+  const { data: variants, error } = await serviceDb.from('product_variants').select('is_active,inventory(quantity,reserved)').eq('product_id', productId);
+  if (error) throw error;
+  return ((variants || []) as StockVariant[]).some((variant) => variant.is_active && (variant.inventory ?? []).some((row) => Number(row.quantity || 0) - Number(row.reserved || 0) > 0));
+}
+
 async function refreshStockStatus(serviceDb: SupabaseClient, vendorId: string, productId: string) {
   const { data: product } = await serviceDb.from('products').select('requires_booking,product_type,review_status,status').eq('id', productId).eq('vendor_id', vendorId).maybeSingle();
   if (!product || product.requires_booking || product.product_type === 'digital') return;
-  const { data: variants } = await serviceDb.from('product_variants').select('is_active,inventory(quantity,reserved)').eq('product_id', productId);
-  const available = ((variants || []) as StockVariant[]).some((variant) => variant.is_active && (variant.inventory ?? []).some((row) => Number(row.quantity || 0) - Number(row.reserved || 0) > 0));
+  const available = await hasSellableStock(serviceDb, productId);
   const status = available && product.review_status === 'approved' ? 'active' : 'inactive';
   if (status === product.status || product.status === 'archived') return product.status;
   const { error } = await serviceDb.from('products').update({ status }).eq('id', productId).eq('vendor_id', vendorId)
@@ -179,6 +184,52 @@ export async function PATCH(request: Request, { params }: Props) {
   }
 
   const db = access.access.serviceDb;
+  const stockProductType = body.productType ?? existingProduct.product_type;
+  const requiresBooking = body.requiresBooking ?? existingProduct.requires_booking;
+  const editsStock = (body.availableStock !== undefined || body.lowStockThreshold !== undefined)
+    && !requiresBooking && stockProductType !== 'digital';
+  type InventorySnapshot = { quantity: number; reserved: number; low_stock_threshold: number | null };
+  let inventoryVariant: { id: string } | null = null;
+  let existingInventory: InventorySnapshot | null = null;
+  // A listing switched off while any option still had stock was hidden on purpose; restocking must not republish it.
+  let wasHiddenByVendor = false;
+  if (editsStock) {
+    // Read and check stock before anything is written, so a stale form saves nothing.
+    const { data: variant, error: variantError } = await db
+      .from('product_variants')
+      .select('id')
+      .eq('product_id', productId)
+      .eq('is_default', true)
+      .eq('is_active', true)
+      .maybeSingle();
+    if (variantError) return apiFail('DB_ERROR', 'Unable to load product stock variant.', 500);
+    inventoryVariant = variant;
+    if (inventoryVariant) {
+      const { data: inventory, error: inventoryReadError } = await db
+        .from('inventory')
+        .select('quantity,reserved,low_stock_threshold')
+        .eq('variant_id', inventoryVariant.id)
+        .eq('outlet_id', productOutlet.id)
+        .maybeSingle();
+      if (inventoryReadError) return apiFail('DB_ERROR', 'Unable to load product inventory.', 500);
+      existingInventory = inventory;
+    }
+    if (!existingInventory && body.availableStock === undefined) {
+      return apiFail('INVENTORY_SETUP_REQUIRED', 'Enter the actual stock quantity before configuring inventory.', 400);
+    }
+    if (existingProduct.status === 'inactive') {
+      try {
+        wasHiddenByVendor = await hasSellableStock(db, productId);
+      } catch {
+        return apiFail('DB_ERROR', 'Unable to load product stock.', 500);
+      }
+    }
+    const currentAvailable = existingInventory ? Math.max(0, existingInventory.quantity - existingInventory.reserved) : undefined;
+    if (body.availableStock !== undefined && body.expectedAvailableStock !== undefined
+      && currentAvailable !== undefined && currentAvailable !== body.expectedAvailableStock) {
+      return apiFail('INVENTORY_CONFLICT', `Stock changed to ${currentAvailable} while you were editing. Refresh and try again.`, 409, { currentAvailable });
+    }
+  }
   const newMedia: Array<{ vendor_id: string; outlet_id: string | null; product_id: string; url: string; alt_text: string; media_type: string; sort_order: number }> = [];
   if (body.gallery?.length) {
     const { data: existingMedia, error: mediaReadError } = await db.from('media_assets').select('url').eq('product_id', productId);
@@ -253,71 +304,54 @@ export async function PATCH(request: Request, { params }: Props) {
       didWrite = true;
     }
 
-    const stockProductType = body.productType ?? existingProduct.product_type;
-    const requiresBooking = body.requiresBooking ?? existingProduct.requires_booking;
-    if ((body.availableStock !== undefined || body.lowStockThreshold !== undefined) && !requiresBooking && stockProductType !== 'digital') {
-      const { data: variant, error: variantError } = await access.access.serviceDb
-        .from('product_variants')
-        .select('id')
-        .eq('product_id', productId)
-        .eq('is_default', true)
-        .eq('is_active', true)
-        .maybeSingle();
-      if (variantError) return apiFail('DB_ERROR', 'Unable to load product stock variant.', 500);
-
-      let inventoryVariant = variant;
-      if (!inventoryVariant && body.availableStock !== undefined) {
-        const { data: createdVariant, error: createVariantError } = await access.access.serviceDb
+    if (editsStock) {
+      if (!inventoryVariant) {
+        const { data: createdVariant, error: createVariantError } = await db
           .from('product_variants')
           .insert({ product_id: productId, name: 'Standard', price_offset: 0, is_default: true, is_active: true })
           .select('id')
           .single();
         if (createVariantError || !createdVariant) return apiFail('DB_ERROR', 'Unable to create the default stock variant.', 500);
         inventoryVariant = createdVariant;
+        didWrite = true;
       }
 
-      if (!inventoryVariant && body.lowStockThreshold !== undefined) {
-        return apiFail('INVENTORY_SETUP_REQUIRED', 'Enter the actual stock quantity before configuring inventory.', 400);
-      }
-
-      if (inventoryVariant) {
-        const { data: existingInventory, error: inventoryReadError } = await db
-          .from('inventory')
-          .select('quantity,low_stock_threshold')
-          .eq('variant_id', inventoryVariant.id)
-          .eq('outlet_id', productOutlet.id)
-          .maybeSingle();
-        if (inventoryReadError) return apiFail('DB_ERROR', 'Unable to load product inventory.', 500);
-        if (!existingInventory && body.availableStock === undefined) {
-          return apiFail('INVENTORY_SETUP_REQUIRED', 'Enter the actual stock quantity before configuring inventory.', 400);
-        }
-        const quantityChanged = body.availableStock !== undefined && existingInventory?.quantity !== body.availableStock;
-        const thresholdChanged = body.lowStockThreshold !== undefined && existingInventory?.low_stock_threshold !== body.lowStockThreshold;
-        if (quantityChanged || thresholdChanged) {
-          const inventoryWrite = db.from('inventory');
-          const { error: inventoryError } = existingInventory
-            ? await inventoryWrite.update({
-                ...(quantityChanged ? { quantity: body.availableStock } : {}),
-                ...(thresholdChanged ? { low_stock_threshold: body.lowStockThreshold } : {}),
-              }).eq('variant_id', inventoryVariant.id).eq('outlet_id', productOutlet.id)
-            : await inventoryWrite.insert({
-                variant_id: inventoryVariant.id,
-                outlet_id: productOutlet.id,
-                quantity: body.availableStock,
-                reserved: 0,
-                low_stock_threshold: body.lowStockThreshold ?? 5,
-              });
+      // Vendors enter what is available to sell; units held by open checkouts stay on top of it.
+      const nextQuantity = body.availableStock === undefined ? undefined : body.availableStock + (existingInventory?.reserved ?? 0);
+      const quantityChanged = nextQuantity !== undefined && existingInventory?.quantity !== nextQuantity;
+      const thresholdChanged = body.lowStockThreshold !== undefined && existingInventory?.low_stock_threshold !== body.lowStockThreshold;
+      if (quantityChanged || thresholdChanged) {
+        if (existingInventory) {
+          let inventoryUpdate = db.from('inventory').update({
+            ...(quantityChanged ? { quantity: nextQuantity, updated_at: new Date().toISOString() } : {}),
+            ...(thresholdChanged ? { low_stock_threshold: body.lowStockThreshold } : {}),
+          }).eq('variant_id', inventoryVariant!.id).eq('outlet_id', productOutlet.id);
+          if (quantityChanged) {
+            // Only write over the exact stock that was checked; a sale in between must not be undone.
+            inventoryUpdate = inventoryUpdate.eq('quantity', existingInventory.quantity).eq('reserved', existingInventory.reserved);
+          }
+          const { data: written, error: inventoryError } = await inventoryUpdate.select('id').maybeSingle();
+          if (inventoryError) return apiFail('DB_ERROR', 'Unable to update product inventory.', 500);
+          if (!written) return apiFail('INVENTORY_CONFLICT', 'Stock changed while you were editing. Other changes were saved; refresh and set the stock again.', 409);
+        } else {
+          const { error: inventoryError } = await db.from('inventory').insert({
+            variant_id: inventoryVariant!.id,
+            outlet_id: productOutlet.id,
+            quantity: nextQuantity,
+            reserved: 0,
+            low_stock_threshold: body.lowStockThreshold ?? 5,
+          });
           if (inventoryError?.code === '23505') return apiFail('INVALID_STATE', 'Stock was configured concurrently. Refresh and try again.', 409);
           if (inventoryError) return apiFail('DB_ERROR', 'Unable to update product inventory.', 500);
-          didWrite = true;
         }
-        if (body.availableStock !== undefined && body.status !== 'inactive' && body.submissionMode !== 'draft') {
-          try {
-            const stockStatus = await refreshStockStatus(db, vendorId, productId);
-            if (stockStatus) data = { ...data, status: stockStatus };
-          } catch {
-            return apiFail('DB_ERROR', 'Unable to refresh product stock status', 500);
-          }
+        didWrite = true;
+      }
+      if (quantityChanged && !wasHiddenByVendor && body.status !== 'inactive' && body.submissionMode !== 'draft') {
+        try {
+          const stockStatus = await refreshStockStatus(db, vendorId, productId);
+          if (stockStatus) data = { ...data, status: stockStatus };
+        } catch {
+          return apiFail('DB_ERROR', 'Unable to refresh product stock status', 500);
         }
       }
     }
