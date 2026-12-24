@@ -389,6 +389,8 @@ export const productUpdateBaseSchema = productCreateBaseSchema.partial().omit({ 
   ticketEntryPolicy: productCreateBaseSchema.shape.ticketEntryPolicy.removeDefault().optional(),
   ticketEntryLimit: productCreateBaseSchema.shape.ticketEntryLimit.removeDefault().optional(),
   submissionMode: productCreateBaseSchema.shape.submissionMode.removeDefault().optional(),
+  /** RM0 passes here because free listings must stay editable; the route and form check it against the current price. */
+  basePrice: rmMoney.optional(),
   /** Available stock the form was opened with, so a stale form cannot overwrite newer sales. */
   expectedAvailableStock: z.number().int().min(0).max(999_999).optional(),
   typeSlugs: productTypeSlugsSchema.optional(),

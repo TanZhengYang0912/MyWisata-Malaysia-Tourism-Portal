@@ -1056,7 +1056,7 @@ export function OutletBlockRenderer({
                       <div className="mt-auto pt-3">
                         <div className={`border-t pt-3 text-right ${isDark ? 'border-white/15' : 'border-[#E5E7EB]'}`}>
                           <p className={`text-[20px] font-extrabold leading-[1.3] tracking-[-0.5px] tabular-nums sm:text-[22px] ${isDark ? 'text-white' : 'text-[#0F1B4C]'}`}>
-                            {formatMYR(Number(product.base_price))}
+                            {Number(product.base_price) === 0 ? t('ui.placeActivity.free') : formatMYR(Number(product.base_price))}
                           </p>
                         </div>
                       </div>

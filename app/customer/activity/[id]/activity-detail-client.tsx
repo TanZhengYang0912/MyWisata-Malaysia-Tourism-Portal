@@ -371,8 +371,8 @@ export function ActivityDetailClient({
         <div className="rounded-3xl border border-border bg-card p-4 shadow-[0_12px_35px_rgba(1,0,102,0.08)] sm:p-6">
           <div className="mb-5 flex items-start justify-between gap-3 border-b border-border pb-4">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-primary">{t(body.panelKickerKey)}</p>
-              <h2 className="mt-1 text-lg font-bold text-foreground">{t(body.panelTitleKey(activity))}</h2>
+              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-primary">{t(publicPlace ? "ui.labels.publicPlace" : body.panelKickerKey)}</p>
+              <h2 className="mt-1 text-lg font-bold text-foreground">{t(publicPlace ? "ui.outlet.planVisit" : body.panelTitleKey(activity))}</h2>
             </div>
             <div className="text-right">
               {publicPlace ? <><p className="text-lg font-bold text-primary">{t("ui.labels.freeToExplore")}</p><p className="text-[11px] text-muted-foreground">{t("ui.labels.publicAccess")}</p></> : <><ReferencePrice amountMYR={price} className="tabular-nums text-2xl font-bold text-primary" /><p className="text-[11px] text-muted-foreground">{getPriceUnit(activity.categorySlug, t)}</p></>}
@@ -393,7 +393,7 @@ export function ActivityDetailClient({
              {!placeBound && <SeeMoreLink href={`/customer/vendors/${selectedOutlet!.vendorId}`} ariaLabel={t("ui.actions.visitVendor")} />}
            </div>
 
-          {publicPlace ? <div className="rounded-2xl border border-[#cbd7f2] bg-[#f3f5ff] p-4 text-sm text-muted-foreground">{t("ui.activity.publicPlaceAccess")}</div> : <>
+          {publicPlace ? <div className="rounded-2xl border border-[#cbd7f2] bg-[#f3f5ff] p-4 text-sm text-foreground">{t("ui.activity.publicPlaceAccess")}</div> : <>
           {effectiveOutletCount > 1 && outletChoices.length > 0 && (
             <div className="mb-4">
               <label className="mb-2 block text-xs font-semibold text-muted-foreground">

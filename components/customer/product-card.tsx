@@ -34,9 +34,10 @@ type CatalogueProductCardProps = { listing: ProductCatalogueCardData; returnTo: 
 /** Card price type: the body font with tabular numerals (a plain 0, unlike Plex Mono's dotted zero). Hotel room prices reuse it. */
 export const CARD_PRICE_CLASS = "text-[22px] font-extrabold leading-[1.3] tracking-[-0.5px] tabular-nums text-primary max-sm:text-lg";
 
-/** Right-aligned "From" (only when several outlets sell it) and the price; hotels add "/ night". No "/ person". */
+/** Right-aligned "From" (only when several outlets sell it) and the price; hotels add "/ night". No "/ person". A zero price reads "Free". */
 export function CardPrice({ amount, from, perNight }: { amount: number; from?: boolean; perNight?: boolean }) {
   const { t } = useTranslation("customer");
+  if (amount === 0 && !from && !perNight) return <p className={`text-right ${CARD_PRICE_CLASS}`}>{t("ui.placeActivity.free")}</p>;
   return (
     <p className="flex items-baseline justify-end gap-1 text-[10px] text-muted-foreground">
       {from && <span>{t("ui.vendor.from")}</span>}

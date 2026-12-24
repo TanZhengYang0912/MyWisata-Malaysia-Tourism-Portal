@@ -33,6 +33,8 @@ describe("vendor-to-outlet commerce boundary", () => {
     expect(source).not.toContain('t("ui.activity.chooseOutletContinue")');
     expect(source).not.toContain('t("ui.labels.priceAvailability")');
     expect(source).toContain("outletChoices.map");
+    expect(source).toContain('publicPlace ? "ui.labels.publicPlace" : body.panelKickerKey');
+    expect(source).toContain('publicPlace ? "ui.outlet.planVisit" : body.panelTitleKey(activity)');
     expect(source).toContain("{!publicPlace && <div className=\"fixed inset-x-0 bottom-0");
   });
 

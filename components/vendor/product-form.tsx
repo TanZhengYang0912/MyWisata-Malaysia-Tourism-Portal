@@ -17,9 +17,11 @@ import { TrashBinTrashIcon } from '@solar-icons/react/linear/trash-bin-trash';
 import {
   BOOKING_UNSUPPORTED_MESSAGE,
   buildProductFormDefaults,
+  canProductKeepPrice,
   canProductRequireBooking,
   defaultRequiresBookingForType,
   normalizeProductTags,
+  PRICE_REQUIRED_MESSAGE,
   usesBookingCapacity,
   usesStockInventory,
   validateProductReviewReadiness,
@@ -79,6 +81,9 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
   const formSchema = validationSchema.extend({
     tags: z.union([z.string(), z.array(z.string().max(50)).max(20)]).optional(),
   }).superRefine((data, context) => {
+    if (initialData?.id && data.basePrice !== undefined && !canProductKeepPrice(data.basePrice, initialData.basePrice)) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ['basePrice'], message: PRICE_REQUIRED_MESSAGE });
+    }
     if (data.productType && data.requiresBooking === true && !canProductRequireBooking(data.productType)) {
       context.addIssue({
         code: z.ZodIssueCode.custom,

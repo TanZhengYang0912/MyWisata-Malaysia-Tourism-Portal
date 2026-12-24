@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import {
   buildProductFormDefaults,
+  canProductKeepPrice,
   canProductRequireBooking,
   defaultRequiresBookingForType,
   usesBookingCapacity,
@@ -65,6 +66,16 @@ describe('product-form booking and availability helpers', () => {
     expect(usesStockInventory('activity', true)).toBe(false);
     expect(usesBookingCapacity('activity', false)).toBe(false);
     expect(usesStockInventory('activity', false)).toBe(true);
+  });
+
+  it('keeps a free listing free but never turns a priced one free', () => {
+    expect(canProductKeepPrice(0, 0)).toBe(true);
+    expect(canProductKeepPrice(0, '0.00')).toBe(true);
+    expect(canProductKeepPrice(12, 0)).toBe(true);
+    expect(canProductKeepPrice(0, 25)).toBe(false);
+    expect(canProductKeepPrice(0, undefined)).toBe(false);
+    expect(canProductKeepPrice(-1, 0)).toBe(false);
+    expect(canProductKeepPrice(Number.NaN, 0)).toBe(false);
   });
 
   it('clamps legacy non-bookable products with requiresBooking=true back to stock mode', () => {

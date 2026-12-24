@@ -35,6 +35,12 @@ describe("outlet menu product card", () => {
     expect(markup).toContain(encodeURIComponent("/customer/outlets/o1"));
   });
 
+  it("shows a free walk as free instead of RM0", () => {
+    const markup = render({ base_price: 0, requires_booking: false });
+    expect(markup).toContain("ui.placeActivity.free");
+    expect(markup).not.toContain("RM0");
+  });
+
   it("has no Add to cart, Buy or Book button and no Featured chip", () => {
     const markup = render({ featured: true });
     for (const key of ["ui.actions.addToCart", "ui.actions.buyNow", "ui.actions.bookNow", "ui.outletMenu.chooseTime", "ui.labels.featured"]) {
