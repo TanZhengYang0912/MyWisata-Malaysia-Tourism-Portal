@@ -80,6 +80,12 @@ Browse Deals 只展示已发布、在有效期内且可领取的平台券。My V
 
 历史来源 `2026-09-24-2305-order-data-system-testing.md`、`2026-11-08-0053-retail-pickup-short-code.md`、`2026-11-08-1131-event-pickup-short-code-unification.md`
 
+## 购物车与未读数
+
+顾客账号对 `cart_items` 只有读取权限。改数量、删除和清空由服务端以 service client 写入，且必须限定在已验证用户自己的 `cart_id`。回归：用顾客权限写入会被数据库拒绝，接口仍须成功。核对 `app/api/customer/cart/__tests__/route.test.ts`
+
+`get_chat_unread_count()` 以 SECURITY DEFINER 运行，范围由函数自身限定为调用者。super admin 须通过 `has_staff_permission()`（含双重验证）才计入全部对话。核对 `supabase/migrations/20261224120500_vendor_read_indexes_and_unread_count.sql`
+
 ## 支付与退款
 
 区分退款失败与处理结果未知。活动推广回调结果未知时不能盲目退款，失败不能记为成功。分别验证重试和定时补偿，避免重复退款。
