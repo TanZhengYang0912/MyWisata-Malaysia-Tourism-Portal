@@ -12,7 +12,7 @@ import { localizeMalaysiaDestination, localizeMalaysiaState } from "@/lib/i18n/m
 import { Breadcrumbs } from "@/components/shared/breadcrumbs";
 import { ProductCard } from "@/components/customer/product-card";
 import { SeeMoreLink } from "@/components/customer/see-more-link";
-import { CustomerSectionHeader } from "@/components/customer/customer-page-shell";
+import { CUSTOMER_ROW_CLASS, CustomerSectionHeader } from "@/components/customer/customer-page-shell";
 import { getDestinationProductCards } from "@/backend/domains/destination-products";
 import { createServiceClient } from "@/lib/supabase/service";
 import { getOutletShopHref } from "@/lib/customer/shop-navigation";
@@ -129,7 +129,7 @@ export default async function DestinationPage({ params }: Props) {
 
   return (
     <main className="min-h-screen bg-background">
-      <div className="mx-auto max-w-7xl px-4 pt-5 pb-5 sm:px-6"><Breadcrumbs label={t("ui.place.breadcrumb")} items={[
+      <div className={`${CUSTOMER_ROW_CLASS} pb-6`}><Breadcrumbs label={t("ui.place.breadcrumb")} items={[
         { label: t("navigation.home"), href: "/customer" },
         { label: t("navigation.explore"), href: "/customer/explore?tab=destinations" },
         { label: localized.state },
@@ -215,7 +215,7 @@ export default async function DestinationPage({ params }: Props) {
             title={t("ui.destination.outletsIn", { state: localized.state })}
             action={<SeeMoreLink href={`/customer/explore?tab=experiences&state=${encodeURIComponent(destination.state)}`} ariaLabel={t("ui.destination.allPartners")} />}
           >
-            <p className="mt-1 text-sm text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               {t("ui.destination.vendorOutletsDescription")}
             </p>
           </CustomerSectionHeader>

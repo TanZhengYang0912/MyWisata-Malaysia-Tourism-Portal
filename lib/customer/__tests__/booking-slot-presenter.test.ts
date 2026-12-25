@@ -4,7 +4,6 @@ import {
   formatBookingSlotDate,
   formatBookingSlotTime,
   getBookingCalendarDays,
-  getBookingDatePreview,
   getUpcomingSlotState,
   groupBookableBookingSlotsByDate,
   groupBookingSlotsByDate,
@@ -31,18 +30,6 @@ describe("booking slot presentation", () => {
   it("formats a date rail label and a compact time label", () => {
     expect(formatBookingSlotDate("2026-07-10T10:00:00+08:00")).toBe("Fri, 10 Jul");
     expect(formatBookingSlotTime("2026-07-10T22:30:00+08:00")).toBe("10:30 pm");
-  });
-
-  it("shows three dates and brings a calendar-selected date into the preview", () => {
-    const groups = groupBookingSlotsByDate([
-      slot("one", "2026-07-10T10:00:00+08:00"),
-      slot("two", "2026-07-11T10:00:00+08:00"),
-      slot("three", "2026-07-12T10:00:00+08:00"),
-      slot("four", "2026-07-13T10:00:00+08:00"),
-    ]);
-
-    expect(getBookingDatePreview(groups, groups[0].key).map((group) => group.key)).toEqual(groups.slice(0, 3).map((group) => group.key));
-    expect(getBookingDatePreview(groups, groups[3].key).map((group) => group.key)).toEqual([groups[3].key, groups[0].key, groups[1].key]);
   });
 
   it("only treats future slots with capacity and an available status as bookable", () => {

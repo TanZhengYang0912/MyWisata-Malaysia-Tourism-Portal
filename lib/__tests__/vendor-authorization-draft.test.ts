@@ -137,6 +137,38 @@ describe('product write authority', () => {
     expect((await authorizeVendorProductWrite(VENDOR_ID, { allowOwnerSetup: true })).ok).toBe(true);
   });
 
+  it('lets only the owner of an approved vendor edit listing content', async () => {
+    const answers: Record<string, boolean> = {};
+    for (const status of ['approved', 'pending', 'rejected', 'suspended']) {
+      mocks.from.mockImplementation((table: string) => table === 'vendors'
+        ? chain({ data: { id: VENDOR_ID, owner_id: 'owner-1', status }, error: null })
+        : chain({ data: [{ id: 'outlet-1' }], error: null }));
+      answers[status] = (await authorizeVendorProductWrite(VENDOR_ID, { allowOwnerContent: true })).ok;
+    }
+    expect(answers).toEqual({ approved: true, pending: false, rejected: false, suspended: false });
+  });
+
+  it('keeps the owner of an approved vendor out when content editing is not requested', async () => {
+    mocks.from.mockImplementation((table: string) => table === 'vendors'
+      ? chain({ data: { id: VENDOR_ID, owner_id: 'owner-1', status: 'approved' }, error: null })
+      : chain({ data: [{ id: 'outlet-1' }], error: null }));
+    const result = await authorizeVendorProductWrite(VENDOR_ID);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.response.status).toBe(403);
+  });
+
+  it('keeps event vendors and strangers out of listing content', async () => {
+    mocks.from.mockImplementation((table: string) => table === 'vendors'
+      ? chain({ data: { id: VENDOR_ID, owner_id: 'owner-1', status: 'approved', kind: 'event' }, error: null })
+      : chain({ data: [], error: null }));
+    expect((await authorizeVendorProductWrite(VENDOR_ID, { allowOwnerContent: true })).ok).toBe(false);
+
+    mocks.from.mockImplementation((table: string) => table === 'vendors'
+      ? chain({ data: { id: VENDOR_ID, owner_id: 'someone-else', status: 'approved' }, error: null })
+      : chain({ data: [], error: null }));
+    expect((await authorizeVendorProductWrite(VENDOR_ID, { allowOwnerContent: true })).ok).toBe(false);
+  });
+
   it('preserves assigned manager writes', async () => {
     mocks.getUser.mockResolvedValue({ data: { user: { id: 'manager-1' } }, error: null });
     mocks.from.mockImplementation((table: string) => table === 'vendors'

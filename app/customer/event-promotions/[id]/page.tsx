@@ -64,11 +64,11 @@ export default async function EventPromotionDetailPage({ params }: Props) {
         eyebrow={t('ui.eventPromotions.rail.badge')}
         title={<LocalizedContent entityType="vendor_event_promotion" entityId={promotion.id} field="title" sourceText={promotion.title} initialLocale={locale} initialResult={titleTranslation} pollPending />}
         description={(
-          <span className="flex flex-wrap gap-x-4 gap-y-2">
-            <span className="inline-flex items-center gap-1.5"><Store size={15} aria-hidden="true" /> {promotion.vendorName}</span>
-            <span className="inline-flex items-center gap-1.5">
+          <span className="flex flex-wrap gap-x-4 gap-y-3.5">
+            <span className="inline-flex items-center gap-1.5 [&>svg]:-my-1"><Store size={15} aria-hidden="true" /> <span className="trim-text">{promotion.vendorName}</span></span>
+            <span className="inline-flex items-center gap-1.5 [&>svg]:-my-1">
               <Calendar size={15} aria-hidden="true" />
-              {promotion.startDate === promotion.endDate ? promotion.startDate : `${promotion.startDate} – ${promotion.endDate}`}
+              <span className="trim-text">{promotion.startDate === promotion.endDate ? promotion.startDate : `${promotion.startDate} – ${promotion.endDate}`}</span>
             </span>
           </span>
         )}

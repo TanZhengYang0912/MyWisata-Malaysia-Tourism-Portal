@@ -4,21 +4,22 @@ import { describe, expect, it } from "vitest";
 import { vendorProductDetailHref } from "@/lib/customer/vendor-page";
 
 const pageSource = readFileSync(resolve(process.cwd(), "app/customer/vendor/[vendorId]/page.tsx"), "utf8");
-const listingSource = readFileSync(resolve(process.cwd(), "components/customer/vendor-listing-grid.tsx"), "utf8");
+const listingSource = readFileSync(resolve(process.cwd(), "components/customer/shop-products.tsx"), "utf8");
+const rowsSource = readFileSync(resolve(process.cwd(), "lib/customer/vendor-page.ts"), "utf8");
 const locationSource = readFileSync(resolve(process.cwd(), "components/customer/vendor-location-list.tsx"), "utf8");
 // The vendor page's rows are read in the shared public cache.
 const cacheSource = readFileSync(resolve(process.cwd(), "lib/cache/catalogue-cache.ts"), "utf8");
 
 describe("customer vendor profile image contract", () => {
-  it("passes the vendor id to Event items so each stop row can open the vendor's stall page", () => {
-    expect(pageSource).toContain("<EventItemsTable items={eventItems} vendorId={vendor.id} />");
+  it("passes the vendor id to the events so each product can open the vendor's stall page", () => {
+    expect(pageSource).toContain("<VendorEvents events={events} vendorId={vendor.id} locale={locale} />");
     expect(pageSource).toContain("getCachedPublicPromotionCampaignsResult()");
     expect(pageSource).not.toMatch(/\bgetPublicPromotionCampaigns\b/);
   });
 
   it("uses only the vendor cover for the vendor hero", () => {
     expect(pageSource).toContain("const vendorVisual = getVendorVisual({ name: vendor.name, coverUrl: vendor.cover_url, logoUrl: vendor.logo_url });");
-    expect(pageSource).toContain("const heroImage = vendorVisual.coverUrl;");
+    expect(pageSource).toContain("coverUrl={vendorVisual.coverUrl}");
     expect(pageSource).not.toContain("featuredProducts.find((product) => product.coverUrl)");
   });
 
@@ -34,7 +35,7 @@ describe("customer vendor profile image contract", () => {
     expect(rowSource).toContain("isOperatingHoursOpenNow(location.operatingHours, now)");
     expect(rowSource).not.toContain("formatPeriods");
     expect(rowSource).not.toContain("ui.vendor.directions");
-    expect(pageSource).toContain("getCachedOutletRatings(locations.map((location) => location.id).sort())");
+    expect(pageSource).toContain("getCachedOutletRatings(outlets.map((outlet) => outlet.id).sort())");
     expect(cacheSource).toContain("getScopeRatingSummaries('outlet', outletIds, createServiceClient())");
     expect(pageSource).not.toContain("ui.vendor.chooseLocationDescription");
     expect(pageSource).not.toContain("ui.vendor.activeOutletCount");
@@ -45,30 +46,25 @@ describe("customer vendor commerce boundary", () => {
     expect(pageSource).not.toContain("id,name,description,product_type");
     expect(cacheSource).not.toContain("id,name,description,product_type");
     expect(pageSource).toContain("imageUrl: product.coverUrl, description: null");
-    expect(listingSource).toContain("<ProductCard key={product.id}");
+    expect(listingSource).toContain("<ProductCard key={listing.id}");
   });
 
   it("preserves a single product outlet in the vendor detail link", () => {
     expect(vendorProductDetailHref("p1", "v1", "o1")).toContain("outletId=o1");
     expect(vendorProductDetailHref("p1", "v1")).not.toContain("outletId=");
-    expect(pageSource).toContain("<VendorListingGrid");
-    expect(listingSource).toContain("listing={{ ...toVendorCatalogueCard(product), vendorName }}");
-  });
-
-  it("keeps location copy singular when a vendor has one outlet", () => {
-    expect(pageSource).toContain("locations.length > 1");
-    expect(pageSource).toContain("ui.vendor.chooseLocationTitle");
+    expect(pageSource).toContain("listing.map((product) => toVendorCatalogueCard({");
+    expect(pageSource).toContain("<ShopProducts listings={listingCards}");
   });
 
   it("shows every outlet through the shared location list with a link to the outlet", () => {
-    expect(pageSource).toContain("<VendorLocationList locations={locationRows} />");
+    expect(pageSource).toContain("<VendorLocationList locations={locations} />");
     expect(pageSource).not.toContain("function LocationCard");
     expect(pageSource).not.toContain("function SingleLocationSummary");
-    expect(pageSource).toContain("href: `/customer/outlets/${location.id}`");
+    expect(rowsSource).toContain("href: `/customer/outlets/${outlet.id}`");
   });
 
   it("keeps the vendor gallery distinct from the cover hero", () => {
-    expect(pageSource).toContain("const visibleVendorGallery = vendorGallery.filter((item) => item.url !== heroImage);");
+    expect(pageSource).toContain("const visibleVendorGallery = vendorGallery.filter((item) => item.url !== vendorVisual.coverUrl);");
     expect(pageSource).toContain("visibleVendorGallery.length > 0");
   });
 });
@@ -91,37 +87,16 @@ describe("customer vendor server module boundaries", () => {
   });
 });
 
+// Order, tabs, facts and what each kind of vendor shows are covered by page.render.test.tsx.
 describe("customer vendor page layout", () => {
-  it("puts the name in the header as the only h1, with Share as the only action", () => {
-    expect(pageSource).toContain('<ShareButton shareType="vendor"');
-    expect(pageSource).toContain("t('ui.vendor.partnerProfile')");
-    expect(pageSource.match(/<h1/g)).toHaveLength(1);
-    expect(pageSource.indexOf("<h1")).toBeLessThan(pageSource.indexOf("{/* Hero: the cover image only. */}"));
+  it("leaves the only h1 to the shop header, which sits outside the section stack so its tabs can stick", () => {
+    expect(pageSource).not.toContain("<h1");
+    expect(pageSource.indexOf("<ShopHeader")).toBeLessThan(pageSource.indexOf('<CustomerStack gap="section">'));
+  });
+
+  it("offers share and chat only", () => {
+    expect(pageSource).toContain('<ShareButton layout="menu" shareType="vendor"');
+    expect(pageSource).toContain("<OutletChatButton");
     expect(pageSource).not.toContain("ProductSaveButton");
-    expect(pageSource).not.toContain("ChatButton");
-  });
-
-  it("renders the facts strip, hours widget, section nav, listing grid and location list", () => {
-    expect(pageSource).toContain("<VendorOperatingHours hours={hoursSource} />");
-    expect(pageSource).toContain("<VendorSectionNav items={sectionNavItems} />");
-    expect(pageSource).toContain("<VendorListingGrid");
-    expect(pageSource).toContain("<VendorLocationList");
-    expect(pageSource).toContain('href="#gallery"');
-    expect(pageSource).toContain('id="gallery"');
-    expect(pageSource).toContain("max-w-7xl");
-  });
-});
-
-describe("customer vendor mobile layout", () => {
-  it("uses a shorter mobile hero and a denser mobile content rhythm", () => {
-    expect(pageSource).toContain("h-[200px]");
-    expect(pageSource).toContain("sm:h-[300px]");
-    expect(pageSource).toContain('<CustomerStack gap="section">');
-    expect(pageSource).toContain('<CustomerSectionHeader id="event-items-heading"');
-  });
-
-  it("removes redundant experience and location introductions", () => {
-    expect(pageSource).not.toContain("ui.vendor.experienceDescription");
-    expect(pageSource).not.toContain("ui.vendor.chooseLocationDescription");
   });
 });

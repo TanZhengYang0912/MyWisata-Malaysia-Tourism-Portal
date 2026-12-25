@@ -643,7 +643,14 @@
         "pending": "Menunggu outlet melengkapkan pesanan",
         "checked_in": "Tiba di outlet · menunggu hidangan",
         "fulfilled": "Pesanan telah diserahkan"
-      }
+      },
+      "chooseDate": "Pilih tarikh",
+      "chooseTime": "Pilih masa",
+      "chooseDateFirst": "Pilih tarikh dahulu",
+      "chooseTimeFirst": "Pilih masa dahulu",
+      "timeOption_one": "{{time}}, {{count}} lagi",
+      "timeOption_other": "{{time}}, {{count}} lagi",
+      "timeFull": "{{time}}, Penuh"
     },
     "promotion": {
       "previous": "Promosi sebelumnya",
@@ -1228,7 +1235,13 @@
       "alreadyReviewed": "Anda telah mengulas pembelian ini.",
       "reviewStatusLoading": "Kami sedang menyemak sejarah pembelian anda. Cuba lagi sebentar.",
       "reviewRequired": "Pilih penilaian bintang sebelum menghantar.",
-      "submitError": "Ulasan tidak dapat dihantar. Cuba lagi."
+      "submitError": "Ulasan tidak dapat dihantar. Cuba lagi.",
+      "title": "Ulasan",
+      "sort": {
+        "newest": "Terbaharu",
+        "highest": "Penilaian tertinggi",
+        "lowest": "Penilaian terendah"
+      }
     },
     "search": {
       "showing": "Menunjukkan {{start}}–{{end}} daripada {{total}} {{items}}",
@@ -3744,6 +3757,75 @@
         "other": "Lain-lain",
         "prefer_not_to_say": "Tidak mahu menyatakan"
       }
+    },
+    "shop": {
+      "popular": "Popular",
+      "products": "Produk",
+      "searchShop": "Cari produk di kedai ini",
+      "searchOutlet": "Cari produk di cawangan ini",
+      "search": "Cari",
+      "noProducts": "Tiada produk ditemui",
+      "showAll": "Tunjukkan Semua Produk",
+      "empty": "Belum ada produk",
+      "sortBy": "Isih mengikut",
+      "sort": {
+        "recommended": "Disyorkan",
+        "name": "Nama",
+        "priceLow": "Harga: Rendah ke Tinggi",
+        "rating": "Penilaian Tertinggi"
+      },
+      "events": "Acara",
+      "nowOn": "Sedang berlangsung",
+      "upcoming": "Akan datang",
+      "chooseLocation": "Pilih lokasi",
+      "outlets": "Cawangan",
+      "otherOutlets": "Cawangan Lain",
+      "reviews": "Ulasan",
+      "gallery": "Galeri",
+      "faq": "Soalan Lazim",
+      "readMore": "Baca lagi",
+      "readLess": "Tutup",
+      "chat": "Sembang",
+      "chooseOutlet": "Pilih cawangan untuk bersembang",
+      "facts": {
+        "products": "Produk",
+        "outlets": "Cawangan",
+        "rating": "Penilaian",
+        "joined": "Menyertai",
+        "address": "Alamat",
+        "hours": "Waktu",
+        "phone": "Telefon",
+        "email": "E-mel",
+        "goodFor": "Sesuai Untuk",
+        "goodToKnow": "Perlu Tahu"
+      },
+      "reviewCount_one": "{{rating}} ({{count}} ulasan)",
+      "reviewCount_other": "{{rating}} ({{count}} ulasan)",
+      "noReviews": "Belum ada ulasan"
+    },
+    "product": {
+      "description": "Penerangan",
+      "specifications": "Spesifikasi",
+      "category": "Kategori",
+      "type": "Jenis",
+      "tags": "Tag",
+      "soldBy": "Dijual oleh",
+      "outlet": "Cawangan",
+      "phone": "Telefon",
+      "location": "Lokasi",
+      "pickup": "Ambil sendiri",
+      "pickupFrom": "Ambil dari",
+      "option": "Pilihan",
+      "freeEntry": "Masuk percuma",
+      "viewShop": "Lihat kedai",
+      "chat": "Sembang",
+      "sameVendor": "Daripada Vendor yang Sama",
+      "previousPhotos": "Foto sebelumnya",
+      "nextPhotos": "Foto seterusnya",
+      "photo": "Foto {{number}}",
+      "left_one": "{{count}} lagi",
+      "left_other": "{{count}} lagi",
+      "outOfStock": "Kehabisan stok"
     }
   },
   "strictMigration": {

@@ -94,11 +94,11 @@ export default async function EventVendorStallPage({ params, searchParams }: Pro
         eyebrow={t("ui.promotionCampaigns.eyebrow")}
         title={vendor.vendorName}
         description={vendor.vendorKind === "event" ? (
-          <span className="inline-flex rounded-full bg-amber-100 dark:bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-900 dark:text-amber-200">{t("ui.eventPartners.badge")}</span>
+          <span className="flex w-fit rounded-full bg-amber-100 dark:bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-900 dark:text-amber-200">{t("ui.eventPartners.badge")}</span>
         ) : undefined}
         actions={
-          <Link href={`/customer/vendors/${encodeURIComponent(vendorId)}`} className="inline-flex min-h-10 shrink-0 items-center gap-1.5 text-sm font-bold text-primary transition-colors max-lg:-my-3.5 hover:text-accent active:text-accent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20">
-            {t("ui.actions.visitVendor")} <ArrowRight size={16} aria-hidden="true" />
+          <Link href={`/customer/vendors/${encodeURIComponent(vendorId)}`} className="inline-flex min-h-10 shrink-0 items-center gap-1.5 text-sm font-bold text-primary transition-colors -my-[calc((2.5rem-1cap)/2)] hover:text-accent active:text-accent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20">
+            <span className="trim-text">{t("ui.actions.visitVendor")}</span> <ArrowRight size={16} aria-hidden="true" />
           </Link>
         }
       />

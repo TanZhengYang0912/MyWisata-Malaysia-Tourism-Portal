@@ -30,6 +30,7 @@ const INTENTIONAL_IDENTICAL_VALUES = {
     "strictMigration.recommendationPhotoStatus",
   ]),
   ms: new Set([
+    "share.actions.poster",
     "accessControl.staffRoles.invitationListEntry",
     "accessControl.audit.fieldLabels.status",
     "affiliate.noLimit",

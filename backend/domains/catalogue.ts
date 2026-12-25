@@ -8,6 +8,7 @@ import { normalizeVoucherCode, postgrestSearchTerm } from "@/lib/validation/post
 import { haversineKm } from "@/backend/core/helpers";
 import type { Activity, BookingSlot, ComputedActivity, OperatingHourWeekday, OperatingHours, Outlet, PlaceLocation, PriceRule, ProductReview, TripDiscoveryActivity, VendorSummary, Voucher } from "@/backend/core/types";
 import type { ReviewMetric } from "@/backend/domains/review-metrics";
+import { applyReviewOrder, type ReviewSort } from "@/backend/domains/vendor-reviews";
 import { toProductReview } from "@/backend/domains/review-presenter";
 import { filterActivitiesByVendor } from "@/backend/domains/catalogue-filters";
 import { CATEGORY_DETAILS, getActivityCommerceMode } from "@/lib/customer/category-details";
@@ -844,7 +845,7 @@ export async function getPublicReviewAuthorNames(
 
 export async function getProductReviewsPage(
   productId: string,
-  options: { page?: number; pageSize?: number; outletId?: string; rating?: number } = {},
+  options: { page?: number; pageSize?: number; outletId?: string; rating?: number; sort?: ReviewSort } = {},
   db: SupabaseClient = supabase,
 ): Promise<ProductReviewPage> {
   const requestedPageSize = Math.floor(Number(options.pageSize ?? 5));
@@ -873,9 +874,7 @@ export async function getProductReviewsPage(
     .eq("is_visible", true);
   if (options.outletId) dataQuery = dataQuery.eq("outlet_id", options.outletId);
   if (options.rating !== undefined) dataQuery = dataQuery.eq("rating", options.rating);
-  const { data, error } = await dataQuery
-    .order("created_at", { ascending: false })
-    .order("id", { ascending: false })
+  const { data, error } = await applyReviewOrder(dataQuery, options.sort)
     .range(offset, offset + pageSize - 1);
   if (error) throw error;
 

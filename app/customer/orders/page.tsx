@@ -148,7 +148,7 @@ export default function OrdersPage() {
         eyebrow={tCustomer("accountGroups.paymentsVerification")}
         title={tCustomer("ui.orders.title")}
         description={data ? (
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-2.5 text-xs text-muted-foreground *:trim-text">
             <span>
               <span className="tabular-nums font-semibold text-foreground">{stats.total}</span> {tCustomer("ui.orders.summaryOrders")}
             </span>
@@ -183,32 +183,34 @@ export default function OrdersPage() {
       <CustomerPageShell wide className="pt-0 sm:pt-0">
 
         {/* Underline Status Tabs — 1-click filtering without opening drawer */}
-        <nav
-          aria-label={tCustomer("ui.labels.status")}
-          className="flex items-center gap-6 overflow-x-auto border-b border-slate-200/80 hide-scrollbar dark:border-border"
-        >
-          {STATUS_OPTIONS.map((option) => {
-            const active = status === option.value;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={active}
-                onClick={() => { setStatus(option.value); setPage(1); }}
-                className={`relative shrink-0 cursor-pointer whitespace-nowrap -mt-1 pb-3 text-sm transition-colors focus-visible:outline-none focus-visible:text-primary ${
-                  active
-                    ? "font-semibold text-primary"
-                    : "font-medium text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <span>{tCustomer(option.key)}</span>
-                {active && (
-                  <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-primary" aria-hidden="true" />
-                )}
-              </button>
-            );
-          })}
-        </nav>
+        <div>
+          <nav
+            aria-label={tCustomer("ui.labels.status")}
+            className="-mt-3 flex items-center gap-6 overflow-x-auto border-b border-slate-200/80 hide-scrollbar dark:border-border"
+          >
+            {STATUS_OPTIONS.map((option) => {
+              const active = status === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => { setStatus(option.value); setPage(1); }}
+                  className={`relative shrink-0 cursor-pointer whitespace-nowrap trim-text pt-3 pb-4 text-sm transition-colors focus-visible:outline-none focus-visible:text-primary ${
+                    active
+                      ? "font-semibold text-primary"
+                      : "font-medium text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <span>{tCustomer(option.key)}</span>
+                  {active && (
+                    <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-primary" aria-hidden="true" />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
 
         {/* Search & Filter Drawer */}
         <Dialog open={filtersOpen} onOpenChange={setFiltersOpen}>

@@ -24,7 +24,7 @@ export type VendorLocationRow = {
   href: string;
 };
 
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 4;
 
 /** City-choice details reuse this status formatter; the location list stays compact. */
 export function useOutletOpenStatus() {
@@ -46,7 +46,7 @@ export function useOutletOpenStatus() {
   };
 }
 
-/** One OutletCard per outlet, eight a page. Open now is worked out after mount, in the visitor's clock. */
+/** One outlet tile per outlet, four a page. Open now is worked out after mount, in the visitor's clock. */
 export function VendorLocationList({ locations }: { locations: VendorLocationRow[] }) {
   const { t } = useTranslation("customer");
   const [page, setPage] = useState(1);
@@ -59,10 +59,11 @@ export function VendorLocationList({ locations }: { locations: VendorLocationRow
 
   return (
     <div>
-      <CustomerCardGrid className="grid-cols-2 items-start lg:grid-cols-4">
+      <CustomerCardGrid className="grid-cols-2 gap-x-3.5 gap-y-6 lg:grid-cols-4 lg:gap-x-6 lg:gap-y-7">
         {locations.slice(pageStart, pageStart + PAGE_SIZE).map((location) => (
           <OutletCard
             key={location.id}
+            tile
             href={location.href}
             outlet={{
               id: location.id, name: location.name, vendorName: location.vendorName, city: location.city, state: location.state,
@@ -73,7 +74,7 @@ export function VendorLocationList({ locations }: { locations: VendorLocationRow
           />
         ))}
       </CustomerCardGrid>
-      <Pagination ariaLabel={t("ui.vendor.activeLocations")} currentPage={safePage} onPageChange={setPage} pageSize={PAGE_SIZE} totalItems={locations.length} totalPages={totalPages} />
+      {totalPages > 1 && <Pagination ariaLabel={t("ui.vendor.activeLocations")} currentPage={safePage} onPageChange={setPage} pageSize={PAGE_SIZE} totalItems={locations.length} totalPages={totalPages} />}
     </div>
   );
 }

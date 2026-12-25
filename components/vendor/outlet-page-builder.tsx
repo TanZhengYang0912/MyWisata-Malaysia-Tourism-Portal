@@ -128,6 +128,8 @@ interface Props {
   outletPetFriendly?: boolean | null;
   standalone?: boolean;
   readOnly?: boolean;
+  /** Where the back button leads: the manager's shop preview or the owner's outlet list. */
+  backLabel?: "shop" | "outlets";
   onClose: () => void;
 }
 
@@ -239,6 +241,7 @@ export default function OutletPageBuilder({
   outletPetFriendly,
   standalone = false,
   readOnly = false,
+  backLabel = "shop",
   onClose,
 }: Props) {
   const { t, i18n } = useTranslation("vendor");
@@ -1693,12 +1696,12 @@ export default function OutletPageBuilder({
             type="button"
             onClick={() => void closeBuilder()}
             disabled={saving || publishing || discarding || closing}
-            title={readOnly ? t("studio.backToOutlets") : t("studio.backToShop")}
-            aria-label={readOnly ? t("studio.backToOutlets") : t("studio.backToShop")}
+            title={backLabel === "outlets" ? t("studio.backToOutlets") : t("studio.backToShop")}
+            aria-label={backLabel === "outlets" ? t("studio.backToOutlets") : t("studio.backToShop")}
             className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[#374151] transition hover:bg-[#F3F5F8] hover:text-[#0F1B4C] disabled:opacity-40 dark:text-foreground dark:hover:bg-secondary dark:hover:text-foreground"
           >
             <ArrowLeftIcon size={16} aria-hidden="true" />
-            <span className="hidden sm:inline">{readOnly ? t("ui.outlets.title") : t("studio.shop")}</span>
+            <span className="hidden sm:inline">{backLabel === "outlets" ? t("ui.outlets.title") : t("studio.shop")}</span>
           </button>
 
           {!readOnly && (
@@ -2059,6 +2062,7 @@ export default function OutletPageBuilder({
                     }}
                   >
                     <OutletPageRenderer
+                      published
                       document={document}
                       outlet={outletContext}
                       products={products}
@@ -2403,6 +2407,7 @@ export default function OutletPageBuilder({
               </div>
             ) : (
               <OutletPageRenderer
+                published
                 document={
                   previewMode === "draft" ? document : publishedDocument!
                 }

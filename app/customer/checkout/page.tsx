@@ -600,15 +600,15 @@ export default function CheckoutPage() {
   return (
     <>
       <div className={CUSTOMER_ROW_CLASS}>
-        <nav aria-label={tCustomer("ui.checkout.progress")} className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <Link href="/customer/cart" className="font-medium text-muted-foreground transition-colors hover:text-primary">
+        <nav aria-label={tCustomer("ui.checkout.progress")} className="block text-xs text-muted-foreground">
+          <Link href="/customer/cart" className="py-px font-medium text-muted-foreground transition-colors hover:text-primary">
             {tCustomer("ui.cart.title")}
           </Link>
-          <ChevronRight size={13} aria-hidden="true" className="text-muted-foreground/45" />
+          <ChevronRight size={13} aria-hidden="true" className="mx-1.5 inline align-[-2px] text-muted-foreground/45" />
           <span className="font-semibold text-primary" aria-current="step">
             {tCustomer("ui.checkout.title")}
           </span>
-          <ChevronRight size={13} aria-hidden="true" className="text-muted-foreground/45" />
+          <ChevronRight size={13} aria-hidden="true" className="mx-1.5 inline align-[-2px] text-muted-foreground/45" />
           <span className="text-muted-foreground/70">{tCustomer("ui.checkout.confirmation")}</span>
         </nav>
       </div>

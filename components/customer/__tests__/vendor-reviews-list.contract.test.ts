@@ -6,6 +6,11 @@ const listSource = readFileSync(
   resolve(process.cwd(), "components/customer/vendor-reviews-list.tsx"),
   "utf8",
 );
+// The panel, rating filters and sort shared by both review lists.
+const panelSource = readFileSync(
+  resolve(process.cwd(), "components/customer/feedback/feedback-collection.tsx"),
+  "utf8",
+);
 const pageSource = readFileSync(
   resolve(process.cwd(), "app/customer/vendor/[vendorId]/page.tsx"),
   "utf8",
@@ -16,15 +21,16 @@ const cacheSource = readFileSync(resolve(process.cwd(), "lib/cache/catalogue-cac
 describe("vendor reviews list and contract", () => {
   it("renders review cards with star rating, verified badge, and product links", () => {
     expect(listSource).toContain("FeedbackCollection mode=\"reviews\"");
-    expect(listSource).toContain("t(\"ui.reviews.allRatings\")");
+    expect(panelSource).toContain("t(\"ui.reviews.allRatings\")");
     expect(listSource).toContain("t(\"ui.reviews.verifiedPurchase\")");
     expect(listSource).toContain("productHref");
     expect(listSource).toContain("source=vendor");
   });
 
-  it("keeps rating filters in one horizontally scrollable row on mobile", () => {
-    expect(listSource).toContain("flex w-full min-w-0 flex-nowrap gap-2 overflow-x-auto overscroll-x-contain hide-scrollbar py-1");
-    expect(listSource).toContain("min-h-10 shrink-0 whitespace-nowrap");
+  it("reads from the given reviews address and returns to the given page", () => {
+    expect(listSource).toContain("fetch(`${reviewsUrl}?${params}`");
+    expect(listSource).toContain("returnTo=${encodeURIComponent(returnTo)}");
+    expect(pageSource).toContain("reviewsUrl={`/api/vendors/${vendor.id}/reviews`}");
   });
 
   it("integrates VendorReviewsList into the vendor page", () => {

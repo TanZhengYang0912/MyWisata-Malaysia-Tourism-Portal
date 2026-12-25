@@ -14,10 +14,9 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("@/components/providers/auth", () => ({ useAuth: () => ({ currentUser: null }) }));
-vi.mock("@/components/providers/cart", () => ({ useCart: () => ({ addItem: vi.fn() }) }));
+vi.mock("@/components/providers/cart", () => ({ useCart: () => ({ addItem: vi.fn(), buyNow: vi.fn(), itemsLoading: false }) }));
 vi.mock("@/components/customer/use-customer-capability-gate", () => ({ useCustomerCapabilityGate: () => vi.fn() }));
-vi.mock("@/components/shared/back-link", () => ({ BackLink: ({ fallbackHref }: { fallbackHref: string }) => <span data-back-to={fallbackHref} /> }));
-vi.mock("@/components/shared/share-button", () => ({ ShareButton: ({ title, leading }: { title: string; leading?: React.ReactNode }) => <span data-share-title={title}>{leading}</span> }));
+vi.mock("@/components/shared/share-button", () => ({ ShareButton: ({ title, trailing }: { title: string; trailing?: React.ReactNode }) => <span data-share-title={title}>{trailing}</span> }));
 vi.mock("@/components/shared/reference-price", () => ({ ReferencePrice: () => null }));
 vi.mock("@/app/customer/activity/[id]/bodies/booking-panel", () => ({ BookingPanel: () => null }));
 vi.mock("@/components/customer/ai-tag", () => ({ AiTag: () => null }));
@@ -25,8 +24,7 @@ vi.mock("@/components/customer/activity-reviews", () => ({ ActivityReviews: () =
 vi.mock("@/components/customer/activity-card", () => ({ ActivityCard: () => null }));
 vi.mock("@/components/customer/product-chat-button", () => ({ ProductChatButton: ({ outletId, product, children }: { outletId: string; product: { id: string; name: string }; children: React.ReactNode }) => <span data-chat-outlet={outletId} data-chat-product={product.id} data-chat-name={product.name}>{children}</span> }));
 vi.mock("@/components/customer/product-save-button", () => ({ ProductSaveButton: ({ productId, productName }: { productId: string; productName: string }) => <span data-save-id={productId} data-save-name={productName} /> }));
-vi.mock("@/components/customer/operating-hours-summary", () => ({ OperatingHoursSummary: () => null }));
-vi.mock("@/components/customer/localized-content", () => ({ LocalizedContent: ({ sourceText, initialResult }: { sourceText: string; initialResult?: { translatedText: string | null } }) => <span>{initialResult?.translatedText ?? sourceText}</span> }));
+vi.mock("@/components/customer/localized-content", () => ({ LocalizedContent: ({ sourceText, initialResult, children }: { sourceText: string; initialResult?: { translatedText: string | null }; children?: (value: { text: string }) => React.ReactNode }) => { const text = initialResult?.translatedText ?? sourceText; return children ? children({ text }) : <span>{text}</span>; } }));
 import { ActivityDetailClient } from "@/app/customer/activity/[id]/activity-detail-client";
 
 function outlet(id: string, price: number): OutletChoice {
@@ -60,10 +58,11 @@ describe("product outlet context", () => {
     vi.stubGlobal("fetch", fetchMock);
   });
 
-  it("shows one back link instead of a trail, with the default outlet chosen, for a direct Home entry", () => {
+  it("shows one trail that ends with the product, with the default outlet chosen, for a direct Home entry", () => {
     const markup = render("", [outlet("cheap", 5), outlet("dear", 9)]);
-    expect(crumbs(markup)).toHaveLength(0);
-    expect(markup.match(/data-back-to="\/customer"/g)).toHaveLength(1);
+    expect(crumbs(markup)).toHaveLength(1);
+    expect(crumbs(markup)[0][0]).toContain('href="/customer/explore?tab=experiences&amp;category=activity"');
+    expect(crumbs(markup)[0][0]).toMatch(/aria-current="page"[^>]*>Boat ride</);
     expect(chosenOutlet(markup)).toBe("cheap");
     expect(markup).toContain('href="/customer/outlets/cheap"');
     expect(markup).toContain("Boat ride");
@@ -82,7 +81,7 @@ describe("product outlet context", () => {
   it("selects the default outlet for a multi-outlet product reached from a vendor page, ready to buy", () => {
     const markup = render("source=vendor", [outlet("cheap", 5), outlet("dear", 9)], activity("cheap", "food"));
     expect(chosenOutlet(markup)).toBe("cheap");
-    expect(markup).toContain("strictMigration.activityDetail.availableAtChoose");
+    expect(markup).toContain("ui.product.pickupFrom");
     expect(markup).toContain("ui.actions.addToCart");
     expect(markup).not.toContain("ui.activity.chooseOutletContinue");
     expect(markup).not.toContain("ui.labels.chooseOutlet");
@@ -99,7 +98,7 @@ describe("product outlet context", () => {
 
   it.each([["zh-CN", "槟城海上之旅"], ["ms", "Lawatan Bot"]] as const)("uses the same %s product name in all detail entry points", (locale, translatedName) => {
     const markup = render("", [outlet("cheap", 5)], activity(), locale);
-    expect(markup.match(new RegExp(translatedName, "g"))).toHaveLength(5);
+    expect(markup.match(new RegExp(translatedName, "g"))).toHaveLength(6);
     expect(markup).toContain(`alt="${translatedName}"`);
     expect(markup).toContain(`data-share-title="${translatedName}"`);
     expect(markup).toContain(`data-chat-name="${translatedName}"`);

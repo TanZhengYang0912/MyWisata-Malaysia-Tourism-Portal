@@ -9,7 +9,7 @@ const pageSource = readFileSync(
 
 describe("place page layout and copy", () => {
   it("matches the sticky nav's container width", () => {
-    expect(pageSource).toContain("mx-auto max-w-7xl px-4 pt-5 pb-12 sm:px-6");
+    expect(pageSource).toContain("mx-auto max-w-7xl px-4 pt-6 pb-12 sm:px-6");
     expect(pageSource).not.toContain("max-w-6xl");
   });
 

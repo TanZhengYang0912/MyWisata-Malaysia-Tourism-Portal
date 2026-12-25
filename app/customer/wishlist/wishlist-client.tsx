@@ -188,7 +188,7 @@ export function SavedHubClient({ ownerId, activities, destinations, hotelRooms =
       />
 
       <div className="border-b border-border/70">
-        <div className="-mb-px -mt-2 flex items-center gap-6 overflow-x-auto" role="tablist" aria-label={tCustomer("ui.wishlist.savedContent")}>
+        <div className="-mb-px -mt-3 flex items-center gap-6 overflow-x-auto" role="tablist" aria-label={tCustomer("ui.wishlist.savedContent")}>
           {tabs.map((item) => {
             const active = tab === item.id;
             return (
@@ -198,7 +198,7 @@ export function SavedHubClient({ ownerId, activities, destinations, hotelRooms =
                 role="tab"
                 aria-selected={active}
                 onClick={() => setTab(item.id)}
-                className={`relative shrink-0 cursor-pointer whitespace-nowrap border-b-2 pb-3 pt-1 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 ${
+                className={`relative shrink-0 cursor-pointer whitespace-nowrap border-b-2 trim-text pt-3 pb-4 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/25 ${
                   active
                     ? "border-primary font-semibold text-primary"
                     : "border-transparent font-medium text-muted-foreground hover:text-foreground"

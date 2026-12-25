@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+import type { VendorLocationRow } from '@/components/customer/vendor-location-list';
 import type { GalleryItem, OutletPageBlock, OutletPageDocument } from '@/lib/vendor/outlet-page-schema';
 import type { RoomDetails } from '@/lib/customer/room-details';
 import type { ReviewRatingBucket, ScopedReviewItem } from '@/backend/domains/vendor-reviews';
@@ -81,6 +83,17 @@ export interface OutletRendererProduct {
   };
 }
 
+/** What only the public page of a non-hotel outlet shows; vendor portal previews leave it out. */
+export interface OutletShopExtras {
+  claimableVouchers: OutletRendererVoucher[];
+  actions?: ReactNode;
+  /** null when the outlet has no reviews. */
+  rating: { value: number; count: number } | null;
+  reviews: ScopedReviewItem[];
+  reviewBuckets: ReviewRatingBucket[];
+  otherOutlets: VendorLocationRow[];
+}
+
 export interface OutletPageRendererProps {
   document: OutletPageDocument;
   outlet: OutletRendererOutlet;
@@ -91,6 +104,9 @@ export interface OutletPageRendererProps {
   reviewTotal?: number;
   mode?: 'edit' | 'editor' | 'public';
   previewOnly?: boolean;
+  /** True when `document` is the manager's own page; the default blocks of an unpublished page stay hidden. */
+  published?: boolean;
+  shop?: OutletShopExtras;
   selectedBlockId?: string | null;
   onSelect?: (blockId: string) => void;
 }

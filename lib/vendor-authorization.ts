@@ -236,18 +236,25 @@ export async function authorizeOutlet(
   return result;
 }
 
-/** Product operations belong to assigned managers after vendor approval. */
+/**
+ * Product operations belong to assigned managers after vendor approval.
+ * A route that passes allowOwnerContent must itself limit owners to OWNER_LISTING_FIELDS.
+ */
 export async function authorizeVendorProductWrite(
   vendorId: string,
-  options: { allowOwnerSetup?: boolean } = {},
+  options: { allowOwnerSetup?: boolean; allowOwnerContent?: boolean } = {},
 ): Promise<AccessResult> {
   const result = await authorizeVendor(vendorId);
   if (!result.ok || !result.access.isOwner) return result;
-  if (options.allowOwnerSetup) {
+  const ownerStatuses = [
+    ...(options.allowOwnerSetup ? ['pending', 'rejected'] : []),
+    ...(options.allowOwnerContent ? ['approved'] : []),
+  ];
+  if (ownerStatuses.length) {
     const { data, error } = await result.access.authDb.from('vendors')
       .select('status').eq('id', vendorId).maybeSingle();
     if (error) return { ok: false, response: authDbFail('vendor status lookup failed', error) };
-    if (data && ['pending', 'rejected'].includes(data.status)) return result;
+    if (data && ownerStatuses.includes(data.status)) return result;
   }
   return { ok: false, response: apiFail('FORBIDDEN', 'Product changes require an assigned outlet manager', 403) };
 }

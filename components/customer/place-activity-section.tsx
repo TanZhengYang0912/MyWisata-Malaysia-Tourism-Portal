@@ -68,7 +68,7 @@ export function PlaceActivitySection({ products, returnTo }: { products: PlacePr
           </div>
         }
       >
-        <p className="mt-2 text-sm text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           {t("ui.placeActivity.summary", { experiences: t("ui.place.activityCount", { count: products.length }), providers: t("ui.place.vendorCount", { count: providerCount }) })}
         </p>
       </CustomerSectionHeader>

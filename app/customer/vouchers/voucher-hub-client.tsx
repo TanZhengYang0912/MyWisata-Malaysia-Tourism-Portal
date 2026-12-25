@@ -517,10 +517,10 @@ export default function VoucherHubClient() {
               aria-selected={tab === value}
               tabIndex={tab === value ? 0 : -1}
               onClick={() => switchTab(value)}
-              className="relative -mt-3 inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap pb-3 pt-1 text-sm font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus:outline-none focus-visible:rounded-md focus-visible:ring-2 focus-visible:ring-primary/35 aria-selected:font-semibold aria-selected:text-primary after:pointer-events-none after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-full after:bg-primary after:opacity-0 after:transition-opacity aria-selected:after:opacity-100"
+              className="relative -mt-[calc(1.125rem-0.5cap)] inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap pb-3 pt-1 text-sm font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus:outline-none focus-visible:rounded-md focus-visible:ring-2 focus-visible:ring-primary/35 aria-selected:font-semibold aria-selected:text-primary after:pointer-events-none after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-full after:bg-primary after:opacity-0 after:transition-opacity aria-selected:after:opacity-100"
             >
               <Icon size={15.5} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
-              {value === "deals" ? tCustomer("ui.voucherHub.browseDeals") : tCustomer("ui.voucherHub.myVouchers")}
+              <span className="trim-text">{value === "deals" ? tCustomer("ui.voucherHub.browseDeals") : tCustomer("ui.voucherHub.myVouchers")}</span>
             </button>
           );
         })}

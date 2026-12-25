@@ -59,7 +59,7 @@ export function NearbyOutlets({
           </span>
         }
       >
-        <p aria-live="polite" className="mt-2 text-sm text-muted-foreground">
+        <p aria-live="polite" className="text-sm text-muted-foreground">
           {t("ui.nearbyOutlets.summary", { count: filtered.length, radius })}
         </p>
       </CustomerSectionHeader>

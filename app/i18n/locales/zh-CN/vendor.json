@@ -1615,8 +1615,8 @@
       "featuredBannerDesc": "挑选最多4款标志性产品，在您的公开主页上优先展示给顾客。",
       "featuredToggleHint": "最多 4 件商品会显示在你的公开商家页面。点商品上的星标即可添加或移除。",
       "statusFilter": "商品状态",
-      "ownerReadOnlyBannerTitle": "商品增改由分店经理（Outlet Manager）负责",
-      "ownerReadOnlyBannerBody": "您可以在此查看商品、导出 CSV 及标记最多 4 款精选商品；如需新增、编辑或归档商品，请前往“分店管理”分配或使用分店经理账号。",
+      "ownerReadOnlyBannerTitle": "价格和库存由门店经理管理",
+      "ownerReadOnlyBannerBody": "你可以编辑名称、介绍、照片、标签和分类。要更改价格、库存或款式，请从门店使用门店经理账号。",
       "manageOutletsCta": "管理门店与店长",
       "ownerHeaderDescription": "跨分店查看商品目录，并挑选最多 4 款首页精选商品。"
     },
@@ -2904,7 +2904,8 @@
     "galleryImageAlt_one": "图库图片 {{count}}",
     "galleryImageAlt_other": "图库图片 {{count}}",
     "removeGalleryImage_one": "移除图库图片 {{count}}",
-    "removeGalleryImage_other": "移除图库图片 {{count}}"
+    "removeGalleryImage_other": "移除图库图片 {{count}}",
+    "ownerReviewNotice": "保存后这个产品会重新送审，管理员批准之前顾客看不到它。"
   },
   "shopPreview": {
     "customerPreview": "客户预览",

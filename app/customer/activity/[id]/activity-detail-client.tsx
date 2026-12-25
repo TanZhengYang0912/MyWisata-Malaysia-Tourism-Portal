@@ -1,56 +1,53 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { CustomerBackLink } from "@/components/customer/customer-breadcrumbs";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
-import { CheckCircle, Clock3, ImageOff, MapPin, MessageCircle, Sparkles, Star, Store } from "lucide-react";
+import { MessageCircle, Star, Store } from "lucide-react";
 import { useAuth } from "@/components/providers/auth";
-import { useCart } from "@/components/providers/cart";
-import { unitPrice } from "@/backend/core/helpers";
 import { AiTag } from "@/components/customer/ai-tag";
 import { EmptyState } from "@/components/shared/empty-state";
+import { Breadcrumbs, type BreadcrumbItem } from "@/components/shared/breadcrumbs";
 import { ShareButton } from "@/components/shared/share-button";
-import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/components/utils";
 import { SeeMoreLink } from "@/components/customer/see-more-link";
-import { CustomerCardGrid, CustomerSectionHeader } from "@/components/customer/customer-page-shell";
+import { CustomerCardGrid, CustomerPageShell, CustomerSectionHeader } from "@/components/customer/customer-page-shell";
 import { ActivityReviews } from "@/components/customer/activity-reviews";
 import { ProductCard } from "@/components/customer/product-card";
 import { toOutletCatalogueCard } from "@/lib/customer/product-catalogue";
 import type { BookingSlot, ComputedActivity, ProductReview } from "@/backend/core/types";
 import type { OutletChoice } from "@/backend/domains/catalogue";
 import { getOutletShopHref } from "@/lib/customer/shop-navigation";
-import { getActivityCommerceMode, getCategoryChips, getPriceUnit, isPlaceBound } from "@/lib/customer/category-details";
-import { outletRepeatsVendor, outletShortName } from "@/lib/outlet-display";
+import { getActivityCommerceMode, getCategoryChips, getTypeLabel, isPlaceBound } from "@/lib/customer/category-details";
+import { canonicalCategorySlug, getOptionalDiscoveryCategoryLabelKey } from "@/lib/customer/discovery-categories";
+import { getVendorVisual } from "@/lib/customer/vendor-visual";
+import { outletShortName } from "@/lib/outlet-display";
 import { getPlaceActivityImage } from "@/lib/customer/place-activity";
 import { isOptimizableImageUrl, storageImageLoader } from "@/lib/storage/optimizable-image";
-import { buildActivityPath, getCustomerReturnPath } from "@/lib/customer/navigation-context";
-import { getEffectiveOutletCount } from "@/lib/customer/activity-commerce";
-import { getSelectedOutletStock } from "@/lib/customer/outlet-shop";
+import { appendCustomerQuery, getCustomerReturnPath, getVendorHref } from "@/lib/customer/navigation-context";
 import { formatMYR } from "@/lib/i18n/format";
-import { getDetailBody } from "./bodies";
-import { ReferencePrice } from "@/components/shared/reference-price";
-import { useCustomerCapabilityGate } from "@/components/customer/use-customer-capability-gate";
-import { CUSTOMER_CAPABILITY } from "@/lib/auth/customer-capabilities";
 import type { AppLocale } from "@/lib/i18n/locale";
 import type { PublicTranslationResult } from "@/lib/content-translations/contract";
 import { requestContentTranslation } from "@/lib/content-translations/client-batcher";
 import { isAppLocale } from "@/lib/i18n/locale";
 import { ProductChatButton } from "@/components/customer/product-chat-button";
 import { LocalizedContent } from "@/components/customer/localized-content";
-import { OperatingHoursSummary } from "@/components/customer/operating-hours-summary";
-import { localizeMalaysiaCity, localizeMalaysiaLocation } from "@/lib/i18n/malaysia-states";
+import { localizeMalaysiaLocation } from "@/lib/i18n/malaysia-states";
 import { ProductSaveButton } from "@/components/customer/product-save-button";
-import { useOutletOpenStatus } from "@/components/customer/vendor-location-list";
+import { ProductGallery } from "./product-gallery";
+import { PurchasePanel } from "./purchase-panel";
 
-/** City, then the outlet's live status; before mount (or without hours) only the server's closed flag. */
-function OutletChoiceStatus({ choice, status }: { choice: OutletChoice; status: ReturnType<typeof useOutletOpenStatus> }) {
-  const { t } = useTranslation("customer");
-  const live = choice.operatingHours ? status(choice.operatingHours) : null;
-  return <>{localizeMalaysiaCity(choice.city, t)}{live ? <> · {live}</> : !choice.open && ` · ${t("ui.labels.currentlyClosed")}`}</>;
-}
+const PANEL = "rounded-2xl border border-border bg-card p-4 sm:p-6";
+const PANEL_TITLE = "trim-text font-[family-name:var(--font-display)] text-xl font-bold text-foreground sm:text-2xl";
+// The padding makes a 40px touch area. The link stays inline, so it does not make the row taller and a wrapped name is trimmed correctly.
+const ROW_LINK = "py-3 font-semibold text-primary underline-offset-4 hover:text-accent hover:underline";
+const MAX_RELATED = 4;
+/** Shown elsewhere on the page, or read from the default outlet instead of the chosen one. */
+const REPEATED_CHIPS = new Set(["_address", "_type", "_tags", "_contact", "_hours"]);
 
 export function ActivityDetailClient({
   initialActivity,
@@ -59,6 +56,9 @@ export function ActivityDetailClient({
   outletChoices = [],
   relatedProducts = [],
   relatedScope = "outlet",
+  photos = [],
+  vendorLogoUrl = null,
+  outletContacts = {},
   initialContentLocale = "en",
   initialProductTranslations = [],
   initialEntityTranslations = {},
@@ -71,20 +71,19 @@ export function ActivityDetailClient({
   relatedProducts?: ComputedActivity[];
   /** "vendor" when the visitor arrived from a vendor page; "outlet" otherwise. */
   relatedScope?: "vendor" | "outlet";
+  /** The cover first, then the product's other photos. */
+  photos?: string[];
+  vendorLogoUrl?: string | null;
+  /** Address and phone of each of the product's own outlets. */
+  outletContacts?: Record<string, { address: string | null; phone: string | null }>;
   initialContentLocale?: AppLocale;
   initialProductTranslations?: PublicTranslationResult[];
   initialEntityTranslations?: Record<string, PublicTranslationResult>;
 }) {
   const { t, i18n } = useTranslation("customer");
-  const outletStatus = useOutletOpenStatus();
-  const router = useRouter();
   const searchParams = useSearchParams();
   const { currentUser } = useAuth();
-  const gate = useCustomerCapabilityGate();
-  const { addItem } = useCart();
   const returnTo = getCustomerReturnPath(searchParams.get("returnTo"));
-  const vendorDiscovery = searchParams.get("source") === "vendor";
-  const effectiveOutletCount = getEffectiveOutletCount(initialActivity?.outletId ?? "", outletChoices);
   const requestedOutletId = searchParams.get("outletId");
   const initialOutletId = requestedOutletId && outletChoices.some((choice) => choice.outletId === requestedOutletId)
     ? requestedOutletId
@@ -110,17 +109,10 @@ export function ActivityDetailClient({
   }, [activity, locale]);
   const productDisplayName = translatedName?.locale === locale ? translatedName.text : activity?.name ?? "";
 
-  const [variantId, setVariantId] = useState<string>(initialActivity?.variants[0]?.id ?? "");
-  const [slotId, setSlotId] = useState<string>("");
-  const [qty, setQty] = useState(1);
-  const [adding, setAdding] = useState(false);
-  const [added, setAdded] = useState(false);
-  const [addError, setAddError] = useState<string | null>(null);
   // Which outlet the customer is buying from. Price and stock are per-outlet,
   // so this is required before the item can go in the cart.
   const [outletId] = useState<string>(initialOutletId);
-  const slots = initialSlots.filter((slot) => slot.outletId === outletId);
-  const selectedStock = getSelectedOutletStock(activity, outletId);
+  const [failedLogo, setFailedLogo] = useState<string | null>(null);
 
   // §11.2.7 view signal: beacon dwell time on unmount (best-effort, ignored for guests).
   useEffect(() => {
@@ -190,428 +182,174 @@ export function ActivityDetailClient({
   const placeBound = activity ? isPlaceBound(activity) : false;
   const vendorBacked = activity ? getActivityCommerceMode(activity) === "vendor" : false;
   const publicPlace = placeBound && !vendorBacked;
-  // Variant deltas are shared across outlets; only the base price differs.
-  const price = useMemo(() => {
-    if (!activity || publicPlace) return 0;
-    const base = unitPrice(activity, variantId);
-    return selectedChoice ? base - activity.price + selectedChoice.price : base;
-  }, [activity, publicPlace, variantId, selectedChoice]);
-  const selectedSlot = slots.find((s) => s.id === slotId);
-  const seatsLeft = selectedSlot ? selectedSlot.capacity - selectedSlot.booked : undefined;
-  const quantityExceedsStock = activity !== null && !activity.requiresBooking && selectedStock !== undefined && qty > selectedStock;
-
-  // A slot switch can leave qty above the new slot's remaining seats — clamp down.
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (selectedSlot) setQty((q) => Math.min(q, Math.max(1, selectedSlot.capacity - selectedSlot.booked)));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slotId]);
-
   const chips = useMemo(() => (activity ? getCategoryChips(activity, t, selectedOutlet ?? undefined) : []), [activity, selectedOutlet, t]);
-  // What varies by category lives in the body; everything around it is shared.
-  const body = getDetailBody(activity?.categorySlug);
-  const namesOutlet = activity ? !placeBound && !outletRepeatsVendor(selectedOutlet?.outletName, selectedOutlet?.vendorName) : true;
 
   if (activity === null) {
     return <EmptyState title={t("ui.activity.notFound")} description={t("ui.activity.removed")} />;
   }
 
-  async function handleAddToCart() {
-    if (adding) return; // double-submit guard
-    if (!gate(CUSTOMER_CAPABILITY.CART_MUTATION)) return;
-    if (publicPlace) {
-      setAddError(t("ui.activity.noVendorBooking"));
-      return;
-    }
-    if (activity!.requiresBooking && !slotId) return;
-    if (!activity!.requiresBooking && selectedStock !== undefined && selectedStock < qty) {
-      setAddError(t(selectedStock === 0 ? "ui.activityDetail.outOfStock" : "ui.activityDetail.quantityExceedsStock"));
-      return;
-    }
-    // Sold at several outlets → the customer must pick one; price and stock
-    // belong to the outlet, not to the shared product.
-    if (effectiveOutletCount > 1 && !outletId) return;
-    if (!variantId && !slotId) {
-      setAddError(t("ui.activity.cartUnavailable"));
-      return;
-    }
-    setAdding(true);
-    setAddError(null);
-    try {
-      await addItem({ activityId: activity!.id, variantId, slotId: slotId || undefined, outletId: outletId || activity!.outletId, qty });
-      setAdded(true);
-    } catch (error) {
-      setAdded(false);
-      setAddError(error instanceof Error && error.message === "cart_item_requires_variant_or_slot"
-        ? t("ui.activity.cartUnavailable")
-        : t("ui.activity.cartError"));
-    } finally {
-      setAdding(false);
-    }
-  }
-
-
+  const outlet = selectedOutlet!;
+  const contact = outletContacts[outlet.outletId];
+  const vendorName = outlet.vendorName;
+  const hasVendor = !publicPlace && Boolean(outlet.vendorId && vendorName);
+  const vendorLogo = getVendorVisual({ name: translatedVendorName ?? vendorName ?? "", logoUrl: vendorLogoUrl });
   const heroImage = placeBound ? getPlaceActivityImage(activity) : activity.image;
+  // A place shows its destination photo instead of its cover, so the cover does not come back as a thumbnail.
+  const images = [...new Set([heroImage, ...photos.filter((photo) => photo !== activity.image)])].filter((image): image is string => Boolean(image));
+
+  const categorySlug = canonicalCategorySlug(activity.categorySlug);
+  const categoryLabelKey = getOptionalDiscoveryCategoryLabelKey(categorySlug);
+  const typeSlugs = activity.typeSlugs ?? [];
+  const exploreHref = (type?: string) => appendCustomerQuery("/customer/explore", { tab: "experiences", category: categorySlug ?? undefined, type });
+  const trail: BreadcrumbItem[] = [
+    { label: t("navigation.home"), href: "/customer" },
+    ...(categoryLabelKey ? [{ label: t(categoryLabelKey), href: exploreHref() }] : []),
+    ...(categoryLabelKey && typeSlugs[0] ? [{ label: getTypeLabel(activity.categorySlug, typeSlugs[0], t), href: exploreHref(typeSlugs[0]) }] : []),
+    { label: productDisplayName },
+  ];
+
+  const outletName = (choice: OutletChoice) => (
+    <LocalizedContent entityType="outlet" entityId={choice.outletId} field="name" sourceText={choice.outletName} initialLocale={initialContentLocale} initialResult={outletNameTranslation(choice.outletId)} pollPending>
+      {({ text }) => outletShortName(text, translatedVendorName ?? choice.vendorName)}
+    </LocalizedContent>
+  );
+  const vendorNameText = hasVendor && <LocalizedContent entityType="vendor" entityId={outlet.vendorId} field="name" sourceText={vendorName!} initialLocale={initialContentLocale} initialResult={initialVendorNameTranslation} pollPending />;
+
+  const specifications: Array<{ key: string; label: string; value: ReactNode }> = [
+    { key: "category", label: t("ui.product.category"), value: categoryLabelKey && t(categoryLabelKey) },
+    { key: "type", label: t("ui.product.type"), value: typeSlugs.map((slug) => getTypeLabel(activity.categorySlug, slug, t)).join(", ") },
+    { key: "tags", label: t("ui.product.tags"), value: activity.tags?.join(", ") },
+    { key: "soldBy", label: t("ui.product.soldBy"), value: hasVendor && <Link href={getVendorHref(outlet.vendorId)} className={ROW_LINK}>{vendorNameText}</Link> },
+    { key: "outlet", label: t("ui.product.outlet"), value: !publicPlace && <Link href={getOutletShopHref(outlet.outletId)} className={ROW_LINK}>{outletName(outlet)}</Link> },
+    { key: "phone", label: t("ui.product.phone"), value: !publicPlace && contact?.phone && <a href={`tel:${contact.phone}`} className={ROW_LINK}>{contact.phone}</a> },
+    ...chips.filter((chip) => !REPEATED_CHIPS.has(chip.key)),
+  ].filter((row) => Boolean(row.value));
+
+  const related = publicPlace ? [] : relatedProducts.slice(0, MAX_RELATED);
+  const isVendorScope = relatedScope === "vendor";
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pt-5 pb-12 sm:px-6">
-      <div className="mb-5"><CustomerBackLink fallbackHref={returnTo} /></div>
+    <CustomerPageShell>
+      <Breadcrumbs className="trim-text" label={t("ui.place.breadcrumb")} items={trail} />
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(340px,0.65fr)]">
-      <div className="min-w-0">
-      <div className="relative mb-4 h-44 shrink-0 overflow-hidden rounded-2xl sm:h-52 lg:h-64">
-        {heroImage ? (
-          <Image src={heroImage} alt={productDisplayName} fill sizes="(min-width: 1024px) 820px, 100vw" loading="eager" fetchPriority="high" unoptimized={!isOptimizableImageUrl(heroImage)} loader={storageImageLoader(heroImage)} className="w-full h-full object-cover" />
-        ) : (
-          <div className="flex h-full w-full items-center justify-center bg-secondary text-muted-foreground">
-            <ImageOff size={32} strokeWidth={1.5} aria-hidden="true" />
+      <div className={cn(PANEL, "grid gap-6 lg:grid-cols-[minmax(0,440px)_minmax(0,1fr)] lg:gap-12")}>
+        <ProductGallery
+          images={images}
+          alt={productDisplayName}
+          actions={
+            <ShareButton
+              shareType="product"
+              contentId={activity.id}
+              title={productDisplayName}
+              earnHint={false}
+              trailing={<ProductSaveButton productId={activity.id} productName={productDisplayName} className="size-12! border border-primary bg-transparent! shadow-none! hover:shadow-[inset_0_-6rem_0_var(--secondary)]! [&>svg]:size-[18px]" />}
+            />
+          }
+        />
+        <div className="grid min-w-0 content-start gap-6">
+          <div>
+            {outlet.badgeSlugs.includes("hidden_gem") && <Badge variant="secondary" className="mb-6 flex w-fit rounded-full bg-primary/10 px-3.5 py-1 text-sm text-primary">{t("ui.labels.hiddenGem")}</Badge>}
+            <h1 className="trim-text break-words font-[family-name:var(--font-display)] text-[26px] font-bold leading-[1.2] text-primary lg:text-[34px]"><LocalizedContent entityType="product" entityId={activity.id} field="name" sourceText={activity.name} initialLocale={initialContentLocale} initialResult={initialNameTranslation} /></h1>
+            <div className="trim-text mt-6 text-[15px] text-muted-foreground">
+              {outlet.reviews > 0 ? (
+                <a href="#reviews" className="-my-[calc((2.5rem-1cap)/2)] flex min-h-10 w-fit items-center gap-2 rounded-[8px] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+                  <span aria-hidden="true" className="inline-flex gap-0.5">
+                    {[1, 2, 3, 4, 5].map((star) => <Star key={star} size={18} className={star <= Math.round(outlet.rating) ? "fill-accent text-accent" : "text-muted-foreground/40"} />)}
+                  </span>
+                  <span className="sr-only">{t("ui.reviews.ratingOutOfFive", { rating: outlet.rating.toFixed(1) })}</span>
+                  <b aria-hidden="true" className="trim-text text-foreground">{outlet.rating.toFixed(1)}</b>
+                  <span className="trim-text">({outlet.reviews})</span>
+                </a>
+              ) : t("ui.activity.noReviewsYet")}
+            </div>
+            {activity.aiTag && <div className="mt-6 flex"><AiTag text={activity.aiTag} /></div>}
           </div>
-        )}
-        <div className="absolute inset-0" style={{ background: "linear-gradient(to top, rgba(36,49,58,0.65) 0%, transparent 50%)" }} />
-        <ProductSaveButton productId={activity.id} productName={productDisplayName} className="absolute right-3 top-3 z-10" />
-        {selectedOutlet?.badgeSlugs.includes("hidden_gem") && (
-          <div className="absolute top-4 left-5 flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-semibold text-white" style={{ backgroundColor: "var(--highlight-yellow, #D97706)" }}>
-            <Sparkles size={13} /> {t("ui.labels.hiddenGem")}
-          </div>
-        )}
-        {!placeBound && selectedOutlet!.verified && (
-          <div className="absolute bottom-4 left-5 flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-semibold text-white bg-primary">
-            <CheckCircle size={13} /> {t("ui.labels.verifiedVendor")}
-          </div>
-        )}
-        {placeBound && (
-          <div className="absolute bottom-4 left-5 flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-semibold text-white bg-[#163d69]">
-            <MapPin size={13} /> {publicPlace ? t("ui.labels.publicPlace") : t("ui.labels.placeBasedExperience")}
-          </div>
-        )}
-      </div>
-
-      <section className="min-w-0">
-          <div className="flex items-start justify-between gap-4 mb-4 flex-wrap shrink-0">
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-bold leading-tight mb-2 text-foreground font-[family-name:var(--font-display)]"><LocalizedContent entityType="product" entityId={activity.id} field="name" sourceText={activity.name} initialLocale={initialContentLocale} initialResult={initialNameTranslation} /></h1>
-              {placeBound ? (
-                <p className="mb-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm font-semibold text-primary">
-                  <MapPin size={14} /> {publicPlace ? t("ui.labels.publicPlace") : t("ui.labels.placeBasedExperience")} · {localizeMalaysiaLocation(selectedOutlet!.city, selectedOutlet!.state, t) || t("ui.labels.malaysia")}
-                  {vendorBacked && selectedOutlet!.vendorName ? (
-                    <span className="font-normal text-muted-foreground">
-                      {selectedOutlet!.vendorId ? (
-                        <LocalizedContent entityType="vendor" entityId={selectedOutlet!.vendorId} field="name" sourceText={selectedOutlet!.vendorName} initialLocale={initialContentLocale} initialResult={initialVendorNameTranslation} pollPending>
-                          {({ text }) => t("ui.labels.guidedBy", { vendor: text })}
-                        </LocalizedContent>
-                      ) : t("ui.labels.guidedBy", { vendor: selectedOutlet!.vendorName })}
-                    </span>
-                  ) : null}
-                </p>
-              ) : vendorDiscovery ? (
-                <p className="mb-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm font-semibold text-primary">
-                  <Store size={14} />{" "}
-                  {selectedOutlet!.vendorId && selectedOutlet!.vendorName ? (
-                    <LocalizedContent entityType="vendor" entityId={selectedOutlet!.vendorId} field="name" sourceText={selectedOutlet!.vendorName} initialLocale={initialContentLocale} initialResult={initialVendorNameTranslation} pollPending>
-                      {({ text }) => t("ui.labels.offeredThrough", { vendor: text })}
-                    </LocalizedContent>
-                  ) : t("ui.labels.offeredThrough", { vendor: selectedOutlet!.vendorName ?? t("ui.labels.localVendor") })}
-                </p>
-              ) : (
-                <p className="mb-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm font-semibold text-primary">
-                  <Store size={14} />{" "}
-                  {selectedOutlet!.vendorId && selectedOutlet!.vendorName ? (
-                    <LocalizedContent entityType="vendor" entityId={selectedOutlet!.vendorId} field="name" sourceText={selectedOutlet!.vendorName} initialLocale={initialContentLocale} initialResult={initialVendorNameTranslation} pollPending>
-                      {({ text }) => t("ui.labels.providedBy", { vendor: text })}
-                    </LocalizedContent>
-                  ) : t("ui.labels.providedBy", { vendor: selectedOutlet!.vendorName ?? t("ui.labels.localVendor") })}
-                  {namesOutlet && (
-                    <>
-                      {" — "}
-                      <LocalizedContent entityType="outlet" entityId={selectedOutlet!.outletId} field="name" sourceText={selectedOutlet!.outletName} initialLocale={initialContentLocale} initialResult={outletNameTranslation(selectedOutlet!.outletId)} pollPending>
-                        {({ text }) => outletShortName(text, translatedVendorName ?? selectedOutlet!.vendorName)}
-                      </LocalizedContent>{" "}
-                      {t("ui.map.outlet")}
-                      <SeeMoreLink href={getOutletShopHref(selectedOutlet!.outletId)} ariaLabel={t("ui.actions.visitOutlet")} />
-                    </>
-                  )}
-                </p>
-              )}
-              <div className="flex items-center gap-4 flex-wrap text-sm">
-                <div className="flex items-center gap-1.5 text-muted-foreground"><MapPin size={13} /> {localizeMalaysiaLocation(selectedOutlet!.city, selectedOutlet!.state, t)}</div>
-                {publicPlace ? <div className="font-semibold text-primary">{t("ui.labels.publicAccess")}</div> : <>
-                  <div className="flex items-center gap-1.5">
-                    <Star size={13} fill="var(--highlight-yellow)" stroke="none" />
-                    <span className="font-bold text-foreground">{selectedOutlet!.rating}</span>
-                    <span className="text-muted-foreground">{t("strictMigration.activityDetail.reviewCount", { count: selectedOutlet!.reviews })}</span>
-                  </div>
-                   {selectedOutlet!.operatingHours ? <OperatingHoursSummary hours={selectedOutlet!.operatingHours} currentlyOpen={selectedOutlet!.currentlyOpen ?? selectedOutlet!.open} compact /> : <>
-                     <div className="flex items-center gap-1.5" style={{ color: (selectedOutlet!.currentlyOpen ?? selectedOutlet!.open) ? "var(--nature-green-ink)" : "#64748b" }}>
-                       <span className="h-2 w-2 rounded-full" style={{ backgroundColor: (selectedOutlet!.currentlyOpen ?? selectedOutlet!.open) ? "var(--nature-green)" : "#94a3b8" }} />
-                       {(selectedOutlet!.currentlyOpen ?? selectedOutlet!.open) ? t("ui.labels.openNow") : t("ui.labels.currentlyClosed")}
-                     </div>
-                     {selectedOutlet!.hours && <div className="flex items-center gap-1.5 text-muted-foreground"><Clock3 size={13} /> <span><span className="font-semibold text-foreground">{t("common:format.label", { text: t("ui.labels.operatingHours") })}</span> {selectedOutlet!.hours}</span></div>}
-                   </>}
-                 </>}
-              </div>
+          <PurchasePanel
+            activity={activity}
+            publicPlace={publicPlace}
+            initialSlots={initialSlots}
+            outletId={outletId}
+            outletChoices={outletChoices}
+            outlet={outlet}
+            address={contact?.address || localizeMalaysiaLocation(outlet.city, outlet.state, t) || t("ui.labels.malaysia")}
+            outletName={outletName}
+            returnTo={returnTo}
+          />
         </div>
       </div>
 
-      <div>
-        <div className="shrink-0">
-          {activity.aiTag && <div className="mb-4"><AiTag text={activity.aiTag} /></div>}
-
-              <p className="text-sm leading-relaxed mb-6 text-foreground/80"><LocalizedContent entityType="product" entityId={activity.id} field="description" sourceText={activity.description} initialLocale={initialContentLocale} initialResult={initialDescriptionTranslation} pollPending /></p>
-        </div>
-
-        <div>
-          <ActivityReviews productId={activity.id} outletId={selectedOutlet!.outletId} rating={selectedOutlet!.rating} totalReviews={selectedOutlet!.reviews} initialReviews={reviews} />
-        </div>
-      </div>
-
-      </section>
-      </div>
-
-      <aside>
-        <div className="rounded-3xl border border-border bg-card p-4 shadow-[0_12px_35px_rgba(1,0,102,0.08)] sm:p-6">
-          <div className="mb-5 flex items-start justify-between gap-3 border-b border-border pb-4">
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-primary">{t(publicPlace ? "ui.labels.publicPlace" : body.panelKickerKey)}</p>
-              <h2 className="mt-1 text-lg font-bold text-foreground">{t(publicPlace ? "ui.outlet.planVisit" : body.panelTitleKey(activity))}</h2>
-            </div>
-            <div className="text-right">
-              {publicPlace ? <><p className="text-lg font-bold text-primary">{t("ui.labels.freeToExplore")}</p><p className="text-[11px] text-muted-foreground">{t("ui.labels.publicAccess")}</p></> : <><ReferencePrice amountMYR={price} className="tabular-nums text-2xl font-bold text-primary" /><p className="text-[11px] text-muted-foreground">{getPriceUnit(activity.categorySlug, t)}</p></>}
-            </div>
+      {hasVendor && (
+        <section aria-labelledby="product-vendor" className={cn(PANEL, "flex flex-wrap items-center gap-x-3.5 gap-y-6 sm:flex-nowrap sm:gap-5")}>
+          <div className="relative grid size-16 shrink-0 place-items-center overflow-hidden rounded-full bg-secondary text-xl font-bold text-primary">
+            {vendorLogo.logoUrl && vendorLogo.logoUrl !== failedLogo
+              ? <Image src={vendorLogo.logoUrl} alt="" fill sizes="64px" unoptimized={!isOptimizableImageUrl(vendorLogo.logoUrl)} loader={storageImageLoader(vendorLogo.logoUrl)} onError={() => setFailedLogo(vendorLogo.logoUrl)} className="object-cover" />
+              : <span aria-hidden="true">{vendorLogo.initials}</span>}
           </div>
-
-           <div className="mb-4 flex flex-wrap items-start justify-between gap-2 border-b border-border pb-4 text-xs">
-             <span className="min-w-0 break-words whitespace-normal text-muted-foreground">
-               {placeBound ? <MapPin size={12} className="mr-1 inline align-[-1px]" /> : <Store size={12} className="mr-1 inline align-[-1px]" />}
-               {publicPlace
-                 ? t("strictMigration.activityDetail.noVendorRequired")
-                 : placeBound
-                   ? t("strictMigration.activityDetail.placeDetails")
-                   : selectedOutlet!.vendorId && selectedOutlet!.vendorName
-                     ? <LocalizedContent entityType="vendor" entityId={selectedOutlet!.vendorId} field="name" sourceText={selectedOutlet!.vendorName} initialLocale={initialContentLocale} initialResult={initialVendorNameTranslation} pollPending />
-                     : (selectedOutlet!.vendorName ?? t("strictMigration.activityDetail.localVendor"))}
-             </span>
-             {!placeBound && <SeeMoreLink href={`/customer/vendors/${selectedOutlet!.vendorId}`} ariaLabel={t("ui.actions.visitVendor")} />}
-           </div>
-
-          {publicPlace ? <div className="rounded-2xl border border-[#cbd7f2] bg-[#f3f5ff] p-4 text-sm text-foreground">{t("ui.activity.publicPlaceAccess")}</div> : <>
-          {effectiveOutletCount > 1 && outletChoices.length > 0 && (
-            <div className="mb-4">
-              <label className="mb-2 block text-xs font-semibold text-muted-foreground">
-                {t("strictMigration.activityDetail.availableAtChoose", { count: outletChoices.length })}
-              </label>
-              <div className="flex flex-col gap-2">
-                {outletChoices.map((choice) => {
-                  const selected = choice.outletId === outletId;
-                  return (
-                    <button
-                      key={choice.outletId}
-                      type="button"
-                      onClick={() => router.replace(buildActivityPath(activity.id, returnTo, choice.outletId, searchParams.get("source") ?? undefined))}
-                      aria-pressed={selected}
-                      className="flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors"
-                      style={{
-                        borderColor: selected ? "var(--primary)" : "var(--border)",
-                        backgroundColor: selected ? "color-mix(in srgb, var(--primary) 6%, transparent)" : "transparent",
-                      }}
-                    >
-                      <span className="min-w-0">
-                        <span className="block break-words whitespace-normal text-sm font-semibold text-foreground">
-                          <LocalizedContent
-                            entityType="outlet"
-                            entityId={choice.outletId}
-                            field="name"
-                            sourceText={choice.outletName}
-                            initialLocale={initialContentLocale}
-                            initialResult={outletNameTranslation(choice.outletId)}
-                            pollPending
-                          >
-                            {({ text }) => outletShortName(text, translatedVendorName ?? choice.vendorName)}
-                          </LocalizedContent>
-                        </span>
-                        <span className="text-xs text-muted-foreground">
-                          <OutletChoiceStatus choice={choice} status={outletStatus} />
-                        </span>
-                      </span>
-                      <span className="shrink-0 text-sm font-bold text-primary tabular-nums">
-                        <ReferencePrice amountMYR={choice.price} />
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {activity.variants.length > 1 && (
-            <div className="mb-4">
-            <label className="mb-2 block text-xs font-semibold text-muted-foreground">{t("ui.labels.package")}</label>
-              <div className="flex flex-wrap gap-2">
-                {activity.variants.map((v) => (
-                  <button
-                    key={v.id}
-                    type="button"
-                    onClick={() => { setVariantId(v.id); setAdded(false); }}
-                    aria-pressed={variantId === v.id}
-                    className="rounded-xl border px-3 py-2 text-xs font-semibold transition-colors"
-                    style={{
-                      borderColor: variantId === v.id ? "var(--primary)" : "var(--border)",
-                      backgroundColor: variantId === v.id ? "var(--primary)" : "transparent",
-                      color: variantId === v.id ? "white" : "var(--foreground)",
-                    }}
-                  >
-                        {v.label} {v.priceDelta !== 0 && <> (<ReferencePrice amountMYR={Math.abs(v.priceDelta)} />)</>}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {body.Options && <body.Options activity={activity} slots={slots} slotId={slotId} onSlotChange={(nextSlotId) => { setSlotId(nextSlotId); setAdded(false); }} />}
-
-          <div className="mb-5 flex items-center justify-between rounded-2xl bg-muted px-3 py-2.5">
-            <label className="text-xs font-semibold text-muted-foreground">{t("ui.labels.quantity")}</label>
-            <div className="flex items-center gap-2">
-              <button type="button" onClick={() => setQty((q) => Math.max(1, q - 1))} aria-label={t("ui.activityDetail.decreaseQuantity")} className="h-8 w-8 rounded-lg border border-border bg-card text-foreground">−</button>
-              <span className="w-6 text-center text-sm font-bold text-foreground">{qty}</span>
-              <button
-                type="button"
-                onClick={() => setQty((q) => Math.min(seatsLeft ?? Number.MAX_SAFE_INTEGER, selectedStock ?? Number.MAX_SAFE_INTEGER, q + 1))}
-                aria-label={t("ui.activityDetail.increaseQuantity")}
-                disabled={(seatsLeft !== undefined && qty >= seatsLeft) || (selectedStock !== undefined && qty >= selectedStock)}
-                className="h-8 w-8 rounded-lg border border-border bg-card text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+          <h2 id="product-vendor" className="trim-text min-w-0 flex-1 break-words font-[family-name:var(--font-display)] text-xl font-bold text-primary">{vendorNameText}</h2>
+          <div className="flex w-full shrink-0 gap-2 *:h-10 *:flex-1 *:px-4 sm:w-auto">
+            {vendorBacked && (
+              <ProductChatButton
+                outletId={outlet.outletId}
+                product={{ id: activity.id, name: productDisplayName, priceLabel: formatMYR(activity.price), imageUrl: activity.image ?? null }}
+                className={buttonVariants({ variant: "outline" })}
               >
-                +
-              </button>
-            </div>
+                <MessageCircle aria-hidden="true" /> {t("ui.product.chat")}
+              </ProductChatButton>
+            )}
+            <Link href={getVendorHref(outlet.vendorId)} className={buttonVariants({ variant: "outline" })}><Store aria-hidden="true" /> {t("ui.product.viewShop")}</Link>
           </div>
+        </section>
+      )}
 
-          {seatsLeft !== undefined && <p className="-mt-3 mb-4 text-right text-[11px] text-muted-foreground">{t("ui.cart.seatsLeft", { count: seatsLeft })}</p>}
-           <Button
-            type="button"
-            onClick={handleAddToCart}
-            disabled={adding || (activity.requiresBooking && !slotId) || (!activity.requiresBooking && (selectedStock === 0 || quantityExceedsStock))}
-            className="h-12 w-full text-base"
-           >
-             {added ? t("ui.states.addedToCart") : activity.requiresBooking ? t("ui.actions.addBookingToCart") : t("ui.actions.addToCart")}
-           </Button>
+      {activity.description?.trim() && (
+        <section aria-labelledby="product-description" className={PANEL}>
+          <h2 id="product-description" className={PANEL_TITLE}>{t("ui.product.description")}</h2>
+          <p className="trim-text mt-6 whitespace-pre-line break-words text-[15px] leading-[1.7] text-foreground"><LocalizedContent entityType="product" entityId={activity.id} field="description" sourceText={activity.description} initialLocale={initialContentLocale} initialResult={initialDescriptionTranslation} pollPending /></p>
+        </section>
+      )}
 
-           {!activity.requiresBooking && selectedStock === 0 && <p role="status" className="mt-2 text-center text-xs text-destructive">{t("ui.activityDetail.outOfStock")}{effectiveOutletCount > 1 ? ` ${t("ui.activityDetail.chooseOtherOutlet")}` : ""}</p>}
-           {!activity.requiresBooking && selectedStock !== undefined && selectedStock > 0 && <p role="status" className={`mt-2 text-center text-xs ${quantityExceedsStock ? "text-amber-700 dark:text-amber-200" : "text-muted-foreground"}`}>{quantityExceedsStock ? t("ui.activityDetail.quantityExceedsStock") : t("ui.activityDetail.stockAvailable", { count: selectedStock })}</p>}
-
-           {addError && <p role="alert" className="mt-3 rounded-2xl bg-destructive/10 p-3 text-center text-xs font-semibold text-destructive">{addError}</p>}
-
-           {added && (
-            <div role="status" aria-live="polite" className="mt-3 rounded-2xl bg-primary/5 p-3 text-center">
-              <p className="text-sm font-semibold text-primary">{t("ui.activity.addedPrompt")}</p>
-              <div className="mt-2 flex flex-wrap justify-center gap-3 text-xs font-bold">
-                <Link href="/customer/cart" className="rounded-full bg-primary px-3 py-2 text-white">{t("ui.actions.viewCart")}</Link>
-                <Link href={returnTo} className="rounded-full border border-primary/20 px-3 py-2 text-primary">{t("ui.actions.continueExploring")}</Link>
+      {specifications.length > 0 && (
+        <section aria-labelledby="product-specifications" className={PANEL}>
+          <h2 id="product-specifications" className={PANEL_TITLE}>{t("ui.product.specifications")}</h2>
+          {/* The rows' text is trimmed and its blank space is padding instead, so the first and last row can drop it. */}
+          <dl className="mt-6 text-[15px]">
+            {specifications.map(({ key, label, value }) => (
+              <div key={key} className="grid grid-cols-[88px_minmax(0,1fr)] gap-3 border-b border-border py-[calc(13px+(1lh-1cap)/2)] *:trim-text first:pt-0 last:border-b-0 last:pb-0 sm:grid-cols-[200px_minmax(0,1fr)] sm:gap-4">
+                <dt className="break-words text-muted-foreground">{label}</dt>
+                <dd className="min-w-0 break-words text-foreground">{value}</dd>
               </div>
-            </div>
-          )}
+            ))}
+          </dl>
+        </section>
+      )}
 
-          </>}
-          {!publicPlace && (
-            <div className="mt-3 flex justify-center">
-              <ShareButton
-                shareType="product"
-                contentId={activity.id}
-                title={productDisplayName}
-                leading={
-                  vendorBacked ? (
-                    <ProductChatButton
-                      outletId={selectedOutlet!.outletId}
-                      product={{ id: activity.id, name: productDisplayName, priceLabel: formatMYR(activity.price), imageUrl: activity.image ?? null }}
-                      className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-border text-foreground transition hover:bg-secondary"
-                    >
-                      <MessageCircle size={18} />
-                    </ProductChatButton>
-                  ) : undefined
-                }
-              />
-            </div>
-          )}
-        </div>
-
-        {chips.length > 0 && (
-          <div className="mt-6 rounded-3xl border border-border bg-card p-4 shadow-[0_12px_35px_rgba(1,0,102,0.08)] sm:p-6">
-            <h2 className="mb-4 text-sm font-bold text-foreground">{t("ui.labels.details")}</h2>
-            <div className="space-y-3">
-              {chips.map((d) => {
-                const content = (
-                  <>
-                    <d.icon size={15} className="mt-0.5 shrink-0 text-teal" />
-                    <div className="min-w-0">
-                      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{d.label}</p>
-                      <p className="text-sm font-semibold text-foreground">{d.value}</p>
-                    </div>
-                  </>
-                );
-                return d.href ? (
-                  <a key={d.label} href={d.href} className="flex items-start gap-2.5">{content}</a>
-                ) : (
-                  <div key={d.label} className="flex items-start gap-2.5">{content}</div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </aside>
+      <div id="reviews" className="scroll-mt-[calc(var(--customer-header-h,4.25rem)+1.5rem)]">
+        <ActivityReviews productId={activity.id} outletId={outlet.outletId} rating={outlet.rating} totalReviews={outlet.reviews} initialReviews={reviews} canWrite={!publicPlace} />
       </div>
 
-      {relatedProducts.length > 0 && selectedOutlet && (
-        <section className="mt-12" aria-labelledby="more-from-outlet-heading">
+      {related.length > 0 && (
+        // 24px here and 24px from the page column make the 48px between sections.
+        <section className="pt-6" aria-labelledby="more-from-outlet-heading">
           <CustomerSectionHeader
             id="more-from-outlet-heading"
-            eyebrow={relatedScope === "vendor" ? undefined : t("ui.activity.moreFromOutlet")}
-            title={relatedScope === "vendor" ? t("ui.activity.moreFromVendor") : t("ui.activity.moreFromOutlet")}
-            action={relatedScope === "vendor"
-              ? <SeeMoreLink href={returnTo !== "/customer" ? returnTo : `/customer/vendors/${selectedOutlet.vendorId}`} ariaLabel={t("ui.actions.visitVendor")} />
-              : <SeeMoreLink href={getOutletShopHref(selectedOutlet.outletId)} ariaLabel={t("ui.actions.visitOutlet")} />}
-          >
-            {relatedScope !== "vendor" && (
-              <p className="mt-1 text-sm text-muted-foreground">
-                <LocalizedContent
-                  entityType="outlet"
-                  entityId={selectedOutlet.outletId}
-                  field="name"
-                  sourceText={selectedOutlet.outletName}
-                  initialLocale={initialContentLocale}
-                  initialResult={outletNameTranslation(selectedOutlet.outletId)}
-                >
-                  {({ text }) => t("ui.activity.chooseOutletForMoreProducts", { outlet: text })}
-                </LocalizedContent>
-              </p>
-            )}
-          </CustomerSectionHeader>
-          <CustomerCardGrid className="grid-cols-2 xl:grid-cols-4">
-            {relatedProducts.map((product) => (
+            title={t(isVendorScope ? "ui.product.sameVendor" : "ui.activity.moreFromOutlet")}
+            action={isVendorScope
+              ? <SeeMoreLink href={returnTo !== "/customer" ? returnTo : getVendorHref(outlet.vendorId)} ariaLabel={t("ui.actions.visitVendor")} />
+              : <SeeMoreLink href={getOutletShopHref(outlet.outletId)} ariaLabel={t("ui.actions.visitOutlet")} />}
+          />
+          <CustomerCardGrid className="grid-cols-2 gap-x-3.5 gap-y-6 lg:grid-cols-4 lg:gap-x-6 lg:gap-y-7">
+            {related.map((product) => (
               <ProductCard
                 key={product.id}
+                tile
                 listing={toOutletCatalogueCard(product)}
-                returnTo={returnTo !== "/customer" ? returnTo : `/customer/vendors/${selectedOutlet.vendorId}`}
-                source={relatedScope === "vendor" ? "vendor" : undefined}
+                returnTo={returnTo !== "/customer" ? returnTo : getVendorHref(outlet.vendorId)}
+                source={isVendorScope ? "vendor" : undefined}
               />
             ))}
           </CustomerCardGrid>
         </section>
       )}
-
-       {!publicPlace && <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 p-3 shadow-[0_-8px_24px_rgba(1,0,102,0.12)] backdrop-blur-md md:hidden">
-        <div className="mx-auto flex max-w-7xl items-center gap-3">
-          <div className="min-w-0">
-            <p className="break-words whitespace-normal text-xs text-muted-foreground">{t(body.quantityLabelKey, { count: qty })}</p>
-            <ReferencePrice amountMYR={price * qty} className="tabular-nums text-lg font-bold text-primary" />
-          </div>
-          {added ? (
-            <Link href="/customer/cart" className="inline-flex h-11 flex-1 items-center justify-center rounded-full bg-primary px-4 text-sm font-bold text-white">{t("ui.activityDetail.viewCart")}</Link>
-          ) : (
-            <Button type="button" onClick={handleAddToCart} disabled={adding || (activity.requiresBooking && !slotId) || (!activity.requiresBooking && selectedStock === 0)} className="h-11 flex-1">
-              {activity.requiresBooking ? t("ui.activityDetail.addBooking") : t("ui.actions.addToCart")}
-            </Button>
-          )}
-        </div>
-      </div>}
-    </div>
+    </CustomerPageShell>
   );
 }

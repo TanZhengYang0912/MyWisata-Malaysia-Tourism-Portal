@@ -38,7 +38,7 @@ describe("Event Featured Partners", () => {
 
     expect(markup).toContain('data-vendor-card="partner-1"');
     expect(markup).toContain("ui.home.eventFeaturedPartnerBadge");
-    expect(markup).toContain('id="event-featured-partners-heading" class="-mt-1.5 flex items-center gap-2 font-[family-name:var(--font-display)] text-2xl');
+    expect(markup).toContain('id="event-featured-partners-heading" class="flex items-center gap-2 font-[family-name:var(--font-display)] text-2xl');
     expect(markup).toContain("Heritage Market · George Town");
     expect(markup).toMatch(/<a [^>]*href="\/customer\/vendors\/partner-1"[^>]*data-card-link=""/);
     expect(markup).not.toContain("ui.vendor.locationCount");

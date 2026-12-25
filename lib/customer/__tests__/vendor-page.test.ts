@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  buildVendorLocationRows,
   getVendorProductTypeLabel,
   selectFeaturedVendorProducts,
   summarizeVendorReviews,
@@ -9,6 +10,33 @@ import {
 } from '@/lib/customer/vendor-page';
 
 const pageSource = readFileSync(join(process.cwd(), 'app/customer/vendor/[vendorId]/page.tsx'), 'utf8');
+
+describe('buildVendorLocationRows', () => {
+  const outlet = { id: 'o1', name: 'Fort Cornwallis Cafe', city: 'George Town', state: 'Penang', address: null, lat: null, lng: null, operating_hours: null, outlet_pages: [{ hero_url: 'https://e.test/hero.jpg' }] };
+  const media = { outlet_id: 'o1', url: 'https://e.test/own.jpg', alt_text: null, media_type: 'gallery', sort_order: 0 };
+  const place = { name: 'Fort Cornwallis', image_url: 'https://e.test/place.jpg' };
+  const input = { vendorId: 'v1', vendorName: 'Kopi Co', fallbackImageUrl: 'https://e.test/cover.jpg', outlets: [outlet], outletMedia: [media], managedPlaces: [place], ratings: new Map([['o1', { value: 4.4, count: 5 }]]) };
+  const image = (patch: Partial<Parameters<typeof buildVendorLocationRows>[0]>) => buildVendorLocationRows({ ...input, ...patch })[0].imageUrl;
+
+  it("prefers the outlet's own photo, then its page hero, then the managed place, then the fallback", () => {
+    const noHero = [{ ...outlet, outlet_pages: null }];
+    expect(image({})).toBe('https://e.test/own.jpg');
+    expect(image({ outletMedia: [{ ...media, outlet_id: 'other' }] })).toBe('https://e.test/hero.jpg');
+    expect(image({ outletMedia: [], outlets: noHero })).toBe('https://e.test/place.jpg');
+    expect(image({ outletMedia: [], outlets: noHero, managedPlaces: [] })).toBe('https://e.test/cover.jpg');
+    expect(image({ outletMedia: [], outlets: noHero, managedPlaces: [], fallbackImageUrl: null })).toBeNull();
+  });
+
+  it('never uses a logo as the photo', () => {
+    expect(image({ outletMedia: [{ ...media, media_type: 'logo', sort_order: -1 }] })).toBe('https://e.test/hero.jpg');
+  });
+
+  it('tells no reviews (null) apart from a failed rating lookup (undefined)', () => {
+    expect(buildVendorLocationRows(input)[0]).toMatchObject({ id: 'o1', name: 'Fort Cornwallis Cafe', vendorId: 'v1', vendorName: 'Kopi Co', city: 'George Town', state: 'Penang', operatingHours: null, href: '/customer/outlets/o1', rating: { value: 4.4, count: 5 } });
+    expect(buildVendorLocationRows({ ...input, ratings: new Map() })[0].rating).toBeNull();
+    expect(buildVendorLocationRows({ ...input, ratings: null })[0].rating).toBeUndefined();
+  });
+});
 
 describe('vendor storefront presentation', () => {
   it('leaves the outlet unselected for multi-outlet products', () => {
@@ -54,16 +82,9 @@ describe('vendor storefront presentation', () => {
   });
 
   it('keeps the vendor page as a fixed storefront information architecture', () => {
-    expect(pageSource).toContain("t('ui.vendor.featuredExperiences')");
-    expect(pageSource).toContain("t('ui.vendor.findAcrossMalaysia')");
-    expect(pageSource).toContain("t('ui.vendor.about')");
-    expect(pageSource).toContain("t('ui.vendor.policiesSupport')");
-    expect(pageSource).toContain('id="experiences"');
-    expect(pageSource).toContain('id="locations"');
+    for (const id of ['outlets', 'locations', 'gallery', 'reviews']) expect(pageSource).toContain(`id="${id}"`);
     expect(pageSource).toContain('selectFeaturedVendorProducts(catalogue, catalogue.length, explicitFeaturedIds)');
-    expect(pageSource).toContain('id="about"');
-    expect(pageSource).toContain('id="reviews"');
-    expect(pageSource).not.toContain('id="all-products-heading"');
+    expect(pageSource).not.toContain("t('ui.vendor.policiesSupport')");
   });
 
   it('routes vendor shares back to the vendor storefront', () => {

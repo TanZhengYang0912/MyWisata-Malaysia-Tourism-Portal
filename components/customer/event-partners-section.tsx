@@ -31,10 +31,10 @@ export function EventPartnersSection({ partners, featured = false }: { partners:
     <section aria-labelledby="event-partners-heading" className="mx-auto max-w-7xl px-4 pt-12 sm:px-6 lg:px-8">
       <CustomerSectionHeader
         id="event-partners-heading"
-        eyebrow={<span className="inline-flex items-center gap-1.5"><Megaphone size={14} aria-hidden="true" /> {t("ui.eventPartners.eyebrow")}</span>}
+        eyebrow={<><Megaphone size={14} aria-hidden="true" className="mr-1.5 inline align-[-2px]" />{t("ui.eventPartners.eyebrow")}</>}
         title={t("ui.eventPartners.title")}
       >
-        <p className="mt-1 text-sm text-muted-foreground">{t("ui.eventPartners.description")}</p>
+        <p className="text-sm text-muted-foreground">{t("ui.eventPartners.description")}</p>
       </CustomerSectionHeader>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
         {partners.map((partner) => <EventPartnerCard key={partner.id} partner={partner} locale={locale} />)}

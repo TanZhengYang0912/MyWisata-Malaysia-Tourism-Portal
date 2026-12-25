@@ -3357,7 +3357,11 @@
       "share": "Kongsi",
       "shareAsImage": "Kongsi sebagai imej",
       "shareImageTitle": "Kongsi {{title}} sebagai imej",
-      "verifyToEarn": "Sahkan untuk memperoleh ganjaran"
+      "verifyToEarn": "Sahkan untuk memperoleh ganjaran",
+      "menu": "Pilihan kongsi",
+      "copyLink": "Kongsi pautan",
+      "poster": "Poster",
+      "qrCode": "Kod QR"
     }
   },
   "withdrawals": {

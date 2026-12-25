@@ -6,11 +6,9 @@ const read = (file: string) => readFileSync(resolve(process.cwd(), file), "utf8"
 
 export const CUSTOMER_I18N_FILES = [
   "app/customer/activity/[id]/activity-detail-client.tsx",
-  "app/customer/activity/[id]/bodies/activity-body.tsx",
+  "app/customer/activity/[id]/product-gallery.tsx",
+  "app/customer/activity/[id]/purchase-panel.tsx",
   "app/customer/activity/[id]/bodies/booking-panel.tsx",
-  "app/customer/activity/[id]/bodies/food-body.tsx",
-  "app/customer/activity/[id]/bodies/retail-body.tsx",
-  "app/customer/activity/[id]/bodies/stay-body.tsx",
   "app/customer/activity/[id]/loading.tsx",
   "app/customer/activity/[id]/page.tsx",
   "app/customer/activity/page.tsx",
@@ -136,7 +134,6 @@ export const CUSTOMER_I18N_FILES = [
   "components/customer/destination-preview-modal.tsx",
   "components/customer/discovery-filters.tsx",
   "components/customer/event-calendar-dialog.tsx",
-  "components/customer/event-items-table.tsx",
   "components/customer/event-partners-section.tsx",
   "components/customer/event-pickup-qr-codes.tsx",
   "app/customer/orders/[id]/order-pickup-qr-codes.tsx",
@@ -164,6 +161,9 @@ export const CUSTOMER_I18N_FILES = [
   "components/customer/nearby-outlets.tsx",
   "components/customer/outlet-card.tsx",
   "components/customer/see-more-link.tsx",
+  "components/customer/shop-header.tsx",
+  "components/customer/shop-products.tsx",
+  "components/customer/sort-select.tsx",
   "components/customer/operating-hours-summary.tsx",
   "components/customer/outlet-chat-button.tsx",
   "components/customer/pickup-code-copy.tsx",
@@ -190,9 +190,8 @@ export const CUSTOMER_I18N_FILES = [
   "components/customer/use-home-destination-pager.ts",
   "components/customer/vendor-card.tsx",
   "components/customer/vendor-reviews-list.tsx",
-  "components/customer/vendor-listing-grid.tsx",
   "components/customer/vendor-location-list.tsx",
-  "components/customer/vendor-operating-hours.tsx",
+  "components/customer/vendor-events.tsx",
   "components/customer/vendor-section-nav.tsx",
   "components/customer/voucher-barcode.tsx",
   "components/customer/voucher-redeem-dialog.tsx",
@@ -210,6 +209,7 @@ export const CUSTOMER_I18N_FILES = [
   "components/outlet/hotel-page.tsx",
   "components/outlet/outlet-block-renderer.tsx",
   "components/outlet/outlet-menu.tsx",
+  "components/outlet/outlet-shop.tsx",
   "components/outlet/public-outlet-page.tsx",
   "components/outlet/outlet-page-renderer.tsx",
   "components/outlet/room-details-dialog.tsx",
@@ -240,8 +240,6 @@ const inventoryRoots = [
 ] as const;
 
 const typeOnlyFiles = new Set([
-  "app/customer/activity/[id]/bodies/index.ts",
-  "app/customer/activity/[id]/bodies/types.ts",
   "components/outlet/outlet-block-types.ts",
   "app/customer/trip/actions.ts",
 ]);
@@ -293,8 +291,6 @@ const delegatingFiles = new Set([
   "components/customer/card-frame.tsx",
   // Only the initials helper is left; it renders no copy.
   "components/customer/campaign-stall-strip.tsx",
-  "app/customer/activity/[id]/bodies/food-body.tsx",
-  "app/customer/activity/[id]/bodies/retail-body.tsx",
   "app/customer/activity/[id]/loading.tsx",
   "app/customer/activity/[id]/page.tsx",
   "app/customer/activity/page.tsx",
@@ -335,6 +331,8 @@ const delegatingFiles = new Set([
   "components/customer/use-home-destination-pager.ts",
   // Header layout hook only measures; it renders no copy.
   "components/customer/use-customer-header-layout.ts",
+  // Labels come from its callers.
+  "components/customer/sort-select.tsx",
   "components/customer/home-destination-worm-indicator.tsx",
   "components/customer/voucher-barcode.tsx",
   "app/customer/trip/[tripId]/use-itinerary-weather.ts",

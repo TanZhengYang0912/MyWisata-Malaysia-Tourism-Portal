@@ -6,7 +6,7 @@
 // + copy fallback, affiliate-code embedding, ?src= platform tagging,
 // share_events logging) — only what it points at changed.
 
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Share2, ImageDown } from "lucide-react";
 import { ShareIcon } from "@solar-icons/react/linear/share";
@@ -15,7 +15,7 @@ import { createClient } from "@/lib/supabase/client";
 import { isAffiliateEligible } from "@/lib/affiliate/verification";
 import { useActionFeedback } from "@/components/providers/action-feedback";
 import { Button } from "@/components/ui/button";
-import { AffiliateQrCode } from "@/components/shared/affiliate-qr-code";
+import { AffiliateQrCode, SHARE_MENU_ITEM_CLASS } from "@/components/shared/affiliate-qr-code";
 
 export type ShareType = "product" | "vendor" | "outlet" | "recommendation";
 
@@ -58,6 +58,12 @@ interface ShareButtonProps {
   plainOnly?: boolean;
   /** Optional action(s) rendered in the same button row prior to the share actions. */
   leading?: React.ReactNode;
+  /** Optional action(s) rendered in the same button row after the share actions. */
+  trailing?: React.ReactNode;
+  /** "row" (default): one round button per action. "menu": one icon that opens Copy link, QR code and Poster. */
+  layout?: "row" | "menu";
+  /** Whether the row shows "Verify to earn" to people who cannot earn yet. */
+  earnHint?: boolean;
 }
 
 // CLAUDE-SHARE-SURFACES.md Surface 4 (not yet built — see lib/affiliate/redirect.ts):
@@ -87,7 +93,7 @@ const SHARE_IMAGE_TYPES: Partial<Record<ShareType, "product" | "vendor" | "outle
   outlet: "outlet",
 };
 
-export function ShareButton({ shareType, contentId, title, slug, compact = false, variant = "card", plainOnly = false, leading }: ShareButtonProps) {
+export function ShareButton({ shareType, contentId, title, slug, compact = false, variant = "card", plainOnly = false, leading, trailing, layout = "row", earnHint = true }: ShareButtonProps) {
   const { t } = useTranslation("admin");
   const { currentUser } = useAuth();
   const { showFeedback } = useActionFeedback();
@@ -99,6 +105,33 @@ export function ShareButton({ shareType, contentId, title, slug, compact = false
   // with one flag instead of two to keep in sync.
   const isVerified = !plainOnly && isAffiliateEligible(currentUser);
   const imageType = SHARE_IMAGE_TYPES[shareType];
+  // Neither form has room for the row's inline status line.
+  const usesToast = compact || layout === "menu";
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuId = useId();
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
+
+  function closeMenu() {
+    setMenuOpen(false);
+    menuTriggerRef.current?.focus();
+  }
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const closeOnOutsidePress = (event: PointerEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeMenu();
+    };
+    document.addEventListener("pointerdown", closeOnOutsidePress);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsidePress);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [menuOpen]);
 
   async function logShare(platform: SharePlatform) {
     if (plainOnly) return; // no share_events row for a forced-plain share — not even a plain-link one
@@ -168,7 +201,7 @@ export function ShareButton({ shareType, contentId, title, slug, compact = false
       try {
         await navigator.share({ title, url: withSrc(url, "native") });
         setStatus("shared");
-        if (compact) showFeedback("success", t("share.actions.shared"));
+        if (usesToast) showFeedback("success", t("share.actions.shared"));
         await logShare("native");
         setTimeout(() => setStatus("idle"), 2000);
         return;
@@ -184,11 +217,11 @@ export function ShareButton({ shareType, contentId, title, slug, compact = false
     try {
       await navigator.clipboard.writeText(withSrc(url, "copy_link"));
       setStatus("copied");
-      if (compact) showFeedback("success", t("share.actions.linkCopied"));
+      if (usesToast) showFeedback("success", t("share.actions.linkCopied"));
       await logShare("copy_link");
     } catch {
       setStatus("error");
-      if (compact) showFeedback("error", t("share.actions.copyFailed"));
+      if (usesToast) showFeedback("error", t("share.actions.copyFailed"));
     }
     setTimeout(() => setStatus("idle"), 2000);
   }
@@ -288,6 +321,38 @@ export function ShareButton({ shareType, contentId, title, slug, compact = false
     );
   }
 
+  if (layout === "menu") {
+    return (
+      <div
+        ref={menuRef}
+        // The icon, not its 40px touch area, lines up with the page edge.
+        className="relative -mr-[11px] shrink-0"
+        // Tabbing past the last item closes it; a press gives no relatedTarget in Safari and must still reach its item.
+        onBlur={(event) => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false); }}
+      >
+        <Button
+          ref={menuTriggerRef}
+          variant="icon"
+          size="icon"
+          className="size-10 border-transparent hover:text-accent hover:shadow-none active:text-accent"
+          onClick={() => setMenuOpen((value) => !value)}
+          aria-label={t("share.actions.menu")}
+          title={t("share.actions.share")}
+          aria-expanded={menuOpen}
+          aria-controls={menuId}
+        >
+          <Share2 size={18} />
+        </Button>
+        {/* Hidden, not removed: the QR dialog lives in here and stays open after the menu closes. */}
+        <div id={menuId} hidden={!menuOpen} className="absolute right-[11px] top-full z-30 mt-1 w-40 rounded-xl border border-border bg-card p-1.5 shadow-lg">
+          <button type="button" disabled={status === "working"} onClick={() => { closeMenu(); void handleShare(); }} className={SHARE_MENU_ITEM_CLASS}>{t("share.actions.copyLink")}</button>
+          <AffiliateQrCode resolveUrl={buildShareUrl} label={title} variant="menuItem" onOpen={closeMenu} returnFocusRef={menuTriggerRef} />
+          {imageType && <button type="button" disabled={imageStatus === "working"} onClick={() => { closeMenu(); void handleShareImage(); }} className={SHARE_MENU_ITEM_CLASS}>{t("share.actions.poster")}</button>}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="inline-flex flex-col items-center gap-1">
       <div className="flex items-center gap-2">
@@ -302,6 +367,11 @@ export function ShareButton({ shareType, contentId, title, slug, compact = false
         >
           <Share2 size={18} />
         </Button>
+        {/* CLAUDE-P4-EXTRAS-2.md Extra 4: reuses buildShareUrl() as-is —
+            same eligibility check, same URL a click/copy would produce, so
+            an ineligible user's QR encodes the plain (non-affiliate) URL
+            exactly like the share button already does. */}
+        <AffiliateQrCode resolveUrl={buildShareUrl} label={title} variant="icon" />
         {imageType && (
           <Button
             variant="icon"
@@ -315,16 +385,12 @@ export function ShareButton({ shareType, contentId, title, slug, compact = false
             <ImageDown size={18} />
           </Button>
         )}
-        {/* CLAUDE-P4-EXTRAS-2.md Extra 4: reuses buildShareUrl() as-is —
-            same eligibility check, same URL a click/copy would produce, so
-            an ineligible user's QR encodes the plain (non-affiliate) URL
-            exactly like the share button already does. */}
-        <AffiliateQrCode resolveUrl={buildShareUrl} label={title} variant="icon" />
+        {trailing}
       </div>
       {status === "shared" && <p className="text-xs text-primary">{t("share.actions.shared")}</p>}
       {status === "copied" && <p className="text-xs text-primary">{t("share.actions.linkCopied")}</p>}
       {status === "error" && <p className="text-xs text-destructive">{t("share.actions.copyFailed")}</p>}
-      {!isVerified && (status === "idle" || status === "working") && (
+      {earnHint && !isVerified && (status === "idle" || status === "working") && (
         <p className="text-[0.625rem] text-muted-foreground text-center max-w-20">{t("share.actions.verifyToEarn")}</p>
       )}
     </div>

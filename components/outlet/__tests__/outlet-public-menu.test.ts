@@ -55,10 +55,30 @@ describe('public outlet menu', () => {
     expect(menu).toContain('t("ui.outletMenu.availableAt", { outlet: outlet.name })');
   });
 
-  it('shows the current outlet position when the vendor has multiple outlets', async () => {
+  it("lists the vendor's other outlets from the shared vendor entry, never this outlet, and survives a failed read", async () => {
     const source = await import('node:fs').then(({ readFileSync }) => readFileSync('components/outlet/public-outlet-page.tsx', 'utf8'));
-    expect(source).toContain('t("strictMigration.outletNavigation.position"');
-    expect(source).toContain('<SeeMoreLink href={`/customer/vendors/${vendorId}#locations`}');
+    expect(source).toContain('!isHotel && outlets.length > 1 ? readOtherOutlets(');
+    expect(source).toContain('getCachedPublicVendorPage(vendorId)');
+    expect(source).toContain('.filter((row) => row.id !== outletId)');
+    expect(source).toContain('console.error("Other outlets unavailable", error)');
+  });
+
+  it('shows manager blocks only from a really published document, not from the defaults', async () => {
+    const source = await import('node:fs').then(({ readFileSync }) => readFileSync('components/outlet/public-outlet-page.tsx', 'utf8'));
+    expect(source).toContain('hasPublishedBlocks(page?.published_document)');
+    expect(source).toContain('published={published}');
+  });
+
+  it('keeps hotel reviews on accommodation products and reads every product elsewhere', async () => {
+    const source = await import('node:fs').then(({ readFileSync }) => readFileSync('components/outlet/public-outlet-page.tsx', 'utf8'));
+    expect(source).toContain('productCategorySlug: isHotel ? STAY_SLUG : undefined');
+    expect(source).toContain('getReviewRatingSummary(isHotel ? "outlet_accommodation" : "outlet", outletId');
+  });
+
+  it('claims vouchers inside the shop page, and at page level only for hotels', async () => {
+    const source = await import('node:fs').then(({ readFileSync }) => readFileSync('components/outlet/public-outlet-page.tsx', 'utf8'));
+    expect(source).toContain('{isHotel && <MerchantVouchers vouchers={claimableVouchers} />}');
+    expect(source).toContain('eligibleVouchers.filter((row) => claimable.has(row.id)).slice(0, 6)');
   });
 
   it('scopes public inventory, variants, and booking slots to the current outlet', async () => {

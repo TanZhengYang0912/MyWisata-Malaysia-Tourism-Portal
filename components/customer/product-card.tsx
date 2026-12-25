@@ -8,7 +8,7 @@ import { useOptionalWishlist, useWishlist } from "@/components/providers/wishlis
 import { SaveToggleButton } from "@/components/customer/save-toggle-button";
 import { ShareButton } from "@/components/shared/share-button";
 import { ReferencePrice } from "@/components/shared/reference-price";
-import { CardFrame, CardLocation } from "@/components/customer/card-frame";
+import { CardFrame, CardLocation, CardRating } from "@/components/customer/card-frame";
 import type { ComputedActivity, DiscoveryPropertySummary } from "@/backend/core/types";
 import { canonicalCategorySlug, getDiscoveryCategoryLabelKey, getOptionalDiscoveryCategoryLabelKey } from "@/lib/customer/discovery-categories";
 import { getOutletShopHref } from "@/lib/customer/shop-navigation";
@@ -29,10 +29,17 @@ type ActivityCardItem = ComputedActivity & {
 
 type DiscoveryCardProps = { activity: ActivityCardItem; returnTo?: string; outletId?: string; source?: string; onSponsoredClick?: () => void };
 type VendorListingProps = { vendorListing: VendorProductCardData; returnTo: string; vendorName?: string };
-type CatalogueProductCardProps = { listing: ProductCatalogueCardData; returnTo: string; source?: "home" | "vendor"; onSponsoredClick?: () => void };
+type CatalogueProductCardProps = { listing: ProductCatalogueCardData; returnTo: string; source?: "home" | "vendor"; onSponsoredClick?: () => void;
+  /** The compact shop-page card: square photo, save only, price and rating on one row. */
+  tile?: boolean;
+  /** Tile only: the Popular tag. */
+  popular?: boolean;
+};
 
 /** Card price type: the body font with tabular numerals (a plain 0, unlike Plex Mono's dotted zero). Hotel room prices reuse it. */
 export const CARD_PRICE_CLASS = "text-[22px] font-extrabold leading-[1.3] tracking-[-0.5px] tabular-nums text-primary max-sm:text-lg";
+
+const TILE_PRICE_CLASS = "text-base font-bold tabular-nums text-primary";
 
 /** Right-aligned "From" (only when several outlets sell it) and the price; hotels add "/ night". No "/ person". A zero price reads "Free". */
 export function CardPrice({ amount, from, perNight }: { amount: number; from?: boolean; perNight?: boolean }) {
@@ -54,7 +61,7 @@ export function ProductCard(props: DiscoveryCardProps | VendorListingProps | Cat
   return <DiscoveryActivityCard {...props} />;
 }
 
-function CatalogueProductCard({ listing: product, returnTo, source, onSponsoredClick }: CatalogueProductCardProps) {
+function CatalogueProductCard({ listing: product, returnTo, source, onSponsoredClick, tile, popular }: CatalogueProductCardProps) {
   const { t } = useTranslation("customer");
   const wishlist = useOptionalWishlist();
   const href = buildProductPath(product.id, returnTo, product.pinnedOutletId ?? product.singleOutlet?.id, source);
@@ -79,6 +86,40 @@ function CatalogueProductCard({ listing: product, returnTo, source, onSponsoredC
     </>
   ) : typeLabel;
 
+  const fallback = <div className="flex h-full items-center justify-center bg-secondary text-xs font-semibold text-primary">{t("ui.vendor.photoComingSoon")}</div>;
+
+  if (tile) {
+    const { fromPrice, outletCount } = product.sales;
+    const from = outletCount > 1;
+    return (
+      <LocalizedContent entityType="product" entityId={product.id} field="name" sourceText={product.name} pollPending>
+        {({ text, control }) => (
+          <CardFrame
+            layout="tile"
+            href={href}
+            onNavigate={onSponsoredClick}
+            imageUrl={product.imageUrl}
+            imageAlt={product.name}
+            fallback={fallback}
+            topLeft={popular && <span className="block rounded-full bg-black/60 px-2.5 py-1 text-xs font-semibold text-white">{t("ui.shop.popular")}</span>}
+            actions={<ProductSaveButton productId={product.id} productName={product.name} className="bg-card! hover:bg-accent! hover:text-accent-foreground" />}
+            title={text}
+            titleControl={control}
+            footer={<>
+              <span className="text-muted-foreground">
+                {from && <>{t("ui.vendor.from")} </>}
+                {fromPrice === 0 && !from
+                  ? <span className={TILE_PRICE_CLASS}>{t("ui.placeActivity.free")}</span>
+                  : <ReferencePrice amountMYR={fromPrice} className={TILE_PRICE_CLASS} />}
+              </span>
+              {product.ratingKnown !== false && product.reviews > 0 && <CardRating rating={product.rating} reviews={product.reviews} />}
+            </>}
+          />
+        )}
+      </LocalizedContent>
+    );
+  }
+
   return (
     <LocalizedContent entityType="product" entityId={product.id} field="name" sourceText={product.name} pollPending>
       {({ text, control }) => (
@@ -87,7 +128,7 @@ function CatalogueProductCard({ listing: product, returnTo, source, onSponsoredC
           onNavigate={onSponsoredClick}
           imageUrl={product.imageUrl}
           imageAlt={product.name}
-          fallback={<div className="flex h-full items-center justify-center bg-secondary text-xs font-semibold text-primary">{t("ui.vendor.photoComingSoon")}</div>}
+          fallback={fallback}
           actions={<>
             <ProductSaveButton productId={product.id} productName={product.name} compact />
             {wishlist && <ShareButton compact shareType="product" contentId={product.id} title={product.name} />}

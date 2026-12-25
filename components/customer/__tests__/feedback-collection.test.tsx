@@ -88,7 +88,7 @@ describe("FeedbackCollection", () => {
     expect(container.textContent).not.toContain("Lovely meal");
     expect(container.textContent).toContain("All ratings");
     expect(container.textContent).not.toContain(longBody);
-    expect(findElements(container, (element) => element.className.includes("line-clamp-1"))).toHaveLength(1);
+    expect(findElements(container, (element) => element.className.includes("line-clamp-2"))).toHaveLength(1);
 
     const trigger = findElements(container, (element) => element.tagName === "BUTTON" && element.hasAttribute("data-feedback-trigger"))[0];
     expect(trigger).toBeDefined();
@@ -187,7 +187,7 @@ describe("FeedbackCollection", () => {
     await render(<FeedbackCollection mode="reviews" items={reviewItems} />);
 
     const reviewTrigger = findElements(container, (element) => element.hasAttribute("data-feedback-trigger"))[0];
-    const reviewPreview = findElements(container, (element) => element.className.includes("line-clamp-1"))[0];
+    const reviewPreview = findElements(container, (element) => element.className.includes("line-clamp-2"))[0];
     expect(reviewTrigger?.className).toContain("p-3 sm:p-4");
     expect(reviewPreview?.className).toContain("leading-5 sm:mt-2 sm:leading-6");
 

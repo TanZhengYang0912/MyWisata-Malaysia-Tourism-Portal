@@ -163,11 +163,11 @@ describe("hotel page", () => {
     expect(markup).toContain("A room.");
   });
 
-  it("is the public template for hotels while other outlets keep their blocks and menu", () => {
+  it("is the public template for hotels while other outlets use the shop page", () => {
     const renderer = readFileSync(resolve(process.cwd(), "components/outlet/outlet-page-renderer.tsx"), "utf8");
     expect(renderer).toContain("<HotelPage");
     expect(renderer).not.toContain("StaySection");
-    expect(renderer).toContain("<OutletMenu outlet={outlet} products={products} />");
+    expect(renderer).toContain("<OutletShop");
   });
 
   it("formats prices with ReferencePrice, never inside a translation string", () => {

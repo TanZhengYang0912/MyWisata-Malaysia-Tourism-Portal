@@ -1615,8 +1615,8 @@
       "featuredBannerDesc": "Pilih sehingga 4 produk utama untuk dipaparkan secara menonjol di profil vendor anda.",
       "featuredToggleHint": "Sehingga 4 produk dipaparkan di profil vendor awam anda. Gunakan bintang pada produk untuk menambah atau membuangnya.",
       "statusFilter": "Status produk",
-      "ownerReadOnlyBannerTitle": "Suntingan penyenaraian diuruskan oleh Pengurus Cawangan",
-      "ownerReadOnlyBannerBody": "Anda boleh menyemak produk, mengeksport CSV dan menanda sehingga 4 produk pilihan di sini. Untuk menambah, menyunting atau mengarkibkan penyenaraian, tetapkan atau gunakan akaun Pengurus Cawangan melalui Cawangan.",
+      "ownerReadOnlyBannerTitle": "Harga dan stok diurus oleh Pengurus Cawangan",
+      "ownerReadOnlyBannerBody": "Anda boleh mengedit nama, penerangan, foto, tag dan kategori. Untuk menukar harga, stok atau pilihan, gunakan akaun Pengurus Cawangan daripada Cawangan.",
       "manageOutletsCta": "Urus cawangan & pengurus",
       "ownerHeaderDescription": "Semak penyenaraian dan pilih sehingga 4 produk pilihan merentas cawangan anda."
     },
@@ -2904,7 +2904,8 @@
     "galleryImageAlt_one": "Imej galeri {{count}}",
     "galleryImageAlt_other": "Imej galeri {{count}}",
     "removeGalleryImage_one": "Buang imej galeri {{count}}",
-    "removeGalleryImage_other": "Buang imej galeri {{count}}"
+    "removeGalleryImage_other": "Buang imej galeri {{count}}",
+    "ownerReviewNotice": "Menyimpan akan menghantar senarai ini untuk semakan semula. Pelanggan tidak dapat melihatnya sehingga admin meluluskannya."
   },
   "shopPreview": {
     "customerPreview": "Pratonton pelanggan",

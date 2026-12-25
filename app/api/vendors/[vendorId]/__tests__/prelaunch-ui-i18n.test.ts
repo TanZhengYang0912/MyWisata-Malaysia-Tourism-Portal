@@ -150,10 +150,11 @@ describe('Pre-launch Batch 4: UI/UX, Dark Mode, i18n, Studio Read-Only & Bundle'
     expect(content).toMatch(/dark:(bg-|text-|border-)/);
   });
 
-  it('P2-6: enforces read-only studio preview with accurate back-to-outlets label, guards authLoading, and fetches explicit outletId directly', () => {
+  it('P2-6: lets the owner edit in the studio with an accurate back-to-outlets label, guards authLoading, and fetches explicit outletId directly', () => {
     const studioPage = readProjectFile('app/vendor/outlets/studio/page.tsx');
-    expect(studioPage).toContain('const readOnly = !isOutletManager');
+    expect(studioPage).toContain('const readOnly = !(isOutletManager || isVendorOwner)');
     expect(studioPage).toContain('readOnly={readOnly}');
+    expect(studioPage).toContain('backLabel={backLabel}');
     expect(studioPage).toContain('pageSize=100');
     expect(studioPage).toContain('loading: authLoading');
     expect(studioPage).toContain('encodeURIComponent(requestedOutletId)');
@@ -162,8 +163,8 @@ describe('Pre-launch Batch 4: UI/UX, Dark Mode, i18n, Studio Read-Only & Bundle'
     expect(builder).toContain('readOnly?: boolean');
     expect(builder).toContain('readOnly = false');
     expect(builder).toContain('studio.builder.readOnlyBanner');
-    expect(builder).toContain('readOnly ? t("studio.backToOutlets") : t("studio.backToShop")');
-    expect(builder).toContain('readOnly ? t("ui.outlets.title") : t("studio.shop")');
+    expect(builder).toContain('backLabel === "outlets" ? t("studio.backToOutlets") : t("studio.backToShop")');
+    expect(builder).toContain('backLabel === "outlets" ? t("ui.outlets.title") : t("studio.shop")');
   });
 
   it('P2-7: dynamically loads heavy outlet and voucher editors, loads up to 100 voucher products, and hardens wallet withdrawal idempotency', () => {

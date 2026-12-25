@@ -1615,8 +1615,8 @@
       "featuredBannerDesc": "Select up to 4 signature products to showcase prominently on your public customer vendor profile.",
       "featuredToggleHint": "Up to 4 products appear on your public vendor profile. Use the star on a product to add or remove it.",
       "statusFilter": "Product status",
-      "ownerReadOnlyBannerTitle": "Listing edits are managed by Outlet Managers",
-      "ownerReadOnlyBannerBody": "You can review products, export CSV, and star up to 4 featured picks here. To add, edit, or archive listings, assign or use an Outlet Manager account from Outlets.",
+      "ownerReadOnlyBannerTitle": "Price and stock are managed by Outlet Managers",
+      "ownerReadOnlyBannerBody": "You can edit names, descriptions, photos, tags and categories. To change price, stock or options, use an Outlet Manager account from Outlets.",
       "manageOutletsCta": "Manage outlets & managers",
       "ownerHeaderDescription": "Review listings and curate up to 4 featured picks across your outlets."
     },
@@ -2904,7 +2904,8 @@
     "galleryImageAlt_one": "Gallery image {{count}}",
     "galleryImageAlt_other": "Gallery image {{count}}",
     "removeGalleryImage_one": "Remove gallery image {{count}}",
-    "removeGalleryImage_other": "Remove gallery image {{count}}"
+    "removeGalleryImage_other": "Remove gallery image {{count}}",
+    "ownerReviewNotice": "Saving sends this listing back for review. Customers cannot see it until an admin approves it."
   },
   "shopPreview": {
     "customerPreview": "Customer Preview",

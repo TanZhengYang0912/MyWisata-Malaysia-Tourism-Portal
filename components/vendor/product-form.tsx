@@ -7,7 +7,7 @@ import { useState, useEffect } from 'react';
 import { useForm, type FieldErrors } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { productCreateBaseSchema, productUpdateBaseSchema, type ProductCreate } from '@/lib/validation/vendor-schemas';
+import { OWNER_LISTING_FIELDS, productCreateBaseSchema, productUpdateBaseSchema, type ProductCreate } from '@/lib/validation/vendor-schemas';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { createClient } from '@/lib/supabase/client';
@@ -26,6 +26,7 @@ import {
   usesStockInventory,
   validateProductReviewReadiness,
 } from '@/lib/vendor/product-form-helpers';
+import { resolveProductModerationState } from '@/lib/vendor/moderation-policy';
 import ProductMediaUploader from '@/components/vendor/product-media-uploader';
 import { useActionFeedback } from '@/components/providers/action-feedback';
 import AiWritingAssistant from '@/components/vendor/ai-writing-assistant';
@@ -39,6 +40,10 @@ interface Props {
   vendorId: string;
   outletIds?: string[];
   initialData?: Partial<ProductCreate> & { id?: string; inventoryConfigured?: boolean; inventorySetupSingleEntry?: boolean };
+  /** Vendor owners edit the public content of a saved listing; every other field stays with the outlet manager. */
+  contentOnly?: boolean;
+  /** Review status of the saved listing, for the owner's notice before saving. */
+  reviewStatus?: string;
   onSuccess?: () => void;
   onClose?: () => void;
 }
@@ -61,7 +66,29 @@ const TEXTAREA_CLASS =
   'min-h-[88px] w-full rounded-xl border border-input bg-card px-3.5 py-2.5 text-sm leading-relaxed text-foreground shadow-none outline-none transition-colors placeholder:text-muted-foreground/70 hover:border-foreground/25 focus:border-primary focus:ring-2 focus:ring-primary/15 dark:border-border dark:bg-background';
 const LABEL_CLASS = 'mb-1.5 block text-xs font-medium text-foreground';
 
-export default function ProductForm({ vendorId, outletIds, initialData, onSuccess, onClose }: Props) {
+type ListingContent = Partial<Pick<ProductCreate, (typeof OWNER_LISTING_FIELDS)[number]>>;
+
+/** The content fields that differ from the saved listing. Cleared text, tags and cover come back as empty values. */
+function getChangedContent(saved: ListingContent, values: Record<string, unknown>): ListingContent {
+  const savedPhotos = new Set(saved.gallery?.map((photo) => photo.url));
+  const read = (source: Record<string, unknown>): ListingContent => ({
+    name: String(source.name || '').trim(),
+    description: String(source.description || '').trim(),
+    coverUrl: String(source.coverUrl || ''),
+    // The route can only add photos, so only new ones count.
+    gallery: ((source.gallery || []) as NonNullable<ListingContent['gallery']>).filter((photo) => !savedPhotos.has(photo.url)),
+    tags: normalizeProductTags(source.tags),
+    categoryId: String(source.categoryId || saved.categoryId || ''),
+    typeSlugs: (source.typeSlugs || []) as string[],
+  });
+  const before = read(saved);
+  const after = read(values);
+  return Object.fromEntries(OWNER_LISTING_FIELDS
+    .filter((field) => JSON.stringify(after[field]) !== JSON.stringify(before[field]))
+    .map((field) => [field, after[field]]));
+}
+
+export default function ProductForm({ vendorId, outletIds, initialData, contentOnly = false, reviewStatus, onSuccess, onClose }: Props) {
   const { t } = useTranslation('vendor');
   const { t: tCommon } = useTranslation('common');
   const { showFeedback } = useActionFeedback();
@@ -114,6 +141,19 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
   const typeSlugs = (watch('typeSlugs') || []) as string[];
   const gallery = (watch('gallery') || []) as { url: string; alt?: string }[];
   const coverUrl = watch('coverUrl');
+  const changedContent = contentOnly ? getChangedContent(initialData ?? {}, watch()) : null;
+  const hasNoChanges = changedContent !== null && Object.keys(changedContent).length === 0;
+  // Types never need a review; for the rest the route's own rule decides.
+  const returnsToReview = changedContent !== null && reviewStatus === 'approved'
+    && Object.keys(changedContent).some((field) => field !== 'typeSlugs')
+    && resolveProductModerationState({
+      vendorApproved: true,
+      categorySlug: selectedCategory?.slug,
+      productType,
+      requiresBooking: Boolean(initialData?.requiresBooking),
+      currentReviewStatus: reviewStatus,
+      needsReview: true,
+    }).review_status !== 'approved';
 
   useEffect(() => {
     let outletsQuery = supabase.from('outlets').select('id, name, city, state').eq('vendor_id', vendorId);
@@ -189,7 +229,7 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
     if (suggestionPicks.description) setValue('description', suggestionDraft.description, { shouldDirty: true });
     if (suggestionPicks.tags) setValue('tags', suggestionDraft.tags.join(', '), { shouldDirty: true });
     const matchedCategory = suggestionPicks.category ? matchSuggestedCategory(suggestionDraft) : undefined;
-    if (matchedCategory) {
+    if (matchedCategory && matchedCategory.id !== selectedCategoryId) {
       setValue('categoryId', matchedCategory.id, { shouldDirty: true, shouldTouch: true, shouldValidate: true });
       setValue('typeSlugs', [], { shouldDirty: true, shouldValidate: true });
     }
@@ -204,6 +244,7 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   async function onSubmit(data: any, intent: 'draft' | 'review') {
+    if (hasNoChanges) return;
     setServerError(null);
     const normalizedTags = normalizeProductTags(data.tags);
     const normalizedRequiresBooking = canProductRequireBooking(data.productType) && Boolean(data.requiresBooking);
@@ -262,7 +303,9 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
       const changedFields = Object.keys(dirtyFields).filter((field) => field !== 'typeSlugs' && field !== 'submissionMode');
       const taxonomyOnly = Boolean(isEdit && dirtyFields.typeSlugs && changedFields.length === 0);
       const inventoryOnlySetup = Boolean(initialData?.id && initialData.inventoryConfigured === false && initialData.inventorySetupSingleEntry !== false && !contentFields.some((field) => dirtyFields[field]));
-      const requestData = taxonomyOnly
+      const requestData = contentOnly
+        ? getChangedContent(initialData ?? {}, data)
+        : taxonomyOnly
         ? { typeSlugs: normalizedData.typeSlugs }
         : inventoryOnlySetup
           ? {
@@ -414,8 +457,8 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
             />
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div>
+          <div className={contentOnly ? undefined : 'grid gap-4 sm:grid-cols-3'}>
+            {!contentOnly && <div>
               <label className={LABEL_CLASS}>{t('productForm.typeRequired')}</label>
               <select
                 {...register('productType', {
@@ -441,12 +484,12 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
                 <option value="digital">{t('productForm.types.digital')}</option>
                 <option value="service">{t('productForm.types.service')}</option>
               </select>
-            </div>
-            <div>
+            </div>}
+            {!contentOnly && <div>
               <label className={LABEL_CLASS}>{t('productForm.basePrice')}</label>
               <Input {...register('basePrice', { valueAsNumber: true })} type="number" step="0.01" className={FIELD_CLASS} />
               {errors.basePrice && <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{typeof errors.basePrice.message === "string" ? errors.basePrice.message : null}</p>}
-            </div>
+            </div>}
             <div>
               <label className={LABEL_CLASS}>{t('productForm.category')}</label>
               <select
@@ -457,7 +500,7 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
                 })}
                 className={FIELD_CLASS}
               >
-                <option value="">{t('productForm.selectCategory')}</option>
+                {!(contentOnly && initialData?.categoryId) && <option value="">{t('productForm.selectCategory')}</option>}
                 {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
               </select>
               {errors.categoryId && <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{typeof errors.categoryId.message === "string" ? errors.categoryId.message : t('productForm.categoryInvalid')}</p>}
@@ -547,14 +590,14 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
                 {gallery.map((media, index) => (
                   <div key={media.url} className="group relative overflow-hidden rounded-xl border border-border">
                     <NextImage unoptimized width={800} height={800} src={media.url} alt={media.alt || t('productForm.galleryImageAlt', { count: index + 1 })} className="h-16 w-full object-cover" />
-                    <button
+                    {!(contentOnly && initialData?.gallery?.some((saved) => saved.url === media.url)) && <button
                       type="button"
                       onClick={() => setValue('gallery', gallery.filter((_, itemIndex) => itemIndex !== index), { shouldDirty: true })}
                       className="absolute right-1 top-1 cursor-pointer rounded-full bg-foreground/75 p-1.5 text-background opacity-0 transition-[opacity,background-color,scale] duration-150 hover:bg-foreground hover:text-background active:scale-[0.9] group-hover:opacity-100 motion-reduce:active:scale-100"
                       aria-label={t('productForm.removeGalleryImage', { count: index + 1 })}
                     >
                       <TrashBinTrashIcon size={12} />
-                    </button>
+                    </button>}
                   </div>
                 ))}
               </div>
@@ -563,7 +606,7 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
         </div>
 
         {/* Section 3: Outlet & booking */}
-        <div className="space-y-4 border-t border-[#F1F3F7] pt-5 dark:border-border">
+        {!contentOnly && <div className="space-y-4 border-t border-[#F1F3F7] pt-5 dark:border-border">
           <div className={bookingSupported ? 'grid gap-4 sm:grid-cols-2 sm:items-end' : 'space-y-4'}>
             <div>
               <label className={LABEL_CLASS}>{t('productForm.outletRequired')}</label>
@@ -624,10 +667,10 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
               {ticketEntryPolicy === 'multi_entry' && <p className="text-xs text-muted-foreground">{t('productForm.multiEntryHint')}</p>}
             </div>
           )}
-        </div>
+        </div>}
 
         {/* Section 4: Availability (flat hairline section, zero nested card box) */}
-        <div className="space-y-4 border-t border-[#F1F3F7] pt-5 dark:border-border">
+        {!contentOnly && <div className="space-y-4 border-t border-[#F1F3F7] pt-5 dark:border-border">
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-sm font-semibold text-foreground">{t('productForm.availability')}</h3>
             <span className="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
@@ -713,8 +756,14 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
               <p className="text-xs text-muted-foreground">{t('productForm.digitalAssetHint')}</p>
             </div>
           )}
-        </div>
+        </div>}
       </div>
+
+      {returnsToReview && (
+        <p className="shrink-0 bg-amber-50/90 px-6 py-2.5 text-xs leading-5 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200" role="status">
+          {t('productForm.ownerReviewNotice')}
+        </p>
+      )}
 
       {/* Pinned Drawer Footer */}
       <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t border-[#F1F3F7] bg-card px-6 py-4 dark:border-border">
@@ -723,10 +772,10 @@ export default function ProductForm({ vendorId, outletIds, initialData, onSucces
             {tCommon('actions.cancel')}
           </Button>
         )}
-        <Button type="button" variant="outline" disabled={isSubmitting} onClick={() => submitForm('draft')} className="h-9 rounded-full border-border px-4 text-xs font-semibold">
+        {!contentOnly && <Button type="button" variant="outline" disabled={isSubmitting} onClick={() => submitForm('draft')} className="h-9 rounded-full border-border px-4 text-xs font-semibold">
           {isSubmitting && submitIntent === 'draft' ? t('productForm.savingDraft') : t('productForm.saveDraft')}
-        </Button>
-        <Button type="button" disabled={isSubmitting} onClick={() => submitForm('review')} className="h-9 rounded-full px-5 text-xs font-semibold">
+        </Button>}
+        <Button type="button" disabled={isSubmitting || hasNoChanges} onClick={() => submitForm('review')} className="h-9 rounded-full px-5 text-xs font-semibold">
           {isSubmitting && submitIntent === 'review' ? t('productForm.submitting') : <><CheckIcon size={14} aria-hidden="true" /> {t('productForm.submitReview')}</>}
         </Button>
       </footer>

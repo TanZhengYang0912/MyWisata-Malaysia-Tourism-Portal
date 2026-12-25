@@ -532,9 +532,9 @@ export default function CartPage() {
         actions={(
           <Link
             href="/customer"
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-primary"
+            className="inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors -my-[calc((2.5rem-1cap)/2)] hover:text-primary"
           >
-            <span>{tCustomer("ui.cart.continueShopping")}</span>
+            <span className="trim-text">{tCustomer("ui.cart.continueShopping")}</span>
             <ArrowRight size={14} aria-hidden="true" />
           </Link>
         )}

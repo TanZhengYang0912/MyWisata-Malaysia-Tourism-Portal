@@ -162,7 +162,7 @@ export default async function PlacePage({ params }: Props) {
     : nearby;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pt-5 pb-12 sm:px-6">
+    <div className="mx-auto max-w-7xl px-4 pt-6 pb-12 sm:px-6">
       <PlaceBreadcrumb trail={trail} />
 
       {place.level === "poi" ? (

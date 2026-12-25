@@ -3357,7 +3357,11 @@
       "share": "Share",
       "shareAsImage": "Share as image",
       "shareImageTitle": "Share {{title}} as an image",
-      "verifyToEarn": "Verify to earn"
+      "verifyToEarn": "Verify to earn",
+      "menu": "Share options",
+      "copyLink": "Share link",
+      "poster": "Poster",
+      "qrCode": "QR code"
     }
   },
   "withdrawals": {

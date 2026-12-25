@@ -1,4 +1,5 @@
 import React from "react";
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
@@ -25,15 +26,18 @@ describe("customer page header", () => {
     expect(renderToStaticMarkup(<CustomerPageHeader title="Title" />)).toMatch(/data-title-line[^>]*><\/div><\/header>$/);
   });
 
-  it("cancels the blank space inside each line of text, so people see 24px", () => {
+  it("trims each text and then uses a plain 24px between them", () => {
     const html = renderToStaticMarkup(<CustomerPageHeader eyebrow="Label" icon={<i />} title="Title" description="Details" actions={<b />} />);
     const classOf = (pattern: RegExp) => (pattern.exec(html)?.[1] ?? "").split(" ");
-    expect(CUSTOMER_ROW_CLASS.split(" ")).toEqual(expect.arrayContaining(["pt-5", "-mb-1"]));
-    expect(classOf(/<p class="([^"]*)"><i>/)).toContain("-mt-1");
-    expect(classOf(/<h1 class="([^"]*)"/)).toEqual(expect.arrayContaining(["mt-3", "sm:mt-2.5"]));
-    expect(classOf(/<div class="(min-w-0[^"]*)"/)).toEqual(expect.arrayContaining(["pb-4", "sm:pb-3.5"]));
-    expect(classOf(/<p class="([^"]*)">Details/)).toEqual(expect.arrayContaining(["mt-4", "-mb-2"]));
-    expect(classOf(/<div class="([^"]*)"><b>/)).toContain("mt-6");
+    expect(readFileSync("app/globals.css", "utf8")).toMatch(/@utility trim-text \{\s*text-box: trim-both cap alphabetic;\s*\}/);
+    expect(CUSTOMER_ROW_CLASS.split(" ")).toEqual(expect.arrayContaining(["pt-6", "*:trim-text"]));
+    expect(html).toContain('<span class="trim-text">Label</span>');
+    expect(classOf(/<h1 class="([^"]*)"/)).toEqual(expect.arrayContaining(["trim-text", "mt-6"]));
+    expect(classOf(/<div class="(min-w-0[^"]*)"/)).toEqual(["min-w-0", "pb-6"]);
+    expect(classOf(/<p class="([^"]*)">Details/)).toEqual(expect.arrayContaining(["trim-text", "mt-6"]));
+    expect(classOf(/<div class="([^"]*)"><b>/)).toEqual(expect.arrayContaining(["mt-6", "lg:-mt-6", "lg:pb-6"]));
+    expect(`${CUSTOMER_ROW_CLASS} ${html}`).not.toMatch(/[\s"](sm:)?-m[tb]-/);
+    expect(renderToStaticMarkup(<CustomerPageHeader title="Title" />)).not.toMatch(/<h1 class="[^"]*mt-/);
   });
 });
 
@@ -47,13 +51,14 @@ describe("customer section header", () => {
     const summary = renderToStaticMarkup(<CustomerSectionHeader eyebrow="Label" title="x"><p>Summary</p></CustomerSectionHeader>);
     const root = /^<div data-section-title="" class="([^"]*)"/.exec(plain)?.[1].split(" ") ?? [];
     expect(root).toEqual(expect.arrayContaining(["mb-6", "items-end", "border-b", "border-border", "pb-6"]));
-    expect(plain).toMatch(/<div class="min-w-0 -mb-2"><h2 class="-mt-1\.5 /);
-    expect(summary).toMatch(/<div class="min-w-0 -mb-1"><p class="-mt-1 [^"]*">Label<\/p><h2 class="mt-2 /);
+    expect(plain).toMatch(/<div class="min-w-0"><h2 class="(?!mt-)[^"]*"><span class="trim-text min-w-0">x<\/span><\/h2><\/div>/);
+    expect(summary.replaceAll("&amp;", "&")).toMatch(/<div class="min-w-0"><p class="trim-text [^"]*">Label<\/p><h2 class="mt-6 [^"]*"><span class="trim-text min-w-0">x<\/span><\/h2><div class="mt-6 \*:trim-text"><p>Summary/);
+    expect(plain + summary).not.toMatch(/[\s"]-m[tb]-/);
   });
 
   it("does not count the touch area of a plain link as visible space", () => {
     const html = renderToStaticMarkup(<CustomerSectionHeader title="x" action={<a href="#top">More</a>} />).replaceAll("&gt;", ">").replaceAll("&amp;", "&");
-    expect(html).toContain("[&>a]:-my-3.5");
+    expect(html).toContain("[&>a]:-my-[calc((2.5rem-1cap)/2)]");
   });
 });
 

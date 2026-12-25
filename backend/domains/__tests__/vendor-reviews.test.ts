@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/backend/supabase", () => ({ supabase: {} }));
 
-import { getReviewRatingSummary, getScopedReviewPage, getVendorRatingSummaries } from "@/backend/domains/vendor-reviews";
+import { getReviewRatingSummary, getScopedReviewPage, getVendorRatingSummaries, parseReviewSort } from "@/backend/domains/vendor-reviews";
 
 type Row = Record<string, unknown>;
 
@@ -121,6 +121,30 @@ describe("scoped customer review reads", () => {
     expect(trace).toContainEqual({ table: "reviews", column: "rating", value: 5 });
     expect(trace).toContainEqual({ table: "reviews", order: "created_at", ascending: false });
     expect(trace).toContainEqual({ table: "reviews", range: [0, 0] });
+  });
+
+  it("sorts by rating first in Postgres, before the page is cut", async () => {
+    const orders = async (sort?: "newest" | "highest" | "lowest") => {
+      const trace: Array<Record<string, unknown>> = [];
+      await getScopedReviewPage("vendor", "vendor-1", { sort }, makeDb({ reviews: [] }, trace));
+      const steps = trace.filter((entry) => entry.order || entry.range);
+      expect(steps.at(-1)).toHaveProperty("range");
+      return steps.slice(0, -1).map((entry) => [entry.order, entry.ascending]);
+    };
+
+    const newest = [["created_at", false], ["id", false]];
+    expect(await orders()).toEqual(newest);
+    expect(await orders("newest")).toEqual(newest);
+    expect(await orders("highest")).toEqual([["rating", false], ...newest]);
+    expect(await orders("lowest")).toEqual([["rating", true], ...newest]);
+  });
+
+  it("reads the sort query value: newest when absent, null when unknown", () => {
+    expect(parseReviewSort(null)).toBe("newest");
+    expect(parseReviewSort("lowest")).toBe("lowest");
+    expect(parseReviewSort("bad")).toBeNull();
+    expect(parseReviewSort("")).toBeNull();
+    expect(parseReviewSort("toString")).toBeNull();
   });
 
   it("keeps hotel review pages scoped to accommodation products in Postgres", async () => {

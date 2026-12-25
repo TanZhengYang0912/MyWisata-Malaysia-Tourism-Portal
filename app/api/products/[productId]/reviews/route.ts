@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { isUserAffiliatedWithVendorOrOutlet } from "@/lib/auth/vendor-self-interaction";
 import { getProductReviewEligibility, getProductReviewsPage } from "@/backend/domains/catalogue";
-import { getReviewRatingSummary } from "@/backend/domains/vendor-reviews";
+import { getReviewRatingSummary, parseReviewSort } from "@/backend/domains/vendor-reviews";
 import { cleanUserContent } from "@/lib/moderation/clean";
 import { apiFail, apiOk, parseBody, productReviewSubmitSchema } from "@/lib/validation/schemas";
 
@@ -34,13 +34,15 @@ export async function GET(request: Request, { params }: Props) {
   if (rating !== undefined && (!Number.isInteger(rating) || rating < 1 || rating > 5)) {
     return apiFail("INVALID_QUERY", "rating must be an integer between 1 and 5", 400);
   }
+  const sort = parseReviewSort(query.get("sort"));
+  if (!sort) return apiFail("INVALID_QUERY", "sort must be newest, highest or lowest", 400);
 
   try {
     const db = await createClient();
     const { data: { user } } = await db.auth.getUser();
     const service = createServiceClient();
     const [data, ratingSummary] = await Promise.all([
-      getProductReviewsPage(productId, { page, pageSize, outletId: outletIdParam ?? undefined, rating }, db),
+      getProductReviewsPage(productId, { page, pageSize, outletId: outletIdParam ?? undefined, rating, sort }, db),
       getReviewRatingSummary(outletIdParam ? "product_outlet" : "product", productId, service, outletIdParam ?? undefined),
     ]);
     let viewer = user

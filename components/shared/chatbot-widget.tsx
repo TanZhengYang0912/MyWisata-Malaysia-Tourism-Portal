@@ -382,7 +382,7 @@ function CustomerChatbotWidget({ hideLauncherOnMobile = false }: { hideLauncherO
   }
 
   return (
-    <div className={expanded ? "fixed inset-0 z-50 print:hidden" : "fixed bottom-4 right-4 z-50 print:hidden"}>
+    <div data-chat-widget={expanded ? undefined : ""} className={expanded ? "fixed inset-0 z-50 print:hidden" : "fixed bottom-4 right-4 z-50 print:hidden"}>
       {open ? (
         <div
           className={

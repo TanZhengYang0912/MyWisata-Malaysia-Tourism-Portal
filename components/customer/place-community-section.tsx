@@ -1,16 +1,15 @@
 "use client";
 
-import { ArrowDownUp, MapPin, PenLine, Send, Shield, Trash2 } from "lucide-react";
+import { MapPin, PenLine, Send, Shield, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/providers/auth";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { cn } from "@/components/utils";
+import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/shared/pagination";
 import { CustomerSectionHeader } from "@/components/customer/customer-page-shell";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SortSelect } from "@/components/customer/sort-select";
 import { FeedbackCollection, type FeedbackTipItem } from "@/components/customer/feedback/feedback-collection";
 import type { PlaceComment, PlaceCommentsPage } from "@/backend/core/types";
 
@@ -184,25 +183,21 @@ export function PlaceCommunitySection({ placeId }: { placeId: string }) {
       <CustomerSectionHeader
         id="local-notes-heading"
         title={t("ui.place.localNotes.title")}
-        className="flex-nowrap items-center pb-3.5"
+        className="flex-nowrap items-center pb-3.5 max-sm:pb-2.5"
         action={
           <>
             {total >= 2 && (
-              <Select value={sortOrder} onValueChange={(value) => {
-                const nextSort = value as "newest" | "oldest";
-                setSortOrder(nextSort);
-                void loadComments(1, nextSort);
-              }}>
-                {/* Below sm both actions are round icon buttons (D11); the label stays for screen readers. */}
-                <SelectTrigger aria-label={t("ui.place.localNotes.sortBy")} className={cn(buttonVariants({ variant: "outline" }), "w-auto max-sm:size-11 max-sm:px-0 max-sm:data-[size=default]:h-11 max-sm:justify-center max-sm:rounded-full max-sm:shadow-none max-sm:[&>svg:last-child]:hidden")}>
-                  <ArrowDownUp size={14} className="text-current" aria-hidden="true" />
-                  <span className="max-sm:sr-only"><SelectValue /></span>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="newest">{t("ui.place.localNotes.newest")}</SelectItem>
-                  <SelectItem value="oldest">{t("ui.place.localNotes.oldest")}</SelectItem>
-                </SelectContent>
-              </Select>
+              // Below sm both actions are round icon buttons (D11); the label stays for screen readers.
+              <SortSelect
+                compactOnPhone
+                label={t("ui.place.localNotes.sortBy")}
+                value={sortOrder}
+                onChange={(nextSort) => { setSortOrder(nextSort); void loadComments(1, nextSort); }}
+                options={[
+                  { value: "newest", label: t("ui.place.localNotes.newest") },
+                  { value: "oldest", label: t("ui.place.localNotes.oldest") },
+                ]}
+              />
             )}
             <Button
               type="button"

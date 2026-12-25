@@ -10,10 +10,8 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => <a href={href} {...props}>{children}</a> }));
-vi.mock("@/components/customer/product-card", () => ({ ProductCard: ({ listing }: { listing: { name: string; vendorName?: string } }) => <article data-card data-vendor={listing.vendorName}>{listing.name}</article> }));
 vi.mock("@/components/shared/share-button", () => ({ ShareButton: () => <button type="button">Share</button> }));
 
-import { VendorListingGrid } from "@/components/customer/vendor-listing-grid";
 import { VendorLocationList } from "@/components/customer/vendor-location-list";
 import { VendorSectionNav } from "@/components/customer/vendor-section-nav";
 
@@ -24,9 +22,7 @@ let root: ReturnType<typeof import("react-dom/client").createRoot>;
 async function render(element: React.ReactElement) { await act(async () => { root.render(element); }); }
 async function click(element: TestElement) { await act(async () => { element.dispatchEvent(new TestEvent("click", { bubbles: true })); }); }
 const nextPage = () => findOne(container, (element) => element.tagName === "BUTTON" && element.getAttribute("aria-label") === "accessibility.nextPage");
-const button = (text: string) => findOne(container, (element) => element.tagName === "BUTTON" && (element.textContent ?? "").includes(text));
 
-const product = (index: number, productType: string | null = "activity") => ({ id: `p${index}`, vendorId: "v1", name: `Product ${index}`, description: null, productType, imageUrl: null, fromPrice: 10, requiresBooking: true, rating: 0, reviews: 0, soldAt: [] });
 const location = (index: number) => ({ id: `o${index}`, name: `Outlet ${index}`, vendorName: "Kopi Co", city: "Ipoh", state: "Perak", imageUrl: null, operatingHours: null as { mon: { open: string; close: string } } | null, href: `/customer/outlets/o${index}` });
 
 describe("vendor page sections", () => {
@@ -40,55 +36,36 @@ describe("vendor page sections", () => {
   beforeEach(() => { container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container as unknown as Element); });
   afterEach(() => { act(() => root.unmount()); document.body.removeChild(container); });
 
-  it("pages the listing eight cards at a time, and a type chip goes back to page 1", async () => {
-    await render(<VendorListingGrid products={[...Array.from({ length: 29 }, (_, index) => product(index)), product(29, "food")]} returnTo="/customer/vendor/v1" />);
-    const cards = () => findElements(container, (element) => element.hasAttribute("data-card")).map((card) => card.textContent);
-    expect(cards()).toHaveLength(8);
-    expect(container.textContent).not.toContain("ui.vendor.showAllExperiences");
-    await click(nextPage());
-    expect(cards()).toEqual(Array.from({ length: 8 }, (_, index) => `Product ${index + 8}`));
-    await click(button("ui.labels.all"));
-    expect(cards()[0]).toBe("Product 0");
-  });
-
-  it("offers type chips only when the listing has two or more types, and filters by them", async () => {
-    await render(<VendorListingGrid products={[product(1), product(2)]} returnTo="/" />);
-    expect(container.textContent).not.toContain("ui.labels.all");
-    await render(<VendorListingGrid products={[product(1), product(2, "food"), product(3, "food")]} returnTo="/" />);
-    await click(button("Food & drink"));
-    expect(findElements(container, (element) => element.hasAttribute("data-card")).map((card) => card.textContent)).toEqual(["Product 2", "Product 3"]);
-  });
-
-  it("pages the outlets eight at a time", async () => {
-    await render(<VendorLocationList locations={Array.from({ length: 13 }, (_, index) => location(index))} />);
+  it("pages the outlet tiles four at a time, with a pager only above four", async () => {
+    await render(<VendorLocationList locations={Array.from({ length: 6 }, (_, index) => location(index))} />);
     const cards = () => findElements(container, (element) => element.hasAttribute("data-outlet-card"));
-    expect(cards()).toHaveLength(8);
+    expect(cards()).toHaveLength(4);
+    expect(cards()[0].getAttribute("data-card-frame")).toBe("tile");
     await click(nextPage());
-    expect(cards()).toHaveLength(5);
-    expect(findElements(container, (element) => element.tagName === "A").map((link) => link.getAttribute("href"))).toContain("/customer/outlets/o12");
+    expect(cards()).toHaveLength(2);
+    expect(findElements(container, (element) => element.tagName === "A").map((link) => link.getAttribute("href"))).toContain("/customer/outlets/o5");
+    await render(<VendorLocationList locations={Array.from({ length: 4 }, (_, index) => location(index))} />);
+    expect(cards()).toHaveLength(4);
+    expect(findElements(container, (element) => element.getAttribute("data-slot") === "pagination")).toHaveLength(0);
   });
 
-  it("names the vendor and outlet with its location and Open now, and leaves the status out without hours", async () => {
+  it("names the outlet with its city and Open now, and leaves the status out without hours", async () => {
     const open = { ...location(1), operatingHours: { mon: { open: "09:00", close: "17:00" } } };
     await render(<VendorLocationList locations={[open, location(2)]} />);
     const [first, second] = findElements(container, (element) => element.hasAttribute("data-outlet-card"));
-    expect(first.textContent).toContain("Kopi Co");
     expect(first.textContent).toContain("Outlet 1");
-    expect(first.textContent).toContain("Ipoh, Perak");
+    expect(first.textContent).toContain("Ipoh");
     expect(first.textContent).toContain("ui.operatingHours.openNow");
     expect(second.textContent).not.toContain("ui.operatingHours");
     expect(container.textContent).not.toContain("ui.vendor.directions");
-  });
-
-  it("passes the vendor name to every listing card", async () => {
-    await render(<VendorListingGrid products={[product(1)]} vendorName="Kopi Co" returnTo="/" />);
-    expect(findOne(container, (element) => element.hasAttribute("data-card")).getAttribute("data-vendor")).toBe("Kopi Co");
   });
 
   it("lists only the sections it is given, and hides with fewer than two", () => {
     const markup = renderToStaticMarkup(<VendorSectionNav items={[{ id: "about", label: "About" }, { id: "reviews", label: "Reviews (2)" }]} />);
     expect(markup.match(/<a /g)).toHaveLength(2);
     expect(markup).toContain('href="#reviews"');
+    // Tabs share the row evenly.
+    expect(markup.match(/flex-1[^"]*text-center/g)).toHaveLength(2);
     expect(renderToStaticMarkup(<VendorSectionNav items={[{ id: "about", label: "About" }]} />)).toBe("");
   });
 });
