@@ -3,7 +3,7 @@ import {beforeAll,expect,it,vi} from "vitest";
 import {installTestDom,findElements} from "@/components/shared/__tests__/render-test-dom";
 import type {BookingSlot,CartItem,Activity,Voucher} from "@/backend/core/types";
 import {cartTotals} from "@/backend/core/helpers";
-const state=vi.hoisted(()=>({slots:vi.fn(),voucher:vi.fn(),activity:{id:"p",outletId:"o",price:0,name:"Slot product",variants:[{id:"v",priceDelta:0,label:"Standard"}],requiresBooking:true} as Activity}));
+const state=vi.hoisted(()=>({codes:[] as string[],slots:vi.fn(),voucher:vi.fn(),activity:{id:"p",outletId:"o",price:0,name:"Slot product",variants:[{id:"v",priceDelta:0,label:"Standard"}],requiresBooking:true} as Activity}));
 const item:CartItem={activityId:"p",variantId:"v",outletId:"o",slotId:"s",qty:2};
 vi.mock("next/navigation",()=>({useRouter:()=>({push:vi.fn()})}));
 vi.mock("next/link",()=>({default:({children,...props}:React.AnchorHTMLAttributes<HTMLAnchorElement>)=><a {...props}>{children}</a>}));
@@ -13,7 +13,7 @@ vi.mock("@/components/providers/reference-currency",()=>({useReferenceCurrency:(
 vi.mock("@/components/shared/reference-price",()=>({ReferencePrice:({amountMYR}:{amountMYR:number})=><span>RM{amountMYR.toFixed(2)}</span>}));
 vi.mock("@/components/customer/use-customer-capability-gate",()=>({useCustomerCapabilityGate:()=>()=>true}));
 vi.mock("@/backend/domains/catalogue",()=>({getBookingSlots:state.slots,getDiscoveryOutletsByIds:async()=>[],getVouchersByCodes:state.voucher,mapWithConcurrencyTwo:async<T,R>(list:T[],run:(item:T)=>Promise<R>)=>Promise.all(list.map(run))}));
-vi.mock("@/components/providers/cart",()=>({useCart:()=>({selectedItems:[item],selectedKeys:new Set(["p|v|s|o"]),activities:[state.activity],totals:(vouchers?:Voucher[],prices?:Map<string,number>)=>cartTotals([{...item,priceOverride:prices?.get("s")}],[state.activity],vouchers)})}));
+vi.mock("@/components/providers/cart",()=>({useCart:()=>({voucherCodes:state.codes,selectedItems:[item],selectedKeys:new Set(["p|v|s|o"]),activities:[state.activity],totals:(vouchers?:Voucher[],prices?:Map<string,number>)=>cartTotals([{...item,priceOverride:prices?.get("s")}],[state.activity],vouchers)})}));
 import CheckoutPage from "../page";
 let createRoot:typeof import("react-dom/client").createRoot;
 let document:ReturnType<typeof installTestDom>;
@@ -35,7 +35,7 @@ it("waits for slot pricing and renders the same override in lines and totals",as
 });
 
 it("revalidates the selected outlet, quantity and slot price at checkout", async () => {
-  Object.assign(window, { location: { search: "?voucher=SAVE10" } });
+  state.codes = ["SAVE10"];
   state.voucher.mockResolvedValue([{ id: "v1", code: "SAVE10", type: "fixed", value: 5, minSpend: 0, usageCap: 10, usageCount: 0, expiresAt: "2031-01-01" }]);
   state.slots.mockResolvedValue([{ id: "s", activityId: "p", outletId: "o",
     startsAt: "2030-10-01T00:00:00Z", capacity: 10, booked: 0, priceOverride: 20 }]);
@@ -54,7 +54,7 @@ it("revalidates the selected outlet, quantity and slot price at checkout", async
     });
   } finally {
     await act(async () => root.unmount());
-    Object.assign(window, { location: { search: "" } });
+    state.codes = [];
     vi.unstubAllGlobals();
   }
 });

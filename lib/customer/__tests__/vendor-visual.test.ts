@@ -26,13 +26,11 @@ describe("getVendorVisual", () => {
     });
   });
 
-  it("accepts a Wikimedia logo, but not a Wikimedia cover or a lookalike host", () => {
-    const logo = "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a0/Shop.jpg/330px-Shop.jpg";
-    expect(getVendorVisual({ name: "Ghee Hiang", coverUrl: logo, logoUrl: logo })).toMatchObject({ coverUrl: null, logoUrl: logo });
-    expect(getVendorVisual({ name: "Ghee Hiang", logoUrl: "https://upload.wikimedia.org/a.png" }).logoUrl).toBe("https://upload.wikimedia.org/a.png");
-    for (const logoUrl of ["https://upload.wikimedia.org.evil.test/a.png", "http://upload.wikimedia.org/a.png", "https://evil.test/https://upload.wikimedia.org/a.png"]) {
-      expect(getVendorVisual({ name: "Ghee Hiang", logoUrl }).logoUrl).toBeNull();
-    }
+  it("rejects Wikimedia photos and accepts a full URL into our own vendor folder", () => {
+    const photo = "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a0/Shop.jpg/330px-Shop.jpg";
+    const own = "https://demo.supabase.co/storage/v1/object/public/vendor-images/entities/vendor/ghee-hiang/gallery-1.jpg";
+    expect(getVendorVisual({ name: "Ghee Hiang", coverUrl: photo, logoUrl: photo })).toMatchObject({ coverUrl: null, logoUrl: null });
+    expect(getVendorVisual({ name: "Ghee Hiang", coverUrl: own, logoUrl: own })).toMatchObject({ coverUrl: own, logoUrl: own });
   });
 
   it("accepts curated local vendor assets but not arbitrary local customer images", () => {

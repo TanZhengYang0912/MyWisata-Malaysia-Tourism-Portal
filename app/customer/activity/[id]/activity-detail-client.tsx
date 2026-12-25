@@ -297,7 +297,7 @@ export function ActivityDetailClient({
             <ShopCover
               coverUrl={vendorVisual.coverUrl}
               logoUrl={vendorVisual.logoUrl}
-              plainName={vendorPlainName}
+              plainName={vendorName ?? ""}
               title={<h2 id="product-vendor" title={vendorPlainName} className={SHOP_COVER_TITLE_CLASS}>{vendorNameText}</h2>}
               meta={<>
                 {!outletRepeatsVendor(outlet.outletName, vendorName) && (

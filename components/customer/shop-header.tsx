@@ -19,12 +19,14 @@ export const SHOP_COVER_TITLE_CLASS = "line-clamp-3 break-words font-[family-nam
  * Facts fill row by row. It returns the panel and the tab row as siblings: a sticky row stops at its parent's edge,
  * so the page must put this straight into the block that also holds the sections, not into a gap stack.
  */
-export function ShopHeader({ coverUrl, logoUrl, name, plainName, meta, about, facts, actions, tabs, phoneFacts = 1 }: {
+export function ShopHeader({ coverUrl, logoUrl, name, plainName, vendorName, meta, about, facts, actions, tabs, phoneFacts = 1 }: {
   coverUrl: string | null;
   logoUrl: string | null;
   name: ReactNode;
   /** The untranslated name, for the tooltip and the initials. */
   plainName: string;
+  /** An outlet shows its vendor's initials, the same as the vendor and product pages. */
+  vendorName?: string | null;
   meta: ReactNode;
   about?: ReactNode;
   facts: ShopFact[];
@@ -42,7 +44,7 @@ export function ShopHeader({ coverUrl, logoUrl, name, plainName, meta, about, fa
         <ShopCover
           coverUrl={coverUrl}
           logoUrl={logoUrl}
-          plainName={plainName}
+          plainName={vendorName || plainName}
           title={<h1 title={plainName} className={SHOP_COVER_TITLE_CLASS}>{name}</h1>}
           meta={meta}
           actions={actions}

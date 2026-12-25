@@ -244,6 +244,8 @@ class TestWindow {
     setItem: () => {},
   };
 
+  location = { pathname: "/", search: "" };
+
   constructor(readonly document: TestDocument) {}
 
   addEventListener() {}

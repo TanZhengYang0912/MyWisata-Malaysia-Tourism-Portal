@@ -4,11 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import type { CartTotals } from "@/backend/core/helpers";
 import type { PricedVoucher, Voucher, VoucherProblem, VoucherProblemCode } from "@/backend/core/types";
 import { getVouchers, getVouchersByCodes, mapWithConcurrencyTwo } from "@/backend/domains/catalogue";
-import { PLATFORM_SLOT, checkVoucher, readVoucherCodes, voucherChoices, voucherHref, voucherSlot, type VoucherCheckItem } from "@/lib/customer/cart-vouchers";
+import { PLATFORM_SLOT, checkVoucher, mergeVoucherCodes, readVoucherCodes, removeAddressParam, voucherChoices, voucherHref, voucherSlot, vouchersInUse, type VoucherCheckItem } from "@/lib/customer/cart-vouchers";
 
 export type VoucherMessage = VoucherProblem | "failed" | "notFound" | "otherVendor" | "isPlatform";
 type Refusal = { problem: VoucherProblemCode; cartKey: string };
-type Restore = { vouchers: Voucher[]; unknown: string[]; intent: "view" | "apply" };
+/** What the chosen codes turned out to be. `unchecked` ones still have to be asked about with the real cart. */
+type Lookup = { answered: string[]; vouchers: Voucher[]; unchecked: string[]; failedKey: string };
+
+const NO_LOOKUP: Lookup = { answered: [], vouchers: [], unchecked: [], failedKey: "" };
 
 /** Refusals about the cart lapse when the cart changes; the others are about the voucher or the customer. */
 const CART_PROBLEMS: readonly VoucherProblemCode[] = ["minSpend", "noItems", "needMore", "coversOrder"];
@@ -16,30 +19,29 @@ const CART_PROBLEMS: readonly VoucherProblemCode[] = ["minSpend", "noItems", "ne
 /**
  * The vouchers of the open cart. Savings are worked out here with the same
  * helper as checkout; the server is asked only when a list is opened, a voucher
- * is applied, or vouchers come in with the address.
+ * is applied, or the cart opens with vouchers chosen earlier.
  */
-export function useCartVouchers({ customerId, vendorIds, items, price }: {
+export function useCartVouchers({ customerId, vendorIds, codes, onCodesChange, items, price }: {
   /** Undefined for a guest, who cannot use vouchers. */
   customerId: string | undefined;
   /** Every vendor in the cart, ticked or not. */
   vendorIds: string[];
+  /** The chosen vouchers, newest first. Only the customer's own choice changes them; loading and refusals never do. */
+  codes: string[];
+  onCodesChange: (codes: string[]) => void;
   /** Ticked items; empty until their prices are known. */
   items: VoucherCheckItem[];
   price: (vouchers: Voucher[]) => CartTotals;
 }) {
   const [owner, setOwner] = useState(customerId);
   const [list, setList] = useState<Voucher[]>([]);
-  const [chosen, setChosen] = useState<Voucher[]>([]);
   const [refusals, setRefusals] = useState<ReadonlyMap<string, Refusal>>(new Map());
-  const [restore, setRestore] = useState<Restore | null>(null);
-  const [dropped, setDropped] = useState<string[]>([]);
+  const [lookup, setLookup] = useState(NO_LOOKUP);
   if (owner !== customerId) {
     setOwner(customerId);
     setList([]);
-    setChosen([]);
     setRefusals(new Map());
-    setRestore(null);
-    setDropped([]);
+    setLookup(NO_LOOKUP);
   }
 
   const session = useRef<AbortController | null>(null);
@@ -56,24 +58,36 @@ export function useCartVouchers({ customerId, vendorIds, items, price }: {
     return () => controller.abort();
   }, [customerId, vendorKey]);
 
+  const missingKey = JSON.stringify(codes.filter((code) => !lookup.answered.includes(code)));
   useEffect(() => {
-    if (!customerId) return;
-    const codes = readVoucherCodes(window.location.search);
-    if (!codes.length) return;
-    // A link from the voucher page is the customer applying it; anything else is this cart being opened again.
-    const intent = new URLSearchParams(window.location.search).has("claim") ? "apply" : "view";
+    if (!customerId || missingKey === "[]") return;
+    const missing = JSON.parse(missingKey) as string[];
     let active = true;
-    getVouchersByCodes(codes).then(
-      (found) => {
+    getVouchersByCodes(missing).then(
+      (vouchers) => {
         if (!active) return;
-        const vouchers = found.filter((voucher, index) => found.findIndex((other) => voucherSlot(other) === voucherSlot(voucher)) === index);
-        setChosen(vouchers);
-        setRestore({ vouchers, unknown: codes.filter((code) => !vouchers.some((voucher) => voucher.code === code)), intent });
+        setLookup((current) => ({
+          answered: [...current.answered, ...missing],
+          vouchers: [...current.vouchers, ...vouchers],
+          unchecked: [...current.unchecked, ...missing],
+          failedKey: "",
+        }));
       },
-      () => { if (active) setDropped(codes); },
+      () => { if (active) setLookup((current) => ({ ...current, failedKey: missingKey })); },
     );
     return () => { active = false; };
-  }, [customerId]);
+  }, [customerId, missingKey]);
+
+  const found = [...lookup.vouchers, ...list];
+  const chosen = vouchersInUse(codes, found);
+  // These gave their place to a newer choice for the same vendor, or the platform.
+  const superseded = codes.filter((code) => !chosen.some((voucher) => voucher.code === code) && found.some((voucher) => voucher.code === code));
+  const supersededKey = missingKey === "[]" ? superseded.join() : "";
+  useEffect(() => {
+    if (supersededKey) onCodesChange(codes.filter((code) => !superseded.includes(code)));
+    // Runs once per replaced voucher, with the codes of that render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [supersededKey]);
 
   const cartKey = JSON.stringify(items);
   const refusalOf = (voucher: Voucher) => {
@@ -92,6 +106,11 @@ export function useCartVouchers({ customerId, vendorIds, items, price }: {
   });
   const totals: CartTotals = { ...countedTotals, vouchers: priced };
   const known = [...list, ...applied.filter((voucher) => !list.some((entry) => entry.id === voucher.id))];
+  const isReady = items.length > 0;
+  // Codes that take nothing off this cart. After a failed lookup that is said too, but the codes stay chosen.
+  const dropped = isReady
+    ? codes.filter((code) => (lookup.answered.includes(code) || lookup.failedKey === missingKey) && !superseded.includes(code) && !applied.some((voucher) => voucher.code === code))
+    : [];
   const appliedIn = (slot: string) => priced.find((entry) => voucherSlot(entry.voucher) === slot);
 
   const choices = (slot: string) => voucherChoices(slot, known, counted, price)
@@ -130,14 +149,16 @@ export function useCartVouchers({ customerId, vendorIds, items, price }: {
     return result.valid ? null : { code: result.problem };
   }
 
-  function writeAddress(vouchers: Voucher[]) {
-    window.history.replaceState(null, "", voucherHref("/customer/cart", vouchers.map((voucher) => voucher.code)));
-  }
+  // The choice as it is now, for an answer that arrives later.
+  const latest = useRef({ codes, found, reported: dropped });
+  useEffect(() => { latest.current = { codes, found, reported: dropped.filter((code) => lookup.answered.includes(code)) }; });
 
-  function choose(vouchers: Voucher[]) {
-    setChosen(vouchers);
-    setDropped([]);
-    writeAddress(vouchers);
+  /** Puts the voucher, or none, in the slot. Codes already reported as fitting nothing go too. */
+  function choose(slot: string, voucher: Voucher | null) {
+    const { codes: current, found: vouchers, reported } = latest.current;
+    const others = current.filter((code) => !reported.includes(code) && !vouchers.some((entry) => entry.code === code && voucherSlot(entry) === slot));
+    if (voucher) setLookup((known) => ({ ...known, answered: [...known.answered, voucher.code], vouchers: [voucher, ...known.vouchers] }));
+    onCodesChange(mergeVoucherCodes(voucher ? [voucher.code] : [], others));
   }
 
   function open(slot: string) {
@@ -149,9 +170,8 @@ export function useCartVouchers({ customerId, vendorIds, items, price }: {
   }
 
   async function apply(slot: string, voucher: Voucher | null): Promise<VoucherMessage | null> {
-    const others = applied.filter((entry) => voucherSlot(entry) !== slot);
     if (!voucher) {
-      choose(others);
+      choose(slot, null);
       return null;
     }
     const current = appliedIn(slot);
@@ -164,7 +184,7 @@ export function useCartVouchers({ customerId, vendorIds, items, price }: {
     } catch {
       return "failed";
     }
-    choose([...others, voucher]);
+    choose(slot, voucher);
     return null;
   }
 
@@ -184,29 +204,26 @@ export function useCartVouchers({ customerId, vendorIds, items, price }: {
     return apply(slot, voucher);
   }
 
-  // Vouchers from the address wait for the ticked items, so the server checks them against the real cart.
-  const isReady = items.length > 0;
+  // Vouchers chosen earlier wait for the ticked items, so the server checks them against the real cart.
   useEffect(() => {
-    if (!restore || !isReady) return;
+    if (!isReady || lookup.unchecked.length === 0) return;
     const abort = signal();
-    const fitting = restore.vouchers.filter((voucher) => isInCart(voucherSlot(voucher)));
-    const unfitting = restore.vouchers.filter((voucher) => !fitting.includes(voucher)).map((voucher) => voucher.code);
+    // A link from the voucher page is the customer applying that voucher, the newest one; the others are only shown again.
+    const linkedCode = new URLSearchParams(window.location.search).has("claim") ? codes[0] : undefined;
+    removeAddressParam("claim");
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setRestore(null);
-    setChosen(fitting);
-    setDropped([...restore.unknown, ...unfitting]);
-    if (restore.intent === "apply") writeAddress(fitting);
-    void mapWithConcurrencyTwo(fitting, (voucher) => ask(voucher, restore.intent, abort).catch(() => null));
-    // Runs once per restore, with the cart as it is when it becomes ready.
+    setLookup((current) => ({ ...current, unchecked: [] }));
+    const waiting = applied.filter((voucher) => lookup.unchecked.includes(voucher.code));
+    void mapWithConcurrencyTwo(waiting, (voucher) => ask(voucher, voucher.code === linkedCode ? "apply" : "view", abort).catch(() => null));
+    // Runs once per lookup, with the cart as it is when it becomes ready.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [restore, isReady]);
+  }, [lookup.unchecked, isReady]);
 
   return {
     totals,
     applied,
-    /** Codes from the address that fit nothing in this cart. */
+    /** Chosen codes that take nothing off this cart. */
     dropped,
-    usableCodes: priced.filter((entry) => !entry.problem).map((entry) => entry.voucher.code),
     hasVouchers: (slot: string) => known.some((voucher) => voucherSlot(voucher) === slot),
     choices,
     appliedIn,

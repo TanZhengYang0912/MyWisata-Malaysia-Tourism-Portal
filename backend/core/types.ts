@@ -83,8 +83,6 @@ export interface Outlet {
   name: string;
   /** Published outlet shop image; absent when the shop has not added one. */
   coverUrl?: string | null;
-  /** Curated logo for the outlet's vendor, when available. */
-  vendorLogoUrl?: string | null;
   category: string;
   state: string;
   city: string;

@@ -13,7 +13,6 @@ describe("customer purchase flow", () => {
     expect(source).toContain('href="/customer"');
     expect(source).toContain('tCustomer("ui.cart.continueShopping")');
     expect(read("app/customer/cart/cart-bar.tsx")).toContain('t("ui.cart.checkOut")');
-    expect(source).toContain('voucherHref("/customer/checkout", vouchers.usableCodes)');
   });
 
   it("preserves the selected cart lines across a full checkout navigation", () => {
@@ -24,8 +23,6 @@ describe("customer purchase flow", () => {
 
   it("lets customers return from checkout when they need to change the cart", () => {
     const source = read("app/customer/checkout/page.tsx");
-    expect(source).toContain('voucherHref("/customer/cart", voucherCodes)');
-    expect(source).not.toMatch(/"\/customer\/cart"(?!, voucherCodes)/);
     expect(source).toContain('tCustomer("ui.actions.backToCart")');
     expect(source).toContain('tCustomer("ui.checkout.nothing")');
   });

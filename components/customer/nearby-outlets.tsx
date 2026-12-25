@@ -152,7 +152,7 @@ export function NearbyOutlets({
                   href={getOutletShopHref(outlet.id)}
                   outlet={{
                     id: outlet.id, name: outlet.name, vendorName: outlet.vendorName, city: outlet.city, state: outlet.state,
-                    imageUrl: outlet.coverUrl || outlet.vendorLogoUrl,
+                    imageUrl: outlet.coverUrl,
                     rating: outlet.reviews ? { value: outlet.rating, count: outlet.reviews } : undefined,
                     openNow: outlet.currentlyOpen ?? outlet.open,
                   }}
