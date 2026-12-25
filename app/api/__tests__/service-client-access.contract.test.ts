@@ -360,6 +360,7 @@ const ADDED: Record<string, string> = {
   "app/api/admin/catalogue/reviews/detail/route.ts": "reads unpublished submissions after admin.catalogue.review",
   "app/api/admin/promotion-campaigns/[id]/route.ts": "notifies the shops with a stall after admin.promotion_campaign.manage",
   "app/api/auth/request-reset/route.ts": "creates a recovery link after the human check; never says whether the email exists",
+  "app/api/auth/request-signup/route.ts": "creates a signup confirmation link after the human check; never says whether the email exists",
   "app/api/stripe/connect-onboard/route.ts": "writes payout status",
   "app/api/stripe/connect-status/route.ts": "writes payout status",
   "app/api/vouchers/validate/route.ts": "only the server may write voucher_events",
