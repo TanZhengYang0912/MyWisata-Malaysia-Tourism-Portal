@@ -1,6 +1,5 @@
 "use client";
 
-import { resolveAppLocale } from "@/lib/i18n/locale";
 import { FormEvent, Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Trans, useTranslation } from "react-i18next";
@@ -8,9 +7,7 @@ import Link from "next/link";
 import { Eye, EyeOff, Loader2, ChevronUp, ChevronDown } from "lucide-react";
 import { useAuth } from "@/components/providers/auth";
 import { createClient } from "@/lib/supabase/client";
-import { validatePassword } from "@/lib/auth/password-policy";
-import { getMalaysiaDateInputValue } from "@/lib/datetime/date-input";
-import { personalTravelDetailsSchema } from "@/lib/validation/travel-details";
+import { generateStrongPassword, validatePassword } from "@/lib/auth/password-policy";
 import { postLoginPath } from "@/lib/auth/guest-mode";
 import { demoAccountRoleCategories, filterDemoAccountsByRole } from "@/lib/auth/demo-account-filter";
 import { postLoginDestination } from "@/lib/auth/post-login-destination";
@@ -72,9 +69,19 @@ function LoginContent() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [dateOfBirth, setDateOfBirth] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
+  useEffect(() => {
+    if (mode !== "signup") return;
+    const generated = generateStrongPassword();
+    // Auto-generate a fresh strong password each time signup is entered or refreshed.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPassword(generated);
+    setConfirmPassword(generated);
+    setShowPassword(true);
+    setShowConfirmPassword(true);
+  }, [mode]);
   const [otp, setOtp] = useState("");
   const [busy, setBusy] = useState(false);
   const [resendReady, setResendReady] = useState(true);
@@ -223,36 +230,26 @@ function LoginContent() {
       setError(tAuth("errors.passwordMismatch"));
       return;
     }
-    const trimmedDob = dateOfBirth.trim();
-    if (trimmedDob && !personalTravelDetailsSchema.shape.dateOfBirth.safeParse(trimmedDob).success) {
-      setError(tAuth("errors.invalidDateOfBirth"));
-      return;
-    }
     if (busy) return;
     const captchaToken = human.takeToken();
     if (!captchaToken) { setError(tAuth("humanVerification.required")); return; }
     const next = requestedNext() ?? "/customer";
     setBusy(true);
-    const { data, error: signUpError } = await supabase.auth.signUp({
-      email: email.trim(),
-      password,
-      options: {
-        captchaToken,
-        data: {
-          preferred_locale: resolveAppLocale({ accountLocale: i18n.resolvedLanguage }),
-          ...(trimmedDob ? { date_of_birth: trimmedDob } : {}),
-        },
-        emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`,
-      },
-    });
+    const locale = i18n.language === "zh-CN" || i18n.language === "ms" ? i18n.language : "en";
+    const response = await fetch("/api/auth/request-signup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: email.trim(), password, captchaToken, locale, next }),
+    }).catch(() => null);
     setBusy(false);
-    if (signUpError) {
-      setError(signUpError.code === "captcha_failed" ? tAuth("humanVerification.invalid") : GENERIC_ERROR);
-      return;
-    }
-    if (data.session && data.user?.email_confirmed_at) {
-      router.push(`/auth/callback?next=${encodeURIComponent(next)}`);
-      router.refresh();
+    if (!response || !response.ok) {
+      const payload = await response?.json().catch(() => null) as { error?: { code?: string } } | null;
+      const code = payload?.error?.code;
+      setError(
+        code === "CAPTCHA_INVALID" || code === "captcha_failed"
+          ? tAuth("humanVerification.invalid")
+          : GENERIC_ERROR,
+      );
       return;
     }
     setMode("verify");
@@ -275,7 +272,7 @@ function LoginContent() {
     });
     setBusy(false);
     if (verifyError) {
-      setError(GENERIC_ERROR);
+      setError(tAuth("errors.invalidCode"));
       return;
     }
     router.push(`/auth/callback?next=${encodeURIComponent(requestedNext() ?? "/customer/explore")}`);
@@ -777,27 +774,6 @@ function LoginContent() {
                         <p className="text-[11px] leading-relaxed text-neutral-400 dark:text-neutral-500">
                           {tAuth("passwordReset.requirements")}
                         </p>
-                        <div className="space-y-1.5 pt-1">
-                          <label
-                            htmlFor="signup-dob"
-                            className="block text-xs font-medium text-foreground/75"
-                          >
-                            {tAuth("fields.dateOfBirthOptional")}
-                          </label>
-                          <input
-                            id="signup-dob"
-                            type="date"
-                            min="1900-01-01"
-                            max={getMalaysiaDateInputValue()}
-                            value={dateOfBirth}
-                            onChange={(event) => {
-                              setDateOfBirth(event.target.value);
-                              setError(null);
-                            }}
-                            aria-label={tAuth("fields.dateOfBirthOptional")}
-                            className={FIELD_INPUT_CLASS}
-                          />
-                        </div>
                       </div>
                     )}
 
