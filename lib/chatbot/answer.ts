@@ -197,7 +197,15 @@ export async function answerQuestion(question: string, useAi = true, agent?: Age
       }
 
       const usedKb: UsedKbRef[] = retrieved.map((r) => ({ id: r.id, similarity: r.similarity }));
-      const llmAnswer = await generateAnswer(question, retrieved, questions.length);
+      let llmAnswer: string | null;
+      try {
+        llmAnswer = await generateAnswer(question, retrieved, questions.length);
+      } catch (error) {
+        // The article search worked and only the writing step failed (for example the daily AI quota is used up):
+        // show the closest help article, and still offer a ticket.
+        console.error('[chatbot] answer generation failed, showing the closest help article', error instanceof Error ? error.message : error);
+        return { answer: retrieved[0].body, kbMatched: true, canEscalate: true, usedKb: usedKb.slice(0, 1), mode: 'keyword', piiDetected, language };
+      }
 
       if (llmAnswer === null) {
         // NO_ANSWER — still record which docs were retrieved/considered,

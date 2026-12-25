@@ -100,6 +100,16 @@ describe('answerQuestion with several questions', () => {
     expect(result).toMatchObject({ kbMatched: false, canEscalate: true });
   });
 
+  it('shows the closest help article when the model cannot write an answer', async () => {
+    mocks.retrieve.mockResolvedValue([doc('refunds', 0.9), doc('events', 0.7)]);
+    mocks.generateAnswer.mockRejectedValue(new Error('Gemini generateContent failed: HTTP 429'));
+
+    const result = await answerQuestion('How do I request a refund?');
+
+    expect(result).toMatchObject({ answer: 'refunds body', kbMatched: true, canEscalate: true });
+    expect(result.usedKb).toEqual([{ id: 'refunds', similarity: 0.9 }]);
+  });
+
   it('keyword fallback answers each question once', async () => {
     delete process.env.LLM_API_KEY;
     mocks.kbRows = [
