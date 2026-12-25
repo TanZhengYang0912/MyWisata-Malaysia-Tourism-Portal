@@ -960,6 +960,14 @@
     transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   }
 
+  :where(button, [role="button"], [role="tab"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"], [role="switch"], [role="checkbox"], [role="radio"], summary, select, input:is([type="checkbox"], [type="radio"], [type="file"], [type="submit"], [type="button"], [type="reset"], [type="color"], [type="range"], [type="date"], [type="time"], [type="datetime-local"], [type="month"], [type="week"]), label:has(> input:is([type="checkbox"], [type="radio"], [type="file"]))):not(:disabled):not([aria-disabled="true"]):not([data-disabled]) {
+    cursor: pointer;
+  }
+
+  :where(button, select, input:is([type="checkbox"], [type="radio"], [type="file"], [type="submit"], [type="button"], [type="reset"], [type="color"], [type="range"], [type="date"], [type="time"], [type="datetime-local"], [type="month"], [type="week"])):is(:disabled, [aria-disabled="true"], [data-disabled]) {
+    cursor: not-allowed;
+  }
+
   :where(body:has(.vendor-portal) :is(button, [role="button"], [role="tab"], summary, a.vp-btn-primary, a.vp-btn-row-action, a.vp-btn-secondary, a.vp-btn-secondary-active, a.vp-btn-danger, a[data-slot="button"]):not(:disabled):not([aria-disabled="true"]):not([data-no-dnd="true"])) {
     cursor: pointer;
   }

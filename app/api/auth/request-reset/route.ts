@@ -256,7 +256,7 @@ export async function POST(request: Request) {
   const parsed = await parseBody(request, schema);
   if (!parsed.ok) return parsed.response;
 
-  const challenge = await verifyHumanChallenge(parsed.data.captchaToken, 'recover');
+  const challenge = await verifyHumanChallenge(parsed.data.captchaToken, 'login');
   if (!challenge.ok) return apiFail(challenge.code, 'Complete the security check and try again.', challenge.status);
 
   let origin: string;
