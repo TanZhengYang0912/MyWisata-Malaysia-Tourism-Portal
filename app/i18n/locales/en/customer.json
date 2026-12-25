@@ -2444,7 +2444,8 @@
         "openToday": "Open today · {{hours}}",
         "openTodayShort": "Open today",
         "opensOn": "Opens {{date}}",
-        "openEvent": "Open {{title}}"
+        "openEvent": "Open {{title}}",
+        "visitEvent": "Visit event"
       },
       "exploreByState": "Explore by state",
       "placesToGo": "Places to go",
@@ -3462,7 +3463,6 @@
       "todayNext": "Next: {{date}}",
       "todayNextTomorrow": "Next: {{date}} (tomorrow)",
       "eventOver": "Event ended",
-      "untilTime": "until {{time}}",
       "whichDay": "Which day?",
       "jumpToday": "Today",
       "jumpNext": "Next open day",
@@ -3472,9 +3472,6 @@
       "dayLabel_other": "{{date}}, {{count}} locations",
       "dayLabelNone": "{{date}}, no sessions",
       "tomorrow": "Tomorrow",
-      "locationsOpenOnDay_one": "{{count}} location open",
-      "locationsOpenOnDay_other": "{{count}} locations open",
-      "thisDayOnly": "This day only",
       "opensAtTime": "Opens {{time}}",
       "reserveAhead": "Reserve ahead",
       "howToReserve": "Pay ahead to reserve · show your QR code to collect",

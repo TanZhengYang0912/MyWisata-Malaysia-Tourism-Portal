@@ -2444,7 +2444,8 @@
         "openToday": "Dibuka hari ini · {{hours}}",
         "openTodayShort": "Dibuka hari ini",
         "opensOn": "Dibuka {{date}}",
-        "openEvent": "Buka {{title}}"
+        "openEvent": "Buka {{title}}",
+        "visitEvent": "Lawati acara"
       },
       "exploreByState": "Terokai mengikut negeri",
       "placesToGo": "Tempat untuk dikunjungi",
@@ -3462,7 +3463,6 @@
       "todayNext": "Seterusnya: {{date}}",
       "todayNextTomorrow": "Seterusnya: {{date}} (esok)",
       "eventOver": "Acara telah tamat",
-      "untilTime": "hingga {{time}}",
       "whichDay": "Hari mana?",
       "jumpToday": "Hari ini",
       "jumpNext": "Hari dibuka seterusnya",
@@ -3472,9 +3472,6 @@
       "dayLabel_other": "{{date}}, {{count}} lokasi",
       "dayLabelNone": "{{date}}, tiada sesi",
       "tomorrow": "Esok",
-      "locationsOpenOnDay_one": "{{count}} lokasi dibuka",
-      "locationsOpenOnDay_other": "{{count}} lokasi dibuka",
-      "thisDayOnly": "Hari ini sahaja",
       "opensAtTime": "Dibuka {{time}}",
       "reserveAhead": "Tempah awal",
       "howToReserve": "Bayar awal untuk menempah · tunjukkan kod QR untuk mengambil",

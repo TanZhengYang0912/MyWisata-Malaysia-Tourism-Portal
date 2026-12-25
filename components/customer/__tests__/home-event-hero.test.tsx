@@ -101,6 +101,14 @@ describe("HomeEventHero", () => {
     expect(text()).not.toContain("ui.home.eventHero.openToday");
   });
 
+  it("has a Visit event link to the event being shown", async () => {
+    await render([fiesta, heritage]);
+    const visit = () => findOne(container, (element) => element.tagName === "A" && element.textContent === "ui.home.eventHero.visitEvent");
+    expect(visit().getAttribute("href")).toBe("/customer/events/demo-popup-fiesta");
+    await click(tiles()[1]);
+    expect(visit().getAttribute("href")).toBe("/customer/events/heritage-walk-kl");
+  });
+
   it("shows no tiles or thumbnails for one event", async () => {
     await render([fiesta]);
     expect(tiles()).toHaveLength(0);

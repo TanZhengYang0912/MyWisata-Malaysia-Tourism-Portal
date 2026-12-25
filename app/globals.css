@@ -1381,14 +1381,16 @@ body {
   border-color: transparent;
   backdrop-filter: none;
 }
-.customer-portal:has([data-header-over="true"]) > [data-customer-header] :is(a, button, svg):not([role="menu"] *, [role="dialog"] *) { color: #fff; }
+.customer-portal:has([data-header-over="true"]) > [data-customer-header] :is(a, button):not([role="menu"] *, [role="dialog"] *) { color: #fff; }
+.customer-portal:has([data-header-over="true"]) > [data-customer-header] :is(a, button) > svg { color: inherit; }
 .customer-portal:has([data-header-over="true"]) > [data-customer-header] button[aria-haspopup="dialog"] {
   background-color: transparent;
   border-color: rgb(255 255 255 / .45);
   box-shadow: none;
 }
 .customer-portal:has([data-header-over="true"]) > [data-customer-header] button[aria-haspopup="dialog"] * { color: inherit; }
-.customer-portal:has([data-header-over="true"]) > [data-customer-header] a:not([role="menu"] *):is(:hover, :active) { color: var(--accent); }
+/* Icon buttons drop their light hover circle here: the icons are white, so they would vanish on it. */
+.customer-portal:has([data-header-over="true"]) > [data-customer-header] :is(a, button):not([role="menu"] *, [role="dialog"] *):is(:hover, :active) { background-color: transparent; color: var(--accent); }
 .customer-portal:has([data-header-over="true"]) > [data-customer-header] a[aria-current="page"] > span[aria-hidden] { background-color: var(--accent); }
 .customer-portal:has([data-header-over="true"]) > [data-customer-header] [data-logo-tone="navy"] { opacity: 0; }
 .customer-portal:has([data-header-over="true"]) > [data-customer-header] [data-logo-tone="white"] { opacity: 1; }

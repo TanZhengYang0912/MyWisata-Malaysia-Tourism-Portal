@@ -2444,7 +2444,8 @@
         "openToday": "今天开放 · {{hours}}",
         "openTodayShort": "今天开放",
         "opensOn": "{{date}} 开放",
-        "openEvent": "打开 {{title}}"
+        "openEvent": "打开 {{title}}",
+        "visitEvent": "前往活动"
       },
       "exploreByState": "按州探索",
       "placesToGo": "去哪里玩",
@@ -3462,7 +3463,6 @@
       "todayNext": "下一场 {{date}}",
       "todayNextTomorrow": "下一场 {{date}}（明天）",
       "eventOver": "活动已结束",
-      "untilTime": "到 {{time}}",
       "whichDay": "哪天去？",
       "jumpToday": "今天",
       "jumpNext": "下一个有场次的日子",
@@ -3472,9 +3472,6 @@
       "dayLabel_other": "{{date}}，{{count}} 个地点",
       "dayLabelNone": "{{date}}，没有场次",
       "tomorrow": "明天",
-      "locationsOpenOnDay_one": "{{count}} 个地点开放",
-      "locationsOpenOnDay_other": "{{count}} 个地点开放",
-      "thisDayOnly": "只开这一天",
       "opensAtTime": "{{time}} 开门",
       "reserveAhead": "可预订",
       "howToReserve": "提前付款预订 · 到场出示 QR 取货",
