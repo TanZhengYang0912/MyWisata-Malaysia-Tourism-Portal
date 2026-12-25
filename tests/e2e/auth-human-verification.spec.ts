@@ -42,7 +42,7 @@ test('login shows the security verification screen until the first proof and kee
       __challengeCallbacks: Record<string, { appearance?: string }>;
     }).__challengeCallbacks);
     return options[0]?.appearance;
-  })).toBeUndefined();
+  })).toBe('interaction-only');
 
   await page.getByRole('button', { name: 'Complete fixture security check' }).click();
   await expect(page.locator('form')).toBeVisible();

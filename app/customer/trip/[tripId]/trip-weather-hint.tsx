@@ -223,7 +223,7 @@ export function TripWeatherItemMarker({ result, hourlyForecast, forecastHour }: 
 }) {
   const { t } = useTranslation("customer");
   const hour = hourlyForecast?.availability === "forecast"
-    ? hourlyForecast.hours.find((entry) => entry.hour === forecastHour)
+    ? hourlyForecast.hours?.find((entry) => entry.hour === forecastHour)
     : undefined;
   const key = "strictMigration.tripPlanner.weather";
   let hourlyDetails: string | null = null;

@@ -61,6 +61,7 @@ test("a scheduled trip day shows expandable forecast risk evidence and attributi
         date,
         fetchedAt: new Date().toISOString(),
         stale: false,
+        hours: [],
         evidence: {
           weatherCode: 95,
           temperatureMaxC: 31,
