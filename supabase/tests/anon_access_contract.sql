@@ -1,6 +1,7 @@
 -- Guest (anon) access contract. Safe to run against the linked project:
 -- every section runs in its own transaction and rolls back.
--- See docs/adr/032-guest-access-boundary.md.
+-- See docs/adr/032-guest-access-boundary.md. Section 5 also proves that new objects start
+-- closed to signed-in users (docs/adr/033-member-access-boundary.md).
 --
 -- The two lists below are the single source of truth for what a guest may
 -- read and call. supabase/migrations/__tests__/anon-access-contract.test.ts
@@ -24,7 +25,8 @@ BEGIN
     'place_accesses', 'place_comments', 'place_informational_activities',
     'places', 'price_rules', 'product_places', 'product_variants', 'products',
     'reviews', 'roles', 'vendors', 'vouchers', 'product_review_metrics',
-    'public_outlet_pages', 'public_users', 'public_vendor_recommendations'
+    'public_outlet_pages', 'public_users', 'public_vendor_recommendations',
+    'vendor_recommendations'
   ]
   -- anon-readable:end
   LOOP
@@ -124,7 +126,8 @@ DECLARE
     'place_accesses', 'place_comments', 'place_informational_activities',
     'places', 'price_rules', 'product_places', 'product_variants', 'products',
     'reviews', 'roles', 'vendors', 'vouchers', 'product_review_metrics',
-    'public_outlet_pages', 'public_users', 'public_vendor_recommendations'
+    'public_outlet_pages', 'public_users', 'public_vendor_recommendations',
+    'vendor_recommendations'
   ];
   offender text;
 BEGIN
@@ -137,6 +140,15 @@ BEGIN
   ORDER BY c.relname LIMIT 1;
   IF offender IS NOT NULL THEN
     RAISE EXCEPTION 'anon_extra_table: %', offender;
+  END IF;
+
+  -- Guests read this table only through the columns that public_vendor_recommendations shows.
+  SELECT string_agg(a.attname, ',' ORDER BY a.attname) INTO offender
+  FROM pg_attribute a
+  WHERE a.attrelid = 'public.vendor_recommendations'::regclass AND a.attnum > 0 AND NOT a.attisdropped
+    AND has_column_privilege('anon', a.attrelid, a.attnum, 'SELECT');
+  IF offender IS DISTINCT FROM 'category_id,created_at,id,recommender_id,state,status,vendor_name' THEN
+    RAISE EXCEPTION 'anon_vendor_recommendation_columns: %', offender;
   END IF;
 
   SELECT c.relname INTO offender
@@ -186,11 +198,7 @@ DECLARE
   ]
   -- anon-callable:end
   ;
-  member_only text[] := ARRAY[
-    'admin_recommendation_facets', 'purge_expired_closed_accounts',
-    'record_profile_bio_violation', 'save_moderated_profile_bio',
-    'recalculate_wallet_balance', 'get_converted_vendor_earliest_suggestions'
-  ];
+  member_only text[] := ARRAY['get_converted_vendor_earliest_suggestions'];
   offender text;
 BEGIN
   SELECT p.proname INTO offender
@@ -232,7 +240,7 @@ END $$;
 
 ROLLBACK;
 
--- Section 5: new objects start closed to guests
+-- Section 5: new objects start closed to guests and signed-in users
 BEGIN;
 
 DO $$
@@ -244,6 +252,14 @@ BEGIN
       AND a.defaclacl::text LIKE '%anon=%'
   ) THEN
     RAISE EXCEPTION 'default_acl_opens_anon';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_default_acl a
+    WHERE a.defaclrole = 'postgres'::regrole
+      AND a.defaclnamespace = 'public'::regnamespace
+      AND a.defaclacl::text LIKE '%authenticated=%'
+  ) THEN
+    RAISE EXCEPTION 'default_acl_opens_members';
   END IF;
 
   CREATE TABLE public.__anon_contract_probe (id integer);
@@ -259,8 +275,20 @@ BEGIN
   IF has_function_privilege('anon', 'public.__anon_contract_probe_fn()', 'EXECUTE') THEN
     RAISE EXCEPTION 'default_function_acl_opens_public';
   END IF;
-  IF NOT has_function_privilege('authenticated', 'public.__anon_contract_probe_fn()', 'EXECUTE') THEN
-    RAISE EXCEPTION 'default_function_closed_to_members';
+  IF has_table_privilege('authenticated', 'public.__anon_contract_probe', 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE') THEN
+    RAISE EXCEPTION 'default_table_opens_members';
+  END IF;
+  IF has_sequence_privilege('authenticated', 'public.__anon_contract_probe_seq', 'USAGE, SELECT, UPDATE') THEN
+    RAISE EXCEPTION 'default_sequence_opens_members';
+  END IF;
+  IF has_function_privilege('authenticated', 'public.__anon_contract_probe_fn()', 'EXECUTE') THEN
+    RAISE EXCEPTION 'default_function_opens_members';
+  END IF;
+  IF NOT (
+    has_table_privilege('service_role', 'public.__anon_contract_probe', 'SELECT')
+    AND has_function_privilege('service_role', 'public.__anon_contract_probe_fn()', 'EXECUTE')
+  ) THEN
+    RAISE EXCEPTION 'default_closed_to_service_role';
   END IF;
 END $$;
 

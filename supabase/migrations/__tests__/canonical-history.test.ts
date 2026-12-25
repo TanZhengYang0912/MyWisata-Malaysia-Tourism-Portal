@@ -111,6 +111,11 @@ const approvedForwardMigrations = [
   "20261225235500_kyc_reviewer_sessions_can_end.sql",
   "20261225235600_withdrawal_receipt_and_report_totals.sql",
   "20261225235700_kyc_liveness_stays_bound_to_evidence.sql",
+  "20261226000100_close_member_writes.sql",
+  "20261226000200_close_member_access_by_default.sql",
+  "20261226000300_enforce_self_dealing_and_ownership_rules.sql",
+  "20261226000400_close_unused_member_functions.sql",
+  "20261226000500_suspended_vendor_paid_order_fulfilment.sql",
 ];
 
 function migrationFiles() {

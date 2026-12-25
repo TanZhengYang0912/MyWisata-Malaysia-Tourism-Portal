@@ -82,13 +82,13 @@ describe.skipIf(!runIntegration)('KYC server-side security gates', () => {
     expect((await client.rpc('debit_withdrawal', { p_user_id: id, p_amount_rm: 10 })).error?.message).toContain('kyc_required');
   });
 
-  it('denies a direct recommendation RPC call below profile_complete', async () => {
+  it('denies a direct call to the closed recommendation RPC', async () => {
     const { client } = await createEmailVerifiedClient();
     expect((await client.rpc('submit_recommendation', {
       p_vendor_name: 'Direct RPC Gate Test',
-      p_description: 'A direct RPC submission must be rejected below the required verification tier.',
+      p_description: 'A direct RPC submission must be rejected for every signed-in user.',
       p_state: 'Selangor', p_category_id: null, p_vendor_address: null,
-    })).error?.message).toContain('tier_insufficient');
+    })).error?.message).toContain('permission denied');
   });
 
   it('allows only the server boundary to create a draft with an HMAC fingerprint', async () => {
@@ -186,7 +186,7 @@ describe.skipIf(!runIntegration)('KYC server-side security gates', () => {
     expect(JSON.stringify(audits![0].after_data)).not.toMatch(/path|hash|url/i);
   });
 
-  it('enforces structured review reason restrictions and prevents self-dealing at the RPC boundary', async () => {
+  it('enforces structured review reason restrictions and refuses a reviewer their own case at the RPC boundary', async () => {
     const { id: applicantId, client: applicant } = await createEmailVerifiedClient();
     await service!.from('users').update({ tier: 'profile_complete' }).eq('id', applicantId);
     const submissionId = await beginServerSubmission(applicantId, 'f'.repeat(64));
@@ -199,33 +199,46 @@ describe.skipIf(!runIntegration)('KYC server-side security gates', () => {
     const claim = await admin.client.rpc('claim_kyc_submission', { p_submission_id: submissionId });
     expect(claim.error).toBeNull();
 
-    expect((await admin.client.rpc('review_kyc_case', {
+    expect((await admin.client.rpc('review_kyc_case_v2', {
+      p_submission_id: submissionId, p_expected_version: claim.data?.reviewVersion,
+      p_user_id: applicantId, p_action: 'unknown', p_reason_code: null, p_reason_detail: null,
+      p_operation_id: crypto.randomUUID(), p_primary_confirmation_id: null, p_secondary_confirmation_id: null,
+    })).error?.message).toContain('invalid_action');
+    // A missing action is checked as an approval, so it stops at the approval requirements.
+    expect((await admin.client.rpc('review_kyc_case_v2', {
       p_submission_id: submissionId, p_expected_version: claim.data?.reviewVersion,
       p_user_id: applicantId, p_action: null, p_reason_code: null, p_reason_detail: null,
-    })).error?.message).toContain('invalid_action');
-    expect((await admin.client.rpc('review_kyc_case', {
+      p_operation_id: crypto.randomUUID(), p_primary_confirmation_id: null, p_secondary_confirmation_id: null,
+    })).error?.message).toMatch(/kyc_identity_gate_closed|kyc_confirmation_required/);
+    expect((await admin.client.rpc('review_kyc_case_v2', {
       p_submission_id: submissionId, p_expected_version: claim.data?.reviewVersion,
       p_user_id: applicantId, p_action: 'reject', p_reason_code: null, p_reason_detail: null,
+      p_operation_id: crypto.randomUUID(), p_primary_confirmation_id: null, p_secondary_confirmation_id: null,
     })).error?.message).toContain('invalid_reason_code');
-    expect((await admin.client.rpc('review_kyc_case', {
+    expect((await admin.client.rpc('review_kyc_case_v2', {
       p_submission_id: submissionId, p_expected_version: claim.data?.reviewVersion,
       p_user_id: applicantId, p_action: 'reject', p_reason_code: null, p_reason_detail: null,
+      p_operation_id: crypto.randomUUID(), p_primary_confirmation_id: null, p_secondary_confirmation_id: null,
     })).error?.message).toContain('invalid_reason_code');
-    expect((await admin.client.rpc('review_kyc_case', {
+    expect((await admin.client.rpc('review_kyc_case_v2', {
       p_submission_id: submissionId, p_expected_version: claim.data?.reviewVersion,
       p_user_id: applicantId, p_action: 'reject', p_reason_code: 'unknown', p_reason_detail: null,
+      p_operation_id: crypto.randomUUID(), p_primary_confirmation_id: null, p_secondary_confirmation_id: null,
     })).error?.message).toContain('invalid_reason_code');
-    expect((await admin.client.rpc('review_kyc_case', {
+    expect((await admin.client.rpc('review_kyc_case_v2', {
       p_submission_id: submissionId, p_expected_version: claim.data?.reviewVersion,
       p_user_id: applicantId, p_action: 'reject', p_reason_code: 'document_unreadable', p_reason_detail: 'A supplied detail is not allowed.',
+      p_operation_id: crypto.randomUUID(), p_primary_confirmation_id: null, p_secondary_confirmation_id: null,
     })).error?.message).toContain('reason_detail_not_allowed');
-    expect((await admin.client.rpc('review_kyc_case', {
+    expect((await admin.client.rpc('review_kyc_case_v2', {
       p_submission_id: submissionId, p_expected_version: claim.data?.reviewVersion,
       p_user_id: applicantId, p_action: 'reject', p_reason_code: 'other', p_reason_detail: '  too short  ',
+      p_operation_id: crypto.randomUUID(), p_primary_confirmation_id: null, p_secondary_confirmation_id: null,
     })).error?.message).toContain('reason_detail_too_short');
-    expect((await admin.client.rpc('review_kyc_case', {
+    expect((await admin.client.rpc('review_kyc_case_v2', {
       p_submission_id: submissionId, p_expected_version: claim.data?.reviewVersion,
       p_user_id: applicantId, p_action: 'request_info', p_reason_code: 'document_suspected_tampering', p_reason_detail: null,
+      p_operation_id: crypto.randomUUID(), p_primary_confirmation_id: null, p_secondary_confirmation_id: null,
     })).error?.message).toContain('reason_code_not_allowed');
 
     await service!.from('users').update({ tier: 'profile_complete' }).eq('id', admin.id);
@@ -237,10 +250,11 @@ describe.skipIf(!runIntegration)('KYC server-side security gates', () => {
     })).error).toBeNull();
     const ownClaim = await admin.client.rpc('claim_kyc_submission', { p_submission_id: adminSubmissionId });
     expect(ownClaim.error).toBeNull();
-    expect((await admin.client.rpc('review_kyc_case', {
+    expect((await admin.client.rpc('review_kyc_case_v2', {
       p_submission_id: adminSubmissionId, p_expected_version: ownClaim.data?.reviewVersion,
       p_user_id: admin.id, p_action: 'reject', p_reason_code: 'document_unreadable', p_reason_detail: null,
-    })).error?.message).toContain('self_dealing');
+      p_operation_id: crypto.randomUUID(), p_primary_confirmation_id: null, p_secondary_confirmation_id: null,
+    })).error?.message).toContain('kyc_assignment_changed');
   });
 
   it('claims each expired evidence side once using rejected and superseded retention and preserves submission metadata', async () => {
