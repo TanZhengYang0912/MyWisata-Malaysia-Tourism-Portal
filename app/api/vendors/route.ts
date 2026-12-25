@@ -8,6 +8,7 @@ import { postgrestSearchTerm } from '@/lib/validation/postgrest-filter';
 import { normalizeVendorBusinessTypes, vendorRegisterSchema } from '@/lib/validation/vendor-schemas';
 import { validateAvatarBytes, validateAvatarFileMetadata } from '@/lib/profile/avatar-validation';
 import { validateVendorGalleryFiles } from '@/lib/vendor/gallery-files';
+import { slugify, uniqueSlug } from '@/lib/utils';
 
 const VENDOR_MEDIA_BUCKET = 'vendor-products';
 
@@ -29,6 +30,16 @@ async function removeRegistrationImages(serviceDb: ReturnType<typeof createServi
   if (!error) return true;
   console.error('Vendor registration image cleanup failed', { count: paths.length, error: error.message });
   return false;
+}
+
+/**
+ * The database makes the slug from the Latin letters in the name. A shop named only in Chinese or Tamil has
+ * none and a very long name does not fit (its first outlet adds "-main"), so those get one here.
+ */
+function registrationSlug(name: string): string | null {
+  const base = slugify(name);
+  if (!/[\p{L}\p{N}]/u.test(name) || (base && base.length <= 80)) return null;
+  return uniqueSlug(name, 'shop', 80);
 }
 
 export async function GET(request: Request) {
@@ -261,7 +272,7 @@ export async function POST(request: Request) {
       : 'register_vendor_with_outlet';
     const rpcPayload: Record<string, unknown> = {
       p_name: registrationBody.name,
-      p_slug: registrationBody.slug ?? null,
+      p_slug: registrationBody.slug ?? registrationSlug(registrationBody.name),
       p_description: registrationBody.description ?? null,
       p_business_type: primaryBusinessType,
       p_legal_business_name: registrationBody.legalBusinessName ?? null,

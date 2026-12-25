@@ -292,7 +292,7 @@ describe("StaffRolesTab", () => {
       element.tagName === "ARTICLE" && element.textContent.includes("Legacy Wallet Approver"));
     expect(legacyWalletCard.getAttribute("class")).toContain("min-w-0");
     expect(legacyWalletCard.textContent).toContain("accessControl.staffRoles.systemPreset");
-    expect(legacyWalletCard.textContent).toContain("accessControl.staffRoles.permissionLabels.withdrawalApprove");
+    expect(legacyWalletCard.textContent).toContain("Approve wallet withdrawal requests");
     expect(legacyWalletCard.textContent).not.toContain("admin.withdrawal.approve");
     expect(findElements(legacyWalletCard, (element) =>
       element.tagName === "BUTTON" && element.textContent.includes("accessControl.staffRoles.editRole"))).toHaveLength(0);
@@ -351,7 +351,7 @@ describe("StaffRolesTab", () => {
     const dialog = findOne(container, (element) => element.getAttribute("data-confirm-dialog") === "true");
     expect(dialog.textContent).toContain("new.staff@example.com");
     expect(dialog.textContent).toContain("Campaign Manager");
-    expect(dialog.textContent).toContain("accessControl.staffRoles.permissionLabels.mapCampaignManage");
+    expect(dialog.textContent).toContain("Manage sponsored map campaigns");
     await click(findOne(dialog, (element) => element.tagName === "BUTTON" && element.textContent.includes("accessControl.staffRoles.sendInvitation")));
 
     const post = mocks.fetch.mock.calls.find(([url, init]) => url === "/api/admin/access-control/staff-invitations" && (init as RequestInit | undefined)?.method === "POST");
@@ -394,7 +394,7 @@ describe("StaffRolesTab", () => {
     expect(dialog.textContent).toContain("Ali Staff");
     expect(dialog.textContent).toContain("ali@example.com");
     expect(dialog.textContent).toContain("Campaign Manager");
-    expect(dialog.textContent).toContain("accessControl.staffRoles.permissionLabels.mapCampaignManage");
+    expect(dialog.textContent).toContain("Manage sponsored map campaigns");
     expect(dialog.textContent).toContain("Add a second wallet approver");
     expect(dialog.textContent).toContain("accessControl.staffRoles.existingPermissionsUnchanged");
     await click(findOne(dialog, (element) =>

@@ -16,6 +16,7 @@
 // new query, since getAffiliateStats() only ever returns the caller's own
 // data.
 
+import { readAllRows } from '@/lib/supabase/read-all';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { createServiceClient } from '@/lib/supabase/service';
@@ -106,10 +107,12 @@ async function findConvertingOpportunities(
 ): Promise<OpportunityListing[]> {
   const service = createServiceClient();
 
-  const { data: clicks } = await service
+  const { data: clicks } = await readAllRows<{ id: string; target_id: string | null }>((from, to) => service
     .from('affiliate_clicks')
     .select('id, target_id')
-    .eq('target_type', 'product');
+    .eq('target_type', 'product')
+    .order('id')
+    .range(from, to));
   const clickRows = clicks ?? [];
   if (clickRows.length === 0) return [];
 
@@ -121,10 +124,9 @@ async function findConvertingOpportunities(
     clickIdToProduct.set(row.id, row.target_id);
   }
 
-  const clickIds = [...clickIdToProduct.keys()];
-  const { data: attributions } = clickIds.length
-    ? await service.from('affiliate_attributions').select('click_id, status').in('click_id', clickIds).in('status', ['pending', 'confirmed'])
-    : { data: [] as { click_id: string; status: string }[] };
+  // Matched in memory: a filter listing every click id would outgrow the request address.
+  const { data: attributions } = await readAllRows<{ click_id: string }>((from, to) => service
+    .from('affiliate_attributions').select('click_id, status').in('status', ['pending', 'confirmed']).order('id').range(from, to));
 
   const conversionsByProduct = new Map<string, number>();
   for (const row of attributions ?? []) {
@@ -147,10 +149,11 @@ async function findConvertingOpportunities(
 
   const { data: products } = await service
     .from('products')
-    .select('id, name')
+    .select('id, name, vendors!products_vendor_id_fkey!inner(status)')
     .in('id', ranked.map((r) => r.productId))
     .eq('status', 'active')
-    .eq('review_status', 'approved');
+    .eq('review_status', 'approved')
+    .eq('vendors.status', 'approved');
   const nameById = new Map((products ?? []).map((p) => [p.id, p.name as string]));
 
   // A ranked click-leader might since have gone inactive/unapproved — drop
@@ -193,10 +196,11 @@ async function findHighlyRatedOpportunities(
 
   const { data: products } = await service
     .from('products')
-    .select('id, name')
+    .select('id, name, vendors!products_vendor_id_fkey!inner(status)')
     .in('id', candidates.map((c) => c.product_id))
     .eq('status', 'active')
-    .eq('review_status', 'approved');
+    .eq('review_status', 'approved')
+    .eq('vendors.status', 'approved');
   const nameById = new Map((products ?? []).map((p) => [p.id, p.name as string]));
 
   return candidates
@@ -479,7 +483,7 @@ const CAPTION_MAX_TOKENS = 200;
 async function getCaptionListingFacts(productId: string): Promise<CaptionListingFacts | null> {
   const service = createServiceClient();
   const [{ data: product }, { data: metric }] = await Promise.all([
-    service.from('products').select('id, name, description, base_price').eq('id', productId).eq('status', 'active').eq('review_status', 'approved').maybeSingle(),
+    service.from('products').select('id, name, description, base_price, vendors!products_vendor_id_fkey!inner(status)').eq('id', productId).eq('status', 'active').eq('review_status', 'approved').eq('vendors.status', 'approved').maybeSingle(),
     service.from('product_review_metrics').select('rating, reviews').eq('product_id', productId).maybeSingle(),
   ]);
   if (!product) return null;

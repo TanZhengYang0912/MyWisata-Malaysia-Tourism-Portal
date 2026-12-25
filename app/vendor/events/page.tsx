@@ -9,9 +9,42 @@ import { MapPointIcon } from '@solar-icons/react/linear/map-point';
 import { useAuth } from '@/hooks/use-auth';
 import { formatDate } from '@/lib/i18n/format';
 import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
+import { acceptsApplications, malaysiaToday } from '@/lib/promotion-campaigns/applications';
 import type { PromotionCampaignPublic } from '@/lib/promotion-campaigns/types';
 import { VendorMobileRecordCard } from '@/components/vendor/mobile-record-card';
 import { VendorPageHeader } from '@/components/vendor/vendor-page-header';
+import { StatusBadge } from '@/components/vendor/status-badge';
+import { requestErrorMessage } from '@/lib/request-error-message';
+
+/** "Register" only while a location takes applications; otherwise the event can just be viewed. */
+function EventIntakeLabel({ campaign, now }: { campaign: PromotionCampaignPublic; now: number }) {
+  const { t } = useTranslation('vendor');
+  if (campaign.locations.some((location) => acceptsApplications(location, now))) {
+    return <span className="vp-btn-row-action inline-flex items-center px-3.5 py-1.5 text-xs font-semibold">{t('ui.events.registerCta')}</span>;
+  }
+  const hasEnded = campaign.locations.length > 0 && campaign.locations.every((location) => location.endsOn < malaysiaToday(now));
+  return (
+    <span className="inline-flex items-center rounded-full bg-foreground/[0.06] px-3 py-1 text-xs font-semibold text-muted-foreground dark:bg-white/[0.08]">
+      {t(hasEnded ? 'ui.events.locations.ended' : 'ui.events.intakeClosed')}
+    </span>
+  );
+}
+
+/** Only approved stalls count as joined; an application still being decided says so. */
+function EventStallLabel({ campaign, own, now }: { campaign: PromotionCampaignPublic; own: string[]; now: number }) {
+  const { t } = useTranslation('vendor');
+  const joined = own.filter((status) => status === 'approved').length;
+  if (joined > 0) {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/[0.08] px-3 py-1 text-xs font-semibold text-primary">
+        <span className="vp-live-dot" aria-hidden="true" />
+        <span>{t('ui.events.locations.joined', { joined, total: campaign.locations.length })}</span>
+      </span>
+    );
+  }
+  const waiting = ['changes_requested', 'pending'].find((status) => own.includes(status));
+  return waiting ? <StatusBadge status={waiting} /> : <EventIntakeLabel campaign={campaign} now={now} />;
+}
 
 interface RegistrationSummary { campaignId: string; status: string }
 
@@ -38,6 +71,7 @@ export default function VendorEventsPage() {
   const [registrations, setRegistrations] = useState<RegistrationSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [now] = useState(() => Date.now());
 
   const load = useCallback(async () => {
     if (!vendorId) return;
@@ -50,11 +84,12 @@ export default function VendorEventsPage() {
       ]);
       const campaignsBody = await campaignsResponse.json() as { data?: { campaigns?: PromotionCampaignPublic[] }; error?: { message?: string } };
       if (!campaignsResponse.ok || !campaignsBody.data) throw new Error(campaignsBody.error?.message ?? t('ui.events.loadError'));
-      const registrationsBody = await registrationsResponse.json() as { data?: { registrations?: { campaignId: string; status: string }[] } };
-      setCampaigns(campaignsBody.data.campaigns ?? []);
+      const registrationsBody = await registrationsResponse.json() as { data?: { registrations?: { campaignId: string; status: string }[]; pausedCampaigns?: PromotionCampaignPublic[] } };
+      const pausedCampaigns = registrationsResponse.ok ? registrationsBody.data?.pausedCampaigns ?? [] : [];
+      setCampaigns([...(campaignsBody.data.campaigns ?? []), ...pausedCampaigns].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)));
       setRegistrations((registrationsResponse.ok ? registrationsBody.data?.registrations ?? [] : []).map((r) => ({ campaignId: r.campaignId, status: r.status })));
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('ui.events.loadError'));
+      setError(requestErrorMessage(err, t('ui.events.loadError')));
     } finally {
       setLoading(false);
     }
@@ -111,7 +146,7 @@ export default function VendorEventsPage() {
         <>
           <div data-mobile-event-list className="grid gap-3 py-1 sm:grid-cols-2 xl:hidden">
             {campaigns.map((campaign) => {
-              const joined = registrations.filter((r) => r.campaignId === campaign.id).length;
+              const own = registrations.filter((r) => r.campaignId === campaign.id).map((r) => r.status);
               const date = eventDateParts(campaign.startsAt, locale);
               return (
                 <Link
@@ -135,21 +170,13 @@ export default function VendorEventsPage() {
                             <MapPointIcon size={13} aria-hidden="true" />
                             <span>{t('ui.events.locations.count', { count: campaign.locations.length })}</span>
                           </p>
+                          {campaign.isPaused && <div className="mt-1.5"><StatusBadge status="paused" /></div>}
                         </div>
                       </div>
                     }
                     footer={
                       <div className="flex items-center justify-between gap-2">
-                        {joined > 0 ? (
-                          <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/[0.08] px-3 py-1 text-xs font-semibold text-primary">
-                            <span className="vp-live-dot" aria-hidden="true" />
-                            <span>{t('ui.events.locations.joined', { joined, total: campaign.locations.length })}</span>
-                          </span>
-                        ) : (
-                          <span className="vp-btn-row-action inline-flex items-center px-3.5 py-1.5 text-xs font-semibold">
-                            {t('ui.events.registerCta')}
-                          </span>
-                        )}
+                        <EventStallLabel campaign={campaign} own={own} now={now} />
                         <AltArrowRightIcon size={16} className="vp-ico-arrow-r text-muted-foreground group-hover:text-primary" aria-hidden="true" />
                       </div>
                     }
@@ -167,7 +194,7 @@ export default function VendorEventsPage() {
           </div>
           <ul className="hidden border-t border-border divide-y divide-border xl:block">
             {campaigns.map((campaign) => {
-              const joined = registrations.filter((r) => r.campaignId === campaign.id).length;
+              const own = registrations.filter((r) => r.campaignId === campaign.id).map((r) => r.status);
               const date = eventDateParts(campaign.startsAt, locale);
               return (
                 <li key={campaign.id}>
@@ -184,14 +211,8 @@ export default function VendorEventsPage() {
                       </div>
                     </div>
                     <div className="ml-auto flex shrink-0 items-center gap-2.5 pl-1">
-                      {joined > 0
-                        ? (
-                          <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/[0.08] px-3 py-1 text-xs font-semibold text-primary">
-                            <span className="vp-live-dot" aria-hidden="true" />
-                            <span>{t('ui.events.locations.joined', { joined, total: campaign.locations.length })}</span>
-                          </span>
-                        )
-                        : <span className="vp-btn-row-action inline-flex items-center px-3.5 py-1.5 text-xs font-semibold">{t('ui.events.registerCta')}</span>}
+                      {campaign.isPaused && <StatusBadge status="paused" />}
+                      <EventStallLabel campaign={campaign} own={own} now={now} />
                       <AltArrowRightIcon size={18} className="vp-ico-arrow-r text-muted-foreground group-hover:text-primary" aria-hidden="true" />
                     </div>
                   </Link>

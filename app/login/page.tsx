@@ -91,7 +91,9 @@ function LoginContent() {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setError(tAuth("signIn.staffAccount"));
     } else if (queryError === "oauth") {
-      setError("Google sign-in could not be completed. Try email/password or a demo account.");
+      setError(tAuth("signIn.oauthFailed"));
+    } else if (queryError === "link") {
+      setError(tAuth("signIn.linkExpired"));
     } else if (queryError) {
       setError(GENERIC_ERROR);
     }
@@ -725,7 +727,7 @@ function LoginContent() {
                           type="button"
                           onClick={() => setShowPassword(!showPassword)}
                           className="absolute inset-y-0 right-0 flex items-center pr-3 text-muted-foreground transition-all hover:text-foreground active:scale-90 focus:outline-none"
-                          aria-label={showPassword ? "Hide password" : "Show password"}
+                          aria-label={tAuth(showPassword ? "signIn.hidePassword" : "signIn.showPassword")}
                         >
                           {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                         </button>
@@ -763,7 +765,7 @@ function LoginContent() {
                             type="button"
                             onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                             className="absolute inset-y-0 right-0 flex items-center pr-3 text-muted-foreground transition-all hover:text-foreground active:scale-90 focus:outline-none"
-                            aria-label={showConfirmPassword ? "Hide password" : "Show password"}
+                            aria-label={tAuth(showConfirmPassword ? "signIn.hidePassword" : "signIn.showPassword")}
                           >
                             {showConfirmPassword ? (
                               <EyeOff className="h-4 w-4" />
@@ -842,6 +844,13 @@ function LoginContent() {
                     </svg>
                     <span>{tAuth("actions.continueWithGoogle")}</span>
                   </button>
+
+                  {/* Someone who bought without an account ends up here when looking for the order. */}
+                  {searchParams.get("next")?.startsWith("/customer/orders") && (
+                    <Link href="/customer/orders/access" className="block text-center text-sm font-medium text-primary underline-offset-4 hover:underline">
+                      {tCustomer("guestCheckout.accessTitle")}
+                    </Link>
+                  )}
 
                   <button
                     type="button"

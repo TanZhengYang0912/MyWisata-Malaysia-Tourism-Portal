@@ -91,7 +91,7 @@ export async function POST(request: Request) {
         eventKey: `order:paid:${orderId}`,
         type: 'vendor_order_created',
         title: 'New order received',
-        body: `Order ${orderId} has been paid and is ready for fulfilment.`,
+        body: (orderReference) => `Order ${orderReference} has been paid and is ready for fulfilment.`,
         email: true,
       });
     } catch (notificationError) {

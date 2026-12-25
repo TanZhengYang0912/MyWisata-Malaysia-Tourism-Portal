@@ -15,6 +15,7 @@ import type {
   CustomerPassOverviewItem,
   CustomerPassOverviewSummary,
 } from "@/lib/customer/customer-pass-aggregator";
+import { requestErrorMessage } from "@/lib/request-error-message";
 
 interface MyPassPayload {
   passToken: string;
@@ -140,7 +141,7 @@ export function MyPassDialog({ open, onOpenChange, qrUnderMaintenance = MY_PASS_
       setNowMs(Date.now());
     } catch (err) {
       if (controller.signal.aborted || requestId !== requestIdRef.current) return;
-      setError(err instanceof Error ? err.message : t("ui.myPass.loadFailed"));
+      setError(requestErrorMessage(err, t("ui.myPass.loadFailed")));
     } finally {
       if (requestId === requestIdRef.current) {
         setRefreshing(false);
@@ -169,7 +170,7 @@ export function MyPassDialog({ open, onOpenChange, qrUnderMaintenance = MY_PASS_
         setNowMs(Date.now());
       } catch (err) {
         if (controller.signal.aborted || requestId !== requestIdRef.current) return;
-        setError(err instanceof Error ? err.message : loadFailedMessage);
+        setError(requestErrorMessage(err, loadFailedMessage));
       } finally {
         if (requestId === requestIdRef.current) {
           setRefreshing(false);

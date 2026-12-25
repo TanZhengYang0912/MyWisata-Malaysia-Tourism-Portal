@@ -151,6 +151,17 @@ describe('PATCH /api/profile/bio', () => {
     expect(mocks.moderateBio).not.toHaveBeenCalled();
   });
 
+  it('accepts an unchanged bio while other profile steps are still open', async () => {
+    setupProfileMocks('Same bio');
+    mocks.rpc.mockResolvedValueOnce({ error: { message: 'profile_incomplete: core_fields_required' } });
+    const response = await PATCH(new Request('http://localhost/api/profile/bio', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ bio: 'Same bio' }),
+    }));
+    expect(response.status).toBe(200);
+  });
+
   it('records moderation violations atomically and surfaces persistence or promotion failures', async () => {
     setupProfileMocks('Old bio');
     mocks.moderateBio.mockResolvedValueOnce({ flagged: true, categories: ['harassment'] });

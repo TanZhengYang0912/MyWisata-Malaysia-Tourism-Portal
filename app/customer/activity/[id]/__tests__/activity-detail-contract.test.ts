@@ -59,7 +59,7 @@ describe("vendor-to-outlet commerce boundary", () => {
 
   it("keeps slots and stock tied to the exact selected outlet", () => {
     expect(source).toContain("slot.outletId === outletId");
-    expect(source).toContain("getSelectedOutletStock(activity, outletId)");
+    expect(source).toContain("getSelectedOutletStock(activity, outletId, variantId)");
     expect(source).not.toContain("slot.outletId || slot.outletId === outletId");
   });
 
@@ -72,7 +72,7 @@ describe("vendor-to-outlet commerce boundary", () => {
   });
 
   it("shows operating hours for the selected outlet", () => {
-    expect(source).toContain("formatPeriods(outlet.operatingHours, getMalaysiaTodayKey()");
+    expect(source).toContain("formatPeriods(getOperatingHoursOnDate(outlet.operatingHours, getMalaysiaDateKey()), getMalaysiaTodayKey()");
     expect(source).toContain(": outlet.hours;");
   });
 });

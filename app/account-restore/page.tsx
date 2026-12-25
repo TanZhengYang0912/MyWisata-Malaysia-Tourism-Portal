@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/providers/auth";
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "react-i18next";
+import { requestErrorMessage } from "@/lib/request-error-message";
 
 export default function AccountRestorePage() {
   const { currentUser, refreshUser } = useAuth();
@@ -23,7 +24,7 @@ export default function AccountRestorePage() {
       await refreshUser();
       router.replace("/customer/profile");
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("accountLifecycle.restore.error"));
+      setError(requestErrorMessage(err, t("accountLifecycle.restore.error")));
     } finally {
       setBusy(false);
     }

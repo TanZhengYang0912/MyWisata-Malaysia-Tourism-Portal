@@ -84,6 +84,7 @@
   "pagination": {
     "page": "Halaman {{current}} daripada {{total}}",
     "items": "{{count}} item",
+    "items_one": "{{count}} item",
     "showing": "Menunjukkan {{first}}–{{last}} daripada {{total}}",
     "range": "{{from}}–{{to}} daripada {{total}} hasil",
     "navLabel": "Penomboran halaman",
@@ -220,6 +221,14 @@
         "title": "Bayaran pengeluaran gagal",
         "body": "Bayaran pengeluaran anda gagal. Baki anda telah dipulihkan. Sila hubungi sokongan."
       },
+      "payoutAccountConnected": {
+        "title": "Akaun bayaran disambungkan",
+        "body": "Akaun bayaran anda telah disambungkan dan layak menerima pengeluaran yang diluluskan."
+      },
+      "payoutAccountDisconnected": {
+        "title": "Akaun bayaran memerlukan perhatian",
+        "body": "Akaun bayaran anda tidak lagi layak menerima bayaran. Sila semak status akaun Stripe anda."
+      },
       "payoutAccountActionRequired": {
         "title": "Lengkapkan tetapan akaun bayaran",
         "body": "Pengeluaran anda yang diluluskan sebanyak {{amount}} belum dapat dipindahkan kerana tetapan akaun bayaran anda belum lengkap atau dinyahaktifkan. Buka halaman dompet untuk melengkapkan tetapan."
@@ -240,7 +249,8 @@
         "title": "Permohonan pengeluaran ditolak"
       },
       "withdrawalHold": {
-        "title": "Pengeluaran memerlukan semakan tambahan"
+        "title": "Pengeluaran memerlukan semakan tambahan",
+        "body": "Pengeluaran anda ditangguhkan. Sila berikan maklumat yang diminta melalui Sokongan."
       },
       "walletAdjustment": {
         "title": "Baki dompet diselaraskan",
@@ -251,12 +261,24 @@
         "body": "Bayaran balik penuh anda telah dikembalikan ke baki Dompet yang digunakan untuk bayaran asal."
       },
       "recommendationApproved": {
-        "title": "Cadangan anda diluluskan",
-        "body": "Cadangan yang baik! Kami akan menghubungi vendor tidak lama lagi."
+        "title": "Cadangan diluluskan",
+        "body": "Cadangan yang baik! Cadangan anda telah diluluskan."
       },
       "recommendationApprovedWithName": {
         "title": "Cadangan anda \"{{vendorName}}\" telah diluluskan",
         "body": "Cadangan yang baik! Kami akan menghubungi vendor tidak lama lagi."
+      },
+      "recommendationRewardPending": {
+        "title": "Cadangan anda menerima ganjaran tertunda",
+        "body": "{{amount}} akan tersedia selepas tempoh tahanan 7 hari dan kelulusan KYC."
+      },
+      "recommendationRewardAvailable": {
+        "title": "Ganjaran cadangan anda kini tersedia",
+        "body": "{{amount}} kini tersedia dalam dompet anda selepas tempoh tahanan 7 hari dan kelulusan KYC."
+      },
+      "recommendationRewardReversed": {
+        "title": "Ganjaran cadangan tertunda anda dibatalkan",
+        "body": "{{amount}} dibatalkan kerana pesanan berkaitan dibatalkan atau dibayar balik."
       },
       "vendorLifecycle": {
         "approved": {
@@ -280,9 +302,11 @@
       "kycSecurity": {
         "title": "Amaran keselamatan KYC",
         "purge_failed": "Pembersihan bukti KYC gagal atau selesai dengan kegagalan ({{count}} item gagal).",
+        "purge_failed_one": "Pembersihan bukti KYC gagal atau selesai dengan kegagalan ({{count}} item gagal).",
         "purge_stalled": "Pembersihan bukti KYC belum selesai dalam 15 minit.",
         "purge_missed": "Tiada pembersihan bukti KYC yang berjaya direkodkan selama lebih 26 jam.",
         "access_volume": "Seorang penyemak meminta dokumen bagi {{count}} penyerahan berbeza dalam 10 minit.",
+        "access_volume_one": "Seorang penyemak meminta dokumen bagi {{count}} penyerahan berbeza dalam 10 minit.",
         "monitor_test": "Ujian terkawal penghantaran amaran keselamatan KYC. Tiada dokumen identiti disertakan.",
         "generic": "Semak status keselamatan KYC di kawasan pentadbir yang dilindungi."
       },
@@ -297,15 +321,15 @@
         },
         "refund_pending": {
           "title": "Bayaran balik menunggu pengesahan",
-          "body": "Bayaran balik sedang disemak atau menunggu penyedia bayaran. Ia belum disahkan selesai. Hubungi Admin sebelum meneruskan penyerahan. {{orderReference}} · {{items}}"
+          "body": "Satu bayaran balik menunggu pengesahan. Jangan serahkan apa-apa sehingga keputusan dibuat. {{orderReference}} · {{items}}"
         },
         "refund_attention": {
-          "title": "Bayaran balik memerlukan perhatian Admin",
-          "body": "Bayaran balik memerlukan perhatian Admin. Penyelesaian belum disahkan. Hubungi Admin sebelum meneruskan penyerahan. {{orderReference}} · {{items}}"
+          "title": "Bayaran balik memerlukan perhatian",
+          "body": "Satu bayaran balik belum dapat diselesaikan. MYLawatan sedang menyemaknya. Jangan serahkan apa-apa. {{orderReference}} · {{items}}"
         },
         "refunded": {
-          "title": "Bayaran balik telah disahkan selesai",
-          "body": "Bayaran balik pesanan telah disahkan selesai. Semak rekod pesanan dan penyelesaian anda. {{orderReference}} · {{items}}"
+          "title": "Bayaran balik selesai",
+          "body": "Pelanggan telah menerima bayaran balik untuk tempahan ini. {{orderReference}} · {{items}}"
         },
         "collected": {
           "title": "Kes pengambilan ditutup: penerimaan disahkan",
@@ -315,6 +339,275 @@
           "title": "Kes pengambilan ditutup: barang tidak diambil",
           "body": "Admin telah mengesahkan barang tidak diambil dan menutup kes tanpa bayaran balik. Ini tidak bermakna barang telah diserahkan atau dana boleh digunakan serta-merta. {{orderReference}} · {{items}}"
         }
+      },
+      "vendorFeed": {
+        "eventUpdate": {
+          "approvedTitle": "Penyertaan acara anda diluluskan",
+          "changedTitle": "Aturan acara anda telah berubah",
+          "fields": {
+            "stallNumber": "Gerai",
+            "name": "Nama lokasi",
+            "address": "Alamat",
+            "mapPin": "Pin peta",
+            "startsOn": "Tarikh mula",
+            "endsOn": "Tarikh akhir",
+            "opensAt": "Masa buka",
+            "closesAt": "Masa tutup",
+            "applicationsOpen": "Permohonan dibuka",
+            "applicationsCloseAt": "Permohonan ditutup",
+            "approvalsCloseAt": "Kelulusan ditutup",
+            "setupStartsAt": "Persediaan bermula"
+          }
+        },
+        "stallChangesRequested": {
+          "title": "Permohonan gerai anda perlu diubah",
+          "body": "{{eventTitle}} · {{locationName}}."
+        },
+        "promotionApproved": {
+          "title": "Promosi acara anda diluluskan",
+          "body": "{{promotionTitle}}. Bayar yuran untuk menyiarkannya."
+        },
+        "promotionRejected": {
+          "title": "Promosi acara anda tidak diluluskan",
+          "body": "{{promotionTitle}}."
+        },
+        "promotionChangesRequested": {
+          "title": "Promosi acara anda perlu diubah",
+          "body": "{{promotionTitle}}."
+        },
+        "stallRejected": {
+          "title": "Permohonan gerai anda tidak diluluskan",
+          "body": "{{eventTitle}} · {{locationName}}."
+        },
+        "stallRemoved": {
+          "title": "Gerai anda telah dikeluarkan daripada acara",
+          "body": "{{eventTitle}} · {{locationName}}."
+        },
+        "stallEventPaused": {
+          "title": "Penganjur menjeda acara",
+          "body": "{{eventTitle}} · {{locationName}}. Tempahan baharu dijeda. Tempahan sedia ada kekal sah."
+        },
+        "stallEventResumed": {
+          "title": "Acara menerima tempahan semula",
+          "body": "{{eventTitle}} · {{locationName}}. Pelanggan boleh membuat tempahan semula."
+        },
+        "stallCancelled": {
+          "title": "Acara yang anda mohon telah dibatalkan",
+          "body": "{{eventTitle}} · {{locationName}}."
+        },
+        "voucherSubmitted": {
+          "title": "Baucar menunggu kelulusan anda",
+          "body": "{{entityName}} sedang menunggu kelulusan anda."
+        },
+        "vouchersSubmitted": {
+          "title": "Baucar menunggu kelulusan anda",
+          "body": "{{count}} baucar sedang menunggu kelulusan anda.",
+          "body_one": "{{count}} baucar sedang menunggu kelulusan anda."
+        },
+        "orderCreated": {
+          "title": "Pesanan baharu diterima",
+          "body": "Pesanan {{orderReference}} telah disahkan dan sedia untuk disediakan."
+        },
+        "orderReady": {
+          "title": "Pesanan sudah siap",
+          "body": "Pesanan {{orderReference}} sudah siap."
+        },
+        "orderFulfilled": {
+          "title": "Pesanan selesai",
+          "body": "Pesanan {{orderReference}} telah selesai."
+        },
+        "orderCancelled": {
+          "title": "Pesanan dibatalkan",
+          "body": "Pesanan {{orderReference}} telah dibatalkan."
+        },
+        "refundRequested": {
+          "title": "Bayaran balik diminta",
+          "body": "Pelanggan meminta bayaran balik untuk {{orderReference}}. Jangan serahkan apa-apa sehingga MYLawatan membuat keputusan."
+        },
+        "bookingCreated": {
+          "title": "Tempahan baharu diterima",
+          "body": "Tempahan {{bookingReference}} dibuat untuk cawangan anda."
+        },
+        "bookingCheckedIn": {
+          "title": "Tempahan didaftar masuk",
+          "body": "Tempahan {{bookingReference}} telah didaftar masuk sepenuhnya."
+        },
+        "bookingRescheduled": {
+          "title": "Tempahan dijadualkan semula",
+          "body": "Pelanggan memindahkan tempahan {{bookingReference}} ke masa lain."
+        },
+        "listingApproved": {
+          "title": "Semakan diluluskan",
+          "body": "{{entityName}} telah diluluskan."
+        },
+        "listingRejected": {
+          "title": "Semakan ditolak",
+          "body": "{{entityName}} telah ditolak."
+        },
+        "listingChangeRequested": {
+          "title": "Pindaan diperlukan",
+          "body": "{{entityName}} perlu dipinda."
+        },
+        "managerAssigned": {
+          "title": "Pengurus Cawangan ditugaskan",
+          "body": "Seorang Pengurus Cawangan telah ditugaskan ke cawangan anda."
+        },
+        "managerAssignedTo": {
+          "title": "Pengurus Cawangan ditugaskan",
+          "body": "{{managerName}} kini ialah Pengurus Cawangan {{outletName}}."
+        },
+        "managerRemovedFrom": {
+          "title": "Akses Pengurus Cawangan dibuang",
+          "body": "{{managerName}} bukan lagi Pengurus Cawangan {{outletName}}."
+        },
+        "outletClosed": {
+          "title": "Cawangan ditutup",
+          "body": "{{outletName}} telah ditutup oleh pemilik kedai. Pelanggan tidak lagi dapat melihatnya atau membuat pesanan."
+        },
+        "outletReopened": {
+          "title": "Cawangan dibuka semula",
+          "body": "{{outletName}} telah dibuka semula oleh pemilik kedai. Pelanggan boleh melihatnya dan membuat pesanan."
+        },
+        "managerRemoved": {
+          "title": "Akses Pengurus Cawangan dibuang",
+          "body": "Akses Pengurus Cawangan untuk cawangan ini telah dibuang."
+        },
+        "newMessage": {
+          "title": "Mesej baharu",
+          "body": "Perbualan pelanggan mempunyai mesej baharu."
+        },
+        "voucherApproved": {
+          "title": "Baucar diluluskan",
+          "body": "{{entityName}} telah diluluskan."
+        },
+        "voucherRejected": {
+          "title": "Baucar ditolak",
+          "body": "{{entityName}} telah ditolak."
+        },
+        "refundApproved": {
+          "title": "Bayaran balik diluluskan",
+          "body": "Bayaran balik untuk {{orderReference}} telah diluluskan. Jangan serahkan pesanan ini."
+        },
+        "refundRejected": {
+          "title": "Bayaran balik tidak diluluskan",
+          "body": "Bayaran balik untuk {{orderReference}} tidak diluluskan. Pesanan diteruskan seperti biasa."
+        },
+        "promotionPaused": {
+          "title": "Promosi acara anda dijeda",
+          "body": "{{promotionTitle}}. Pelanggan tidak dapat melihatnya buat masa ini. Hubungi sokongan jika ada pertanyaan."
+        },
+        "promotionResumed": {
+          "title": "Promosi acara anda dipaparkan semula",
+          "body": "{{promotionTitle}}. Pelanggan boleh melihatnya semula."
+        }
+      },
+      "orderRefund": {
+        "title": "Bayaran balik selesai",
+        "body": "Bayaran balik anda telah dikembalikan melalui kaedah bayaran asal.",
+        "bodyWithOrder": "Bayaran balik untuk {{orderReference}} telah dikembalikan melalui kaedah bayaran asal."
+      },
+      "orderRefundRejected": {
+        "title": "Permohonan bayaran balik tidak diluluskan",
+        "body": "Permohonan bayaran balik anda tidak diluluskan. Hubungi support@mylawatan.my jika ada pertanyaan.",
+        "bodyWithOrder": "Permohonan bayaran balik untuk {{orderReference}} tidak diluluskan. Hubungi support@mylawatan.my jika ada pertanyaan."
+      },
+      "reservationCancelled": {
+        "title": "Tempahan acara anda telah dibatalkan",
+        "stall": "Gerai ini tidak lagi dapat menerima tempahan anda.",
+        "organiser": "Penganjur telah membatalkan tempahan ini.",
+        "refund": "Bayaran balik anda sedang diproses."
+      },
+      "kycApproved": {
+        "title": "Pengesahan identiti diluluskan",
+        "body": "Pengesahan identiti anda telah selesai. Anda kini boleh membuat pengeluaran."
+      },
+      "kycRejected": {
+        "title": "Pengesahan identiti tidak diluluskan",
+        "body": "Lihat sebabnya dan hantar permohonan baharu jika perlu."
+      },
+      "kycInfoRequested": {
+        "title": "Maklumat lanjut diperlukan untuk pengesahan identiti",
+        "body": "Lihat maklumat yang kurang dan hantar semula."
+      },
+      "commissionEarned": {
+        "title": "Komisen diperoleh!",
+        "body": "Anda memperoleh {{amount}} daripada rujukan. Ia boleh dikeluarkan selepas tempoh penjelasan."
+      },
+      "commissionCleared": {
+        "title": "Komisen sedia untuk dikeluarkan",
+        "body": "{{amount}} kini boleh dikeluarkan daripada dompet anda."
+      },
+      "commissionRejected": {
+        "title": "Komisen tidak diluluskan",
+        "body": "Komisen tertunda sebanyak {{amount}} telah disemak dan tidak diluluskan."
+      },
+      "commissionRejectedWithReason": {
+        "title": "Komisen tidak diluluskan",
+        "body": "Komisen tertunda sebanyak {{amount}} telah disemak dan tidak diluluskan: {{reason}}"
+      },
+      "affiliateTierUp": {
+        "title": "Tahap afiliasi anda telah meningkat!",
+        "body": "Kadar komisen afiliasi anda kini {{rate}}%."
+      },
+      "recommendationRejected": {
+        "title": "Cadangan tidak diluluskan"
+      },
+      "recommendationChangesRequested": {
+        "title": "Perubahan diperlukan untuk cadangan anda"
+      },
+      "recommendationConverted": {
+        "title": "\"{{vendorName}}\" telah menyertai MYLawatan!",
+        "body": "Cadangan anda membawa vendor baharu. Anda akan menerima komisen daripada jualannya selama 90 hari."
+      },
+      "supportReply": {
+        "title": "Sokongan membalas tiket anda",
+        "body": "Menghantar lampiran"
+      },
+      "supportCustomerReply": {
+        "title": "Balasan baharu pada tiket: {{subject}}",
+        "body": "Menghantar lampiran"
+      },
+      "supportResolved": {
+        "title": "Tiket sokongan anda telah diselesaikan"
+      },
+      "supportReopened": {
+        "title": "Tiket dibuka semula: {{subject}}",
+        "body": "Pelanggan membuka semula tiket ini."
+      },
+      "eventStopReminder": {
+        "title": "{{eventTitle}} tiba di {{locationName}} esok"
+      },
+      "walletApproverGranted": {
+        "title": "Akses Pelulus Dompet diberikan",
+        "body": "Anda kini boleh menyemak pengeluaran dompet."
+      },
+      "walletApproverRevoked": {
+        "title": "Akses Pelulus Dompet ditarik balik",
+        "body": "Akses Pelulus Dompet anda telah ditarik balik."
+      },
+      "bioRestrictionCleared": {
+        "title": "Sekatan bio dibatalkan",
+        "body": "Pentadbir telah membatalkan sekatan bio anda. Sebab: {{reason}}"
+      },
+      "accountSuspended": {
+        "title": "Akaun digantung",
+        "body": "Akaun anda telah digantung. Sebab: {{reason}}"
+      },
+      "accountReinstated": {
+        "title": "Akaun diaktifkan semula",
+        "body": "Akaun anda telah diaktifkan semula. Sebab: {{reason}}"
+      },
+      "accountClosed": {
+        "title": "Akaun ditutup",
+        "body": "Akaun anda telah ditutup oleh pentadbir. Butiran perjalanan peribadi dan avatar boleh dipulihkan dalam tempoh 20 hari. Sebab: {{reason}}"
+      },
+      "accountRestored": {
+        "title": "Akaun dipulihkan",
+        "body": "Akaun anda telah dipulihkan dan langkah pengesahan perlu dilengkapkan semula. Sebab: {{reason}}"
+      },
+      "kycSecondReview": {
+        "title": "Satu kes KYC memerlukan semakan kedua anda",
+        "body": "Buka kes ini dan sahkan dalam masa {{minutes}} minit."
       }
     }
   },

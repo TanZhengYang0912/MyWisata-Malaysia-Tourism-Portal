@@ -127,3 +127,9 @@ Browse Deals 只展示已发布、在有效期内且可领取的平台券。My V
 核对 `supabase/migrations/__tests__/canonical-history.test.ts`
 
 历史来源 `2026-10-04-2129-fix-canonical-migration-history-ci.md`、`2026-11-06-2301-supabase-migration-history-alignment.md`
+
+## Release rules added by the pre-launch pass (2026-12)
+
+- A shop owner has two bells. A withdrawal step (submitted, approved, rejected, paid, failed) writes an owner-only `vendor_wallet` notice for the shop bell and keeps the customer notice; only the existing withdrawal mail is sent. Test: `lib/payouts/__tests__/notify-vendor.test.ts`.
+- Buy X get Y counts paid and free pieces together (`quantity / (buy + free)`), in both `backend/core/helpers.ts` and the checkout quote in SQL. Change both together.
+- English dates are day-month-year on every screen (`displayDateLocale` in `lib/i18n/format.ts`, `adminDateLocale` in `lib/admin/date.ts`).

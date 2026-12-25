@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useAppDialog } from '@/components/providers/app-dialog';
+import { adminCodeLabel } from '@/lib/admin/code-label';
 import { useTranslation } from 'react-i18next';
 import Link from 'next/link';
 
@@ -241,8 +242,8 @@ export default function AdminOrdersPage() {
                 footer={order.isGuest && order.canCorrectGuestContact && ['paid', 'completed'].includes(order.status) && order.customer.email ? <Button size="sm" variant="outline" onClick={() => void openGuestContactCorrection(order)}>{t('orderOperations.contactCorrection.action')}</Button> : undefined}
               >
                 <div><p className="text-xs font-semibold text-muted-foreground">{t('orderOperations.customer')}</p><p className="mt-1 font-medium">{order.customer.name ?? t('orderOperations.unknownCustomer')}</p><p className="break-all text-sm text-muted-foreground">{order.customer.email ?? '—'}</p></div>
-                <div><p className="text-xs font-semibold text-muted-foreground">{t('orderOperations.items')}</p><ul className="mt-1 space-y-3">{order.items.map((item) => <li key={item.id}><p className="font-medium">{item.quantity} × {item.productName}</p>{item.eventListingId && item.pickupDate && ['pending', 'ready'].includes(item.fulfilStatus) && <Button className="mt-1" size="sm" variant="outline" onClick={() => void resolveShortage(item)}>{t('eventOperations.shortage')}</Button>}<p className="text-xs text-muted-foreground">{item.vendorName ?? '—'} · {item.outletName ?? '—'} <span aria-hidden="true">·</span> {t("common:format.label", { text: t('orderOperations.fulfilment') })} {item.fulfilStatus}</p></li>)}</ul></div>
-                <div><p className="text-xs font-semibold text-muted-foreground">{t('orderOperations.payment')}</p>{(order.payments?.length ? order.payments : order.payment ? [order.payment] : []).length ? (order.payments?.length ? order.payments : order.payment ? [order.payment] : []).map((payment, index) => <p key={index} className="mt-1 text-sm">{payment.method} · {formatMoney(payment.amount, order.currency || 'MYR', locale)} <span className="text-muted-foreground">· {payment.status}</span></p>) : <p className="mt-1 text-sm">{t('orderOperations.paymentPending')}</p>}</div>
+                <div><p className="text-xs font-semibold text-muted-foreground">{t('orderOperations.items')}</p><ul className="mt-1 space-y-3">{order.items.map((item) => <li key={item.id}><p className="font-medium">{item.quantity} × {item.productName}</p>{item.eventListingId && item.pickupDate && ['pending', 'ready'].includes(item.fulfilStatus) && <Button className="mt-1" size="sm" variant="outline" onClick={() => void resolveShortage(item)}>{t('eventOperations.shortage')}</Button>}<p className="text-xs text-muted-foreground">{item.vendorName ?? '—'} · {item.outletName ?? '—'} <span aria-hidden="true">·</span> {t("common:format.label", { text: t('orderOperations.fulfilment') })} {adminCodeLabel(t, item.fulfilStatus)}</p></li>)}</ul></div>
+                <div><p className="text-xs font-semibold text-muted-foreground">{t('orderOperations.payment')}</p>{(order.payments?.length ? order.payments : order.payment ? [order.payment] : []).length ? (order.payments?.length ? order.payments : order.payment ? [order.payment] : []).map((payment, index) => <p key={index} className="mt-1 text-sm">{adminCodeLabel(t, payment.method)} · {formatMoney(payment.amount, order.currency || 'MYR', locale)} <span className="text-muted-foreground">· {adminCodeLabel(t, payment.status)}</span></p>) : <p className="mt-1 text-sm">{t('orderOperations.paymentPending')}</p>}</div>
                 <div className="flex flex-wrap justify-between gap-2 border-t border-border pt-3"><span className="text-sm text-muted-foreground">{t("common:format.label", { text: t('orderOperations.created') })} {new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(order.created_at))}</span><span className="font-semibold">{t("common:format.label", { text: t('orderOperations.total') })} {formatMoney(order.total_amount, order.currency || 'MYR', locale)}</span></div>
               </AdminMobileRecordCard>
             ))}
@@ -284,7 +285,7 @@ export default function AdminOrdersPage() {
                             <p className="text-xs text-muted-foreground">
                               <span>{item.vendorName ?? '—'}</span><span aria-hidden="true"> · </span>
                               <span>{item.outletName ?? '—'}</span><span aria-hidden="true"> · </span>
-                              <span>{t('orderOperations.fulfilment')}</span><span aria-hidden="true">: </span><span>{item.fulfilStatus}</span>
+                              <span>{t('orderOperations.fulfilment')}</span><span aria-hidden="true">: </span><span>{adminCodeLabel(t, item.fulfilStatus)}</span>
                             </p>
                           </li>
                         ))}
@@ -293,8 +294,8 @@ export default function AdminOrdersPage() {
                     <td className="px-4 py-4">
                       {(order.payments?.length ? order.payments : order.payment ? [order.payment] : []).map((payment, index) => (
                         <div key={index} className="mb-1">
-                          <p>{payment.method} · {formatMoney(payment.amount, order.currency || 'MYR', locale)}</p>
-                          <p className="text-xs text-muted-foreground">{payment.status}</p>
+                          <p>{adminCodeLabel(t, payment.method)} · {formatMoney(payment.amount, order.currency || 'MYR', locale)}</p>
+                          <p className="text-xs text-muted-foreground">{adminCodeLabel(t, payment.status)}</p>
                         </div>
                       ))}
                       {!order.payments?.length && !order.payment && <p>{t('orderOperations.paymentPending')}</p>}
@@ -322,7 +323,7 @@ export default function AdminOrdersPage() {
               <label className="block text-sm">{t('orderOperations.contactCorrection.newEmailLabel')}<Input required type="email" autoComplete="email" maxLength={254} className="mt-1 w-full" value={newEmail} onChange={(event) => { setNewEmail(event.target.value); setCorrectionRequestId(window.crypto.randomUUID()); setCorrectionMessage(''); }} /></label>
               <label className="block text-sm">{t('orderOperations.contactCorrection.supportCaseLabel')}<Input required className="mt-1 w-full" value={supportTicketId} onChange={(event) => { setSupportTicketId(event.target.value); setCorrectionRequestId(window.crypto.randomUUID()); setCorrectionMessage(''); }} /></label>
               <label className="block text-sm">{t('orderOperations.contactCorrection.evidenceLabel')}<select required className={`${adminFilterControlClassName} mt-1 w-full`} value={evidenceKind} onChange={(event) => { setEvidenceKind(event.target.value as typeof evidenceKind); setCorrectionRequestId(window.crypto.randomUUID()); setCorrectionMessage(''); }}><option value="provider_confirmed_payer">{t('orderOperations.contactCorrection.providerEvidence')}</option><option value="existing_order_access">{t('orderOperations.contactCorrection.accessEvidence')}</option></select></label>
-              {evidenceKind === 'provider_confirmed_payer' && <label className="block text-sm">{t('orderOperations.contactCorrection.paymentLabel')}<select required className={`${adminFilterControlClassName} mt-1 w-full`} value={paymentId} onChange={(event) => { setPaymentId(event.target.value); setCorrectionRequestId(window.crypto.randomUUID()); setCorrectionMessage(''); }}><option value="">{t('orderOperations.contactCorrection.selectPayment')}</option>{correctionPreview.successfulPayments.map((payment) => <option key={payment.id} value={payment.id}>{payment.provider ?? payment.method} · {formatMoney(payment.amount, correctionOrder.currency || 'MYR', locale)} · {payment.id}</option>)}</select></label>}
+              {evidenceKind === 'provider_confirmed_payer' && <label className="block text-sm">{t('orderOperations.contactCorrection.paymentLabel')}<select required className={`${adminFilterControlClassName} mt-1 w-full`} value={paymentId} onChange={(event) => { setPaymentId(event.target.value); setCorrectionRequestId(window.crypto.randomUUID()); setCorrectionMessage(''); }}><option value="">{t('orderOperations.contactCorrection.selectPayment')}</option>{correctionPreview.successfulPayments.map((payment) => <option key={payment.id} value={payment.id}>{adminCodeLabel(t, payment.method)} · {formatMoney(payment.amount, correctionOrder.currency || 'MYR', locale)} · {payment.id}</option>)}</select></label>}
               <p className="text-xs text-muted-foreground">{t('orderOperations.contactCorrection.oldLinkWarning')}</p>
             </>}
             {correctionMessage && <p role="status" className="text-sm text-muted-foreground">{correctionMessage}</p>}

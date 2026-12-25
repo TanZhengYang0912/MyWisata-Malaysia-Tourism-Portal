@@ -4,6 +4,7 @@ import { CUSTOMER_ROW_CLASS } from "@/components/customer/customer-page-shell";
 import { ShopSearch } from "@/components/customer/shop-products";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
+import { resolveOutletCover } from "@/lib/vendor/outlet-cover";
 import { selectPublicDocument } from "@/lib/vendor/outlet-page-persistence";
 import { getOutletProductIds } from "@/backend/domains/catalogue";
 import { addDays, buildPublicOutletProfile, resolveStaySearch, stayNightStartsAt, getActiveDefaultOutletVariant, getOutletAvailableStock, getOutletVariantPrice, relationOne, selectFullOutletMenu } from "@/lib/customer/outlet-shop";
@@ -22,7 +23,8 @@ import { selectEntityGallery, selectEntityLogo, type EntityMediaRow } from "@/li
 import { serializeJsonLd } from "@/lib/seo/json-ld";
 import { readRoomDetails } from "@/lib/customer/room-details";
 import { getReviewRatingSummary, getScopeRatingSummaries, getScopedReviewPage } from "@/backend/domains/vendor-reviews";
-import type { OperatingHours } from "@/backend/core/types";
+import { unitPrice } from "@/backend/core/helpers";
+import type { Activity, OperatingHours, PriceRule } from "@/backend/core/types";
 import { getCachedOutletRatings, getCachedPublicVendorPage } from "@/lib/cache/catalogue-cache";
 import { buildVendorLocationRows } from "@/lib/customer/vendor-page";
 import { getVendorVisual } from "@/lib/customer/vendor-visual";
@@ -134,6 +136,7 @@ export async function buildPublicOutletMetadata({ params }: PublicOutletRoutePro
   const baseDescription = document.seoDescription || t("ui.outletPage.metaDescription", { name: outlet.name });
   const description = rating !== null ? `★ ${rating.toFixed(1)} · ${baseDescription}` : baseDescription;
   const url = `${process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"}/customer/outlets/${outletId}`;
+  const coverUrl = resolveOutletCover(document.hero, gallery.map((item) => item.url));
 
   return {
     title: document.seoTitle || `${outlet.name}${vendor ? ` — ${vendor.name}` : ""} | ${BRAND_NAME}`,
@@ -142,7 +145,7 @@ export async function buildPublicOutletMetadata({ params }: PublicOutletRoutePro
       title: document.seoTitle || outlet.name,
       description,
       url,
-      images: document.hero.imageUrl || gallery[0]?.url ? [{ url: document.hero.imageUrl || gallery[0].url }] : undefined,
+      images: coverUrl ? [{ url: coverUrl }] : undefined,
     },
   };
 }
@@ -187,7 +190,7 @@ export async function renderPublicOutletPage({ params, searchParams }: PublicOut
     logoUrl: logoUrl || vendor?.logo_url || null,
   };
   const availableGallery = gallery.length ? gallery : document.gallery;
-  const heroImageUrl = gallery[0]?.url || document.hero.imageUrl || document.gallery[0]?.url;
+  const heroImageUrl = resolveOutletCover(document.hero, gallery.map((item) => item.url), document.gallery[0]?.url);
   const visibleGallery = availableGallery.filter((item) => item.url !== heroImageUrl);
   const publicDocument = {
     ...document,
@@ -216,13 +219,37 @@ export async function renderPublicOutletPage({ params, searchParams }: PublicOut
   const sellableIds = [...sellable];
   const sellableSet = new Set(sellableIds);
   const featuredIds = publicDocument.featuredIds.filter((id) => sellableSet.has(id));
-  const [{ data: products }, { data: offers }, { data: slots }] = sellableIds.length
+  const [{ data: products }, { data: offers }, { data: slots }, { data: priceRuleRows, error: priceRulesError }] = sellableIds.length
     ? await Promise.all([
         db.from("products").select("id,name,description,base_price,requires_booking,cover_url,product_type,outlet_id,attributes,categories(name,slug),product_variants(id,name,price_offset,is_default,is_active,inventory(outlet_id,quantity,reserved))").eq("status", "active").eq("review_status", "approved").in("id", sellableIds),
         db.from("outlet_offers").select("product_id,price").eq("outlet_id", outletId).eq("status", "active").in("product_id", sellableIds),
         db.from("booking_slots").select("id,product_id,starts_at,status").in("product_id", sellableIds).eq("outlet_id", outletId).eq("status", "available").gt("starts_at", new Date().toISOString()).order("starts_at"),
+        db.from("price_rules").select("id,product_id,outlet_id,rule_type,label,multiplier,fixed_amount,valid_from,valid_until,min_quantity,bundle_product_ids,priority,created_at,is_active").in("product_id", sellableIds).eq("is_active", true).or(voucherOutletFilter(outlet.id)),
       ])
-    : [{ data: [] }, { data: [] }, { data: [] }];
+    : [{ data: [] }, { data: [] }, { data: [] }, { data: [], error: null }];
+  if (priceRulesError) console.error("Outlet price rules lookup failed", priceRulesError.code);
+  const rulesByProduct = new Map<string, PriceRule[]>();
+  for (const rule of priceRuleRows || []) {
+    const list = rulesByProduct.get(rule.product_id) ?? [];
+    list.push({
+      id: rule.id,
+      productId: rule.product_id,
+      outletId: rule.outlet_id ?? undefined,
+      ruleType: rule.rule_type as PriceRule["ruleType"],
+      label: rule.label ?? undefined,
+      multiplier: rule.multiplier === null ? undefined : Number(rule.multiplier),
+      fixedAmount: rule.fixed_amount === null ? undefined : Number(rule.fixed_amount),
+      validFrom: rule.valid_from ?? undefined,
+      validUntil: rule.valid_until ?? undefined,
+      minQuantity: rule.min_quantity ?? undefined,
+      bundleProductIds: rule.bundle_product_ids ?? undefined,
+      priority: Number(rule.priority ?? 0),
+      createdAt: rule.created_at ?? undefined,
+      isActive: Boolean(rule.is_active),
+    });
+    rulesByProduct.set(rule.product_id, list);
+  }
+  const pricingNow = new Date();
   const offerPriceByProduct = new Map((offers || []).map((offer) => [offer.product_id, Number(offer.price)]));
   const firstSlotByProduct = new Map<string, string>();
   for (const slot of slots || []) if (!firstSlotByProduct.has(slot.product_id)) firstSlotByProduct.set(slot.product_id, slot.id);
@@ -237,7 +264,7 @@ export async function renderPublicOutletPage({ params, searchParams }: PublicOut
     !isHotel && outlets.length > 1 ? readOtherOutlets(vendorId, outletId) : [],
     db
       .from("vouchers")
-      .select("id,outlet_id,product_id,code,name,voucher_type,discount_value,min_spend,valid_from,valid_until,max_uses,uses_count,reserved_uses,is_claimable,claim_from,claim_until,is_active,review_status,vendor_review_status")
+      .select("id,outlet_id,product_id,code,name,voucher_type,buy_quantity,free_quantity,discount_value,min_spend,valid_from,valid_until,max_uses,uses_count,reserved_uses,is_claimable,claim_from,claim_until,is_active,review_status,vendor_review_status")
       .eq("vendor_id", vendorId)
       .or(voucherOutletFilter(outlet.id))
       .or(windowFilters.started)
@@ -309,11 +336,23 @@ export async function renderPublicOutletPage({ params, searchParams }: PublicOut
       const purchaseVariant = getActiveDefaultOutletVariant(variants, outletScopedVariant);
       const availableStock = outletScopedVariant ? getOutletAvailableStock(variants, outletId) : undefined;
       const outletPrice = offerPriceByProduct.get(product.id) ?? Number(product.base_price);
+      const variantId = purchaseVariant?.id ?? "default";
+      const baseWithVariant = getOutletVariantPrice(outletPrice, purchaseVariant?.price_offset);
+      const productRules = stayByProduct.has(product.id) ? undefined : rulesByProduct.get(product.id);
+      const effectivePrice = productRules?.length
+        ? unitPrice({
+            id: product.id,
+            outletId: outlet.id,
+            price: outletPrice,
+            variants: [{ id: variantId, label: purchaseVariant?.name ?? "Standard", priceDelta: Number(purchaseVariant?.price_offset ?? 0) }],
+            priceRules: productRules,
+          } as Activity, variantId, 1, pricingNow, [product.id])
+        : baseWithVariant;
       return {
         id: product.id,
         name: product.name,
         description: product.description,
-        base_price: getOutletVariantPrice(outletPrice, purchaseVariant?.price_offset),
+        base_price: effectivePrice,
         category: relationOne(product.categories)?.name ?? null,
         category_slug: relationOne(product.categories)?.slug ?? null,
         ...(stayByProduct.has(product.id) && {
@@ -372,7 +411,7 @@ export async function renderPublicOutletPage({ params, searchParams }: PublicOut
   };
 
   return (
-    <main className="min-h-screen bg-background text-foreground">
+    <main className="theme-light min-h-screen bg-background text-foreground">
       <div className={`${CUSTOMER_ROW_CLASS} flex items-center justify-between gap-4`}>
         <Breadcrumbs className="min-w-0" label={t("ui.place.breadcrumb")} items={[
           { label: t("navigation.home"), href: "/customer" },

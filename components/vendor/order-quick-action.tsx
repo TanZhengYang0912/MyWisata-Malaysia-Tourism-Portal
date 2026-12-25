@@ -23,15 +23,17 @@ export default function OrderQuickAction({ vendorId, itemId, status, orderStatus
   const [confirmOpen, setConfirmOpen] = useState(false);
   const nextStatus = getItemFulfilmentAction(orderStatus, status, fulfilmentContext);
   if (!nextStatus) {
-    if (requiresQrScanBeforeFulfilment(orderStatus, status, fulfilmentContext)) {
+    const scanKind = requiresQrScanBeforeFulfilment(orderStatus, status, fulfilmentContext);
+    if (scanKind) {
+      const scanLabel = scanKind === 'booking' ? t('ui.orders.checkInToFulfil') : t('ui.orders.scanToFulfil');
       return (
         <Link
           href="/vendor/scanner"
-          aria-label={t('ui.orders.scanToFulfil')}
+          aria-label={scanLabel}
           className="group inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-full bg-secondary/90 px-3.5 py-1.5 text-xs font-semibold text-primary shadow-[0_1px_2px_rgba(1,0,102,0.05)] transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:bg-primary/[0.14] hover:shadow-[0_4px_12px_-4px_rgba(1,0,102,0.18)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card motion-reduce:transform-none dark:bg-secondary dark:text-secondary-foreground dark:shadow-none dark:hover:bg-primary/25"
         >
           <QrCodeIcon size={14} className="shrink-0" aria-hidden="true" />
-          <span>{t('ui.orders.scanToFulfil')}</span>
+          <span>{scanLabel}</span>
         </Link>
       );
     }
@@ -40,17 +42,22 @@ export default function OrderQuickAction({ vendorId, itemId, status, orderStatus
 
   async function updateStatus() {
     setLoading(true);
-    const response = await fetch(`/api/vendors/${vendorId}/orders/${itemId}/fulfil`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: nextStatus }),
-    });
-    setLoading(false);
-    if (response.ok) {
-      onSuccess?.();
-      showFeedback('success', t('order.itemFulfilled'));
-      router.refresh();
-    } else {
-      const payload = await response.json().catch(() => ({}));
-      showFeedback('error', payload.error?.message || t('order.updateFailed'));
+    try {
+      const response = await fetch(`/api/vendors/${vendorId}/orders/${itemId}/fulfil`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: nextStatus }),
+      });
+      if (response.ok) {
+        onSuccess?.();
+        showFeedback('success', t('order.itemFulfilled'));
+        router.refresh();
+      } else {
+        const payload = await response.json().catch(() => ({}));
+        showFeedback('error', payload.error?.message || t('order.updateFailed'));
+      }
+    } catch {
+      showFeedback('error', t('order.updateFailed'));
+    } finally {
+      setLoading(false);
     }
   }
 

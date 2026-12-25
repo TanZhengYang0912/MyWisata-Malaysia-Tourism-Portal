@@ -32,13 +32,13 @@ function mockPlatformData(opts: {
   mocks.createServiceClient.mockReturnValue({
     from: (table: string) => {
       if (table === 'affiliate_clicks') {
-        return { select: () => ({ eq: () => Promise.resolve({ data: opts.clicks ?? [] }) }) };
+        return { select: () => ({ eq: () => ({ order: () => ({ range: () => Promise.resolve({ data: opts.clicks ?? [], error: null }) }) }) }) };
       }
       if (table === 'affiliate_attributions') {
-        return { select: () => ({ in: () => ({ in: () => Promise.resolve({ data: opts.attributions ?? [] }) }) }) };
+        return { select: () => ({ in: () => ({ order: () => ({ range: () => Promise.resolve({ data: opts.attributions ?? [], error: null }) }) }) }) };
       }
       if (table === 'products') {
-        return { select: () => ({ in: () => ({ eq: () => ({ eq: () => Promise.resolve({ data: opts.products ?? [] }) }) }) }) };
+        return { select: () => ({ in: () => ({ eq: () => ({ eq: () => ({ eq: () => Promise.resolve({ data: opts.products ?? [] }) }) }) }) }) };
       }
       if (table === 'product_review_metrics') {
         return {

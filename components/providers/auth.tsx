@@ -18,7 +18,8 @@ import {
 import { DEMO_SIGN_IN_CAPTCHA_FAILED_CODE, DemoSignInCaptchaError } from "@/lib/auth/demo-signin-error";
 import { accountGate, canSuspendedAccessPath } from "@/lib/account/lifecycle";
 import { resolveCustomerCapabilities, type CustomerCapabilitySnapshot } from "@/lib/auth/customer-capabilities";
-import { staffMfaDestination, staffVerificationDestination } from '@/lib/auth/staff-route-boundaries';
+import { isStaffProtectedPath, staffMfaDestination, staffVerificationDestination } from '@/lib/auth/staff-route-boundaries';
+import { staffIdleReason } from '@/lib/auth/staff-idle-config';
 import type { VerificationFacts } from "@/lib/entitlements/types";
 import type { Role, User } from "@/backend/core/types";
 import type { StaffModule, StaffPermissionKey } from "@/lib/staff-permissions/types";
@@ -42,6 +43,10 @@ interface AuthContextValue {
   activeVendorKind?: "shop" | "event";
   activeOutletIds?: string[];
   activeOutletName?: string;
+  /** MYLawatan paused this vendor; its portal shows a notice instead of its pages. */
+  activeVendorSuspended?: boolean;
+  /** The shop owner closed the outlet this manager runs. */
+  activeOutletClosed?: boolean;
   capabilities: CustomerCapabilitySnapshot;
   verificationFacts: VerificationFacts | null;
   entitlementGeneration: number;
@@ -83,8 +88,10 @@ type AuthMeUser = {
   activeVendorName: string | null;
   activeVendorKind?: "shop" | "event" | null;
   activeVendorLogoUrl?: string | null;
+  activeVendorSuspended?: boolean;
   activeOutletIds: string[];
   activeOutletName: string | null;
+  activeOutletClosed?: boolean;
   city: string | null;
   country: string | null;
   phone: string | null;
@@ -110,6 +117,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [entitlementGeneration, setEntitlementGeneration] = useState(0);
   const [activeOutletIds, setActiveOutletIds] = useState<string[]>([]);
   const [activeOutletName, setActiveOutletName] = useState<string | null>(null);
+  const [activeVendorSuspended, setActiveVendorSuspended] = useState(false);
+  const [activeOutletClosed, setActiveOutletClosed] = useState(false);
   const [staffRoleNames, setStaffRoleNames] = useState<string[]>([]);
   const [staffPermissionKeys, setStaffPermissionKeys] = useState<StaffPermissionKey[]>([]);
   const [staffModules, setStaffModules] = useState<StaffModule[]>([]);
@@ -218,6 +227,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setEntitlementGeneration(row.entitlementGeneration);
       setActiveOutletIds(Array.isArray(row.activeOutletIds) ? row.activeOutletIds : []);
       setActiveOutletName(row.activeOutletName);
+      setActiveVendorSuspended(Boolean(row.activeVendorSuspended));
+      setActiveOutletClosed(Boolean(row.activeOutletClosed));
       setStaffRoleNames(row.staffRoleNames);
       setStaffPermissionKeys(row.staffPermissionKeys);
       setStaffModules(row.staffModules ?? []);
@@ -403,6 +414,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     activeVendorKind: currentUser?.vendorKind,
     activeOutletIds: activeOutletIds.length > 0 ? activeOutletIds : (currentUser?.outletId ? [currentUser.outletId] : undefined),
     activeOutletName: activeOutletName ?? undefined,
+    activeVendorSuspended,
+    activeOutletClosed,
     capabilities,
     verificationFacts,
     entitlementGeneration,
@@ -441,7 +454,9 @@ export function useRequireRole(
     if (auth.loading) return;
     if (!auth.currentUser && allowUnauthenticated) return;
     if (!auth.currentUser) {
-      router.replace(`/login?next=${encodeURIComponent(pathname + window.location.search)}`);
+      const next = pathname + window.location.search;
+      // Staff passwords only work on the staff sign-in page.
+      router.replace(isStaffProtectedPath(pathname) ? `${staffVerificationDestination(next)}${staffIdleReason()}` : `/login?next=${encodeURIComponent(next)}`);
       return;
     }
 

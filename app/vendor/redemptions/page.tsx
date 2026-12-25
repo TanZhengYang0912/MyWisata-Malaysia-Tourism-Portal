@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pagination } from '@/components/shared/pagination';
 import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
+import { redemptionDetails } from '@/lib/vendor/redemption-details';
 import { formatDateTime } from '@/lib/i18n/format';
 import { getMalaysiaTodayDate } from '@/lib/datetime/malaysia';
 import { outletShortName } from '@/lib/outlet-display';
@@ -19,6 +20,8 @@ import { TicketIcon } from '@solar-icons/react/linear/ticket';
 import { TicketSaleIcon } from '@solar-icons/react/linear/ticket-sale';
 import { UsersGroupRoundedIcon } from '@solar-icons/react/linear/users-group-rounded';
 import { useAuth } from '@/hooks/use-auth';
+import { malaysiaCsvDateTime } from '@/lib/datetime/malaysia';
+import { exportToCsv, fetchAllPages, type CsvColumn } from '@/lib/export-csv';
 import { VendorPageHeader } from '@/components/vendor/vendor-page-header';
 import { copyToClipboard, VendorCopyButton, VendorCustomerAvatar, VendorMetricStrip } from '@/components/vendor/vendor-primitives';
 import { VendorListFilters } from '@/components/vendor/vendor-list-filters';
@@ -30,6 +33,7 @@ import {
   type ScannerCapabilities,
 } from '@/lib/vendor/scanner-capabilities';
 import type { RedemptionRecord } from '@/app/api/vendors/[vendorId]/redemptions/route';
+import { requestErrorMessage } from '@/lib/request-error-message';
 
 interface OutletOption {
   id: string;
@@ -43,6 +47,14 @@ const METRIC_PRIORITY: readonly RedemptionKind[] = [
   'event_pickup',
   'voucher',
 ];
+
+const CSV_KIND_LABELS: Record<RedemptionKind, string> = {
+  voucher: 'ui.redemptions.kindVoucher',
+  ticket: 'ui.redemptions.kindTicket',
+  retail_pickup: 'ui.redemptions.kindRetailPickup',
+  event_pickup: 'ui.redemptions.kindEventPickup',
+  food_order: 'ui.redemptions.kindFoodOrder',
+};
 
 export default function VendorRedemptionsPage() {
   const { t, i18n } = useTranslation('vendor');
@@ -186,7 +198,15 @@ export default function VendorRedemptionsPage() {
     }
   }
 
+  const [exporting, setExporting] = useState(false);
   const redemptionsAbortRef = useRef<AbortController | null>(null);
+
+  const listParams = useCallback(() => {
+    const params = new URLSearchParams({ kind: kindFilter });
+    if (outletFilter) params.set('outletId', outletFilter);
+    if (search.trim()) params.set('q', search.trim());
+    return params;
+  }, [kindFilter, outletFilter, search]);
 
   // Load Redemptions
   const loadRedemptions = useCallback(
@@ -198,13 +218,9 @@ export default function VendorRedemptionsPage() {
       setLoading(true);
       setError('');
       try {
-        const params = new URLSearchParams({
-          page: String(currentPage),
-          pageSize: '15',
-          kind: kindFilter,
-        });
-        if (outletFilter) params.set('outletId', outletFilter);
-        if (search.trim()) params.set('q', search.trim());
+        const params = listParams();
+        params.set('page', String(currentPage));
+        params.set('pageSize', '15');
 
         const res = await fetch(`/api/vendors/${vendorId}/redemptions?${params.toString()}`, { cache: 'no-store', signal: controller.signal });
         const payload = await res.json();
@@ -223,12 +239,12 @@ export default function VendorRedemptionsPage() {
         }
       } catch (err) {
         if (controller.signal.aborted) return;
-        setError(err instanceof Error ? err.message : t('ui.redemptions.loadFailed', 'Unable to load redemption records.'));
+        setError(requestErrorMessage(err, t('ui.redemptions.loadFailed', 'Unable to load redemption records.')));
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
     },
-    [kindFilter, outletFilter, search, t, vendorId],
+    [listParams, t, vendorId],
   );
 
   useEffect(() => {
@@ -241,30 +257,27 @@ export default function VendorRedemptionsPage() {
   }, [loadRedemptions]);
 
 
-  function handleExportCsv() {
-    if (!records.length) return;
-    const headers = ['ID', 'Type', 'Time', 'Outlet', 'Item Name', 'Code', 'Details', 'Customer Name', 'Customer Email', 'Staff'];
-    const csvRows = records.map((r) => [
-      `"${r.id}"`,
-      `"${r.kind}"`,
-      `"${new Date(r.redeemedAt).toLocaleString()}"`,
-      `"${r.outlet.fullName}"`,
-      `"${r.item.name.replace(/"/g, '""')}"`,
-      `"${r.item.code || ''}"`,
-      `"${r.item.details}"`,
-      `"${r.customer.name.replace(/"/g, '""')}"`,
-      `"${r.customer.email}"`,
-      `"${r.staff?.name || t('ui.redemptions.staffNotRecorded', 'Not recorded')}"`,
-    ]);
-
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...csvRows.map((row) => row.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `redemptions-report-${getMalaysiaTodayDate()}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  async function handleExportCsv() {
+    if (!vendorId || !records.length || exporting) return;
+    const columns: CsvColumn<RedemptionRecord>[] = [
+      { header: t('ui.redemptions.csv.type'), accessor: (r) => t(CSV_KIND_LABELS[r.kind]) },
+      { header: t('ui.redemptions.csv.time'), accessor: (r) => malaysiaCsvDateTime(r.redeemedAt) },
+      { header: t('ui.redemptions.csv.outlet'), accessor: (r) => r.outlet.fullName },
+      { header: t('ui.redemptions.csv.item'), accessor: (r) => r.item.name },
+      { header: t('ui.redemptions.csv.code'), accessor: (r) => r.item.code },
+      { header: t('ui.redemptions.csv.details'), accessor: (r) => r.item.details },
+      { header: t('ui.redemptions.csv.customer'), accessor: (r) => r.customer.name },
+      { header: t('ui.redemptions.csv.email'), accessor: (r) => r.customer.email },
+      { header: t('ui.redemptions.csv.staff'), accessor: (r) => r.staff?.name || t('ui.redemptions.staffNotRecorded', 'Not recorded') },
+    ];
+    setExporting(true);
+    try {
+      exportToCsv(`redemptions-report-${getMalaysiaTodayDate()}`, columns, await fetchAllPages<RedemptionRecord>(`/api/vendors/${vendorId}/redemptions`, listParams()));
+    } catch {
+      setError(t('actions.exportFailed'));
+    } finally {
+      setExporting(false);
+    }
   }
 
   return (
@@ -294,7 +307,7 @@ export default function VendorRedemptionsPage() {
                 <button type="button" onClick={() => loadRedemptions(page)} disabled={loading} className="group inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full px-3.5 text-left text-sm font-semibold text-foreground transition-[background-color,color,transform] duration-150 hover:bg-secondary active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 motion-reduce:transform-none">
                   <RefreshIcon size={15} aria-hidden="true" className={loading ? 'animate-spin' : 'vp-ico-spin'} /> {t('actions.refresh')}
                 </button>
-                <button type="button" onClick={handleExportCsv} disabled={loading || records.length === 0} className="group inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full px-3.5 text-left text-sm font-semibold text-foreground transition-[background-color,color,transform] duration-150 hover:bg-secondary active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 motion-reduce:transform-none">
+                <button type="button" onClick={() => void handleExportCsv()} disabled={loading || exporting || records.length === 0} className="group inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full px-3.5 text-left text-sm font-semibold text-foreground transition-[background-color,color,transform] duration-150 hover:bg-secondary active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 motion-reduce:transform-none">
                   <DownloadMinimalisticIcon size={15} aria-hidden="true" className="vp-ico-down" /> {t('actions.exportCsv')}
                 </button>
               </div>
@@ -311,8 +324,8 @@ export default function VendorRedemptionsPage() {
               </button>
               <button
                 type="button"
-                onClick={handleExportCsv}
-                disabled={loading || records.length === 0}
+                onClick={() => void handleExportCsv()}
+                disabled={loading || exporting || records.length === 0}
                 className="vp-btn-secondary group inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 px-4 text-sm font-semibold outline-none disabled:pointer-events-none disabled:opacity-40"
               >
                 <DownloadMinimalisticIcon size={15} className="vp-ico-down" aria-hidden="true" />
@@ -370,7 +383,10 @@ export default function VendorRedemptionsPage() {
               ...visibleKinds.map((kind) => ({
                 value: kind,
                 label: kindMeta[kind].tabLabel,
-                count: kindMeta[kind].count,
+                // Ticket numbers count admitted people; the list below has one line per scan.
+                count: kind === 'ticket' && stats.totalCount !== undefined
+                  ? stats.totalCount - (stats.voucherCount ?? 0) - (stats.retailCount ?? 0) - (stats.eventPickupCount ?? 0) - (stats.foodOrderCount ?? 0)
+                  : kindMeta[kind].count,
               })),
             ],
           }}
@@ -497,7 +513,7 @@ export default function VendorRedemptionsPage() {
                       )}
                     </span>
                     <span className="text-muted-foreground/50" aria-hidden="true">·</span>
-                    <span className="break-words">{record.item.details}</span>
+                    <span className="break-words">{redemptionDetails(record.item.details, t)}</span>
                   </div>
                   {outlets.length > 1 && (
                     <p className="mt-1.5 flex items-center gap-1 truncate text-[11px] text-muted-foreground">
@@ -571,7 +587,7 @@ export default function VendorRedemptionsPage() {
                             onCopy={copyToClipboard}
                           />
                         )}
-                        <span className="text-xs text-muted-foreground">· {r.item.details}</span>
+                        <span className="text-xs text-muted-foreground">· {redemptionDetails(r.item.details, t)}</span>
                       </div>
                     </td>
 

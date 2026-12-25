@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({ fetch: vi.fn(), success: vi.fn(), suggestion: 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('next/image', () => ({ default: ({ src }: { src: string }) => <i data-photo={src} /> }));
 vi.mock('@/components/providers/action-feedback', () => ({ useActionFeedback: () => ({ showFeedback: vi.fn() }) }));
+vi.mock('@/components/providers/app-dialog', () => ({ useAppDialog: () => ({ confirm: vi.fn(async () => true) }) }));
 vi.mock('@/components/vendor/product-media-uploader', () => ({
   default: ({ kind = 'image', value, onUploaded }: { kind?: string; value?: string | null; onUploaded: (media: object) => void }) => (
     <button type="button" data-upload={kind === 'digital' ? 'digital' : value === null ? 'gallery' : 'cover'} onClick={() => onUploaded({ url: 'https://cdn.example.invalid/new.jpg', fileName: 'new.jpg' })} />
@@ -43,7 +44,7 @@ import ProductForm from '../product-form';
 type FormProps = ComponentProps<typeof ProductForm>;
 const saved: NonNullable<FormProps['initialData']> = {
   id: 'product-1', outletId: 'outlet-1', categoryId: foodId, name: 'Nasi lemak', description: 'Old text',
-  productType: 'food', basePrice: 12, requiresBooking: false, coverUrl: 'https://cdn.example.invalid/cover.jpg',
+  productType: 'food', reviewStatus: 'approved', basePrice: 12, requiresBooking: false, coverUrl: 'https://cdn.example.invalid/cover.jpg',
   tags: ['rice'], typeSlugs: ['cafe-dessert'], gallery: [{ url: 'https://cdn.example.invalid/saved.jpg' }], availableStock: 4, lowStockThreshold: 2,
 };
 
@@ -68,7 +69,7 @@ afterEach(() => { act(() => root.unmount()); document.body.removeChild(container
 
 async function render(props: Partial<FormProps> = {}) {
   await act(async () => {
-    root.render(<ProductForm vendorId="vendor-1" contentOnly reviewStatus="approved" initialData={saved} onSuccess={mocks.success} {...props} />);
+    root.render(<ProductForm vendorId="vendor-1" contentOnly initialData={saved} onSuccess={mocks.success} {...props} />);
   });
 }
 const field = (name: string) => findElements(container, (element) => (element.getAttribute('name') ?? (element as unknown as { name?: string }).name) === name)[0];
@@ -112,16 +113,23 @@ describe('ProductForm for owners', () => {
     expect(mocks.success).toHaveBeenCalledTimes(1);
   });
 
-  it('sends cleared text, tags, cover and types as empty values', async () => {
+  it('sends cleared text, tags and types as empty values', async () => {
     await render();
     await click('data-types');
     await change('description', '');
     await change('tags', '');
+    await save();
+    expect(sent()).toEqual([{ description: '', tags: [], typeSlugs: [] }]);
+  });
+
+  it('keeps a published listing from losing its cover', async () => {
+    await render();
     const showUrl = findOne(container, (element) => element.tagName === 'BUTTON' && element.textContent === 'productForm.imageUrlPlaceholder');
     await act(async () => { showUrl.click(); });
     await change('coverUrl', '');
     await save();
-    expect(sent()).toEqual([{ description: '', coverUrl: '', tags: [], typeSlugs: [] }]);
+    expect(sent()).toEqual([]);
+    expect(container.textContent).toContain('formErrors.coverNeeded');
   });
 
   it('adds photos but offers no remove button on the saved ones', async () => {
@@ -163,7 +171,7 @@ describe('ProductForm for owners', () => {
     ['approved food', {}, 'approved', false],
     ['pending activity', { productType: 'activity', categoryId: activityId }, 'pending_review', false],
   ] as const)('warns before saving an %s only when it goes back to review', async (_label, data, reviewStatus, expected) => {
-    await render({ initialData: { ...saved, ...data }, reviewStatus });
+    await render({ initialData: { ...saved, ...data, reviewStatus } });
     expect(notice()).toBe(false);
     await click('data-types');
     expect(notice()).toBe(false);
@@ -179,14 +187,13 @@ describe('ProductForm for owners', () => {
 });
 
 describe('product types on a manager save', () => {
-  const manager = { contentOnly: false, reviewStatus: undefined };
+  const manager = { contentOnly: false };
 
-  it('keeps the saved types when something else changes', async () => {
+  it('sends only the changed field, so the saved types stay', async () => {
     await render(manager);
     await change('name', 'New name');
     await save();
-    expect(sent()).toHaveLength(1);
-    expect(sent()[0]).toMatchObject({ name: 'New name', typeSlugs: ['cafe-dessert'], basePrice: 12, submissionMode: 'review' });
+    expect(sent()).toEqual([{ name: 'New name', submissionMode: 'review' }]);
   });
 
   it('clears them on purpose', async () => {

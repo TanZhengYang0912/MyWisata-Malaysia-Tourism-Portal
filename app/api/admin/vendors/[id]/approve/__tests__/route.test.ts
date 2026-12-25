@@ -458,4 +458,33 @@ describe('POST /api/admin/vendors/:id/approve', () => {
     expect(response.status).toBe(422);
     expect(payload.error.code).toBe('BUSINESS_DOCUMENT_REQUIRED');
   });
+
+  it('gives every review result its own notification key so a second rejection is not dropped', async () => {
+    mocks.rpc.mockResolvedValue({ data: { vendor_id: VENDOR_ID, status: 'rejected' }, error: null });
+    const now = vi.spyOn(Date, 'now');
+    now.mockReturnValue(1_000);
+    await POST(request('reject', { reason: 'The licence has expired.' }), context);
+    now.mockReturnValue(2_000);
+    await POST(request('reject', { reason: 'The licence is still expired.' }), context);
+    now.mockRestore();
+
+    const keys = mocks.emitVendorNotification.mock.calls.map(([input]) => input.eventKey);
+    expect(keys).toHaveLength(2);
+    expect(new Set(keys).size).toBe(2);
+  });
+
+  it('emails the owner when the reviewer asks for more information', async () => {
+    mocks.rpc.mockResolvedValue({ data: { vendor_id: VENDOR_ID, status: 'pending' }, error: null });
+
+    const response = await POST(request('request_information', { reason: 'Please upload the premise licence.' }), context);
+
+    expect(response.status).toBe(200);
+    expect(mocks.emitVendorNotification).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'vendor_information_requested',
+      body: 'Please upload the premise licence.',
+      link: '/customer/profile/register-vendor',
+      email: true,
+      metadata: { vendorName: 'Rasa Malaysia Kitchen', status: 'needs_information' },
+    }));
+  });
 });

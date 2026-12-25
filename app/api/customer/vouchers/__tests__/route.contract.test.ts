@@ -58,6 +58,11 @@ describe("customer voucher API contracts", () => {
     expect(browse).toContain("vendorCoverUrl: vendorImageUrl(vendor?.cover_url)");
   });
 
+  it("does not offer a saved voucher whose total uses are all taken", () => {
+    const browse = read("app/api/customer/vouchers/route.ts");
+    expect(browse).toContain("unavailable: !row.is_active || isFullyUsed(row)");
+  });
+
   it("claims only by voucher ID and delegates ownership to the RPC", () => {
     const claim = read("app/api/customer/vouchers/claim/route.ts");
     expect(claim).toContain("voucherId");
@@ -66,5 +71,12 @@ describe("customer voucher API contracts", () => {
     expect(claim).toContain("claim_voucher");
     expect(claim).toContain("p_voucher_id");
     expect(claim).not.toContain("userId");
+  });
+
+  it("shows a saved voucher as used once the customer reached the limit with the typed code", () => {
+    const browse = read("app/api/customer/vouchers/route.ts");
+    expect(browse).toContain('.from("voucher_redemptions")');
+    expect(browse).toContain("uses.length >= row.per_customer_limit");
+    expect(browse).toContain('status: "redeemed"');
   });
 });

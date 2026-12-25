@@ -13,6 +13,7 @@
 // are public, but one client for the whole server route keeps the boundary clear.
 
 import { NextResponse, type NextRequest } from 'next/server';
+import { resolvePublicSiteOrigin } from '@/lib/auth/site-address';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { productImageUrl } from '@/lib/storage/product-image';
@@ -73,16 +74,13 @@ function parseCampaign(searchParams: URLSearchParams): string | null {
 // CLAUDE-SHARE-SURFACES.md Surface 4: `?type=` tells the redirect what the
 // slug/id path segment actually identifies. Absent or unrecognized ->
 // 'product', so every link shared before this change (which never had a
-// type param) keeps resolving exactly as it did. 'vendor' and 'outlet' both
-// map to the outlets table — there's no separate vendor entity being
-// shared; components/shared/share-button.tsx's `vendor` shareType already
-// points at the outlet page too, since that IS the public storefront.
-type ShareTargetType = 'product' | 'outlet' | 'recommendation';
+// type param) keeps resolving exactly as it did. 'vendor' is the shop page of
+// the business, 'outlet' the page of one branch.
+type ShareTargetType = 'product' | 'vendor' | 'outlet' | 'recommendation';
 
 function parseShareTargetType(searchParams: URLSearchParams): ShareTargetType {
   const raw = searchParams.get('type');
-  if (raw === 'vendor' || raw === 'outlet') return 'outlet';
-  if (raw === 'recommendation') return 'recommendation';
+  if (raw === 'vendor' || raw === 'outlet' || raw === 'recommendation') return raw;
   return 'product';
 }
 
@@ -138,6 +136,23 @@ async function resolveTarget(
     };
   }
 
+  if (targetType === 'vendor') {
+    const { data: vendor } = await service
+      .from('vendors')
+      .select('id, name, description, cover_url')
+      .eq('id', slugOrId)
+      .eq('status', 'approved')
+      .maybeSingle();
+    if (!vendor) return null;
+    return {
+      targetId: vendor.id,
+      destinationPath: guestVendorHref(vendor.id),
+      ogTitle: vendor.name,
+      ogDescription: vendor.description || `Explore products and experiences by ${vendor.name}.`,
+      ogImage: productImageUrl(vendor.cover_url) || null,
+    };
+  }
+
   if (targetType === 'outlet') {
     const [{ data: outlet }, { data: page }] = await Promise.all([
       service.from('outlets').select('id, name, address, city, state').eq('id', slugOrId).maybeSingle(),
@@ -170,7 +185,8 @@ async function resolveTarget(
  */
 function guestDestinationPath(targetType: ShareTargetType, targetId: string): string | null {
   if (targetType === 'product') return `/guest/activity/${targetId}`;
-  if (targetType === 'outlet') return guestVendorHref(targetId);
+  if (targetType === 'vendor') return guestVendorHref(targetId);
+  if (targetType === 'outlet') return `/customer/outlets/${targetId}`;
   return null;
 }
 
@@ -199,7 +215,10 @@ const CRAWLER_USER_AGENT_SUBSTRINGS = [
   'telegrambot',
   'twitterbot',
   'slackbot',
+  'linkedinbot',
+  'discordbot',
   'googlebot',
+  'bingbot',
 ];
 
 function isKnownCrawler(userAgent: string | null): boolean {
@@ -262,7 +281,10 @@ export async function handleAffiliateRedirect(
   code: string,
   slug?: string,
 ): Promise<NextResponse> {
-  const origin = new URL(request.url).origin;
+  // Behind the host's proxy request.url holds the internal address, which visitors cannot open.
+  const requestUrl = new URL(request.url);
+  const origin = resolvePublicSiteOrigin(requestUrl);
+  const shareUrl = `${origin}${requestUrl.pathname}${requestUrl.search}`;
   const crawler = isKnownCrawler(request.headers.get('user-agent'));
 
   try {
@@ -280,7 +302,7 @@ export async function handleAffiliateRedirect(
       // code — generic site branding, not an error page. No click to log
       // either way, since there's no real link to attribute to.
       if (crawler) {
-        return renderOgPreview({ title: SITE_PREVIEW_TITLE, description: SITE_PREVIEW_DESCRIPTION, image: null, url: request.url });
+        return renderOgPreview({ title: SITE_PREVIEW_TITLE, description: SITE_PREVIEW_DESCRIPTION, image: null, url: shareUrl });
       }
       return NextResponse.redirect(new URL('/', origin), 302);
     }
@@ -303,7 +325,7 @@ export async function handleAffiliateRedirect(
         title: target?.ogTitle ?? SITE_PREVIEW_TITLE,
         description: target?.ogDescription ?? SITE_PREVIEW_DESCRIPTION,
         image: target?.ogImage ?? null,
-        url: request.url,
+        url: shareUrl,
       });
     }
 

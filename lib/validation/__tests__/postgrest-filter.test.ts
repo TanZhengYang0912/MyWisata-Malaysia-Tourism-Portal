@@ -8,8 +8,14 @@ describe('postgrestSearchTerm', () => {
     const attack = 'x%,user_id.neq.null),and(status.eq.paid';
     const term = postgrestSearchTerm(attack);
 
-    expect(term).not.toMatch(/[%*,()"\\]/);
+    expect(term).not.toMatch(/[*,()"\\]/);
     expect(`name.ilike.%${term}%,email.ilike.%${term}%`.split(',')).toHaveLength(2);
+  });
+
+  it('still finds a name with brackets or a comma', () => {
+    expect(postgrestSearchTerm('Tau Sar Pneah (Box of 20)')).toBe('Tau Sar Pneah%Box of 20');
+    expect(postgrestSearchTerm('Nasi Lemak, Set A')).toBe('Nasi Lemak%Set A');
+    expect(postgrestSearchTerm('%%')).toBe('');
   });
 
   it('keeps ordinary search text and caps the length', () => {
@@ -32,7 +38,9 @@ describe('exact lookups', () => {
 const REVIEWED_SERVER_VALUES: Record<string, string> = {
   'app/api/admin/access-control/audit-log/route.ts': 'filters validated by strict zod regex/enum/uuid (auditLogFiltersSchema)',
   'app/api/vendors/[vendorId]/vouchers/analytics/route.ts': 'outletId checked against the vendor allow-list first',
+  'app/api/vendors/[vendorId]/products/[productId]/price-rules/route.ts': 'outlet ids from the server-side vendor scope',
   'app/api/vendors/[vendorId]/products/route.ts': 'outlet ids from the server-side vendor scope',
+  'app/api/kyc/upload/route.ts': 'server-generated ISO timestamp',
   'lib/vendor/product-scope.ts': 'outlet ids from the server-side vendor scope',
   'backend/domains/commerce.ts': 'pagination cursor taken from database rows',
   'lib/integrations/outbox-worker.ts': 'server-generated timestamp',

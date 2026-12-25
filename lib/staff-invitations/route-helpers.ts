@@ -84,7 +84,8 @@ export async function deliverPreparedInvitation(
       expiresAt: prepared.expires_at,
     });
     sent = true;
-  } catch {
+  } catch (error) {
+    console.error("[staff-invitations] email failed:", error instanceof Error ? error.message : "unknown");
     sent = false;
   }
 

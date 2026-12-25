@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/hooks/use-auth';
 import OutletPageBuilder from '@/components/vendor/outlet-page-builder';
 import { outletShortName } from '@/lib/outlet-display';
+import { requestErrorMessage } from '@/lib/request-error-message';
 
 interface StudioOutletRecord {
   id: string;
@@ -90,7 +91,7 @@ function VendorOutletStudioContent() {
       .catch((reason) => {
         if (active) {
           setError(
-            reason instanceof Error ? reason.message : t('ui.outlets.loadFailed'),
+            requestErrorMessage(reason, t('ui.outlets.loadFailed')),
           );
         }
       })

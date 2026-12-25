@@ -106,9 +106,19 @@ export async function GET(request: Request) {
       const coordinates = feature.geometry.coordinates;
       if (!Array.isArray(coordinates) || !isCoordinate(coordinates[0], -180, 180) || !isCoordinate(coordinates[1], -90, 90)) return [];
       const properties = "properties" in feature && typeof feature.properties === "object" && feature.properties !== null ? feature.properties : null;
-      const label = properties && "label" in properties && typeof properties.label === "string" ? properties.label.trim().slice(0, 200) : "";
+      const text = (field: string) => {
+        const value = (properties as Record<string, unknown> | null)?.[field];
+        return typeof value === "string" ? value.trim().slice(0, 200) : "";
+      };
+      const label = text("label");
       if (!label) return [];
-      return [{ label, lat: coordinates[1], lng: coordinates[0] }];
+      const city = text("locality") || text("localadmin") || text("county");
+      const state = text("region");
+      const postcode = text("postalcode");
+      return [{
+        label, lat: coordinates[1], lng: coordinates[0],
+        ...(city ? { city } : {}), ...(state ? { state } : {}), ...(postcode ? { postcode } : {}),
+      }];
     }).slice(0, 5);
     return privateResponse(apiOk({ results }));
   } catch {

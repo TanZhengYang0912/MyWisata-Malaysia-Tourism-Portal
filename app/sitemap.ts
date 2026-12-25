@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
   const service = createServiceClient();
-  const { data } = await service.from('outlets').select('id,updated_at').eq('status', 'active').eq('review_status', 'approved').limit(5000);
+  const { data } = await service.from('outlets').select('id,updated_at,vendors!outlets_vendor_id_fkey!inner(status)').eq('status', 'active').eq('review_status', 'approved').eq('vendors.status', 'approved').limit(5000);
   const helpArticles = await getHelpArticles();
   const legalPaths = ['privacy', 'terms', 'data', ...(ABOUT_PAGE_VISIBLE ? ['about'] : [])];
   return [

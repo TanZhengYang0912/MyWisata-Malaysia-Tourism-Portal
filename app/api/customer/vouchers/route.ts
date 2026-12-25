@@ -20,11 +20,14 @@ type VoucherRow = {
   code: string;
   name: string;
   voucher_type: "percent" | "fixed" | "bogo";
+  buy_quantity: number | null;
+  free_quantity: number | null;
   discount_value: number;
   min_spend: number | null;
   valid_from: string | null;
   valid_until: string | null;
   max_uses: number | null;
+  per_customer_limit: number | null;
   uses_count: number;
   reserved_uses?: number | null;
   redemption_mode: "online" | "in_store" | "both";
@@ -45,6 +48,11 @@ function getOutletImage(outlet: OutletSummary | null, managedPlaceImages: Manage
   return resolveOutletImage({ outletName: outlet.name, outletHeroUrl: outletPage?.hero_url, managedPlaceImages, outletGalleryImages: outlet.media_assets ?? [] });
 }
 
+// Every use is taken or held by an unpaid order, so checkout would refuse it.
+function isFullyUsed(row: VoucherRow) {
+  return row.max_uses !== null && Number(row.uses_count ?? 0) + Number(row.reserved_uses ?? 0) >= row.max_uses;
+}
+
 function mapVoucher(row: VoucherRow, claim: ClaimRow | undefined, eligibleProductsByOutlet: Map<string, EligibleProduct[]>, managedPlaceImages: ManagedPlaceImage[]): CustomerVoucher {
   const vendor = relation(row.vendors);
   const outlet = relation(row.outlets);
@@ -60,17 +68,18 @@ function mapVoucher(row: VoucherRow, claim: ClaimRow | undefined, eligibleProduc
       ? productLocationLabels.join(" · ") || null
       : `${productLocationLabels.slice(0, 2).join(" · ")} + ${productLocationLabels.length - 2} more outlets`;
   const outletImageUrl = getOutletImage(outlet, managedPlaceImages) ?? getOutletImage(activeProductOutlets[0] ?? null, managedPlaceImages);
-  const eligibleProducts = row.outlet_id
-    ? eligibleProductsByOutlet.get(row.outlet_id) ?? []
-    : product
-      ? [{ id: product.id, name: product.name, status: product.status, review_status: product.review_status, cover_url: product.cover_url }]
+  // A one-product voucher covers only that product, also when it belongs to one outlet.
+  const eligibleProducts = product
+    ? [{ id: product.id, name: product.name, status: product.status, review_status: product.review_status, cover_url: product.cover_url }]
+    : row.outlet_id
+      ? eligibleProductsByOutlet.get(row.outlet_id) ?? []
       : [];
   return {
     id: row.id,
     vendorId: row.vendor_id ?? "platform",
     vendorName: row.vendor_id === null ? "MYLawatan" : vendor?.name ?? "Verified partner",
     platformCap: row.platform_cap ?? undefined,
-    unavailable: !row.is_active,
+    unavailable: !row.is_active || isFullyUsed(row),
     vendorLogoUrl: vendorImageUrl(vendor?.logo_url),
     vendorCoverUrl: vendorImageUrl(vendor?.cover_url),
     outletId: row.outlet_id,
@@ -86,6 +95,8 @@ function mapVoucher(row: VoucherRow, claim: ClaimRow | undefined, eligibleProduc
     code: row.code,
     name: row.name,
     voucherType: row.voucher_type,
+    buyQuantity: row.buy_quantity,
+    freeQuantity: row.free_quantity,
     discountValue: Number(row.discount_value),
     minSpend: Number(row.min_spend ?? 0),
     validFrom: row.valid_from,
@@ -130,9 +141,23 @@ export async function GET(request: Request) {
     return apiOk({ tab, vouchers: [] });
   }
 
+  // A voucher typed in as a code is spent without touching the saved claim, so the claim alone cannot tell.
+  const { data: ownUses, error: ownUsesError } = claimedVoucherIds.size
+    ? await db.from("voucher_redemptions").select("voucher_id,created_at").eq("user_id", user.id).in("voucher_id", [...claimedVoucherIds]).order("created_at", { ascending: false })
+    : { data: [], error: null };
+  if (ownUsesError) return apiFail("DB_ERROR", "Unable to load your vouchers", 500);
+  const usesByVoucher = new Map<string, string[]>();
+  for (const use of ownUses ?? []) usesByVoucher.set(use.voucher_id, [...(usesByVoucher.get(use.voucher_id) ?? []), use.created_at]);
+  const claimOf = (row: VoucherRow): ClaimRow | undefined => {
+    const claim = claimByVoucher.get(row.id);
+    const uses = usesByVoucher.get(row.id) ?? [];
+    const isUsedUp = claim?.status === "claimed" && row.per_customer_limit !== null && uses.length >= row.per_customer_limit;
+    return claim && isUsedUp ? { ...claim, status: "redeemed", redeemed_at: uses[0] ?? null } : claim;
+  };
+
   const nowIso = new Date().toISOString();
   const voucherQuery = db.from("vouchers")
-    .select("id,vendor_id,platform_cap,is_active,outlet_id,product_id,code,name,voucher_type,discount_value,min_spend,valid_from,valid_until,claim_from,claim_until,max_uses,uses_count,reserved_uses,redemption_mode,vendors(id,name,logo_url,cover_url),outlets(id,name,city,state,status,review_status,outlet_pages(hero_url),media_assets(url,alt_text,media_type,sort_order)),products(id,name,status,review_status,cover_url,outlet_offers(outlet_id,status,outlets(id,name,city,state,outlet_pages(hero_url),media_assets(url,alt_text,media_type,sort_order))))");
+    .select("id,vendor_id,platform_cap,is_active,outlet_id,product_id,code,name,voucher_type,buy_quantity,free_quantity,discount_value,min_spend,valid_from,valid_until,claim_from,claim_until,max_uses,per_customer_limit,uses_count,reserved_uses,redemption_mode,vendors(id,name,logo_url,cover_url),outlets(id,name,city,state,status,review_status,outlet_pages(hero_url),media_assets(url,alt_text,media_type,sort_order)),products(id,name,status,review_status,cover_url,outlet_offers(outlet_id,status,outlets(id,name,city,state,outlet_pages(hero_url),media_assets(url,alt_text,media_type,sort_order))))");
   const filteredVoucherQuery = tab === "deals"
     ? voucherQuery
       .is("vendor_id", null)
@@ -158,7 +183,7 @@ export async function GET(request: Request) {
     const claimUntil = (row as { claim_until?: string | null }).claim_until;
     if (claimFrom && Date.parse(claimFrom) > nowMs) return false;
     if (claimUntil && Date.parse(claimUntil) < nowMs) return false;
-    if (row.max_uses !== null && Number(row.uses_count ?? 0) + Number(row.reserved_uses ?? 0) >= row.max_uses) return false;
+    if (isFullyUsed(row as VoucherRow)) return false;
     return true;
   });
 
@@ -195,7 +220,7 @@ export async function GET(request: Request) {
 
   const vouchers = visibleRows
     .filter((row) => !row.outlet_id || (relation((row as unknown as VoucherRow).outlets)?.status === "active" && relation((row as unknown as VoucherRow).outlets)?.review_status === "approved"))
-    .map((row) => mapVoucher(row as unknown as VoucherRow, claimByVoucher.get(row.id), eligibleProductsByOutlet, managedPlaceImagesByVendor.get(row.vendor_id ?? "") ?? []));
+    .map((row) => mapVoucher(row as unknown as VoucherRow, claimOf(row as unknown as VoucherRow), eligibleProductsByOutlet, managedPlaceImagesByVendor.get(row.vendor_id ?? "") ?? []));
   return apiOk({
     tab,
     vouchers: tab === "mine"

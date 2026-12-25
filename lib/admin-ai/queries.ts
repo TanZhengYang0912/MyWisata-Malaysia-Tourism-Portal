@@ -11,6 +11,7 @@
 // If a number isn't returned by one of these functions, the admin bot
 // cannot get it, by construction.
 
+import { readAllRows } from '@/lib/supabase/read-all';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { DATABASE_UUID_REGEX } from '@/lib/validation/uuid';
@@ -172,9 +173,10 @@ const withdrawalsByStatus: QueryDef<z.infer<typeof withdrawalStatusSchema>> = {
   description: `Count and total RM of withdrawal_requests, optionally filtered by status. Params: {"status"?: ${options(WITHDRAWAL_STATUSES)}}. pending_second_approval = first approval recorded, waiting for a second approver; hold = paused for checking; overdue = still waiting after the escalation window; paid = payout confirmed by the provider; failed = payout failed.`,
   paramsSchema: withdrawalStatusSchema,
   async run(service, { status }) {
-    let q = service.from('withdrawal_requests').select('amount');
-    if (status) q = q.eq('status', status);
-    const { data, error } = await q;
+    const { data, error } = await readAllRows<{ amount: number }>((from, to) => {
+      const q = service.from('withdrawal_requests').select('amount').order('id').range(from, to);
+      return status ? q.eq('status', status) : q;
+    });
     if (error) throw new Error(error.message);
     const rows = data ?? [];
     const total = rows.reduce((sum, r) => sum + Number(r.amount), 0);
@@ -187,10 +189,11 @@ const ordersTotal: QueryDef<z.infer<typeof daysWindowSchema>> = {
   description: 'Count and total revenue (RM) of paid/completed orders, optionally within the last N days. Params: {"days"?: number}.',
   paramsSchema: daysWindowSchema,
   async run(service, { days }) {
-    let q = service.from('orders').select('total_amount').in('status', ['paid', 'completed']);
     const since = sinceIso(days);
-    if (since) q = q.gte('created_at', since);
-    const { data, error } = await q;
+    const { data, error } = await readAllRows<{ total_amount: number }>((from, to) => {
+      const q = service.from('orders').select('total_amount').in('status', ['paid', 'completed']).order('id').range(from, to);
+      return since ? q.gte('created_at', since) : q;
+    });
     if (error) throw new Error(error.message);
     const rows = data ?? [];
     const total = rows.reduce((sum, r) => sum + Number(r.total_amount), 0);
@@ -225,7 +228,7 @@ const usersTotal: QueryDef<z.infer<typeof roleSchema>> = {
       if (error) throw new Error(error.message);
       return { count: count ?? 0, role: 'all' };
     }
-    const { data, error } = await service.from('user_roles').select('user_id, roles!inner(name)').eq('roles.name', role);
+    const { data, error } = await readAllRows<{ user_id: string }>((from, to) => service.from('user_roles').select('user_id, roles!inner(name)').eq('roles.name', role).order('id').range(from, to));
     if (error) throw new Error(error.message);
     const uniqueUsers = new Set((data ?? []).map((row) => row.user_id));
     return { count: uniqueUsers.size, role };
@@ -262,7 +265,7 @@ const withdrawalsOverAmount: QueryDef<z.infer<typeof amountSchema>> = {
   description: 'Count and total RM of withdrawal_requests with amount greater than a given RM threshold. Returns aggregates only, never names. Params: {"amountRM": number} (required — the threshold, e.g. 500 for "over 500").',
   paramsSchema: amountSchema,
   async run(service, { amountRM }) {
-    const { data, error } = await service.from('withdrawal_requests').select('amount').gt('amount', amountRM);
+    const { data, error } = await readAllRows<{ amount: number }>((from, to) => service.from('withdrawal_requests').select('amount').gt('amount', amountRM).order('id').range(from, to));
     if (error) throw new Error(error.message);
     const rows = data ?? [];
     const total = rows.reduce((sum, r) => sum + Number(r.amount), 0);
@@ -275,7 +278,7 @@ const openTicketsByCategory: QueryDef<z.infer<typeof emptySchema>> = {
   description: 'Counts of open support tickets, grouped by category.',
   paramsSchema: emptySchema,
   async run(service) {
-    const { data, error } = await service.from('support_tickets').select('category').eq('status', 'open');
+    const { data, error } = await readAllRows<{ category: string | null }>((from, to) => service.from('support_tickets').select('category').eq('status', 'open').order('id').range(from, to));
     if (error) throw new Error(error.message);
     const counts: Record<string, number> = {};
     for (const row of data ?? []) {
@@ -291,10 +294,11 @@ const affiliateCommissionTotal: QueryDef<z.infer<typeof daysWindowSchema>> = {
   description: 'Sum of affiliate commission_amount over a window (default: all time), broken down by status (pending/confirmed/reversed/rejected). Params: {"days"?: number}.',
   paramsSchema: daysWindowSchema,
   async run(service, { days }) {
-    let q = service.from('affiliate_attributions').select('commission_amount,status');
     const since = sinceIso(days);
-    if (since) q = q.gte('created_at', since);
-    const { data, error } = await q;
+    const { data, error } = await readAllRows<{ commission_amount: number; status: string }>((from, to) => {
+      const q = service.from('affiliate_attributions').select('commission_amount,status').order('id').range(from, to);
+      return since ? q.gte('created_at', since) : q;
+    });
     if (error) throw new Error(error.message);
     const totals: Record<string, number> = { pending: 0, confirmed: 0, reversed: 0, rejected: 0 };
     for (const row of data ?? []) {

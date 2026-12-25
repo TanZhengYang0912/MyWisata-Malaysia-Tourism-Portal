@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useDraggable } from '@dnd-kit/core';
 import { useTranslation } from 'react-i18next';
+import { useStudioLabel } from '@/lib/vendor/studio-labels';
 import { DocumentTextIcon } from '@solar-icons/react/linear/document-text';
 import { GalleryWideIcon } from '@solar-icons/react/linear/gallery-wide';
 import { GalleryAddIcon } from '@solar-icons/react/linear/gallery-add';
@@ -190,12 +191,13 @@ export default function OutletBuilderPalette({
   onCommitEnd,
 }: Props) {
   const { t, i18n } = useTranslation('vendor');
+  const label = useStudioLabel();
   const [pendingTemplateId, setPendingTemplateId] = useState<StudioTemplateId | null>(null);
   const theme = document.theme ?? DEFAULT_OUTLET_THEME;
 
   const itemLabel = (type: string, fallback: string) => {
     const key = `builder.palette.items.${type}.label`;
-    return i18n.exists(key, { ns: 'vendor' }) ? t(key) : fallback;
+    return i18n.exists(key, { ns: 'vendor' }) ? t(key) : label(fallback);
   };
 
   return (
@@ -220,7 +222,7 @@ export default function OutletBuilderPalette({
                 active ? 'text-[#0F1B4C]' : 'text-[#6B7280] dark:text-muted-foreground hover:text-[#111827] dark:hover:text-foreground'
               }`}
             >
-              {tab.label}
+              {label(tab.label)}
               {active && (
                 <span className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-[#0F1B4C]" />
               )}
@@ -236,7 +238,7 @@ export default function OutletBuilderPalette({
             {BUILDER_PALETTE_GROUPS.map((group) => (
               <section key={group.id} className="py-3 first:pt-0 last:pb-2">
                 <h3 className="mb-1.5 px-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#6B7280] dark:text-muted-foreground">
-                  {group.label}
+                  {label(group.label)}
                 </h3>
                 <div className="space-y-0.5">
                   {group.items.map((item) => (
@@ -313,10 +315,10 @@ export default function OutletBuilderPalette({
                           ))}
                         </div>
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-[#111827] dark:text-foreground">{tpl.name}</span>
-                          <span className="text-[10px] font-medium text-[#6B7280] dark:text-muted-foreground">{tpl.badge}</span>
+                          <span className="text-xs font-semibold text-[#111827] dark:text-foreground">{label(tpl.name)}</span>
+                          <span className="text-[10px] font-medium text-[#6B7280] dark:text-muted-foreground">{label(tpl.badge)}</span>
                         </div>
-                        <p className="mt-0.5 text-[11px] leading-4 text-[#6B7280] dark:text-muted-foreground">{tpl.tagline}</p>
+                        <p className="mt-0.5 text-[11px] leading-4 text-[#6B7280] dark:text-muted-foreground">{label(tpl.tagline)}</p>
                       </button>
 
                       {isPending && (
@@ -362,8 +364,8 @@ export default function OutletBuilderPalette({
                     className="group flex w-full items-start justify-between gap-2 rounded-lg px-2 py-2 text-left transition hover:bg-[#F3F5F8] dark:hover:bg-secondary"
                   >
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-[#111827] dark:text-foreground">{preset.name}</p>
-                      <p className="mt-0.5 text-[11px] leading-4 text-[#6B7280] dark:text-muted-foreground">{preset.description}</p>
+                      <p className="text-xs font-semibold text-[#111827] dark:text-foreground">{label(preset.name)}</p>
+                      <p className="mt-0.5 text-[11px] leading-4 text-[#6B7280] dark:text-muted-foreground">{label(preset.description)}</p>
                     </div>
                     <AddCircleIcon size={15} className="mt-0.5 shrink-0 text-[#9CA3AF] group-hover:text-[#0F1B4C]" aria-hidden="true" />
                   </button>
@@ -436,9 +438,9 @@ export default function OutletBuilderPalette({
                         className="text-[13px] font-bold tracking-tight text-[#111827] dark:text-foreground"
                         style={{ fontFamily: pair.previewFont }}
                       >
-                        {pair.name}
+                        {label(pair.name)}
                       </p>
-                      <p className="mt-0.5 text-[11px] text-[#6B7280] dark:text-muted-foreground">{pair.sample}</p>
+                      <p className="mt-0.5 text-[11px] text-[#6B7280] dark:text-muted-foreground">{label(pair.sample)}</p>
                     </button>
                   );
                 })}
@@ -463,7 +465,7 @@ export default function OutletBuilderPalette({
                           : 'text-[#6B7280] dark:text-muted-foreground hover:text-[#111827] dark:hover:text-foreground'
                       }`}
                     >
-                      {style}
+                      {label(style)}
                     </button>
                   ))}
                 </div>

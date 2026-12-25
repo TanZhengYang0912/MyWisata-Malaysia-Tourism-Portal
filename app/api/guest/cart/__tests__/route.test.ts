@@ -15,7 +15,7 @@ beforeEach(()=>{
  productOutletId = ID;
  mocks.rpc.mockResolvedValue({data:'line-new',error:null});
  mocks.from.mockImplementation((table:string)=>{
-  const b:Record<string,unknown>={};for(const key of ['select','eq','is','gt','order'])b[key]=()=>b;
+  const b:Record<string,unknown>={};for(const key of ['select','eq','is','gt','or','order'])b[key]=()=>b;
   b.upsert=mocks.upsert.mockResolvedValue({error:null});b.insert=mocks.insert.mockResolvedValue({error:null});b.update=mocks.update.mockReturnValue(b);
   b.maybeSingle=async()=>({data:table==='products'?{id:ID,outlet_id:productOutletId,requires_booking:false,base_price:10,categories:{slug:productCategory}}:table==='product_variants'?{id:variant,price_offset:2}:{id:ID},error:null});
   b.limit=async()=>({data:[],error:null});return b;
@@ -68,7 +68,7 @@ describe('guest cart skips unchanged PATCH writes',()=>{
  function useRow(category:string,stay_details:unknown=null){
   orderCalls=0;
   mocks.from.mockImplementation((table:string)=>{
-   const b:Record<string,unknown>={};for(const key of ['select','eq','is','gt','order'])b[key]=()=>b;
+   const b:Record<string,unknown>={};for(const key of ['select','eq','is','gt','or','order'])b[key]=()=>b;
    b.update=mocks.update.mockReturnValue(b);b.delete=()=>b;
    b.maybeSingle=async()=>({data:table==='products'?{id:ID,categories:{slug:category}}:{id:ID},error:null});
    b.then=(resolve:(value:unknown)=>unknown)=>resolve({error:null});

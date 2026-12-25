@@ -98,4 +98,18 @@ describe('GET /api/admin/refunds external amount calculation', () => {
       expect.objectContaining({ id: 'r-snap', externalAmountSen: 0, fundingSnapshotted: true }),
     ]);
   });
+
+  it('keeps the summary cards on the whole queue while the list is filtered', async () => {
+    mocks.reviewQueueQuery.mockReturnValue({ success: true, data: { page: 1, pageSize: 15, status: 'processed', search: '' } });
+    mocks.readReviewQueue
+      .mockResolvedValueOnce({ data: { items: [], total: 0, summary: { pendingCount: 0 } }, error: null })
+      .mockResolvedValueOnce({ data: { items: [], total: 4, summary: { pendingCount: 4, pendingValue: 80 } }, error: null });
+
+    const response = await GET(new Request('https://example.test/api/admin/refunds?status=processed'));
+    const { data } = await response.json();
+
+    expect(data.total).toBe(0);
+    expect(data.summary).toEqual({ pendingCount: 4, pendingValue: 80 });
+    expect(mocks.readReviewQueue).toHaveBeenLastCalledWith(expect.anything(), 'refunds', { page: 1, pageSize: 15, search: '' });
+  });
 });

@@ -20,6 +20,7 @@ import {
   buildOutletManagerInvitationResumePath,
   shouldAutoAcceptOutletManagerInvitation,
 } from "@/lib/vendor/outlet-manager-invitation-resume";
+import { requestErrorMessage } from "@/lib/request-error-message";
 
 type Invitation = {
   email: string;
@@ -77,7 +78,7 @@ export default function OutletManagerInvitationPage() {
       if (cancelled) return;
       setInvitation(null);
       setMessage("");
-      setError(reason instanceof Error ? reason.message : tRef.current("outletInvitation.notFound"));
+      setError(requestErrorMessage(reason, tRef.current("outletInvitation.notFound")));
       setLoadedToken(params.token);
     });
     return () => { cancelled = true; };

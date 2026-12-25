@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { isSameOriginMutation } from '@/lib/checkout/guest-session';
 import { enqueueWithdrawalEmail } from '@/lib/email/events';
 import { databaseUuidSchema } from '@/lib/validation/schemas';
+import { notifyApprovedVendorsForWithdrawal } from '@/lib/payouts/notify-vendor';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,6 +49,12 @@ export async function POST(req: Request) {
     console.error('[withdrawal-email] enqueue failed:', emailError);
     // The withdrawal already succeeded; email is retried from the outbox.
   }
+  // The shop bell is separate from the customer bell. Event keys keep a repeated call to one notice.
+  await notifyApprovedVendorsForWithdrawal({
+    userId: user.id, eventKeyPrefix: `vendor_payout_submitted:${withdrawalId}`, type: 'vendor_payout_submitted', status: 'submitted',
+    title: 'Withdrawal request submitted', body: 'Your withdrawal is pending review. You will receive an update when its status changes.',
+    reference: withdrawalId, amountRm: Number(withdrawal.amount), logTag: 'withdrawal-submitted', email: false,
+  });
 
   return NextResponse.json({ queued: true });
 }

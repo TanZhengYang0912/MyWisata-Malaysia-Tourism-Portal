@@ -67,6 +67,20 @@ describe("GET /api/geocode", () => {
     expect(String(vi.mocked(fetch).mock.calls[0][0])).toContain("api.openrouteservice.org");
   });
 
+  it("returns the city, state and postcode when the provider knows them", async () => {
+    vi.stubEnv("ORS_API_KEY", "test-secret");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ features: [
+      { geometry: { coordinates: [101.72, 3.2] }, properties: { label: "Jalan Genting Klang", locality: "Setapak", region: "Kuala Lumpur", postalcode: "53300" } },
+      { geometry: { coordinates: [100.3, 5.4] }, properties: { label: "Jalan Penang", locality: 5, county: "Timur Laut" } },
+    ] }), { status: 200, headers: { "content-type": "application/json" } })));
+
+    const body = await (await GET(request("q=Jalan"))).json();
+    expect(body.data.results).toEqual([
+      { label: "Jalan Genting Klang", lat: 3.2, lng: 101.72, city: "Setapak", state: "Kuala Lumpur", postcode: "53300" },
+      { label: "Jalan Penang", lat: 5.4, lng: 100.3, city: "Timur Laut" },
+    ]);
+  });
+
   it("rejects provider responses above the bounded payload size", async () => {
     vi.stubEnv("ORS_API_KEY", "test-secret");
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("x".repeat(257 * 1024), { status: 200 })));

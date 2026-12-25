@@ -110,4 +110,10 @@ describe('resolveVendorRecipients', () => {
       serviceDb: unapproved,
     })).resolves.toEqual([]);
   });
+
+  it('sends an order without an outlet (event stall) to the owner only', async () => {
+    const recipients = await resolveVendorRecipients({ vendorId: 'vendor-1', outletId: null, audience: 'owner_and_assigned_outlet', serviceDb: fakeDb });
+    expect(recipients).toEqual([{ userId: 'owner-1', role: 'vendor_owner', outletId: null }]);
+    await expect(resolveVendorRecipients({ vendorId: 'vendor-1', audience: 'assigned_outlet', serviceDb: fakeDb })).resolves.toEqual([]);
+  });
 });

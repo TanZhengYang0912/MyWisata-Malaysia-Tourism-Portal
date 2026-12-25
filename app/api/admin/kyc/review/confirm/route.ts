@@ -68,7 +68,7 @@ export async function POST(request: Request) {
 
   const service = createServiceClient();
   const { data: submission, error: submissionError } = await service
-    .from('kyc_submissions').select('user_id,document_type,review_version,liveness_required').eq('id', value.submissionId).maybeSingle();
+    .from('kyc_submissions').select('user_id,document_type,review_version,liveness_required,ic_hash,legal_name_snapshot').eq('id', value.submissionId).maybeSingle();
   if (submissionError || !submission) {
     return apiFail('KYC_CASE_UNAVAILABLE', 'KYC case is temporarily unavailable', 503);
   }
@@ -92,6 +92,13 @@ export async function POST(request: Request) {
   let fingerprint: Awaited<ReturnType<typeof hashICWithHmac>>;
   try { fingerprint = await hashICWithHmac(value.documentNumber); }
   catch { return apiFail('SERVER_CONFIGURATION', 'KYC review is temporarily unavailable', 503); }
+
+  // The approval itself refuses a different name or number, but only after the second reviewer has finished too.
+  const normalizeName = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+  const { ic_hash: enteredNumber, legal_name_snapshot: enteredName } = submission as { ic_hash?: string | null; legal_name_snapshot?: string | null };
+  if ((enteredNumber && enteredNumber !== fingerprint.value) || (enteredName && normalizeName(enteredName) !== normalizeName(value.holderName))) {
+    return apiFail('IDENTITY_MISMATCH', 'The name or number does not match what the applicant entered', 422);
+  }
 
   const useLivenessRpc = livenessRequired || value.livenessAccessRef !== undefined || value.livenessConfirmed !== undefined;
   const stageRpcName = passportProof?.valid

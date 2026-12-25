@@ -30,7 +30,8 @@ function makeDb(
         },
         eq: (col: string, val: unknown) => {
           records.filters?.push({ table, column: col, value: val });
-          rows = rows.filter((row) => row[col] === val);
+          // "vendors.status" filters on the embedded vendor, as PostgREST does.
+          rows = rows.filter((row) => col.split(".").reduce<unknown>((value, key) => (value as Record<string, unknown> | null)?.[key], row) === val);
           return builder;
         },
         in: (col: string, vals: unknown[]) => {
@@ -39,6 +40,7 @@ function makeDb(
           return builder;
         },
         order: () => builder,
+        range: () => builder,
         maybeSingle: () => Promise.resolve({ data: rows[0] ?? null, error: null }),
         then: (resolve: (value: { data: unknown[]; error: null }) => unknown) => resolve({ data: rows, error: null }),
       };
@@ -114,6 +116,7 @@ describe("getPlaceBySlug", () => {
 });
 
 const BASE_PRODUCT_ROW = {
+  vendors: { status: "approved" },
   id: "p1", vendor_id: "v1", outlet_id: null, name: "Monkey Beach Guided Trek", description: null, cover_url: null,
   base_price: 45, requires_booking: true, status: "active", review_status: "approved", tags: null,
   created_at: "2026-01-01T00:00:00Z", attributes: null, is_hidden_gem: false, type_slugs: null,
@@ -241,6 +244,20 @@ const OUTLET_ROW_BASE = {
 };
 
 describe("getNearbyOutlets", () => {
+  it("leaves out the outlets of a vendor that is not approved", async () => {
+    const db = makeDb({
+      outlets: [
+        { ...OUTLET_ROW_BASE, id: "o-open", name: "Open", slug: "open", lat: 5.4173, lng: 100.339 },
+        { ...OUTLET_ROW_BASE, id: "o-suspended", name: "Suspended", slug: "suspended", lat: 5.4173, lng: 100.339, vendors: { name: "Test vendor", status: "suspended" } },
+      ],
+    });
+
+    const result = await getNearbyOutlets({ lat: 5.4173, lng: 100.339 }, 10, db);
+
+    expect(JSON.stringify(result)).toContain("o-open");
+    expect(JSON.stringify(result)).not.toContain("o-suspended");
+  });
+
   it("returns outlets within the radius, nearest first, excluding anything further", async () => {
     const origin = { lat: 5.4173, lng: 100.339 };
     const closeOutlet = { ...OUTLET_ROW_BASE, id: "o-close", name: "Close outlet", lat: 5.4174, lng: 100.339 };

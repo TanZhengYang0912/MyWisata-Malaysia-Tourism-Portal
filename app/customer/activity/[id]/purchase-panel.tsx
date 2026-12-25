@@ -16,10 +16,12 @@ import { ReferencePrice } from "@/components/shared/reference-price";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CUSTOMER_CAPABILITY } from "@/lib/auth/customer-capabilities";
+import { announceSessionEnded } from "@/lib/auth/session-ended";
 import { getEffectiveOutletCount } from "@/lib/customer/activity-commerce";
 import { getUpcomingSlotState } from "@/lib/customer/booking-slot-presenter";
 import { buildActivityPath } from "@/lib/customer/navigation-context";
-import { getMalaysiaTodayKey } from "@/lib/customer/operating-hours";
+import { getMalaysiaDateKey, getMalaysiaTodayKey, getOperatingHoursOnDate } from "@/lib/customer/operating-hours";
+import { CartMutationError } from "@/lib/customer/guest-cart";
 import { getSelectedOutletStock } from "@/lib/customer/outlet-shop";
 import { localizeMalaysiaCity } from "@/lib/i18n/malaysia-states";
 import { BookingPanel, type BookingPanelHandle } from "./bodies/booking-panel";
@@ -78,7 +80,7 @@ export function PurchasePanel({ activity, publicPlace, initialSlots, outletId, o
   const router = useRouter();
   const searchParams = useSearchParams();
   const gate = useCustomerCapabilityGate();
-  const { addItem, buyNow, itemsLoading } = useCart();
+  const { addItem, buyNow, items: cartItems, itemsLoading } = useCart();
   const outletStatus = useOutletOpenStatus();
   const bookingRef = useRef<BookingPanelHandle>(null);
   // One guard for both buttons; state alone would let a second press in before the next render.
@@ -86,7 +88,9 @@ export function PurchasePanel({ activity, publicPlace, initialSlots, outletId, o
   const [isBusy, setIsBusy] = useState(false);
   // Also closes the buttons while another outlet loads, so nobody buys from the old one.
   const [isLeaving, startLeaving] = useTransition();
-  const [variantId, setVariantId] = useState(activity.variants[0]?.id ?? "");
+  const [variantId, setVariantId] = useState(() => (
+    activity.variants.find((variant) => getSelectedOutletStock(activity, outletId, variant.id) !== 0) ?? activity.variants[0]
+  )?.id ?? "");
   const [slotId, setSlotId] = useState("");
   const [hasDate, setHasDate] = useState(false);
   const [bookingError, setBookingError] = useState<"date" | "time" | null>(null);
@@ -96,7 +100,7 @@ export function PurchasePanel({ activity, publicPlace, initialSlots, outletId, o
 
   const slots = useMemo(() => initialSlots.filter((slot) => slot.outletId === outletId), [initialSlots, outletId]);
   const hasDates = useMemo(() => getUpcomingSlotState(slots) === "available", [slots]);
-  const selectedStock = getSelectedOutletStock(activity, outletId);
+  const selectedStock = getSelectedOutletStock(activity, outletId, variantId);
   const selectedSlot = slots.find((slot) => slot.id === slotId);
   const left = selectedSlot ? selectedSlot.capacity - selectedSlot.booked : selectedStock;
   const maxQty = Math.min(left ?? MAX_QTY, MAX_QTY);
@@ -106,9 +110,10 @@ export function PurchasePanel({ activity, publicPlace, initialSlots, outletId, o
   const canBuy = !isOutOfStock && !hasNoDates;
 
   // Variant deltas are shared across outlets; only the base price differs.
-  const price = unitPrice(activity, variantId) - activity.price + outlet.price;
+  // A time slot can have its own price; the cart and checkout use it as it is.
+  const price = selectedSlot?.priceOverride ?? unitPrice({ ...activity, outletId, price: outlet.price }, variantId, qty);
   const hoursText = outlet.operatingHours
-    ? formatPeriods(outlet.operatingHours, getMalaysiaTodayKey(), t("ui.operatingHours.closed"), t("ui.operatingHours.unavailable"), t("ui.operatingHours.allDay"))
+    ? formatPeriods(getOperatingHoursOnDate(outlet.operatingHours, getMalaysiaDateKey()), getMalaysiaTodayKey(), t("ui.operatingHours.closed"), t("ui.operatingHours.unavailable"), t("ui.operatingHours.allDay"))
     : outlet.hours;
 
   const chooseSlot = (nextSlotId: string) => {
@@ -135,6 +140,15 @@ export function PurchasePanel({ activity, publicPlace, initialSlots, outletId, o
       setError(t(selectedStock <= 0 ? "ui.activityDetail.outOfStock" : "ui.activityDetail.quantityExceedsStock"));
       return;
     }
+    // Buy now sets the quantity of the line; Add to cart adds to what is already there.
+    const inCart = action === "checkout" ? 0 : cartItems
+      .filter((line) => line.activityId === activity.id && (line.outletId ?? outletId) === outletId && (slotId ? line.slotId === slotId : line.variantId === variantId))
+      .reduce((total, line) => total + line.qty, 0);
+    if (left !== undefined && inCart > 0 && inCart + qty > left) {
+      setAdded(false);
+      setError(t("ui.activityDetail.alreadyInCart", { count: inCart, left }));
+      return;
+    }
     if (!variantId && !slotId) {
       setError(t("ui.activity.cartUnavailable"));
       return;
@@ -153,6 +167,7 @@ export function PurchasePanel({ activity, publicPlace, initialSlots, outletId, o
         startLeaving(() => router.push("/customer/checkout"));
       }
     } catch (reason) {
+      if (reason instanceof CartMutationError && reason.status === 401) { announceSessionEnded(); return; }
       setError(reason instanceof Error && reason.message === "cart_item_requires_variant_or_slot"
         ? t("ui.activity.cartUnavailable")
         : t("ui.activity.cartError"));
@@ -191,7 +206,13 @@ export function PurchasePanel({ activity, publicPlace, initialSlots, outletId, o
   if (publicPlace) return <><p className={PRICE}>{t("ui.product.freeEntry")}</p>{place}</>;
 
   const selectedVariant = activity.variants.find((variant) => variant.id === variantId);
-  const chooseVariant = (nextVariantId: string) => { setVariantId(nextVariantId); setAdded(false); };
+  const chooseVariant = (nextVariantId: string) => {
+    const nextStock = getSelectedOutletStock(activity, outletId, nextVariantId);
+    setVariantId(nextVariantId);
+    if (!activity.requiresBooking && nextStock !== undefined) setQty((current) => Math.min(current, Math.max(1, nextStock)));
+    setAdded(false);
+    setError(null);
+  };
 
   return (
     <>

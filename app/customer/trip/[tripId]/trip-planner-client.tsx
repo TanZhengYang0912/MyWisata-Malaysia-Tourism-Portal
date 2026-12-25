@@ -900,7 +900,7 @@ export function MapClient({
                 const groupCount = suggestions.filter((suggestion) => suggestion.categorySlug === group.categorySlug && receipt.resolved_product_ids.includes(suggestion.productId)).length;
                 return `${tCustomer(`strictMigration.tripPlanner.ai.category.${group.categorySlug}`)} ${groupCount}/${group.requestedCount}`;
               }).join(" · ");
-              setTripActionStatus(tCustomer("strictMigration.tripPlanner.ai.batchReconciled", { count: confirmedCount, date: formatTripDay(body.data.targetDate), categories }));
+              setTripActionStatus(tCustomer("strictMigration.tripPlanner.ai.batchReconciled", { count: confirmedCount, date: formatTripDay(body.data.targetDate, i18n.resolvedLanguage), categories }));
               setAiSuggestions([]);
               setSelectedDate(body.data.targetDate);
               setActivePanel("itinerary");
@@ -918,7 +918,7 @@ export function MapClient({
           }).join(" · ");
           const addedMessage = addedCount === 0
             ? tCustomer("strictMigration.tripPlanner.ai.batchAlreadyPresent")
-            : tCustomer(addedCount < (body.data.requestedTotal ?? body.data.requestedCount ?? addedCount) ? "strictMigration.tripPlanner.ai.batchAddedPartialByCategory" : "strictMigration.tripPlanner.ai.batchAddedByCategory", { count: addedCount, names, date: formatTripDay(body.data.targetDate), order: tCustomer(body.data.routeOrderSource === "matrix" ? "strictMigration.tripPlanner.ai.matrixOrder" : "strictMigration.tripPlanner.ai.approximateOrder"), categories });
+            : tCustomer(addedCount < (body.data.requestedTotal ?? body.data.requestedCount ?? addedCount) ? "strictMigration.tripPlanner.ai.batchAddedPartialByCategory" : "strictMigration.tripPlanner.ai.batchAddedByCategory", { count: addedCount, names, date: formatTripDay(body.data.targetDate, i18n.resolvedLanguage), order: tCustomer(body.data.routeOrderSource === "matrix" ? "strictMigration.tripPlanner.ai.matrixOrder" : "strictMigration.tripPlanner.ai.approximateOrder"), categories });
           setTripActionStatus(addedMessage);
           setAiSuggestions([]);
           setSelectedDate(body.data.targetDate);
@@ -1191,7 +1191,7 @@ export function MapClient({
               </span>
               <select value={item.scheduled_date ?? "__unscheduled"} disabled={editDisabled || Boolean(item.is_day_origin)} onChange={(event) => { if (!item.is_day_origin && !editDisabled) trip.schedule(item.id, event.target.value === "__unscheduled" ? null : event.target.value, item.scheduled_time); }} aria-label={tCustomer("strictMigration.tripPlanner.moveToDay", { item: displayLabel })} className="h-8 min-w-28 max-w-full rounded-lg border border-border bg-background px-2 py-1 text-[11px] font-semibold text-muted-foreground disabled:opacity-40 max-md:h-10">
               <option value="__unscheduled">{tCustomer("strictMigration.tripPlanner.unscheduled")}</option>
-              {groupedItems.days.map((day, index) => <option key={day.date} value={day.date}>{tCustomer("strictMigration.tripPlanner.dayNumber", { number: index + 1 })} · {formatTripDay(day.date)}</option>)}
+              {groupedItems.days.map((day, index) => <option key={day.date} value={day.date}>{tCustomer("strictMigration.tripPlanner.dayNumber", { number: index + 1 })} · {formatTripDay(day.date, i18n.resolvedLanguage)}</option>)}
             </select>
             </div>
           </div>
@@ -1305,7 +1305,7 @@ export function MapClient({
         <div className="mb-2 flex items-center justify-between gap-2">
           <div>
             <h2 className="text-xs font-bold uppercase tracking-[0.12em] text-primary">{title}</h2>
-            {date && <p className="mt-0.5 text-[11px] text-muted-foreground">{formatTripDay(date)}</p>}
+            {date && <p className="mt-0.5 text-[11px] text-muted-foreground">{formatTripDay(date, i18n.resolvedLanguage)}</p>}
             {date && (dayTarget || isSimulatedDay) && (
               <TripWeatherHint
                 date={date}
@@ -1409,11 +1409,11 @@ export function MapClient({
             <div className="min-w-0 xl:w-full">
               <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-primary">{tCustomer("strictMigration.tripPlanner.itineraryTab")}</p>
               <h2 className="mt-0.5 whitespace-nowrap text-lg font-bold text-foreground">{selectedDay ? tCustomer("strictMigration.tripPlanner.dayNumber", { number: selectedDayIndex + 1 }) : tCustomer("strictMigration.tripPlanner.planDays")}</h2>
-              <p className="whitespace-nowrap text-xs text-muted-foreground">{selectedDay ? formatTripDay(selectedDay.date) : tCustomer("strictMigration.tripPlanner.planned", { scheduled: scheduledItemCount, total: trip.items.length })}</p>
+              <p className="whitespace-nowrap text-xs text-muted-foreground">{selectedDay ? formatTripDay(selectedDay.date, i18n.resolvedLanguage) : tCustomer("strictMigration.tripPlanner.planned", { scheduled: scheduledItemCount, total: trip.items.length })}</p>
             </div>
             <div className="flex min-w-0 flex-wrap items-center gap-2 sm:shrink-0 xl:w-full xl:shrink">
               {selectedDay && <label className="sr-only" htmlFor="planner-selected-day">{tCustomer("strictMigration.tripPlanner.selectDay")}</label>}
-              {selectedDay && <select id="planner-selected-day" value={selectedDay.date} onChange={(event) => setSelectedDate(event.target.value)} className="min-h-11 min-w-[8rem] flex-1 rounded-lg border border-border bg-background px-2 py-2 text-xs font-semibold text-foreground outline-none focus:border-primary sm:max-w-52 md:min-h-0">{groupedItems.days.map((day, index) => <option key={day.date} value={day.date}>{tCustomer("strictMigration.tripPlanner.dayNumber", { number: index + 1 })} · {formatTripDay(day.date)}</option>)}</select>}
+              {selectedDay && <select id="planner-selected-day" value={selectedDay.date} onChange={(event) => setSelectedDate(event.target.value)} className="min-h-11 min-w-[8rem] flex-1 rounded-lg border border-border bg-background px-2 py-2 text-xs font-semibold text-foreground outline-none focus:border-primary sm:max-w-52 md:min-h-0">{groupedItems.days.map((day, index) => <option key={day.date} value={day.date}>{tCustomer("strictMigration.tripPlanner.dayNumber", { number: index + 1 })} · {formatTripDay(day.date, i18n.resolvedLanguage)}</option>)}</select>}
               {selectedDay && <Button type="button" variant="outline" className="min-h-11 shrink-0 px-3 text-xs md:min-h-0 md:h-9" onClick={openAiForSelectedDay}><Sparkles size={14} />{tCustomer("strictMigration.tripPlanner.ai.planThisDay")}</Button>}
               <button type="button" onClick={handleCheckout} disabled={checkingOut || trip.pending || purchasableCount === 0} aria-label={tCustomer("ui.tripCheckout.button", { count: purchasableCount })} title={tCustomer("ui.tripCheckout.button", { count: purchasableCount })} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-bold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-40 md:min-h-0 md:h-9">{checkingOut ? <Loader2 size={15} className="animate-spin" /> : <ShoppingCart size={15} />}{tCustomer("ui.tripCheckout.buy", { count: purchasableCount })}</button>
             </div>

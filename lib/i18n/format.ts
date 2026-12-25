@@ -16,6 +16,11 @@ function dateTimeOptions(
   return { ...defaults, ...options };
 }
 
+/** English dates are written the Malaysian way (25 Dec 2026), not the American default. */
+export function displayDateLocale(locale: string | null | undefined): string {
+  return !locale || locale === "en" ? "en-MY" : locale;
+}
+
 export function formatDate(
   value: DateValue,
   locale: AppLocale,

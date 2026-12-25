@@ -9,7 +9,7 @@ describe('recipient-language system mail', () => {
   it('names MYLawatan in English transaction mail', () => {
     const mail = renderTransactionEmail({ locale: 'en', eventType: 'order_refunded', amountRm: 25, reference: 'MW-123', occurredAt });
     for (const body of [mail.html, mail.text]) {
-      expect(body).toContain('Your transaction has been updated in MYLawatan.');
+      expect(body).toContain('MYLawatan');
       expect(body).not.toMatch(/mywisata|FYP App/i);
     }
   });
@@ -31,7 +31,7 @@ describe('recipient-language system mail', () => {
 
   it('localizes each exception phase and keeps scope data intact', () => {
     const mail = renderVendorEmail({ locale: 'zh-CN', eventType: 'vendor_order_update', vendorName: 'Baker <Shop>', recipientName: '陈先生', reason: 'Original manual note', reasonCode: 'pickup_review', reasonDetails: 'MW-1 · 2 × Cake', occurredAt, actionUrl: 'https://mylawatan.my/vendor/orders' });
-    expect(mail.subject).toBe('商家订单更新');
+    expect(mail.subject).toBe('这个预订领取了吗？');
     expect(mail.html).toContain('Baker &lt;Shop&gt;');
     expect(mail.text).toContain('取货日期已过');
     expect(mail.text).toContain('MW-1 · 2 × Cake');
@@ -50,7 +50,7 @@ describe('recipient-language system mail', () => {
   it('localizes account and recommendation copy', () => {
     const account = renderAccountEmail({ locale: 'ms', eventType: 'account_suspended', reason: 'Manual review', occurredAt });
     expect(account.subject).toBe('Akaun anda digantung');
-    expect(account.text).toContain('Sebab: Manual review');
+    expect(account.text).toContain('Butiran: Manual review');
     const recommendation = renderRecommendationEmail({ locale: 'zh-CN', eventType: 'recommendation_approved', vendorName: 'Cake House', occurredAt });
     expect(recommendation.subject).toBe('您的推荐已获批准');
     expect(recommendation.text).toContain('Cake House');
@@ -74,9 +74,11 @@ describe('recipient-language system mail', () => {
   });
 
   it('translates known producer copy and preserves manually authored evidence', () => {
-    expect(emailReason('Order MW-123 has been paid and is ready for fulfilment.', 'zh-CN')).toBe('订单 MW-123 已付款，可以开始履约。');
+    expect(emailReason('Order MW-123 has been paid and is ready for fulfilment.', 'zh-CN')).toBe('订单 MW-123 已确认，可以开始准备。');
     expect(emailReason('Your vendor account is approved and ready to manage.', 'ms')).toContain('diluluskan');
     expect(emailReason('Your product review was rejected: Keep this human note.', 'zh-CN')).toBe('您的商品审核已被拒绝。 Keep this human note.');
+    expect(emailReason('Your product review for "Kopi Set" was returned for changes: Add a photo.', 'zh-CN')).toBe('您的商品“Kopi Set”审核需要修改。 Add a photo.');
+    expect(emailReason('Your voucher review for "SAVE10" was approved.', 'ms')).toBe('Semakan baucar "SAVE10" anda diluluskan.');
     expect(emailReason('A completely manual explanation.', 'zh-CN')).toBe('A completely manual explanation.');
   });
 

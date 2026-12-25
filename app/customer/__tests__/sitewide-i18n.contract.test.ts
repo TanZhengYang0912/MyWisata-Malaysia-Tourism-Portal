@@ -215,6 +215,7 @@ export const CUSTOMER_I18N_FILES = [
   "components/outlet/room-details-dialog.tsx",
   "components/profile/preferences-editor.tsx",
   "components/profile/business-share-banner.tsx",
+  "components/profile/close-account-section.tsx",
   "components/profile/city-autocomplete.tsx",
   "components/profile/country-combobox.tsx",
   "components/profile/international-phone-input.tsx",

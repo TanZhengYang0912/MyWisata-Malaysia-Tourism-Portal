@@ -265,6 +265,11 @@
           "title": "Fungsi afiliasi tidak tersedia",
           "description": "Pemilik vendor dan pengurus cawangan tidak boleh menyertai pendapatan afiliasi pelanggan pada akaun yang sama.",
           "cta": "Tutup"
+        },
+        "ENTITLEMENT_DENIED": {
+          "title": "Tindakan tidak tersedia untuk akaun ini",
+          "description": "Akaun anda tidak dapat menggunakan ciri ini buat masa ini. Hubungi support@mylawatan.my jika anda perlukan bantuan.",
+          "cta": "Tutup"
         }
       }
     },
@@ -432,7 +437,7 @@
         "after-21:00": "Selepas 9:00 MLM"
       },
       "secondGuestName": "Nama tetamu kedua (pilihan)",
-      "specialRequest": "Permintaan khas (pilihan)",
+      "specialRequest": "Permintaan khas",
       "continueToPayment": "Teruskan ke Bayaran",
       "editDetails": "Edit Butiran",
       "nameOnId": "Nama penuh (seperti dalam IC atau pasport)",
@@ -441,7 +446,9 @@
       "checkInFrom": "Dari {{time}}",
       "checkOutBy": "Sebelum {{time}}",
       "roomsCount_one": "{{count}} bilik",
-      "roomsCount_other": "{{count}} bilik"
+      "roomsCount_other": "{{count}} bilik",
+      "roomsLeft_one": "{{count}} bilik lagi",
+      "roomsLeft_other": "{{count}} bilik lagi"
     },
     "labels": {
       "all": "Semua",
@@ -760,8 +767,11 @@
       "noDistrictDirectMukim": "Tiada daerah — negeri terus ke mukim",
       "southChinaSeaScale": "LAUT CHINA SELATAN · BUKAN MENGIKUT SKALA",
       "openStateListings": "Buka {{name}}, {{count}} penyenaraian",
+      "openStateListings_one": "Buka {{name}}, {{count}} penyenaraian",
       "listingCount": "{{count}} penyenaraian",
+      "listingCount_one": "{{count}} penyenaraian",
       "districtListings": "{{name}}, {{count}} penyenaraian",
+      "districtListings_one": "{{name}}, {{count}} penyenaraian",
       "outlet": "Cawangan",
       "placesHere": "{{count}} tempat di sini",
       "hasListings": "Ada penyenaraian",
@@ -921,12 +931,15 @@
       "vendorApplicationDescription": "Mohon untuk menyenaraikan lawatan, makanan, penginapan atau pengalaman tempatan. Kelulusan pentadbir diperlukan sebelum kandungan dipaparkan kepada pelancong.",
       "openVendorDashboard": "Buka papan pemuka vendor",
       "vendorStatus": {
+        "needs_information": "Muat naik maklumat yang diminta pentadbir untuk meneruskan semakan.",
         "pending": "Permohonan anda sedang menunggu semakan pentadbir.",
         "approved": "Akaun vendor anda telah diluluskan.",
         "rejected": "Permohonan anda tidak diluluskan.",
         "suspended": "Akaun vendor anda sedang digantung."
       },
+      "vendorReviewNote": "Mesej daripada penyemak",
       "vendorStatusLabel": {
+        "needs_information": "Maklumat tambahan diperlukan",
         "pending": "Menunggu",
         "approved": "Diluluskan",
         "rejected": "Ditolak",
@@ -1040,7 +1053,8 @@
         "showOriginal": "Tunjukkan asal",
         "working": "Menterjemah…",
         "failed": "Tidak dapat menterjemah",
-        "privacyBlocked": "Mesej ini tidak dihantar kepada AI kerana mungkin mengandungi maklumat peribadi. Buang nombor telefon, e-mel, ID, butiran bank atau alamat peribadi, kemudian cuba lagi. Anda juga boleh membaca mesej asal tanpa terjemahan."
+        "privacyBlocked": "Mesej ini tidak dihantar kepada AI kerana mungkin mengandungi maklumat peribadi. Buang nombor telefon, e-mel, ID, butiran bank atau alamat peribadi, kemudian cuba lagi. Anda juga boleh membaca mesej asal tanpa terjemahan.",
+        "retry": "Cuba lagi"
       },
       "moreActions": "Pilihan sembang lain",
       "attachOrder": "Lampirkan pesanan",
@@ -1097,6 +1111,7 @@
       "paxCount": "{{count}} orang",
       "bookingCount": "{{count}} tempahan",
       "itemsOnDay": "{{count}} item jadual perjalanan pada hari ini",
+      "itemsOnDay_one": "{{count}} item jadual perjalanan pada hari ini",
       "guestsAcrossBookings": "{{guests}} tetamu dalam {{bookings}} tempahan",
       "itineraryItems_one": "{{count}} item jadual perjalanan",
       "itineraryItems_other": "{{count}} item jadual perjalanan",
@@ -1184,7 +1199,10 @@
       "amenitiesSyncedHint": "Disegerakkan daripada maklumat asas Kedai setelah kemudahan disimpan.",
       "amenitiesAutoHint": "Kemudahan yang dikonfigurasi dalam maklumat asas Kedai dipaparkan di sini secara automatik.",
       "reviewsCount_one": "({{count}} ulasan)",
-      "reviewsCount_other": "({{count}} ulasan)"
+      "reviewsCount_other": "({{count}} ulasan)",
+      "changeCover": "Tukar muka depan",
+      "addCoverPhoto": "Tambah foto muka depan",
+      "addShopPhotos": "Tambah foto daripada Pustaka kedai"
     },
     "feedback": {
       "openReview": "Baca ulasan penuh oleh {{author}}",
@@ -1206,6 +1224,7 @@
       "showLess": "Kurangkan ulasan",
       "allRatings": "Semua penilaian",
       "stars": "{{count}} bintang",
+      "stars_one": "{{count}} bintang",
       "noReviewsForRating": "Tiada ulasan ditemui untuk penapis penilaian ini.",
       "loading": "Memuatkan ulasan…",
       "guestReviews": "Ulasan tetamu",
@@ -1221,7 +1240,7 @@
       "allReviews_other": "Semua {{count}} ulasan",
       "writeReview": "Tulis ulasan",
       "shareExperience": "Kongsi pengalaman anda",
-      "rateActivity": "Bagaimanakah anda menilai aktiviti ini?",
+      "rateActivity": "Berapakah penilaian anda?",
       "selectRating": "Pilih {{rating}} daripada 5 bintang",
       "reviewTitle": "Tajuk ulasan",
       "reviewTitlePlaceholder": "Berikan tajuk ringkas untuk ulasan (pilihan)",
@@ -1231,7 +1250,7 @@
       "submit": "Hantar ulasan",
       "submitting": "Menghantar…",
       "submitted": "Terima kasih — ulasan anda telah dihantar.",
-      "notPurchased": "Anda boleh mengulas aktiviti ini selepas melengkapkan pembelian.",
+      "notPurchased": "Anda boleh menulis ulasan selepas membelinya.",
       "alreadyReviewed": "Anda telah mengulas pembelian ini.",
       "reviewStatusLoading": "Kami sedang menyemak sejarah pembelian anda. Cuba lagi sebentar.",
       "reviewRequired": "Pilih penilaian bintang sebelum menghantar.",
@@ -1293,6 +1312,7 @@
       "personalizedDescription": "Rakan dipilih daripada pengalaman yang sepadan dengan pilihan perjalanan anda.",
       "directory": "Direktori vendor",
       "approvedVendors": "{{count}} vendor diluluskan",
+      "approvedVendors_one": "{{count}} vendor diluluskan",
       "noVendors": "Tiada vendor diluluskan yang sepadan dengan penapis ini.",
       "tryFilters": "Cuba kategori, negeri atau istilah carian lain.",
       "vendorPages": "Halaman direktori vendor",
@@ -1336,6 +1356,7 @@
       "slotExpired": "Slot telah tamat tempoh",
       "slotUnavailable": "Slot tempahan tidak tersedia",
       "unavailable": "Tidak tersedia",
+      "outletClosed": "Cawangan ini ditutup dan tidak menerima pesanan buat masa ini.",
       "unavailableItem": "{{item}} tidak tersedia",
       "selectItem": "Pilih {{item}}",
       "checkingAvailability": "Sedang menyemak ketersediaan tempahan…",
@@ -1361,6 +1382,25 @@
       "checkEligible": "Memeriksa baucar yang layak…",
       "noEligible": "Tiada baucar sepadan dengan item yang dipilih sekarang.",
       "viewAll": "Lihat semua {{count}} baucar",
+      "voucherReasons": {
+        "inactive": "Baucar ini tidak lagi aktif.",
+        "inStoreOnly": "Baucar ini hanya boleh digunakan di kedai.",
+        "notFound": "Kod baucar tidak dijumpai.",
+        "otherShop": "Baucar ini milik kedai lain.",
+        "notStarted": "Baucar ini belum bermula.",
+        "expired": "Baucar ini telah tamat tempoh.",
+        "usedUp": "Baucar ini telah habis digunakan.",
+        "reserved": "Baki penggunaan baucar ini sedang ditempah pelanggan lain. Cuba lagi dalam 15 minit.",
+        "selectItems": "Pilih item untuk baucar ini dahulu.",
+        "notForItems": "Baucar ini tidak sah untuk item yang dipilih.",
+        "cartChanged": "Troli anda telah berubah. Muat semula dan cuba lagi.",
+        "customerLimit": "Anda telah menggunakan baucar ini pada had maksimum.",
+        "positiveBalance": "Baucar ini tidak boleh membayar keseluruhan pesanan.",
+        "noDiscount": "Baucar ini tidak memberi diskaun untuk item yang dipilih.",
+        "minSpend": "Belanja sekurang-kurangnya {{amount}} untuk item yang layak. Sekarang: {{current}}.",
+        "needMore": "Tambah sekurang-kurangnya {{quantity}} item yang sama untuk menggunakan baucar ini.",
+        "failed": "Baucar ini tidak dapat disemak. Sila cuba lagi."
+      },
       "haveCode": "Ada kod baucar?",
       "voucherCode": "Kod baucar",
       "closeVouchers": "Tutup baucar",
@@ -1369,7 +1409,7 @@
       "allTypes": "Semua jenis",
       "percentageOff": "Diskaun peratus",
       "fixedAmount": "Jumlah tetap",
-      "buyOneGetOne": "Beli satu, dapat satu",
+      "buyOneGetOne": "Beli dan dapat percuma",
       "noMatch": "Tiada baucar sepadan dengan carian anda.",
       "subtotalSelected": "Jumlah kecil ({{count}} dipilih)",
       "discount": "Diskaun",
@@ -1380,6 +1420,7 @@
       "discountFixed": "Diskaun RM{{value}}",
       "minimumSpend": "Minimum RM{{value}}",
       "saveEnds": "Jimat RM{{amount}} · Tamat {{date}}",
+      "saveNoEnd": "Jimat RM{{amount}}",
       "inStock_one": "{{count}} dalam stok",
       "inStock_other": "{{count}} dalam stok",
       "selected_one": "{{count}} dipilih",
@@ -1493,8 +1534,6 @@
       "completeProfile": "Lengkapkan profil",
       "newSubmission": "Mulakan penghantaran KYC baharu",
       "submitDocuments": "Hantar dokumen KYC",
-      "previousRejected": "Penghantaran sebelumnya ditolak.",
-      "moreInfo": "Maklumat lanjut diperlukan.",
       "holderName": "Nama pada dokumen",
       "passportLatinName": "Nama penuh pasport dalam huruf Latin",
       "cameraGuide": "Letakkan seluruh halaman dokumen dalam bingkai. Pastikan semua teks dan dua baris MRZ kelihatan.",
@@ -1585,6 +1624,17 @@
         "other": "Kami memerlukan maklumat lanjut untuk melengkapkan pengesahan. Semak nota penyemak di bawah.",
         "default": "Kami tidak dapat melengkapkan pengesahan dengan penghantaran ini. Semak dokumen anda dan hantar yang baharu."
       },
+      "submissionNotReceived": "Permohonan anda tidak diterima. Semak butiran anda dan hantar semula.",
+      "stillChecking": "Kami masih menyemak. Cuba lagi sebentar lagi.",
+      "serverErrors": {
+        "rateLimited": "Terlalu banyak percubaan. Tunggu beberapa minit dan cuba lagi.",
+        "busy": "Pemprosesan dokumen sedang sibuk. Foto anda masih disimpan. Cuba lagi sebentar lagi.",
+        "alreadySubmitted": "Anda sudah mempunyai permohonan yang sedang disemak.",
+        "draftChanged": "Draf anda telah diubah di tempat lain. Muat semula halaman dan semak sebelum menghantar.",
+        "videoExpired": "Video pengesahan anda telah tamat tempoh. Sila rakam semula.",
+        "videoRequired": "Rakam video pengesahan sebelum menghantar.",
+        "invalidPhoto": "Foto dokumen tidak dapat dibaca. Gunakan foto JPG, PNG atau WebP yang jelas di bawah 5 MB."
+      },
       "liveness": {
         "sectionTitle": "Pengesahan video langsung",
         "clickRecord": "Klik untuk rakam video pengesahan langsung",
@@ -1619,7 +1669,10 @@
           "recording_failed": "Rakaman video gagal. Sila cuba lagi.",
           "too_short": "Video terlalu pendek. Rakam sekurang-kurangnya 2 saat.",
           "too_large": "Video melebihi had 4 MB. Rakam klip lebih pendek 4–5 saat.",
-          "upload_failed": "Video pengesahan gagal dimuat naik. Sila cuba lagi."
+          "upload_failed": "Video pengesahan gagal dimuat naik. Sila cuba lagi.",
+          "rate_limited": "Terlalu banyak percubaan. Tunggu beberapa minit dan cuba lagi.",
+          "challenge_expired": "Arahan ini telah tamat tempoh. Ikut arahan baharu dan rakam semula.",
+          "already_submitted": "Anda sudah mempunyai permohonan yang sedang disemak."
         }
       },
       "previewAlt": "Foto {{side}} yang dipilih",
@@ -1802,6 +1855,7 @@
       "countryPlaceholder": "cth. Malaysia",
       "bioPlaceholder": "cth. Suka makanan dan budaya.",
       "dateOfBirthRequired": "Pilih tarikh lahir anda.",
+      "dateOfBirthInvalid": "Masukkan tarikh lahir yang betul, bukan tarikh akan datang.",
       "ageYears": "Umur: {{age}}",
       "steps": {
         "phone": "Telefon",
@@ -1821,7 +1875,15 @@
       "vendorPortalPrompt": "Urus perniagaan anda",
       "vendorPortalDescription": "Buka Portal Vendor untuk mengurus outlet, penyenaraian dan pesanan",
       "eventVendorPortalPrompt": "Urus penyertaan acara anda",
-      "eventVendorPortalDescription": "Buka Portal Vendor Acara untuk mengurus gerai dan tempahan acara"
+      "eventVendorPortalDescription": "Buka Portal Vendor Acara untuk mengurus gerai dan tempahan acara",
+      "saveDetailsFailed": "Butiran anda tidak dapat disimpan. Sila cuba lagi.",
+      "bioReviewUnavailable": "Teks anda tidak dapat disemak sekarang. Cuba lagi beberapa minit lagi. Butiran lain anda telah disimpan.",
+      "bioRejected": "Teks ini melanggar garis panduan komuniti. Tulis teks lain.",
+      "bioCooldown": "Terlalu banyak teks ditolak. Cuba lagi kemudian.",
+      "bioLocked": "Teks anda tidak boleh diubah di sini lagi. Sila hubungi sokongan.",
+      "bioRateLimited": "Terlalu banyak percubaan. Cuba lagi beberapa minit lagi.",
+      "detailsSaved": "Butiran disimpan.",
+      "photoSaved": "Foto disimpan."
     },
     "profileLocation": {
       "countrySearchPlaceholder": "Cari negara atau wilayah",
@@ -1843,6 +1905,9 @@
       "outOfStock": "Stok di cawangan ini telah habis.",
       "chooseOtherOutlet": "Pilih cawangan lain untuk meneruskan.",
       "quantityExceedsStock": "Kurangkan kuantiti supaya tidak melebihi stok sebelum menambah item ini.",
+      "alreadyInCart": "Anda sudah ada {{count}} dalam troli dan hanya {{left}} tersedia.",
+      "alreadyInCart_one": "Anda sudah ada {{count}} dalam troli dan hanya {{left}} tersedia.",
+      "alreadyInCart_other": "Anda sudah ada {{count}} dalam troli dan hanya {{left}} tersedia.",
       "stockAvailable": "{{count}} tersedia di cawangan ini.",
       "stockAvailable_one": "{{count}} tersedia di cawangan ini.",
       "stockAvailable_other": "{{count}} tersedia di cawangan ini.",
@@ -1894,7 +1959,8 @@
         "food": "Makanan & minuman",
         "digital": "Panduan digital",
         "product": "Produk tempatan",
-        "service": "Perkhidmatan"
+        "service": "Perkhidmatan",
+        "other": "Pilihan tempatan"
       },
       "photoComingSoon": "Foto pengalaman akan datang",
       "from": "Dari",
@@ -2064,7 +2130,8 @@
         "earnings_reverse": "Pendapatan tertunda dibalikkan",
         "refund": "Bayaran balik",
         "adjustment_credit": "Pelarasan baki",
-        "adjustment_debit": "Pelarasan baki"
+        "adjustment_debit": "Pelarasan baki",
+        "event_promotion_payment": "Yuran promosi acara"
       },
       "noTransactions": "Tiada transaksi lagi.",
       "noCompletedTransactions": "Tiada transaksi selesai lagi.",
@@ -2107,6 +2174,8 @@
       "setupAfterKyc": "Penyediaan pembayaran Stripe tersedia selepas kelulusan KYC MYLawatan.",
       "checkingStripeStatus": "Menyemak status terkini dengan selamat melalui Stripe.",
       "setupWhenWithdrawing": "Sediakan ini hanya apabila anda mahu mengeluarkan pendapatan ganjaran.",
+      "saveBankTitle": "Tinggal satu langkah: simpan akaun bank anda",
+      "saveBankDescription": "Stripe telah meluluskan akaun anda. Buka borang pengeluaran dan tekan \"Simpan akaun bank Stripe\".",
       "stripePrivacy": "Stripe mengumpul butiran bank pembayaran dan fail pengesahan anda dengan selamat. MYLawatan tidak menyimpan butiran yang dihoskan Stripe tersebut.",
       "setupWithdrawals": "Sediakan pengeluaran",
       "updateDetails": "Kemas kini butiran",
@@ -2168,7 +2237,11 @@
       "setDefaultDestination": "Jadikan lalai",
       "removeDestination": "Alih keluar",
       "saveConnectedBank": "Simpan akaun bank Stripe",
-      "destinationActionFailed": "Tidak dapat mengemaskini destinasi bayaran."
+      "destinationActionFailed": "Tidak dapat mengemaskini destinasi bayaran.",
+      "outsideWallet": {
+        "paid": "Dibayar dengan kad atau bank",
+        "returned": "Dipulangkan ke kad atau bank anda"
+      }
     },
     "profileSecurity": {
       "title": "Keselamatan akaun",
@@ -2291,6 +2364,8 @@
       "moreItems": " +{{count}} lagi",
       "marketplace": "Pasaran MYLawatan",
       "itemCount": "{{count}} item",
+      "itemCount_other": "{{count}} item",
+      "itemCount_one": "{{count}} item",
       "paginationLabel": "Penomboran halaman sejarah pesanan",
       "showing": "Menunjukkan {{from}}–{{to}} daripada {{total}} pesanan",
       "previous": "Sebelumnya",
@@ -2319,7 +2394,7 @@
       "refundDetailsRequired": "Untuk “Sebab lain”, masukkan sekurang-kurangnya 5 aksara supaya pasukan kami boleh menyemak permohonan anda.",
       "refundPolicyNotice": "Permohonan bayaran balik merangkumi keseluruhan pesanan dan menjeda pas aktif semasa disemak oleh pasukan MYLawatan dalam tempoh 1-3 hari bekerja (tertakluk kepada polisi vendor).",
       "submitRefund": "Hantar Permohonan Bayaran Balik",
-      "taxInvoice": "Invois Cukai & Resit Rasmi",
+      "taxInvoice": "Resit Pesanan",
       "issuedTo": "Dibilkan kepada",
       "merchant": "Peniaga / Cawangan",
       "receiptNo": "No. Resit",
@@ -2568,6 +2643,7 @@
       "sortRatingDesc": "Penilaian Tertinggi",
       "maximumPrice": "Harga maksimum (MYR)",
       "showMore": "Tunjukkan {{count}} pengalaman lagi",
+      "showMore_one": "Tunjukkan {{count}} pengalaman lagi",
       "timeFrom": "Tersedia dari",
       "timeTo": "Tersedia hingga",
       "timeRangeHelp": "Padankan cawangan yang dibuka sepanjang tempoh penuh.",
@@ -3280,7 +3356,7 @@
         "all": "Semua",
         "percent": "Peratus",
         "fixed": "Amaun tetap",
-        "bogo": "Beli satu, percuma satu"
+        "bogo": "Beli dan dapat percuma"
       },
       "searchLabel": "Cari baucar",
       "searchPlaceholder": "Cari baucar platform",
@@ -3291,6 +3367,15 @@
       "emptyDealsDescription": "Cuba jenis atau kata carian lain.",
       "loadFailed": "Tidak dapat memuatkan baucar.",
       "claimFailed": "Tidak dapat menuntut baucar ini.",
+      "claimErrors": {
+        "ALREADY_CLAIMED": "Anda telah menuntut baucar ini.",
+        "VOUCHER_CLAIM_CLOSED": "Baucar ini tidak boleh dituntut lagi.",
+        "VOUCHER_CLAIM_NOT_STARTED": "Baucar ini belum boleh dituntut.",
+        "VOUCHER_LIMIT_REACHED": "Baucar ini telah habis dituntut.",
+        "VOUCHER_EXPIRED": "Baucar ini telah tamat tempoh.",
+        "VOUCHER_NOT_CLAIMABLE": "Baucar ini tidak tersedia.",
+        "RATE_LIMITED": "Terlalu banyak percubaan. Sila tunggu seminit."
+      },
       "claimSuccess": "Baucar disimpan ke akaun anda.",
       "outletImageAlt": "Cawangan {{name}}",
       "vendorLogoAlt": "Logo {{name}}",
@@ -3376,7 +3461,8 @@
       "viewMine": "Lihat baucar saya",
       "title": "Baucar",
       "searchMine": "Cari baucar atau peniaga",
-      "resetSearch": "Kosongkan carian dan penapis"
+      "resetSearch": "Kosongkan carian dan penapis",
+      "buyGet": "Beli {{buy}}, dapat {{free}} percuma"
     },
     "promotionCampaigns": {
       "locationVendorSummary": "{{locations}} · {{vendors}}",
@@ -3423,7 +3509,7 @@
       "notFound": "Acara ini tidak lagi tersedia",
       "notFoundDescription": "Acara mungkin telah tamat atau belum diterbitkan. Lihat acara semasa dan akan datang yang lain.",
       "tryAgainDescription": "Semak sambungan anda dan cuba lagi.",
-      "upcomingNotice": "Ini ialah pratonton. Gerai akan kelihatan apabila acara bermula.",
+      "upcomingNotice": "Gerai akan disenaraikan di sini setelah disahkan.",
       "noVendors": "Belum ada vendor yang diluluskan untuk acara ini.",
       "vendorPages": "Halaman vendor acara",
       "stallNumber": "Gerai {{number}}",
@@ -3574,7 +3660,8 @@
       "rail": {
         "eyebrow": "Pilihan",
         "badge": "Pilihan",
-        "backToHome": "Kembali ke laman utama"
+        "backToHome": "Kembali ke laman utama",
+        "title": "Acara kedai"
       }
     },
     "eventPartners": {
@@ -3597,6 +3684,9 @@
       "full": "Penuh",
       "left_one": "Tinggal {{count}}",
       "left_other": "Tinggal {{count}}",
+      "maxQuantity": "Anda boleh menempah sehingga {{count}} untuk masa pengambilan ini.",
+      "maxQuantity_one": "Anda boleh menempah sehingga {{count}} untuk masa pengambilan ini.",
+      "maxQuantity_other": "Anda boleh menempah sehingga {{count}} untuk masa pengambilan ini.",
       "soldOutDay": "Habis dijual pada tarikh ini.",
       "quantity": "Kuantiti",
       "free": "Percuma",
@@ -3622,7 +3712,7 @@
       "qrAlt": "Kod pengambilan untuk {{date}}",
       "validOn": "Sah hanya pada {{date}}",
       "status": {
-        "pending": "Sedia untuk diambil",
+        "pending": "Belum diambil",
         "collected": "Telah diambil"
       }
     },
@@ -3651,7 +3741,8 @@
         "legacy_completed": "Pesanan telah selesai",
         "refund_paused": "Pengambilan dijeda kerana status bayaran balik. Semak butiran bayaran balik.",
         "unavailable": "Pengambilan tidak tersedia"
-      }
+      },
+      "refundPaused": "Kod dan tiket anda dijeda semasa bayaran balik disemak."
     },
     "hotel": {
       "yourStay": "Penginapan anda",
@@ -3922,7 +4013,8 @@
       "unreadCount_other": "{{count}} belum dibaca",
       "replyNeededCount_one": "{{count}} memerlukan balasan anda",
       "replyNeededCount_other": "{{count}} memerlukan balasan anda",
-      "yourLastMessage": "Mesej terakhir anda"
+      "yourLastMessage": "Mesej terakhir anda",
+      "attachmentRefused": "Fail ini tidak boleh dihantar. Gunakan JPG, PNG, WEBP atau PDF sehingga 10 MB."
     },
     "bookingDay": {
       "itineraryCount": "{{count}} item jadual perjalanan pada hari ini",
@@ -4039,7 +4131,9 @@
         "suggestions": "Idea untuk perjalanan anda",
         "addToDay": "Tambah ke hari dipilih",
         "batchAdded": "{{count}} tempat ditambah pada {{date}}: {{names}}. Susunan menggunakan {{order}}.",
+        "batchAdded_one": "{{count}} tempat ditambah pada {{date}}: {{names}}. Susunan menggunakan {{order}}.",
         "batchAddedPartial": "{{count}} tempat yang tersedia ditambah pada {{date}}: {{names}}. Susunan menggunakan {{order}}.",
+        "batchAddedPartial_one": "{{count}} tempat yang tersedia ditambah pada {{date}}: {{names}}. Susunan menggunakan {{order}}.",
         "batchAddedByCategory_one": "{{count}} tempat ditambah pada {{date}}: {{names}}. Mengikut kategori: {{categories}}. Susunan menggunakan {{order}}.",
         "batchAddedByCategory_other": "{{count}} tempat ditambah pada {{date}}: {{names}}. Mengikut kategori: {{categories}}. Susunan menggunakan {{order}}.",
         "batchAddedPartialByCategory_one": "{{count}} tempat yang ditemui ditambah pada {{date}}: {{names}}. Mengikut kategori: {{categories}}. Susunan menggunakan {{order}}.",
@@ -4116,6 +4210,7 @@
         "locationRequired": "Tetapkan titik mula perjalanan untuk menggunakan penapis jarak.",
         "moreFilters": "Lebih banyak penapis",
         "activeCount": "{{count}} penapis aktif",
+        "activeCount_one": "{{count}} penapis aktif",
         "promoted": "Promosi",
         "priceBands": {
           "all": "Semua harga",
@@ -4469,6 +4564,7 @@
         "requested": "Pengeluaran diminta dan dana dirizab",
         "submitted": "Pengeluaran yang diluluskan dihantar kepada penyedia",
         "callbackVerified": "Panggilan balik penyedia diterima dan tandatangan disahkan",
+        "statusConfirmed": "Keputusan bayaran disemak dengan penyedia",
         "ledgerSettled": "Lejar dompet diselesaikan"
       },
       "proof": {
@@ -4746,6 +4842,7 @@
     "phone": "Nombor telefon untuk pembayaran (tanpa pengesahan SMS)",
     "unavailable": "Pembayaran tetamu tidak tersedia buat sementara waktu.",
     "accessTitle": "Akses pesanan tetamu anda",
+    "linkFailed": "Pautan ini tidak dapat dibuka. Pautan mungkin telah tamat tempoh. Minta pautan baharu di bawah.",
     "recoveryHint": "Masukkan e-mel yang digunakan semasa pembayaran. Tambah nombor pesanan jika ada; pautan peribadi akan dihantar jika butiran sepadan.",
     "orderNumber": "Nombor pesanan (pilihan)",
     "emailLink": "Hantar pautan pesanan melalui e-mel",
@@ -4799,7 +4896,7 @@
     "CHECKOUT_HOLD_ACTIVE": "Item ini sedang dipegang oleh pembayaran yang belum diselesaikan. Selesaikan atau batalkan pesanan itu sebelum mengemas kini troli.",
     "CHECKOUT_PRICE_CHANGED": "Harga item berubah semasa menyediakan pembayaran. Semak dan sahkan jumlah baharu sebelum membayar.",
     "CHECKOUT_COMMITMENT_UNAVAILABLE": "Sesi pembayaran telah tamat tempoh atau kelayakan pembelian telah berubah. Semak pesanan sebelum membayar lagi.",
-    "BOOKING_CAPACITY_UNAVAILABLE": "Kapasiti slot masa ini tidak mencukupi. Pilih slot lain yang tersedia.",
+    "BOOKING_CAPACITY_UNAVAILABLE": "Slot masa ini tidak lagi tersedia. Sila pilih slot lain.",
     "BOOKING_SLOT_INVALID": "Slot masa ini tidak lagi tersedia. Kembali ke troli dan pilih slot lain.",
     "STAY_NIGHT_UNAVAILABLE": "Satu atau lebih malam penginapan tidak lagi tersedia. Kembali ke troli dan kemas kini tarikh anda.",
     "CART_ITEM_UNAVAILABLE": "Sesetengah item atau premis tidak lagi boleh menerima pesanan ini. Kembali ke troli untuk menyemak pilihan anda.",

@@ -2,6 +2,7 @@
 // EVERY API route in this domain MUST pass request body through .parse() or .safeParse()
 
 import { z } from 'zod';
+import { getMalaysiaTodayDate } from '@/lib/datetime/malaysia';
 import { databaseUuidSchema } from '@/lib/validation/schemas';
 import { TICKET_ENTRY_POLICIES } from '@/lib/tickets/product-ticket-policy';
 import { validateMalaysianPhone } from '@/lib/phone/normalize';
@@ -145,6 +146,13 @@ const vendorBusinessTypesSchema = z.array(
     { error: vendorRegisterKey('businessTypes', 'invalid') },
   );
 
+/** Empty is allowed; anything else must be a number customers can call. */
+function isContactPhone(phone: string): boolean {
+  return phone === '' || (/^[+()\d.\-\s]+$/.test(phone) && (
+    phone.startsWith('+') ? parseInternationalPhone(phone).ok : validateMalaysianPhone(phone)
+  ));
+}
+
 const vendorRegisterBaseSchema = z.object({
   name: z.string({ error: vendorRegisterKey('name', 'required') }).trim().min(2, { error: vendorRegisterKey('name', 'min') }).max(255, { error: vendorRegisterKey('name', 'max') }),
   vendorKind: z.enum(VENDOR_KINDS).default('shop'),
@@ -157,9 +165,7 @@ const vendorRegisterBaseSchema = z.object({
   contactName: z.string({ error: vendorRegisterKey('contactName', 'invalid') }).trim().max(255, { error: vendorRegisterKey('contactName', 'max') }).optional(),
   contactEmail: z.string({ error: vendorRegisterKey('contactEmail', 'invalid') }).trim().email({ error: vendorRegisterKey('contactEmail', 'format') }).max(255, { error: vendorRegisterKey('contactEmail', 'max') }).optional().or(z.literal('')),
   contactPhone: z.string({ error: vendorRegisterKey('contactPhone', 'invalid') }).trim().max(50, { error: vendorRegisterKey('contactPhone', 'max') }).refine(
-    (phone) => phone === '' || (/^[+()\d.\-\s]+$/.test(phone) && (
-      phone.startsWith('+') ? parseInternationalPhone(phone).ok : validateMalaysianPhone(phone)
-    )),
+    isContactPhone,
     { error: vendorRegisterKey('contactPhone', 'invalid') },
   ).optional(),
   businessAddress: z.string({ error: vendorRegisterKey('businessAddress', 'invalid') }).trim().max(500, { error: vendorRegisterKey('businessAddress', 'max') }).optional(),
@@ -304,21 +310,26 @@ const outletBadgeSlugsSchema = uniqueControlledSlugs(isOutletBadgeSlug, 3);
 const accommodationTypeSlugsSchema = uniqueControlledSlugs(isAccommodationPropertyTypeSlug, 7);
 const productTypeSlugsSchema = uniqueControlledSlugs(isProductTypeSlug, 9);
 
+/** Also shown by the outlet form in the reader's language. */
+export const CONTACT_PHONE_MESSAGE = 'Enter a phone number customers can call';
+export const POSTCODE_MESSAGE = 'Enter a 5-digit postcode';
+
 export const outletCreateSchema = z.object({
   name: z.string().trim().min(2).max(255),
   slug: slug.optional(),
   address: z.string().max(500).optional(),
   city: z.string().max(100).optional(),
   state: z.string().max(100).optional(),
-  postcode: z.string().max(20).optional(),
+  postcode: z.string().trim().max(20).regex(/^(?:\d{5})?$/, POSTCODE_MESSAGE).optional(),
   country: z.string().max(100).optional(),
   lat: z.number().min(-90).max(90).optional(),
   lng: z.number().min(-180).max(180).optional(),
-  phone: z.string().max(50).optional(),
+  phone: z.string().trim().max(50).refine(isContactPhone, CONTACT_PHONE_MESSAGE).optional(),
   email: z.string().email().max(255).optional().or(z.literal('')),
-  operatingHours: z.record(z.string(), z.object({
-    open: z.string(),
-    close: z.string(),
+  // Weekday keys hold the weekly hours; a date key ("2026-12-25") replaces that one day.
+  operatingHours: z.record(z.string().regex(/^(?:sun|mon|tue|wed|thu|fri|sat|\d{4}-\d{2}-\d{2})$/), z.object({
+    open: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM (24-hour)'),
+    close: z.string().regex(/^(?:(?:[01]\d|2[0-3]):[0-5]\d|24:00)$/, 'Use HH:MM (24-hour)'),
     closed: z.boolean().optional(),
     note: z.string().max(500).optional(),
   }).strict()).optional(),
@@ -486,12 +497,16 @@ export const slotUpdateSchema = z.object({
   capacity: z.number().int().min(1).max(10_000).optional(),
   priceOverride: rmMoney.nullable().optional(),
   status: z.enum(['available', 'full', 'cancelled', 'expired']).optional(),
-}).strict();
+  // false keeps the guests and takes the free places off sale; true puts them back.
+  onSale: z.boolean().optional(),
+}).strict().refine((data) => data.onSale === undefined || (data.capacity === undefined && data.status === undefined), {
+  message: 'Change sales separately from capacity or status', path: ['onSale'],
+});
 
 // ── Voucher ────────────────────────────────────────────────
 
 export const voucherCreateSchema = z.object({
-  code: z.string().trim().min(3).max(50).toUpperCase(),
+  code: z.string().trim().min(3).max(50).toUpperCase().regex(/^[A-Z0-9_-]+$/, 'Use letters, numbers, - or _ only'),
   name: z.string().trim().min(2).max(255),
   voucherType: z.enum(['percent', 'fixed', 'bogo']),
   discountValue: rmMoney.min(0.01).optional(),
@@ -520,6 +535,9 @@ export const voucherCreateSchema = z.object({
   if (data.validFrom && data.validUntil && new Date(data.validUntil) <= new Date(data.validFrom)) {
     context.addIssue({ code: z.ZodIssueCode.custom, message: 'Valid until must be after valid from', path: ['validUntil'] });
   }
+  if (data.maxUses && data.perCustomerLimit && data.perCustomerLimit > data.maxUses) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'The limit per customer cannot be higher than the total uses', path: ['perCustomerLimit'] });
+  }
 });
 
 export const voucherUpdateSchema = z.object({
@@ -540,11 +558,11 @@ export const voucherUpdateSchema = z.object({
   isActive: z.boolean().optional(),
 }).strict();
 
-export const priceRuleCreateSchema = z.object({
+const priceRuleFields = z.object({
   ruleType: z.enum(['date_range', 'group_size', 'weekend', 'peak', 'off_peak', 'bundle', 'tiered']),
   label: z.string().trim().min(2).max(100),
-  multiplier: z.number().finite().positive().max(100).optional(),
-  fixedAmount: rmMoney.optional(),
+  multiplier: z.number().finite().min(0.0001).max(9.9999).optional(),
+  fixedAmount: rmMoney.positive().optional(),
   validFrom: z.string().date().optional(),
   validUntil: z.string().date().optional(),
   minQuantity: z.number().int().min(1).max(999_999).optional(),
@@ -552,7 +570,20 @@ export const priceRuleCreateSchema = z.object({
   priority: z.number().int().min(-1000).max(1000).optional(),
 }).strict();
 
-export const priceRuleUpdateSchema = priceRuleCreateSchema.partial().extend({
+// Checkout applies a rule without dates every day, so a seasonal rule must say when it starts and ends.
+export const priceRuleCreateSchema = priceRuleFields.superRefine((rule, ctx) => {
+  const issue = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message });
+  if (rule.multiplier === undefined && rule.fixedAmount === undefined) issue('multiplier', 'Enter a multiplier or a fixed amount');
+  if (['date_range', 'peak', 'off_peak'].includes(rule.ruleType)) {
+    if (!rule.validFrom) issue('validFrom', 'Choose a start date');
+    if (!rule.validUntil) issue('validUntil', 'Choose an end date');
+  }
+  if (rule.validFrom && rule.validUntil && rule.validUntil < rule.validFrom) issue('validUntil', 'The end date must be on or after the start date');
+  if (['group_size', 'tiered'].includes(rule.ruleType) && (rule.minQuantity ?? 1) < 2) issue('minQuantity', 'Enter a minimum quantity of 2 or more');
+  if (rule.ruleType === 'bundle' && !rule.bundleProductIds?.length) issue('bundleProductIds', 'Choose at least one bundle product');
+});
+
+export const priceRuleUpdateSchema = priceRuleFields.partial().extend({
   isActive: z.boolean().optional(),
 }).strict();
 
@@ -607,7 +638,7 @@ export const contentReviewSchema = z.object({
 // Mirrors the vendor_event_promotions title/details CHECK constraints
 // (20260928030000). The Promote Event form reads these so the client blocks
 // the same inputs the server rejects.
-export const EVENT_PROMOTION_LIMITS = { titleMin: 3, titleMax: 120, detailsMin: 10, detailsMax: 2000 } as const;
+export const EVENT_PROMOTION_LIMITS = { titleMin: 3, titleMax: 120, detailsMin: 10, detailsMax: 2000, maxDays: 90 } as const;
 
 export const eventPromotionSubmitSchema = z.object({
   title: z.string().trim().min(EVENT_PROMOTION_LIMITS.titleMin).max(EVENT_PROMOTION_LIMITS.titleMax),
@@ -618,6 +649,13 @@ export const eventPromotionSubmitSchema = z.object({
 }).strict().refine(
   (data) => data.endDate >= data.startDate,
   { message: 'End date must be on or after the start date', path: ['endDate'] },
+).refine(
+  // The shop pays per day, so days that are already over can never be booked.
+  (data) => data.startDate >= getMalaysiaTodayDate(),
+  { message: 'start_in_past', path: ['startDate'] },
+).refine(
+  (data) => (Date.parse(data.endDate) - Date.parse(data.startDate)) / 86_400_000 < EVENT_PROMOTION_LIMITS.maxDays,
+  { message: 'too_many_days', path: ['endDate'] },
 );
 
 // Resubmit carries the same fields — the RPC only accepts them when the

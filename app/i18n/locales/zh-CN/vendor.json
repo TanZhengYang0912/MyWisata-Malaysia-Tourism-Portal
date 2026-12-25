@@ -127,7 +127,14 @@
       "teamMember": "商家团队成员",
       "eventVendor": "活动伙伴"
     },
-    "switchToCustomer": "切换顾客端"
+    "switchToCustomer": "切换顾客端",
+    "outletClosed": "店主已关闭这家分店，顾客看不到它，也不能下单。",
+    "suspended": {
+      "title": "您的店铺已被暂停",
+      "owner": "顾客目前看不到您的店铺，也无法下单。我们已将原因发送到您的邮箱。处理好之后，或需要协助时，请联系客服。",
+      "manager": "MYLawatan 已暂停此店铺，顾客目前看不到，也无法下单。请向店主了解详情。",
+      "support": "联系客服"
+    }
   },
   "navigation": {
     "Dashboard": "仪表板",
@@ -612,15 +619,36 @@
       "refunded": "已退款",
       "available": "可用",
       "full": "已满",
+      "sales_stopped": "已停售",
       "expired": "已过期",
       "confirmed": "已确认",
       "checked_in": "已签到",
+      "in_use": "部分已签到",
       "no_show": "未到场",
       "active": "启用",
       "inactive": "未启用",
       "archived": "已归档",
       "closed": "已关闭",
-      "scheduled": "已排期"
+      "scheduled": "已排期",
+      "draft": "草稿",
+      "pending_review": "审核中",
+      "pending_approval": "审核中",
+      "change_requested": "需要修改",
+      "changes_requested": "需要修改",
+      "rejected": "未通过",
+      "approved": "已通过",
+      "open": "进行中",
+      "processing": "处理中",
+      "failed": "失败",
+      "redeemed": "已核销",
+      "withdrawn": "已撤回",
+      "ended": "已结束",
+      "live": "进行中",
+      "upcoming": "即将开始",
+      "suspended": "已暂停",
+      "resolved": "已解决",
+      "in_progress": "进行中",
+      "paused": "已暂停"
     },
     "dashboard": {
       "title": "商家仪表板",
@@ -692,6 +720,7 @@
         "tasksSummary_other": "{{areas}}共 {{count}} 项任务",
         "areas_one": "{{count}} 个方面",
         "areas_other": "{{count}} 个方面",
+        "oldestItemsShown": "显示最早的 {{shown}} 件，共 {{total}} 件",
         "allCaughtUp": "全部处理完毕",
         "startTasks": "开始今天的任务",
         "needsAttention": "待处理",
@@ -834,7 +863,7 @@
       "paidOrders": "已付款订单",
       "activeOutletsMalaysia": "马来西亚活跃门店",
       "readingThisView": "阅读此视图：",
-      "readingDescription": "十二个月图表根据 Supabase 中已付款和已完成订单项计算。使用仪表板期间控件查看较短的运营窗口。",
+      "readingDescription": "十二个月图表根据已付款和已完成订单项计算。使用仪表板期间控件查看较短的运营窗口。",
       "eyebrow": "决策支持",
       "controls": {
         "period": "分析期间",
@@ -889,7 +918,8 @@
       "demandHeatmap": {
         "eyebrow": "需求分析",
         "title": "旅客什么时候下单",
-        "orders": "个订单",
+        "orderCount_one": "{{count}} 个订单",
+        "orderCount_other": "{{count}} 个订单",
         "less": "较少",
         "more": "较多"
       },
@@ -908,12 +938,15 @@
         "axisHint": "气泡大小代表评价数量。",
         "revenue": "收入",
         "units": "销量",
+        "unitCount_one": "{{count}} 销量",
+        "unitCount_other": "{{count}} 销量",
         "rating": "评分"
       },
       "outletPerformance": {
         "eyebrow": "门店表现",
         "title": "各门店贡献",
-        "orders": "个订单"
+        "orderCount_one": "{{count}} 个订单",
+        "orderCount_other": "{{count}} 个订单"
       },
       "customerSignal": {
         "eyebrow": "客户反馈",
@@ -961,13 +994,19 @@
       "checkInFailed": "无法登记预订。",
       "checkInTryAgain": "无法登记预订。请重试。",
       "checkedIn": "预订已成功登记。",
+      "closesNextDay": "次日",
+      "exceptionDateMissing": "请为每个特殊日子选择日期。",
+      "exceptionDateTwice": "同一个日期出现了两次，请只保留一个。",
       "cancelSlotConfirm": "取消此时段？",
+      "cancelSlotAction": "取消时段",
+      "keepSlotAction": "保留时段",
       "cancelSlotFailed": "无法取消时段。",
       "cancelSlotTryAgain": "无法取消时段。请重试。",
+      "cancelSlotHasBookings": "这个时段已有顾客预订，无法取消。您可以停止销售剩余名额。",
       "slotCancelled": "预订时段已取消。",
       "saveHoursFailed": "无法保存营业时间。",
-      "savedHoursMissing": "Supabase 未返回已保存的营业时间。",
-      "hoursSaved": "营业时间已保存到 Supabase。",
+      "savedHoursMissing": "无法确认营业时间是否已保存，请刷新后检查。",
+      "hoursSaved": "营业时间已保存。",
       "allChangesSaved": "所有更改已保存",
       "unsavedChanges": "尚未保存的更改",
       "editSchedule": "编辑时间表",
@@ -1004,7 +1043,7 @@
       "noEmail": "无电子邮箱",
       "experience": "体验",
       "quantityDate": "数量 {{quantity}} · {{date}}",
-      "noTime": "无时间",
+      "noTime": "任意日期",
       "bookingId": "预订编号",
       "copyBookingId": "复制预订编号 {{id}}",
       "bookingIdCopied": "预订编号 {{id}} 已复制。",
@@ -1013,8 +1052,14 @@
       "checkIn": "签到",
       "noMatches": "没有符合筛选条件的预约。",
       "reservationDetails": "预约详情",
-      "noDate": "无日期",
+      "noDate": "任意日期",
       "guests": "访客人数",
+      "oneGuest": "{{count}} 位访客",
+      "oneGuest_one": "{{count}} 位访客",
+      "oneGuest_other": "{{count}} 位访客",
+      "guestCount": "{{count}} 位访客",
+      "guestCount_one": "{{count}} 位访客",
+      "guestCount_other": "{{count}} 位访客",
       "status": "状态",
       "noEmailProvided": "未提供电子邮箱",
       "malaysiaOutlet": "马来西亚门店",
@@ -1028,7 +1073,7 @@
       "selectToEdit": "选择一个进行编辑",
       "selectToView": "选择一个进行查看",
       "weeklyHours": "每周营业时间",
-      "weeklyHoursDescription": "设置此门店的默认营业时间。更改将保存到 Supabase。",
+      "weeklyHoursDescription": "设置此门店的默认营业时间。",
       "weeklyHoursReadOnlyDescription": "查看此门店的默认营业时间。只有门店经理可以修改。",
       "saving": "正在保存…",
       "saveHours": "保存营业时间",
@@ -1087,7 +1132,23 @@
       "statusFilter": "预约状态",
       "ownerReadOnlyBannerTitle": "每周营业时间与节假日闭店由分店经理（Outlet Manager）维护",
       "ownerReadOnlyBannerBody": "您仍可在此查看预约、核销到店及管理预约时段；如需修改营业时间或节假日安排，请前往“分店管理”分配或使用分店经理账号。",
-      "manageOutletsCta": "前往门店管理"
+      "manageOutletsCta": "前往门店管理",
+      "sameOpenClose": "开门和关门时间相同。全天营业请填 00:00 至 00:00。",
+      "openAllDay": "24 小时营业",
+      "slotsOnClosedDays_one": "休息日（{{dates}}）还有 {{count}} 个时段可以预订。不开放的话，请在下面取消。",
+      "slotsOnClosedDays_other": "休息日（{{dates}}）还有 {{count}} 个时段可以预订。不开放的话，请在下面取消。",
+      "noReservationsYet": "还没有预订。",
+      "cancelSlotsConfirm_one": "取消 {{count}} 个时段？顾客将无法再预订。",
+      "cancelSlotsConfirm_other": "取消 {{count}} 个时段？顾客将无法再预订。有客人、已结束或已取消的时段会保留。",
+      "slotsCancelledSkipped": "已取消 {{updated}} 个。{{skipped}} 个保留，因为已有客人、已结束或早已取消。",
+      "stopSelling": "停止销售",
+      "stopSellingConfirm_one": "停止销售此场次？已预订的 {{count}} 位客人保留预订。",
+      "stopSellingConfirm_other": "停止销售此场次？已预订的 {{count}} 位客人保留预订。",
+      "resumeSelling": "重新售卖",
+      "sellingResumed": "剩余名额已重新开放预订。",
+      "resumeSellingFailed": "无法重新售卖这个时段，请重试。",
+      "sellingStopped": "此场次已停止销售。",
+      "stopSellingFailed": "无法停止销售。请核对客人数量后重试。"
     },
     "inbox": {
       "filter": {
@@ -1164,7 +1225,7 @@
       "passExpires": "有效期至 {{date}}",
       "voucherRedeemed": "优惠券已成功兑换。",
       "foodOrderKind": "餐食订单",
-      "foodOrderTitle": "餐食订单 #{{order}}",
+      "foodOrderTitle": "餐食订单 {{order}}",
       "vendor": "商家",
       "foodOrderFulfilled": "餐食订单已完成交付。",
       "foodOrderFulfilledWithItems": "餐食订单已交付：{{items}}。",
@@ -1214,13 +1275,15 @@
       "openReservations": "打开活动预订",
       "eventContextRequired": "请从活动预订页面打开此扫码器。",
       "eventPickupKind": "活动领取",
+      "eventTitle": "扫描活动取货码",
       "eventPickupTitle": "预订 {{order}}",
       "pickupDate": "领取日期",
       "retailPickupKind": "零售商品领取",
       "retailPickupCollected": "已成功交付 {{quantity}} 件商品。",
-      "retailPickupQuantity": "请一次交付此订单行的全部 {{quantity}} 件商品。",
+      "retailPickupQuantity_one": "请交付这件商品。",
+      "retailPickupQuantity_other": "请交付全部 {{count}} 件。",
       "confirmRetailPickup": "确认交付",
-      "orderReference": "订单 #{{order}}",
+      "orderReference": "订单 {{order}}",
       "eventPickups": "活动取货",
       "foodOrders": "餐食订单扫码",
       "allTimeNote": "累计",
@@ -1236,9 +1299,54 @@
       "customerPassConfirmed_one": "已成功从客户通行码核销 {{count}} 项。",
       "customerPassConfirmed_other": "已成功从客户通行码核销 {{count}} 项。",
       "customerPassPartialSuccess": "已核销 {{succeeded}} 项，另有 {{failed}} 项需要重试。",
-      "uncertainOutcomeVerify": "核销请求中断，无法确认结果。请重新扫码或查看核销记录后再试。"
+      "uncertainOutcomeVerify": "核销请求中断，无法确认结果。请重新扫码或查看核销记录后再试。",
+      "sessionTime": "预订时间",
+      "verified": "已核销",
+      "otherDay": "这张票不是今天的，入场前请先和客人确认。",
+      "errors": {
+        "INVALID_TICKET": "这张票在这里无效。",
+        "TICKET_NOT_YET_VALID": "还太早。预订时间前 1 小时才能核销。{{time}}",
+        "TICKET_FULLY_REDEEMED": "这张票已经用过了。",
+        "TICKET_EXPIRED": "这张票已过期。",
+        "TICKET_UNAVAILABLE": "这张票目前无效。",
+        "BOOKING_SLOT_UNAVAILABLE": "预订的时段已不存在。",
+        "ORDER_NOT_PAID": "这张订单还没付款。",
+        "REFUND_ACTIVE": "顾客已申请退款，请不要交付。",
+        "CUSTOMER_PASS_EMPTY": "这里没有可以领取的项目了，订单可能已经交付。",
+        "CUSTOMER_PASS_EXPIRED": "顾客通行码已过期，请顾客刷新 My Pass。",
+        "INVALID_CUSTOMER_PASS": "顾客通行码无效。",
+        "INVALID_ORDER_CODE": "订单码无效。",
+        "INVALID_FOOD_ORDER": "这个餐饮订单码在这家分店无效。",
+        "FOOD_ORDER_FULFILLED": "这张餐饮订单已经领取。",
+        "FOOD_ORDER_NOT_FOUND": "这张订单没有这家分店的餐点。",
+        "INVALID_RETAIL_PICKUP": "取货码无效。",
+        "RETAIL_PICKUP_COLLECTED": "这件商品已经领取。",
+        "RETAIL_PICKUP_UNAVAILABLE": "这件商品不能领取。",
+        "VOUCHER_UNAVAILABLE": "优惠券已使用，或不能在店内使用。",
+        "VOUCHER_NOT_STARTED": "优惠券还没开始。",
+        "VOUCHER_EXPIRED": "优惠券已过期。",
+        "INVALID_CODE": "这不是有效的 MYLawatan 码。",
+        "FORBIDDEN": "这个码属于另一家分店或商家。",
+        "OUTLET_REQUIRED": "请先选择分店再扫码。",
+        "DB_ERROR": "暂时无法核对，请再试一次。",
+        "FOOD_ORDER_REFUND_PAUSED": "顾客已申请退款，请不要交付。",
+        "RETAIL_PICKUP_REFUND_PAUSED": "顾客已申请退款，请不要交付。",
+        "EVENT_PICKUP_REFUND_PAUSED": "顾客已申请退款，请不要交付。",
+        "VOUCHER_QR_REQUIRED": "请顾客打开此优惠券并出示二维码。"
+      }
     },
     "redemptions": {
+      "csv": {
+        "type": "类型",
+        "time": "时间",
+        "outlet": "门店",
+        "item": "项目",
+        "code": "代码",
+        "details": "详情",
+        "customer": "顾客",
+        "email": "顾客邮箱",
+        "staff": "员工"
+      },
       "eyebrow": "门店核销",
       "title": "核销与扫码记录",
       "loadFailed": "无法加载核销记录。",
@@ -1251,6 +1359,19 @@
       "kindRetailPickup": "零售商品领取",
       "kindEventPickup": "活动领取",
       "kindFoodOrder": "餐食订单扫码",
+      "details": {
+        "entries_one": "已入场 {{count}} 人次",
+        "entries_other": "已入场 {{count}} 人次",
+        "quantity": "数量：{{quantity}}",
+        "collected": "已领取",
+        "dineIn": "堂食",
+        "takeaway": "打包",
+        "food": "餐食",
+        "scanned_one": "已扫 {{count}} 件",
+        "scanned_other": "已扫 {{count}} 件",
+        "off": "减 {{value}}",
+        "buyGet": "买 {{buy}} 送 {{free}}"
+      },
       "staffNotRecorded": "未记录",
       "filteredCount_one": "{{count}} 条记录",
       "filteredCount_other": "{{count}} 条记录",
@@ -1300,6 +1421,7 @@
     "orders": {
       "preparing": "准备中",
       "scanToFulfil": "扫码后履约",
+      "checkInToFulfil": "办理入场后完成",
       "csv": {
         "orderId": "订单编号",
         "customer": "顾客",
@@ -1327,6 +1449,9 @@
       "additionalGuests": "其他入住人",
       "adults": "成人数",
       "estimatedArrival": "预计抵达时间",
+      "stayDates": "入住日期",
+      "stayNights_one": "{{count}} 晚",
+      "stayNights_other": "{{count}} 晚",
       "specialRequest": "特别要求",
       "arrivalLabels": {
         "unknown": "未填写",
@@ -1419,7 +1544,9 @@
         "legendSubtitle": "已完成 {{completed}} / {{total}} 单",
         "segmentRatio": "{{value}} 单（{{percent}}%）",
         "liveDotNote": "金额左侧圆点：有待处理订单时显示琥珀色，全部正常时显示青绿色。"
-      }
+      },
+      "refundReview": "已申请退款",
+      "refundReviewHint": "顾客已申请退款。MYLawatan 作出决定前，请不要交付任何商品。"
     },
     "outlets": {
       "loading": "正在加载 Outlet",
@@ -1510,6 +1637,17 @@
       "discardChanges": "放弃修改"
     },
     "products": {
+      "csv": {
+        "id": "商品编号",
+        "name": "名称",
+        "type": "类型",
+        "outlet": "门店",
+        "price": "基本价格 (RM)",
+        "stock": "库存",
+        "booking": "预订",
+        "digital": "数字产品",
+        "status": "状态"
+      },
       "loadFailed": "无法加载产品",
       "restoreFailed": "无法恢复商品。",
       "restoreTryAgain": "无法恢复商品。请重试。",
@@ -1529,6 +1667,7 @@
       "restoreSelected": "恢复所选项",
       "resultCount": "目录中有 {{count}} 个商品",
       "perPage": "每页 {{count}} 个",
+      "empty": "还没有商品。",
       "noMatches": "没有符合筛选条件的商品。",
       "selectCurrentPage": "选择当前页",
       "listingColumn": "商品",
@@ -1618,7 +1757,10 @@
       "ownerReadOnlyBannerTitle": "价格和库存由门店经理管理",
       "ownerReadOnlyBannerBody": "你可以编辑名称、介绍、照片、标签和分类。要更改价格、库存或款式，请从门店使用门店经理账号。",
       "manageOutletsCta": "管理门店与店长",
-      "ownerHeaderDescription": "跨分店查看商品目录，并挑选最多 4 款首页精选商品。"
+      "ownerHeaderDescription": "跨分店查看商品目录，并挑选最多 4 款首页精选商品。",
+      "reviewNote": "审核意见：{{note}}",
+      "sharedListing": "这个商品也在其他门店销售。如果只想停止在本店销售，请把库存改成 0，或取消本店的时段。",
+      "sharedContent": "这个商品也在其他门店销售。在这里只能改本店的价格、库存和价格规则。"
     },
     "profile": {
       "loading": "正在加载商家资料…",
@@ -1632,6 +1774,7 @@
       "saving": "正在保存…",
       "saved": "刚刚已保存",
       "saveFailed": "无法保存商家资料",
+      "slugInvalid": "页面网址只能使用小写字母、数字和连字符，例如 my-shop。",
       "saveChanges": "保存更改",
       "businessIdentity": "企业身份",
       "businessName": "企业名称",
@@ -1739,6 +1882,11 @@
       "approved": "优惠券已批准，正在等待 Super Admin 最终审核。",
       "rejected": "优惠券已拒绝。",
       "awaitingVendorApproval": "正在等待 Vendor Owner 审核。",
+      "review": "审核",
+      "reviewVoucher": "审核 {{code}}",
+      "rejectReason": "为什么拒绝这张优惠券？分店经理会看到。",
+      "rejectedBecause": "原因：{{reason}}",
+      "approvedLive": "优惠券已批准，顾客现在可以使用。",
       "awaitingSuperAdminReview": "Vendor Owner 已批准，正在等待 Super Admin 审核。",
       "approve": "批准",
       "reject": "拒绝",
@@ -1754,7 +1902,6 @@
       "uploadFailed": "CSV 上传失败",
       "uploadCheckFailed": "CSV 上传失败。请检查文件后重试。",
       "uploadTryAgain": "CSV 上传失败。请重试。",
-      "failedRows": "失败行：{{details}}",
       "uploadedForReview": "已上传 {{count}} 张优惠券，等待商家所有者审批。",
       "generatedCodes": "已使用前缀 {{prefix}} 生成 {{count}} 个代码。",
       "uploaded": "已上传 {{count}} 张优惠券。",
@@ -1845,7 +1992,7 @@
       },
       "statuses": {
         "all": "全部",
-        "pending_review": "等待总部审核",
+        "pending_review": "等待商家老板审核",
         "active": "启用",
         "scheduled": "已排期",
         "inactive": "未启用",
@@ -1873,7 +2020,10 @@
       "statusFilter": "优惠券状态",
       "bestVoucherSummary": "使用 {{count}} 次 · 销售 RM{{revenue}} · 折扣 RM{{discount}} · 净影响 RM{{impact}}",
       "bestVoucherSummary_one": "使用 {{count}} 次 · 销售 RM{{revenue}} · 折扣 RM{{discount}} · 净影响 RM{{impact}}",
-      "bestVoucherSummary_other": "使用 {{count}} 次 · 销售 RM{{revenue}} · 折扣 RM{{discount}} · 净影响 RM{{impact}}"
+      "bestVoucherSummary_other": "使用 {{count}} 次 · 销售 RM{{revenue}} · 折扣 RM{{discount}} · 净影响 RM{{impact}}",
+      "noValidRows": "没有创建任何优惠券。",
+      "rejectReasonRequired": "请填写原因，让门店经理知道要改什么。",
+      "failedRow": "第 {{row}} 行：{{issues}}"
     },
     "settlement": {
       "loadFailed": "无法加载订单收入，您的余额不受影响。",
@@ -1900,7 +2050,7 @@
       "eventFee": "活动",
       "floorApplied": "覆盖推荐奖励",
       "yourFee": "您的平台费用",
-      "tierSales": "您最近 90 天的销售额：{{amount}}。",
+      "tierSales": "您最近 90 天的销售额：{{amount}}（每晚更新）。",
       "tierNext": "再销售 {{amount}} 即可升至 {{tier}}。",
       "tierTop": "您已处于最高等级。",
       "tierPinned": "您的等级由平台团队设定。",
@@ -1948,7 +2098,7 @@
       "amountColumn": "金额",
       "moneyAdded": "资金存入",
       "moneyMovedOut": "资金转出",
-      "orderReference": "订单 #{{id}}",
+      "orderReference": "订单 {{id}}",
       "withdrawalReference": "提现 #{{id}}",
       "walletLedger": "钱包账目",
       "payoutInformation": "付款信息",
@@ -1981,6 +2131,17 @@
         "earnings": "收益",
         "withdrawals": "提现"
       },
+      "systemNote": {
+        "saleHeld": "销售款已入账，暂时保留",
+        "saleReleased": "销售款已转入可用余额",
+        "saleRefunded": "订单已退款，款项已扣回",
+        "eventFee": "活动推广费",
+        "referralFee": "此订单的推荐费",
+        "referralFeeReturned": "推荐费已退回",
+        "withdrawalRequested": "已为您的提现预留",
+        "withdrawalReturned": "提现款项已退回余额",
+        "withdrawalPaid": "提现已支付"
+      },
       "transactionType": {
         "topup": "钱包充值",
         "spend": "购买",
@@ -1993,7 +2154,8 @@
         "earnings_reverse": "待结算收益已撤销",
         "refund": "退款",
         "adjustment_credit": "余额调整",
-        "adjustment_debit": "余额调整"
+        "adjustment_debit": "余额调整",
+        "event_promotion_payment": "活动推广费"
       },
       "activeCount_one": "{{count}} 个活跃",
       "activeCount_other": "{{count}} 个活跃",
@@ -2078,6 +2240,9 @@
         "details": "请用至少 10 个字符描述活动。",
         "datesRequired": "请在日历上选择推广的开始和结束日期。",
         "datesOrder": "结束日期不能早于开始日期。",
+        "datesPassed": "开始日期已过，请选择今天或之后的日期。",
+        "datesTooLong": "推广最长 90 天。",
+        "approvedDatesPassed": "日期已过。请选择新日期，我们会重新审核。",
         "titleDuplicate": "您在这些日期已有同名活动推广。"
       },
       "submitError": "无法提交活动推广。",
@@ -2115,7 +2280,8 @@
         "editAndResubmit": "修改并重新提交",
         "pay": "付款",
         "modify": "修改"
-      }
+      },
+      "pausedNote": "MYLawatan 已暂停此推广，顾客暂时看不到它。如有疑问，请联系客服。"
     },
     "announcements": {
       "title": "公告",
@@ -2144,7 +2310,7 @@
       "readStatus": "已读。",
       "unreadStatus": "未读。",
       "noVendor": "此会话未找到商家账户。",
-      "backToInbox": "返回收件箱",
+      "backToInbox": "返回公告",
       "notFound": "未找到该公告。",
       "viewEvent": "查看活动",
       "columns": {
@@ -2154,7 +2320,8 @@
       },
       "all": "全部",
       "unreadOnly": "仅看未读",
-      "openFullPage": "打开完整页面"
+      "openFullPage": "打开完整页面",
+      "allRead": "所有公告都已读。"
     },
     "events": {
       "phase": {
@@ -2182,6 +2349,9 @@
       "uploadError": "无法上传图片。",
       "posterRequired": "请先上传摊位图片再提交。",
       "productsRequired": "请先添加至少一件商品再提交。",
+      "productNotOnSale": "其中一件商品已停止销售，请移除后再试。",
+      "productNameRequired": "请输入新商品的名称。",
+      "productPriceInvalid": "请输入 RM0 至 RM999,999.99 之间的价格。",
       "submitError": "无法提交注册。",
       "submitSuccess": "注册已提交审核。",
       "resubmitSuccess": "注册已重新提交审核。",
@@ -2352,7 +2522,8 @@
         "restored": "{{name}} 已恢复扫码权限",
         "declineConfirm": "拒绝 {{name}}？除非你恢复，否则对方无法在这个摊位扫码。"
       },
-      "stallEnded": "这个摊位已结束。"
+      "stallEnded": "这个摊位已结束。",
+      "pausedNote": "主办方已暂停新预订，已有的预订仍然有效。"
     },
     "eventOrders": {
       "title": "活动预订",
@@ -2441,8 +2612,38 @@
   "address": {
     "manualEntryHint": "您仍然可以手动输入地址。",
     "placeholder": "开始输入地址…",
-    "poweredByNominatim": "地址建议由公共 Nominatim 提供",
-    "serviceUnavailable": "本地地址服务不可用。"
+    "poweredBy": "地址资料 © openrouteservice、OpenStreetMap 贡献者",
+    "serviceUnavailable": "暂时无法提供地址建议。"
+  },
+  "formErrors": {
+    "contactPhone": "请输入顾客可以拨打的电话号码，例如 012-345 6789。",
+    "postcode": "请输入 5 位数邮编。",
+    "bogoRequired": "请选择商品，并填写购买数量和赠送数量。",
+    "bookingUnsupported": "只有活动、体验和服务可以设定预约时段。",
+    "capacityNeeded": "请填写每个时段可接待的人数。",
+    "choose": "请选择一项。",
+    "coverNeeded": "请先添加封面图片。",
+    "dateTime": "请选择日期和时间。",
+    "discountRequired": "请输入折扣。",
+    "downloadNeeded": "请添加顾客要下载的文件。",
+    "email": "请输入正确的电邮地址。",
+    "endAfterStart": "结束时间必须晚于开始时间。",
+    "invalid": "请检查此项。",
+    "maxNumber": "请输入 {{max}} 或以下。",
+    "minNumber": "请输入 {{min}} 或以上。",
+    "number": "请输入数字。",
+    "percentRange": "请输入 0.01 至 100 的百分比。",
+    "priceRequired": "价格至少 RM0.01。",
+    "required": "请填写此项。",
+    "stockNeeded": "请先填写库存。",
+    "tooLong": "不能超过 {{max}} 个字。",
+    "tooMany": "最多选择 {{max}} 项。",
+    "tooShort": "请至少输入 {{min}} 个字。",
+    "twoDecimals": "最多两位小数。",
+    "url": "请输入以 https:// 开头的完整链接。",
+    "wholeNumber": "请输入整数。",
+    "voucherCode": "只能使用英文字母、数字、- 或 _。",
+    "perCustomerLimit": "每位顾客的上限不能高于总使用次数。"
   },
   "assistant": {
     "applyDraft": "应用草稿",
@@ -2559,7 +2760,8 @@
       "top": "顶部",
       "useImage": "使用图片",
       "maxImages_one": "最多 {{count}} 张图片。",
-      "maxImages_other": "最多 {{count}} 张图片。"
+      "maxImages_other": "最多 {{count}} 张图片。",
+      "linkInvalid": "请填写网址、电话 (tel:)、邮箱 (mailto:) 或 #版块 链接。"
     },
     "lastPublished": "上次发布于 {{date}}",
     "livePreview": "实时预览",
@@ -2592,7 +2794,7 @@
           "label": "文本"
         },
         "image_text": {
-          "label": "照片"
+          "label": "照片与故事"
         },
         "product_grid": {
           "label": "商品卡片"
@@ -2654,7 +2856,8 @@
       "mobile": "移动端 390px"
     },
     "sectionCount_one": "{{count}} 个区块",
-    "sectionCount_other": "{{count}} 个区块"
+    "sectionCount_other": "{{count}} 个区块",
+    "linkInvalidPublish": "有按钮或视频的链接无法打开，请改正后再发布。"
   },
   "media": {
     "digitalAssetUploaded": "数字资产已上传。",
@@ -2674,6 +2877,7 @@
     "hotelPendingReview": "已提交审核。在管理员批准修改之前，您的酒店会继续以目前的资料显示。",
     "foodServiceModes": "餐食服务方式",
     "foodServiceModesHint": "顾客结账时会从已启用的方式中选择一种。",
+    "checkFields": "有些资料需要更正后才能保存。",
     "foodServiceModeRequired": "至少启用一种餐食服务方式。",
     "dine_in": "堂食",
     "takeaway": "打包",
@@ -2686,7 +2890,7 @@
     },
     "addTitle": "添加门店",
     "address": "地址",
-    "addressHint": "选择建议以填写城市、州、邮编和地图坐标。",
+    "addressHint": "选择建议即可填写城市、州属和地图位置。",
     "addressPlaceholder": "搜索马来西亚地址…",
     "autoWelcome": "自动发送欢迎语",
     "city": "城市",
@@ -2730,6 +2934,7 @@
     "inviteCreated": "门店经理邀请已创建。",
     "inviteExisting": "已为此 MYLawatan 账户创建邀请。",
     "inviteFailed": "无法创建邀请。",
+    "ownerEmail": "请填别人的邮箱。您是老板，本来就能管理这个门店。",
     "inviteHint": "经理需先使用此电子邮箱接受邀请，才能获得此门店的访问权限。",
     "inviting": "正在邀请…",
     "linkCopied": "邀请链接已复制。",
@@ -2755,9 +2960,15 @@
     "inviteTitle": "邀请经理"
   },
   "pricing": {
+    "amountRequired": "请输入倍数或大于 0 的固定金额。",
+    "datesOrder": "结束日期不能早于开始日期。",
+    "datesRequired": "请选择开始和结束日期。",
+    "quantityRequired": "最低数量必须是 2 或以上。",
+    "validFrom": "开始日期",
+    "validUntil": "结束日期",
     "add": "添加定价规则",
     "addFailed": "无法添加定价规则。",
-    "added": "定价规则已添加并提交审核。",
+    "added": "定价规则已添加。",
     "adding": "正在添加…",
     "bundle": "组合包",
     "bundleItems": "{{count}} 个组合商品",
@@ -2822,6 +3033,7 @@
     "outletPrice": "门店价格"
   },
   "productForm": {
+    "categories": { "food": "美食", "activity": "活动", "accommodation": "住宿", "retail": "零售" },
     "addTitle": "添加商品",
     "aiDeferred": "AI 建议已延后。",
     "aiCategoryUnavailable": "不是目录中的类别，请手动选择。",
@@ -2834,6 +3046,9 @@
     "stockQuantityPlaceholder": "请输入真实库存数量",
     "basePrice": "基础价格（RM）*",
     "capacityHint": "保存后可从预订页面创建准确的时间段。",
+    "roomCount": "这种房型的房间数 *",
+    "roomCountHint": "每晚最多可被预订的房间数。",
+    "offlineUntilApproved": "这个商品正在销售。保存这些更改后会先下架，等管理员批准才重新上架。要继续吗？",
     "capacityPlaceholder": "例如 12",
     "category": "类别",
     "categoryInvalid": "请选择有效的类别。",
@@ -2927,7 +3142,8 @@
     "published": "已发布",
     "title": "店铺页面",
     "viewPublicShop": "查看公开店铺",
-    "openOutletStudio": "打开门店工作台"
+    "openOutletStudio": "打开门店工作台",
+    "closed": "已关闭"
   },
   "slotForm": {
     "add": "添加时间段",
@@ -2944,7 +3160,9 @@
     "selectOutlet": "选择门店…",
     "selectProduct": "选择商品…",
     "startsAt": "开始时间 *",
-    "title": "添加预订时间段"
+    "title": "添加预订时间段",
+    "alreadyExists": "这个活动在该时间已经有时段了。",
+    "inPast": "请选择将来的时间。"
   },
   "variants": {
     "add": "添加变体",
@@ -2973,7 +3191,14 @@
     "reservedShort": "已预留",
     "reservedQuantity": "（已预留 {{quantity}}）",
     "setDefault": "设为默认",
-    "title": "变体与库存"
+    "title": "变体与库存",
+    "nameRequired": "请填写名称。",
+    "nameTaken": "这个商品已经有同名的变体。",
+    "lastVariant": "商品至少要保留一个变体。请改为归档整个商品。",
+    "archivedTitle": "已归档",
+    "restore": "恢复",
+    "restored": "变体已恢复。",
+    "restoreFailed": "无法恢复变体。"
   },
   "actions": {
     "apply": "应用",
@@ -2988,6 +3213,7 @@
     "export": "导出",
     "exportCsv": "导出 CSV",
     "exportReadableCsv": "导出可读 CSV",
+    "exportFailed": "导出未完成，请重试。",
     "refresh": "刷新",
     "moreActions": "更多操作",
     "tryAgain": "重试",
@@ -3096,6 +3322,9 @@
     }
   },
   "transactions": {
+    "productAndMore": "{{name}} 及另外 {{count}} 项",
+    "productAndMore_one": "{{name}} 及另外 {{count}} 项",
+    "productAndMore_other": "{{name}} 及另外 {{count}} 项",
     "action": "操作",
     "close": "关闭",
     "empty": "此期间没有找到交易。",
@@ -3117,6 +3346,8 @@
       "processing": "处理中",
       "mixed": "状态不一致",
       "not_recorded": "无支付记录",
+      "refunded": "已退款",
+      "cancelled": "已取消",
       "other": "未核实"
     },
     "paymentModes": {
@@ -3135,7 +3366,8 @@
       "bank_transfer": "银行转账",
       "other": "其他支付渠道",
       "mixed": "多个支付渠道",
-      "unknown": "未知渠道"
+      "unknown": "未知渠道",
+      "wallet": "MYLawatan 钱包"
     },
     "quantityAndLines": "数量：{{quantity}} · {{count}} {{lineLabel}}",
     "recentOrder": "最近订单",
@@ -3277,7 +3509,7 @@
       "assignedOutlet": "已分配门店",
       "applicableProduct": "适用产品",
       "auto": "自动",
-      "bogoExample": "示例：买一送一会将赠品应用于购物车中的每个完整合资格组合。",
+      "bogoExample": "例如：买 2 送 1，顾客放 3 件进购物车，只付 2 件的钱。",
       "buyGet": "买 {{buy}} 件，送 {{free}} 件",
       "buyOneGetOne": "买一送一（BOGO）",
       "buyOneGetOneShort": "BOGO",
@@ -3341,7 +3573,7 @@
       "addRow": "添加行",
       "allOutlets": "所有门店",
       "allProducts": "所有产品",
-      "apiValidationNotice": "上传 API 会在创建未启用优惠券供管理员审核前，再次检查重复代码、UUID 所有权、日期、限制、BOGO 要求和行级错误。",
+      "apiValidationNotice": "优惠券送审前，会再次检查代码、日期、限制和每一行内容。",
       "attentionCount": "{{count}} 项需要处理",
       "auto": "自动",
       "autoGenerated": "自动生成",
@@ -3414,7 +3646,20 @@
       "blankCodesCount_one": "{{count}} 个空代码",
       "blankCodesCount_other": "{{count}} 个空代码",
       "generatedPreview_one": "生成代码预览 · {{count}} 个代码",
-      "generatedPreview_other": "生成代码预览 · {{count}} 个代码"
+      "generatedPreview_other": "生成代码预览 · {{count}} 个代码",
+      "issues": {
+        "codeMissing": "请填写代码，或填写代码前缀。",
+        "codeTwice": "此文件中有重复的代码。",
+        "codeTaken": "此代码已被使用，请换一个。",
+        "dateFormat": "请填写真实日期，格式如 2027-01-31。",
+        "datePast": "此日期已经过去。",
+        "outletScope": "您只能为自己的门店创建优惠券。",
+        "outletUnknown": "此门店不属于您的商家。",
+        "productUnknown": "此商品不属于您的商家。",
+        "productNotSold": "所选门店没有销售此商品。"
+      },
+      "codeNeeded": "请填写代码，或开启自动生成代码。",
+      "prefixNeeded": "请为空白代码填写 2 至 20 个字母或数字的前缀。"
     }
   },
   "strictMigration": {
@@ -3432,7 +3677,9 @@
     "colorPicker": {
       "hue": "色相",
       "opacity": "不透明度",
-      "hex": "HEX"
+      "hex": "HEX",
+      "select": "选择{{color}}",
+      "openCustom": "打开自定义颜色：{{name}}"
     },
     "toolbar": {
       "moveUp": "上移",
@@ -3608,8 +3855,125 @@
       "emptySection": "空白分节 — 将区块拖到此处或按 <keycap>/</keycap> 快速插入",
       "addBlock": "添加区块",
       "newSection": "+ 新建分节",
-      "quickInsertBlock": "快速插入区块"
+      "quickInsertBlock": "快速插入区块",
+      "resizeWidth": "调整“{{block}}”的宽度",
+      "resizeHeight": "调整“{{block}}”的高度",
+      "resizeBoth": "调整“{{block}}”的宽度和高度",
+      "blockActions": "“{{block}}”操作"
     },
-    "backToOutlets": "返回门店列表"
+    "backToOutlets": "返回门店列表",
+    "labels": {
+      "hero_banner": "主横幅",
+      "photo_card": "照片卡片",
+      "photo_story": "照片与故事",
+      "gallery": "图库",
+      "rich_text": "文本",
+      "short_video": "短视频",
+      "product_showcase": "商品展示",
+      "voucher_banner": "优惠券横幅",
+      "smart_cta": "行动按钮",
+      "quick_action_bar": "快捷操作栏",
+      "hours_policies": "营业时间与须知",
+      "amenities": "设施",
+      "map_location": "地图与位置",
+      "traveller_reviews": "旅客评价",
+      "social_proof": "口碑数据",
+      "faq_accordion": "常见问题",
+      "spacer": "留白",
+      "divider": "分隔线",
+      "announcement_pill": "公告标签",
+      "outlet_introduction": "门店介绍",
+      "unsupported_block": "不支持的区块",
+      "block": "区块",
+      "story_media": "故事与媒体",
+      "commerce": "销售",
+      "destination_trust": "位置与信任",
+      "utilities": "排版工具",
+      "blocks": "区块",
+      "templates": "模板",
+      "theme": "主题",
+      "content": "内容",
+      "style": "样式",
+      "modern_sans": "现代无衬线体",
+      "clean_geometric_hospitality": "干净利落的几何风格",
+      "resort_editorial_serif": "度假村衬线体",
+      "warm_luxury_editorial_headings": "温暖精致的杂志风标题",
+      "resort_editorial": "度假村杂志风",
+      "calm_serif_storytelling_paired_with_generous_photo_framing_and_stay_details": "沉稳的衬线字体讲故事，配大幅照片和住宿详情。",
+      "bento_grid_pro": "便当格 Pro",
+      "balanced_12_column_bento_layout_highlighting_offers_gallery_and_quick_actions": "均衡的 12 栏便当格布局，突出优惠、图库和快捷操作。",
+      "deal_booking_first": "优惠与预订优先",
+      "puts_vouchers_featured_experiences_and_direct_whatsapp_booking_right_up_top": "把优惠券、精选体验和 WhatsApp 预订放在最上面。",
+      "gallery_showcase": "图库展示",
+      "visual_first_storefront_celebrating_photography_atmosphere_and_guest_reviews": "以图片为主的店面，展示照片、氛围和客人评价。",
+      "start_from_scratch": "从零开始",
+      "clean_canvas_with_a_ready_hero_and_one_story_block_so_you_can_build_freely": "干净画布，只有主横幅和一个故事区块，可自由搭建。",
+      "story_photo_split": "故事 + 照片对半",
+      "side_by_side_6_6_editorial_copy_and_featured_photo": "文字与主打照片左右各半（6 + 6）。",
+      "voucher_cta_strip": "优惠券 + 行动按钮",
+      "8_4_conversion_band_pairing_a_voucher_offer_with_a_booking_button": "优惠券搭配预订按钮（8 + 4）。",
+      "trust_trio_4_4_4": "信任三件套（4 + 4 + 4）",
+      "three_equal_cards_for_hours_map_location_and_traveller_reviews": "营业时间、地图位置和旅客评价三张等宽卡片。",
+      "left": "靠左",
+      "center": "居中",
+      "right": "靠右",
+      "collage": "拼图",
+      "swipe": "滑动",
+      "carousel": "轮播",
+      "auto": "自动",
+      "compact": "紧凑",
+      "tall": "加高",
+      "solid": "实色",
+      "gradient": "渐变",
+      "photo": "照片",
+      "none": "无",
+      "dark": "深色",
+      "light": "浅色",
+      "bordered": "有边框",
+      "borderless": "无边框",
+      "elevated": "带阴影",
+      "outline": "描边",
+      "link": "文字链接",
+      "opening_hours": "营业时间",
+      "address": "地址",
+      "phone": "电话",
+      "review_quote": "评价引文",
+      "change_photo_shop_library": "更换照片（店铺图库）",
+      "choose_from_shop_library": "从店铺图库选择",
+      "auto_top": "自动热门",
+      "manual_pick": "手动选择",
+      "dark_surface_white_text": "深色底 · 白字",
+      "light_surface": "浅色底",
+      "change_background_photo": "更换背景照片",
+      "choose_background_photo": "选择背景照片",
+      "fill_cover": "填满",
+      "fit_contain": "完整显示",
+      "full": "全宽",
+      "half": "一半",
+      "bento": "便当格",
+      "split": "左右分栏",
+      "coastal_dawn": "海岸晨光",
+      "warm_linen": "暖亚麻",
+      "navy_silk": "深蓝丝绸",
+      "forest_mist": "森林薄雾",
+      "midnight_slate": "午夜石板",
+      "sunset_sand": "落日沙滩",
+      "pure_white": "纯白",
+      "warm_ivory": "暖象牙白",
+      "mist_gray": "雾灰",
+      "warm_sand": "暖沙色",
+      "ice_blue": "冰蓝",
+      "brand_navy": "品牌深蓝",
+      "deep_slate": "深石板灰",
+      "charcoal": "炭黑",
+      "pine_green": "松绿",
+      "hospitality": "住宿",
+      "popular": "热门",
+      "conversion": "促成下单",
+      "visual": "以图为主",
+      "minimal": "简约"
+    },
+    "columnCount_other": "{{count}} 栏",
+    "columnCount_one": "{{count}} 栏"
   }
 }

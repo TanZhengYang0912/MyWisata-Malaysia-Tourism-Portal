@@ -4,6 +4,8 @@ import { useCallback, useRef, useState } from "react";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import interactionPlugin from "@fullcalendar/interaction";
+import msLocale from "@fullcalendar/core/locales/ms";
+import zhLocale from "@fullcalendar/core/locales/zh-cn";
 import type { DateClickArg } from "@fullcalendar/interaction";
 import type { DatesSetArg, DayCellContentArg } from "@fullcalendar/core";
 import { useTranslation } from "react-i18next";
@@ -141,6 +143,9 @@ export function EventPromotionAvailabilityCalendar({ vendorId, startDate, endDat
       <FullCalendar
         plugins={[dayGridPlugin, interactionPlugin]}
         initialView="dayGridMonth"
+        locales={[msLocale, zhLocale]}
+        locale={locale === "zh-CN" ? "zh-cn" : locale}
+        firstDay={0}
         dateClick={handleDateClick}
         datesSet={handleDatesSet}
         dayCellClassNames={dayCellClassNames}

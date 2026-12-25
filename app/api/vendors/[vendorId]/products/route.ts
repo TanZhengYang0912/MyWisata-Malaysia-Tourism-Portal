@@ -6,11 +6,12 @@ import { resolveProductModerationState } from '@/lib/vendor/moderation-policy';
 
 import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
 import { productCreateSchema } from '@/lib/validation/vendor-schemas';
-import { slugify } from '@/lib/utils';
+import { uniqueSlug } from '@/lib/utils';
 import { outletShortName } from '@/lib/outlet-display';
 import { authorizeVendor, authorizeVendorProductWrite } from '@/lib/vendor-authorization';
 import { BOOKING_UNSUPPORTED_MESSAGE, canProductRequireBooking } from '@/lib/vendor/product-form-helpers';
-import { filterProductsByOutlet, getOutletStock, isInventoryConfiguredForOutlets, scopeProductOutletData, resolveProductOutlet, type ProductOutletCandidate } from '@/lib/vendor/product-scope';
+import { filterProductsByOutlet, getOutletStock, isInventoryConfiguredForOutlets, scopeProductOutletData, resolveProductOutlet, outletSellingPrice, type ProductOutletCandidate } from '@/lib/vendor/product-scope';
+import { loadReviewMetrics, RANKED_LISTING_SORTS, rankListingIds, type ListingRankRow } from '@/lib/vendor/listing-rank';
 import { getOutletProductIds } from '@/backend/domains/catalogue';
 import { canonicalCategorySlug, getDiscoveryCategoryLabel } from '@/lib/customer/discovery-categories';
 import {
@@ -65,8 +66,8 @@ export async function GET(request: Request, { params }: Props) {
   const selection = listingMetadataOnly
     ? 'id,name,base_price,requires_booking,status,outlet_id,categories(name,slug),outlets(id,name),outlet_offers(outlet_id,status,price,outlets(id,name))'
     : metadataOnly
-      ? 'id,name,requires_booking,status,outlet_id,outlets(id,name),outlet_offers(outlet_id,status,outlets(id,name))'
-      : 'id,display_id,name,slug,description,product_type,requires_booking,ticket_entry_policy,ticket_entry_limit,ticket_validity_days,base_price,cover_url,status,review_status,review_note,category_id,type_slugs,categories(name,slug),outlet_id,created_at,tags,default_capacity,digital_asset_url,digital_asset_name,digital_asset_type,digital_asset_size,media_assets(id,url,alt_text,sort_order),outlets(id,display_id,name,city,state,status),outlet_offers(outlet_id,status,price,outlets(id,display_id,name,city,state,status)),product_variants(id,name,price_offset,is_default,is_active,inventory(outlet_id,quantity,reserved,low_stock_threshold)),booking_slots(outlet_id,starts_at,status,capacity,booked)';
+      ? 'id,name,requires_booking,status,default_capacity,outlet_id,outlets(id,name),outlet_offers(outlet_id,status,outlets(id,name))'
+      : 'id,display_id,name,slug,description,product_type,requires_booking,ticket_entry_policy,ticket_entry_limit,ticket_validity_days,base_price,cover_url,status,review_status,review_note,category_id,type_slugs,categories(name,slug),outlet_id,created_at,tags,default_capacity,digital_asset_url,digital_asset_name,digital_asset_type,digital_asset_size,media_assets(id,url,alt_text,sort_order),outlets(id,display_id,name,city,state,status),outlet_offers(outlet_id,status,price,outlets(id,display_id,name,city,state,status)),product_variants(id,name,price_offset,is_default,is_active,inventory(outlet_id,quantity,reserved,low_stock_threshold,updated_at)),booking_slots(outlet_id,starts_at,status,capacity,booked)';
   const legacySelection = selection.replace('ticket_entry_policy,ticket_entry_limit,ticket_validity_days,', '');
   let outletProductIds: Set<string> | null = null;
 
@@ -89,12 +90,14 @@ export async function GET(request: Request, { params }: Props) {
     }
   }
 
-  const listProducts = (productSelection: string) => {
+  const listProducts = (productSelection: string, range: { from: number; to: number }, ids?: string[], orderBy?: 'id') => {
     let query = supabase
       .from('products')
       .select(productSelection, { count: 'exact' })
       .eq('vendor_id', vendorId)
-      .range((page - 1) * pageSize, page * pageSize - 1);
+      .range(range.from, range.to);
+
+    if (ids) return query.in('id', ids).order('created_at', { ascending: false });
 
     if (outletProductIds) {
       query = query.in('id', [...outletProductIds]);
@@ -113,18 +116,35 @@ export async function GET(request: Request, { params }: Props) {
       // We now have a true database display_id, so we can natively search it!
       query = query.or(`display_id.ilike.%${safeQ}%,name.ilike.%${safeQ}%,slug.ilike.%${safeQ}%`);
     }
+    if (orderBy) return query.order(orderBy);
     if (sort === 'name') return query.order('name', { ascending: true });
-    if (sort === 'price_low') return query.order('base_price', { ascending: true });
-    if (sort === 'price_high') return query.order('base_price', { ascending: false });
     return query.order('created_at', { ascending: false });
   };
 
-  let listResult = await listProducts(selection);
+  // These orders depend on figures kept outside the products table, so the whole (light) list is ranked before it is cut into pages.
+  let rankedIds: string[] | null = null;
+  if (!metadataOnly && !listingMetadataOnly && RANKED_LISTING_SORTS.has(sort)) {
+    const { data: rankRows, error: rankError } = await readAllRows<ListingRankRow>((from, to) => (
+      listProducts('id,created_at,base_price,tags,outlet_id,outlet_offers(outlet_id,status,price)', { from, to }, undefined, 'id')
+    ));
+    if (rankError) return apiFail('DB_ERROR', 'Failed to load products', 500);
+    const rows = rankRows ?? [];
+    const rankMetrics = await loadReviewMetrics(supabase, sort === 'rating' || sort === 'reviews' ? rows.map((row) => row.id) : []);
+    rankedIds = rankListingIds(rows, sort, scopedOutletIds, rankMetrics);
+  }
+
+  const pageRange = { from: (page - 1) * pageSize, to: page * pageSize - 1 };
+  const pageIds = rankedIds?.slice(pageRange.from, pageRange.to + 1);
+  const readPage = (productSelection: string) => (
+    pageIds ? listProducts(productSelection, { from: 0, to: pageSize - 1 }, pageIds) : listProducts(productSelection, pageRange)
+  );
+  let listResult = await readPage(selection);
   const isLegacyTicketSchema = !metadataOnly && !listingMetadataOnly
     && isMissingProductTicketAdmissionSchemaError(listResult.error);
-  if (isLegacyTicketSchema) listResult = await listProducts(legacySelection);
+  if (isLegacyTicketSchema) listResult = await readPage(legacySelection);
 
-  const { data, error, count } = listResult;
+  const { data, error } = listResult;
+  const count = rankedIds ? rankedIds.length : listResult.count;
   if (error) return apiFail('DB_ERROR', 'Failed to load products', 500);
   const productRows = ((data ?? []) as unknown as ProductOutletCandidate[]).map((product) => (
     isLegacyTicketSchema
@@ -143,11 +163,7 @@ export async function GET(request: Request, { params }: Props) {
   // Query review metrics for all scoped products
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const productIds = scopedProducts.map((p: any) => p.id);
-  const metricRows = !metadataOnly && !listingMetadataOnly && productIds.length
-    ? (await supabase.from('product_review_metrics').select('product_id,rating,reviews').in('product_id', productIds)).data ?? []
-    : [];
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const metricsMap = new Map((metricRows as any[]).map((r) => [r.product_id, { rating: Number(r.rating) || 0, reviews: Number(r.reviews) || 0 }]));
+  const metricsMap = await loadReviewMetrics(supabase, metadataOnly || listingMetadataOnly ? [] : productIds);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const items = scopedProducts.flatMap((product: any) => {
@@ -185,6 +201,7 @@ export async function GET(request: Request, { params }: Props) {
         outlet_id: resolvedOutlet.id,
         status: product.status,
         requires_booking: product.requires_booking,
+        default_capacity: product.default_capacity ?? null,
       }];
     }
     const outlet = resolvedOutlet;
@@ -222,11 +239,16 @@ export async function GET(request: Request, { params }: Props) {
 
     return [{
       ...scopedProduct,
+      base_price: outletSellingPrice(product, resolvedOutlet.id),
       outlet_offers: scopedOffers,
       outlet_id: resolvedOutlet.id,
       outlet: { ...outlet, full_name: outlet.name, name: outletShortName(outlet.name) },
       outlets: allOutlets,
       outlets_count: allOutlets.length,
+      // Outlets of other managers share this listing's text and options.
+      sold_elsewhere: product.outlet_id === null && (product.outlet_offers ?? []).some(
+        (offer: { outlet_id: string; status?: string | null }) => offer.status !== 'inactive' && !access.access.outletIds.includes(offer.outlet_id),
+      ),
       rating: metric.rating,
       reviews: metric.reviews,
       is_featured: isFeatured,
@@ -240,14 +262,9 @@ export async function GET(request: Request, { params }: Props) {
     }];
   });
 
-  if (sort === 'rating') {
-    items.sort((a, b) => b.rating - a.rating || b.reviews - a.reviews);
-  } else if (sort === 'reviews') {
-    items.sort((a, b) => b.reviews - a.reviews || b.rating - a.rating);
-  } else if (sort === 'outlets') {
-    items.sort((a, b) => b.outlets_count - a.outlets_count);
-  } else if (sort === 'featured') {
-    items.sort((a, b) => (b.is_featured ? 1 : 0) - (a.is_featured ? 1 : 0));
+  if (pageIds) {
+    const position = new Map(pageIds.map((id, index) => [id, index]));
+    items.sort((a, b) => (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0));
   }
 
   let stats: { active: number; inactive: number; archived: number; pendingReview: number; needsAttention: number } | undefined;
@@ -295,7 +312,7 @@ export async function GET(request: Request, { params }: Props) {
               if (row.review_status === 'pending_review' || row.review_status === 'change_requested') {
                 counters.pendingReview += 1;
               }
-              if (!row.requires_booking && typeof row.product_type === 'string' && row.product_type !== 'digital') {
+              if (row.status !== 'archived' && !row.requires_booking && typeof row.product_type === 'string' && row.product_type !== 'digital') {
                 const activeOutletIds = new Set<string>();
                 const directOutlet = Array.isArray(row.outlets) ? row.outlets[0] : row.outlets;
                 if (directOutlet?.id && allowedOutletIdSet.has(directOutlet.id) && directOutlet.status !== 'inactive') {
@@ -387,7 +404,7 @@ export async function POST(request: Request, { params }: Props) {
     return apiFail('FORBIDDEN', 'This outlet is outside your assigned scope', 403);
   }
 
-  const finalSlug = body.slug || slugify(body.name);
+  const finalSlug = body.slug || uniqueSlug(body.name, 'product');
 
   const moderation = resolveProductModerationState({
     vendorApproved: vendor.status === 'approved',

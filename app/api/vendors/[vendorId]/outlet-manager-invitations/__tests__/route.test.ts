@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 
 const mocks = vi.hoisted(() => ({ authorize: vi.fn(), rpc: vi.fn(), send: vi.fn() }));
 vi.mock("@/lib/vendor-authorization", () => ({ authorizeVendor: mocks.authorize }));
+vi.mock("@/lib/email/locale", () => ({ recipientEmailLocale: async () => "zh-CN" }));
 vi.mock("@/lib/email/sender", () => ({ sendOutletManagerInvitationEmail: mocks.send }));
 import { POST } from "../route";
 
@@ -18,7 +19,8 @@ const issue = (replaceInvitationId?: string) => POST(new Request("https://reques
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://invitations.example");
-  mocks.authorize.mockResolvedValue({ ok: true, access: { userId: "owner", serviceDb: { rpc: mocks.rpc } } });
+  const users = { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { email: "owner@example.test" }, error: null }) }) }) };
+  mocks.authorize.mockResolvedValue({ ok: true, access: { userId: "owner", serviceDb: { rpc: mocks.rpc, from: () => users } } });
   mocks.rpc.mockResolvedValueOnce({
     data: { outcome: "created", id, expiresAt, outlet: { id: outletId, name: "Central" } }, error: null,
   }).mockResolvedValue({ data: true, error: null });
@@ -41,13 +43,25 @@ describe("outlet manager invitation delivery", () => {
       p_token_hash: hash, p_expected_invitation_id: null, p_email: "manager@example.test",
     }));
     expect(mocks.send).toHaveBeenCalledExactlyOnceWith({
-      to: "manager@example.test", outletName: "Central", inviteUrl: data.inviteUrl, expiresAt,
+      to: "manager@example.test", outletName: "Central", inviteUrl: data.inviteUrl, expiresAt, locale: "zh-CN",
     });
     expect(mocks.rpc).toHaveBeenNthCalledWith(2, "finish_outlet_manager_invitation_email", {
       p_invitation_id: id, p_token_hash: hash, p_sent: true,
     });
     expect(mocks.send.mock.invocationCallOrder[0]).toBeGreaterThan(mocks.rpc.mock.invocationCallOrder[0]);
     expect(mocks.send.mock.invocationCallOrder[0]).toBeLessThan(mocks.rpc.mock.invocationCallOrder[1]);
+  });
+
+  it("refuses the owner's own email, which would turn the owner into an Outlet Manager", async () => {
+    mocks.authorize.mockResolvedValue({ ok: true, access: {
+      userId: "owner",
+      serviceDb: { rpc: mocks.rpc, from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { email: "Manager@Example.test" }, error: null }) }) }) }) },
+    } });
+    const response = await issue();
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: { code: "OWNER_EMAIL" } });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
   });
 
   it("leaves a copyable link when SMTP acknowledgement is uncertain", async () => {

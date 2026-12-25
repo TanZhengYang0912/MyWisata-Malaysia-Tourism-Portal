@@ -53,7 +53,7 @@ beforeEach(() => {
     const respond = (ok: boolean, body: unknown) => act(async () => { resolve({ ok, json: async () => body }); });
     requests.push({
       url: new URL(input, "http://localhost"),
-      answer: (name, extra) => respond(true, { data: { items: [review(name)], page: 1, total: 10, totalPages: 2, ratingBuckets: buckets, viewer: null, ...extra } }),
+      answer: (name, extra) => respond(true, { data: { items: [review(name)], page: 1, rating: 4.7, total: 10, totalPages: 2, ratingBuckets: buckets, viewer: null, ...extra } }),
       fail: () => respond(false, { error: { message: "Server is down" } }),
     });
   })));

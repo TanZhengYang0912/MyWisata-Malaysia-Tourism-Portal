@@ -16,6 +16,7 @@ import { startGoogleSignIn } from "@/lib/auth/google-sign-in";
 import { validatePassword } from "@/lib/auth/password-policy";
 import { BRAND_NAME } from "@/lib/i18n/invariant-tokens";
 import { createClient } from "@/lib/supabase/client";
+import { requestErrorMessage } from "@/lib/request-error-message";
 
 type Invitation = {
   email: string;
@@ -63,7 +64,7 @@ export default function StaffInvitationPage() {
       setLoading(false);
     }).catch((reason) => {
       if (cancelled) return;
-      setError(reason instanceof Error ? reason.message : t("staffInvitation.errors.load"));
+      setError(requestErrorMessage(reason, t("staffInvitation.errors.load")));
       setLoading(false);
     });
     return () => { cancelled = true; };
@@ -195,7 +196,7 @@ export default function StaffInvitationPage() {
               <form onSubmit={authenticate} className="space-y-3">
                 {mode === "register" && <input required value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder={t("fields.fullName")} aria-label={t("fields.fullName")} className="h-11 w-full rounded-xl border border-border bg-background px-3 text-sm" />}
                 <div className="flex items-center gap-2 rounded-xl border border-border bg-secondary/30 px-3"><Mail size={15} className="text-muted-foreground" /><input readOnly value={invitation?.email ?? ""} aria-label={t("fields.email")} className="h-11 min-w-0 flex-1 bg-transparent text-sm" /></div>
-                <div className="flex items-center gap-2 rounded-xl border border-border bg-secondary/30 px-3"><LockKeyhole size={15} className="text-muted-foreground" /><input required type={showPassword ? "text" : "password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder={t("fields.password")} aria-label={t("fields.password")} className="h-11 min-w-0 flex-1 bg-transparent text-sm" /><button type="button" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword} className="shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50">{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></div>
+                <div className="flex items-center gap-2 rounded-xl border border-border bg-secondary/30 px-3"><LockKeyhole size={15} className="text-muted-foreground" /><input required type={showPassword ? "text" : "password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder={t("fields.password")} aria-label={t("fields.password")} className="h-11 min-w-0 flex-1 bg-transparent text-sm" /><button type="button" onClick={() => setShowPassword((visible) => !visible)} aria-label={t(showPassword ? "signIn.hidePassword" : "signIn.showPassword")} aria-pressed={showPassword} className="shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50">{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></div>
                 {mode === "register" && <PasswordStrengthMeter password={password} labels={{ label: t("passwordStrength.label"), empty: t("passwordStrength.empty"), weak: t("passwordStrength.weak"), medium: t("passwordStrength.medium"), strong: t("passwordStrength.strong") }} />}
                 <Button type="submit" disabled={busy} className="w-full">{busy ? t("staffInvitation.waiting") : mode === "register" ? t("staffInvitation.register") : t("staffInvitation.signIn")}</Button>
               </form>

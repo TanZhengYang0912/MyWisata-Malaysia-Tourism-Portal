@@ -66,7 +66,12 @@ function mockRefundDb(items: { product_id: string; product_name: string; status:
   return {
     from: (table: string) => {
       if (table === 'order_items') {
-        return { select: () => ({ in: () => Promise.resolve({ data: items.map((i) => ({ product_id: i.product_id, product_name: i.product_name, orders: { status: i.status } })) }) }) };
+        const data = items.map((i) => ({ product_id: i.product_id, product_name: i.product_name, orders: { status: i.status } }));
+        return { select: () => ({ in: () => ({ not: (column: string, operator: string, value: unknown) => {
+          // Orders that were never paid must not count as sales or refunds.
+          expect([column, operator, value]).toEqual(['orders.paid_at', 'is', null]);
+          return { order: () => ({ range: () => Promise.resolve({ data, error: null }) }) };
+        } }) }) };
       }
       throw new Error(`unexpected table ${table}`);
     },

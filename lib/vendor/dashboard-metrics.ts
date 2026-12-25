@@ -17,7 +17,7 @@ export function matchesDashboardSalesMode(sale: DashboardSaleClass, mode: Dashbo
   return sale === (mode === 'demo' ? 'simulated' : 'verified');
 }
 export type DashboardPaymentMode = 'live' | 'test' | 'demo' | 'mixed' | 'unknown';
-export type DashboardPaymentProvider = 'demo' | 'stripe' | 'tng' | 'grabpay' | 'bank_transfer' | 'other' | 'mixed' | 'unknown';
+export type DashboardPaymentProvider = 'demo' | 'stripe' | 'tng' | 'grabpay' | 'bank_transfer' | 'wallet' | 'other' | 'mixed' | 'unknown';
 
 export type DashboardPaymentSummary = {
   status: string;
@@ -65,6 +65,8 @@ function paymentProviderKey(provider: string | null | undefined): DashboardPayme
   if (normalized.includes('tng')) return 'tng';
   if (normalized.includes('grabpay')) return 'grabpay';
   if (normalized.includes('bank_transfer')) return 'bank_transfer';
+  // The platform itself moved the money: paid in full from the MYLawatan wallet.
+  if (normalized === 'platform') return 'wallet';
   return 'other';
 }
 

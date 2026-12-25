@@ -25,14 +25,15 @@ const TRANSACTION_LABELS: Record<string, string> = {
   refund: "Refund",
   adjustment_credit: "Balance adjustment",
   adjustment_debit: "Balance adjustment",
+  event_promotion_payment: "Event promotion fee",
 };
 
-function humanize(value: string) {
+export function humanizeCode(value: string) {
   return value.replace(/[-_]+/g, " ").toLowerCase().replace(/^\w/, (letter) => letter.toUpperCase());
 }
 
 export function transactionLabel(type: string) {
-  return TRANSACTION_LABELS[type] || humanize(type);
+  return TRANSACTION_LABELS[type] || humanizeCode(type);
 }
 
 export function transactionGroup(type: string): TransactionGroup {

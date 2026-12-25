@@ -36,6 +36,13 @@ describe("cart voucher outlet validation", () => {
     expect(source).toContain("scopeLabel:");
   });
 
+  it("does not format the end date of a voucher that has none", () => {
+    expect(source).toMatch(/voucher\.expiresAt\s*\?\s*tCustomer\("ui\.cart\.saveEnds"/);
+    expect(source).toContain('tCustomer("ui.cart.saveNoEnd"');
+    expect(source).toContain("value ? new Date(value).getTime() : Number.MAX_SAFE_INTEGER");
+    for (const locale of localeSources) expect(locale).toContain('"saveNoEnd"');
+  });
+
   it("separates the applied voucher from the other available offers", () => {
     expect(source).toContain("const appliedVoucherOption =");
     expect(source).toContain("const availableVoucherOptions =");
@@ -54,14 +61,14 @@ describe("cart voucher outlet validation", () => {
 
   it("keeps saved selections until cart activity availability has finished loading", () => {
     expect(source).toContain("activitiesReady");
-    expect(source).toMatch(/if \(!activitiesReady \|\| bookingSlotsStatus === "loading"\) return;[\s\S]*selectedKeys\.forEach/);
+    expect(source).toMatch(/if \(!activitiesReady \|\| bookingSlotsStatus === "loading" \|\| outletsStatus === "loading"\) return;[\s\S]*selectedKeys\.forEach/);
   });
 
   it("uses one resolved slot availability decision for cart rows and bulk selection", () => {
     expect(source).toContain("getCartLineAvailability");
     expect(source).toContain("resolveBookingSlotLookupStatus");
     expect(source).toMatch(/const bookingActivityRequestToken = useMemo\(\(\) => Symbol\(bookingActivityKey\)/);
-    expect(source).toMatch(/if \(!activitiesReady \|\| bookingSlotsStatus === "loading"\) return;/);
+    expect(source).toMatch(/if \(!activitiesReady \|\| bookingSlotsStatus === "loading" \|\| outletsStatus === "loading"\) return;/);
     localeSources.forEach((localeSource) => {
       expect(localeSource).toContain('"checkingAvailability"');
       expect(localeSource).toContain('"availabilityCheckFailed"');
@@ -69,7 +76,7 @@ describe("cart voucher outlet validation", () => {
   });
 
   it("uses the resolved seat count before allowing a booking quantity increase", () => {
-    expect(source).toMatch(/disabled=\{\(stockLimit !== undefined && item\.qty >= stockLimit\) \|\| \(item\.slotId && availability\.status !== "available"\) \|\| \(availability\.seatsLeft !== undefined && item\.qty >= availability\.seatsLeft\)\}/);
+    expect(source).toMatch(/disabled=\{outletClosed \|\| \(stockLimit !== undefined && item\.qty >= stockLimit\) \|\| \(item\.slotId && availability\.status !== "available"\) \|\| \(availability\.seatsLeft !== undefined && item\.qty >= availability\.seatsLeft\)\}/);
   });
 
   it("requires accommodation guest details before a cart line can be selected for checkout", () => {
@@ -80,11 +87,19 @@ describe("cart voucher outlet validation", () => {
   });
 
   it("keeps unavailable cart items visible in a trailing unavailable group instead of silently dropping them", () => {
-    const groupsBlock = source.match(/const outletGroups = useMemo\([\s\S]*?\n  \}, \[items, activities, outlets, selectableKeys, selectedKeys, linePriceFor\]\);/);
+    const groupsBlock = source.match(/const outletGroups = useMemo\([\s\S]*?\n  \}, \[items, activities, isOutletClosed, outlets, selectableKeys, selectedKeys, linePriceFor\]\);/);
     expect(groupsBlock?.[0]).toBeTruthy();
     expect(groupsBlock?.[0]).not.toContain("if (!activity) return;");
-    expect(groupsBlock?.[0]).toContain('const outletId = activity ? (item.outletId ?? activity.outletId) : "unavailable";');
+    expect(groupsBlock?.[0]).toContain('const outletId = activity && !isOutletClosed(activity, item) ? (item.outletId ?? activity.outletId) : "unavailable";');
     expect(groupsBlock?.[0]).toContain('Number(a.outletId === "unavailable") - Number(b.outletId === "unavailable")');
+  });
+
+  it("does not let a customer select an item from a closed outlet", () => {
+    expect(source).toContain('return outletsStatus === "loaded" && !outlets.has(item.outletId ?? activity.outletId);');
+    expect(source).toContain("if (isOutletClosed(activity, item)) return [];");
+    expect(source).toContain("const available = !outletClosed && availability.available");
+    expect(source).toContain("return !activity || isOutletClosed(activity, item);");
+    localeSources.forEach((localeSource) => expect(localeSource).toContain('"outletClosed"'));
   });
 
   it("waits for activitiesReady before rendering cart groups and offers bulk removal only when lookup succeeded", () => {

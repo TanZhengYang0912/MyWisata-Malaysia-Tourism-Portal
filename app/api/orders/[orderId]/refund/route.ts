@@ -2,7 +2,7 @@ import { authorizeOrder } from '@/lib/checkout/order-access';
 import { createServiceClient } from '@/lib/supabase/service';
 import { apiFail, apiOk } from '@/lib/validation/schemas';
 import { z } from 'zod';
-import { emitVendorNotification } from '@/lib/vendor-notifications/emit';
+import { notifyOrderRefund } from '@/lib/vendor-notifications/order-refund';
 
 const schema = z.object({ reason: z.string().trim().min(1).max(500), reasonCode: z.enum(['schedule_change','mistake','unavailable','dissatisfied','other']).optional() }).strict().superRefine((value, context) => {
   if ((!value.reasonCode && value.reason.length < 5) || (value.reasonCode === 'other' && value.reason.length < 5)) {
@@ -10,12 +10,6 @@ const schema = z.object({ reason: z.string().trim().min(1).max(500), reasonCode:
   }
 });
 interface Props { params: Promise<{ orderId: string }> }
-
-function vendorNoticeLabel(value: unknown, fallback: string): string {
-  if (typeof value !== 'string') return fallback;
-  return value.replace(/\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b/gi, '').trim() || fallback;
-}
-
 
 export async function POST(request: Request, { params }: Props) {
   const parsed = schema.safeParse(await request.json().catch(() => null));
@@ -49,30 +43,7 @@ export async function POST(request: Request, { params }: Props) {
     return apiFail('DB_ERROR', 'Unable to create the refund request', 500);
   }
 
-  const reference = vendorNoticeLabel(order.display_id, 'Order');
-  const { data: items } = await service.from('order_items').select('vendor_id,outlet_id,vendors(name)').eq('order_id', orderId);
-  const seen = new Set<string>();
-  for (const item of (items ?? []) as Array<{ vendor_id: string | null; outlet_id: string | null; vendors?: { name: string | null } | { name: string | null }[] | null }>) {
-    if (!item.vendor_id) continue;
-    const scope = `${item.vendor_id}:${item.outlet_id ?? 'owner'}`;
-    if (seen.has(scope)) continue;
-    seen.add(scope);
-    const vendor = Array.isArray(item.vendors) ? item.vendors[0] : item.vendors;
-    await emitVendorNotification({
-      eventKey: `order:refund-requested:${orderId}:${data.id}:${item.vendor_id}`,
-      vendorId: item.vendor_id,
-      outletId: item.outlet_id,
-      audience: item.outlet_id ? 'owner_and_assigned_outlet' : 'owner',
-      category: 'vendor_orders',
-      type: 'vendor_order_refund_requested',
-      title: 'Refund requested',
-      body: `A customer requested a refund for ${reference}. Review the request before further fulfilment.`,
-      link: '/vendor/orders',
-      email: true,
-      reference,
-      metadata: { vendorName: vendorNoticeLabel(vendor?.name, 'Your business'), orderReference: reference },
-      serviceDb: service,
-    }).catch((notificationError) => console.error('[vendor-notifications] refund event failed', notificationError));
-  }
+  await notifyOrderRefund(service, { orderId, refundId: data.id, orderReference: order.display_id, stage: 'requested' })
+    .catch((notificationError) => console.error('[vendor-notifications] refund event failed', notificationError));
   return apiOk(data, { status: 201 });
 }

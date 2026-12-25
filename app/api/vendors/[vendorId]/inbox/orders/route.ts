@@ -19,19 +19,19 @@ export async function GET(request: Request, { params }: Props) {
 
   const { data: itemRows, error: itemsError } = await service
     .from('order_items')
-    .select('order_id, product_name, quantity, outlet_id, orders!inner(id, display_id, status, total_amount, user_id, created_at)')
+    .select('order_id, quantity, outlet_id, orders!inner(id, display_id, status, total_amount, user_id, created_at)')
     .in('outlet_id', outletIds)
     .eq('orders.user_id', customerId);
   if (itemsError) return apiFail('DB_ERROR', 'Unable to load customer orders.', 500);
 
   type OrderEmbed = { id: string; display_id: string | null; status: string; total_amount: number; created_at: string };
-  type ItemRow = { product_name: string; quantity: number; orders: OrderEmbed | OrderEmbed[] | null };
-  const byOrder = new Map<string, { id: string; displayId: string | null; status: string; totalAmount: number; createdAt: string; items: string[] }>();
+  type ItemRow = { quantity: number; orders: OrderEmbed | OrderEmbed[] | null };
+  const byOrder = new Map<string, { id: string; displayId: string | null; status: string; totalAmount: number; createdAt: string; itemCount: number }>();
   for (const row of (itemRows ?? []) as unknown as ItemRow[]) {
     const o = Array.isArray(row.orders) ? row.orders[0] : row.orders;
     if (!o) continue;
-    const entry = byOrder.get(o.id) ?? { id: o.id, displayId: o.display_id, status: o.status, totalAmount: Number(o.total_amount), createdAt: o.created_at, items: [] };
-    entry.items.push(row.product_name);
+    const entry = byOrder.get(o.id) ?? { id: o.id, displayId: o.display_id, status: o.status, totalAmount: Number(o.total_amount), createdAt: o.created_at, itemCount: 0 };
+    entry.itemCount += Number(row.quantity ?? 1);
     byOrder.set(o.id, entry);
   }
 

@@ -14,6 +14,7 @@ import { CustomerCardGrid, CustomerPageShell, CustomerPageTitle } from "@/compon
 import { type TripFilters, type TripFilterStatus, type TripSort } from "@/lib/customer/trip-filters";
 import { getMalaysiaDateRangeDefaults } from "@/lib/datetime/date-input";
 import { useAppDialog } from "@/components/providers/app-dialog";
+import { formatDate } from "@/lib/i18n/format";
 import { DEFAULT_LOCALE, matchAcceptedLocale } from "@/lib/i18n/locale";
 import { isMeaningfulTripIdea, nextDefaultTripName, parseSubmittedTripDates, tripDuration } from "@/lib/customer/trip-name";
 
@@ -36,6 +37,9 @@ function CreateTripSubmitButton({ label }: { label: string }) {
 
 export function TripHubClient({ initialPage, hasLegacyTrips=false, initialError }: { initialPage: TripHubPage; hasLegacyTrips?:boolean; initialError?: string }) {
   const { t, i18n } = useTranslation("customer");
+  const dayLocale = matchAcceptedLocale(i18n?.resolvedLanguage || i18n?.language) ?? DEFAULT_LOCALE;
+  // Trip dates are calendar days; formatting them in UTC keeps the same day everywhere.
+  const tripDay = (value: string) => formatDate(value, dayLocale, { timeZone: "UTC" });
   const { confirm, alert } = useAppDialog();
   const [legacyVisible,setLegacyVisible]=useState(hasLegacyTrips);
   const [restoring,setRestoring]=useState(false);
@@ -606,7 +610,7 @@ export function TripHubClient({ initialPage, hasLegacyTrips=false, initialError 
                   <h3 className="text-xl font-bold text-foreground">{trip.name}</h3>
                   <p className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground md:mt-2">
                     <Calendar size={13} />
-                    {trip.start_date ? (trip.end_date ? t("ui.trip.dateRange", { start: trip.start_date, end: trip.end_date }) : trip.start_date) : t("ui.trip.datesPending")}
+                    {trip.start_date ? (trip.end_date ? t("ui.trip.dateRange", { start: tripDay(trip.start_date), end: tripDay(trip.end_date) }) : tripDay(trip.start_date)) : t("ui.trip.datesPending")}
                   </p>
                   {editingTripId === trip.id && (
                     <form onSubmit={(event) => void saveTripDates(event, trip)} className="mt-4 rounded-xl border border-border bg-background p-3">

@@ -3,7 +3,9 @@ import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
 import { vendorBatchSchema, type VendorBatch } from '@/lib/validation/vendor-schemas';
 import { authorizeVendor } from '@/lib/vendor-authorization';
 import { checkInBooking } from '@/lib/vendor/booking-checkin';
-import { canUseGenericFoodFulfilment } from '@/lib/food/generic-fulfil-policy';
+import { canUseGenericFoodFulfilment, hasOpenBooking } from '@/lib/food/generic-fulfil-policy';
+import { notifyOutletStatus } from '@/lib/vendor-notifications/outlet-status';
+import { findListingsSoldElsewhere } from '@/lib/vendor/product-scope';
 import { getOutletProductIds } from '@/backend/domains/catalogue';
 import { postgrestSearchTerm } from '@/lib/validation/postgrest-filter';
 import { malaysiaDateEndIso, malaysiaDateStartIso } from '@/lib/datetime/malaysia';
@@ -107,7 +109,7 @@ async function findFilteredIds(db: SupabaseClient, vendorId: string, input: Vend
     const ordered = query.order('id');
     const { data, error } = await readAllRows<{ id: string; products: { name: string } | { name: string }[] | null; outlets: { name: string; city: string } | { name: string; city: string }[] | null }>((from, to) => ordered.range(from, to));
     if (error) throw error;
-    const searchTerm = q.toLowerCase();
+    const searchTerm = ((filters.q as string) || '').trim().toLowerCase();
     return (data || []).filter((item: { id: string; products: { name: string } | { name: string }[] | null; outlets: { name: string; city: string } | { name: string; city: string }[] | null }) => !searchTerm || [item.id, relation(item.products)?.name, relation(item.outlets)?.name, relation(item.outlets)?.city].some((value) => String(value || '').toLowerCase().includes(searchTerm))).map((item: { id: string }) => item.id);
   }
 
@@ -192,23 +194,46 @@ export async function POST(request: Request, { params }: Props) {
   if (input.entity === 'products') {
     const status = input.action === 'archive' ? 'archived' : input.action === 'restore' ? 'active' : null;
     if (!status) return apiFail('INVALID_ACTION', 'Products support archive or restore only', 400);
-    const result = await inBatches(targetIds, (ids) => {
+    let writableIds = targetIds;
+    if (status === 'archived') {
+      try {
+        for (let index = 0; index < targetIds.length; index += ID_BATCH) {
+          const soldElsewhere = await findListingsSoldElsewhere(db, targetIds.slice(index, index + ID_BATCH), scopedOutletIds);
+          writableIds = writableIds.filter((id) => !soldElsewhere.has(id));
+        }
+      } catch {
+        return apiFail('DB_ERROR', 'Unable to verify the other outlets', 500);
+      }
+    }
+    const result = await inBatches(writableIds, (ids) => {
       let updateQuery = db.from('products').update({ status }).eq('vendor_id', vendorId).in('id', ids);
       if (input.action === 'restore') updateQuery = updateQuery.eq('review_status', 'approved');
       return updateQuery.select('id');
     });
     if (batchFailed(result)) return apiFail('DB_ERROR', 'Failed to batch update products', 500);
     updatedIds = rowIds(result.data);
+    if (input.action === 'restore') {
+      // Listings that were never approved come back off sale instead of staying archived for good.
+      const restored = new Set(updatedIds);
+      const unapproved = await inBatches(targetIds.filter((id) => !restored.has(id)), (ids) => (
+        db.from('products').update({ status: 'inactive' }).eq('vendor_id', vendorId).in('id', ids)
+          .eq('status', 'archived').neq('review_status', 'approved').select('id')
+      ));
+      if (batchFailed(unapproved)) return apiFail('DB_ERROR', 'Failed to batch update products', 500);
+      updatedIds = [...updatedIds, ...rowIds(unapproved.data)];
+    }
   } else if (input.entity === 'outlets') {
     const status = input.action === 'close' ? 'closed' : input.action === 'activate' ? 'active' : null;
     if (!status) return apiFail('INVALID_ACTION', 'Outlets support close or activate only', 400);
     const result = await inBatches(targetIds, (ids) => {
-      let updateQuery = db.from('outlets').update({ status }).eq('vendor_id', vendorId).in('id', ids);
+      let updateQuery = db.from('outlets').update({ status }).eq('vendor_id', vendorId).in('id', ids).neq('status', status);
       if (input.action === 'activate') updateQuery = updateQuery.eq('review_status', 'approved');
       return updateQuery.select('id');
     });
     if (batchFailed(result)) return apiFail('DB_ERROR', 'Failed to batch update outlets', 500);
     updatedIds = rowIds(result.data);
+    void notifyOutletStatus(db, vendorId, updatedIds, status)
+      .catch((notificationError) => console.error('[vendor-notifications] outlet status event failed', notificationError));
   } else if (input.entity === 'vouchers') {
     const isActive = input.action === 'activate' ? true : input.action === 'deactivate' ? false : null;
     if (isActive === null) return apiFail('INVALID_ACTION', 'Vouchers support activate or deactivate only', 400);
@@ -221,9 +246,9 @@ export async function POST(request: Request, { params }: Props) {
     updatedIds = rowIds(result.data);
   } else if (input.entity === 'orders') {
     if (input.action !== 'fulfilled') return apiFail('INVALID_ACTION', 'Orders support fulfilment only', 400);
-    const { data: items, error } = await inBatches(targetIds, (ids) => db.from('order_items').select('id,order_id,fulfil_status,food_fulfilment_mode,food_qr_scanned_at,retail_qr_scanned_at,event_location_id,event_listing_id,slot_starts_at,products(requires_booking,product_type,categories(slug)),orders!inner(status)').eq('vendor_id', vendorId).in('id', ids).in('outlet_id', scopedOutletIds.length ? scopedOutletIds : ['none']));
+    const { data: items, error } = await inBatches(targetIds, (ids) => db.from('order_items').select('id,order_id,fulfil_status,food_fulfilment_mode,food_qr_scanned_at,retail_qr_scanned_at,event_location_id,event_listing_id,slot_starts_at,products(requires_booking,product_type,categories(slug)),bookings(status),orders!inner(status)').eq('vendor_id', vendorId).in('id', ids).in('outlet_id', scopedOutletIds.length ? scopedOutletIds : ['none']));
     if (error) return apiFail('DB_ERROR', 'Failed to load orders for batch update', 500);
-    const payable = (items as Array<{ id: string; order_id: string; orders: unknown; fulfil_status: string; food_fulfilment_mode: string | null; food_qr_scanned_at: string | null; retail_qr_scanned_at: string | null; event_location_id: string | null; event_listing_id: string | null; slot_starts_at: string | null; products: unknown }>).filter((item) => {
+    const payable = (items as Array<{ id: string; order_id: string; orders: unknown; fulfil_status: string; food_fulfilment_mode: string | null; food_qr_scanned_at: string | null; retail_qr_scanned_at: string | null; event_location_id: string | null; event_listing_id: string | null; slot_starts_at: string | null; products: unknown; bookings?: unknown }>).filter((item) => {
       const orderStatus = (relation(item.orders) as { status: string } | null)?.status;
       const product = relation(item.products as { requires_booking: boolean | null; product_type: string | null; categories: unknown } | { requires_booking: boolean | null; product_type: string | null; categories: unknown }[] | null);
       const category = relation(product?.categories as { slug: string } | { slug: string }[] | null);
@@ -235,6 +260,7 @@ export async function POST(request: Request, { params }: Props) {
         requiresBooking: product?.requires_booking,
         productType: product?.product_type,
         isEventPickup: Boolean(item.event_location_id || item.event_listing_id || item.slot_starts_at),
+        awaitsCheckIn: hasOpenBooking(item.bookings),
       });
       return allowedByFulfilmentPath && ['paid', 'completed'].includes(orderStatus || '') && ['pending', 'ready'].includes(item.fulfil_status);
     });

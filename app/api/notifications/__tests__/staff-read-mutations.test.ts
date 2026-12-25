@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { STAFF_NOTIFICATION_FILTERS } from '@/lib/notifications/scope';
 
 const mocks = vi.hoisted(() => ({ getUser: vi.fn(), from: vi.fn(), staffAccess: vi.fn() }));
 
@@ -31,7 +32,7 @@ describe("staff notification read mutations", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getUser.mockResolvedValue({ data: { user: { id: userId } }, error: null });
-    mocks.staffAccess.mockResolvedValue(null);
+    mocks.staffAccess.mockResolvedValue({ response: null, filter: STAFF_NOTIFICATION_FILTERS['admin.withdrawal.approve'] });
     mocks.from.mockReturnValue(updateQuery());
   });
 
@@ -58,7 +59,7 @@ describe("staff notification read mutations", () => {
   });
 
   it("rejects staff read-all when the staff assurance check fails", async () => {
-    mocks.staffAccess.mockResolvedValue(Response.json({ error: "staff verification required" }, { status: 403 }));
+    mocks.staffAccess.mockResolvedValue({ response: Response.json({ error: "staff verification required" }, { status: 403 }) });
     const response = await markAll(new Request("http://localhost/api/notifications/read-all?scope=staff", { method: "POST" }));
     expect(response.status).toBe(403);
     expect(mocks.from).not.toHaveBeenCalled();

@@ -90,7 +90,7 @@ describe('/api/customer/cart authenticated boundary', () => {
     });
     mocks.from.mockImplementation((table: string) => {
       const builder: Record<string, unknown> = {};
-      for (const method of ['select', 'eq', 'in', 'order']) {
+      for (const method of ['select', 'eq', 'in', 'or', 'order']) {
         builder[method] = vi.fn(() => builder);
       }
       builder.limit = vi.fn(async () => ({ data: rowsData, error: null }));

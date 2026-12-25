@@ -73,7 +73,7 @@ describe('POST /api/orders/:orderId/refund', () => {
       audience: 'owner_and_assigned_outlet',
       type: 'vendor_order_refund_requested',
       reference: 'MW-026001',
-      link: '/vendor/orders',
+      link: `/vendor/orders?orderId=${ORDER_ID}`,
       metadata: { vendorName: 'Vendor One', orderReference: 'MW-026001' },
     }));
   });
@@ -121,7 +121,7 @@ describe('POST /api/orders/:orderId/refund', () => {
   it('keeps private customer text and internal IDs out of displayed Vendor details', async () => {
     await POST(request({reason:'PRIVATE customer bank and identity details'}),{params:Promise.resolve({orderId:ORDER_ID})});
     const notice=mocks.emitVendorNotification.mock.calls[0][0];
-    const displayed=JSON.stringify({title:notice.title,body:notice.body,link:notice.link,reference:notice.reference,metadata:notice.metadata});
+    const displayed=JSON.stringify({title:notice.title,body:notice.body,reference:notice.reference,metadata:notice.metadata});
     expect(displayed).toContain('MW-026001');
     expect(displayed).not.toContain(ORDER_ID);
     expect(displayed).not.toContain(REFUND_ID);

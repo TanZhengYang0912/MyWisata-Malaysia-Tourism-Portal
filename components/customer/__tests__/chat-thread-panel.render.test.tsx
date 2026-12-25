@@ -97,7 +97,7 @@ describe("ChatThreadPanel context + receipts", () => {
     } finally {
       speechMockState.isSupported = false;
     }
-    expect(markup).toContain('aria-label="Speak your message"');
+    expect(markup).toContain('aria-label="common:chatbot.voice.start"');
     const sendButton = markup.match(/<button[^>]*aria-label="ui.actions.send"[^>]*>/)?.[0] ?? "";
     expect(sendButton).toContain("hidden md:flex");
   });

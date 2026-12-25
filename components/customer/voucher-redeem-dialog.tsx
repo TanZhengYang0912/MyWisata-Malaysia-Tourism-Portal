@@ -71,7 +71,7 @@ export function VoucherRedeemDialog({
       ? tCustomer("ui.voucherHub.percentOff", { value: voucher.discountValue })
       : voucher.voucherType === "fixed"
         ? tCustomer("ui.voucherHub.fixedOff", { value: formatMYRNumber(voucher.discountValue) })
-        : tCustomer("ui.voucherHub.filters.bogo");
+        : voucher.buyQuantity && voucher.freeQuantity ? tCustomer("ui.voucherHub.buyGet", { buy: voucher.buyQuantity, free: voucher.freeQuantity }) : tCustomer("ui.voucherHub.filters.bogo");
 
   const expiryLabel = voucher.validUntil
     ? tCustomer("ui.voucherHub.ends", {

@@ -6,11 +6,12 @@ import { ArrowLeftIcon } from '@solar-icons/react/linear/arrow-left';
 import { BellOffIcon } from '@solar-icons/react/linear/bell-off';
 import { ChatRoundDotsIcon } from '@solar-icons/react/linear/chat-round-dots';
 import { CheckReadIcon } from '@solar-icons/react/linear/check-read';
-import { CloseIcon } from '@solar-icons/react/linear/close';
 import { MagnifierIcon } from '@solar-icons/react/linear/magnifier';
+import CenteredDetailModal from '@/components/ui/centered-detail-modal';
 import { formatMYR } from '@/lib/i18n/format';
+import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
 import { useAuth } from '@/hooks/use-auth';
-import { StatusBadge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/vendor/status-badge';
 import { VendorPageHeader } from '@/components/vendor/vendor-page-header';
 import { UnderlineTabs } from '@/components/vendor/vendor-primitives';
 import { useActionFeedback } from '@/components/providers/action-feedback';
@@ -18,9 +19,10 @@ import { ChatThreadPanel } from '@/components/customer/chat-thread-panel';
 import { createClient } from '@/lib/supabase/client';
 import { useChatPresence } from '@/hooks/use-chat-presence';
 import { getOtherDeliveredMessageIds, getOtherReadMessageIds } from '@/backend/domains/identity';
-import { formatChatTimestamp, truncateChatMessage } from '@/lib/customer/chat-view';
+import { chatPreview, formatChatTimestamp } from '@/lib/customer/chat-view';
 import { parseInboxResponse } from '@/lib/vendor/inbox-response';
 import type { ChatMessage } from '@/backend/core/types';
+import { requestErrorMessage } from '@/lib/request-error-message';
 
 interface Thread {
   id: string;
@@ -64,7 +66,8 @@ function toChatMessages(thread: Pick<Thread, 'id' | 'customer_id'>, rows: RawMes
 }
 
 export default function VendorInboxPage() {
-  const { t } = useTranslation('vendor');
+  const { t, i18n } = useTranslation('vendor');
+  const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
   const { t: tCommon } = useTranslation('common');
   const { user } = useAuth();
   const vendorId = user?.activeVendorId;
@@ -224,7 +227,7 @@ export default function VendorInboxPage() {
       if (!response.ok) throw new Error(payload.error?.message || t('ui.inbox.aiUnavailable'));
       setAiReplyDraft(payload.data?.draft || null);
     } catch (reason) {
-      setAiReplyError(reason instanceof Error ? reason.message : t('ui.inbox.aiUnavailable'));
+      setAiReplyError(requestErrorMessage(reason, t('ui.inbox.aiUnavailable')));
     } finally { setAiReplyBusy(false); }
   }
 
@@ -425,7 +428,7 @@ export default function VendorInboxPage() {
     return { id: row.id, threadId: active, senderId: row.sender_id, senderRole: 'vendor', text: row.body, sentAt: row.created_at, replyToId: row.reply_to_message_id ?? undefined, context: row.context_snapshot ?? undefined };
   }
 
-  const [orderPicker, setOrderPicker] = useState<{ open: boolean; loading: boolean; orders: { id: string; displayId: string | null; status: string; totalAmount: number; items: string[] }[] }>({ open: false, loading: false, orders: [] });
+  const [orderPicker, setOrderPicker] = useState<{ open: boolean; loading: boolean; orders: { id: string; displayId: string | null; status: string; totalAmount: number; itemCount: number }[] }>({ open: false, loading: false, orders: [] });
 
   async function openOrderPicker() {
     if (!selected || !user?.activeVendorId) return;
@@ -536,7 +539,7 @@ export default function VendorInboxPage() {
                     >
                       {initial}
                       {unreadCount > 0 && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-card bg-accent" />}
-                      {onlineCustomerIds.has(thread.customer_id) && <span className="vp-live-dot absolute bottom-0 right-0 ring-2 ring-card" title={t('ui.inbox.online')} />}
+                      {onlineCustomerIds.has(thread.customer_id) && <span className="absolute bottom-0 right-0 flex rounded-full ring-2 ring-card" title={t('ui.inbox.online')}><span className="vp-live-dot" /></span>}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center justify-between gap-2">
@@ -544,7 +547,7 @@ export default function VendorInboxPage() {
                           <span className="truncate">{name}</span>
                           {mutedThreadIds.has(thread.id) && <BellOffIcon size={12} className="shrink-0 text-muted-foreground" aria-label={t('ui.inbox.muted')} />}
                         </span>
-                        <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{thread.last_message_at ? formatChatTimestamp(thread.last_message_at) : t('ui.inbox.newConversation')}</span>
+                        <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{thread.last_message_at ? formatChatTimestamp(thread.last_message_at, locale) : t('ui.inbox.newConversation')}</span>
                       </span>
                       <span className="mt-0.5 flex items-center gap-1.5">
                         <span className="block truncate text-xs text-muted-foreground">{thread.outlets?.name || t('ui.inbox.malaysiaOutlet')}</span>
@@ -554,7 +557,7 @@ export default function VendorInboxPage() {
                       </span>
                       <span className="mt-1 flex items-center justify-between gap-2">
                         <span className={`block min-w-0 flex-1 truncate text-xs ${unreadCount > 0 ? 'font-medium text-foreground' : 'text-muted-foreground'}`}>
-                          {latest ? truncateChatMessage(latest.body, 58) : t('ui.inbox.noMessages')}
+                          {latest ? chatPreview({ body: latest.body, attachmentUrl: latest.attachment_url, contextTitle: latest.context_snapshot?.title }, t('strictMigration.chat.attachment', { ns: 'customer' }), 58) : t('ui.inbox.noMessages')}
                         </span>
                         {unreadCount > 0 ? (
                           <span className="shrink-0 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-primary-foreground">{unreadCount}</span>
@@ -615,12 +618,8 @@ export default function VendorInboxPage() {
       </div>
 
       {orderPicker.open && (
-        <div className="vp-scrim-in fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-[2px] dark:bg-black/60" onClick={() => setOrderPicker((p) => ({ ...p, open: false }))}>
-          <div role="dialog" aria-modal="true" className="vp-sheet-up-in w-full max-w-md rounded-2xl border border-border bg-card p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-sm font-bold text-foreground">{t('ui.inbox.attachOrder.title')}</h2>
-              <button type="button" onClick={() => setOrderPicker((p) => ({ ...p, open: false }))} aria-label={t('ui.inbox.attachOrder.close')} className="vp-btn-secondary inline-flex size-8 cursor-pointer items-center justify-center outline-none"><CloseIcon size={16} className="vp-ico-close" /></button>
-            </div>
+        <CenteredDetailModal title={t('ui.inbox.attachOrder.title')} closeLabel={t('ui.inbox.attachOrder.close')} onClose={() => setOrderPicker((p) => ({ ...p, open: false }))}>
+          <div className="mt-4">
             {orderPicker.loading ? (
               <p className="py-8 text-center text-sm text-muted-foreground">{t('ui.inbox.attachOrder.loading')}</p>
             ) : orderPicker.orders.length === 0 ? (
@@ -634,7 +633,7 @@ export default function VendorInboxPage() {
                         <span className="whitespace-nowrap font-mono text-xs font-semibold text-foreground">{order.displayId ?? order.id.slice(0, 8)}</span>
                         <StatusBadge status={order.status} />
                       </span>
-                      <span className="mt-0.5 block truncate text-[0.6875rem] text-muted-foreground">{t('ui.inbox.attachOrder.itemCount', { count: order.items.length })}</span>
+                      <span className="mt-0.5 block truncate text-[0.6875rem] text-muted-foreground">{t('ui.inbox.attachOrder.itemCount', { count: order.itemCount })}</span>
                     </span>
                     <span className="shrink-0 text-xs font-semibold tabular-nums text-foreground">{formatMYR(order.totalAmount)}</span>
                   </button>
@@ -642,7 +641,7 @@ export default function VendorInboxPage() {
               </div>
             )}
           </div>
-        </div>
+        </CenteredDetailModal>
       )}
     </div>
   );

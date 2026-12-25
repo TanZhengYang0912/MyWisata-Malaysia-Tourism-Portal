@@ -8,8 +8,7 @@ import {
   getOperatingHoursPeriods,
   isOperatingHoursAtAvailable,
   isOperatingHoursOpenNow,
-  isOperatingHoursWindowAvailable,
-} from "@/lib/customer/operating-hours";
+  isOperatingHoursWindowAvailable, getMalaysiaDateKey, getOperatingHoursOnDate, getUpcomingSpecialDays } from "@/lib/customer/operating-hours";
 
 const detailedHours: OperatingHours = {
   mon: { periods: [{ open: "09:00", close: "13:00" }, { open: "14:00", close: "18:00" }] },
@@ -88,5 +87,28 @@ describe("customer operating-hours semantics", () => {
     expect(getNextOpening({ thu: { open: "09:00", close: "17:00" } }, new Date("2026-11-04T10:00:00Z"))).toEqual({ day: "thu", time: "09:00", offsetDays: 1 });
     expect(getNextOpening({ tue: { closed: true } }, new Date("2026-11-02T10:00:00Z"))).toBeNull();
     expect(getNextOpening(null)).toBeNull();
+  });
+
+  it("lets a one-off day replace its weekday, for that date only", () => {
+    const daily = { open: "09:00", close: "18:00" };
+    // 2026-12-25 is a Friday, 26 Dec a Saturday.
+    const hours = { fri: daily, sat: daily, sun: { closed: true }, mon: daily, "2026-12-25": { closed: true }, "2026-12-27": { open: "10:00", close: "12:00" } };
+    expect(isOperatingHoursOpenNow(hours, new Date("2026-12-25T04:00:00Z"))).toBe(false);
+    expect(isOperatingHoursOpenNow(hours, new Date("2026-12-26T04:00:00Z"))).toBe(true);
+    expect(isOperatingHoursOpenNow(hours, new Date("2026-12-27T03:00:00Z"))).toBe(true);
+    expect(isOperatingHoursOpenNow(hours, new Date("2027-01-01T04:00:00Z"))).toBe(true);
+    expect(getNextOpening(hours, new Date("2026-12-25T02:00:00Z"))).toEqual({ day: "sat", time: "09:00", offsetDays: 1 });
+    expect(getOperatingHoursOnDate(hours, "2026-12-25").fri).toEqual({ closed: true });
+    expect(getOperatingHoursOnDate(hours, "2027-01-01").fri).toEqual(daily);
+    // Malaysia is already on 25 Dec at 16:30 UTC on the 24th.
+    expect(getMalaysiaDateKey(new Date("2026-12-24T16:30:00Z"))).toBe("2026-12-25");
+    expect(getUpcomingSpecialDays(hours, new Date("2026-12-25T17:00:00Z")).map((day) => day.date)).toEqual(["2026-12-27"]);
+  });
+
+  it("keeps an overnight period from before a one-off closed day", () => {
+    const hours = { thu: { open: "18:00", close: "02:00" }, fri: { open: "18:00", close: "02:00" }, sat: { open: "18:00", close: "02:00" }, "2026-12-25": { closed: true } };
+    expect(isOperatingHoursOpenNow(hours, new Date("2026-12-24T17:00:00Z"))).toBe(true); // Fri 01:00, still Thursday's night
+    expect(isOperatingHoursOpenNow(hours, new Date("2026-12-25T12:00:00Z"))).toBe(false); // Fri 20:00
+    expect(isOperatingHoursOpenNow(hours, new Date("2026-12-25T17:00:00Z"))).toBe(false); // Sat 01:00
   });
 });

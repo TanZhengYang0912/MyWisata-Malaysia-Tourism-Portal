@@ -15,6 +15,7 @@ import { useAppDialog } from "@/components/providers/app-dialog";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 import { useVisibleReviewRefresh } from "@/hooks/use-visible-review-refresh";
+import { ReviewRefreshStatus } from "@/components/admin/review-refresh-status";
 
 interface AdminCampaignProduct {
   id: string;
@@ -204,9 +205,7 @@ export function EventRegistrationReview({ id, onDone, layout = "page", onBack, b
   const dialog = layout === "dialog";
   const refreshControls = (
     <>
-      <span role="status" className="text-[11.5px] text-muted-foreground">
-        {reviewRefresh.hasRefreshError ? t("reviewRefresh.stale") : t("dashboard.lastRefreshed")} · {reviewRefresh.lastSuccessAt ? new Date(reviewRefresh.lastSuccessAt).toLocaleTimeString() : "—"}
-      </span>
+      <ReviewRefreshStatus refresh={reviewRefresh} className="text-[11.5px] text-muted-foreground" />
       <Button type="button" variant="ghost" size="icon" className="size-8 rounded-full" aria-label={t("eventRegistrations.refreshNow")} onClick={reviewRefresh.refresh}>
         <RefreshCw size={15} aria-hidden="true" />
       </Button>

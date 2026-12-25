@@ -23,4 +23,9 @@ describe('submitCampaignRegistration duplicate protection', () => {
     await expect(submitCampaignRegistration(dbFailingWith(error), 'loc-1', 'vendor-1', input))
       .resolves.toEqual({ ok: false, code: 'already_registered' });
   });
+
+  it('names a product that is switched off, archived or not reviewed', async () => {
+    await expect(submitCampaignRegistration(dbFailingWith({ message: 'product_not_on_sale' }), 'loc-1', 'vendor-1', input))
+      .resolves.toEqual({ ok: false, code: 'product_not_on_sale' });
+  });
 });

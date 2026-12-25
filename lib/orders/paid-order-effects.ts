@@ -30,7 +30,7 @@ export async function runPaidOrderEffects(service: SupabaseClient, orderId: stri
       const deliveries = reward.rewards.flatMap(({ commissionId, recommenderId, amountSen }) => {
         const amountRm = amountSen / 100;
         return [
-          service.from('notifications').upsert({ user_id: recommenderId, type: 'recommendation_reward_pending', title: 'Your recommendation earned a pending reward', body: `${formatMYR(amountRm)} will be available after the 7-day hold and KYC approval.`, link: '/customer/wallet', category: 'wallet', event_key: `reward_pending:in_app:${commissionId}`, metadata: { commission_id: commissionId } }, { onConflict: 'event_key', ignoreDuplicates: true }),
+          service.from('notifications').upsert({ user_id: recommenderId, type: 'recommendation_reward_pending', title: 'Your recommendation earned a pending reward', body: `${formatMYR(amountRm)} will be available after the 7-day hold and KYC approval.`, link: '/customer/wallet', category: 'wallet', event_key: `reward_pending:in_app:${commissionId}`, metadata: { commission_id: commissionId, amount: formatMYR(amountRm) } }, { onConflict: 'event_key', ignoreDuplicates: true }),
           enqueueUserTransactionEmail({ userId: recommenderId, eventType: 'recommendation_reward_pending', eventKey: `reward_pending:email:${commissionId}`, reference: 'Recommendation reward', amountRm, deferDelivery: true }),
         ];
       });

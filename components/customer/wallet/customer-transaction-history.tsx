@@ -107,6 +107,8 @@ export function CustomerTransactionHistory({ userId, refreshKey }: { userId: str
         <div className="divide-y divide-border">
           {visibleTransactions.map((transaction) => {
             const debit = transaction.direction === "debit";
+            // Card and bank payments are listed too, but never change the wallet balance.
+            const outsideWallet = transaction.walletId === null;
             const amountClass = transaction.direction === "debit" ? "text-wallet-debit" : "text-foreground";
             const label = t(`ui.wallet.transactionType.${transaction.type}`);
 
@@ -118,7 +120,7 @@ export function CustomerTransactionHistory({ userId, refreshKey }: { userId: str
                   </span>
                   <div className="min-w-0">
                     <p className="break-words whitespace-normal text-sm font-semibold text-foreground">{label}</p>
-                    <p className="text-xs text-muted-foreground">{new Date(transaction.createdAt).toLocaleDateString(locale, { timeZone: "Asia/Kuala_Lumpur" })}</p>
+                    <p className="text-xs text-muted-foreground">{new Date(transaction.createdAt).toLocaleDateString(locale, { timeZone: "Asia/Kuala_Lumpur" })}{outsideWallet ? ` · ${t(`ui.wallet.outsideWallet.${debit ? "paid" : "returned"}`)}` : ""}</p>
                   </div>
                 </div>
                 <p className={`shrink-0 font-sans font-bold ${amountClass}`}>

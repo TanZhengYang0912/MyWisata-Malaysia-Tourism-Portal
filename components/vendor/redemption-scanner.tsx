@@ -22,6 +22,11 @@ import { TicketIcon } from "@solar-icons/react/linear/ticket";
 import { VolumeCrossIcon } from "@solar-icons/react/linear/volume-cross";
 import { VolumeLoudIcon as VolumeLoudBoldIcon } from "@solar-icons/react/bold/volume-loud";
 import { useTranslation } from "react-i18next";
+import { getMalaysiaDateKey } from "@/lib/customer/operating-hours";
+import { redemptionDetails } from "@/lib/vendor/redemption-details";
+import { scanErrorText, type ScanApiError } from "@/lib/vendor/scan-error";
+import { formatDateTime, displayDateLocale } from "@/lib/i18n/format";
+import { DEFAULT_LOCALE, isAppLocale } from "@/lib/i18n/locale";
 import { EMPTY_REDEMPTION_STATION_STATS, mapRedemptionStationStats, type RedemptionStationStats, type RedemptionApiStats } from "@/lib/vendor/redemption-station-stats";
 import { resolveScannerDomains, type ScannerCapabilities, type ScannerDomain } from "@/lib/vendor/scanner-capabilities";
 import type { ResolvedCustomerPassAtStation, ResolvedCustomerPassItem } from "@/lib/customer/customer-pass-aggregator";
@@ -34,15 +39,16 @@ import {
   VendorCustomerAvatar,
 } from "@/components/vendor/vendor-primitives";
 import { VendorMobileRecordCard } from "@/components/vendor/mobile-record-card";
+import { requestErrorMessage } from "@/lib/request-error-message";
 
 type OutletOption = { id: string; name: string };
 type CameraFacingMode = "user" | "environment";
 type ResolvedScan =
-  | { kind: "ticket"; bookingId: string; passToken: string | null; outletId: string; outletName: string; vendorName: string; status: string; productName: string; quantity: number; pass: { policy?: string; entry_limit?: number; entries_used?: number; remaining?: number; status?: string; valid_until?: string | null } | null }
-  | { kind: "food_order"; orderId: string; foodToken: string; outletId: string; outletName: string; vendorName: string; mode: "dine_in" | "takeaway"; items: { id: string; name: string; variant: string | null; quantity: number }[] }
-  | { kind: "retail_pickup"; orderId: string; orderItemId: string; retailToken: string; vendorId: string; outletId: string; vendorName: string; outletName: string; status: string; name: string; variant: string | null; quantity: number }
+  | { kind: "ticket"; bookingId: string; bookingReference?: string | null; customerName?: string | null; startsAt?: string | null; passToken: string | null; outletId: string; outletName: string; vendorName: string; status: string; productName: string; quantity: number; pass: { policy?: string; entry_limit?: number; entries_used?: number; remaining?: number; status?: string; valid_until?: string | null } | null }
+  | { kind: "food_order"; orderId: string; orderReference: string | null; foodToken: string; outletId: string; outletName: string; vendorName: string; mode: "dine_in" | "takeaway"; items: { id: string; name: string; variant: string | null; quantity: number }[] }
+  | { kind: "retail_pickup"; orderId: string; orderReference: string | null; orderItemId: string; retailToken: string; vendorId: string; outletId: string; vendorName: string; outletName: string; status: string; name: string; variant: string | null; quantity: number }
   | { kind: "voucher"; claimId: string; voucherId: string; outletId: string; code: string; name: string; voucherType: string; discountValue: number; validUntil: string | null; redemptionMode: string; vendorName: string; outletName: string }
-  | { kind: "event_pickup"; orderId: string; eventToken: string; vendorName: string; pickupDate: string; items: { id: string; name: string; variant: string | null; quantity: number }[] }
+  | { kind: "event_pickup"; orderId: string; orderReference: string | null; eventToken: string; vendorName: string; pickupDate: string; items: { id: string; name: string; variant: string | null; quantity: number }[] }
   | ResolvedCustomerPassAtStation;
 
 interface RecentScanItem {
@@ -55,6 +61,8 @@ interface RecentScanItem {
 }
 
 interface RedemptionScannerProps {
+  /** Event staff only scan: past redemptions carry customer names, so the server refuses them the list and totals. */
+  showHistory?: boolean;
   vendorId: string;
   outlets: OutletOption[];
   capabilities?: ScannerCapabilities;
@@ -90,7 +98,7 @@ function playBeep(success = true) {
 function formatScanTime(isoString: string) {
   try {
     const d = new Date(isoString);
-    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    return d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Asia/Kuala_Lumpur" });
   } catch {
     return isoString;
   }
@@ -114,8 +122,26 @@ class UncertainScanOutcomeError extends Error {
   }
 }
 
-export function RedemptionScanner({ vendorId, outlets, capabilities }: RedemptionScannerProps) {
+/** An old ticket can still be admitted, but staff should notice that it was booked for another day. */
+function OtherDayWarning({ startsAt }: { startsAt?: string | null }) {
   const { t } = useTranslation("vendor");
+  if (!startsAt || getMalaysiaDateKey(new Date(startsAt)) === getMalaysiaDateKey()) return null;
+  return (
+    <p role="alert" className="mt-2 flex items-start gap-1.5 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+      <ShieldWarningIcon size={14} className="mt-px shrink-0" aria-hidden="true" />
+      {t("ui.scanner.otherDay")}
+    </p>
+  );
+}
+
+export function RedemptionScanner({ vendorId, outlets, capabilities, showHistory = true }: RedemptionScannerProps) {
+  const { t, i18n } = useTranslation("vendor");
+  const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
+  const sessionTime = useCallback((startsAt: string) => formatDateTime(startsAt, locale, { weekday: "short", timeZone: "Asia/Kuala_Lumpur" }), [locale]);
+  /** Known scan refusals in the staff member's language; anything else keeps the server's own words. */
+  const errorText = useCallback((error: ScanApiError | null | undefined, fallback: string) => (
+    scanErrorText(error, error?.message ?? fallback, t, locale)
+  ), [locale, t]);
   const videoRef = useRef<HTMLVideoElement>(null);
   const controlsRef = useRef<IScannerControls | null>(null);
   const lastResolvedRawValueRef = useRef("");
@@ -163,7 +189,7 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
   }, [t]);
 
   const loadStationData = useCallback(async () => {
-    if (!vendorId || !isScannerContextReady) return;
+    if (!vendorId || !isScannerContextReady || !showHistory) return;
     setLoadingStats(true);
     try {
       const params = new URLSearchParams({ pageSize: "8" });
@@ -181,7 +207,7 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
     } finally {
       setLoadingStats(false);
     }
-  }, [eventContext, isScannerContextReady, outletId, vendorId]);
+  }, [eventContext, isScannerContextReady, outletId, showHistory, vendorId]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -223,9 +249,9 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
           ...(eventContext ? { eventLocationId: eventContext.locationId, pickupDate: eventContext.pickupDate } : {}),
         }),
       });
-      const payload = await response.json() as { data?: ResolvedScan; error?: { code?: string; message?: string } };
+      const payload = await response.json() as { data?: ResolvedScan; error?: ScanApiError };
       if (payload.error?.code === "FOOD_ORDER_FULFILLED") void loadStationData();
-      if (!response.ok || !payload.data) throw new Error(payload.error?.message ?? t("ui.scanner.invalidCode"));
+      if (!response.ok || !payload.data) throw new Error(errorText(payload?.error, t("ui.scanner.invalidCode")));
       lastResolvedRawValueRef.current = rawValue;
       setResult(payload.data);
       if (soundEnabled) playBeep(true);
@@ -243,11 +269,11 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
       }
     } catch (error) {
       if (soundEnabled) playBeep(false);
-      setScanError(error instanceof Error ? error.message : t("ui.scanner.resolveFailed"));
+      setScanError(requestErrorMessage(error, t("ui.scanner.resolveFailed")));
     } finally {
       setBusy(false);
     }
-  }, [eventContext, loadStationData, outletId, soundEnabled, t, vendorId]);
+  }, [errorText, eventContext, loadStationData, outletId, soundEnabled, t, vendorId]);
 
   useEffect(() => {
     const videoElement = videoRef.current;
@@ -274,7 +300,7 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
         );
       } catch (error) {
         if (!cancelled) {
-          setScanError(error instanceof Error ? error.message : t("ui.scanner.cameraFailed"));
+          setScanError(requestErrorMessage(error, t("ui.scanner.cameraFailed")));
           setCameraOn(false);
         }
       }
@@ -307,9 +333,9 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
       throw new UncertainScanOutcomeError(t("ui.scanner.uncertainOutcomeVerify"));
     }
 
-    let payload: (T & { error?: { message?: string } }) | null = null;
+    let payload: (T & { error?: ScanApiError }) | null = null;
     try {
-      payload = await response.json() as T & { error?: { message?: string } };
+      payload = await response.json() as T & { error?: ScanApiError };
     } catch {
       if (response.ok || response.status >= 500) {
         throw new UncertainScanOutcomeError(t("ui.scanner.uncertainOutcomeVerify"));
@@ -319,9 +345,9 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
 
     if (!response.ok) {
       if (response.status >= 500) {
-        throw new UncertainScanOutcomeError(payload?.error?.message ?? t("ui.scanner.uncertainOutcomeVerify"));
+        throw new UncertainScanOutcomeError(errorText(payload?.error, t("ui.scanner.uncertainOutcomeVerify")));
       }
-      throw new Error(payload?.error?.message ?? t("ui.scanner.commitFailed"));
+      throw new Error(errorText(payload?.error, t("ui.scanner.commitFailed")));
     }
 
     return payload as T;
@@ -346,14 +372,14 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
           ...(eventContext ? { eventLocationId: eventContext.locationId, pickupDate: eventContext.pickupDate } : {}),
         }),
       });
-      const payload = await response.json() as { data?: ResolvedScan; error?: { code?: string; message?: string } };
+      const payload = await response.json() as { data?: ResolvedScan; error?: ScanApiError };
       if (payload.error?.code === "CUSTOMER_PASS_EMPTY" || payload.error?.code === "TICKET_FULLY_REDEEMED") {
         return { ok: true, exhausted: true };
       }
       if (response.ok && payload.data) {
         return { ok: true, exhausted: false, data: payload.data };
       }
-      return { ok: false, error: payload.error?.message ?? t("ui.scanner.uncertainOutcomeVerify") };
+      return { ok: false, error: errorText(payload?.error, t("ui.scanner.uncertainOutcomeVerify")) };
     } catch {
       return { ok: false, error: t("ui.scanner.uncertainOutcomeVerify") };
     }
@@ -397,8 +423,8 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ foodToken: entry.foodToken, outletId }),
       });
-      const payload = await response.json() as { error?: { message?: string } };
-      if (!response.ok) throw new Error(payload.error?.message ?? t("ui.scanner.commitFailed"));
+      const payload = await response.json() as { error?: ScanApiError };
+      if (!response.ok) throw new Error(errorText(payload?.error, t("ui.scanner.commitFailed")));
       return;
     }
     if (entry.kind === "retail_pickup") {
@@ -407,8 +433,8 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ retailToken: entry.retailToken, outletId }),
       });
-      const payload = await response.json() as { error?: { message?: string } };
-      if (!response.ok) throw new Error(payload.error?.message ?? t("ui.scanner.commitFailed"));
+      const payload = await response.json() as { error?: ScanApiError };
+      if (!response.ok) throw new Error(errorText(payload?.error, t("ui.scanner.commitFailed")));
       return;
     }
     if (entry.kind === "event_pickup") {
@@ -422,8 +448,8 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
           pickupDate: eventContext.pickupDate,
         }),
       });
-      const payload = await response.json() as { error?: { message?: string } };
-      if (!response.ok) throw new Error(payload.error?.message ?? t("ui.scanner.commitFailed"));
+      const payload = await response.json() as { error?: ScanApiError };
+      if (!response.ok) throw new Error(errorText(payload?.error, t("ui.scanner.commitFailed")));
       return;
     }
     const response = await fetch(`/api/vendors/${vendorId}/scanner/redeem-voucher`, {
@@ -431,8 +457,8 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ token: entry.voucherToken, outletId }),
     });
-    const payload = await response.json() as { error?: { message?: string } };
-    if (!response.ok) throw new Error(payload.error?.message ?? t("ui.scanner.commitFailed"));
+    const payload = await response.json() as { error?: ScanApiError };
+    if (!response.ok) throw new Error(errorText(payload?.error, t("ui.scanner.commitFailed")));
   }
 
   async function confirm() {
@@ -459,7 +485,7 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
               break;
             }
             failedItems.push(entry);
-            failureMessages.push(error instanceof Error ? error.message : t("ui.scanner.commitFailed"));
+            failureMessages.push(requestErrorMessage(error, t("ui.scanner.commitFailed")));
           }
         }
 
@@ -585,8 +611,8 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ eventToken: result.eventToken, eventLocationId: pickupContext.locationId, pickupDate: pickupContext.pickupDate }),
         });
-        const payload = await response.json() as { error?: { message?: string } };
-        if (!response.ok) throw new Error(payload.error?.message ?? t("ui.scanner.commitFailed"));
+        const payload = await response.json() as { error?: ScanApiError };
+        if (!response.ok) throw new Error(errorText(payload?.error, t("ui.scanner.commitFailed")));
         successMessage = t("ui.scanner.eventPickupCollected");
       } else if (result.kind === "food_order") {
         const response = await fetch("/api/vendors/" + vendorId + "/scanner/fulfil-food-order", {
@@ -594,8 +620,8 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ foodToken: result.foodToken, outletId }),
         });
-        const payload = await response.json() as { data?: { mode?: "dine_in" | "takeaway"; status?: "checked_in" | "fulfilled" }; error?: { message?: string } };
-        if (!response.ok) throw new Error(payload.error?.message ?? t("ui.scanner.commitFailed"));
+        const payload = await response.json() as { data?: { mode?: "dine_in" | "takeaway"; status?: "checked_in" | "fulfilled" }; error?: ScanApiError };
+        if (!response.ok) throw new Error(errorText(payload?.error, t("ui.scanner.commitFailed")));
         const items = result.items.map((item) => `${item.quantity} × ${item.name}${item.variant ? ` · ${item.variant}` : ""}`).join(", ");
         successMessage = payload.data?.status === "checked_in"
           ? t("ui.scanner.foodDineInCheckedInWithItems", { items })
@@ -606,8 +632,8 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ retailToken: result.retailToken, outletId }),
         });
-        const payload = await response.json() as { error?: { message?: string } };
-        if (!response.ok) throw new Error(payload.error?.message ?? t("ui.scanner.commitFailed"));
+        const payload = await response.json() as { error?: ScanApiError };
+        if (!response.ok) throw new Error(errorText(payload?.error, t("ui.scanner.commitFailed")));
         successMessage = t("ui.scanner.retailPickupCollected", { quantity: result.quantity });
       } else {
         const response = await fetch(`/api/vendors/${vendorId}/scanner/redeem-voucher`, {
@@ -615,8 +641,8 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ token: manualValue || "", outletId }),
         });
-        const payload = await response.json() as { error?: { message?: string } };
-        if (!response.ok) throw new Error(payload.error?.message ?? t("ui.scanner.commitFailed"));
+        const payload = await response.json() as { error?: ScanApiError };
+        if (!response.ok) throw new Error(errorText(payload?.error, t("ui.scanner.commitFailed")));
         successMessage = t("ui.scanner.voucherRedeemed");
       }
       if (soundEnabled) playBeep(true);
@@ -626,7 +652,7 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
       void loadStationData();
     } catch (error) {
       if (soundEnabled) playBeep(false);
-      setScanError(error instanceof Error ? error.message : t("ui.scanner.commitFailed"));
+      setScanError(requestErrorMessage(error, t("ui.scanner.commitFailed")));
     } finally {
       setBusy(false);
     }
@@ -654,7 +680,7 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
   return (
     <div className="space-y-6">
       <VendorPageHeader
-        title={t("ui.scanner.title")}
+        title={eventContext || outlets.length === 0 ? t("ui.scanner.eventTitle") : t("ui.scanner.title")}
         actions={
         <div className="vp-action-group flex flex-nowrap items-center gap-1.5 sm:gap-2">
           <button
@@ -677,7 +703,7 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
             {isFullscreen ? <MinimizeSquareIcon size={16} className="vp-ico-scan" aria-hidden="true" /> : <MaximizeSquareIcon size={16} className="vp-ico-scan" aria-hidden="true" />}
             <span className="hidden sm:inline">{isFullscreen ? t("ui.scanner.exitFullscreen", "Exit") : t("ui.scanner.fullscreen", "Fullscreen")}</span>
           </button>
-          <button
+          {showHistory && <button
             type="button"
             onClick={() => void loadStationData()}
             disabled={loadingStats}
@@ -687,7 +713,7 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
           >
             <RefreshIcon size={15} className={loadingStats ? "animate-spin" : "vp-ico-spin"} aria-hidden="true" />
             <span className="hidden sm:inline">{t("actions.refresh", "Refresh")}</span>
-          </button>
+          </button>}
         </div>
         }
       />
@@ -700,7 +726,7 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
         </p>
       )}
       {/* Open-canvas station counters */}
-      <section
+      {showHistory && <section
         aria-label={t("ui.scanner.countersLabel")}
         aria-busy={loadingStats}
         data-scanner-counters
@@ -737,7 +763,7 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
             ))}
           </dl>
         </div>
-      </section>
+      </section>}
 
       {/* Open-canvas Workstation (Underline Tabs + Outlet Selector + Body) */}
       <section className="min-w-0">
@@ -749,7 +775,7 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
             options={[
               { value: "scanner", label: t("ui.scanner.cameraTab", "Live Camera") },
               { value: "manual", label: t("ui.scanner.manualTab", "Barcode Gun / Manual") },
-              { value: "history", label: t("ui.scanner.historyTab", "Recent Scans"), count: recentLogs.length > 0 ? recentLogs.length : undefined },
+              ...(showHistory ? [{ value: "history" as const, label: t("ui.scanner.historyTab", "Recent Scans"), count: recentLogs.length > 0 ? recentLogs.length : undefined }] : []),
             ]}
           />
 
@@ -768,7 +794,7 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
               </div>
             ) : outlets.length > 1 ? (
               <label className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
-                <span>{t("common:format.label", { text: t("ui.scanner.outlet") })}</span>
+                <span className="shrink-0 whitespace-nowrap">{t("common:format.label", { text: t("ui.scanner.outlet") })}</span>
                 <select
                   value={outletId}
                   onChange={(event) => {
@@ -791,7 +817,7 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
               </label>
             ) : (
               <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                <span>{t("common:format.label", { text: t("ui.scanner.outlet") })}</span>
+                <span className="shrink-0 whitespace-nowrap">{t("common:format.label", { text: t("ui.scanner.outlet") })}</span>
                 <span className="font-semibold text-foreground">
                   {assignedOutlet?.name || t("ui.scanner.assignedOutlet", "Assigned outlet")}
                 </span>
@@ -921,7 +947,7 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
               <div className="flex flex-col justify-between space-y-4">
                 <div className="space-y-4">
                   {/* Recent activity panel */}
-                  {mode === "scanner" && (
+                  {showHistory && mode === "scanner" && (
                     <div className="vp-stage-tint space-y-3.5 rounded-[20px] p-5">
                       <div className="flex items-center justify-between gap-3">
                         <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
@@ -959,7 +985,7 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
                                 <p className="truncate text-[11px] text-muted-foreground">
                                   {item.outlet.name} · {item.customer.name} · {formatScanTime(item.redeemedAt)}
                                 </p>
-                                <p className="truncate text-[11px] text-muted-foreground">{item.item.details}</p>
+                                <p className="truncate text-[11px] text-muted-foreground">{redemptionDetails(item.item.details, t)}</p>
                               </div>
                             </div>
                           ))}
@@ -1082,6 +1108,8 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
                                         {entry.kind === "ticket" && (
                                           <div className="mt-1">
                                             <p className="text-sm font-semibold text-foreground">{entry.productName}</p>
+                                            {entry.startsAt && <p className="text-xs tabular-nums text-muted-foreground">{sessionTime(entry.startsAt)}</p>}
+                                            <OtherDayWarning startsAt={entry.startsAt} />
                                             <p className="text-xs text-muted-foreground">
                                               {t("ui.scanner.ticketProgress", { used: entry.pass.entries_used, total: entry.pass.entry_limit })}
                                             </p>
@@ -1102,7 +1130,7 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
                                           <div className="mt-1">
                                             <p className="text-sm font-semibold text-foreground">{entry.name}</p>
                                             <p className="text-xs text-muted-foreground">
-                                              {t("ui.scanner.retailPickupQuantity", { quantity: entry.quantity })}
+                                              {t("ui.scanner.retailPickupQuantity", { count: entry.quantity })}
                                               {entry.variant ? ` · ${entry.variant}` : ""}
                                             </p>
                                           </div>
@@ -1160,7 +1188,7 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
                         </div>
                       ) : result.kind === "event_pickup" ? (
                         <div className="mt-3">
-                          <h2 className="text-lg font-semibold text-foreground">{t("ui.scanner.eventPickupTitle", { order: result.orderId.slice(0, 8).toUpperCase() })}</h2>
+                          <h2 className="text-lg font-semibold text-foreground">{t("ui.scanner.eventPickupTitle", { order: result.orderReference ?? result.orderId.slice(0, 8).toUpperCase() })}</h2>
                           <p className="mt-1 text-xs text-muted-foreground">{t("common:format.label", { text: t("ui.scanner.vendor") })} <span className="font-semibold text-foreground">{result.vendorName}</span></p>
                           <p className="text-xs text-muted-foreground">{t("common:format.label", { text: t("ui.scanner.pickupDate") })} <span className="font-semibold text-foreground">{result.pickupDate}</span></p>
                           <ul className="mt-3 space-y-1 text-sm text-foreground">
@@ -1169,7 +1197,7 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
                         </div>
                       ) : result.kind === "food_order" ? (
                         <div className="mt-3">
-                          <h2 className="text-lg font-semibold text-foreground">{t("ui.scanner.foodOrderTitle", { order: result.orderId.slice(0, 8).toUpperCase() })}</h2>
+                          <h2 className="text-lg font-semibold text-foreground">{t("ui.scanner.foodOrderTitle", { order: result.orderReference ?? result.orderId.slice(0, 8).toUpperCase() })}</h2>
                           <p className="mt-1 text-xs text-muted-foreground">{t("common:format.label", { text: t("ui.scanner.vendor") })} <span className="font-semibold text-foreground">{result.vendorName}</span></p>
                           <p className="text-xs text-muted-foreground">{t("common:format.label", { text: t("ui.scanner.outlet") })} <span className="font-semibold text-foreground">{result.outletName}</span></p>
                           <p className="mt-1 text-sm font-semibold text-primary">{result.mode === "dine_in" ? t("ui.scanner.customerFoodMode.dine_in") : t("ui.scanner.customerFoodMode.takeaway")}</p>
@@ -1182,9 +1210,9 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
                           <h2 className="text-lg font-semibold text-foreground">{result.name}</h2>
                           <p className="mt-1 text-xs text-muted-foreground">{t("common:format.label", { text: t("ui.scanner.vendor") })} <span className="font-semibold text-foreground">{result.vendorName}</span></p>
                           <p className="text-xs text-muted-foreground">{t("common:format.label", { text: t("ui.scanner.outlet") })} <span className="font-semibold text-foreground">{result.outletName}</span></p>
-                          <p className="mt-2 text-sm font-semibold text-primary">{t("ui.scanner.retailPickupQuantity", { quantity: result.quantity })}</p>
+                          <p className="mt-2 text-sm font-semibold text-primary">{t("ui.scanner.retailPickupQuantity", { count: result.quantity })}</p>
                           {result.variant && <p className="text-xs text-muted-foreground">{result.variant}</p>}
-                          <p className="mt-1 font-mono text-xs text-muted-foreground">{t("ui.scanner.orderReference", { order: result.orderId.slice(0, 8).toUpperCase() })}</p>
+                          <p className="mt-1 font-mono text-xs text-muted-foreground">{t("ui.scanner.orderReference", { order: result.orderReference ?? result.orderId.slice(0, 8).toUpperCase() })}</p>
                         </div>
                       ) : result.kind === "voucher" ? (
                         <div className="mt-3">
@@ -1205,7 +1233,7 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
                             </div>
                             <div>
                               <dt className="text-muted-foreground">{t("ui.scanner.discount")}</dt>
-                              <dd className="mt-0.5 font-semibold text-foreground">{result.discountValue}</dd>
+                              <dd className="mt-0.5 font-semibold text-foreground">{formatVoucherDiscount(result.voucherType, result.discountValue)}</dd>
                             </div>
                           </dl>
                         </div>
@@ -1214,7 +1242,10 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
                           <h2 className="text-lg font-semibold text-foreground">{result.productName}</h2>
                           <p className="mt-1 text-xs text-muted-foreground">{t("common:format.label", { text: t("ui.scanner.vendor") })} <span className="font-semibold text-foreground">{result.vendorName}</span></p>
                           <p className="text-xs text-muted-foreground">{t("common:format.label", { text: t("ui.scanner.outlet") })} <span className="font-semibold text-foreground">{result.outletName}</span></p>
-                          <p className="mt-1 font-mono text-xs text-muted-foreground">{result.bookingId}</p>
+                          {result.customerName && <p className="text-xs text-muted-foreground">{t("common:format.label", { text: t("ui.redemptions.table.customer") })} <span className="font-semibold text-foreground">{result.customerName}</span></p>}
+                          {result.startsAt && <p className="text-xs text-muted-foreground">{t("common:format.label", { text: t("ui.scanner.sessionTime") })} <span className="font-semibold tabular-nums text-foreground">{sessionTime(result.startsAt)}</span></p>}
+                          {result.bookingReference && <p className="mt-1 font-mono text-xs text-muted-foreground">{result.bookingReference}</p>}
+                          <OtherDayWarning startsAt={result.startsAt} />
                           <div className="mt-4 grid grid-cols-2 gap-3 pt-2 text-xs">
                             <div>
                               <p className="text-muted-foreground">{t("ui.scanner.remaining")}</p>
@@ -1244,7 +1275,7 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
                               </div>
                             )}
                           </div>
-                          {result.pass?.policy === "multi_entry" && result.pass.valid_until && <p className="mt-3 text-xs text-muted-foreground">{t("ui.scanner.passExpires", { date: new Date(result.pass.valid_until).toLocaleDateString() })}</p>}
+                          {result.pass?.policy === "multi_entry" && result.pass.valid_until && <p className="mt-3 text-xs text-muted-foreground">{t("ui.scanner.passExpires", { date: new Date(result.pass.valid_until).toLocaleDateString(displayDateLocale(i18n?.language)) })}</p>}
                         </div>
                       )}
 
@@ -1334,7 +1365,7 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
                           </div>
                           <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-200">
                             <StarsMinimalisticIcon size={10} aria-hidden="true" />
-                            <span>{t("ui.redemptions.table.verifiedBy")}</span>
+                            <span>{t("ui.scanner.verified")}</span>
                           </span>
                         </div>
                       }
@@ -1350,7 +1381,7 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
                           />
                         </div>
                       )}
-                      <p className="break-words text-sm text-muted-foreground">{item.item.details}</p>
+                      <p className="break-words text-sm text-muted-foreground">{redemptionDetails(item.item.details, t)}</p>
                     </VendorMobileRecordCard>
                   ))}
                 </div>
@@ -1397,7 +1428,7 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
                                 </span>
                               )}
                             </div>
-                            <p className="mt-1 font-normal text-muted-foreground">{item.item.details}</p>
+                            <p className="mt-1 font-normal text-muted-foreground">{redemptionDetails(item.item.details, t)}</p>
                           </td>
                           <td className="px-4 py-3.5">
                             <span className="inline-flex items-center gap-2">
@@ -1412,7 +1443,7 @@ export function RedemptionScanner({ vendorId, outlets, capabilities }: Redemptio
                           <td className="whitespace-nowrap px-2 py-3.5 text-right">
                             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-200">
                               <StarsMinimalisticIcon size={10} aria-hidden="true" />
-                              <span>{t("ui.redemptions.table.verifiedBy")}</span>
+                              <span>{t("ui.scanner.verified")}</span>
                             </span>
                           </td>
                         </tr>

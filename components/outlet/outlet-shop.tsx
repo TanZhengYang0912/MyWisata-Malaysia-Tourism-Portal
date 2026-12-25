@@ -10,7 +10,7 @@ import type { OutletPageRendererProps, OutletRendererOutlet, OutletRendererProdu
 import { CustomerSectionHeader, CustomerStack } from "@/components/customer/customer-page-shell";
 import { LocalizedContent } from "@/components/customer/localized-content";
 import { MerchantVouchers } from "@/components/customer/merchant-vouchers";
-import { formatPeriods } from "@/components/customer/operating-hours-summary";
+import { formatPeriods, formatSchedule, formatSpecialDate } from "@/components/customer/operating-hours-summary";
 import { ShopHeader, type ShopFact } from "@/components/customer/shop-header";
 import { ShopProducts } from "@/components/customer/shop-products";
 import { useOutletOpenStatus, VendorLocationList } from "@/components/customer/vendor-location-list";
@@ -18,7 +18,7 @@ import { VendorReviewsList } from "@/components/customer/vendor-reviews-list";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/components/utils";
 import { getOutletTaxonomyLabels } from "@/lib/customer/category-details";
-import { DISPLAY_OPERATING_HOUR_WEEKDAYS, isOperatingHoursOpenNow } from "@/lib/customer/operating-hours";
+import { DISPLAY_OPERATING_HOUR_WEEKDAYS, getUpcomingSpecialDays, isOperatingHoursOpenNow } from "@/lib/customer/operating-hours";
 import type { ProductCatalogueCardData } from "@/lib/customer/product-catalogue";
 import { localizeMalaysiaLocation } from "@/lib/i18n/malaysia-states";
 import { isOptimizableImageUrl, storageImageLoader } from "@/lib/storage/optimizable-image";
@@ -53,7 +53,7 @@ function toListing(outlet: OutletRendererOutlet, product: OutletRendererProduct)
  * nothing that needs a customer provider. `children` are the manager's own published blocks.
  */
 export function OutletShop({ document, outlet, products = [], published = false, shop, children }: Pick<OutletPageRendererProps, "document" | "outlet" | "products" | "published" | "shop"> & { children?: ReactNode }) {
-  const { t } = useTranslation("customer");
+  const { t, i18n } = useTranslation("customer");
   const openStatus = useOutletOpenStatus();
   const [now, setNow] = useState<Date | null>(null);
   // Open now is worked out after mount, in the visitor's clock.
@@ -101,6 +101,12 @@ export function OutletShop({ document, outlet, products = [], published = false,
               <li key={day} className="flex justify-between gap-4 py-1">
                 <span>{t(`ui.labels.days.${day}`)}</span>
                 <span className="text-right">{formatPeriods(hours, day, t("ui.operatingHours.closed"), t("ui.operatingHours.unavailable"), t("ui.operatingHours.allDay"))}</span>
+              </li>
+            ))}
+            {getUpcomingSpecialDays(hours).map(({ date, schedule }) => (
+              <li key={date} data-special-day={date} className="flex justify-between gap-4 py-1">
+                <span>{formatSpecialDate(date, i18n.resolvedLanguage)}</span>
+                <span className="text-right">{formatSchedule(schedule, t("ui.operatingHours.closed"), t("ui.operatingHours.unavailable"), t("ui.operatingHours.allDay"))}</span>
               </li>
             ))}
           </ul>

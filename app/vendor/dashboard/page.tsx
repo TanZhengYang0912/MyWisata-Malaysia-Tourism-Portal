@@ -1,7 +1,6 @@
 // Vendor dashboard — all figures are derived from the remote Supabase database.
 
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
 import type { Icon as SolarIcon } from '@solar-icons/react/lib/types';
 import { ArrowRightIcon } from '@solar-icons/react/linear/arrow-right';
 import { ClockCircleIcon } from '@solar-icons/react/linear/clock-circle';
@@ -64,8 +63,9 @@ export default async function VendorDashboard({ searchParams }: Props) {
   const salesMode = normalizeDashboardSalesMode(params?.sales);
   const isDemoSales = salesMode === 'demo';
   const isAllSales = salesMode === 'all';
-  const data = await getVendorDashboardData(filter, { from: params?.from, to: params?.to }, salesMode);
-  if (!data) redirect('/login');
+  const data = await getVendorDashboardData(filter, { from: params?.from, to: params?.to }, salesMode, locale);
+  // No vendor data: VendorAccessGate explains a suspended shop or sends the visitor to their own home.
+  if (!data) return null;
   const isOutletManager = data.role === 'outlet_manager';
   const now = new Date();
   const generatedAt = now.toISOString();
@@ -161,7 +161,7 @@ export default async function VendorDashboard({ searchParams }: Props) {
             <h2 id="needs-attention-title" className={DASHBOARD_SECTION_TITLE}>{t('ui.dashboard.home.needsAttention')}</h2>
             {attention[0] && (
               attention[0].key === 'orders' && data.pendingItems.length > 0 ? (
-                <DashboardQuickFulfil vendorId={data.vendor.id} items={data.pendingItems} className={startTasksButtonClass}>
+                <DashboardQuickFulfil vendorId={data.vendor.id} items={data.pendingItems} totalItems={data.pendingItemsTotal} className={startTasksButtonClass}>
                   {t('ui.dashboard.home.startTasks')} <ArrowRightIcon size={14} className="vp-ico-arrow-r" aria-hidden="true" />
                 </DashboardQuickFulfil>
               ) : (
@@ -195,7 +195,7 @@ export default async function VendorDashboard({ searchParams }: Props) {
                 </>
               );
               if (tile.key === 'orders' && data.pendingItems.length > 0) {
-                return <DashboardQuickFulfil key={tile.key} vendorId={data.vendor.id} items={data.pendingItems} className={`${tileClass} w-full text-left`}>{content}</DashboardQuickFulfil>;
+                return <DashboardQuickFulfil key={tile.key} vendorId={data.vendor.id} items={data.pendingItems} totalItems={data.pendingItemsTotal} className={`${tileClass} w-full text-left`}>{content}</DashboardQuickFulfil>;
               }
               if (tile.key === 'lowStock' && isOutletManager && data.stockAlerts.length > 0) {
                 return <DashboardQuickRestock key={tile.key} vendorId={data.vendor.id} items={data.stockAlerts} className={`${tileClass} w-full text-left`}>{content}</DashboardQuickRestock>;

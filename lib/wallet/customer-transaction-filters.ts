@@ -16,7 +16,7 @@ export const DEFAULT_CUSTOMER_HISTORY_FILTERS: CustomerHistoryFilters = {
 
 const TYPE_GROUPS = {
   topup: ["topup"],
-  spend: ["spend"],
+  spend: ["spend", "event_promotion_payment"],
   earnings: ["earnings", "earnings_pending", "earnings_confirm", "earnings_reverse"],
   withdrawals: ["withdrawal_reserve", "withdrawal_cancel"],
   refund: ["refund"],

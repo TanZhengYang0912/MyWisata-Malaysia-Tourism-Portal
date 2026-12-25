@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server';
+import { isProfileStillIncomplete } from '@/lib/profile/completion';
 import { createServiceClient } from '@/lib/supabase/service';
 import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
 import { bioSchema } from '@/lib/validation/profile-schemas';
@@ -31,7 +32,7 @@ export async function PATCH(request: Request) {
   if (profile.bio === bio && profile.bio_moderated_at != null) {
     if (profile.profile_completed_at == null) {
       const { error: promoteError } = await supabase.rpc('promote_to_profile_complete', { p_user_id: user.id });
-      if (promoteError) {
+      if (promoteError && !isProfileStillIncomplete(promoteError)) {
         console.error('[profile/bio] profile completion promotion failed on retry', promoteError);
         return apiFail(
           'PROFILE_PROMOTION_FAILED',
@@ -133,7 +134,7 @@ export async function PATCH(request: Request) {
   }
 
   const { error: promoteError } = await supabase.rpc('promote_to_profile_complete', { p_user_id: user.id });
-  if (promoteError) {
+  if (promoteError && !isProfileStillIncomplete(promoteError)) {
     console.error('[profile/bio] profile completion promotion failed', promoteError);
     return apiFail(
       'PROFILE_PROMOTION_FAILED',

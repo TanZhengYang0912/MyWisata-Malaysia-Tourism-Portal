@@ -22,6 +22,11 @@ function ilikeMatch(value: unknown, pattern: string) {
   return String(value ?? '').toLowerCase().includes(pattern.replace(/%/g, '').toLowerCase());
 }
 
+/** `vendors.status` reads the joined row, as PostgREST does. */
+function columnValue(row: Row, key: string) {
+  return key.split('.').reduce<unknown>((value, part) => (value as Row | undefined)?.[part], row);
+}
+
 function syntheticCatalogue() {
   const outlet = { id: 'synthetic-outlet', vendor_id: 'synthetic-vendor', name: 'Penang outlet',
     city: 'George Town', state: 'Penang', status: 'active', review_status: 'approved',
@@ -29,7 +34,7 @@ function syntheticCatalogue() {
   const products = Array.from({ length: 500 }, (_, index) => ({ id: `synthetic-${index}`, vendor_id: 'synthetic-vendor',
     outlet_id: outlet.id, name: `Penang synthetic activity ${index}`, base_price: 12, requires_booking: true,
     status: 'active', review_status: 'approved', created_at: '2026-01-01', categories: { name: 'Activity', slug: 'activity' },
-    outlet_offers: [], product_variants: [], price_rules: [] }));
+    outlet_offers: [], product_variants: [], price_rules: [], vendors: { status: 'approved' } }));
   const rows: Record<string, Row[]> = { products, outlets: [outlet], outlet_offers: [],
     categories: [{ id: 'synthetic-category', name: 'Activity', slug: 'activity' }],
     vendors: [{ id: 'synthetic-vendor', name: 'Penang synthetic vendor', kind: 'shop', status: 'approved', outlets: [outlet] }],
@@ -44,7 +49,7 @@ function syntheticCatalogue() {
       let rangeEnd = Number.POSITIVE_INFINITY;
       const builder = {
         select: (_fields: string) => builder,
-        eq: (key: string, value: unknown) => { result = result.filter(row => row[key] === value); return builder; },
+        eq: (key: string, value: unknown) => { result = result.filter(row => columnValue(row, key) === value); return builder; },
         in: (key: string, values: unknown[]) => { result = result.filter(row => values.includes(row[key])); return builder; },
         // Global search narrows candidates with ilike filters before loading them.
         ilike: (key: string, pattern: string) => { result = result.filter(row => ilikeMatch(row[key], pattern)); return builder; },

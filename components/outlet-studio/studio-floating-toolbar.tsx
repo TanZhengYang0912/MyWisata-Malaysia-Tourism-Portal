@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
+import { useStudioLabel } from "@/lib/vendor/studio-labels";
 import { createPortal } from "react-dom";
 import { autoUpdate, flip, hide, offset, shift, useFloating } from "@floating-ui/react";
 import { CopyIcon } from "@solar-icons/react/linear/copy";
@@ -60,6 +61,7 @@ export function StudioFloatingToolbar({
   onDelete,
 }: StudioFloatingToolbarProps) {
   const { t } = useTranslation("vendor");
+  const studioLabel = useStudioLabel();
   const { refs, floatingStyles, middlewareData, isPositioned } = useFloating({
     placement: "top-end",
     strategy: "fixed",
@@ -113,7 +115,7 @@ export function StudioFloatingToolbar({
       onClick={(event) => event.stopPropagation()}
       className="z-40 flex items-center gap-0.5 rounded-xl border border-white/12 bg-[#0F1B4C] p-1 text-xs text-white shadow-[0_14px_34px_-8px_rgba(15,27,76,0.5)] backdrop-blur-md"
       role="toolbar"
-      aria-label={`${blockLabel} actions`}
+      aria-label={t('studio.canvas.blockActions', { block: blockLabel })}
     >
       <span className="max-w-[120px] truncate px-2 text-[11px] font-semibold tracking-tight text-white/95">
         {blockLabel}
@@ -175,7 +177,7 @@ export function StudioFloatingToolbar({
           title={t("studio.toolbar.cycleWidth")}
           className="mx-0.5 h-7 rounded-lg bg-white/12 px-2.5 text-[11px] font-semibold tabular-nums text-white transition hover:bg-white/22"
         >
-          {formatColSpanLabel(colSpan)}
+          {formatColSpanLabel(colSpan).split(' · ').map(studioLabel).join(' · ')}
         </button>
       )}
 

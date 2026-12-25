@@ -18,7 +18,7 @@ type Row = Record<string, unknown>;
 
 function makeFakeDb() {
   const rows: Record<string, Row[]> = {
-    vendors: [{ id: 'vendor-1', owner_id: 'owner-1', status: 'approved' }],
+    vendors: [{ id: 'vendor-1', name: 'Kopi Shop', owner_id: 'owner-1', status: 'approved' }],
     outlets: [{ id: 'outlet-1', vendor_id: 'vendor-1' }],
     outlet_managers: [{ outlet_id: 'outlet-1', user_id: 'manager-1' }],
     notifications: [],
@@ -41,7 +41,7 @@ function makeFakeDb() {
           filters = [...filters, [column, value]];
           return query;
         },
-        insert(row: Row, insertOptions: unknown) {
+        upsert(row: Row, insertOptions: unknown) {
           operation = 'insert';
           inserted = row;
           options = insertOptions;
@@ -115,6 +115,7 @@ describe('emitVendorNotification', () => {
       { onConflict: 'event_key', ignoreDuplicates: true },
     ]);
     expect(emailMocks.enqueueVendorEmail).toHaveBeenCalledTimes(2);
+    expect(emailMocks.enqueueVendorEmail).toHaveBeenCalledWith(expect.objectContaining({ vendorName: 'Kopi Shop' }));
   });
 
   it('does not duplicate rows for a repeated event while retrying idempotent email enqueue', async () => {
@@ -153,6 +154,18 @@ describe('emitVendorNotification', () => {
     });
     expect(fake.rows.notifications.map((row) => row.user_id)).toEqual(['owner-1', 'manager-1']);
     expect(emailMocks.enqueueVendorEmail).toHaveBeenCalledTimes(2);
+  });
+
+  it('says what happened in the mail for reviews, manager access and outlet status', async () => {
+    for (const [type, category, status] of [
+      ['vendor_listing_reject', 'vendor_products', 'review_rejected'],
+      ['vendor_manager_permission_revoked', 'vendor_account', 'manager_removed'],
+      ['vendor_outlet_closed', 'vendor_account', 'outlet_closed'],
+    ] as const) {
+      const fake = makeFakeDb();
+      await emitVendorNotification({ ...input, type, category, eventKey: type, serviceDb: fake.db });
+      expect(emailMocks.enqueueVendorEmail).toHaveBeenLastCalledWith(expect.objectContaining({ accountStatus: status }));
+    }
   });
 
   it('delivers owner-only account lifecycle events while a vendor is suspended', async () => {

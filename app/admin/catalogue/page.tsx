@@ -17,7 +17,9 @@ import { AdminPageHeader, AdminPageShell } from '@/components/admin/admin-page-s
 import { AdminMobileRecordCard } from '@/components/admin/admin-mobile-record-card';
 import { useTranslation } from 'react-i18next';
 import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
+import { SubmissionDetails } from './submission-details';
 import { useVisibleReviewRefresh } from '@/hooks/use-visible-review-refresh';
+import { ReviewRefreshStatus } from '@/components/admin/review-refresh-status';
 
 type ReviewItem = {
   id: string;
@@ -280,9 +282,7 @@ export default function CatalogueReviewPage() {
         title={t('catalogue.title')}
         actions={(
           <>
-            <span role="status" className="text-xs text-muted-foreground">
-              {reviewRefresh.hasRefreshError ? t("reviewRefresh.stale") : t("dashboard.lastRefreshed")} · {reviewRefresh.lastSuccessAt ? new Date(reviewRefresh.lastSuccessAt).toLocaleTimeString() : "—"}
-            </span>
+            <ReviewRefreshStatus refresh={reviewRefresh} className="text-xs text-muted-foreground" />
             <Button variant="outline" size="sm" onClick={reviewRefresh.refresh} disabled={loading || !!busy}>
               <RefreshCw size={14} />{t('actions.refresh')}
             </Button>
@@ -445,6 +445,7 @@ export default function CatalogueReviewPage() {
                 <p className="mt-1 break-all font-mono text-xs text-foreground">{active.display_id || active.id}</p>
                 <p className="mt-2 text-muted-foreground">{active.context || t('catalogue.fallback.noLocation')}</p>
               </div>
+              {active.entityType !== 'hotel_profile' && <SubmissionDetails key={`${active.entityType}:${active.id}`} entityType={active.entityType} entityId={active.id} version={active.updated_at} locale={locale} />}
               {active.entityType === 'hotel_profile' && <HotelProfileDiff live={active.live} proposed={active.proposed} />}
               <div className="rounded-xl border border-primary/20 bg-secondary p-4 text-primary">
                 <div className="flex items-center gap-2 font-semibold"><MessageSquare size={15} /> {t('catalogue.checklist.title')}</div>

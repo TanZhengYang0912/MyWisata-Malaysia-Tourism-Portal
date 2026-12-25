@@ -70,4 +70,23 @@ describe('recent transaction product photos', () => {
     expect(markup).toContain('19.80');
     expect(markup).not.toContain('RM19.80</td>');
   });
+
+  it.each([
+    ['refunded', 'refunded', 'ui.status.refunded'],
+    ['cancelled', 'cancelled', 'ui.status.cancelled'],
+    ['paid', 'pending', 'ui.dashboard.home.orders.unverified'],
+  ])('labels a %s order with a %s payment', (orderStatus, paymentStatus, label) => {
+    const order = {
+      order_id: 'order-3', display_id: 'ORD-3', created_at: '2026-10-04T09:00:00.000Z', product_name: 'Fried Wantan',
+      outlet_name: 'Lebuh Keng Kwee', order_total: 9.9, order_amount: 9.9, quantity: 1, item_count: 1,
+      fulfil_status: 'cancelled', order_status: orderStatus,
+      payment: { status: paymentStatus, mode: 'live', provider: 'stripe' }, items: [],
+    } satisfies RecentOrder;
+
+    const markup = renderToStaticMarkup(<RecentTransactions items={[order]} />);
+    const rows = markup.slice(markup.indexOf('data-mobile-recent-orders-list'));
+
+    expect(rows).toContain(label);
+    if (label !== 'ui.dashboard.home.orders.unverified') expect(rows).not.toContain('ui.dashboard.home.orders.unverified');
+  });
 });

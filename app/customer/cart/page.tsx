@@ -41,6 +41,7 @@ type CustomerTranslator = ReturnType<typeof useTranslation>["t"];
 function voucherDiscountLabel(voucher: Voucher, t: CustomerTranslator) {
   if (voucher.type === "percent") return t("ui.cart.discountPercent", { value: voucher.value, ns: "customer" });
   if (voucher.type === "fixed") return t("ui.cart.discountFixed", { value: formatMYRNumber(voucher.value), ns: "customer" });
+  if (voucher.buyQuantity && voucher.freeQuantity) return t("ui.voucherHub.buyGet", { buy: voucher.buyQuantity, free: voucher.freeQuantity, ns: "customer" });
   return t("ui.cart.buyOneGetOne", { ns: "customer" });
 }
 
@@ -88,7 +89,9 @@ function VoucherOptionCard({
           {voucher.minSpend > 0 ? ` · ${tCustomer("ui.cart.minimumSpend", { value: formatMYRNumber(voucher.minSpend) })}` : ""}
         </p>
         <p className="mt-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
-          {tCustomer("ui.cart.saveEnds", { amount: formatMYRNumber(discountAmount), date: formatDate(voucher.expiresAt, locale, { day: "numeric", month: "short" }) })}
+          {voucher.expiresAt
+            ? tCustomer("ui.cart.saveEnds", { amount: formatMYRNumber(discountAmount), date: formatDate(voucher.expiresAt, locale, { day: "numeric", month: "short" }) })
+            : tCustomer("ui.cart.saveNoEnd", { amount: formatMYRNumber(discountAmount) })}
         </p>
       </div>
       {!hideAction && (
@@ -136,6 +139,9 @@ export default function CartPage() {
   const [stayInfoIndex, setStayInfoIndex] = useState<number | null>(null);
   const [stayEditIndex, setStayEditIndex] = useState<number | null>(null);
   const [stayDialogKey, setStayDialogKey] = useState(0);
+
+  // Prices and stock are kept while the visitor browses; opening the cart must show today's numbers.
+  useEffect(() => { reloadActivities?.(); }, [reloadActivities]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -195,13 +201,18 @@ export default function CartPage() {
 
   const { subtotal, discount, total } = totals(currentUser ? appliedVoucher ?? undefined : undefined, new Map([...slotsById.values()].flatMap(slot => slot.priceOverride === undefined ? [] : [[slot.id, slot.priceOverride]])));
   const selectAllRef = useRef<HTMLInputElement>(null);
+  // Customers can only read open outlets, so one that is missing after loading has closed.
+  const isOutletClosed = useCallback((activity: Activity, item: CartItem) => {
+    return outletsStatus === "loaded" && !outlets.has(item.outletId ?? activity.outletId);
+  }, [outlets, outletsStatus]);
   const selectableKeys = useMemo(
     () => items.flatMap((item) => {
       const activity = activities.find((candidate) => candidate.id === item.activityId);
       if (!activity) return [];
+      if (isOutletClosed(activity, item)) return [];
       if (activity.categorySlug === "accommodation" && !item.stayDetails) return [];
       if (!resolveCartLinePrice(activity, item, { now: new Date(), productIds: items.map(line => line.activityId) }).available) return [];
-      const stockLimit = !activity.requiresBooking ? getSelectedOutletStock(activity, item.outletId ?? activity.outletId) : undefined;
+      const stockLimit = !activity.requiresBooking ? getSelectedOutletStock(activity, item.outletId ?? activity.outletId, item.variantId) : undefined;
       const slot = item.slotId ? slotsById.get(item.slotId) : undefined;
       const availability = getCartLineAvailability({
         slotId: item.slotId,
@@ -212,7 +223,7 @@ export default function CartPage() {
       });
       return availability.available ? [cartItemKey(item)] : [];
     }),
-    [activities, bookingSlotsStatus, items, slotsById],
+    [activities, bookingSlotsStatus, isOutletClosed, items, slotsById],
   );
   const selectedSelectableCount = selectableKeys.filter((key) => selectedKeys.has(key)).length;
   const allSelected = selectableKeys.length > 0 && selectedSelectableCount === selectableKeys.length;
@@ -226,7 +237,7 @@ export default function CartPage() {
     const groups = new Map<string, { outletId: string; rows: { item: (typeof items)[number]; index: number }[] }>();
     items.forEach((item, index) => {
       const activity = activities.find((candidate) => candidate.id === item.activityId);
-      const outletId = activity ? (item.outletId ?? activity.outletId) : "unavailable";
+      const outletId = activity && !isOutletClosed(activity, item) ? (item.outletId ?? activity.outletId) : "unavailable";
       const group = groups.get(outletId) ?? { outletId, rows: [] };
       group.rows.push({ item, index });
       groups.set(outletId, group);
@@ -253,13 +264,16 @@ export default function CartPage() {
           partiallySelected: selectedCount > 0 && selectedCount < groupSelectableKeys.length,
         };
       });
-  }, [items, activities, outlets, selectableKeys, selectedKeys, linePriceFor]);
+  }, [items, activities, isOutletClosed, outlets, selectableKeys, selectedKeys, linePriceFor]);
 
   const unavailableKeys = useMemo(() => {
     if (!activitiesReady || activitiesFailed) return [];
-    const activeIds = new Set(activities.map((activity) => activity.id));
-    return items.filter((item) => !activeIds.has(item.activityId)).map(cartItemKey);
-  }, [activities, activitiesFailed, activitiesReady, items]);
+    const byId = new Map(activities.map((activity) => [activity.id, activity]));
+    return items.filter((item) => {
+      const activity = byId.get(item.activityId);
+      return !activity || isOutletClosed(activity, item);
+    }).map(cartItemKey);
+  }, [activities, activitiesFailed, activitiesReady, isOutletClosed, items]);
 
   const voucherValidationItems = useMemo(
     () => items
@@ -333,7 +347,9 @@ export default function CartPage() {
             .sort((a, b) => {
               const savingsDifference = b.discountAmount - a.discountAmount;
               if (savingsDifference !== 0) return savingsDifference;
-              return new Date(a.voucher.expiresAt).getTime() - new Date(b.voucher.expiresAt).getTime();
+              // A voucher without an end date sorts after the ones that run out.
+              const endsAt = (value: string) => value ? new Date(value).getTime() : Number.MAX_SAFE_INTEGER;
+              return endsAt(a.voucher.expiresAt) - endsAt(b.voucher.expiresAt);
             }),
         );
       })
@@ -394,7 +410,7 @@ export default function CartPage() {
     });
     const payload = await response.json();
     if (!response.ok || !payload.data?.valid) {
-      setVoucherError(payload.data?.reason || "Voucher validation failed.");
+      setVoucherError(String(tCustomer(`ui.cart.voucherReasons.${payload.data?.reasonCode ?? "failed"}`, payload.data?.reasonParams ?? {})));
       setAppliedVoucher(null);
       setAppliedClaimId(null);
       return;
@@ -405,7 +421,7 @@ export default function CartPage() {
     setAppliedClaimId(claimId ?? null);
     setShowManualVoucher(false);
     setShowAllVouchers(false);
-    showFeedback("success", `Voucher ${normalizedCode} applied.`);
+    showFeedback("success", tCustomer("ui.cart.voucherApplied", { code: normalizedCode }));
   }
 
   useEffect(() => {
@@ -416,12 +432,12 @@ export default function CartPage() {
   }, [currentUser, appliedVoucher, applyVoucherCode, deepLinkedVoucher, voucherValidationItems.length]);
 
   useEffect(() => {
-    if (!activitiesReady || bookingSlotsStatus === "loading") return;
+    if (!activitiesReady || bookingSlotsStatus === "loading" || outletsStatus === "loading") return;
     const selectableSet = new Set(selectableKeys);
     selectedKeys.forEach((key) => {
       if (!selectableSet.has(key)) toggleSelected(key);
     });
-  }, [activitiesReady, bookingSlotsStatus, selectableKeys, selectedKeys, toggleSelected]);
+  }, [activitiesReady, bookingSlotsStatus, outletsStatus, selectableKeys, selectedKeys, toggleSelected]);
 
   const stayInfoItem = stayInfoIndex === null ? null : items[stayInfoIndex] ?? null;
   const stayInfoActivity = stayInfoItem ? activities.find((activity) => activity.id === stayInfoItem.activityId) : undefined;
@@ -698,7 +714,7 @@ export default function CartPage() {
                     const confirmedSlot = bookingSlotsStatus === "loaded" ? slot : undefined;
                     const price = linePriceFor(activity, item);
                     const lineTotal = price * item.qty;
-                    const stockLimit = !activity.requiresBooking ? getSelectedOutletStock(activity, item.outletId ?? activity.outletId) : undefined;
+                    const stockLimit = !activity.requiresBooking ? getSelectedOutletStock(activity, item.outletId ?? activity.outletId, item.variantId) : undefined;
                     const availability = getCartLineAvailability({
                       slotId: item.slotId,
                       slot,
@@ -706,7 +722,8 @@ export default function CartPage() {
                       quantity: item.qty,
                       stockLimit,
                     });
-                    const available = availability.available && resolveCartLinePrice(activity, item, { now: new Date(), productIds: items.map(line => line.activityId) }).available;
+                    const outletClosed = isOutletClosed(activity, item);
+                    const available = !outletClosed && availability.available && resolveCartLinePrice(activity, item, { now: new Date(), productIds: items.map(line => line.activityId) }).available;
                     const isAccommodation = activity.categorySlug === "accommodation";
                     const missingStayDetails = isAccommodation && !item.stayDetails;
                     const isLowStock = stockLimit !== undefined && stockLimit > 0 && stockLimit <= (activity.lowStockThreshold ?? 5);
@@ -757,7 +774,7 @@ export default function CartPage() {
                                 {activity.name}
                               </p>
                               <p className="mt-0.5 break-words whitespace-normal text-xs text-muted-foreground">
-                                {outlet?.name}{variant?.label ? ` · ${variant.label}` : ""}
+                                {[outlet?.name, variant?.label].filter(Boolean).join(" · ")}
                               </p>
 
                               {confirmedSlot && (
@@ -769,7 +786,7 @@ export default function CartPage() {
                                       : new Date(confirmedSlot.startsAt).toLocaleString("en-MY", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
                                     {availability.status === "unavailable"
                                       ? ` · ${confirmedSlot.status === "expired" ? tCustomer("ui.cart.slotExpired") : tCustomer("ui.cart.slotUnavailable")}`
-                                      : availability.seatsLeft !== undefined && ` · ${tCustomer("ui.cart.seatsLeft", { count: availability.seatsLeft })}`}
+                                      : availability.seatsLeft !== undefined && ` · ${tCustomer(activity.categorySlug === "accommodation" ? "ui.property.roomsLeft" : "ui.cart.seatsLeft", { count: availability.seatsLeft })}`}
                                   </span>
                                 </p>
                               )}
@@ -778,7 +795,13 @@ export default function CartPage() {
                                 <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">{availabilityLabel}</p>
                               )}
 
-                              {stockLimit !== undefined && (
+                              {outletClosed && (
+                                <p className="mt-1.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+                                  {tCustomer("ui.cart.outletClosed")}
+                                </p>
+                              )}
+
+                              {!outletClosed && stockLimit !== undefined && (
                                 <p className={`mt-1.5 text-xs ${
                                   isOutOfStock
                                     ? "font-semibold text-destructive"
@@ -786,7 +809,7 @@ export default function CartPage() {
                                       ? "font-medium text-amber-700 dark:text-amber-300"
                                       : "text-muted-foreground"
                                 }`}>
-                                  {stockLimit === 0 ? "Out of stock" : `${stockLimit} in stock${isLowStock ? " · Low stock" : ""}`}
+                                  {stockLimit === 0 ? tCustomer("ui.cart.outOfStock") : `${tCustomer("ui.cart.inStock", { count: stockLimit })}${isLowStock ? ` · ${tCustomer("ui.cart.lowStock")}` : ""}`}
                                 </p>
                               )}
 
@@ -854,7 +877,7 @@ export default function CartPage() {
                                     type="button"
                                     aria-label={tCustomer("ui.activityDetail.increaseQuantity")}
                                     onClick={() => void updateCartQuantity(index, item.qty + 1)}
-                                    disabled={(stockLimit !== undefined && item.qty >= stockLimit) || (item.slotId && availability.status !== "available") || (availability.seatsLeft !== undefined && item.qty >= availability.seatsLeft)}
+                                    disabled={outletClosed || (stockLimit !== undefined && item.qty >= stockLimit) || (item.slotId && availability.status !== "available") || (availability.seatsLeft !== undefined && item.qty >= availability.seatsLeft)}
                                     className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-foreground transition-colors hover:bg-slate-100 active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 dark:hover:bg-secondary"
                                   >
                                     <Plus size={13} aria-hidden="true" />
@@ -1011,6 +1034,7 @@ export default function CartPage() {
 
                 <button
                   type="button"
+                  aria-expanded={showManualVoucher}
                   onClick={() => setShowManualVoucher((visible) => !visible)}
                   className="mt-3.5 flex cursor-pointer items-center gap-1 text-xs font-medium text-primary hover:underline"
                 >
@@ -1025,6 +1049,9 @@ export default function CartPage() {
                       id="voucher-code"
                       value={code}
                       onChange={(event) => setCode(event.target.value.toUpperCase())}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" && !event.nativeEvent.isComposing && code.trim() && !appliedVoucher) void applyVoucherCode(code);
+                      }}
                       placeholder={tCustomer("strictMigration.cart.voucherCodePlaceholder")}
                       className="h-9 min-w-0 flex-1 rounded-full border border-slate-200/90 bg-slate-50/70 px-3.5 text-xs text-foreground outline-none transition focus:border-primary focus:bg-white dark:border-border dark:bg-secondary/40"
                     />
@@ -1053,7 +1080,7 @@ export default function CartPage() {
       </div>
 
       {/* Mobile Sticky Checkout Bar */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200/80 bg-white/95 px-4 py-3 backdrop-blur-md dark:border-border dark:bg-card/95 lg:hidden">
+      <div data-buy-bar="wide" className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200/80 bg-white/95 px-4 py-3 backdrop-blur-md dark:border-border dark:bg-card/95 lg:hidden">
         <div className="mx-auto flex max-w-2xl items-center justify-between gap-4">
           <div className="min-w-0">
             <p className="text-[11px] font-medium text-muted-foreground">{tCustomer("ui.cart.total")}</p>
@@ -1063,7 +1090,7 @@ export default function CartPage() {
             <Link
               href={appliedVoucher ? `/customer/checkout?voucher=${encodeURIComponent(appliedVoucher.code)}${appliedClaimId ? `&claim=${encodeURIComponent(appliedClaimId)}` : ""}` : "/customer/checkout"}
               transitionTypes={[NAV_FORWARD]}
-              className="inline-flex h-11 shrink-0 items-center justify-center rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-sm transition hover:bg-primary/90 active:scale-[0.98]"
+              className="inline-flex h-11 shrink-0 items-center justify-center rounded-full bg-primary px-6 text-sm max-[359px]:px-4 font-semibold text-primary-foreground shadow-sm transition hover:bg-primary/90 active:scale-[0.98]"
             >
               {tCustomer("strictMigration.cart.proceedSelected", { count: selectedKeys.size })}
             </Link>
@@ -1076,13 +1103,13 @@ export default function CartPage() {
       </div>
 
       {/* All Vouchers Modal */}
-      {currentUser && showAllVouchers && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-labelledby="all-vouchers-title">
-          <div className="flex max-h-[min(680px,calc(100vh-2rem))] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xl dark:border-border dark:bg-card">
+      {currentUser && (
+        <Dialog open={showAllVouchers} onOpenChange={setShowAllVouchers}>
+          <DialogContent hideCloseButton aria-describedby={undefined} overlayClassName="bg-slate-950/35 backdrop-blur-[2px]" className="flex max-h-[min(680px,calc(100vh-2rem))] flex-col gap-0 overflow-hidden rounded-2xl border-slate-200/80 bg-white p-0 shadow-2xl dark:border-border dark:bg-card sm:max-w-xl">
             <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-4 dark:border-border/60">
               <div>
                 <p className="text-xs font-medium text-muted-foreground">{tCustomer("ui.cart.availableVouchers")}</p>
-                <h2 id="all-vouchers-title" className="mt-0.5 text-lg font-semibold text-foreground">{tCustomer("ui.cart.viewAll", { count: availableVoucherOptions.length })}</h2>
+                <DialogTitle className="mt-0.5 text-lg font-semibold text-foreground">{tCustomer("ui.cart.viewAll", { count: availableVoucherOptions.length })}</DialogTitle>
               </div>
               <button
                 type="button"
@@ -1136,8 +1163,8 @@ export default function CartPage() {
                 ))
               )}
             </div>
-          </div>
-        </div>
+          </DialogContent>
+        </Dialog>
       )}
 
       {/* Stay Details Dialog */}
@@ -1157,7 +1184,7 @@ export default function CartPage() {
               )}
               <div><dt className="text-xs text-muted-foreground">{tCustomer("ui.property.primaryGuestName")}</dt><dd className="mt-0.5 font-semibold text-foreground">{stayInfoDetails.primaryGuestName}</dd></div>
               <div><dt className="text-xs text-muted-foreground">{tCustomer("ui.property.adults")}</dt><dd className="mt-0.5 font-semibold text-foreground">{stayInfoDetails.adults}</dd></div>
-              <div><dt className="text-xs text-muted-foreground">{tCustomer("ui.property.estimatedArrival")}</dt><dd className="mt-0.5 font-semibold text-foreground">{tCustomer(`ui.property.arrivalLabels.${stayInfoDetails.estimatedArrival}`)}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">{tCustomer("ui.property.estimatedArrival")}</dt><dd className="mt-0.5 font-semibold text-foreground">{tCustomer(`ui.property.arrivalLabels.${stayInfoDetails.estimatedArrival}`, { nsSeparator: false })}</dd></div>
               {stayInfoDetails.additionalGuestNames?.length ? <div><dt className="text-xs text-muted-foreground">{tCustomer("ui.property.additionalGuests")}</dt><dd className="mt-0.5 font-semibold text-foreground">{stayInfoDetails.additionalGuestNames.join(", ")}</dd></div> : null}
               {stayInfoDetails.specialRequest && <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">{tCustomer("ui.property.specialRequest")}</dt><dd className="mt-0.5 whitespace-pre-wrap font-medium text-foreground">{stayInfoDetails.specialRequest}</dd></div>}
             </dl>

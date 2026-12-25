@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
+import { createHash } from 'node:crypto';
 import { createClient } from '@/lib/supabase/server';
+import { createServiceClient } from '@/lib/supabase/service';
 import { stripe } from '@/lib/stripe';
 import { isRealStripeAccountId } from '@/lib/stripe/account-id';
 import { retrieveConnectAccountStatus } from '@/lib/stripe/connect-status';
@@ -147,12 +149,15 @@ export async function POST(req: Request) {
   }
 
   if (!accountId) {
+    const email = row.email ?? authUser.email ?? undefined;
     try {
       const account = await stripe.accounts.create({
         country: 'MY',
-        email: row.email ?? authUser.email ?? undefined,
+        email,
         business_type: 'individual',
+        // Stripe only opens this kind of account in Malaysia when both are requested together.
         capabilities: {
+          card_payments: { requested: true },
           transfers: { requested: true },
         },
         controller: {
@@ -162,13 +167,17 @@ export async function POST(req: Request) {
           stripe_dashboard: { type: 'full' },
         },
         metadata: { supabase_user_id: authUser.id },
+      }, {
+        // A double click or a retry after a failed save gets the same account back.
+        idempotencyKey: `connect-account-${createHash('sha256').update(`${authUser.id}:${email ?? ''}`).digest('hex')}`,
       });
       accountId = account.id;
     } catch (error) {
       return stripeFailure(error, requestId);
     }
 
-    const { error: updateError } = await db
+    // Signed-in users may not write payout columns themselves, so the server stores the account.
+    const { error: updateError } = await createServiceClient()
       .from('users')
       .update({
         stripe_connect_account_id: accountId,

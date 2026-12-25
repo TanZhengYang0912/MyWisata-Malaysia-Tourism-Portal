@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   getCachedPublicProductPage: vi.fn(),
   getCachedDiscoveryActivityData: vi.fn(async () => ({ activities: [], outlets: [] })),
   getBookingSlots: vi.fn(),
+  getLiveStock: vi.fn(),
   getOutletActivities: vi.fn(async () => []),
   getVendorActivities: vi.fn(async () => []),
   redirect: vi.fn(),
@@ -16,6 +17,7 @@ vi.mock("@/lib/cache/catalogue-cache", () => ({
 }));
 vi.mock("@/backend/domains/catalogue", () => ({
   getBookingSlots: mocks.getBookingSlots,
+  getLiveStock: mocks.getLiveStock,
   getOutletActivities: mocks.getOutletActivities,
   getVendorActivities: mocks.getVendorActivities,
 }));
@@ -53,6 +55,7 @@ describe("product page public cache", () => {
     vi.clearAllMocks();
     mocks.getCachedPublicProductPage.mockImplementation(async (_id: string, outletId?: string) => publicPage(outletId ?? "outlet-a"));
     mocks.getBookingSlots.mockResolvedValue([{ id: "slot-live" }]);
+    mocks.getLiveStock.mockRejectedValue(new Error("offline"));
   });
 
   it("reads live booking slots on every request next to the cached product", async () => {
@@ -66,6 +69,16 @@ describe("product page public cache", () => {
     mocks.getCachedPublicProductPage.mockResolvedValue(publicPage("outlet-a", false));
     mocks.getBookingSlots.mockRejectedValue(new Error("offline"));
     expect((await render()).initialSlots).toEqual([]);
+  });
+
+  it("shows current stock instead of the cached number, and keeps the cached one when the read fails", async () => {
+    const cached = publicPage("outlet-a", false);
+    Object.assign(cached.activity, { availableStock: 50, stockByOutlet: { "outlet-a": 50 }, stockByVariant: { "outlet-a": { v1: 50 } } });
+    mocks.getCachedPublicProductPage.mockResolvedValue(cached);
+    expect((await render()).initialActivity).toMatchObject({ availableStock: 50 });
+
+    mocks.getLiveStock.mockResolvedValue(() => ({ stockByOutlet: { "outlet-a": 2 }, stockByVariant: { "outlet-a": { v1: 2 } } }));
+    expect((await render()).initialActivity).toMatchObject({ availableStock: 2, stockByOutlet: { "outlet-a": 2 }, stockByVariant: { "outlet-a": { v1: 2 } } });
   });
 
   it("uses an outlet-specific entry only for one of the product's own outlets", async () => {

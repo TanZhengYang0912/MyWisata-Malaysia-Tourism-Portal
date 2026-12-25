@@ -2,8 +2,7 @@ import { NextResponse } from 'next/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { log } from '@/lib/log';
 import { getRequestId } from '@/lib/request-id';
-
-const STAY_HORIZON_DAYS = 180;
+import { STAY_HORIZON_DAYS } from '@/lib/vendor/stay-nights';
 
 /**
  * GET|POST /api/cron/ensure-stay-nights

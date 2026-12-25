@@ -154,7 +154,7 @@ export default async function VendorBrandPage({ params }: { params: Promise<{ ve
   const { vendor, vendorVisual, vendorGallery, locations, listing, reviewSummary, reviews, reviewRatingBuckets } = result;
   const windowFilters = voucherWindowFilters();
   const offers = await createServiceClient().from("vouchers")
-    .select("id,code,name,voucher_type,discount_value,min_spend,valid_until,max_uses,uses_count,reserved_uses")
+    .select("id,code,name,voucher_type,buy_quantity,free_quantity,discount_value,min_spend,valid_until,max_uses,uses_count,reserved_uses")
     .eq("vendor_id", vendor.id).is("outlet_id", null).is("product_id", null)
     .eq("is_active", true).eq("is_claimable", true).eq("review_status", "approved").eq("vendor_review_status", "approved")
     .or(windowFilters.started).or(windowFilters.unexpired)

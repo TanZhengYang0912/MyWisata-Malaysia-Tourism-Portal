@@ -1,3 +1,6 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { scheduleEmailDelivery } from "@/lib/email/events";
+import { notifyManagerAssigned } from "@/lib/vendor-notifications/manager-assignment";
 import { createServiceClient } from "@/lib/supabase/service";
 import { createClient } from "@/lib/supabase/server";
 import { apiFail as fail, apiOk as ok } from "@/lib/validation/schemas";
@@ -64,6 +67,16 @@ export async function POST(_request: Request, { params }: Props) {
       console.error("[outlet-manager-invitations] accept failed:", error.message);
     }
     return apiFail(match?.code ?? "DB_ERROR", match?.message ?? "Unable to accept invitation.", match?.status ?? 500);
+  }
+
+  const accepted = data as { vendor_id?: string; outlet_id?: string; user_id?: string } | null;
+  if (accepted?.vendor_id && accepted.outlet_id && accepted.user_id) {
+    try {
+      await notifyManagerAssigned(createServiceClient() as SupabaseClient, { vendorId: accepted.vendor_id, outletId: accepted.outlet_id, userId: accepted.user_id });
+      scheduleEmailDelivery();
+    } catch (notificationError) {
+      console.error('[outlet-manager-invitations] owner notice failed', notificationError);
+    }
   }
 
   return apiOk({ accepted: true, ...(data as Record<string, unknown>) });

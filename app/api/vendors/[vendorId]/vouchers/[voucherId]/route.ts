@@ -6,6 +6,7 @@ import { authorizeVendor } from '@/lib/vendor-authorization';
 import { resolveVoucherModerationState } from '@/lib/vendor/moderation-policy';
 import { isProductEligibleForVoucherOutlet } from '@/lib/vendor/voucher-scope';
 import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
+import { notifyOwnerOfPendingVouchers } from '@/lib/vendor-notifications/voucher-review';
 
 interface Props { params: Promise<{ vendorId: string; voucherId: string }> }
 
@@ -131,5 +132,9 @@ export async function PATCH(request: Request, { params }: Props) {
   if (error) return apiFail('DB_ERROR', 'Failed to update voucher', 500);
   if (!data) return apiFail('INVALID_STATE', 'Voucher changed. Refresh and try again.', 409);
   revalidatePublicCatalogue({ promotions: true });
+  if (data.vendor_review_status === 'pending' && existing.vendor_review_status !== 'pending') {
+    await notifyOwnerOfPendingVouchers(supabase, vendorId, data.outlet_id, [data])
+      .catch((noticeError) => console.error('[vouchers] owner notice failed', noticeError));
+  }
   return apiOk(data);
 }

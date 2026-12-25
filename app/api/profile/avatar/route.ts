@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createClient } from '@/lib/supabase/server';
+import { isProfileStillIncomplete } from '@/lib/profile/completion';
 import { createServiceClient } from '@/lib/supabase/service';
 import { apiFail, apiOk } from '@/lib/validation/schemas';
 import { readBoundedFormData, RequestBodyError } from '@/lib/validation/request-body';
@@ -112,7 +113,7 @@ export async function POST(request: Request) {
   }
   if (binding.changed) {
     const { error: promoteError } = await auth.rpc('promote_to_profile_complete', { p_user_id: user.id });
-    if (promoteError) {
+    if (promoteError && !isProfileStillIncomplete(promoteError)) {
       console.error('[profile/avatar] profile completion promotion failed', promoteError);
       return privateResponse(apiFail(
         'PROFILE_PROMOTION_FAILED',

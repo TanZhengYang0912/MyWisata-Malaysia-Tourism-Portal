@@ -61,11 +61,13 @@ describe('vendor analytics aggregation', () => {
   it('builds revenue, order and average-order-value trend points without duplicating order lines', () => {
     const snapshot = buildAnalyticsSnapshot(input);
 
-    expect(snapshot.trend).toHaveLength(2);
+    // Weeks without sales stay on the axis as zero.
+    expect(snapshot.trend.filter((point) => point.orders > 0)).toHaveLength(2);
+    expect(snapshot.trend.length).toBeGreaterThan(2);
     expect(snapshot.metrics.revenue).toBe(360);
     expect(snapshot.metrics.orders).toBe(3);
     expect(snapshot.metrics.averageOrderValue).toBe(120);
-    expect(snapshot.trend[0]).toMatchObject({ revenue: 240, orders: 2, averageOrderValue: 120 });
+    expect(snapshot.trend.find((point) => point.orders > 0)).toMatchObject({ revenue: 240, orders: 2, averageOrderValue: 120 });
   });
 
   it('calculates booking mix, demand cells, product portfolio and outlet performance', () => {

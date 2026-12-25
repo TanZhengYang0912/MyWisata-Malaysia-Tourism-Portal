@@ -307,7 +307,8 @@
       "saveStaffRole": "无法保存员工角色。",
       "assignStaffRole": "无法分配员工角色。",
       "loadAudit": "无法加载审计日志。",
-      "invalidAuditDateRange": "请输入有效日期范围。审计日期按马来西亚时间（MYT）筛选。"
+      "invalidAuditDateRange": "请输入有效日期范围。审计日期按马来西亚时间（MYT）筛选。",
+      "invalidActorId": "请输入完整的用户 ID，例如 3f2b1c9e-8a4d-4e21-9c3b-1a2b3c4d5e6f。"
     },
     "feedback": {
       "capabilityUpdated": "功能权限设置已更新。",
@@ -744,7 +745,62 @@
         "withdrawalResume": "恢复处理提现",
         "withdrawalReviewed": "审核了提现",
         "withdrawalStripePayoutRecorded": "记录了 Stripe 付款",
-        "withdrawalSubmitted": "提交了提现申请"
+        "withdrawalSubmitted": "提交了提现申请",
+        "contentChangeRequested": "要求修改商品",
+        "eventPickupFulfilled": "交付了活动预订",
+        "eventPickupScanned": "扫描了活动取货码",
+        "eventPromotionPaid": "支付了活动推广费用",
+        "eventRefundReviewClaimed": "开始处理活动退款",
+        "eventReservationsCancelled": "取消了活动预订",
+        "eventStaffApproved": "批准了活动工作人员",
+        "eventStaffJoined": "活动工作人员已加入",
+        "eventStaffLinkCreated": "创建了活动工作人员链接",
+        "eventStaffLinkRotated": "更换了活动工作人员链接",
+        "eventStaffRemoved": "移除了活动工作人员",
+        "eventStaffRestored": "恢复了活动工作人员",
+        "foodOrderScanned": "扫描了餐饮订单",
+        "retailPickupFulfilled": "交付了商品订单",
+        "kycLivenessVideoViewed": "查看了 KYC 视频",
+        "kycLivenessVideoPurged": "删除了到期的 KYC 视频",
+        "orderRefunded": "订单已退款",
+        "outletCoreDetailsUpdated": "更新了门店资料",
+        "promotionCampaignCreated": "创建了活动",
+        "promotionCampaignDraftUpdated": "更新了活动草稿",
+        "promotionCampaignLiveUpdated": "更新了已发布的活动",
+        "promotionCampaignSubmit": "提交活动审批",
+        "promotionCampaignApprove": "批准了活动",
+        "promotionCampaignPause": "暂停了活动",
+        "promotionCampaignResume": "恢复了活动",
+        "promotionCampaignArchive": "归档了活动",
+        "promotionCampaignLocationSave": "保存了活动地点",
+        "promotionCampaignLocationDelete": "删除了活动地点",
+        "promotionCampaignLocationCancelled": "取消了活动地点",
+        "promotionCampaignLocationArrangementsChanged": "更改了活动地点安排",
+        "promotionCampaignVendorApproved": "批准了摊位申请",
+        "promotionCampaignVendorRemoved": "从活动移除了摊位",
+        "promotionCampaignVendorStallChanged": "更改了活动商家的摊位",
+        "promotionCampaignVendorWithdrawn": "活动商家已退出",
+        "staffJitRequested": "申请了临时权限",
+        "staffJitApproved": "批准了临时权限",
+        "staffJitRejected": "拒绝了临时权限",
+        "staffJitActivated": "启用了临时权限",
+        "staffJitEnded": "结束了临时权限",
+        "staffJitRevoked": "撤销了临时权限",
+        "staffJitConfigurationUpdated": "更新了临时权限设置",
+        "vendorEventInviteSent": "发送了活动商家邀请",
+        "vendorEventInviteClaimed": "接受了活动商家邀请",
+        "vendorPlatformFeesUpdated": "更新了商家的平台费用",
+        "vendorResubmitted": "商家重新提交了申请",
+        "voucherVendorApprove": "店主批准了优惠券",
+        "voucherVendorReject": "店主拒绝了优惠券",
+        "walletAdjusted": "调整了钱包余额",
+        "walletRefunded": "退款到了钱包",
+        "withdrawalRejected": "拒绝了提现",
+        "withdrawalResumed": "恢复了提现",
+        "withdrawalEscalated": "升级处理了提现",
+        "withdrawalPayoutReconciled": "与付款服务核对了提现",
+        "withdrawalPaidTransferReversed": "已付款的提现被退回",
+        "withdrawalRiskOverridden": "风险核查后放行了提现"
       },
       "fieldLabels": {
         "status": "状态",
@@ -1291,6 +1347,47 @@
         "policies": "政策",
         "photos": "照片"
       }
+    },
+    "submission": {
+      "loading": "正在加载提交内容",
+      "failed": "无法加载提交内容，请关闭后重新打开。",
+      "noPhotos": "没有提交照片。",
+      "noDescription": "没有提交介绍。",
+      "photo": "照片 {{number}}",
+      "closed": "休息",
+      "capacity": "需预约，每个时段 {{count}} 人",
+      "capacity_one": "需预约，每个时段 {{count}} 人",
+      "capacity_other": "需预约，每个时段 {{count}} 人",
+      "stock": "库存 {{count}}",
+      "stock_one": "库存 {{count}}",
+      "stock_other": "库存 {{count}}",
+      "bogo": "买 {{buy}} 送 {{free}}",
+      "types": {
+        "product": "实体商品",
+        "activity": "活动",
+        "experience": "体验",
+        "food": "餐饮",
+        "digital": "数字商品",
+        "service": "服务"
+      },
+      "fields": {
+        "price": "价格",
+        "variants": "选项",
+        "category": "类别",
+        "type": "类型",
+        "availability": "供应情况",
+        "tags": "标签",
+        "address": "地址",
+        "phone": "电话",
+        "hours": "营业时间",
+        "code": "优惠码",
+        "discount": "优惠",
+        "minimumSpend": "最低消费",
+        "validity": "有效期",
+        "usageLimit": "总使用次数",
+        "perCustomer": "每位顾客次数",
+        "listing": "适用商品"
+      }
     }
   },
   "chatbot": {
@@ -1679,7 +1776,8 @@
       "infoTitle": "发送补充信息请求？",
       "reject": "确认拒绝",
       "rejectDescription": "这会拒绝该提交，并将所选原因记录在审核历史中。",
-      "rejectTitle": "拒绝 KYC 提交？"
+      "rejectTitle": "拒绝 KYC 提交？",
+      "independentConfirm": "确认"
     },
     "detail": {
       "approve": "批准 KYC",
@@ -1744,7 +1842,21 @@
       "loadSubmissions": "无法加载 KYC 提交",
       "otherDetail": "其他原因至少需要添加 10 个字符的详细说明。",
       "reviewFailed": "审核失败。",
-      "selectReason": "请选择审核原因。"
+      "selectReason": "请选择审核原因。",
+      "codes": {
+        "IDENTITY_MISMATCH": "姓名或号码与申请人填写的不一致。请再核对证件；如果确实不同，请以“文件详细信息不匹配”拒绝。",
+        "SECOND_REVIEW_REQUIRED": "第二位审核员还没有确认这宗申请。",
+        "EVIDENCE_CONFIRMATION_REQUIRED": "您的确认已过期，请重新确认证件资料。",
+        "EVIDENCE_VIEW_REQUIRED": "请先打开所有证件页面再确认。",
+        "LIVENESS_EVIDENCE_REQUIRED": "请先观看验证视频再确认。",
+        "LIVENESS_VERIFICATION_REQUIRED": "两位审核员都必须先确认验证视频。",
+        "CONFLICT": "这宗申请已有变动，现在显示最新内容，请核对后重试。",
+        "IDENTITY_CONFLICT": "此身份已被另一个已验证的账号使用。",
+        "SELF_DEALING": "您不能审核自己的申请。",
+        "PASSPORT_EVIDENCE_REQUIRED": "请按护照原样填写所有资料和两行 MRZ。",
+        "PASSPORT_REASON_REQUIRED": "请选择原因，并说明更正的内容。",
+        "KYC_IDENTITY_ROLLOUT_PENDING": "身份审核功能尚未启用，请联系系统管理员。"
+      }
     },
     "eyebrow": "验证运营",
     "fallback": {
@@ -2081,7 +2193,7 @@
         "onHold": "冻结中的收入",
         "withdrawalsInProgress": "正在支付的提现",
         "customerTopUp": "顾客充值余额",
-        "refundsPending": "已批准但未支付的退款",
+        "refundsPending": "尚未支付的退款",
         "total": "欠款合计"
       },
       "earnings": {
@@ -3616,6 +3728,7 @@
     "settlementProof": {
       "title": "结算证明",
       "noFurtherAction": "已收到付款服务商结果，无需再次批准付款。",
+      "notSubmitted": "这笔申请还没有向付款服务商发出任何款项。",
       "awaitingProvider": "正在等待已签名的付款服务商 callback，无需再次批准付款。",
       "provider": "付款服务商",
       "payoutReference": "付款编号",
@@ -3834,7 +3947,19 @@
       "status": "状态"
     },
     "attempt_one": "第 {{count}} 次尝试",
-    "attempt_other": "第 {{count}} 次尝试"
+    "attempt_other": "第 {{count}} 次尝试",
+    "confirm": {
+      "approve": "确定为订单 {{order}} 退款 {{amount}}？款项会立即退回，无法收回。",
+      "reject": "确定拒绝订单 {{order}} 的 {{amount}} 退款？顾客会收到通知。"
+    },
+    "methods": {
+      "mock_card": "演示卡",
+      "stripe_card": "通过 Stripe 付款",
+      "ewallet": "电子钱包",
+      "bank_transfer": "银行转账",
+      "wallet": "MYLawatan 钱包",
+      "wallet_split": "钱包与银行卡"
+    }
   },
   "strictMigration": {
     "staffConduct": {
@@ -3847,6 +3972,45 @@
     "recommendationFindingMeta": "{{kindLabel}}：{{kind}} · {{severityLabel}}：{{severity}}",
     "recommendationEvidence": "{{label}}：{{evidence}}",
     "recommendationPhotoStatus": "{{photo}} · {{status}}"
+  },
+  "codes": {
+    "spend": "消费",
+    "refund": "退款",
+    "adjustment_credit": "MYLawatan 增加余额",
+    "adjustment_debit": "MYLawatan 扣减余额",
+    "event_promotion_payment": "活动推广费",
+    "withdrawal_reserve": "提现预留",
+    "withdrawal_cancel": "提现退回",
+    "debit": "支出",
+    "credit": "入账",
+    "tng_direct_credit": "Touch 'n Go",
+    "stripe_connect": "Stripe Connect",
+    "stripe_card": "银行卡（Stripe）",
+    "wallet": "MYLawatan 钱包",
+    "wallet_split": "钱包与银行卡",
+    "free_reservation": "免费预订",
+    "toyyibpay": "网上银行（ToyyibPay）",
+    "mock_card": "演示银行卡",
+    "ewallet": "电子钱包",
+    "bank_transfer": "银行转账",
+    "pending": "待处理",
+    "pending_payment": "待付款",
+    "processing": "处理中",
+    "succeeded": "成功",
+    "paid": "已付款",
+    "confirmed": "已确认",
+    "completed": "已完成",
+    "fulfilled": "已交付",
+    "checked_in": "已签到",
+    "no_show": "未到场",
+    "cancelled": "已取消",
+    "expired": "已过期",
+    "failed": "失败",
+    "requires_action": "需要处理",
+    "approved": "已批准",
+    "rejected": "已拒绝",
+    "processed": "已处理",
+    "refunded": "已退款"
   },
   "orderOperations": {
     "eyebrow": "订单运营",

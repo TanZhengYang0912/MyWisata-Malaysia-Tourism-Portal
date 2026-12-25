@@ -96,7 +96,7 @@ describe('GET /api/notifications vendor scope', () => {
     expect(response.status).toBe(200);
     expect(query.in).toHaveBeenCalledWith('outlet_id', [outletOne]);
     expect(query.eq).toHaveBeenCalledWith('audience_role', 'outlet_manager');
-    expect(query.not).toHaveBeenCalledWith('category', 'in', '(vendor_wallet,vendor_account)');
+    expect(query.not).toHaveBeenCalledWith('category', 'in', '(vendor_wallet)');
   });
 
   it('scopes vendor mark-all to the authorized vendor and outlet role', async () => {
@@ -135,7 +135,7 @@ describe('GET /api/notifications vendor scope', () => {
     expect(query.eq).toHaveBeenCalledWith('vendor_id',vendorId);
     expect(query.in).toHaveBeenCalledWith('outlet_id',[outletOne]);
     expect(query.eq).toHaveBeenCalledWith('audience_role','outlet_manager');
-    expect(query.not).toHaveBeenCalledWith('category','in','(vendor_wallet,vendor_account)');
+    expect(query.not).toHaveBeenCalledWith('category','in','(vendor_wallet)');
   });
   it('rejects single-read without vendor authorization before updating',async()=>{
     mocks.authorizeVendor.mockResolvedValue({ok:false,response:Response.json({error:'forbidden'},{status:403})});

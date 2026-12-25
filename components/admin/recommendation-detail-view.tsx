@@ -1,6 +1,7 @@
 "use client";
 
 import { useVisibleReviewRefresh } from "@/hooks/use-visible-review-refresh";
+import { ReviewRefreshStatus } from "@/components/admin/review-refresh-status";
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -308,7 +309,7 @@ export function RecommendationDetailView({ recommendationId }: { recommendationI
 
   return (
     <div>
-      <div className="col-span-full flex flex-wrap items-center gap-3 py-2 text-xs text-muted-foreground"><Button type="button" size="sm" variant="outline" onClick={reviewRefresh.refresh}>{t("actions.refresh")}</Button><span role="status">{reviewRefresh.hasRefreshError ? t("reviewRefresh.stale") : t("dashboard.lastRefreshed")} · {reviewRefresh.lastSuccessAt ? new Date(reviewRefresh.lastSuccessAt).toLocaleTimeString() : "—"}</span></div>
+      <div className="col-span-full flex flex-wrap items-center gap-3 py-2 text-xs text-muted-foreground"><Button type="button" size="sm" variant="outline" onClick={reviewRefresh.refresh}>{t("actions.refresh")}</Button><ReviewRefreshStatus refresh={reviewRefresh} /></div>
       <Link href="/admin/recommendations" className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline">
         <ArrowLeft size={15} /> {t("recommendation.detail.backToRecommendations")}
       </Link>

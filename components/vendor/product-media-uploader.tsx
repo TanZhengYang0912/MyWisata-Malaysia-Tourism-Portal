@@ -7,6 +7,7 @@ import { RefreshIcon } from '@solar-icons/react/linear/refresh';
 import { useTranslation } from 'react-i18next';
 import { ImageShapeHint, useImageCrop } from '@/components/shared/image-crop-dialog';
 import type { ImageShape } from '@/lib/media/image-aspect';
+import { requestErrorMessage } from '@/lib/request-error-message';
 
 interface UploadedMedia {
   url: string;
@@ -54,7 +55,7 @@ export default function ProductMediaUploader({ vendorId, productId, kind = 'imag
       onUploaded(payload.data);
       showFeedback('success', successMessage || (kind === 'image' ? t('media.productImageUploaded') : t('media.digitalAssetUploaded')));
     } catch (error) {
-      const message = error instanceof Error ? error.message : t('media.uploadFailed');
+      const message = requestErrorMessage(error, t('media.uploadFailed'));
       onError?.(message);
       showFeedback('error', message);
     } finally {

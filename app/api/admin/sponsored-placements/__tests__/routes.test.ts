@@ -57,9 +57,10 @@ describe("admin sponsored placement routes", () => {
       error: null,
     });
     const placementSelect = vi.fn().mockReturnValue({ order: placementOrder });
-    const productOrder = vi.fn().mockResolvedValue({ data: [{ id: PRODUCT_ID, name: "Rainforest Walk" }], error: null });
-    const productQuery = { eq: vi.fn(), order: productOrder };
+    const productRange = vi.fn().mockResolvedValue({ data: [{ id: PRODUCT_ID, name: "Rainforest Walk" }], error: null });
+    const productQuery = { eq: vi.fn(), order: vi.fn(), range: productRange };
     productQuery.eq.mockReturnValue(productQuery);
+    productQuery.order.mockReturnValue(productQuery);
     const productSelect = vi.fn().mockReturnValue(productQuery);
     mocks.from.mockImplementation((table: string) => table === "products" ? { select: productSelect } : { select: placementSelect });
 

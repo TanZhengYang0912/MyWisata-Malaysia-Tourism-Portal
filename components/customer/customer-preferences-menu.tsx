@@ -334,7 +334,7 @@ export function CustomerPreferencesMenu({ className }: { className?: string }) {
         aria-busy={busy}
         onClick={() => setOpen((current) => !current)}
         className={cn(
-          "inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-full border bg-white px-2.5 text-xs font-medium text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition sm:gap-2.5 sm:px-3.5 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/10 dark:bg-secondary/65 dark:shadow-none dark:focus-visible:border-primary/80 dark:focus-visible:ring-primary/20",
+          "inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-full border bg-white px-2.5 text-xs max-[359px]:gap-1 max-[359px]:px-2 font-medium text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition sm:gap-2.5 sm:px-3.5 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/10 dark:bg-secondary/65 dark:shadow-none dark:focus-visible:border-primary/80 dark:focus-visible:ring-primary/20",
           open
             ? "border-primary ring-4 ring-primary/10 dark:border-primary/80 dark:ring-primary/20"
             : "border-slate-200/90 hover:border-primary/40 hover:bg-slate-50/70 dark:border-border dark:hover:border-primary/45 dark:hover:bg-secondary",
@@ -355,7 +355,7 @@ export function CustomerPreferencesMenu({ className }: { className?: string }) {
             height={12}
             className="h-3 w-4 shrink-0 rounded-[2px] border border-foreground/10 object-cover max-[419px]:hidden"
           />
-          <span className="truncate">{t(`currency.options.${currency}`)}</span>
+          <span className="truncate max-[359px]:hidden">{t(`currency.options.${currency}`)}</span>
           {rateUnavailable && (
             <AlertCircle size={13} aria-hidden="true" className="shrink-0 text-amber-600 dark:text-amber-300" />
           )}

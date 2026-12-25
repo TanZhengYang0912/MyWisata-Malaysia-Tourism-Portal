@@ -1,10 +1,11 @@
 import { resolveVoucherModerationState } from '@/lib/vendor/moderation-policy';
 import { apiFail, apiOk } from '@/lib/validation/schemas';
-import { voucherCreateSchema } from '@/lib/validation/vendor-schemas';
 import { authorizeVendor } from '@/lib/vendor-authorization';
 import { allocateVoucherCodes, parseVoucherCsv } from '@/lib/vendor/voucher-csv';
+import { rowIssue, voucherRowIssues, type VoucherRowIssue } from '@/lib/vendor/voucher-row-issues';
 import { isProductEligibleForVoucherOutlet } from '@/lib/vendor/voucher-scope';
 import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
+import { notifyOwnerOfPendingVouchers } from '@/lib/vendor-notifications/voucher-review';
 
 interface Props { params: Promise<{ vendorId: string }> }
 
@@ -19,10 +20,18 @@ function chunkIds<T>(values: T[], size = ID_CHUNK_SIZE): T[][] {
   return chunks;
 }
 
-function csvDate(value: string | undefined) {
-  if (!value) return null;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+const CSV_DATE = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/;
+
+/** Dates without a time zone are Malaysia time; a bare end date lasts until the end of that day. Other formats (05/12/2026) are refused, not guessed. */
+function csvDate(value: string | undefined, boundary: 'start' | 'end') {
+  const match = CSV_DATE.exec(value?.trim() ?? '');
+  if (!match) return null;
+  const [text, day, time, zone] = match;
+  const iso = zone ? text.replace(' ', 'T') : `${day}T${time ?? (boundary === 'end' ? '23:59' : '00:00')}:00+08:00`;
+  const date = new Date(iso);
+  // JavaScript turns 30 Feb into 2 March instead of refusing it.
+  const isRealDay = new Date(`${day}T00:00:00Z`).toJSON()?.startsWith(day) ?? false;
+  return Number.isNaN(date.getTime()) || !isRealDay ? null : date.toISOString();
 }
 
 export async function POST(request: Request, { params }: Props) {
@@ -44,7 +53,7 @@ export async function POST(request: Request, { params }: Props) {
   const parsedRows = rows.map((row, rowIndex) => {
     const voucherType = row[index('vouchertype')] || row[index('voucher_type')] || 'fixed';
     const discountValueRaw = row[index('discountvalue')] || row[index('discount_value')] || '';
-    const discountValue = Number(discountValueRaw || 0);
+    const discountValue = voucherType === 'bogo' ? 0 : Number(discountValueRaw || 0);
     const code = row[index('code')]?.trim().toUpperCase() || '';
     const name = row[index('name')]?.trim() || '';
     const perCustomerLimit = row[index('percustomerlimit')] || row[index('per_customer_limit')];
@@ -52,9 +61,8 @@ export async function POST(request: Request, { params }: Props) {
     const outletId = row[index('outletid')] || row[index('outlet_id')] || null;
     const maxUsesRaw = row[index('maxuses')] || row[index('max_uses')];
     const maxUses = maxUsesRaw ? Number(maxUsesRaw) : null;
-    const errors: string[] = [];
-    if (!code && !codePrefix) errors.push('missing code (provide codePrefix to auto-generate)');
-    if (code.length > 50) errors.push('code is longer than 50 characters');
+    const errors: VoucherRowIssue[] = [];
+    if (!code && !codePrefix) errors.push(rowIssue('code', 'codeMissing'));
     const minSpendRaw = row[index('minspend')] || row[index('min_spend')] || '';
     const minSpend = Number(minSpendRaw || 0);
     const productId = row[index('productid')] || row[index('product_id')] || null;
@@ -62,31 +70,28 @@ export async function POST(request: Request, { params }: Props) {
     const freeQuantity = Number(row[index('freequantity')] || row[index('free_quantity')] || 0) || null;
     const validFromRaw = row[index('validfrom')] || row[index('valid_from')];
     const validUntilRaw = row[index('validuntil')] || row[index('valid_until')];
-    const validFrom = csvDate(validFromRaw);
-    const validUntil = csvDate(validUntilRaw);
-    const schemaResult = voucherCreateSchema.safeParse({
+    const validFrom = csvDate(validFromRaw, 'start');
+    const validUntil = csvDate(validUntilRaw, 'end');
+    if (validFromRaw && !validFrom) errors.push(rowIssue('validFrom', 'dateFormat'));
+    if (validUntilRaw && !validUntil) errors.push(rowIssue('validUntil', 'dateFormat'));
+    errors.push(...voucherRowIssues({
       code: code || 'AUTOCODE001',
       name,
-      voucherType,
-      discountValue: discountValueRaw ? Number(discountValueRaw) : undefined,
+      voucherType: voucherType as 'percent' | 'fixed' | 'bogo',
+      // "Buy X, get Y" has no discount value, so whatever the column holds is ignored.
+      discountValue: discountValueRaw && voucherType !== 'bogo' ? discountValue : undefined,
       minSpend,
       maxUses: maxUses ?? undefined,
       perCustomerLimit: perCustomerLimit ? Number(perCustomerLimit) : undefined,
-      validFrom: validFrom ?? (validFromRaw ? validFromRaw : undefined),
-      validUntil: validUntil ?? (validUntilRaw ? validUntilRaw : undefined),
-      redemptionMode,
+      validFrom: validFrom ?? undefined,
+      validUntil: validUntil ?? undefined,
+      redemptionMode: redemptionMode as 'online' | 'in_store' | 'both',
       isClaimable: true,
       outletId: outletId ?? undefined,
       productId: productId ?? undefined,
       buyQuantity: buyQuantity ?? undefined,
       freeQuantity: freeQuantity ?? undefined,
-    });
-    if (!schemaResult.success) {
-      schemaResult.error.issues.forEach((issue) => {
-        if (issue.path[0] === 'code' && code.length > 50) return;
-        errors.push(issue.message);
-      });
-    }
+    }));
     return {
       rowNumber: rowIndex + 2,
       errors,
@@ -129,7 +134,7 @@ export async function POST(request: Request, { params }: Props) {
 
   parsedRows.forEach((item) => {
     if (access.access.isOutletManager) {
-      if (item.record.outlet_id && item.record.outlet_id !== managerOutletId) item.errors.push('outlet is outside your assigned scope');
+      if (item.record.outlet_id && item.record.outlet_id !== managerOutletId) item.errors.push(rowIssue('outletId', 'outletScope'));
       item.record.outlet_id = managerOutletId;
     }
   });
@@ -159,33 +164,37 @@ export async function POST(request: Request, { params }: Props) {
   const validProductIds = new Set((products ?? []).map((item) => item.id));
   const productById = new Map((products ?? []).map((item) => [item.id, item]));
   parsedRows.forEach((item) => {
-    if (item.record.outlet_id && !validOutletIds.has(item.record.outlet_id)) item.errors.push('outlet is not owned by this vendor');
-    if (item.record.outlet_id && !allowedOutletIds.has(item.record.outlet_id)) item.errors.push('outlet is outside your assigned scope');
-    if (access.access.isOutletManager && !item.record.outlet_id) item.errors.push('outlet is required for outlet managers');
-    if (item.record.product_id && !validProductIds.has(item.record.product_id)) item.errors.push('product is not owned by this vendor');
+    if (item.record.outlet_id && !validOutletIds.has(item.record.outlet_id)) item.errors.push(rowIssue('outletId', 'outletUnknown'));
+    if (item.record.outlet_id && !allowedOutletIds.has(item.record.outlet_id)) item.errors.push(rowIssue('outletId', 'outletScope'));
+    if (access.access.isOutletManager && !item.record.outlet_id) item.errors.push(rowIssue('outletId', 'outletScope'));
+    if (item.record.product_id && !validProductIds.has(item.record.product_id)) item.errors.push(rowIssue('productId', 'productUnknown'));
     const product = item.record.product_id ? productById.get(item.record.product_id) : null;
-    if (product && item.record.outlet_id && !isProductEligibleForVoucherOutlet({ productOutletId: product.outlet_id, offers: product.outlet_offers.map((offer) => ({ outletId: offer.outlet_id, status: offer.status })), selectedOutletId: item.record.outlet_id })) item.errors.push('product is not sold at the selected outlet');
+    if (product && item.record.outlet_id && !isProductEligibleForVoucherOutlet({ productOutletId: product.outlet_id, offers: product.outlet_offers.map((offer) => ({ outletId: offer.outlet_id, status: offer.status })), selectedOutletId: item.record.outlet_id })) item.errors.push(rowIssue('productId', 'productNotSold'));
   });
 
   const seenCodes = new Set<string>();
   const candidates = parsedRows.filter((item) => {
     if (item.errors.length || seenCodes.has(item.record.code)) {
-      if (seenCodes.has(item.record.code)) item.errors.push('duplicate code in CSV');
+      if (seenCodes.has(item.record.code)) item.errors.push(rowIssue('code', 'codeTwice'));
       return false;
     }
     seenCodes.add(item.record.code);
     return true;
   });
-  candidates.forEach((item) => { if (existingCodeSet.has(item.record.code) && !item.generated) item.errors.push('code already exists'); });
+  candidates.forEach((item) => { if (existingCodeSet.has(item.record.code) && !item.generated) item.errors.push(rowIssue('code', 'codeTaken')); });
   const records = candidates.filter((item) => item.errors.length === 0).map((item) => item.record);
-  const failed = parsedRows.filter((item) => item.errors.length > 0).map((item) => ({ row: item.rowNumber, errors: item.errors }));
-  const hasInvalidProductScope = failed.some((item) => item.errors.includes('product is not sold at the selected outlet'));
+  const failed = parsedRows.filter((item) => item.errors.length > 0).map((item) => ({ row: item.rowNumber, issues: item.errors }));
+  const hasInvalidProductScope = failed.some((item) => item.issues.some((issue) => issue.key.endsWith('.productNotSold')));
   if (records.length === 0) return apiFail(hasInvalidProductScope ? 'INVALID_PRODUCT_SCOPE' : 'INVALID_CSV', 'No valid voucher rows found.', 400, { failed });
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const { data, error } = await access.access.serviceDb.from('vouchers').insert(records).select('id,code');
+    const { data, error } = await access.access.serviceDb.from('vouchers').insert(records).select('id,code,name,updated_at');
     if (!error) {
       revalidatePublicCatalogue({ promotions: true });
-      return apiOk({ inserted: data?.length || 0, failed, items: data || [], generated: generatedRows.length }, { status: 201 });
+      if (access.access.isOutletManager) {
+        await notifyOwnerOfPendingVouchers(access.access.serviceDb, vendorId, managerOutletId, data ?? [])
+          .catch((noticeError) => console.error('[vouchers/bulk] owner notice failed', noticeError));
+      }
+      return apiOk({ inserted: data?.length || 0, failed, items: (data || []).map(({ id, code }) => ({ id, code })), generated: generatedRows.length }, { status: 201 });
     }
     if (!generatedRows.length || !error.message.toLowerCase().includes('duplicate') && !error.message.toLowerCase().includes('unique')) return apiFail('DB_ERROR', 'Failed to import vouchers', 400);
     assignGeneratedCodes();

@@ -112,6 +112,7 @@ const COLOURS: Record<string, string> = {
     "bg-rose-50 text-rose-700 border-transparent dark:bg-rose-500/15 dark:text-rose-300",
   failed:
     "bg-rose-50 text-rose-700 border-transparent dark:bg-rose-500/15 dark:text-rose-300",
+  sales_stopped: "bg-slate-100 text-slate-700 border-transparent dark:bg-slate-500/20 dark:text-slate-200",
   full: "bg-rose-50 text-rose-700 border-transparent dark:bg-rose-500/15 dark:text-rose-300",
   suspended:
     "bg-rose-50 text-rose-700 border-transparent dark:bg-rose-500/15 dark:text-rose-300",

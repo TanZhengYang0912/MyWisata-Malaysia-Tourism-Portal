@@ -3,6 +3,7 @@
 import { useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ReferencePrice } from "@/components/shared/reference-price";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -91,7 +92,9 @@ export function BookingPanel({ slots, slotId, onSlotChange, error, onDateChange,
 
   const timeText = (slot: BookingSlot) => {
     const time = formatBookingSlotTime(slot.startsAt, locale);
-    return getBookingSlotAvailability(slot, now) === "full" ? t("ui.booking.timeFull", { time }) : t("ui.booking.timeOption", { time, count: slot.capacity - slot.booked });
+    const text = getBookingSlotAvailability(slot, now) === "full" ? t("ui.booking.timeFull", { time }) : t("ui.booking.timeOption", { time, count: slot.capacity - slot.booked });
+    // Only times with their own price show one; the others cost what the page says.
+    return slot.priceOverride == null ? text : <>{text} · <ReferencePrice amountMYR={slot.priceOverride} /></>;
   };
 
   const weekdays = Array.from({ length: 7 }, (_, day) => new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "Asia/Kuala_Lumpur" }).format(new Date(Date.UTC(2026, 0, 4 + day))));

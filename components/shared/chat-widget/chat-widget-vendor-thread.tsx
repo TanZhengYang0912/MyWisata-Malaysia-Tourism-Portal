@@ -198,7 +198,7 @@ export function ChatWidgetVendorThread({ threadId, currentUserId, onBack }: Chat
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <button type="button" onClick={onBack} className="flex items-center gap-1.5 border-b border-border px-3 py-2 text-xs font-semibold text-muted-foreground transition hover:text-foreground sm:hidden">
         <ArrowLeft size={14} /> {tCommon("actions.back")}
       </button>

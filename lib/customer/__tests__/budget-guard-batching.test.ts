@@ -9,15 +9,15 @@ import { resolveBudgetItems } from '../budget-guard';
 function database(size: number) {
   let reads = 0;
   const rows: Record<string, Record<string, unknown>[]> = {
-    products: Array.from({length:size},(_,i)=>({id:`p${i}`,name:`Product ${i}`,vendor_id:'v',outlet_id:'o',base_price:i+10,product_type:'experience',requires_booking:true,status:'active',review_status:'approved',categories:{name:'Activity',slug:'activity'},outlet_offers:[],product_variants:[],price_rules:[]})),
-    outlets: [{id:'o',vendor_id:'v',name:'Shop',city:'City',state:'Penang',lat:3,lng:101,status:'active',review_status:'approved',operating_hours:null,vendors:{name:'Vendor',slug:'vendor',status:'active'}}],
+    products: Array.from({length:size},(_,i)=>({id:`p${i}`,name:`Product ${i}`,vendor_id:'v',outlet_id:'o',base_price:i+10,product_type:'experience',requires_booking:true,status:'active',review_status:'approved',categories:{name:'Activity',slug:'activity'},outlet_offers:[],product_variants:[],price_rules:[],vendors:{status:'approved'}})),
+    outlets: [{id:'o',vendor_id:'v',name:'Shop',city:'City',state:'Penang',lat:3,lng:101,status:'active',review_status:'approved',operating_hours:null,vendors:{name:'Vendor',slug:'vendor',status:'approved'}}],
     product_review_metrics: Array.from({length:size},(_,i)=>({product_id:`p${i}`,rating:4.8,reviews:12})),
   };
   const db = { from: (table: string) => {
     let filtered = rows[table] ?? [];
     const query = {
       select: () => query,
-      eq: (column:string,value:unknown) => {filtered=filtered.filter(row=>row[column]===value);return query;},
+      eq: (column:string,value:unknown) => {filtered=filtered.filter(row=>column.split('.').reduce<unknown>((node,key)=>(node as Record<string,unknown>)[key],row)===value);return query;},
       in: (column:string,values:unknown[]) => {filtered=filtered.filter(row=>values.includes(row[column]));return query;},
       maybeSingle: async () => {reads++;return {data:filtered[0] ?? null,error:null};},
       then: (resolve:(value:unknown)=>unknown) => {reads++;return Promise.resolve({data:filtered,error:null}).then(resolve);},

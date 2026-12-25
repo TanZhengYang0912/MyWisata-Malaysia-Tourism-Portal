@@ -14,7 +14,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { StatusBadge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/vendor/status-badge';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { useActionFeedback } from '@/components/providers/action-feedback';
 import { EventPromotionAvailabilityCalendar } from '@/components/vendor/event-promotion-availability-calendar';
@@ -25,6 +25,8 @@ import { EVENT_PROMOTION_LIMITS, eventPromotionSubmitSchema } from '@/lib/valida
 import { eventPromotionFormErrors, type EventPromotionFormField } from '@/lib/vendor/event-promotion-form-errors';
 import { ImageUploadError, POSTER_IMAGE_TYPES, uploadVendorEventPoster } from '@/lib/media/prepare-image-upload';
 import styles from './page.module.css';
+import { requestErrorMessage } from '@/lib/request-error-message';
+import { getMalaysiaTodayDate } from '@/lib/datetime/malaysia';
 
 interface EventPromotion {
   id: string;
@@ -33,7 +35,7 @@ interface EventPromotion {
   startDate: string;
   endDate: string;
   posterUrl: string;
-  status: 'pending' | 'approved' | 'paid' | 'rejected' | 'changes_requested';
+  status: 'pending' | 'approved' | 'paid' | 'rejected' | 'changes_requested' | 'paused';
   rejectionReason: string | null;
   changesRequestedReason: string | null;
   amountSen: number | null;
@@ -95,7 +97,7 @@ export default function VendorEventPromotionsPage() {
       setPromotions(list);
       return list;
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('ui.eventPromotions.loadError'));
+      setError(requestErrorMessage(err, t('ui.eventPromotions.loadError')));
       return null;
     } finally {
       setLoading(false);
@@ -270,6 +272,11 @@ export default function VendorEventPromotionsPage() {
           showFeedback('error', t('ui.eventPromotions.errors.fixFields'));
           return;
         }
+        if (body.error?.code === 'PROMOTION_DATES_PASSED') {
+          setFieldErrors({ dates: 'ui.eventPromotions.validation.datesPassed' });
+          showFeedback('error', t('ui.eventPromotions.errors.fixFields'));
+          return;
+        }
         if (body.error?.code === 'VALIDATION_FAILED') {
           // A 422 that slipped past the browser check still names its fields; show them in place.
           const details = body.error.details as { fieldErrors?: Record<string, string[]> } | undefined;
@@ -287,7 +294,7 @@ export default function VendorEventPromotionsPage() {
       cancelEdit();
       await load();
     } catch (err) {
-      showFeedback('error', err instanceof Error ? err.message : t('ui.eventPromotions.submitError'));
+      showFeedback('error', requestErrorMessage(err, t('ui.eventPromotions.submitError')));
     } finally {
       setSubmitting(false);
     }
@@ -307,7 +314,8 @@ export default function VendorEventPromotionsPage() {
         method: 'POST',
         headers: { 'Idempotency-Key': idempotencyKey },
       });
-      const body = await response.json() as { data?: { paid?: boolean; checkoutUrl?: string }; error?: { message?: string } };
+      const body = await response.json() as { data?: { paid?: boolean; checkoutUrl?: string }; error?: { code?: string; message?: string } };
+      if (body.error?.code === 'PROMOTION_DATES_PASSED') throw new Error(t('ui.eventPromotions.validation.approvedDatesPassed'));
       if (!response.ok) throw new Error(body.error?.message ?? t('ui.eventPromotions.payError'));
       if (body.data?.paid) {
         payAttemptKeysRef.current.delete(promotionId);
@@ -321,7 +329,7 @@ export default function VendorEventPromotionsPage() {
         window.location.href = body.data.checkoutUrl;
       }
     } catch (err) {
-      showFeedback('error', err instanceof Error ? err.message : t('ui.eventPromotions.payError'));
+      showFeedback('error', requestErrorMessage(err, t('ui.eventPromotions.payError')));
     } finally {
       if (!navigating) setPayingId(null);
     }
@@ -334,6 +342,7 @@ export default function VendorEventPromotionsPage() {
   const formatDay = (iso: string) => formatDate(`${iso}T00:00:00Z`, locale, { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
   const formatRange = (start: string, end: string) => (start === end ? formatDay(start) : `${formatDay(start)} – ${formatDay(end)}`);
 
+  const datesPassed = (promotion: EventPromotion) => promotion.startDate < getMalaysiaTodayDate();
   const days = dayCount(form.startDate, form.endDate);
   const totalLabel = formatMYR((days * costPerDaySen) / 100);
   const isEventReady = form.title.trim().length >= EVENT_PROMOTION_LIMITS.titleMin && form.details.trim().length >= EVENT_PROMOTION_LIMITS.detailsMin;
@@ -576,18 +585,24 @@ export default function VendorEventPromotionsPage() {
                     {promotion.status === 'approved' && (
                       <div className="vp-action-group mt-2 flex flex-wrap items-center gap-2">
                         <p className="w-full text-xs text-muted-foreground">
-                          {t('ui.eventPromotions.fields.costPreview', {
+                          {datesPassed(promotion) ? t('ui.eventPromotions.validation.approvedDatesPassed') : t('ui.eventPromotions.fields.costPreview', {
                             days: dayCount(promotion.startDate, promotion.endDate),
                             cost: formatMYR((dayCount(promotion.startDate, promotion.endDate) * costPerDaySen) / 100),
                           })}
                         </p>
-                        <Button type="button" size="sm" disabled={payingId === promotion.id} onClick={() => void handlePay(promotion.id)}>
-                          {payingId === promotion.id ? t('ui.eventPromotions.loading') : t('ui.eventPromotions.actions.pay')}
-                        </Button>
+                        {!datesPassed(promotion) && (
+                          <Button type="button" size="sm" disabled={payingId === promotion.id} onClick={() => void handlePay(promotion.id)}>
+                            {payingId === promotion.id ? t('ui.eventPromotions.loading') : t('ui.eventPromotions.actions.pay')}
+                          </Button>
+                        )}
                         <Button type="button" size="sm" variant="outline" onClick={() => startEdit(promotion)}>
                           {t('ui.eventPromotions.actions.modify')}
                         </Button>
                       </div>
+                    )}
+
+                    {promotion.status === 'paused' && (
+                      <p className="mt-2 text-xs text-muted-foreground">{t('ui.eventPromotions.pausedNote')}</p>
                     )}
 
                     {promotion.status === 'paid' && (

@@ -99,6 +99,11 @@ function voucherEligibleLines(voucher: Voucher, items: CartItem[], activities: A
   });
 }
 
+/** "Buy 2 get 1" needs three pieces in the cart: the free ones are part of the quantity, not added on top. */
+export function bogoFreeQuantity(quantity: number, buyQuantity: number, freeQuantity: number): number {
+  return Math.floor(quantity / (buyQuantity + freeQuantity)) * freeQuantity;
+}
+
 export function voucherDiscount(voucher: Voucher, subtotal: number, items: CartItem[] = [], activities: Activity[] = [], now: Date = new Date()): number {
   if (!hasValidVoucherTerms(voucher) || !Number.isFinite(subtotal) || subtotal <= 0) return 0;
   const eligibleLines = voucherEligibleLines(voucher, items, activities, now);
@@ -111,7 +116,7 @@ export function voucherDiscount(voucher: Voucher, subtotal: number, items: CartI
   if (voucher.type === "bogo") {
     if (!voucher.buyQuantity || !voucher.freeQuantity) return 0;
     const rawDiscount = eligibleLines.reduce((sum, { cartItem, linePrice }) => (
-      sum + Math.floor(cartItem.qty / voucher.buyQuantity!) * voucher.freeQuantity! * linePrice
+      sum + bogoFreeQuantity(cartItem.qty, voucher.buyQuantity!, voucher.freeQuantity!) * linePrice
     ), 0);
     return round2(Math.max(0, Math.min(rawDiscount, eligibleSubtotal, subtotal)));
   }
@@ -140,6 +145,8 @@ function malaysiaDateAndWeekday(now: Date): { date: string; weekday: number } {
 function ruleApplies(rule: PriceRule, activity: Activity, quantity: number, now: Date, cartProductIds: string[]): boolean {
   const kl = malaysiaDateAndWeekday(now);
   const today = kl.date;
+  // Every outlet sets its own prices, so another outlet's rule never applies here.
+  if (rule.outletId && rule.outletId !== activity.outletId) return false;
   if (rule.validFrom && today < rule.validFrom) return false;
   if (rule.validUntil && today > rule.validUntil) return false;
   if (rule.ruleType === "weekend") {
@@ -150,13 +157,26 @@ function ruleApplies(rule: PriceRule, activity: Activity, quantity: number, now:
   return true;
 }
 
+/** checkout_transaction_core picks its rule in this same order; a different pick or rounding makes it refuse the payment. */
+function byRulePrecedence(a: PriceRule, b: PriceRule): number {
+  return b.priority - a.priority
+    || (b.minQuantity ?? -1) - (a.minQuantity ?? -1)
+    || (b.createdAt ?? "").localeCompare(a.createdAt ?? "")
+    || a.id.localeCompare(b.id);
+}
+
+/** Whole numbers only, so half a sen rounds up exactly as Postgres numeric does (multipliers keep 4 decimals). */
+function multiplyPrice(price: number, multiplier: number): number {
+  return Math.round((Math.round(price * 100) * Math.round(multiplier * 10_000)) / 10_000) / 100;
+}
+
 export function unitPrice(activity: Activity, variantId: string, quantity = 1, now: Date = new Date(), cartProductIds: string[] = [activity.id]): number {
   const variant = activity.variants.find((v) => v.id === variantId);
   const base = activity.price + (variant?.priceDelta ?? 0);
-  const rule = (activity.priceRules ?? []).filter((candidate) => ruleApplies(candidate, activity, quantity, now, cartProductIds)).sort((a, b) => b.priority - a.priority)[0];
+  const rule = (activity.priceRules ?? []).filter((candidate) => ruleApplies(candidate, activity, quantity, now, cartProductIds)).sort(byRulePrecedence)[0];
   if (!rule) return round2(base);
   if (rule.fixedAmount !== undefined) return round2(Math.max(0, rule.fixedAmount));
-  if (rule.multiplier !== undefined) return round2(base * rule.multiplier);
+  if (rule.multiplier !== undefined) return multiplyPrice(base, rule.multiplier);
   return round2(base);
 }
 
@@ -168,7 +188,7 @@ export function resolveCartLinePrice(activity: Activity, item: CartItem, context
   const offer = activity.offers?.find(candidate=>candidate.outletId === outletId && candidate.status === "active");
   if (activity.offers?.length ? !offer : outletId !== activity.outletId) return {available:false,reason:"outlet_unavailable"};
   const base = offer?.price ?? activity.price;
-  const price = item.priceOverride ?? context.slotPriceOverride ?? unitPrice({...activity,price:base}, item.variantId, item.qty, context.now, context.productIds);
+  const price = item.priceOverride ?? context.slotPriceOverride ?? unitPrice({...activity,outletId,price:base}, item.variantId, item.qty, context.now, context.productIds);
   return Number.isFinite(base) && base >= 0 && Number.isFinite(price) && price >= 0 ? {available:true,unitPrice:price} : {available:false,reason:"invalid_price"};
 }
 

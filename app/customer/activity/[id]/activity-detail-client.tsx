@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { MessageCircle, Star, Store } from "lucide-react";
 import { useAuth } from "@/components/providers/auth";
 import { AiTag } from "@/components/customer/ai-tag";
+import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Breadcrumbs, type BreadcrumbItem } from "@/components/shared/breadcrumbs";
 import { ShareButton } from "@/components/shared/share-button";
@@ -185,7 +186,7 @@ export function ActivityDetailClient({
   const chips = useMemo(() => (activity ? getCategoryChips(activity, t, selectedOutlet ?? undefined) : []), [activity, selectedOutlet, t]);
 
   if (activity === null) {
-    return <EmptyState title={t("ui.activity.notFound")} description={t("ui.activity.removed")} />;
+    return <EmptyState title={t("ui.activity.notFound")} description={t("ui.activity.removed")} action={<Button asChild><Link href="/customer/explore">{t("ui.actions.continueExploring")}</Link></Button>} />;
   }
 
   const outlet = selectedOutlet!;

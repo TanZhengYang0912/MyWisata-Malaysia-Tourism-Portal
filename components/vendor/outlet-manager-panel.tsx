@@ -87,7 +87,7 @@ export default function OutletManagerPanel({ vendorId, outletId, outletName, man
           setInviteLink('');
           setMessage(t('outletManager.invitationChanged'));
         } else {
-          setMessage(t('outletManager.inviteFailed'));
+          setMessage(t(code === 'OWNER_EMAIL' ? 'outletManager.ownerEmail' : 'outletManager.inviteFailed'));
         }
         return;
       }

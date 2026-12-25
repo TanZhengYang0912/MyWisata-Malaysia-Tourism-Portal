@@ -13,6 +13,14 @@ function query(result: unknown) {
   return builder;
 }
 
+vi.mock("@/lib/supabase/service", () => ({ createServiceClient: vi.fn() }));
+vi.mock("@/lib/vendor-notifications/event-registration", () => ({
+  EVENT_CANCELLED_REASON: "cancelled",
+  EVENT_PAUSED_REASON: "paused",
+  EVENT_RESUMED_REASON: "resumed",
+  loadOpenEventRegistrations: vi.fn(async () => []),
+  notifyEventRegistrationOutcome: vi.fn(async () => undefined),
+}));
 vi.mock("@/lib/staff-permissions/server", () => ({ requireStaffPermission: mocks.requireStaffPermission }));
 
 vi.mock("@/lib/cache/revalidate-catalogue", () => ({ revalidatePublicCatalogue: mocks.revalidate }));
@@ -21,6 +29,7 @@ vi.mock("@/lib/events/cancellations", async (importOriginal) => ({
   processRefundsAfterArchive: mocks.processRefundsAfterArchive,
 }));
 
+import { loadOpenEventRegistrations, notifyEventRegistrationOutcome } from "@/lib/vendor-notifications/event-registration";
 import * as collectionRoute from "@/app/api/admin/promotion-campaigns/route";
 import * as itemRoute from "@/app/api/admin/promotion-campaigns/[id]/route";
 
@@ -187,5 +196,13 @@ describe("Admin promotion campaign APIs", () => {
     mocks.rpc.mockResolvedValueOnce({ data: null, error: { message: "stale" } });
     await itemRoute.PATCH(request("PATCH", { action: "submit", expectedUpdatedAt: UPDATED_AT }), context);
     expect(mocks.revalidate).not.toHaveBeenCalled();
+  });
+
+  it.each([["pause", "event_paused", "paused"], ["resume", "event_resumed", "resumed"]] as const)("tells the stalls about %s once per version", async (action, outcome, reason) => {
+    const stalls = [{ id: "stall-1" }];
+    vi.mocked(loadOpenEventRegistrations).mockResolvedValueOnce(stalls as never);
+    const response = await itemRoute.PATCH(request("PATCH", { action, expectedUpdatedAt: UPDATED_AT }), { params: Promise.resolve({ id: CAMPAIGN_ID }) });
+    expect(response.status).toBe(200);
+    expect(notifyEventRegistrationOutcome).toHaveBeenCalledWith(undefined, stalls, outcome, reason, UPDATED_AT);
   });
 });

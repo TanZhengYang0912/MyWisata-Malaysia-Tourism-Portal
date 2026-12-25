@@ -15,7 +15,9 @@ export async function POST(request:Request) {
   const body=schema.safeParse(await readGuestJson(request));
   const response=()=>guestPrivateResponse({message:'If the details match a guest order, an access link will be emailed.'});
   if (!body.success) return response();
-  if (!await reserveGuestRateLimit(`recovery:${guestAddressRateKey(request)}`,10,3600)) return response();
+  // Shared by all visitors when the address is not trusted (see app/api/guest/session).
+  const address = guestAddressRateKey(request);
+  if (!await reserveGuestRateLimit(`recovery:${address}`,address.endsWith(':unavailable')?100:10,3600)) return response();
   const parsedReference = parseOrderReference(body.data.orderReference ?? body.data.orderId ?? '');
   const hasReference = Boolean(body.data.orderReference || body.data.orderId);
   if (hasReference && !parsedReference) return response();
@@ -25,7 +27,7 @@ export async function POST(request:Request) {
   if (!await reserveGuestRateLimit(`recovery-email:${emailHash}`,3,3600)) return response();
   const query = service.from('orders').select('id,contact_email')
     .is('user_id',null).not('guest_subject_id','is',null).is('guest_session_revoked_at',null)
-    .in('status',['pending_payment','paid','completed','refunded']);
+    .in('status',['pending_payment','paid','completed','refunded','cancelled']);
   const {data,error}=parsedReference
     ? await query.eq(parsedReference.kind === 'id' ? 'id' : 'display_id',parsedReference.value).maybeSingle()
     : await query.ilike('contact_email',body.data.email.replace(/[\\%_]/g, '\\$&')).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(1).maybeSingle();

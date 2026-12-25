@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { findElements, installTestDom, TestElement } from '@/components/shared/__tests__/render-test-dom';
 
 const mocks = vi.hoisted(() => ({ roles: [] as string[], query: '', product: {} as Record<string, unknown>, form: vi.fn(), details: vi.fn(), replace: vi.fn() }));
-vi.mock('react-i18next', () => { const t = (key: string) => key; return { useTranslation: () => ({ t }) }; });
+vi.mock('react-i18next', () => { const t = (key: string) => key; const i18n = { language: 'en', resolvedLanguage: 'en', exists: () => false }; return { useTranslation: () => ({ t, i18n }) }; });
 vi.mock('next/link', () => ({ default: () => null }));
 vi.mock('next/navigation', () => {
   const router = { push: vi.fn(), replace: mocks.replace };
@@ -75,7 +75,7 @@ describe('vendor products page by role', () => {
 
     await act(async () => { labelled('ui.products.editListing')[0].click(); });
     expect(mocks.form).toHaveBeenLastCalledWith(expect.objectContaining({
-      contentOnly: true, reviewStatus: 'approved', initialData: expect.objectContaining({ id: 'product-1', typeSlugs: ['malay'] }),
+      contentOnly: true, initialData: expect.objectContaining({ id: 'product-1', reviewStatus: 'approved', typeSlugs: ['malay'] }),
     }));
   });
 

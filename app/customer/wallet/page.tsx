@@ -13,6 +13,7 @@ import {
   getMyWithdrawalById,
 } from "@/backend/domains/commerce";
 import { Button } from "@/components/ui/button";
+import { GuestAccountEmptyState } from "@/components/customer/guest-account-empty-state";
 import { CustomerField, CustomerPageShell, CustomerPageTitle } from "@/components/customer/customer-page-shell";
 import type { WithdrawalRequest } from "@/backend/core/types";
 import { getWithdrawalDisplayGroups } from "@/lib/wallet/withdrawal-display";
@@ -30,6 +31,7 @@ import type { CustomerWalletCapabilities } from "@/lib/wallet/customer-capabilit
 import { isSettlementPending, startSettlementPolling } from "@/lib/wallet/settlement-polling";
 import { ApiErrorNotice } from "@/components/shared/api-error-notice";
 import { isWalletTopUpPending, type WalletTopUpStatus } from "@/lib/wallet/topup-types";
+import { requestErrorMessage } from "@/lib/request-error-message";
 
 
 type ConnectStatus = CustomerConnectStatus;
@@ -71,7 +73,7 @@ function readPendingWithdrawal(userId: string | undefined) {
 
 function WalletContent() {
   const { t: tCustomer, i18n } = useTranslation("customer");
-  const { currentUser, capabilities } = useAuth();
+  const { currentUser, capabilities, loading: authLoading } = useAuth();
   const currentUserId = currentUser?.id;
   const isActiveRef = useRef(true);
   const gate = useCustomerCapabilityGate();
@@ -510,9 +512,7 @@ function WalletContent() {
       await refreshWalletSummary(destination.id);
       setShowAddTngDestination(false);
     } catch (error) {
-      setTngDestinationError(error instanceof Error
-        ? error.message
-        : tCustomer("ui.wallet.verifyTngError"));
+      setTngDestinationError(requestErrorMessage(error, tCustomer("ui.wallet.verifyTngError")));
     } finally {
       setAddingTngDestination(false);
     }
@@ -545,7 +545,7 @@ function WalletContent() {
       await refreshWalletSummary(updated.id);
     } catch (error) {
       if (isActiveRef.current) {
-        setDestinationActionError(error instanceof Error ? error.message : tCustomer("ui.wallet.destinationActionFailed"));
+        setDestinationActionError(requestErrorMessage(error, tCustomer("ui.wallet.destinationActionFailed")));
       }
     } finally {
       if (isActiveRef.current) setManagingDestinationId(null);
@@ -577,7 +577,7 @@ function WalletContent() {
       await refreshWalletSummary(nextDefaultId);
     } catch (error) {
       if (isActiveRef.current) {
-        setDestinationActionError(error instanceof Error ? error.message : tCustomer("ui.wallet.destinationActionFailed"));
+        setDestinationActionError(requestErrorMessage(error, tCustomer("ui.wallet.destinationActionFailed")));
       }
     } finally {
       if (isActiveRef.current) setManagingDestinationId(null);
@@ -611,7 +611,7 @@ function WalletContent() {
       await refreshWalletSummary(saved.id);
     } catch (error) {
       if (isActiveRef.current) {
-        setDestinationActionError(error instanceof Error ? error.message : tCustomer("ui.wallet.destinationActionFailed"));
+        setDestinationActionError(requestErrorMessage(error, tCustomer("ui.wallet.destinationActionFailed")));
       }
     } finally {
       if (isActiveRef.current) setManagingDestinationId(null);
@@ -769,7 +769,7 @@ function WalletContent() {
         }
         return;
       }
-      setWithdrawError(error instanceof Error ? error.message : tCustomer("ui.wallet.submitError"));
+      setWithdrawError(requestErrorMessage(error, tCustomer("ui.wallet.submitError")));
     } finally {
       window.clearTimeout(timeout);
       setWithdrawing(false);
@@ -837,6 +837,17 @@ function WalletContent() {
     } finally {
       setCancellingTopUp(false);
     }
+  }
+
+  if (!authLoading && !currentUser) {
+    return (
+      <>
+        <CustomerPageTitle eyebrow={tCustomer("accountGroups.paymentsVerification")} title={tCustomer("ui.wallet.title")} />
+        <CustomerPageShell wide className="pt-0 sm:pt-0">
+          <GuestAccountEmptyState title={tCustomer("ui.wallet.title")} description={tCustomer("ui.guest.accountHint")} nextPath="/customer/wallet" />
+        </CustomerPageShell>
+      </>
+    );
   }
 
   return (

@@ -1,3 +1,4 @@
+import { readAllRows } from "@/lib/supabase/read-all";
 import { isMerchantFeatured, orderProductCatalogue } from "@/lib/customer/product-catalogue";
 import { getOutletStock } from '@/lib/vendor/product-scope';
 // Owner: Member 2 / catalogue side (Vendor/Outlet/Product)
@@ -20,7 +21,7 @@ import {
 } from "@/lib/customer/discovery-categories";
 import { productImageUrl } from "@/lib/storage/product-image";
 import { vendorImageUrl } from "@/lib/storage/vendor-image";
-import { getMalaysiaTodayKey, getOperatingHoursPeriods, isOperatingHoursAtAvailable, isOperatingHoursOpenNow, isOperatingHoursWindowAvailable } from "@/lib/customer/operating-hours";
+import { getMalaysiaDateKey, getMalaysiaTodayKey, getOperatingHoursOnDate, getOperatingHoursPeriods, isOperatingHoursAtAvailable, isOperatingHoursOpenNow, isOperatingHoursWindowAvailable } from "@/lib/customer/operating-hours";
 
 export { STATES_MY } from "@/lib/customer/malaysia-states";
 
@@ -106,7 +107,7 @@ export async function setVendorApproved(vendorId: string, approved: boolean): Pr
 // ─── Outlets ────────────────────────────────────────────────────────────────
 function formatTodayHours(hours: OperatingHours | null): string {
   if (!hours) return "";
-  const today = hours[getMalaysiaTodayKey()] ?? Object.values(hours)[0];
+  const today = getOperatingHoursOnDate(hours, getMalaysiaDateKey())[getMalaysiaTodayKey()] ?? Object.values(hours)[0];
   const periods = getOperatingHoursPeriods(today);
   return periods.map((period) => `${period.open} – ${period.close}`).join(", ");
 }
@@ -147,10 +148,11 @@ function getVendorLogoUrl(slug: string | null | undefined): string | null {
   return vendorImageUrl(path);
 }
 
-const OUTLET_SELECT = "id,vendor_id,name,address,city,state,lat,lng,operating_hours,phone,status,wheelchair_accessible,pet_friendly,food_service_modes,badge_slugs,accommodation_type_slugs,outlet_pages(hero_url),vendors!outlets_vendor_id_fkey(name,slug,status,products(categories(name,slug)))";
+// Server reads skip row level security, so every public outlet read also asks for an approved vendor.
+const OUTLET_SELECT = "id,vendor_id,name,address,city,state,lat,lng,operating_hours,phone,status,wheelchair_accessible,pet_friendly,food_service_modes,badge_slugs,accommodation_type_slugs,outlet_pages(hero_url),vendors!outlets_vendor_id_fkey!inner(name,slug,status,products(categories(name,slug)))";
 const OUTLET_SELECT_WITHOUT_TAXONOMY = OUTLET_SELECT.replace(",badge_slugs,accommodation_type_slugs", "");
 const LEGACY_OUTLET_SELECT = OUTLET_SELECT_WITHOUT_TAXONOMY.replace(",food_service_modes", "");
-const DISCOVERY_OUTLET_SELECT = "id,vendor_id,name,city,state,lat,lng,operating_hours,status,wheelchair_accessible,pet_friendly,food_service_modes,badge_slugs,accommodation_type_slugs,vendors!outlets_vendor_id_fkey(name,slug,status)";
+const DISCOVERY_OUTLET_SELECT = "id,vendor_id,name,city,state,lat,lng,operating_hours,status,wheelchair_accessible,pet_friendly,food_service_modes,badge_slugs,accommodation_type_slugs,vendors!outlets_vendor_id_fkey!inner(name,slug,status)";
 const DISCOVERY_OUTLET_SELECT_WITHOUT_TAXONOMY = DISCOVERY_OUTLET_SELECT.replace(",badge_slugs,accommodation_type_slugs", "");
 const LEGACY_DISCOVERY_OUTLET_SELECT = DISCOVERY_OUTLET_SELECT_WITHOUT_TAXONOMY.replace(",food_service_modes", "");
 
@@ -221,11 +223,14 @@ function mapOutlet(row: OutletRow): Outlet {
 }
 
 export async function getOutlets(db: SupabaseClient = supabase): Promise<Outlet[]> {
-  const queryOutlets = (select: string) => db
+  const queryOutlets = (select: string) => readAllRows<OutletRow>((from, to) => db
     .from("outlets")
     .select(select)
     .eq("status", "active")
-    .eq("review_status", "approved");
+    .eq("review_status", "approved")
+    .eq("vendors.status", "approved")
+    .order("id")
+    .range(from, to));
   const result = await queryOutlets(OUTLET_SELECT);
   if (isMissingOutletColumn(result.error, "badge_slugs") || isMissingOutletColumn(result.error, "accommodation_type_slugs")) {
     // Keep existing outlet fields available while the additive taxonomy migration is pending.
@@ -264,7 +269,8 @@ async function getDiscoveryOutlets(ids: string[], db: SupabaseClient, badgeSlugs
         .select(select)
         .in("id", batch)
         .eq("status", "active")
-        .eq("review_status", "approved");
+        .eq("review_status", "approved")
+        .eq("vendors.status", "approved");
       if (badgeSlugs.length > 0 && includeBadgeFilter) builder = builder.overlaps("badge_slugs", badgeSlugs);
       return builder;
     };
@@ -441,6 +447,7 @@ export async function getOutlet(id: string): Promise<Outlet | undefined> {
     .eq("id", id)
     .eq("status", "active")
     .eq("review_status", "approved")
+    .eq("vendors.status", "approved")
     .maybeSingle();
   if (error) throw error;
   return data ? mapOutlet(data as unknown as OutletRow) : undefined;
@@ -472,7 +479,7 @@ type ProductRow = {
   place_lng: number | string | null;
   categories: { name: string; slug: string } | null;
   product_variants?: { id: string; name: string; price_offset: number; is_default?: boolean; is_active?: boolean; inventory?: { outlet_id: string; quantity: number; reserved: number; low_stock_threshold: number }[] }[];
-  price_rules?: { id: string; rule_type: PriceRule["ruleType"]; label: string | null; multiplier: number | null; fixed_amount: number | null; valid_from: string | null; valid_until: string | null; min_quantity: number | null; bundle_product_ids: string[] | null; priority: number; is_active: boolean }[];
+  price_rules?: { id: string; outlet_id?: string | null; rule_type: PriceRule["ruleType"]; label: string | null; multiplier: number | null; fixed_amount: number | null; valid_from: string | null; valid_until: string | null; min_quantity: number | null; bundle_product_ids: string[] | null; created_at?: string | null; priority: number; is_active: boolean }[];
 };
 
 type TripPurchaseRow = {
@@ -484,8 +491,9 @@ type TripPurchaseRow = {
   }> | null;
 };
 
-const ACTIVITY_SELECT = "id,vendor_id,outlet_id,name,description,cover_url,base_price,requires_booking,status,review_status,tags,created_at,attributes,is_hidden_gem,type_slugs,is_family_friendly,is_couple_friendly,place_state,place_district,place_lat,place_lng,categories(name,slug),outlet_offers(outlet_id,price,status),product_variants(id,name,price_offset,is_default,is_active,inventory(outlet_id,quantity,reserved,low_stock_threshold)),price_rules(id,rule_type,label,multiplier,fixed_amount,valid_from,valid_until,min_quantity,bundle_product_ids,priority,is_active)";
-const DISCOVERY_ACTIVITY_SELECT = "id,vendor_id,outlet_id,name,description,cover_url,base_price,requires_booking,status,review_status,tags,created_at,attributes,is_hidden_gem,type_slugs,is_family_friendly,is_couple_friendly,place_state,place_district,place_lat,place_lng,categories(name,slug),outlet_offers(outlet_id,price,status)";
+// Server reads skip row-level security, so every public listing read also filters on an approved vendor.
+const ACTIVITY_SELECT = "id,vendors!products_vendor_id_fkey!inner(status),vendor_id,outlet_id,name,description,cover_url,base_price,requires_booking,status,review_status,tags,created_at,attributes,is_hidden_gem,type_slugs,is_family_friendly,is_couple_friendly,place_state,place_district,place_lat,place_lng,categories(name,slug),outlet_offers(outlet_id,price,status),product_variants(id,name,price_offset,is_default,is_active,inventory(outlet_id,quantity,reserved,low_stock_threshold)),price_rules(id,outlet_id,rule_type,label,multiplier,fixed_amount,valid_from,valid_until,min_quantity,bundle_product_ids,priority,created_at,is_active)";
+const DISCOVERY_ACTIVITY_SELECT = "id,vendors!products_vendor_id_fkey!inner(status),vendor_id,outlet_id,name,description,cover_url,base_price,requires_booking,status,review_status,tags,created_at,attributes,is_hidden_gem,type_slugs,is_family_friendly,is_couple_friendly,place_state,place_district,place_lat,place_lng,categories(name,slug),outlet_offers(outlet_id,price,status)";
 
 export interface DiscoveryReviewMetricEntry extends ReviewMetric {
   productId: string;
@@ -548,6 +556,7 @@ function mapActivity(row: ProductRow, reviewMetrics: ReviewMetric = { rating: 0,
         }
       : undefined;
 
+  const sellingOutletIds = [...new Set([row.outlet_id, ...offers.map((offer) => offer.outletId)].filter((id): id is string => Boolean(id)))];
   return {
     id: row.id,
     vendorId: row.vendor_id,
@@ -573,16 +582,36 @@ function mapActivity(row: ProductRow, reviewMetrics: ReviewMetric = { rating: 0,
     isCoupleFriendly: row.is_couple_friendly,
     place,
     variants: activeVariants.map((v) => ({ id: v.id, label: v.name, priceDelta: Number(v.price_offset) })),
-    priceRules: (row.price_rules ?? []).filter((rule) => rule.is_active).map((rule) => ({ id: rule.id, productId: row.id, ruleType: rule.rule_type, label: rule.label ?? undefined, multiplier: rule.multiplier === null ? undefined : Number(rule.multiplier), fixedAmount: rule.fixed_amount === null ? undefined : Number(rule.fixed_amount), validFrom: rule.valid_from ?? undefined, validUntil: rule.valid_until ?? undefined, minQuantity: rule.min_quantity ?? undefined, bundleProductIds: rule.bundle_product_ids ?? undefined, priority: Number(rule.priority ?? 0), isActive: rule.is_active })),
+    priceRules: (row.price_rules ?? []).filter((rule) => rule.is_active).map((rule) => ({ id: rule.id, productId: row.id, outletId: rule.outlet_id ?? undefined, ruleType: rule.rule_type, label: rule.label ?? undefined, multiplier: rule.multiplier === null ? undefined : Number(rule.multiplier), fixedAmount: rule.fixed_amount === null ? undefined : Number(rule.fixed_amount), validFrom: rule.valid_from ?? undefined, validUntil: rule.valid_until ?? undefined, minQuantity: rule.min_quantity ?? undefined, bundleProductIds: rule.bundle_product_ids ?? undefined, priority: Number(rule.priority ?? 0), createdAt: rule.created_at ?? undefined, isActive: rule.is_active })),
     ...(row.requires_booking ? {} : getOutletStock(row.product_variants ?? [], [row.outlet_id ?? cheapest?.outletId ?? ''])),
-    stockByOutlet: row.requires_booking ? undefined : Object.fromEntries(
-      [...new Set([row.outlet_id, ...offers.map((offer) => offer.outletId)].filter((id): id is string => Boolean(id)))].map((id) => [id, getOutletStock(row.product_variants ?? [], [id]).availableStock]),
+    ...(row.requires_booking ? {} : getStockMaps(activeVariants, sellingOutletIds)),
+  };
+}
+
+type StockVariant = NonNullable<ProductRow["product_variants"]>[number];
+
+function getStockMaps(variants: Array<Pick<StockVariant, "id" | "inventory">>, outletIds: string[]) {
+  return {
+    stockByOutlet: Object.fromEntries(outletIds.map((id) => [id, getOutletStock(variants, [id]).availableStock])),
+    stockByVariant: Object.fromEntries(
+      outletIds.map((id) => [id, Object.fromEntries(variants.map((variant) => [variant.id, getOutletStock([variant], [id]).availableStock]))]),
     ),
   };
 }
 
+/** Current stock of one product, for a page whose other data comes from the shared public cache. */
+export async function getLiveStock(productId: string, db: SupabaseClient = supabase): Promise<(outletIds: string[]) => ReturnType<typeof getStockMaps>> {
+  const { data, error } = await db.from("product_variants")
+    .select("id,inventory(outlet_id,quantity,reserved)")
+    .eq("product_id", productId)
+    .eq("is_active", true);
+  if (error) throw error;
+  const variants = (data ?? []) as unknown as StockVariant[];
+  return (outletIds) => getStockMaps(variants, outletIds);
+}
+
 export async function getActivities(db: SupabaseClient = supabase): Promise<Activity[]> {
-  const { data, error } = await db.from("products").select(ACTIVITY_SELECT).eq("status", "active").eq("review_status", "approved");
+  const { data, error } = await db.from("products").select(ACTIVITY_SELECT).eq("status", "active").eq("review_status", "approved").eq("vendors.status", "approved");
   if (error) throw error;
   const rows = data as unknown as ProductRow[];
   if (rows.length === 0) return [];
@@ -629,7 +658,8 @@ export async function getDiscoveryProductActivities(db: SupabaseClient = supabas
     .from("products")
     .select(DISCOVERY_ACTIVITY_SELECT)
     .eq("status", "active")
-    .eq("review_status", "approved");
+    .eq("review_status", "approved")
+    .eq("vendors.status", "approved");
   if (productIds) {
     // Sorted like the full read below, so ties in later sorting break the same way.
     const { data, error } = await readInBatches<ProductRow>([...productIds].sort(), (batch) => activeProducts().in("id", batch).order("id", { ascending: true }));
@@ -715,7 +745,8 @@ export async function getActivitiesByIds(ids: string[], db: SupabaseClient = sup
     .select(ACTIVITY_SELECT)
     .in("id", productIds)
     .eq("status", "active")
-    .eq("review_status", "approved");
+    .eq("review_status", "approved")
+    .eq("vendors.status", "approved");
   if (error) throw error;
 
   return ((data ?? []) as unknown as ProductRow[]).map((row) => mapActivity(row));
@@ -978,6 +1009,7 @@ export async function getComputedActivity(
       .eq("id", id)
       .eq("status", "active")
       .eq("review_status", "approved")
+      .eq("vendors.status", "approved")
       .maybeSingle(),
     db
       .from("product_review_metrics")
@@ -1011,7 +1043,8 @@ export async function getComputedActivity(
     .select(OUTLET_SELECT)
     .in("id", outletIds)
     .eq("status", "active")
-    .eq("review_status", "approved");
+    .eq("review_status", "approved")
+    .eq("vendors.status", "approved");
   if (outletError) throw outletError;
 
   const outletMap = new Map(
@@ -1477,6 +1510,7 @@ export async function searchTripActivities(
       variants: product.variants,
       availableStock: product.stockByOutlet?.[activity.outlet.id] ?? product.availableStock,
       stockByOutlet: product.stockByOutlet,
+      stockByVariant: product.stockByVariant,
     };
   });
 }

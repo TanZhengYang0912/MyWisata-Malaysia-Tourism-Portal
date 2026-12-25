@@ -75,7 +75,7 @@ describe("full user-facing card content contract", () => {
     const source = read("components/customer/chat-thread-panel.tsx");
 
     expect(source).toContain('className="block break-words whitespace-normal text-xs font-semibold text-foreground">{message.context.title}');
-    expect(source).toContain('className="block break-words whitespace-normal text-[0.6875rem] text-muted-foreground">{message.context.subtitle}');
+    expect(source).toContain('className="block break-words whitespace-normal text-[0.6875rem] text-muted-foreground">{contextLine(message.context)}');
     expect(source).toContain("truncateChatMessage(quoted.text");
   });
 });

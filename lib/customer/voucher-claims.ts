@@ -30,6 +30,8 @@ export interface CustomerVoucher {
   code: string;
   name: string;
   voucherType: "percent" | "fixed" | "bogo";
+  buyQuantity?: number | null;
+  freeQuantity?: number | null;
   discountValue: number;
   minSpend: number;
   validFrom: string | null;

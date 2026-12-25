@@ -3,6 +3,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { apiFail } from '@/lib/validation/schemas';
+import type { PromotionCampaignPublic } from '@/lib/promotion-campaigns/types';
 import type { CampaignListingUpdate, CampaignRegistrationResubmit, CampaignRegistrationSubmit, PickupSlotInput } from '@/lib/validation/vendor-schemas';
 
 export type CampaignRegistrationStatus = 'pending' | 'approved' | 'rejected' | 'changes_requested' | 'withdrawn' | 'removed';
@@ -171,6 +172,43 @@ export async function getMyCampaignRegistrations(db: SupabaseClient, vendorId: s
   return rows.map((row) => toRegistration(row, productsByRegistration.get(row.id) ?? [], slotsByRegistration.get(row.id) ?? []));
 }
 
+type PausedCampaignRow = {
+  id: string; slug: string; title: string; summary: string; description: string; poster_url: string | null; operating_hours: string | null; starts_at: string; ends_at: string;
+  promotion_campaign_locations: Array<{ id: string; name: string; address: string | null; lat: number | null; lng: number | null; starts_on: string; ends_on: string; opens_at: string; closes_at: string; place_id: string | null }>;
+};
+
+/**
+ * Paused events are hidden from the public list, but a shop that takes part still has pickups, helpers and
+ * reservations to manage there. Applications are closed while an event is paused.
+ */
+export async function getPausedVendorCampaigns(db: SupabaseClient, registrations: VendorCampaignRegistration[]): Promise<PromotionCampaignPublic[]> {
+  const ids = [...new Set(registrations.filter((row) => ['pending', 'approved', 'changes_requested'].includes(row.status)).map((row) => row.campaignId))];
+  if (!ids.length) return [];
+  const { data, error } = await db
+    .from('promotion_campaigns')
+    .select('id,slug,title,summary,description,poster_url,operating_hours,starts_at,ends_at,promotion_campaign_locations(id,name,address,lat,lng,starts_on,ends_on,opens_at,closes_at,place_id)')
+    .in('id', ids)
+    .eq('status', 'paused')
+    .gt('ends_at', new Date().toISOString())
+    .eq('promotion_campaign_locations.status', 'active')
+    .order('starts_at', { ascending: true });
+  if (error) throw new Error(`Failed to load paused campaigns: ${error.message}`);
+  return ((data ?? []) as unknown as PausedCampaignRow[]).map((row) => ({
+    id: row.id, slug: row.slug, title: row.title, summary: row.summary, description: row.description,
+    posterUrl: row.poster_url, operatingHours: row.operating_hours, startsAt: row.starts_at, endsAt: row.ends_at,
+    visibility: Date.parse(row.starts_at) <= Date.now() ? 'live' : 'upcoming',
+    locations: row.promotion_campaign_locations
+      .map((location) => ({
+        id: location.id, name: location.name, address: location.address, lat: location.lat, lng: location.lng,
+        startsOn: location.starts_on, endsOn: location.ends_on,
+        opensAt: location.opens_at.slice(0, 5), closesAt: location.closes_at.slice(0, 5), placeId: location.place_id,
+      }))
+      .sort((a, b) => a.startsOn.localeCompare(b.startsOn) || a.name.localeCompare(b.name)),
+    vendors: [],
+    isPaused: true,
+  }));
+}
+
 function toProductPayload(products: CampaignRegistrationSubmit['products']) {
   return products.map((product) => {
     const listing = { price: product.price, dailyQuantity: product.dailyQuantity, itemKind: product.itemKind };
@@ -191,7 +229,7 @@ export async function submitCampaignRegistration(
   locationId: string,
   vendorId: string,
   input: CampaignRegistrationSubmit,
-): Promise<{ ok: true; id: string } | { ok: false; code: 'forbidden' | 'campaign_not_open' | 'already_registered' | 'invalid' | 'unknown' }> {
+): Promise<{ ok: true; id: string } | { ok: false; code: 'forbidden' | 'campaign_not_open' | 'already_registered' | 'product_not_on_sale' | 'invalid' | 'unknown' }> {
   const { data, error } = await authDb.rpc('submit_campaign_vendor_registration', {
     p_location_id: locationId,
     p_vendor_id: vendorId,
@@ -206,6 +244,7 @@ export async function submitCampaignRegistration(
   // Two simultaneous submits can both pass the RPC's EXISTS check; the second
   // then hits UNIQUE (event_location_id, vendor_id). It is the same outcome.
   if (error.message.includes('already_registered') || error.code === '23505' || error.message.includes('promotion_campaign_vendors_location_vendor_unique')) return { ok: false, code: 'already_registered' };
+  if (error.message.includes('product_not_on_sale')) return { ok: false, code: 'product_not_on_sale' };
   if (error.message.includes('invalid') || error.message.includes('required') || error.message.includes('not_owned')) return { ok: false, code: 'invalid' };
   return { ok: false, code: 'unknown' };
 }
@@ -214,7 +253,7 @@ export async function resubmitCampaignRegistration(
   authDb: SupabaseClient,
   registrationId: string,
   input: CampaignRegistrationResubmit,
-): Promise<{ ok: true } | { ok: false; code: 'not_found' | 'not_editable' | 'forbidden' | 'invalid' | 'unknown' }> {
+): Promise<{ ok: true } | { ok: false; code: 'not_found' | 'not_editable' | 'forbidden' | 'product_not_on_sale' | 'invalid' | 'unknown' }> {
   const { error } = await authDb.rpc('resubmit_campaign_vendor_registration', {
     p_registration_id: registrationId,
     p_stall_number: input.stallNumber,
@@ -227,6 +266,7 @@ export async function resubmitCampaignRegistration(
   if (error.message.includes('event_approvals_closed') || error.message.includes('campaign_not_open') || error.message.includes('location_cancelled') || error.message.includes('location_ended')) return { ok: false, code: 'not_editable' };
   if (error.message.includes('not_editable')) return { ok: false, code: 'not_editable' };
   if (error.message.includes('forbidden')) return { ok: false, code: 'forbidden' };
+  if (error.message.includes('product_not_on_sale')) return { ok: false, code: 'product_not_on_sale' };
   if (error.message.includes('invalid') || error.message.includes('required') || error.message.includes('not_owned')) return { ok: false, code: 'invalid' };
   return { ok: false, code: 'unknown' };
 }

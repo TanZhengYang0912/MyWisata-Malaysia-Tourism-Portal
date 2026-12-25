@@ -43,8 +43,10 @@ export async function getFeaturedEventPromotions(db: SupabaseClient, limit = 8):
   const today = getMalaysiaDateInputValue();
   const { data, error } = await db
     .from('vendor_event_promotions')
-    .select('id,vendor_id,title,details,starts_on,ends_on,poster_url,vendors(name)')
+    .select('id,vendor_id,title,details,starts_on,ends_on,poster_url,vendors!inner(name,status)')
     .eq('status', 'paid')
+    // A suspended shop is hidden everywhere, its promotions included.
+    .eq('vendors.status', 'approved')
     .gte('ends_on', today)
     .order('starts_on', { ascending: true })
     .limit(limit);

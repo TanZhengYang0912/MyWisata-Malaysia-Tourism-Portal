@@ -1,5 +1,6 @@
 "use client";
 
+import { readAllRows } from "@/lib/supabase/read-all";
 import { useState, useEffect } from "react";
 import { Award, Clock, CheckCircle2, Play } from "lucide-react";
 import { useAuth } from "@/components/providers/auth";
@@ -34,11 +35,13 @@ export default function AdminRewardsPage() {
     setLoading(true);
     try {
       // Count attributions past their hold_until (ready to confirm)
-      const { data: overdue } = await supabase
+      const { data: overdue } = await readAllRows<{ commission_amount: number }>((from, to) => supabase
         .from("affiliate_attributions")
         .select("commission_amount")
         .eq("status", "pending")
-        .lte("hold_until", new Date().toISOString());
+        .lte("hold_until", new Date().toISOString())
+        .order("id")
+        .range(from, to));
 
       const rows = overdue ?? [];
       setPending({

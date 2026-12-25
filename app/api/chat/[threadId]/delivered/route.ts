@@ -31,7 +31,10 @@ export async function POST(_request: Request, { params }: Props) {
     .from('chat_messages')
     .select('id')
     .eq('thread_id', threadId)
-    .neq('sender_id', user.id);
+    .neq('sender_id', user.id)
+    // Older messages were marked on earlier visits; a full history would also outgrow the request below.
+    .order('created_at', { ascending: false })
+    .limit(200);
   if (messagesError) return apiFail('DB_ERROR', messagesError.message, 500);
   const messageIds = (messages ?? []).map((message) => message.id);
   if (messageIds.length === 0) return apiOk({ threadId, deliveredCount: 0 });

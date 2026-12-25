@@ -11,7 +11,7 @@ import { Pen2Icon } from '@solar-icons/react/linear/pen-2';
 import { Shop2Icon } from '@solar-icons/react/linear/shop-2';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/hooks/use-auth';
-import { StatusBadge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/vendor/status-badge';
 import OutletForm from '@/components/vendor/outlet-form';
 import { VendorListFilters } from '@/components/vendor/vendor-list-filters';
 import CompactThumbnail from '@/components/vendor/compact-thumbnail';
@@ -245,6 +245,7 @@ export default function VendorOutletsPage() {
           wheelchair_accessible: outlets[0].wheelchair_accessible,
           pet_friendly: outlets[0].pet_friendly,
           isAccommodationOutlet: outlets[0].isAccommodationOutlet,
+          isClosed: outlets[0].status === 'closed',
         }}
         onEdit={() =>
           router.push(
@@ -555,8 +556,9 @@ export default function VendorOutletsPage() {
         ) : (
           <>
             {/* Desktop: one scannable list. Name, place, status, manager and listings are visible without opening anything. */}
-            <section aria-label={t('ui.outlets.title')} className="hidden xl:block">
-              <div role="row" className={`grid items-center gap-4 border-b border-border bg-transparent px-2 py-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground ${isOwner ? 'grid-cols-[1.25rem_minmax(0,2.2fr)_minmax(0,1.2fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_auto]' : 'grid-cols-[minmax(0,2.2fr)_minmax(0,1.2fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_auto]'}`}>
+            {/* Header and rows share one set of columns (subgrid), so the titles stay above their values. */}
+            <section aria-label={t('ui.outlets.title')} className={`hidden gap-x-4 xl:grid ${isOwner ? 'grid-cols-[1.25rem_minmax(0,2.2fr)_minmax(0,1.2fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_auto]' : 'grid-cols-[minmax(0,2.2fr)_minmax(0,1.2fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_auto]'}`}>
+              <div role="row" className="col-span-full grid grid-cols-subgrid items-center border-b border-border bg-transparent px-2 py-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                 {isOwner && (
                   <input
                     type="checkbox"
@@ -588,7 +590,7 @@ export default function VendorOutletsPage() {
                     if ((event.target as HTMLElement).closest('button, a, input, select, textarea, label')) return;
                     openDetails(outlet);
                   }}
-                  className={`group vp-row-interactive grid cursor-pointer items-center gap-4 border-b border-border px-2 py-4.5 text-sm last:border-0 ${selectedIds.includes(outlet.id) ? 'bg-primary/[0.045]' : ''} ${isOwner ? 'grid-cols-[1.25rem_minmax(0,2.2fr)_minmax(0,1.2fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_auto]' : 'grid-cols-[minmax(0,2.2fr)_minmax(0,1.2fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_auto]'}`}
+                  className={`group vp-row-interactive col-span-full grid cursor-pointer grid-cols-subgrid items-center border-b border-border px-2 py-4.5 text-sm last:border-0 ${selectedIds.includes(outlet.id) ? 'bg-primary/[0.045]' : ''}`}
                 >
                   {isOwner && (
                     <input
@@ -622,7 +624,6 @@ export default function VendorOutletsPage() {
                   <div className="min-w-0 truncate">{managerSummary(outlet)}</div>
                   <div className="min-w-0">{listingSummary(outlet)}</div>
                   <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                    {outlet.status === 'active' && <span className="vp-live-dot" aria-hidden="true" />}
                     <StatusBadge status={outlet.status} label={statusLabel(outlet.status)} />
                     {outlet.review_status === 'pending_review' && <span className="text-xs text-muted-foreground">{t('ui.outlets.inReview')}</span>}
                   </div>
@@ -706,8 +707,8 @@ export default function VendorOutletsPage() {
                         </div>
                       }
                       footer={
-                        <div className="flex items-center justify-between gap-2" onClick={(event) => event.stopPropagation()}>
-                          <div className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                        <div className="flex flex-wrap items-center justify-between gap-2" onClick={(event) => event.stopPropagation()}>
+                          <div className="flex items-center gap-1 text-xs text-muted-foreground">
                             <span className="truncate font-mono tabular-nums">{outlet.display_id || outletIdLabel(outlet.id)}</span>
                             <VendorCopyButton
                               value={outlet.display_id || outlet.id}
@@ -780,11 +781,13 @@ export default function VendorOutletsPage() {
                     country: editingOutlet.country || undefined,
                     phone: editingOutlet.phone || undefined,
                     email: editingOutlet.email || undefined,
-                    lat: editingOutlet.lat || undefined,
-                    lng: editingOutlet.lng || undefined,
+                    lat: editingOutlet.lat ?? undefined,
+                    lng: editingOutlet.lng ?? undefined,
                     welcomeMessage:
                       editingOutlet.welcome_message || undefined,
                     welcomeEnabled: editingOutlet.welcome_enabled ?? true,
+                    wheelchairAccessible: editingOutlet.wheelchair_accessible ?? null,
+                    petFriendly: editingOutlet.pet_friendly ?? null,
                     foodServiceModes: editingOutlet.food_service_modes ?? ["dine_in", "takeaway"],
                     badgeSlugs: editingOutlet.badge_slugs ?? [],
                     accommodationTypeSlugs: editingOutlet.accommodation_type_slugs ?? [],

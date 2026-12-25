@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useAuth } from "@/components/providers/auth";
+import { announceSessionEnded } from "@/lib/auth/session-ended";
 import { useVisibleReviewRefresh } from "@/hooks/use-visible-review-refresh";
 
 type WishlistContextValue = {
@@ -87,6 +88,7 @@ function useWishlistResource(resource: WishlistResource, user: Owner, authLoadin
           if (response.status === 401 || response.status === 403) {
             access.current.denied = true; access.current.generation += 1; state.epoch += 1;
             ids.current = new Set(); setSavedIds(ids.current); setDenied(true);
+            if (response.status === 401) announceSessionEnded();
             return false;
           }
           throw new Error("Saved item update failed");

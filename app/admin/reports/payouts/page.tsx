@@ -53,7 +53,7 @@ export default function PayoutReportsPage() {
       .map((value) => t(`payouts.csv.headers.${value}`));
     const rows = [csvRow(header),
       ...Object.entries(report.summary).filter(([key]) => key !== "details").map(([key, value]) => csvRow([
-        t("payouts.csv.summary"), i18n.exists(`payouts.amountMetrics.${key}`) ? t(`payouts.amountMetrics.${key}`) : key, "", "", "", value, "",
+        t("payouts.csv.summary"), i18n.exists(`payouts.amountMetrics.${key}`, { ns: "admin" }) ? t(`payouts.amountMetrics.${key}`) : key, "", "", "", value, "",
       ])),
       ...(report.summary.details ?? []).map((detail) => csvRow([
         t("payouts.csv.detail"), formatDate(detail.date, locale, { timeZone: "Asia/Kuala_Lumpur" }), detail.user_email,

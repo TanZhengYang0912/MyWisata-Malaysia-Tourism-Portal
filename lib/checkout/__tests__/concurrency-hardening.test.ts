@@ -74,6 +74,11 @@ describe("Concurrency hardening unit suites", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.unstubAllEnvs();
+    // startCheckoutPayment names the order on the Stripe page.
+    mocks.serviceFrom.mockImplementation(() => {
+      const chain = { select: () => chain, eq: () => chain, maybeSingle: async () => ({ data: { display_id: "ORD-1" }, error: null }) };
+      return chain;
+    });
   });
 
   afterEach(() => {
@@ -283,6 +288,17 @@ describe("Concurrency hardening unit suites", () => {
       expect(mocks.stripeExpire).toHaveBeenCalledWith("cs_test_orphan_1");
     });
 
+    it("does not contact Stripe under another name when the order number cannot be read", async () => {
+      vi.stubEnv("APP_URL", "http://localhost:3000");
+      const chain = { select: () => chain, eq: () => chain, maybeSingle: async () => ({ data: null, error: { message: "timeout" } }) };
+      mocks.serviceFrom.mockImplementation(() => chain);
+
+      const res = await startCheckoutPayment(baseArgs());
+      expect(res.status).toBe(503);
+      expect(mocks.serviceRpc).not.toHaveBeenCalled();
+      expect(mocks.stripeCreate).not.toHaveBeenCalled();
+    });
+
     it("returns 409 STRIPE_CREATE_INDETERMINATE when another worker is actively creating", async () => {
       vi.stubEnv("APP_URL", "http://localhost:3000");
       mocks.serviceRpc.mockResolvedValueOnce({
@@ -378,6 +394,7 @@ describe("Concurrency hardening unit suites", () => {
   describe("POST /api/guest/session hardened rate limit", () => {
     it("enforces 5 sessions per 900s window via sliding-window rate limiter", async () => {
       mocks.reserveGuestRateLimit.mockResolvedValueOnce(false);
+      vi.stubEnv("VERCEL", "1"); // a platform whose visitor address can be trusted
       const res = await guestSessionPost(
         new Request("http://localhost/api/guest/session", {
           method: "POST",
@@ -387,6 +404,7 @@ describe("Concurrency hardening unit suites", () => {
       expect(res.status).toBe(429);
       expect(mocks.reserveGuestRateLimit).toHaveBeenCalledWith(expect.stringContaining("session:"), 5, 900);
       expect(mocks.createGuestSession).not.toHaveBeenCalled();
+      vi.unstubAllEnvs();
     });
   });
 });

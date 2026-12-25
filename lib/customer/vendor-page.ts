@@ -37,17 +37,20 @@ export function selectFeaturedVendorProducts<T extends FeaturedVendorProduct>(
   return orderProductCatalogue(products, featuredProductIds ?? []).slice(0, Math.max(0, limit));
 }
 
-export function getVendorProductTypeLabel(productType: string | null | undefined) {
-  const labels: Record<string, string> = {
-    activity: 'Activity',
-    experience: 'Experience',
-    food: 'Food & drink',
-    digital: 'Digital guide',
-    product: 'Local product',
-    retail: 'Local product',
-    accommodation: 'Accommodation',
-  };
-  return labels[productType || ''] || 'Local favourite';
+const VENDOR_PRODUCT_TYPE_KEYS: Record<string, string> = {
+  activity: 'ui.vendor.productTypes.activity',
+  experience: 'ui.vendor.productTypes.experience',
+  food: 'ui.vendor.productTypes.food',
+  digital: 'ui.vendor.productTypes.digital',
+  product: 'ui.vendor.productTypes.product',
+  retail: 'ui.vendor.productTypes.product',
+  service: 'ui.vendor.productTypes.service',
+  accommodation: 'categories.accommodation',
+};
+
+/** Translation key (customer namespace) for a stored product type. */
+export function getVendorProductTypeLabelKey(productType: string | null | undefined) {
+  return VENDOR_PRODUCT_TYPE_KEYS[productType || ''] ?? 'ui.vendor.productTypes.other';
 }
 export type VendorProductCardData = {
   id: string;

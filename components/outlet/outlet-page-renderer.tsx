@@ -6,9 +6,11 @@ import type { OutletPageRendererProps } from '@/components/outlet/outlet-block-t
 import { Accessibility, ArrowUpRight, Clock3, MapPin, Navigation, PawPrint, Phone } from 'lucide-react';
 import { OutletBlockRenderer, OutletHeroRenderer, formatHours } from '@/components/outlet/outlet-block-renderer';
 import { OutletShop } from '@/components/outlet/outlet-shop';
+import { formatSpecialDate } from '@/components/customer/operating-hours-summary';
 import { HotelPage } from '@/components/outlet/hotel-page';
 import { readingOrder, resolveMobileColSpan, resolvePublicBentoSpans, resolveTabletColSpan } from '@/lib/vendor/outlet-grid';
 import { DEFAULT_OUTLET_THEME, type OutletPageBlock, type OutletPageSection } from '@/lib/vendor/outlet-page-schema';
+import { pickedProducts } from '@/lib/vendor/outlet-product-block';
 import { resolveBodyFontCss } from '@/lib/vendor/outlet-surface';
 import { MediaGallery } from '@/components/customer/media-gallery';
 import { getOutletTaxonomyLabels } from '@/lib/customer/category-details';
@@ -34,7 +36,7 @@ function VisitSummary({
   showOperatingHours?: boolean;
   primaryHref?: string | null;
 }) {
-  const { t } = useTranslation('customer');
+  const { t, i18n } = useTranslation('customer');
   const address = outletAddress(outlet, t) || t('ui.labels.malaysia');
   const taxonomyLabels = getOutletTaxonomyLabels(outlet, t);
   const mapHref = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([outlet.name, outlet.address, outlet.city, outlet.state].filter(Boolean).join(', '))}`;
@@ -63,7 +65,9 @@ function VisitSummary({
                 {formatHours(outlet.operating_hours, {
                   scheduleUnavailable: t('ui.outlet.scheduleBeforeBooking'),
                   closed: t('ui.outlet.closed'),
+                  allDay: t('ui.operatingHours.allDay'),
                   day: (day) => t(`ui.labels.days.${day.slice(0, 3).toLowerCase()}`),
+                  date: (date) => formatSpecialDate(date, i18n?.resolvedLanguage),
                 })}
               </p>
             </div>
@@ -230,10 +234,13 @@ function PublicOutletTemplate({
   const heroImage = document.hero.imageUrl || document.gallery[0]?.url || outlet.stay?.photos?.[0]?.url;
   const hero = heroImage ? { ...document.hero, imageUrl: heroImage } : document.hero;
   const orderedBlocks = readingOrder(document.blocks);
-  const hasDedicatedHoursBlock = orderedBlocks.some((block) => block.type === 'hours');
+  // Only a block placed in a section is drawn; otherwise the summary has to show the hours.
+  const drawnBlockIds = document.sections?.length ? new Set(document.sections.flatMap((section) => section.blockIds)) : null;
+  const hasDedicatedHoursBlock = orderedBlocks.some((block) => block.type === 'hours' && (!drawnBlockIds || drawnBlockIds.has(block.id)));
   const publicBlocks = orderedBlocks.filter(
     (block) =>
-      block.type !== 'product_grid'
+      // The full list below already shows every listing, so only a hand-picked selection gets its own block.
+      (block.type !== 'product_grid' || pickedProducts(block, products).length > 0)
       && block.type !== 'gallery'
       && !(block.type === 'text' && !block.body?.trim()),
   );

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslation } from "react-i18next";
-import { CheckCircle2, ChevronRight, KeyRound, Loader2, LogOut, MessageCircle, Trash2 } from "lucide-react";
+import { CheckCircle2, ChevronRight, KeyRound, Loader2, LogOut, MessageCircle } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { validatePassword } from "@/lib/auth/password-policy";
 import { PasswordStrengthMeter } from "@/components/shared/password-strength-meter";
@@ -21,6 +21,7 @@ import { getOptionalDiscoveryCategoryLabelKey } from "@/lib/customer/discovery-c
 import { BUDGET_RANGES, MOBILITY_NEEDS } from "@/backend/domains/preferences";
 import { CustomerPageHeader, CustomerPageShell } from "@/components/customer/customer-page-shell";
 import { bioSchema, identitySchema } from "@/lib/validation/profile-schemas";
+import { bioErrorKey } from "@/lib/profile/bio-error-key";
 import { PROFILE_BIO_MIN_LENGTH as MIN_BIO_LENGTH, PROFILE_BIO_MAX_LENGTH as MAX_BIO_LENGTH, LEGACY_PROFILE_BIO_MAX_LENGTH, unicodeCharLength } from "@/lib/verification/eligibility";
 import { ProfileLocationFields } from "@/components/profile/profile-location-fields";
 import { ProfilePhotoPicker } from "@/components/profile/profile-photo-picker";
@@ -29,6 +30,8 @@ import { uploadProfileAvatar } from "@/lib/profile/avatar-upload-client";
 
 import { PersonalTravelDetailsPanel } from "@/components/profile/personal-travel-details";
 import { SavedTravellers } from "@/components/profile/saved-travellers";
+import { requestErrorMessage } from "@/lib/request-error-message";
+import { CloseAccountSection } from "@/components/profile/close-account-section";
 
 type SectionId = "personal" | "contact";
 
@@ -70,7 +73,6 @@ export function ProfileSections({ shellClassName, showHeader = true, wide = fals
   const [phonePhase, setPhonePhase] = useState<"enter" | "verify">("enter");
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
-  const [deleteConfirm, setDeleteConfirm] = useState("");
   const [changingPassword, setChangingPassword] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -186,7 +188,7 @@ export function ProfileSections({ shellClassName, showHeader = true, wide = fals
       let changed = false;
       if (identityChanged) {
         const response = await fetch("/api/profile/identity", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(identity.data) });
-        if (!response.ok) throw new Error(tCustomer("ui.profileWizard.saveDetails"));
+        if (!response.ok) throw new Error(tCustomer("ui.profileWizard.saveDetailsFailed"));
         const result = await response.json().catch(() => null) as { data?: { changed?: boolean } } | null;
         identitySaved = true;
         changed ||= result?.data?.changed !== false;
@@ -196,12 +198,15 @@ export function ProfileSections({ shellClassName, showHeader = true, wide = fals
         if (!bioResponse.ok) {
           if (identitySaved) await Promise.all([loadProfile(), refreshUser()]);
           const body = await bioResponse.json().catch(() => ({}));
+          const reasonKey = bioErrorKey(body.error?.code);
           throw new Error(
             body.error?.code === "PERSONAL_DATA_REMOVE"
               ? tCustomer("ui.profileWizard.personalSaveBioPrivacyBlocked")
+              : reasonKey
+                ? tCustomer(reasonKey)
               : identitySaved
                 ? tCustomer("ui.profileWizard.personalSavePartialFailed")
-                : tCustomer("ui.profileWizard.saveDetails"),
+                : tCustomer("ui.profileWizard.saveDetailsFailed"),
           );
         }
         const result = await bioResponse.json().catch(() => null) as { data?: { changed?: boolean } } | null;
@@ -209,7 +214,7 @@ export function ProfileSections({ shellClassName, showHeader = true, wide = fals
       }
       if (changed) await Promise.all([loadProfile(), refreshUser()]);
       setEditing(null);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : tCustomer("ui.profileWizard.saveDetails")); }
+    } catch (cause) { setError(requestErrorMessage(cause, tCustomer("ui.profileWizard.saveDetailsFailed"))); }
     finally { setBusy(false); }
   }
 
@@ -264,7 +269,7 @@ export function ProfileSections({ shellClassName, showHeader = true, wide = fals
       if (result.changed) { await loadProfile(); await refreshUser(); }
       setAvatarFile(null); setAvatarPreview(null);
     } catch (cause) {
-      const code = cause instanceof Error ? cause.message : "";
+      const code = requestErrorMessage(cause, "");
       const message = code === "UNAUTHORIZED" ? tCustomer("ui.profileWizard.avatarSessionExpired")
         : code === "INVALID_TYPE" ? tCustomer("ui.profileWizard.photoTypeValidation")
           : code === "INVALID_IMAGE" ? (avatarFile.size > AVATAR_MAX_BYTES
@@ -284,16 +289,6 @@ export function ProfileSections({ shellClassName, showHeader = true, wide = fals
       if (previous) URL.revokeObjectURL(previous);
       return URL.createObjectURL(file);
     });
-  }
-
-  async function closeAccount() {
-    if (deleteConfirm !== "DELETE") return;
-    setBusy(true); setError(null);
-    try {
-      const response = await fetch("/api/account/close", { method: "POST" });
-      if (!response.ok) throw new Error(tCommon("errors.generic"));
-      router.replace("/login");
-    } catch { setError(tCommon("errors.generic")); setBusy(false); }
   }
 
   if (loading) return <CustomerPageShell><div className="py-8 text-center text-sm text-muted-foreground">{tCommon("states.loadingEllipsis")}</div></CustomerPageShell>;
@@ -319,7 +314,7 @@ export function ProfileSections({ shellClassName, showHeader = true, wide = fals
           onError={setError}
         />
         {avatarFile && <Button size="sm" className="mt-3" onClick={uploadAvatar} disabled={busy}>{tCustomer("ui.profileWizard.savePhoto")}</Button>}
-        {editing === "personal" ? <div className="mt-5 space-y-3"><input value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder={tCustomer("ui.profileWizard.fullNamePlaceholder")} className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm" /><ProfileLocationFields compact value={{ city, country, cityId, countryCode }} disabled={busy} onChange={(location) => { setCity(location.city); setCountry(location.country); setCityId(location.cityId); setCountryCode(location.countryCode); setError(null); }} /><textarea value={bio} onChange={(e) => { setBio(e.target.value); setError(null); }} rows={4} placeholder={tCustomer("ui.profileWizard.bioPlaceholder")} className="w-full resize-none rounded-xl border border-border bg-background px-3 py-2.5 text-sm" /><div className="flex items-center justify-between text-xs"><span className={invalidBio ? "text-destructive" : "text-muted-foreground"}>{invalidBio ? tCustomer("ui.profileWizard.bioValidation", { min: MIN_BIO_LENGTH, max: MAX_BIO_LENGTH }) : hasLegacyBio ? tCustomer("ui.profileWizard.bioLegacyHint", { min: MIN_BIO_LENGTH, max: MAX_BIO_LENGTH }) : tCustomer("ui.profileWizard.saveDetails")}</span><span className="text-muted-foreground">{unicodeCharLength(bio)}/{hasLegacyBio ? LEGACY_PROFILE_BIO_MAX_LENGTH : MAX_BIO_LENGTH}</span></div><div className="flex gap-2"><Button onClick={savePersonal} disabled={busy || invalidBio}>{busy ? <Loader2 className="animate-spin" /> : tCustomer("ui.profileWizard.saveDetails")}</Button><Button variant="outline" onClick={() => setEditing(null)}>{tCommon("actions.cancel")}</Button></div></div> : <div className="mt-5 space-y-2 text-sm"><p className="font-semibold text-foreground">{summary.fullName || tCustomer("ui.profileWizard.fullName")}</p><p className="text-muted-foreground">{[summary.city, summary.country].filter(Boolean).join(", ") || tCustomer("ui.profileWizard.city")}</p><p className="text-muted-foreground">{summary.bio || tCustomer("ui.profileWizard.bio")}</p><Button variant="outline" size="sm" className="mt-2" onClick={() => setEditing("personal")}>{tCustomer("ui.profileWizard.saveDetails")}</Button></div>}
+        {editing === "personal" ? <div className="mt-5 space-y-3"><input value={fullName} onChange={(e) => setFullName(e.target.value)} aria-label={tCustomer("ui.profileWizard.fullName")} placeholder={tCustomer("ui.profileWizard.fullNamePlaceholder")} className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm" /><ProfileLocationFields compact value={{ city, country, cityId, countryCode }} disabled={busy} onChange={(location) => { setCity(location.city); setCountry(location.country); setCityId(location.cityId); setCountryCode(location.countryCode); setError(null); }} /><textarea value={bio} onChange={(e) => { setBio(e.target.value); setError(null); }} rows={4} aria-label={tCustomer("ui.profileWizard.bio")} placeholder={tCustomer("ui.profileWizard.bioPlaceholder")} className="w-full resize-none rounded-xl border border-border bg-background px-3 py-2.5 text-sm" /><div className="flex items-center justify-between text-xs"><span className={invalidBio ? "text-destructive" : "text-muted-foreground"}>{invalidBio ? tCustomer("ui.profileWizard.bioValidation", { min: MIN_BIO_LENGTH, max: MAX_BIO_LENGTH }) : hasLegacyBio ? tCustomer("ui.profileWizard.bioLegacyHint", { min: MIN_BIO_LENGTH, max: MAX_BIO_LENGTH }) : tCustomer("ui.profileWizard.bio")}</span><span className="text-muted-foreground">{unicodeCharLength(bio)}/{hasLegacyBio ? LEGACY_PROFILE_BIO_MAX_LENGTH : MAX_BIO_LENGTH}</span></div><div className="flex gap-2"><Button onClick={savePersonal} disabled={busy || invalidBio}>{busy ? <Loader2 className="animate-spin" /> : tCustomer("ui.profileWizard.saveDetails")}</Button><Button variant="outline" onClick={() => setEditing(null)}>{tCommon("actions.cancel")}</Button></div></div> : <div className="mt-5 space-y-2 text-sm"><p className="font-semibold text-foreground">{summary.fullName || tCustomer("ui.profileWizard.fullName")}</p><p className="text-muted-foreground">{[summary.city, summary.country].filter(Boolean).join(", ") || tCustomer("ui.profileWizard.city")}</p><p className="text-muted-foreground">{summary.bio || tCustomer("ui.profileWizard.bio")}</p><Button variant="outline" size="sm" className="mt-2" onClick={() => setEditing("personal")}>{tCustomer("ui.travelDetails.edit")}</Button></div>}
       </SectionCard>
 
       {currentUser && <>
@@ -443,7 +438,7 @@ export function ProfileSections({ shellClassName, showHeader = true, wide = fals
         </Button>
       </SectionCard>
 
-      <section className="rounded-2xl border border-destructive/25 bg-destructive/[0.03] p-4 sm:p-6"><div className="flex items-center gap-2"><Trash2 size={17} className="text-destructive" /><h2 className="font-bold text-foreground">{tCustomer("ui.profileSections.dangerZone")}</h2></div><p className="mt-2 text-sm text-muted-foreground">{tCustomer("ui.profileSections.closeWarning")}</p><div className="mt-4 flex flex-col gap-2 sm:flex-row"><input value={deleteConfirm} onChange={(e) => setDeleteConfirm(e.target.value)} placeholder={tCustomer("ui.profileSections.deletePlaceholder")} className="rounded-xl border border-border bg-background px-3 py-2.5 text-sm" /><Button variant="destructive" onClick={closeAccount} disabled={busy || deleteConfirm !== "DELETE"}>{tCustomer("ui.profileSections.closeAccount")}</Button></div></section>
+      <CloseAccountSection />
       </main>
     </CustomerPageShell>
   );

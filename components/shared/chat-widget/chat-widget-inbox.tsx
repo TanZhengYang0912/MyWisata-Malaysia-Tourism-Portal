@@ -12,7 +12,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BellOff, CheckCheck, MessageCircle, Search, SlidersHorizontal } from "lucide-react";
-import { formatChatTimestamp, truncateChatMessage } from "@/lib/customer/chat-view";
+import { chatPreview, formatChatTimestamp } from "@/lib/customer/chat-view";
+import { DEFAULT_LOCALE, isAppLocale } from "@/lib/i18n/locale";
 import { useVisibleReviewRefresh } from "@/hooks/use-visible-review-refresh";
 import type { ChatMessage, ChatThread, Outlet } from "@/backend/core/types";
 import type { SelectedChat } from "@/components/providers/support-chat";
@@ -98,7 +99,7 @@ interface ChatWidgetInboxProps {
 }
 
 export function ChatWidgetInbox({ currentUserId, selected, onSelect, widthPx }: ChatWidgetInboxProps) {
-  const { t: tCustomer } = useTranslation("customer");
+  const { t: tCustomer, i18n } = useTranslation("customer");
   const { t: tCommon } = useTranslation("common");
   const [threads, setThreads] = useState<ChatThread[] | null>(null);
   const [outlets, setOutlets] = useState<Map<string, ChatOutlet>>(new Map());
@@ -249,10 +250,10 @@ export function ChatWidgetInbox({ currentUserId, selected, onSelect, widthPx }: 
                           <span className="truncate">{name}</span>
                           {mutedThreadIds.has(thread.id) && <BellOff size={11} className="shrink-0 text-muted-foreground" aria-label={tCustomer("strictMigration.chat.muted")} />}
                         </p>
-                        <span className="shrink-0 text-[0.625rem] text-muted-foreground">{formatChatTimestamp(thread.lastMessageAt)}</span>
+                        <span className="shrink-0 text-[0.625rem] text-muted-foreground">{formatChatTimestamp(thread.lastMessageAt, isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE)}</span>
                       </div>
                       <p className={`mt-0.5 truncate text-[0.6875rem] ${unreadCount > 0 ? "font-medium text-foreground" : "text-muted-foreground"}`}>
-                        {latest ? truncateChatMessage(latest.text, 42) : ""}
+                        {latest ? chatPreview({ body: latest.text, attachmentUrl: latest.attachmentUrl, contextTitle: latest.context?.title }, tCustomer("strictMigration.chat.attachment"), 42) : ""}
                       </p>
                       {(unreadCount > 0 || latest?.senderRole === "customer") && (
                         <div className="mt-1 flex items-center justify-end">
