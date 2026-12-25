@@ -208,7 +208,13 @@ export function HomeEventHero({ campaigns }: { campaigns: FilledHomeEvent[] }) {
                   <span className={`relative block aspect-[16/10] overflow-hidden rounded-xl bg-primary group-focus-visible/tile:outline-[3px] group-focus-visible/tile:outline-offset-[3px] group-focus-visible/tile:outline-accent ${isCurrent ? "outline-2 outline-offset-[3px] outline-accent" : ""}`}>
                     {tilePhoto && <Image {...imageSource(tilePhoto)} alt="" fill sizes="200px" className="object-cover" />}
                   </span>
-                  <span className="mt-2.5 line-clamp-2 font-[family-name:var(--font-display)] text-lg font-bold leading-tight">{titleOf(entry)}</span>
+                  <span className="mt-2.5 line-clamp-2 font-[family-name:var(--font-display)] text-lg font-bold leading-tight">
+                    {homeCardTitle(entry.card, locale) ?? (
+                      <LocalizedContent entityType="promotion_campaign" entityId={entry.campaign.id} field="title" sourceText={entry.campaign.title}>
+                        {({ text }) => text}
+                      </LocalizedContent>
+                    )}
+                  </span>
                   {tileStatus && <span className="mt-1 flex items-center gap-1.5 text-[13px] font-semibold">{statusLine(tileStatus, true)}</span>}
                 </button>
               );

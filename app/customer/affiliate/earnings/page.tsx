@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/components/providers/auth";
 import { CustomerPageHeader, CustomerPageShell } from "@/components/customer/customer-page-shell";
@@ -12,6 +13,7 @@ import type { AffiliateCommission } from "@/lib/affiliate/stats";
 export default function AffiliateEarningsPage() {
   const { t: tCustomer } = useTranslation("customer");
   const { currentUser, loading: authLoading } = useAuth();
+  const router = useRouter();
   const [commissions, setCommissions] = useState<AffiliateCommission[] | null | undefined>(undefined); // undefined = loading
 
   useEffect(() => {
@@ -22,7 +24,11 @@ export default function AffiliateEarningsPage() {
     }
     let cancelled = false;
     fetch("/api/affiliate/stats")
-      .then(async (res) => (res.ok ? ((await res.json()) as { data: { commissions: AffiliateCommission[] } | null }).data?.commissions ?? null : null))
+      .then(async (res) => {
+        // Not verified yet: the dashboard explains how to unlock it, a load error here would not.
+        if (res.status === 403 && !cancelled) router.replace("/customer/affiliate");
+        return res.ok ? ((await res.json()) as { data: { commissions: AffiliateCommission[] } | null }).data?.commissions ?? null : null;
+      })
       .catch(() => null)
       .then((result) => {
         if (!cancelled) setCommissions(result);
@@ -30,7 +36,7 @@ export default function AffiliateEarningsPage() {
     return () => {
       cancelled = true;
     };
-  }, [authLoading, currentUser]);
+  }, [authLoading, currentUser, router]);
 
   return (
     <CustomerPageShell wide>

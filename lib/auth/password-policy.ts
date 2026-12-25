@@ -27,3 +27,28 @@ export function validatePassword(password: string): PasswordValidation {
   if (!/[0-9]/.test(password)) return { ok: false, message: "Password must include a number." };
   return { ok: true };
 }
+
+export function generateStrongPassword(length = 16): string {
+  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const lower = "abcdefghijkmnopqrstuvwxyz";
+  const digits = "23456789";
+  const symbols = "!@#$%&*-_?";
+  const all = upper + lower + digits + symbols;
+  const pick = (chars: string, byte: number) => chars[byte % chars.length];
+  const bytes = new Uint8Array(length);
+  globalThis.crypto.getRandomValues(bytes);
+  const result = [
+    pick(upper, bytes[0]),
+    pick(lower, bytes[1]),
+    pick(digits, bytes[2]),
+    pick(symbols, bytes[3]),
+  ];
+  for (let i = 4; i < length; i += 1) result.push(pick(all, bytes[i]));
+  const shuffleBytes = new Uint8Array(result.length);
+  globalThis.crypto.getRandomValues(shuffleBytes);
+  for (let i = result.length - 1; i > 0; i -= 1) {
+    const j = shuffleBytes[i] % (i + 1);
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result.join("");
+}

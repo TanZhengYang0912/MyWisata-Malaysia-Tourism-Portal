@@ -8,6 +8,7 @@ import {
   User, Camera, MessageSquare,
   Loader2, ArrowLeft, ArrowRight, LogOut,
 } from "lucide-react";
+import { AccountSecurityCard } from "@/components/customer/account-security-card";
 import { useAuth } from "@/components/providers/auth";
 import { useActionFeedback } from "@/components/providers/action-feedback";
 import { Button } from "@/components/ui/button";
@@ -527,6 +528,8 @@ function ProfileWizard({ userId }: { userId: string | null }) {
         </fieldset>
       )}
       </ViewTransition>
+
+      {currentUser?.email && <AccountSecurityCard currentEmail={currentUser.email} />}
 
       <CloseAccountSection />
       </CustomerPageShell>
