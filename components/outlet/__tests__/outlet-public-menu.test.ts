@@ -29,7 +29,7 @@ describe('public outlet menu', () => {
   });
   it('uses the shared ProductCard in the four-column public outlet menu', async () => {
     const source = await import('node:fs').then(({ readFileSync }) => readFileSync('components/outlet/outlet-menu.tsx', 'utf8'));
-    expect(source).toContain('xl:grid-cols-4');
+    expect(source).toContain('lg:grid-cols-4');
     expect(source).toContain('<ProductCard');
     expect(source).toContain('t("ui.outletMenu.availableAt"');
   });
@@ -75,9 +75,9 @@ describe('public outlet menu', () => {
     expect(source).toContain('getReviewRatingSummary(isHotel ? "outlet_accommodation" : "outlet", outletId');
   });
 
-  it('claims vouchers inside the shop page, and at page level only for hotels', async () => {
+  it('claims vouchers inside the shop and hotel pages', async () => {
     const source = await import('node:fs').then(({ readFileSync }) => readFileSync('components/outlet/public-outlet-page.tsx', 'utf8'));
-    expect(source).toContain('{isHotel && <MerchantVouchers vouchers={claimableVouchers} />}');
+    expect(source).not.toContain('<MerchantVouchers');
     expect(source).toContain('eligibleVouchers.filter((row) => claimable.has(row.id)).slice(0, 6)');
   });
 

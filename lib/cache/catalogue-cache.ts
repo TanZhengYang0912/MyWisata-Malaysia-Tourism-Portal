@@ -164,19 +164,6 @@ export const getCachedDirectoryVendors = cachedPublicRead(
   ['vendors', 'outlets'],
 );
 
-/** Vendor-level media for the given vendor IDs; pass them sorted so equal sets share one entry. */
-export const getCachedVendorMedia = cachedPublicRead(
-  'home-vendor-media',
-  (db, vendorIds: string[]) => db
-    .from('media_assets')
-    .select('vendor_id,url,alt_text,media_type,sort_order')
-    .in('vendor_id', vendorIds)
-    .is('outlet_id', null)
-    .is('product_id', null)
-    .order('sort_order'),
-  ['vendors', 'vendor-media'],
-);
-
 export const getCachedEventPartnerVendors = cachedPublicRead(
   'home-event-partner-vendors',
   (db, vendorIds: string[]) => db
@@ -264,12 +251,11 @@ function rowsOrThrow<Row>(result: { data: unknown; error: unknown }): Row[] {
 async function readPublicVendorPage(db: SupabaseClient, vendorId: string) {
   const vendorQuery = (columns: string) => db.from('vendors').select(columns).eq('id', vendorId).eq('status', 'approved').maybeSingle();
   // Everything except outlet media and product metrics needs only the vendor id, so it runs in one round.
-  const [vendorResult, outletsResult, productsResult, placesResult, vendorMediaResult, reviewPage, reviewSummary] = await Promise.all([
+  const [vendorResult, outletsResult, productsResult, placesResult, reviewPage, reviewSummary] = await Promise.all([
     vendorQuery('id,name,slug,description,logo_url,cover_url,business_type,created_at,featured_product_ids,kind'),
     db.from('outlets').select('id,name,city,state,address,lat,lng,operating_hours,outlet_pages(hero_url)').eq('vendor_id', vendorId).eq('status', 'active').eq('review_status', 'approved').order('name'),
     db.from('products').select('id,name,product_type,requires_booking,base_price,cover_url,outlet_id,tags,outlet_offers(outlet_id,price,status)').eq('vendor_id', vendorId).eq('status', 'active').eq('review_status', 'approved').order('name'),
     db.from('places').select('name,image_url').eq('managed_by_vendor_id', vendorId).eq('level', 'poi').eq('status', 'active'),
-    db.from('media_assets').select('url,alt_text,media_type,sort_order').eq('vendor_id', vendorId).is('outlet_id', null).is('product_id', null).order('sort_order'),
     getScopedReviewPage('vendor', vendorId, { page: 1, pageSize: 6 }, db),
     getReviewRatingSummary('vendor', vendorId, db),
   ]);
@@ -298,7 +284,6 @@ async function readPublicVendorPage(db: SupabaseClient, vendorId: string) {
     outlets,
     products,
     managedPlaces: rowsOrThrow<{ name: string; image_url: string | null }>(placesResult),
-    vendorMedia: rowsOrThrow<{ url: string; alt_text: string | null; media_type: string | null; sort_order: number | null }>(vendorMediaResult),
     outletMedia: rowsOrThrow<{ outlet_id: string; url: string; alt_text: string | null; media_type: string | null; sort_order: number | null }>(outletMediaResult),
     metricRows: rowsOrThrow<{ product_id: string; rating: number | string; reviews: number | string }>(metricsResult),
     reviewPage,
@@ -307,7 +292,7 @@ async function readPublicVendorPage(db: SupabaseClient, vendorId: string) {
 }
 
 /** The vendor page's public rows, or null for an unknown or unapproved vendor. */
-export const getCachedPublicVendorPage = cachedPublicEntity('public-vendor-page-v2', readPublicVendorPage, ['vendors', 'activities', 'outlets']);
+export const getCachedPublicVendorPage = cachedPublicEntity('public-vendor-page-v3', readPublicVendorPage, ['vendors', 'activities', 'outlets']);
 
 /**
  * A product page's public data for one of the product's own outlets (undefined = the default outlet), or null when
@@ -315,7 +300,7 @@ export const getCachedPublicVendorPage = cachedPublicEntity('public-vendor-page-
  * of entries stays bounded by real offers. Booking slots are live and read by the page itself.
  */
 export const getCachedPublicProductPage = cachedPublicEntity(
-  'public-product-page-v2',
+  'public-product-page-v3',
   async (db, id: string, outletId: string | undefined) => {
     const activity = await getComputedActivity(id, undefined, db, outletId);
     if (!activity) return null;
@@ -331,17 +316,19 @@ export const getCachedPublicProductPage = cachedPublicEntity(
         ? db.from('outlets').select('id,address,phone').in('id', outletIds).eq('status', 'active').eq('review_status', 'approved')
         : Promise.resolve({ data: [], error: null }),
       vendorId
-        ? db.from('vendors').select('logo_url').eq('id', vendorId).eq('status', 'approved').maybeSingle()
+        ? db.from('vendors').select('logo_url,cover_url').eq('id', vendorId).eq('status', 'approved').maybeSingle()
         : Promise.resolve({ data: null, error: null }),
     ]);
     if (vendorResult.error) throw vendorResult.error;
+    const vendorImages = vendorResult.data as { logo_url: string | null; cover_url: string | null } | null;
     const extraPhotos = rowsOrThrow<{ url: string }>(mediaResult).map((row) => productImageUrl(row.url));
     return {
       activity,
       outletChoices,
       reviews,
       photos: [...new Set([activity.image, ...extraPhotos].filter((url): url is string => Boolean(url)))],
-      vendorLogoUrl: (vendorResult.data as { logo_url: string | null } | null)?.logo_url ?? null,
+      vendorLogoUrl: vendorImages?.logo_url ?? null,
+      vendorCoverUrl: vendorImages?.cover_url ?? null,
       outletContacts: Object.fromEntries(rowsOrThrow<{ id: string; address: string | null; phone: string | null }>(contactsResult).map(({ id: contactOutletId, address, phone }) => [contactOutletId, { address, phone }])),
     };
   },

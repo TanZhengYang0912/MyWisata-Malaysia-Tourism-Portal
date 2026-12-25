@@ -38,7 +38,7 @@ describe('Vendor role data boundaries', () => {
       /export async function GET[\s\S]+authorizeVendor\(vendorId, \['vendor_owner'\]\)/,
     );
     expect(voucherAnalytics).toContain(
-      "authorizeVendor(vendorId, ['vendor_owner'])",
+      "authorizeVendor(vendorId, ['vendor_owner'], { allowSuspended: true })",
     );
   });
 

@@ -202,7 +202,7 @@ export default async function DestinationPage({ params }: Props) {
               {t("ui.destination.noExperiences", { state: localized.state })}
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-4 sm:gap-5 md:grid-cols-4">
+            <div className="grid grid-cols-2 gap-x-3.5 gap-y-6 lg:grid-cols-4 lg:gap-x-6 lg:gap-y-7">
               {products.map((product) => <ProductCard key={product.id} listing={product} returnTo={`/customer/destination/${destinationId}`} />)}
             </div>
           )}

@@ -158,12 +158,15 @@ async function findFilteredIds(db: SupabaseClient, vendorId: string, input: Vend
 
 export async function POST(request: Request, { params }: Props) {
   const { vendorId } = await params;
-  const access = await authorizeVendor(vendorId, undefined, { requireApproved: true });
-  if (!access.ok) return access.response;
-
   const parsed = await parseBody(request, vendorBatchSchema);
   if (!parsed.ok) return parsed.response;
   const input = parsed.data;
+  // A suspended owner may only complete orders and bookings customers already paid for.
+  const completesPaidOrders = (input.entity === 'orders' && input.action === 'fulfilled')
+    || (input.entity === 'bookings' && input.action === 'check_in');
+  const access = await authorizeVendor(vendorId, undefined, { requireApproved: true, allowSuspended: completesPaidOrders });
+  if (!access.ok) return access.response;
+
   if (access.access.isOutletManager && !['products', 'orders', 'bookings', 'slots'].includes(input.entity)) {
     return apiFail('FORBIDDEN', 'Outlet Managers can only batch-update products, bookings, orders, and availability', 403);
   }

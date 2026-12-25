@@ -304,3 +304,23 @@ describe('Outlet Studio 2.0 migration, contrast, gallery reducer & history', () 
     expect(resolveBodyFontCss('Fraunces', 'resort-editorial')).toContain('--font-plus-jakarta-sans');
   });
 });
+
+describe('starter FAQ', () => {
+  const context = { outletName: 'Kopi House' };
+  const starters = () => [
+    createOutletPageBlock('faq', 1).faqItems,
+    ...STUDIO_TEMPLATES.flatMap((template) => applyStudioTemplate(template.id, context).blocks.map((block) => block.faqItems)),
+  ].filter((items) => items?.length);
+
+  it('asks the shop questions and never invents parking, walk-ins or a rescheduling rule', () => {
+    expect(starters().length).toBeGreaterThan(1);
+    for (const items of starters()) {
+      expect(items?.map((item) => item.question)).toEqual(['How do I order?', 'How do I pick up my order?', 'Do I need to book?', 'How do I contact this outlet?']);
+      expect(JSON.stringify(items)).not.toMatch(/parking|walk-ins|WhatsApp|24 hours|reception/i);
+    }
+  });
+
+  it('gives each block its own copy to edit', () => {
+    expect(createOutletPageBlock('faq', 1).faqItems?.[0]).not.toBe(createOutletPageBlock('faq', 2).faqItems?.[0]);
+  });
+});

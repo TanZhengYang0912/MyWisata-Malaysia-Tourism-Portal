@@ -90,6 +90,8 @@ const approvedForwardMigrations = [
   "20261224180000_revoke_direct_cart_items_dml.sql",
   "20261225011800_audit_logs_jsonb_indexes.sql",
   "20261225100000_trip_hours_use_one_off_days.sql",
+  "20261225110000_checkout_multiple_vouchers.sql",
+  "20261225120000_registration_photos_to_first_outlet.sql",
   "20261225120500_redemption_history_readable_references.sql",
   "20261225125000_slots_remember_stopped_sales.sql",
   "20261225130000_room_nights_use_room_count.sql",

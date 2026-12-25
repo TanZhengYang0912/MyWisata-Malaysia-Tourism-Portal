@@ -140,7 +140,7 @@ export async function POST(request: Request) {
         console.error('[wallet-withdrawal] Stripe status retrieve failed:', { message: details.message ?? 'unknown', requestId: details.requestId ?? null });
         return apiFail('STRIPE_STATUS_UNAVAILABLE', 'We could not verify your payout account. Please try again.', 503);
       }
-      const { error: syncError } = await db.rpc('update_connect_status', { p_connect_account_id: connectStatus.accountId, p_payouts_enabled: connectStatus.payoutsEnabled });
+      const { error: syncError } = await service.rpc('update_connect_status', { p_connect_account_id: accountId, p_payouts_enabled: connectStatus.payoutsEnabled });
       if (syncError) return apiFail('STRIPE_STATUS_UNAVAILABLE', 'We could not verify your payout account. Please try again.', 503);
       if (!connectStatus.payoutsEnabled) return apiFail('PAYOUT_ACCOUNT_REQUIRED', 'Complete Stripe payout account setup before requesting a withdrawal', 403);
     }
@@ -154,7 +154,7 @@ export async function POST(request: Request) {
       console.error('[wallet-withdrawal] Stripe status retrieve failed:', { message: details.message ?? 'unknown', requestId: details.requestId ?? null });
       return apiFail('STRIPE_STATUS_UNAVAILABLE', 'We could not verify your payout account. Please try again.', 503);
     }
-    const { error: syncError } = await db.rpc('update_connect_status', { p_connect_account_id: connectStatus.accountId, p_payouts_enabled: connectStatus.payoutsEnabled });
+    const { error: syncError } = await service.rpc('update_connect_status', { p_connect_account_id: accountId, p_payouts_enabled: connectStatus.payoutsEnabled });
     if (syncError) return apiFail('STRIPE_STATUS_UNAVAILABLE', 'We could not verify your payout account. Please try again.', 503);
     if (!connectStatus.payoutsEnabled) return apiFail('PAYOUT_ACCOUNT_REQUIRED', 'Complete Stripe payout account setup before requesting a withdrawal', 403);
     const { data: destination, error: destinationError } = await service.rpc(

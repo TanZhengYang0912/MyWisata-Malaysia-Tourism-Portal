@@ -367,7 +367,6 @@ export default function OutletShopPreview({ vendorId, outlet, onEdit }: Props) {
             products={products}
             vouchers={vouchers}
             mode="public"
-            previewOnly={Boolean(hotelProfile)}
             published={preview.isPublished && preview.document.blocks.length > 0}
           />
         </div>

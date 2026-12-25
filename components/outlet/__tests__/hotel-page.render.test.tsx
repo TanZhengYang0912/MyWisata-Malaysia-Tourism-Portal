@@ -5,20 +5,27 @@ import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { findElements, findOne, installTestDom, TestElement, TestEvent, type TestDocument } from "@/components/shared/__tests__/render-test-dom";
-import type { OutletRendererOutlet, OutletRendererProduct } from "@/components/outlet/outlet-block-types";
+import type { OutletPageDocument, OutletRendererOutlet, OutletRendererProduct, OutletShopExtras } from "@/components/outlet/outlet-block-types";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string, options?: Record<string, unknown>) => {
     if (key.startsWith("common:")) return translateCommon(key, options);
     if (key === "ui.reviews.ratingBucketLabel") return `${options?.rating}★ (${options?.reviewCount})`;
+    if (key === "ui.shop.reviewCount") return `${options?.rating} (${options?.count})`;
     if (key === "ui.reviews.paginationSummary") return `${options?.pageLabel} · ${options?.reviewCountLabel}`;
     return options?.count !== undefined ? `${key}:${options.count}` : key;
   }, i18n: { language: "en" } }),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/image", () => ({ default: ({ src, alt }: { src: string; alt: string }) => <span data-photo={src} aria-label={alt} /> }));
+vi.mock("@/backend/domains/catalogue", () => ({}));
+vi.mock("@/components/shared/share-button", () => ({ ShareButton: () => null }));
+vi.mock("@/lib/content-translations/client-batcher", () => ({ requestContentTranslation: () => new Promise(() => {}) }));
+vi.mock("@/components/customer/sort-select", () => ({ SortSelect: ({ label }: { label: string }) => <span>{label}</span> }));
+vi.mock("@/components/customer/merchant-vouchers", () => ({ MerchantVouchers: ({ vouchers }: { vouchers: { name: string }[] }) => <div data-claim="">{vouchers.map((voucher) => voucher.name)}</div> }));
 vi.mock("@/components/providers/cart", () => ({ useCart: () => ({ addItem: vi.fn(), selectedKeys: new Set<string>(), setSelectedKeys: vi.fn() }) }));
 vi.mock("@/components/providers/app-dialog", () => ({ useAppDialog: () => ({ alert: vi.fn() }) }));
-const wishlistMock = vi.hoisted(() => ({ value: null as null | { savedOutletIds: Set<string>; toggleSavedOutlet: () => void } }));
+const wishlistMock = vi.hoisted(() => ({ value: null as null | { savedOutletIds: Set<string>; savedIds: Set<string>; toggleSavedOutlet: () => void } }));
 vi.mock("@/components/providers/wishlist", () => ({
   useWishlist: () => {
     if (!wishlistMock.value) throw new Error("useWishlist must be used within WishlistProvider");
@@ -59,6 +66,12 @@ function room(id: string, attributes: Record<string, unknown>, photos: string[] 
 const full = room("full", { bedType: "1 king bed", maxGuests: 3, sizeSqm: 46.5, view: "Sea view", smoking: "non_smoking", roomAmenities: ["Electronic safe"] }, ["https://example.com/a.jpg"]);
 const empty = room("empty", {});
 
+const pageDocument: OutletPageDocument = {
+  version: 1, hero: { id: "hero", type: "hero", title: "Discover", body: "A slogan" }, blocks: [], gallery: [], brandColour: "#0f172a", fontFamily: "sans-serif", featuredIds: [], seoTitle: "", seoDescription: "",
+};
+const shop: OutletShopExtras = { claimableVouchers: [], actions: <span>Chat here</span>, rating: { value: 4.6, count: 12 }, reviews: [], reviewBuckets: [], otherOutlets: [] };
+const base = { document: pageDocument, previewProducts: [], additionalProducts: [], gallery: [], faqItems: [], shop };
+
 let document: TestDocument;
 let createRoot: typeof import("react-dom/client").createRoot;
 let container: TestElement;
@@ -70,7 +83,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
-  wishlistMock.value = { savedOutletIds: new Set<string>(), toggleSavedOutlet: vi.fn() };
+  wishlistMock.value = { savedOutletIds: new Set<string>(), savedIds: new Set<string>(), toggleSavedOutlet: vi.fn() };
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container as unknown as Element);
@@ -83,7 +96,7 @@ afterEach(() => {
 
 async function renderHotelPage(nextOutlet: OutletRendererOutlet = outlet, nextRooms: OutletRendererProduct[] = [full]) {
   await act(async () => {
-    root.render(<HotelPage outlet={nextOutlet} rooms={nextRooms} gallery={[]} />);
+    root.render(<HotelPage {...base} outlet={nextOutlet} rooms={nextRooms} />);
     await Promise.resolve();
   });
 }
@@ -115,7 +128,7 @@ function bookingButton() {
 
 describe("hotel page", () => {
   it("renders rooms with Book and never links a room to the product page", () => {
-    const markup = renderToStaticMarkup(<HotelPage outlet={outlet} rooms={[full, empty]} gallery={[]} />);
+    const markup = renderToStaticMarkup(<HotelPage {...base} outlet={outlet} rooms={[full, empty]} />);
     expect(markup).toContain("Room full");
     expect(markup).toContain("ui.property.book");
     expect(markup).toContain("ui.hotel.roomDetails");
@@ -127,9 +140,9 @@ describe("hotel page", () => {
 
   it("renders without the save button outside the customer wishlist, as in the vendor shop preview", () => {
     wishlistMock.value = null;
-    const markup = renderToStaticMarkup(<HotelPage outlet={outlet} rooms={[full]} gallery={[]} />);
+    const markup = renderToStaticMarkup(<HotelPage {...base} outlet={outlet} rooms={[full]} />);
     expect(markup).toContain("Room full");
-    expect(markup).not.toContain("ui.activity.saveShort");
+    expect(markup).not.toContain("ui.activity.save");
   });
 
   it("shows the property's outlet badges and property types", () => {
@@ -138,7 +151,7 @@ describe("hotel page", () => {
       badgeSlugs: ["hidden_gem", "family_friendly"],
       accommodationTypeSlugs: ["boutique", "resort"],
     };
-    const markup = renderToStaticMarkup(<HotelPage outlet={property} rooms={[]} gallery={[]} />);
+    const markup = renderToStaticMarkup(<HotelPage {...base} outlet={property} rooms={[]} />);
 
     expect(markup).toContain("ui.labels.hiddenGem");
     expect(markup).toContain("strictMigration.activityDetail.familyFriendly");
@@ -156,7 +169,7 @@ describe("hotel page", () => {
   });
 
   it("renders a room with no details and no photos without empty rows", () => {
-    const markup = renderToStaticMarkup(<><HotelPage outlet={outlet} rooms={[empty]} gallery={[]} /><RoomDetailsContent room={empty} /></>);
+    const markup = renderToStaticMarkup(<><HotelPage {...base} outlet={outlet} rooms={[empty]} /><RoomDetailsContent room={empty} /></>);
     expect(markup).not.toContain("undefined");
     expect(markup).not.toContain("ui.hotel.bed");
     expect(markup).not.toContain("ui.hotel.size");
@@ -180,12 +193,10 @@ describe("hotel page", () => {
 
   it("renders the complete hotel search bar and real guest reviews", () => {
     const markup = renderToStaticMarkup(<HotelPage
+      {...base}
       outlet={outlet}
       rooms={[full]}
-      gallery={[]}
-      reviewTotal={8}
-      reviewRatingBuckets={[{ rating: 5, count: 4 }, { rating: 4, count: 4 }]}
-      reviews={[{
+      shop={{ ...shop, rating: { value: 4.5, count: 8 }, reviewBuckets: [{ rating: 5, count: 4 }, { rating: 4, count: 4 }], reviews: [{
         id: "review-1",
         rating: 5,
         title: "A lovely stay",
@@ -197,7 +208,7 @@ describe("hotel page", () => {
         productName: "Garden Family Room",
         outletId: "hotel-1",
         outletName: "Pelangi Beach Resort & Spa",
-      }]}
+      }] }}
     />);
 
     expect(markup).toContain("name=\"checkin\"");
@@ -212,7 +223,10 @@ describe("hotel page", () => {
     expect(markup).toContain("ui.reviews.verifiedPurchase");
     expect(markup).toContain("Garden Family Room");
     expect(markup).toContain("ui.reviews.allRatings (8)");
-    expect(markup).toContain("5★ (4)");
+    expect(markup).toContain("5");
+    expect(markup).toContain("(4)");
+    expect(markup).toContain("ui.shop.sortBy");
+    expect(markup).not.toContain("ui.vendor.viewProductDetails");
   });
 
   it("captures guest details before adding and does not redirect directly to checkout", () => {
@@ -226,15 +240,99 @@ describe("hotel page", () => {
 
 describe("hotel page header", () => {
   it("names the hotel in the main heading with its rating and address", () => {
-    const markup = renderToStaticMarkup(<HotelPage outlet={outlet} rooms={[empty]} gallery={[]} />);
+    const markup = renderToStaticMarkup(<HotelPage {...base} outlet={outlet} rooms={[empty]} />);
     expect(markup).toMatch(/<h1[^>]*>Pelangi Beach Resort &amp; Spa<\/h1>/);
     expect(markup).toContain("4.6");
     expect(markup).toContain("Pantai Cenang");
   });
 
   it("hides the rating when the hotel has no reviews yet", () => {
-    const markup = renderToStaticMarkup(<HotelPage outlet={{ ...outlet, stay: { ...outlet.stay!, rating: 0, reviews: 0 } }} rooms={[empty]} gallery={[]} />);
-    expect(markup).not.toContain("ui.hotel.reviewCount");
+    const markup = renderToStaticMarkup(<HotelPage {...base} outlet={{ ...outlet, stay: { ...outlet.stay!, rating: 0, reviews: 0 } }} rooms={[empty]} shop={{ ...shop, rating: null }} />);
+    expect(markup).not.toContain("ui.shop.facts.rating");
+    expect(markup).not.toContain('id="reviews"');
+  });
+});
+
+const html = (props: Partial<React.ComponentProps<typeof HotelPage>> = {}) => renderToStaticMarkup(<HotelPage {...base} outlet={outlet} rooms={[full]} {...props} />);
+const product: OutletRendererProduct = { id: "tea", name: "Afternoon tea", base_price: 60, category: "Food", category_slug: "food" };
+const faqItems = [{ id: "times", question: "When is check-in?", answer: "From 15:00." }];
+const tabs = (markup: string) => [...markup.matchAll(/<a href="#([\w-]+)"/g)].map((match) => match[1]);
+
+describe("hotel page header and sections", () => {
+  it("shows every fact it has data for, the vendor link and three buttons, with one h1", () => {
+    const markup = html({ outlet: { ...outlet, vendorId: "v1", vendorName: "Pelangi Group", phone: "+604", email: "a@b.my", wheelchair_accessible: true, badgeSlugs: ["hidden_gem"], operating_hours: { mon: { open: "00:00", close: "24:00" } } } });
+    for (const key of ["ui.hotel.location", "ui.shop.facts.hours", "ui.shop.facts.rating", "ui.shop.facts.phone", "ui.shop.facts.email", "ui.hotel.roomTypes", "ui.shop.facts.goodFor", "ui.property.checkIn", "ui.property.checkOut", "ui.shop.facts.goodToKnow"]) expect(markup).toContain(`<dt class="inline">${key}`);
+    expect(markup).toContain("Pantai Cenang, Langkawi");
+    expect(markup).toContain('href="/customer/vendors/v1"');
+    expect(markup).toContain('href="tel:+604"');
+    expect(markup).toContain('aria-label="ui.activity.save"');
+    expect(markup).toContain("Chat here");
+    expect(markup).toContain("ui.actions.getDirections");
+    expect(markup.match(/<h1/g)).toHaveLength(1);
+    expect(markup).not.toContain("A slogan");
+  });
+
+  it("leaves out facts without data", () => {
+    const markup = html({ outlet: { ...outlet, stay: { ...outlet.stay!, checkInTime: null, checkOutTime: null } }, shop: { ...shop, rating: null } });
+    expect([...markup.matchAll(/<dt class="inline">([^<]+)/g)].map((match) => match[1].replace(":", ""))).toEqual(["ui.hotel.location", "ui.hotel.roomTypes"]);
+  });
+
+  it("orders the sections and gives each one a tab only when it exists", () => {
+    const markup = html({
+      additionalProducts: [product], gallery: [{ url: "/a.jpg" }], faqItems, children: <div>Manager block</div>,
+      shop: { ...shop, claimableVouchers: [{ id: "c", code: "C", name: "Claim me" }] },
+    });
+    expect(tabs(markup)).toEqual(["rooms", "full-menu", "overview", "gallery", "faq", "reviews"]);
+    const order = ['id="rooms"', "Claim me", 'id="full-menu"', 'id="overview"', "Manager block", 'id="gallery"', 'id="faq"', 'id="reviews"'].map((text) => markup.indexOf(text));
+    expect(order).toEqual([...order].sort((left, right) => left - right));
+    expect(order[0]).toBeGreaterThan(0);
+
+    const bare = html({ outlet: { ...outlet, stay: { ...outlet.stay!, about: null, policies: null, amenities: [] } }, faqItems, shop: { ...shop, rating: null } });
+    expect(tabs(bare)).toEqual(["rooms", "faq"]);
+    for (const id of ["full-menu", "overview", "gallery", "reviews"]) expect(bare).not.toContain(`id="${id}"`);
+  });
+
+  it("keeps text, amenities and policies together under About", () => {
+    const markup = html();
+    const about = markup.slice(markup.indexOf('id="overview"'));
+    for (const text of ["ui.product.about", "A beachfront resort.", "Free Wi-Fi", "ui.hotel.policies", "Pets are not permitted."]) expect(about).toContain(text);
+    expect(html({ outlet: { ...outlet, stay: { ...outlet.stay!, policies: null } } })).not.toContain("ui.hotel.policies");
+  });
+
+  it("shows the total only when it differs from one night in one room, and no From price", () => {
+    const stay = (nights: number, rooms: number) => html({ outlet: { ...outlet, stay: { ...outlet.stay!, nights, rooms } } });
+    expect(stay(1, 1)).not.toContain("ui.hotel.totalFor");
+    expect(stay(2, 1)).toContain("ui.hotel.totalFor");
+    expect(stay(1, 2)).toContain("ui.hotel.totalFor");
+    expect(stay(1, 1)).not.toContain("ui.hotel.from");
+    expect(stay(1, 1)).not.toContain("ui.hotel.selectRoom");
+  });
+
+  it("saves the hotel from the header", async () => {
+    await renderHotelPage();
+    await click(findOne(container, (element) => element.getAttribute("aria-label") === "ui.activity.save"));
+    expect(wishlistMock.value?.toggleSavedOutlet).toHaveBeenCalledTimes(1);
+  });
+
+  it("previews rooms as cards with nothing to press", () => {
+    wishlistMock.value = null;
+    const markup = html({ shop: undefined, rooms: [], previewProducts: [{ ...product, id: "r1", name: "Garden Room" }], gallery: [{ url: "/a.jpg" }], faqItems });
+    expect(markup).toContain("Garden Room");
+    expect(markup).toContain('data-card-frame="tile"');
+    for (const text of ["<form", "<button", "ui.activity.save", "Chat here", 'id="reviews"', "data-claim"]) expect(markup).not.toContain(text);
+    expect(tabs(markup)).toEqual([]);
+  });
+
+  it("reloads reviews of this hotel's rooms only", async () => {
+    const fetchMock = vi.fn(() => new Promise(() => {}));
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () => { root.render(<HotelPage {...base} outlet={outlet} rooms={[full]} shop={{ ...shop, reviewBuckets: [{ rating: 5, count: 8 }, { rating: 3, count: 4 }] }} />); });
+    const section = findOne(container, (element) => element.id === "reviews" || element.getAttribute("id") === "reviews");
+    await click(findOne(section, (element) => element.tagName === "BUTTON" && element.textContent.includes("(4)")));
+    const url = new URL(String((fetchMock.mock.calls as unknown[][])[0][0]), "http://localhost");
+    expect(url.pathname).toBe("/api/outlets/hotel-1/reviews");
+    expect(Object.fromEntries(url.searchParams)).toEqual({ category: "accommodation", page: "1", pageSize: "6", sort: "newest", rating: "3" });
+    vi.unstubAllGlobals();
   });
 });
 

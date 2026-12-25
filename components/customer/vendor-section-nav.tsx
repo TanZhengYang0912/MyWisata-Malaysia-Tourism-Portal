@@ -24,7 +24,7 @@ export function VendorSectionNav({ items }: { items: Array<{ id: string; label: 
 
   if (items.length < 2) return null;
   return (
-    <nav aria-label={t("ui.vendor.sectionNav")} className="sticky top-[var(--customer-header-h,4.25rem)] z-20 mb-6 rounded-b-2xl border border-border bg-card px-2 sm:px-6">
+    <nav aria-label={t("ui.vendor.sectionNav")} className="sticky top-[var(--customer-header-h,4.25rem)] z-20 mb-12 rounded-b-2xl border border-border bg-card px-2 sm:px-6">
       <div className="hide-scrollbar flex overflow-x-auto">
         {items.map((item) => (
           <a

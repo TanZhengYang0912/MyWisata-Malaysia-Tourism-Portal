@@ -16,7 +16,7 @@ import { notifyTicketReply } from '@/lib/support/notify';
 import { cleanUserContent } from '@/lib/moderation/clean';
 import { logModerationFlag } from '@/lib/moderation/flags';
 import { logAdminConductFlagIfNeeded } from '@/lib/moderation/admin-conduct';
-import { validateChatAttachment, buildTicketAttachmentPath } from '@/lib/support/attachment';
+import { validateChatAttachment, buildTicketAttachmentPath, isAttachmentPathFor } from '@/lib/support/attachment';
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -137,7 +137,7 @@ export async function GET(request: Request, { params }: Props) {
   if (ticket.user_id !== user.id && !isAdmin) return apiFail('FORBIDDEN', 'Not your ticket', 403);
 
   const path = new URL(request.url).searchParams.get('path');
-  if (!path || !path.startsWith(`${id}/`)) return apiFail('NOT_FOUND', 'Attachment not found', 404);
+  if (!path || !isAttachmentPathFor(id, path)) return apiFail('NOT_FOUND', 'Attachment not found', 404);
 
   const { data: ownedReply, error: lookupError } = await service
     .from('support_ticket_replies')

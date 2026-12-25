@@ -5,7 +5,7 @@
 
 import { extensionForMime } from '@/lib/chat/attachment';
 
-export { validateChatAttachment } from '@/lib/chat/attachment';
+export { isAttachmentPathFor, validateChatAttachment } from '@/lib/chat/attachment';
 
 export function buildTicketAttachmentPath(ticketId: string, token: string, mimeType: string): string {
   return `${ticketId}/${token}.${extensionForMime(mimeType)}`;

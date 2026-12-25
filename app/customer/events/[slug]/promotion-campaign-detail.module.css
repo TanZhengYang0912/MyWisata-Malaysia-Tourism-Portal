@@ -28,21 +28,26 @@
   --night: #0d1446;
 }
 
+/* The same width and side space as the customer header (max-w-7xl px-4 sm:px-6). */
 .wrap {
   width: 100%;
-  max-width: 1120px;
+  max-width: 80rem;
   margin: 0 auto;
-  padding-left: clamp(16px, 4vw, 40px);
-  padding-right: clamp(16px, 4vw, 40px);
+  padding-left: 16px;
+  padding-right: 16px;
 }
 
-/* The board stops at the navbar's content edge (its max-w-7xl, 1280px box), not at the screen edge (user decision);
-   on narrower screens that edge is the screen itself. The page behind has the same background, so nothing else shows. */
+@media (min-width: 640px) {
+  .wrap {
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+}
+
 .band {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  clip-path: inset(0 max(0px, calc((100% - 1280px) / 2)));
   padding: 0 0 108px;
   background: var(--background);
   color: var(--primary);
@@ -61,10 +66,10 @@
 
 /* With a poster: rows "auto 1fr" keep the details right under the title when the poster is the taller side. */
 .bandInner[data-poster] {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 420px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 476px);
   grid-template-rows: auto 1fr;
   grid-template-areas: "head poster" "meta poster";
-  column-gap: 64px;
+  column-gap: 40px;
   align-items: start;
 }
 
@@ -316,13 +321,15 @@
   text-decoration-color: var(--primary);
 }
 
-/* Poster on the board. The figure hugs the image, so every block offset is measured from the image.
+/* Poster on the board. The figure hugs the image, so every block offset is measured from the image. The blue and
+   yellow blocks fill the figure's right margin, so the board ends at the content edge like the card below (user decision).
    Flat colours only: no shadow, gradient or filter (user decision). */
 .poster {
   --top: 84px;
+  --side: 56px;
   position: relative;
   grid-area: poster;
-  margin: var(--top) 0 0;
+  margin: var(--top) var(--side) 0 0;
 }
 
 .posterImage {
@@ -346,14 +353,14 @@
   top: calc(var(--top) * -1);
   bottom: 39%;
   left: 62%;
-  right: -100vw;
+  right: calc(var(--side) * -1);
   background: var(--primary);
 }
 
 .boardYellow {
   top: 61%;
   left: 100%;
-  right: -100vw;
+  right: calc(var(--side) * -1);
   height: 16px;
   background: var(--accent);
 }
@@ -665,10 +672,6 @@
 
 /* ---------- one day's locations ---------- */
 .dayHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 12px;
   margin: 40px 0 12px;
 }
 
@@ -679,11 +682,6 @@
   font-size: clamp(26px, 3vw, 34px);
   font-weight: 800;
   line-height: 1.15;
-}
-
-.dayHead span {
-  color: var(--muted-foreground);
-  font-size: 14.5px;
 }
 
 .venues {
@@ -700,7 +698,7 @@
 .venueRow {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr) auto 22px;
-  gap: 16px;
+  gap: 6px 16px;
   align-items: center;
   width: 100%;
   padding: 16px 6px;
@@ -723,6 +721,8 @@
 
 .lot {
   display: flex;
+  grid-row: span 2;
+  align-self: start;
   align-items: center;
   justify-content: center;
   width: 44px;
@@ -741,12 +741,8 @@
   color: var(--accent);
 }
 
-.venueText {
-  display: grid;
-  min-width: 0;
-}
-
 .venueName {
+  min-width: 0;
   color: var(--primary);
   font-family: var(--font-display);
   font-size: 21px;
@@ -755,30 +751,13 @@
   overflow-wrap: anywhere;
 }
 
-.venueSub {
-  margin-top: 3px;
-  color: var(--muted-foreground);
-  font-size: 13.5px;
-}
-
-.venueWhen {
-  font-size: 14px;
-  font-weight: 700;
-  text-align: right;
-  white-space: nowrap;
-}
-
-.venueWhen small {
-  display: block;
-  color: var(--muted-foreground);
-  font-size: 12.5px;
-  font-weight: 500;
-}
-
 .state {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .state::before {
@@ -819,6 +798,18 @@
   transform: rotate(180deg);
 }
 
+.venueActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0 22px;
+}
+
+.venueActions .howTo {
+  margin: 0;
+}
+
 .venueBody {
   padding: 2px 6px 34px 66px;
   animation: open 0.35s var(--ease);
@@ -840,10 +831,24 @@
   font-size: 14.5px;
 }
 
-.facts li {
+.facts li,
+.venueFacts > span {
   display: inline-flex;
   align-items: center;
   gap: 7px;
+}
+
+.venueFacts {
+  grid-column: 2 / -1;
+}
+
+/* A wrapped address keeps its pin on the first line. */
+.venueFacts > span {
+  align-items: flex-start;
+}
+
+.venueFacts svg {
+  margin-top: 3px;
 }
 
 .facts svg {
@@ -886,21 +891,12 @@
   scroll-margin-top: calc(var(--customer-header-h, 4.25rem) + 16px);
 }
 
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  gap: 26px 18px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
 .stall {
   display: flex;
   min-width: 0;
 }
 
-/* The card fills the row so every card's last-row hairline lines up. */
+/* The card fills the row so the cards in a row line up. */
 .stall > * {
   flex: 1;
 }
@@ -959,10 +955,11 @@
     font-size: clamp(44px, 9vw, 64px);
   }
 
-  /* 28px from the screen's left and 24px from its right at 375px, as in the approved sample. */
+  /* The board sits inside the page margins, 12px past the photo on both sides. */
   .poster {
     --top: 28px;
-    margin: calc(var(--top) + 8px) 8px 28px 12px;
+    --side: 12px;
+    margin: calc(var(--top) + 8px) var(--side) 28px;
   }
 
   .posterImage {
@@ -1005,7 +1002,7 @@
 
   .venueRow {
     grid-template-columns: 36px minmax(0, 1fr) auto 18px;
-    gap: 10px;
+    gap: 6px 10px;
     padding: 14px 2px;
   }
 
@@ -1022,13 +1019,6 @@
 
   .venueName {
     font-size: 18px;
-  }
-}
-
-@media (max-width: 520px) {
-  .grid {
-    grid-template-columns: 1fr 1fr;
-    gap: 18px 10px;
   }
 }
 

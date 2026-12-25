@@ -1,6 +1,7 @@
 import { createServiceClient } from '@/lib/supabase/service';
 import { apiFail, apiOk, databaseUuidSchema } from '@/lib/validation/schemas';
 import {
+  isPlatformTransferForWithdrawal,
   retrieveStripeConnectSnapshot,
   reverseConnectTransferForFailedPayout,
 } from '@/lib/payouts/connect-reversal';
@@ -291,8 +292,16 @@ export async function POST(request: Request) {
     if (typeof recovery.amountSen === 'number' && recovery.amountSen !== rowAmountSen) continue;
     if (recovery.stripeAccountId && row.destination_provider_reference && recovery.stripeAccountId !== row.destination_provider_reference) continue;
 
+    // A row without a stored payout id needs a confirmed transfer, whatever its status.
+    if (!row.stripe_payout_id && !(await isPlatformTransferForWithdrawal({
+      withdrawalId: row.id,
+      amountSen: rowAmountSen,
+      stripeAccountId: row.destination_provider_reference,
+      stripeTransferId: row.stripe_transfer_id,
+    }))) continue;
+
     if (!row.stripe_payout_id && ['approved', 'processing'].includes(row.status)) {
-      const { error: attachError } = await db.rpc('attach_missing_stripe_connect_payout_id', {
+      const { data: attached, error: attachError } = await db.rpc('attach_missing_stripe_connect_payout_id', {
         p_withdrawal_id: row.id,
         p_payout_id: recovery.providerPayoutId,
         p_transfer_id: row.stripe_transfer_id,
@@ -301,6 +310,8 @@ export async function POST(request: Request) {
         failed += 1;
         continue;
       }
+      // False: another process stored a payout id first. The next run reads the current row.
+      if (!attached) continue;
     } else if (row.stripe_payout_id && row.stripe_payout_id !== recovery.providerPayoutId) {
       continue;
     }

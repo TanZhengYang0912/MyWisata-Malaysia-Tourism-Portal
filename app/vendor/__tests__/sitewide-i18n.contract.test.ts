@@ -88,7 +88,6 @@ const priorTaskFiles = new Set([
   'components/vendor/voucher-metric-card.tsx',
   'components/vendor/vendor-metric-card.tsx',
   'components/vendor/vendor-primitives.tsx',
-  'components/vendor/vendor-profile-gallery-manager.tsx',
   'components/vendor/vendor-registration-gallery-field.tsx',
   'components/vendor/vendor-registration-image-field.tsx',
   'app/vendor/layout.tsx',

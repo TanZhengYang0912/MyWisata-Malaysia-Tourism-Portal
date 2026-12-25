@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   updateEq: vi.fn(),
   rpc: vi.fn(),
+  userUpdate: vi.fn(),
+  userRpc: vi.fn(),
   accountsCreate: vi.fn(),
   accountLinksCreate: vi.fn(),
   retrieveConnectAccountStatus: vi.fn(),
@@ -17,17 +19,19 @@ vi.mock('@/lib/entitlements/server', () => ({ resolveEffectiveCapability: mocks.
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
     auth: { getUser: mocks.getUser },
-    rpc: mocks.rpc,
+    rpc: mocks.userRpc,
     from: () => ({
       select: () => ({
         eq: () => ({ single: mocks.single }),
       }),
+      update: mocks.userUpdate,
     }),
   }),
 }));
 
 vi.mock('@/lib/supabase/service', () => ({
   createServiceClient: () => ({
+    rpc: mocks.rpc,
     from: () => ({
       update: (payload: unknown) => {
         mocks.update(payload);
@@ -69,6 +73,8 @@ describe('POST /api/stripe/connect-onboard', () => {
     mocks.update.mockReset();
     mocks.updateEq.mockReset().mockResolvedValue({ error: null });
     mocks.rpc.mockReset().mockResolvedValue({ data: null, error: null });
+    mocks.userUpdate.mockReset().mockReturnValue({ eq: async () => ({ error: null }) });
+    mocks.userRpc.mockReset().mockResolvedValue({ data: null, error: null });
     mocks.accountsCreate.mockReset();
     mocks.accountLinksCreate.mockReset();
     mocks.retrieveConnectAccountStatus.mockReset().mockResolvedValue({
@@ -125,6 +131,8 @@ describe('POST /api/stripe/connect-onboard', () => {
       stripe_connect_account_id: 'acct_real_test123',
       stripe_payouts_enabled: false,
     });
+    expect(mocks.updateEq).toHaveBeenCalledWith('id', authUser.id);
+    expect(mocks.userUpdate).not.toHaveBeenCalled();
     expect(mocks.update).not.toHaveBeenCalledWith(
       expect.objectContaining({ stripe_payouts_enabled: true }),
     );
@@ -186,6 +194,28 @@ describe('POST /api/stripe/connect-onboard', () => {
       account: 'acct_existing123',
       type: 'account_onboarding',
     }));
+  });
+
+  it('writes payout status with the service client for the account stored on the signed-in user', async () => {
+    mocks.single.mockResolvedValue({
+      data: { stripe_connect_account_id: 'acct_own', full_name: null, phone: null, email: authUser.email },
+      error: null,
+    });
+
+    const response = await POST(new Request('http://localhost/api/stripe/connect-onboard', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ accountId: 'acct_other', stripe_connect_account_id: 'acct_other' }),
+    }));
+
+    expect(response.status).toBe(200);
+    expect(mocks.retrieveConnectAccountStatus).toHaveBeenCalledWith('acct_own');
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.rpc).toHaveBeenCalledWith('update_connect_status', {
+      p_connect_account_id: 'acct_own',
+      p_payouts_enabled: false,
+    });
+    expect(mocks.userRpc).not.toHaveBeenCalled();
   });
 
   it('returns verified status and skips Account Links for an enabled account', async () => {

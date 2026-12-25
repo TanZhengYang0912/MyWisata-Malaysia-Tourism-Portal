@@ -4,13 +4,11 @@ import { CUSTOMER_ROW_CLASS } from "@/components/customer/customer-page-shell";
 import { ShopSearch } from "@/components/customer/shop-products";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
-import { resolveOutletCover } from "@/lib/vendor/outlet-cover";
 import { selectPublicDocument } from "@/lib/vendor/outlet-page-persistence";
 import { getOutletProductIds } from "@/backend/domains/catalogue";
 import { addDays, buildPublicOutletProfile, resolveStaySearch, stayNightStartsAt, getActiveDefaultOutletVariant, getOutletAvailableStock, getOutletVariantPrice, relationOne, selectFullOutletMenu } from "@/lib/customer/outlet-shop";
 import { OutletPageRenderer } from "@/components/outlet/outlet-page-renderer";
 import { voucherWindowFilters, voucherOutletFilter } from "@/lib/validation/postgrest-filter";
-import { MerchantVouchers } from "@/components/customer/merchant-vouchers";
 import type { OutletRendererVoucher } from "@/components/outlet/outlet-block-types";
 import { ShareButton } from "@/components/shared/share-button";
 import { Breadcrumbs } from "@/components/shared/breadcrumbs";
@@ -19,8 +17,11 @@ import { LocalizedContent } from "@/components/customer/localized-content";
 import { getServerTranslation } from "@/lib/i18n/server";
 import { productImageUrl } from "@/lib/storage/product-image";
 import { BRAND_NAME } from "@/lib/i18n/invariant-tokens";
-import { selectEntityGallery, selectEntityLogo, type EntityMediaRow } from "@/lib/customer/entity-media";
+import { shopTrail } from "@/lib/customer/breadcrumbs";
+import { OutletShortName } from "@/components/outlet/outlet-header";
+import { selectEntityGallery, selectOutletCover, selectOutletPhotos, type EntityMediaRow } from "@/lib/customer/entity-media";
 import { serializeJsonLd } from "@/lib/seo/json-ld";
+import { isHotelOutlet } from "@/lib/customer/hotel-outlet";
 import { readRoomDetails } from "@/lib/customer/room-details";
 import { getReviewRatingSummary, getScopeRatingSummaries, getScopedReviewPage } from "@/backend/domains/vendor-reviews";
 import { unitPrice } from "@/backend/core/helpers";
@@ -119,7 +120,7 @@ async function getPublicOutletPage(outletId: string, vendorId?: string) {
   ]);
   const entityRows = ((media || []) as Array<{ url: string; alt_text: string | null; media_type: string | null; sort_order: number | null }>).map((row): EntityMediaRow => ({ url: row.url, altText: row.alt_text, mediaType: row.media_type, sortOrder: row.sort_order }));
   const gallery = selectEntityGallery(entityRows, 3);
-  return { outlet, page, outlets: outlets || [], gallery: gallery.length ? gallery : selectEntityGallery(entityRows), logoUrl: selectEntityLogo(entityRows) };
+  return { outlet, page, outlets: outlets || [], gallery: gallery.length ? gallery : selectEntityGallery(entityRows) };
 }
 
 export async function buildPublicOutletMetadata({ params }: PublicOutletRouteProps): Promise<Metadata> {
@@ -130,13 +131,17 @@ export async function buildPublicOutletMetadata({ params }: PublicOutletRoutePro
   const document = selectPublicDocument(page || {});
   const vendor = relationOne(outlet.vendors);
 
+  const isPublished = Boolean(page?.published_document);
+  // Only a published cover beside sample photos depends on the outlet being a hotel.
+  const isHotel = isPublished && Boolean(document.hero.imageUrl) && gallery.length > 0 && await isHotelOutlet(await createClient(), outletId);
+  const coverUrl = selectOutletCover({ isHotel, isPublished, document, samplePhotos: gallery });
+
   // Hotel metadata uses the same accommodation-only aggregate as its review section.
   const reviewSummary = await getReviewRatingSummary("outlet_accommodation", outletId, createServiceClient());
   const rating = reviewSummary.total > 0 ? reviewSummary.rating : null;
   const baseDescription = document.seoDescription || t("ui.outletPage.metaDescription", { name: outlet.name });
   const description = rating !== null ? `★ ${rating.toFixed(1)} · ${baseDescription}` : baseDescription;
   const url = `${process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"}/customer/outlets/${outletId}`;
-  const coverUrl = resolveOutletCover(document.hero, gallery.map((item) => item.url));
 
   return {
     title: document.seoTitle || `${outlet.name}${vendor ? ` — ${vendor.name}` : ""} | ${BRAND_NAME}`,
@@ -153,7 +158,7 @@ export async function buildPublicOutletMetadata({ params }: PublicOutletRoutePro
 export async function renderPublicOutletPage({ params, searchParams }: PublicOutletRouteProps) {
   const { outletId, vendorId: expectedVendorId } = await params;
   const search = (await searchParams) ?? {};
-  const { outlet, page, outlets, gallery, logoUrl } = await getPublicOutletPage(outletId, expectedVendorId);
+  const { outlet, page, outlets, gallery } = await getPublicOutletPage(outletId, expectedVendorId);
   if (!outlet) notFound();
   const vendorId = outlet.vendor_id;
   const { t, locale } = await getServerTranslation("customer");
@@ -187,17 +192,14 @@ export async function renderPublicOutletPage({ params, searchParams }: PublicOut
     operating_hours: profile.operatingHours,
     badgeSlugs: outlet.badge_slugs ?? [],
     accommodationTypeSlugs: outlet.accommodation_type_slugs ?? [],
-    logoUrl: logoUrl || vendor?.logo_url || null,
+    // The vendor's logo, so its product, vendor and outlet pages all show the same one.
+    logoUrl: getVendorVisual({ name: vendor?.name ?? outlet.name, logoUrl: vendor?.logo_url }).logoUrl,
   };
   const availableGallery = gallery.length ? gallery : document.gallery;
-  const heroImageUrl = resolveOutletCover(document.hero, gallery.map((item) => item.url), document.gallery[0]?.url);
-  const visibleGallery = availableGallery.filter((item) => item.url !== heroImageUrl);
   const publicDocument = {
     ...document,
-    gallery: visibleGallery,
     hero: {
       ...document.hero,
-      imageUrl: heroImageUrl,
       title:
         document.hero.title === "Discover this outlet" || !document.hero.title.trim()
           ? t("ui.outletPage.heroTitle")
@@ -256,6 +258,9 @@ export async function renderPublicOutletPage({ params, searchParams }: PublicOut
   const STAY_SLUG = "accommodation";
   const stayIds = (products || []).filter((p) => relationOne(p.categories)?.slug === STAY_SLUG).map((p) => p.id);
   const isHotel = stayIds.length > 0;
+  const isPublished = Boolean(page?.published_document);
+  const heroImageUrl = selectOutletCover({ isHotel, isPublished, document, samplePhotos: gallery });
+  const visibleGallery = selectOutletPhotos({ isHotel, isPublished, managerPhotos: document.gallery, samplePhotos: availableGallery }).filter((item) => item.url !== heroImageUrl);
   const windowFilters = voucherWindowFilters();
   // A hotel's reviews are its rooms' reviews; any other outlet shows those of every product.
   const [reviewPage, reviewSummary, otherOutlets, voucherQuery] = await Promise.all([
@@ -383,8 +388,8 @@ export async function renderPublicOutletPage({ params, searchParams }: PublicOut
 
   const stayOutlet = {
     ...publicOutlet,
-    // Without a street address the profile makes one up from the city; the shop page then shows the city only.
-    ...(!isHotel && { address: outlet.address?.trim() || null }),
+    // Without a street address the profile makes one up from the city; the page then shows the city only.
+    address: outlet.address?.trim() || null,
     ...(stayIds.length && {
       stay: {
         ...stay,
@@ -413,26 +418,23 @@ export async function renderPublicOutletPage({ params, searchParams }: PublicOut
   return (
     <main className="theme-light min-h-screen bg-background text-foreground">
       <div className={`${CUSTOMER_ROW_CLASS} flex items-center justify-between gap-4`}>
-        <Breadcrumbs className="min-w-0" label={t("ui.place.breadcrumb")} items={[
-          { label: t("navigation.home"), href: "/customer" },
-          ...(vendor?.name ? [{ label: <LocalizedContent entityType="vendor" entityId={vendorId} field="name" sourceText={vendor.name} pollPending />, href: `/customer/vendors/${vendorId}` }] : []),
-          { label: <LocalizedContent entityType="outlet" entityId={outlet.id} field="name" sourceText={outlet.name} pollPending /> },
-        ]} />
+        <Breadcrumbs className="min-w-0" label={t("ui.place.breadcrumb")} items={shopTrail({
+          home: t("navigation.home"),
+          explore: t("navigation.explore"),
+          vendor: vendor?.name ? { id: vendorId, name: vendor.name, label: <LocalizedContent entityType="vendor" entityId={vendorId} field="name" sourceText={vendor.name} pollPending /> } : null,
+          outlet: { id: outlet.id, name: outlet.name, label: <OutletShortName id={outlet.id} name={outlet.name} vendorName={vendor?.name} /> },
+        })} />
         <div className="-my-5 flex shrink-0"><ShareButton layout="menu" shareType="outlet" contentId={outlet.id} title={outlet.name} /></div>
       </div>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
       {!isHotel && menuProducts.length > 0 && <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6"><ShopSearch placeholder={t("ui.shop.searchOutlet")} /></div>}
-      {isHotel && <MerchantVouchers vouchers={claimableVouchers} />}
       <OutletPageRenderer
-        document={publicDocument}
+        document={{ ...publicDocument, gallery: visibleGallery, hero: { ...publicDocument.hero, imageUrl: heroImageUrl } }}
         outlet={stayOutlet}
         products={menuProducts}
         vouchers={publicVouchers}
-        reviews={reviewPage.items}
-        reviewRatingBuckets={reviewSummary.buckets}
-        reviewTotal={reviewSummary.total}
         published={published}
-        shop={isHotel ? undefined : {
+        shop={{
           claimableVouchers,
           actions: <OutletChatButton variant="onDark" outlets={[{ id: outlet.id, name: outlet.name }]} />,
           rating: reviewSummary.total > 0 ? { value: reviewSummary.rating, count: reviewSummary.total } : null,

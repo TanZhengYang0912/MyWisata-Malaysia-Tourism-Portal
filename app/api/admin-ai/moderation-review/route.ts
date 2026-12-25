@@ -5,7 +5,7 @@
 // authenticates and authorizes first; service-role access is created only
 // after the Super Admin check for private recommendation evidence.
 
-import { requireStaffPermission } from '@/lib/staff-permissions/server';
+import { requireAccessControlSuperAdmin } from '@/lib/entitlements/admin-guard';
 import { createServiceClient } from '@/lib/supabase/service';
 import { apiOk, apiFail, parseBody } from '@/lib/validation/schemas';
 import { adminAiModerationReviewSchema } from '@/lib/validation/admin-ai-schemas';
@@ -16,7 +16,7 @@ export async function POST(request: Request) {
   const parsed = await parseBody(request, adminAiModerationReviewSchema);
   if (!parsed.ok) return parsed.response;
 
-  const { response } = await requireStaffPermission('admin.ai_assistant.manage');
+  const { response } = await requireAccessControlSuperAdmin();
   if (response) return response;
 
   try {

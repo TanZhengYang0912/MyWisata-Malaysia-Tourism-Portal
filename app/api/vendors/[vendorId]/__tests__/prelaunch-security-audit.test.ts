@@ -244,7 +244,7 @@ describe('Batch 1 pre-launch security, RBAC & concurrency regressions', () => {
         return chain;
       }),
     };
-    mocks.authorizeVendor.mockResolvedValue({ ok: true, access: { userId: 'owner-1', vendorId: VENDOR_ID, outletIds: [OUTLET_ID], serviceDb: inboxDb } });
+    mocks.authorizeVendor.mockResolvedValue({ ok: true, access: { userId: 'owner-1', vendorId: VENDOR_ID, outletIds: [OUTLET_ID], authDb: inboxDb, serviceDb: {} } });
 
     const crossThreadRes = await postInbox(
       new Request('http://localhost', {

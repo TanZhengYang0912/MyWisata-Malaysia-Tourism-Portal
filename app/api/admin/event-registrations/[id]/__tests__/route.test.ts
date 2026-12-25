@@ -50,4 +50,13 @@ describe('confirmed event booth approval', () => {
     await PATCH(request({ action: 'approve', stallNumber: 'A12', expectedUpdatedAt }), context);
     expect(mocks.revalidate).not.toHaveBeenCalled();
   });
+  it('answers 403 SELF_DEALING for a registration from the reviewer\'s own vendor', async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: 'self_dealing' } });
+    const response = await PATCH(request({ action: 'approve', stallNumber: 'A12', expectedUpdatedAt }), context);
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: 'SELF_DEALING', message: 'You cannot review or change items from a vendor you own or manage.' },
+    });
+    expect(mocks.mail).not.toHaveBeenCalled();
+  });
 });

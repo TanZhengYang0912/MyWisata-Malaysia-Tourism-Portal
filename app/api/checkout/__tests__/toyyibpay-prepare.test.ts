@@ -105,7 +105,7 @@ describe('POST /api/checkout/prepare with ToyyibPay', () => {
       qualificationPaths: [], entitlementGeneration: 7, source: 'policy',
     });
     mocks.getActivities.mockResolvedValue([{ id: PRODUCT_ID }]);
-    mocks.cartTotals.mockReturnValue({ subtotal: 50, discount: 0, total: 50 });
+    mocks.cartTotals.mockReturnValue({ subtotal: 50, discount: 0, total: 50, vouchers: [] });
     mocks.unitPrice.mockReturnValue(50);
     mocks.providerConfigured.mockReturnValue(true);
     mocks.createPayment.mockImplementation(async () => {

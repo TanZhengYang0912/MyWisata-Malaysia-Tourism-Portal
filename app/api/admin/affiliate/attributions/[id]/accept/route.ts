@@ -14,11 +14,25 @@ interface Props {
 
 export async function POST(_request: Request, { params }: Props) {
   const { id } = await params;
-  const { response } = await requireStaffPermission('admin.affiliate.manage');
+  const { user, response } = await requireStaffPermission('admin.affiliate.manage');
   if (response) return response;
+  if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
 
   const service = createServiceClient();
-  const result = await acceptAttribution(service, id);
+  // The clearing function has no actor, so this is the only ownership check:
+  // an unknown affiliate stops here instead of being cleared.
+  const { data: attribution, error: ownerError } = await service
+    .from('affiliate_attributions')
+    .select('id, affiliate_clicks(affiliate_links(user_id))')
+    .eq('id', id)
+    .maybeSingle<{ id: string; affiliate_clicks: { affiliate_links: { user_id: string } | null } | null }>();
+  const affiliateId = attribution?.affiliate_clicks?.affiliate_links?.user_id;
+  if (affiliateId === user.id) {
+    return apiFail('SELF_DEALING', 'You cannot review your own commission. Ask another authorised admin to do it.', 403);
+  }
+  const result = ownerError || !affiliateId
+    ? { outcome: 'error' as const }
+    : await acceptAttribution(service, id);
   if (result.outcome === 'error') {
     return apiFail(
       'CLEARING_RESULT_UNCERTAIN',

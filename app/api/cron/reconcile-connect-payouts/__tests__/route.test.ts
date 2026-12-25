@@ -30,6 +30,71 @@ vi.mock('@/lib/payouts/notify-vendor', () => ({ notifyApprovedVendorsForWithdraw
 
 import { POST } from '../route';
 
+const wId = '11111111-1111-4111-8111-111111111111';
+const matchingTransfer = {
+  id: 'tr_1',
+  destination: 'acct_1',
+  amount: 10000,
+  currency: 'myr',
+  metadata: { withdrawal_id: wId },
+  reversed: false,
+  amount_reversed: 0,
+};
+
+function mockRecovery(rowOverrides: Record<string, unknown> = {}, payoutStatus = 'paid') {
+  mocks.rpc.mockImplementation(async (name: string) => {
+    if (name === 'claim_connect_payout_reconciliation') {
+      return {
+        data: {
+          withdrawals: [],
+          recoveryEvents: [{
+            id: 'q-1',
+            providerEventId: 'evt_q1',
+            providerPayoutId: 'po_q1',
+            stripeAccountId: 'acct_1',
+            withdrawalId: null,
+            amountSen: 10000,
+            currency: 'MYR',
+            details: { metadataWithdrawalId: wId },
+          }],
+        },
+        error: null,
+      };
+    }
+    return { data: { status: payoutStatus }, error: null };
+  });
+  mocks.from.mockReturnValue({
+    select: vi.fn(() => ({
+      eq: vi.fn(() => ({
+        maybeSingle: vi.fn().mockResolvedValue({
+          data: {
+            id: wId,
+            user_id: 'u-1',
+            amount: 100,
+            status: 'processing',
+            stripe_transfer_id: 'tr_1',
+            stripe_payout_id: null,
+            destination_provider_reference: 'acct_1',
+            ...rowOverrides,
+          },
+          error: null,
+        }),
+      })),
+    })),
+  });
+  mocks.payoutsRetrieve.mockResolvedValue({ id: 'po_q1', status: payoutStatus, amount: 10000, currency: 'myr' });
+}
+
+async function expectUnresolved() {
+  const res = await POST(cronRequest());
+
+  expect(res.status).toBe(200);
+  expect((await res.json()).data).toMatchObject({ settledPaid: 0, settledFailed: 0, recoveryResolved: 0 });
+  expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual(['claim_connect_payout_reconciliation']);
+  expect(mocks.transfersCreateReversal).not.toHaveBeenCalled();
+  expect(mocks.enqueueWithdrawalEmail).not.toHaveBeenCalled();
+}
+
 function cronRequest() {
   return new Request('http://localhost/api/cron/reconcile-connect-payouts', {
     method: 'POST',
@@ -100,52 +165,8 @@ describe('POST /api/cron/reconcile-connect-payouts', () => {
   });
 
   it('attaches and resolves unmatched recovery events that match metadata.withdrawalId', async () => {
-    const wId = '11111111-1111-4111-8111-111111111111';
-    mocks.rpc.mockImplementation(async (name: string) => {
-      if (name === 'claim_connect_payout_reconciliation') {
-        return {
-          data: {
-            withdrawals: [],
-            recoveryEvents: [{
-              id: 'q-1',
-              providerEventId: 'evt_q1',
-              providerPayoutId: 'po_q1',
-              stripeAccountId: 'acct_1',
-              withdrawalId: null,
-              amountSen: 10000,
-              currency: 'MYR',
-              details: { metadataWithdrawalId: wId },
-            }],
-          },
-          error: null,
-        };
-      }
-      return { data: { status: 'paid' }, error: null };
-    });
-    mocks.from.mockReturnValue({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          maybeSingle: vi.fn().mockResolvedValue({
-            data: {
-              id: wId,
-              user_id: 'u-1',
-              amount: 100,
-              status: 'processing',
-              stripe_transfer_id: 'tr_1',
-              stripe_payout_id: null,
-              destination_provider_reference: 'acct_1',
-            },
-            error: null,
-          }),
-        })),
-      })),
-    });
-    mocks.payoutsRetrieve.mockResolvedValue({
-      id: 'po_q1',
-      status: 'paid',
-      amount: 10000,
-      currency: 'myr',
-    });
+    mockRecovery();
+    mocks.transfersRetrieve.mockResolvedValue(matchingTransfer);
 
     const res = await POST(cronRequest());
     const body = await res.json();
@@ -161,5 +182,70 @@ describe('POST /api/cron/reconcile-connect-payouts', () => {
       p_queue_id: 'q-1',
       p_withdrawal_id: wId,
     }));
+  });
+
+  // A row past `approved` or `processing` skips the attach step, so it needs the same confirmation.
+  describe.each(['approved', 'processing', 'paid', 'failed'])('recovery of a %s withdrawal without a payout id', (status) => {
+    it.each(['paid', 'failed'])('stays unresolved without a transfer id when the payout is %s', async (payoutStatus) => {
+      mockRecovery({ status, stripe_transfer_id: null }, payoutStatus);
+
+      await expectUnresolved();
+      expect(mocks.transfersRetrieve).not.toHaveBeenCalled();
+    });
+
+    it('stays unresolved without a stored destination', async () => {
+      mockRecovery({ status, destination_provider_reference: null });
+      mocks.transfersRetrieve.mockResolvedValue(matchingTransfer);
+
+      await expectUnresolved();
+    });
+
+    it.each([
+      ['destination', { destination: 'acct_2' }],
+      ['amount', { amount: 9999 }],
+      ['currency', { currency: 'usd' }],
+      ['withdrawal metadata', { metadata: { withdrawal_id: '22222222-2222-4222-8222-222222222222' } }],
+      ['metadata presence', { metadata: {} }],
+      ['reversed state', { reversed: true, amount_reversed: 10000 }],
+      ['partly reversed amount', { amount_reversed: 1 }],
+    ])('stays unresolved when the transfer differs in %s', async (_field, override) => {
+      mockRecovery({ status }, 'failed');
+      mocks.transfersRetrieve.mockResolvedValue({ ...matchingTransfer, ...override });
+
+      await expectUnresolved();
+    });
+
+    it('stays unresolved when Stripe cannot return the transfer', async () => {
+      mockRecovery({ status }, 'failed');
+      mocks.transfersRetrieve.mockRejectedValue(new Error('Stripe unavailable'));
+
+      await expectUnresolved();
+    });
+  });
+
+  it('leaves the event for the next run when another process stored a payout id first', async () => {
+    mockRecovery({}, 'failed');
+    mocks.transfersRetrieve.mockResolvedValue(matchingTransfer);
+    const answer = mocks.rpc.getMockImplementation()!;
+    mocks.rpc.mockImplementation(async (name: string) => (name === 'attach_missing_stripe_connect_payout_id'
+      ? { data: false, error: null }
+      : answer(name)));
+
+    const res = await POST(cronRequest());
+
+    expect((await res.json()).data).toMatchObject({ settledPaid: 0, settledFailed: 0, recoveryResolved: 0 });
+    expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual(['claim_connect_payout_reconciliation', 'attach_missing_stripe_connect_payout_id']);
+    expect(mocks.transfersCreateReversal).not.toHaveBeenCalled();
+  });
+
+  it('settles a recovery event whose payout id is already stored as before, using the event account', async () => {
+    mockRecovery({ stripe_payout_id: 'po_q1', stripe_transfer_id: null, destination_provider_reference: null });
+
+    const res = await POST(cronRequest());
+
+    expect((await res.json()).data).toMatchObject({ settledPaid: 1, recoveryResolved: 1 });
+    expect(mocks.transfersRetrieve).not.toHaveBeenCalled();
+    expect(mocks.payoutsRetrieve).toHaveBeenCalledWith('po_q1', {}, { stripeAccount: 'acct_1' });
+    expect(mocks.rpc).not.toHaveBeenCalledWith('attach_missing_stripe_connect_payout_id', expect.anything());
   });
 });

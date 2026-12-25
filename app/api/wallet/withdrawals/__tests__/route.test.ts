@@ -163,10 +163,12 @@ describe('POST /api/wallet/withdrawals', () => {
     const response = await POST(request({ amountRm: '50.25' }));
 
     expect(response.status).toBe(201);
-    expect(mocks.rpc).toHaveBeenCalledWith('update_connect_status', {
+    expect(mocks.selectEq).toHaveBeenCalledWith('id', '11111111-1111-4111-8111-111111111111');
+    expect(mocks.serviceRpc).toHaveBeenCalledWith('update_connect_status', {
       p_connect_account_id: 'acct_enabled',
       p_payouts_enabled: true,
     });
+    expect(mocks.rpc).not.toHaveBeenCalled();
     expect(mocks.serviceRpc).toHaveBeenCalledWith('submit_wallet_withdrawal_server', expect.objectContaining({
       p_request_id: requestId,
       p_amount_sen: 5025,
@@ -182,6 +184,36 @@ describe('POST /api/wallet/withdrawals', () => {
 
     expect(response.status).toBe(503);
     await expect(response.json()).resolves.toMatchObject({ error: { code: 'STRIPE_STATUS_UNAVAILABLE' } });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.serviceRpc).not.toHaveBeenCalled();
+  });
+
+  it('writes payout status with the service client when a saved bank destination is used', async () => {
+    mocks.maybeSingle
+      .mockResolvedValueOnce({ data: { stripe_connect_account_id: 'acct_own' }, error: null })
+      .mockResolvedValueOnce({
+        data: {
+          id: '33333333-3333-4333-8333-333333333333',
+          dest_type: 'bank',
+          provider: 'stripe_connect',
+          provider_reference: 'acct_own',
+          verification_status: 'verified',
+          cooldown_until: null,
+        },
+        error: null,
+      });
+    mocks.retrieveConnectAccountStatus.mockResolvedValue({ accountId: 'acct_own', payoutsEnabled: true });
+
+    const response = await POST(request({
+      amountRm: '50.00',
+      destinationId: '33333333-3333-4333-8333-333333333333',
+    }));
+
+    expect(response.status).toBe(201);
+    expect(mocks.serviceRpc).toHaveBeenCalledWith('update_connect_status', {
+      p_connect_account_id: 'acct_own',
+      p_payouts_enabled: true,
+    });
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 

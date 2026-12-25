@@ -15,6 +15,8 @@ import { createClient } from "@/lib/supabase/client";
 import { isAffiliateEligible } from "@/lib/affiliate/verification";
 import { useActionFeedback } from "@/components/providers/action-feedback";
 import { Button } from "@/components/ui/button";
+import { PHOTO_ACTION_CLASS } from "@/components/customer/photo-rating-badge";
+import { cn } from "@/components/utils";
 import { AffiliateQrCode, SHARE_MENU_ITEM_CLASS } from "@/components/shared/affiliate-qr-code";
 
 export type ShareType = "product" | "vendor" | "outlet" | "recommendation";
@@ -43,8 +45,8 @@ interface ShareButtonProps {
    * room to reserve for it without causing layout shift.
    */
   compact?: boolean;
-  /** Visual style for compact icon-only triggers: translucent card chip (default) or borderless table ghost button. */
-  variant?: "card" | "ghost";
+  /** Visual style for compact icon-only triggers: translucent card chip (default), borderless table ghost button, or dark glass on a card photo. */
+  variant?: "card" | "ghost" | "photo";
   /**
    * Forces plain-link behaviour regardless of the CURRENT USER's own
    * affiliate eligibility — for shares where the viewer is the content's
@@ -314,9 +316,14 @@ export function ShareButton({ shareType, contentId, title, slug, compact = false
         aria-label={t("share.actions.shareTitle", { title })}
         title={t("share.actions.share")}
         data-no-press="true"
-        className="group flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/90 shadow-xs transition-[background-color,box-shadow,transform] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-white hover:shadow-sm active:scale-[0.92] disabled:cursor-wait disabled:opacity-70 motion-reduce:transform-none dark:bg-card/90 dark:hover:bg-card"
+        className={cn(
+          "group flex h-8 w-8 cursor-pointer items-center justify-center rounded-full disabled:cursor-wait disabled:opacity-70",
+          variant === "photo"
+            ? PHOTO_ACTION_CLASS
+            : "bg-white/90 shadow-xs transition-[background-color,box-shadow,transform] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-white hover:shadow-sm active:scale-[0.92] motion-reduce:transform-none dark:bg-card/90 dark:hover:bg-card",
+        )}
       >
-        <Share2 size={14} stroke="#334155" className="transition-transform duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-110 motion-reduce:transform-none" />
+        <Share2 size={14} stroke={variant === "photo" ? "currentColor" : "#334155"} className="transition-transform duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-110 motion-reduce:transform-none" />
       </button>
     );
   }

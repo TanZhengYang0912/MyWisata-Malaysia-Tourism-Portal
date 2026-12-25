@@ -16,7 +16,13 @@ export const CUSTOMER_I18N_FILES = [
   "app/customer/affiliate/page.tsx",
   "app/customer/bookings/[id]/page.tsx",
   "app/customer/calendar/page.tsx",
+  "app/customer/cart/cart-bar.tsx",
+  "app/customer/cart/cart-line.tsx",
+  "app/customer/cart/cart-quantity.tsx",
+  "app/customer/cart/cart-voucher-dialog.tsx",
+  "app/customer/cart/cart-voucher-row.tsx",
   "app/customer/cart/page.tsx",
+  "app/customer/cart/use-cart-vouchers.ts",
   "app/customer/checkout/page.tsx",
   "app/customer/checkout/success/page.tsx",
   "app/customer/checkout/simulator/[sessionId]/page.tsx",
@@ -154,7 +160,6 @@ export const CUSTOMER_I18N_FILES = [
   "components/customer/home-destination-worm-indicator.tsx",
   "components/customer/home-event-hero.tsx",
   "components/customer/kyc-liveness-recorder-dialog.tsx",
-  "components/customer/media-gallery.tsx",
   "components/customer/merchant-vouchers.tsx",
   "components/customer/my-pass-dialog.tsx",
   "components/customer/localized-content.tsx",
@@ -166,6 +171,7 @@ export const CUSTOMER_I18N_FILES = [
   "components/customer/sort-select.tsx",
   "components/customer/operating-hours-summary.tsx",
   "components/customer/outlet-chat-button.tsx",
+  "components/customer/photo-gallery.tsx",
   "components/customer/pickup-code-copy.tsx",
   "components/customer/place-activity-card.tsx",
   "components/customer/place-activity-section.tsx",
@@ -208,6 +214,8 @@ export const CUSTOMER_I18N_FILES = [
   "components/demo-map/story-map.tsx",
   "components/outlet/hotel-page.tsx",
   "components/outlet/outlet-block-renderer.tsx",
+  "components/outlet/outlet-faq.tsx",
+  "components/outlet/outlet-header.tsx",
   "components/outlet/outlet-menu.tsx",
   "components/outlet/outlet-shop.tsx",
   "components/outlet/public-outlet-page.tsx",
@@ -274,6 +282,8 @@ function resourceValue(resource: unknown, key: string): unknown {
 }
 
 const delegatingFiles = new Set([
+  // Voucher state for the cart; the rows and the list own the copy.
+  "app/customer/cart/use-cart-vouchers.ts",
   // Home's scroll reveal hook renders no copy.
   "app/customer/use-home-reveal.ts",
   // Redirect-only routes into Explore's List; they render no copy.
@@ -316,7 +326,6 @@ const delegatingFiles = new Set([
   "components/customer/customer-qr-pass-card.tsx",
   "components/customer/customer-qr-pass-section.tsx",
   "components/customer/save-toggle-button.tsx",
-  "components/customer/media-gallery.tsx",
   // Data-only hook; all user-facing overlay copy is owned by the rendering component.
   "app/customer/trip/[tripId]/trip-place-discovery.ts",
   "app/customer/trip/[tripId]/trip-weather-simulation.ts",

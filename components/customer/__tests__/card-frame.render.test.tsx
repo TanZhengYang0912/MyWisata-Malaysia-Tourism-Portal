@@ -44,22 +44,48 @@ function linkOf(markup: string) {
   return links[0];
 }
 
-/** Matches lucide's Map icon class but not MapPin's. */
-const MAP_ICON = /lucide-map(?!-)/;
+/** The text a customer sees, tags removed. */
+const textOf = (markup: string) => markup.replace(/<[^>]*>/g, "");
 
-describe("ProductCard on the shared CardFrame", () => {
-  it("has no box, zooms only the photo on hover, and puts the price under a hairline", () => {
-    const markup = renderToStaticMarkup(<ProductCard vendorListing={{ ...product, imageUrl: "https://example.test/p1.jpg" }} returnTo="/customer/vendor/v1" />);
+describe("CardFrame", () => {
+  it("is the upright card by default: square photo, navy two-line title that reserves its height, and no hairline", () => {
+    const markup = renderToStaticMarkup(<CardFrame href="/customer/x" imageUrl="https://example.test/p1.jpg" imageAlt="A" title="A long name" footer="RM5" />);
+    expect(markup).toContain('data-card-frame="tile"');
+    expect(markup).toMatch(/<div class="[^"]*rounded-\[8px\][^"]*aspect-square/);
+    const heading = markup.match(/<h3 [^>]*>/)?.[0] ?? "";
+    for (const name of ["line-clamp-2", "h-12", "text-base", "font-semibold", "text-primary", "[overflow-wrap:anywhere]"]) expect(heading).toContain(name);
+    expect(heading).not.toContain("font-[family-name:var(--font-display)]");
+    expect(heading).toContain('title="A long name"');
+    expect(markup).not.toContain("border-t");
+    expect(linkOf(markup)).toContain('data-card-link=""');
+    expect(linkOf(markup)).toContain("after:absolute after:inset-0");
     const article = markup.match(/<article [^>]*>/)?.[0] ?? "";
-    expect(article).not.toContain("border-border");
-    expect(article).not.toContain("bg-card");
-    expect(article).not.toContain("scale-[1.04]");
-    expect(markup).toContain("rounded-[6px] bg-secondary aspect-[1.3]");
+    for (const box of ["border-border", "bg-card", "scale-[1.04]"]) expect(article).not.toContain(box);
     expect(markup.match(/<img [^>]*>/)?.[0]).toContain("group-hover/card:scale-[1.04]");
-    expect(markup.indexOf("border-t border-border pt-3")).toBeLessThan(markup.indexOf("RM80"));
-    expect(markup.indexOf("border-t border-border pt-3")).toBeGreaterThan(markup.indexOf("Brinchang, Pahang"));
   });
 
+  it("puts meta above the title, then the line, then the footer", () => {
+    const markup = renderToStaticMarkup(<CardFrame imageAlt="A" meta="Penang" title="Name" line="Vendor · Place" footer="RM5" />);
+    const order = ["Penang", "Name", "Vendor · Place", "RM5"].map((text) => markup.indexOf(`>${text}<`));
+    expect(order.every((position) => position > 0)).toBe(true);
+    expect(order).toEqual([...order].sort((left, right) => left - right));
+    expect(markup).toMatch(/<p class="[^"]*truncate[^"]*">Vendor · Place<\/p>/);
+  });
+
+  it("lays a place out wide: photo 45% and 4:3, a 20px two-line title from md, contents centred", () => {
+    const markup = renderToStaticMarkup(<CardFrame layout="place" imageAlt="A" title="Name" description="Story" footer="Free" />);
+    expect(markup).toContain('data-card-frame="place"');
+    expect(markup).toContain("md:grid-cols-[45%_minmax(0,1fr)] md:items-center");
+    expect(markup).toContain("aspect-[4/3]");
+    const heading = markup.match(/<h3 [^>]*>/)?.[0] ?? "";
+    for (const name of ["line-clamp-2", "md:text-xl", "text-primary"]) expect(heading).toContain(name);
+    expect(heading).not.toContain("h-12");
+    expect(markup).toContain("Story");
+    expect(markup).not.toContain("border-t");
+  });
+});
+
+describe("ProductCard on the shared CardFrame", () => {
   it("serves Supabase photos through /_next/image and other hosts as-is", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://abcdefghijklmnop.supabase.co");
     const supabasePhoto = "https://abcdefghijklmnop.supabase.co/storage/v1/object/public/product-images/x.jpg";
@@ -75,14 +101,6 @@ describe("ProductCard on the shared CardFrame", () => {
     expect(external).not.toContain("/_next/image");
   });
 
-  it("marks a count of locations with the Map icon, not the pin", () => {
-    const twoOutlets = { ...product, soldAt: [...product.soldAt, { id: "o2", name: "Outlet 2", price: 90, city: "Ipoh", state: "Perak", operatingHours: null }] };
-    const markup = renderToStaticMarkup(<ProductCard vendorListing={twoOutlets} returnTo="/customer/vendor/v1" />);
-    expect(markup).toContain("ui.vendor.locationCount:2");
-    expect(markup).toMatch(MAP_ICON);
-    expect(markup).not.toContain("lucide-map-pin");
-  });
-
   it("links the whole card through the title, with save and share above the link", () => {
     const markup = renderToStaticMarkup(<ProductCard vendorListing={product} vendorName="Highlands Guides" returnTo="/customer/vendor/v1" />);
     const link = linkOf(markup);
@@ -95,16 +113,51 @@ describe("ProductCard on the shared CardFrame", () => {
     expect(markup).toContain("z-20");
   });
 
-  it("shows Type · Vendor, a two-line title, the rating on the photo and the single outlet's place", () => {
-    const markup = renderToStaticMarkup(<ProductCard vendorListing={product} vendorName="Highlands Guides" returnTo="/customer/vendor/v1" />);
-    expect(markup).toContain("categories.activity · Highlands Guides");
-    expect(markup).toContain("line-clamp-2 h-[2.36em]");
-    expect(markup).toContain("font-[family-name:var(--font-display)]");
-    expect(markup).toContain("text-primary max-sm:text-base");
-    expect(markup).toContain('data-slot="photo-rating-badge"');
-    expect(markup).toContain("Brinchang, Pahang");
-    expect(markup).toContain("lucide-map-pin");
+  it("names the seller and the place on one line, with no category word and no icon", () => {
+    const escape = { ...toVendorCatalogueCard({ ...product, soldAt: [{ ...product.soldAt[0], city: "Teluk Bahang", state: "Penang" }] }), vendorName: "ESCAPE Penang" };
+    const markup = renderToStaticMarkup(<ProductCard listing={escape} returnTo="/customer/explore" />);
+    expect(textOf(markup)).toContain("ESCAPE Penang · Teluk Bahang, Penang");
+    expect(markup).not.toContain("categories.activity");
+    for (const icon of ["lucide-map", "lucide-store"]) expect(markup).not.toContain(icon);
     expect(markup).toContain("outletId=o1");
+
+    const several = renderToStaticMarkup(<ProductCard listing={{ ...escape, vendorName: "Ghee Hiang", singleOutlet: undefined, sales: { outletCount: 3, fromPrice: 14.5 } }} returnTo="/customer/explore" />);
+    expect(textOf(several)).toContain("Ghee Hiang · ui.vendor.locationCount:3");
+    expect(textOf(several)).toContain("ui.vendor.from RM14.5");
+  });
+
+  it("leaves the separator out when only the seller or only the place is known", () => {
+    const listing = toVendorCatalogueCard(product);
+    expect(textOf(renderToStaticMarkup(<ProductCard listing={listing} returnTo="/customer" />))).not.toContain("·");
+    expect(textOf(renderToStaticMarkup(<ProductCard listing={{ ...listing, vendorName: "Highlands Guides", singleOutlet: undefined }} returnTo="/customer" />))).not.toContain("·");
+  });
+
+  it("puts the price before the rating, and the rating only when there are reviews", () => {
+    const listing = toVendorCatalogueCard(product);
+    const markup = renderToStaticMarkup(<ProductCard listing={listing} returnTo="/customer" />);
+    expect(markup.indexOf("RM80")).toBeGreaterThan(-1);
+    expect(markup.indexOf("RM80")).toBeLessThan(markup.indexOf("4.8 (12)"));
+    for (const patch of [{ rating: 0, reviews: 0 }, { ratingKnown: false }]) {
+      const unrated = renderToStaticMarkup(<ProductCard listing={{ ...listing, ...patch }} returnTo="/customer" />);
+      expect(unrated).not.toContain("lucide-star");
+      expect(unrated).not.toContain("ui.activity.noReviewsYet");
+    }
+    expect(renderToStaticMarkup(<ProductCard listing={{ ...listing, sales: { outletCount: 1, fromPrice: 0 } }} returnTo="/customer" />)).toContain("ui.placeActivity.free");
+  });
+
+  it("on a shop's own page shows neither seller nor place, and one save button without share", () => {
+    const markup = renderToStaticMarkup(<ProductCard showSeller={false} listing={{ ...toVendorCatalogueCard(product), vendorName: "Highlands Guides" }} returnTo="/customer/vendor/v1" />);
+    expect(markup).not.toContain("Highlands Guides");
+    expect(markup).not.toContain("Brinchang");
+    expect(markup.match(/data-save/g)).toHaveLength(1);
+    expect(markup).not.toContain("data-share");
+    expect(markup).toContain("RM80");
+  });
+
+  it("tags only a ranked product", () => {
+    const listing = toVendorCatalogueCard(product);
+    expect(renderToStaticMarkup(<ProductCard listing={listing} returnTo="/customer" />)).not.toContain("ui.shop.top");
+    expect(renderToStaticMarkup(<ProductCard rank={1} listing={listing} returnTo="/customer" />)).toContain("ui.shop.top");
   });
 
   it("says From only when several outlets sell it, and never per person", () => {
@@ -126,7 +179,7 @@ describe("ProductCard on the shared CardFrame", () => {
     }
   });
 
-  it("adds / night for hotels", () => {
+  it("shows a hotel's place and room types, its price per night, and saves and shares the outlet", () => {
     const hotel = {
       id: "h1", name: "Room", image: null, category: "Stay", categorySlug: "accommodation", price: 200, rating: 0, reviews: 0,
       outlet: { id: "out-h", name: "Hill Hotel", vendorName: "Hill Group", city: "Ipoh", state: "Perak" },
@@ -135,8 +188,13 @@ describe("ProductCard on the shared CardFrame", () => {
     const markup = renderToStaticMarkup(<ProductCard activity={hotel} />);
     expect(markup).toContain("Hill Hotel");
     expect(markup).toContain("RM180");
-    expect(markup).toContain("/ ui.activityDetail.priceUnits.perNight");
-    expect(markup).toContain("ui.property.roomTypes:3");
+    expect(markup).toContain("/ ui.labels.night");
+    expect(textOf(markup)).toContain("Ipoh, Perak · ui.property.roomTypes:3");
+    expect(textOf(markup)).toContain("ui.vendor.from RM180");
+    expect(markup).toContain('data-share="outlet"');
+    expect(markup).toContain("/customer/outlets/out-h");
+    expect(markup).not.toContain("Hill Group");
+    expect(markup).not.toContain("lucide-star");
   });
 
   it("hides unavailable ratings without claiming that the product has no reviews", () => {
@@ -151,18 +209,39 @@ describe("ProductCard on the shared CardFrame", () => {
 describe("VendorCard and OutletCard", () => {
   const vendor = { id: "v1", name: "Kopi Kedai Lama", coverUrl: null, logoUrl: null, outlets: [{ id: "o1", name: "Main", city: "George Town", state: "Penang" }, { id: "o2", name: "Second", city: "Ipoh", state: "Perak" }] };
 
-  it("shows the brand initials, the number of locations and Open now on one row, with share and no save", () => {
-    const markup = renderToStaticMarkup(<VendorCard vendor={{ ...vendor, openNow: true }} />);
+  it("shows the category with the number of locations, then the open status, with share and no save", () => {
+    const markup = renderToStaticMarkup(<VendorCard vendor={{ ...vendor, openNow: true }} categories={["food"]} />);
     expect(markup).toContain('data-vendor-card="v1"');
-    expect(markup).toContain("ui.vendor.locationCount:2");
+    expect(textOf(markup)).toContain("categories.food · ui.vendor.locationCount:2");
     expect(markup).toContain("ui.operatingHours.openNow");
     expect(markup).toContain('data-share="vendor"');
     expect(markup).not.toContain("data-save");
     expect(markup).toContain("/customer/vendors/v1");
-    expect(markup).toMatch(MAP_ICON);
-    expect(markup).not.toContain("lucide-map-pin");
-    expect(markup.indexOf("border-t border-border pt-3")).toBeLessThan(markup.indexOf("ui.vendor.locationCount:2"));
-    expect(markup).toContain("border-[3px] border-background");
+    expect(markup).not.toContain("lucide-map");
+  });
+
+  it("shows the logo without a cover, else the initials, and neither over a cover", () => {
+    expect(textOf(renderToStaticMarkup(<VendorCard vendor={vendor} />))).toContain("KK");
+    const withCover = renderToStaticMarkup(<VendorCard vendor={{ ...vendor, coverUrl: "vendor-images/kopi/cover.jpg" }} />);
+    expect(withCover.match(/<img /g)).toHaveLength(1);
+    expect(textOf(withCover)).not.toContain("KK");
+  });
+
+  it("puts info in place of the open status, keeps the badge, and never says 0 locations", () => {
+    const withOutlets = renderToStaticMarkup(<VendorCard vendor={{ ...vendor, openNow: true }} badge="Partner" info="At Night Market" />);
+    expect(withOutlets).toContain("Partner");
+    expect(withOutlets).toContain("At Night Market");
+    expect(withOutlets).toContain("ui.vendor.locationCount:2");
+    expect(withOutlets).not.toContain("ui.operatingHours");
+    const eventVendor = renderToStaticMarkup(<VendorCard vendor={{ ...vendor, outlets: [] }} info="At Night Market" />);
+    expect(eventVendor).toContain("At Night Market");
+    expect(eventVendor).not.toContain("ui.vendor.locationCount");
+    expect(eventVendor).not.toContain("ui.search.localPartner");
+  });
+
+  it("shows a vendor's rating only when it has reviews", () => {
+    expect(renderToStaticMarkup(<VendorCard vendor={{ ...vendor, rating: { value: 4.5, count: 8 } }} />)).toContain("4.5 (8)");
+    expect(renderToStaticMarkup(<VendorCard vendor={{ ...vendor, rating: null }} />)).not.toContain("lucide-star");
   });
 
   it("serves a Supabase logo through Next's /_next/image optimizer", () => {
@@ -180,101 +259,47 @@ describe("VendorCard and OutletCard", () => {
     expect(markup).not.toContain("ui.operatingHours");
   });
 
-  it("names one outlet with its vendor, location and Closed now", () => {
-    const markup = renderToStaticMarkup(<OutletCard outlet={{ id: "o1", name: "Kopi Kedai Lama · Campbell", vendorName: "Kopi Kedai Lama", city: "George Town", state: "Penang", openNow: false }} href="/customer/shop/o1" />);
+  const outlet = { id: "o1", name: "Hameediyah — Lebuh Campbell", vendorName: "Hameediyah", city: "George Town", state: "Penang", rating: { value: 4.4, count: 5 }, openNow: true };
+
+  it("OutletCard: short name with the full name as tooltip, city, status before rating, and no share on shop pages", () => {
+    const markup = renderToStaticMarkup(<OutletCard outlet={outlet} href="/customer/shop/o1" />);
     expect(markup).toContain('data-outlet-card="o1"');
-    expect(markup).toContain("Kopi Kedai Lama</p>");
-    expect(markup).toContain("George Town, Penang");
-    expect(markup).toContain("lucide-map-pin");
-    expect(markup).toContain("ui.operatingHours.closedNow");
-    expect(markup).toContain('data-share="outlet"');
-  });
-});
-
-describe("tile cards", () => {
-  const listing = toVendorCatalogueCard(product);
-
-  it("shows a square photo and a one-line title in the body font, with no hairline, and stays one link", () => {
-    const markup = renderToStaticMarkup(<CardFrame layout="tile" href="/customer/x" imageUrl={null} imageAlt="A" title="A long name" footer="RM5" />);
-    expect(markup).toContain('data-card-frame="tile"');
-    expect(markup).toMatch(/<div class="[^"]*rounded-\[8px\][^"]*aspect-square/);
-    const heading = markup.match(/<h3 [^>]*>/)?.[0] ?? "";
-    for (const name of ["truncate", "text-base", "font-semibold"]) expect(heading).toContain(name);
-    expect(heading).not.toContain("font-[family-name:var(--font-display)]");
-    expect(heading).toContain('title="A long name"');
-    expect(markup).not.toContain("border-t");
-    expect(linkOf(markup)).toContain('data-card-link=""');
-    expect(linkOf(markup)).toContain("after:absolute after:inset-0");
-  });
-
-  it("ProductCard: one save button and no share, price before rating, no meta line", () => {
-    const markup = renderToStaticMarkup(<ProductCard tile listing={listing} returnTo="/customer/vendor/v1" />);
-    expect(markup.match(/data-save/g)).toHaveLength(1);
-    expect(markup).not.toContain("data-share");
-    expect(markup).not.toContain("photo-rating-badge");
-    expect(markup).not.toContain("categories.activity");
-    expect(markup.indexOf("RM80")).toBeGreaterThan(-1);
-    expect(markup.indexOf("RM80")).toBeLessThan(markup.indexOf("4.8 (12)"));
-    expect(markup).toContain("outletId=o1");
-  });
-
-  it("ProductCard: no rating without reviews or when the lookup failed", () => {
-    for (const patch of [{ rating: 0, reviews: 0 }, { ratingKnown: false }]) {
-      const markup = renderToStaticMarkup(<ProductCard tile listing={{ ...listing, ...patch }} returnTo="/customer" />);
-      expect(markup).not.toContain("lucide-star");
-      expect(markup).not.toContain("ui.activity.noReviewsYet");
-    }
-  });
-
-  it("ProductCard: Popular only when asked, Free for a zero price, From for several outlets", () => {
-    const tile = (patch: Partial<typeof listing>, popular?: boolean) => renderToStaticMarkup(<ProductCard tile popular={popular} listing={{ ...listing, ...patch }} returnTo="/customer" />);
-    expect(tile({})).not.toContain("ui.shop.popular");
-    expect(tile({}, true)).toContain("ui.shop.popular");
-    expect(tile({})).not.toContain("ui.vendor.from");
-    expect(tile({ sales: { outletCount: 1, fromPrice: 0 } })).toContain("ui.placeActivity.free");
-    const several = tile({ sales: { outletCount: 2, fromPrice: 60 } });
-    expect(several.indexOf("ui.vendor.from")).toBeGreaterThan(-1);
-    expect(several.indexOf("ui.vendor.from")).toBeLessThan(several.indexOf("RM60"));
-  });
-
-  it("OutletCard: short name with the full name as tooltip, city, rating and open state, and no share", () => {
-    const outlet = { id: "o1", name: "Hameediyah — Lebuh Campbell", vendorName: "Hameediyah", city: "George Town", state: "Penang", rating: { value: 4.4, count: 5 }, openNow: true };
-    const markup = renderToStaticMarkup(<OutletCard tile outlet={outlet} href="/customer/shop/o1" />);
     expect(linkOf(markup)).toMatch(/>Lebuh Campbell<\/a>/);
     expect(markup).toContain('title="Hameediyah — Lebuh Campbell"');
-    expect(markup).toContain("George Town");
-    expect(markup).not.toContain("Penang");
-    expect(markup).toContain("4.4 (5)");
-    expect(markup).toContain("ui.operatingHours.openNow");
+    expect(markup).toContain(">George Town</p>");
     expect(markup).toContain("text-emerald-700");
+    expect(markup.indexOf("ui.operatingHours.openNow")).toBeGreaterThan(-1);
+    expect(markup.indexOf("ui.operatingHours.openNow")).toBeLessThan(markup.indexOf("4.4 (5)"));
     expect(markup).not.toContain("data-share");
-    const closed = renderToStaticMarkup(<OutletCard tile outlet={{ ...outlet, openNow: false, rating: null }} href="/customer/shop/o1" />);
+    const closed = renderToStaticMarkup(<OutletCard outlet={{ ...outlet, openNow: false, rating: null }} href="/customer/shop/o1" />);
+    expect(closed).toContain("ui.operatingHours.closedNow");
     expect(closed).toContain("text-red-700");
     expect(closed).not.toContain("lucide-star");
-    expect(renderToStaticMarkup(<OutletCard tile outlet={{ ...outlet, openNow: undefined }} href="/customer/shop/o1" />)).not.toContain("ui.operatingHours");
+    expect(renderToStaticMarkup(<OutletCard outlet={{ ...outlet, openNow: undefined }} href="/customer/shop/o1" />)).not.toContain("ui.operatingHours");
+  });
+
+  it("OutletCard: showVendor puts the vendor before the city and offers share, without repeating an outlet named like its vendor", () => {
+    const markup = renderToStaticMarkup(<OutletCard showVendor outlet={outlet} href="/customer/shop/o1" />);
+    expect(markup).toContain(">Hameediyah · George Town</p>");
+    expect(markup).toContain('data-share="outlet"');
+    const same = renderToStaticMarkup(<OutletCard showVendor outlet={{ ...outlet, name: "Hameediyah" }} href="/customer/shop/o1" />);
+    expect(same).toContain(">George Town</p>");
   });
 });
 
 describe("PlaceActivityCard", () => {
-  it("keeps the approved readable phone typography instead of compact product-card sizing", () => {
-    const markup = renderToStaticMarkup(<PlaceActivityCard imageUrl={null} imageAlt="Trail" imageFallback={null} title="Trail" description="Full description" footer="Free Entry" />);
-    expect(markup).toContain("max-sm:pt-3.5");
-    expect(markup).toContain("max-sm:text-base");
-    expect(markup).toContain("max-sm:text-sm");
-    expect(markup).not.toContain("max-sm:text-[11px]");
-    expect(markup).not.toContain("max-sm:text-[13px]");
-  });
   it("uses the place layout with the full description, and is not a link without an href", () => {
     const markup = renderToStaticMarkup(<PlaceActivityCard imageUrl={null} imageAlt="Trail" imageFallback={null} tag="Free entry" meta="Official visitor information" title="Public Forest Walking Trail" description="A self-guided forest walk." footer="Free entry" />);
     expect(markup).toContain('data-card-frame="place"');
     expect(markup).toContain("A self-guided forest walk.");
+    expect(markup).not.toMatch(/<span class="line-clamp-2">/);
     expect(markup).not.toContain("<a ");
     expect(markup).not.toContain("hover:scale-[1.04]");
   });
   it("leaves the description out entirely when there is none, even with translation", () => {
     for (const description of [undefined, "", "   "]) {
       const markup = renderToStaticMarkup(<PlaceActivityCard href="/customer/place/a" imageUrl={null} imageAlt="A" imageFallback={null} title="A Famosa" description={description} translation={{ entityType: "place", entityId: "p", titleField: "name", descriptionField: "intro" }} footer="Free Entry" />);
-      expect(markup).not.toContain("leading-[1.65]");
+      expect(markup).not.toMatch(/<div class="mt-0\.5 text-\[13px\]/);
     }
   });
 });

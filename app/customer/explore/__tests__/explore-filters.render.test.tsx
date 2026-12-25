@@ -51,6 +51,7 @@ vi.mock("react-i18next", () => ({
       "ui.promotionCampaigns.views.map": "Map",
       "ui.promotionCampaigns.views.list": "List",
       "ui.promotionCampaigns.allEvents": "All events",
+      "ui.promotionCampaigns.locationCount": `${options?.count} locations`,
       "ui.explore.moreAroundMalaysia": "More around Malaysia",
       "navigation.search": "Vendors",
       "ui.explore.atEvent": `At ${options?.event ?? ""}`,
@@ -114,9 +115,14 @@ vi.mock("@/backend/domains/catalogue", () => ({
   sortExploreActivities: mocks.sortExploreActivities,
 }));
 vi.mock("@/components/customer/activity-card", () => ({ ActivityCard: ({ activity, listing, returnTo, hideDiscoveryBadges }: { activity?: { id: string; name: string }; listing?: { id: string; name: string }; returnTo?: string; hideDiscoveryBadges?: boolean }) => { const item = (activity ?? listing)!; return <article data-testid={`activity-${item.id}`} data-card={listing ? "catalogue" : "discovery"} data-hide-discovery-badges={hideDiscoveryBadges ? "true" : "false"}>{item.name}|{returnTo}</article>; } }));
-vi.mock("@/components/customer/event-card", () => ({ EventCard: ({ campaign, day }: { campaign: { title: string }; day: string | null }) => <article data-event={campaign.title} data-day={day ?? ""}>{campaign.title}</article> }));
+vi.mock("@/components/customer/event-card", () => ({ EventCard: ({ campaign, location, now, showHours }: { campaign: { title: string }; location: { id: string }; now: Date | null; showHours?: boolean }) => <article data-event={campaign.title} data-stop={location.id} data-clock={now ? "true" : "false"} data-hours={showHours ? "true" : "false"}>{campaign.title}</article> }));
 vi.mock("@/components/customer/vendor-card", () => ({ VendorCard: ({ vendor, info }: { vendor: { name: string }; info?: React.ReactNode }) => <article data-vendor={vendor.name}>{vendor.name}{info}</article> }));
 vi.mock("@/components/customer/explore-postcard-board", () => ({ ExplorePostcardBoard: ({ activities }: { activities: { id: string }[] }) => <output data-testid="postcard-board-ids">{activities.map((activity) => activity.id).join(",")}</output> }));
+// The site's sort menu (Radix) has its own test; here a native select stands in for it.
+vi.mock("@/components/customer/sort-select", () => ({
+  SortSelect: ({ value, onChange, options, label }: { value: string; onChange: (value: string) => void; options: readonly { value: string; label: string }[]; label: string }) =>
+    <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>,
+}));
 vi.mock("@/components/ui/checkbox", () => ({
   Checkbox: ({
     id,
@@ -292,6 +298,9 @@ describe("ExploreClient URL-backed advanced filters", () => {
   it("shows one removable chip per applied facet and counts them on the Filters trigger", async () => {
     await render(root, <ExploreClient initialActivities={activities} />);
     const chipRow = findOne(container, (element) => element.getAttribute("data-testid") === "experience-active-filters");
+    // The chips belong to the toolbar (16px); the 48px to the first section then sits under them.
+    expect(chipRow.getAttribute("class")).toContain("mb-12");
+    expect(findOne(container, (element) => element.getAttribute("data-testid") === "experience-toolbar").getAttribute("class")).toContain("mb-4");
     const chips = findElements(chipRow, (element) => element.getAttribute("aria-label") === "ui.discovery.removeFilter");
     expect(chips.map((chip) => chip.textContent)).toEqual(["Sabah", "Activity", "Nature", "Hidden Gem", "Family Friendly", "Couple Friendly"]);
     expect(findOne(container, (element) => element.getAttribute("data-testid") === "experience-filter-trigger").textContent).toBe("Filters6");
@@ -560,8 +569,25 @@ describe("ExploreClient List with events", () => {
     await render(root, <ExploreClient initialActivities={activities} campaigns={campaigns} directoryVendors={directoryVendors} />);
     const listHeadings = headings().filter((text) => text === "All events" || text === "More around Malaysia");
     expect(listHeadings).toEqual(["All events", "More around Malaysia"]);
-    expect(findElements(container, (element) => element.getAttribute("data-event") !== null).map((element) => element.getAttribute("data-event"))).toEqual(["Heritage Walk KL", "Pop-up Fiesta"]);
+    expect(findElements(container, (element) => element.getAttribute("data-event") !== null).map((element) => [element.getAttribute("data-event"), element.getAttribute("data-stop")])).toEqual([["Heritage Walk KL", "main"], ["Pop-up Fiesta", "cma"], ["Pop-up Fiesta", "tebrau"]]);
     expect(headings()).not.toContain("Vendors");
+  });
+
+  it("gives each location its own card and counts locations; a state keeps only its stops", async () => {
+    const tour = { ...fiesta, locations: [
+      { ...fiesta.locations[0], id: "late", name: "Ipoh Old Town", address: "Ipoh, Perak", startsOn: "2027-01-05", endsOn: "2027-01-06" },
+      { ...fiesta.locations[0], id: "running", name: "Central Market", address: "Kuala Lumpur", startsOn: "2026-12-01", endsOn: "2026-12-13" },
+      { ...fiesta.locations[0], id: "over", name: "Bangsar", address: "Kuala Lumpur", startsOn: "2026-12-01", endsOn: "2026-12-12" },
+    ] } as PromotionCampaignPublic;
+    const stops = () => findElements(container, (element) => element.getAttribute("data-stop") !== null).map((element) => [element.getAttribute("data-stop"), element.getAttribute("data-hours")]);
+    await render(root, <ExploreClient initialActivities={activities} campaigns={[tour]} directoryVendors={directoryVendors} />);
+    expect(stops()).toEqual([["running", "false"], ["late", "false"]]);
+    expect(container.textContent).toContain("2 locations");
+    act(() => root.unmount());
+    root = createRoot(container as unknown as Element);
+    mocks.params = new URLSearchParams("tab=experiences&state=Perak");
+    await render(root, <ExploreClient initialActivities={activities} campaigns={[tour]} directoryVendors={directoryVendors} />);
+    expect(stops()).toEqual([["late", "false"]]);
   });
 
   it("searching a vendor name shows the Vendors section", async () => {
@@ -582,7 +608,21 @@ describe("ExploreClient List with events", () => {
     expect([url.searchParams.get("from"), url.searchParams.get("to")]).toEqual(["2026-12-15", "2026-12-19"]);
     await click(day("Tuesday, December 15, 2026"));
     expect(chips()).toEqual([formatExploreRange({ from: "2026-12-19", to: "2026-12-19" }, "en")]);
-    expect(findElements(container, (element) => element.getAttribute("data-event") !== null).map((element) => element.getAttribute("data-day"))).toEqual(["2026-12-19", "2026-12-19"]);
+    expect(findElements(container, (element) => element.getAttribute("data-event") !== null).map((element) => [element.getAttribute("data-event"), element.getAttribute("data-hours")])).toEqual([["Heritage Walk KL", "true"], ["Pop-up Fiesta", "true"]]);
+  });
+
+  it("gives event cards the clock only for today, so another day never reads Open now", async () => {
+    const clocks = async (date: string) => {
+      mocks.params = new URLSearchParams(`tab=experiences&from=${date}&to=${date}`);
+      await render(root, <ExploreClient initialActivities={activities} campaigns={campaigns} directoryVendors={directoryVendors} />);
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 5)); });
+      const found = findElements(container, (element) => element.getAttribute("data-event") !== null).map((element) => element.getAttribute("data-clock"));
+      act(() => root.unmount());
+      root = createRoot(container as unknown as Element);
+      return found;
+    };
+    expect(new Set(await clocks("2026-12-13"))).toEqual(new Set(["true"]));
+    expect(new Set(await clocks("2026-12-19"))).toEqual(new Set(["false"]));
   });
 
   it("from/to in the URL survive the canonical URL effect", async () => {

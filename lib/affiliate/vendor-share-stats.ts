@@ -34,13 +34,16 @@ export interface VendorContext {
 export async function resolveVendorForUser(userId: string): Promise<VendorContext | null> {
   const authClient = await createClient();
 
+  // The owner may still view a suspended vendor, but only when no approved vendor is theirs to open.
   const { data: ownedVendors } = await authClient
     .from('vendors')
-    .select('id')
+    .select('id,status')
     .eq('owner_id', userId)
-    .eq('status', 'approved')
+    .in('status', ['approved', 'suspended'])
+    .order('status')
     .limit(1);
-  if (ownedVendors?.[0]) return { vendorId: ownedVendors[0].id, role: 'vendor_owner' };
+  const owned: VendorContext | null = ownedVendors?.[0] ? { vendorId: ownedVendors[0].id, role: 'vendor_owner' } : null;
+  if (ownedVendors?.[0]?.status === 'approved') return owned;
 
   const { data: assignments } = await authClient
     .from('outlet_managers')
@@ -57,7 +60,7 @@ export async function resolveVendorForUser(userId: string): Promise<VendorContex
     ),
   ];
   const managerVendorId = managerVendorIds[0];
-  if (!managerVendorId) return null;
+  if (!managerVendorId) return owned;
 
   const { data: managerVendors } = await authClient
     .from('vendors')
@@ -65,7 +68,7 @@ export async function resolveVendorForUser(userId: string): Promise<VendorContex
     .eq('id', managerVendorId)
     .eq('status', 'approved')
     .limit(1);
-  if (!managerVendors?.[0]) return null;
+  if (!managerVendors?.[0]) return owned;
 
   return { vendorId: managerVendors[0].id, role: 'outlet_manager' };
 }

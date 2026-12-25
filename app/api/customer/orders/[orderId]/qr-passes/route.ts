@@ -40,6 +40,15 @@ type TicketOrderItemRelation = {
   outlets: TicketOutletRelation | TicketOutletRelation[] | null;
 };
 
+type BookingProjection = {
+  id: string;
+  status: string;
+  order_items: TicketOrderItemRelation | TicketOrderItemRelation[] | null;
+  ticket_passes: TicketPassProjection | TicketPassProjection[] | null;
+};
+
+const one = <T,>(value: T | T[] | null | undefined): T | null => (Array.isArray(value) ? value[0] : value) ?? null;
+
 export async function GET(request: Request, { params }: Props) {
   const { orderId } = await params;
   const access = await authorizeOrder(request, orderId);
@@ -58,18 +67,31 @@ export async function GET(request: Request, { params }: Props) {
     .eq("order_items.order_id", orderId);
   if (bookingError) return apiFail("DB_ERROR", bookingError.message, 500);
 
+  const bookingRows = (bookings ?? []) as BookingProjection[];
+  const service = createServiceClient();
+  // Customers cannot read a suspended vendor, but a paid ticket stays valid.
+  // Order ownership was established above, so look up only the missing names.
+  const unnamedOutletIds = [...new Set(bookingRows.flatMap((booking) => {
+    const item = one(booking.order_items);
+    return item?.outlet_id && !one(one(item.outlets)?.vendors)?.name ? [item.outlet_id] : [];
+  }))];
+  const outletById = new Map<string, TicketOutletRelation>();
+  if (unnamedOutletIds.length > 0) {
+    const { data: outlets, error: outletError } = await service
+      .from("outlets")
+      .select("id,name,vendor_id,vendors!outlets_vendor_id_fkey(id,name)")
+      .in("id", unnamedOutletIds);
+    if (outletError) return apiFail("DB_ERROR", "Unable to load ticket merchants", 500);
+    for (const outlet of (outlets ?? []) as TicketOutletRelation[]) outletById.set(outlet.id, outlet);
+  }
+
   let missingTicketIdentity = false;
-  const tickets = (bookings ?? []).flatMap((booking: {
-    id: string;
-    status: string;
-    order_items: TicketOrderItemRelation | TicketOrderItemRelation[] | null;
-    ticket_passes: TicketPassProjection | TicketPassProjection[] | null;
-  }) => {
+  const tickets = bookingRows.flatMap((booking) => {
     const item = Array.isArray(booking.order_items) ? booking.order_items[0] : booking.order_items;
     const pass = Array.isArray(booking.ticket_passes) ? booking.ticket_passes[0] : booking.ticket_passes;
     if (!item?.outlet_id || !pass?.id) return [];
     if (!isTicketEligibleProduct(item.products)) return [];
-    const outlet = Array.isArray(item.outlets) ? item.outlets[0] : item.outlets;
+    const outlet = outletById.get(item.outlet_id) ?? one(item.outlets);
     const vendor = Array.isArray(outlet?.vendors) ? outlet.vendors[0] : outlet?.vendors;
     if (!outlet?.name || !vendor?.name || outlet.id !== item.outlet_id || outlet.vendor_id !== item.vendor_id || vendor.id !== item.vendor_id) {
       missingTicketIdentity = true;
@@ -105,7 +127,6 @@ export async function GET(request: Request, { params }: Props) {
   try {
     // Order ownership was established above. Use the server client for the
     // exact order-scoped join and refund gate; never expose this client.
-    const service = createServiceClient();
     const passes = await loadOrderPickupPasses(service, orderId);
     const now = Date.now();
     const activeTicketPassIds = tickets

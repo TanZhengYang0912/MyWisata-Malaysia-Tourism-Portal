@@ -13,6 +13,7 @@ const productionCallsites = [
   "app/admin/users/page.tsx",
   "app/admin/vendors/page.tsx",
   "components/admin/access-control/staff-roles-tab.tsx",
+  "app/customer/cart/page.tsx",
   "app/customer/recommendations/page.tsx",
   "app/customer/trip/trip-hub-client.tsx",
   "app/customer/trip/[tripId]/trip-planner-client.tsx",
@@ -34,6 +35,7 @@ describe("application dialog contract", () => {
     expect(source).toContain('kind: "prompt"');
     expect(source).toContain('kind: "alert"');
     expect(source).toContain("DialogContent");
+    expect(source).toContain("current.confirmLabel ?? t(\"actions.confirm\")");
     expect(source).toContain('actionAlignment?: "center"');
     expect(source).toContain('current.kind === "alert" && current.actionAlignment === "center"');
   });
@@ -55,6 +57,7 @@ describe("application dialog contract", () => {
     expect(read("app/vendor/bookings/page.tsx")).toContain("useAppDialog");
     expect(read("app/admin/catalogue/page.tsx")).toContain("useAppDialog");
     expect(read("app/customer/recommendations/page.tsx")).toContain("useAppDialog");
+    expect(read("app/customer/cart/page.tsx")).toContain("useAppDialog");
     expect(read("components/vendor/variant-manager.tsx")).toContain("useAppDialog");
   });
 });

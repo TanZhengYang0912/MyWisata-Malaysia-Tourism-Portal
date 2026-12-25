@@ -6,6 +6,7 @@ import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useStudioLabel } from "@/lib/vendor/studio-labels";
 import { GalleryAddIcon } from "@solar-icons/react/linear/gallery-add";
+import { StarIcon } from "@solar-icons/react/linear/star";
 import { TrashBinTrashIcon } from "@solar-icons/react/linear/trash-bin-trash";
 import { AddCircleIcon } from "@solar-icons/react/linear/add-circle";
 import { isBrokenOutletLink, normalizeOutletLink } from "@/lib/vendor/outlet-link";
@@ -74,6 +75,8 @@ interface Props {
   blocks: OutletPageBlock[];
   sectionLayout?: SectionLayoutMode;
   hero?: HeroBlock | null;
+  /** The page cover, known also while another block is selected. */
+  coverUrl?: string;
   gallery: GalleryItem[];
   products: ProductOption[];
   mediaUrls: string[];
@@ -360,6 +363,7 @@ export default function OutletBuilderInspector({
   blocks,
   sectionLayout = "bento",
   hero,
+  coverUrl,
   gallery,
   products,
   theme = DEFAULT_OUTLET_THEME,
@@ -1260,6 +1264,25 @@ export default function OutletBuilderInspector({
                           alt={item.alt || ""}
                           className="h-full w-full object-cover"
                         />
+                        {/* Hotels take their cover from the hotel profile. */}
+                        {outlet.stay ? null : item.url === coverUrl ? (
+                          <span className="pointer-events-none absolute left-1 top-1 max-w-[calc(100%-36px)] rounded-md bg-[#0F1B4C]/90 px-1.5 py-0.5 text-[10px] font-semibold leading-tight text-white">
+                            {t("hotelProfile.coverPhoto")}
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            aria-label={t("hotelProfile.setAsCover")}
+                            title={t("hotelProfile.setAsCover")}
+                            onClick={() => {
+                              onUpdateHero({ imageUrl: item.url, assetId: item.assetId });
+                              onCommitEnd?.();
+                            }}
+                            className="absolute left-1 top-1 grid size-6 place-items-center rounded-md bg-white/95 text-[#0F1B4C] opacity-0 shadow transition focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+                          >
+                            <StarIcon size={12} aria-hidden="true" />
+                          </button>
+                        )}
                         <button
                           type="button"
                           aria-label={t("builder.inspector.removeImage")}
@@ -1268,7 +1291,7 @@ export default function OutletBuilderInspector({
                               gallery.filter((_, idx) => idx !== index),
                             )
                           }
-                          className="absolute right-1 top-1 grid size-6 place-items-center rounded-md bg-white/95 text-[#DC2626] opacity-0 shadow transition group-hover:opacity-100"
+                          className="absolute right-1 top-1 grid size-6 place-items-center rounded-md bg-white/95 text-[#DC2626] opacity-0 shadow transition focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
                         >
                           <TrashBinTrashIcon size={12} aria-hidden="true" />
                         </button>

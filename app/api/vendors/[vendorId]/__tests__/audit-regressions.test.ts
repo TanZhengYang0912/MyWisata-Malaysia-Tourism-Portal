@@ -187,14 +187,6 @@ describe('Audit P1/P2 API regressions', () => {
     const serviceDb = {
       storage: { from: vi.fn(() => ({ upload: storageUpload, remove: vi.fn() })) },
       from: vi.fn((table: string) => {
-        if (table === 'vendor_documents') {
-          return {
-            select: () => ({
-              eq: vi.fn().mockReturnThis(),
-              maybeSingle: vi.fn().mockResolvedValue({ data: existingDoc, error: null }),
-            }),
-          };
-        }
         if (table === 'vendor_onboarding_profiles') {
           return { update: onboardingUpdate };
         }
@@ -204,7 +196,15 @@ describe('Audit P1/P2 API regressions', () => {
         throw new Error(`Unexpected table ${table}`);
       }),
     };
-    mocks.authorizeVendor.mockResolvedValue({ ok: true, access: { serviceDb, userId: 'owner-1' } });
+    const authDb = {
+      from: vi.fn(() => ({
+        select: () => ({
+          eq: vi.fn().mockReturnThis(),
+          maybeSingle: vi.fn().mockResolvedValue({ data: existingDoc, error: null }),
+        }),
+      })),
+    };
+    mocks.authorizeVendor.mockResolvedValue({ ok: true, access: { authDb, serviceDb, userId: 'owner-1' } });
 
     const form = new FormData();
     form.set('documentType', 'business_registration');

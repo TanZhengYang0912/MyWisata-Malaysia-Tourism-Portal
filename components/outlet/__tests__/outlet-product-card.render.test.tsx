@@ -22,15 +22,15 @@ const product: OutletRendererProduct = {
 const render = (overrides: Partial<OutletRendererProduct> = {}) => renderToStaticMarkup(<OutletProductCard outlet={outlet} product={{ ...product, ...overrides }} />);
 
 describe("outlet menu product card", () => {
-  it("is the shared ProductCard, pinned to this outlet, with Type · Vendor and the outlet price", () => {
+  it("is the shared ProductCard, pinned to this outlet, with the outlet price, and no seller on the shop's own page", () => {
     const markup = render({ rating: 4.6, reviews: 76 });
-    expect(markup).toContain('data-card-frame="grid"');
+    expect(markup).toContain('data-card-frame="tile"');
     expect(markup).toContain("Kayak");
     expect(markup).toContain("RM146");
     expect(markup).not.toContain("ui.vendor.from");
-    expect(markup).toContain("categories.activity · Langkawi Paddle");
-    expect(markup).toContain('data-slot="photo-rating-badge"');
-    expect(markup).toContain("4.6");
+    expect(markup).not.toContain("Langkawi Paddle");
+    expect(markup).not.toContain("Kuah Outlet");
+    expect(markup).toContain("4.6 (76)");
     expect(markup).toContain("outletId=o1");
     expect(markup).toContain(encodeURIComponent("/customer/outlets/o1"));
   });
@@ -49,8 +49,7 @@ describe("outlet menu product card", () => {
     expect(markup).not.toContain("<button");
   });
 
-  it("hides unknown ratings but keeps a genuine no-review badge", () => {
-    expect(render({ rating: 0, reviews: 0, ratingKnown: false })).not.toContain('data-slot="photo-rating-badge"');
-    expect(render({ rating: 0, reviews: 0, ratingKnown: true })).toContain('data-slot="photo-rating-badge"');
+  it("shows a rating only when there are reviews", () => {
+    for (const ratingKnown of [false, true]) expect(render({ rating: 0, reviews: 0, ratingKnown })).not.toContain("lucide-star");
   });
 });

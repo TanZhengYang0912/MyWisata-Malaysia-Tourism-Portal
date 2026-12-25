@@ -8,7 +8,7 @@ const source = readFileSync(resolve(process.cwd(), "app/customer/for-you/for-you
 describe("For You discovery layout contract", () => {
   it("uses the shared Home product card and four-column discovery grid", () => {
     expect(source).toContain("from '@/components/customer/activity-card'");
-    expect(source).toContain('<CustomerCardGrid className="items-stretch grid-cols-2 md:grid-cols-4">');
+    expect(source).toContain('<CustomerCardGrid className="items-stretch grid-cols-2 gap-x-3.5 gap-y-6 lg:grid-cols-4 lg:gap-x-6 lg:gap-y-7">');
     expect(source).not.toContain("md:grid-cols-3");
     expect(source).toContain("<ActivityCard");
     expect(source).toContain("<ProductCard");

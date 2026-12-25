@@ -71,7 +71,7 @@ const render = async (date?: string) => {
   const result = await getPublicPromotionCampaigns();
   return renderToStaticMarkup(<PromotionCampaignsClient initialCampaigns={result.campaigns} initialError={result.error} initialDate={date ?? null} />);
 };
-const titlesIn = (markup: string) => [...markup.matchAll(/<a [^>]*href="\/customer\/events\/([^"]+)"/g)].map((match) => match[1]);
+const titlesIn = (markup: string) => [...markup.matchAll(/<a [^>]*href="\/customer\/events\/([^"?]+)\?stop=/g)].map((match) => match[1]);
 
 describe("customer promotion campaign listing", () => {
   beforeEach(() => {
@@ -106,6 +106,13 @@ describe("customer promotion campaign listing", () => {
     expect(markup).not.toContain(endedCampaign.title);
     expect(markup).toContain("grid grid-cols-1 items-start gap-6 lg:grid-cols-2");
     expect(markup).not.toContain("ui.promotionCampaigns.dateEmpty");
+  });
+
+  it("gives each location that has not ended its own card", async () => {
+    const tour = { ...campaign, locations: [endedCampaign.locations[0], campaign.locations[0], laterCampaign.locations[0]] };
+    mocks.getPublicPromotionCampaigns.mockResolvedValueOnce({ campaigns: [tour], error: false });
+    const markup = await render();
+    expect([...markup.matchAll(/\?stop=([^"]+)"/g)].map((match) => match[1])).toEqual([campaign.locations[0].id, laterCampaign.locations[0].id]);
   });
 
   it("shows 8 events a page with the pager", async () => {

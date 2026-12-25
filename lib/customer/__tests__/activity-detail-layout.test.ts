@@ -17,6 +17,14 @@ describe("activity detail booking layout", () => {
     expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 
+  it("keeps the trail 24px above the purchase panel and every section 48px apart", () => {
+    const stack = source.indexOf('<CustomerStack gap="section">');
+    expect(source.indexOf("<Breadcrumbs")).toBeLessThan(stack);
+    expect(stack).toBeLessThan(source.indexOf("<ProductGallery"));
+    expect(source.slice(source.indexOf('id="more-from-outlet-heading"'))).toMatch(/<\/section>\s*\)}\s*<\/CustomerStack>\s*<\/CustomerPageShell>/);
+    expect(source).not.toContain('className="pt-6"');
+  });
+
   it("keeps everything in document flow: nothing sticky, nothing with its own scroll", () => {
     expect(source + panelSource).not.toMatch(/\bsticky\b|\bh-\[|lg:overflow-hidden/);
     expect(source).not.toContain("CustomerBackLink");

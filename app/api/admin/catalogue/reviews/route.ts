@@ -69,6 +69,7 @@ export async function POST(request: Request) {
   if (error) {
     const message = error.message ?? '';
     if (message.includes('catalogue_item_not_found')) return apiFail('NOT_FOUND', 'Review item not found', 404);
+    if (message.includes('self_dealing')) return apiFail('SELF_DEALING', 'You cannot review or change items from a vendor you own or manage.', 403);
     if (message.includes('permission_required')) return apiFail('FORBIDDEN', 'Catalogue review permission required', 403);
     if (message.includes('catalogue_item_changed') || message.includes('catalogue_item_not_pending') || message.includes('voucher_vendor_owner_approval_required')) {
       return apiFail('REVIEW_CONFLICT', 'Another reviewer or the vendor changed this item. Reload it and review the current version.', 409);

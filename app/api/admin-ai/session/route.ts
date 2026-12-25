@@ -5,12 +5,12 @@
 // belonging to a different admin (or a customer-channel session reusing the
 // same key namespace) returns 404, never someone else's conversation.
 
-import { requireStaffPermission } from '@/lib/staff-permissions/server';
+import { requireAccessControlSuperAdmin } from '@/lib/entitlements/admin-guard';
 import { createServiceClient } from '@/lib/supabase/service';
 import { apiOk, apiFail } from '@/lib/validation/schemas';
 
 export async function GET(request: Request) {
-  const { user, response } = await requireStaffPermission('admin.ai_assistant.manage');
+  const { user, response } = await requireAccessControlSuperAdmin();
   if (response) return response;
   if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
 

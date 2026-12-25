@@ -592,6 +592,8 @@ export const priceRuleUpdateSchema = priceRuleFields.partial().extend({
 export const voucherValidateSchema = z.object({
   code: z.string().trim().min(1).max(50).toUpperCase(),
   cartSubtotal: rmMoney,
+  /** What vendor vouchers already take off; a platform voucher works on the rest. */
+  vendorDiscount: rmMoney.default(0),
   vendorId: uuid.optional(),
   intent: z.enum(['view', 'apply']).default('apply'),
   items: z.array(z.object({

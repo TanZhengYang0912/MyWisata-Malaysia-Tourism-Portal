@@ -1,9 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/components/providers/auth", () => ({
-  useAuth: () => ({ currentUser: { role: "super_admin" } }),
-}));
+const auth = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
+vi.mock("@/components/providers/auth", () => ({ useAuth: () => auth.value }));
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -14,6 +13,19 @@ import { AdminAiMessage } from "@/components/admin/admin-ai-message";
 import { AdminAiChoiceTable } from "@/components/admin/admin-ai-action-card";
 
 describe("Admin AI Assistant presentation", () => {
+  beforeEach(() => {
+    auth.value = { currentUser: { role: "super_admin" } };
+  });
+
+  it("stays closed to staff who hold the permission but are not super admins", () => {
+    const staffModules = [{ key: "ai_assistant", permissionKeys: ["admin.ai_assistant.manage"] }];
+    auth.value = { currentUser: { role: "staff", staffModules }, staffModules };
+    const markup = renderToStaticMarkup(<AdminAiAssistantPage />);
+
+    expect(markup).toContain("aiAssistant.restricted");
+    expect(markup).not.toContain("aiAssistant.ask.title");
+  });
+
   it("fills the Admin content width while keeping readable chat columns", () => {
     const markup = renderToStaticMarkup(<AdminAiAssistantPage />);
     const cardClasses = markup.match(/data-slot="card" class="([^"]+)"/)?.[1].split(" ") ?? [];

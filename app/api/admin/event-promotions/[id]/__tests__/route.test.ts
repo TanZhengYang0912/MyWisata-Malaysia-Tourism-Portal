@@ -129,5 +129,17 @@ describe('/api/admin/event-promotions/[id]', () => {
       expect(response.status).toBe(403);
       expect(rpc).not.toHaveBeenCalled();
     });
+
+    it.each([{ action: 'approve' }, { action: 'reject', note: 'Not suitable for this event.' }, { action: 'pause' }, { action: 'resume' }])(
+      'answers 403 SELF_DEALING for $action on the reviewer\'s own vendor',
+      async (body) => {
+        rpc.mockResolvedValue({ error: { message: 'self_dealing' } });
+        const response = await PATCH(reviewRequest(body), params());
+        expect(response.status).toBe(403);
+        await expect(response.json()).resolves.toMatchObject({
+          error: { code: 'SELF_DEALING', message: 'You cannot review or change items from a vendor you own or manage.' },
+        });
+      },
+    );
   });
 });

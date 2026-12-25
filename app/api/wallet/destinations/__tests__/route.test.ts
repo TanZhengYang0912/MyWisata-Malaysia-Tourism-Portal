@@ -8,13 +8,15 @@ const mocks = vi.hoisted(() => ({
   eq: vi.fn(),
   order: vi.fn(),
   serviceRpc: vi.fn(),
+  userRpc: vi.fn(),
+  retrieveConnectAccountStatus: vi.fn(),
   verifyDestination: vi.fn(),
   capabilities: vi.fn(),
   resolveTngIdentity: vi.fn(),
   tngMatches: vi.fn(),
   resolveCapability: vi.fn(),
 }));
-vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn(async () => ({ auth: { getUser: mocks.getUser }, from: mocks.from })) }));
+vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn(async () => ({ auth: { getUser: mocks.getUser }, from: mocks.from, rpc: mocks.userRpc })) }));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: vi.fn(() => ({ rpc: mocks.serviceRpc, from: mocks.serviceFrom })) }));
 vi.mock('@/lib/payouts/providers/tng-direct-credit', () => ({
   createTngDirectCreditProvider: vi.fn(() => ({ verifyDestination: mocks.verifyDestination })),
@@ -23,6 +25,7 @@ vi.mock('@/lib/payouts/destinations', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/lib/payouts/destinations')>();
   return { ...original, getPayoutDestinationCapabilities: mocks.capabilities };
 });
+vi.mock('@/lib/stripe/connect-status', () => ({ retrieveConnectAccountStatus: mocks.retrieveConnectAccountStatus }));
 vi.mock('@/lib/payouts/tng-identity', () => ({
   resolveVerifiedTngIdentity: mocks.resolveTngIdentity,
   tngDestinationMatchesIdentity: mocks.tngMatches,
@@ -95,6 +98,47 @@ describe('GET /api/wallet/destinations', () => {
       p_is_default: false,
     });
     expect(mocks.serviceFrom).not.toHaveBeenCalledWith('payout_destinations');
+  });
+
+  it('writes bank payout status with the service client for the account stored on the signed-in user', async () => {
+    const maybeSingle = vi.fn().mockResolvedValue({ data: { stripe_connect_account_id: 'acct_own', stripe_payouts_enabled: false }, error: null });
+    mocks.eq.mockReturnValue({ maybeSingle });
+    mocks.userRpc.mockResolvedValue({ data: null, error: null });
+    mocks.retrieveConnectAccountStatus.mockResolvedValue({ accountId: 'acct_own', payoutsEnabled: true });
+    mocks.serviceRpc.mockImplementation(async (name: string) => name === 'update_connect_status'
+      ? { data: null, error: null }
+      : {
+          data: {
+            id: 'dest-bank', dest_type: 'bank', provider: 'stripe_connect', label: 'Main account',
+            masked_ref: 'Bank account on file', verification_status: 'verified', is_default: true, cooldown_until: null,
+          },
+          error: null,
+        });
+
+    const response = await POST(new Request('http://localhost/api/wallet/destinations', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ type: 'bank_account', isDefault: true }),
+    }));
+
+    expect(response.status).toBe(201);
+    expect(mocks.eq).toHaveBeenCalledWith('id', 'user-1');
+    expect(mocks.serviceRpc).toHaveBeenCalledWith('update_connect_status', {
+      p_connect_account_id: 'acct_own',
+      p_payouts_enabled: true,
+    });
+    expect(mocks.userRpc).not.toHaveBeenCalled();
+  });
+
+  it('rejects a browser-supplied payout account before any write', async () => {
+    const response = await POST(new Request('http://localhost/api/wallet/destinations', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ type: 'bank_account', accountId: 'acct_other' }),
+    }));
+
+    expect(response.status).toBe(422);
+    expect(mocks.serviceRpc).not.toHaveBeenCalled();
   });
 
   it('rejects browser-supplied TNG identity and label fields before resolving the verified phone', async () => {

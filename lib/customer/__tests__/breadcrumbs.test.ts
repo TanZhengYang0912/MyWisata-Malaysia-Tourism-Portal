@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { getCustomerBreadcrumbModel } from "@/lib/customer/breadcrumbs";
+import { getCustomerBreadcrumbModel, shopTrail } from "@/lib/customer/breadcrumbs";
 
 describe("customer breadcrumb routes", () => {
   it("separates automatic, page-owned and hidden routes", () => {
@@ -41,5 +41,33 @@ describe("customer breadcrumb routes", () => {
   it("recognizes order access before generic order details", () => {
     expect(getCustomerBreadcrumbModel("/customer/orders/access").items.at(-1)?.labelKey).not.toBe("ui.breadcrumbs.orderDetails");
     expect(getCustomerBreadcrumbModel("/customer/orders/a-uuid").items.at(-1)?.labelKey).toBe("ui.breadcrumbs.orderDetails");
+  });
+});
+
+describe("shopTrail", () => {
+  const base = { home: "Home", explore: "Explore" };
+  const vendor = { id: "v1", name: "Ghee Hiang", label: "Ghee Hiang" };
+  const outlet = { id: "o1", name: "Ghee Hiang — Burmah Road", label: "Burmah Road" };
+
+  it("links every level above the product and leaves the product plain", () => {
+    expect(shopTrail({ ...base, vendor, outlet, product: "Tau Sar Pneah" })).toEqual([
+      { label: "Home", href: "/customer" },
+      { label: "Explore", href: "/customer/explore?tab=experiences" },
+      { label: "Ghee Hiang", href: "/customer/vendors/v1" },
+      { label: "Burmah Road", href: "/customer/outlets/o1" },
+      { label: "Tau Sar Pneah" },
+    ]);
+  });
+  it("stops at the page's own level", () => {
+    expect(shopTrail({ ...base, vendor, outlet }).slice(2)).toEqual([{ label: "Ghee Hiang", href: "/customer/vendors/v1" }, { label: "Burmah Road" }]);
+    expect(shopTrail({ ...base, vendor }).slice(2)).toEqual([{ label: "Ghee Hiang" }]);
+  });
+  it("shows an outlet named like its vendor once", () => {
+    const same = { id: "o1", name: "Ghee Hiang", label: "Ghee Hiang" };
+    expect(shopTrail({ ...base, vendor, outlet: same, product: "Tau Sar Pneah" }).slice(2)).toEqual([{ label: "Ghee Hiang", href: "/customer/outlets/o1" }, { label: "Tau Sar Pneah" }]);
+    expect(shopTrail({ ...base, vendor, outlet: same }).slice(2)).toEqual([{ label: "Ghee Hiang" }]);
+  });
+  it("leaves the vendor and outlet out when nobody sells it", () => {
+    expect(shopTrail({ ...base, vendor: null, outlet, product: "Batu Caves" }).map((item) => item.label)).toEqual(["Home", "Explore", "Batu Caves"]);
   });
 });

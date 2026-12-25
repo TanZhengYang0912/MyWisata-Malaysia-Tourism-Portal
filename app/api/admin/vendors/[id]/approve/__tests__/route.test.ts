@@ -459,6 +459,18 @@ describe('POST /api/admin/vendors/:id/approve', () => {
     expect(payload.error.code).toBe('BUSINESS_DOCUMENT_REQUIRED');
   });
 
+  it('answers 403 SELF_DEALING without notifying when the reviewer is connected to the vendor', async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { message: 'self_dealing' } });
+
+    const response = await POST(request('approve'), context);
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: 'SELF_DEALING', message: 'You cannot review a vendor you own, manage or recommended.' },
+    });
+    expect(mocks.sendNotification).not.toHaveBeenCalled();
+  });
+
   it('gives every review result its own notification key so a second rejection is not dropped', async () => {
     mocks.rpc.mockResolvedValue({ data: { vendor_id: VENDOR_ID, status: 'rejected' }, error: null });
     const now = vi.spyOn(Date, 'now');

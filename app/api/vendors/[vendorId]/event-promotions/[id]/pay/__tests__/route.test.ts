@@ -61,15 +61,15 @@ describe('POST /api/vendors/[vendorId]/event-promotions/[id]/pay', () => {
     usersUpdateEq = vi.fn().mockResolvedValue({ error: null });
 
     const serviceFrom = vi.fn((table: string) => {
-      if (table === 'vendor_event_promotions') {
-        return { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), maybeSingle: promotionMaybeSingle };
-      }
       if (table === 'users') {
         return { update: vi.fn().mockReturnValue({ eq: usersUpdateEq }) };
       }
       throw new Error(`unexpected service table ${table}`);
     });
     const authFrom = vi.fn((table: string) => {
+      if (table === 'vendor_event_promotions') {
+        return { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), maybeSingle: promotionMaybeSingle };
+      }
       if (table === 'users') {
         return { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), single: usersSingle };
       }
@@ -211,5 +211,15 @@ describe('POST /api/vendors/[vendorId]/event-promotions/[id]/pay', () => {
     const response = await POST(payRequest(), params());
     expect(response.status).toBe(409);
     expect(mocks.sessionsExpire).toHaveBeenCalledWith('cs_new');
+  });
+
+  it.each([
+    ['cannot be read by the user', { data: null, error: null }, 404],
+    ['fails to load', { data: null, error: { message: 'unavailable' } }, 500],
+  ])('starts no card payment when the promotion %s', async (_name, result, status) => {
+    mocks.payEventPromotionFromWallet.mockResolvedValue({ ok: false, code: 'insufficient_earnings' });
+    promotionMaybeSingle.mockResolvedValue(result);
+    expect((await POST(payRequest(), params())).status).toBe(status);
+    expect(mocks.sessionsCreate).not.toHaveBeenCalled();
   });
 });

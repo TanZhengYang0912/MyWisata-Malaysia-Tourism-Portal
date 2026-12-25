@@ -333,6 +333,7 @@ function CustomerLayoutInner({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 ref={accountTriggerRef}
+                data-account-trigger=""
                 onClick={() => setAccountMenuOpen((open) => !open)}
                 aria-expanded={accountMenuOpen}
                 aria-haspopup="menu"
@@ -340,7 +341,7 @@ function CustomerLayoutInner({ children }: { children: React.ReactNode }) {
                   ? tCommon("account.openMenuFor", { name: customerDisplayName })
                   : tCommon("account.guestMenu")}
                 disabled={loading}
-                className="flex min-h-11 min-w-11 items-center justify-center rounded-full border border-border bg-card/80 p-1 transition hover:border-primary/30 hover:bg-secondary"
+                className="flex min-h-11 min-w-11 items-center justify-center rounded-full border border-primary/45 p-1 transition-colors hover:border-accent active:border-accent"
               >
                 <span className="relative flex h-8 w-8 items-center justify-center rounded-full bg-primary text-xs font-bold text-white shadow-xs">
                   <Avatar key={currentUser?.id ?? "guest"} className="h-8 w-8">

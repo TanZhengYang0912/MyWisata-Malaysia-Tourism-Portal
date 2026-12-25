@@ -24,7 +24,7 @@ vi.mock("@/components/ui/dialog", () => ({
 }));
 
 import { OutletChatButton } from "@/components/customer/outlet-chat-button";
-import { ShopHeader } from "@/components/customer/shop-header";
+import { ShopCover, ShopHeader } from "@/components/customer/shop-header";
 
 let createRoot: typeof import("react-dom/client").createRoot;
 let document: TestDocument;
@@ -74,6 +74,11 @@ describe("ShopHeader", () => {
     expect(alone).not.toContain("rounded-t-2xl border-b-0");
   });
 
+  it("leaves 48px to the first section, under the tab row or under the panel without tabs", () => {
+    expect(renderToStaticMarkup(<ShopHeader {...base} />)).toMatch(/<nav [^>]*class="[^"]*\bmb-12\b/);
+    expect(renderToStaticMarkup(<ShopHeader {...base} tabs={[]} />)).toMatch(/^<div class="[^"]*\bmb-12\b/);
+  });
+
   it("lets the first of an odd number of facts span both columns", async () => {
     const spans = () => findElements(container, (element) => element.hasAttribute("data-shop-fact")).map((element) => (element.className || element.getAttribute("class") || "").includes("col-span-2"));
     await render(<ShopHeader {...base} facts={[fact("A"), fact("B"), fact("C")]} />);
@@ -96,6 +101,18 @@ describe("ShopHeader", () => {
     expect([buttons()[0].textContent, buttons()[0].getAttribute("aria-expanded")]).toEqual(["ui.shop.readLess", "true"]);
     await click(buttons()[0]);
     expect(buttons()[0].getAttribute("aria-expanded")).toBe("false");
+  });
+});
+
+describe("ShopCover", () => {
+  it("takes its heading, line and actions as given, with the initials when there is no logo", () => {
+    const markup = renderToStaticMarkup(<ShopCover coverUrl="/cover.jpg" logoUrl={null} plainName="Kopi Co" title={<h2>Kopi Co</h2>} meta="Ipoh" actions={<a href="/shop">View</a>} />);
+    expect(markup).toContain('data-photo="/cover.jpg"');
+    expect(markup).toContain(">KC<");
+    expect(markup).toContain("<h2>Kopi Co</h2>");
+    expect(markup).toContain("Ipoh");
+    expect(markup).toContain('<a href="/shop">View</a>');
+    expect(markup).not.toContain("<h1");
   });
 });
 

@@ -197,9 +197,8 @@ describe("PromotionCampaignDetailClient overview", () => {
     expect(findOne(overview, (element) => element.tagName === "H1").textContent).toContain("Pop-up Fiesta");
     // 20 Oct noon: only Mont Kiara is open, until 10 PM.
     expect(overview.textContent).toContain("ui.promotionCampaigns.todayOpen");
-    // The stop list names the place, so the status line only says until when.
-    expect(overview.textContent).toContain("ui.promotionCampaigns.untilTime");
-    expect(overview.textContent).not.toContain("Mont Kiara · ui.promotionCampaigns.untilTime");
+    // The stop list names the place, so the status line only adds today's hours.
+    expect(overview.textContent.replace(/\s+/g, " ")).toMatch(/ui\.promotionCampaigns\.todayOpen · 10:00 AM – 10:00 PM/);
     expect(overview.textContent).not.toContain("ui.promotionCampaigns.locationCount");
     // Intl puts thin spaces around the range dash.
     expect(stopRows().map((row) => [row.getAttribute("data-state"), row.textContent.replace(/\s+/g, " ")])).toEqual([
@@ -281,6 +280,44 @@ describe("PromotionCampaignDetailClient days and locations", () => {
     expect(venueRows().map((row) => row.textContent)).toEqual([expect.stringContaining("Mont Kiara")]);
     expect(expandedVenue()?.textContent).toContain("ui.promotionCampaigns.operating");
     expect(stallNames()).toEqual(["Fiesta Crew", "Nasi Lemak Corner"]);
+  });
+
+  it("keeps a location's dates, hours and address in its row when it is collapsed", async () => {
+    await render(fiesta);
+    await click(venueFor("Mont Kiara"));
+    const row = venueFor("Mont Kiara");
+    expect(row.getAttribute("aria-expanded")).toBe("false");
+    const text = row.textContent.replace(/\s+/g, " ");
+    expect(text).toContain("Oct 18 – 25 · 10:00 AM – 10:00 PM");
+    expect(text).toContain("Mont Kiara, Kuala Lumpur");
+    expect(text).not.toContain("ui.promotionCampaigns.stallCount");
+  });
+
+  it("opens the first of a day's locations, and each one opens and closes on its own", async () => {
+    const klcc = location("loc-klcc", "KLCC Park", "2026-10-19", "2026-10-22");
+    await render({ ...fiesta, locations: [klcc, montKiara], vendors: [touringVendor] });
+    const open = () => venueRows().map((row) => row.getAttribute("aria-expanded"));
+    expect(venueRows().map((row) => row.textContent.includes("Mont Kiara"))).toEqual([true, false]);
+    expect(open()).toEqual(["true", "false"]);
+
+    await click(venueFor("KLCC Park"));
+    expect(open()).toEqual(["true", "true"]);
+    expect(replaceState).toHaveBeenLastCalledWith(undefined, "", `/customer/events/demo-popup-fiesta?stop=${klcc.id}`);
+
+    await click(venueFor("Mont Kiara"));
+    expect(open()).toEqual(["false", "true"]);
+    expect(replaceState).toHaveBeenLastCalledWith(undefined, "", `/customer/events/demo-popup-fiesta?stop=${klcc.id}`);
+
+    await click(venueFor("KLCC Park"));
+    expect(open()).toEqual(["false", "false"]);
+  });
+
+  it("keeps the reminder for a location still to come inside its open panel", async () => {
+    navigation.searchParams = new URLSearchParams({ date: "2026-11-12" });
+    await render(fiesta);
+    const panel = findOne(container, (element) => element.getAttribute("data-slot") === "event-stop");
+    expect(findElements(panel, (element) => element.tagName === "BUTTON" && element.textContent.includes("ui.promotionCampaigns.remindOne"))).toHaveLength(1);
+    expect(findElements(venueFor("Heritage Quarter"), (element) => element.tagName === "BUTTON" && element.textContent.includes("remindOne"))).toHaveLength(0);
   });
 
   it("disables days with no location", async () => {
@@ -391,7 +428,9 @@ describe("PromotionCampaignDetailClient stall booths", () => {
     expect(menuLines).toHaveLength(2);
     expect(menuLines[0].textContent).toContain("ui.reserve.free");
     expect(menuLines[1].textContent).toContain("RM12.00");
-    expect(nasiLemak.textContent).toContain("ui.promotionCampaigns.reservableCount 3");
+    // The items speak for themselves: no count line and no logo or initials badge on the photo.
+    expect(nasiLemak.textContent).not.toContain("ui.promotionCampaigns.reservableCount");
+    expect(findElements(nasiLemak, (element) => (element.getAttribute("class") ?? "").includes("border-background"))).toHaveLength(0);
     expect(nasiLemak.textContent).toContain("ui.promotionCampaigns.viewAllItems 3");
     expect(nasiLemak.textContent).not.toContain("ui.eventPartners.badge");
     expect(crew.textContent).toContain("ui.eventPartners.badge");
@@ -433,7 +472,7 @@ describe("PromotionCampaignDetailClient copy", () => {
   it("has the event page keys in English, Malay and Simplified Chinese", () => {
     for (const locale of ["en", "ms", "zh-CN"]) {
       const messages = JSON.parse(readFileSync(resolve(process.cwd(), `app/i18n/locales/${locale}/customer.json`), "utf8")) as { ui: { promotionCampaigns: Record<string, string> } };
-      for (const key of ["detailEyebrow", "todayOpen", "todayNext", "eventOver", "whichDay", "jumpToday", "locationsOpenOnDay_other", "howToReserve", "viewAllItems_other", "remindAll", "remindOne", "noStallsAtStop", "stallPages", "earlierStops_other"]) {
+      for (const key of ["detailEyebrow", "todayOpen", "todayNext", "eventOver", "whichDay", "jumpToday", "howToReserve", "viewAllItems_other", "remindAll", "remindOne", "noStallsAtStop", "stallPages", "earlierStops_other"]) {
         expect(messages.ui.promotionCampaigns[key], `${locale} ${key}`).toBeTruthy();
       }
     }

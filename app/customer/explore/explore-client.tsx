@@ -7,6 +7,7 @@ import { CalendarDays, LayoutList, Map, MapPin, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import * as catalogueDomain from "@/backend/domains/catalogue";
 import { ActivityCard } from "@/components/customer/activity-card";
+import { CardStatus } from "@/components/customer/card-frame";
 import { toDiscoveryCatalogueCard } from "@/lib/customer/product-catalogue";
 import { CustomerDiscoveryFilterPanel, DiscoveryToolbar } from "@/components/customer/discovery-filters";
 import { Pagination } from "@/components/shared/pagination";
@@ -24,7 +25,7 @@ import { canonicalCategorySlug, type RealCategorySlug } from "@/lib/customer/dis
 import { EventCard } from "@/components/customer/event-card";
 import { VendorCard, type CustomerVendorCardVendor } from "@/components/customer/vendor-card";
 import { EventsMonthGrid, formatExploreRange, SEE_MORE_TEXT } from "@/app/customer/events/events-date-header";
-import { filterExploreEvents, matchExploreVendors, nextDateRange, parseExploreDateRange, type DateRange } from "@/lib/customer/explore-events";
+import { filterExploreEvents, listEventStops, matchExploreVendors, nextDateRange, parseExploreDateRange, type DateRange } from "@/lib/customer/explore-events";
 import { getMalaysiaDateInputValue } from "@/lib/datetime/date-input";
 import { DEFAULT_LOCALE, isAppLocale } from "@/lib/i18n/locale";
 import type { PromotionCampaignPublic } from "@/lib/promotion-campaigns/types";
@@ -346,9 +347,10 @@ export function ExploreClient({
     router.replace(buildExploreHref(filters, "experiences", activeSort, 1, next));
   };
 
-  // Events matching every List filter; the calendar counts ignore search and state, like the Events page.
-  const visibleEvents = useMemo(
-    () => filterExploreEvents(campaigns, { today, q: filters.q, state: filters.state, range: dateRange }),
+  // One entry per location of the events matching the search, each narrowed by its own state and dates; the calendar
+  // counts ignore search and state, like the Events page.
+  const eventStops = useMemo(
+    () => listEventStops(filterExploreEvents(campaigns, { today, q: filters.q, state: null, range: null }), { today, state: filters.state, range: dateRange }),
     [campaigns, dateRange, filters.q, filters.state, today],
   );
   // ponytail: per-day counts recompute on render; cache by day if events grow past ~100.
@@ -356,9 +358,9 @@ export function ExploreClient({
   // it was picked under, so new filters start at page 1, and it is clamped so a shrunk list never shows an empty page.
   const eventFilterKey = `${filters.q}|${filters.state ?? ""}|${dateRange?.from ?? ""}|${dateRange?.to ?? ""}`;
   const [eventPageState, setEventPageState] = useState({ key: eventFilterKey, page: 1 });
-  const totalEventPages = Math.max(1, Math.ceil(visibleEvents.length / EVENT_PAGE_SIZE));
+  const totalEventPages = Math.max(1, Math.ceil(eventStops.length / EVENT_PAGE_SIZE));
   const currentEventPage = Math.min(eventPageState.key === eventFilterKey ? eventPageState.page : 1, totalEventPages);
-  const pagedEvents = visibleEvents.slice((currentEventPage - 1) * EVENT_PAGE_SIZE, currentEventPage * EVENT_PAGE_SIZE);
+  const pagedEvents = eventStops.slice((currentEventPage - 1) * EVENT_PAGE_SIZE, currentEventPage * EVENT_PAGE_SIZE);
   const countEventsOn = (day: string) => filterExploreEvents(campaigns, { today, q: "", state: null, range: { from: day, to: day } }).length;
   // ponytail: vendor results capped at 12, add Pagination if users search broad terms.
   const vendorResults = useMemo(
@@ -460,7 +462,7 @@ export function ExploreClient({
           <div className="mx-auto max-w-7xl px-4 pb-12 sm:px-6">
             <section className="min-w-0">
               <DiscoveryToolbar
-                className="mb-6"
+                className={experienceChips.length > 0 ? "mb-4" : "mb-12"}
                 testIds={{ bar: "experience-toolbar", filters: "experience-filter-trigger" }}
                 query={filters.q}
                 onQueryChange={(q) => updateFilters({ q })}
@@ -476,7 +478,7 @@ export function ExploreClient({
                 ]}
               />
               {experienceChips.length > 0 && (
-                <div data-testid="experience-active-filters" className="-mt-2 mb-6 flex flex-wrap items-center gap-2.5">
+                <div data-testid="experience-active-filters" className="mb-12 flex flex-wrap items-center gap-2.5">
                   {experienceChips.map((chip) => (
                     <button
                       key={chip.key}
@@ -500,28 +502,29 @@ export function ExploreClient({
                 <CustomerSectionHeader
                   id="explore-events-heading"
                   title={dateRange ? formatExploreRange(dateRange, locale) : t("ui.promotionCampaigns.allEvents")}
-                  action={campaignsUnavailable ? undefined : <span className="text-sm font-semibold text-muted-foreground">{t("ui.promotionCampaigns.map.eventCount", { count: visibleEvents.length })}</span>}
+                  action={campaignsUnavailable ? undefined : <span className="text-sm font-semibold text-muted-foreground">{t("ui.promotionCampaigns.locationCount", { count: eventStops.length })}</span>}
                 />
                 {campaignsUnavailable ? (
                   <div role="alert" className="rounded-2xl border border-destructive/25 bg-destructive/5 p-5">
                     <p className="font-semibold text-foreground">{t("ui.promotionCampaigns.loadError")}</p>
                   </div>
-                ) : visibleEvents.length === 0 ? (
+                ) : eventStops.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-border p-10 text-center text-sm font-semibold text-foreground">
                     {t(dateRange ? (eventDay ? "ui.promotionCampaigns.dateEmpty" : "ui.explore.rangeEmpty") : "ui.explore.noEvents")}
                   </div>
                 ) : (
                   <>
-                    <CustomerCardGrid className="grid-cols-1 lg:grid-cols-2">
-                      {pagedEvents.map((campaign) => <EventCard key={campaign.id} campaign={campaign} day={eventDay} now={now} />)}
+                    {/* Another day: no clock, so a running location never says Open now for a day that is not today. */}
+                    <CustomerCardGrid className="grid-cols-1 gap-x-4 gap-y-6 lg:gap-x-6 lg:grid-cols-2">
+                      {pagedEvents.map(({ campaign, location }) => <EventCard key={location.id} campaign={campaign} location={location} now={eventDay && eventDay !== today ? null : now} showHours={eventDay !== null} />)}
                     </CustomerCardGrid>
-                    {visibleEvents.length > EVENT_PAGE_SIZE && (
+                    {eventStops.length > EVENT_PAGE_SIZE && (
                       <Pagination
                         ariaLabel={t("ui.pagination.eventPages")}
                         currentPage={currentEventPage}
                         onPageChange={(page) => setEventPageState({ key: eventFilterKey, page: Math.min(Math.max(page, 1), totalEventPages) })}
                         pageSize={EVENT_PAGE_SIZE}
-                        totalItems={visibleEvents.length}
+                        totalItems={eventStops.length}
                         totalPages={totalEventPages}
                       />
                     )}
@@ -531,13 +534,13 @@ export function ExploreClient({
               {vendorResults.length > 0 && (
                 <section aria-labelledby="explore-vendors-heading" className="mb-12">
                   <CustomerSectionHeader id="explore-vendors-heading" title={t("navigation.search")} />
-                  <CustomerCardGrid className="grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  <CustomerCardGrid className="grid-cols-2 gap-x-3.5 gap-y-6 lg:grid-cols-3 lg:gap-x-6 lg:gap-y-7 xl:grid-cols-4">
                     {vendorResults.map((vendor, index) => (
                       <VendorCard
                         key={vendor.id}
                         vendor={vendor}
                         index={index}
-                        info={vendor.eventTitle ? <span className="text-xs font-semibold text-emerald-700">{t("ui.explore.atEvent", { event: vendor.eventTitle })}</span> : undefined}
+                        info={vendor.eventTitle ? <CardStatus tone="open">{t("ui.explore.atEvent", { event: vendor.eventTitle })}</CardStatus> : undefined}
                       />
                     ))}
                   </CustomerCardGrid>
@@ -553,7 +556,7 @@ export function ExploreClient({
                   </div>
                 )
               ) : (
-                <CustomerCardGrid className="grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                <CustomerCardGrid className="grid-cols-2 gap-x-3.5 gap-y-6 lg:grid-cols-3 lg:gap-x-6 lg:gap-y-7 xl:grid-cols-4">
                   {visibleActivities.map((a) => (
                     a.property
                       ? <ActivityCard key={a.id} activity={a} returnTo={buildExploreHref(filters, tab, activeSort, currentExperiencePage, dateRange)} onSponsoredClick={a.sponsorship ? () => recordSponsoredEvent(a, "click") : undefined} />
@@ -619,7 +622,7 @@ export function ExploreClient({
                 {t("ui.actions.clearFilters")}
               </button>
               <Button type="button" className="h-11 flex-1 rounded-xl font-bold" onClick={() => setExperienceFiltersOpen(false)}>
-                {t("ui.explore.showResultsCount", { count: displayActivities.length + visibleEvents.length })}
+                {t("ui.explore.showResultsCount", { count: displayActivities.length + eventStops.length })}
               </Button>
             </div>
           </DialogContent>

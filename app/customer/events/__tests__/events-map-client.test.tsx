@@ -74,7 +74,7 @@ describe("Events page Map view", () => {
   const viewButton = (view: "list" | "map") => findOne(container, (element) => element.tagName === "BUTTON" && element.textContent === `ui.promotionCampaigns.views.${view}`);
   const pin = (region: string) => findOne(container, (element) => element.getAttribute("data-region") === region);
   const slugs = () => findElements(container, (element) => element.tagName === "A" && (element.getAttribute("href") ?? "").startsWith("/customer/events/"))
-    .map((element) => element.getAttribute("href")!.replace("/customer/events/", ""));
+    .map((element) => element.getAttribute("href")!.replace("/customer/events/", "").replace("?stop=", " "));
   const heading = () => findOne(container, (element) => element.getAttribute("id") === "events-list-heading").textContent;
   const count = (region: string) => findOne(pin(region), (element) => element.tagName === "B").textContent;
 
@@ -85,9 +85,16 @@ describe("Events page Map view", () => {
     expect(["north", "central", "south", "east-coast", "east-malaysia"].map(count)).toEqual(["1", "2", "2", "0", "0"]);
 
     await click(pin("south"));
-    expect(slugs()).toEqual(["melaka-fair", "jb-bazaar"]);
+    expect(slugs()).toEqual(["melaka-fair melaka", "jb-bazaar jb"]);
     expect(heading()).toBe("ui.promotionCampaigns.map.regions.south.title");
     expect(byLabel("ui.promotionCampaigns.views.label")).toBeDefined();
+  });
+
+  it("lists only a tour's stops in the selected region", async () => {
+    await show();
+    await click(viewButton("map"));
+    await click(pin("north"));
+    expect(slugs()).toEqual(["tour tour-ipoh"]);
   });
 
   it("switching to List shows every event and clears the region", async () => {
@@ -95,7 +102,7 @@ describe("Events page Map view", () => {
     await click(viewButton("map"));
     await click(pin("south"));
     await click(viewButton("list"));
-    expect(slugs()).toEqual(["tour", "kl-market", "melaka-fair", "jb-bazaar"]);
+    expect(slugs()).toEqual(["tour tour-kl", "tour tour-ipoh", "kl-market kl", "melaka-fair melaka", "jb-bazaar jb"]);
     expect(heading()).toBe("ui.promotionCampaigns.allEvents");
 
     await click(viewButton("map"));

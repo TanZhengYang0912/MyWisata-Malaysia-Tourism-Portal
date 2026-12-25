@@ -10,11 +10,12 @@ export async function GET(request: Request, { params }: Props) {
   const { orderId, orderItemId } = await params;
   const access = await authorizeOrder(request,orderId);
   if (!access) return apiFail('NOT_FOUND','Order not found',404);
-  const service = createServiceClient();
-  const { data: item } = await service.from('order_items').select('id,product_id,products(product_type,digital_asset_url,digital_asset_name,vendor_id)').eq('id', orderItemId).eq('order_id', orderId).maybeSingle();
+  const { data: item } = await access.db.from('order_items').select('id,product_id').eq('id', orderItemId).eq('order_id', orderId).maybeSingle();
   const order = access.order;
   if (!item || !order || order.status !== 'paid') return apiFail('NOT_FOUND', 'Digital entitlement not found', 404);
-  const product = Array.isArray(item.products) ? item.products[0] : item.products;
+  // The product stays on the service client: a buyer keeps the download after the product is delisted.
+  const service = createServiceClient();
+  const { data: product } = await service.from('products').select('product_type,digital_asset_url,digital_asset_name,vendor_id').eq('id', item.product_id).maybeSingle();
   if (!product || product.product_type !== 'digital' || !product.digital_asset_url) return apiFail('NOT_FOUND', 'This item is not a secure digital download', 404);
   // Service-role download: only ever from the private digital bucket, inside the selling vendor's folder.
   const objectPath = digitalAssetObjectPath(product.digital_asset_url, product.vendor_id);

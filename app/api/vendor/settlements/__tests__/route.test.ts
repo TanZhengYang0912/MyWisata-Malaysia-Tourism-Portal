@@ -5,12 +5,14 @@ const mocks = vi.hoisted(() => ({
   isSuperAdmin: vi.fn(),
   resolveVendorForUser: vi.fn(),
   getVendorSettlements: vi.fn(),
+  getVendorFee: vi.fn(),
 }));
 
-vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn(async () => ({ auth: { getUser: mocks.getUser } })) }));
-vi.mock('@/lib/supabase/service', () => ({ createServiceClient: vi.fn(() => ({})) }));
+vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn(async () => ({ client: 'user', auth: { getUser: mocks.getUser } })) }));
+vi.mock('@/lib/supabase/service', () => ({ createServiceClient: vi.fn(() => ({ client: 'service' })) }));
 vi.mock('@/lib/affiliate/admin-guard', () => ({ isSuperAdmin: mocks.isSuperAdmin }));
 vi.mock('@/lib/affiliate/vendor-share-stats', () => ({ resolveVendorForUser: mocks.resolveVendorForUser }));
+vi.mock('@/lib/vendor/fee-tiers', () => ({ getVendorFee: mocks.getVendorFee }));
 vi.mock('@/lib/vendor/settlement', () => ({ getVendorSettlements: mocks.getVendorSettlements }));
 
 import { GET } from '../route';
@@ -48,14 +50,24 @@ describe('GET /api/vendor/settlements', () => {
     mocks.resolveVendorForUser.mockResolvedValue({ vendorId: 'v1', role: 'vendor_owner' });
     const res = await GET(req());
     expect(res.status).toBe(200);
-    expect(mocks.getVendorSettlements).toHaveBeenCalledWith(expect.anything(), 'v1');
+    expect(mocks.getVendorSettlements).toHaveBeenCalledWith(expect.objectContaining({ client: 'user' }), 'v1');
+    // Members cannot read the fee columns, so only that read uses the service client.
+    expect(mocks.getVendorFee).toHaveBeenCalledWith({ client: 'service' }, 'v1');
   });
 
   it('lets a super admin view any vendor via ?vendorId=', async () => {
     mocks.getUser.mockResolvedValue({ data: { user: { id: 'admin' } } });
     mocks.isSuperAdmin.mockResolvedValue(true);
     await GET(req('http://localhost/api/vendor/settlements?vendorId=v9'));
-    expect(mocks.getVendorSettlements).toHaveBeenCalledWith(expect.anything(), 'v9');
+    expect(mocks.getVendorSettlements).toHaveBeenCalledWith(expect.objectContaining({ client: 'user' }), 'v9');
     expect(mocks.resolveVendorForUser).not.toHaveBeenCalled();
+  });
+
+  it('reports a failed read instead of an empty list', async () => {
+    mocks.getUser.mockResolvedValue({ data: { user: { id: 'u1' } } });
+    mocks.isSuperAdmin.mockResolvedValue(false);
+    mocks.resolveVendorForUser.mockResolvedValue({ vendorId: 'v1', role: 'vendor_owner' });
+    mocks.getVendorSettlements.mockRejectedValue(new Error('unavailable'));
+    expect((await GET(req())).status).toBe(500);
   });
 });

@@ -9,6 +9,7 @@ import { voucherValidateSchema } from '@/lib/validation/vendor-schemas';
 import { bogoFreeQuantity, hasValidVoucherTerms } from '@/backend/core/helpers';
 import { applyPercent, roundRM } from '@/lib/money';
 import { formatMYR } from '@/lib/i18n/format';
+import type { VoucherProblemCode } from '@/backend/core/types';
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -16,7 +17,7 @@ export async function POST(request: Request) {
 
   const parsed = await parseBody(request, voucherValidateSchema);
   if (!parsed.ok) return parsed.response;
-  const { code, cartSubtotal, vendorId, items, intent } = parsed.data;
+  const { code, cartSubtotal, vendorDiscount, vendorId, items, intent } = parsed.data;
 
   // Find voucher
   const { data: voucher, error: lookupError } = await supabase
@@ -28,7 +29,7 @@ export async function POST(request: Request) {
   if (lookupError) return apiFail('DB_ERROR', 'Could not verify the voucher', 503);
 
   if (!voucher) {
-    return apiOk({ valid: false, reason: 'Voucher code not found', reasonCode: 'notFound' });
+    return apiOk({ valid: false, reason: 'Voucher code not found', reasonCode: 'unavailable' satisfies VoucherProblemCode });
   }
 
   async function recordEvent(eventType: 'viewed' | 'entered' | 'apply_success' | 'apply_failed', metadata: Record<string, unknown> = {}) {
@@ -52,54 +53,53 @@ export async function POST(request: Request) {
     await events.insert({ voucher_id: voucher.id, user_id: user.id, event_type: eventType, metadata });
   }
 
-  // `reasonCode` lets the cart show the refusal in the customer's language; `reason` stays for logs and older clients.
-  async function invalid(reasonCode: string, reason: string, reasonParams: Record<string, string | number> = {}) {
+  async function invalid(reason: string, reasonCode: VoucherProblemCode = 'unavailable') {
     await recordEvent(intent === 'view' ? 'viewed' : 'apply_failed', { reason, cartSubtotal });
-    return apiOk({ valid: false, reason, reasonCode, reasonParams });
+    return apiOk({ valid: false, reason, reasonCode });
   }
 
   if (intent === 'apply') await recordEvent('entered', { cartSubtotal });
 
   // Check active
   if (!voucher.is_active) {
-    return invalid('inactive', 'This voucher is no longer active');
+    return invalid('This voucher is no longer active');
   }
   if (!['online', 'both'].includes(voucher.redemption_mode)) {
-    return invalid('inStoreOnly', 'This voucher is for in-store redemption');
+    return invalid('This voucher is for in-store redemption');
   }
 
   if (voucher.review_status !== 'approved' || voucher.vendor_review_status !== 'approved') {
-    return invalid('notFound', 'This voucher is still awaiting approval');
+    return invalid('This voucher is still awaiting approval');
   }
   if (!hasValidVoucherTerms({
     type: voucher.voucher_type, value: voucher.discount_value, minSpend: voucher.min_spend,
     buyQuantity: voucher.buy_quantity, freeQuantity: voucher.free_quantity,
-  })) return invalid('notFound', 'Invalid voucher terms');
+  })) return invalid('Invalid voucher terms');
 
   // Check vendor match (if vendorId provided)
   if (vendorId && voucher.vendor_id !== null && voucher.vendor_id !== vendorId) {
-    return invalid('otherShop', 'This voucher is not valid for this vendor');
+    return invalid('This voucher is not valid for this vendor');
   }
 
   // Check validity period
   const now = new Date();
   if (voucher.valid_from && new Date(voucher.valid_from) > now) {
-    return invalid('notStarted', 'This voucher is not yet valid');
+    return invalid('This voucher is not yet valid');
   }
   if (voucher.valid_until && new Date(voucher.valid_until) < now) {
-    return invalid('expired', 'This voucher has expired');
+    return invalid('This voucher has expired', 'expired');
   }
 
   // Check usage limit
   if (voucher.max_uses !== null && voucher.uses_count >= voucher.max_uses) {
-    return invalid('usedUp', 'This voucher has reached its usage limit');
+    return invalid('This voucher has reached its usage limit', 'usedUp');
   }
   if (voucher.max_uses !== null && Number(voucher.uses_count ?? 0) + Number(voucher.reserved_uses ?? 0) >= voucher.max_uses) {
-    return invalid('reserved', 'This voucher is temporarily reserved at capacity');
+    return invalid('This voucher is temporarily reserved at capacity', 'usedUp');
   }
   const candidateItems = items ?? [];
   if (!candidateItems.length && (voucher.vendor_id || voucher.outlet_id || voucher.product_id)) {
-    return invalid('selectItems', 'Select eligible items before applying this voucher');
+    return invalid('Select eligible items before applying this voucher', 'noItems');
   }
   const productIds = [...new Set(candidateItems.map((item) => item.productId))];
   const outletIds = [...new Set(candidateItems.map((item) => item.outletId).filter((id): id is string => Boolean(id)))];
@@ -133,12 +133,14 @@ export async function POST(request: Request) {
     if (voucher.product_id && product.id !== voucher.product_id) return [];
     return [{ ...item, productId: product.id, vendorId: product.vendor_id }];
   });
-  if (!verifiedItems.length) return invalid('notForItems', 'This voucher is not valid for the selected items');
+  if (!verifiedItems.length) return invalid('This voucher is not valid for the selected items', 'noItems');
   const subtotal = verifiedItems.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
   if (subtotal > 1_000_000_000 || roundRM(subtotal) > cartSubtotal) {
-    return invalid('cartChanged', 'Voucher items exceed the cart subtotal');
+    return invalid('Voucher items exceed the cart subtotal');
   }
-  const eligibleSubtotal = roundRM(subtotal);
+  // A platform voucher comes after the vendor vouchers, so it works on what they leave.
+  const isPlatform = voucher.platform_cap != null;
+  const eligibleSubtotal = roundRM(Math.max(0, isPlatform ? subtotal - vendorDiscount : subtotal));
   if (voucher.per_customer_limit !== null && user) {
     // Only the RPC accounts for held, online and in-store uses together.
     const { data: usedCount, error } = await supabase.rpc('get_customer_voucher_usage_count', { p_voucher_id: voucher.id });
@@ -146,13 +148,13 @@ export async function POST(request: Request) {
       return apiFail('DB_ERROR', 'Unable to confirm voucher usage. Please retry.', 503);
     }
     if (usedCount >= Number(voucher.per_customer_limit)) {
-      return invalid('customerLimit', 'You have reached this voucher’s per-customer limit');
+      return invalid('You have reached this voucher’s per-customer limit', 'customerLimit');
     }
   }
 
   // Check minimum spend
   if (eligibleSubtotal < voucher.min_spend) {
-    return invalid('minSpend', `Minimum spend of ${formatMYR(voucher.min_spend)} required (current: ${formatMYR(eligibleSubtotal)})`, { amount: formatMYR(voucher.min_spend), current: formatMYR(eligibleSubtotal) });
+    return invalid(`Minimum spend of ${formatMYR(voucher.min_spend)} required (current: ${formatMYR(eligibleSubtotal)})`, 'minSpend');
   }
 
   // Calculate discount
@@ -161,12 +163,12 @@ export async function POST(request: Request) {
     const buyQuantity = Number(voucher.buy_quantity ?? 0);
     const freeQuantity = Number(voucher.free_quantity ?? 0);
     if (buyQuantity < 1 || freeQuantity < 1) {
-      return invalid('notForItems', 'Add the eligible product to your cart to use this voucher');
+      return invalid('Add the eligible product to your cart to use this voucher', 'noItems');
     }
     discountAmount = Math.min(eligibleSubtotal, verifiedItems.reduce((sum, eligible) => (
       sum + bogoFreeQuantity(eligible.quantity, buyQuantity, freeQuantity) * eligible.unitPrice
     ), 0));
-    if (discountAmount <= 0) return invalid('needMore', `Add at least ${buyQuantity + freeQuantity} of the same item to use this voucher`, { quantity: buyQuantity + freeQuantity });
+    if (discountAmount <= 0 && eligibleSubtotal > 0) return invalid(`Add at least ${buyQuantity + freeQuantity} of the same item to use this voucher`, 'needMore');
   } else if (voucher.voucher_type === 'percent') {
     discountAmount = applyPercent(eligibleSubtotal, voucher.discount_value);
   } else {
@@ -175,10 +177,10 @@ export async function POST(request: Request) {
   }
 
   discountAmount = roundRM(Math.min(discountAmount, voucher.platform_cap ?? Infinity));
-  if (voucher.platform_cap != null && discountAmount >= cartSubtotal) {
-    return invalid('positiveBalance', 'Platform vouchers require a positive balance after discount');
+  if (isPlatform && discountAmount >= roundRM(cartSubtotal - vendorDiscount)) {
+    return invalid('Platform vouchers require a positive balance after discount', 'coversOrder');
   }
-  if (discountAmount <= 0) return invalid('noDiscount', 'No eligible discount for the selected items');
+  if (discountAmount <= 0) return invalid('No eligible discount for the selected items', 'noItems');
   await recordEvent(intent === 'view' ? 'viewed' : 'apply_success', { cartSubtotal, discountAmount });
   return apiOk({
     valid: true,

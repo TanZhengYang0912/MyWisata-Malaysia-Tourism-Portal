@@ -157,8 +157,8 @@ export async function POST(request: Request) {
     });
     return apiFail('STRIPE_STATUS_UNAVAILABLE', 'We could not verify your payout account. Please try again.', 503);
   }
-  const { error: syncError } = await db.rpc('update_connect_status', {
-    p_connect_account_id: connectStatus.accountId,
+  const { error: syncError } = await service.rpc('update_connect_status', {
+    p_connect_account_id: accountId,
     p_payouts_enabled: connectStatus.payoutsEnabled,
   });
   if (syncError) {

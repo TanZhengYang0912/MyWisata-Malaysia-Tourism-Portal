@@ -264,16 +264,18 @@ describe("public vendor page cache", () => {
 
     expect(rows).toMatchObject({ vendor: { id: VENDOR_ID }, outlets: [{ id: "o1" }], products: [{ id: "p1" }], metricRows: [{ product_id: "p1" }] });
     expect(cacheState.entries).toHaveLength(1);
-    expect(cacheState.entries[0]).toMatchObject({ keyParts: ["public-vendor-page-v2"], args: [VENDOR_ID] });
+    expect(cacheState.entries[0]).toMatchObject({ keyParts: ["public-vendor-page-v3"], args: [VENDOR_ID] });
     expect(JSON.parse(JSON.stringify(rows))).toEqual(rows);
     expect(filtersOn(calls, "vendors")).toContainEqual(["eq", "status", "approved"]);
     expect(calls.find((call) => call.table === "vendors" && call.method === "select")?.args[0]).toContain("created_at");
     expect(filtersOn(calls, "outlets")).toEqual(expect.arrayContaining([["eq", "status", "active"], ["eq", "review_status", "approved"]]));
     expect(filtersOn(calls, "products")).toEqual(expect.arrayContaining([["eq", "status", "active"], ["eq", "review_status", "approved"]]));
     expect(filtersOn(calls, "places")).toContainEqual(["eq", "status", "active"]);
-    // Entity media only: never product media, and outlet media only for the approved outlets just read.
+    expect(rows).not.toHaveProperty("vendorMedia");
+    // Never product media, never vendor-level media, and outlet media only for the approved outlets just read.
     const media = filtersOn(calls, "media_assets");
-    expect(media.filter(([method, column]) => method === "is" && column === "product_id")).toHaveLength(2);
+    expect(media.filter(([method, column]) => method === "is" && column === "product_id")).toHaveLength(1);
+    expect(media.map(([, column]) => column)).not.toContain("vendor_id");
     expect(media).toContainEqual(["in", "outlet_id", ["o1"]]);
     expect(filtersOn(calls, "reviews")).toContainEqual(["eq", "is_visible", true]);
   });

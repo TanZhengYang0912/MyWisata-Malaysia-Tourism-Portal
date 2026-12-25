@@ -78,13 +78,8 @@ export async function getRecommendedFeed(
   if (!prefRow) return coldStart(candidates, limit);
   const prefs = toPrefs(prefRow as PrefRow);
 
-  // Collaborative scores (§11.2.2) via the anonymised RPC.
-  const collaborative: Record<string, number> = {};
-  const { data: collabRows } = await db.rpc("collaborative_recommendations", { p_user_id: userId, p_limit: 40 });
-  for (const r of (collabRows ?? []) as { product_id: string; score: number }[]) collaborative[r.product_id] = Number(r.score);
-  const maxCollaborative = Math.max(0, ...Object.values(collaborative));
-
-  const ctx: ScoreContext = { now: new Date(), collaborative, content: {}, maxCollaborative };
+  // Collaborative scores stay empty: their database function is closed to signed-in users.
+  const ctx: ScoreContext = { now: new Date(), collaborative: {}, content: {}, maxCollaborative: 0 };
 
   const scored = candidates
     .filter((a) => passesHardFilters(a, prefs))

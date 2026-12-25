@@ -47,10 +47,10 @@ export async function GET(request: Request, { params }: Props) {
       getReviewRatingSummary(outletIdParam ? "product_outlet" : "product", productId, service, outletIdParam ?? undefined),
     ]);
     let viewer = user
-      ? await getProductReviewEligibility(productId, user.id, { outletId: outletIdParam ?? undefined }, service)
+      ? await getProductReviewEligibility(productId, user.id, { outletId: outletIdParam ?? undefined }, db, service)
       : { state: "signed_out" as const, canReview: false, orderItemId: null };
     if (user && viewer.canReview && viewer.orderItemId) {
-      const { data: eligibleItem, error: eligibleItemError } = await service
+      const { data: eligibleItem, error: eligibleItemError } = await db
         .from("order_items")
         .select("vendor_id,outlet_id")
         .eq("id", viewer.orderItemId)
@@ -97,7 +97,7 @@ export async function POST(request: Request, { params }: Props) {
   const body = cleanedBody?.display.trim() || null;
 
   try {
-    const { data: orderItem, error: orderItemError } = await service
+    const { data: orderItem, error: orderItemError } = await auth
       .from("order_items")
       .select("id,vendor_id,outlet_id,product_id,orders!inner(user_id,status)")
       .eq("id", parsed.data.orderItemId)

@@ -20,8 +20,9 @@ type PlaceActivityCardProps = {
   /** Clamp the description (place cards); left out, the full description shows. */
   descriptionLines?: 2;
   actions?: ReactNode;
-  rating?: ReactNode;
   meta?: ReactNode;
+  /** One muted line under the title. */
+  line?: ReactNode;
   title: string;
   /** Left out (with no translation request) when blank. */
   description?: string;
@@ -44,10 +45,10 @@ export function PlaceActivityCard({ translation, title, description, description
       topLeft={props.topLeft ?? (props.tag && <span className="inline-flex items-center gap-1 rounded-full bg-card/95 px-2 py-1 text-[10px] font-bold text-primary">{props.tag}</span>)}
       photoBottom={props.photoBottom}
       actions={props.actions}
-      rating={props.rating}
       meta={props.meta}
       title={text}
       titleControl={control}
+      line={props.line}
       description={clamp(body)}
       footer={props.footer}
     />

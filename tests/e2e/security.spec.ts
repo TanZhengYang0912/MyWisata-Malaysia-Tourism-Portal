@@ -23,6 +23,8 @@ const SERVICE_KEY = localEnv('SUPABASE_SERVICE_ROLE_KEY');
 const VENDOR_A_EMAIL = 'owner.gerakbudaya-bookshop-penang@demo.local';
 const VENDOR_B_EMAIL = 'owner.abdul-antiques@demo.local';
 const DENIED = [401, 403, 404];
+// A signed-in user asking for someone else's record gets one of these; an empty success is not a refusal.
+const REFUSED = [403, 404];
 const XSS = `"><img src=x onerror="window.__xss=1"><script>window.__xss=1</script>`;
 // Supabase refuses secret keys from browser-like clients; identify test setup calls as a server script.
 const SERVER_UA = { 'User-Agent': 'mywisata-security-suite (node)' };
@@ -91,6 +93,12 @@ async function apiStatus(page: Page, path: string) {
 async function loadTargetIds(request: APIRequestContext) {
   if (targetIdsLoaded) return;
   const one = async (table: string, query: string, col = 'id') => (await serviceSelect(request, table, `select=${col}&${query}&limit=1`))[0]?.[col] ?? null;
+  /** Query string for an attachment stored in a parent record of this user, or null when there is none. */
+  const attachment = async (table: string, parent: string, parentColumn: string, ownerColumn: string, owner: string | null) => {
+    if (!owner) return null;
+    const row = (await serviceSelect(request, table, `select=${parentColumn},attachment_url,${parent}!inner(${ownerColumn})&${parent}.${ownerColumn}=eq.${owner}&attachment_url=not.is.null&limit=1`))[0];
+    return row ? `${row[parentColumn]}/attachments?path=${encodeURIComponent(row.attachment_url)}` : null;
+  };
   const userId = async (email: string) => {
     if (!SERVICE_KEY) return null;
     const res = await safeGet(request, `${SUPABASE_URL}/auth/v1/admin/users?per_page=1000`, { ...SERVER_UA, apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` }, 'Service-role test-user lookup');
@@ -111,6 +119,10 @@ async function loadTargetIds(request: APIRequestContext) {
     vendorA: vA ? await one('vendors', `owner_id=eq.${vA}`) : null,
     vendorB: vB ? await one('vendors', `owner_id=eq.${vB}`) : null,
   };
+  ids.c2Withdrawal = c2 ? await one('withdrawal_requests', `user_id=eq.${c2}`) : null;
+  ids.c2TicketFile = await attachment('support_ticket_replies', 'support_tickets', 'ticket_id', 'user_id', c2);
+  ids.c2ChatFile = await attachment('chat_messages', 'chat_threads', 'thread_id', 'customer_id', c2);
+  ids.vendorBThread = ids.vendorB ? await one('chat_threads', `vendor_id=eq.${ids.vendorB}`) : null;
   ids.vendorBProduct = ids.vendorB ? await one('products', `vendor_id=eq.${ids.vendorB}`) : null;
   targetIdsLoaded = true;
   console.log('TARGET IDS', JSON.stringify(ids));
@@ -165,13 +177,17 @@ test('3. users cannot read other users\' records (IDOR)', async ({ browser, requ
   for (const [label, path] of [
     ['another customer\'s order', ids.c2Order && `/api/customer/orders/${ids.c2Order}`],
     ['another customer\'s QR passes', ids.c2Order && `/api/customer/orders/${ids.c2Order}/qr-passes`],
+    ['another customer\'s payment session', ids.c2Order && `/api/customer/orders/${ids.c2Order}/payment-session`],
+    ['another customer\'s withdrawal receipt', ids.c2Withdrawal && `/api/wallet/withdrawals/${ids.c2Withdrawal}/receipt`],
+    ['another customer\'s ticket attachment', ids.c2TicketFile && `/api/support/tickets/${ids.c2TicketFile}`],
+    ['another customer\'s chat attachment', ids.c2ChatFile && `/api/chat/${ids.c2ChatFile}`],
     ['another customer\'s support ticket', ids.c2Ticket && `/api/support/tickets/${ids.c2Ticket}`],
     ['another customer\'s chat thread', ids.c2Thread && `/api/customer/chat/${ids.c2Thread}`],
     ['a vendor API', ids.vendorA && `/api/vendors/${ids.vendorA}/orders`],
   ] as const) {
     if (!path) { findings.push({ area: 'idor', severity: 'info', check: label, detail: 'no target id found; skipped' }); continue; }
     const r = await apiStatus(c1, path);
-    record(DENIED.includes(r.status) || (r.status < 400 && !r.hasData), { area: 'idor', severity: 'critical', check: `customer1 → ${label}`, detail: `status ${r.status}${r.hasData ? ' WITH DATA' : ''}` });
+    record(REFUSED.includes(r.status), { area: 'idor', severity: 'critical', check: `customer1 → ${label}`, detail: `status ${r.status}${r.hasData ? ' WITH DATA' : ''}` });
   }
   await c1.context().close();
 
@@ -185,10 +201,10 @@ test('3. users cannot read other users\' records (IDOR)', async ({ browser, requ
   }
 
   const vA = await signedInPage(browser, VENDOR_A_EMAIL);
-  for (const path of [`/api/vendors/${ids.vendorB}/orders`, `/api/vendors/${ids.vendorB}/products`, `/api/vendors/${ids.vendorB}/bookings`, `/api/vendors/${ids.vendorB}/vouchers`, `/api/vendors/${ids.vendorB}/products/${ids.vendorBProduct}`, `/api/vendors/${ids.vendorB}`]) {
-    if (path.includes('null')) continue;
+  for (const path of [`/api/vendors/${ids.vendorB}/orders`, `/api/vendors/${ids.vendorB}/products`, `/api/vendors/${ids.vendorB}/bookings`, `/api/vendors/${ids.vendorB}/vouchers`, `/api/vendors/${ids.vendorB}/products/${ids.vendorBProduct}`, `/api/vendors/${ids.vendorB}/inbox/${ids.vendorBThread}`, `/api/vendors/${ids.vendorA}/inbox/${ids.vendorBThread}`, `/api/vendors/${ids.vendorB}`]) {
+    if (path.includes('null')) { findings.push({ area: 'idor', severity: 'info', check: `vendor A → vendor B ${path.replace(/^.*\/(?=[a-z]+\/null$)/, '')}`, detail: 'no target id found; skipped' }); continue; }
     const r = await apiStatus(vA, path);
-    record(DENIED.includes(r.status) || (r.status < 400 && !r.hasData), { area: 'idor', severity: 'critical', check: `vendor A → vendor B ${path.replace(String(ids.vendorB), '{B}').replace(String(ids.vendorBProduct), '{product}')}`, detail: `status ${r.status}${r.hasData ? ' WITH DATA' : ''}` });
+    record(REFUSED.includes(r.status), { area: 'idor', severity: 'critical', check: `vendor A → vendor B ${path.replace(String(ids.vendorB), '{B}').replace(String(ids.vendorBProduct), '{product}').replace(String(ids.vendorBThread), '{thread}')}`, detail: `status ${r.status}${r.hasData ? ' WITH DATA' : ''}` });
   }
   await vA.context().close();
 });

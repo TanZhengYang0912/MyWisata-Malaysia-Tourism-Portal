@@ -87,11 +87,11 @@ export async function POST(request: Request, { params }: Props) {
   const checked = await validateVendorDocument(file);
   if (!checked.ok) return apiFail(checked.code, 'Document must be a valid PDF or image under 10 MB', 422);
 
-  const serviceDb = access.access.serviceDb;
+  const { authDb, serviceDb } = access.access;
 
   // Reconcile retries before writing storage or inserting another row.
   if (uploadId) {
-    const { data: existing, error: lookupError } = await serviceDb
+    const { data: existing, error: lookupError } = await authDb
       .from('vendor_documents')
       .select('id,document_type,original_name,status,created_at,client_upload_id')
       .eq('vendor_id', vendorId)
@@ -141,7 +141,7 @@ export async function POST(request: Request, { params }: Props) {
     .single();
 
   if (error?.code === '23505' && uploadId) {
-    const { data: existing } = await serviceDb
+    const { data: existing } = await authDb
       .from('vendor_documents')
       .select('id,document_type,original_name,status,created_at,storage_path')
       .eq('vendor_id', vendorId)
@@ -192,9 +192,9 @@ export async function POST(request: Request, { params }: Props) {
 
 export async function GET(_request: Request, { params }: Props) {
   const { vendorId } = await params;
-  const access = await authorizeVendor(vendorId, ['vendor_owner']);
+  const access = await authorizeVendor(vendorId, ['vendor_owner'], { allowSuspended: true });
   if (!access.ok) return access.response;
-  const { data, error } = await access.access.serviceDb.from('vendor_documents')
+  const { data, error } = await access.access.authDb.from('vendor_documents')
     .select('id,document_type,original_name,mime_type,file_size,status,review_note,created_at,storage_path')
     .eq('vendor_id', vendorId).order('created_at', { ascending: false });
   if (error) {

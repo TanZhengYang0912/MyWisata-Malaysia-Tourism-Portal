@@ -34,14 +34,14 @@ export function PlaceEventsSection({ events, placeName }: { events: PlaceEvent[]
         title={t("ui.place.eventsNearby")}
         action={<SeeMoreLink href="/customer/events" ariaLabel={t("ui.promotionCampaigns.allEvents")} />}
       />
-      <CustomerCardGrid className="grid-cols-1 items-start lg:grid-cols-2">
+      <CustomerCardGrid className="grid-cols-1 items-start gap-x-4 gap-y-6 lg:gap-x-6 lg:grid-cols-2">
         {events.slice(from - 1, to).map(({ campaign, location, distanceKm, atPlace }) => (
           <EventCard
-            key={campaign.id}
+            key={location.id}
             campaign={campaign}
             location={location}
-            day={null}
             now={now}
+            showHours
             meta={atPlace || distanceKm === null
               ? t("ui.place.eventAtPlace", { place: placeName })
               : t("ui.place.eventDistance", { distance: distanceKm.toFixed(1), place: placeName })}

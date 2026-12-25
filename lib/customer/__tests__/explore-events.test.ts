@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterExploreEvents, matchExploreVendors, nextDateRange, parseExploreDateRange } from "@/lib/customer/explore-events";
+import { filterExploreEvents, listEventStops, matchExploreVendors, nextDateRange, parseExploreDateRange } from "@/lib/customer/explore-events";
 import type { PromotionCampaignPublic, PromotionCampaignPublicLocation } from "@/lib/promotion-campaigns/types";
 
 // Real data on 2026-12-13 (plan Appendix A).
@@ -65,6 +65,34 @@ describe("filterExploreEvents", () => {
   });
   it("keeps events that run within the date range", () => {
     expect(titles(filterExploreEvents(campaigns, { ...all, range: { from: "2027-01-05", to: "2027-01-10" } }))).toEqual(["Heritage Walk KL"]);
+  });
+});
+
+describe("listEventStops", () => {
+  const ids = (options: Partial<Parameters<typeof listEventStops>[1]> = {}, list = campaigns) => listEventStops(list, { today: TODAY, ...options }).map(({ location }) => location.id);
+  it("gives one entry per stop that has not ended, running ones first, then by start date", () => {
+    expect(ids()).toEqual(["main", "cma", "tebrau"]);
+    const later = { ...heritage, id: "c-later", title: "Later Fair", locations: [stop("b", "B", null, "2027-01-05", "2027-01-06"), stop("a", "A", null, "2026-12-20", "2026-12-21")] };
+    expect(ids({}, [later, ...campaigns])).toEqual(["main", "cma", "tebrau", "a", "b"]);
+    expect(listEventStops([fiesta], { today: TODAY }).every(({ campaign }) => campaign === fiesta)).toBe(true);
+  });
+  it("keeps a stop on its last day and drops it the day after", () => {
+    expect(ids({ today: "2026-12-14" }, [fiesta])).toEqual(["cma", "tebrau"]);
+    expect(ids({ today: "2026-12-15" }, [fiesta])).toEqual(["cma"]);
+  });
+  it("breaks a tie on the start date by title", () => {
+    const twin = { ...heritage, id: "c-twin", title: "A Twin Walk", locations: [{ ...heritage.locations[0], id: "twin" }] };
+    expect(ids({}, [heritage, twin])).toEqual(["twin", "main"]);
+  });
+  it("with a state keeps only the stops in it", () => {
+    expect(ids({ state: "Johor" })).toEqual(["tebrau"]);
+    expect(ids({ state: "Penang" })).toEqual([]);
+    expect(ids({ state: "All Malaysia" })).toEqual(["main", "cma", "tebrau"]);
+  });
+  it("with a date range keeps only the stops that overlap it", () => {
+    expect(ids({ range: { from: "2026-12-14", to: "2026-12-20" } })).toEqual(["main", "cma", "tebrau"]);
+    expect(ids({ range: { from: "2026-12-15", to: "2026-12-20" } })).toEqual(["main", "cma"]);
+    expect(ids({ range: { from: "2027-01-05", to: "2027-01-10" } })).toEqual(["main"]);
   });
 });
 

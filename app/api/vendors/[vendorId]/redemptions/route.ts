@@ -41,7 +41,7 @@ function positiveInteger(value: string | null, fallback: number, maximum: number
 
 export async function GET(request: Request, { params }: Props) {
   const { vendorId } = await params;
-  const access = await authorizeVendor(vendorId, undefined, { allowEventVendor: true, requireApproved: true });
+  const access = await authorizeVendor(vendorId, undefined, { allowEventVendor: true, requireApproved: true, allowSuspended: true });
   if (!access.ok) return access.response;
 
   const { searchParams } = new URL(request.url);

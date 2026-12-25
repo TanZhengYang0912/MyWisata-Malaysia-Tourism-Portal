@@ -33,6 +33,8 @@ export function locationFailure(error: { message?: string }) {
   for (const [marker, [code, description]] of Object.entries(allocationErrors)) {
     if (message.includes(marker)) return apiFail(code, description, 409);
   }
+  // Exact match: this mapper also serves the location routes.
+  if (message === "self_dealing") return apiFail("SELF_DEALING", "You cannot review or change items from a vendor you own or manage.", 403);
   if (message.includes("event_confirmed_stall_unique")) return apiFail("STALL_CONFLICT", "This booth is already assigned at this location.", 409);
   if (message.includes("stale")) return apiFail("CONFLICT", "This arrangement changed. Refresh it and try again.", 409);
   if (message.includes("location_change_has_reservations")) return apiFail("LOCATION_CHANGE_HAS_RESERVATIONS", "Existing reservations would be affected. Resolve them before changing this arrangement.", 409);

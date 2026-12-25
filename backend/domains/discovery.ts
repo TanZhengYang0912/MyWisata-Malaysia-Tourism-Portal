@@ -62,8 +62,3 @@ export async function submitRecommendation(userId: string, name: string, categor
   const authors = await getPublicUsers([userId]);
   return mapRecommendation(data as unknown as RecRow, new Map(authors.map((author) => [author.id, author])));
 }
-
-export async function reviewRecommendation(id: string, status: "approved" | "rejected"): Promise<void> {
-  const { error } = await supabase.rpc("review_vendor_recommendation", { p_recommendation_id: id, p_action: status, p_admin_id: (await supabase.auth.getUser()).data.user?.id });
-  if (error) throw error;
-}

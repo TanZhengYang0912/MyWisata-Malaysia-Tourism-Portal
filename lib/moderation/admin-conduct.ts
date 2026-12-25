@@ -96,6 +96,7 @@ export async function reviewAdminConductFlag(service: SupabaseClient, id: string
     .update({ status: 'reviewed', reviewed_at: new Date().toISOString(), reviewed_by: reviewerId })
     .eq('id', id)
     .eq('status', 'open')
+    .neq('flagged_admin_id', reviewerId)
     .select('id')
     .maybeSingle();
   if (error) throw error;

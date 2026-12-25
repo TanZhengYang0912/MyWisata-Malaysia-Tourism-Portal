@@ -10,4 +10,10 @@ describe("chat button above the product page's phone buy bar", () => {
     expect(read("app/customer/activity/[id]/purchase-panel.tsx")).toContain('data-buy-bar=""');
     expect(read("app/globals.css")).toMatch(/@media \(max-width: 767px\) \{\s*body:has\(\[data-buy-bar\]\) \[data-chat-widget\]/);
   });
+
+  it("lifts the chat button above the cart's bottom bar while the two could touch", () => {
+    expect(read("app/customer/cart/cart-bar.tsx")).toContain('data-cart-bar=""');
+    expect(read("app/globals.css")).toMatch(/@media \(max-width: 1375px\) \{\s*body:has\(\[data-cart-bar\]\) \[data-chat-widget\]/);
+    expect(read("app/globals.css")).toMatch(/body:has\(\[data-cart-bar\]\) \{\s*padding-bottom: calc\(144px/);
+  });
 });

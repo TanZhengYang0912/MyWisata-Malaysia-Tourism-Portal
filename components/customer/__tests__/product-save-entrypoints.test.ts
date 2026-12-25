@@ -13,7 +13,8 @@ describe("customer product save entry points", () => {
     expect(button).toContain("savedIds.has(productId)");
     expect(button).toContain("toggleSaved(productId)");
     expect(button).toContain("CUSTOMER_CAPABILITY.ACCOUNT_MUTATION");
-    expect(button).toContain('appearance="icon"');
+    expect(button).toContain('appearance = "icon"');
+    expect(button).toContain("appearance={appearance}");
   });
 
   it("offers saving from outlet food and product cards through the shared ProductCard", () => {

@@ -121,8 +121,8 @@ export async function POST(req: Request) {
       return accountStatusFailure(error, requestId);
     }
 
-    const { error: syncError } = await db.rpc('update_connect_status', {
-      p_connect_account_id: status.accountId,
+    const { error: syncError } = await createServiceClient().rpc('update_connect_status', {
+      p_connect_account_id: accountId,
       p_payouts_enabled: status.payoutsEnabled,
     });
 
@@ -176,7 +176,7 @@ export async function POST(req: Request) {
       return stripeFailure(error, requestId);
     }
 
-    // Signed-in users may not write payout columns themselves, so the server stores the account.
+    // Members have no UPDATE grant on payout columns; only the signed-in user's own row is written.
     const { error: updateError } = await createServiceClient()
       .from('users')
       .update({

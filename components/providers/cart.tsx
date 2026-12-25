@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import * as guestCart from "@/lib/customer/guest-cart";
 import * as commerce from "@/backend/domains/commerce";
 import { getActivitiesByIds } from "@/backend/domains/catalogue";
-import { canMergeCartItemLines, cartItemKey, cartTotals } from "@/backend/core/helpers";
+import { canMergeCartItemLines, cartItemKey, cartTotals, type CartTotals } from "@/backend/core/helpers";
 import { useAuth } from "@/components/providers/auth";
 import type { Activity, CartItem, StayBookingDetails, Voucher } from "@/backend/core/types";
 
@@ -38,7 +38,7 @@ interface CartContextValue {
   removeItems: (keys: string[]) => Promise<void>;
   updateStayDetails: (index: number, details: StayBookingDetails) => Promise<void>;
   clear: () => Promise<void>;
-  totals: (voucher?: Voucher, slotPrices?: Map<string, number>) => ReturnType<typeof cartTotals>;
+  totals: (vouchers?: Voucher[], slotPrices?: Map<string, number>) => CartTotals;
 }
 
 const CartContext = createContext<CartContextValue | null>(null);
@@ -66,11 +66,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const pendingLineOpsRef = useRef<Map<string, Promise<unknown>>>(new Map());
   useEffect(() => { activeOwner.current = ownerKey; }, [ownerKey]);
   const activityIdsKey = JSON.stringify([...new Set(items.map((item) => item.activityId))].sort());
-  const activities = useMemo(
-    () => activityData.key === activityIdsKey ? activityData.activities : [],
-    [activityData, activityIdsKey],
-  );
-  const activitiesReady = activityData.key === activityIdsKey;
+  // Products already read for a longer cart still answer for a shorter one, so a removal does not blank the page.
+  const activitiesReady = useMemo(() => {
+    if (activityData.key === activityIdsKey) return true;
+    const loadedIds = new Set(JSON.parse(activityData.key) as string[]);
+    return !activityData.failed && (JSON.parse(activityIdsKey) as string[]).every((id) => loadedIds.has(id));
+  }, [activityData, activityIdsKey]);
+  const activities = useMemo(() => activitiesReady ? activityData.activities : [], [activitiesReady, activityData]);
+  const loadedActivities = useRef({ ids: new Set<string>(), version: 0 });
   const activitiesFailed = activitiesReady && activityData.failed;
 
   useEffect(() => {
@@ -156,14 +159,20 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const activityIds = JSON.parse(activityIdsKey) as string[];
     if (activityIds.length === 0) return;
+    const loaded = loadedActivities.current;
+    if (loaded.version === activityReloadVersion && activityIds.every((id) => loaded.ids.has(id))) return;
 
     let active = true;
     getActivitiesByIds(activityIds)
       .then((nextActivities) => {
-        if (active) setActivityData({ key: activityIdsKey, activities: nextActivities, failed: false });
+        if (!active) return;
+        loadedActivities.current = { ids: new Set(activityIds), version: activityReloadVersion };
+        setActivityData({ key: activityIdsKey, activities: nextActivities, failed: false });
       })
       .catch(() => {
-        if (active) setActivityData({ key: activityIdsKey, activities: [], failed: true });
+        if (!active) return;
+        loadedActivities.current = { ids: new Set(), version: activityReloadVersion };
+        setActivityData({ key: activityIdsKey, activities: [], failed: true });
       });
 
     return () => { active = false; };
@@ -411,7 +420,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const selectedItems = items.filter((item) => selectedKeys.has(cartItemKey(item)));
 
   const totals = useCallback(
-    (voucher?: Voucher, slotPrices?: Map<string, number>) => cartTotals(selectedItems.map(item => ({...item, priceOverride:item.priceOverride ?? (item.slotId ? slotPrices?.get(item.slotId) : undefined)})), activities, voucher),
+    (vouchers?: Voucher[], slotPrices?: Map<string, number>) => cartTotals(selectedItems.map(item => ({...item, priceOverride:item.priceOverride ?? (item.slotId ? slotPrices?.get(item.slotId) : undefined)})), activities, vouchers),
     [selectedItems, activities],
   );
 

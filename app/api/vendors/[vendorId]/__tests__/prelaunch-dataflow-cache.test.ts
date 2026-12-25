@@ -92,7 +92,6 @@ describe('Pre-launch Batch 2: data flow, cache revalidation, MYT boundaries, and
       'app/api/vendors/[vendorId]/outlets/[outletId]/page/publish/route.ts',
       'app/api/vendors/[vendorId]/outlets/[outletId]/hotel-profile/route.ts',
       'app/api/vendors/[vendorId]/outlets/[outletId]/hotel-profile/photos/route.ts',
-      'app/api/vendors/[vendorId]/media/gallery/route.ts',
       'app/api/vendors/[vendorId]/event-promotions/[id]/pay/route.ts',
       'app/api/stripe/webhook/route.ts',
       'app/api/admin/event-promotions/[id]/route.ts',

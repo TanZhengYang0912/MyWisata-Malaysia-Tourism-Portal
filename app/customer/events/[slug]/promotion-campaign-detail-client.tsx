@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { BackLink } from "@/components/shared/back-link";
@@ -14,7 +13,6 @@ import { CustomerPageHeader, CustomerPageShell } from "@/components/customer/cus
 import { LocalizedContent } from "@/components/customer/localized-content";
 import { Pagination } from "@/components/shared/pagination";
 import { formatMYR } from "@/lib/i18n/format";
-import { getVendorVisual } from "@/lib/customer/vendor-visual";
 import { getMalaysiaDateInputValue, addMalaysiaCalendarDays } from "@/lib/datetime/date-input";
 import { DEFAULT_LOCALE, isAppLocale, type AppLocale } from "@/lib/i18n/locale";
 import { getState } from "@/lib/demo-map/data";
@@ -33,7 +31,6 @@ import {
   PHASE_LABEL_KEY,
   type LocationDayState,
 } from "@/lib/promotion-campaigns/locations";
-import { isOptimizableImageUrl, storageImageLoader } from "@/lib/storage/optimizable-image";
 import type { PromotionCampaignPublic, PromotionCampaignPublicLocation, PromotionCampaignPublicStall, PromotionCampaignPublicVendor } from "@/lib/promotion-campaigns/types";
 import type { PublicTranslationResult } from "@/lib/content-translations/contract";
 import { EventDateStrip } from "./event-date-strip";
@@ -74,10 +71,9 @@ function StallBooth({
   const { t } = useTranslation("customer");
   const { vendor, stall } = entry;
   const href = `/customer/events/${encodeURIComponent(campaignSlug)}/${encodeURIComponent(vendor.vendorId)}?stop=${encodeURIComponent(stall.locationId)}`;
-  const visual = getVendorVisual({ name: vendor.vendorName, coverUrl: stall.stallPosterUrl, logoUrl: vendor.vendorLogoUrl });
   return (
     <li className={styles.stall} data-ended={isEnded || undefined}>
-      {/* The same card as a vendor card (VendorCard); a stall links to its stall page and shows its menu instead of outlets. */}
+      {/* A stall links to its stall page and lists its first items with their prices. */}
       <CardFrame
         href={href}
         imageUrl={stall.stallPosterUrl}
@@ -88,18 +84,13 @@ function StallBooth({
             <Sparkles size={11} aria-hidden="true" /> {t("ui.eventPartners.badge")}
           </span>
         )}
-        brandMark={visual.logoUrl
-          ? <Image src={visual.logoUrl} alt="" fill sizes="38px" unoptimized={!isOptimizableImageUrl(visual.logoUrl)} loader={storageImageLoader(visual.logoUrl)} className="h-full w-full bg-card object-cover" />
-          : visual.initials}
-        meta={t(isEnded ? "ui.promotionCampaigns.productCount" : "ui.promotionCampaigns.reservableCount", { count: stall.products.length })}
         title={vendor.vendorName}
-        // The menu preview is the card's last row, so every card's hairline lines up whether or not it has "View all".
         footer={stall.products.length > 0 && (
-          <div className="flex flex-col gap-1.5 text-[13px] text-muted-foreground max-sm:text-[11px]">
-            <ul className="flex flex-col gap-1.5">
+          <div className="flex w-full flex-col gap-0.5 text-[13px] leading-[22px] text-muted-foreground">
+            <ul>
               {stall.products.slice(0, MENU_PREVIEW_LINES).map((product) => (
                 <li key={product.id} className="flex items-baseline justify-between gap-3">
-                  <span className="min-w-0">
+                  <span className="min-w-0 [overflow-wrap:anywhere]">
                     <LocalizedContent
                       entityType="product"
                       entityId={product.id}
@@ -179,7 +170,7 @@ function Stalls({
   if (!stalls.length) return <p className={styles.empty}>{t("ui.promotionCampaigns.noStallsAtStop")}</p>;
   return (
     <div ref={gridRef} className={styles.stalls}>
-      <ul data-slot="event-stalls" className={styles.grid}>
+      <ul data-slot="event-stalls" className="grid grid-cols-2 gap-x-3.5 gap-y-6 lg:grid-cols-4 lg:gap-x-6 lg:gap-y-7">
         {visible.map((entry) => (
           <StallBooth
             key={entry.stall.registrationId}
@@ -226,8 +217,8 @@ export function PromotionCampaignDetailClient({
   const [now] = useState(() => new Date());
   const today = getMalaysiaDateInputValue(now);
   const [chosenDate, setChosenDate] = useState<string | null>(null);
-  /** Expanded location; "none" = the visitor closed it. Starts from ?stop= (Back from a stall, a reminder link). */
-  const [openStopId, setOpenStopId] = useState<string | null>(() => searchParams?.get("stop") ?? null);
+  /** Expanded locations once the visitor has opened or closed one; null = the day's default. */
+  const [openStopIds, setOpenStopIds] = useState<string[] | null>(null);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [isStopListOpen, setIsStopListOpen] = useState(false);
   const stopListRef = useRef<HTMLOListElement>(null);
@@ -274,12 +265,9 @@ export function PromotionCampaignDetailClient({
 
   const dayLocations = isTour ? getLocationsOnDate(orderedLocations, selectedDate) : orderedLocations;
   const dayStates = new Map(dayLocations.map((location) => [location.id, getLocationDayState(location, stateDay, now)]));
-  const expandedId = openStopId === "none" ? null
-    : dayLocations.find((location) => location.id === openStopId)?.id
-      ?? dayLocations.find((location) => dayStates.get(location.id) === "open")?.id
-      ?? dayLocations.find((location) => dayStates.get(location.id) === "later")?.id
-      ?? dayLocations[0]?.id
-      ?? null;
+  // By default the location in ?stop= is open (Back from a stall, a reminder link), else the day's first one.
+  const defaultOpen = dayLocations.find((location) => location.id === urlStop?.id) ?? dayLocations[0];
+  const expandedIds = openStopIds ?? (defaultOpen ? [defaultOpen.id] : []);
 
   const writeUrl = (changes: Record<string, string | null>) => {
     // Keep the choice in the URL so Back from a stall page returns here; replaceState adds no history entry.
@@ -291,13 +279,14 @@ export function PromotionCampaignDetailClient({
   };
   const selectDate = (day: string) => {
     setChosenDate(day);
-    setOpenStopId(null);
+    setOpenStopIds(null);
     writeUrl({ date: day, stop: null });
   };
+  // Each location opens and closes on its own; ?stop= keeps the one opened last.
   const toggleStop = (id: string) => {
-    const next = expandedId === id ? "none" : id;
-    setOpenStopId(next);
-    writeUrl({ stop: next === "none" ? null : next });
+    const next = expandedIds.includes(id) ? expandedIds.filter((openId) => openId !== id) : [...expandedIds, id];
+    setOpenStopIds(next);
+    writeUrl({ stop: next.at(-1) ?? null });
   };
 
   const load = useCallback(async () => {
@@ -365,8 +354,8 @@ export function PromotionCampaignDetailClient({
   if (summary.kind === "open") {
     const [only] = summary.locations;
     summaryHead = summary.locations.length > 1 ? t("ui.promotionCampaigns.todayOpenMany", { count: summary.locations.length }) : t("ui.promotionCampaigns.todayOpen");
-    // The stop list right below names the places, so the line only adds the closing time.
-    if (summary.locations.length === 1) summarySub = t("ui.promotionCampaigns.untilTime", { time: time(only.closesAt) });
+    // The stop list right below names the places, so the line only adds today's hours.
+    if (summary.locations.length === 1) summarySub = formatEventHours(only.opensAt, only.closesAt, locale);
   } else if (summary.kind === "later") {
     summaryHead = t("ui.promotionCampaigns.todayOpensAt", { time: time(summary.location.opensAt) });
   } else if (summary.kind === "next") {
@@ -400,28 +389,21 @@ export function PromotionCampaignDetailClient({
       : new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "UTC" }).format(new Date(`${selectedDate}T00:00:00Z`));
 
   const stateLabel = (location: Location, state: LocationDayState) => {
-    if (state === "open") return { label: t("ui.promotionCampaigns.operating"), sub: t("ui.promotionCampaigns.untilTime", { time: time(location.closesAt) }) };
-    if (state === "closed") return { label: t("ui.promotionCampaigns.locationEnded"), sub: formatEventHours(location.opensAt, location.closesAt, locale) };
-    if (stateDay === today) return { label: t("ui.promotionCampaigns.opensAtTime", { time: time(location.opensAt) }), sub: t("ui.promotionCampaigns.untilTime", { time: time(location.closesAt) }) };
-    return { label: formatEventHours(location.opensAt, location.closesAt, locale), sub: t("ui.promotionCampaigns.reserveAhead") };
+    if (state === "open") return t("ui.promotionCampaigns.operating");
+    if (state === "closed") return t("ui.promotionCampaigns.locationEnded");
+    if (stateDay === today) return t("ui.promotionCampaigns.opensAtTime", { time: time(location.opensAt) });
+    return t("ui.promotionCampaigns.reserveAhead");
   };
-  const facts = (location: Location, showDates: boolean) => (
-    <ul className={styles.facts}>
-      {showDates && <li><CalendarDays size={16} aria-hidden="true" />{formatEventDateRange(location.startsOn, location.endsOn, locale)}</li>}
-      <li><Clock size={16} aria-hidden="true" />{formatEventHours(location.opensAt, location.closesAt, locale)}</li>
-      <li><MapPin size={16} aria-hidden="true" />{location.address ?? <span className={styles.tba}>{t("ui.promotionCampaigns.addressTba")}</span>}</li>
-      {isTour && location.startsOn > today && (() => {
-        const isOn = reminders.all || reminders.locationIds.has(location.id);
-        return (
-          <li>
-            <Button type="button" size="sm" variant={isOn ? "secondary" : "outline"} aria-pressed={isOn} onClick={() => void toggle(location.id, location.name)}>
-              {isOn ? `${t("ui.promotionCampaigns.remindOneOn")} ✓` : t("ui.promotionCampaigns.remindOne")}
-            </Button>
-          </li>
-        );
-      })()}
-    </ul>
-  );
+  const address = (location: Location) => location.address
+    ?? <span className={styles.tba}>{[isTour && areaNames.get(location.id), t("ui.promotionCampaigns.addressTba")].filter(Boolean).join(" · ")}</span>;
+  const remindButton = (location: Location) => {
+    const isOn = reminders.all || reminders.locationIds.has(location.id);
+    return (
+      <Button type="button" size="sm" variant={isOn ? "secondary" : "outline"} aria-pressed={isOn} onClick={() => void toggle(location.id, location.name)}>
+        {isOn ? `${t("ui.promotionCampaigns.remindOneOn")} ✓` : t("ui.promotionCampaigns.remindOne")}
+      </Button>
+    );
+  };
   const single = isTour ? null : orderedLocations[0] ?? null;
   // A single event runs every day of its range, so it has ended only once its last day has closed.
   const singleEnded = single ? getEventLocationPhase(single, now) === "ended" : false;
@@ -434,7 +416,7 @@ export function PromotionCampaignDetailClient({
           <div className={styles.bandHead}>
             <Breadcrumbs className={styles.crumbs} label={t("ui.place.breadcrumb")} items={[
               { label: t("navigation.home"), href: "/customer" },
-              { label: t("navigation.events"), href: "/customer/events" },
+              { label: t("navigation.explore"), href: "/customer/explore?tab=experiences" },
               { label: title },
             ]} />
             <p className={styles.eyebrow}>{t("ui.promotionCampaigns.detailEyebrow")}</p>
@@ -527,7 +509,11 @@ export function PromotionCampaignDetailClient({
           ) : single ? (
             <div className={styles.singleFacts}>
               <h2 id="event-location-name" className={styles.sectionHeading}>{single.name}</h2>
-              {facts(single, true)}
+              <ul className={styles.facts}>
+                <li><CalendarDays size={16} aria-hidden="true" />{formatEventDateRange(single.startsOn, single.endsOn, locale)}</li>
+                <li><Clock size={16} aria-hidden="true" />{formatEventHours(single.opensAt, single.closesAt, locale)}</li>
+                <li><MapPin size={16} aria-hidden="true" />{address(single)}</li>
+              </ul>
             </div>
           ) : (
             <p className={styles.empty}>{t("ui.promotionCampaigns.noVendors")}</p>
@@ -538,43 +524,34 @@ export function PromotionCampaignDetailClient({
           <section data-slot="event-stops" aria-labelledby="event-day-heading">
             <div className={styles.dayHead}>
               <h2 id="event-day-heading">{longDate(selectedDate)} · {dayHeading}</h2>
-              <span>{t("ui.promotionCampaigns.locationsOpenOnDay", { count: dayLocations.length })}</span>
             </div>
             <ul className={styles.venues}>
               {dayLocations.map((location, index) => {
                 const state = dayStates.get(location.id) ?? "later";
-                const { label, sub } = stateLabel(location, state);
-                const isOpen = location.id === expandedId;
-                const stalls = stallsByLocation.get(location.id) ?? [];
-                const area = areaNames.get(location.id);
+                const isOpen = expandedIds.includes(location.id);
                 return (
                   <li key={location.id} className={styles.venue}>
                     <button type="button" className={styles.venueRow} aria-expanded={isOpen} aria-controls={`venue-${location.id}`} onClick={() => toggleStop(location.id)}>
                       <span className={styles.lot} aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
-                      <span className={styles.venueText}>
-                        <span className={styles.venueName}>{location.name}</span>
-                        <span className={styles.venueSub}>
-                          {[
-                            location.startsOn === location.endsOn ? t("ui.promotionCampaigns.thisDayOnly") : formatEventShortDateRange(location.startsOn, location.endsOn, locale),
-                            area,
-                            t("ui.promotionCampaigns.stallCount", { count: stalls.length }),
-                          ].filter(Boolean).join(" · ")}
-                        </span>
-                      </span>
-                      <span className={styles.venueWhen}>
-                        <span className={styles.state} data-state={state}>{label}</span>
-                        <small>{sub}</small>
-                      </span>
+                      <span className={styles.venueName}>{location.name}</span>
+                      <span className={styles.state} data-state={state}>{stateLabel(location, state)}</span>
                       <ChevronDown className={styles.chevron} size={20} aria-hidden="true" />
+                      {/* In the row, not the panel, so a collapsed location still says when and where. */}
+                      <span className={`${styles.facts} ${styles.venueFacts}`}>
+                        <span><CalendarDays size={16} aria-hidden="true" /><span>{formatEventShortDateRange(location.startsOn, location.endsOn, locale)} · {formatEventHours(location.opensAt, location.closesAt, locale)}</span></span>
+                        <span><MapPin size={16} aria-hidden="true" /><span>{address(location)}</span></span>
+                      </span>
                     </button>
                     {isOpen && (
                       <div id={`venue-${location.id}`} data-slot="event-stop" className={styles.venueBody}>
-                        {facts(location, false)}
-                        <HowToReserve isEnded={state === "closed"} />
+                        <div className={styles.venueActions}>
+                          <HowToReserve isEnded={state === "closed"} />
+                          {location.startsOn > today && remindButton(location)}
+                        </div>
                         <Stalls
                           key={location.id}
                           campaignSlug={campaign.slug}
-                          stalls={stalls}
+                          stalls={stallsByLocation.get(location.id) ?? []}
                           isEnded={state === "closed"}
                           locale={locale}
                           initialContentLocale={initialContentLocale}

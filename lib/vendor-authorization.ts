@@ -16,6 +16,14 @@ export interface VendorAuthorizationOptions {
   /** Require an approved merchant before exposing operational data or mutations. */
   requireApproved?: boolean;
   /**
+   * The owner of a suspended vendor may view the account and complete orders
+   * customers already paid for, or leave an event. Handlers for those opt in here;
+   * the allowlist is pinned by app/api/__tests__/event-vendor-access.contract.test.ts.
+   * With requireApproved, approved and suspended owners pass. Managers and
+   * event staff of a suspended vendor are always refused.
+   */
+  allowSuspended?: boolean;
+  /**
    * Event staff (event_staff_members) may scan one vendor's event pickups at their stalls.
    * Only the scanner resolve and fulfil-event-pickup routes opt in; the
    * allowlist is pinned by app/api/__tests__/event-staff-access.contract.test.ts.
@@ -30,6 +38,7 @@ export interface VendorAuthorizationOptions {
 }
 
 const EVENT_VENDOR_FORBIDDEN = () => apiFail('EVENT_VENDOR_FORBIDDEN', 'This feature is not available to event vendors', 403);
+const VENDOR_SUSPENDED = () => apiFail('VENDOR_SUSPENDED', 'This vendor account is suspended. You can still view it and complete orders customers have already paid for.', 403);
 
 function authDbFail(context: string, error: { message?: string } | Error | null | undefined) {
   console.error(`[vendor-auth] ${context}:`, error?.message ?? error);
@@ -168,7 +177,9 @@ export async function authorizeVendor(
     };
   }
   if (vendor.owner_id === user.id && allowedRoles.includes('vendor_owner')) {
-    if (options.requireApproved && vendor.status !== 'approved') {
+    if (vendor.status === 'suspended') {
+      if (!options.allowSuspended) return { ok: false, response: VENDOR_SUSPENDED() };
+    } else if (options.requireApproved && vendor.status !== 'approved') {
       return { ok: false, response: apiFail('FORBIDDEN', 'Vendor operations require an approved merchant', 403) };
     }
     let outletIds: string[] = [];

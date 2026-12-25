@@ -425,7 +425,7 @@ export async function loadOrderPickupPasses(db: SupabaseClient, orderId: string)
     const outlet = Array.isArray(row.outlets) ? row.outlets[0] : row.outlets;
     const vendor = Array.isArray(outlet?.vendors) ? outlet.vendors[0] : outlet?.vendors;
     if (!row.outlet_id || !outlet?.name || outlet.id !== row.outlet_id || outlet.vendor_id !== row.vendor_id
-      || outlet.status !== "active" || vendor?.id !== row.vendor_id || vendor.status !== "approved") {
+      || outlet.status !== "active" || vendor?.id !== row.vendor_id || !["approved", "suspended"].includes(vendor.status)) {
       throw new OrderPickupPassError("MERCHANT_IDENTITY_UNAVAILABLE", "Retail pickup merchant identity is unavailable");
     }
     const legacyCompleted = row.fulfil_status === "fulfilled" && !row.retail_qr_scanned_at;

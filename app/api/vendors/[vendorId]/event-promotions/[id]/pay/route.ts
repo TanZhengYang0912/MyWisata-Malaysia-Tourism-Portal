@@ -50,7 +50,7 @@ export async function POST(request: Request, { params }: Props) {
   if (walletResult.code !== 'insufficient_earnings') return apiFail('DB_ERROR', 'Failed to process payment', 500);
 
   // Insufficient wallet earnings — fall back to Stripe Checkout for the full amount.
-  const { data: promotion, error: promotionError } = await access.access.serviceDb
+  const { data: promotion, error: promotionError } = await access.access.authDb
     .from('vendor_event_promotions')
     .select('id,title,starts_on,ends_on,status')
     .eq('id', id)

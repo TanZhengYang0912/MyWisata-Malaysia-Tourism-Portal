@@ -14,7 +14,7 @@ describe("nearby outlets section", () => {
   });
 
   it("shows each nearby outlet on the shared OutletCard, linked to its shop page", () => {
-    expect(nearbySource).toContain("<OutletCard");
+    expect(nearbySource).toMatch(/<OutletCard\s+showVendor/);
     expect(nearbySource).toContain("href={getOutletShopHref(outlet.id)}");
     expect(nearbySource).toContain("imageUrl: outlet.coverUrl || outlet.vendorLogoUrl");
     expect(nearbySource).toContain("openNow: outlet.currentlyOpen ?? outlet.open");

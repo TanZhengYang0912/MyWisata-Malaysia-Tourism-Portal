@@ -148,6 +148,7 @@ export function NearbyOutlets({
               const { outlet } = filtered[index];
               return (
                 <OutletCard
+                  showVendor
                   href={getOutletShopHref(outlet.id)}
                   outlet={{
                     id: outlet.id, name: outlet.name, vendorName: outlet.vendorName, city: outlet.city, state: outlet.state,

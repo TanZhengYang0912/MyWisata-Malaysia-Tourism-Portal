@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server';
+import { createServiceClient } from '@/lib/supabase/service';
 import { isRealStripeAccountId } from '@/lib/stripe/account-id';
 import { retrieveConnectAccountStatus } from '@/lib/stripe/connect-status';
 import { apiFail, apiOk } from '@/lib/validation/schemas';
@@ -48,8 +49,8 @@ export async function GET() {
     return apiFail('STRIPE_STATUS_UNAVAILABLE', 'We could not verify your payout account. Please try again.', 503);
   }
 
-  const { error: updateError } = await db.rpc('update_connect_status', {
-    p_connect_account_id: status.accountId,
+  const { error: updateError } = await createServiceClient().rpc('update_connect_status', {
+    p_connect_account_id: accountId,
     p_payouts_enabled: status.payoutsEnabled,
   });
 

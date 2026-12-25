@@ -1,6 +1,7 @@
 import { authorizeOrder } from '@/lib/checkout/order-access';
 import { apiFail, apiOk, parseBody, databaseUuidSchema } from '@/lib/validation/schemas';
 import { z } from 'zod';
+import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { emitVendorNotification } from '@/lib/vendor-notifications/emit';
 
@@ -12,7 +13,9 @@ export async function POST(request: Request, { params }: Props) {
   if (!parsed.ok) return parsed.response;
   const bookingId = (await params).bookingId;
   const service = createServiceClient();
-  const { data: parent } = await service.from('bookings').select('order_items!inner(order_id)').eq('id', bookingId).maybeSingle();
+  const account = await createClient();
+  const { data: { user } } = await account.auth.getUser();
+  const { data: parent } = await (user ? account : service).from('bookings').select('order_items!inner(order_id)').eq('id', bookingId).maybeSingle();
   const itemParent = Array.isArray(parent?.order_items) ? parent.order_items[0] : parent?.order_items;
   const access = itemParent?.order_id ? await authorizeOrder(request,itemParent.order_id) : null;
   if (!access) return apiFail('NOT_FOUND','Booking not found',404);
@@ -23,9 +26,9 @@ export async function POST(request: Request, { params }: Props) {
     if (/same_slot/.test(error.message)) return apiFail('SAME_SLOT', 'This booking is already at that time', 409);
     return apiFail('DB_ERROR', 'Unable to move the booking', 500);
   }
-  const { data: booking } = await service.from('bookings').select('id,display_id,order_item_id').eq('id', bookingId).maybeSingle();
+  const { data: booking } = await access.db.from('bookings').select('id,display_id,order_item_id').eq('id', bookingId).maybeSingle();
   if (booking?.order_item_id) {
-    const { data: item } = await service.from('order_items').select('vendor_id,outlet_id').eq('id', booking.order_item_id).maybeSingle();
+    const { data: item } = await access.db.from('order_items').select('vendor_id,outlet_id').eq('id', booking.order_item_id).maybeSingle();
     if (item?.vendor_id) {
       void emitVendorNotification({
         // A booking can move more than once, so every move needs its own key.

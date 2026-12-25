@@ -9,7 +9,7 @@ const submitBodySchema = campaignRegistrationSubmitSchema.extend({ locationId: d
 
 export async function GET(_request: Request, { params }: Props) {
   const { vendorId } = await params;
-  const access = await authorizeVendor(vendorId, undefined, { allowEventVendor: true });
+  const access = await authorizeVendor(vendorId, undefined, { allowEventVendor: true, allowSuspended: true });
   if (!access.ok) return access.response;
 
   const registrations = await getMyCampaignRegistrations(access.access.serviceDb, vendorId);

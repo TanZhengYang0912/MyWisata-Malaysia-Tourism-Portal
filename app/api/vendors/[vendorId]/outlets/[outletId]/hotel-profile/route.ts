@@ -1,14 +1,14 @@
 import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
 import { hotelProfileSchema } from '@/lib/validation/vendor-schemas';
-import { authorizeOutlet, type VendorAccess } from '@/lib/vendor-authorization';
+import { authorizeOutlet, type VendorAccess, type VendorAuthorizationOptions } from '@/lib/vendor-authorization';
 import { isHotelOutlet } from '@/lib/customer/hotel-outlet';
 import { getPendingHotelProfile, isManagedHotelPhoto, loadLiveHotelProfile, upsertPendingHotelProfile } from '@/lib/vendor/hotel-profile';
 import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ vendorId: string; outletId: string }> }
 
-async function hotelAccess(vendorId: string, outletId: string): Promise<{ error: Response } | { access: VendorAccess }> {
-  const result = await authorizeOutlet(vendorId, outletId);
+async function hotelAccess(vendorId: string, outletId: string, options?: VendorAuthorizationOptions): Promise<{ error: Response } | { access: VendorAccess }> {
+  const result = await authorizeOutlet(vendorId, outletId, undefined, options);
   if (!result.ok) return { error: result.response };
   if (!await isHotelOutlet(result.access.serviceDb, outletId)) {
     return { error: apiFail('NOT_A_HOTEL', 'Hotel profiles are only for outlets that sell rooms', 409) };
@@ -18,7 +18,7 @@ async function hotelAccess(vendorId: string, outletId: string): Promise<{ error:
 
 export async function GET(_request: Request, { params }: Props) {
   const { vendorId, outletId } = await params;
-  const auth = await hotelAccess(vendorId, outletId);
+  const auth = await hotelAccess(vendorId, outletId, { allowSuspended: true });
   if ('error' in auth) return auth.error;
   const db = auth.access.serviceDb;
   const [live, pending, { data: latest }, { data: amenities }] = await Promise.all([

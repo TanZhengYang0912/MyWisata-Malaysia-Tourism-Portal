@@ -37,17 +37,21 @@ function queryStub(result: { data: unknown; error: unknown }) {
 
 describe('POST /api/chat/translate', () => {
   let serviceFrom: ReturnType<typeof vi.fn>;
-  let authFrom: ReturnType<typeof vi.fn>;
+  let tables: ReturnType<typeof vi.fn>;
   let upsert: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     vi.clearAllMocks();
     getUser.mockResolvedValue({ data: { user: { id: USER_ID } } });
-    authFrom = vi.fn();
-    createClient.mockResolvedValue({ auth: { getUser }, from: authFrom });
+    tables = vi.fn();
+    createClient.mockResolvedValue({ auth: { getUser }, from: tables });
 
     upsert = vi.fn().mockResolvedValue({ error: null });
-    serviceFrom = vi.fn();
+    // The service client only writes the translation cache.
+    serviceFrom = vi.fn((table: string) => {
+      if (table === 'chat_message_translations') return { upsert };
+      throw new Error(`unexpected service table ${table}`);
+    });
     createServiceClient.mockReturnValue({ from: serviceFrom });
     reserveAiQuota.mockResolvedValue(true);
   });
@@ -59,21 +63,41 @@ describe('POST /api/chat/translate', () => {
   });
 
   it('rejects a request for a message in a thread the caller cannot see', async () => {
-    serviceFrom.mockReturnValue(queryStub({ data: { id: MESSAGE_ID, thread_id: 'thread-1', body: 'Hello' }, error: null }));
-    authFrom.mockReturnValue(queryStub({ data: null, error: null })); // RLS miss = not a participant
+    tables.mockReturnValue(queryStub({ data: null, error: null })); // RLS miss = not a participant
 
     const response = await POST(request({ messageId: MESSAGE_ID, targetLang: 'bm' }));
-    expect(response.status).toBe(403);
+    expect(response.status).toBe(404);
+    expect(serviceFrom).not.toHaveBeenCalled();
+    expect(translateMessage).not.toHaveBeenCalled();
+  });
+
+  it('keeps the participant check when the message is visible but its thread is not', async () => {
+    tables.mockImplementation((table: string) => queryStub({
+      data: table === 'chat_messages' ? { id: MESSAGE_ID, thread_id: 'thread-1', body: 'Hello' } : null, error: null,
+    }));
+
+    expect((await POST(request({ messageId: MESSAGE_ID, targetLang: 'bm' }))).status).toBe(403);
+    expect(translateMessage).not.toHaveBeenCalled();
+  });
+
+  it.each(['chat_messages', 'chat_message_translations'])('answers 500 when the %s read fails', async (failing) => {
+    tables.mockImplementation((table: string) => {
+      if (table === failing) return queryStub({ data: null, error: { message: 'read failed' } });
+      if (table === 'chat_threads') return queryStub({ data: { id: 'thread-1', customer_id: USER_ID, outlet_id: 'outlet-1' }, error: null });
+      return queryStub({ data: { id: MESSAGE_ID, thread_id: 'thread-1', body: 'Hello' }, error: null });
+    });
+
+    expect((await POST(request({ messageId: MESSAGE_ID, targetLang: 'bm' }))).status).toBe(500);
     expect(translateMessage).not.toHaveBeenCalled();
   });
 
   it('returns a cached translation without calling the LLM again', async () => {
-    serviceFrom.mockImplementation((table: string) => {
+    tables.mockImplementation((table: string) => {
+      if (table === 'chat_threads') return queryStub({ data: { id: 'thread-1', customer_id: USER_ID, outlet_id: 'outlet-1' }, error: null });
       if (table === 'chat_messages') return queryStub({ data: { id: MESSAGE_ID, thread_id: 'thread-1', body: 'Hello' }, error: null });
       if (table === 'chat_message_translations') return queryStub({ data: { translated_text: 'Helo' }, error: null });
       throw new Error(`unexpected table ${table}`);
     });
-    authFrom.mockReturnValue(queryStub({ data: { id: 'thread-1', customer_id: USER_ID, outlet_id: 'outlet-1' }, error: null }));
 
     const response = await POST(request({ messageId: MESSAGE_ID, targetLang: 'bm' }));
     const body = await response.json();
@@ -84,16 +108,12 @@ describe('POST /api/chat/translate', () => {
   });
 
   it('translates, caches, and returns the fresh translation on a cache miss', async () => {
-    serviceFrom.mockImplementation((table: string) => {
+    tables.mockImplementation((table: string) => {
+      if (table === 'chat_threads') return queryStub({ data: { id: 'thread-1', customer_id: USER_ID, outlet_id: 'outlet-1' }, error: null });
       if (table === 'chat_messages') return queryStub({ data: { id: MESSAGE_ID, thread_id: 'thread-1', body: 'Hello, is this available?' }, error: null });
-      if (table === 'chat_message_translations') {
-        const stub = queryStub({ data: null, error: null });
-        stub.upsert = upsert;
-        return stub;
-      }
+      if (table === 'chat_message_translations') return queryStub({ data: null, error: null });
       throw new Error(`unexpected table ${table}`);
     });
-    authFrom.mockReturnValue(queryStub({ data: { id: 'thread-1', customer_id: USER_ID, outlet_id: 'outlet-1' }, error: null }));
     translateMessage.mockResolvedValue('Helo, ini tersedia?');
 
     const response = await POST(request({ messageId: MESSAGE_ID, targetLang: 'bm' }));
@@ -109,12 +129,12 @@ describe('POST /api/chat/translate', () => {
   });
 
   it('refuses with 429 and never calls the LLM once the caller is over the AI limit', async () => {
-    serviceFrom.mockImplementation((table: string) => {
+    tables.mockImplementation((table: string) => {
+      if (table === 'chat_threads') return queryStub({ data: { id: 'thread-1', customer_id: USER_ID, outlet_id: 'outlet-1' }, error: null });
       if (table === 'chat_messages') return queryStub({ data: { id: MESSAGE_ID, thread_id: 'thread-1', body: 'Hello' }, error: null });
       if (table === 'chat_message_translations') return queryStub({ data: null, error: null });
       throw new Error(`unexpected table ${table}`);
     });
-    authFrom.mockReturnValue(queryStub({ data: { id: 'thread-1', customer_id: USER_ID, outlet_id: 'outlet-1' }, error: null }));
     reserveAiQuota.mockResolvedValue(false);
 
     const response = await POST(request({ messageId: MESSAGE_ID, targetLang: 'zh' }));
@@ -125,12 +145,12 @@ describe('POST /api/chat/translate', () => {
   });
 
   it('fails gracefully (not a crash) when the LLM call throws', async () => {
-    serviceFrom.mockImplementation((table: string) => {
+    tables.mockImplementation((table: string) => {
+      if (table === 'chat_threads') return queryStub({ data: { id: 'thread-1', customer_id: USER_ID, outlet_id: 'outlet-1' }, error: null });
       if (table === 'chat_messages') return queryStub({ data: { id: MESSAGE_ID, thread_id: 'thread-1', body: 'Hello' }, error: null });
       if (table === 'chat_message_translations') return queryStub({ data: null, error: null });
       throw new Error(`unexpected table ${table}`);
     });
-    authFrom.mockReturnValue(queryStub({ data: { id: 'thread-1', customer_id: USER_ID, outlet_id: 'outlet-1' }, error: null }));
     translateMessage.mockRejectedValue(new Error('Gemini timed out'));
 
     const response = await POST(request({ messageId: MESSAGE_ID, targetLang: 'zh' }));
@@ -141,12 +161,12 @@ describe('POST /api/chat/translate', () => {
   });
 
   it('explains when personal data was withheld and preserves manual translation', async () => {
-    serviceFrom.mockImplementation((table: string) => {
+    tables.mockImplementation((table: string) => {
+      if (table === 'chat_threads') return queryStub({ data: { id: 'thread-1', customer_id: USER_ID, outlet_id: 'outlet-1' }, error: null });
       if (table === 'chat_messages') return queryStub({ data: { id: MESSAGE_ID, thread_id: 'thread-1', body: 'Call me at 012-3456789' }, error: null });
       if (table === 'chat_message_translations') return queryStub({ data: null, error: null });
       throw new Error(`unexpected table ${table}`);
     });
-    authFrom.mockReturnValue(queryStub({ data: { id: 'thread-1', customer_id: USER_ID, outlet_id: 'outlet-1' }, error: null }));
     translateMessage.mockRejectedValue(new Error('sensitive_data_detected'));
 
     const response = await POST(request({ messageId: MESSAGE_ID, targetLang: 'zh' }));

@@ -34,7 +34,7 @@ export async function GET(request: Request) {
 
   const service = createServiceClient();
   try {
-    const [settlements, fee] = await Promise.all([getVendorSettlements(service, vendorId), getVendorFee(service, vendorId)]);
+    const [settlements, fee] = await Promise.all([getVendorSettlements(supabase, vendorId), getVendorFee(service, vendorId)]);
     return apiOk({ ...settlements, fee });
   } catch (error) {
     console.error('[vendor-settlements] load failed:', error instanceof Error ? error.message : error);

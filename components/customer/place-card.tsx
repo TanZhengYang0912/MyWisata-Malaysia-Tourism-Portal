@@ -96,12 +96,10 @@ export function PlaceCard({ place, productCount, events }: { place: Place; produ
       descriptionLines={2}
       topLeft={events && <PhotoLabel icon={<CalendarDays size={11} className="text-[#ffcc00]" aria-hidden="true" />}>{t("ui.place.cardEventCount", { count: events.count })}</PhotoLabel>}
       photoBottom={events && <div style={{ "--card-edge": edgeColor } as CSSProperties}><PlaceCardEvent event={events.nearest} now={now} /></div>}
-      footer={(
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs font-semibold text-muted-foreground">
-          <span>{entryLabel(place, t)}</span>
-          {productCount > 0 && <span className="text-primary">{t("ui.place.experienceCount", { count: productCount })}</span>}
-        </div>
-      )}
+      footer={<>
+        <span className="text-[13px] font-semibold text-muted-foreground">{entryLabel(place, t)}</span>
+        {productCount > 0 && <span className="text-[13px] font-semibold text-primary">{t("ui.place.experienceCount", { count: productCount })}</span>}
+      </>}
     />
   );
 }

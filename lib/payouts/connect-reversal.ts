@@ -75,6 +75,43 @@ export async function retrieveStripeConnectSnapshot(input: {
 }
 
 /**
+ * Confirms that a withdrawal's recorded transfer is the platform's own, unreversed transfer to
+ * the stored destination. False includes a Stripe error: callers must then leave the withdrawal
+ * unsettled.
+ */
+export async function isPlatformTransferForWithdrawal(input: {
+  withdrawalId: string;
+  amountSen: number;
+  stripeAccountId: string | null;
+  stripeTransferId: string | null;
+}): Promise<boolean> {
+  const { withdrawalId, amountSen, stripeAccountId, stripeTransferId } = input;
+  let confirmed = false;
+  let error: string | null = null;
+  if (withdrawalId && stripeAccountId && stripeTransferId) {
+    try {
+      const transfer = await stripe.transfers.retrieve(stripeTransferId);
+      confirmed = transfer.destination === stripeAccountId
+        && transfer.amount === amountSen
+        && transfer.currency === 'myr'
+        && transfer.metadata?.withdrawal_id === withdrawalId
+        && transfer.reversed === false
+        && transfer.amount_reversed === 0;
+    } catch (err) {
+      error = err instanceof Error ? err.message : String(err);
+    }
+  }
+  if (!confirmed) {
+    log('error', '[connect-reversal] withdrawal transfer not confirmed', {
+      withdrawalId,
+      transferId: stripeTransferId,
+      error,
+    });
+  }
+  return confirmed;
+}
+
+/**
  * Safely reverses a platform-to-connected-account Stripe Transfer when a Connect payout
  * fails, is canceled, or is manually marked failed during reconciliation.
  */

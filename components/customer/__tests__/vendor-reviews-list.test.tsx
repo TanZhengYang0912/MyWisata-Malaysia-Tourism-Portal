@@ -4,6 +4,7 @@ import { findElements, findOne, installTestDom, type TestDocument, type TestElem
 
 const t = (key: string, options?: Record<string, unknown>) => {
   if (key === "ui.reviews.ratingBucketLabel") return `${options?.rating} stars (${options?.reviewCount})`;
+  if (key === "common:format.aside") return `(${options?.text})`;
   if (key === "common:format.total") return `${options?.text} (${options?.total})`;
   return key;
 };
@@ -35,7 +36,7 @@ let requests: { url: URL; answer: (name: string, extra?: Record<string, unknown>
 
 const render = (element: React.ReactElement) => act(async () => { root?.render(element); });
 const button = (label: string) => findOne(container, (element) => element.tagName === "BUTTON" && (element.textContent === label || element.getAttribute("aria-label") === label));
-const hasButton = (label: string) => findElements(container, (element) => element.tagName === "BUTTON" && element.textContent === label).length > 0;
+const hasButton = (label: string) => findElements(container, (element) => element.tagName === "BUTTON" && (element.textContent === label || element.getAttribute("aria-label") === label)).length > 0;
 const click = (label: string) => act(async () => { button(label).click(); });
 const params = (index: number) => Object.fromEntries(requests[index].url.searchParams);
 
@@ -78,6 +79,16 @@ describe("VendorReviewsList", () => {
     expect(requests).toHaveLength(0);
   });
 
+  it("shows each rating filter as number, yellow star, count, under its full name", async () => {
+    await render(vendorList());
+    const filter = button("4 stars (3)");
+    const [star] = findElements(filter, (element) => element.tagName.toLowerCase() === "svg");
+    expect(star.getAttribute("class")).toContain("fill-accent text-accent");
+    expect(star.getAttribute("aria-hidden")).toBe("true");
+    expect(filter.childNodes.indexOf(star)).toBe(1);
+    expect(filter.textContent).toBe("4(3)");
+  });
+
   it("asks for page 1 of the chosen rating in the chosen order", async () => {
     await render(vendorList());
     await click("4 stars (3)");
@@ -87,6 +98,23 @@ describe("VendorReviewsList", () => {
     expect(params(1)).toEqual({ page: "1", pageSize: "6", rating: "4", sort: "highest" });
     await requests[1].answer("Sorted");
     expect(container.textContent).toContain("Body Sorted");
+  });
+
+  it("keeps the query of a reviews address and can leave out the product link and outlet", async () => {
+    await render(vendorList({ reviewsUrl: "/api/outlets/o1/reviews?category=accommodation", hideProductLink: true }));
+    expect(container.textContent).toContain("Lamp");
+    expect(container.textContent).not.toContain("Main");
+    expect(findElements(container, (element) => element.tagName === "A")).toHaveLength(0);
+    await click("ui.reviews.sort.highest");
+    expect(requests[0].url.pathname).toBe("/api/outlets/o1/reviews");
+    expect(params(0)).toEqual({ category: "accommodation", page: "1", pageSize: "6", sort: "highest" });
+  });
+
+  it("does not blame a rating filter when the counted reviews cannot be listed", async () => {
+    await render(vendorList({ reviews: [], ratingBuckets: [{ rating: 5, count: 1 }], totalReviews: 1, rating: 5 }));
+    expect(container.textContent).toContain("ui.reviews.noWrittenReviews");
+    expect(container.textContent).not.toContain("ui.reviews.noReviewsForRating");
+    expect(findElements(container, (element) => element.tagName === "NAV")).toHaveLength(0);
   });
 
   it("sends nothing when the current sort or rating is chosen again", async () => {
@@ -174,10 +202,16 @@ describe("ActivityReviews", () => {
     expect(findOne(container, (element) => element.hasAttribute("data-sort")).getAttribute("data-sort")).toBe("newest");
   });
 
-  it("offers Write a review unless the page turns it off", async () => {
-    await render(activityReviews());
-    expect(button("ui.reviews.writeReview")).toBeDefined();
-    await render(activityReviews({ canWrite: false }));
-    expect(container.textContent).not.toContain("ui.reviews.writeReview");
+  it("has no review button or form for any viewer", async () => {
+    for (const [state, canReview] of [["signed_out", false], ["eligible", true], ["not_purchased", false], ["already_reviewed", false]] as const) {
+      await act(async () => root?.unmount());
+      root = createRoot(container as unknown as HTMLElement);
+      requests = [];
+      await render(activityReviews());
+      await requests[0].answer("Preview", { viewer: { state, canReview, orderItemId: canReview ? "i1" : null } });
+      expect(container.textContent).toContain("Body Preview");
+      expect(container.textContent).not.toContain("ui.reviews.writeReview");
+      expect(findElements(container, (element) => element.tagName === "FORM")).toHaveLength(0);
+    }
   });
 });

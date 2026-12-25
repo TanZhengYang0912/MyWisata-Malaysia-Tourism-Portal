@@ -11,7 +11,6 @@ import { LinkIcon } from '@solar-icons/react/linear/link';
 import { ShieldCheckIcon } from '@solar-icons/react/linear/shield-check';
 import { useAuth } from '@/hooks/use-auth';
 import ProductMediaUploader from '@/components/vendor/product-media-uploader';
-import VendorProfileGalleryManager from '@/components/vendor/vendor-profile-gallery-manager';
 import VendorOnboardingDocumentsPanel from '@/components/vendor/vendor-onboarding-documents-panel';
 import AiWritingAssistant from '@/components/vendor/ai-writing-assistant';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -444,7 +443,6 @@ export default function VendorProfilePage() {
                   </div>
                 </div>
               </section>
-              <VendorProfileGalleryManager vendorId={vendorId || ''} />
           </UnderlineSectionTabsContent>
 
           <UnderlineSectionTabsContent value="storefront" className="vp-panel-enter min-w-0 space-y-5">

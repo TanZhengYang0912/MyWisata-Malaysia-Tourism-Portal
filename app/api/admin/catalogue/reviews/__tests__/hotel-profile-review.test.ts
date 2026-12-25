@@ -91,4 +91,13 @@ describe("admin review of hotel profiles", () => {
     state.rpcError = { message: "catalogue_item_not_pending" };
     expect((await review("approve")).status).toBe(409);
   });
+
+  it("answers 403 SELF_DEALING for an item from the reviewer's own vendor", async () => {
+    state.rpcError = { message: "self_dealing" };
+    const response = await review("approve");
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "SELF_DEALING", message: "You cannot review or change items from a vendor you own or manage." },
+    });
+  });
 });

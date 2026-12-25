@@ -122,7 +122,7 @@ describe('POST /api/checkout/prepare with free_reservation', () => {
       },
     ]);
     mocks.unitPrice.mockReturnValue(0);
-    mocks.cartTotals.mockReturnValue({ subtotal: 0, discount: 0, total: 0 });
+    mocks.cartTotals.mockReturnValue({ subtotal: 0, discount: 0, total: 0, vouchers: [] });
     mocks.rpc.mockImplementation((name: string) => {
       if (name === 'reserve_guest_rate_limit') {
         return Promise.resolve({ data: true, error: null });

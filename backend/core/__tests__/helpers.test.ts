@@ -76,10 +76,10 @@ describe("cartTotals", () => {
 
   it("applies a valid voucher discount to total", () => {
     const voucher: Voucher = { id: "v1", code: "TEST", type: "percent", value: 10, minSpend: 0, usageCap: 10, usageCount: 0, expiresAt: "2026-12-31" };
-    const totals = cartTotals([{ activityId: "a1", variantId: "adult", qty: 1 }], [activity], voucher, now);
+    const totals = cartTotals([{ activityId: "a1", variantId: "adult", qty: 1 }], [activity], [voucher], now);
     expect(totals.discount).toBe(10);
     expect(totals.total).toBe(90);
-    expect(totals.voucherError).toBeUndefined();
+    expect(totals.vouchers[0].problem).toBeUndefined();
   });
 
   it("limits vendor and outlet voucher discounts to matching cart lines", () => {
@@ -93,7 +93,7 @@ describe("cartTotals", () => {
     const totals = cartTotals([
       { activityId: "a1", variantId: "adult", outletId: "o1", qty: 1 },
       { activityId: "b1", variantId: "adult", outletId: "outlet-b", qty: 1 },
-    ], [vendorA, vendorB], voucher, now);
+    ], [vendorA, vendorB], [voucher], now);
 
     expect(totals.subtotal).toBe(200);
     expect(totals.discount).toBe(10);
@@ -111,7 +111,7 @@ describe("cartTotals", () => {
     const totals = cartTotals([
       { activityId: "a1", variantId: "adult", outletId: "o1", qty: 1 },
       { activityId: "b1", variantId: "adult", outletId: "o1", qty: 1 },
-    ], [eligible, other], voucher, now);
+    ], [eligible, other], [voucher], now);
 
     expect(totals.discount).toBe(10);
     expect(totals.total).toBe(190);
@@ -128,18 +128,97 @@ describe("cartTotals", () => {
     const totals = cartTotals([
       { activityId: "a1", variantId: "adult", outletId: "o1", qty: 1 },
       { activityId: "b1", variantId: "adult", outletId: "outlet-b", qty: 1 },
-    ], [vendorA, vendorB], voucher, now);
+    ], [vendorA, vendorB], [voucher], now);
 
-    expect(totals.voucherError).toBeDefined();
+    expect(totals.vouchers[0].problem).toBeDefined();
     expect(totals.discount).toBe(0);
   });
 
   it("surfaces an error and skips discount for an invalid voucher", () => {
     const voucher: Voucher = { id: "v2", code: "EXP", type: "fixed", value: 5, minSpend: 0, usageCap: 10, usageCount: 0, expiresAt: "2026-01-01" };
-    const totals = cartTotals([{ activityId: "a1", variantId: "adult", qty: 1 }], [activity], voucher, now);
+    const totals = cartTotals([{ activityId: "a1", variantId: "adult", qty: 1 }], [activity], [voucher], now);
     expect(totals.discount).toBe(0);
     expect(totals.total).toBe(100);
-    expect(totals.voucherError).toBeDefined();
+    expect(totals.vouchers[0].problem).toBeDefined();
+  });
+});
+
+describe("several vouchers", () => {
+  const productA = { ...activity, vendorId: "vendor-a" } as Activity;
+  const productB = { ...activity, id: "b1", outletId: "outlet-b", vendorId: "vendor-b", price: 50 } as Activity;
+  const lineA = { activityId: "a1", variantId: "adult", outletId: "o1", qty: 1 };
+  const lineB = { activityId: "b1", variantId: "adult", outletId: "outlet-b", qty: 1 };
+  const make = (id: string, rest: Partial<Voucher>): Voucher => ({
+    id, code: id.toUpperCase(), type: "fixed", value: 10, minSpend: 0, usageCap: 10, usageCount: 0, expiresAt: "2026-12-31", ...rest,
+  });
+  const forA = (value: number, rest: Partial<Voucher> = {}) => make("va", { vendorId: "vendor-a", value, ...rest });
+  const platform = (value: number, rest: Partial<Voucher> = {}) => make("plat", { value, platformCap: value, ...rest });
+  const price = (vouchers: Voucher[], lines = [lineA, lineB]) => cartTotals(lines, [productA, productB], vouchers, now);
+  const discounts = (totals: ReturnType<typeof price>) => totals.vouchers.map((entry) => entry.discount);
+
+  it("takes vendor vouchers first, then the platform voucher", () => {
+    const totals = price([forA(10), make("vb", { vendorId: "vendor-b", type: "percent", value: 10 }), platform(20, { minSpend: 100 })]);
+    expect(discounts(totals)).toEqual([10, 5, 20]);
+    expect(totals).toMatchObject({ subtotal: 150, discount: 35, total: 115 });
+  });
+
+  it("works out the platform percentage on what is left", () => {
+    const totals = price([forA(50), platform(10, { type: "percent", platformCap: 100 })]);
+    expect(discounts(totals)).toEqual([50, 10]);
+    expect(totals.total).toBe(90);
+  });
+
+  it("checks the platform minimum on what is left", () => {
+    const totals = price([forA(60), platform(20, { minSpend: 100 })]);
+    expect(totals.vouchers[1]).toMatchObject({ discount: 0, problem: { code: "minSpend", missingRm: 10 } });
+    expect(totals.total).toBe(90);
+  });
+
+  it("gives the same total in any order", () => {
+    const totals = price([platform(20, { minSpend: 100 }), make("vb", { vendorId: "vendor-b", type: "percent", value: 10 }), forA(10)]);
+    expect(totals.vouchers.map((entry) => entry.voucher.id)).toEqual(["plat", "vb", "va"]);
+    expect(discounts(totals)).toEqual([20, 5, 10]);
+    expect(totals.total).toBe(115);
+  });
+
+  it.each([
+    ["vendor", forA(10), make("vz", { vendorId: "vendor-a", value: 5 })],
+    ["platform", platform(10), { ...platform(5), id: "plat-z" }],
+  ])("refuses a second %s voucher", (_kind, first, second) => {
+    const totals = price([first, second]);
+    expect(totals.vouchers[0].problem).toBeUndefined();
+    expect(totals.vouchers[1]).toMatchObject({ discount: 0, problem: { code: "duplicate" } });
+    expect(totals.total).toBe(140);
+  });
+
+  it("never lets vouchers cover the whole order", () => {
+    const totals = price([forA(100)], [lineA]);
+    expect(totals.vouchers[0]).toMatchObject({ discount: 0, problem: { code: "coversOrder" } });
+    expect(totals.total).toBe(100);
+  });
+
+  it("lets one vendor reach RM0 when something is left to pay", () => {
+    const totals = price([forA(100)]);
+    expect(totals.vouchers[0].problem).toBeUndefined();
+    expect(totals.total).toBe(50);
+  });
+
+  it("ignores a voucher with no matching item", () => {
+    const totals = price([make("vb", { vendorId: "vendor-b" })], [lineA]);
+    expect(totals.vouchers[0]).toMatchObject({ discount: 0, problem: { code: "noItems" } });
+  });
+
+  it("asks for more pieces when a buy-two-get-one has too few", () => {
+    const totals = price([forA(0, { type: "bogo", buyQuantity: 2, freeQuantity: 1 })]);
+    expect(totals.vouchers[0]).toMatchObject({ discount: 0, problem: { code: "needMore" } });
+  });
+
+  it.each([
+    ["usedUp", { usageCount: 10 }],
+    ["expired", { expiresAt: "2026-01-01" }],
+    ["unavailable", { value: -1 }],
+  ])("names the problem %s", (code, rest) => {
+    expect(price([forA(10, rest)]).vouchers[0].problem).toEqual({ code });
   });
 });
 
@@ -180,7 +259,7 @@ describe("selected outlet pricing", () => {
     const line={activityId:"a1",variantId:"adult",outletId:"o2",qty:2};
     expect(resolveCartLinePrice(offered,line,{now,productIds:["a1"]})).toEqual({available:true,unitPrice:20});
     const voucher:Voucher={id:"v",code:"TEST",type:"percent",value:10,minSpend:0,usageCap:10,usageCount:0,expiresAt:"2030-01-01",outletId:"o2"};
-    expect(cartTotals([line],[offered],voucher,now)).toMatchObject({subtotal:40,discount:4,total:36});
+    expect(cartTotals([line],[offered],[voucher],now)).toMatchObject({subtotal:40,discount:4,total:36});
   });
   it("does not substitute another outlet or treat an invalid price as free", () => {
     expect(resolveCartLinePrice(offered,{activityId:"a1",variantId:"adult",outletId:"missing",qty:1},{now,productIds:[]})).toEqual({available:false,reason:"outlet_unavailable"});

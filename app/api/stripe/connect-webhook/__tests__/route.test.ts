@@ -38,6 +38,52 @@ vi.mock('next/headers', () => ({
 
 import { POST } from '../route';
 
+const metadataWithdrawalId = '11111111-1111-4111-8111-111111111111';
+const matchingTransfer = {
+  id: 'tr_1',
+  destination: 'acct_1',
+  amount: 10000,
+  currency: 'myr',
+  metadata: { withdrawal_id: metadataWithdrawalId },
+  reversed: false,
+  amount_reversed: 0,
+};
+
+function mockMetadataPayout(rowOverrides: Record<string, unknown> = {}, type = 'payout.paid') {
+  mocks.constructEvent.mockReturnValue({
+    id: 'evt_meta_1',
+    type,
+    account: 'acct_1',
+    data: { object: { id: 'po_missing', amount: 10000, currency: 'myr', metadata: { withdrawal_id: metadataWithdrawalId } } },
+  });
+  const byPayoutId = vi.fn().mockResolvedValue({ data: null, error: null });
+  const byWithdrawalId = vi.fn().mockResolvedValue({
+    data: {
+      id: metadataWithdrawalId, user_id: 'u_test', amount: 100, status: 'processing',
+      stripe_transfer_id: 'tr_1', stripe_payout_id: null, destination_provider_reference: 'acct_1',
+      ...rowOverrides,
+    },
+    error: null,
+  });
+  mocks.get.mockReturnValue({
+    select: vi.fn(() => ({
+      eq: vi.fn((col: string) => ({
+        maybeSingle: col === 'stripe_payout_id' ? byPayoutId : byWithdrawalId,
+      })),
+    })),
+  });
+}
+
+async function expectQueuedWithoutSettlement() {
+  const response = await POST(request());
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ received: true, queuedForRecovery: true });
+  expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual(['enqueue_connect_payout_recovery_event']);
+  expect(mocks.transfersCreateReversal).not.toHaveBeenCalled();
+  expect(mocks.enqueueWithdrawalEmail).not.toHaveBeenCalled();
+}
+
 function request() {
   return new Request('http://localhost/api/stripe/connect-webhook', {
     method: 'POST',
@@ -127,39 +173,81 @@ describe('POST /api/stripe/connect-webhook', () => {
   });
 
   it('reconciles via payout.metadata.withdrawal_id when stripe_payout_id is not yet attached', async () => {
-    const fallbackId = '11111111-1111-4111-8111-111111111111';
-    mocks.constructEvent.mockReturnValue({
-      id: 'evt_meta_1',
-      type: 'payout.paid',
-      account: 'acct_1',
-      data: { object: { id: 'po_missing', amount: 10000, currency: 'myr', metadata: { withdrawal_id: fallbackId } } },
-    });
-    const byPayoutId = vi.fn().mockResolvedValue({ data: null, error: null });
-    const byWithdrawalId = vi.fn().mockResolvedValue({
-      data: { id: fallbackId, user_id: 'u_test', amount: 100, status: 'processing', stripe_transfer_id: 'tr_1', stripe_payout_id: null, destination_provider_reference: 'acct_1' },
-      error: null,
-    });
-    mocks.get.mockReturnValue({
-      select: vi.fn(() => ({
-        eq: vi.fn((col: string) => ({
-          maybeSingle: col === 'stripe_payout_id' ? byPayoutId : byWithdrawalId,
-        })),
-      })),
-    });
+    mockMetadataPayout();
+    mocks.transfersRetrieve.mockResolvedValue(matchingTransfer);
 
     const response = await POST(request());
 
     expect(response.status).toBe(200);
     expect(mocks.rpc).toHaveBeenCalledWith('attach_missing_stripe_connect_payout_id', {
-      p_withdrawal_id: fallbackId,
+      p_withdrawal_id: metadataWithdrawalId,
       p_payout_id: 'po_missing',
       p_transfer_id: null,
     });
     expect(mocks.rpc).toHaveBeenCalledWith('complete_withdrawal_payout', {
-      p_withdrawal_id: fallbackId,
+      p_withdrawal_id: metadataWithdrawalId,
       p_payout_id: 'po_missing',
       p_status: 'paid',
     });
+  });
+
+  it.each(['payout.paid', 'payout.failed', 'payout.canceled'])('queues %s matched only by metadata when the withdrawal has no transfer id', async (type) => {
+    mockMetadataPayout({ stripe_transfer_id: null }, type);
+
+    await expectQueuedWithoutSettlement();
+    expect(mocks.transfersRetrieve).not.toHaveBeenCalled();
+  });
+
+  it('queues a payout matched only by metadata when the withdrawal has no stored destination', async () => {
+    mockMetadataPayout({ destination_provider_reference: null });
+    mocks.transfersRetrieve.mockResolvedValue(matchingTransfer);
+
+    await expectQueuedWithoutSettlement();
+  });
+
+  it.each([
+    ['destination', { destination: 'acct_2' }],
+    ['amount', { amount: 9999 }],
+    ['currency', { currency: 'usd' }],
+    ['withdrawal metadata', { metadata: { withdrawal_id: '22222222-2222-4222-8222-222222222222' } }],
+    ['metadata presence', { metadata: {} }],
+    ['reversed state', { reversed: true, amount_reversed: 10000 }],
+    ['partly reversed amount', { amount_reversed: 1 }],
+  ])('queues paid and failed payouts matched only by metadata when the transfer differs in %s', async (_field, override) => {
+    mocks.transfersRetrieve.mockResolvedValue({ ...matchingTransfer, ...override });
+    mockMetadataPayout();
+    await expectQueuedWithoutSettlement();
+
+    mocks.rpc.mockClear();
+    mockMetadataPayout({}, 'payout.failed');
+    await expectQueuedWithoutSettlement();
+  });
+
+  it('queues a payout matched only by metadata when Stripe cannot return the transfer', async () => {
+    mockMetadataPayout({}, 'payout.failed');
+    mocks.transfersRetrieve.mockRejectedValue(new Error('Stripe unavailable'));
+
+    await expectQueuedWithoutSettlement();
+  });
+
+  it('queues the payout when another process stored a payout id first', async () => {
+    mocks.transfersRetrieve.mockResolvedValue(matchingTransfer);
+    mockMetadataPayout({}, 'payout.failed');
+    mocks.rpc.mockImplementation(async (name: string) => ({ data: name !== 'attach_missing_stripe_connect_payout_id', error: null }));
+
+    const response = await POST(request());
+
+    expect(await response.json()).toMatchObject({ received: true, queuedForRecovery: true });
+    expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual(['attach_missing_stripe_connect_payout_id', 'enqueue_connect_payout_recovery_event']);
+    expect(mocks.transfersCreateReversal).not.toHaveBeenCalled();
+  });
+
+  it('settles a payout matched by its stored payout id without reading the transfer', async () => {
+    const response = await POST(request());
+
+    expect(response.status).toBe(200);
+    expect(mocks.transfersRetrieve).not.toHaveBeenCalled();
+    expect(mocks.rpc).toHaveBeenCalledWith('complete_withdrawal_payout', expect.objectContaining({ p_status: 'paid' }));
   });
 
   it('queues unmatched payout events for recovery instead of silently acknowledging', async () => {

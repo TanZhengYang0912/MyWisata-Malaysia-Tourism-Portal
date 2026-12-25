@@ -6,7 +6,7 @@ const read = (file: string) => readFileSync(resolve(process.cwd(), file), "utf8"
 
 describe("reference price purchase surfaces", () => {
   it("uses the shared reference display throughout cart and checkout", () => {
-    const cart = read("app/customer/cart/page.tsx");
+    const cart = ["cart-line", "cart-bar"].map((file) => read(`app/customer/cart/${file}.tsx`)).join("\n");
     const checkout = read("app/customer/checkout/page.tsx");
 
     expect(cart).toContain('from "@/components/shared/reference-price"');

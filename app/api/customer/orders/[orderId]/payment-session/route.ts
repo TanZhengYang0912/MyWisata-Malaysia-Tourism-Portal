@@ -83,9 +83,8 @@ export async function GET(request: Request, { params }: RouteContext) {
   }
 
   try {
-    const service = createServiceClient();
     const now = new Date().toISOString();
-    const { data: checkout, error: checkoutError } = await service
+    const { data: checkout, error: checkoutError } = await access.db
       .from('checkout_sessions')
       .select('id,user_id,order_id,payment_method,status,currency,total_amount,expires_at')
       .eq('order_id', orderId)
@@ -99,7 +98,7 @@ export async function GET(request: Request, { params }: RouteContext) {
     if (!checkout) return unavailable('expired');
 
     const session = checkout as CheckoutSessionRow;
-    const { data: payment, error: paymentError } = await service
+    const { data: payment, error: paymentError } = await access.db
       .from('payments')
       .select('provider,provider_payment_id,status,amount')
       .eq('order_id', orderId)
@@ -244,7 +243,7 @@ export async function POST(request: Request, { params }: RouteContext) {
 
   try {
     const service = createServiceClient();
-    const { data: checkout, error: checkoutError } = await service
+    const { data: checkout, error: checkoutError } = await access.db
       .from('checkout_sessions')
       .select('id,user_id,order_id,payment_method,status,currency,total_amount,expires_at')
       .eq('order_id', orderId)
@@ -285,7 +284,7 @@ export async function POST(request: Request, { params }: RouteContext) {
       await stampProviderSessionExpired(service, closedPaymentId);
       return privateCheckoutJson({ data: { canReviewCart: true }, error: null });
     }
-    const { data: payment, error: paymentError } = await service
+    const { data: payment, error: paymentError } = await access.db
       .from('payments')
       .select('id,provider,provider_payment_id,status,amount')
       .eq('order_id', orderId)

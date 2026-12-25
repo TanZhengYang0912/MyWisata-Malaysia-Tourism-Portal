@@ -39,7 +39,7 @@ describe("customer vendor card reuse", () => {
 
   it("uses the shared CardFrame with locations and open state, and no description, distance or drawer", () => {
     expect(sharedCardSource).toContain("<CardFrame");
-    expect(sharedCardSource).toContain("<CardLocationStatus");
+    expect(sharedCardSource).toContain("<CardStatus");
     expect(sharedCardSource).not.toContain("ExpandCard");
     expect(sharedCardSource).not.toContain("distanceLabel");
     expect(sharedCardSource).not.toContain("description={");

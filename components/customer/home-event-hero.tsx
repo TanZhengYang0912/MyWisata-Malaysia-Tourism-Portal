@@ -6,6 +6,7 @@ import { CalendarDays, MapPin } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { LocalizedContent } from "@/components/customer/localized-content";
+import { buttonVariants } from "@/components/ui/button";
 import { getState } from "@/lib/demo-map/data";
 import { localizeMalaysiaState } from "@/lib/i18n/malaysia-states";
 import { isOptimizableImageUrl, storageImageLoader } from "@/lib/storage/optimizable-image";
@@ -188,6 +189,9 @@ export function HomeEventHero({ campaigns }: { campaigns: FilledHomeEvent[] }) {
                 </span>
               )}
             </div>
+          </div>
+          <div className="mt-5 animate-[home-part-in_.75s_cubic-bezier(.2,.8,.2,1)_both] [animation-delay:210ms] motion-reduce:animate-none">
+            <Link href={eventHref} className={buttonVariants({ variant: "onDark", className: "pointer-events-auto" })}>{t("ui.home.eventHero.visitEvent")}</Link>
           </div>
         </div>
       </div>

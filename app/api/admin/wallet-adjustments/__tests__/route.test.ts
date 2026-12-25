@@ -192,4 +192,23 @@ describe('POST /api/admin/wallet-adjustments', () => {
     expect(replayed.status).toBe(200);
     expect(mocks.enqueueUserTransactionEmail).not.toHaveBeenCalled();
   });
+
+  it('answers 403 SELF_DEALING when the wallet belongs to the actor', async () => {
+    mocks.serviceRpc.mockResolvedValueOnce({ data: null, error: { message: 'self_dealing' } });
+
+    const response = await POST(request({
+      userId: '11111111-1111-4111-8111-111111111111',
+      bucket: 'topup',
+      direction: 'credit',
+      amountSen: 5000,
+      reason: 'Refunded duplicate wallet top-up.',
+      requestId: '44444444-4444-4444-8444-444444444444',
+    }));
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: 'SELF_DEALING', message: 'You cannot adjust your own wallet. Ask another Super Admin to do it.' },
+    });
+    expect(mocks.enqueueUserTransactionEmail).not.toHaveBeenCalled();
+  });
 });

@@ -520,7 +520,7 @@ export async function loadCustomerActivePassOverview(
     if (refundPausedOrderIds.has(item.order_id)) continue;
     const outlet = relation(item.outlets);
     const vendor = relation(outlet?.vendors) ?? relation(item.vendors);
-    if (!outlet?.name || outlet.status !== "active" || !vendor?.name || (vendor.status && vendor.status !== "approved")) continue;
+    if (!outlet?.name || outlet.status !== "active" || !vendor?.name || (vendor.status && !["approved", "suspended"].includes(vendor.status))) continue;
     overviewItems.push({
       key: `retail_pickup:${item.id}`,
       kind: "retail_pickup",
@@ -615,7 +615,8 @@ export async function resolveCustomerPassAtStation(
   if (userError || vendorError) {
     throw new CustomerPassAggregatorError("DB_ERROR", "Unable to verify customer pass", 500);
   }
-  if (!vendorRow?.name || vendorRow.status !== "approved") {
+  // A suspended vendor still hands over paid orders; its vouchers are left out below.
+  if (!vendorRow?.name || !["approved", "suspended"].includes(vendorRow.status)) {
     throw new CustomerPassAggregatorError("FORBIDDEN", "This merchant is not available for redemptions", 403);
   }
 
@@ -729,7 +730,7 @@ export async function resolveCustomerPassAtStation(
       .eq("id", scope.outletId)
       .eq("vendor_id", scope.vendorId)
       .maybeSingle(),
-    orderScope || !userId
+    orderScope || !userId || vendorRow.status !== "approved"
       ? Promise.resolve({ data: [], error: null })
       : serviceDb
         .from("customer_voucher_claims")

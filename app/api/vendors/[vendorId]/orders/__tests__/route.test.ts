@@ -132,7 +132,7 @@ describe('GET vendor orders by orderId', () => {
     expect(mocks.select).toHaveBeenCalledWith(expect.stringContaining('stay_details'), expect.anything());
     expect(mocks.select).toHaveBeenCalledWith(expect.stringContaining('categories(slug)'), expect.anything());
     expect(mocks.from).toHaveBeenCalledWith('orders');
-    expect(mocks.authorizeVendor).toHaveBeenCalledWith(VENDOR_ID, undefined, { requireApproved: true });
+    expect(mocks.authorizeVendor).toHaveBeenCalledWith(VENDOR_ID, undefined, { requireApproved: true, allowSuspended: true });
   });
 
   it('filters by whole Malaysia calendar days so orders on the end date are included', async () => {

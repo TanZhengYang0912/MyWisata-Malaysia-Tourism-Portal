@@ -61,4 +61,13 @@ describe('Admin stall changes', () => {
     await PATCH(req(data), context);
     expect(mocks.revalidate).not.toHaveBeenCalled();
   });
+  it('answers 403 SELF_DEALING for a stall of the actor\'s own vendor', async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { message: 'self_dealing' } });
+    const response = await PATCH(req(data), context);
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: 'SELF_DEALING', message: 'You cannot review or change items from a vendor you own or manage.' },
+    });
+    expect(mocks.process).not.toHaveBeenCalled();
+  });
 });

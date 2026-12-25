@@ -42,6 +42,8 @@ describe("Event Featured Partners", () => {
     expect(markup).toContain("Heritage Market · George Town");
     expect(markup).toMatch(/<a [^>]*href="\/customer\/vendors\/partner-1"[^>]*data-card-link=""/);
     expect(markup).not.toContain("ui.vendor.locationCount");
+    expect(markup).not.toContain("ui.search.localPartner");
+    expect(markup).not.toContain("lucide-calendar-days");
     expect(markup).not.toContain("A local craft vendor.");
     expect(markup).not.toContain('aria-haspopup="dialog"');
   });

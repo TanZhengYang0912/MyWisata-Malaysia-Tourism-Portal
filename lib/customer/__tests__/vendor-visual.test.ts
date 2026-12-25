@@ -26,6 +26,15 @@ describe("getVendorVisual", () => {
     });
   });
 
+  it("accepts a Wikimedia logo, but not a Wikimedia cover or a lookalike host", () => {
+    const logo = "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a0/Shop.jpg/330px-Shop.jpg";
+    expect(getVendorVisual({ name: "Ghee Hiang", coverUrl: logo, logoUrl: logo })).toMatchObject({ coverUrl: null, logoUrl: logo });
+    expect(getVendorVisual({ name: "Ghee Hiang", logoUrl: "https://upload.wikimedia.org/a.png" }).logoUrl).toBe("https://upload.wikimedia.org/a.png");
+    for (const logoUrl of ["https://upload.wikimedia.org.evil.test/a.png", "http://upload.wikimedia.org/a.png", "https://evil.test/https://upload.wikimedia.org/a.png"]) {
+      expect(getVendorVisual({ name: "Ghee Hiang", logoUrl }).logoUrl).toBeNull();
+    }
+  });
+
   it("accepts curated local vendor assets but not arbitrary local customer images", () => {
     // Note: Since we are not actually running in Next.js, process.env.NEXT_PUBLIC_SUPABASE_URL might be undefined
     // If it's undefined, vendorImageUrl will prepend "/storage/v1/object/public/vendor-images/".

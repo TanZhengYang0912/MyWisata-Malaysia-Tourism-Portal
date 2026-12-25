@@ -9,8 +9,8 @@ import { Pagination } from "@/components/shared/pagination";
 
 export const ARROW_CLASS = "inline-flex h-10 w-8 items-center justify-center text-primary transition-[color,transform] duration-150 hover:text-accent active:scale-[0.85] active:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:text-primary/20 disabled:active:scale-100";
 // From 1360px the arrows sit outside the cards at the photo's middle: one card is (100cqw - 5rem) / 4 wide and its photo is
-// --cc-photo-aspect (width / height, 1.3 unless the caller's cards are another shape).
-const SIDE_ARROW_CLASS = "min-[1360px]:absolute min-[1360px]:top-[calc((100cqw-5rem)/4/var(--cc-photo-aspect,1.3)/2)] min-[1360px]:-translate-y-1/2";
+// --cc-photo-aspect (width / height, square unless the caller's cards are another shape).
+const SIDE_ARROW_CLASS = "min-[1360px]:absolute min-[1360px]:top-[calc((100cqw-5rem)/4/var(--cc-photo-aspect,1)/2)] min-[1360px]:-translate-y-1/2";
 // Above 8 pages the dot row would crowd narrow viewports, so switch to the centered editorial pager.
 const MAX_WORM_DOTS = 8;
 const WINDOW_THRESHOLD = 16;
@@ -20,7 +20,7 @@ type CardCarouselProps = {
   label: string;
   /** Called once a page has stayed put for 300ms (and on mount): first visible index and how many fit on a page. */
   onPageView?: (firstIndex: number, perPage: number) => void;
-  /** The cards' photo width / height, so the side arrows sit at its middle. Left out: 1.3 (CardFrame). */
+  /** The cards' photo width / height, so the side arrows sit at its middle. Left out: square (CardFrame's tile). */
   photoAspect?: number;
 } & (
   | { children: ReactNode[]; itemCount?: never; renderItem?: never; itemKey?: never }

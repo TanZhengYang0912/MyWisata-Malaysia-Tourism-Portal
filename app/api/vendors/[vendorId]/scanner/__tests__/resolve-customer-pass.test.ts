@@ -667,4 +667,19 @@ describe("POST /api/vendors/[vendorId]/scanner/resolve — unified customer pass
       errorSpy.mockRestore();
     }
   });
+
+  it.each([["approved", ["retail_pickup", "voucher"]], ["suspended", ["retail_pickup"]]])("for a %s vendor resolves %j", async (status, kinds) => {
+    mocks.from.mockImplementation((table: string) => {
+      if (table === "vendors") return query({ id: vendorId, name: "Grocery Vendor", status, kind: "standard" });
+      if (table === "outlets") return query({ id: outletId, name: "Main Gate", status: "active", vendor_id: vendorId });
+      if (table === "order_items") return query([{ id: retailOrderItemId, order_id: orderIdA, vendor_id: vendorId, outlet_id: outletId, product_name: "Tea", variant_name: null, quantity: 1, fulfil_status: "pending", retail_qr_scanned_at: null, products: { requires_booking: false, product_type: "product", categories: { slug: "retail" } } }]);
+      if (table === "customer_voucher_claims") return query([{ id: "claim-1", status: "claimed", expires_at: null, vouchers: { id: "voucher-1", vendor_id: vendorId, outlet_id: null, code: "RM5", name: "RM5 off", voucher_type: "fixed", discount_value: 5, valid_from: null, valid_until: null, redemption_mode: "in_store", is_active: true, review_status: "approved" } }]);
+      return query([]);
+    });
+
+    const response = await resolveScan({ rawValue: issueCustomerPassToken(customerUserId, { secret: passSecret }).token, outletId });
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).data.items.map((item: { kind: string }) => item.kind)).toEqual(kinds);
+  });
 });

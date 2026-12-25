@@ -12,7 +12,7 @@ describe("partner vendor card sizing contract", () => {
   });
 
   it("keeps the vendor grids stretched across each responsive row", () => {
-    expect(searchSource).toContain("grid grid-cols-2 items-stretch gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4");
+    expect(searchSource).toContain("grid items-stretch grid-cols-2 gap-x-3.5 gap-y-6 lg:grid-cols-4 lg:gap-x-6 lg:gap-y-7");
   });
 
   it("shows no Featured or verified label on partner cards", () => {

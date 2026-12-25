@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ getUser: vi.fn(), from: vi.fn() }));
+const mocks = vi.hoisted(() => ({ getUser: vi.fn(), from: vi.fn(), serviceFrom: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn(async () => ({ auth: { getUser: mocks.getUser }, from: mocks.from })) }));
-vi.mock("@/lib/supabase/service", () => ({ createServiceClient: vi.fn(() => ({ from: mocks.from })) }));
+vi.mock("@/lib/supabase/service", () => ({ createServiceClient: vi.fn(() => ({ from: mocks.serviceFrom })) }));
 
 import { GET } from "../route";
 import { verifyTicketPassToken } from "@/lib/tickets/tokens";
@@ -23,6 +23,7 @@ function query(data: unknown, error: { code: string; message: string } | null = 
 describe("GET customer order QR passes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.serviceFrom.mockImplementation((table: string) => mocks.from(table));
     mocks.getUser.mockResolvedValue({ data: { user: { id: "customer-1" } }, error: null });
     mocks.from.mockImplementation((table: string) => {
       if (table === "orders") return query({ id: "1d4057cf-c821-4b05-a454-61dbdc42d32c", status: "paid", user_id: "customer-1" });
@@ -82,6 +83,41 @@ describe("GET customer order QR passes", () => {
 
     expect(response.status).toBe(200);
     expect(json.data.tickets).toEqual([]);
+  });
+
+  describe("when the customer can no longer read the vendor row", () => {
+    const hiddenVendorTicket = {
+      id: "booking-1", status: "confirmed",
+      order_items: { outlet_id: "outlet-1", vendor_id: "vendor-a", products: { requires_booking: true }, outlets: { id: "outlet-1", name: "North Outlet", vendor_id: "vendor-a", vendors: null } },
+      ticket_passes: { id: "pass-1", policy: "single_entry", entry_limit: 1, entries_used: 0, status: "active", valid_from: null, valid_until: null },
+    };
+    const load = () => GET(new Request("http://localhost"), { params: Promise.resolve({ orderId: "1d4057cf-c821-4b05-a454-61dbdc42d32c" }) });
+    beforeEach(() => {
+      mocks.from.mockImplementation((table: string) => {
+        if (table === "orders") return query({ id: "1d4057cf-c821-4b05-a454-61dbdc42d32c", status: "paid", user_id: "customer-1" });
+        return query(table === "bookings" ? [hiddenVendorTicket] : []);
+      });
+    });
+
+    it("still issues the paid ticket with the outlet and vendor names", async () => {
+      const outlets = query([{ id: "outlet-1", name: "North Outlet", vendor_id: "vendor-a", vendors: { id: "vendor-a", name: "Vendor A" } }]);
+      mocks.serviceFrom.mockImplementation((table: string) => table === "outlets" ? outlets : query(table === "ticket_pickup_codes" ? [{ ticket_pass_id: "pass-1", code: "TABCDEFGHJK" }] : []));
+      const response = await load();
+      expect(response.status).toBe(200);
+      expect((await response.json()).data.tickets[0]).toMatchObject({ bookingId: "booking-1", vendorName: "Vendor A", outletName: "North Outlet", ticketCode: "T-ABCDE-FGHJK" });
+      expect(outlets.in).toHaveBeenCalledWith("id", ["outlet-1"]);
+    });
+
+    it("reports a failed name lookup instead of an empty ticket list", async () => {
+      mocks.serviceFrom.mockImplementation((table: string) => table === "outlets" ? query(null, { code: "XX000", message: "unavailable" }) : query([]));
+      expect((await load()).status).toBe(500);
+    });
+
+    it("never reads names for another customer's order", async () => {
+      mocks.from.mockImplementation(() => query(null));
+      expect((await load()).status).toBe(404);
+      expect(mocks.serviceFrom).not.toHaveBeenCalled();
+    });
   });
 
   it("issues the existing ticket QR and pickup code for a paid slotless admission", async () => {
@@ -288,6 +324,7 @@ describe('retail pickup database UUID compatibility through real order authoriza
   }
   beforeEach(() => {
     vi.clearAllMocks(); reads.length = 0;
+    mocks.serviceFrom.mockImplementation((table: string) => mocks.from(table));
     subject = 'guest'; sessionAvailable = true; orderStatus = 'paid'; fulfilStatus = 'pending';
     scannedAt = null; refundStatus = null; vendorStatus = 'approved'; outletStatus = 'active';
     vi.stubEnv('RETAIL_PICKUP_QR_SECRET', secret);
@@ -362,5 +399,11 @@ describe('retail pickup database UUID compatibility through real order authoriza
     const response = await load();
     expect(response.status).toBe(409);
     expect((await response.json()).error.code).toBe('MERCHANT_IDENTITY_UNAVAILABLE');
+  });
+  it('still issues the pickup code for a paid order of a suspended vendor', async () => {
+    vendorStatus = 'suspended';
+    const response = await load();
+    expect(response.status).toBe(200);
+    expect((await response.json()).data).toMatchObject({ orderCode: 'O-ABCDE-FGHJK', retailPickups: [{ status: 'pending', orderPickup: true }] });
   });
 });

@@ -31,9 +31,9 @@ const ownerAccess = {
 } as const;
 
 // Chainable query stub: builder calls return itself; awaiting or maybeSingle() resolves the result.
-function queryResult(result: { data: unknown; error: null }) {
+function queryResult(result: { data: unknown; error: { message: string } | null }) {
   const builder: Record<string, unknown> = {};
-  for (const method of ['select', 'eq', 'order', 'limit']) builder[method] = vi.fn(() => builder);
+  for (const method of ['select', 'eq', 'in', 'order', 'limit']) builder[method] = vi.fn(() => builder);
   builder.maybeSingle = vi.fn(async () => result);
   builder.then = (resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve);
   return builder;
@@ -137,5 +137,32 @@ describe('POST /api/vendors/[vendorId]/ai/content', () => {
     const response = await POST(request({ surface: 'outlet_page', outletId: seededOutletId }), { params: Promise.resolve({ vendorId: 'vendor-1' }) });
     expect(response.status).toBe(200);
     expect(mocks.authorizeOutlet).toHaveBeenCalledWith('vendor-1', seededOutletId, undefined, { requireApproved: true });
+  });
+
+  describe('inbox reply', () => {
+    const threadId = '4197969f-d0ea-41c2-ac23-9bf666289453';
+    const reply = (rows: Record<string, { data: unknown; error: { message: string } | null }>) => {
+      const from = vi.fn((table: string) => queryResult(rows[table]));
+      mocks.authorizeVendor.mockResolvedValue({ ...ownerAccess, access: { ...ownerAccess.access, authDb: { from } } });
+      return POST(request({ surface: 'inbox_reply', threadId }), { params: Promise.resolve({ vendorId: 'vendor-1' }) });
+    };
+    const thread = { data: { id: threadId, customer_id: 'customer-1', outlet_id: 'outlet-1' }, error: null };
+    const failed = { data: null, error: { message: 'unavailable' } };
+
+    it('reads the conversation with the user\'s own client', async () => {
+      const response = await reply({ chat_threads: thread, chat_messages: { data: [{ sender_id: 'customer-1', body: 'Open today?', created_at: '2026-12-01T00:00:00Z' }], error: null } });
+      expect(response.status).toBe(200);
+      expect(mocks.generateContentDraft).toHaveBeenCalledWith('inbox_reply', { messages: [{ speaker: 'traveller', text: 'Open today?' }] });
+    });
+
+    it.each([
+      ['a thread the user cannot read', { chat_threads: { data: null, error: null } }, 404],
+      ['a failed thread read', { chat_threads: failed }, 500],
+      ['a failed message read', { chat_threads: thread, chat_messages: failed }, 500],
+      ['an empty conversation', { chat_threads: thread, chat_messages: { data: [], error: null } }, 422],
+    ])('answers %s', async (_name, rows, status) => {
+      expect((await reply(rows)).status).toBe(status);
+      expect(mocks.generateContentDraft).not.toHaveBeenCalled();
+    });
   });
 });

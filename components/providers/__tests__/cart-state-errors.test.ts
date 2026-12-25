@@ -20,7 +20,7 @@ describe("cart provider catalogue error handling", () => {
     const source = readFileSync(resolve(process.cwd(), "components/providers/cart.tsx"), "utf8");
 
     expect(source).toContain("activitiesReady: boolean");
-    expect(source).toContain("const activitiesReady = activityData.key === activityIdsKey;");
+    expect(source).toContain("if (activityData.key === activityIdsKey) return true;");
     expect(source).toContain("activities, activitiesReady, activitiesFailed, reloadActivities, selectedKeys");
   });
 

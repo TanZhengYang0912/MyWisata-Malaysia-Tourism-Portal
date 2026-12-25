@@ -52,7 +52,7 @@ async function findSlotsOnClosedDays(db: SupabaseClient, outletId: string, hours
 
 export async function GET(_request: Request, { params }: Props) {
   const { vendorId, outletId } = await params;
-  const access = await authorizeOutlet(vendorId, outletId);
+  const access = await authorizeOutlet(vendorId, outletId, undefined, { allowSuspended: true });
   if (!access.ok) return access.response;
   const supabase = access.access.serviceDb;
 

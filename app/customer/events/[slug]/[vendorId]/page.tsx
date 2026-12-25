@@ -85,7 +85,7 @@ export default async function EventVendorStallPage({ params, searchParams }: Pro
       <div className={CUSTOMER_ROW_CLASS}>
         <Breadcrumbs label={t("ui.place.breadcrumb")} items={[
           { label: t("navigation.home"), href: "/customer" },
-          { label: t("navigation.events"), href: "/customer/events" },
+          { label: t("navigation.explore"), href: "/customer/explore?tab=experiences" },
           { label: campaign.title, href: eventHref },
           { label: vendor.vendorName },
         ]} />
@@ -124,7 +124,7 @@ export default async function EventVendorStallPage({ params, searchParams }: Pro
       {stall.products.length > 0 && (
         <section aria-labelledby="stall-products-heading">
           <CustomerSectionHeader id="stall-products-heading" title={t("ui.promotionCampaigns.stallProducts")} />
-          <CustomerCardGrid className="grid-cols-2 lg:grid-cols-4">
+          <CustomerCardGrid className="grid-cols-2 gap-x-3.5 gap-y-6 lg:grid-cols-4 lg:gap-x-6 lg:gap-y-7">
             {stall.products.map((product) => (
               <StallProductCard
                 key={product.id}

@@ -24,8 +24,7 @@ export async function POST(request: Request, { params }: Props) {
   const cleanBody = body.body?.trim();
   if (!cleanBody) return apiFail('INVALID_BODY', 'Message body is required', 400);
 
-  const service = createServiceClient();
-  const { data: thread, error: threadError } = await service
+  const { data: thread, error: threadError } = await auth
     .from('chat_threads')
     .select('id,customer_id,outlet_id,vendor_id')
     .eq('id', threadId)
@@ -36,7 +35,7 @@ export async function POST(request: Request, { params }: Props) {
 
   try {
     const isOwnBusiness = await isUserAffiliatedWithVendorOrOutlet(
-      service,
+      auth,
       user.id,
       thread.vendor_id,
       thread.outlet_id,
@@ -48,6 +47,7 @@ export async function POST(request: Request, { params }: Props) {
     return apiFail('DB_ERROR', error instanceof Error ? error.message : 'Could not verify outlet affiliation', 500);
   }
 
+  const service = createServiceClient();
   // Server-built context snapshot — the client only supplies the product id; a
   // product it can't legitimately be inquiring about (not sold at this outlet)
   // just drops the context rather than failing the message.

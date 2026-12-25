@@ -1,6 +1,6 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PromotionCampaignPublic } from "@/lib/promotion-campaigns/types";
 
 vi.mock("next/link", () => ({ default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => <a href={href} {...props}>{children}</a> }));
@@ -19,114 +19,75 @@ const campaign: PromotionCampaignPublic = {
 };
 const now = new Date("2026-11-13T14:30:00+08:00");
 
+const later = { ...campaign.locations[0], id: "l2", name: "Penang Esplanade", startsOn: "2026-11-28", endsOn: "2026-11-30" };
+const tour: PromotionCampaignPublic = {
+  ...campaign,
+  locations: [campaign.locations[0], later],
+  vendors: [...campaign.vendors, { vendorId: "v3", vendorName: "V3", vendorLogoUrl: null, vendorKind: "shop", stalls: [stall("l2")] }],
+};
+
 describe("EventCard", () => {
-  it("links the title to the event and shows dates, hours, place, stalls with the tent and Open now", () => {
-    const markup = renderToStaticMarkup(<EventCard campaign={campaign} day="2026-11-13" now={now} />);
-    expect(markup).toContain('href="/customer/events/night-market"');
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(now); });
+  afterEach(() => vi.useRealTimers());
+
+  it("is one location: links to it and shows its title, dates, name, stalls and Live now, with no icons or hours", () => {
+    const markup = renderToStaticMarkup(<EventCard campaign={tour} location={tour.locations[0]} now={null} />);
+    expect(markup).toContain('data-card-frame="place"');
+    expect(markup).toContain('href="/customer/events/night-market?stop=l1"');
     expect(markup).toContain("Bangsar Night Market");
     expect(markup).toContain(formatEventDateRange("2026-11-12", "2026-11-14", "en"));
-    expect(markup).toContain(formatEventHours("10:00", "18:00", "en"));
     expect(markup).toContain("Bangsar Village");
-    expect(markup).toContain("lucide-map-pin");
+    expect(markup).not.toContain("Penang Esplanade");
     expect(markup).toContain("ui.promotionCampaigns.stallCount:2");
-    expect(markup).toContain("lucide-tent");
-    expect(markup).toContain("ui.operatingHours.openNow");
+    expect(markup).toContain("ui.promotionCampaigns.live");
+    expect(markup).toContain("text-emerald-700");
+    expect(markup).not.toContain(formatEventHours("10:00", "18:00", "en"));
+    expect(markup).not.toContain("ui.operatingHours.");
+    for (const icon of ["lucide-map", "lucide-tent"]) expect(markup).not.toContain(icon);
     expect(markup.toLowerCase()).not.toContain("entry");
   });
 
-  it("puts the dates and the hours on separate lines so the closing time is never cut off", () => {
-    const markup = renderToStaticMarkup(<EventCard campaign={campaign} day="2026-11-13" now={now} />);
-    expect(markup).toContain(`<span class="block truncate max-sm:whitespace-normal">${formatEventDateRange("2026-11-12", "2026-11-14", "en")}</span>`);
-    expect(markup).toContain(`<span class="block truncate">${formatEventHours("10:00", "18:00", "en")}</span>`);
-    expect(markup).not.toContain(" · ");
+  it("marks a later stop Coming soon with its own link and stalls, with or without hours", () => {
+    for (const showHours of [false, true]) {
+      const markup = renderToStaticMarkup(<EventCard campaign={tour} location={later} now={now} showHours={showHours} />);
+      expect(markup).toContain("?stop=l2");
+      expect(markup).toContain(formatEventDateRange("2026-11-28", "2026-11-30", "en"));
+      expect(markup).toContain("ui.promotionCampaigns.stallCount:1");
+      expect(markup).toContain("ui.promotionCampaigns.upcoming");
+      expect(markup).not.toContain("ui.promotionCampaigns.live");
+      expect(markup).not.toContain("ui.operatingHours.openNow");
+    }
+  });
+
+  it("still says Live now on the last day, and nothing once the stop has ended", () => {
+    vi.setSystemTime(new Date("2026-11-14T23:00:00+08:00"));
+    expect(renderToStaticMarkup(<EventCard campaign={campaign} location={campaign.locations[0]} now={null} />)).toContain("ui.promotionCampaigns.live");
+    vi.setSystemTime(new Date("2026-11-15T00:30:00+08:00"));
+    const ended = renderToStaticMarkup(<EventCard campaign={campaign} location={campaign.locations[0]} now={null} />);
+    expect(ended).not.toContain("ui.promotionCampaigns.live");
+    expect(ended).not.toContain("ui.promotionCampaigns.upcoming");
+  });
+
+  it("with showHours adds the opening hours on their own line and Open now or Closed now in place of Live now", () => {
+    const at = (time: string) => renderToStaticMarkup(<EventCard campaign={campaign} location={campaign.locations[0]} now={new Date(`2026-11-13T${time}:00+08:00`)} meta="0.6 km from Jalan Alor" showHours />);
+    const open = at("14:30");
+    expect(open).toContain("0.6 km from Jalan Alor");
+    expect(open).toMatch(new RegExp(`<p [^>]*><b [^>]*>${formatEventDateRange("2026-11-12", "2026-11-14", "en")}</b></p>`));
+    expect(open).toContain(`<span class="block tabular-nums">${formatEventHours("10:00", "18:00", "en")}</span>`);
+    expect(open).toContain("ui.operatingHours.openNow");
+    expect(open).not.toContain("ui.promotionCampaigns.live");
+    expect(at("20:00")).toContain("ui.operatingHours.closedNow");
+  });
+
+  it("with showHours shows no open state before the page knows the time", () => {
+    const markup = renderToStaticMarkup(<EventCard campaign={campaign} location={campaign.locations[0]} now={null} showHours />);
+    expect(markup).toContain("Bangsar Village");
+    expect(markup).not.toContain("ui.operatingHours.openNow");
+    expect(markup).not.toContain("ui.operatingHours.closedNow");
+    expect(markup).not.toContain("ui.promotionCampaigns.upcoming");
   });
 
   it("falls back to a calendar picture without a poster", () => {
-    expect(renderToStaticMarkup(<EventCard campaign={campaign} day="2026-11-13" now={now} />)).toContain("lucide-calendar-days");
-  });
-
-  it("renders nothing on a day the event does not run", () => {
-    expect(renderToStaticMarkup(<EventCard campaign={campaign} day="2026-11-20" now={now} />)).toBe("");
-  });
-
-  it("shows no open state on another day or before the page knows the time", () => {
-    for (const markup of [
-      renderToStaticMarkup(<EventCard campaign={campaign} day="2026-11-14" now={now} />),
-      renderToStaticMarkup(<EventCard campaign={campaign} day="2026-11-13" now={null} />),
-    ]) {
-      expect(markup).not.toContain("ui.operatingHours.openNow");
-      expect(markup).not.toContain("ui.operatingHours.closedNow");
-    }
-  });
-});
-
-describe("EventCard for one location", () => {
-  const tour: PromotionCampaignPublic = {
-    ...campaign,
-    locations: [campaign.locations[0], { ...campaign.locations[0], id: "l2", name: "Penang Esplanade", startsOn: "2026-11-28", endsOn: "2026-11-30" }],
-    vendors: [...campaign.vendors, { vendorId: "v3", vendorName: "V3", vendorLogoUrl: null, vendorKind: "shop", stalls: [stall("l2")] }],
-  };
-
-  it("shows that location's dates, hours, place, stalls, the meta line and Open now", () => {
-    const markup = renderToStaticMarkup(<EventCard campaign={tour} location={tour.locations[0]} day={null} now={now} meta="0.6 km from Jalan Alor" />);
-    expect(markup).toContain("0.6 km from Jalan Alor");
-    expect(markup).toContain(formatEventDateRange("2026-11-12", "2026-11-14", "en"));
-    expect(markup).toContain(formatEventHours("10:00", "18:00", "en"));
-    expect(markup).toContain("Bangsar Village");
-    expect(markup).toContain("ui.promotionCampaigns.stallCount:2");
-    expect(markup).toContain("ui.operatingHours.openNow");
-    expect(markup).not.toContain("Penang Esplanade");
-  });
-
-  it("marks a later stop Coming soon with its own stalls", () => {
-    const markup = renderToStaticMarkup(<EventCard campaign={tour} location={tour.locations[1]} day={null} now={now} />);
-    expect(markup).toContain("Penang Esplanade");
-    expect(markup).toContain(formatEventDateRange("2026-11-28", "2026-11-30", "en"));
-    expect(markup).toContain("ui.promotionCampaigns.stallCount:1");
-    expect(markup).toContain("ui.promotionCampaigns.upcoming");
-    expect(markup).not.toContain("ui.operatingHours.openNow");
-  });
-
-  it("shows no status before the page knows the time", () => {
-    const markup = renderToStaticMarkup(<EventCard campaign={tour} location={tour.locations[0]} day={null} now={null} />);
-    expect(markup).toContain("Bangsar Village");
-    expect(markup).not.toContain("ui.operatingHours.openNow");
-    expect(markup).not.toContain("ui.promotionCampaigns.upcoming");
-  });
-});
-
-describe("EventCard for all events", () => {
-  const tour: PromotionCampaignPublic = {
-    ...campaign,
-    locations: [
-      campaign.locations[0],
-      { ...campaign.locations[0], id: "l2", name: "Penang Esplanade", startsOn: "2026-11-28", endsOn: "2026-11-30" },
-    ],
-    vendors: [...campaign.vendors, { vendorId: "v3", vendorName: "V3", vendorLogoUrl: null, vendorKind: "shop", stalls: [stall("l2")] }],
-  };
-  afterEach(() => vi.useRealTimers());
-  const renderOn = (iso: string) => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date(iso));
-    return renderToStaticMarkup(<EventCard campaign={tour} day={null} now={null} />);
-  };
-
-  it("shows the whole run, the number of stops with the Map icon, every stall and Live now, on the place layout", () => {
-    const markup = renderOn("2026-11-13T14:30:00+08:00");
-    expect(markup).toContain('data-card-frame="place"');
-    expect(markup).toContain(formatEventDateRange("2026-11-12", "2026-11-30", "en"));
-    expect(markup).toContain("ui.promotionCampaigns.locationCount:2");
-    expect(markup).toContain("lucide-map\"");
-    expect(markup).not.toContain("lucide-map-pin");
-    expect(markup).toContain("ui.promotionCampaigns.stallCount:3");
-    expect(markup).toContain("ui.promotionCampaigns.live");
-    expect(markup).toContain("text-emerald-700");
-    expect(markup).not.toContain("ui.operatingHours.");
-  });
-
-  it("says Coming soon when no stop runs today", () => {
-    const markup = renderOn("2026-11-20T12:00:00+08:00");
-    expect(markup).toContain("ui.promotionCampaigns.upcoming");
-    expect(markup).not.toContain("ui.promotionCampaigns.live");
+    expect(renderToStaticMarkup(<EventCard campaign={campaign} location={campaign.locations[0]} now={now} />)).toContain("lucide-calendar-days");
   });
 });

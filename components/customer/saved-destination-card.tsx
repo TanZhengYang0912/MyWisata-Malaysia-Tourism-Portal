@@ -28,7 +28,7 @@ export function SavedDestinationCard({ destination }: { destination: MalaysiaDes
       imageAlt={`${localized.attraction}, ${localized.state}`}
       actions={
         <SaveToggleButton
-          appearance="icon"
+          appearance="photo"
           saved={saved}
           onClick={handleToggleSave}
           aria-label={t("ui.wishlist.removePlace", { name: localized.state })}
@@ -36,8 +36,8 @@ export function SavedDestinationCard({ destination }: { destination: MalaysiaDes
           className="flex h-8 w-8 items-center justify-center"
         />
       }
-      meta={localized.zone}
       title={localized.state}
+      line={localized.zone}
     />
   );
 }

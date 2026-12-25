@@ -202,11 +202,9 @@ function AskPanel() {
 }
 
 export default function AdminAiAssistantPage() {
-  const { currentUser, staffModules } = useAuth();
+  const { currentUser } = useAuth();
   const { t } = useTranslation("admin");
-  const canAccess = !currentUser
-    || currentUser.role === "super_admin"
-    || (currentUser.staffModules ?? staffModules).some((module) => module.permissionKeys.includes("admin.ai_assistant.manage"));
+  const canAccess = !currentUser || currentUser.role === "super_admin";
 
   if (!canAccess) {
     return (

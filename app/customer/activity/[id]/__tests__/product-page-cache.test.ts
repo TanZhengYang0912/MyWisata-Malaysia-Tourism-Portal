@@ -44,11 +44,11 @@ describe("public product page cache: photos, vendor logo and contacts", () => {
       media_assets: [{ url: "https://cdn.test/2.jpg" }, { url: "https://cdn.test/cover.jpg" }, { url: "https://cdn.test/3.jpg" }, { url: "https://cdn.test/2.jpg" }],
       outlets: [{ id: "o1", address: "1 Jalan Satu", phone: null }, { id: "o2", address: null, phone: "+60 1" }],
     };
-    state.single = { vendors: { logo_url: "vendor-images/logo.png" } };
+    state.single = { vendors: { logo_url: "vendor-images/logo.png", cover_url: "vendor-images/cover.png" } };
   });
 
-  it("uses a new key, so entries stored without photos are not served", () => {
-    expect(state.keys).toContainEqual(["public-product-page-v2"]);
+  it("uses a new key, so entries stored without a cover are not served", () => {
+    expect(state.keys).toContainEqual(["public-product-page-v3"]);
   });
 
   it("puts the cover first, then the product's own images in order, without duplicates and at most 20", async () => {
@@ -63,9 +63,10 @@ describe("public product page cache: photos, vendor logo and contacts", () => {
     expect(on("outlets")).toEqual([["select", "id,address,phone"], ["in", "id", ["o1", "o2"]], ["eq", "status", "active"], ["eq", "review_status", "approved"]]);
   });
 
-  it("takes the logo from the approved vendor row", async () => {
+  it("takes the logo and the cover from the approved vendor row", async () => {
     const page = await getCachedPublicProductPage(PRODUCT_ID, undefined);
     expect(page?.vendorLogoUrl).toBe("vendor-images/logo.png");
-    expect(on("vendors")).toEqual([["select", "logo_url"], ["eq", "id", "v1"], ["eq", "status", "approved"]]);
+    expect(page?.vendorCoverUrl).toBe("vendor-images/cover.png");
+    expect(on("vendors")).toEqual([["select", "logo_url,cover_url"], ["eq", "id", "v1"], ["eq", "status", "approved"]]);
   });
 });

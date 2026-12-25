@@ -67,11 +67,10 @@ describe("vendor product cards", () => {
     expect(markup).not.toContain("hours-summary");
     expect(markup).not.toContain("ui.labels.closed");
   });
-  it("names a pinned outlet with the shop icon instead of a location count", () => {
+  it("names a pinned outlet instead of a location count", () => {
     const listing = { ...toVendorCatalogueCard(product), pinnedOutletId: "o9", pinnedOutletName: "Campbell Annexe" };
     const markup = renderToStaticMarkup(<ActivityCard listing={listing} returnTo="/customer/products/x" />);
     expect(markup).toContain("Campbell Annexe");
-    expect(markup).toContain("lucide-store");
     expect(markup).not.toContain("ui.vendor.locationCount");
     expect(markup).toContain("outletId=o9");
   });
@@ -87,9 +86,8 @@ describe("vendor product cards", () => {
     expect(markup).not.toContain("ui.vendor.openNowCount");
     expect(markup).toContain("outletId=o2");
   });
-  it("translates known product types through the discovery category labels", () => {
+  it("shows no category word", () => {
     const markup = renderToStaticMarkup(<ActivityCard listing={toVendorCatalogueCard({ ...product, productType: "food" })} source="home" returnTo="/customer" />);
-    expect(markup).toContain("categories.food");
-    expect(markup).not.toContain("Food &amp; drink");
+    expect(markup).not.toContain("categories.food");
   });
 });

@@ -3,22 +3,22 @@
 import { useState } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { BedDouble, ImageOff, Map as MapIcon, Store } from "lucide-react";
+import { ImageOff } from "lucide-react";
 import { useOptionalWishlist, useWishlist } from "@/components/providers/wishlist";
 import { SaveToggleButton } from "@/components/customer/save-toggle-button";
 import { ShareButton } from "@/components/shared/share-button";
 import { ReferencePrice } from "@/components/shared/reference-price";
-import { CardFrame, CardLocation, CardRating } from "@/components/customer/card-frame";
+import { CardFrame, CardRating } from "@/components/customer/card-frame";
 import type { ComputedActivity, DiscoveryPropertySummary } from "@/backend/core/types";
-import { canonicalCategorySlug, getDiscoveryCategoryLabelKey, getOptionalDiscoveryCategoryLabelKey } from "@/lib/customer/discovery-categories";
+import { canonicalCategorySlug } from "@/lib/customer/discovery-categories";
 import { getOutletShopHref } from "@/lib/customer/shop-navigation";
 import { buildActivityPath, buildProductPath } from "@/lib/customer/navigation-context";
 import { useCustomerCapabilityGate } from "@/components/customer/use-customer-capability-gate";
 import { CUSTOMER_CAPABILITY } from "@/lib/auth/customer-capabilities";
 import { LocalizedContent } from "@/components/customer/localized-content";
-import { PhotoRatingBadge } from "@/components/customer/photo-rating-badge";
+import { PhotoLabel } from "@/components/customer/photo-rating-badge";
 import { ProductSaveButton } from "@/components/customer/product-save-button";
-import { getVendorProductTypeLabelKey, type VendorProductCardData } from "@/lib/customer/vendor-page";
+import type { VendorProductCardData } from "@/lib/customer/vendor-page";
 import { toVendorCatalogueCard, type ProductCatalogueCardData } from "@/lib/customer/product-catalogue";
 import { localizeMalaysiaLocation } from "@/lib/i18n/malaysia-states";
 
@@ -30,28 +30,30 @@ type ActivityCardItem = ComputedActivity & {
 type DiscoveryCardProps = { activity: ActivityCardItem; returnTo?: string; outletId?: string; source?: string; onSponsoredClick?: () => void };
 type VendorListingProps = { vendorListing: VendorProductCardData; returnTo: string; vendorName?: string };
 type CatalogueProductCardProps = { listing: ProductCatalogueCardData; returnTo: string; source?: "home" | "vendor"; onSponsoredClick?: () => void;
-  /** The compact shop-page card: square photo, save only, price and rating on one row. */
-  tile?: boolean;
-  /** Tile only: the Popular tag. */
-  popular?: boolean;
+  /** The "vendor · place" line and the share button; a shop's own page leaves both out. */
+  showSeller?: boolean;
+  /** Place among the shop's three most reviewed products. */
+  rank?: 1 | 2 | 3;
 };
 
-/** Card price type: the body font with tabular numerals (a plain 0, unlike Plex Mono's dotted zero). Hotel room prices reuse it. */
-export const CARD_PRICE_CLASS = "text-[22px] font-extrabold leading-[1.3] tracking-[-0.5px] tabular-nums text-primary max-sm:text-lg";
+const PRICE_CLASS = "text-base font-bold tabular-nums text-primary";
 
-const TILE_PRICE_CLASS = "text-base font-bold tabular-nums text-primary";
-
-/** Right-aligned "From" (only when several outlets sell it) and the price; hotels add "/ night". No "/ person". A zero price reads "Free". */
+/** "From" (only when several outlets sell it) and the price; hotels add "/ night". No "/ person". A zero price reads "Free". */
 export function CardPrice({ amount, from, perNight }: { amount: number; from?: boolean; perNight?: boolean }) {
   const { t } = useTranslation("customer");
-  if (amount === 0 && !from && !perNight) return <p className={`text-right ${CARD_PRICE_CLASS}`}>{t("ui.placeActivity.free")}</p>;
   return (
-    <p className="flex items-baseline justify-end gap-1 text-[10px] text-muted-foreground">
-      {from && <span>{t("ui.vendor.from")}</span>}
-      <ReferencePrice amountMYR={amount} className={CARD_PRICE_CLASS} />
-      {perNight && <span>{t("common:format.rate", { unit: t("ui.activityDetail.priceUnits.perNight") })}</span>}
-    </p>
+    <span className="text-muted-foreground">
+      {from && <>{t("ui.vendor.from")} </>}
+      {amount === 0 && !from && !perNight
+        ? <span className={PRICE_CLASS}>{t("ui.placeActivity.free")}</span>
+        : <ReferencePrice amountMYR={amount} className={PRICE_CLASS} />}
+      {perNight && <> {t("common:format.rate", { unit: t("ui.labels.night") })}</>}
+    </span>
   );
+}
+
+function VendorName({ id, name }: { id?: string | null; name: string }) {
+  return id ? <LocalizedContent entityType="vendor" entityId={id} field="name" sourceText={name} pollPending>{({ text }) => text}</LocalizedContent> : name;
 }
 
 /** Products (Food, Activity, Retail) and hotels on the shared CardFrame. The whole card opens the detail page. */
@@ -61,64 +63,16 @@ export function ProductCard(props: DiscoveryCardProps | VendorListingProps | Cat
   return <DiscoveryActivityCard {...props} />;
 }
 
-function CatalogueProductCard({ listing: product, returnTo, source, onSponsoredClick, tile, popular }: CatalogueProductCardProps) {
+function CatalogueProductCard({ listing: product, returnTo, source, onSponsoredClick, showSeller = true, rank }: CatalogueProductCardProps) {
   const { t } = useTranslation("customer");
   const wishlist = useOptionalWishlist();
   const href = buildProductPath(product.id, returnTo, product.pinnedOutletId ?? product.singleOutlet?.id, source);
-  const typeKey = getOptionalDiscoveryCategoryLabelKey(product.productType);
-  const typeLabel = t(typeKey ?? getVendorProductTypeLabelKey(product.productType));
   const locationCount = product.openNowSummary?.totalOutletCount ?? product.sales.outletCount;
-  const location = product.pinnedOutletName
-    ? <CardLocation icon={<Store size={13} aria-hidden="true" />}>{product.pinnedOutletId ? <LocalizedContent entityType="outlet" entityId={product.pinnedOutletId} field="name" sourceText={product.pinnedOutletName} pollPending>{({ text }) => text}</LocalizedContent> : product.pinnedOutletName}</CardLocation>
+  const place = product.pinnedOutletName
+    ? (product.pinnedOutletId ? <LocalizedContent entityType="outlet" entityId={product.pinnedOutletId} field="name" sourceText={product.pinnedOutletName} pollPending>{({ text }) => text}</LocalizedContent> : product.pinnedOutletName)
     : locationCount > 1
-      ? <CardLocation icon={<MapIcon size={13} aria-hidden="true" />}>{t("ui.vendor.locationCount", { count: locationCount })}</CardLocation>
-      : product.singleOutlet && [product.singleOutlet.city, product.singleOutlet.state].some(Boolean)
-        ? <CardLocation>{localizeMalaysiaLocation(product.singleOutlet.city, product.singleOutlet.state, t)}</CardLocation>
-        : null;
-
-  const meta = product.vendorName ? (
-    <>
-      {typeLabel} · {product.vendorId ? (
-        <LocalizedContent entityType="vendor" entityId={product.vendorId} field="name" sourceText={product.vendorName} pollPending>
-          {({ text }) => text}
-        </LocalizedContent>
-      ) : product.vendorName}
-    </>
-  ) : typeLabel;
-
-  const fallback = <div className="flex h-full items-center justify-center bg-secondary text-xs font-semibold text-primary">{t("ui.vendor.photoComingSoon")}</div>;
-
-  if (tile) {
-    const { fromPrice, outletCount } = product.sales;
-    const from = outletCount > 1;
-    return (
-      <LocalizedContent entityType="product" entityId={product.id} field="name" sourceText={product.name} pollPending>
-        {({ text, control }) => (
-          <CardFrame
-            layout="tile"
-            href={href}
-            onNavigate={onSponsoredClick}
-            imageUrl={product.imageUrl}
-            imageAlt={product.name}
-            fallback={fallback}
-            topLeft={popular && <span className="block rounded-full bg-black/60 px-2.5 py-1 text-xs font-semibold text-white">{t("ui.shop.popular")}</span>}
-            actions={<ProductSaveButton productId={product.id} productName={product.name} className="bg-card! hover:bg-accent! hover:text-accent-foreground" />}
-            title={text}
-            titleControl={control}
-            footer={<>
-              <span className="text-muted-foreground">
-                {from && <>{t("ui.vendor.from")} </>}
-                {fromPrice === 0 && !from
-                  ? <span className={TILE_PRICE_CLASS}>{t("ui.placeActivity.free")}</span>
-                  : <ReferencePrice amountMYR={fromPrice} className={TILE_PRICE_CLASS} />}
-              </span>
-              {product.ratingKnown !== false && product.reviews > 0 && <CardRating rating={product.rating} reviews={product.reviews} />}
-            </>}
-          />
-        )}
-      </LocalizedContent>
-    );
-  }
+      ? t("ui.vendor.locationCount", { count: locationCount })
+      : product.singleOutlet && localizeMalaysiaLocation(product.singleOutlet.city, product.singleOutlet.state, t);
 
   return (
     <LocalizedContent entityType="product" entityId={product.id} field="name" sourceText={product.name} pollPending>
@@ -128,17 +82,23 @@ function CatalogueProductCard({ listing: product, returnTo, source, onSponsoredC
           onNavigate={onSponsoredClick}
           imageUrl={product.imageUrl}
           imageAlt={product.name}
-          fallback={fallback}
-          actions={<>
-            <ProductSaveButton productId={product.id} productName={product.name} compact />
-            {wishlist && <ShareButton compact shareType="product" contentId={product.id} title={product.name} />}
-          </>}
-          rating={product.ratingKnown !== false && <PhotoRatingBadge rating={product.rating} reviews={product.reviews} />}
-          meta={meta}
+          fallback={<div className="flex h-full items-center justify-center bg-secondary text-xs font-semibold text-primary">{t("ui.vendor.photoComingSoon")}</div>}
+          topLeft={rank && <PhotoLabel>{t("ui.shop.top", { rank })}</PhotoLabel>}
+          actions={showSeller ? <>
+            <ProductSaveButton productId={product.id} productName={product.name} compact appearance="photo" />
+            {wishlist && <ShareButton compact variant="photo" shareType="product" contentId={product.id} title={product.name} />}
+          </> : <ProductSaveButton productId={product.id} productName={product.name} appearance="photo" />}
           title={text}
           titleControl={control}
-          info={location}
-          footer={<CardPrice amount={product.sales.fromPrice} from={product.sales.outletCount > 1} />}
+          line={showSeller && (product.vendorName || place) && <>
+            {product.vendorName && <VendorName id={product.vendorId} name={product.vendorName} />}
+            {product.vendorName && place && " · "}
+            {place}
+          </>}
+          footer={<>
+            <CardPrice amount={product.sales.fromPrice} from={product.sales.outletCount > 1} />
+            {product.ratingKnown !== false && product.reviews > 0 && <CardRating rating={product.rating} reviews={product.reviews} />}
+          </>}
         />
       )}
     </LocalizedContent>
@@ -156,18 +116,8 @@ function DiscoveryActivityCard({ activity, returnTo, outletId, source, onSponsor
   const cardName = isProperty ? activity.outlet.name : activity.name;
   const imageSrc = isProperty ? activity.outlet.coverUrl || activity.image : activity.image;
   const activityHref = isProperty ? getOutletShopHref(activity.outlet.id) : buildActivityPath(activity.id, returnTo, outletId, source);
-  const categorySlug = canonicalCategorySlug(activity.categorySlug) ?? "activity";
-  const categoryLabel = t(getDiscoveryCategoryLabelKey(categorySlug));
-  const meta = activity.outlet.vendorName ? (
-    <>
-      {categoryLabel} · {activity.outlet.vendorId ? (
-        <LocalizedContent entityType="vendor" entityId={activity.outlet.vendorId} field="name" sourceText={activity.outlet.vendorName} pollPending>
-          {({ text }) => text}
-        </LocalizedContent>
-      ) : activity.outlet.vendorName}
-    </>
-  ) : categoryLabel;
   const location = localizeMalaysiaLocation(activity.outlet.city, activity.outlet.state, t);
+  const vendorName = isProperty ? null : activity.outlet.vendorName;
 
   async function handleSave(event: MouseEvent<HTMLButtonElement>) {
     event.preventDefault();
@@ -197,7 +147,7 @@ function DiscoveryActivityCard({ activity, returnTo, outletId, source, onSponsor
       }
       actions={<>
         <SaveToggleButton
-          appearance="icon"
+          appearance="photo"
           onClick={handleSave}
           disabled={saving}
           saved={saved}
@@ -205,19 +155,20 @@ function DiscoveryActivityCard({ activity, returnTo, outletId, source, onSponsor
           title={saved ? t("ui.activity.removeSavedShort") : t("ui.activity.saveShort")}
           className="flex h-8 w-8 items-center justify-center disabled:cursor-wait disabled:opacity-70"
         />
-        <ShareButton compact shareType={isProperty ? "outlet" : "product"} contentId={isProperty ? activity.outlet.id : activity.id} title={cardName} />
+        <ShareButton compact variant="photo" shareType={isProperty ? "outlet" : "product"} contentId={isProperty ? activity.outlet.id : activity.id} title={cardName} />
       </>}
-      rating={<PhotoRatingBadge rating={activity.rating} reviews={activity.reviews} />}
-      meta={meta}
       title={title}
       titleControl={titleControl}
-      info={(location || activity.property) && (
-        <div className="flex min-w-0 flex-col gap-1">
-          {location && <CardLocation>{location}</CardLocation>}
-          {activity.property && <CardLocation icon={<BedDouble size={13} aria-hidden="true" />}>{t("ui.property.roomTypes", { count: activity.property.roomTypeCount })}</CardLocation>}
-        </div>
-      )}
-      footer={<CardPrice amount={activity.property?.fromPrice ?? Number(activity.price)} from={Boolean(activity.property) || (activity.salesSummary?.outletCount ?? 1) > 1} perNight={categorySlug === "accommodation"} />}
+      line={<>
+        {vendorName && <VendorName id={activity.outlet.vendorId} name={vendorName} />}
+        {vendorName && location && " · "}
+        {location}
+        {activity.property && <>{location && " · "}{t("ui.property.roomTypes", { count: activity.property.roomTypeCount })}</>}
+      </>}
+      footer={<>
+        <CardPrice amount={activity.property?.fromPrice ?? Number(activity.price)} from={isProperty || (activity.salesSummary?.outletCount ?? 1) > 1} perNight={canonicalCategorySlug(activity.categorySlug) === "accommodation"} />
+        {activity.reviews > 0 && <CardRating rating={activity.rating} reviews={activity.reviews} />}
+      </>}
     />
   );
 

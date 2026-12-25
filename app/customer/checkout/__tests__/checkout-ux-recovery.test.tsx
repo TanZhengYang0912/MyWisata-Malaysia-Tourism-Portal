@@ -60,7 +60,7 @@ vi.mock('@/components/providers/cart', () => ({ useCart: () => mocks.cart() }));
 vi.mock('@/backend/domains/catalogue', () => ({
   getDiscoveryOutletsByIds: (ids: string[]) => mocks.readOutlets(ids),
   getBookingSlots: async () => [],
-  getVoucherByCode: async () => undefined,
+  getVouchersByCodes: async () => [],
 }));
 
 import CheckoutPage from '../page';
@@ -100,7 +100,7 @@ beforeEach(() => {
       variants: [{ id: 'v1', label: 'Regular', priceDelta: 0, stock: 5 }],
       requiresBooking: false,
     }],
-    totals: () => ({ subtotal: 120, discount: 0, total: 120 }),
+    totals: () => ({ subtotal: 120, discount: 0, total: 120, vouchers: [] }),
   });
   mocks.fetch.mockImplementation(async (input: RequestInfo | URL) => {
     if (String(input) === '/api/wallet/summary') {
@@ -200,7 +200,7 @@ describe('Checkout UX honest states & recovery', () => {
         variants: [{ id: 'v1', label: 'Regular', priceDelta: 0, stock: 5 }],
         requiresBooking: false,
       }],
-      totals: () => ({ subtotal: 120, discount: 0, total: 120 }),
+      totals: () => ({ subtotal: 120, discount: 0, total: 120, vouchers: [] }),
     });
     Object.assign(globalThis.window, { location: { search: '?stripe_cancelled=1' } });
     mocks.fetch.mockImplementation(async (input: RequestInfo | URL) => {

@@ -52,31 +52,40 @@ describe('GET /api/profile/me', () => {
     vi.clearAllMocks();
   });
 
-  it('loads only the authenticated customer KYC summary through the server client', async () => {
+  it('loads only the authenticated customer KYC summary with their own client', async () => {
     const profileQuery = query({ data: profileRow(), error: null });
     const preferenceQuery = query({ data: null, error: null });
-    const requestFrom = vi.fn((table: string) => table === 'users' ? profileQuery : preferenceQuery);
-    mocks.createClient.mockResolvedValue({
-      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: userId } } }) },
-      from: requestFrom,
-    });
-
     const reviewQuery = query({
       data: [{ status: 'approved', review_reason_code: null, reviewed_at: '2026-10-20T10:00:00Z', created_at: '2026-10-20T09:00:00Z' }],
       error: null,
     });
-    const serviceFrom = vi.fn(() => reviewQuery);
-    mocks.createServiceClient.mockReturnValue({ from: serviceFrom });
+    const requestFrom = vi.fn((table: string) => table === 'users' ? profileQuery : table === 'kyc_submissions' ? reviewQuery : preferenceQuery);
+    mocks.createClient.mockResolvedValue({
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: userId } } }) },
+      from: requestFrom,
+    });
 
     const response = await GET();
     const body = await response.json();
 
     expect(response.status).toBe(200);
     expect(body.data.latestKycReview.status).toBe('approved');
-    expect(requestFrom).not.toHaveBeenCalledWith('kyc_submissions');
-    expect(serviceFrom).toHaveBeenCalledWith('kyc_submissions');
+    expect(requestFrom).toHaveBeenCalledWith('kyc_submissions');
+    expect(mocks.createServiceClient).not.toHaveBeenCalled();
     expect(reviewQuery.select).toHaveBeenCalledWith('status,review_reason_code,reviewed_at,created_at');
     expect(reviewQuery.eq).toHaveBeenCalledWith('user_id', userId);
+  });
+
+  it('answers 503 when the KYC summary cannot be read', async () => {
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    mocks.createClient.mockResolvedValue({
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: userId } } }) },
+      from: (table: string) => table === 'kyc_submissions'
+        ? query({ data: null, error: { message: 'read failed' } })
+        : query({ data: table === 'users' ? profileRow() : null, error: null }),
+    });
+
+    expect((await GET()).status).toBe(503);
   });
 
   it('does not create a service client for an unauthenticated request', async () => {

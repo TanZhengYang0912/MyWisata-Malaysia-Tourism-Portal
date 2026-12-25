@@ -1,6 +1,6 @@
 import { applyPercent } from "@/lib/money";
 import { round2 } from "./money";
-import type { Activity, CartItem, OrderStatus, PriceRule, StayBookingDetails, Voucher } from "./types";
+import type { Activity, CartItem, OrderStatus, PricedVoucher, PriceRule, StayBookingDetails, Voucher, VoucherProblem } from "./types";
 
 /**
  * Canonical identity of a cart line. Defined once here because the client, the
@@ -58,7 +58,7 @@ export function canTransition(from: OrderStatus, to: OrderStatus): boolean {
 }
 
 // ─── Voucher validation ────────────────────────────────────────────────────
-export type VoucherValidation = { ok: true } | { ok: false; reason: string };
+export type VoucherValidation = { ok: true } | ({ ok: false; reason: string } & VoucherProblem);
 
 export function hasValidVoucherTerms(voucher: Pick<Voucher, "type" | "value" | "minSpend" | "buyQuantity" | "freeQuantity">): boolean {
   if (!Number.isFinite(voucher.minSpend) || voucher.minSpend < 0) return false;
@@ -76,13 +76,15 @@ export function validateVoucher(
   subtotal: number,
   now: Date = new Date(),
 ): VoucherValidation {
-  if (!voucher) return { ok: false, reason: "Voucher code not found." };
+  if (!voucher) return { ok: false, code: "unavailable", reason: "Voucher code not found." };
   if (!hasValidVoucherTerms(voucher) || !Number.isFinite(subtotal) || subtotal < 0) {
-    return { ok: false, reason: "Invalid voucher terms." };
+    return { ok: false, code: "unavailable", reason: "Invalid voucher terms." };
   }
-  if (new Date(voucher.expiresAt) < now) return { ok: false, reason: "This voucher has expired." };
-  if (voucher.usageCount >= voucher.usageCap) return { ok: false, reason: "This voucher has reached its usage limit." };
-  if (subtotal < voucher.minSpend) return { ok: false, reason: `Minimum spend of RM ${voucher.minSpend} not met.` };
+  if (new Date(voucher.expiresAt) < now) return { ok: false, code: "expired", reason: "This voucher has expired." };
+  if (voucher.usageCount >= voucher.usageCap) return { ok: false, code: "usedUp", reason: "This voucher has reached its usage limit." };
+  if (subtotal < voucher.minSpend) {
+    return { ok: false, code: "minSpend", missingRm: round2(voucher.minSpend - subtotal), reason: `Minimum spend of RM ${voucher.minSpend} not met.` };
+  }
   return { ok: true };
 }
 
@@ -192,12 +194,19 @@ export function resolveCartLinePrice(activity: Activity, item: CartItem, context
   return Number.isFinite(base) && base >= 0 && Number.isFinite(price) && price >= 0 ? {available:true,unitPrice:price} : {available:false,reason:"invalid_price"};
 }
 
+export type CartTotals = { subtotal: number; discount: number; total: number; vouchers: PricedVoucher[] };
+
+/**
+ * One voucher per vendor, then one platform voucher on what is left to pay.
+ * The order of `vouchers` does not matter. A voucher that cannot be used takes
+ * nothing off and carries its problem; checkout repeats all of this in the database.
+ */
 export function cartTotals(
   items: CartItem[],
   activities: Activity[],
-  voucher?: Voucher,
+  vouchers: Voucher[] = [],
   now: Date = new Date(),
-) {
+): CartTotals {
   const subtotal = round2(
     items.reduce((sum, item) => {
       const activity = activities.find((a) => a.id === item.activityId);
@@ -209,25 +218,35 @@ export function cartTotals(
   );
 
   let discount = 0;
-  let voucherError: string | undefined;
-  if (voucher) {
-    const scopedLines = voucherEligibleLines(voucher, items, activities, now);
-    const hasScopedRule = Boolean(voucher.vendorId || voucher.outletId || voucher.productId);
-    const eligibleSubtotal = hasScopedRule
-      ? round2(scopedLines.reduce((sum, line) => sum + line.linePrice * line.cartItem.qty, 0))
-      : subtotal;
-    const validation = hasScopedRule && scopedLines.length === 0
-      ? { ok: false as const, reason: "Voucher is not valid for the selected items." }
-      : validateVoucher(voucher, eligibleSubtotal, now);
-    if (validation.ok) {
-      discount = voucherDiscount(voucher, subtotal, items, activities, now);
-    } else {
-      voucherError = validation.reason;
+  const usedSlots = new Set<string>();
+  const priced = new Map<Voucher, PricedVoucher>();
+  const isScoped = (voucher: Voucher) => Boolean(voucher.vendorId || voucher.outletId || voucher.productId);
+  const ordered = [...vouchers].sort((a, b) =>
+    Number(isScoped(b)) - Number(isScoped(a)) || (a.id < b.id ? -1 : 1));
+
+  for (const voucher of ordered) {
+    const refuse = (problem: VoucherProblem) => { priced.set(voucher, { voucher, discount: 0, problem }); };
+    const slot = voucher.vendorId ?? "";
+    if (usedSlots.has(slot)) { refuse({ code: "duplicate" }); continue; }
+    usedSlots.add(slot);
+
+    const remaining = round2(subtotal - discount);
+    const lines = voucherEligibleLines(voucher, items, activities, now);
+    const eligible = isScoped(voucher) ? round2(lines.reduce((sum, line) => sum + line.linePrice * line.cartItem.qty, 0)) : remaining;
+    if (lines.length === 0) { refuse({ code: "noItems" }); continue; }
+    const validation = validateVoucher(voucher, eligible, now);
+    if (!validation.ok) {
+      refuse(validation.missingRm === undefined ? { code: validation.code } : { code: validation.code, missingRm: validation.missingRm });
+      continue;
     }
+    const amount = voucherDiscount(voucher, remaining, items, activities, now);
+    if (amount <= 0) { refuse({ code: voucher.type === "bogo" && eligible > 0 ? "needMore" : "noItems" }); continue; }
+    if (amount >= remaining) { refuse({ code: "coversOrder" }); continue; }
+    discount = round2(discount + amount);
+    priced.set(voucher, { voucher, discount: amount });
   }
 
-  const total = round2(subtotal - discount);
-  return { subtotal, discount, total, voucherError };
+  return { subtotal, discount, total: round2(subtotal - discount), vouchers: vouchers.map((voucher) => priced.get(voucher)!) };
 }
 
 // ─── Distance (Near Me) ─────────────────────────────────────────────────────

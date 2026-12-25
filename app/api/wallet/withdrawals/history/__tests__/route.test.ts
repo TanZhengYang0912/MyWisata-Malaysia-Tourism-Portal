@@ -1,12 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { getUser, getMyWithdrawalHistoryPage } = vi.hoisted(() => ({
-  getUser: vi.fn(),
-  getMyWithdrawalHistoryPage: vi.fn(),
-}));
+const { getUser, userDb, getMyWithdrawalHistoryPage } = vi.hoisted(() => {
+  const getUser = vi.fn();
+  return { getUser, userDb: { auth: { getUser } }, getMyWithdrawalHistoryPage: vi.fn() };
+});
 
-vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ auth: { getUser } }) }));
-vi.mock('@/lib/supabase/service', () => ({ createServiceClient: () => ({ service: true }) }));
+vi.mock('@/lib/supabase/server', () => ({ createClient: async () => userDb }));
 vi.mock('@/backend/domains/commerce', () => ({ getMyWithdrawalHistoryPage }));
 
 import { GET } from '../route';
@@ -38,9 +37,17 @@ describe('GET /api/wallet/withdrawals/history', () => {
 
     expect(response.status).toBe(200);
     expect(getMyWithdrawalHistoryPage).toHaveBeenCalledWith(
-      { service: true }, userId,
+      userDb, userId,
       { pageSize: 25, cursor: { createdAt: '2026-10-28T00:00:00.000Z', id: cursorId } },
     );
+  });
+
+  it('answers 503 when the history read fails', async () => {
+    getMyWithdrawalHistoryPage.mockRejectedValue(new Error('read failed'));
+
+    const response = await GET(new Request('http://localhost/api/wallet/withdrawals/history'));
+
+    expect(response.status).toBe(503);
   });
 
   it('rejects malformed or incomplete cursors before reading the database', async () => {
@@ -58,7 +65,7 @@ describe('GET /api/wallet/withdrawals/history', () => {
     ));
 
     expect(getMyWithdrawalHistoryPage).toHaveBeenCalledWith(
-      { service: true }, userId, expect.objectContaining({ pageSize: 25 }),
+      userDb, userId, expect.objectContaining({ pageSize: 25 }),
     );
   });
 });

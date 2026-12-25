@@ -6,7 +6,7 @@ import type { ProductCatalogueCardData } from "@/lib/customer/product-catalogue"
 
 const nav = vi.hoisted(() => ({ search: "" }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(nav.search) }));
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { resolvedLanguage: "en" } }) }));
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string, options?: { rank?: number }) => (options?.rank ? `${key} ${options.rank}` : key), i18n: { resolvedLanguage: "en" } }) }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => <a href={href} {...props}>{children}</a> }));
 vi.mock("@/components/customer/localized-content", () => ({ LocalizedContent: ({ sourceText, children }: { sourceText: string; children: (value: { text: string; control: null }) => React.ReactNode }) => children({ text: sourceText, control: null }) }));
 // The Radix menu needs a real browser; plain buttons stand in for its options.
@@ -15,7 +15,7 @@ vi.mock("@/components/customer/sort-select", () => ({
     <div data-sort>{options.map((option) => <button key={option.value} type="button" onClick={() => onChange(option.value)}>{option.label}</button>)}</div>,
 }));
 
-import { popularProductIds, ShopProducts, ShopSearch } from "@/components/customer/shop-products";
+import { ShopProducts, ShopSearch, topProductIds } from "@/components/customer/shop-products";
 
 const listing = (id: string, patch: Partial<ProductCatalogueCardData> & { price?: number } = {}): ProductCatalogueCardData => {
   const { price = 10, ...rest } = patch;
@@ -115,9 +115,29 @@ describe("ShopProducts", () => {
     await click(button("ui.shop.sort.priceLow"));
     expect(names()).toEqual(["Cendol", "Bihun", "apam"]);
     await click(button("ui.shop.sort.rating"));
-    expect(names()).toEqual(["apam", "Cendol", "Bihun"]);
+    expect(names()).toEqual(["apam", "Bihun", "Cendol"]);
     await click(button("ui.shop.sort.recommended"));
     expect(names()).toEqual(["Cendol", "apam", "Bihun"]);
+  });
+
+  it("starts Recommended with Top 1 to 3 and keeps the tags on the same products in every other order", async () => {
+    const listings = [
+      listing("Apam", { rating: 0 }),
+      listing("Bihun", { rating: 5, reviews: 1 }),
+      listing("Cendol", { rating: 4, reviews: 2 }),
+      listing("Dodol", { rating: 5, reviews: 3 }),
+      listing("Emping", { rating: 3, reviews: 1 }),
+    ];
+    const tags = () => findElements(container, (element) => element.hasAttribute("data-card-frame")).map((card) => {
+      const link = findOne(card, (element) => element.hasAttribute("data-card-link"));
+      return `${link.textContent}${/ui\.shop\.top \d/.exec(card.textContent)?.[0].slice("ui.shop.top".length) ?? ""}`;
+    });
+    await render(<ShopProducts listings={listings} returnTo="/r" />);
+    expect(tags()).toEqual(["Dodol 1", "Cendol 2", "Bihun 3", "Apam", "Emping"]);
+    await click(button("ui.shop.sort.rating"));
+    expect(tags()).toEqual(["Dodol 1", "Bihun 3", "Cendol 2", "Emping", "Apam"]);
+    await click(button("ui.shop.sort.name"));
+    expect(tags()).toEqual(["Apam", "Bihun 3", "Cendol 2", "Dodol 1", "Emping"]);
   });
 
   it("has no sort button for one product, and only the empty line for none", async () => {
@@ -138,56 +158,129 @@ describe("ShopProducts", () => {
   });
 });
 
-describe("popularProductIds", () => {
+describe("topProductIds", () => {
   it("takes the three most reviewed, then the better rated, never one without reviews", () => {
     const shop = [
       listing("a", { reviews: 2, rating: 4 }), listing("b", { reviews: 2, rating: 5 }), listing("c"),
       listing("d", { reviews: 9, rating: 3 }), listing("e", { reviews: 1, rating: 5 }),
     ];
-    expect([...popularProductIds(shop)]).toEqual(["d", "b", "a"]);
-    expect([...popularProductIds([shop[0], shop[2], listing("f"), listing("g")])]).toEqual(["a"]);
+    expect(topProductIds(shop)).toEqual(["d", "b", "a"]);
+    expect(topProductIds([shop[0], shop[2], listing("f"), listing("g")])).toEqual(["a"]);
   });
 
   it("marks nothing in a shop of three", () => {
-    expect(popularProductIds(["a", "b", "c"].map((id) => listing(id, { reviews: 3, rating: 5 }))).size).toBe(0);
+    expect(topProductIds(["a", "b", "c"].map((id) => listing(id, { reviews: 3, rating: 5 })))).toEqual([]);
   });
 });
 
 describe("ShopSearch", () => {
+  const listings = [...many(9), listing("Brass Lamp"), listing("Nasi Goreng"), listing("Nasi Lemak")];
+  const page = () => <><ShopSearch placeholder="Search products" /><ShopProducts listings={listings} returnTo="/r" /></>;
   const input = () => findOne(container, (element) => element.tagName === "INPUT");
-  async function search(value: string) {
-    await act(async () => {
-      // Past React's own value tracker, as typing does.
-      Object.getOwnPropertyDescriptor(TestElement.prototype, "value")?.set?.call(input(), value);
-      input().dispatchEvent(new TestEvent("input", { bubbles: true }));
-    });
-    await act(async () => { findOne(container, (element) => element.tagName === "FORM").dispatchEvent(new TestEvent("submit", { bubbles: true })); });
-  }
+  const type = (value: string) => act(async () => {
+    // Past React's own value tracker, as typing does.
+    Object.getOwnPropertyDescriptor(TestElement.prototype, "value")?.set?.call(input(), value);
+    input().dispatchEvent(new TestEvent("input", { bubbles: true }));
+  });
+  const enter = () => act(async () => {
+    findOne(container, (element) => element.tagName === "FORM").dispatchEvent(new TestEvent("submit", { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  });
+  /** What Next.js does after replaceState. */
+  const followAddress = async () => {
+    nav.search = new URL(lastUrl()).search.slice(1);
+    await render(page());
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
+  };
 
-  it("writes the trimmed query beside the other parameters and moves to the products", async () => {
-    await render(<ShopSearch placeholder="Search products" />);
+  beforeEach(() => { Object.assign(TestElement.prototype, { scrollIntoView }); });
+
+  it("has no button and filters while typing, without touching the address or moving the page", async () => {
+    await render(page());
+    expect(findElements(findOne(container, (element) => element.tagName === "FORM"), (element) => element.tagName === "BUTTON")).toHaveLength(0);
     expect(input().getAttribute("aria-label")).toBe("Search products");
-    await search("  brass lamp ");
+    await type("bra");
+    expect(names()).toEqual(["Brass Lamp"]);
+    await type("nasi ");
+    expect(input().value).toBe("nasi ");
+    expect(names()).toEqual(["Nasi Goreng", "Nasi Lemak"]);
+    await type("nasi goreng");
+    expect(names()).toEqual(["Nasi Goreng"]);
+    expect(replaceState).not.toHaveBeenCalled();
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it("goes back to page 1 when the text changes", async () => {
+    await render(page());
+    await click(button("accessibility.nextPage"));
+    await type("i");
+    expect(names()[0]).toBe("Item 1");
+  });
+
+  it("writes the trimmed text beside the other parameters on Enter, once, and moves to the products", async () => {
+    await render(page());
+    await type("  brass lamp ");
+    await enter();
     expect(lastUrl()).toBe("https://shop.test/customer/vendors/v1?tab=a&q=brass+lamp");
+    await followAddress();
+    expect(input().value).toBe("brass lamp");
+    expect(names()).toEqual(["Brass Lamp"]);
     expect(scrollIntoView).toHaveBeenCalledOnce();
+    await enter();
+    expect(replaceState).toHaveBeenCalledOnce();
+    expect(scrollIntoView).toHaveBeenCalledTimes(2);
   });
 
-  it("removes q for an empty search, and follows the address when it is cleared elsewhere", async () => {
+  it("keeps what is typed between Enter and the new address", async () => {
+    await render(page());
+    await type("nasi");
+    await enter();
+    await type("nasi l");
+    await followAddress();
+    expect(input().value).toBe("nasi l");
+    expect(names()).toEqual(["Nasi Lemak"]);
+  });
+
+  it("starts filled and filtered from ?q=, restores every product when cleared, and drops q on Enter", async () => {
     nav.search = "q=lamp";
-    await render(<ShopSearch placeholder="Search products" />);
-    expect(input().value).toBe("lamp");
-    await search("   ");
+    const markup = renderToStaticMarkup(page());
+    expect(markup).toContain('value="lamp"');
+    expect(markup.match(/data-card-link=""/g)).toHaveLength(1);
+    await render(page());
+    expect(names()).toEqual(["Brass Lamp"]);
+    await type("");
+    expect(names()).toHaveLength(8);
+    await enter();
     expect(lastUrl()).toBe("https://shop.test/customer/vendors/v1?tab=a");
-    nav.search = "";
-    await render(<ShopSearch placeholder="Search products" />);
-    expect(input().value).toBe("");
   });
 
-  it("only moves to the products when the query is unchanged", async () => {
+  it("follows the address when it changes elsewhere, as Back does", async () => {
     nav.search = "q=lamp";
-    await render(<ShopSearch placeholder="Search products" />);
-    await search("lamp ");
+    await render(page());
+    await type("nasi");
+    nav.search = "q=goreng";
+    await render(page());
+    expect(input().value).toBe("goreng");
+    expect(names()).toEqual(["Nasi Goreng"]);
+  });
+
+  it("clears typed text with Show All Products, even when it never reached the address", async () => {
+    await render(page());
+    await type("zzz");
+    await click(button("ui.shop.showAll"));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
+    expect(input().value).toBe("");
+    expect(names()).toHaveLength(8);
     expect(replaceState).not.toHaveBeenCalled();
     expect(scrollIntoView).toHaveBeenCalledOnce();
+  });
+
+  it("forgets the text when the shop page closes", async () => {
+    await render(page());
+    await type("lamp");
+    await render(<p />);
+    await render(page());
+    expect(input().value).toBe("");
+    expect(names()).toHaveLength(8);
   });
 });

@@ -42,7 +42,7 @@ async function refreshStockStatus(serviceDb: SupabaseClient, vendorId: string, p
 
 export async function GET(_request: Request, { params }: Props) {
   const { vendorId, productId } = await params;
-  const access = await authorizeVendor(vendorId);
+  const access = await authorizeVendor(vendorId, undefined, { allowSuspended: true });
   if (!access.ok) return access.response;
   const supabase = access.access.serviceDb;
 

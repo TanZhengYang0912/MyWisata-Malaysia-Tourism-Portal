@@ -21,17 +21,15 @@ export async function fillCart(page: Page, productId: string, quantity: number, 
   await page.waitForTimeout(2500);
 
   await page.goto('/customer/cart', { waitUntil: 'domcontentloaded' });
-  await expect(page.getByText('Select all available')).toBeVisible({ timeout: 120_000 });
-  // A demo account's cart can hold many items: work only inside this item's row (the smallest
-  // block that has both its name and a quantity button).
-  const row = page.locator('div').filter({ hasText: itemName }).filter({ has: page.getByRole('button', { name: '−' }) }).last();
-  const shown = async () => Number((await row.innerText()).match(/×\s*(\d+)/)?.[1] ?? 0);
-  for (let i = 0; i < 40 && (await shown()) !== quantity; i++) {
-    const before = await shown();
-    await row.getByRole('button', { name: before > quantity ? '−' : '+' }).click();
-    await expect.poll(shown, { timeout: 15_000 }).not.toBe(before);
+  await expect(page.getByRole('link', { name: itemName })).toBeVisible({ timeout: 120_000 });
+  // A demo account's cart can hold many items: use only this item's own field.
+  const field = page.getByRole('textbox', { name: `Quantity of ${itemName}` });
+  if (await field.inputValue() !== String(quantity)) {
+    await field.fill(String(quantity));
+    await field.press('Enter');
   }
-  expect(await shown()).toBe(quantity);
+  await expect(field).toHaveValue(String(quantity), { timeout: 15_000 });
+  await expect(field).toBeEnabled({ timeout: 15_000 });
 }
 
 /** Buys `quantity` of a product with the signed-in customer through the real cart and the demo bank simulator. Returns the paid order id. */
@@ -39,8 +37,8 @@ export async function buyProduct(page: Page, productId: string, quantity: number
   await fillCart(page, productId, quantity, itemName);
   // Only this item: a demo account's cart may hold other things that must not be bought.
   await page.getByRole('checkbox', { name: `Select ${itemName}` }).check();
-  await expect(page.getByText('1 selected').first()).toBeVisible();
-  await page.getByText('Proceed to Checkout').first().click();
+  await expect(page.getByText('Total (1 item)')).toBeVisible();
+  await page.getByRole('link', { name: 'Check Out' }).click();
   await page.waitForURL(/\/customer\/checkout$/, { timeout: 120_000 });
   await page.getByRole('button', { name: pay === 'wallet' ? /MYLawatan wallet balance/ : 'Bank transfer — Demo simulator' }).click();
   await shot(page, `${shotName}_checkout`);

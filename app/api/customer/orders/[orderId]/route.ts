@@ -1,7 +1,6 @@
 import { authorizeOrder } from '@/lib/checkout/order-access';
 import { guestPrivateResponse } from '@/lib/checkout/guest-session';
 import { ORDER_SELECT, BOOKING_SELECT, mapOrder, mapBooking } from '@/backend/domains/commerce';
-import { createServiceClient } from '@/lib/supabase/service';
 
 const PUBLIC_REFUND_STATUSES = new Set(['pending', 'approved', 'processed', 'rejected', 'failed']);
 
@@ -13,7 +12,7 @@ export async function GET(request: Request,{params}:{params:Promise<{orderId:str
   const [{data:order,error},{data:bookings,error:bookingError},{ data: refund, error: refundError }]=await Promise.all([
     access.db.from('orders').select(ORDER_SELECT).eq('id',orderId).single(),
     access.db.from('bookings').select(BOOKING_SELECT).eq('order_items.order_id',orderId),
-    createServiceClient()
+    access.db
       .from('refunds')
       .select('status,amount,created_at,processed_at')
       .eq('order_id', orderId)

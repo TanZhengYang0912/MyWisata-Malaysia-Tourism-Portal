@@ -8,7 +8,7 @@ interface Props { params: Promise<{ vendorId: string }> }
 
 export async function GET(request: Request, { params }: Props) {
   const { vendorId } = await params;
-  const access = await authorizeVendor(vendorId);
+  const access = await authorizeVendor(vendorId, undefined, { allowSuspended: true });
   if (!access.ok) return access.response;
   const service = access.access.serviceDb;
   const url = new URL(request.url);

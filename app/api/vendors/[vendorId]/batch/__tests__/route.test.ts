@@ -189,3 +189,35 @@ describe('order batch fulfilment', () => {
     expect((await (await selectAll()).json()).data).toMatchObject({ requested: 1205, updated: 1205 });
   });
 });
+
+describe('a suspended vendor owner', () => {
+  beforeEach(() => {
+    const access = { userId: 'owner', isOwner: true, isOutletManager: false, outletIds: [assigned], serviceDb: db() };
+    mocks.authorizeVendor.mockImplementation(async (_vendorId: string, _roles: unknown, options: { allowSuspended?: boolean }) => options.allowSuspended
+      ? { ok: true, access }
+      : { ok: false, response: new Response(null, { status: 403 }) });
+  });
+
+  it('completes paid orders in bulk', async () => {
+    mocks.rows.order_items = [{ id: booking, order_id: 'order', vendor_id: 'vendor', outlet_id: assigned, fulfil_status: 'pending', food_fulfilment_mode: null, products: { requires_booking: false, product_type: 'service', categories: { slug: 'experience' } }, orders: { status: 'paid' } }];
+    const response = await request('orders', 'fulfilled', [booking]);
+    expect(response.status).toBe(200);
+    expect((await response.json()).data.updated).toBe(1);
+  });
+
+  it('checks in paid bookings in bulk', async () => {
+    mocks.rows.bookings = [{ id: booking, status: 'confirmed', order_items: { vendor_id: 'vendor', outlet_id: assigned } }];
+    const response = await request('bookings', 'check_in', [booking]);
+    expect(response.status).toBe(200);
+    expect(mocks.admit).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['products', 'archive'], ['products', 'restore'], ['outlets', 'close'], ['outlets', 'activate'],
+    ['vouchers', 'activate'], ['vouchers', 'deactivate'], ['slots', 'cancel'], ['slots', 'restore'],
+    ['bookings', 'cancel'], ['orders', 'cancel'],
+  ])('cannot run %s %s', async (entity, action) => {
+    expect((await request(entity, action, [booking])).status).toBe(403);
+    expect(mocks.mutations).toEqual([]);
+  });
+});

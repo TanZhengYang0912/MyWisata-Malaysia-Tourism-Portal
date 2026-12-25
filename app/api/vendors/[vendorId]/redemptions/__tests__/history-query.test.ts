@@ -23,7 +23,7 @@ describe("Vendor redemption history query", () => {
   it("uses the bounded database query with filters and authorized outlet scope", async () => {
     const response = await GET(new Request(`http://localhost/api/vendors/${VENDOR_ID}/redemptions?page=3&pageSize=75&kind=retail_pickup&outletId=${OUTLET_ID}&q=oil`), { params: Promise.resolve({ vendorId: VENDOR_ID }) });
     expect(response.status).toBe(200);
-    expect(mocks.authorizeVendor).toHaveBeenCalledWith(VENDOR_ID, undefined, { allowEventVendor: true, requireApproved: true });
+    expect(mocks.authorizeVendor).toHaveBeenCalledWith(VENDOR_ID, undefined, { allowEventVendor: true, requireApproved: true, allowSuspended: true });
     expect(mocks.rpc).toHaveBeenCalledWith("list_vendor_redemption_history", {
       p_vendor_id: VENDOR_ID,
       p_scope_outlet_ids: [OUTLET_ID],

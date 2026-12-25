@@ -13,6 +13,15 @@ const { POST } = await import('../route');
 
 const ATTRIBUTION_ID = '11111111-1111-4111-8111-111111111111';
 
+function serviceWithAttribution(result: { data: unknown; error: unknown }) {
+  const chain = { select: () => chain, eq: () => chain, maybeSingle: async () => result };
+  return { from: vi.fn(() => chain) };
+}
+
+function ownedBy(userId: string) {
+  return { data: { id: ATTRIBUTION_ID, affiliate_clicks: { affiliate_links: { user_id: userId } } }, error: null };
+}
+
 function request() {
   return new Request(`http://localhost/api/admin/affiliate/attributions/${ATTRIBUTION_ID}/accept`, { method: 'POST' });
 }
@@ -25,7 +34,7 @@ describe('POST /api/admin/affiliate/attributions/[id]/accept', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     requireStaffPermission.mockResolvedValue({ db: {}, user: { id: 'admin-1' }, response: null });
-    createServiceClient.mockReturnValue({});
+    createServiceClient.mockReturnValue(serviceWithAttribution(ownedBy('affiliate-1')));
   });
 
   it('requires sign-in', async () => {
@@ -50,7 +59,7 @@ describe('POST /api/admin/affiliate/attributions/[id]/accept', () => {
 
     expect(response.status).toBe(200);
     expect(body.data).toEqual({ outcome: 'confirmed', amountRM: 1.65 });
-    expect(acceptAttribution).toHaveBeenCalledWith({}, ATTRIBUTION_ID);
+    expect(acceptAttribution).toHaveBeenCalledWith(expect.anything(), ATTRIBUTION_ID);
   });
 
   it('returns a safe uncertain-result message and Request ID for internal errors', async () => {
@@ -85,5 +94,31 @@ describe('POST /api/admin/affiliate/attributions/[id]/accept', () => {
     expect(response.status).toBe(409);
     expect(body.error.message).toMatch(/order/i);
     expect(JSON.stringify(body)).not.toMatch(/database|SQLSTATE|exception/i);
+  });
+
+  it('refuses staff accepting their own commission without clearing it', async () => {
+    createServiceClient.mockReturnValue(serviceWithAttribution(ownedBy('admin-1')));
+
+    const response = await call();
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: 'SELF_DEALING', message: 'You cannot review your own commission. Ask another authorised admin to do it.' },
+    });
+    expect(acceptAttribution).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the lookup fails', { data: null, error: { message: 'timeout' } }],
+    ['the click is missing', { data: { id: ATTRIBUTION_ID, affiliate_clicks: null }, error: null }],
+    ['the link is missing', { data: { id: ATTRIBUTION_ID, affiliate_clicks: { affiliate_links: null } }, error: null }],
+  ])('does not clear when %s', async (_case, result) => {
+    createServiceClient.mockReturnValue(serviceWithAttribution(result));
+
+    const response = await call();
+
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toMatchObject({ error: { code: 'CLEARING_RESULT_UNCERTAIN' } });
+    expect(acceptAttribution).not.toHaveBeenCalled();
   });
 });

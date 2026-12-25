@@ -86,13 +86,14 @@ export async function POST(request: Request, { params }: Props) {
   // Event vendors have no outlets: they can only resolve event pickups below;
   // every other code still requires one of the caller's outlets.
   // Event staff come in here too, limited below to their event's locations.
-  const access = await authorizeVendor(vendorId, undefined, { allowEventVendor: true, allowEventStaff: true });
+  const access = await authorizeVendor(vendorId, undefined, { allowEventVendor: true, allowEventStaff: true, allowSuspended: true });
   if (!access.ok) return access.response;
 
   const { data: authorizedVendor, error: authorizedVendorError } = await access.access.serviceDb.from("vendors")
     .select("id,status,kind").eq("id", vendorId).maybeSingle();
   if (authorizedVendorError) return apiFail("DB_ERROR", "Unable to verify merchant access", 500);
-  if (!authorizedVendor || authorizedVendor.status !== "approved") return apiFail("FORBIDDEN", "This merchant is not available for redemptions", 403);
+  // Past authorizeVendor, only the owner of a suspended vendor can still be here, to hand over paid orders.
+  if (!authorizedVendor || !["approved", "suspended"].includes(authorizedVendor.status)) return apiFail("FORBIDDEN", "This merchant is not available for redemptions", 403);
 
   const parsed = await parseBody(request, scanSchema);
   if (!parsed.ok) return parsed.response;
@@ -425,7 +426,7 @@ export async function POST(request: Request, { params }: Props) {
       access.access.serviceDb.from("vendors").select("id,name,status").eq("id", vendorId).maybeSingle(),
       access.access.serviceDb.from("outlets").select("id,name,vendor_id").eq("id", item.outlet_id).eq("vendor_id", vendorId).maybeSingle(),
     ]);
-    if (!vendorRow?.name || vendorRow.status !== "approved" || !relationOutlet?.name || relationOutlet.vendor_id !== vendorId) {
+    if (!vendorRow?.name || !["approved", "suspended"].includes(vendorRow.status) || !relationOutlet?.name || relationOutlet.vendor_id !== vendorId) {
       return apiFail("MERCHANT_IDENTITY_UNAVAILABLE", "Collection merchant details are unavailable", 409);
     }
     return apiOk({
@@ -598,6 +599,7 @@ export async function POST(request: Request, { params }: Props) {
     if (namedVoucher) return apiFail("VOUCHER_QR_REQUIRED", "Ask the customer to open this voucher and show its QR code", 409);
   }
   if (!voucherToken.valid || !voucherToken.payload) return apiFail("INVALID_CODE", "This code is not a valid MYLawatan voucher or ticket", 400);
+  if (authorizedVendor.status !== "approved") return apiFail("FORBIDDEN", "This merchant is not available for redemptions", 403);
   const claims = voucherToken.payload;
   if (claims.outletId && claims.outletId !== outlet.outletId) return apiFail("FORBIDDEN", "This voucher is not valid at the selected outlet", 403);
 

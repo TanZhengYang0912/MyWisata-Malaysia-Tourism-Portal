@@ -1,4 +1,5 @@
 import {
+  DEFAULT_FAQ_ITEMS,
   DEFAULT_OUTLET_THEME,
   reflowBlocksTo12Grid,
   type OutletPageBlock,
@@ -116,8 +117,8 @@ function buildTemplateBlocks(
   context: StudioTemplateContext,
 ): { sections: OutletPageSection[]; blocks: OutletPageBlock[] } {
   const area = [context.city, context.state].filter(Boolean).join(', ') || 'Malaysia';
-  const storyBody = context.about?.trim()
-    || `Welcome to ${context.outletName} in ${area}. Enjoy curated local hospitality, signature experiences, and warm service.`;
+  // Empty until the vendor writes one: customers never see an empty text block.
+  const storyBody = context.about?.trim() ?? '';
   const photo0 = context.coverPhotoUrl || context.galleryUrls?.[0];
   const photo1 = context.galleryUrls?.[1] || photo0;
 
@@ -328,10 +329,7 @@ function buildTemplateBlocks(
         type: 'faq',
         sectionId: 'section-trust',
         title: 'Before you visit',
-        faqItems: [
-          { id: 'faq-1', question: 'How do I redeem my booking?', answer: 'Show your MYLawatan booking confirmation at reception upon arrival.' },
-          { id: 'faq-2', question: 'Can I reschedule my visit?', answer: 'Contact our team via chat or WhatsApp at least 24 hours ahead.' },
-        ],
+        faqItems: DEFAULT_FAQ_ITEMS.map((item) => ({ ...item })),
         showEyebrow: false,
         colSpan: 6,
         heightMode: 'auto',

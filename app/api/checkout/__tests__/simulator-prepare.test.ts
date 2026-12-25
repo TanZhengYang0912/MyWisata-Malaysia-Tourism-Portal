@@ -16,7 +16,7 @@ let productBasePrice = 50;
 let cartItemRow: Record<string, unknown>;
 let additionalCartItemRows: Record<string, unknown>[] = [];
 let productLookupError: unknown = null;
-let voucherRow: Record<string, unknown> | null = null;
+let voucherRows: Record<string, unknown>[] = [];
 let outletOfferRows: Record<string, unknown>[] = [];
 let serviceWriteError: Error | null = null;
 
@@ -69,7 +69,7 @@ vi.mock('@/lib/stripe', () => ({ stripe: { checkout: { sessions: { create: mocks
 import { POST } from '../prepare/route';
 import { getCheckoutErrorCode } from '@/lib/checkout/errors';
 
-function request(provider = 'tng_ewallet_simulator', voucherCode?: string) {
+function request(provider = 'tng_ewallet_simulator', voucherCodes?: string[]) {
   return new Request('http://localhost/api/checkout/prepare', {
     method: 'POST',
     headers: { 'content-type': 'application/json', origin: 'http://localhost:3000' },
@@ -77,7 +77,7 @@ function request(provider = 'tng_ewallet_simulator', voucherCode?: string) {
       paymentMethod: 'ewallet',
       paymentProvider: provider,
       idempotencyKey: 'checkout-simulator-key-123456',
-      ...(voucherCode ? { voucherCode } : {}),
+      ...(voucherCodes ? { voucherCodes } : {}),
     }),
   });
 }
@@ -98,7 +98,7 @@ describe('POST /api/checkout/prepare simulator provider', () => {
     productBasePrice = 50;
     productLookupError = null;
     additionalCartItemRows = [];
-    voucherRow = null;
+    voucherRows = [];
     outletOfferRows = [];
     serviceWriteError = null;
     cartItemRow = {
@@ -119,7 +119,7 @@ describe('POST /api/checkout/prepare simulator provider', () => {
 
     mocks.getUser.mockResolvedValue({ data: { user: { email: 'customer@example.com', id: '99999999-9999-4999-8999-999999999999' } }, error: null });
     mocks.getActivities.mockResolvedValue([{ id: PRODUCT_ID, vendorId: VENDOR_ID, outletId: OUTLET_ID }]);
-    mocks.cartTotals.mockReturnValue({ subtotal: 50, discount: 0, total: 50 });
+    mocks.cartTotals.mockReturnValue({ subtotal: 50, discount: 0, total: 50, vouchers: [] });
     mocks.unitPrice.mockReturnValue(50);
     mocks.resolveEffectiveCapability.mockImplementation(async (_userId: string, capability: string) => ({
       capability, allowed: true, blockerCode: null, qualificationPaths: [],
@@ -175,7 +175,7 @@ describe('POST /api/checkout/prepare simulator provider', () => {
         requires_booking: productRequiresBooking,
       }], productLookupError);
       if (table === 'outlet_offers') return queryResult(outletOfferRows);
-      if (table === 'vouchers') return queryResult(voucherRow);
+      if (table === 'vouchers') return queryResult(voucherRows);
       throw new Error(`unexpected table ${table}`);
     });
     mocks.serviceFrom.mockImplementation((table: string) => queryResult({ id: CHECKOUT_ID }, table === 'orders' ? null : serviceWriteError));
@@ -321,7 +321,7 @@ describe('POST /api/checkout/prepare simulator provider', () => {
     expect(mocks.cartTotals).toHaveBeenCalledWith(
       [expect.objectContaining({ activityId: PRODUCT_ID, priceOverride: 37.5 })],
       expect.any(Array),
-      undefined,
+      [],
     );
     expect(mocks.rpc).toHaveBeenCalledWith('account_prepare_checkout', expect.objectContaining({
       p_lines: [expect.objectContaining({ outlet_id: OUTLET_ID, unit_price: 37.5, line_total: 37.5 })],
@@ -348,7 +348,7 @@ describe('POST /api/checkout/prepare simulator provider', () => {
     mocks.unitPrice.mockImplementation((activity: { price: number }) => activity.price);
     mocks.cartTotals.mockImplementation((items: { priceOverride?: number; qty: number }[]) => {
       const subtotal = items.reduce((sum, item) => sum + (item.priceOverride ?? 0) * item.qty, 0);
-      return { subtotal, discount: 0, total: subtotal };
+      return { subtotal, discount: 0, total: subtotal, vouchers: [] };
     });
 
     const response = await POST(request());
@@ -398,7 +398,7 @@ describe('POST /api/checkout/prepare simulator provider', () => {
   });
 
   it('keeps vendor and outlet voucher scope when checkout recalculates the discount', async () => {
-    voucherRow = {
+    voucherRows = [{
       id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
       code: 'OUTLET10',
       name: 'Outlet offer',
@@ -413,24 +413,81 @@ describe('POST /api/checkout/prepare simulator provider', () => {
       outlet_id: OUTLET_ID,
       buy_quantity: null,
       free_quantity: null,
-    };
-    mocks.cartTotals.mockImplementation((_items, _activities, voucher) => {
+    }];
+    mocks.cartTotals.mockImplementation((_items, _activities, [voucher]) => {
       const isScoped = voucher?.vendorId === VENDOR_ID && voucher?.outletId === OUTLET_ID;
-      return { subtotal: 50, discount: isScoped ? 5 : 50, total: isScoped ? 45 : 0 };
+      return { subtotal: 50, discount: isScoped ? 5 : 50, total: isScoped ? 45 : 0, vouchers: [] };
     });
 
-    const response = await POST(request('tng_ewallet_simulator', 'OUTLET10'));
+    const response = await POST(request('tng_ewallet_simulator', ['OUTLET10']));
 
     expect(response.status).toBe(200);
     expect(mocks.cartTotals).toHaveBeenCalledWith(
       expect.any(Array),
       expect.any(Array),
-      expect.objectContaining({ vendorId: VENDOR_ID, outletId: OUTLET_ID }),
+      [expect.objectContaining({ vendorId: VENDOR_ID, outletId: OUTLET_ID })],
     );
     expect(mocks.rpc).toHaveBeenCalledWith('account_prepare_checkout', expect.objectContaining({
       p_discount: 5,
       p_total: 45,
     }));
+  });
+
+  const voucherLookup = (code: string, rest: Record<string, unknown> = {}) => ({
+    id: `id-${code}`, code, name: null, voucher_type: 'fixed', discount_value: 5, min_spend: 0, max_uses: null, uses_count: 0,
+    valid_until: null, product_id: null, vendor_id: VENDOR_ID, outlet_id: null, buy_quantity: null, free_quantity: null, platform_cap: null, ...rest,
+  });
+
+  it('sends every voucher to the database in one request', async () => {
+    voucherRows = [voucherLookup('PLAT', { vendor_id: null, platform_cap: 10, discount_value: 10 }), voucherLookup('OUTLET10')];
+    mocks.cartTotals.mockReturnValue({ subtotal: 50, discount: 15, total: 35, vouchers: [] });
+
+    const response = await POST(request('tng_ewallet_simulator', ['PLAT', ' outlet10 ', 'plat']));
+
+    expect(response.status).toBe(200);
+    expect(mocks.from.mock.calls.filter(([table]) => table === 'vouchers')).toHaveLength(1);
+    expect(mocks.cartTotals).toHaveBeenCalledWith(expect.any(Array), expect.any(Array), [
+      expect.objectContaining({ code: 'PLAT', platformCap: 10 }),
+      expect.objectContaining({ code: 'OUTLET10', vendorId: VENDOR_ID }),
+    ]);
+    const args = mocks.rpc.mock.calls.find(([name]) => name === 'account_prepare_checkout')?.[1];
+    expect(args).toMatchObject({ p_voucher_code: 'OUTLET10,PLAT', p_discount: 15, p_total: 35 });
+    expect(args).not.toHaveProperty('p_claim_id');
+  });
+
+  it('sends no voucher code when none is used', async () => {
+    expect((await POST(request())).status).toBe(200);
+    expect(mocks.from).not.toHaveBeenCalledWith('vouchers');
+    expect(mocks.rpc).toHaveBeenCalledWith('account_prepare_checkout', expect.objectContaining({ p_voucher_code: null }));
+  });
+
+  it('refuses the whole checkout when one voucher is unavailable', async () => {
+    voucherRows = [voucherLookup('OUTLET10')];
+
+    const response = await POST(request('tng_ewallet_simulator', ['OUTLET10', 'PLAT']));
+
+    expect(response.status).toBe(422);
+    expect((await response.json()).error.code).toBe('VOUCHER_NOT_AVAILABLE');
+    expect(mocks.rpc).not.toHaveBeenCalledWith('account_prepare_checkout', expect.anything());
+  });
+
+  it.each([
+    ['duplicate', 'VOUCHER_COMBINATION_INVALID'],
+    ['coversOrder', 'VOUCHER_COVERS_ORDER'],
+    ['minSpend', 'VOUCHER_MINIMUM_SPEND'],
+    ['usedUp', 'VOUCHER_LIMIT_REACHED'],
+    ['expired', 'VOUCHER_EXPIRED'],
+    ['noItems', 'VOUCHER_PRODUCT_NOT_APPLICABLE'],
+    ['unavailable', 'VOUCHER_NOT_AVAILABLE'],
+  ])('refuses a voucher with the problem %s', async (problem, code) => {
+    voucherRows = [voucherLookup('OUTLET10')];
+    mocks.cartTotals.mockReturnValue({ subtotal: 50, discount: 0, total: 50, vouchers: [{ voucher: {}, discount: 0, problem: { code: problem } }] });
+
+    const response = await POST(request('tng_ewallet_simulator', ['OUTLET10']));
+
+    expect(response.status).toBe(422);
+    expect((await response.json()).error.code).toBe(code);
+    expect(mocks.rpc).not.toHaveBeenCalledWith('account_prepare_checkout', expect.anything());
   });
 
   it('prepares a booking with a slot when the bookable product has no variant', async () => {
@@ -452,7 +509,7 @@ describe('POST /api/checkout/prepare simulator provider', () => {
         price_override: null,
       },
     };
-    mocks.cartTotals.mockReturnValue({ subtotal: 30, discount: 0, total: 30 });
+    mocks.cartTotals.mockReturnValue({ subtotal: 30, discount: 0, total: 30, vouchers: [] });
     mocks.unitPrice.mockReturnValue(30);
 
     const response = await POST(request());
@@ -573,7 +630,7 @@ describe('POST /api/checkout/prepare simulator provider', () => {
     productOutletId = OTHER_OUTLET_ID;
     outletOfferRows = [{ product_id: PRODUCT_ID, outlet_id: OUTLET_ID, price: 42.5, status: 'active' }];
     mocks.unitPrice.mockImplementation((activity: { price: number }) => activity.price);
-    mocks.cartTotals.mockReturnValue({ subtotal: 42.5, discount: 0, total: 42.5 });
+    mocks.cartTotals.mockReturnValue({ subtotal: 42.5, discount: 0, total: 42.5, vouchers: [] });
 
     const response = await POST(request());
 
@@ -625,7 +682,7 @@ describe('POST /api/checkout/prepare simulator provider', () => {
 
     mocks.rpc.mockClear();
     cartItemRow = { ...cartItemRow, quantity: 2 };
-    mocks.cartTotals.mockReturnValue({ subtotal: 100, discount: 0, total: 100 });
+    mocks.cartTotals.mockReturnValue({ subtotal: 100, discount: 0, total: 100, vouchers: [] });
     const second = await POST(new Request('http://localhost/api/checkout/prepare', {
       method: 'POST',
       headers: { 'content-type': 'application/json', origin: 'http://localhost:3000' },

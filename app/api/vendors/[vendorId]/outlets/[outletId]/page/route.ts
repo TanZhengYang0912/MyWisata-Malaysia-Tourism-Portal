@@ -42,7 +42,7 @@ function pageResponse(row: Record<string, unknown> | null) {
 
 export async function GET(_request: Request, { params }: Props) {
   const { vendorId, outletId } = await params;
-  const access = await authorizeOutlet(vendorId, outletId);
+  const access = await authorizeOutlet(vendorId, outletId, undefined, { allowSuspended: true });
   if (!access.ok) return access.response;
   const { data, error } = await access.access.serviceDb
     .from("outlet_pages")
