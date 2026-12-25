@@ -23,6 +23,11 @@ describe("getEventLocationPhase", () => {
 });
 
 describe("formatEventShortDateRange", () => {
+  it("uses plain spaces, so the server and the browser render the same text", () => {
+    expect(formatEventShortDateRange("2026-12-23", "2026-12-27", "en")).toBe("Dec 23 – 27");
+    expect(formatEventShortDateRange("2026-12-26", "2027-01-02", "en")).toBe("Dec 26, 2026 – Jan 2, 2027");
+  });
+
   it("omits the year and collapses a one-day range", () => {
     expect(formatEventShortDateRange("2026-10-03", "2026-10-08", "en")).not.toMatch(/2026/);
     expect(formatEventShortDateRange("2026-10-03", "2026-10-08", "en")).toMatch(/3.*8/);

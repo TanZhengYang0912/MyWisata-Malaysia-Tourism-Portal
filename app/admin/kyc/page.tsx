@@ -209,7 +209,7 @@ export default function AdminKycPage() {
           {security.emailRecipients === 0 && <p role="alert" className="text-sm text-destructive">{t("kyc.security.noEmailRecipients")}</p>}
           <p className="text-sm">{t("kyc.security.run", { status: t(`kyc.security.status.${security.latestRun?.status ?? "none"}`) })}</p>
           {security.latestRun && <p className="text-sm text-muted-foreground">{t("kyc.security.counts", { claimed: security.latestRun.claimed, purged: security.latestRun.purged, failed: security.latestRun.failed })} <span aria-hidden="true">·</span> {new Date(security.latestRun.startedAt).toLocaleString(locale)}</p>}
-          <p className="text-sm text-muted-foreground">{t("kyc.security.checked", { time: security.monitor.lastCheckedAt ? new Date(security.monitor.lastCheckedAt).toLocaleString(locale) : t("kyc.security.notChecked") })}</p>
+          <p className="text-sm text-muted-foreground">{t("kyc.security.checked", { time: security.monitor?.lastCheckedAt ? new Date(security.monitor.lastCheckedAt).toLocaleString(locale) : t("kyc.security.notChecked") })}</p>
           {security.pendingAlerts > 0 && <p role="alert" className="text-sm text-destructive">{t("kyc.security.pending", { count: security.pendingAlerts })}</p>}
           {security.incidents.length > 0 && <ul className="space-y-2 border-t border-border pt-3">
             {security.incidents.map((incident, index) => <li key={`${incident.occurredAt}-${index}`} className="text-sm">

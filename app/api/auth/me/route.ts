@@ -9,7 +9,7 @@ import type { RoleName } from '@/lib/constants';
 import { resolveServerCustomerCapabilities } from '@/lib/auth/customer-capabilities.server';
 import type { VerificationFacts } from '@/lib/entitlements/types';
 import { computeProfileVerification } from '@/lib/verification/eligibility';
-import { isStaffPermissionKey, parseStaffModules, type StaffModule, type StaffPermissionKey } from '@/lib/staff-permissions/types';
+import { isStaffPermissionKey, parseStaffModules, usableStaffModules, type StaffModule, type StaffPermissionKey } from '@/lib/staff-permissions/types';
 import { vendorImageUrl } from '@/lib/storage/vendor-image';
 
 export const dynamic = 'force-dynamic';
@@ -95,7 +95,9 @@ export async function GET() {
     staffPermissionKeys = Array.isArray(access.permissionKeys)
       ? access.permissionKeys.filter((key): key is StaffPermissionKey => typeof key === 'string' && isStaffPermissionKey(key))
       : [];
-    staffModules = parseStaffModules(access.modules);
+    const listedModules = parseStaffModules(access.modules);
+    const awaitingVerification = staffMfaRequired || (staffPasskeyRequired && !staffVerified);
+    staffModules = awaitingVerification ? listedModules : usableStaffModules(listedModules, staffPermissionKeys);
     const jitExpiresAt = access.jitExpiresAt;
     if (typeof jitExpiresAt === 'string' && Number.isFinite(Date.parse(jitExpiresAt))) {
       staffPermissionExpiresAt = jitExpiresAt;

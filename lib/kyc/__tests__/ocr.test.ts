@@ -62,12 +62,12 @@ describe('runKycOcr', () => {
       bbox: { x0: 100, x1: 900, y0: 20 + i * 100, y1: 45 + i * 100 } })) };
     const request = vi.spyOn(globalThis, 'fetch').mockResolvedValue(privateResponse(JSON.stringify({ passportLayout,
       evidenceSha256: createHash('sha256').update(imageBytes).digest('hex') })));
-    const result = await runKycOcr(input({ documentType: 'passport', back: undefined, enteredDocumentNumber: 'EA1234567', expectedHolderName: 'LI, WEI MING' }));
+    const result = await runKycOcr(input({ documentType: 'passport', enteredDocumentNumber: 'EA1234567', expectedHolderName: 'LI, WEI MING' }));
     expect(result).toMatchObject({ status: 'matched', expiryDate: '2030-01-01', issuerCountry: 'CN', nationality: 'CN', mrzStatus: 'valid', visualComparisonStatus: 'consistent' });
     expect(result).not.toHaveProperty('passportLayout');
     expect(result).not.toHaveProperty('birthDate');
     request.mockResolvedValue(privateResponse(JSON.stringify({ passportLayout, evidenceSha256: '0'.repeat(64) })));
-    await expect(runKycOcr(input({ documentType: 'passport', back: undefined }))).resolves.toMatchObject({ status: 'unavailable', failureCode: 'invalid_response' });
+    await expect(runKycOcr(input({ documentType: 'passport' }))).resolves.toMatchObject({ status: 'unavailable', failureCode: 'invalid_response' });
   });
   it('returns only the two allowlisted passport field evidence states in a preview', async () => {
     configure();
@@ -80,7 +80,7 @@ describe('runKycOcr', () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(privateResponse(JSON.stringify({ passportLayout,
       evidenceSha256: createHash('sha256').update(imageBytes).digest('hex') })));
 
-    const result = await extractKycPreviewFields(input({ documentType: 'passport', back: undefined }));
+    const result = await extractKycPreviewFields(input({ documentType: 'passport' }));
 
     expect(result).toMatchObject({ passportFieldEvidence: { holderName: 'matched', documentNumber: 'matched' }, mrzBirthDate: '900101' });
     expect(result).not.toHaveProperty('birthDate');
@@ -92,7 +92,7 @@ describe('runKycOcr', () => {
     configure(); vi.stubEnv('KYC_CHINESE_PASSPORT_OCR_ENABLED', 'true');
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(privateResponse(JSON.stringify({ holderName: 'LI WEI MING', documentNumber: 'EA1234567',
       unreadable: false, visualComparisonStatus: 'consistent', mrzStatus: 'valid', issuerCountry: 'CN', nationality: 'CN' })));
-    await expect(runKycOcr(input({ documentType: 'passport', back: undefined }))).resolves.toMatchObject({ status: 'unavailable', failureCode: 'invalid_response' });
+    await expect(runKycOcr(input({ documentType: 'passport' }))).resolves.toMatchObject({ status: 'unavailable', failureCode: 'invalid_response' });
   });
 
   it('returns full extracted number only in the temporary owner preview result', async () => {

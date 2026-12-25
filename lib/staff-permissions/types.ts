@@ -88,6 +88,17 @@ export function parseStaffModules(value: unknown): StaffModule[] {
   });
 }
 
+/**
+ * The database lists some modules for every Admin without granting them, so
+ * opening one only shows refusals. Keep what this person can use. The overview
+ * stays because it filters its own queues. Call it only for a session that has
+ * passed staff verification: before that the database confirms no permission.
+ */
+export function usableStaffModules(modules: StaffModule[], permissionKeys: readonly string[]): StaffModule[] {
+  return modules.filter((item) => item.key === "overview" || item.permissionKeys.length === 0
+    || item.permissionKeys.some((key) => permissionKeys.includes(key)));
+}
+
 // Access Control remains strictly reserved for global Super Admin because it manages roles and grants.
 const SYSTEM_ONLY_MODULES = new Set(["access_control"]);
 export function canDelegateStaffModule(module: { key: string; permissionKeys: readonly string[] }) {

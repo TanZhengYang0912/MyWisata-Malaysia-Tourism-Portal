@@ -72,10 +72,14 @@ describe("Trip Planner checkout idempotency keys", () => {
     expect(storage.getItem("trip-checkout:trip-1")).not.toBeNull();
   });
 
-  it("fails closed if the unresolved trip line count changes", () => {
+  it("returns changed when the unresolved trip line count changes", () => {
     const storage = new MemoryStorage();
-    getTripCheckoutAttempt(storage, "trip-1", 1, 1000);
+    const initial = getTripCheckoutAttempt(storage, "trip-1", 1, 1000);
+    expect(initial.status).toBe("ready");
 
-    expect(() => getTripCheckoutAttempt(storage, "trip-1", 2, 2000)).toThrow("trip_checkout_attempt_changed");
+    expect(getTripCheckoutAttempt(storage, "trip-1", 2, 2000)).toMatchObject({
+      status: "changed",
+      attemptId: initial.status === "ready" ? initial.attempt.attemptId : "",
+    });
   });
 });

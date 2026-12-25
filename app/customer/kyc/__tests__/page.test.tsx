@@ -259,8 +259,10 @@ describe('Customer KYC OCR adoption and retry recovery', () => {
     });
 
     const frontInput = findOne(container, (el) => el.id === 'kyc-front-file');
+    const backInput = findOne(container, (el) => el.id === 'kyc-back-file');
     await act(async () => {
       selectFile(frontInput, new File(['passport'], 'passport.jpg', { type: 'image/jpeg' }));
+      selectFile(backInput, new File(['passport-back'], 'passport-back.jpg', { type: 'image/jpeg' }));
     });
     await flush();
 

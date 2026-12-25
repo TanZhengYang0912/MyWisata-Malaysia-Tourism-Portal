@@ -13,4 +13,13 @@ describe('vendor announcement detail layout', () => {
     expect(source).not.toContain('max-w-2xl');
     expect(source).not.toContain('className="mx-auto max-w-2xl space-y-6 p-6"');
   });
+
+  it('offers the event link only to roles the vendor gate lets into the event pages', () => {
+    const list = readFileSync(resolve(process.cwd(), 'app/vendor/announcements/page.tsx'), 'utf8');
+    for (const page of [source, list]) {
+      expect(page).toContain('const canOpenEvents = isVendorOwner || isEventVendor;');
+      const links = page.split('/vendor/events/${').length - 1;
+      expect(page.split('{canOpenEvents && ').length - 1).toBe(links);
+    }
+  });
 });

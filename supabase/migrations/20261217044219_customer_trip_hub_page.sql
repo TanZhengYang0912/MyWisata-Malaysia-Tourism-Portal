@@ -58,18 +58,32 @@ BEGIN
   ),
   totals AS (
     SELECT count(*)::bigint AS total FROM filtered
-  ),
-  page_meta AS (
-    SELECT
-      total,
-      CASE WHEN total = 0 THEN 0 ELSE (total + 9) / 10 END AS total_pages,
-      CASE WHEN total = 0 THEN 1 ELSE LEAST(v_page_input::bigint, (total + 9) / 10) END AS page
-    FROM totals
+  )
+  SELECT
+    totals.total,
+    CASE WHEN totals.total = 0 THEN 0 ELSE (totals.total + 9) / 10 END,
+    CASE WHEN totals.total = 0 THEN 1 ELSE LEAST(v_page_input::bigint, (totals.total + 9) / 10) END
+    INTO v_total, v_total_pages, v_page
+  FROM totals;
+
+  WITH filtered AS MATERIALIZED (
+    SELECT t.id, t.user_id, t.name, t.start_date, t.end_date, t.created_at, t.updated_at
+    FROM public.trips AS t
+    WHERE t.user_id = v_owner_id
+      AND (v_query = '' OR position(v_query IN lower(t.name)) > 0)
+      AND (p_from IS NULL OR COALESCE(t.end_date, t.start_date) >= p_from)
+      AND (p_to IS NULL OR COALESCE(t.start_date, t.end_date) <= p_to)
+      AND (
+        v_status = 'all'
+        OR (v_status = 'unscheduled' AND t.start_date IS NULL AND t.end_date IS NULL)
+        OR (v_status = 'upcoming' AND COALESCE(t.end_date, t.start_date) >= p_today)
+        OR (v_status = 'past' AND COALESCE(t.end_date, t.start_date) < p_today)
+      )
+      AND (p_from IS NULL OR p_to IS NULL OR p_from <= p_to)
   ),
   page_rows AS (
     SELECT filtered.*
     FROM filtered
-    CROSS JOIN page_meta
     ORDER BY
       CASE WHEN v_sort = 'newest' THEN filtered.updated_at END DESC NULLS LAST,
       CASE WHEN v_sort = 'newest' THEN filtered.created_at END DESC NULLS LAST,
@@ -78,7 +92,7 @@ BEGIN
       CASE WHEN v_sort = 'tripDate' THEN COALESCE(filtered.start_date, filtered.end_date) END ASC NULLS LAST,
       CASE WHEN v_sort = 'tripDate' THEN filtered.name END ASC NULLS LAST,
       filtered.id ASC
-    OFFSET ((page_meta.page - 1) * 10)
+    OFFSET ((v_page - 1) * 10)
     LIMIT 10
   ),
   page_items AS (
@@ -102,10 +116,9 @@ BEGIN
       AND btrim(t.name) ~* '^Trip ([1-9][0-9]*)$'
       AND (regexp_match(btrim(t.name), '(?i)^Trip ([1-9][0-9]*)$'))[1]::numeric < 9007199254740991
   )
-  SELECT page_meta.total, page_meta.total_pages, page_meta.page, page_items.items, name_sequence.value
-    INTO v_total, v_total_pages, v_page, v_items, v_name_sequence
-  FROM page_meta
-  CROSS JOIN page_items
+  SELECT page_items.items, name_sequence.value
+    INTO v_items, v_name_sequence
+  FROM page_items
   CROSS JOIN name_sequence;
 
   RETURN jsonb_build_object(

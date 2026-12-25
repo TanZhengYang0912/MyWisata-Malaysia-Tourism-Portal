@@ -48,16 +48,22 @@ function userDisplayName(row: { full_name: string | null; email: string } | unde
   return row?.full_name ?? row?.email ?? 'Unknown user';
 }
 
-export async function getModerationFlags(service: SupabaseClient): Promise<ModerationFlagRow[]> {
-  const { data: flagsData } = await service
+/**
+ * `db` reads the flags under the caller's own access. Signed-in roles may not
+ * read `support_ticket_replies.id`, so the reply -> ticket lookup needs the
+ * service client; the caller must have checked for Super Admin first.
+ */
+export async function getModerationFlags(db: SupabaseClient, service: SupabaseClient): Promise<ModerationFlagRow[]> {
+  const { data: flagsData, error: flagsError } = await db
     .from('moderation_flags')
     .select('id, source_type, source_id, user_id, flag_type, severity, original_excerpt, status, created_at, reviewed_at')
     .order('created_at', { ascending: false });
+  if (flagsError) throw flagsError;
   const flags = flagsData ?? [];
 
   const userIds = [...new Set(flags.map((f) => f.user_id).filter((id): id is string => Boolean(id)))];
   const { data: usersData } = userIds.length
-    ? await service.from('users').select('id, full_name, email').in('id', userIds)
+    ? await db.from('users').select('id, full_name, email').in('id', userIds)
     : { data: [] as { id: string; full_name: string | null; email: string }[] };
   const usersById = new Map((usersData ?? []).map((u) => [u.id, u]));
 

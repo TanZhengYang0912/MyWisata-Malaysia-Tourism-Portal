@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   getUser: vi.fn(),
   from: vi.fn(),
+  serviceWrite: vi.fn(),
   rpc: vi.fn(),
   limit: vi.fn(),
 }));
@@ -19,7 +20,7 @@ vi.mock('@/lib/rate-limit/sliding-window', () => ({
 }));
 vi.mock('@/backend/supabase', () => ({ supabase: {} }));
 vi.mock('@/lib/supabase/service', () => ({
-  createServiceClient: () => ({ rpc: mocks.rpc }),
+  createServiceClient: () => ({ rpc: mocks.rpc, from: mocks.serviceWrite }),
 }));
 
 import { DELETE, GET, PATCH, POST } from '../route';
@@ -50,6 +51,7 @@ describe('/api/customer/cart authenticated boundary', () => {
   let productRequiresBooking = false;
   let outletOfferPrice: number | null = null;
   let rowsData: unknown[] = [];
+  let writes: Array<{ table: string; op: string; values?: unknown; filters: Record<string, unknown> }> = [];
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -72,22 +74,32 @@ describe('/api/customer/cart authenticated boundary', () => {
     mocks.getUser.mockResolvedValue({ data: { user: { id: USER_ID } }, error: null });
     mocks.limit.mockResolvedValue(true);
     mocks.rpc.mockResolvedValue({ data: CART_ITEM_ID, error: null });
+    writes = [];
+    mocks.serviceWrite.mockImplementation((table: string) => {
+      const start = (op: string, values?: unknown) => {
+        const write = { table, op, values, filters: {} as Record<string, unknown> };
+        writes.push(write);
+        const chain: Record<string, unknown> = {
+          eq: (column: string, value: unknown) => { write.filters[column] = value; return chain; },
+          in: (column: string, value: unknown) => { write.filters[column] = value; return chain; },
+          then: (resolve: (value: unknown) => unknown) => resolve({ error: cartMutationError }),
+        };
+        return chain;
+      };
+      return { update: (values: unknown) => start('update', values), delete: () => start('delete') };
+    });
     mocks.from.mockImplementation((table: string) => {
       const builder: Record<string, unknown> = {};
       for (const method of ['select', 'eq', 'in', 'order']) {
         builder[method] = vi.fn(() => builder);
       }
       builder.limit = vi.fn(async () => ({ data: rowsData, error: null }));
-      builder.update = vi.fn(() => ({
-        eq: () => ({
-          eq: async () => ({ error: cartMutationError }),
-        }),
-      }));
+      // Signed-in customers hold SELECT only on cart_items; a write with their client is refused.
+      const refused = { error: { message: 'permission denied for table cart_items' } };
+      builder.update = vi.fn(() => ({ eq: () => ({ eq: async () => refused }) }));
       builder.delete = vi.fn(() => ({
-        eq: async () => ({ error: cartMutationError }),
-        in: () => ({
-          eq: async () => ({ error: cartMutationError }),
-        }),
+        eq: () => Object.assign(Promise.resolve(refused), { eq: async () => refused }),
+        in: () => ({ eq: async () => refused }),
       }));
       builder.maybeSingle = vi.fn(async () => {
         if (table === 'carts') return { data: { id: CART_ID }, error: null };
@@ -204,5 +216,23 @@ describe('/api/customer/cart authenticated boundary', () => {
     const delRes = await DELETE(makeReq('DELETE', { keys: [`cart-item:${CART_ITEM_ID}`] }));
     expect(delRes.status).toBe(409);
     await expect(delRes.json()).resolves.toMatchObject({ error: { code: 'CHECKOUT_HOLD_ACTIVE' } });
+  });
+
+  it.each([
+    ['changes a quantity', () => PATCH(makeReq('PATCH', { cartItemId: CART_ITEM_ID, quantity: 3 })), 'update', { id: CART_ITEM_ID, cart_id: CART_ID }],
+    ['removes a line at quantity zero', () => PATCH(makeReq('PATCH', { cartItemId: CART_ITEM_ID, quantity: 0 })), 'delete', { id: CART_ITEM_ID, cart_id: CART_ID }],
+    ['removes selected lines', () => DELETE(makeReq('DELETE', { keys: [`cart-item:${CART_ITEM_ID}`] })), 'delete', { id: [CART_ITEM_ID], cart_id: CART_ID }],
+    ['clears the cart', () => DELETE(makeReq('DELETE')), 'delete', { cart_id: CART_ID }],
+  ])('%s without needing customer write access, only in the own cart', async (_name, send, op, filters) => {
+    const res = await send();
+    expect(res.status).toBe(200);
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toMatchObject({ table: 'cart_items', op, filters });
+  });
+
+  it('refuses a line that is not in the own cart without writing', async () => {
+    const res = await PATCH(makeReq('PATCH', { cartItemId: '99999999-9999-4999-8999-999999999999', quantity: 3 }));
+    expect(res.status).toBe(404);
+    expect(writes).toHaveLength(0);
   });
 });

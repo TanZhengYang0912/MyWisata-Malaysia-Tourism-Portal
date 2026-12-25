@@ -187,8 +187,8 @@ export async function POST(request: Request) {
 
   const frontEvidenceHash = createHash('sha256').update(images[0]).digest('hex');
   const backEvidenceHash = images[1] ? createHash('sha256').update(images[1]).digest('hex') : null;
-  if (docType === 'national_id' && hasDuplicateKycDocumentSides(frontEvidenceHash, backEvidenceHash)) {
-    return apiFail('DUPLICATE_DOCUMENT_SIDES', 'The same photo cannot be used for both sides of a MyKad', 422);
+  if (getRequiredKycDocumentSides(docType as Parameters<typeof getRequiredKycDocumentSides>[0]).includes('back') && hasDuplicateKycDocumentSides(frontEvidenceHash, backEvidenceHash)) {
+    return apiFail('DUPLICATE_DOCUMENT_SIDES', 'The same photo cannot be used for both sides of a document', 422);
   }
   const evidenceRevision = createKycEvidenceRevision(frontEvidenceHash, backEvidenceHash);
   if (draftId && prepared.draftEvidenceRevision !== evidenceRevision) {

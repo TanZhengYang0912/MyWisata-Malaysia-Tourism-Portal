@@ -178,12 +178,16 @@ function KycPageContent() {
           setLivenessRequired(body.data.livenessRequiredForNewSubmission);
         }
         if (savedOperationId && /^[0-9a-f-]{36}$/i.test(savedOperationId)) {
-          const operationResponse = await fetch(`/api/kyc/operation/${savedOperationId}`, { cache: "no-store" });
-          const operationBody = await operationResponse.json().catch(() => ({}));
-          const operation = operationBody.data?.operation;
-          if (active && operationResponse.ok && operation?.state === "succeeded") {
+          if (active && response.ok && body.data?.submission?.status === "pending") {
             window.localStorage.removeItem(operationKey); submitOperationIdRef.current = null; setSubmitUncertain(false);
-            if (!response.ok || !body.data?.submission) await refreshSubmissionStatus();
+          } else {
+            const operationResponse = await fetch(`/api/kyc/operation/${savedOperationId}`, { cache: "no-store" });
+            const operationBody = await operationResponse.json().catch(() => ({}));
+            const operation = operationBody.data?.operation;
+            if (active && operationResponse.ok && operation?.state === "succeeded") {
+              window.localStorage.removeItem(operationKey); submitOperationIdRef.current = null; setSubmitUncertain(false);
+              if (!response.ok || !body.data?.submission) await refreshSubmissionStatus();
+            }
           }
         }
         const restoreGeneration = initialEvidenceGeneration;
@@ -268,36 +272,26 @@ function KycPageContent() {
 
   function handleDocumentTypeChange(documentType: typeof form.docType) {
     if (documentType === form.docType) return;
-    setCombinedSourceFile(null);
     evidenceGenerationRef.current += 1;
     setEvidenceGeneration(evidenceGenerationRef.current);
     recognitionOperationRef.current = null;
     if (currentUser) window.sessionStorage.removeItem(`mylawatan:kyc-preview-operation:${currentUser.id}`);
     ocrResultCacheRef.current = null;
-    setForm({ docType: documentType, icNumber: "" });
-    setHolderName("");
+    setForm((current) => ({ ...current, docType: documentType }));
+    setFormError(null);
     setOcrFields(null);
     setOcrNotice(null);
-    setFrontFile(null);
-    setBackFile(null);
     setDuplicateDocumentSidesResult(null);
-    setFrontFramingConfirmed(false);
-    setBackFramingConfirmed(false);
-    setFrontOriginal(false);
-    setBackOriginal(false);
-    setFrontChanged(true);
-    setBackChanged(true);
-    setFileErrors({ front: null, back: null });
   }
 
   async function previewDocument() {
     const snapshot = { frontFile, backFile, documentType: form.docType, holderName, documentNumber: form.icNumber, generation: evidenceGenerationRef.current,
       nameRevision: nameEditRevisionRef.current, numberRevision: numberEditRevisionRef.current };
-    if (!snapshot.frontFile || (snapshot.documentType !== "passport" && !snapshot.backFile)
+    if (!snapshot.frontFile || (getRequiredKycDocumentSides(snapshot.documentType).includes("back") && !snapshot.backFile)
       || !hasRequiredKycFramingConfirmation(snapshot.documentType, frontFramingConfirmed, backFramingConfirmed)
       || previewRequestRef.current || kycMutationRef.current || !ocrConsent) return;
     if (!draftCapabilities.cleanOcr || snapshot.documentType === "passport" && !draftCapabilities.chinesePassportOcr) return;
-    if (!frontOriginal || snapshot.documentType !== "passport" && !backOriginal) {
+    if (!frontOriginal || (getRequiredKycDocumentSides(snapshot.documentType).includes("back") && !backOriginal)) {
       setOcrNotice(tCustomer("ui.kyc.previewOriginalRequired"));
       return;
     }
@@ -331,7 +325,7 @@ function KycPageContent() {
       data.set("draftId", draftId ?? ""); if (draftVersion !== null) data.set("version", String(draftVersion));
       data.set("documentType", snapshot.documentType); data.set("holderName", snapshot.holderName.trim());
       data.set("frontFile", snapshot.frontFile);
-      if (snapshot.documentType !== "passport" && snapshot.backFile) data.set("backFile", snapshot.backFile);
+      if (getRequiredKycDocumentSides(snapshot.documentType).includes("back") && snapshot.backFile) data.set("backFile", snapshot.backFile);
       const response = await fetch("/api/kyc/draft", { method: "POST", body: data });
       const body = await response.json().catch(() => ({}));
       if (!isMountedRef.current) return;
@@ -398,7 +392,7 @@ function KycPageContent() {
     const snapshot = { generation: evidenceGenerationRef.current, nameRevision: nameEditRevisionRef.current,
       documentType: form.docType, holderName: holderName.trim(), frontFile, backFile, frontChanged, backChanged,
       draftId, draftVersion, draftBaseline };
-    if (!snapshot.frontFile || (snapshot.documentType !== "passport" && !snapshot.backFile) || savingDraft) return null;
+    if (!snapshot.frontFile || (getRequiredKycDocumentSides(snapshot.documentType).includes("back") && !snapshot.backFile) || savingDraft) return null;
     if (snapshot.draftId && snapshot.draftVersion !== null && snapshot.draftBaseline) {
       const comparison = compareKycDraftValues({
         documentType: snapshot.documentType,
@@ -416,7 +410,7 @@ function KycPageContent() {
       data.append("draftId", snapshot.draftId ?? ""); if (snapshot.draftVersion !== null) data.append("version", String(snapshot.draftVersion));
       data.append("documentType", snapshot.documentType); data.append("holderName", snapshot.holderName);
       if (snapshot.frontChanged) data.append("frontFile", snapshot.frontFile); else data.append("reuseFront", "true");
-      if (snapshot.documentType !== "passport") {
+      if (getRequiredKycDocumentSides(snapshot.documentType).includes("back")) {
         if (snapshot.backChanged && snapshot.backFile) data.append("backFile", snapshot.backFile); else data.append("reuseBack", "true");
       }
       const response = await fetch("/api/kyc/draft", { method: "POST", body: data });
@@ -446,9 +440,16 @@ function KycPageContent() {
     setSubmitError(null);
 
     const result = createKycSchema(tCustomer).safeParse(form);
-    if (!result.success) { setFormError(result.error.issues[0].message); return; }
+    if (!result.success) {
+      const message = result.error.issues[0].message;
+      setFormError(message);
+      setSubmitError(message);
+      documentNumberInputRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      documentNumberInputRef.current?.focus();
+      return;
+    }
     const frontError = localizedKycFileError(frontFile, tCustomer);
-    const backError = form.docType === "passport" ? null : localizedKycFileError(backFile, tCustomer);
+    const backError = getRequiredKycDocumentSides(form.docType).includes("back") ? localizedKycFileError(backFile, tCustomer) : null;
     if (frontError || backError) { setFileErrors({ front: frontError, back: backError }); return; }
     if (!hasRequiredKycFramingConfirmation(form.docType, frontFramingConfirmed, backFramingConfirmed)) {
       setSubmitError(tCustomer("ui.kyc.framingConfirmationRequired"));
@@ -541,7 +542,8 @@ function KycPageContent() {
   const framingConfirmed = hasRequiredKycFramingConfirmation(form.docType, frontFramingConfirmed, backFramingConfirmed);
   const duplicateDocumentSides = duplicateDocumentSidesResult?.generation === evidenceGeneration && duplicateDocumentSidesResult.isDuplicate;
   const evidenceControlsDisabled = submitting || savingDraft || previewing;
-  const submitDisabled = submitting || savingDraft || previewing || duplicateDocumentSides || !frontFile || (form.docType !== "passport" && !backFile) || !framingConfirmed || !holderName.trim() || Boolean(fileErrors.front || (form.docType !== "passport" && fileErrors.back)) || (livenessRequired && !livenessVerified);
+  const requiresBack = getRequiredKycDocumentSides(form.docType).includes("back");
+  const submitDisabled = submitting || savingDraft || previewing || duplicateDocumentSides || !frontFile || (requiresBack && !backFile) || !framingConfirmed || !holderName.trim() || Boolean(fileErrors.front || (requiresBack && fileErrors.back)) || (livenessRequired && !livenessVerified);
 
   useEffect(() => {
     let active = true;
@@ -732,7 +734,7 @@ function KycPageContent() {
             {tCustomer("ui.kyc.liveness.recordButton")}
           </Button>
         )}
-        <Button variant="outline" size="sm" disabled={submitting || !form.icNumber || !frontFile || (form.docType !== "passport" && !backFile) || !framingConfirmed || (livenessRequired && !livenessVerified)} onClick={() => void handleSubmit({ preventDefault() {} } as React.FormEvent)} className="mt-2">
+        <Button variant="outline" size="sm" disabled={submitting || !form.icNumber || !frontFile || (requiresBack && !backFile) || !framingConfirmed || (livenessRequired && !livenessVerified)} onClick={() => void handleSubmit({ preventDefault() {} } as React.FormEvent)} className="mt-2">
           {tCustomer("ui.kyc.retrySameOperation")}
         </Button>
       </div>}
@@ -807,7 +809,7 @@ function KycPageContent() {
             </select>
           </CustomerField>
 
-          {form.docType === "national_id" && <div className="flex flex-wrap gap-2">
+          {getRequiredKycDocumentSides(form.docType).includes("back") && <div className="flex flex-wrap gap-2">
             <input id="kyc-combined-file" ref={combinedFileInputRef} type="file" accept={KYC_ACCEPTED_TYPES.join(",")} className="sr-only"
               onChange={(event) => { void splitCombinedMyKadPhoto(event.target.files?.[0] ?? null); event.target.value = ""; }} disabled={evidenceControlsDisabled} />
             {(combinedSourceFile || (frontFile && frontOriginal)) ? (
@@ -833,7 +835,7 @@ function KycPageContent() {
             const file = side === "front" ? frontFile : backFile;
             const inputRef = side === "front" ? frontFileInputRef : backFileInputRef;
             const fileError = fileErrors[side];
-            const sideLabel = form.docType === "passport" ? tCustomer("ui.kyc.passportDataPage") : tCustomer(side === "front" ? "ui.kyc.frontOf" : "ui.kyc.backOf");
+            const sideLabel = tCustomer(side === "front" ? "ui.kyc.frontOf" : "ui.kyc.backOf");
             return <CustomerField key={side}>
               <label htmlFor={`kyc-${side}-file`} className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{sideLabel}</label>
               <input id={`kyc-${side}-file`} ref={inputRef} type="file" accept={KYC_ACCEPTED_TYPES.join(",")} className="sr-only"
@@ -868,6 +870,7 @@ function KycPageContent() {
                 disabled={evidenceControlsDisabled}
                 onConfirmationChange={side === "front" ? setFrontFramingConfirmed : setBackFramingConfirmed}
                 onReplace={() => inputRef.current?.click()}
+                onRemove={() => handleFileChange(side, null)}
                 onDropFile={(dropped) => handleFileChange(side, dropped)}
               />
               {fileError && <p className="text-xs text-destructive">{fileError}</p>}
@@ -918,10 +921,10 @@ function KycPageContent() {
           </label>
 
           <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" disabled={evidenceControlsDisabled || duplicateDocumentSides || !draftCapabilities.cleanOcr || form.docType === "passport" && !draftCapabilities.chinesePassportOcr || !frontFile || (form.docType !== "passport" && !backFile) || !framingConfirmed || !ocrConsent} onClick={() => void previewDocument()}>
+            <Button type="button" variant="outline" disabled={evidenceControlsDisabled || duplicateDocumentSides || !draftCapabilities.cleanOcr || form.docType === "passport" && !draftCapabilities.chinesePassportOcr || !frontFile || (requiresBack && !backFile) || !framingConfirmed || !ocrConsent} onClick={() => void previewDocument()}>
               {previewing ? tCustomer("ui.kyc.previewing") : tCustomer("ui.kyc.recognizeDocument")}
             </Button>
-            <Button type="button" variant="outline" disabled={evidenceControlsDisabled || duplicateDocumentSides || !frontFile || (form.docType !== "passport" && !backFile)} onClick={() => void saveDraft()}>
+            <Button type="button" variant="outline" disabled={evidenceControlsDisabled || duplicateDocumentSides || !frontFile || (requiresBack && !backFile)} onClick={() => void saveDraft()}>
               {savingDraft ? tCustomer("ui.kyc.savingDraft") : tCustomer("ui.kyc.saveDraft")}
             </Button>
           </div>

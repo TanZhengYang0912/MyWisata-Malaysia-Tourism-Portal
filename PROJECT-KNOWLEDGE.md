@@ -80,6 +80,12 @@ Browse Deals 只展示已发布、在有效期内且可领取的平台券。My V
 
 历史来源 `2026-09-24-2305-order-data-system-testing.md`、`2026-11-08-0053-retail-pickup-short-code.md`、`2026-11-08-1131-event-pickup-short-code-unification.md`
 
+## 购物车与未读数
+
+顾客账号对 `cart_items` 只有读取权限。改数量、删除和清空由服务端以 service client 写入，且必须限定在已验证用户自己的 `cart_id`。回归：用顾客权限写入会被数据库拒绝，接口仍须成功。核对 `app/api/customer/cart/__tests__/route.test.ts`
+
+`get_chat_unread_count()` 以 SECURITY DEFINER 运行，范围由函数自身限定为调用者。super admin 须通过 `has_staff_permission()`（含双重验证）才计入全部对话。核对 `supabase/migrations/20261224120500_vendor_read_indexes_and_unread_count.sql`
+
 ## 支付与退款
 
 区分退款失败与处理结果未知。活动推广回调结果未知时不能盲目退款，失败不能记为成功。分别验证重试和定时补偿，避免重复退款。
@@ -99,6 +105,12 @@ Browse Deals 只展示已发布、在有效期内且可领取的平台券。My V
 商家销售额取折扣后的结算额，平台券由平台补贴的部分仍算商家收入。商家自己的券只由该商家承担，按券的门店和商品范围扣到商品行，不影响同一订单的其他商家。每行结算额存在 `order_settlements.line_gross_sen`。仪表盘、数据分析与订单页共用 `lib/vendor/dashboard-metrics.ts`，订单页另列商品原价小计，且不返回整张订单的金额。回归：原价 RM10、结算 RM9 的跨商家订单，三处都应显示 RM9。读取可能超过 1000 行的数据用 `lib/supabase/read-all.ts` 分页。核对 `app/api/vendors/[vendorId]/orders/__tests__/route.test.ts`、`lib/vendor/__tests__/dashboard-metrics.test.ts`
 
 历史来源 `2026-11-05-2122-vendor-dashboard-all-data.md`、`2026-11-14-1107-narrow-realtime-subscriptions.md`
+
+订单页的 Completed 只列出该商家全部未取消商品都已交付的订单，列表、数量和销售额用同一口径。回归：同一订单交付一件、另一件待处理时，只出现在 Needs attention。核对 `app/api/vendors/[vendorId]/orders/__tests__/route.test.ts`
+
+## 管理后台菜单
+
+数据库会给每位 Admin 列出部分没有授权的模块。`/api/auth/me` 只返回当前账号有权限的模块，Overview 例外，因为它自行过滤各队列。隐藏入口不是授权，接口仍各自检查权限。Dashboard 不显示无权查看的队列，“暂时无法使用”只用于真实故障。回归：没有 `admin.refunds.manage` 的 Admin 看不到 Refunds。核对 `app/api/auth/me/__tests__/route.test.ts`
 
 ## 媒体清理
 

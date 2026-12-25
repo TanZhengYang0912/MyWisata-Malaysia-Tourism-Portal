@@ -121,6 +121,9 @@ async function mutate(request: Request, method: 'POST' | 'PATCH' | 'DELETE') {
       return apiFail('NOT_FOUND', 'Cart item not found', 404);
     }
 
+    // Signed-in customers have read-only database access to cart_items, so writes use the service client.
+    // cartId comes from the verified user's own cart; every write below must stay scoped to it.
+    const writer = createServiceClient();
     let mutationError: { message?: string } | null = null;
     let changed = true;
 
@@ -132,9 +135,9 @@ async function mutate(request: Request, method: 'POST' | 'PATCH' | 'DELETE') {
         const keySet = new Set(parsed.data.keys);
         const idsToDelete = rows.filter((row) => keySet.has(cartItemKey(mapCartItem(row)))).map((row) => row.id);
         if (idsToDelete.length === 0) changed = false;
-        else ({ error: mutationError } = await db.from('cart_items').delete().in('id', idsToDelete).eq('cart_id', cartId));
+        else ({ error: mutationError } = await writer.from('cart_items').delete().in('id', idsToDelete).eq('cart_id', cartId));
       } else {
-        ({ error: mutationError } = await db.from('cart_items').delete().eq('cart_id', cartId));
+        ({ error: mutationError } = await writer.from('cart_items').delete().eq('cart_id', cartId));
       }
     } else {
       const body = await request.json().catch(() => null);
@@ -157,7 +160,7 @@ async function mutate(request: Request, method: 'POST' | 'PATCH' | 'DELETE') {
         if (sameStayDetails(line.stayDetails, stayUpdate.data.stayDetails)) {
           changed = false;
         } else {
-          ({ error: mutationError } = await db
+          ({ error: mutationError } = await writer
             .from('cart_items')
             .update({ stay_details: stayUpdate.data.stayDetails })
             .eq('id', row.id)
@@ -174,7 +177,7 @@ async function mutate(request: Request, method: 'POST' | 'PATCH' | 'DELETE') {
         if (data.quantity === Number(row.quantity)) {
           changed = false;
         } else if (data.quantity === 0) {
-          ({ error: mutationError } = await db.from('cart_items').delete().eq('id', row.id).eq('cart_id', cartId));
+          ({ error: mutationError } = await writer.from('cart_items').delete().eq('id', row.id).eq('cart_id', cartId));
         } else {
           const mappedRow = mapCartItem(row);
           const cartProductIds = rows.map((entry) => mapCartItem(entry).activityId).filter(Boolean);
@@ -191,7 +194,7 @@ async function mutate(request: Request, method: 'POST' | 'PATCH' | 'DELETE') {
           const updateFields = updatedUnitPrice !== null
             ? { quantity: data.quantity, unit_price: updatedUnitPrice }
             : { quantity: data.quantity };
-          ({ error: mutationError } = await db.from('cart_items').update(updateFields).eq('id', row.id).eq('cart_id', cartId));
+          ({ error: mutationError } = await writer.from('cart_items').update(updateFields).eq('id', row.id).eq('cart_id', cartId));
         }
       }
     }

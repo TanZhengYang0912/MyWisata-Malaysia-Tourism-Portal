@@ -703,7 +703,7 @@ export function MapClient({
       }
 
       const attemptState = getTripCheckoutAttempt(window.sessionStorage, tripData.id, purchasableLines.length);
-      if (attemptState.status === "expired") {
+      if (attemptState.status === "expired" || attemptState.status === "changed") {
         const cartResponse = await fetch("/api/customer/cart", { cache: "no-store" });
         if (!cartResponse.ok) throw new Error("trip_checkout_cart_refresh_failed");
         clearTripCheckoutAttempt(window.sessionStorage, tripData.id, attemptState.attemptId);

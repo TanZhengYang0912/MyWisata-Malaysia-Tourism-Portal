@@ -65,21 +65,23 @@ describe("POST /api/checkout/prepare (Free Activity Reservations)", () => {
 
     const mockCartSingle = vi.fn().mockResolvedValue({ data: { id: cartId }, error: null });
     const mockCartItems = vi.fn().mockReturnValue({
-      order: vi.fn().mockResolvedValue({
-        data: [
-          {
-            id: "ci-1",
-            variant_id: variantId,
-            slot_id: slotId,
-            outlet_id: outletId,
-            quantity: 1,
-            nights: 1,
-            stay_details: null,
-            product_variants: { id: variantId, product_id: activityId, name: "Standard" },
-            booking_slots: { id: slotId, product_id: activityId, outlet_id: outletId, starts_at: "2026-09-10T10:00:00Z", price_override: 0 },
-          },
-        ],
-        error: null,
+      order: vi.fn().mockReturnValue({
+        limit: vi.fn().mockResolvedValue({
+          data: [
+            {
+              id: "ci-1",
+              variant_id: variantId,
+              slot_id: slotId,
+              outlet_id: outletId,
+              quantity: 1,
+              nights: 1,
+              stay_details: null,
+              product_variants: { id: variantId, product_id: activityId, name: "Standard" },
+              booking_slots: { id: slotId, product_id: activityId, outlet_id: outletId, starts_at: "2026-09-10T10:00:00Z", price_override: 0 },
+            },
+          ],
+          error: null,
+        }),
       }),
     });
 

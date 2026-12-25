@@ -187,7 +187,8 @@ export function formatEventShortDateRange(startsOn: string, endsOn: string, loca
   if (startsOn === endsOn) return format.format(start);
   // formatRange adds both years once a range crosses the new year; a stop list beside the full dates does not need them.
   if (omitYear && startsOn.slice(0, 4) !== endsOn.slice(0, 4)) return `${format.format(start)} – ${format.format(end)}`;
-  return format.formatRange(start, end);
+  // Node joins a range with thin spaces and browsers use plain ones; the difference breaks React hydration.
+  return format.formatRange(start, end).replace(/[\u2009\u202f]/g, " ");
 }
 
 export function formatEventTime(hhmm: string, locale: AppLocale): string {

@@ -97,6 +97,14 @@ export async function GET(request: Request, { params }: Props) {
   if (!path || !path.startsWith(`${threadId}/`)) return apiFail('NOT_FOUND', 'Attachment not found', 404);
 
   const service = createServiceClient();
+  const { data: ownedMessage, error: lookupError } = await service
+    .from('chat_messages')
+    .select('id')
+    .eq('thread_id', threadId)
+    .eq('attachment_url', path)
+    .maybeSingle();
+  if (lookupError || !ownedMessage) return apiFail('NOT_FOUND', 'Attachment not found', 404);
+
   const signed = await service.storage.from('chat-attachments').createSignedUrl(path, 300);
   if (signed.error || !signed.data?.signedUrl) return apiFail('ATTACHMENT_UNAVAILABLE', 'Attachment is temporarily unavailable', 500);
 

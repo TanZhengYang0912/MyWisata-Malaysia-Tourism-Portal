@@ -103,8 +103,8 @@ export async function POST(request:Request) {
   } catch { return privateResponse(apiFail('INVALID_EVIDENCE','The selected document photo is invalid',422)); }
   const frontInputHash=prevalidated.get('front')?.inputHash??(typeof previous?.front_input_sha256==='string'?previous.front_input_sha256:null);
   const backInputHash=requiredSides.includes('back')?(prevalidated.get('back')?.inputHash??(typeof previous?.back_input_sha256==='string'?previous.back_input_sha256:null)):null;
-  if(documentType==='national_id'&&hasDuplicateKycDocumentSides(frontInputHash,backInputHash))
-    return privateResponse(apiFail('DUPLICATE_DOCUMENT_SIDES','The same photo cannot be used for both sides of a MyKad',422));
+  if(requiredSides.includes('back')&&hasDuplicateKycDocumentSides(frontInputHash,backInputHash))
+    return privateResponse(apiFail('DUPLICATE_DOCUMENT_SIDES','The same photo cannot be used for both sides of a document',422));
   const operationId=intent==='save_and_recognize'?String(operationIdEntry).toLowerCase():null;
   let operationFingerprint:string|null=null,leaseToken:string|null=null;
   let operationSignal:AbortSignal=request.signal;

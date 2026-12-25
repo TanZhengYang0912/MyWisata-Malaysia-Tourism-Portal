@@ -257,6 +257,13 @@ describe('bounded identity fields', () => {
       confidence: 0.9,
       unreadable: false,
     });
+    expect(extractKycFields({ front, back: [], frontLayout }, 'driving_license')).toEqual({
+      holderName: 'MUHAMMAD ASRAF BIN SUKADI',
+      documentNumber: '780505140005',
+      expiryDate: null,
+      confidence: 0.9,
+      unreadable: false,
+    });
 
     // Rejects arbitrary unlabelled lines when no MyKad card context exists
     const nonMyKad = extractKycFields({

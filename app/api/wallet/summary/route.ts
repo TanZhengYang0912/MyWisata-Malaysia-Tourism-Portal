@@ -31,7 +31,7 @@ export async function GET(request: Request) {
       .eq('id', destinationId)
       .maybeSingle();
 
-  const [walletResult, profileResult, destinationResult, settingsResult, dualThresholdResult] = await Promise.all([
+  const [walletResult, profileResult, destinationResult, settingsResult] = await Promise.all([
     db
       .from('wallets')
       .select('topup_sen,earnings_sen,pending_earnings_sen,reserved_earnings_sen,withdrawn_earnings_sen')
@@ -43,11 +43,13 @@ export async function GET(request: Request) {
       .eq('id', user.id)
       .maybeSingle(),
     destinationPromise,
-    service.from('platform_settings').select('value').eq('key', 'withdrawal.min_amount_sen').maybeSingle(),
-    service.from('platform_settings').select('value').eq('key', 'withdrawal.dual_approval_threshold_sen').maybeSingle(),
+    service
+      .from('platform_settings')
+      .select('key,value')
+      .in('key', ['withdrawal.min_amount_sen', 'withdrawal.dual_approval_threshold_sen']),
   ]);
   if (walletResult.error) return NextResponse.json({ error: 'Unable to load wallet balance' }, { status: 500 });
-  if (settingsResult.error || dualThresholdResult.error) return NextResponse.json({ error: 'Unable to load withdrawal settings' }, { status: 503 });
+  if (settingsResult.error) return NextResponse.json({ error: 'Unable to load withdrawal settings' }, { status: 503 });
   if (profileResult.error || !profileResult.data) return NextResponse.json({ error: 'Unable to load wallet readiness' }, { status: 500 });
   if (destinationResult.error) return NextResponse.json({ error: 'Unable to load payout destination' }, { status: 500 });
   if (destinationId !== null && !destinationResult.data) {
@@ -55,9 +57,12 @@ export async function GET(request: Request) {
   }
 
   const wallet = walletResult.data;
-  const configuredMinimum = settingsResult.data?.value == null ? 5000 : Number(settingsResult.data.value);
+  const settingsByKey = new Map((settingsResult.data ?? []).map((row) => [row.key, row.value]));
+  const minAmountRaw = settingsByKey.get('withdrawal.min_amount_sen');
+  const dualThresholdRaw = settingsByKey.get('withdrawal.dual_approval_threshold_sen');
+  const configuredMinimum = minAmountRaw == null ? 5000 : Number(minAmountRaw);
   if (!Number.isSafeInteger(configuredMinimum) || configuredMinimum < 100) return NextResponse.json({ error: 'Withdrawal settings are invalid' }, { status: 503 });
-  const configuredDualThreshold = dualThresholdResult.data?.value == null ? 50000 : Number(dualThresholdResult.data.value);
+  const configuredDualThreshold = dualThresholdRaw == null ? 50000 : Number(dualThresholdRaw);
   if (!Number.isSafeInteger(configuredDualThreshold) || configuredDualThreshold < 100) return NextResponse.json({ error: 'Withdrawal settings are invalid' }, { status: 503 });
   const destination = destinationResult.data;
   const capabilities = deriveCustomerWalletCapabilities({
