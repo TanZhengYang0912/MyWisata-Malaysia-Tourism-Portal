@@ -18,9 +18,8 @@ describe('voucher CSV builder', () => {
     expect(csv).toContain('"Welcome, Malaysia"');
     expect(voucherCsvHeaders).toContain('redemptionMode');
     expect(csv).toContain('in_store');
-    // `datetime-local` values are interpreted in the browser's local timezone.
-    // Derive the expected ISO value so the test is stable on CI's UTC runner.
-    expect(csv).toContain(new Date(baseRow.validFrom).toISOString());
+    // Shop dates are Malaysia time (UTC+8) on every machine, including a UTC CI runner.
+    expect(csv).toContain('2099-07-31T16:00:00.000Z');
   });
 
   it('documents the redemption mode in every uploaded-file CSV template', () => {
