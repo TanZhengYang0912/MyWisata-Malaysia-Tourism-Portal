@@ -109,6 +109,7 @@ export const CUSTOMER_I18N_FILES = [
   "app/guest/explore/page.tsx",
   "app/guest/layout.tsx",
   "app/guest/vendor/[vendorId]/page.tsx",
+  "components/customer/account-security-card.tsx",
   "components/customer/activity-card.tsx",
   "components/customer/product-card.tsx",
   "components/customer/activity-reviews.tsx",
@@ -279,6 +280,7 @@ const delegatingFiles = new Set([
   // Redirect-only routes into Explore's List; they render no copy.
   "app/customer/events/page.tsx",
   "app/customer/partners/page.tsx",
+  "components/customer/account-security-card.tsx",
   "components/customer/activity-card.tsx",
   "app/customer/outlets/[outletId]/page.tsx",
   "app/customer/products/[productId]/page.tsx",
