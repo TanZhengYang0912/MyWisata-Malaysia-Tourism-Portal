@@ -34,7 +34,7 @@ export function ProductGallery({ images, alt, actions }: { images: string[]; alt
         )}
       </div>
       {images.length > 1 && (
-        <div className="relative mt-3">
+        <div className="relative mt-4">
           <ul
             ref={listRef}
             onScroll={(event) => {
@@ -63,7 +63,7 @@ export function ProductGallery({ images, alt, actions }: { images: string[]; alt
           </>}
         </div>
       )}
-      <div className="mt-4 flex justify-center lg:mt-5">{actions}</div>
+      <div className="mt-6 flex justify-center">{actions}</div>
     </div>
   );
 }

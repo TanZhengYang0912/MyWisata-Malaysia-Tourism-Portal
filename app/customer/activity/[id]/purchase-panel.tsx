@@ -24,9 +24,10 @@ import { getSelectedOutletStock } from "@/lib/customer/outlet-shop";
 import { localizeMalaysiaCity } from "@/lib/i18n/malaysia-states";
 import { BookingPanel, type BookingPanelHandle } from "./bodies/booking-panel";
 
-const PRICE = "block text-[28px] font-bold leading-[1.1] tabular-nums text-primary lg:text-[34px]";
-const LABEL = "text-sm font-semibold text-foreground";
-const BLOCK = "grid gap-3 border-t border-border pt-5";
+const PRICE = "trim-text block text-[28px] font-bold leading-[1.1] tabular-nums text-primary lg:text-[34px]";
+const LABEL = "trim-text text-sm font-semibold text-foreground";
+// A label sits 8px over its field; what follows the field is 24px further down.
+const BLOCK = "grid gap-2 border-t border-border pt-6 *:nth-[n+3]:mt-4";
 // Grows with a long outlet or option name instead of cutting it.
 const SELECT = "min-h-12 rounded-[8px] border-border bg-card text-left whitespace-normal text-foreground data-[size=default]:h-auto dark:bg-card dark:hover:bg-card [&>svg:last-child]:opacity-100 [&_svg:not([class*='text-'])]:text-primary";
 const STEP = "size-10 cursor-pointer text-base text-primary outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-35";
@@ -46,8 +47,8 @@ function OutletChoiceStatus({ choice, status }: { choice: OutletChoice; status: 
 function PlaceLine({ icon, title, children }: { icon: ReactNode; title?: ReactNode; children: ReactNode }) {
   return (
     <div className="flex gap-3 text-sm">
-      <span aria-hidden="true" className="mt-0.5 shrink-0 text-primary [&>svg]:size-[18px]">{icon}</span>
-      <div className="min-w-0 break-words">
+      <span aria-hidden="true" className="-my-1 shrink-0 text-primary [&>svg]:size-[18px]">{icon}</span>
+      <div className="trim-text min-w-0 break-words">
         {title && <p className="font-semibold text-foreground">{title}</p>}
         <p className="text-muted-foreground">{children}</p>
       </div>
@@ -163,7 +164,8 @@ export function PurchasePanel({ activity, publicPlace, initialSlots, outletId, o
 
   const place = (
     <div className={BLOCK}>
-      <p id={`${id}-place`} className={LABEL}>{t(publicPlace || activity.requiresBooking ? "ui.product.location" : hasSeveralOutlets ? "ui.product.pickupFrom" : "ui.product.pickup")}</p>
+      {/* A field sits 8px under its label; a line of text with an icon needs 16px. */}
+      <p id={`${id}-place`} className={hasSeveralOutlets && !publicPlace ? LABEL : `${LABEL} mb-2`}>{t(publicPlace || activity.requiresBooking ? "ui.product.location" : hasSeveralOutlets ? "ui.product.pickupFrom" : "ui.product.pickup")}</p>
       {hasSeveralOutlets && !publicPlace && (
         <Select value={outletId} onValueChange={(nextOutletId) => startLeaving(() => router.replace(buildActivityPath(activity.id, returnTo, nextOutletId, searchParams.get("source") ?? undefined)))}>
           <SelectTrigger aria-labelledby={`${id}-place ${id}-outlet`} className={SELECT}>
@@ -228,8 +230,8 @@ export function PurchasePanel({ activity, publicPlace, initialSlots, outletId, o
       )}
 
       {/* Without dates only the buttons are left, and on phones those sit in the bar, so there the box goes. */}
-      <div className={`grid gap-5 border-t border-border pt-5 ${hasNoDates ? "max-md:contents" : ""}`}>
-        {isOutOfStock && <p role="status" className="text-[15px] font-semibold text-destructive">{t("ui.product.outOfStock")}</p>}
+      <div className={`grid gap-6 border-t border-border pt-6 ${hasNoDates ? "max-md:contents" : ""}`}>
+        {isOutOfStock && <p role="status" className="trim-text text-[15px] font-semibold text-destructive">{t("ui.product.outOfStock")}</p>}
         {canBuy && (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <span id={`${id}-qty`} className={`${LABEL} max-md:mr-auto`}>{t("ui.labels.quantity")}</span>
@@ -238,18 +240,18 @@ export function PurchasePanel({ activity, publicPlace, initialSlots, outletId, o
               <output className="min-w-[30px] text-center text-sm font-semibold tabular-nums text-foreground">{qty}</output>
               <button type="button" className={STEP} disabled={qty >= maxQty} aria-label={t("ui.activityDetail.increaseQuantity")} onClick={() => setQty((current) => Math.min(maxQty, current + 1))}>+</button>
             </div>
-            {left !== undefined && <span className="text-sm text-muted-foreground">{t("ui.product.left", { count: left })}</span>}
+            {left !== undefined && <span className="trim-text text-sm text-muted-foreground">{t("ui.product.left", { count: left })}</span>}
           </div>
         )}
-        <div data-buy-bar="" className="grid grid-cols-2 gap-3 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:gap-y-2 max-md:border-t max-md:border-border max-md:bg-card max-md:px-4 max-md:pt-2.5 max-md:pb-[calc(0.625rem+env(safe-area-inset-bottom))]">
+        <div data-buy-bar="" className="grid grid-cols-2 gap-x-3 gap-y-6 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:gap-y-2 max-md:border-t max-md:border-border max-md:bg-card max-md:px-4 max-md:pt-2.5 max-md:pb-[calc(0.625rem+env(safe-area-inset-bottom))]">
           <Button variant="outline" size="lg" className={BUY} disabled={!canBuy || isLeaving} aria-disabled={isBusy || undefined} onClick={() => void buy("cart")}>{t("ui.actions.addToCart")}</Button>
           <Button size="lg" className={BUY} disabled={!canBuy || isLeaving || itemsLoading} aria-disabled={isBusy || undefined} onClick={() => void buy("checkout")}>{t("ui.actions.buyNow")}</Button>
-          {error && <p role="alert" className="col-span-2 text-sm font-semibold text-destructive max-md:order-first">{error}</p>}
+          {error && <p role="alert" className="col-span-2 text-sm font-semibold text-destructive max-md:order-first md:trim-text">{error}</p>}
           {added && (
-            <p role="status" className="col-span-2 flex flex-wrap items-center gap-x-4 text-sm max-md:order-first">
-              <span className="font-semibold text-emerald-700 dark:text-emerald-300">{t("ui.states.addedToCart")}</span>
-              <Link href="/customer/cart" className="inline-flex min-h-10 items-center font-bold text-primary underline underline-offset-4 hover:text-accent">{t("ui.actions.viewCart")}</Link>
-              <Link href={returnTo} className="inline-flex min-h-10 items-center font-bold text-primary underline underline-offset-4 hover:text-accent">{t("ui.actions.continueExploring")}</Link>
+            <p role="status" className="col-span-2 flex flex-wrap items-center gap-x-4 text-sm max-md:order-first md:-my-[calc((2.5rem-1cap)/2)]">
+              <span className="trim-text font-semibold text-emerald-700 dark:text-emerald-300">{t("ui.states.addedToCart")}</span>
+              <Link href="/customer/cart" className="trim-text py-[calc((2.5rem-1cap)/2)] font-bold text-primary underline underline-offset-4 hover:text-accent">{t("ui.actions.viewCart")}</Link>
+              <Link href={returnTo} className="trim-text py-[calc((2.5rem-1cap)/2)] font-bold text-primary underline underline-offset-4 hover:text-accent">{t("ui.actions.continueExploring")}</Link>
             </p>
           )}
         </div>

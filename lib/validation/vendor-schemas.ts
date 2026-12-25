@@ -407,6 +407,9 @@ export const productUpdateSchema = productUpdateBaseSchema.superRefine((data, co
   }
 });
 
+/** The only listing fields an owner may change; price, stock, options, booking and status stay with outlet managers. */
+export const OWNER_LISTING_FIELDS = ['name', 'description', 'coverUrl', 'gallery', 'tags', 'categoryId', 'typeSlugs'] as const;
+
 export const productTaxonomyUpdateSchema = z.object({
   typeSlugs: productTypeSlugsSchema,
 }).strict();

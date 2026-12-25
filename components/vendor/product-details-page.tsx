@@ -70,6 +70,8 @@ interface Props {
   product: ProductDetailsData;
   vendorId: string;
   canManageOutlet: boolean;
+  /** Owners may edit the listing's content without managing its stock and price. */
+  canEditListing: boolean;
   canEditType?: boolean;
   canViewDetails: boolean;
   productTypeLabel: string;
@@ -109,7 +111,7 @@ function parseDetailSectionHash(hash: string): DetailSectionId | null {
     : null;
 }
 
-export default function ProductDetailsPage({ product, vendorId, canManageOutlet, canEditType = false, canViewDetails, productTypeLabel, productImageKind, outletFallback, outlets: outletsProp, productOptions, copiedProductId, onCopyProductId, onBack, onEdit, onUpdate }: Props) {
+export default function ProductDetailsPage({ product, vendorId, canManageOutlet, canEditListing, canEditType = false, canViewDetails, productTypeLabel, productImageKind, outletFallback, outlets: outletsProp, productOptions, copiedProductId, onCopyProductId, onBack, onEdit, onUpdate }: Props) {
   const { t, i18n } = useTranslation('vendor');
   const { showFeedback } = useActionFeedback();
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : 'en';
@@ -277,7 +279,7 @@ export default function ProductDetailsPage({ product, vendorId, canManageOutlet,
         </div>
         <div className="vp-action-group flex items-center gap-2">
           <ShareButton compact shareType="product" contentId={product.id} title={product.name} plainOnly />
-          {canManageOutlet && (
+          {canEditListing && (
             <button
               type="button"
               onClick={onEdit}

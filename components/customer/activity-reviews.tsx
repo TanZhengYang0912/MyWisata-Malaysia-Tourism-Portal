@@ -252,7 +252,7 @@ export function ActivityReviews({ productId, outletId, rating, totalReviews, ini
         </Button>
       )}
       notice={canWrite && <>
-        {reviewMessage && <p className="mb-4 text-sm text-muted-foreground" role="status">{reviewMessage}</p>}
+        {reviewMessage && <p className="trim-text mb-4 text-sm text-muted-foreground" role="status">{reviewMessage}</p>}
         {reviewFormOpen && (
           <form onSubmit={submitReview} className="mb-4 rounded-xl border border-primary/20 bg-secondary/40 p-4" aria-label={t("ui.reviews.shareExperience")}>
             <div className="flex items-start justify-between gap-3">

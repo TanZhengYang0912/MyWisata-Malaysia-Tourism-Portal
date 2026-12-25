@@ -1,7 +1,7 @@
 // P2 — Member 2: Single product GET/PATCH/DELETE (B2)
 
 import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
-import { productUpdateSchema } from '@/lib/validation/vendor-schemas';
+import { OWNER_LISTING_FIELDS, productUpdateSchema } from '@/lib/validation/vendor-schemas';
 import { authorizeVendor, authorizeVendorProductWrite } from '@/lib/vendor-authorization';
 import { revalidateTag } from 'next/cache';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -60,7 +60,7 @@ export async function GET(_request: Request, { params }: Props) {
 
 export async function PATCH(request: Request, { params }: Props) {
   const { vendorId, productId } = await params;
-  const access = await authorizeVendorProductWrite(vendorId);
+  const access = await authorizeVendorProductWrite(vendorId, { allowOwnerContent: true });
   if (!access.ok) return access.response;
 
   type ProductSnapshot = {
@@ -115,6 +115,18 @@ export async function PATCH(request: Request, { params }: Props) {
   const parsed = await parseBody(request, productUpdateSchema);
   if (!parsed.ok) return parsed.response;
   const body = parsed.data;
+
+  const isOwner = access.access.isOwner;
+  if (isOwner) {
+    const hasManagerField = Object.entries(body).some(([key, value]) => value !== undefined
+      && !(OWNER_LISTING_FIELDS as readonly string[]).includes(key));
+    if (hasManagerField) {
+      return apiFail('OWNER_CONTENT_ONLY', 'Owners can change listing content only. Price, stock, options, booking and status are managed by Outlet Managers.', 403);
+    }
+    if (existingProduct.status === 'archived' || existingProduct.review_status === 'draft') {
+      return apiFail('OWNER_LISTING_LOCKED', 'Draft and archived listings can only be changed by an Outlet Manager.', 409);
+    }
+  }
 
   if (body.basePrice !== undefined && !canProductKeepPrice(body.basePrice, existingProduct.base_price)) {
     return apiFail('INVALID_PRICE', PRICE_REQUIRED_MESSAGE, 422);
@@ -262,7 +274,9 @@ export async function PATCH(request: Request, { params }: Props) {
       return apiFail('INVALID_STATE', 'Product must be approved before activation', 409);
     }
     const state = resolveProductModerationState({
-      vendorApproved: true, // Product writes here require an assigned manager at an approved vendor.
+      // Writes here require an approved vendor. An owner's edit never gets the fast track that approves
+      // an unapproved listing: it stays in review and off sale, whatever the new category.
+      vendorApproved: !isOwner || existingProduct.review_status === 'approved',
       categorySlug,
       productType: body.productType ?? existingProduct.product_type,
       requiresBooking: body.requiresBooking ?? existingProduct.requires_booking,

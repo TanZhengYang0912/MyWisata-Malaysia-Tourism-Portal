@@ -252,7 +252,7 @@ function PublicOutletTemplate({
 
     return (
       <div style={{ fontFamily: resolveBodyFontCss(document.fontFamily, theme.fontPairing), backgroundColor: theme.canvasBackground }}>
-        <div className="mx-auto max-w-7xl px-4 pt-3 sm:px-6 sm:pt-6">
+        <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6">
           <div className="overflow-hidden rounded-[1.5rem] border border-border bg-primary shadow-lg sm:rounded-[1.75rem]">
             <OutletHeroRenderer hero={hero} brandColour={document.brandColour} theme={theme} outlet={outlet} mode="public" />
           </div>

@@ -133,7 +133,8 @@ export default function VendorOutletsPage() {
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
   const vendorId = user?.activeVendorId;
   const isOwner = user?.roles.includes('vendor_owner') ?? false;
-  const isOutletManager = user?.roles.includes('outlet_manager') ?? false;
+  // An owner who also manages an outlet keeps the owner view.
+  const isOutletManager = !isOwner && (user?.roles.includes('outlet_manager') ?? false);
   const managerMode = searchParams.get('mode');
   const managerShopMode = isOutletManagerShopMode(isOutletManager, managerMode);
   const managerShopEditMode = isOutletManagerShopEditMode(
@@ -253,6 +254,30 @@ export default function VendorOutletsPage() {
           )
         }
       />
+    );
+
+  // Hotels open their profile form and other outlets the page editor; HotelProfileEditor picks.
+  if (builderOutlet && vendorId && (isOwner || isOutletManager))
+    return (
+      <div data-vp-solid-surface="true">
+        <HotelProfileEditor vendorId={vendorId} outletId={builderOutlet.id} outletName={outletShortName(builderOutlet.name)} onClose={() => setBuilderOutlet(null)}>
+          {(builderOnClose) => <OutletPageBuilder
+            vendorId={vendorId}
+            outletId={builderOutlet.id}
+            outletName={outletShortName(builderOutlet.name)}
+            outletAddress={builderOutlet.address}
+            outletCity={builderOutlet.city}
+            outletState={builderOutlet.state}
+            outletPhone={builderOutlet.phone}
+            outletEmail={builderOutlet.email}
+            outletOperatingHours={builderOutlet.operating_hours}
+            outletWheelchairAccessible={builderOutlet.wheelchair_accessible}
+            outletPetFriendly={builderOutlet.pet_friendly}
+            backLabel="outlets"
+            onClose={builderOnClose}
+          />}
+        </HotelProfileEditor>
+      </div>
     );
 
   async function closeOutlet() {
@@ -877,19 +902,20 @@ export default function VendorOutletsPage() {
                         icon: Pen2Icon,
                       },
                     ]
-                  : isOutletManager
-                    ? [
-                        {
-                          id: 'edit-shop-page',
-                          label: t('ui.outlets.editShopPage'),
-                          onSelect: () => {
-                            setBuilderOutlet(selectedOutlet);
-                            setSelectedOutlet(null);
-                          },
-                          variant: 'primary' as const,
+                  : []),
+                ...(isOwner || isOutletManager
+                  ? [
+                      {
+                        id: 'edit-shop-page',
+                        label: t('ui.outlets.editShopPage'),
+                        onSelect: () => {
+                          setBuilderOutlet(selectedOutlet);
+                          setSelectedOutlet(null);
                         },
-                      ]
-                    : []),
+                        variant: isOwner ? 'secondary' as const : 'primary' as const,
+                      },
+                    ]
+                  : []),
               ]}
             />
           </div>
@@ -971,26 +997,6 @@ export default function VendorOutletsPage() {
         }}
         onConfirm={() => void reopenOutlet()}
       />
-      {builderOutlet && vendorId && isOutletManager && (
-        <div data-vp-solid-surface="true">
-          <HotelProfileEditor vendorId={vendorId} outletId={builderOutlet.id} outletName={outletShortName(builderOutlet.name)} onClose={() => setBuilderOutlet(null)}>
-            {(builderOnClose) => <OutletPageBuilder
-              vendorId={vendorId}
-              outletId={builderOutlet.id}
-              outletName={outletShortName(builderOutlet.name)}
-              outletAddress={builderOutlet.address}
-              outletCity={builderOutlet.city}
-              outletState={builderOutlet.state}
-              outletPhone={builderOutlet.phone}
-              outletEmail={builderOutlet.email}
-              outletOperatingHours={builderOutlet.operating_hours}
-              outletWheelchairAccessible={builderOutlet.wheelchair_accessible}
-              outletPetFriendly={builderOutlet.pet_friendly}
-              onClose={builderOnClose}
-            />}
-          </HotelProfileEditor>
-        </div>
-      )}
     </div>
   );
 }

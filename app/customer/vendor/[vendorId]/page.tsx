@@ -263,7 +263,7 @@ export default async function VendorBrandPage({ params }: { params: Promise<{ ve
         { label: t('navigation.search'), href: '/customer/vendors' },
         { label: <LocalizedContent entityType="vendor" entityId={vendor.id} field="name" sourceText={vendor.name} initialLocale={locale} initialResult={vendorNameTranslation} pollPending /> },
       ]} />
-      <div className="-my-3 flex shrink-0"><ShareButton layout="menu" shareType="vendor" contentId={vendor.id} title={vendor.name} /></div>
+      <div className="-my-5 flex shrink-0"><ShareButton layout="menu" shareType="vendor" contentId={vendor.id} title={vendor.name} /></div>
     </div>
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
 

@@ -379,7 +379,7 @@ export async function renderPublicOutletPage({ params, searchParams }: PublicOut
           ...(vendor?.name ? [{ label: <LocalizedContent entityType="vendor" entityId={vendorId} field="name" sourceText={vendor.name} pollPending />, href: `/customer/vendors/${vendorId}` }] : []),
           { label: <LocalizedContent entityType="outlet" entityId={outlet.id} field="name" sourceText={outlet.name} pollPending /> },
         ]} />
-        <div className="-my-3 flex shrink-0"><ShareButton layout="menu" shareType="outlet" contentId={outlet.id} title={outlet.name} /></div>
+        <div className="-my-5 flex shrink-0"><ShareButton layout="menu" shareType="outlet" contentId={outlet.id} title={outlet.name} /></div>
       </div>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
       {!isHotel && menuProducts.length > 0 && <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6"><ShopSearch placeholder={t("ui.shop.searchOutlet")} /></div>}

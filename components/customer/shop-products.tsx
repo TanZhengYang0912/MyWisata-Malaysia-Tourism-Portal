@@ -117,14 +117,18 @@ export function ShopProducts({ listings, returnTo, source, readOnly = false }: {
     <section ref={sectionRef} id="products" aria-labelledby="products-title" className="scroll-mt-[calc(var(--customer-header-h,4.25rem)+76px)]">
       <CustomerSectionHeader
         id="products-title"
+        className="flex-nowrap items-center"
         title={<>{t("ui.shop.products")}{found.length > 0 && <span className="ml-2 font-[family-name:var(--font-sans)] text-[15px] font-medium text-muted-foreground">{found.length}</span>}</>}
         action={!readOnly && listings.length > 1 && (
-          <SortSelect
-            label={t("ui.shop.sortBy")}
-            value={sort}
-            onChange={(next) => { setSort(next); setPaging({ query, page: 1 }); }}
-            options={SORTS.map((value) => ({ value, label: t(`ui.shop.sort.${value}`) }))}
-          />
+          // Centred on the title; the margin cancels the button's 40px, so it adds no height.
+          <div className="-my-5 flex">
+            <SortSelect
+              label={t("ui.shop.sortBy")}
+              value={sort}
+              onChange={(next) => { setSort(next); setPaging({ query, page: 1 }); }}
+              options={SORTS.map((value) => ({ value, label: t(`ui.shop.sort.${value}`) }))}
+            />
+          </div>
         )}
       />
       {listings.length === 0 ? (

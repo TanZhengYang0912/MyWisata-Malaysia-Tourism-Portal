@@ -190,10 +190,12 @@ describe("vendor outlets management affordances", () => {
     expect(source).not.toContain("window.confirm");
   });
 
-  it("only exposes shop page editing to outlet managers", () => {
+  it("exposes shop page editing to the owner and outlet managers, and keeps owners in the owner view", () => {
     expect(source).toContain("id: 'edit-shop-page'");
-    expect(source).toContain(": isOutletManager");
-    expect(source).toContain("builderOutlet && vendorId && isOutletManager");
+    expect(source).toContain("...(isOwner || isOutletManager");
+    expect(source).toContain("builderOutlet && vendorId && (isOwner || isOutletManager)");
+    expect(source).toContain("const isOutletManager = !isOwner &&");
+    expect(source).toContain('backLabel="outlets"');
     expect(source).toContain("id: 'edit-outlet'");
   });
 

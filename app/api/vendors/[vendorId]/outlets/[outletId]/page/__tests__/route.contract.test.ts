@@ -7,17 +7,17 @@ function read(file: string) {
 }
 
 describe('outlet shop page write authorization', () => {
-  it('limits draft writes and draft reset to outlet managers', () => {
+  it('opens draft writes and draft reset to the owner and assigned managers of an approved vendor', () => {
     const source = read('app/api/vendors/[vendorId]/outlets/[outletId]/page/route.ts');
 
-    expect(source).toContain("authorizeOutlet(vendorId, outletId, ['outlet_manager'])");
+    expect(source.split("authorizeOutlet(vendorId, outletId, undefined, { requireApproved: true })")).toHaveLength(3);
     expect(source).toContain('export async function PATCH');
     expect(source).toContain('export async function DELETE');
   });
 
-  it('limits publishing to outlet managers', () => {
+  it('opens publishing to the owner and assigned managers of an approved vendor', () => {
     const source = read('app/api/vendors/[vendorId]/outlets/[outletId]/page/publish/route.ts');
 
-    expect(source).toContain("authorizeOutlet(vendorId, outletId, ['outlet_manager'])");
+    expect(source).toContain("authorizeOutlet(vendorId, outletId, undefined, { requireApproved: true })");
   });
 });

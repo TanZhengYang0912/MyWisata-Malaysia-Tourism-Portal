@@ -3,6 +3,7 @@ import { apiFail, apiOk } from '@/lib/validation/schemas';
 import { authorizeVendor } from '@/lib/vendor-authorization';
 import { validateMagicBytes } from '@/lib/kyc/magic-bytes';
 import { DIGITAL_ASSET_BUCKET, digitalAssetUrl } from '@/lib/vendor/digital-assets';
+import { getScopedProduct } from '@/lib/vendor/product-scope';
 import { MEDIA_RESERVE_FAILED, markVendorMediaObjectStored, reserveVendorMediaObject } from '@/lib/vendor/media-objects';
 
 const BUCKET = 'vendor-products';
@@ -46,14 +47,12 @@ export async function POST(request: Request, { params }: Props) {
   }
 
   if (productId) {
-    const { data: product } = await access.access.serviceDb
-      .from('products')
-      .select('id,outlet_id')
-      .eq('id', productId)
-      .eq('vendor_id', vendorId)
-      .in('outlet_id', access.access.outletIds)
-      .maybeSingle();
+    // A listing shared by several outlets has no outlet_id of its own; its outlet offers decide the scope.
+    const { data: product } = await getScopedProduct(access.access.serviceDb, vendorId, productId, access.access.outletIds, 'id,outlet_id');
     if (!product) return apiFail('FORBIDDEN', 'This product is outside your assigned outlet scope.', 403);
+    if (kind === 'digital' && access.access.isOwner) {
+      return apiFail('OWNER_CONTENT_ONLY', 'Digital files are managed by Outlet Managers.', 403);
+    }
   }
 
   const path = [vendorId, productId || ('draft-' + access.access.userId), crypto.randomUUID() + '-' + safeName(file.name)].join('/');

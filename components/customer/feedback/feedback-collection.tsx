@@ -79,6 +79,9 @@ export interface ReviewView {
 
 export const FIRST_REVIEW_VIEW: ReviewView = { page: 1, rating: null, sort: "newest" };
 
+// The pager sits 16px under the cards. Its text and its page number are smaller than their boxes, so that blank space is cancelled.
+const PAGER = "[&>nav]:mt-4 max-sm:[&>nav]:gap-4 [&>nav>p]:trim-text [&>nav>div]:-my-[10.3px] sm:[&>nav>div]:-my-[6.3px]";
+
 /** The frame of the vendor, outlet and product review lists: title, rating filters, sort and the list states. */
 export function ReviewsPanel({ rating, total, buckets, view, onViewChange, loading, error, onRetry, action, notice, children }: {
   rating: number | null;
@@ -105,10 +108,11 @@ export function ReviewsPanel({ rating, total, buckets, view, onViewChange, loadi
   };
 
   return (
-    <section aria-labelledby="reviews-heading" className="rounded-2xl border border-border bg-card p-4 sm:p-6">
+    <section aria-labelledby="reviews-heading" className={`rounded-2xl border border-border bg-card p-4 sm:p-6 ${PAGER}`}>
       <CustomerSectionHeader
         id="reviews-heading"
-        className="items-center"
+        // The button (40px, 44px on phones) is taller than the title, so the line moves up to stay 24px under the title.
+        className={action ? "flex-nowrap items-center pb-3 max-sm:pb-2.5" : undefined}
         title={<>
           {t("ui.reviews.title")}
           {total > 0 && rating !== null && (
@@ -122,7 +126,7 @@ export function ReviewsPanel({ rating, total, buckets, view, onViewChange, loadi
       />
       {notice}
       {total > 1 && (
-        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+        <div className="mb-4 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           {(buckets.length > 1 || view.rating !== null) && (
             <div role="group" aria-label={t("ui.reviews.allRatings")} className="flex min-w-0 flex-wrap gap-2">
               {ratingOptions.map((option) => (
@@ -182,7 +186,7 @@ export function FeedbackCollection(props: FeedbackCollectionProps) {
       {props.items.length === 0 ? (
         props.emptyState ?? null
       ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {props.items.map((item) => {
             const review = props.mode === "reviews" ? item as FeedbackReviewItem : null;
             const reviewSpacing = review ? "p-3 sm:p-4" : "p-4";

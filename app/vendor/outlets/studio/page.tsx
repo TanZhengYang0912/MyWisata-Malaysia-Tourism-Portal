@@ -32,12 +32,14 @@ function StudioLoadingFallback() {
 
 function VendorOutletStudioContent() {
   const { t } = useTranslation('vendor');
-  const { user, loading: authLoading, isOutletManager } = useAuth();
+  const { user, loading: authLoading, isOutletManager, isVendorOwner } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
   const vendorId = user?.activeVendorId;
   const requestedOutletId = searchParams.get('outletId');
-  const readOnly = !isOutletManager;
+  const readOnly = !(isOutletManager || isVendorOwner);
+  // The shop preview is a manager page; an owner, even one who also manages an outlet, returns to the list.
+  const backLabel = isOutletManager && !isVendorOwner ? 'shop' : 'outlets';
 
   const requestKey = vendorId ? `${vendorId}:${requestedOutletId ?? ''}` : '';
   const [outlet, setOutlet] = useState<StudioOutletRecord | null>(null);
@@ -104,7 +106,7 @@ function VendorOutletStudioContent() {
   const loading = authLoading || (Boolean(vendorId) && loadedKey !== requestKey);
 
   const handleBackToShop = () => {
-    if (!isOutletManager) {
+    if (backLabel === 'outlets') {
       router.push('/vendor/outlets');
       return;
     }
@@ -134,7 +136,7 @@ function VendorOutletStudioContent() {
           onClick={handleBackToShop}
           className="vp-btn-primary inline-flex h-9 items-center px-4 text-xs font-semibold"
         >
-          {readOnly ? t('studio.backToOutlets') : t('studio.backToShop')}
+          {backLabel === 'outlets' ? t('studio.backToOutlets') : t('studio.backToShop')}
         </button>
       </div>
     );
@@ -144,6 +146,7 @@ function VendorOutletStudioContent() {
     <OutletPageBuilder
       standalone
       readOnly={readOnly}
+      backLabel={backLabel}
       vendorId={vendorId}
       outletId={outlet.id}
       outletName={outletShortName(outlet.name)}

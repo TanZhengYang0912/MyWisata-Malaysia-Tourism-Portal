@@ -27,7 +27,7 @@ import { productImageUrl } from "@/lib/storage/product-image";
 // Section targets land just below the customer header and the sticky tab row.
 const SECTION_SCROLL_CLASS = "scroll-mt-[calc(var(--customer-header-h,4.25rem)+76px)]";
 const PANEL_CLASS = "min-w-0 rounded-2xl border border-border bg-card p-4 sm:p-6";
-const PANEL_TITLE_CLASS = "font-[family-name:var(--font-display)] text-2xl font-bold text-foreground";
+const PANEL_TITLE_CLASS = "trim-text font-[family-name:var(--font-display)] text-2xl font-bold text-foreground";
 
 /** The same card data as OutletProductCard: one outlet's product, pinned to this outlet. */
 function toListing(outlet: OutletRendererOutlet, product: OutletRendererProduct): ProductCatalogueCardData {
@@ -161,7 +161,7 @@ export function OutletShop({ document, outlet, products = [], published = false,
             {photos.length > 0 && (
               <section aria-labelledby="outlet-gallery-title" className={PANEL_CLASS}>
                 <h2 id="outlet-gallery-title" className={PANEL_TITLE_CLASS}>{t("ui.shop.gallery")}</h2>
-                <div className={cn("mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3", !faqItems.length && "lg:grid-cols-4")}>
+                <div className={cn("mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-3", !faqItems.length && "lg:grid-cols-4")}>
                   {photos.map((photo) => (
                     <div key={photo.url} className="relative aspect-[4/3] overflow-hidden rounded-[8px] bg-secondary">
                       <Image src={photo.url} alt={photo.alt || t("ui.outlet.galleryAlt", { outlet: outlet.name })} fill sizes="(min-width: 640px) 300px, 50vw" unoptimized={!isOptimizableImageUrl(photo.url)} loader={storageImageLoader(photo.url)} className="object-cover" />
@@ -173,12 +173,13 @@ export function OutletShop({ document, outlet, products = [], published = false,
             {faqItems.length > 0 && (
               <section aria-labelledby="outlet-faq-title" className={PANEL_CLASS}>
                 <h2 id="outlet-faq-title" className={PANEL_TITLE_CLASS}>{t("ui.shop.faq")}</h2>
-                <div className="mt-2 divide-y divide-border">
+                {/* A row is 48px to touch: the letters plus this padding. The first row's padding is cancelled above it, and the last row's below it while closed. */}
+                <div className="mt-6 divide-y divide-border text-[15px]">
                   {faqItems.map((item) => (
-                    <details key={item.id} className="group">
-                      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 py-3 text-[15px] font-semibold text-primary [&::-webkit-details-marker]:hidden">
-                        <span className="min-w-0 break-words">{item.question}</span>
-                        <ChevronDown size={16} aria-hidden="true" className="shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+                    <details key={item.id} className="group first:-mt-[calc((3rem-1cap)/2)] last:not-open:-mb-[calc((3rem-1cap)/2)]">
+                      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 py-[calc((3rem-1cap)/2)] font-semibold text-primary [&::-webkit-details-marker]:hidden">
+                        <span className="trim-text min-w-0 break-words">{item.question}</span>
+                        <ChevronDown size={16} aria-hidden="true" className="-my-1 shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
                       </summary>
                       <p className="whitespace-pre-line break-words pb-4 text-sm leading-6 text-muted-foreground">{item.answer}</p>
                     </details>

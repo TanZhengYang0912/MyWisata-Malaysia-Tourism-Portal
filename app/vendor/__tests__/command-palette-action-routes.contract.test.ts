@@ -18,7 +18,8 @@ describe("Vendor command palette action routes", () => {
     expect(productsSource).toMatch(/searchParams\.get\(['"]create['"]\)/);
     expect(productsSource).toContain("if (canManageOutlet)");
     expect(productsSource).toContain("setShowForm(true)");
-    expect(productsSource).toContain("{canManageOutlet && (showForm || editingProduct)");
+    // An owner gets the form only for a saved listing, never an empty one.
+    expect(productsSource).toContain("{(canManageOutlet ? showForm || editingProduct : isOwner && editingProduct)");
   });
 
   it("opens voucher creation from its create shortcut", () => {

@@ -42,9 +42,9 @@ import { ProductGallery } from "./product-gallery";
 import { PurchasePanel } from "./purchase-panel";
 
 const PANEL = "rounded-2xl border border-border bg-card p-4 sm:p-6";
-const PANEL_TITLE = "font-[family-name:var(--font-display)] text-xl font-bold text-foreground sm:text-2xl";
-// The padding makes a 40px touch area without making the row taller.
-const ROW_LINK = "-my-2.5 inline-block py-2.5 font-semibold text-primary underline-offset-4 hover:text-accent hover:underline";
+const PANEL_TITLE = "trim-text font-[family-name:var(--font-display)] text-xl font-bold text-foreground sm:text-2xl";
+// The padding makes a 40px touch area. The link stays inline, so it does not make the row taller and a wrapped name is trimmed correctly.
+const ROW_LINK = "py-3 font-semibold text-primary underline-offset-4 hover:text-accent hover:underline";
 const MAX_RELATED = 4;
 /** Shown elsewhere on the page, or read from the default outlet instead of the chosen one. */
 const REPEATED_CHIPS = new Set(["_address", "_type", "_tags", "_contact", "_hours"]);
@@ -246,23 +246,23 @@ export function ActivityDetailClient({
             />
           }
         />
-        <div className="grid min-w-0 content-start gap-5 lg:gap-6 lg:pt-1">
+        <div className="grid min-w-0 content-start gap-6">
           <div>
-            {outlet.badgeSlugs.includes("hidden_gem") && <Badge variant="secondary" className="mb-3.5 rounded-full bg-primary/10 px-3.5 py-1 text-sm text-primary">{t("ui.labels.hiddenGem")}</Badge>}
-            <h1 className="break-words font-[family-name:var(--font-display)] text-[26px] font-bold leading-[1.2] text-primary lg:text-[34px]"><LocalizedContent entityType="product" entityId={activity.id} field="name" sourceText={activity.name} initialLocale={initialContentLocale} initialResult={initialNameTranslation} /></h1>
-            <div className="mt-3.5 text-[15px] text-muted-foreground">
+            {outlet.badgeSlugs.includes("hidden_gem") && <Badge variant="secondary" className="mb-6 flex w-fit rounded-full bg-primary/10 px-3.5 py-1 text-sm text-primary">{t("ui.labels.hiddenGem")}</Badge>}
+            <h1 className="trim-text break-words font-[family-name:var(--font-display)] text-[26px] font-bold leading-[1.2] text-primary lg:text-[34px]"><LocalizedContent entityType="product" entityId={activity.id} field="name" sourceText={activity.name} initialLocale={initialContentLocale} initialResult={initialNameTranslation} /></h1>
+            <div className="trim-text mt-6 text-[15px] text-muted-foreground">
               {outlet.reviews > 0 ? (
-                <a href="#reviews" className="-my-2 inline-flex min-h-10 items-center gap-2 rounded-[8px] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+                <a href="#reviews" className="-my-[calc((2.5rem-1cap)/2)] flex min-h-10 w-fit items-center gap-2 rounded-[8px] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
                   <span aria-hidden="true" className="inline-flex gap-0.5">
                     {[1, 2, 3, 4, 5].map((star) => <Star key={star} size={18} className={star <= Math.round(outlet.rating) ? "fill-accent text-accent" : "text-muted-foreground/40"} />)}
                   </span>
                   <span className="sr-only">{t("ui.reviews.ratingOutOfFive", { rating: outlet.rating.toFixed(1) })}</span>
-                  <b aria-hidden="true" className="text-foreground">{outlet.rating.toFixed(1)}</b>
-                  <span>({outlet.reviews})</span>
+                  <b aria-hidden="true" className="trim-text text-foreground">{outlet.rating.toFixed(1)}</b>
+                  <span className="trim-text">({outlet.reviews})</span>
                 </a>
               ) : t("ui.activity.noReviewsYet")}
             </div>
-            {activity.aiTag && <div className="mt-3.5"><AiTag text={activity.aiTag} /></div>}
+            {activity.aiTag && <div className="mt-6 flex"><AiTag text={activity.aiTag} /></div>}
           </div>
           <PurchasePanel
             activity={activity}
@@ -279,13 +279,13 @@ export function ActivityDetailClient({
       </div>
 
       {hasVendor && (
-        <section aria-labelledby="product-vendor" className={cn(PANEL, "flex flex-wrap items-center gap-x-3.5 gap-y-3 sm:flex-nowrap sm:gap-5 sm:py-5")}>
+        <section aria-labelledby="product-vendor" className={cn(PANEL, "flex flex-wrap items-center gap-x-3.5 gap-y-6 sm:flex-nowrap sm:gap-5")}>
           <div className="relative grid size-16 shrink-0 place-items-center overflow-hidden rounded-full bg-secondary text-xl font-bold text-primary">
             {vendorLogo.logoUrl && vendorLogo.logoUrl !== failedLogo
               ? <Image src={vendorLogo.logoUrl} alt="" fill sizes="64px" unoptimized={!isOptimizableImageUrl(vendorLogo.logoUrl)} loader={storageImageLoader(vendorLogo.logoUrl)} onError={() => setFailedLogo(vendorLogo.logoUrl)} className="object-cover" />
               : <span aria-hidden="true">{vendorLogo.initials}</span>}
           </div>
-          <h2 id="product-vendor" className="min-w-0 flex-1 break-words font-[family-name:var(--font-display)] text-xl font-bold text-primary">{vendorNameText}</h2>
+          <h2 id="product-vendor" className="trim-text min-w-0 flex-1 break-words font-[family-name:var(--font-display)] text-xl font-bold text-primary">{vendorNameText}</h2>
           <div className="flex w-full shrink-0 gap-2 *:h-10 *:flex-1 *:px-4 sm:w-auto">
             {vendorBacked && (
               <ProductChatButton
@@ -304,16 +304,17 @@ export function ActivityDetailClient({
       {activity.description?.trim() && (
         <section aria-labelledby="product-description" className={PANEL}>
           <h2 id="product-description" className={PANEL_TITLE}>{t("ui.product.description")}</h2>
-          <p className="mt-3 whitespace-pre-line break-words text-[15px] leading-[1.7] text-foreground"><LocalizedContent entityType="product" entityId={activity.id} field="description" sourceText={activity.description} initialLocale={initialContentLocale} initialResult={initialDescriptionTranslation} pollPending /></p>
+          <p className="trim-text mt-6 whitespace-pre-line break-words text-[15px] leading-[1.7] text-foreground"><LocalizedContent entityType="product" entityId={activity.id} field="description" sourceText={activity.description} initialLocale={initialContentLocale} initialResult={initialDescriptionTranslation} pollPending /></p>
         </section>
       )}
 
       {specifications.length > 0 && (
         <section aria-labelledby="product-specifications" className={PANEL}>
           <h2 id="product-specifications" className={PANEL_TITLE}>{t("ui.product.specifications")}</h2>
-          <dl className="mt-2 text-[15px]">
+          {/* The rows' text is trimmed and its blank space is padding instead, so the first and last row can drop it. */}
+          <dl className="mt-6 text-[15px]">
             {specifications.map(({ key, label, value }) => (
-              <div key={key} className="grid grid-cols-[88px_minmax(0,1fr)] gap-3 border-b border-border py-[13px] last:border-b-0 last:pb-0 sm:grid-cols-[200px_minmax(0,1fr)] sm:gap-4">
+              <div key={key} className="grid grid-cols-[88px_minmax(0,1fr)] gap-3 border-b border-border py-[calc(13px+(1lh-1cap)/2)] *:trim-text first:pt-0 last:border-b-0 last:pb-0 sm:grid-cols-[200px_minmax(0,1fr)] sm:gap-4">
                 <dt className="break-words text-muted-foreground">{label}</dt>
                 <dd className="min-w-0 break-words text-foreground">{value}</dd>
               </div>

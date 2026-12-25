@@ -18,7 +18,7 @@ import {
 } from "@/lib/customer/booking-slot-presenter";
 import type { BookingSlot } from "@/backend/core/types";
 
-const LABEL = "mb-2 block text-sm font-semibold text-foreground";
+const LABEL = "trim-text mb-2 block text-sm font-semibold text-foreground";
 // Shared by the date button and the time select so the two fields look the same.
 const FIELD = "flex h-12 w-full cursor-pointer items-center justify-between gap-2 rounded-[8px] border border-border bg-card px-3 text-left text-sm text-foreground outline-none transition-[border-color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive dark:bg-card dark:hover:bg-card data-[size=default]:h-12 [&>svg:last-child]:opacity-100 [&_svg:not([class*='text-'])]:text-primary";
 
@@ -70,7 +70,7 @@ export function BookingPanel({ slots, slotId, onSlotChange, error, onDateChange,
     return (
       <div>
         <p className={LABEL}>{t("ui.labels.date")}</p>
-        <p className="text-sm text-muted-foreground">{t(message)}</p>
+        <p className="trim-text text-sm text-muted-foreground">{t(message)}</p>
       </div>
     );
   }
@@ -99,7 +99,7 @@ export function BookingPanel({ slots, slotId, onSlotChange, error, onDateChange,
   const monthDays = calendarDays.slice(0, calendarDays.findLastIndex((day) => day.isCurrentMonth) + 1);
 
   return (
-    <div className="grid gap-5">
+    <div className="grid gap-6">
       <div>
         <span id={`${id}-date`} className={LABEL}>{t("ui.labels.date")}</span>
         <Dialog open={calendarOpen} onOpenChange={openCalendar}>
@@ -161,13 +161,13 @@ export function BookingPanel({ slots, slotId, onSlotChange, error, onDateChange,
             </div>
           </DialogContent>
         </Dialog>
-        {error === "date" && <p id={`${id}-error`} role="alert" className="mt-2 text-sm text-destructive">{t("ui.booking.chooseDateFirst")}</p>}
+        {error === "date" && <p id={`${id}-error`} role="alert" className="trim-text mt-2 text-sm text-destructive">{t("ui.booking.chooseDateFirst")}</p>}
       </div>
 
       <div>
         <span id={`${id}-time`} className={LABEL}>{t("ui.labels.time")}</span>
         {daySlots.length === 1 ? (
-          <p className="text-sm text-foreground">{timeText(daySlots[0])}</p>
+          <p className="trim-text text-sm text-foreground">{timeText(daySlots[0])}</p>
         ) : (
           <Select value={slotId} disabled={!dateKey} onValueChange={onSlotChange}>
             <SelectTrigger
@@ -184,7 +184,7 @@ export function BookingPanel({ slots, slotId, onSlotChange, error, onDateChange,
             </SelectContent>
           </Select>
         )}
-        {error === "time" && <p id={`${id}-error`} role="alert" className="mt-2 text-sm text-destructive">{t("ui.booking.chooseTimeFirst")}</p>}
+        {error === "time" && <p id={`${id}-error`} role="alert" className="trim-text mt-2 text-sm text-destructive">{t("ui.booking.chooseTimeFirst")}</p>}
       </div>
     </div>
   );
