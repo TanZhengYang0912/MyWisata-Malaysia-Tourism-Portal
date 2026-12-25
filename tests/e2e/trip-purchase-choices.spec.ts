@@ -41,14 +41,14 @@ test('explicit outlet and specification choices retain quantity and price throug
   await selected.check();
   const rows=()=>rest<Array<{variant_id:string;outlet_id:string;quantity:number}>>(request,'GET',`cart_items?select=variant_id,outlet_id,quantity,carts!inner(user_id)&carts.user_id=eq.${customer.id}`);
   await expect.poll(rows,{timeout:30_000}).toMatchObject([{variant_id:variant.id,outlet_id:chosen!.outlet_id,quantity:2}]);
-  await page.getByRole('button',{name:'+',exact:true}).click();
+  await page.getByRole('button',{name:'Increase quantity',exact:true}).click();
   await expect.poll(rows,{timeout:30_000}).toMatchObject([{variant_id:variant.id,outlet_id:chosen!.outlet_id,quantity:3}]);
-  const line=page.locator('div.rounded-xl.border').filter({has:selected});
+  const line=page.locator('[data-cart-line]').filter({has:selected});
   await expect(line).toHaveCount(1);
   // The database commits before the cart refresh response reconciles the rendered quantity.
-  await expect(line.locator('span.w-6.text-center')).toHaveText('3',{timeout:30_000});
-  const cartTotal=await line.locator('span.font-bold.text-foreground').innerText();
-  await page.getByRole('link',{name:'Proceed to checkout (1)',exact:true}).click();
+  await expect(line.getByRole('textbox')).toHaveValue('3',{timeout:30_000});
+  const cartTotal=await line.locator('.font-bold.text-primary').innerText();
+  await page.getByRole('link',{name:'Check Out'}).click();
   await page.waitForURL('**/customer/checkout');
   const heading=page.getByRole('heading',{name:product.name,exact:true});
   await expect(heading).toBeVisible();

@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
+import { normalizeVoucherCode } from "@/lib/validation/postgrest-filter";
 import type { StayBookingDetails } from "@/backend/core/types";
 
 export type CheckoutRequest = {
   selectedKeys?: string[];
-  voucherCode?: string | null;
-  claimId?: string | null;
+  voucherCodes?: string[];
   paymentMethod: string;
   paymentProvider?: string | null;
   foodServiceModes?: { outletId: string; mode: "dine_in" | "takeaway" }[];
@@ -12,8 +12,7 @@ export type CheckoutRequest = {
 
 export type NormalizedCheckoutRequest = {
   selectedKeys: string[] | null;
-  voucherCode: string | null;
-  claimId: string | null;
+  voucherCodes: string[];
   paymentMethod: string;
   paymentProvider: string | null;
   foodServiceModes: { outletId: string; mode: "dine_in" | "takeaway" }[];
@@ -26,8 +25,7 @@ export function normalizeCheckoutRequest(input: CheckoutRequest): NormalizedChec
 
   return {
     selectedKeys,
-    voucherCode: input.voucherCode?.trim().toUpperCase() || null,
-    claimId: input.claimId?.trim() || null,
+    voucherCodes: [...new Set((input.voucherCodes ?? []).map(normalizeVoucherCode))].sort(),
     paymentMethod: input.paymentMethod.trim().toLowerCase(),
     paymentProvider: input.paymentProvider?.trim().toLowerCase() || null,
     foodServiceModes: [...(input.foodServiceModes ?? [])]

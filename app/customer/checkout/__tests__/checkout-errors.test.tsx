@@ -20,11 +20,11 @@ vi.mock('@/components/providers/auth', () => ({ useAuth: () => ({ currentUser: n
 vi.mock('@/components/providers/reference-currency', () => ({ useReferenceCurrency: () => ({ currency: 'MYR', snapshot: { date: 'today' } }) }));
 vi.mock('@/components/shared/reference-price', () => ({ ReferencePrice: ({ amountMYR }: { amountMYR: number }) => <span>RM{amountMYR}</span> }));
 vi.mock('@/components/customer/use-customer-capability-gate', () => ({ useCustomerCapabilityGate: () => Object.assign(() => true, { handleResponse: async () => false }) }));
-vi.mock('@/backend/domains/catalogue', () => ({ getDiscoveryOutletsByIds: async () => [{ id: 'outlet', name: 'Shop' }], getBookingSlots: async () => [], getVoucherByCode: async () => undefined }));
+vi.mock('@/backend/domains/catalogue', () => ({ getDiscoveryOutletsByIds: async () => [{ id: 'outlet', name: 'Shop' }], getBookingSlots: async () => [], getVouchersByCodes: async () => [] }));
 vi.mock('@/components/providers/cart', () => ({ useCart: () => ({
   selectedItems: [{ activityId: 'product', variantId: 'variant', outletId: 'outlet', qty: 1 }], selectedKeys: new Set(['line']),
   activities: [{ id: 'product', outletId: 'outlet', name: 'Retail item', price: 32, variants: [{ id: 'variant', label: 'Standard', priceDelta: 0 }], requiresBooking: false }],
-  totals: () => ({ subtotal: 32, discount: 0, total: 32 }),
+  totals: () => ({ subtotal: 32, discount: 0, total: 32, vouchers: [] }),
 }) }));
 
 import CheckoutPage from '../page';

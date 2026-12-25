@@ -16,7 +16,13 @@ export const CUSTOMER_I18N_FILES = [
   "app/customer/affiliate/page.tsx",
   "app/customer/bookings/[id]/page.tsx",
   "app/customer/calendar/page.tsx",
+  "app/customer/cart/cart-bar.tsx",
+  "app/customer/cart/cart-line.tsx",
+  "app/customer/cart/cart-quantity.tsx",
+  "app/customer/cart/cart-voucher-dialog.tsx",
+  "app/customer/cart/cart-voucher-row.tsx",
   "app/customer/cart/page.tsx",
+  "app/customer/cart/use-cart-vouchers.ts",
   "app/customer/checkout/page.tsx",
   "app/customer/checkout/success/page.tsx",
   "app/customer/checkout/simulator/[sessionId]/page.tsx",
@@ -273,6 +279,8 @@ function resourceValue(resource: unknown, key: string): unknown {
 }
 
 const delegatingFiles = new Set([
+  // Voucher state for the cart; the rows and the list own the copy.
+  "app/customer/cart/use-cart-vouchers.ts",
   // Home's scroll reveal hook renders no copy.
   "app/customer/use-home-reveal.ts",
   // Redirect-only routes into Explore's List; they render no copy.

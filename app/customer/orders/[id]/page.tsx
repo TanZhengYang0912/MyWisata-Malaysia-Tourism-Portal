@@ -825,11 +825,11 @@ export default function OrderDetailPage() {
                     <div className="flex items-center justify-between gap-2 text-emerald-700 dark:text-emerald-400">
                       <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                         <span>{tCustomer("ui.checkout.discount")}</span>
-                        {order.voucherCode && (
-                          <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                            {order.voucherCode}
+                        {order.voucherCode?.split(", ").map((code) => (
+                          <span key={code} className="break-all rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                            {code}
                           </span>
-                        )}
+                        ))}
                       </span>
                       <span className="shrink-0 tabular-nums font-medium">
                         −{formatMYR(order.discount)}

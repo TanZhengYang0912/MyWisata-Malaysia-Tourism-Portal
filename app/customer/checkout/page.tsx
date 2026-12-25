@@ -9,7 +9,7 @@ import { AlertCircle, CalendarClock, Check, ChevronRight, ImageOff, ShieldCheck,
 import { useAuth } from "@/components/providers/auth";
 import { useCart } from "@/components/providers/cart";
 import * as catalogueApi from "@/backend/domains/catalogue";
-import { getBookingSlots, getVoucherByCode } from "@/backend/domains/catalogue";
+import { getBookingSlots, getVouchersByCodes, mapWithConcurrencyTwo } from "@/backend/domains/catalogue";
 import { cartOutletIds, useOutletsByIds } from "@/hooks/use-outlets-by-ids";
 import { resolveCartLinePrice } from "@/backend/core/helpers";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -19,6 +19,7 @@ import { InternationalPhoneInput } from "@/components/profile/international-phon
 import { Button } from "@/components/ui/button";
 import { getCheckoutErrorCode, getCheckoutErrorRecovery, getCheckoutErrorTranslationKey, type CheckoutErrorCode, type CheckoutErrorPayload } from "@/lib/checkout/errors";
 import { checkoutContactSchema } from "@/lib/checkout/contact";
+import { checkVoucher, readVoucherCodes, voucherHref, type VoucherCheck } from "@/lib/customer/cart-vouchers";
 import { attributeCheckout } from "@/lib/checkout/attribute-checkout";
 import type { BookingSlot, Voucher } from "@/backend/core/types";
 import { formatMYRFromSen } from "@/lib/i18n/format";
@@ -51,10 +52,12 @@ export default function CheckoutPage() {
   const { currentUser, capabilities } = useAuth();
   const gate = useCustomerCapabilityGate();
   const { selectedItems, selectedKeys, activities = [], activitiesReady = true, activitiesFailed = false, reloadActivities, totals, itemsLoading = false } = useCart();
-  const [voucherCode, setVoucherCode] = useState<string | null>(null);
-  const [claimId, setClaimId] = useState<string | null>(null);
-  const [voucher, setVoucher] = useState<Voucher | undefined>(undefined);
-  const [voucherInvalid, setVoucherInvalid] = useState(false);
+  const [search, setSearch] = useState("");
+  const voucherCodes = useMemo(() => readVoucherCodes(search), [search]);
+  const [voucherLookup, setVoucherLookup] = useState<{ key: string; vouchers: Voucher[]; failed: boolean }>({ key: "", vouchers: [], failed: false });
+  const [voucherRetry, setVoucherRetry] = useState(0);
+  const [refusedCodes, setRefusedCodes] = useState<ReadonlySet<string>>(new Set());
+  const cartHref = voucherHref("/customer/cart", voucherCodes);
   const [methodId, setMethodId] = useState(() => defaultPaymentChoiceId(METHODS));
   const [paying, setPaying] = useState(false);
   const payingRef = useRef(false);
@@ -150,31 +153,25 @@ export default function CheckoutPage() {
     }
     // The query string initializes checkout state after the client can read the current URL.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setVoucherCode(params.get("voucher"));
-    setClaimId(params.get("claim"));
+    setSearch(window.location.search);
     setToyyibPayReturned(params.get("toyyibpay_return") === "1");
     if (!stripeCancelled) return;
     const timer = window.setTimeout(() => { void findActiveCheckoutOrder(); }, 0);
     return () => window.clearTimeout(timer);
   }, [findActiveCheckoutOrder]);
 
+  const voucherLookupKey = currentUser && voucherCodes.length > 0 ? `${voucherRetry}:${JSON.stringify(voucherCodes)}` : "";
+  // Until this is "ready" the total may miss a discount, so the customer cannot pay.
+  const voucherLookupStatus = !voucherLookupKey ? "ready" : voucherLookup.key !== voucherLookupKey ? "loading" : voucherLookup.failed ? "error" : "ready";
   useEffect(() => {
-    if (!currentUser || !voucherCode) return;
+    if (!voucherLookupKey) return;
     let active = true;
-    getVoucherByCode(voucherCode)
-      .then((found) => {
-        if (!active) return;
-        setVoucher(found);
-        setVoucherInvalid(!found);
-      })
-      .catch(() => {
-        if (active) {
-          setVoucher(undefined);
-          setVoucherInvalid(true);
-        }
-      });
+    getVouchersByCodes(JSON.parse(voucherLookupKey.slice(voucherLookupKey.indexOf(":") + 1)) as string[]).then(
+      (vouchers) => { if (active) setVoucherLookup({ key: voucherLookupKey, vouchers, failed: false }); },
+      () => { if (active) setVoucherLookup({ key: voucherLookupKey, vouchers: [], failed: true }); },
+    );
     return () => { active = false; };
-  }, [currentUser, voucherCode]);
+  }, [voucherLookupKey]);
 
   const fetchWalletSummary = useCallback(() => {
     if (!currentUser || !checkoutAllowed) return () => undefined;
@@ -244,10 +241,16 @@ export default function CheckoutPage() {
     const activity=activities.find(candidate=>candidate.id === item.activityId);
     return Boolean(activity && resolveCartLinePrice(activity,item,{now:new Date(),productIds:selectedItems.map(line=>line.activityId),slotPriceOverride:item.slotId ? slotPrices.get(item.slotId) : undefined}).available && getCartLineAvailability({slotId:item.slotId,slot:item.slotId ? slotsById.get(item.slotId) : undefined,slotLookupStatus:bookingSlotsStatus,quantity:item.qty,stockLimit:activity.requiresBooking ? undefined : getSelectedOutletStock(activity,item.outletId ?? activity.outletId)}).available);
   });
-  const { subtotal, discount, total } = totals(currentUser ? voucher : undefined, slotPrices);
+  const { subtotal, total, vouchers: pricedVouchers } = totals(
+    voucherLookupKey && voucherLookupStatus === "ready" ? voucherLookup.vouchers.filter((voucher) => !refusedCodes.has(voucher.code)) : [],
+    slotPrices,
+  );
+  const usableVouchers = pricedVouchers.filter((entry) => !entry.problem);
+  const usableCodes = usableVouchers.map(({ voucher }) => voucher.code);
+  const droppedCodes = voucherLookupKey && voucherLookupStatus === "ready" && pricingReady ? voucherCodes.filter((code) => !usableCodes.includes(code)) : [];
   const priceConfirmationSelectionKey = useMemo(
-    () => `${[...selectedKeys].sort().join(",")}|${voucherCode ?? ""}|${claimId ?? ""}|${selectedItems.map((i) => `${i.cartItemId ?? i.activityId}:${i.qty}:${i.nights ?? 1}`).join(";")}`,
-    [claimId, selectedItems, selectedKeys, voucherCode],
+    () => `${[...selectedKeys].sort().join(",")}|${voucherCodes.join(",")}|${selectedItems.map((i) => `${i.cartItemId ?? i.activityId}:${i.qty}:${i.nights ?? 1}`).join(";")}`,
+    [selectedItems, selectedKeys, voucherCodes],
   );
   const activePriceChange = priceChangedNotice?.selectionKey === priceConfirmationSelectionKey ? priceChangedNotice : null;
   const totalSen = Math.round(total * 100);
@@ -276,46 +279,37 @@ export default function CheckoutPage() {
   const showPhone = selectedMethod.paymentProvider === "toyyibpay";
   const myDate = (ms: number) => new Date(ms).toLocaleDateString("en-MY", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kuala_Lumpur" });
 
-  useEffect(() => {
-    if (!currentUser || !voucher || !pricingReady || voucherInvalid) return;
-    const controller = new AbortController();
-    const productIds = selectedItems.map((row) => row.activityId);
-    const now = new Date();
-    const vendorIds = [...new Set(selectedItems.map((item) => activities.find((candidate) => candidate.id === item.activityId)?.vendorId).filter((id): id is string => Boolean(id)))];
-    const items = selectedItems.map((item) => {
+  // One string, so the checks run again only when what they ask about has changed.
+  const voucherChecks = voucherLookupKey && voucherLookupStatus === "ready" && pricingReady ? JSON.stringify(usableVouchers.map(({ voucher }) => ({
+    code: voucher.code,
+    intent: "view",
+    cartSubtotal: subtotal,
+    vendorDiscount: Number(usableVouchers.reduce((sum, entry) => sum + (entry.voucher.vendorId ? entry.discount : 0), 0).toFixed(2)),
+    items: selectedItems.map((item) => {
       const activity = activities.find((candidate) => candidate.id === item.activityId);
-      const slot = item.slotId ? slotsById.get(item.slotId) : undefined;
-      const line = activity ? resolveCartLinePrice(activity, item, { now, productIds, slotPriceOverride: slot?.priceOverride }) : null;
+      const line = activity ? resolveCartLinePrice(activity, item, {
+        now: new Date(),
+        productIds: selectedItems.map((row) => row.activityId),
+        slotPriceOverride: item.slotId ? slotsById.get(item.slotId)?.priceOverride : undefined,
+      }) : null;
       return {
         productId: item.activityId,
         outletId: item.outletId ?? activity?.outletId,
         quantity: item.qty,
         unitPrice: line?.available ? line.unitPrice : 0,
       };
+    }),
+  } satisfies VoucherCheck))) : "[]";
+  useEffect(() => {
+    if (voucherChecks === "[]") return;
+    const controller = new AbortController();
+    void mapWithConcurrencyTwo(JSON.parse(voucherChecks) as VoucherCheck[], async (check) => {
+      // A server that cannot answer changes nothing here; the database decides when the customer pays.
+      const result = await checkVoucher({ ...check, signal: controller.signal }).catch(() => null);
+      if (!controller.signal.aborted && result?.valid === false) setRefusedCodes((codes) => new Set(codes).add(check.code));
     });
-    fetch("/api/vouchers/validate", {
-      signal: controller.signal,
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        code: voucher.code,
-        cartSubtotal: subtotal,
-        ...(vendorIds.length === 1 ? { vendorId: vendorIds[0] } : {}),
-        items,
-        intent: "view",
-      }),
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((body: { data?: { valid?: boolean } } | null) => {
-        if (controller.signal.aborted || !body?.data) return;
-        if (body.data.valid === false) {
-          setVoucherInvalid(true);
-          setVoucher(undefined);
-        }
-      })
-      .catch(() => undefined);
     return () => controller.abort();
-  }, [activities, currentUser, pricingReady, selectedItems, slotsById, subtotal, voucher, voucherInvalid]);
+  }, [voucherChecks]);
 
   if (toyyibPayReturned) {
     return (
@@ -362,7 +356,7 @@ export default function CheckoutPage() {
           title={tCustomer("ui.checkout.nothing")}
           description={tCustomer("ui.checkout.selectItems")}
           action={
-            <Link href="/customer/cart" className="font-semibold text-primary hover:underline">
+            <Link href={cartHref} className="font-semibold text-primary hover:underline">
               {tCustomer("ui.actions.backToCart")}
             </Link>
           }
@@ -413,7 +407,7 @@ export default function CheckoutPage() {
   }
 
   async function handlePay() {
-    if (payingRef.current || paying || stayDetailsMissing || !pricingReady || !gate(CUSTOMER_CAPABILITY.CHECKOUT, "/customer/checkout")) return;
+    if (payingRef.current || paying || stayDetailsMissing || !pricingReady || voucherLookupStatus !== "ready" || !gate(CUSTOMER_CAPABILITY.CHECKOUT, "/customer/checkout")) return;
     const contactInput = { email: contactEmail.trim(), name: contactName.trim() || null, phone: contactPhone.trim() || null };
     const contactValidation = checkoutContactSchema.safeParse(contactInput);
     if (!contactValidation.success) {
@@ -472,8 +466,7 @@ export default function CheckoutPage() {
       const checkoutRequest = {
         selectedKeys: [...selectedKeys],
         expectedTotalRm,
-        voucherCode: currentUser && !voucherInvalid ? voucherCode : null,
-        claimId: currentUser && !voucherInvalid ? claimId : null,
+        voucherCodes: usableCodes,
         contact: contactValidation.data,
         foodServiceModes: foodOutletGroups.map(({ outletId }) => ({ outletId, mode: foodModeByOutlet[outletId]! })),
         paymentMethod,
@@ -601,7 +594,7 @@ export default function CheckoutPage() {
     <>
       <div className={CUSTOMER_ROW_CLASS}>
         <nav aria-label={tCustomer("ui.checkout.progress")} className="block text-xs text-muted-foreground">
-          <Link href="/customer/cart" className="py-px font-medium text-muted-foreground transition-colors hover:text-primary">
+          <Link href={cartHref} className="py-px font-medium text-muted-foreground transition-colors hover:text-primary">
             {tCustomer("ui.cart.title")}
           </Link>
           <ChevronRight size={13} aria-hidden="true" className="mx-1.5 inline align-[-2px] text-muted-foreground/45" />
@@ -800,19 +793,25 @@ export default function CheckoutPage() {
             </section>
           )}
 
-          {(stayDetailsMissing || (currentUser && voucherInvalid)) && (
+          {(stayDetailsMissing || voucherLookupStatus === "error" || droppedCodes.length > 0) && (
             <div className="space-y-3">
               {stayDetailsMissing && (
                 <div role="alert" className="rounded-2xl border border-amber-300/80 bg-amber-50/90 p-4 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/35 dark:text-amber-200">
                   <p>{tCustomer("ui.checkout.blockerStayDetails")}</p>
-                  <Button type="button" variant="outline" size="sm" className="mt-2.5" onClick={() => router.push("/customer/cart")}>
+                  <Button type="button" variant="outline" size="sm" className="mt-2.5" onClick={() => router.push(cartHref)}>
                     {tCustomer("strictMigration.checkout.returnToCart")}
                   </Button>
                 </div>
               )}
-              {currentUser && voucherInvalid && (
-                <div role="status" className="rounded-2xl border border-amber-300/80 bg-amber-50/90 px-4 py-3 text-xs font-medium text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/35 dark:text-amber-200">
-                  {tCustomer("ui.checkout.voucherUnavailableNotice")}
+              {voucherLookupStatus === "error" && (
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300/80 bg-amber-50/90 px-4 py-3 text-xs font-medium text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/35 dark:text-amber-200">
+                  <span>{tCustomer("ui.cart.voucherCheckFailed")}</span>
+                  <Button type="button" variant="outline" size="sm" onClick={() => setVoucherRetry((count) => count + 1)}>{tCustomer("ui.actions.retry")}</Button>
+                </div>
+              )}
+              {droppedCodes.length > 0 && (
+                <div role="status" className="break-words rounded-2xl border border-amber-300/80 bg-amber-50/90 px-4 py-3 text-xs font-medium text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/35 dark:text-amber-200">
+                  {tCustomer("ui.checkout.vouchersNotApplied", { codes: droppedCodes.join(", ") })}
                 </div>
               )}
             </div>
@@ -1067,7 +1066,7 @@ export default function CheckoutPage() {
                     total: formatMYRFromSen(Math.round(activePriceChange.authoritativeTotalRm * 100)),
                   })}
                 </Button>
-                <Button type="button" variant="outline" size="sm" onClick={() => router.push("/customer/cart")}>
+                <Button type="button" variant="outline" size="sm" onClick={() => router.push(cartHref)}>
                   {tCustomer("strictMigration.checkout.returnToCart")}
                 </Button>
               </div>
@@ -1099,7 +1098,7 @@ export default function CheckoutPage() {
               {checkoutRecovery === "cart" && (
                 <button
                   type="button"
-                  onClick={() => router.push("/customer/cart")}
+                  onClick={() => router.push(cartHref)}
                   className="mt-2.5 cursor-pointer pl-6 text-xs font-semibold underline underline-offset-2"
                 >
                   {tCustomer("strictMigration.checkout.returnToCart")}
@@ -1153,12 +1152,12 @@ export default function CheckoutPage() {
                 <span>{tCustomer("ui.checkout.subtotal")}</span>
                 <ReferencePrice amountMYR={subtotal} className="tabular-nums font-medium text-foreground" />
               </div>
-              {discount > 0 && (
-                <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-400">
-                  <span>{tCustomer("strictMigration.checkout.discountWithCode", { code: voucherCode })}</span>
-                  <span className="tabular-nums font-medium">−<ReferencePrice amountMYR={discount} /></span>
+              {usableVouchers.map(({ voucher, discount }) => (
+                <div key={voucher.id} className="flex items-center justify-between gap-3 text-emerald-700 dark:text-emerald-400">
+                  <span className="min-w-0 break-words">{tCustomer("strictMigration.checkout.discountWithCode", { code: voucher.code })}</span>
+                  <span className="shrink-0 tabular-nums font-medium">−<ReferencePrice amountMYR={discount} /></span>
                 </div>
-              )}
+              ))}
 
               <div className="flex items-baseline justify-between border-t border-slate-100 pt-3.5 dark:border-border/60">
                 <span className="text-sm font-semibold text-foreground">{tCustomer("ui.checkout.total")}</span>
@@ -1202,6 +1201,7 @@ export default function CheckoutPage() {
                 || foodModeMissing
                 || stayDetailsMissing
                 || !pricingReady
+                || voucherLookupStatus !== "ready"
                 || (!isFreeReservation && selectedMethod.paymentMethod === "wallet" && (!walletSummaryLoaded || walletSummaryFailed || walletInsufficient))
                 || (!isFreeReservation && selectedMethod.paymentMethod === "wallet_split" && (!walletSummaryLoaded || walletSplitUnavailable))
               }

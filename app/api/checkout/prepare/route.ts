@@ -6,11 +6,10 @@ import { parseBody, checkoutPrepareSchema } from '@/lib/validation/schemas';
 import { buildCheckoutRequestHash, normalizeCheckoutRequest } from '@/lib/checkout/idempotency';
 import { getCachedActivities } from '@/lib/cache/catalogue-cache';
 import { cartItemKey, cartItemTupleKey, cartTotals, unitPrice } from '@/backend/core/helpers';
-import type { CartItem, StayBookingDetails, Voucher } from '@/backend/core/types';
-import { activeCheckoutOrderId, getCheckoutErrorCode, getCheckoutErrorMessage } from '@/lib/checkout/errors';
+import type { CartItem, StayBookingDetails, Voucher, VoucherProblemCode } from '@/backend/core/types';
+import { activeCheckoutOrderId, getCheckoutErrorCode, getCheckoutErrorMessage, type CheckoutErrorCode } from '@/lib/checkout/errors';
 import { planCheckoutPayment, startCheckoutPayment } from '@/lib/checkout/start-payment';
 import { stampReferralFromCookie } from '@/lib/affiliate/referral-cookie';
-import { normalizeVoucherCode } from '@/lib/validation/postgrest-filter';
 import { stayBookingDetailsSchema } from '@/lib/validation/schemas';
 
 type Relation<T> = T | T[] | null;
@@ -30,6 +29,21 @@ function relation<T>(value: Relation<T>): T | null {
   return Array.isArray(value) ? value[0] ?? null : value;
 }
 
+const VOUCHER_PROBLEM_ERRORS: Record<VoucherProblemCode, CheckoutErrorCode> = {
+  minSpend: 'VOUCHER_MINIMUM_SPEND',
+  noItems: 'VOUCHER_PRODUCT_NOT_APPLICABLE',
+  usedUp: 'VOUCHER_LIMIT_REACHED',
+  customerLimit: 'VOUCHER_CUSTOMER_LIMIT_REACHED',
+  expired: 'VOUCHER_EXPIRED',
+  coversOrder: 'VOUCHER_COVERS_ORDER',
+  duplicate: 'VOUCHER_COMBINATION_INVALID',
+  unavailable: 'VOUCHER_NOT_AVAILABLE',
+};
+
+function voucherRefused(code: CheckoutErrorCode) {
+  return privateCheckoutJson({ error: { code, message: getCheckoutErrorMessage(code) } }, { status: 422 });
+}
+
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
@@ -41,7 +55,7 @@ export async function POST(request: Request) {
   const body = parsed.data;
   const contact = await resolveCheckoutContact(context, body.contact);
   if (!contact) return privateCheckoutJson({ error: { code: 'CONTACT_REQUIRED', message: 'Enter a valid contact email.' } }, { status: 422 });
-  if (subject.kind === 'guest' && (body.voucherCode || body.claimId || ['wallet', 'wallet_split'].includes(body.paymentMethod))) return privateCheckoutJson({ error: { code: 'GUEST_ACCOUNT_FEATURE_DENIED', message: 'Sign in to use account benefits.' } }, { status: 403 });
+  if (subject.kind === 'guest' && (body.voucherCodes?.length || ['wallet', 'wallet_split'].includes(body.paymentMethod))) return privateCheckoutJson({ error: { code: 'GUEST_ACCOUNT_FEATURE_DENIED', message: 'Sign in to use account benefits.' } }, { status: 403 });
   const user = { subject, contact };
   const normalized = normalizeCheckoutRequest(body);
   const planned = planCheckoutPayment(normalized.paymentMethod, normalized.paymentProvider ?? undefined, user);
@@ -80,20 +94,20 @@ export async function POST(request: Request) {
   });
   if (!selectedRows.length) return privateCheckoutJson({ error: 'Select at least one cart item' }, { status: 400 });
 
-  let voucher: Voucher | undefined;
-  if (body.voucherCode) {
-    const { data: voucherRow, error: voucherError } = await db.from('vouchers')
+  const voucherCodes = normalized.voucherCodes;
+  let vouchers: Voucher[] = [];
+  if (voucherCodes.length > 0) {
+    const { data: voucherRows, error: voucherError } = await db.from('vouchers')
       .select('id,code,name,voucher_type,discount_value,min_spend,max_uses,uses_count,valid_until,vendor_id,outlet_id,product_id,buy_quantity,free_quantity,platform_cap')
       // Exact match, like the checkout RPC's upper(trim(code)); .ilike would treat % _ * as wildcards.
-      .eq('code', normalizeVoucherCode(body.voucherCode))
+      .in('code', voucherCodes)
       .eq('is_active', true)
       .eq('review_status', 'approved')
       .eq('vendor_review_status', 'approved')
-      .in('redemption_mode', ['online', 'both'])
-      .maybeSingle();
+      .in('redemption_mode', ['online', 'both']);
     if (voucherError) return privateCheckoutJson({ error: { code: 'VOUCHER_LOOKUP_FAILED', message: 'Unable to load voucher.' } }, { status: 500 });
-    if (!voucherRow) return privateCheckoutJson({ error: 'Voucher is not available' }, { status: 422 });
-    voucher = {
+    if ((voucherRows ?? []).length < voucherCodes.length) return voucherRefused('VOUCHER_NOT_AVAILABLE');
+    vouchers = (voucherRows ?? []).map((voucherRow) => ({
       id: voucherRow.id,
       platformCap: voucherRow.platform_cap ?? undefined,
       code: voucherRow.code,
@@ -109,7 +123,7 @@ export async function POST(request: Request) {
       productId: voucherRow.product_id ?? undefined,
       buyQuantity: voucherRow.buy_quantity ?? undefined,
       freeQuantity: voucherRow.free_quantity ?? undefined,
-    };
+    }));
   }
 
   const productIds = [...new Set(selectedRows.flatMap((row) => {
@@ -289,11 +303,9 @@ export async function POST(request: Request) {
   }, { status: 409 });
   const pricedLines = candidateLines.filter((line) => line !== null);
   const lines = pricedLines.map(({ line }) => line);
-  const totals = cartTotals(pricedLines.map(({ cartItem }) => cartItem), activities, voucher);
-  if (voucher?.platformCap && (totals.total <= 0 || totals.discount <= 0)) {
-    return privateCheckoutJson({ error: 'Platform vouchers require a positive discount and payable balance.' }, { status: 422 });
-  }
-  if (voucher && totals.voucherError) return privateCheckoutJson({ error: totals.voucherError }, { status: 422 });
+  const totals = cartTotals(pricedLines.map(({ cartItem }) => cartItem), activities, vouchers);
+  const problem = totals.vouchers.find((entry) => entry.problem)?.problem;
+  if (problem) return voucherRefused(VOUCHER_PROBLEM_ERRORS[problem.code]);
   if (
     body.expectedTotalRm !== undefined
     && Math.round(body.expectedTotalRm * 100) !== Math.round(totals.total * 100)
@@ -376,13 +388,12 @@ export async function POST(request: Request) {
     p_subtotal: totals.subtotal,
     p_discount: totals.discount,
     p_total: totals.total,
-    p_voucher_code: normalized.voucherCode,
+    p_voucher_code: voucherCodes.join(',') || null,
     p_lines: lines,
-    ...(normalized.claimId ? { p_claim_id: normalized.claimId } : {}),
   };
   const checkoutFunction = selectedFoodOutlets.length > 0 ? 'prepare_checkout_with_food_service_modes' : 'prepare_checkout';
   const rpcArgs = selectedFoodOutlets.length > 0
-    ? { ...checkoutArgs, p_claim_id: normalized.claimId, p_food_service_modes: selectedModes.map(({ outletId, mode }) => ({ outlet_id: outletId, mode })) }
+    ? { ...checkoutArgs, p_claim_id: null, p_food_service_modes: selectedModes.map(({ outletId, mode }) => ({ outlet_id: outletId, mode })) }
     : checkoutArgs;
   const rpcName = subject.kind === 'guest' ? `guest_${checkoutFunction}` : `account_${checkoutFunction}`;
   const fullRpcArgs = {

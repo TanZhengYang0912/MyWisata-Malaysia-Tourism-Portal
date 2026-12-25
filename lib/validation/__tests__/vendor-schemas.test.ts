@@ -255,6 +255,11 @@ describe('voucherCreateSchema', () => {
     expect(voucherUpdateSchema.safeParse(terms).success).toBe(false);
   });
 
+  it('refuses a comma in the code, because checkout joins codes with commas', () => {
+    expect(voucherCreateSchema.safeParse(validVoucher).success).toBe(true);
+    expect(voucherCreateSchema.safeParse({ ...validVoucher, code: 'TRAVEL,10' }).success).toBe(false);
+  });
+
   it.each([[0.01, true], [100, true], [100.01, false]] as const)('checks percentage %s', (value, success) => {
     expect(voucherCreateSchema.safeParse({
       ...validVoucher, voucherType: 'percent', discountValue: value, minSpend: 0,

@@ -233,8 +233,7 @@ export const checkoutPrepareSchema = z.object({
   contact: checkoutContactSchema.optional(),
   selectedKeys: z.array(z.string().min(1).max(300)).min(1).max(100).optional(),
   expectedTotalRm: z.number().finite().min(0).max(1_000_000).optional(),
-  voucherCode: z.string().trim().max(50).nullable().optional(),
-  claimId: uuid.nullable().optional(),
+  voucherCodes: z.array(z.string().trim().min(1).max(50)).max(30).optional(),
   paymentMethod: z.enum(['stripe_card', 'ewallet', 'bank_transfer', 'wallet', 'wallet_split', 'mock_card', 'free_reservation']),
   paymentProvider: z.enum([
     'tng_ewallet_simulator',

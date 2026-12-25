@@ -35,6 +35,16 @@ describe("checkout error handling", () => {
     expect(getCheckoutErrorCode({ code: 'CONTACT_REQUIRED' })).toBe('CONTACT_EMAIL_REQUIRED');
     expect(getCheckoutErrorCode({ code: 'VALIDATION_FAILED', details: 'private data' })).toBe('CHECKOUT_DETAILS_INVALID');
   });
+  it.each([
+    ['voucher_combination_invalid', 'VOUCHER_COMBINATION_INVALID'],
+    ['voucher_covers_order', 'VOUCHER_COVERS_ORDER'],
+    ['voucher_not_applicable', 'VOUCHER_PRODUCT_NOT_APPLICABLE'],
+  ])('explains the database refusal %s', (raw, code) => {
+    expect(getCheckoutErrorCode(raw)).toBe(code);
+    expect(getCheckoutErrorCode({ code })).toBe(code);
+    expect(getCheckoutErrorMessage(code)).not.toBe(getCheckoutErrorMessage('CHECKOUT_FAILED'));
+    expect(getCheckoutErrorRecovery(code)).toBe('cart');
+  });
   it('provides pending-order recovery without exposing arbitrary SQL detail', () => {
     expect(getCheckoutErrorCode('active_checkout_exists')).toBe('ACTIVE_CHECKOUT_EXISTS');
     expect(getCheckoutErrorMessage('ACTIVE_CHECKOUT_EXISTS')).toContain('cancel');

@@ -3594,6 +3594,17 @@ body:has([data-vp-material="solid"]) [data-vp-filter-sheet] .vp-filter-footer {
   }
 }
 
+/* The cart's bottom bar is fixed below 1376px and has two rows, 44px and 80px. The chat button sits 12px above it, and the page gets enough room to scroll the footer clear of it. */
+@media (max-width: 1375px) {
+  body:has([data-cart-bar]) [data-chat-widget] {
+    bottom: calc(138px + env(safe-area-inset-bottom));
+  }
+
+  body:has([data-cart-bar]) {
+    padding-bottom: calc(144px + env(safe-area-inset-bottom));
+  }
+}
+
 /* The product page's buy bar sits at the bottom on phones; the chat button moves above it, and higher while the bar shows a message. */
 @media (max-width: 767px) {
   body:has([data-buy-bar]) [data-chat-widget] {

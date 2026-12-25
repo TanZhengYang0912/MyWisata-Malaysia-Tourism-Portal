@@ -139,7 +139,7 @@ test('stops offer only real slots or opening hours, and Buy keeps the planned ou
         checkoutDocumentRequests.push(new URL(request.url()).pathname);
       }
     });
-    await page.getByRole('link', { name: 'Proceed to checkout (2)', exact: true }).click();
+    await page.getByRole('link', { name: 'Check Out' }).click();
     await page.waitForURL('**/customer/checkout', { timeout: 60_000 });
     expect(checkoutDocumentRequests, 'checkout preserves the existing cart provider through client navigation').toEqual([]);
     await expect(page.getByRole('heading', { name: 'Items to Reserve (2)' })).toBeVisible();

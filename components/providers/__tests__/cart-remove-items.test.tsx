@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
   clearCartItems: vi.fn(),
   getGuestCart: vi.fn(),
   removeGuestCartItem: vi.fn(),
+  getActivitiesByIds: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/customer/cart" }));
@@ -21,10 +22,10 @@ vi.mock("@/lib/customer/guest-cart", () => ({
   getGuestCart: state.getGuestCart,
   removeGuestCartItem: state.removeGuestCartItem,
 }));
-vi.mock("@/backend/domains/catalogue", () => ({ getActivitiesByIds: vi.fn(async () => []) }));
+vi.mock("@/backend/domains/catalogue", () => ({ getActivitiesByIds: state.getActivitiesByIds }));
 vi.mock("@/backend/core/helpers", () => ({
   cartItemKey: (item: CartItem) => `${item.activityId}|${item.variantId ?? ""}|${item.slotId ?? ""}|${item.outletId ?? ""}`,
-  cartTotals: vi.fn(() => ({ subtotal: 0, discount: 0, total: 0 })),
+  cartTotals: vi.fn(() => ({ subtotal: 0, discount: 0, total: 0, vouchers: [] })),
 }));
 
 import { CartProvider, useCart } from "@/components/providers/cart";
@@ -50,6 +51,7 @@ describe("CartProvider.removeItems", () => {
     state.clearCartItems.mockReset();
     state.getGuestCart.mockReset();
     state.removeGuestCartItem.mockReset();
+    state.getActivitiesByIds.mockReset().mockImplementation(async (ids: string[]) => ids.map((id) => ({ id })));
   });
 
   it("clears deduplicated keys and refreshes the server cart for signed-in users", async () => {
@@ -94,6 +96,32 @@ describe("CartProvider.removeItems", () => {
     expect(cart.count).toBe(1);
     expect(cart.items).toEqual([activeItem]);
 
+    await act(async () => root.unmount());
+  });
+
+  it("keeps showing the other products, without reading them again, after a removal", async () => {
+    const line = (id: string) => ({ cartItemId: `c-${id}`, activityId: id, variantId: "v", outletId: "o", qty: 1 }) as CartItem;
+    state.getCart.mockResolvedValueOnce([line("a"), line("b")]).mockResolvedValueOnce([line("b")]);
+    state.clearCartItems.mockResolvedValue(undefined);
+    const ready: boolean[] = [];
+    let cart!: ReturnType<typeof useCart>;
+    function Probe() {
+      const value = useCart();
+      React.useLayoutEffect(() => { cart = value; if (value.items.length > 0) ready.push(value.activitiesReady); });
+      return null;
+    }
+    const root = createRoot(document.createElement("div") as unknown as Element);
+    await act(async () => { root.render(<CartProvider><Probe /></CartProvider>); await settle(); });
+    expect(cart.activitiesReady).toBe(true);
+    ready.length = 0;
+
+    await act(async () => { await cart.removeItems(["a|v||o"]); await settle(); });
+    expect(cart.items).toHaveLength(1);
+    expect(ready).not.toContain(false);
+    expect(state.getActivitiesByIds).toHaveBeenCalledTimes(1);
+
+    await act(async () => { cart.reloadActivities(); await settle(); });
+    expect(state.getActivitiesByIds).toHaveBeenLastCalledWith(["b"]);
     await act(async () => root.unmount());
   });
 

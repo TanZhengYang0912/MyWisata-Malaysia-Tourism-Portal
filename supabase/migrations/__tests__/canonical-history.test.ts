@@ -84,6 +84,7 @@ const approvedForwardMigrations = [
   "20261224120500_vendor_read_indexes_and_unread_count.sql",
   "20261224180000_revoke_direct_cart_items_dml.sql",
   "20261225011800_audit_logs_jsonb_indexes.sql",
+  "20261225110000_checkout_multiple_vouchers.sql",
 ];
 
 function migrationFiles() {

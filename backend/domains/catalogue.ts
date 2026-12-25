@@ -1523,10 +1523,13 @@ export async function getVouchers(vendorIds: string[], signal: AbortSignal): Pro
   return (data ?? []).map(mapVoucher);
 }
 
-export async function getVoucherByCode(code: string): Promise<Voucher | undefined> {
-  const { data, error } = await supabase.from("vouchers").select(voucherColumns).eq("code", normalizeVoucherCode(code)).eq("is_active", true).eq("review_status", "approved").eq("vendor_review_status", "approved").in("redemption_mode", ["online", "both"]).maybeSingle();
+/** The usable vouchers among these codes; a code that is missing from the answer cannot be used. */
+export async function getVouchersByCodes(codes: string[]): Promise<Voucher[]> {
+  if (!codes.length) return [];
+  const { data, error } = await supabase.from("vouchers").select(voucherColumns).in("code", codes.map(normalizeVoucherCode))
+    .eq("is_active", true).eq("review_status", "approved").eq("vendor_review_status", "approved").in("redemption_mode", ["online", "both"]);
   if (error) throw error;
-  return data ? mapVoucher(data) : undefined;
+  return (data ?? []).map(mapVoucher);
 }
 
 // Customer selectors use canonical slugs. Hidden Gem is intentionally included

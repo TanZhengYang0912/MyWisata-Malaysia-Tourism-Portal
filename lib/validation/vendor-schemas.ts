@@ -491,7 +491,8 @@ export const slotUpdateSchema = z.object({
 // ── Voucher ────────────────────────────────────────────────
 
 export const voucherCreateSchema = z.object({
-  code: z.string().trim().min(3).max(50).toUpperCase(),
+  // Checkout joins several codes with commas.
+  code: z.string().trim().min(3).max(50).regex(/^[^,]+$/).toUpperCase(),
   name: z.string().trim().min(2).max(255),
   voucherType: z.enum(['percent', 'fixed', 'bogo']),
   discountValue: rmMoney.min(0.01).optional(),
@@ -561,6 +562,8 @@ export const priceRuleUpdateSchema = priceRuleCreateSchema.partial().extend({
 export const voucherValidateSchema = z.object({
   code: z.string().trim().min(1).max(50).toUpperCase(),
   cartSubtotal: rmMoney,
+  /** What vendor vouchers already take off; a platform voucher works on the rest. */
+  vendorDiscount: rmMoney.default(0),
   vendorId: uuid.optional(),
   intent: z.enum(['view', 'apply']).default('apply'),
   items: z.array(z.object({

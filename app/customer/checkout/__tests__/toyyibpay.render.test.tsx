@@ -100,7 +100,7 @@ vi.mock('@/backend/domains/catalogue', () => ({
   }]),
   getDiscoveryOutletsByIds: vi.fn(async () => [{ id: 'outlet-1', name: 'Eco Tours' }]),
   getBookingSlots: vi.fn(async () => []),
-  getVoucherByCode: vi.fn(async () => undefined),
+  getVouchersByCodes: vi.fn(async () => []),
 }));
 vi.mock('@/backend/core/helpers', async (original) => await original());
 vi.mock('@/lib/i18n/format', () => ({
@@ -140,7 +140,7 @@ describe('ToyyibPay checkout presentation', () => {
       selectedItems: [{ activityId: 'product-1', variantId: 'variant-1', outletId: 'outlet-1', qty: 1 }],
       selectedKeys: new Set(['product-1|variant-1||outlet-1']),
       activities:[{id:'product-1',outletId:'outlet-1',name:'Rainforest Walk',price:50,variants:[{id:'variant-1',label:'Standard',priceDelta:0}],requiresBooking:false}],
-      totals: () => ({ subtotal: 50, discount: 0, total: 50 }),
+      totals: () => ({ subtotal: 50, discount: 0, total: 50, vouchers: [] }),
     });
     mocks.fetch.mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -196,7 +196,7 @@ describe('ToyyibPay checkout presentation', () => {
       selectedItems: [{ cartItemId: 'stay-line-1', activityId: 'product-1', variantId: 'variant-1', slotId: 'slot-1', outletId: 'outlet-1', qty: 1, nights: 2, stayDetails: { primaryGuestName: 'Nur Aisyah', adults: 3, estimatedArrival: 'unknown' } }],
       selectedKeys: new Set(['cart-item:stay-line-1']),
       activities: [activity],
-      totals: () => ({ subtotal: 100, discount: 0, total: 100 }),
+      totals: () => ({ subtotal: 100, discount: 0, total: 100, vouchers: [] }),
     });
 
     const container = document.createElement('div');
@@ -226,7 +226,7 @@ describe('ToyyibPay checkout presentation', () => {
 
   it('shows a non-settling awaiting state after provider return even when the cart is empty', async () => {
     (globalThis.window as unknown as { location: { search: string; href: string; assign?: (url: string) => void } }).location.search = '?toyyibpay_return=1&status_id=1';
-    mocks.cart.mockReturnValue({ selectedItems: [], selectedKeys: new Set(), totals: () => ({ subtotal: 0, discount: 0, total: 0 }) });
+    mocks.cart.mockReturnValue({ selectedItems: [], selectedKeys: new Set(), totals: () => ({ subtotal: 0, discount: 0, total: 0, vouchers: [] }) });
     const container = document.createElement('div');
     document.body.appendChild(container);
     const root = createRoot(container as unknown as Element);

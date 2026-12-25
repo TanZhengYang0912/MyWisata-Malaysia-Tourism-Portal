@@ -6,12 +6,12 @@ describe("checkout idempotency request", () => {
   it("normalizes selected keys so retries with different ordering share a hash", () => {
     const first = normalizeCheckoutRequest({
       selectedKeys: ["b|v|s", "a|v|"],
-      voucherCode: " travel10 ",
+      voucherCodes: [" travel10 ", "PLAT", "Travel10"],
       paymentMethod: "stripe_card",
     });
     const second = normalizeCheckoutRequest({
       selectedKeys: ["a|v|", "b|v|s"],
-      voucherCode: "TRAVEL10",
+      voucherCodes: ["plat", "TRAVEL10"],
       paymentMethod: "stripe_card",
     });
 
@@ -27,21 +27,14 @@ describe("checkout idempotency request", () => {
     expect(buildCheckoutRequestHash(twoNights)).not.toBe(buildCheckoutRequestHash(threeNights));
   });
 
-  it("normalizes a claimed voucher ID and includes it in the idempotency hash", () => {
-    const withClaim = normalizeCheckoutRequest({
-      selectedKeys: ["a|v|"],
-      voucherCode: " travel10 ",
-      claimId: " claim-123 ",
-      paymentMethod: "stripe_card",
-    });
-    const withoutClaim = normalizeCheckoutRequest({
-      selectedKeys: ["a|v|"],
-      voucherCode: "TRAVEL10",
-      paymentMethod: "stripe_card",
-    });
+  it("treats the same basket with other vouchers as a different request", () => {
+    const basket = { selectedKeys: ["a|v|"], paymentMethod: "stripe_card" };
+    const both = normalizeCheckoutRequest({ ...basket, voucherCodes: ["TRAVEL10", "PLAT"] });
+    const one = normalizeCheckoutRequest({ ...basket, voucherCodes: ["TRAVEL10"] });
 
-    expect(withClaim.claimId).toBe("claim-123");
-    expect(buildCheckoutRequestHash(withClaim)).not.toBe(buildCheckoutRequestHash(withoutClaim));
+    expect(both.voucherCodes).toEqual(["PLAT", "TRAVEL10"]);
+    expect(normalizeCheckoutRequest(basket).voucherCodes).toEqual([]);
+    expect(buildCheckoutRequestHash(both)).not.toBe(buildCheckoutRequestHash(one));
   });
 
   it("includes one normalized service mode per outlet in the retry hash", () => {

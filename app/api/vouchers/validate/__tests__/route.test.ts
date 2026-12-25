@@ -93,7 +93,53 @@ describe("POST voucher validation", () => {
     }));
 
     expect(rpc).toHaveBeenCalledWith("get_customer_voucher_usage_count", { p_voucher_id: "voucher-a" });
-    expect((await response.json()).data).toMatchObject({ valid: false, reason: expect.stringContaining("per-customer limit") });
+    expect((await response.json()).data).toMatchObject({ valid: false, reason: expect.stringContaining("per-customer limit"), reasonCode: "customerLimit" });
+  });
+
+  describe("after vendor vouchers", () => {
+    const check = async (voucher: Record<string, unknown>, vendorDiscount?: number) => {
+      mocks.from.mockImplementation((table: string) => table === "vouchers"
+        ? query({ ...voucherBase, ...voucher })
+        : table === "products"
+          ? query([{ id: "00000000-0000-4000-8000-000000000001", vendor_id: "vendor-a", outlet_id: "00000000-0000-4000-8000-000000000011", outlet_offers: [] }])
+          : table === "outlets"
+            ? query([{ id: "00000000-0000-4000-8000-000000000011", vendor_id: "vendor-a" }])
+            : query([]));
+      const response = await POST(new Request("http://localhost/api/vouchers/validate", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          code: "SAVE10", cartSubtotal: 120, ...(vendorDiscount === undefined ? {} : { vendorDiscount }),
+          items: [{ productId: "00000000-0000-4000-8000-000000000001", outletId: "00000000-0000-4000-8000-000000000011", quantity: 1, unitPrice: 120 }],
+        }),
+      }));
+      return (await response.json()).data;
+    };
+    const platform = { vendor_id: null, platform_cap: 50, min_spend: 100 };
+
+    it("measures a platform voucher on what is left", async () => {
+      expect(await check(platform)).toMatchObject({ valid: true, discountAmount: 12 });
+      expect(await check(platform, 20)).toMatchObject({ valid: true, discountAmount: 10 });
+      expect(await check(platform, 30)).toMatchObject({ valid: false, reasonCode: "minSpend" });
+    });
+
+    it("refuses a platform voucher that leaves nothing to pay", async () => {
+      expect(await check({ vendor_id: null, platform_cap: 20, voucher_type: "fixed", discount_value: 20, min_spend: 0 }, 100))
+        .toMatchObject({ valid: false, reasonCode: "coversOrder" });
+    });
+
+    it("leaves a vendor voucher on its own items", async () => {
+      expect(await check({ min_spend: 100 }, 30)).toMatchObject({ valid: true, discountAmount: 12 });
+    });
+
+    it.each([
+      [{ is_active: false }, "unavailable"],
+      [{ valid_until: "2020-01-01" }, "expired"],
+      [{ max_uses: 1, uses_count: 1 }, "usedUp"],
+      [{ max_uses: 1, reserved_uses: 1 }, "usedUp"],
+      [{ product_id: "00000000-0000-4000-8000-000000000009" }, "noItems"],
+    ])("names the reason %j", async (voucher, reasonCode) => {
+      expect(await check(voucher)).toMatchObject({ valid: false, reasonCode });
+    });
   });
 
   it("does not approve a discount if cross-channel usage is unavailable", async () => {

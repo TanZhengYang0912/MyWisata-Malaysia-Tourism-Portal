@@ -383,6 +383,19 @@ export interface Voucher {
   claimId?: string;
 }
 
+/** Why a voucher takes nothing off. */
+export type VoucherProblemCode =
+  | "minSpend"
+  | "noItems"
+  | "usedUp"
+  | "customerLimit"
+  | "expired"
+  | "coversOrder"
+  | "duplicate"
+  | "unavailable";
+export type VoucherProblem = { code: VoucherProblemCode; missingRm?: number };
+export type PricedVoucher = { voucher: Voucher; discount: number; problem?: VoucherProblem };
+
 export interface OrderItem {
   activityId: string;
   activityName: string; // snapshot

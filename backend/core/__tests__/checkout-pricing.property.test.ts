@@ -123,7 +123,19 @@ describe("checkout pricing and voucher property invariants", () => {
         expiresAt: new Date(now.getTime() + 86_400_000).toISOString(),
       };
 
-      const res = cartTotals(items, activities, voucher, now);
+      const platformVoucher: Voucher = {
+        id: "v-2",
+        code: "PLAT",
+        type: "percent",
+        value: intBetween(rng, 1, 100),
+        platformCap: intBetween(rng, 1, 300),
+        minSpend: intBetween(rng, 0, 50),
+        usageCap: 100,
+        usageCount: 0,
+        expiresAt: voucher.expiresAt,
+      };
+
+      const res = cartTotals(items, activities, rng() < 0.5 ? [voucher, platformVoucher] : [voucher], now);
 
       expect(res.subtotal).toBeGreaterThanOrEqual(0);
       expect(res.discount).toBeGreaterThanOrEqual(0);
@@ -131,6 +143,8 @@ describe("checkout pricing and voucher property invariants", () => {
       expect(res.total).toBeGreaterThanOrEqual(0);
       expect(res.total).toBeLessThanOrEqual(res.subtotal);
       expect(res.total).toBe(round2(res.subtotal - res.discount));
+      expect(res.discount).toBe(round2(res.vouchers.reduce((sum, entry) => sum + entry.discount, 0)));
+      if (res.subtotal > 0) expect(res.total).toBeGreaterThan(0);
     });
   });
 

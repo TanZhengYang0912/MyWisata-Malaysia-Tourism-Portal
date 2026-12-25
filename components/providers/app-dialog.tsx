@@ -17,6 +17,7 @@ type ConfirmRequest = {
   id: number;
   kind: "confirm";
   message: string;
+  confirmLabel?: string;
   resolve: (value: boolean) => void;
 };
 
@@ -39,7 +40,7 @@ type AlertRequest = {
 type DialogRequest = ConfirmRequest | PromptRequest | AlertRequest;
 
 type AppDialogContextValue = {
-  confirm: (message: string) => Promise<boolean>;
+  confirm: (message: string, options?: { confirmLabel?: string }) => Promise<boolean>;
   prompt: (message: string, defaultValue?: string) => Promise<string | null>;
   alert: (message: string, options?: { actionAlignment?: "center" }) => Promise<void>;
 };
@@ -83,9 +84,9 @@ export function AppDialogProvider({ children }: { children: ReactNode }) {
   const [queue, setQueue] = useState<DialogRequest[]>([]);
   const current = queue[0];
 
-  const confirm = useCallback((message: string) => new Promise<boolean>((resolve) => {
+  const confirm = useCallback((message: string, options?: { confirmLabel?: string }) => new Promise<boolean>((resolve) => {
     const id = nextId.current++;
-    setQueue((requests) => [...requests, { id, kind: "confirm", message, resolve }]);
+    setQueue((requests) => [...requests, { id, kind: "confirm", message, confirmLabel: options?.confirmLabel, resolve }]);
   }), []);
 
   const prompt = useCallback((message: string, defaultValue = "") => new Promise<string | null>((resolve) => {
@@ -131,7 +132,7 @@ export function AppDialogProvider({ children }: { children: ReactNode }) {
             ) : (
               <DialogFooter className={current.kind === "alert" && current.actionAlignment === "center" ? "mt-2 items-center sm:justify-center" : "mt-2"}>
                 {current.kind !== "alert" && <Button type="button" variant="outline" onClick={() => settleCurrent()}>{t("actions.cancel")}</Button>}
-                <Button type="button" onClick={() => settleCurrent(true)}>{current.kind === "alert" ? t("actions.close") : t("actions.confirm")}</Button>
+                <Button type="button" onClick={() => settleCurrent(true)}>{current.kind === "alert" ? t("actions.close") : current.confirmLabel ?? t("actions.confirm")}</Button>
               </DialogFooter>
             )}
           </DialogContent>
