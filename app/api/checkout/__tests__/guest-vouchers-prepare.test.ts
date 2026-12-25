@@ -7,7 +7,7 @@ vi.mock("@/lib/checkout/subject", () => ({
   enforceAuthenticatedCheckoutRateLimit: async () => null,
 }));
 
-vi.mock("@/lib/cache/catalogue-cache", () => ({ getCachedActivities: async () => [] }));
+vi.mock("@/backend/domains/catalogue", () => ({ getActivitiesByIds: async () => [] }));
 vi.mock("@/lib/stripe", () => ({ stripe: {} }));
 
 import { POST } from "../prepare/route";

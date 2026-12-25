@@ -138,6 +138,7 @@ describe("POST voucher validation", () => {
       [{ max_uses: 1, uses_count: 1 }, "usedUp"],
       [{ max_uses: 1, reserved_uses: 1 }, "usedUp"],
       [{ product_id: "00000000-0000-4000-8000-000000000009" }, "noItems"],
+      [{ voucher_type: "bogo", discount_value: 0, buy_quantity: 1, free_quantity: 1 }, "needMore"],
     ])("names the reason %j", async (voucher, reasonCode) => {
       expect(await check(voucher)).toMatchObject({ valid: false, reasonCode });
     });

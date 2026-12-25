@@ -85,6 +85,13 @@ describe("outlet shop page", () => {
     expect(answer(hours)).toContain("ui.labels.days.sun: ui.operatingHours.closed");
   });
 
+  it("lists the coming one-off days under the weekly hours", () => {
+    const date = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const markup = html({ shop, outlet: { ...outlet, operating_hours: { ...hours, [date]: { closed: true } } } });
+    expect(markup.match(/data-special-day="([^"]+)"/)?.[1]).toBe(date);
+    expect(html({ shop, outlet: { ...outlet, operating_hours: hours } })).not.toContain("data-special-day");
+  });
+
   it("previews photos without anything to press", () => {
     const markup = html({ document: doc({ gallery: photos }) });
     expect(markup).toContain('alt="Counter"');

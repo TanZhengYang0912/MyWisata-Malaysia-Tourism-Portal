@@ -393,6 +393,8 @@ export interface Voucher {
 export type VoucherProblemCode =
   | "minSpend"
   | "noItems"
+  /** Too few pieces for a buy-X-get-Y voucher. */
+  | "needMore"
   | "usedUp"
   | "customerLimit"
   | "expired"

@@ -11,6 +11,7 @@ type CustomerTranslator = ReturnType<typeof useTranslation>["t"];
 export function voucherDiscountLabel(voucher: Voucher, t: CustomerTranslator) {
   if (voucher.type === "percent") return t("ui.cart.discountPercent", { value: voucher.value, ns: "customer" });
   if (voucher.type === "fixed") return t("ui.cart.discountFixed", { value: formatMYRNumber(voucher.value), ns: "customer" });
+  if (voucher.buyQuantity && voucher.freeQuantity) return t("ui.voucherHub.buyGet", { buy: voucher.buyQuantity, free: voucher.freeQuantity, ns: "customer" });
   return t("ui.cart.buyOneGetOne", { ns: "customer" });
 }
 

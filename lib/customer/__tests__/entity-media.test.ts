@@ -6,6 +6,7 @@ import {
   selectOutletPhotos,
   type EntityMediaRow,
 } from "@/lib/customer/entity-media";
+import { AUTO_COVER_ASSET_ID } from "@/lib/vendor/outlet-cover";
 
 const rows: EntityMediaRow[] = [
   { url: "https://cdn.example/vendor-1.svg", altText: "Front", mediaType: "gallery", sortOrder: 2, contentHash: "hash-2" },
@@ -66,6 +67,14 @@ describe("selectOutletCover", () => {
   it("falls back to the first sample photo, then the published gallery", () => {
     expect(selectOutletCover({ isHotel: false, isPublished: true, document: bare, samplePhotos })).toBe("/sample-1.jpg");
     expect(selectOutletCover({ isHotel: false, isPublished: true, document: bare, samplePhotos: [] })).toBe("/manager.jpg");
+  });
+
+  it("lets a cover the studio filled in follow the shop photos", () => {
+    const automatic = { hero: { imageUrl: "/old.jpg", assetId: AUTO_COVER_ASSET_ID }, gallery: document.gallery };
+    const removed = { hero: { imageUrl: "/old.jpg", assetId: "shop:0:/old.jpg" }, gallery: document.gallery };
+    expect(selectOutletCover({ isHotel: false, isPublished: true, document: automatic, samplePhotos })).toBe("/sample-1.jpg");
+    expect(selectOutletCover({ isHotel: false, isPublished: true, document: removed, samplePhotos })).toBe("/sample-1.jpg");
+    expect(selectOutletCover({ isHotel: false, isPublished: true, document: automatic, samplePhotos: [] })).toBe("/old.jpg");
   });
 
   it("never takes a shop's cover from an unpublished page", () => {

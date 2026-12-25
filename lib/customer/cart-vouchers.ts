@@ -29,10 +29,12 @@ export function voucherChoices(
   price: (vouchers: Voucher[]) => CartTotals,
 ): PricedVoucher[] {
   const others = applied.filter((voucher) => voucherSlot(voucher) !== slot);
+  // A voucher without an end date sorts after the ones that run out.
+  const endsAt = (value: string) => value ? Date.parse(value) : Number.MAX_SAFE_INTEGER;
   return vouchers
     .filter((voucher) => voucherSlot(voucher) === slot)
     .map((voucher) => price([...others, voucher]).vouchers.at(-1)!)
-    .sort((a, b) => b.discount - a.discount || Date.parse(a.voucher.expiresAt) - Date.parse(b.voucher.expiresAt));
+    .sort((a, b) => b.discount - a.discount || endsAt(a.voucher.expiresAt) - endsAt(b.voucher.expiresAt));
 }
 
 export type VoucherCheckItem = { productId: string; outletId?: string; quantity: number; unitPrice: number };

@@ -38,7 +38,7 @@ export function CartLine({ item, activity, outlets, slot, slotLookupStatus, pric
   const outlet = outlets.get(item.outletId ?? activity.outletId);
   const variant = activity.variants.find((candidate) => candidate.id === item.variantId);
   const confirmedSlot = slotLookupStatus === "loaded" ? slot : undefined;
-  const stockLimit = !activity.requiresBooking ? getSelectedOutletStock(activity, item.outletId ?? activity.outletId) : undefined;
+  const stockLimit = !activity.requiresBooking ? getSelectedOutletStock(activity, item.outletId ?? activity.outletId, item.variantId) : undefined;
   const availability = getCartLineAvailability({ slotId: item.slotId, slot, slotLookupStatus, quantity: item.qty, stockLimit });
   const isAvailable = availability.available && isPriceAvailable;
   const isStay = activity.categorySlug === "accommodation";
@@ -106,7 +106,7 @@ export function CartLine({ item, activity, outlets, slot, slotLookupStatus, pric
         )}
         {(isShort || isLow) && left !== undefined && (
           <p className={cn("mt-1 text-[13px] leading-[18px]", isShort ? "font-semibold text-destructive" : "text-amber-700 dark:text-amber-300")}>
-            {t(stockLimit !== undefined ? "ui.cart.inStock" : "ui.cart.seatsLeft", { count: left })}
+            {t(stockLimit !== undefined ? "ui.cart.inStock" : isStay ? "ui.property.roomsLeft" : "ui.cart.seatsLeft", { count: left })}
           </p>
         )}
         {isStay && !isClosed && (

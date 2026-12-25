@@ -2,7 +2,7 @@ import React, { act } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { findElements, installTestDom, TestEvent, type TestDocument, type TestElement } from "@/components/shared/__tests__/render-test-dom";
 
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en", exists: () => false } }) }));
 vi.mock("next/image", () => ({ default: ({ src }: { src: string }) => <i data-photo={src} /> }));
 vi.mock("@/components/outlet-studio/color-picker-popover", () => ({ ColorPickerPopover: () => null }));
 vi.mock("@/components/vendor/ai-writing-assistant", () => ({ default: () => null }));

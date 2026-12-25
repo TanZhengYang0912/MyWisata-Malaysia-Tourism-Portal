@@ -11,7 +11,7 @@ type Refusal = { problem: VoucherProblemCode; cartKey: string };
 type Restore = { vouchers: Voucher[]; unknown: string[]; intent: "view" | "apply" };
 
 /** Refusals about the cart lapse when the cart changes; the others are about the voucher or the customer. */
-const CART_PROBLEMS: readonly VoucherProblemCode[] = ["minSpend", "noItems", "coversOrder"];
+const CART_PROBLEMS: readonly VoucherProblemCode[] = ["minSpend", "noItems", "needMore", "coversOrder"];
 
 /**
  * The vouchers of the open cart. Savings are worked out here with the same

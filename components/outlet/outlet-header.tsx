@@ -7,11 +7,11 @@ import { Accessibility, ChevronDown, Clock3, Mail, Phone, Star, Store, Users } f
 import type { OperatingHours } from "@/backend/core/types";
 import type { OutletRendererOutlet, OutletShopExtras } from "@/components/outlet/outlet-block-types";
 import { LocalizedContent } from "@/components/customer/localized-content";
-import { formatPeriods } from "@/components/customer/operating-hours-summary";
+import { formatPeriods, formatSchedule, formatSpecialDate } from "@/components/customer/operating-hours-summary";
 import type { ShopFact } from "@/components/customer/shop-header";
 import { useOutletOpenStatus } from "@/components/customer/vendor-location-list";
 import { getOutletTaxonomyLabels } from "@/lib/customer/category-details";
-import { DISPLAY_OPERATING_HOUR_WEEKDAYS, getOperatingHoursPeriods, isOperatingHoursOpenNow } from "@/lib/customer/operating-hours";
+import { DISPLAY_OPERATING_HOUR_WEEKDAYS, getOperatingHoursPeriods, getUpcomingSpecialDays, isOperatingHoursOpenNow } from "@/lib/customer/operating-hours";
 import { localizeMalaysiaLocation } from "@/lib/i18n/malaysia-states";
 import { outletShortName } from "@/lib/outlet-display";
 
@@ -30,7 +30,7 @@ export function OutletShortName({ id, name, vendorName }: { id: string; name: st
 
 /** What the shop and the hotel header share. A fact without data is null; without `shop` (a vendor preview) nothing opens. */
 export function useOutletHeader(outlet: OutletRendererOutlet, shop?: OutletShopExtras) {
-  const { t } = useTranslation("customer");
+  const { t, i18n } = useTranslation("customer");
   const openStatus = useOutletOpenStatus();
   const [now, setNow] = useState<Date | null>(null);
   // Open now is worked out after mount, in the visitor's clock.
@@ -77,6 +77,12 @@ export function useOutletHeader(outlet: OutletRendererOutlet, shop?: OutletShopE
               <li key={day} className="flex justify-between gap-4 py-1">
                 <span>{t(`ui.labels.days.${day}`)}</span>
                 <span className="text-right">{periods(day)}</span>
+              </li>
+            ))}
+            {getUpcomingSpecialDays(hours).map(({ date, schedule }) => (
+              <li key={date} data-special-day={date} className="flex justify-between gap-4 py-1">
+                <span>{formatSpecialDate(date, i18n?.resolvedLanguage)}</span>
+                <span className="text-right">{formatSchedule(schedule, t("ui.operatingHours.closed"), t("ui.operatingHours.unavailable"), t("ui.operatingHours.allDay"))}</span>
               </li>
             ))}
           </ul>

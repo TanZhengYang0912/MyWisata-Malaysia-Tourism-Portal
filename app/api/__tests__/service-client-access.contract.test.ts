@@ -357,8 +357,19 @@ const EXISTING: string[] = [
 
 /** Files added later, each with the reason it needs the service client. */
 const ADDED: Record<string, string> = {
+  "app/api/admin/catalogue/reviews/detail/route.ts": "reads unpublished submissions after admin.catalogue.review",
+  "app/api/admin/promotion-campaigns/[id]/route.ts": "notifies the shops with a stall after admin.promotion_campaign.manage",
+  "app/api/auth/request-reset/route.ts": "creates a recovery link after the human check; never says whether the email exists",
   "app/api/stripe/connect-onboard/route.ts": "writes payout status",
   "app/api/stripe/connect-status/route.ts": "writes payout status",
+  "app/api/vouchers/validate/route.ts": "only the server may write voucher_events",
+  "lib/vendor-notifications/event-promotion.ts": "notifies the shop after an admin decision; the route passes its client",
+  "lib/vendor-notifications/event-registration.ts": "notifies the shop after an admin decision; the route passes its client",
+  "lib/vendor-notifications/manager-assignment.ts": "notifies the owner and the manager; the route passes its client",
+  "lib/vendor-notifications/order-refund.ts": "notifies every shop in the order; the route passes its client",
+  "lib/vendor-notifications/outlet-status.ts": "notifies the outlet's managers; the route passes its client",
+  "lib/vendor-notifications/review-outcome.ts": "notifies the outlet's managers after a review; the route passes its client",
+  "lib/vendor-notifications/voucher-review.ts": "notifies the owner or the manager; the route passes its client",
 };
 
 /** Files that read the service-role key itself. */

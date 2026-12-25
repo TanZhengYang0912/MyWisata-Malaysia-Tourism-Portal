@@ -1,5 +1,6 @@
 import type { GalleryItem } from "@/lib/vendor/outlet-page-schema";
 import { vendorImageUrl } from "@/lib/storage/vendor-image";
+import { resolveOutletCover } from "@/lib/vendor/outlet-cover";
 
 export type EntityMediaRow = {
   url: string;
@@ -39,16 +40,17 @@ export function selectOutletPhotos({ isHotel, isPublished, managerPhotos, sample
   return !isHotel && isPublished && managerPhotos.length ? managerPhotos : samplePhotos;
 }
 
-/** A shop's published cover wins; an unpublished page never supplies one. A hotel's approved photo comes first. */
+/** A shop's published cover wins unless the studio filled it in; an unpublished page never supplies one. A hotel's approved photo comes first. */
 export function selectOutletCover({ isHotel, isPublished, document, samplePhotos }: {
   isHotel: boolean;
   isPublished: boolean;
-  document: { hero: { imageUrl?: string }; gallery: GalleryItem[] };
+  document: { hero: { imageUrl?: string; assetId?: string }; gallery: GalleryItem[] };
   samplePhotos: GalleryItem[];
 }): string | undefined {
   const samplePhoto = samplePhotos[0]?.url;
   if (isHotel) return samplePhoto || document.hero.imageUrl || document.gallery[0]?.url;
-  return (isPublished && document.hero.imageUrl) || samplePhoto || (isPublished ? document.gallery[0]?.url : undefined);
+  if (!isPublished) return samplePhoto;
+  return resolveOutletCover(document.hero, samplePhotos.map((photo) => photo.url), document.gallery[0]?.url);
 }
 
 /** A gallery is valid only when every slide has a non-empty content hash. */

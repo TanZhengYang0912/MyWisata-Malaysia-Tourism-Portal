@@ -208,9 +208,9 @@ describe("several vouchers", () => {
     expect(totals.vouchers[0]).toMatchObject({ discount: 0, problem: { code: "noItems" } });
   });
 
-  it("treats a buy-one-get-one that gives nothing as not matching", () => {
+  it("asks for more pieces when a buy-two-get-one has too few", () => {
     const totals = price([forA(0, { type: "bogo", buyQuantity: 2, freeQuantity: 1 })]);
-    expect(totals.vouchers[0]).toMatchObject({ discount: 0, problem: { code: "noItems" } });
+    expect(totals.vouchers[0]).toMatchObject({ discount: 0, problem: { code: "needMore" } });
   });
 
   it.each([

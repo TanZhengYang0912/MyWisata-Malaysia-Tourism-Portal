@@ -19,7 +19,8 @@ vi.mock("@/components/ui/dialog", () => ({ Dialog: () => null, DialogContent: ()
 vi.mock("@/backend/domains/catalogue", () => ({
   getBookingSlots: async () => [], getBookingSlotsByIds: async () => [{ id: "past", activityId: "room", outletId: "o3", startsAt: "2020-01-01T07:00:00Z", capacity: 5, booked: 0, status: "available" }], getVouchers: async () => mocks.vouchers, getVouchersByCodes: async () => mocks.vouchers,
   mapWithConcurrencyTwo: async <T, R>(list: T[], run: (item: T) => Promise<R>) => Promise.all(list.map(run)),
-  getDiscoveryOutletsByIds: async (ids: string[]) => ids.map((id) => ({ id, name: `Outlet ${id}`, vendorId: id === "o3" ? "vendor-b" : "vendor-a", vendorName: id === "o3" ? "Vendor B" : "Vendor A" })),
+  // "closed" is not readable by customers, like any outlet that has closed.
+  getDiscoveryOutletsByIds: async (ids: string[]) => ids.filter((id) => id !== "closed").map((id) => ({ id, name: `Outlet ${id}`, vendorId: id === "o3" ? "vendor-b" : "vendor-a", vendorName: id === "o3" ? "Vendor B" : "Vendor A" })),
 }));
 
 import CartPage from "../page";
@@ -76,6 +77,25 @@ describe("cart page", () => {
     expect(groups[0].textContent).toContain("Product a");
     expect(groups[0].textContent).toContain("Outlet o2");
     expect(links()).toEqual(expect.arrayContaining(["/customer/vendors/vendor-a", "/customer/vendors/vendor-b"]));
+  });
+
+  it("moves an item from a closed outlet to the unavailable items and never lets it be bought", async () => {
+    setCart([line("a", "o1"), line("b", "closed")]);
+    await render();
+    const groups = findElements(container, (element) => element.getAttribute("data-cart-group") !== null);
+    expect(groups.map((group) => group.getAttribute("data-cart-group"))).toEqual(["vendor-a", "unavailable"]);
+    expect(groups[1].textContent).toContain("Product b");
+    expect(groups[1].textContent).toContain("ui.cart.outletClosed");
+    expect(groups[1].textContent).not.toContain("ui.cart.unavailableProduct");
+    const closedKey = cartItemKey(line("b", "closed"));
+    expect(mocks.cart.current.toggleSelected).toHaveBeenCalledWith(closedKey);
+    await press(findOne(groups[1], (element) => element.tagName === "BUTTON" && element.textContent === "ui.cart.removeAllUnavailable"));
+    expect(mocks.cart.current.removeItems).toHaveBeenCalledWith([closedKey]);
+  });
+
+  it("reads today's prices when the cart opens", async () => {
+    await render();
+    expect(mocks.cart.current.reloadActivities).toHaveBeenCalled();
   });
 
   it("keeps the item when the customer cancels", async () => {

@@ -240,7 +240,7 @@ export function cartTotals(
       continue;
     }
     const amount = voucherDiscount(voucher, remaining, items, activities, now);
-    if (amount <= 0) { refuse({ code: "noItems" }); continue; }
+    if (amount <= 0) { refuse({ code: voucher.type === "bogo" && eligible > 0 ? "needMore" : "noItems" }); continue; }
     if (amount >= remaining) { refuse({ code: "coversOrder" }); continue; }
     discount = round2(discount + amount);
     priced.set(voucher, { voucher, discount: amount });
