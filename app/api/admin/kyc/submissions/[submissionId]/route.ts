@@ -51,6 +51,12 @@ export async function GET(request: Request, { params }: Props) {
   if (customerError) return apiFail('CUSTOMER_LOOKUP_FAILED', 'Unable to load KYC customer', 500);
   if (!customerRow) return apiFail('NOT_FOUND', 'KYC submission not found', 404);
 
+  let reviewerName: string | null = null;
+  if (submission.reviewedBy) {
+    const { data: reviewer } = await service.from('users').select('display_name,full_name').eq('id', submission.reviewedBy).maybeSingle();
+    reviewerName = reviewer?.full_name?.trim() || reviewer?.display_name?.trim() || null;
+  }
+
   const { data: eventRows, error: eventsError } = await service
     .from('kyc_review_events')
     .select('id,from_status,to_status,action,actor_id,actor_role,reason_category,internal_note,customer_message,created_at')
@@ -68,7 +74,7 @@ export async function GET(request: Request, { params }: Props) {
   const name = submission.legalIdentity.fullName?.trim() || customerRow.full_name?.trim() || submission.legalIdentity.email || customerRow.email;
   const email = submission.legalIdentity.email || customerRow.email;
   const result = apiOk({
-    submission,
+    submission: { ...submission, reviewedBy: reviewerName },
     customer: {
       id: customerRow.id,
       name,

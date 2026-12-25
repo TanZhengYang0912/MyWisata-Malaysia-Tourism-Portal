@@ -9,6 +9,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { formatDateTime } from '@/lib/i18n/format';
 import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
 import { VendorPageHeader } from '@/components/vendor/vendor-page-header';
+import { requestErrorMessage } from '@/lib/request-error-message';
 
 interface Announcement {
   id: string;
@@ -59,7 +60,7 @@ export default function VendorAnnouncementDetailPage({ params }: { params: Promi
         }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('ui.announcements.loadError'));
+      setError(requestErrorMessage(err, t('ui.announcements.loadError')));
     } finally {
       setLoading(false);
     }

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import { executeCron } from '../run-event-cron.mjs';
 it('uses POST for KYC and rejects disabled or uncertain results', async () => {
@@ -26,6 +27,11 @@ it.each([
   expect(fetch.mock.calls[0][0].pathname).toBe(path);
   expect(fetch.mock.calls[0][1].method).toBe('GET');
   expect(fetch.mock.calls[0][1].headers.authorization).toBe('Bearer secret');
+});
+it('can run every schedule in vercel.json, because Hostinger only runs jobs through this script', async () => {
+  const { crons } = JSON.parse(readFileSync('vercel.json', 'utf8')) as { crons: Array<{ path: string }> };
+  const source = readFileSync('scripts/run-event-cron.mjs', 'utf8');
+  for (const { path } of crons) expect(source, path).toContain(`path: '${path}'`);
 });
 it('does not send the cron credential to a mistakenly configured foreign origin', async () => {
   const fetch = vi.fn();

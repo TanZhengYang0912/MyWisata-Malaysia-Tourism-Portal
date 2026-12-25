@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { CustomerCalendarEvent } from "@/lib/customer/event-calendar";
 import { getCustomerCalendarUiState, getEarliestCustomerCalendarEvent, type CustomerCalendarLoadStatus } from "@/lib/customer/event-calendar-ui-state";
+import { requestErrorMessage } from "@/lib/request-error-message";
 
 const MALAYSIA_TIME_ZONE = "Asia/Kuala_Lumpur";
 
@@ -74,7 +75,7 @@ export function EventCalendarDialog({ open, onOpenChange }: { open: boolean; onO
     } catch (requestError) {
       if (requestId !== requestIdRef.current) return;
       setEvents([]);
-      setError(requestError instanceof Error ? requestError.message : t("ui.home.eventCalendarLoadFailed"));
+      setError(requestErrorMessage(requestError, t("ui.home.eventCalendarLoadFailed")));
       nextStatus = "error";
     } finally {
       if (requestId === requestIdRef.current) setLoadStatus(nextStatus);

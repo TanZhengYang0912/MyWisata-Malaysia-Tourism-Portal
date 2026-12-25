@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
     updated_at: "2026-10-22T00:00:00.000Z",
   },
   rpcCalls: [] as Array<{ name: string; args: Record<string, unknown> }>,
+  serviceRpcCalls: [] as Array<{ name: string; args: Record<string, unknown> }>,
   rpcError: null as { message: string } | null,
   revalidateTag: vi.fn(),
   scheduleEmailDelivery: vi.fn(),
@@ -31,6 +32,7 @@ vi.mock("@/lib/staff-permissions/server", () => ({
 vi.mock("@/lib/supabase/service", () => ({
   createServiceClient: vi.fn(() => ({
     from: () => ({}),
+    rpc: async (name: string, args: Record<string, unknown>) => { state.serviceRpcCalls.push({ name, args }); return { data: 0, error: null }; },
   })),
 }));
 
@@ -41,6 +43,7 @@ import { POST } from "@/app/api/admin/catalogue/reviews/route";
 describe("POST /api/admin/catalogue/reviews", () => {
   beforeEach(() => {
     state.rpcCalls = [];
+    state.serviceRpcCalls = [];
     state.rpcError = null;
     state.revalidateTag.mockClear();
     state.scheduleEmailDelivery.mockClear();
@@ -67,6 +70,8 @@ describe("POST /api/admin/catalogue/reviews", () => {
     expect(response.status).toBe(200);
     const payload = await response.json() as { data: { review_status: string } };
     expect(payload.data.review_status).toBe(expectedStoredAction);
+    // An approved room is bookable at once instead of after the nightly job.
+    expect(state.serviceRpcCalls).toEqual(action === "approve" ? [{ name: "ensure_stay_nights", args: { p_days: 180 } }] : []);
     expect(state.rpcCalls).toEqual([{
       name: "review_catalogue_item",
       args: {

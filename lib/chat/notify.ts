@@ -24,6 +24,13 @@ interface NotifyOpts {
 
 const PREVIEW_MAX = 140;
 
+/** People who muted this conversation. A failed lookup counts as "nobody": a missed message is worse than an extra bell. */
+async function mutedUserIds(service: SupabaseClient, threadId: string): Promise<Set<string>> {
+  const { data, error } = await service.from('chat_thread_mutes').select('user_id').eq('thread_id', threadId);
+  if (error) console.error('[chat/notify] mute lookup failed', threadId, error.message);
+  return new Set(((data ?? []) as Array<{ user_id: string }>).map((row) => row.user_id));
+}
+
 export async function notifyNewChatMessage(service: SupabaseClient, opts: NotifyOpts): Promise<void> {
   try {
     const preview = opts.preview ? opts.preview.slice(0, PREVIEW_MAX) : null;
@@ -36,13 +43,14 @@ export async function notifyNewChatMessage(service: SupabaseClient, opts: Notify
 
     if (opts.senderRole === 'customer') {
       if (!opts.vendorId) return;
-      const [{ data: sender }, recipients] = await Promise.all([
+      const [{ data: sender }, recipients, muted] = await Promise.all([
         service.from('public_users').select('display_name,full_name').eq('id', opts.senderId).maybeSingle(),
         resolveVendorRecipients({ vendorId: opts.vendorId, outletId: opts.outletId, audience: 'owner_and_assigned_outlet', serviceDb: service }),
+        mutedUserIds(service, opts.threadId),
       ]);
       const name = sender?.display_name?.trim() || sender?.full_name?.trim() || 'A customer';
       const rows = recipients
-        .filter((r) => r.userId !== opts.senderId)
+        .filter((r) => r.userId !== opts.senderId && !muted.has(r.userId))
         .map((r) => ({
           ...base,
           user_id: r.userId,
@@ -63,6 +71,7 @@ export async function notifyNewChatMessage(service: SupabaseClient, opts: Notify
 
     // vendor -> customer
     if (opts.customerId === opts.senderId) return;
+    if ((await mutedUserIds(service, opts.threadId)).has(opts.customerId)) return;
     const { data: outlet } = opts.outletId
       ? await service.from('outlets').select('name').eq('id', opts.outletId).maybeSingle()
       : { data: null };

@@ -15,7 +15,7 @@ const updateStaffRoleSchema = z.object({
   jitPermissionKeys: z.array(z.enum(["admin.kyc.review"])).max(1).default([])
     .refine((keys) => new Set(keys).size === keys.length, "JIT permission keys must be unique"),
   active: z.boolean(),
-  updatedAt: z.string().datetime(),
+  updatedAt: z.string().datetime({ offset: true }),
   reason: z.string().trim().min(10).max(500),
 }).strict();
 

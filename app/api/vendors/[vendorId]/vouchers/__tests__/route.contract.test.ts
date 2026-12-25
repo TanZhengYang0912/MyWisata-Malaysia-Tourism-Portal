@@ -48,7 +48,7 @@ describe("vendor voucher catalogue linkage", () => {
     const source = read("app/api/vendors/[vendorId]/vouchers/bulk/route.ts");
     expect(source).toContain("managerOutletId");
     expect(source).toContain("item.record.outlet_id = managerOutletId");
-    expect(source).toContain("outlet is outside your assigned scope");
+    expect(source).toContain("rowIssue('outletId', 'outletScope')");
   });
 
   it("allows manager-owned CSV drafts while keeping their outlet scope and creator boundary", () => {

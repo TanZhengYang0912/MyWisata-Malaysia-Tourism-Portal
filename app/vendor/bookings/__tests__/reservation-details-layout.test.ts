@@ -26,10 +26,10 @@ describe('vendor reservation details layout', () => {
       /import \{ productImageUrl \} from ["']@\/lib\/storage\/product-image["'];/,
     );
     expect(source).toMatch(
-      /src=\{productImageUrl\(\s*booking\.slot\?\.products\?\.cover_url\s*,?\s*\)\}/,
+      /src=\{productImageUrl\(\s*booking\.slot\?\.products\?\.cover_url \?\? booking\.orderItem\?\.products\?\.cover_url\s*,?\s*\)\}/,
     );
     expect(source).toMatch(
-      /src=\{productImageUrl\(\s*selectedBooking\.slot\?\.products\?\.cover_url\s*,?\s*\)\}/,
+      /src=\{productImageUrl\(\s*selectedBooking\.slot\?\.products\?\.cover_url \?\? selectedBooking\.orderItem\?\.products\?\.cover_url\s*,?\s*\)\}/,
     );
   });
 

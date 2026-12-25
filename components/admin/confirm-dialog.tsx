@@ -13,6 +13,8 @@ type Props = {
   confirmLabel: string;
   confirmVariant?: "default" | "destructive";
   busy?: boolean;
+  /** Not possible yet; the content says why. */
+  confirmDisabled?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
   confirmControl?: ReactNode;
@@ -22,7 +24,7 @@ type Props = {
   align?: "default" | "center";
 };
 
-export function AdminConfirmDialog({ open, title, titleIsTranslated = false, description, confirmLabel, confirmVariant = "default", busy = false, onCancel, onConfirm, confirmControl, content, confirmationPhrase, confirmationResetKey, align = "default" }: Props) {
+export function AdminConfirmDialog({ open, title, titleIsTranslated = false, description, confirmLabel, confirmVariant = "default", busy = false, confirmDisabled = false, onCancel, onConfirm, confirmControl, content, confirmationPhrase, confirmationResetKey, align = "default" }: Props) {
   const { t: tAdmin } = useTranslation("admin");
   const { t: tCommon } = useTranslation("common");
   const resetKey = `${open}:${title}:${confirmationPhrase ?? ""}:${String(confirmationResetKey ?? "")}`;
@@ -89,6 +91,7 @@ export function AdminConfirmDialog({ open, title, titleIsTranslated = false, des
           confirmLabel={confirmLabel}
           confirmVariant={confirmVariant}
           busy={busy}
+          confirmDisabled={confirmDisabled}
           onCancel={onCancel}
           onConfirm={onConfirm}
           confirmControl={confirmControl}
@@ -98,7 +101,7 @@ export function AdminConfirmDialog({ open, title, titleIsTranslated = false, des
   );
 }
 
-function ConfirmationActions({ align, phrase, confirmLabel, confirmVariant, busy, onCancel, onConfirm, confirmControl }: Pick<Props, "confirmLabel" | "confirmVariant" | "busy" | "onCancel" | "onConfirm" | "confirmControl"> & { align: "default" | "center"; phrase?: string }) {
+function ConfirmationActions({ align, phrase, confirmLabel, confirmVariant, busy, confirmDisabled, onCancel, onConfirm, confirmControl }: Pick<Props, "confirmLabel" | "confirmVariant" | "busy" | "confirmDisabled" | "onCancel" | "onConfirm" | "confirmControl"> & { align: "default" | "center"; phrase?: string }) {
   const { t: tAdmin } = useTranslation("admin");
   const { t: tCommon } = useTranslation("common");
   const [typedConfirmation, setTypedConfirmation] = useState("");
@@ -118,7 +121,7 @@ function ConfirmationActions({ align, phrase, confirmLabel, confirmVariant, busy
     </label>}
     <div data-confirm-actions="true" className={`mt-5 flex flex-col gap-2 sm:flex-row ${centered ? "sm:justify-center" : "sm:justify-end"}`}>
       <Button autoFocus variant="outline" onClick={onCancel} disabled={busy}>{tCommon("actions.cancel")}</Button>
-      {confirmControl ?? <Button variant={confirmVariant} onClick={onConfirm} disabled={busy || Boolean(phrase && typedConfirmation !== phrase)}>{busy ? tCommon("states.processingEllipsis") : tAdmin(confirmLabel)}</Button>}
+      {confirmControl ?? <Button variant={confirmVariant} onClick={onConfirm} disabled={busy || confirmDisabled || Boolean(phrase && typedConfirmation !== phrase)}>{busy ? tCommon("states.processingEllipsis") : tAdmin(confirmLabel)}</Button>}
     </div>
   </>;
 }

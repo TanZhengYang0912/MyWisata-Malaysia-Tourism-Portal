@@ -2,6 +2,7 @@ import type {Activity} from "@/backend/core/types";
 import {resolveCartLinePrice} from "@/backend/core/helpers";
 import type { Trip, TripItem } from "@/backend/domains/trips";
 import { MAX_TRIP_DAYS } from "./trip-name";
+import { displayDateLocale } from "@/lib/i18n/format";
 
 export interface TripDayGroup {
   date: string;
@@ -173,8 +174,8 @@ export function getTripItemTimeBounds(items: TripItem[], itemId: string): TripIt
   };
 }
 
-export function formatTripDay(date: string) {
-  return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-MY", {
+export function formatTripDay(date: string, locale?: string) {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString(displayDateLocale(locale), {
     weekday: "short",
     day: "numeric",
     month: "short",

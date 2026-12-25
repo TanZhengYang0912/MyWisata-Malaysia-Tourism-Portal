@@ -10,7 +10,7 @@ function mockProduct(product: { id: string; name: string; description: string | 
   mocks.createServiceClient.mockReturnValue({
     from: (table: string) => {
       if (table === 'products') {
-        return { select: () => ({ eq: () => ({ eq: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: product }) }) }) }) }) };
+        return { select: () => ({ eq: () => ({ eq: () => ({ eq: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: product }) }) }) }) }) }) };
       }
       if (table === 'product_review_metrics') {
         return { select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: metric }) }) }) };

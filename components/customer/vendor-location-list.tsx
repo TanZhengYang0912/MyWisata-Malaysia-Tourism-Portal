@@ -6,7 +6,7 @@ import { CustomerCardGrid } from "@/components/customer/customer-page-shell";
 import type { OperatingHours } from "@/backend/core/types";
 import { formatPeriods } from "@/components/customer/operating-hours-summary";
 import { Pagination } from "@/components/shared/pagination";
-import { getMalaysiaTodayKey, getNextOpening, isOperatingHoursOpenNow } from "@/lib/customer/operating-hours";
+import { getMalaysiaDateKey, getMalaysiaTodayKey, getNextOpening, getOperatingHoursOnDate, isOperatingHoursOpenNow } from "@/lib/customer/operating-hours";
 import { OutletCard } from "@/components/customer/outlet-card";
 
 export type VendorLocationRow = {
@@ -38,7 +38,7 @@ export function useOutletOpenStatus() {
     if (!operatingHours) return <span>{t("ui.operatingHours.unavailable")}</span>;
     if (isOperatingHoursOpenNow(operatingHours, now)) {
       const today = getMalaysiaTodayKey(now);
-      return <><span aria-hidden="true" className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-emerald-500 align-middle" /><span className="font-bold text-emerald-700 dark:text-emerald-300">{t("ui.operatingHours.openNow")}</span> · {formatPeriods(operatingHours, today, t("ui.operatingHours.closed"), t("ui.operatingHours.unavailable"), t("ui.operatingHours.allDay"))}</>;
+      return <><span aria-hidden="true" className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-emerald-500 align-middle" /><span className="font-bold text-emerald-700 dark:text-emerald-300">{t("ui.operatingHours.openNow")}</span> · {formatPeriods(getOperatingHoursOnDate(operatingHours, getMalaysiaDateKey(now)), today, t("ui.operatingHours.closed"), t("ui.operatingHours.unavailable"), t("ui.operatingHours.allDay"))}</>;
     }
     const next = getNextOpening(operatingHours, now);
     const day = next && (next.offsetDays === 0 ? t("ui.vendor.today") : next.offsetDays === 1 ? t("ui.vendor.tomorrow") : t(`ui.labels.days.${next.day}`));

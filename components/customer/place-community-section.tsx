@@ -3,6 +3,7 @@
 import { MapPin, PenLine, Send, Shield, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { displayDateLocale } from "@/lib/i18n/format";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/providers/auth";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -152,7 +153,7 @@ export function PlaceCommunitySection({ placeId }: { placeId: string }) {
 
   const tipPresentation = (comment: PlaceComment): FeedbackTipItem => {
     const displayName = comment.isAnonymous ? t("ui.place.localNotes.anonymousVisitor") : comment.authorName;
-    const fullDateTime = new Date(comment.createdAt).toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" });
+    const fullDateTime = new Date(comment.createdAt).toLocaleString(displayDateLocale(i18n.language), { dateStyle: "medium", timeStyle: "short" });
     return {
       id: comment.id,
       anchorId: `local-note-${comment.id}`,

@@ -127,6 +127,8 @@ export function NotificationBell({ scope = "customer", vendorId = null, allHref,
 
   const itemsRef = useRef<Notification[]>(items);
   const feedGenerationRef = useRef(0);
+  // Bumped only when notices are marked read. Opening or loading the feed must not discard a fresh unread count.
+  const readGenerationRef = useRef(0);
   const markAllGenerationRef = useRef(0);
   const loadMoreRequestIdRef = useRef(0);
   const inFlightMarkReadKeysRef = useRef<Set<string>>(new Set());
@@ -178,11 +180,11 @@ export function NotificationBell({ scope = "customer", vendorId = null, allHref,
       }
       inFlight = true;
       let succeeded = false;
-      const startGeneration = feedGenerationRef.current;
+      const startGeneration = readGenerationRef.current;
       try {
         const response = await fetch(`/api/notifications?${paramsFor({ scope, vendorId }, "all", "unread", 1, 1, true)}`);
         const body = await response.json() as ApiBody;
-        if (!cancelled && identityRef.current === requestIdentity && feedGenerationRef.current === startGeneration && response.ok && body.data) {
+        if (!cancelled && identityRef.current === requestIdentity && readGenerationRef.current === startGeneration && response.ok && body.data) {
           setUnread(body.data.total);
           setUnreadIdentityKey(requestIdentity);
           succeeded = true;
@@ -313,6 +315,7 @@ export function NotificationBell({ scope = "customer", vendorId = null, allHref,
       }
       markedReadKeysRef.current.add(readKey);
       feedGenerationRef.current += 1;
+      readGenerationRef.current += 1;
       setItems((current) => {
         if (readFilter === "unread") return current.filter((item) => item.id !== id);
         return current.map((item) => (item.id === id ? { ...item, readAt: item.readAt ?? new Date().toISOString() } : item));
@@ -341,6 +344,7 @@ export function NotificationBell({ scope = "customer", vendorId = null, allHref,
       if (!response.ok || identityRef.current !== requestIdentity) return;
       markAllGenerationRef.current += 1;
       feedGenerationRef.current += 1;
+      readGenerationRef.current += 1;
       for (const item of itemsRef.current) {
         markedReadKeysRef.current.add(`${requestIdentity}:${item.id}`);
       }

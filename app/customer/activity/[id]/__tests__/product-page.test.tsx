@@ -1,3 +1,4 @@
+import { CartMutationError } from "@/lib/customer/guest-cart";
 import React, { act } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import customer from "@/app/i18n/locales/en/customer.json";
@@ -12,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   addItem: vi.fn(),
   buyNow: vi.fn(),
   itemsLoading: false,
+  announceSessionEnded: vi.fn(),
+  cartItems: [] as Array<Record<string, unknown>>,
   allowed: true,
   focusFirstMissing: vi.fn(),
   user: null as { id: string } | null,
@@ -34,7 +37,8 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(mocks.query),
 }));
 vi.mock("@/components/providers/auth", () => ({ useAuth: () => ({ currentUser: mocks.user }) }));
-vi.mock("@/components/providers/cart", () => ({ useCart: () => ({ addItem: mocks.addItem, buyNow: mocks.buyNow, itemsLoading: mocks.itemsLoading }) }));
+vi.mock("@/lib/auth/session-ended", () => ({ announceSessionEnded: mocks.announceSessionEnded }));
+vi.mock("@/components/providers/cart", () => ({ useCart: () => ({ addItem: mocks.addItem, buyNow: mocks.buyNow, items: mocks.cartItems, itemsLoading: mocks.itemsLoading }) }));
 vi.mock("@/components/customer/use-customer-capability-gate", () => ({ useCustomerCapabilityGate: () => () => mocks.allowed }));
 vi.mock("@/components/shared/share-button", () => ({ ShareButton: ({ trailing, earnHint }: { trailing?: React.ReactNode; earnHint?: boolean }) => <div data-share={String(earnHint)}>{trailing}</div> }));
 vi.mock("@/components/customer/product-save-button", () => ({ ProductSaveButton: () => <button type="button" data-save="" /> }));
@@ -109,7 +113,7 @@ beforeEach(() => {
   for (const mock of [mocks.push, mocks.replace, mocks.addItem, mocks.buyNow, mocks.focusFirstMissing]) mock.mockReset();
   mocks.addItem.mockResolvedValue("key");
   mocks.buyNow.mockResolvedValue(undefined);
-  Object.assign(mocks, { query: "", itemsLoading: false, allowed: true, user: null });
+  Object.assign(mocks, { query: "", itemsLoading: false, cartItems: [], allowed: true, user: null });
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container as unknown as Element);
@@ -246,6 +250,24 @@ describe("product page", () => {
     expect(text()).toContain("Continue exploring");
   });
 
+  it("counts what is already in the cart before adding more", async () => {
+    mocks.cartItems = [{ activityId: "p1", variantId: "std", outletId: "Bangsar", qty: 1 }];
+    await render(product({ availableStock: 1 }));
+    await click(button("Add to Cart"));
+    expect(mocks.addItem).not.toHaveBeenCalled();
+    expect(all((el) => el.getAttribute("role") === "alert")[0].textContent).toContain("You already have 1 in your cart");
+    await click(button("Buy Now"));
+    expect(mocks.buyNow).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks to sign in again when the session ended", async () => {
+    mocks.addItem.mockRejectedValue(new CartMutationError("UNAUTHORIZED", "Sign in required", 401));
+    await render();
+    await click(button("Add to Cart"));
+    expect(mocks.announceSessionEnded).toHaveBeenCalledTimes(1);
+    expect(all((el) => el.getAttribute("role") === "alert")).toHaveLength(0);
+  });
+
   it("offers up to six options as buttons and more in a dropdown", async () => {
     const variants = (count: number) => Array.from({ length: count }, (_, index) => ({ id: `v${index}`, label: `Size ${index}`, priceDelta: index }));
     await render(product({ variants: variants(6) }));
@@ -274,6 +296,14 @@ describe("product page", () => {
     expect(text()).toContain("2 left");
     await click(button("Add to Cart"));
     expect(mocks.addItem).toHaveBeenCalledWith(expect.objectContaining({ slotId: "s1", qty: 1 }));
+  });
+
+  it("shows the own price of the chosen time", async () => {
+    await render(product({ requiresBooking: true }), { initialSlots: [{ ...slot("s1"), priceOverride: 60 }] });
+    await click(findOne(container, (el) => el.hasAttribute("data-pick-date")));
+    expect(text()).not.toContain("RM60.00");
+    await click(findOne(container, (el) => el.hasAttribute("data-pick-time")));
+    expect(text()).toContain("RM60.00");
   });
 
   it("disables both buttons for a booking without dates", async () => {

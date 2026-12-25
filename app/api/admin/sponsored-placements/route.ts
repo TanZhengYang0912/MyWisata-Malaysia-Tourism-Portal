@@ -1,3 +1,4 @@
+import { readAllRows } from "@/lib/supabase/read-all";
 import { z } from "zod";
 
 import { STATES_MY } from "@/lib/customer/malaysia-states";
@@ -48,12 +49,14 @@ export async function GET() {
       .from("sponsored_discovery_placements")
       .select("id,product_id,state,category_slug,starts_at,ends_at,priority,status,created_by,approved_by,approved_at,review_note,created_at,updated_at,products(id,name,status,review_status)")
       .order("created_at", { ascending: false }),
-    db
+    readAllRows<{ id: string; name: string }>((from, to) => db
       .from("products")
       .select("id,name")
       .eq("status", "active")
       .eq("review_status", "approved")
-      .order("name", { ascending: true }),
+      .order("name", { ascending: true })
+      .order("id")
+      .range(from, to)),
   ]);
 
   if (placementsResult.error || productsResult.error) {

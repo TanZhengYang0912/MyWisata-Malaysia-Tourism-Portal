@@ -12,6 +12,7 @@ import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
 import { VendorPageHeader } from '@/components/vendor/vendor-page-header';
 import { MobilePageSelectionBar, UnderlineTabs, VendorSlideOver } from '@/components/vendor/vendor-primitives';
 import { VendorMobileRecordCard } from '@/components/vendor/mobile-record-card';
+import { requestErrorMessage } from '@/lib/request-error-message';
 
 interface Announcement {
   id: string;
@@ -54,7 +55,7 @@ export default function VendorAnnouncementsPage() {
       if (!response.ok || !body.data) throw new Error(body.error?.message ?? t('ui.announcements.loadError'));
       setAnnouncements(body.data.announcements ?? []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('ui.announcements.loadError'));
+      setError(requestErrorMessage(err, t('ui.announcements.loadError')));
     } finally {
       setLoading(false);
     }
@@ -129,7 +130,7 @@ export default function VendorAnnouncementsPage() {
         { count: idsToUpdate.length },
       ));
     } catch (err) {
-      setBatchMessage(err instanceof Error ? err.message : fallbackError);
+      setBatchMessage(requestErrorMessage(err, fallbackError));
     } finally {
       setBatchBusy(false);
     }
@@ -202,7 +203,7 @@ export default function VendorAnnouncementsPage() {
       ) : visibleAnnouncements.length === 0 ? (
         <div className="border-t border-border px-6 py-14 text-center">
           <BellIcon size={28} className="mx-auto mb-3 text-muted-foreground/40" aria-hidden="true" />
-          <p className="text-sm text-muted-foreground">{t('ui.announcements.empty')}</p>
+          <p className="text-sm text-muted-foreground">{t(announcements.length > 0 ? 'ui.announcements.allRead' : 'ui.announcements.empty')}</p>
         </div>
       ) : (() => {
         const visibleIds = visibleAnnouncements.map((item) => item.id);
@@ -382,7 +383,7 @@ export default function VendorAnnouncementsPage() {
                         <span className="inline-flex items-center rounded-full bg-secondary px-2.5 py-0.5 text-[11px] font-semibold text-foreground">
                           {announcement.senderCode}
                         </span>
-                        {announcement.campaignId && (
+                        {canOpenEvents && announcement.campaignId && (
                           <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary">
                             {t('ui.announcements.viewEvent')}
                           </span>

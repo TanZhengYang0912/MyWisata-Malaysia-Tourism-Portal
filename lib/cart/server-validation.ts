@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Activity, PriceRule, StayBookingDetails } from '@/backend/core/types';
 import { unitPrice as computeRuleUnitPrice } from '@/backend/core/helpers';
 import { databaseUuidSchema as uuid, stayBookingDetailsSchema } from '@/lib/validation/schemas';
+import { voucherOutletFilter } from '@/lib/validation/postgrest-filter';
 import { getCheckoutErrorMessage } from '@/lib/checkout/errors';
 
 export const CART_ITEM_SELECT =
@@ -70,6 +71,7 @@ export type CartValidationResult =
 
 type PriceRuleRow = {
   id: string;
+  outlet_id: string | null;
   rule_type: PriceRule['ruleType'];
   min_quantity: number | null;
   bundle_product_ids: string[] | null;
@@ -78,12 +80,14 @@ type PriceRuleRow = {
   valid_from: string | null;
   valid_until: string | null;
   priority: number | null;
+  created_at?: string | null;
 };
 
 async function computeAuthoritativeNonStayUnitPrice(
   db: Pick<SupabaseClient, 'from'>,
   params: {
     productId: string;
+    outletId: string;
     variantId: string | null;
     variantOffset: number;
     authoritativeBasePrice: number;
@@ -91,16 +95,19 @@ async function computeAuthoritativeNonStayUnitPrice(
     cartProductIds?: string[];
   },
 ): Promise<number> {
-  const { data: ruleRows } = await db
+  const { data: ruleRows, error: rulesError } = await db
     .from('price_rules')
-    .select('id,rule_type,min_quantity,bundle_product_ids,fixed_amount,multiplier,valid_from,valid_until,priority')
+    .select('id,outlet_id,rule_type,min_quantity,bundle_product_ids,fixed_amount,multiplier,valid_from,valid_until,priority,created_at')
     .eq('product_id', params.productId)
     .eq('is_active', true)
+    .or(voucherOutletFilter(params.outletId))
     .limit(50);
+  if (rulesError) throw new Error(`Unable to read price rules: ${rulesError.message}`);
 
   const rules: PriceRule[] = ((ruleRows ?? []) as PriceRuleRow[]).map((rule) => ({
     id: rule.id,
     productId: params.productId,
+    outletId: rule.outlet_id ?? undefined,
     ruleType: rule.rule_type,
     minQuantity: rule.min_quantity ?? undefined,
     bundleProductIds: rule.bundle_product_ids ?? undefined,
@@ -109,13 +116,14 @@ async function computeAuthoritativeNonStayUnitPrice(
     validFrom: rule.valid_from ?? undefined,
     validUntil: rule.valid_until ?? undefined,
     priority: Number(rule.priority ?? 0),
+    createdAt: rule.created_at ?? undefined,
     isActive: true,
   }));
 
   const syntheticVariantId = params.variantId ?? '';
   const syntheticActivity: Activity = {
     id: params.productId,
-    outletId: '',
+    outletId: params.outletId,
     name: '',
     category: 'activity',
     description: '',
@@ -196,10 +204,12 @@ export async function validateAndPriceCartAdd(
 
   const { data: product, error: productError } = await db
     .from('products')
-    .select('id,outlet_id,requires_booking,base_price,categories(slug)')
+    .select('id,outlet_id,requires_booking,base_price,categories(slug),vendors!products_vendor_id_fkey!inner(status)')
     .eq('id', item.activityId)
     .eq('status', 'active')
     .eq('review_status', 'approved')
+    // The guest cart uses the service client, which skips row-level security.
+    .eq('vendors.status', 'approved')
     .maybeSingle();
 
   if (productError) {
@@ -312,6 +322,7 @@ export async function validateAndPriceCartAdd(
     : slotPriceOverride !== null
       ? Number(slotPriceOverride.toFixed(2))
       : await computeAuthoritativeNonStayUnitPrice(db, {
+      outletId: targetOutletId,
         productId: String(product.id),
         variantId: item.variantId || null,
         variantOffset,
@@ -354,10 +365,11 @@ export async function repriceCartLineForQuantity(
 
   const { data: product, error: productError } = await db
     .from('products')
-    .select('id,outlet_id,requires_booking,base_price,categories(slug)')
+    .select('id,outlet_id,requires_booking,base_price,categories(slug),vendors!products_vendor_id_fkey!inner(status)')
     .eq('id', line.productId)
     .eq('status', 'active')
     .eq('review_status', 'approved')
+    .eq('vendors.status', 'approved')
     .maybeSingle();
   if (productError || !product || product.base_price === null || product.base_price === undefined) {
     return null;
@@ -407,6 +419,7 @@ export async function repriceCartLineForQuantity(
 
   const recomputed = await computeAuthoritativeNonStayUnitPrice(db, {
     productId: line.productId,
+    outletId: line.outletId,
     variantId: line.variantId,
     variantOffset,
     authoritativeBasePrice: authoritativeBase,

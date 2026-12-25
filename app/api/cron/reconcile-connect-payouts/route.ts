@@ -57,7 +57,8 @@ async function settleConnectWithdrawalByPayout(
 
   const payout = snapshot.payout;
   const occurredAt = typeof payout.arrival_date === 'number'
-    ? new Date(payout.arrival_date * 1000).toISOString()
+    // arrival_date is when the bank should receive it, which can be days ahead.
+    ? new Date(Math.min(payout.arrival_date * 1000, Date.now())).toISOString()
     : new Date().toISOString();
 
   if (payout.status === 'paid') {
@@ -98,13 +99,7 @@ async function settleConnectWithdrawalByPayout(
       });
       return 'error';
     }
-    await enqueueWithdrawalEmail({
-      withdrawalId: candidate.id,
-      userId: candidate.userId,
-      eventType: 'withdrawal_paid',
-      amountRm: candidate.amountSen / 100,
-    }).catch((err) => log('error', '[reconcile-connect-payouts] paid email failed', { requestId, error: String(err) }));
-    await notifyApprovedVendorsForWithdrawal({
+    const notified = await notifyApprovedVendorsForWithdrawal({
       db,
       userId: candidate.userId,
       eventKeyPrefix: `vendor:payout:cron:paid:${payout.id}`,
@@ -116,6 +111,15 @@ async function settleConnectWithdrawalByPayout(
       status: 'paid',
       logTag: 'reconcile-connect-payouts',
     });
+    // A shop owner already gets the shop notice and its mail.
+    if (notified === 0) {
+      await enqueueWithdrawalEmail({
+        withdrawalId: candidate.id,
+        userId: candidate.userId,
+        eventType: 'withdrawal_paid',
+        amountRm: candidate.amountSen / 100,
+      }).catch((err) => log('error', '[reconcile-connect-payouts] paid email failed', { requestId, error: String(err) }));
+    }
     return 'paid';
   }
 
@@ -193,13 +197,7 @@ async function settleConnectWithdrawalByPayout(
     return 'error';
   }
 
-  await enqueueWithdrawalEmail({
-    withdrawalId: candidate.id,
-    userId: candidate.userId,
-    eventType: 'withdrawal_failed',
-    amountRm: candidate.amountSen / 100,
-  }).catch((err) => log('error', '[reconcile-connect-payouts] failed email failed', { requestId, error: String(err) }));
-  await notifyApprovedVendorsForWithdrawal({
+  const notified = await notifyApprovedVendorsForWithdrawal({
     db,
     userId: candidate.userId,
     eventKeyPrefix: `vendor:payout:cron:failed:${payout.id}`,
@@ -211,6 +209,15 @@ async function settleConnectWithdrawalByPayout(
     status: 'failed',
     logTag: 'reconcile-connect-payouts',
   });
+  // A shop owner already gets the shop notice and its mail.
+  if (notified === 0) {
+    await enqueueWithdrawalEmail({
+      withdrawalId: candidate.id,
+      userId: candidate.userId,
+      eventType: 'withdrawal_failed',
+      amountRm: candidate.amountSen / 100,
+    }).catch((err) => log('error', '[reconcile-connect-payouts] failed email failed', { requestId, error: String(err) }));
+  }
   return 'failed';
 }
 

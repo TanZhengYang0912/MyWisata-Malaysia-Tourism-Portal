@@ -1,5 +1,6 @@
 import { createServiceClient } from '@/lib/supabase/service';
 import { clearMaturedRecommendationRewards } from '@/lib/recommendations/reward-clearing';
+import { notifyRewardClearingBatch } from '@/lib/recommendations/notify-reward';
 import { runVendorSettlementMaintenance } from '@/lib/vendor/settlement';
 import { apiFail, apiOk } from '@/lib/validation/schemas';
 import { getFinancialOperationsHealth } from '@/lib/operations/queue-health';
@@ -27,7 +28,9 @@ export async function POST(request: Request) {
 
   let rewardsCleared: unknown;
   try {
-    rewardsCleared = await clearMaturedRecommendationRewards(service);
+    const result = await clearMaturedRecommendationRewards(service);
+    await notifyRewardClearingBatch(service, result, { deferDelivery: true });
+    rewardsCleared = result;
   } catch (error) {
     console.error('[wallet-maintenance] reward clearance failed', error);
     return apiFail('REWARD_CLEARANCE_FAILED', 'Unable to clear matured rewards', 500);

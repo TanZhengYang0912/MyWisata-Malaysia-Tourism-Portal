@@ -14,6 +14,7 @@ type UserEmailEventInput = {
   eventKey: string;
   reference: string;
   amountRm: number;
+  amountSign?: '+' | '-';
   occurredAt?: string;
   /** Order checkout emails go to the contact email saved on this order, not the account email. */
   orderId?: string;
@@ -89,6 +90,7 @@ export async function enqueueVendorEmail(input: VendorEmailEventInput): Promise<
     eventChange: input.eventChange,
     actionPath: input.actionPath ?? null,
     accountStatus: input.accountStatus ?? null,
+    ...(typeof input.amountRm === 'number' ? { amountRm: input.amountRm } : {}),
   });
 
   try {
@@ -141,6 +143,7 @@ export async function enqueueWithdrawalEmail(input: {
   amountRm: number;
   occurredAt?: string;
   eventKeySuffix?: string;
+  reason?: string;
 }): Promise<void> {
   return enqueueUserTransactionEmail({
     userId: input.userId,
@@ -149,6 +152,7 @@ export async function enqueueWithdrawalEmail(input: {
     reference: input.withdrawalId,
     amountRm: input.amountRm,
     occurredAt: input.occurredAt,
+    ...(input.reason ? { reason: input.reason } : {}),
   });
 }
 
@@ -197,6 +201,7 @@ export async function enqueueUserTransactionEmail(input: UserEmailEventInput): P
     eventType: input.eventType,
     recipientName: (user as { full_name?: string | null }).full_name ?? null,
     amountRm: input.amountRm,
+    ...(input.amountSign ? { amountSign: input.amountSign } : {}),
     reference: input.reference,
     occurredAt: input.occurredAt ?? new Date().toISOString(),
     ...(input.reason ? { reason: input.reason } : {}),

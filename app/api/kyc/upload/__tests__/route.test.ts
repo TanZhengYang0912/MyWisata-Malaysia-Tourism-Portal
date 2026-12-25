@@ -13,6 +13,7 @@ const serviceRpc = vi.fn();
 const upload = vi.fn();
 const download = vi.fn();
 const activeLookup = vi.fn();
+const activeFilter = vi.fn();
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({ auth: { getUser }, rpc: authenticatedRpc }),
@@ -20,7 +21,7 @@ vi.mock('@/lib/supabase/server', () => ({
 vi.mock('@/lib/supabase/service', () => ({
   createServiceClient: () => ({
     rpc: serviceRpc,
-    from: () => ({ select: () => ({ eq: () => ({ in: () => ({ limit: activeLookup }) }) }) }),
+    from: () => ({ select: () => ({ eq: () => ({ or: (filter: string) => { activeFilter(filter); return { limit: activeLookup }; } }) }) }),
     storage: { from: () => ({ upload, remove: vi.fn(), download }) },
   }),
 }));
@@ -65,6 +66,15 @@ describe('POST /api/kyc/upload', () => {
     upload.mockReset();
     upload.mockResolvedValue({ error: null });
     download.mockReset().mockResolvedValue({ data: new Blob(['watermarked'], { type: 'image/jpeg' }), error: null });
+  });
+
+  it('lets a customer send again when an interrupted attempt is older than five minutes', async () => {
+    getUser.mockResolvedValue({ data: { user: { id: '11111111-1111-4111-8111-111111111111' } } });
+    await POST(new Request('http://localhost/api/kyc/upload', { method: 'POST', body: new FormData() }));
+    const filter = activeFilter.mock.lastCall?.[0] as string;
+    const since = /^status\.eq\.pending,and\(status\.eq\.draft,created_at\.gt\.(.+)\)$/.exec(filter)?.[1];
+    expect(Date.now() - new Date(since!).getTime()).toBeGreaterThanOrEqual(5 * 60_000);
+    expect(Date.now() - new Date(since!).getTime()).toBeLessThan(5 * 60_000 + 5_000);
   });
 
   it('stores only watermarked evidence and defers OCR until after durable finalization', async () => {

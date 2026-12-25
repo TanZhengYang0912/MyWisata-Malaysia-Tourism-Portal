@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { describe, expect, it, vi } from "vitest";
 import { assertCartItemHasBackingRecord } from "@/backend/core/helpers";
+import { mapCartItem } from "@/backend/domains/commerce";
+
+vi.mock("@/lib/supabase/client", () => ({ supabase: {}, createClient: () => ({}) }));
 
 describe("cart item persistence guard", () => {
   it("rejects a cart line that has neither a product variant nor a booking slot", () => {
@@ -11,9 +12,17 @@ describe("cart item persistence guard", () => {
   });
 });
 
-describe("outlet-specific cart pricing", () => {
-  it("restores a persisted outlet price override for non-booking items", () => {
-    const source = readFileSync(resolve(process.cwd(), "backend/domains/commerce.ts"), "utf8");
-    expect(source).toContain("priceOverride: row.unit_price > 0 ? Number(row.unit_price) : undefined");
+describe("saved cart price", () => {
+  const row = {
+    id: "line", variant_id: "variant", slot_id: null, outlet_id: "outlet", quantity: 1, nights: 1, unit_price: 18.81,
+    stay_details: null, product_variants: { product_id: "product" }, booking_slots: null,
+  };
+
+  it("prices ordinary lines from the current listing", () => {
+    expect(mapCartItem(row as never).priceOverride).toBeUndefined();
+  });
+
+  it("keeps the quoted total of a stay", () => {
+    expect(mapCartItem({ ...row, stay_details: { checkIn: "2026-12-26" } } as never).priceOverride).toBe(18.81);
   });
 });

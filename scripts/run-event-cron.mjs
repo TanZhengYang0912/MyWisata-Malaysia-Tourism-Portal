@@ -12,6 +12,16 @@ const routes = {
   'paid-orders': { path: '/api/cron/process-paid-orders', method: 'GET' },
   'wallet-maintenance': { path: '/api/cron/wallet-maintenance', method: 'GET' },
   'recommendation-images': { path: '/api/cron/purge-recommendation-images', method: 'GET' },
+  'stay-nights': { path: '/api/cron/ensure-stay-nights', method: 'GET' },
+  'clear-earnings': { path: '/api/cron/clear-earnings', method: 'GET' },
+  'toyyibpay-checkouts': { path: '/api/cron/reconcile-toyyibpay-checkouts', method: 'GET' },
+  'wallet-topups': { path: '/api/cron/reconcile-wallet-topups', method: 'GET' },
+  'connect-payouts': { path: '/api/cron/reconcile-connect-payouts', method: 'GET' },
+  'event-stop-reminders': { path: '/api/cron/send-event-stop-reminders', method: 'GET' },
+  'content-translations': { path: '/api/cron/process-content-translation-jobs', method: 'GET' },
+  'archive-chats': { path: '/api/cron/archive-chats', method: 'GET' },
+  'kyc-evidence': { path: '/api/cron/purge-kyc-evidence', method: 'GET' },
+  'avatar-assets': { path: '/api/cron/purge-avatar-assets', method: 'GET' },
 };
 /** @param {string} task @param {{APP_URL?: string, NEXT_PUBLIC_APP_URL?: string, CRON_SECRET?: string}} env */
 export async function executeCron(task, env = process.env, request = fetch) {

@@ -46,6 +46,7 @@ import {
   getPhotoUploadSlotVariant,
   reduceHotelPhotos,
 } from "@/lib/vendor/hotel-photo-reducer";
+import { requestErrorMessage } from "@/lib/request-error-message";
 
 type AmenityOption = { code: string; label_en: string; label_ms: string; label_zh: string; icon: string };
 export type HotelProfileFormData = {
@@ -1008,7 +1009,7 @@ export function HotelProfileEditor({
       }
       setState("hotel");
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Unable to load shop profile details.");
+      setLoadError(requestErrorMessage(error, "Unable to load shop profile details."));
       setState("error");
     }
   }, [endpoint, outletId, vendorId]);
@@ -1032,7 +1033,7 @@ export function HotelProfileEditor({
       showFeedback("success", t("hotelProfile.submitted"));
       await load();
     } catch (error) {
-      showFeedback("error", error instanceof Error ? error.message : t("hotelProfile.errors.submit"));
+      showFeedback("error", requestErrorMessage(error, t("hotelProfile.errors.submit")));
     } finally {
       setSaving(false);
     }
@@ -1048,7 +1049,7 @@ export function HotelProfileEditor({
       if (!response.ok || !body.data?.url) throw new Error(body.error?.message ?? t("hotelProfile.errors.upload"));
       add(body.data.url);
     } catch (error) {
-      showFeedback("error", error instanceof Error ? error.message : t("hotelProfile.errors.upload"));
+      showFeedback("error", requestErrorMessage(error, t("hotelProfile.errors.upload")));
     } finally {
       setUploading(false);
     }

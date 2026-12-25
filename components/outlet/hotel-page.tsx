@@ -28,6 +28,7 @@ import { CUSTOMER_CAPABILITY } from "@/lib/auth/customer-capabilities";
 import { addDays, getMinimumRoomCount, getStayNightCount, MAX_STAY_NIGHTS } from "@/lib/customer/outlet-shop";
 import { getOutletTaxonomyLabels } from "@/lib/customer/category-details";
 import { localizeMalaysiaLocation } from "@/lib/i18n/malaysia-states";
+import { requestErrorMessage } from "@/lib/request-error-message";
 
 function RoomCard({ outlet, room, adults, rooms, availabilityStale, onSetRoomCount }: {
   outlet: OutletRendererOutlet;
@@ -235,7 +236,7 @@ export function HotelPage({ outlet, rooms, previewProducts = [], additionalProdu
         totalPages: payload.data.totalPages ?? 1,
       });
     } catch (error) {
-      setReviewsError(error instanceof Error ? error.message : t("ui.reviews.loadError"));
+      setReviewsError(requestErrorMessage(error, t("ui.reviews.loadError")));
     } finally {
       setReviewsLoading(false);
     }

@@ -5,6 +5,7 @@ import { useSortable, SortableContext, rectSortingStrategy } from '@dnd-kit/sort
 import { CSS } from '@dnd-kit/utilities';
 import { useDroppable } from '@dnd-kit/core';
 import { Trans, useTranslation } from 'react-i18next';
+import { useStudioLabel } from '@/lib/vendor/studio-labels';
 import { AddCircleIcon } from '@solar-icons/react/linear/add-circle';
 import { TrashBinTrashIcon } from '@solar-icons/react/linear/trash-bin-trash';
 import { RestartIcon } from '@solar-icons/react/linear/restart';
@@ -163,6 +164,7 @@ function SortableCanvasBlock({
   onNativeDragLeave: () => void;
 }) {
   const { t } = useTranslation('vendor');
+  const label = useStudioLabel();
   const [inlineEditing, setInlineEditing] = useState(false);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: block.id,
@@ -310,7 +312,7 @@ function SortableCanvasBlock({
       {/* Live human-readable resize readout */}
       {activeResize?.blockId === block.id && (
         <div className="pointer-events-none absolute left-1/2 top-2.5 z-40 -translate-x-1/2 rounded-full bg-[#0F1B4C] px-3 py-1 text-[11px] font-semibold tabular-nums text-white shadow-lg">
-          {activeResize.label}
+          {activeResize.label.split(' · ').map(label).join(' · ')}
         </div>
       )}
 
@@ -321,7 +323,7 @@ function SortableCanvasBlock({
             type="button"
             data-no-dnd="true"
             onPointerDown={(event) => onStartResize(event, block, 'east')}
-            aria-label={`Resize ${getBuilderBlockLabel(block.type)} width`}
+            aria-label={t('studio.canvas.resizeWidth', { block: label(getBuilderBlockLabel(block.type)) })}
             title={t('studio.canvas.dragToResizeWidth')}
             className="absolute -right-[4px] top-1/2 z-40 h-10 w-2 -translate-y-1/2 cursor-ew-resize rounded-full border border-white bg-[#0F1B4C] shadow-md transition hover:scale-y-110 hover:bg-[#19296B]"
           />
@@ -331,7 +333,7 @@ function SortableCanvasBlock({
                 type="button"
                 data-no-dnd="true"
                 onPointerDown={(event) => onStartResize(event, block, 'south')}
-                aria-label={`Resize ${getBuilderBlockLabel(block.type)} height`}
+                aria-label={t('studio.canvas.resizeHeight', { block: label(getBuilderBlockLabel(block.type)) })}
                 title={t('studio.canvas.dragToResizeHeight')}
                 className="absolute -bottom-[4px] left-1/2 z-40 h-2 w-12 -translate-x-1/2 cursor-ns-resize rounded-full border border-white bg-[#0F1B4C] shadow-md transition hover:scale-x-110 hover:bg-[#19296B]"
               />
@@ -339,7 +341,7 @@ function SortableCanvasBlock({
                 type="button"
                 data-no-dnd="true"
                 onPointerDown={(event) => onStartResize(event, block, 'south-east')}
-                aria-label={`Resize ${getBuilderBlockLabel(block.type)} width and height`}
+                aria-label={t('studio.canvas.resizeBoth', { block: label(getBuilderBlockLabel(block.type)) })}
                 title={t('studio.canvas.dragCornerToResize')}
                 className="absolute -bottom-[5px] -right-[5px] z-40 size-3 cursor-nwse-resize rounded-full border-2 border-white bg-[#0F1B4C] shadow-md transition hover:scale-125"
               />
@@ -414,6 +416,7 @@ function SectionDropZone({
   onNativeDropEmpty: (event: React.DragEvent<HTMLDivElement>) => void;
 }) {
   const { t } = useTranslation('vendor');
+  const label = useStudioLabel();
   const { setNodeRef, isOver } = useDroppable({
     id: `section:${section.id}`,
     data: { source: 'section', sectionId: section.id },
@@ -460,7 +463,7 @@ function SectionDropZone({
                   : 'hover:bg-[#F3F5F8] hover:text-[#111827] dark:hover:bg-secondary dark:hover:text-foreground'
               }`}
             >
-              {layout === 'bento' ? 'Bento' : layout === 'split' ? 'Split' : 'Full'}
+              {label(layout === 'bento' ? 'Bento' : layout === 'split' ? 'Split' : 'Full')}
             </button>
           ))}
         </div>
@@ -543,6 +546,7 @@ export default function OutletBuilderCanvas({
   onSyncMobileWithDesktop,
 }: Props) {
   const { t } = useTranslation('vendor');
+  const label = useStudioLabel();
   const theme = document.theme ?? DEFAULT_OUTLET_THEME;
   const canvasIsDark = computeRelativeLuminance(theme.canvasBackground) < 0.35;
   const blockNodesRef = useRef<Record<string, HTMLDivElement | null>>({});
@@ -1077,7 +1081,7 @@ export default function OutletBuilderCanvas({
                       className="flex h-8 items-center gap-2 rounded-lg px-2 text-left text-xs font-medium text-[#111827] transition hover:bg-[#F3F5F8] hover:text-[#0F1B4C] dark:text-foreground dark:hover:bg-secondary dark:hover:text-foreground"
                     >
                       <Icon size={14} className="shrink-0 text-[#6B7280] dark:text-muted-foreground" aria-hidden="true" />
-                      <span className="truncate">{item.label}</span>
+                      <span className="truncate">{label(item.label)}</span>
                     </button>
                   );
                 })}
@@ -1094,7 +1098,7 @@ export default function OutletBuilderCanvas({
           portalContainer={portalContainer}
           hidden={isDraggingGlobal || isResizing}
           viewport={view}
-          blockLabel={getBuilderBlockLabel(selectedBlock.type)}
+          blockLabel={label(getBuilderBlockLabel(selectedBlock.type))}
           colSpan={selectedEffectiveDesktopCols}
           mobileSpan={selectedEffectiveMobileSpan}
           hiddenOnMobile={selectedBlock.mobile?.hidden}

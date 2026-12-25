@@ -16,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { LocalizedContent } from "@/components/customer/localized-content";
 import { FeedbackCollection, FIRST_REVIEW_VIEW, ReviewsPanel, type FeedbackReviewItem, type ReviewView } from "@/components/customer/feedback/feedback-collection";
 import type { ReviewRatingBucket } from "@/backend/domains/vendor-reviews";
+import { requestErrorMessage } from "@/lib/request-error-message";
 
 interface Props {
   productId: string;
@@ -86,6 +87,7 @@ export function ActivityReviews({ productId, outletId, rating, totalReviews, ini
     if (!response.ok || !payload.data) throw new Error(payload.error?.message || t("ui.reviews.loadError"));
     setPreview(payload.data.items);
     setSummaryTotal(payload.data.total);
+    setSummaryRating(payload.data.rating);
     setViewer(payload.data.viewer ?? null);
     setRatingBuckets(payload.data.ratingBuckets ?? []);
     // A new review lands on page 1 of all ratings, so the list goes back there.
@@ -115,6 +117,7 @@ export function ActivityReviews({ productId, outletId, rating, totalReviews, ini
         if (!cancelled) {
           setPreview(payload.data.items);
           setSummaryTotal(payload.data.total);
+          setSummaryRating(payload.data.rating);
           setViewer(payload.data.viewer ?? null);
           setRatingBuckets(payload.data.ratingBuckets ?? []);
         }
@@ -145,7 +148,7 @@ export function ActivityReviews({ productId, outletId, rating, totalReviews, ini
       setRatingBuckets(payload.data.ratingBuckets ?? []);
       setViewer(payload.data.viewer ?? null);
     } catch (reason) {
-      if (request === latestRequest.current) setError(reason instanceof Error ? reason.message : t("ui.reviews.loadError"));
+      if (request === latestRequest.current) setError(requestErrorMessage(reason, t("ui.reviews.loadError")));
     } finally {
       if (request === latestRequest.current) setLoading(false);
     }
@@ -229,7 +232,7 @@ export function ActivityReviews({ productId, outletId, rating, totalReviews, ini
       setReviewMessage(t("ui.reviews.submitted"));
       await refreshPreview();
     } catch (reason) {
-      setReviewError(reason instanceof Error ? reason.message : t("ui.reviews.submitError"));
+      setReviewError(requestErrorMessage(reason, t("ui.reviews.submitError")));
     } finally {
       setReviewSubmitting(false);
     }
@@ -264,7 +267,7 @@ export function ActivityReviews({ productId, outletId, rating, totalReviews, ini
             </div>
             <div className="mt-3 flex items-center gap-1" role="group" aria-label={t("ui.reviews.rateActivity")}>
               {[1, 2, 3, 4, 5].map((value) => (
-                <button key={value} type="button" onClick={() => setReviewRating(value)} aria-label={t("ui.reviews.selectRating", { rating: value })} aria-pressed={reviewRating === value} className="rounded-md p-1 transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                <button key={value} type="button" onClick={() => { setReviewRating(value); setReviewError(""); }} aria-label={t("ui.reviews.selectRating", { rating: value })} aria-pressed={reviewRating === value} className="rounded-md p-1 transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                   <Star size={24} fill={value <= reviewRating ? "var(--highlight-yellow)" : "none"} className={value <= reviewRating ? "text-[var(--highlight-yellow)]" : "text-muted-foreground"} />
                 </button>
               ))}

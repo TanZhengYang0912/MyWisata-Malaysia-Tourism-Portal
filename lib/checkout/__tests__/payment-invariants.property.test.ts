@@ -61,6 +61,11 @@ describe("payment and checkout property invariants", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env = { ...ORIGINAL_ENV };
+    // startCheckoutPayment names the order on the Stripe page.
+    mocks.serviceFrom.mockImplementation(() => {
+      const chain = { select: () => chain, eq: () => chain, maybeSingle: async () => ({ data: { display_id: "ORD-1" }, error: null }) };
+      return chain;
+    });
   });
 
   afterEach(() => {

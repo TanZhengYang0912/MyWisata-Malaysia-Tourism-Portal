@@ -21,11 +21,12 @@ import type {
 } from "@/components/admin/access-control/types";
 import { errorMessage } from "@/components/admin/access-control/types";
 import type { StaffEmployeeAccess } from "@/lib/staff-permissions/employee-access";
+import { staffPermissionLabel } from "@/lib/staff-permissions/labels";
 import { canDelegateStaffModule } from "@/lib/staff-permissions/types";
 import { StaffEmployeesPanel } from "./staff-employees-panel";
 import { StaffModulesPanel } from "@/components/admin/access-control/staff-modules-panel";
 import { Button } from "@/components/ui/button";
-import { formatDateTime } from "@/lib/i18n/format";
+import { adminDateTime } from "@/lib/admin/date";
 import { isAppLocale } from "@/lib/i18n/locale";
 import { useStaffStepUp } from "@/components/admin/staff-step-up";
 
@@ -64,13 +65,6 @@ const EMPTY_FORM: RoleForm = {
   updatedAt: null,
 };
 
-const PERMISSION_LABEL_KEYS: Partial<Record<string, string>> = {
-  "admin.kyc.review": "accessControl.staffRoles.permissionLabels.kycReview",
-  "admin.withdrawal.approve": "accessControl.staffRoles.permissionLabels.withdrawalApprove",
-  "admin.vendor.manage": "accessControl.staffRoles.permissionLabels.vendorManage",
-  "admin.map_campaign.manage": "accessControl.staffRoles.permissionLabels.mapCampaignManage",
-};
-
 export function StaffRolesTab({ onMutation = () => undefined }: { onViewAudit?: (focus: AuditFocus) => void; onMutation?: (receipt: MutationReceipt, message: string) => void }) {
   const { t, i18n } = useTranslation("admin");
   const { requestStepUp, stepUpDialog } = useStaffStepUp();
@@ -107,6 +101,9 @@ export function StaffRolesTab({ onMutation = () => undefined }: { onViewAudit?: 
   const [searchingStaff, setSearchingStaff] = useState(false);
   const [error, setError] = useState("");
   const staffSearchInputRef = useRef<HTMLInputElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
+  // The forms are far below the message on this long page.
+  useEffect(() => { if (error) errorRef.current?.scrollIntoView?.({ block: "center" }); }, [error]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -182,10 +179,7 @@ export function StaffRolesTab({ onMutation = () => undefined }: { onViewAudit?: 
     return [...grouped.entries()];
   }, [modules]);
 
-  const permissionsByKey = useMemo(
-    () => new Map(permissions.map((permission) => [permission.key, permission])),
-    [permissions],
-  );
+  const permissionLabel = (key: string) => staffPermissionLabel(locale, key);
   const selectedAssignmentRole = roles.find((role) => role.id === assignmentRoleId) ?? null;
   const selectedInvitationRole = roles.find((role) => role.id === invitationRoleId && !role.isSystem) ?? null;
   const selectedAssignmentPermissions = selectedAssignmentRole?.permissionKeys.map((key) => ({
@@ -196,13 +190,6 @@ export function StaffRolesTab({ onMutation = () => undefined }: { onViewAudit?: 
     assignment.roleId === assignmentRoleId
     && assignment.userId === selectedStaff.id
     && !assignment.revokedAt));
-
-  function permissionLabel(key: string) {
-    const permission = permissionsByKey.get(key);
-    const translationKey = PERMISSION_LABEL_KEYS[key];
-    if (!translationKey) return permission?.description ?? key.replace(/[._]/g, " ");
-    return t(translationKey);
-  }
 
   function editRole(role: StaffRoleRecord) {
     setForm({
@@ -411,8 +398,7 @@ export function StaffRolesTab({ onMutation = () => undefined }: { onViewAudit?: 
     || saving;
 
   return <div className="space-y-5">
-    {stepUpDialog}
-    {error && <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div>}
+    {error && <div ref={errorRef} tabIndex={-1} role="alert" className="scroll-mt-24 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div>}
 
     <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(360px,0.8fr)]">
       <section className="rounded-2xl border border-border bg-card p-5">
@@ -493,7 +479,7 @@ export function StaffRolesTab({ onMutation = () => undefined }: { onViewAudit?: 
               <select aria-label={t("accessControl.staffEmployees.pageSize")} value={invitationPageSize} onChange={(event) => { setInvitationPageSize(Number(event.target.value)); setInvitationPage(1); }} className={adminFilterControlClassName}>{[25, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}</select>
             </div>
             <p className="text-xs text-muted-foreground">{t("accessControl.staffEmployees.total", { count: invitationTotal })}</p>
-            {invitations.length === 0 ? <p className="text-xs text-muted-foreground">{t("accessControl.staffRoles.noPendingInvitations")}</p> : <ul className="space-y-2">{invitations.map((item) => <li key={item.id} className="rounded-xl border border-border p-3 text-xs"><p className="font-semibold">{item.invitedEmail}</p><p>{t("accessControl.staffRoles.invitationListEntry", { roleName: item.roleName, status: t(`accessControl.staffEmployees.invitationStatuses.${item.status}`), delivery: t(`accessControl.staffRoles.delivery.${item.deliveryStatus}`) })}</p><p className="mt-1 text-muted-foreground">{t("accessControl.staffRoles.expiresAt", { value: `${formatDateTime(item.expiresAt, locale, { timeZone: "Asia/Kuala_Lumpur" })} MYT` })}</p>{["pending", "expired"].includes(item.status) && <div className="mt-2 flex gap-2"><Button size="sm" variant="outline" disabled={saving} onClick={() => void resendInvitation(item.id)}>{t("accessControl.staffRoles.resendInvitation")}</Button><Button size="sm" variant="danger" disabled={saving} onClick={() => void revokeInvitation(item.id)}>{t("accessControl.staffRoles.revokeInvitation")}</Button></div>}</li>)}</ul>}
+            {invitations.length === 0 ? <p className="text-xs text-muted-foreground">{t("accessControl.staffRoles.noPendingInvitations")}</p> : <ul className="space-y-2">{invitations.map((item) => <li key={item.id} className="rounded-xl border border-border p-3 text-xs"><p className="font-semibold">{item.invitedEmail}</p><p>{t("accessControl.staffRoles.invitationListEntry", { roleName: item.roleName, status: t(`accessControl.staffEmployees.invitationStatuses.${item.status}`), delivery: t(`accessControl.staffRoles.delivery.${item.deliveryStatus}`) })}</p><p className="mt-1 text-muted-foreground">{t("accessControl.staffRoles.expiresAt", { value: `${adminDateTime(item.expiresAt, locale)} MYT` })}</p>{["pending", "expired"].includes(item.status) && <div className="mt-2 flex gap-2"><Button size="sm" variant="outline" disabled={saving} onClick={() => void resendInvitation(item.id)}>{t("accessControl.staffRoles.resendInvitation")}</Button><Button size="sm" variant="danger" disabled={saving} onClick={() => void revokeInvitation(item.id)}>{t("accessControl.staffRoles.revokeInvitation")}</Button></div>}</li>)}</ul>}
             <div className="flex items-center justify-between text-xs"><span>{t("accessControl.pagination.pageOf", { page: invitationPage, total: Math.max(invitationTotalPages, 1) })}</span><div className="flex gap-2"><Button size="sm" variant="outline" disabled={loading || invitationPage <= 1} onClick={() => setInvitationPage((value) => value - 1)}>{t("accessControl.accessibility.previousPage")}</Button><Button size="sm" variant="outline" disabled={loading || invitationPage >= invitationTotalPages} onClick={() => setInvitationPage((value) => value + 1)}>{t("accessControl.accessibility.nextPage")}</Button></div></div>
           </div>
         </section>
@@ -565,6 +551,8 @@ export function StaffRolesTab({ onMutation = () => undefined }: { onViewAudit?: 
       onCancel={() => setAssignmentConfirmOpen(false)}
       onConfirm={() => void assignRole()}
     />
+    {/* Last, so it lies above the confirmation that asked for it. */}
+    {stepUpDialog}
   </div>;
 }
 

@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { ImageShapeHint, useImageCrop } from '@/components/shared/image-crop-dialog';
 import { MAX_VENDOR_GALLERY_IMAGES, validateVendorGalleryFiles } from '@/lib/vendor/gallery-files';
 import { vendorImageUrl } from '@/lib/storage/vendor-image';
+import { requestErrorMessage } from '@/lib/request-error-message';
 
 type GalleryPhoto = { id?: string; url: string; altText?: string | null; sortOrder?: number | null };
 
@@ -40,7 +41,7 @@ export default function VendorProfileGalleryManager({ vendorId }: Props) {
         if (active) setPhotos(payload.data as GalleryPhoto[]);
       })
       .catch((reason) => {
-        if (active) setError(reason instanceof Error ? reason.message : t('ui.profile.galleryLoadFailed'));
+        if (active) setError(requestErrorMessage(reason, t('ui.profile.galleryLoadFailed')));
       })
       .finally(() => { if (active) setLoadedVendorId(vendorId); });
     return () => { active = false; };
@@ -114,7 +115,7 @@ export default function VendorProfileGalleryManager({ vendorId }: Props) {
       setSelectionError(null);
       setMessage(payload.data.cleanupWarning ? t('ui.profile.galleryCleanupWarning') : t('ui.profile.gallerySaved'));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t('ui.profile.galleryUpdateFailed'));
+      setError(requestErrorMessage(reason, t('ui.profile.galleryUpdateFailed')));
     } finally {
       setSaving(false);
     }
@@ -133,7 +134,7 @@ export default function VendorProfileGalleryManager({ vendorId }: Props) {
       setConfirmClear(false);
       setMessage(payload.data.cleanupWarning ? t('ui.profile.galleryCleanupWarning') : t('ui.profile.galleryCleared'));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t('ui.profile.galleryClearFailed'));
+      setError(requestErrorMessage(reason, t('ui.profile.galleryClearFailed')));
     } finally {
       setSaving(false);
     }

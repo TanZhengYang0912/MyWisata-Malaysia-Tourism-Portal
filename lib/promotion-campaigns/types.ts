@@ -75,4 +75,6 @@ export type PromotionCampaignPublic = {
   operationalStatus?: "upcoming" | "operating" | "between_sessions";
   locations: PromotionCampaignPublicLocation[];
   vendors: PromotionCampaignPublicVendor[];
+  /** Only in the shop's own event list: the organiser stopped new reservations, existing ones stay valid. */
+  isPaused?: boolean;
 };

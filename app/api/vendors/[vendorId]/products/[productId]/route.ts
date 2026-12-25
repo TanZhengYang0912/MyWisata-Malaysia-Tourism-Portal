@@ -7,8 +7,9 @@ import { revalidateTag } from 'next/cache';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { resolveProductModerationState } from '@/lib/vendor/moderation-policy';
 import { BOOKING_UNSUPPORTED_MESSAGE, canProductKeepPrice, canProductRequireBooking, normalizeProductTags, PRICE_REQUIRED_MESSAGE } from '@/lib/vendor/product-form-helpers';
-import { getScopedProduct } from '@/lib/vendor/product-scope';
+import { findListingsSoldElsewhere, getScopedProduct } from '@/lib/vendor/product-scope';
 import { isValidProductTypeSelection } from '@/lib/vendor/taxonomy';
+import { productImageUrl } from '@/lib/storage/product-image';
 import { scheduleProductTranslation } from '@/lib/content-translations/worker';
 import {
   DEFAULT_PRODUCT_TICKET_ADMISSION,
@@ -57,6 +58,10 @@ export async function GET(_request: Request, { params }: Props) {
   if (error || !data) return apiFail('NOT_FOUND', 'Product not found', 404);
   return apiOk(data);
 }
+
+const SHARED_LISTING_MESSAGE = 'This listing is also sold at other outlets. To stop selling it here, set the stock to 0 or cancel its time slots.';
+
+const SHARED_LISTING_CONTENT_MESSAGE = 'This listing is also sold at other outlets, so only its price and stock can be changed here.';
 
 export async function PATCH(request: Request, { params }: Props) {
   const { vendorId, productId } = await params;
@@ -115,6 +120,10 @@ export async function PATCH(request: Request, { params }: Props) {
   const parsed = await parseBody(request, productUpdateSchema);
   if (!parsed.ok) return parsed.response;
   const body = parsed.data;
+  // Bringing back a listing that was never approved returns it to the shop's list; it still cannot go on sale.
+  if (body.status === 'active' && existingProduct.status === 'archived' && existingProduct.review_status !== 'approved') {
+    body.status = 'inactive';
+  }
 
   const isOwner = access.access.isOwner;
   if (isOwner) {
@@ -130,6 +139,15 @@ export async function PATCH(request: Request, { params }: Props) {
 
   if (body.basePrice !== undefined && !canProductKeepPrice(body.basePrice, existingProduct.base_price)) {
     return apiFail('INVALID_PRICE', PRICE_REQUIRED_MESSAGE, 422);
+  }
+
+  if ((body.status === 'archived' || body.status === 'inactive') && existingProduct.status === 'active') {
+    try {
+      const soldElsewhere = await findListingsSoldElsewhere(access.access.serviceDb, [productId], access.access.outletIds);
+      if (soldElsewhere.has(productId)) return apiFail('SHARED_LISTING', SHARED_LISTING_MESSAGE, 409);
+    } catch {
+      return apiFail('DB_ERROR', 'Unable to verify the other outlets', 500);
+    }
   }
 
   const effectiveProductType = body.productType ?? existingProduct.product_type;
@@ -163,7 +181,7 @@ export async function PATCH(request: Request, { params }: Props) {
   const updateData: Record<string, unknown> = {};
   const ticketAdmissionChanged = ['requiresBooking', 'ticketEntryPolicy', 'ticketEntryLimit', 'ticketValidityDays'].some((key) => body[key as keyof typeof body] !== undefined);
   if (body.name !== undefined) updateData.name = body.name;
-  if (body.description !== undefined) updateData.description = body.description;
+  if (body.description !== undefined) updateData.description = body.description || null;
   if (body.productType !== undefined) updateData.product_type = body.productType;
   if (body.requiresBooking !== undefined) updateData.requires_booking = body.requiresBooking;
   if (ticketAdmissionChanged) {
@@ -195,7 +213,8 @@ export async function PATCH(request: Request, { params }: Props) {
     const previous = existingProduct[key];
     const unchanged = Array.isArray(value)
       ? JSON.stringify(value) === JSON.stringify(key === 'tags' ? normalizeProductTags(previous) : previous ?? [])
-      : Object.is(previous, value);
+      // Older covers are stored as a path; the form sends the same picture as a full address.
+      : Object.is(previous, value) || (key === 'cover_url' && typeof previous === 'string' && productImageUrl(previous) === value);
     if (unchanged) delete updateData[key];
   }
 
@@ -266,8 +285,19 @@ export async function PATCH(request: Request, { params }: Props) {
     }
   }
 
+  // Price and stock belong to each outlet. Everything else is one listing for all of them.
+  const changesSharedListing = newMedia.length > 0 || Object.keys(updateData).some((key) => !['status', 'base_price'].includes(key));
+  if (changesSharedListing) {
+    try {
+      const soldElsewhere = await findListingsSoldElsewhere(db, [productId], access.access.outletIds);
+      if (soldElsewhere.has(productId)) return apiFail('SHARED_LISTING_CONTENT', SHARED_LISTING_CONTENT_MESSAGE, 409);
+    } catch {
+      return apiFail('DB_ERROR', 'Unable to verify the other outlets', 500);
+    }
+  }
+
   const needsReview = newMedia.length > 0
-    || Object.keys(updateData).some((key) => !['status', 'base_price', 'type_slugs'].includes(key))
+    || Object.keys(updateData).some((key) => !['status', 'base_price', 'type_slugs', 'default_capacity'].includes(key))
     || (body.submissionMode === 'review' && existingProduct.review_status === 'draft');
   if (needsReview || body.submissionMode === 'draft' || updateData.status !== undefined) {
     if (!needsReview && body.submissionMode !== 'draft' && body.status === 'active' && existingProduct.review_status !== 'approved') {
@@ -299,6 +329,17 @@ export async function PATCH(request: Request, { params }: Props) {
     }
   }
 
+  // Customers pay the outlet's own price for a shared product, so that is the price to change.
+  const isSharedProduct = existingProduct.outlet_id === null;
+  const nextOfferPrice = isSharedProduct && updateData.base_price !== undefined ? Number(updateData.base_price) : undefined;
+  if (nextOfferPrice !== undefined) {
+    const { count, error: offerCountError } = await db.from('outlet_offers')
+      .select('id', { count: 'exact', head: true }).eq('product_id', productId);
+    if (offerCountError || count === null) return apiFail('DB_ERROR', 'Unable to load outlet prices.', 500);
+    // Other outlets keep their price, so the catalogue default only follows when this is the only outlet.
+    if (count > 1) delete updateData.base_price;
+  }
+
   let data: Record<string, unknown> = existingProduct;
   let didWrite = false;
   if (Object.keys(updateData).length) {
@@ -316,6 +357,18 @@ export async function PATCH(request: Request, { params }: Props) {
   }
 
   try {
+    if (nextOfferPrice !== undefined) {
+      const { data: offer, error: offerError } = await db.from('outlet_offers')
+        .update({ price: nextOfferPrice })
+        .eq('product_id', productId)
+        .eq('outlet_id', productOutlet.id)
+        .select('id')
+        .maybeSingle();
+      if (offerError || !offer) return apiFail('DB_ERROR', 'Unable to update the outlet price.', 500);
+      didWrite = true;
+      data = { ...data, base_price: nextOfferPrice };
+    }
+
     if (newMedia.length) {
       const { error: mediaError } = await db.from('media_assets').insert(newMedia);
       if (mediaError) return apiFail('DB_ERROR', 'Unable to save product gallery.', 500);
@@ -401,6 +454,13 @@ export async function DELETE(_request: Request, { params }: Props) {
     'id',
   );
   if (!existingProduct) return apiFail('NOT_FOUND', 'Product not found', 404);
+
+  try {
+    const soldElsewhere = await findListingsSoldElsewhere(access.access.serviceDb, [productId], access.access.outletIds);
+    if (soldElsewhere.has(productId)) return apiFail('SHARED_LISTING', SHARED_LISTING_MESSAGE, 409);
+  } catch {
+    return apiFail('DB_ERROR', 'Unable to verify the other outlets', 500);
+  }
 
   // Soft delete
   const { error } = await access.access.serviceDb

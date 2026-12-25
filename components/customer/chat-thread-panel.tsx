@@ -1,11 +1,14 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type SyntheticEvent } from "react";
 import Link from "next/link";
 import { ArrowLeft, Bell, BellOff, Check, CheckCheck, FileText, Flag, Languages, MessageCircle, Mic, MicOff, Paperclip, Plus, Receipt, Reply, Send, Tag, X } from "lucide-react";
 import { formatChatTimestamp, truncateChatMessage } from "@/lib/customer/chat-view";
-import type { ChatMessage } from "@/backend/core/types";
+import { CHAT_ATTACHMENT_MAX_SIZE, CHAT_ATTACHMENT_TYPES } from "@/lib/chat/attachment";
+import { formatMYR } from "@/lib/i18n/format";
+import { DEFAULT_LOCALE, isAppLocale } from "@/lib/i18n/locale";
+import type { ChatMessage, ChatMessageContext } from "@/backend/core/types";
 import type { PendingChatContext } from "@/components/providers/support-chat";
 import AiWritingAssistant from "@/components/vendor/ai-writing-assistant";
 import { useSpeechInput, resolveRecognitionLang, type SpeechInputErrorKind } from "@/hooks/use-speech-input";
@@ -24,11 +27,20 @@ interface TranslationState {
 // CLAUDE-VOICE-INPUT.md Part 3. Same friendly copy as the chatbot widget's
 // mic button (components/shared/chatbot-widget.tsx) — kept as a small local
 // const rather than a shared export, since it's just four short strings.
-const SPEECH_ERROR_TEXT: Record<SpeechInputErrorKind, string> = {
-  "permission-denied": "Microphone access needed",
-  "no-speech": "Didn't catch that — try again",
-  network: "Voice input needs a connection",
-  unknown: "Voice input isn't available right now",
+const SPEECH_ERROR_KEY: Record<SpeechInputErrorKind, string> = {
+  "permission-denied": "ui.support.voice.errors.permissionDenied",
+  "no-speech": "ui.support.voice.errors.noSpeech",
+  network: "ui.support.voice.errors.network",
+  unknown: "ui.support.voice.errors.unknown",
+};
+
+const ORDER_STATUS_KEY: Readonly<Record<string, string>> = {
+  draft: "statuses.draft",
+  pending_payment: "statuses.pendingPayment",
+  paid: "statuses.paid",
+  completed: "statuses.completed",
+  cancelled: "statuses.cancelled",
+  refunded: "statuses.refunded",
 };
 
 const MAX_CHAT_TEXTAREA_HEIGHT = 120;
@@ -98,7 +110,8 @@ export function ChatThreadPanel({
   isMuted,
   onToggleMute,
 }: ChatThreadPanelProps) {
-  const { t } = useTranslation("customer");
+  const { t, i18n } = useTranslation("customer");
+  const locale = isAppLocale(i18n?.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
   const productContext = pendingContext?.type === "product" ? pendingContext : null;
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
@@ -115,21 +128,19 @@ export function ChatThreadPanel({
   const endRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messageInputRef = useRef<HTMLTextAreaElement>(null);
+  const reportRef = useRef<HTMLDivElement>(null);
   const composerActionsRef = useRef<HTMLDetailsElement>(null);
 
   // Feature 3: per-message translation cache (client-side, this session
   // only — the server already caches by messageId+targetLang, so a remount
   // just re-fetches once from that cache, no LLM call). One shared target
-  // language per viewer, derived from their browser locale.
+  // language per viewer: the language they chose for the site.
   const [translations, setTranslations] = useState<Record<string, TranslationState>>({});
   const [showTranslated, setShowTranslated] = useState<Record<string, boolean>>({});
   const targetLang = useMemo<TranslateTarget>(() => {
-    if (typeof navigator === "undefined") return "en";
-    const locale = navigator.language.toLowerCase();
-    if (locale.startsWith("ms")) return "bm";
-    if (locale.startsWith("zh")) return "zh";
-    return "en";
-  }, []);
+    if (locale === "ms") return "bm";
+    return locale === "zh-CN" ? "zh" : "en";
+  }, [locale]);
 
   // CLAUDE-VOICE-INPUT.md Part 3: same shared hook as the chatbot widget
   // (Part 2), reusing the browser-locale signal Feature 3 already computes
@@ -177,6 +188,14 @@ export function ChatThreadPanel({
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length]);
+
+  /** A photo gets its height only once loaded, which would push the newest message out of view. */
+  function keepNewestInView(event: SyntheticEvent<HTMLImageElement>) {
+    const list = endRef.current?.parentElement;
+    if (list && list.scrollHeight - list.scrollTop - list.clientHeight <= event.currentTarget.offsetHeight + 160) {
+      endRef.current?.scrollIntoView({ block: "end" });
+    }
+  }
 
   useEffect(() => {
     if (!pendingFile) {
@@ -247,7 +266,11 @@ export function ChatThreadPanel({
       if (replyingTo) formData.append("replyToId", replyingTo.id);
       const response = await fetch(`/api/chat/${threadId}/attachments`, { method: "POST", body: formData });
       const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(t("strictMigration.chat.attachmentFailed"));
+      if (!response.ok) {
+        // 400/413/422 mean the file itself is refused: sending it again can never work.
+        setError(t([400, 413, 422].includes(response.status) ? "strictMigration.chat.attachmentRefused" : "strictMigration.chat.attachmentFailed"));
+        return;
+      }
       const { signedUrl, ...message } = payload.data as ChatMessage & { signedUrl: string | null };
       if (signedUrl) setSignedUrls((previous) => ({ ...previous, [message.id]: signedUrl }));
       onMessageSent?.(message);
@@ -278,6 +301,20 @@ export function ChatThreadPanel({
     }
   }
 
+  // The report box lies over the conversation: a click outside or Escape puts it away.
+  useEffect(() => {
+    if (!reportOpen) return;
+    const close = (event: MouseEvent | KeyboardEvent) => {
+      if (event instanceof KeyboardEvent ? event.key === "Escape" : !reportRef.current?.contains(event.target as Node)) setReportOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [reportOpen]);
+
   function closeComposerActions() {
     if (composerActionsRef.current) composerActionsRef.current.open = false;
   }
@@ -286,6 +323,10 @@ export function ChatThreadPanel({
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file || uploading) return;
+    if (!CHAT_ATTACHMENT_TYPES.has(file.type) || file.size > CHAT_ATTACHMENT_MAX_SIZE) {
+      setError(t("strictMigration.chat.attachmentRefused"));
+      return;
+    }
     setError(null);
     setPendingFile(file);
   }
@@ -309,10 +350,20 @@ export function ChatThreadPanel({
   const sendActionVisibility = showSpeechAction ? "hidden md:flex" : "flex";
   const isOwnMessage = (message: ChatMessage) =>
     viewerRole ? message.senderRole === viewerRole : message.senderId === currentUserId;
+  // The card stores the shop's own link; a customer opens the same order on their side.
+  const contextHref = (context: ChatMessageContext) =>
+    context.type === "order" && viewerRole !== "vendor" ? `/customer/orders/${context.id}` : context.href ?? "#";
+  const contextLine = (context: ChatMessageContext) => context.order
+    ? [
+        t("ui.orders.itemCount", { count: context.order.items }),
+        formatMYR(context.order.total, locale),
+        ORDER_STATUS_KEY[context.order.status] ? t(ORDER_STATUS_KEY[context.order.status], { ns: "common" }) : "",
+      ].filter(Boolean).join(" · ")
+    : context.subtitle;
   const showAiDraftPanel = Boolean(aiReply && (aiReply.draft || aiReply.error));
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-card">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-card">
       {!readOnly && (
       <header className="shrink-0 border-b border-border bg-card px-5 py-3.5 sm:px-6">
         <div className="flex items-center gap-3">
@@ -366,7 +417,7 @@ export function ChatThreadPanel({
                 {isMuted ? <BellOff size={15} /> : <Bell size={15} />}
               </button>
             )}
-            <div className="relative">
+            <div ref={reportRef} className="relative">
               <button
                 type="button"
                 onClick={() => setReportOpen((open) => !open)}
@@ -452,7 +503,7 @@ export function ChatThreadPanel({
               return (
                 <div key={message.id} className={`group flex items-end gap-1.5 ${isMine ? "justify-end" : "justify-start"}`}>
                   {isMine && replyButton}
-                  <div className={`max-w-[min(78%,540px)] ${isMine ? "items-end" : "items-start"} flex flex-col gap-1`}>
+                  <div className={`max-w-[min(78%,540px)] ${isMine ? "items-end" : "items-start"} flex min-w-0 flex-col gap-1`}>
                     {message.replyToId && (
                       <div className="max-w-full truncate rounded-lg border-l-2 border-primary/40 bg-card/85 px-2.5 py-1 text-xs text-muted-foreground dark:bg-secondary">
                         {quoted ? truncateChatMessage(quoted.text || (quoted.attachmentUrl ? t("strictMigration.chat.attachment") : ""), 60) : t("strictMigration.chat.originalMessage")}
@@ -463,7 +514,7 @@ export function ChatThreadPanel({
                         attachmentSrc ? (
                           <a href={attachmentSrc} target="_blank" rel="noreferrer">
                             {/* eslint-disable-next-line @next/next/no-img-element -- signed URL, not an optimizable static asset */}
-                            <img src={attachmentSrc} alt={t("strictMigration.chat.attachment")} className="max-h-64 rounded-2xl border border-border object-cover" />
+                            <img src={attachmentSrc} alt={t("strictMigration.chat.attachment")} onLoad={keepNewestInView} className="max-h-64 rounded-2xl border border-border object-cover" />
                           </a>
                         ) : (
                           <div className="flex h-32 w-48 items-center justify-center rounded-2xl border border-border bg-card text-xs text-muted-foreground">
@@ -483,7 +534,7 @@ export function ChatThreadPanel({
                     )}
                     {message.context ? (
                       <Link
-                        href={message.context.href ?? "#"}
+                        href={contextHref(message.context)}
                         className="flex max-w-[280px] items-center gap-2.5 rounded-xl border border-border bg-card p-2 transition-colors hover:bg-secondary/60"
                       >
                         {message.context.imageUrl ? (
@@ -496,7 +547,7 @@ export function ChatThreadPanel({
                         )}
                         <span className="min-w-0 flex-1">
                           <span className="block break-words whitespace-normal text-xs font-semibold text-foreground">{message.context.title}</span>
-                          {message.context.subtitle && <span className="block break-words whitespace-normal text-[0.6875rem] text-muted-foreground">{message.context.subtitle}</span>}
+                          {contextLine(message.context) && <span className="block break-words whitespace-normal text-[0.6875rem] text-muted-foreground">{contextLine(message.context)}</span>}
                           <span className="mt-0.5 block text-[0.625rem] font-semibold text-primary">{t("ui.chat.contextCard.view")}</span>
                         </span>
                       </Link>
@@ -510,7 +561,7 @@ export function ChatThreadPanel({
                     ) : null}
                     {message.text && (
                       <div
-                        className={`rounded-2xl px-4 py-2.5 text-[14px] leading-[1.55] ${
+                        className={`max-w-full whitespace-pre-line rounded-2xl px-4 py-2.5 text-[14px] leading-[1.55] [overflow-wrap:anywhere] ${
                           isMine
                             ? "rounded-br-[6px] bg-primary text-primary-foreground shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none"
                             : "rounded-bl-[6px] border border-border bg-card text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none"
@@ -520,7 +571,7 @@ export function ChatThreadPanel({
                       </div>
                     )}
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-1 text-[11px] text-muted-foreground">
-                      <span className="tabular-nums">{formatChatTimestamp(message.sentAt)}</span>
+                      <span className="tabular-nums">{formatChatTimestamp(message.sentAt, locale)}</span>
                       {isMine ? (
                         readByOthers?.has(message.id) ? (
                           <CheckCheck size={13} className="text-primary" aria-label={t("strictMigration.chat.read")} />
@@ -535,7 +586,14 @@ export function ChatThreadPanel({
                           {translations[message.id]?.loading ? (
                             <span>{t("ui.chat.translate.working")}</span>
                           ) : translations[message.id]?.error ? (
-                            <span className="text-destructive">{translations[message.id].error === "privacy" ? t("ui.chat.translate.privacyBlocked") : t("ui.chat.translate.failed")}</span>
+                            <span className="text-destructive">
+                              {translations[message.id].error === "privacy" ? t("ui.chat.translate.privacyBlocked") : t("ui.chat.translate.failed")}
+                              {translations[message.id].error !== "privacy" && (
+                                <button type="button" onClick={() => toggleTranslate(message)} className="ml-1.5 cursor-pointer font-semibold underline">
+                                  {t("ui.chat.translate.retry")}
+                                </button>
+                              )}
+                            </span>
                           ) : (
                             <button
                               type="button"
@@ -562,7 +620,7 @@ export function ChatThreadPanel({
       {!readOnly && (
         <div className="shrink-0 border-t border-border bg-card px-4 py-3 sm:px-6 sm:py-3.5">
           {error && <p className="mb-2 text-xs text-destructive">{error}</p>}
-          {speech.error && <p className="mb-2 text-xs text-destructive">{SPEECH_ERROR_TEXT[speech.error]}</p>}
+          {speech.error && <p className="mb-2 text-xs text-destructive">{t(SPEECH_ERROR_KEY[speech.error])}</p>}
           {productContext && (
             <div className="mb-2.5 flex items-center gap-3 rounded-xl border border-border bg-muted/70 px-3 py-2">
               {productContext.imageUrl ? (
@@ -649,7 +707,7 @@ export function ChatThreadPanel({
               onKeyDown={handleKeyDown}
               placeholder={pendingFile ? t("strictMigration.chat.addCaption") : t("strictMigration.chat.messagePerson", { name: counterpart.name })}
               rows={1}
-              className="min-h-11 max-h-30 w-full min-w-0 resize-none overflow-y-auto bg-transparent px-4 pb-1.5 pt-3 text-sm leading-5 text-foreground outline-none placeholder:text-muted-foreground"
+              className="min-h-11 max-h-30 w-full min-w-0 resize-none overflow-y-auto bg-transparent px-4 pb-1.5 pt-3 text-sm leading-5 text-foreground outline-none! placeholder:text-muted-foreground"
             />
             <div className="flex items-center justify-between gap-2 px-2.5 pb-2 pt-1">
               <div className="flex min-w-0 items-center gap-1">
@@ -749,8 +807,8 @@ export function ChatThreadPanel({
                     type="button"
                     onClick={() => (speech.isListening ? speech.stop() : speech.start())}
                     disabled={sending || uploading}
-                    aria-label={speech.isListening ? "Stop listening" : "Speak your message"}
-                    title={speech.isListening ? "Stop listening" : "Speak your message"}
+                    aria-label={t(speech.isListening ? "common:chatbot.voice.stop" : "common:chatbot.voice.start")}
+                    title={t(speech.isListening ? "common:chatbot.voice.stop" : "common:chatbot.voice.start")}
                     className={speechActionVisibility + " h-8.5 w-8.5 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-40 " + (
                       speech.isListening
                         ? "bg-destructive/12 text-destructive animate-pulse"

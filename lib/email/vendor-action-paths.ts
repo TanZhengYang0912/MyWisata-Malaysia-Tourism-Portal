@@ -1,7 +1,13 @@
 export const ALLOWED_VENDOR_EMAIL_ACTION_PATHS = [
   '/vendor/dashboard',
   '/vendor/events',
+  '/vendor/event-orders',
+  '/vendor/event-promotions',
   '/vendor/orders',
+  '/vendor/bookings',
+  '/vendor/products',
+  '/vendor/outlets',
+  '/vendor/vouchers',
   '/vendor/wallet',
   '/customer/profile/register-vendor',
 ] as const;

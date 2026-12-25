@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { useActionFeedback } from '@/components/providers/action-feedback';
 import { formatMYR } from '@/lib/i18n/format';
+import { requestErrorMessage } from '@/lib/request-error-message';
 
 export interface RegistrationListing {
   id: string;
@@ -60,7 +61,7 @@ export function EventListingsManager({ vendorId, listings, onSaved }: Props) {
       }
       await onSaved();
     } catch (err) {
-      showFeedback('error', err instanceof Error ? err.message : t('ui.events.listing.saveError'));
+      showFeedback('error', requestErrorMessage(err, t('ui.events.listing.saveError')));
     } finally {
       setSavingId(null);
     }

@@ -24,9 +24,9 @@ export function CustomerBreadcrumbs() {
   const pathname = usePathname();
   const { t } = useTranslation("customer");
   const model = getCustomerBreadcrumbModel(pathname);
-  if (model.mode === "back") return <div className={CUSTOMER_ROW_CLASS}><CustomerBackLink fallbackHref={model.fallbackHref} /></div>;
+  if (model.mode === "back") return <div className={`${CUSTOMER_ROW_CLASS} print:hidden`}><CustomerBackLink fallbackHref={model.fallbackHref} /></div>;
   if (model.mode !== "automatic") return null;
-  return <div className={CUSTOMER_ROW_CLASS}>
+  return <div className={`${CUSTOMER_ROW_CLASS} print:hidden`}>
     <Breadcrumbs label={t("ui.place.breadcrumb")} items={model.items.map((item) => ({ ...item, label: t(item.labelKey) }))} />
   </div>;
 }

@@ -3,10 +3,11 @@ import enVendor from '@/app/i18n/locales/en/vendor.json';
 import msVendor from '@/app/i18n/locales/ms/vendor.json';
 import zhVendor from '@/app/i18n/locales/zh-CN/vendor.json';
 import { buildVoucherCsv, previewVoucherCodes, validateVoucherCsvDrafts, voucherCsvHeaders, type VoucherCsvDraft } from '@/lib/vendor/voucher-csv-builder';
+import { voucherRowIssueText } from '@/lib/vendor/voucher-row-issues';
 
 const baseRow: VoucherCsvDraft = {
   code: '', name: 'Malaysia Welcome', voucherType: 'percent', discountValue: '15', minSpend: '30',
-  maxUses: '100', perCustomerLimit: '1', validFrom: '2026-08-01T00:00', validUntil: '2026-08-31T23:59',
+  maxUses: '100', perCustomerLimit: '1', validFrom: '2099-08-01T00:00', validUntil: '2099-08-31T23:59',
   outletId: '', productId: '', buyQuantity: '', freeQuantity: '', redemptionMode: 'online',
 };
 
@@ -30,11 +31,8 @@ describe('voucher CSV builder', () => {
 
   it('validates BOGO product and quantity requirements before upload', () => {
     const errors = validateVoucherCsvDrafts([{ ...baseRow, voucherType: 'bogo', discountValue: '0' }]);
-    expect(errors[0]).toEqual([
-      'Choose an eligible product for BOGO.',
-      'Enter a buy quantity.',
-      'Enter a free quantity.',
-    ]);
+    expect(errors[0]).toEqual([{ field: 'productId', key: 'formErrors.bogoRequired' }]);
+    expect(voucherRowIssueText(errors[0][0], (key) => key)).toBe('common:format.label formErrors.bogoRequired');
   });
 
   it('previews generated codes without changing explicit codes', () => {
@@ -55,10 +53,10 @@ describe('voucher CSV builder', () => {
     }]);
 
     expect(errors[0]).toEqual(expect.arrayContaining([
-      'Too small: expected number to be >=0',
-      'Too big: expected number to be <=100000',
-      'Invalid input: expected int, received number',
-      'Invalid option: expected one of "online"|"in_store"|"both"',
+      { field: 'minSpend', key: 'formErrors.minNumber', values: { min: 0 } },
+      { field: 'maxUses', key: 'formErrors.maxNumber', values: { max: 100000 } },
+      { field: 'perCustomerLimit', key: 'formErrors.wholeNumber' },
+      { field: 'redemptionMode', key: 'formErrors.choose' },
     ]));
   });
 });

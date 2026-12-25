@@ -11,6 +11,7 @@ import { useActionFeedback } from '@/components/providers/action-feedback';
 import { useAppDialog } from '@/components/providers/app-dialog';
 import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
 import { formatEventDate, formatEventHours } from '@/lib/promotion-campaigns/locations';
+import { requestErrorMessage } from '@/lib/request-error-message';
 
 export interface PickupSlot {
   id: string;
@@ -78,7 +79,7 @@ export function PickupSlotsManager({ vendorId, registrationId, slots, location, 
       setShowAddForm(false);
       await onSaved();
     } catch (err) {
-      showFeedback('error', err instanceof Error ? err.message : t('ui.events.pickup.errors.saveFailed'));
+      showFeedback('error', requestErrorMessage(err, t('ui.events.pickup.errors.saveFailed')));
     } finally {
       setBusy(false);
     }
@@ -93,7 +94,7 @@ export function PickupSlotsManager({ vendorId, registrationId, slots, location, 
       showFeedback('success', t('ui.events.pickup.removed'));
       await onSaved();
     } catch (err) {
-      showFeedback('error', err instanceof Error ? err.message : t('ui.events.pickup.errors.removeFailed'));
+      showFeedback('error', requestErrorMessage(err, t('ui.events.pickup.errors.removeFailed')));
     } finally {
       setBusy(false);
     }

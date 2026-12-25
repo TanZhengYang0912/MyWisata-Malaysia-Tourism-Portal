@@ -1,5 +1,7 @@
 import { requireStaffPermission } from "@/lib/staff-permissions/server";
 import { processRefundsAfterArchive } from "@/lib/events/cancellations";
+import { EVENT_CANCELLED_REASON, EVENT_PAUSED_REASON, EVENT_RESUMED_REASON, loadOpenEventRegistrations, notifyEventRegistrationOutcome } from "@/lib/vendor-notifications/event-registration";
+import { createServiceClient } from "@/lib/supabase/service";
 import { apiFail, apiOk, parseBody } from "@/lib/validation/schemas";
 import { campaignAdminPatchSchema } from "@/lib/promotion-campaigns/validation";
 import { databaseUuidSchema } from "@/lib/validation/schemas";
@@ -39,6 +41,10 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   const parsed = await parseBody(request, campaignAdminPatchSchema);
   if (!parsed.ok) return parsed.response;
 
+  const isArchive = parsed.data.action === "archive";
+  const service = createServiceClient();
+  const stalls = isArchive ? await loadOpenEventRegistrations(service, { campaignId: idResult.data }).catch(() => []) : [];
+
   let result;
   if (parsed.data.action === "save_draft") {
     result = await auth.db.rpc("save_promotion_campaign_draft", {
@@ -66,10 +72,21 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   if (error) return databaseFailure(error);
   revalidatePublicCatalogue({ promotions: true });
   // Archiving cancels the event's reservations in SQL; refund the automatic ones now.
-  if ("action" in parsed.data && parsed.data.action === "archive") {
+  if (isArchive) {
     await processRefundsAfterArchive();
+    await notifyEventRegistrationOutcome(service, stalls, "cancelled", EVENT_CANCELLED_REASON);
   } else {
     scheduleEntityTranslation("promotion_campaign", id, ["title", "summary", "description"]);
+    if (parsed.data.action === "pause" || parsed.data.action === "resume") {
+      const isPause = parsed.data.action === "pause";
+      const taking = await loadOpenEventRegistrations(service, { campaignId: idResult.data }).catch((loadError) => {
+        // The event is already paused or resumed; only the notice is lost.
+        console.error("[promotion-campaigns] stalls to notify could not be loaded", loadError);
+        return [];
+      });
+      await notifyEventRegistrationOutcome(service, taking, isPause ? "event_paused" : "event_resumed", isPause ? EVENT_PAUSED_REASON : EVENT_RESUMED_REASON,
+        (data as { updated_at?: string } | null)?.updated_at);
+    }
   }
   return apiOk(data);
 }

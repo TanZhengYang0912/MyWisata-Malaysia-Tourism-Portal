@@ -2,24 +2,31 @@
 
 import { Clock3 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { OperatingHourWeekday, OperatingHours } from "@/backend/core/types";
-import { DISPLAY_OPERATING_HOUR_WEEKDAYS, getMalaysiaTodayKey, getOperatingHoursPeriods } from "@/lib/customer/operating-hours";
+import type { OperatingHourWeekday, OperatingHours, OperatingHoursDay } from "@/backend/core/types";
+import { DISPLAY_OPERATING_HOUR_WEEKDAYS, getMalaysiaDateKey, getMalaysiaTodayKey, getOperatingHoursOnDate, getOperatingHoursPeriods, getUpcomingSpecialDays, isOpenAllDay } from "@/lib/customer/operating-hours";
+
+export function formatSpecialDate(date: string, locale = "en") {
+  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`));
+}
 
 export function formatPeriods(hours: OperatingHours | null | undefined, day: OperatingHourWeekday, closedLabel: string, unavailableLabel: string, allDayLabel: string) {
-  const schedule = hours?.[day];
+  return formatSchedule(hours?.[day], closedLabel, unavailableLabel, allDayLabel);
+}
+
+export function formatSchedule(schedule: OperatingHoursDay | null | undefined, closedLabel: string, unavailableLabel: string, allDayLabel: string) {
   if (!schedule || schedule.closed) return closedLabel;
   const periods = getOperatingHoursPeriods(schedule);
   if (periods.length === 0) return unavailableLabel;
-  if (periods.some((period) => period.open === "00:00" && period.close === "24:00")) return allDayLabel;
+  if (periods.some(isOpenAllDay)) return allDayLabel;
   return periods.map((period) => `${period.open}–${period.close}`).join(", ");
 }
 
 export function OperatingHoursSummary({ hours, currentlyOpen, compact = false, inverse = false }: { hours?: OperatingHours | null; currentlyOpen?: boolean; compact?: boolean; inverse?: boolean }) {
-  const { t } = useTranslation("customer");
+  const { t, i18n } = useTranslation("customer");
   if (!hours) return null;
 
   const today = getMalaysiaTodayKey();
-  const todayLabel = formatPeriods(hours, today, t("ui.operatingHours.closed"), t("ui.operatingHours.unavailable"), t("ui.operatingHours.allDay"));
+  const todayLabel = formatPeriods(getOperatingHoursOnDate(hours, getMalaysiaDateKey()), today, t("ui.operatingHours.closed"), t("ui.operatingHours.unavailable"), t("ui.operatingHours.allDay"));
   const statusLabel = currentlyOpen === undefined
     ? null
     : currentlyOpen ? t("ui.operatingHours.openNow") : t("ui.operatingHours.closedNow");
@@ -44,6 +51,12 @@ export function OperatingHoursSummary({ hours, currentlyOpen, compact = false, i
           <div key={day} className="flex items-start justify-between gap-4">
             <span className={`font-semibold ${strongText}`}>{t(`ui.labels.days.${day}`)}</span>
             <span className={`text-right ${mutedText}`}>{formatPeriods(hours, day, t("ui.operatingHours.closed"), t("ui.operatingHours.unavailable"), t("ui.operatingHours.allDay"))}</span>
+          </div>
+        ))}
+        {getUpcomingSpecialDays(hours).map(({ date, schedule }) => (
+          <div key={date} data-special-day={date} className="flex items-start justify-between gap-4">
+            <span className={`font-semibold ${strongText}`}>{formatSpecialDate(date, i18n?.resolvedLanguage)}</span>
+            <span className={`text-right ${mutedText}`}>{formatSchedule(schedule, t("ui.operatingHours.closed"), t("ui.operatingHours.unavailable"), t("ui.operatingHours.allDay"))}</span>
           </div>
         ))}
       </div>

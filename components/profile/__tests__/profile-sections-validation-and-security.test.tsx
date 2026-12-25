@@ -174,7 +174,7 @@ describe("ProfileSections validation & security", () => {
   it("reports fullNameValidation instead of bioValidation when personal identity fails", async () => {
     const editButton = findOne(
       container,
-      (el) => el.tagName === "BUTTON" && el.textContent.includes("customer:ui.profileWizard.saveDetails"),
+      (el) => el.tagName === "BUTTON" && el.textContent.includes("customer:ui.travelDetails.edit"),
     );
 
     await act(async () => {

@@ -10,12 +10,13 @@ import type { ProfileLocationValue } from "@/lib/location/city-types";
 type ProfileLocationFieldsProps = {
   value: ProfileLocationValue;
   onChange: (value: ProfileLocationValue) => void;
-  error?: boolean;
+  /** The field to mark as wrong. */
+  error?: "country" | "city";
   disabled?: boolean;
   compact?: boolean;
 };
 
-export function ProfileLocationFields({ value, onChange, error = false, disabled = false, compact = false }: ProfileLocationFieldsProps) {
+export function ProfileLocationFields({ value, onChange, error, disabled = false, compact = false }: ProfileLocationFieldsProps) {
   const { t: tCustomer, i18n } = useTranslation("customer");
   const locale = i18n.resolvedLanguage ?? i18n.language ?? "en";
   const resolvedCountryCode = value.countryCode ?? findCountryCode(value.country, locale);
@@ -27,7 +28,7 @@ export function ProfileLocationFields({ value, onChange, error = false, disabled
         <CountryCombobox
           valueCode={resolvedCountryCode}
           valueLabel={value.country}
-          error={error}
+          error={error === "country"}
           disabled={disabled}
           onSelect={(option) => onChange({
             city: "",
@@ -43,7 +44,7 @@ export function ProfileLocationFields({ value, onChange, error = false, disabled
           value={value.city}
           cityId={value.cityId}
           countryCode={resolvedCountryCode}
-          error={error}
+          error={error === "city"}
           disabled={disabled}
           onChange={(city, cityId) => onChange({ ...value, city, cityId, countryCode: resolvedCountryCode })}
         />

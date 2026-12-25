@@ -29,6 +29,7 @@ const state = vi.hoisted(() => ({
   outletUpdates: [] as Array<Record<string, unknown>>,
   upserts: [] as Array<{ profile: Record<string, unknown> }>,
   audits: [] as Array<Record<string, unknown>>,
+  slots: [] as string[],
   pending: null as null | { id: string; payload: Record<string, unknown> },
 }));
 
@@ -39,7 +40,11 @@ vi.mock("@/lib/vendor-authorization", () => ({
     access: {
       userId: "u1", vendorId: "v1", isOutletManager: state.isOutletManager,
       serviceDb: {
-        from: () => {
+        from: (table: string) => {
+          if (table === "booking_slots") {
+            const slots = { select: () => slots, eq: () => slots, in: () => slots, gt: () => slots, order: () => slots, limit: async () => ({ data: state.slots.map((starts_at) => ({ starts_at })), error: null }) };
+            return slots;
+          }
           let pendingUpdate: Record<string, unknown> | null = null;
           const chain = {
             update: (payload: Record<string, unknown>) => {
@@ -171,6 +176,16 @@ describe("outlet detail edits", () => {
     expect((await patch({ operatingHours: hours })).status).toBe(200);
     expect(state.outletUpdates[0]).toEqual({ operating_hours: hours });
     expect(state.upserts).toHaveLength(0);
+  });
+
+  it("warns about time slots that stay bookable on a day that is now closed", async () => {
+    state.isOutletManager = true;
+    // 10:00 on Mon 28 Dec (closed by a one-off day) and on Tue 29 Dec (open), Malaysia time.
+    state.slots = ["2026-12-28T02:00:00.000Z", "2026-12-28T06:00:00.000Z", "2026-12-29T02:00:00.000Z"];
+    const open = { open: "09:00", close: "18:00" };
+    const response = await patch({ operatingHours: { mon: open, tue: open, "2026-12-28": { ...open, closed: true } } });
+    state.slots = [];
+    expect((await response.json()).data.slotsOnClosedDays).toEqual({ count: 2, dates: ["2026-12-28"] });
   });
 
   it("saves outlet badge-only changes without triggering content review", async () => {

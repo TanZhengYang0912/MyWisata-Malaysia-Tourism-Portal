@@ -10,6 +10,7 @@ import {
 } from '@/components/shared/__tests__/render-test-dom';
 
 const mocks = vi.hoisted(() => ({
+  confirm: vi.fn(),
   fetch: vi.fn(),
   prompt: vi.fn(),
 }));
@@ -31,7 +32,7 @@ vi.mock('react-i18next', () => ({
 }));
 
 vi.mock('@/components/providers/app-dialog', () => ({
-  useAppDialog: () => ({ prompt: mocks.prompt }),
+  useAppDialog: () => ({ confirm: mocks.confirm, prompt: mocks.prompt }),
 }));
 
 vi.mock('@/hooks/use-visible-review-refresh', () => ({
@@ -57,6 +58,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.confirm.mockResolvedValue(true);
   globalThis.fetch = mocks.fetch as unknown as typeof fetch;
 });
 
@@ -101,6 +103,18 @@ function refundPayload(overrides: Record<string, unknown>) {
 }
 
 describe('AdminRefundsPage manual reference rules', () => {
+  it('sends no money when the admin cancels the confirmation', async () => {
+    mocks.confirm.mockResolvedValue(false);
+    mocks.fetch.mockImplementation(async () => new Response(JSON.stringify(refundPayload({})), { status: 200 }));
+    container = document.createElement('div');
+    root = createRoot(container as unknown as Element);
+    await act(async () => { root.render(<AdminRefundsPage />); await settle(); });
+    const approve = findElements(container, (el) => el.tagName === 'BUTTON' && el.textContent.trim() === enAdmin.refunds.actions.approve)[0];
+    await act(async () => { approve.dispatchEvent(new TestEvent('click', { bubbles: true })); await settle(); });
+    expect(mocks.confirm).toHaveBeenCalledOnce();
+    expect(mocks.fetch.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'POST')).toBe(false);
+  });
+
   it('approves full-wallet wallet_split refund (provider platform, externalAmountSen 0) without prompting for manualReference', async () => {
     mocks.fetch.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);

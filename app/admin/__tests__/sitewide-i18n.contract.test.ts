@@ -16,6 +16,8 @@ function flattenStrings(value: unknown, prefix = "", result: Record<string, stri
 
 const INTENTIONAL_IDENTICAL_VALUES = {
   "zh-CN": new Set([
+    "codes.stripe_connect",
+    "codes.tng_direct_credit",
     "accessControl.staffRoles.invitationListEntry",
     "affiliate.noLimit",
     "eventPromotions.settings.currencyPrefix",
@@ -30,6 +32,9 @@ const INTENTIONAL_IDENTICAL_VALUES = {
     "strictMigration.recommendationPhotoStatus",
   ]),
   ms: new Set([
+    "codes.debit",
+    "codes.stripe_connect",
+    "codes.tng_direct_credit",
     "share.actions.poster",
     "accessControl.staffRoles.invitationListEntry",
     "accessControl.audit.fieldLabels.status",
@@ -138,6 +143,7 @@ export const PRIOR_TASK_FILES = [
   "components/admin/filter-bar.tsx",
   "components/admin/kyc-review-detail.tsx",
   "components/admin/kyc-review-queue-row.tsx",
+  "components/admin/review-refresh-status.tsx",
   "components/admin/segmented-filter.tsx",
   "components/admin/sponsored-placements/impact-dialog.tsx",
   "components/admin/staff-conduct-filtering.ts",

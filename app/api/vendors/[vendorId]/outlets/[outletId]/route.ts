@@ -1,5 +1,8 @@
 // P2 — Member 2: Single outlet GET/PATCH/DELETE (B2)
 
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { OperatingHours } from '@/backend/core/types';
+import { getMalaysiaDateKey, getMalaysiaTodayKey, getOperatingHoursOnDate } from '@/lib/customer/operating-hours';
 import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
 import { hotelProfileSchema, outletUpdateSchema } from '@/lib/validation/vendor-schemas';
 import { authorizeOutlet, authorizeVendor } from '@/lib/vendor-authorization';
@@ -7,6 +10,7 @@ import { isHotelOutlet } from '@/lib/customer/hotel-outlet';
 import { getPendingHotelProfile, loadLiveHotelProfile, upsertPendingHotelProfile } from '@/lib/vendor/hotel-profile';
 import { AuditPersistenceError, requireRecordAudit } from '@/lib/audit';
 import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
+import { notifyOutletStatus } from '@/lib/vendor-notifications/outlet-status';
 
 interface Props { params: Promise<{ vendorId: string; outletId: string }> }
 
@@ -29,6 +33,21 @@ function valuesDiffer(currentValue: unknown, nextValue: unknown): boolean {
     return JSON.stringify(currentValue) !== JSON.stringify(nextValue);
   }
   return true;
+}
+
+/** Closing a day does not cancel its time slots, so the shop is told which ones customers can still book. */
+async function findSlotsOnClosedDays(db: SupabaseClient, outletId: string, hours: OperatingHours) {
+  const { data, error } = await db.from('booking_slots').select('starts_at')
+    .eq('outlet_id', outletId).in('status', ['available', 'full'])
+    .gt('starts_at', new Date().toISOString()).order('starts_at').limit(500);
+  // The hours are saved already; a failed check only means no hint.
+  if (error) return { count: 0, dates: [] };
+  const closedDates = ((data ?? []) as Array<{ starts_at: string }>).flatMap((slot) => {
+    const startsAt = new Date(slot.starts_at);
+    const dateKey = getMalaysiaDateKey(startsAt);
+    return getOperatingHoursOnDate(hours, dateKey)[getMalaysiaTodayKey(startsAt)]?.closed ? [dateKey] : [];
+  });
+  return { count: closedDates.length, dates: [...new Set(closedDates)].slice(0, 5) };
 }
 
 export async function GET(_request: Request, { params }: Props) {
@@ -182,7 +201,8 @@ export async function PATCH(request: Request, { params }: Props) {
   }
 
   revalidatePublicCatalogue({ outlets: true, vendors: true, activities: true });
-  return apiOk(data);
+  if (updateData.operating_hours === undefined) return apiOk(data);
+  return apiOk({ ...data, slotsOnClosedDays: await findSlotsOnClosedDays(supabase, outletId, updateData.operating_hours as OperatingHours) });
 }
 
 export async function DELETE(_request: Request, { params }: Props) {
@@ -199,11 +219,18 @@ export async function DELETE(_request: Request, { params }: Props) {
     .update({ status: 'closed' })
     .eq('id', outletId)
     .eq('vendor_id', vendorId)
+    .neq('status', 'closed')
     .select('id,status')
     .maybeSingle();
 
   if (error) return apiFail('DB_ERROR', 'Failed to close outlet', 500);
-  if (!data) return apiFail('NOT_FOUND', 'Outlet not found', 404);
+  if (!data) {
+    // Closing an outlet that is closed already changes nothing and tells nobody.
+    const { data: current } = await supabase.from('outlets').select('id,status').eq('id', outletId).eq('vendor_id', vendorId).maybeSingle();
+    return current?.status === 'closed' ? apiOk({ id: outletId, status: 'closed' }) : apiFail('NOT_FOUND', 'Outlet not found', 404);
+  }
+  void notifyOutletStatus(supabase, vendorId, [outletId], 'closed')
+    .catch((notificationError) => console.error('[vendor-notifications] outlet closed event failed', notificationError));
   revalidatePublicCatalogue({ outlets: true, vendors: true, activities: true });
   return apiOk({ id: data.id, status: data.status });
 }

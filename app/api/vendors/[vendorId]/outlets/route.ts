@@ -4,7 +4,7 @@
 
 import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
 import { normalizeVendorBusinessTypes, outletCreateSchema } from '@/lib/validation/vendor-schemas';
-import { slugify } from '@/lib/utils';
+import { uniqueSlug } from '@/lib/utils';
 import { authorizeVendor } from '@/lib/vendor-authorization';
 import { resolveOutletImage, type ManagedPlaceImage } from '@/lib/outlet-images';
 import { selectEntityGallery, type EntityMediaRow } from '@/lib/customer/entity-media';
@@ -30,7 +30,7 @@ export async function GET(request: Request, { params }: Props) {
   const status = url.searchParams.get('status');
   const sort = url.searchParams.get('sort') || 'newest';
 
-  const operationalFields = 'id,display_id,name,slug,address,city,state,postcode,country,lat,lng,phone,email,operating_hours,welcome_message,welcome_enabled,food_service_modes,badge_slugs,accommodation_type_slugs,status,review_status,review_note,created_at,outlet_pages(hero_url,brand_colour)';
+  const operationalFields = 'id,display_id,name,slug,address,city,state,postcode,country,lat,lng,phone,email,operating_hours,welcome_message,welcome_enabled,wheelchair_accessible,pet_friendly,food_service_modes,badge_slugs,accommodation_type_slugs,status,review_status,review_note,created_at,outlet_pages(hero_url,brand_colour)';
   const ownerFields = 'outlet_managers(user_id,users(id,full_name,email)),outlet_manager_invitations(id,invited_email,expires_at,email_delivery_status,email_delivery_started_at)';
   const selection = metadataOnly
     ? 'id,name,city,state,status,operating_hours'
@@ -224,7 +224,7 @@ export async function POST(request: Request, { params }: Props) {
     if (!accommodationProduct) return apiFail('INVALID_PROPERTY_TYPES', 'Accommodation property types require an accommodation product in this vendor', 422);
   }
 
-  const finalSlug = body.slug || slugify(`${body.name}-${body.city || 'outlet'}`);
+  const finalSlug = body.slug || uniqueSlug(`${body.name}-${body.city || 'outlet'}`, 'outlet');
 
   const { data, error } = await supabase.from('outlets').insert({
     vendor_id: vendorId,

@@ -1,4 +1,4 @@
-import { STAFF_NOTIFICATION_TYPES, STAFF_NOTIFICATION_FILTER, CUSTOMER_LEGACY_NOTIFICATION_FILTER, VENDOR_NOTIFICATION_CATEGORIES } from '@/lib/notifications/scope';
+import { STAFF_NOTIFICATION_TYPES, CUSTOMER_LEGACY_NOTIFICATION_FILTER, VENDOR_NOTIFICATION_CATEGORIES } from '@/lib/notifications/scope';
 import { createClient } from '@/lib/supabase/server';
 import { authorizeVendor, type VendorAccess } from '@/lib/vendor-authorization';
 import { requireStaffNotificationAccess } from '@/lib/notifications/staff-access';
@@ -29,9 +29,11 @@ export async function GET(request: Request) {
 
   let queryDb = db;
   let scopedVendor: VendorAccess | null = null;
+  let staffFilter = '';
   if (scope === 'staff') {
-    const staffResponse = await requireStaffNotificationAccess(db, userId);
-    if (staffResponse) return staffResponse;
+    const staff = await requireStaffNotificationAccess(db, userId);
+    if (staff.response) return staff.response;
+    staffFilter = staff.filter;
   }
   if (scope === 'vendor') {
     const vendorId = url.searchParams.get('vendorId');
@@ -43,7 +45,7 @@ export async function GET(request: Request) {
   }
 
   let query = queryDb.from('notifications').select('id,type,title,body,link,category,metadata,read_at,created_at', { count: 'exact', head: countOnly }).eq('user_id', userId);
-  if (scope === 'staff') query = query.or(STAFF_NOTIFICATION_FILTER);
+  if (scope === 'staff') query = query.or(staffFilter);
   if (scope === 'customer') query = query.is('vendor_id', null).not('category', 'in', `(${VENDOR_NOTIFICATION_CATEGORIES})`).not('type', 'in', `(${STAFF_NOTIFICATION_TYPES})`).or(CUSTOMER_LEGACY_NOTIFICATION_FILTER);
   if (!countOnly) query = query.order('created_at', { ascending: false }).order('id', { ascending: false });
   if (scope === 'vendor' && scopedVendor) {
@@ -51,7 +53,7 @@ export async function GET(request: Request) {
     if (scopedVendor.isOutletManager) {
       query = query.in('outlet_id', scopedVendor.outletIds);
       query = query.eq('audience_role', 'outlet_manager');
-      query = query.not('category', 'in', '(vendor_wallet,vendor_account)');
+      query = query.not('category', 'in', '(vendor_wallet)');
     }
   }
   if (read === 'unread') query = query.is('read_at', null);

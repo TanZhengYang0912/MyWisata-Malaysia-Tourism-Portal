@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useStudioLabel } from "@/lib/vendor/studio-labels";
 import {
   SOLID_SURFACE_PRESETS,
   hexToHsv,
@@ -32,6 +33,7 @@ export function ColorPickerPopover({
   onChangeEnd,
 }: ColorPickerPopoverProps) {
   const { t } = useTranslation("vendor");
+  const studioLabel = useStudioLabel();
   const normalized = normalizeHex(value, "#FFFFFF");
   const [open, setOpen] = useState(false);
   const [hexDraft, setHexDraft] = useState<string | null>(null);
@@ -102,8 +104,8 @@ export function ColorPickerPopover({
             <button
               key={preset.id}
               type="button"
-              title={`${preset.label} (${preset.hex})`}
-              aria-label={`Select ${preset.label}`}
+              title={`${studioLabel(preset.label)} (${preset.hex})`}
+              aria-label={t("studio.colorPicker.select", { color: studioLabel(preset.label) })}
               onClick={() => {
                 onChange(preset.hex, opacity);
                 onChangeEnd?.();
@@ -120,7 +122,7 @@ export function ColorPickerPopover({
         <button
           type="button"
           aria-expanded={open}
-          aria-label={`Open custom ${label} picker`}
+          aria-label={t("studio.colorPicker.openCustom", { name: label })}
           onClick={() => setOpen((current) => !current)}
           className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-[#D1D5DB] bg-[#FFFFFF] px-2 text-[11px] font-medium text-[#111827] transition hover:border-[#0F1B4C]"
         >

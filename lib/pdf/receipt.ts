@@ -7,6 +7,8 @@ import { registerPdfFonts } from '@/lib/pdf/font';
 export type ReceiptItem = {
   activityName: string;
   variantLabel: string;
+  /** Where and when, for a booking or collection. */
+  details?: string;
   unitPrice: number;
   qty: number;
 };
@@ -78,6 +80,7 @@ export function generateReceiptPdf(data: ReceiptData): Promise<Buffer> {
     for (const item of data.items) {
       const rowY = doc.y;
       doc.text(item.activityName, colX.item, rowY, { width: 165 });
+      if (item.details) doc.fillColor('#666666').fontSize(8).text(item.details, { width: 165 }).fontSize(9).fillColor('#000000');
       const lineHeight = doc.y - rowY;
       doc.text(item.variantLabel, colX.variant, rowY, { width: 130 });
       doc.text(String(item.qty), colX.qty, rowY, { width: 45, align: 'right' });
@@ -93,24 +96,22 @@ export function generateReceiptPdf(data: ReceiptData): Promise<Buffer> {
 
     // Totals
     const totalsX = 370;
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const totalsW = 175;
+    const totalsLine = (label: string, value: string) => {
+      const y = doc.y;
+      doc.text(value, totalsX + 90, y, { width: 85, align: 'right' });
+      doc.text(label, totalsX, y, { width: 90 });
+    };
     doc.fontSize(10).font(regular);
-    doc.text(copy.subtotal + ':', totalsX, doc.y, { width: 90 });
-    doc.text(formatMYR(data.subtotal), totalsX + 90, doc.y - doc.currentLineHeight(), { width: 85, align: 'right' });
-
+    totalsLine(`${copy.subtotal}:`, formatMYR(data.subtotal));
     if (data.discount > 0) {
-      const voucherLabel = data.voucherCode ? `${copy.discount} (${data.voucherCode}):` : `${copy.discount}:`;
-      doc.text(voucherLabel, totalsX, doc.y, { width: 90 });
-      doc.text(formatMYR(data.discount), totalsX + 90, doc.y - doc.currentLineHeight(), { width: 85, align: 'right' });
+      totalsLine(data.voucherCode ? `${copy.discount} (${data.voucherCode}):` : `${copy.discount}:`, `-${formatMYR(data.discount)}`);
     }
 
     doc.moveDown(0.3);
     doc.moveTo(totalsX, doc.y).lineTo(545, doc.y).stroke();
     doc.moveDown(0.3);
     doc.font(bold).fontSize(11);
-    doc.text(copy.total + ':', totalsX, doc.y, { width: 90 });
-    doc.text(formatMYR(data.total), totalsX + 90, doc.y - doc.currentLineHeight(), { width: 85, align: 'right' });
+    totalsLine(`${copy.total}:`, formatMYR(data.total));
 
     doc.moveDown(2);
     doc.fontSize(9).font(regular).fillColor('#888888').text(copy.thanks, 50, doc.y, { width: 495, align: 'center' });

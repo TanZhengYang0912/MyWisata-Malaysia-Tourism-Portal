@@ -272,7 +272,7 @@ function resolveValue(field: AttrField, activity: ComputedActivity, translate?: 
     case "_tags":
       return activity.tags && activity.tags.length > 0 ? activity.tags.join(" · ") : null;
     case "_contact":
-      return activity.outlet.phone ?? null;
+      return activity.outlet.phone || null;
     default: {
       const raw = activity.attributes?.[field.key];
       if (raw === null || raw === undefined || raw === "") return null;

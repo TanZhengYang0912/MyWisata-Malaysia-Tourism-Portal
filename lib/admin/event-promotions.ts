@@ -90,7 +90,7 @@ export async function reviewEventPromotion(
   promotionId: string,
   action: ReviewAction,
   note?: string,
-): Promise<{ ok: true } | { ok: false; code: 'not_found' | 'not_pending' | 'admin_required' | 'note_required' | 'unknown' }> {
+): Promise<{ ok: true } | { ok: false; code: 'not_found' | 'not_pending' | 'admin_required' | 'note_required' | 'capacity_exceeded' | 'dates_passed' | 'unknown' }> {
   const { error } = await authDb.rpc('review_vendor_event_promotion', {
     p_promotion_id: promotionId,
     p_action: action,
@@ -101,6 +101,8 @@ export async function reviewEventPromotion(
   if (error.message.includes('not_pending')) return { ok: false, code: 'not_pending' };
   if (error.message.includes('admin_required')) return { ok: false, code: 'admin_required' };
   if (error.message.includes('note_required')) return { ok: false, code: 'note_required' };
+  if (error.message.includes('capacity_exceeded')) return { ok: false, code: 'capacity_exceeded' };
+  if (error.message.includes('dates_passed')) return { ok: false, code: 'dates_passed' };
   return { ok: false, code: 'unknown' };
 }
 

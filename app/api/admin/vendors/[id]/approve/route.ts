@@ -112,6 +112,8 @@ export async function POST(request: Request, { params }: Props) {
   const isEventVendor = vendor.kind === 'event';
   const vendorLink = isEventVendor ? '/vendor/events' : '/vendor/dashboard';
   const applicationLink = '/customer/profile/register-vendor';
+  // An application can be reviewed again after a resubmission, and each result must reach the owner.
+  const reviewKey = `${vendorId}:${Date.now()}`;
 
   if (action === 'request_information') {
     if (vendor.owner_id) {
@@ -124,6 +126,20 @@ export async function POST(request: Request, { params }: Props) {
         metadata: { vendorName: vendor.name },
       });
     }
+    void emitVendorNotification({
+      eventKey: `vendor:information-requested:${reviewKey}`,
+      vendorId,
+      audience: 'owner',
+      category: 'vendor_account',
+      type: 'vendor_information_requested',
+      title: `More information is needed for "${vendor.name}"`,
+      body: reason ?? 'Please update your vendor application.',
+      link: applicationLink,
+      email: true,
+      reference: vendorId,
+      metadata: { vendorName: vendor.name, status: 'needs_information' },
+      serviceDb: createServiceClient(),
+    }).catch((notificationError) => console.error('[vendor-notifications] information request event failed', notificationError));
     return apiOk({ id: vendorId, status: vendor.status, onboardingStatus: 'needs_information' });
   }
 
@@ -141,7 +157,7 @@ export async function POST(request: Request, { params }: Props) {
       });
     }
     void emitVendorNotification({
-      eventKey: `vendor:approved:${vendorId}`,
+      eventKey: `vendor:approved:${reviewKey}`,
       vendorId,
       audience: 'owner',
       category: 'vendor_account',
@@ -180,7 +196,7 @@ export async function POST(request: Request, { params }: Props) {
       });
     }
     void emitVendorNotification({
-      eventKey: `vendor:rejected:${vendorId}`,
+      eventKey: `vendor:rejected:${reviewKey}`,
       vendorId,
       audience: 'owner',
       category: 'vendor_account',

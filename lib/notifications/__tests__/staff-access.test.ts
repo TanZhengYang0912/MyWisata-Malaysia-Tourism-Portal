@@ -31,7 +31,7 @@ describe("requireStaffNotificationAccess", () => {
     const rolesQuery = resultQuery({ data: [{ roles: { name: "approver" } }], error: null });
     mocks.from.mockImplementation((table: string) => table === "users" ? profileQuery : rolesQuery);
     const db = { from: mocks.from, rpc: mocks.rpc } as unknown as SupabaseClient;
-    expect(await requireStaffNotificationAccess(db, "11111111-1111-4111-8111-111111111111")).toBeNull();
+    expect(await requireStaffNotificationAccess(db, "11111111-1111-4111-8111-111111111111")).toMatchObject({ response: null });
     expect(mocks.assurance).toHaveBeenCalledWith(db);
     expect(rolesQuery.is).toHaveBeenCalledWith("vendor_id", null);
     expect(rolesQuery.is).toHaveBeenCalledWith("outlet_id", null);
@@ -42,7 +42,7 @@ describe("requireStaffNotificationAccess", () => {
       ? { data: { status: "active" }, error: null }
       : { data: [{ roles: { name: "vendor_owner" } }], error: null }));
     const db = { from: mocks.from, rpc: mocks.rpc } as unknown as SupabaseClient;
-    const response = await requireStaffNotificationAccess(db, "11111111-1111-4111-8111-111111111111");
+    const { response } = await requireStaffNotificationAccess(db, "11111111-1111-4111-8111-111111111111");
     expect(response?.status).toBe(403);
   });
 
@@ -51,7 +51,7 @@ describe("requireStaffNotificationAccess", () => {
       ? { data: { status: "active" }, error: null }
       : { data: null, error: new Error("database unavailable") }));
     const db = { from: mocks.from, rpc: mocks.rpc } as unknown as SupabaseClient;
-    const response = await requireStaffNotificationAccess(db, "11111111-1111-4111-8111-111111111111");
+    const { response } = await requireStaffNotificationAccess(db, "11111111-1111-4111-8111-111111111111");
     expect(response?.status).toBe(503);
   });
 
@@ -60,7 +60,7 @@ describe("requireStaffNotificationAccess", () => {
       ? { data: { status: "active" }, error: null }
       : { data: [{ roles: { name: "staff" } }], error: null }));
     const db = { from: mocks.from, rpc: mocks.rpc } as unknown as SupabaseClient;
-    expect(await requireStaffNotificationAccess(db, "11111111-1111-4111-8111-111111111111")).toBeNull();
+    expect(await requireStaffNotificationAccess(db, "11111111-1111-4111-8111-111111111111")).toMatchObject({ response: null });
     expect(mocks.rpc).toHaveBeenCalledWith("has_staff_permission", {
       p_user_id: "11111111-1111-4111-8111-111111111111",
       p_permission_key: "admin.withdrawal.approve",
@@ -73,7 +73,17 @@ describe("requireStaffNotificationAccess", () => {
       : { data: [{ roles: { name: "staff" } }], error: null }));
     mocks.rpc.mockResolvedValue({ data: false, error: null });
     const db = { from: mocks.from, rpc: mocks.rpc } as unknown as SupabaseClient;
-    const response = await requireStaffNotificationAccess(db, "11111111-1111-4111-8111-111111111111");
+    const { response } = await requireStaffNotificationAccess(db, "11111111-1111-4111-8111-111111111111");
     expect(response?.status).toBe(403);
+  });
+
+  it("shows KYC tasks but no withdrawal details to a KYC-only reviewer", async () => {
+    mocks.from.mockImplementation((table: string) => resultQuery(table === "users"
+      ? { data: { status: "active" }, error: null }
+      : { data: [{ roles: { name: "staff" } }], error: null }));
+    mocks.rpc.mockImplementation(async (_name: string, args: { p_permission_key: string }) => ({ data: args.p_permission_key === "admin.kyc.review", error: null }));
+    const db = { from: mocks.from, rpc: mocks.rpc } as unknown as SupabaseClient;
+    const access = await requireStaffNotificationAccess(db, "11111111-1111-4111-8111-111111111111");
+    expect(access).toEqual({ response: null, filter: "type.in.(kyc_second_review_requested)" });
   });
 });

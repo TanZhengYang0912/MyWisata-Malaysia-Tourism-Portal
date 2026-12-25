@@ -117,7 +117,8 @@ export interface OperatingHoursDay extends OperatingHoursPeriod {
   allDay?: boolean;
   periods?: OperatingHoursPeriod[];
 }
-export type OperatingHours = Partial<Record<OperatingHourWeekday, OperatingHoursDay>>;
+/** Weekly hours, plus one-off days keyed by Malaysia date ("2026-12-25") that replace that date's weekday. */
+export type OperatingHours = Partial<Record<OperatingHourWeekday, OperatingHoursDay>> & { [date: `${number}-${number}-${number}`]: OperatingHoursDay | undefined };
 
 export interface Variant {
   id: string;
@@ -128,6 +129,8 @@ export interface Variant {
 export interface PriceRule {
   id: string;
   productId: string;
+  /** The outlet that set the rule; missing on old rules that apply everywhere. */
+  outletId?: string;
   ruleType: "date_range" | "group_size" | "weekend" | "peak" | "off_peak" | "bundle" | "tiered";
   label?: string;
   multiplier?: number;
@@ -137,6 +140,7 @@ export interface PriceRule {
   minQuantity?: number;
   bundleProductIds?: string[];
   priority: number;
+  createdAt?: string;
   isActive: boolean;
 }
 
@@ -192,6 +196,8 @@ export interface Activity {
   priceRules?: PriceRule[];
   availableStock?: number;
   stockByOutlet?: Record<string, number>;
+  /** Outlet id, then variant id. One size can be sold out while another is not. */
+  stockByVariant?: Record<string, Record<string, number>>;
   lowStockThreshold?: number;
   aiTag?: string; // static label for now; AI scoring deferred
   hot?: boolean;
@@ -643,6 +649,8 @@ export interface ChatMessageContext {
   subtitle?: string;
   imageUrl?: string | null;
   href?: string;
+  /** Order cards only: lets each reader see the line in their own language. Cards sent before this exist without it. */
+  order?: { items: number; total: number; status: string };
 }
 
 export interface Notification {
@@ -703,6 +711,8 @@ export interface WalletTransaction {
   userId: string;
   walletId: string | null;
   orderId: string | null;
+  /** The number shops and customers see, such as ORD-1061. */
+  orderReference?: string | null;
   withdrawalId: string | null;
   type: string;
   amount: number;

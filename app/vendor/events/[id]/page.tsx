@@ -29,11 +29,13 @@ import { UnderlineTabs } from '@/components/vendor/vendor-primitives';
 import { formatDate, formatDateTime, formatMYR } from '@/lib/i18n/format';
 import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
 import { formatEventDateRange, formatEventHours } from '@/lib/promotion-campaigns/locations';
+import { acceptsApplications, malaysiaToday } from '@/lib/promotion-campaigns/applications';
 import type { PromotionCampaignPublic } from '@/lib/promotion-campaigns/types';
 import { ImageUploadError, uploadVendorEventPoster } from '@/lib/media/prepare-image-upload';
 import { EventListingsManager, type RegistrationListing } from './event-listings-manager';
 import { PickupSlotsManager, type PickupSlot } from './pickup-slots-manager';
 import { EventStaffManager } from './event-staff-manager';
+import { requestErrorMessage } from '@/lib/request-error-message';
 
 type ItemKind = 'product' | 'service';
 type WorkbenchTab = 'menu' | 'pickup' | 'staff';
@@ -99,11 +101,6 @@ function eventDraftStorageKey(vendorId: string, campaignId: string, locationId: 
   return `vendor-event-registration-draft:${vendorId}:${campaignId}:${locationId}`;
 }
 
-/** Today's date in Malaysia (YYYY-MM-DD), to tell which locations have already ended. */
-function malaysiaToday(now: number) {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(now);
-}
-
 const EMPTY_FORM = { stallNumber: '', stallDescription: '', stallPosterUrl: '' as string | null };
 
 const FORM_INPUT_CLASS =
@@ -123,7 +120,7 @@ const WORKBENCH_PHASE_BADGE: Record<Phase, string> = {
 const phaseOf = (startsOn: string, endsOn: string, today: string): Phase =>
   today < startsOn ? 'upcoming' : today > endsOn ? 'ended' : 'live';
 
-/** Default selection priority: joined & live -> joined & upcoming -> any joined -> first open -> first stop. */
+/** Default selection priority: joined & live -> joined & upcoming -> any joined -> first open -> first not ended -> first stop. */
 function pickDefaultLocationId(
   locations: PromotionCampaignPublic['locations'],
   regs: Registration[],
@@ -150,15 +147,10 @@ function pickDefaultLocationId(
   const anyJoined = locations.find((loc) => isActiveJoined(loc.id));
   if (anyJoined) return anyJoined.id;
 
-  const firstOpen = locations.find((loc) => {
-    const ended = loc.endsOn < today;
-    const intake = loc.intake;
-    return !ended && Boolean(intake?.applicationsOpen)
-      && (!intake?.applicationsCloseAt || Date.parse(intake.applicationsCloseAt) > now);
-  });
+  const firstOpen = locations.find((loc) => acceptsApplications(loc, now));
   if (firstOpen) return firstOpen.id;
 
-  return locations[0].id;
+  return (locations.find((loc) => loc.endsOn >= today) ?? locations[0]).id;
 }
 
 export default function VendorEventDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -193,10 +185,7 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
 
   const canResubmit = registration?.status === 'changes_requested'
     && Boolean(selectedLocation?.intake?.approvalsCloseAt && Date.parse(selectedLocation.intake.approvalsCloseAt) > clock);
-  const selectedLocationCanAcceptApplications = Boolean(selectedLocation
-    && selectedLocation.endsOn >= today
-    && selectedLocation.intake?.applicationsOpen
-    && (!selectedLocation.intake.applicationsCloseAt || Date.parse(selectedLocation.intake.applicationsCloseAt) > clock));
+  const selectedLocationCanAcceptApplications = Boolean(selectedLocation && acceptsApplications(selectedLocation, clock));
   const canSubmitRegistration = selectedLocationCanAcceptApplications || canResubmit;
 
   const [loading, setLoading] = useState(true);
@@ -231,10 +220,11 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
       ]);
       const campaignsBody = await campaignsResponse.json() as { data?: { campaigns?: PromotionCampaignPublic[] }; error?: { message?: string } };
       if (!campaignsResponse.ok || !campaignsBody.data) throw new Error(campaignsBody.error?.message ?? t('ui.events.loadError'));
-      const found = (campaignsBody.data.campaigns ?? []).find((c) => c.id === id) ?? null;
+      const registrationsBody = await registrationsResponse.json() as { data?: { registrations?: Registration[]; pausedCampaigns?: PromotionCampaignPublic[] } };
+      const pausedCampaigns = registrationsResponse.ok ? registrationsBody.data?.pausedCampaigns ?? [] : [];
+      const found = [...(campaignsBody.data.campaigns ?? []), ...pausedCampaigns].find((c) => c.id === id) ?? null;
       setCampaign(found);
 
-      const registrationsBody = await registrationsResponse.json() as { data?: { registrations?: Registration[] } };
       const scopedRegistrations = registrationsResponse.ok
         ? (registrationsBody.data?.registrations ?? []).filter((r) => r.campaignId === id)
         : [];
@@ -249,7 +239,7 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
         });
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('ui.events.loadError'));
+      setError(requestErrorMessage(err, t('ui.events.loadError')));
     } finally {
       setLoading(false);
     }
@@ -410,7 +400,7 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
     if (!vendorId) return;
     setSearching(true);
     try {
-      const params = new URLSearchParams({ pageSize: '20', sort: 'name' });
+      const params = new URLSearchParams({ pageSize: '20', sort: 'name', status: 'active', review_status: 'approved' });
       if (query.trim()) params.set('q', query.trim());
       const response = await fetch(`/api/vendors/${vendorId}/products?${params.toString()}`, { cache: 'no-store' });
       const body = await response.json() as { data?: { items?: ProductSearchResult[] } };
@@ -433,7 +423,14 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
 
   function addNewProduct() {
     const price = Number(newProductPrice);
-    if (!newProductName.trim() || !Number.isFinite(price) || price < 0) return;
+    if (!newProductName.trim()) {
+      showFeedback('error', t('ui.events.productNameRequired'));
+      return;
+    }
+    if (!newProductPrice.trim() || !Number.isFinite(price) || price < 0 || price > 999999.99) {
+      showFeedback('error', t('ui.events.productPriceInvalid'));
+      return;
+    }
     setPicks((prev) => [...prev, { key: `new-${Date.now()}`, kind: 'new', productId: null, name: newProductName.trim(), price, imageUrl: newProductImage, itemKind: 'product', dailyQuantity: Number.NaN }]);
     setNewProductName('');
     setNewProductPrice('');
@@ -468,7 +465,7 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
       showFeedback('success', t('ui.events.withdraw.done'));
       await load();
     } catch (err) {
-      showFeedback('error', err instanceof Error ? err.message : t('ui.events.withdraw.error'));
+      showFeedback('error', requestErrorMessage(err, t('ui.events.withdraw.error')));
     } finally {
       setWithdrawing(false);
     }
@@ -510,14 +507,14 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
         : await fetch(`/api/vendors/${vendorId}/campaign-registrations`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload, locationId: selectedLocationId }),
         });
-      const body = await response.json() as { error?: { message?: string } };
-      if (!response.ok) throw new Error(body.error?.message ?? t('ui.events.submitError'));
+      const body = await response.json() as { error?: { code?: string; message?: string } };
+      if (!response.ok) throw new Error(body.error?.code === 'PRODUCT_NOT_ON_SALE' ? t('ui.events.productNotOnSale') : body.error?.message ?? t('ui.events.submitError'));
       showFeedback('success', registration ? t('ui.events.resubmitSuccess') : t('ui.events.submitSuccess'));
       clearDraft();
       setEditing(false);
       await load();
     } catch (err) {
-      showFeedback('error', err instanceof Error ? err.message : t('ui.events.submitError'));
+      showFeedback('error', requestErrorMessage(err, t('ui.events.submitError')));
     } finally {
       setSubmitting(false);
     }
@@ -606,7 +603,7 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
             const startsOn = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(new Date(campaign.startsAt));
             const endsOn = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(new Date(campaign.endsAt));
             const phase = phaseOf(startsOn, endsOn, today);
-            const joinedCount = campaign.locations.filter((location) => registrations.some((entry) => entry.locationId === location.id)).length;
+            const joinedCount = campaign.locations.filter((location) => registrations.some((entry) => entry.locationId === location.id && entry.status === 'approved')).length;
             const bodyCopy = campaign.description || campaign.summary || '';
             const isLongDescription = bodyCopy.length > 165;
             return (
@@ -635,7 +632,9 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
                         {phase === 'live' && <span className="vp-live-dot" aria-hidden="true" />}
                         <span>{t(`ui.events.phase.${phase}`)}</span>
                       </span>
+                      {campaign.isPaused && <StatusBadge status="paused" label={t('ui.status.paused')} />}
                     </div>
+                    {campaign.isPaused && <p className="mt-2 text-sm text-foreground">{t('ui.events.pausedNote')}</p>}
 
                     <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
                       <div className="inline-flex items-center gap-1.5">
@@ -721,9 +720,7 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
                       {campaign.locations.map((location) => {
                         const mine = registrations.find((entry) => entry.locationId === location.id);
                         const ended = location.endsOn < today;
-                        const intake = location.intake;
-                        const applicationsOpen = !ended && Boolean(intake?.applicationsOpen)
-                          && (!intake?.applicationsCloseAt || Date.parse(intake.applicationsCloseAt) > clock);
+                        const applicationsOpen = acceptsApplications(location, clock);
                         const selected = location.id === selectedLocationId;
                         const terminalStatus = mine?.status === 'withdrawn' || mine?.status === 'removed'
                           ? t(`ui.events.registrationStatus.${mine.status}`)
@@ -1031,7 +1028,16 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
                               {picks.map((pick) => (
                                 <li key={pick.key} className="space-y-2.5 py-3 text-sm last:pb-0">
                                   <div className="flex items-center justify-between gap-2">
-                                    <span className="min-w-0 truncate font-medium text-foreground">
+                                    {pick.imageUrl && pick.kind === 'new' && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setPreviewUrl(pick.imageUrl)}
+                                        className="shrink-0 cursor-pointer rounded-lg border border-border outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+                                      >
+                                        <NextImage unoptimized width={80} height={80} src={pick.imageUrl} alt={pick.name} className="size-9 rounded-lg object-cover" />
+                                      </button>
+                                    )}
+                                    <span className="min-w-0 flex-1 truncate font-medium text-foreground">
                                       {pick.name}{' '}
                                       {pick.kind === 'new' && (
                                         <span className="text-xs font-normal text-muted-foreground">{t("common:format.aside", { text: t('ui.events.fields.newForEvent') })}</span>

@@ -10,6 +10,9 @@ vi.mock('@/lib/audit', () => ({
   requireAuditAndNotify: auditAndNotify,
 }));
 
+const notices = vi.hoisted(() => ({ submitted: vi.fn(), decided: vi.fn() }));
+vi.mock('@/lib/vendor-notifications/voucher-review', () => ({ notifyOwnerOfPendingVouchers: notices.submitted, notifyManagerOfVoucherDecision: notices.decided }));
+
 import { POST } from '../route';
 import { PATCH } from '../[voucherId]/route';
 import { PATCH as reviewVoucher } from '../[voucherId]/review/route';
@@ -48,11 +51,15 @@ const voucherSnapshot = {
 };
 
 describe('regular voucher moderation through vendor routes', () => {
-  beforeEach(() => vi.resetAllMocks());
+  beforeEach(() => {
+    vi.resetAllMocks();
+    notices.submitted.mockResolvedValue(undefined);
+    notices.decided.mockResolvedValue(undefined);
+  });
 
   it.each([false, true])('sets initial moderation for isOutletManager=%s', async (isOutletManager) => {
     access(isOutletManager);
-    const insert = query({ id: voucherId });
+    const insert = query({ id: voucherId, outlet_id: outletId, vendor_review_status: isOutletManager ? 'pending' : 'approved' });
     from.mockReturnValueOnce(query({ owner_id: 'owner', status: 'approved' }))
       .mockReturnValueOnce(query({ id: outletId })).mockReturnValueOnce(insert);
     const response = await POST(request('POST', {
@@ -62,6 +69,7 @@ describe('regular voucher moderation through vendor routes', () => {
     expect(insert.insert).toHaveBeenCalledWith(expect.objectContaining({
       is_active: !isOutletManager, review_status: 'approved', vendor_review_status: isOutletManager ? 'pending' : 'approved',
     }));
+    expect(notices.submitted).toHaveBeenCalledTimes(isOutletManager ? 1 : 0);
   });
 
   it('skips scope lookups and writes for an unchanged edit', async () => {
@@ -110,6 +118,32 @@ describe('regular voucher moderation through vendor routes', () => {
       p_actor: 'owner', p_vendor: vendorId, p_voucher: voucherId, p_action: 'approve', p_version: version, p_note: null,
     });
     expect(auditAndNotify).not.toHaveBeenCalled();
+    expect(notices.decided).toHaveBeenCalledWith(expect.anything(), vendorId, { id: voucherId, is_active: true });
+  });
+
+  it('keeps a saved voucher and a saved decision when the notice fails', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    notices.submitted.mockRejectedValue(new Error('down'));
+    notices.decided.mockRejectedValue(new Error('down'));
+    access(true);
+    from.mockReturnValueOnce(query({ owner_id: 'owner', status: 'approved' })).mockReturnValueOnce(query({ id: outletId }))
+      .mockReturnValueOnce(query({ id: voucherId, vendor_review_status: 'pending' }));
+    const created = await POST(request('POST', { code: 'FOOD10', name: 'Meal discount', voucherType: 'percent', discountValue: 10, outletId }), { params: Promise.resolve({ vendorId }) });
+    expect(created.status).toBe(201);
+    access(false);
+    from.mockReset();
+    from.mockReturnValueOnce(query({ owner_id: 'owner' })).mockReturnValueOnce(query({ ...voucherSnapshot, vendor_review_status: 'pending' }));
+    rpc.mockResolvedValue({ data: { id: voucherId }, error: null });
+    const reviewed = await reviewVoucher(request('PATCH', { action: 'reject', version, note: 'Discount is too high.' }), { params: Promise.resolve({ vendorId, voucherId }) });
+    expect(reviewed.status).toBe(200);
+    logged.mockRestore();
+  });
+
+  it('asks for a reason before a voucher is rejected', async () => {
+    access(false);
+    const response = await reviewVoucher(request('PATCH', { action: 'reject', version, note: '  ' }), { params: Promise.resolve({ vendorId, voucherId }) });
+    expect(response.status).toBe(422);
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it('checks the version shown to the owner even if terms changed before PATCH', async () => {
@@ -128,7 +162,7 @@ describe('regular voucher moderation through vendor routes', () => {
       from.mockReturnValueOnce(query({ owner_id: 'owner' }))
         .mockReturnValueOnce(query({ ...voucherSnapshot, vendor_review_status: 'pending' }));
       rpc.mockResolvedValue({ data: null, error: { message } });
-      const response = await reviewVoucher(request('PATCH', { action: 'reject', version }), { params: Promise.resolve({ vendorId, voucherId }) });
+      const response = await reviewVoucher(request('PATCH', { action: 'reject', version, note: 'Discount is too high.' }), { params: Promise.resolve({ vendorId, voucherId }) });
       expect(response.status).toBe(status);
       expect(rpc).toHaveBeenCalledOnce();
     },

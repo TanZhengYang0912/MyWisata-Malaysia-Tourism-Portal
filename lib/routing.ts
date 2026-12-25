@@ -134,4 +134,7 @@ export interface GeoHit {
   label: string;
   lat: number;
   lng: number;
+  city?: string;
+  state?: string;
+  postcode?: string;
 }

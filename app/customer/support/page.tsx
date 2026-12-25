@@ -11,6 +11,8 @@ import { MessageSquare } from "lucide-react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { CustomerPageShell, CustomerPageTitle } from "@/components/customer/customer-page-shell";
 import { useTranslation } from "react-i18next";
+import { displayDateLocale } from "@/lib/i18n/format";
+import { requestErrorMessage } from "@/lib/request-error-message";
 
 interface TicketSummary {
   id: string;
@@ -66,7 +68,7 @@ export default function CustomerSupportPage() {
       if (!response.ok || !result.data) throw new Error(result.error?.message ?? tCustomer("ui.support.createError"));
       router.push(`/customer/support/${result.data.id}`);
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : tCustomer("ui.support.createError"));
+      setFormError(requestErrorMessage(error, tCustomer("ui.support.createError")));
     } finally { setSending(false); }
   }
 
@@ -119,7 +121,7 @@ export default function CustomerSupportPage() {
                     {t.unread && <span className="w-2 h-2 rounded-full bg-destructive shrink-0" />}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {t.category} · {tCustomer("ui.support.lastActivity")} {new Date(t.lastActivityAt).toLocaleDateString(i18n.resolvedLanguage || undefined)}
+                    {t.category} · {tCustomer("ui.support.lastActivity")} {new Date(t.lastActivityAt).toLocaleDateString(displayDateLocale(i18n.resolvedLanguage))}
                   </p>
                 </div>
                 <span className={`text-xs font-semibold rounded-full px-3 py-1.5 shrink-0 ${STATUS_STYLE[t.status] ?? ""}`}>

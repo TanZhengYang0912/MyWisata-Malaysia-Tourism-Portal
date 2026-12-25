@@ -30,8 +30,10 @@ import {
   summarizeVoucherCsvDraft,
   type VoucherCsvDraftDocument,
 } from '@/lib/vendor/voucher-csv-draft';
+import { voucherRowIssueText, type VoucherRowIssue } from '@/lib/vendor/voucher-row-issues';
 import { getMalaysiaDateTimeRangeDefaults } from '@/lib/datetime/date-input';
 import { useAppDialog } from '@/components/providers/app-dialog';
+import { requestErrorMessage } from '@/lib/request-error-message';
 
 interface Option {
   id: string;
@@ -116,14 +118,14 @@ export default function VoucherCsvBuilder({
   const [draftId, setDraftId] = useState(initialDraft?.id);
   const [draftVersion, setDraftVersion] = useState(initialDraft?.draftVersion);
   const [savedAt, setSavedAt] = useState(initialDraft?.updatedAt);
-  const [dirty, setDirty] = useState(!initialDraft);
+  const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [loadingDraft, setLoadingDraft] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const { confirm } = useAppDialog();
   const [selectedRows, setSelectedRows] = useState<number[]>([]);
-  const [rowErrors, setRowErrors] = useState<Record<number, string[]>>({});
+  const [rowErrors, setRowErrors] = useState<Record<number, VoucherRowIssue[]>>({});
   const [previewOpen, setPreviewOpen] = useState(false);
 
   const summary = useMemo(() => summarizeVoucherCsvDraft(document), [document]);
@@ -191,7 +193,7 @@ export default function VoucherCsvBuilder({
       setRowErrors({});
       setMessage(t('voucher.csv.draftLoaded'));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t('voucher.csv.loadFailed'));
+      setError(requestErrorMessage(reason, t('voucher.csv.loadFailed')));
     } finally {
       setLoadingDraft(false);
     }
@@ -217,7 +219,7 @@ export default function VoucherCsvBuilder({
         if (exitAfterSave) onBack();
         return true;
       } catch (reason) {
-        setError(reason instanceof Error ? reason.message : t('voucher.csv.saveFailed'));
+        setError(requestErrorMessage(reason, t('voucher.csv.saveFailed')));
         return false;
       } finally {
         setSaving(false);
@@ -263,12 +265,12 @@ export default function VoucherCsvBuilder({
     const nextErrors = validateVoucherCsvDrafts(document.rows);
     if (Object.keys(nextErrors).length) {
       setRowErrors(nextErrors);
-      setError(getVoucherCsvDraftBlockingError(document) || t('voucher.csv.fixRows'));
+      setError(t('voucher.csv.fixRows'));
       return;
     }
     const blockingError = getVoucherCsvDraftBlockingError(document);
     if (blockingError) {
-      setError(blockingError);
+      setError(t(blockingError));
       return;
     }
     setRowErrors({});
@@ -905,7 +907,7 @@ export default function VoucherCsvBuilder({
                         className="sticky left-0 flex items-center gap-1.5 border-t border-rose-200/70 bg-rose-50/75 px-3 py-1.5 text-[11px] font-medium text-rose-700 dark:border-rose-500/25 dark:bg-rose-500/15 dark:text-rose-200"
                       >
                         <DangerCircleIcon size={13} className="shrink-0" />
-                        <span>{rowErrors[index].join(' ')}</span>
+                        <span>{rowErrors[index].map((issue) => voucherRowIssueText(issue, t)).join(' ')}</span>
                       </div>
                     )}
                   </div>

@@ -73,7 +73,7 @@ export default function ResetPasswordPage() {
             type="button"
             onClick={() => setShowPassword(!showPassword)}
             className="absolute inset-y-0 right-0 flex items-center pr-3 text-muted-foreground hover:text-foreground"
-            aria-label={showPassword ? "Hide password" : "Show password"}
+            aria-label={t(showPassword ? "signIn.hidePassword" : "signIn.showPassword")}
           >
             {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
           </button>
@@ -102,7 +102,7 @@ export default function ResetPasswordPage() {
             type="button"
             onClick={() => setShowConfirm(!showConfirm)}
             className="absolute inset-y-0 right-0 flex items-center pr-3 text-muted-foreground hover:text-foreground"
-            aria-label={showConfirm ? "Hide password" : "Show password"}
+            aria-label={t(showConfirm ? "signIn.hidePassword" : "signIn.showPassword")}
           >
             {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
           </button>

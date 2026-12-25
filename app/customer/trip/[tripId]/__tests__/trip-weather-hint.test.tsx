@@ -67,6 +67,13 @@ describe("TripWeatherHint", () => {
     expect(weatherConditionForCode(weatherCode)).toBe(condition);
   });
 
+  it("shows dates for people, with the retrieval time in Malaysia time", () => {
+    const markup = renderToStaticMarkup(<TripWeatherHint date="2026-09-15" anchorLabel="George Town" result={result} loading={false} />);
+    expect(markup).toContain("Sep 15, 2026");
+    expect(markup).toMatch(/Sep 14, 2026, 6:00\sPM/);
+    expect(markup).not.toContain("2026-09-14T10:00");
+  });
+
   it("renders loading without claiming a risk state", () => {
     const markup = renderToStaticMarkup(<TripWeatherHint date="2026-09-15" anchorLabel="George Town" result={null} loading />);
     expect(markup).toContain("weather.loading");
@@ -78,11 +85,11 @@ describe("TripWeatherHint", () => {
     expect(markup).toContain("weather.levels.high");
     expect(markup).toContain("weather.reasons.thunderstorm");
     expect(markup).toContain("George Town");
-    expect(markup).toContain("2026-09-15");
+    expect(markup).toContain("Sep 15, 2026");
     expect(markup).toContain("80");
     expect(markup).toContain("45");
     expect(markup).toContain("open-meteo.com");
-    expect(markup).toContain("2026-09-14T10:00:00.000Z");
+    expect(markup).toContain("Sep 14, 2026");
     expect(markup).toContain("15:00");
     expect(markup).toContain("17:00");
     expect(markup).toContain("weather.viewOnMap");

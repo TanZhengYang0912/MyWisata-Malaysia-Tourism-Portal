@@ -102,3 +102,24 @@ it('prunes other outlets from nested data before returning a shared product', as
   expect(result.data?.product_variants).toEqual([{ id: 'variant', inventory: [{ outlet_id: 'assigned', quantity: 2 }] }]);
   expect(product.booking_slots).toHaveLength(2);
 });
+
+it.each([
+  ['id', 'id,outlet_id,'],
+  ['id,requires_booking', 'id,requires_booking,outlet_id,'],
+  ['id,outlet_id', 'id,outlet_id,outlet_offers'],
+  ['*,\n product_variants(*)', '*,\n product_variants(*),outlet_offers'],
+  ['id,booking_slots(id,outlet_id,capacity)', 'capacity),outlet_id,outlet_offers'],
+])('always reads outlet_id once when the caller selects %j', async (select, expected) => {
+  const columns = vi.fn();
+  // Answers like the database: only the columns that were asked for come back.
+  const query = {
+    select: (value: string) => { columns(value); return query; }, eq: () => query, or: () => query,
+    maybeSingle: async () => {
+      const own = String(columns.mock.calls[0][0]).replace(/outlet_offers\(.*$/, '');
+      return { data: { id: 'product', ...(/\*|outlet_id/.test(own) ? { outlet_id: 'assigned' } : {}), outlet_offers: [] }, error: null };
+    },
+  };
+  const result = await getScopedProduct({ from: () => query } as never, 'vendor', 'product', ['assigned'], select);
+  expect(columns.mock.calls[0][0]).toContain(expected);
+  expect(result.outlet).toEqual({ id: 'assigned' });
+});

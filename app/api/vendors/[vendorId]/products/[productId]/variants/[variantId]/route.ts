@@ -3,7 +3,7 @@
 import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
 import { variantUpdateSchema } from '@/lib/validation/vendor-schemas';
 import { authorizeVendorProductWrite } from '@/lib/vendor-authorization';
-import { getScopedProduct } from '@/lib/vendor/product-scope';
+import { findListingsSoldElsewhere, getScopedProduct } from '@/lib/vendor/product-scope';
 import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ vendorId: string; productId: string; variantId: string }> }
@@ -24,10 +24,47 @@ async function writeVariant(request: Request, { params }: Props, deactivate: boo
   if (scoped.error) return apiFail('DB_ERROR', 'Could not verify product scope', 503);
   if (!scoped.outlet) return apiFail('NOT_FOUND', 'Product not found', 404);
 
-  const { data, error } = await serviceDb.rpc('write_vendor_variant_atomic', {
-    p_vendor: vendorId, p_actor: userId, p_outlet: scoped.outlet.id,
-    p_product: productId, p_variant: variantId, p_body: change,
+  // Only the stock belongs to one outlet; name, price step and on/off are the same everywhere.
+  if (['name', 'priceOffset', 'isDefault', 'sku', 'isActive'].some((field) => (change as Record<string, unknown>)[field] !== undefined)) {
+    try {
+      const soldElsewhere = await findListingsSoldElsewhere(serviceDb, [productId], outletIds);
+      if (soldElsewhere.has(productId)) return apiFail('SHARED_LISTING_CONTENT', 'This listing is also sold at other outlets, so its options cannot be changed here. You can still change the stock.', 409);
+    } catch {
+      return apiFail('DB_ERROR', 'Unable to verify the other outlets', 500);
+    }
+  }
+
+  const isArchiving = 'isActive' in change && change.isActive === false;
+  let nextDefaultId: string | null = null;
+  if (isArchiving) {
+    const { data: others, error: othersError } = await serviceDb.from('product_variants')
+      .select('id,is_default').eq('product_id', productId).eq('is_active', true).neq('id', variantId).order('sort_order').order('created_at');
+    if (othersError) return apiFail('DB_ERROR', 'Could not load the other variants', 503);
+    // Customers buy a variant, so a listing always keeps one.
+    if (!others?.length) return apiFail('LAST_VARIANT', 'A listing needs at least one variant. Archive the listing instead.', 409);
+    if (!others.some((variant) => variant.is_default)) nextDefaultId = others[0].id;
+  }
+
+  if (('isActive' in change && change.isActive === true) || ('name' in change && change.name)) {
+    const { data: siblings, error: siblingsError } = await serviceDb.from('product_variants').select('id,name,is_active').eq('product_id', productId);
+    if (siblingsError) return apiFail('DB_ERROR', 'Could not load the other variants', 503);
+    const target = siblings?.find((variant) => variant.id === variantId);
+    const nextName = (('name' in change ? change.name : undefined) ?? target?.name ?? '').trim().toLowerCase();
+    if (nextName && siblings?.some((variant) => variant.id !== variantId && variant.is_active && variant.name.trim().toLowerCase() === nextName)) {
+      return apiFail('VARIANT_EXISTS', 'This listing already has a variant with that name', 409);
+    }
+  }
+
+  const write = (targetId: string, body: Record<string, unknown>) => serviceDb.rpc('write_vendor_variant_atomic', {
+    p_vendor: vendorId, p_actor: userId, p_outlet: scoped.outlet!.id,
+    p_product: productId, p_variant: targetId, p_body: body,
   });
+  // The default moves first: if archiving then fails, the listing still has a valid default.
+  if (nextDefaultId) {
+    const { error: defaultError } = await write(nextDefaultId, { isDefault: true });
+    if (defaultError) return apiFail('DB_ERROR', 'Could not move the default variant', 503);
+  }
+  const { data, error } = await write(variantId, change);
   if (error?.message === 'vendor_scope_changed') return apiFail('FORBIDDEN', 'Outlet permission changed', 403);
   if (error?.message === 'variant_not_found') return apiFail('NOT_FOUND', 'Variant not found', 404);
   if (error?.message === 'invalid_variant_price') return apiFail('VALIDATION_FAILED', 'Final price cannot be negative', 422);

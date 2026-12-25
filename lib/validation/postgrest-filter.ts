@@ -14,14 +14,16 @@ const FILTER_SYNTAX = /[%*,()"\\<>;]/g;
 /**
  * Search text for a `%term%` pattern inside an .or() filter string. Characters that
  * structure the filter (or act as wildcards / trigger upstream WAF blocks like
- * HTML tags, SQL comment sequences, or semicolons) become spaces; result is trimmed and capped.
+ * HTML tags, SQL comment sequences, or semicolons) are replaced by one wildcard, so a name
+ * such as "Biscuit (Box of 20)" is still found by its exact text; result is trimmed and capped.
  */
 export function postgrestSearchTerm(value: string | null | undefined, maxLength = 100): string {
   return (value ?? '')
-    .replace(/--+/g, ' ')
-    .replace(FILTER_SYNTAX, ' ')
+    .replace(/--+/g, '%')
+    .replace(FILTER_SYNTAX, '%')
     .replace(/\s+/g, ' ')
-    .trim()
+    .replace(/[ %]*%[ %]*/g, '%')
+    .replace(/^[ %]+|[ %]+$/g, '')
     .slice(0, maxLength);
 }
 

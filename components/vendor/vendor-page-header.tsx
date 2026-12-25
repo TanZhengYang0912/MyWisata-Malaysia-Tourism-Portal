@@ -26,7 +26,7 @@ export function VendorPageHeader({
             {eyebrow}
           </div>
         )}
-        <h1 className={`order-2 min-w-0 break-words text-[1.625rem] font-semibold leading-[1.16] tracking-[-0.03em] text-foreground sm:text-[1.875rem] ${titleClassName}`}>
+        <h1 className={`order-2 min-w-0 break-words max-[359px]:col-span-2 text-[1.625rem] font-semibold leading-[1.16] tracking-[-0.03em] text-foreground sm:text-[1.875rem] ${titleClassName}`}>
           {title}
         </h1>
         {description && (
@@ -36,7 +36,7 @@ export function VendorPageHeader({
         )}
       </div>
       {actions && (
-        <div className="vp-action-group order-3 flex shrink-0 flex-wrap items-center justify-end gap-2 md:order-none md:gap-2.5">
+        <div className="vp-action-group order-3 flex shrink-0 flex-wrap max-[359px]:col-span-2 max-[359px]:justify-start items-center justify-end gap-2 md:order-none md:gap-2.5">
           {actions}
         </div>
       )}

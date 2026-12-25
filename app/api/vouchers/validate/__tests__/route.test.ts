@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ from: vi.fn() }));
+const mocks = vi.hoisted(() => ({ from: vi.fn(), serviceFrom: vi.fn() }));
+vi.mock("@/lib/supabase/service", () => ({ createServiceClient: () => ({ from: mocks.serviceFrom }) }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(async () => ({ auth: { getUser: vi.fn(async () => ({ data: { user: null } })) }, from: mocks.from })),
 }));
@@ -25,7 +26,7 @@ const voucherBase = {
 };
 
 describe("POST voucher validation", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => { vi.clearAllMocks(); mocks.serviceFrom.mockImplementation(() => query([])); });
 
   it("rejects store-only vouchers from the online cart validator", async () => {
     mocks.from.mockImplementation((table: string) => table === "vouchers"
@@ -130,9 +131,11 @@ describe("voucher view events", () => {
     const events: Record<string, unknown> = { insert };
     for (const method of ["select", "eq", "gte"]) events[method] = vi.fn(() => events);
     events.limit = lookup;
+    // Customers may not write these rows themselves, so they go through the server client.
+    mocks.serviceFrom.mockImplementation((table: string) => { expect(table).toBe("voucher_events"); return events; });
     vi.mocked(createClient).mockResolvedValueOnce({
       auth: { getUser: vi.fn(async () => ({ data: { user: { id: "customer-a" } } })) },
-      from: (table: string) => table === "vouchers" ? query({ ...voucherBase, redemption_mode: "in_store" }) : table === "voucher_events" ? events : query([]),
+      from: (table: string) => table === "vouchers" ? query({ ...voucherBase, redemption_mode: "in_store" }) : query([]),
     } as never);
     await POST(new Request("http://localhost/api/vouchers/validate", {
       method: "POST", headers: { "content-type": "application/json" },

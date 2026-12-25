@@ -9,6 +9,7 @@ export default function GuestOrderAccessPage() {
   const router = useRouter();
   const {t} = useTranslation("customer");
   const [failed,setFailed] = useState(false);
+  const [linkFailed,setLinkFailed] = useState(false);
   const [orderId,setOrderId] = useState('');
   const [email,setEmail] = useState('');
   const [message,setMessage] = useState('');
@@ -21,7 +22,7 @@ export default function GuestOrderAccessPage() {
       const token = new URLSearchParams(window.location.hash.slice(1)).get('token');
       window.history.replaceState(null,'',window.location.pathname);
       if (token) {
-        queueMicrotask(() => { if (active) { setFailed(false); setMessage(''); } });
+        queueMicrotask(() => { if (active) { setFailed(false); setLinkFailed(false); setMessage(''); } });
         // Exchange responses set the same HttpOnly cookie. Serialize the whole
         // response, so an older exchange cannot overwrite a newer session.
         const previous = attempt;
@@ -37,14 +38,14 @@ export default function GuestOrderAccessPage() {
       // latest exchange may redirect; StrictMode reuses the same pending attempt.
       void attempt.then(orderId => {
         if (active && accessAttemptRef.current === attempt) router.replace(`/customer/orders/${orderId}`);
-      }).catch(() => { if (active && accessAttemptRef.current === attempt) setFailed(true); });
+      }).catch(() => { if (active && accessAttemptRef.current === attempt) { setLinkFailed(true); setFailed(true); } });
     };
     openLink();
     window.addEventListener('hashchange', openLink);
     return () => { active = false; window.removeEventListener('hashchange', openLink); };
   },[router]);
   async function recover(event:React.FormEvent) {
-    event.preventDefault();setSending(true);
+    event.preventDefault();setSending(true);setLinkFailed(false);
     try {
       const response=await fetch('/api/guest/orders/recover',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...(orderId.trim() ? { orderReference: orderId.trim() } : {}),email})});
       setMessage(response.ok ? t("guestCheckout.requested") : t("guestCheckout.requestFailed"));
@@ -55,6 +56,7 @@ export default function GuestOrderAccessPage() {
     <CustomerPageTitle eyebrow={t("accountGroups.paymentsVerification")} title={t("guestCheckout.accessTitle")} />
     <CustomerPageShell><div className="max-w-lg text-foreground">
     {!failed ? <p>{t("guestCheckout.opening")}</p> : <form onSubmit={recover} className="space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-6">
+      {linkFailed && <p role="alert" className="text-sm text-destructive">{t("guestCheckout.linkFailed")}</p>}
       <p className="text-sm text-muted-foreground">{t("guestCheckout.recoveryHint")}</p>
       <label className="block text-sm">{t("guestCheckout.orderNumber")}<Input className="mt-2" value={orderId} onChange={event=>setOrderId(event.target.value)} /></label>
       <label className="block text-sm">{t("guestCheckout.email")}<Input className="mt-2" required type="email" autoComplete="email" value={email} onChange={event=>setEmail(event.target.value)} /></label>

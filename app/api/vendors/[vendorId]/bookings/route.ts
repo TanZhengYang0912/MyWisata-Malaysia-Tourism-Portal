@@ -57,7 +57,8 @@ export async function GET(request: Request, { params }: Props) {
   const { stats, total } = summary;
   const pagination = { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) };
   if (!summary.ids.length) return apiOk({ items: [], pagination, stats });
-  const { data, error } = await service.from('bookings').select('id,display_id,status,created_at,check_in_at,demo_qr_code,customer_id,slot_id,order_item_id,order_items!inner(orders(contact_name,contact_email),product_name,quantity,nights,line_total,slot_starts_at,product_id,vendor_id,outlet_id,products(name,cover_url,categories(slug)),outlets(id,name,city,state)),users(full_name,email,avatar_url),booking_slots!inner(starts_at,ends_at,capacity,booked,products(name,cover_url),outlets(id,name,city,state))')
+  // Walk-in admission tickets have no slot, so the slot must stay an optional join.
+  const { data, error } = await service.from('bookings').select('id,display_id,status,created_at,check_in_at,demo_qr_code,customer_id,slot_id,order_item_id,order_items!inner(orders(contact_name,contact_email),product_name,quantity,nights,line_total,slot_starts_at,product_id,vendor_id,outlet_id,products(name,cover_url,categories(slug)),outlets(id,name,city,state)),users(full_name,email,avatar_url),booking_slots(starts_at,ends_at,capacity,booked,products(name,cover_url),outlets(id,name,city,state))')
     .eq('order_items.vendor_id', vendorId)
     .in('order_items.outlet_id', outletIds)
     .in('id', summary.ids)

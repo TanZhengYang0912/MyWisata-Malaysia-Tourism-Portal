@@ -1,6 +1,7 @@
 import { createServiceClient } from '@/lib/supabase/service';
 import { apiFail, apiOk, databaseUuidSchema } from '@/lib/validation/schemas';
 import { z } from 'zod';
+import { notifyOrderRefund } from '@/lib/vendor-notifications/order-refund';
 import { processRefund } from '@/lib/refunds/process-refund';
 import { requireStaffPermission } from '@/lib/staff-permissions/server';
 
@@ -22,15 +23,21 @@ export async function POST(request: Request, { params }: Props) {
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return apiFail('VALIDATION_FAILED', 'action is required', 422);
   const service = createServiceClient();
-  const { data: refund } = await service.from('refunds').select('id,status').eq('id', refundId).maybeSingle();
+  const { data: refund } = await service.from('refunds').select('id,status,order_id,orders(display_id)').eq('id', refundId).maybeSingle();
   if (!refund) return apiFail('NOT_FOUND', 'Refund request not found', 404);
   if (refund.status !== 'pending') return apiFail('INVALID_STATE', 'Refund is already processed', 409);
+  const order = Array.isArray(refund.orders) ? refund.orders[0] : refund.orders;
+  // The decision is already saved; a failed notice must not turn it into an error.
+  const tellShops = (stage: 'approved' | 'rejected') => notifyOrderRefund(service, {
+    orderId: refund.order_id, refundId, orderReference: order?.display_id, stage,
+  }).catch((notificationError) => console.error('[vendor-notifications] refund decision failed', notificationError));
   if (parsed.data.action === 'reject') {
     const { error } = await service.rpc('reject_order_refund_review', { p_refund: refundId, p_actor: user.id, p_note: parsed.data.note ?? null });
     if (error) {
       if (error.message?.includes('super_admin_required')) return apiFail('FORBIDDEN', 'Super Admin access required', 403);
       return apiFail('REVIEW_CONFLICT', 'This refund is already being processed or requires reimbursement.', 409);
     }
+    await tellShops('rejected');
     return apiOk({ refundId, status: 'rejected' });
   }
   const { error: reviewError } = await service.rpc('claim_event_refund_review', {
@@ -51,5 +58,6 @@ export async function POST(request: Request, { params }: Props) {
     }
     return apiFail(result.code, result.message, result.status);
   }
+  await tellShops('approved');
   return apiOk(result.data);
 }

@@ -14,18 +14,21 @@ export async function GET(request: Request) {
   const redirectOrigin = adminSiteOriginFor(request) ?? resolvePublicSiteOrigin(requestUrl);
   const code = requestUrl.searchParams.get("code");
   const next = safeNext(requestUrl.searchParams.get("next"));
+  // Mail links (reset, invitation, confirmation) fail for another reason than a Google sign-in.
+  const isMailLink = requestUrl.searchParams.get("error_code") === "otp_expired" || /^\/(reset-password|staff-invitations\/|outlet-manager-invitations\/)/.test(next ?? "");
+  const failedPath = `/login?error=${isMailLink ? "link" : "oauth"}`;
   const supabase = await createClient();
 
   if (code) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (error) {
-      return NextResponse.redirect(new URL(`/login?error=oauth`, redirectOrigin));
+      return NextResponse.redirect(new URL(failedPath, redirectOrigin));
     }
   }
 
   const { data: { user }, error: userError } = await supabase.auth.getUser();
   if (userError || !user) {
-    return NextResponse.redirect(new URL(`/login?error=oauth`, redirectOrigin));
+    return NextResponse.redirect(new URL(failedPath, redirectOrigin));
   }
 
   const { data: roleRows, error: roleError } = await supabase.rpc("get_my_roles");

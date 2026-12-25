@@ -1,6 +1,7 @@
 "use client";
 
 import { useVisibleReviewRefresh } from "@/hooks/use-visible-review-refresh";
+import { ReviewRefreshStatus } from "@/components/admin/review-refresh-status";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -105,6 +106,7 @@ export function KycReviewDetailContent({
     mrzLine1: "", mrzLine2: "", nationality: "CN", birthDate: "", expiryDate: "", sex: "<",
     secondaryReviewerId: "",
   });
+  const { showFeedback } = useActionFeedback();
   const [primaryConfirmedState, setPrimaryConfirmedState] = useState<{ scope: string; value: boolean }>({ scope: "", value: false });
   const primaryConfirmed = primaryConfirmedState.scope === confirmationScope && primaryConfirmedState.value;
   const setPrimaryConfirmed = useCallback((value: boolean) => {
@@ -124,6 +126,7 @@ export function KycReviewDetailContent({
 
   const [confirmationVersion, setConfirmationVersion] = useState<number | null>(null);
   const [resolutionId, setResolutionId] = useState<string | null>(null);
+  const [canResolveIdentity, setCanResolveIdentity] = useState(false);
   const [resolutionState, setResolutionState] = useState<{ id: string; kind: string; status: string; version: number; primary: boolean; secondary: boolean; primaryConfirmed: boolean; secondaryConfirmed: boolean; canApply: boolean } | null>(null);
   const [resolutionKind, setResolutionKind] = useState<"replacement" | "legacy_conflict" | "ownership_correction">("legacy_conflict");
   const [resolutionCandidates, setResolutionCandidates] = useState<Array<{ id: string; name: string }>>([]);
@@ -273,6 +276,7 @@ export function KycReviewDetailContent({
     void fetch(`/api/admin/kyc/identity-resolutions?submissionId=${encodeURIComponent(submission.id)}`, { cache: "no-store", signal: controller.signal })
       .then(async (response) => ({ response, body: await response.json().catch(() => ({})) }))
       .then(async ({ response, body }) => {
+        setCanResolveIdentity(response.ok);
         if (!response.ok || typeof body.data?.id !== "string") return;
         setResolutionId(body.data.id);
         setResolutionState(body.data);
@@ -326,9 +330,10 @@ export function KycReviewDetailContent({
             }),
           });
           const proofBody = await proofResponse.json().catch(() => ({}));
-          if (!proofResponse.ok || proofBody.data?.confirmed !== true) throw new Error(proofBody.error?.message ?? t("kyc.errors.reviewFailed"));
+          if (!proofResponse.ok || proofBody.data?.confirmed !== true) throw new Error(reviewErrorMessage(proofBody.error, t));
           setManualIdentity((value) => ({ ...value, documentNumber: "", mrzLine1: "", mrzLine2: "", birthDate: "" }));
-          setConfirmationError(t("kyc.confirm.secondReviewRecorded"));
+          setConfirmDecision(null);
+          showFeedback("success", t("kyc.confirm.secondReviewRecorded"));
         } catch (reason) {
           setConfirmationError(reason instanceof Error ? reason.message : t("kyc.errors.reviewFailed"));
         } finally {
@@ -344,16 +349,6 @@ export function KycReviewDetailContent({
         setConfirmationBusy(true);
         setConfirmationError(null);
         try {
-          const countersignResponse = await fetch("/api/admin/kyc/review/countersign", {
-            method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              submissionId: submission.id,
-              expectedVersion: detail.assignment.reviewVersion,
-              secondaryReviewerId: manualIdentity.secondaryReviewerId,
-            }),
-          });
-          const countersignBody = await countersignResponse.json().catch(() => ({}));
-          if (!countersignResponse.ok) throw new Error(countersignBody.error?.message ?? t("kyc.errors.reviewFailed"));
           const proofResponse = await fetch("/api/admin/kyc/review/confirm", {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -372,7 +367,18 @@ export function KycReviewDetailContent({
             }),
           });
           const proofBody = await proofResponse.json().catch(() => ({}));
-          if (!proofResponse.ok || proofBody.data?.confirmed !== true) throw new Error(proofBody.error?.message ?? t("kyc.errors.reviewFailed"));
+          if (!proofResponse.ok || proofBody.data?.confirmed !== true) throw new Error(reviewErrorMessage(proofBody.error, t));
+          // Last, because it calls the second reviewer: a refused confirmation must not.
+          const countersignResponse = await fetch("/api/admin/kyc/review/countersign", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              submissionId: submission.id,
+              expectedVersion: detail.assignment.reviewVersion,
+              secondaryReviewerId: manualIdentity.secondaryReviewerId,
+            }),
+          });
+          const countersignBody = await countersignResponse.json().catch(() => ({}));
+          if (!countersignResponse.ok) throw new Error(reviewErrorMessage(countersignBody.error, t));
           setPrimaryConfirmed(true);
           setSecondReviewComplete(false);
           setManualIdentity((value) => ({ ...value, documentNumber: "", mrzLine1: "", mrzLine2: "", birthDate: "" }));
@@ -392,17 +398,24 @@ export function KycReviewDetailContent({
     setConfirmDecision(null);
   }
 
-  const confirmTitle = confirmDecision?.action === "approve"
+  const isSecondReview = confirmDecision?.action === "approve" && confirmationPurpose === "independent_second";
+  const confirmTitle = isSecondReview
+    ? "kyc.confirm.independentReview"
+    : confirmDecision?.action === "approve"
     ? "kyc.confirm.approveTitle"
     : confirmDecision?.action === "reject"
       ? "kyc.confirm.rejectTitle"
       : "kyc.confirm.infoTitle";
-  const confirmDescription = confirmDecision?.action === "approve"
+  const confirmDescription = isSecondReview
+    ? "kyc.confirm.independentEvidenceHint"
+    : confirmDecision?.action === "approve"
     ? "kyc.confirm.approveDescription"
     : confirmDecision?.action === "reject"
       ? "kyc.confirm.rejectDescription"
       : "kyc.confirm.infoDescription";
-  const confirmLabel = confirmDecision?.action === "approve"
+  const confirmLabel = isSecondReview
+    ? "kyc.confirm.independentConfirm"
+    : confirmDecision?.action === "approve"
     ? "kyc.confirm.approve"
     : confirmDecision?.action === "reject"
       ? "kyc.confirm.reject"
@@ -600,7 +613,7 @@ export function KycReviewDetailContent({
             </dl>
           </section>
 
-          {(actionable || Boolean(resolutionState)) && submission.docType !== "passport" && <section className="rounded-2xl border border-border bg-card p-5">
+          {canResolveIdentity && (actionable || Boolean(resolutionState)) && submission.docType !== "passport" && <section className="rounded-2xl border border-border bg-card p-5">
             <h2 className="font-semibold text-foreground">{t("kyc.resolution.title")}</h2>
             <p className="mt-1 text-sm text-muted-foreground">{t("kyc.resolution.description")}</p>
             {(!resolutionState || resolutionState.status === "cancelled") && actionable && <div className="mt-4 space-y-3">
@@ -774,10 +787,11 @@ export function KycReviewDetailContent({
         confirmLabel={confirmLabel}
         confirmVariant={confirmDecision?.action === "reject" ? "destructive" : "default"}
         busy={busy || confirmationBusy}
+        confirmDisabled={confirmDecision?.action === "approve" && confirmationPurpose === "primary" && primaryConfirmed && !secondReviewComplete}
         onCancel={() => { setConfirmDecision(null); setConfirmationError(null); setManualIdentity((value) => ({ ...value, documentNumber: "", mrzLine1: "", mrzLine2: "", birthDate: "" })); }}
         onConfirm={submitConfirmedDecision}
         content={confirmDecision?.action === "approve" ? <div className="mt-4 space-y-3">
-          <p className="text-xs text-muted-foreground">{t(confirmationPurpose === "primary" ? "kyc.confirm.identityEvidenceHint" : "kyc.confirm.independentEvidenceHint")}</p>
+          {!isSecondReview && <p className="text-xs text-muted-foreground">{t("kyc.confirm.identityEvidenceHint")}</p>}
           <div className="grid gap-2 sm:grid-cols-2">
             <label className="text-xs">{t("kyc.confirm.actualType")}
               <select value={manualIdentity.actualDocumentType} onChange={(event) => setManualIdentity((value) => ({ ...value, actualDocumentType: event.target.value as typeof value.actualDocumentType, identifierKind: event.target.value === "passport" ? "passport" : "my_ic", issuerCountry: event.target.value === "passport" ? "" : "MY" }))} className="mt-1 w-full rounded-lg border border-border bg-background px-2 py-2 text-sm">
@@ -856,6 +870,14 @@ export function KycReviewDetailContent({
       />
     </>
   );
+}
+
+/** Known refusals in the reader's language; anything else keeps the server's sentence. */
+function reviewErrorMessage(error: { code?: string; message?: string } | undefined, t: (key: string, options?: Record<string, unknown>) => string) {
+  const key = `kyc.errors.codes.${error?.code}`;
+  const known = error?.code ? t(key) : "";
+  // A code without a translation comes back as the key itself.
+  return (known !== key && known) || error?.message || t("kyc.errors.reviewFailed");
 }
 
 export function KycReviewDetail({ submissionId }: { submissionId: string }) {
@@ -1069,7 +1091,7 @@ export function KycReviewDetail({ submissionId }: { submissionId: string }) {
         try { await load(controller.signal); }
         finally { window.clearTimeout(timeout); }
       }
-      if (!response.ok) throw new Error(body.error?.message ?? t("kyc.errors.reviewFailed"));
+      if (!response.ok) throw new Error(reviewErrorMessage(body.error, t));
       setRecording(false);
       await load();
       if (continueNext) await work("next");
@@ -1160,7 +1182,7 @@ export function KycReviewDetail({ submissionId }: { submissionId: string }) {
 
   return (
     <>
-      <div className="col-span-full flex flex-wrap items-center gap-3 py-2 text-xs text-muted-foreground"><Button type="button" size="sm" variant="outline" onClick={reviewRefresh.refresh}>{t("actions.refresh")}</Button><span role="status">{reviewRefresh.hasRefreshError ? t("reviewRefresh.stale") : t("dashboard.lastRefreshed")} · {reviewRefresh.lastSuccessAt ? new Date(reviewRefresh.lastSuccessAt).toLocaleTimeString() : "—"}</span></div>
+      <div className="col-span-full flex flex-wrap items-center gap-3 py-2 text-xs text-muted-foreground"><Button type="button" size="sm" variant="outline" onClick={reviewRefresh.refresh}>{t("actions.refresh")}</Button><ReviewRefreshStatus refresh={reviewRefresh} /></div>
       <section className="mb-5 space-y-3 rounded-2xl border border-border bg-card p-4">
         <div className="flex flex-wrap gap-2">
           {detail.assignment.isAssignedToCurrentUser && detail.submission.status === "pending" && <>

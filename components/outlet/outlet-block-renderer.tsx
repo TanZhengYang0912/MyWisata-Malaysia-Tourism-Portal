@@ -23,6 +23,8 @@ import {
   Ticket,
   Upload,
 } from 'lucide-react';
+import { normalizeOutletLink } from '@/lib/vendor/outlet-link';
+import { pickedProducts } from '@/lib/vendor/outlet-product-block';
 import {
   DEFAULT_OUTLET_THEME,
   isVisualBlockType,
@@ -45,11 +47,12 @@ import {
 } from '@/lib/vendor/outlet-surface';
 import { PhotoRatingBadge } from '@/components/customer/photo-rating-badge';
 import { getOptionalDiscoveryCategoryLabelKey } from '@/lib/customer/discovery-categories';
-import { getVendorProductTypeLabel } from '@/lib/customer/vendor-page';
+import { getVendorProductTypeLabelKey } from '@/lib/customer/vendor-page';
 import { productImageUrl } from '@/lib/storage/product-image';
 import { density } from '@/lib/vendor/outlet-grid';
 import { formatMYR } from '@/lib/i18n/format';
 import { formatHours, type OutletContentHoursCopy } from '@/lib/customer/operating-hours';
+import { formatSpecialDate } from '@/components/customer/operating-hours-summary';
 
 export { formatHours };
 export type { OutletContentHoursCopy };
@@ -110,7 +113,9 @@ interface OutletContentCopy {
   defaultTitle?: string;
   scheduleUnavailable?: string;
   closed?: string;
+  allDay?: string;
   day?: (day: string) => string;
+  date?: (date: string) => string;
   verifiedReview?: string;
 }
 
@@ -196,7 +201,7 @@ function formatVoucherBenefit(voucher: OutletRendererVoucher): string {
   const value = Number(voucher.discount_value || 0);
   if (voucher.voucher_type === 'percent' || voucher.voucher_type === 'percentage') return `${value}% OFF`;
   if (voucher.voucher_type === 'fixed' || voucher.voucher_type === 'fixed_amount') return `${formatMYR(value)} OFF`;
-  if (voucher.voucher_type === 'bogo' || voucher.voucher_type === 'buy_x_get_y') return 'Buy & Get Deal';
+  if (voucher.voucher_type === 'bogo' || voucher.voucher_type === 'buy_x_get_y') return voucher.buy_quantity && voucher.free_quantity ? `Buy ${voucher.buy_quantity}, get ${voucher.free_quantity} free` : 'Buy & Get Deal';
   return voucher.name;
 }
 
@@ -310,7 +315,7 @@ export function OutletHeroRenderer({
           }`}
         >
           <ImageIcon size={13} aria-hidden="true" />
-          {effectiveImage ? 'Change cover' : 'Add cover photo'}
+          {t(effectiveImage ? 'ui.outlet.changeCover' : 'ui.outlet.addCoverPhoto')}
         </button>
       )}
       <div
@@ -406,7 +411,7 @@ export function OutletHeroRenderer({
               </span>
             ) : (
               <a
-                href={hero.buttonLink || '#featured-products'}
+                href={normalizeOutletLink(hero.buttonLink) ?? '#featured-products'}
                 className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-[#0F1B4C] shadow-[0_8px_20px_-6px_rgba(0,0,0,0.35)] transition hover:bg-white/92"
               >
                 {hero.cta}
@@ -479,7 +484,7 @@ export function OutletBlockRenderer({
   onOpenMediaPicker,
   onDropImageFile,
 }: BlockRendererProps) {
-  const { t } = useTranslation('customer');
+  const { t, i18n } = useTranslation('customer');
   const [editingField, setEditingField] = useState<'title' | 'body' | 'cta' | null>(null);
   const [carouselIndex, setCarouselIndex] = useState(0);
   const [openFaqId, setOpenFaqId] = useState<string | null>(null);
@@ -508,7 +513,9 @@ export function OutletBlockRenderer({
     defaultTitle: t('ui.outlet.discoverThisOutlet'),
     scheduleUnavailable: t('ui.outlet.scheduleBeforeBooking'),
     closed: t('ui.outlet.closed'),
+    allDay: t('ui.operatingHours.allDay'),
     day: (day) => t(`ui.labels.days.${day.slice(0, 3).toLowerCase()}`),
+    date: (date) => formatSpecialDate(date, i18n?.resolvedLanguage),
     verifiedReview: t('ui.outlet.verifiedGuestsRecommend'),
   };
 
@@ -517,8 +524,9 @@ export function OutletBlockRenderer({
   const tile = density(effectiveColSpan, h);
   const live = resolveBlockContent(fullBlock, outlet, copy);
 
-  // Public product_grid is rendered inside OutletMenu / HotelPage unless explicitly rendered in Bento
-  if (mode === 'public' && fullBlock.type === 'product_grid') return null;
+  const handPicked = pickedProducts(fullBlock, products);
+  // Automatic product blocks are covered by OutletMenu / HotelPage; only hand-picked ones are shown on their own.
+  if (mode === 'public' && fullBlock.type === 'product_grid' && !handPicked.length) return null;
 
   const surface = fullBlock.surface;
   const contrast = resolveSurfaceContrast(surface, fullBlock.style?.backgroundColor);
@@ -693,7 +701,9 @@ export function OutletBlockRenderer({
     : fullBlock.type === 'product_grid' && fullBlock.productIds?.length
       ? fullBlock.productIds
       : featuredIds;
-  const visibleProducts = products.filter((product) => !selectedIds.length || selectedIds.includes(product.id));
+  const visibleProducts = handPicked.length
+    ? handPicked
+    : products.filter((product) => !selectedIds.length || selectedIds.includes(product.id));
   const maxProductColsForSpan = effectiveColSpan <= 4 ? 1 : effectiveColSpan <= 6 ? 2 : effectiveColSpan <= 9 ? 3 : 4;
   const productCols = Math.min(
     fullBlock.productColumns ?? Math.max(1, Math.min(tile.columns, 4)),
@@ -797,6 +807,7 @@ export function OutletBlockRenderer({
 
   const activeVoucher = vouchers.find((v) => v.status === 'active') || vouchers[0];
   const videoEmbedUrl = parseYoutubeEmbedUrl(fullBlock.videoUrl);
+  const videoLink = normalizeOutletLink(fullBlock.videoUrl);
   const mapQuery = encodeURIComponent([outlet.name, live.address, outlet.city, outlet.state].filter(Boolean).join(', '));
   const mapHref = `https://www.google.com/maps/search/?api=1&query=${mapQuery}`;
 
@@ -947,7 +958,7 @@ export function OutletBlockRenderer({
             <ImageIcon size={20} className="shrink-0" aria-hidden="true" />
             <div>
               <p className={`font-semibold ${headingTone}`}>
-                {editingSurface ? 'Add photos from your Shop library' : t('ui.outlet.photosComingSoon')}
+                {editingSurface ? t('ui.outlet.addShopPhotos') : t('ui.outlet.photosComingSoon')}
               </p>
               <p className="mt-0.5 text-xs">{t('ui.outlet.galleryPreparing')}</p>
             </div>
@@ -968,9 +979,9 @@ export function OutletBlockRenderer({
                 allowFullScreen
               />
             </div>
-          ) : fullBlock.videoUrl ? (
+          ) : videoLink ? (
             <a
-              href={fullBlock.videoUrl}
+              href={videoLink}
               target="_blank"
               rel="noreferrer"
               className={`flex items-center justify-between gap-3 px-4 py-5 ${subtleSurface}`}
@@ -999,17 +1010,17 @@ export function OutletBlockRenderer({
       {fullBlock.type === 'product_grid' && (
         visibleProducts.length > 0 ? (
           <div
-            id="featured-products"
+            id={mode === 'public' ? undefined : 'featured-products'}
             className="mt-4 grid gap-4 sm:gap-5"
             style={{ gridTemplateColumns: `repeat(${Math.min(productCols, Math.max(1, visibleProducts.length))}, minmax(0, 1fr))` }}
           >
-            {visibleProducts.slice(0, Math.max(4, productCols * 2)).map((product) => {
+            {visibleProducts.slice(0, handPicked.length || Math.max(4, productCols * 2)).map((product) => {
               const productHref = `/customer/products/${product.id}?outletId=${encodeURIComponent(outlet.id)}&returnTo=${encodeURIComponent(`/customer/outlets/${outlet.id}`)}`;
               const typeKey = getOptionalDiscoveryCategoryLabelKey(product.product_type ?? product.category_slug);
               const typeLabel = typeKey
                 ? t(typeKey)
                 : product.product_type
-                  ? getVendorProductTypeLabel(product.product_type)
+                  ? t(getVendorProductTypeLabelKey(product.product_type))
                   : product.category || null;
               const cardInner = (
                 <>
@@ -1274,7 +1285,7 @@ export function OutletBlockRenderer({
             />
           ) : (
             <Link
-              href={model.buttonLink || '#featured-products'}
+              href={normalizeOutletLink(model.buttonLink) ?? '#featured-products'}
               onClick={(event) => editingSurface && event.preventDefault()}
               onDoubleClick={(event) => {
                 event.preventDefault();
@@ -1310,7 +1321,7 @@ export function OutletBlockRenderer({
             />
           ) : (
             <Link
-              href={model.buttonLink || '#featured-products'}
+              href={normalizeOutletLink(model.buttonLink) ?? '#featured-products'}
               onClick={(event) => editingSurface && event.preventDefault()}
               onDoubleClick={(event) => {
                 event.preventDefault();

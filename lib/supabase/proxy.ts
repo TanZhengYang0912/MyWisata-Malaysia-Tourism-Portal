@@ -153,7 +153,7 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
       if (!status?.required || !status.verified) {
         supabaseResponse = request.nextUrl.pathname.startsWith('/api/')
           ? NextResponse.json({ data: null, error: { code: 'STAFF_PASSKEY_REQUIRED', message: 'Password and authenticator code required' } }, { status: claims?.sub ? 403 : 401 })
-          : NextResponse.redirect(new URL(staffVerificationDestination(request.nextUrl.pathname + request.nextUrl.search), request.url));
+          : NextResponse.redirect(new URL(`${staffVerificationDestination(request.nextUrl.pathname + request.nextUrl.search)}${parsedActive && staffIdleExpired(rawActiveCookie, Date.now() + STAFF_ACTIVITY_TOUCH_INTERVAL_MS) ? '&reason=idle' : ''}`, request.url));
       } else if (staffIdleExpired(rawActiveCookie)) {
         // 15 minutes without input (or tampered/missing activity): end this session.
         await supabase.auth.signOut({ scope: 'local' });

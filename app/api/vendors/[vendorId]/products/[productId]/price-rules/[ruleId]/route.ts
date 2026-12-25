@@ -26,7 +26,8 @@ export async function PATCH(request: Request, { params }: Props) {
   if (body.bundleProductIds !== undefined) updateData.bundle_product_ids = body.bundleProductIds;
   if (body.priority !== undefined) updateData.priority = body.priority;
   if (body.isActive !== undefined) updateData.is_active = body.isActive;
-  const { data, error } = await access.access.serviceDb.from('price_rules').update(updateData).eq('id', ruleId).eq('product_id', productId).select().maybeSingle();
+  const { data, error } = await access.access.serviceDb.from('price_rules').update(updateData).eq('id', ruleId).eq('product_id', productId)
+    .in('outlet_id', access.access.outletIds).select().maybeSingle();
   if (error) {
     console.error('[price-rules] update failed:', error.message);
     return apiFail('DB_ERROR', 'Unable to update pricing rule.', 500);
@@ -42,11 +43,13 @@ export async function DELETE(_request: Request, { params }: Props) {
   if (!access.ok) return access.response;
   const { data: product } = await getScopedProduct<{ id: string }>(access.access.serviceDb, vendorId, productId, access.access.outletIds, 'id');
   if (!product) return apiFail('NOT_FOUND', 'Product not found', 404);
-  const { error } = await access.access.serviceDb.from('price_rules').update({ is_active: false }).eq('id', ruleId).eq('product_id', productId);
+  const { data, error } = await access.access.serviceDb.from('price_rules').update({ is_active: false }).eq('id', ruleId).eq('product_id', productId)
+    .in('outlet_id', access.access.outletIds).select('id').maybeSingle();
   if (error) {
     console.error('[price-rules] delete failed:', error.message);
     return apiFail('DB_ERROR', 'Unable to deactivate pricing rule.', 500);
   }
+  if (!data) return apiFail('NOT_FOUND', 'Pricing rule not found', 404);
   revalidatePublicCatalogue({ activities: true });
   return apiOk({ id: ruleId, isActive: false });
 }

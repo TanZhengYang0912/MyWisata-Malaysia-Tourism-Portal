@@ -14,6 +14,7 @@ import { TicketThread, type ReplyMessage, type TranscriptMessage } from "@/compo
 import { ReportChatButton } from "@/components/shared/report-chat-button";
 import { useActionFeedback } from "@/components/providers/action-feedback";
 import { useTranslation } from "react-i18next";
+import { displayDateLocale } from "@/lib/i18n/format";
 import { useSpeechInput, resolveRecognitionLangFromLocale, type SpeechInputErrorKind } from "@/hooks/use-speech-input";
 
 // CLAUDE-VOICE-INPUT.md, mounted on support tickets. Same friendly copy as
@@ -187,7 +188,7 @@ export default function CustomerTicketDetailPage() {
       <CustomerPageTitle
         eyebrow={tCustomer("accountGroups.help")}
         title={ticket.subject}
-        description={<>{ticket.category} · {tCustomer("ui.support.opened")} {new Date(ticket.createdAt).toLocaleDateString(i18n.resolvedLanguage || undefined)}</>}
+        description={<>{ticket.category} · {tCustomer("ui.support.opened")} {new Date(ticket.createdAt).toLocaleDateString(displayDateLocale(i18n.resolvedLanguage))}</>}
         actions={(
           <>
             {ticket.muted && (

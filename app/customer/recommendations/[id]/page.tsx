@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { CheckCircle2, Clock, Star } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { displayDateLocale } from "@/lib/i18n/format";
 import { CustomerPageShell, CustomerPageTitle, CustomerPanel, CustomerStack } from "@/components/customer/customer-page-shell";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
@@ -67,7 +68,7 @@ export default function CustomerRecommendationDetailPage() {
           {detail.vendor && <CustomerPanel className="border-primary/20 bg-primary/[0.03]"><h2 className="font-semibold">{detail.vendor.name ?? detail.name}</h2><div className="mt-3 flex flex-wrap items-center gap-3"><Button asChild><Link href={`/customer/vendors/${detail.vendor.id}`}>{t("ui.recommendations.viewVendor")}</Link></Button><ShareButton shareType="vendor" contentId={detail.vendor.id} title={detail.vendor.name ?? detail.name} compact /></div></CustomerPanel>}
           {detail.vendor && <RecommendationEarningsPanel recommendationId={id} />}
         </CustomerStack>
-        <CustomerPanel><h2 className="font-bold text-foreground">{t("ui.labels.history")}</h2><ol className="mt-4 space-y-4"><li className="flex gap-3"><CheckCircle2 size={15} className="mt-0.5 shrink-0 text-primary" /><div><p className="text-sm font-semibold">{t("ui.recommendations.submitted")}</p><p className="text-xs text-muted-foreground">{new Date(detail.submittedAt).toLocaleString(i18n.resolvedLanguage)}</p></div></li>{detail.events.map((event) => <li key={event.id} className="flex gap-3"><Clock size={15} className="mt-0.5 shrink-0 text-accent" /><div><p className="text-sm font-semibold">{t(`ui.recommendations.status.${event.toStatus}`)}</p><p className="mt-1 text-sm text-muted-foreground">{event.message}</p><p className="mt-1 text-xs text-muted-foreground">{new Date(event.createdAt).toLocaleString(i18n.resolvedLanguage)}</p></div></li>)}</ol></CustomerPanel>
+        <CustomerPanel><h2 className="font-bold text-foreground">{t("ui.labels.history")}</h2><ol className="mt-4 space-y-4"><li className="flex gap-3"><CheckCircle2 size={15} className="mt-0.5 shrink-0 text-primary" /><div><p className="text-sm font-semibold">{t("ui.recommendations.submitted")}</p><p className="text-xs text-muted-foreground">{new Date(detail.submittedAt).toLocaleString(displayDateLocale(i18n.resolvedLanguage))}</p></div></li>{detail.events.map((event) => <li key={event.id} className="flex gap-3"><Clock size={15} className="mt-0.5 shrink-0 text-accent" /><div><p className="text-sm font-semibold">{t(`ui.recommendations.status.${event.toStatus}`)}</p><p className="mt-1 text-sm text-muted-foreground">{event.message}</p><p className="mt-1 text-xs text-muted-foreground">{new Date(event.createdAt).toLocaleString(displayDateLocale(i18n.resolvedLanguage))}</p></div></li>)}</ol></CustomerPanel>
       </div>}
     </CustomerPageShell>
   </>;

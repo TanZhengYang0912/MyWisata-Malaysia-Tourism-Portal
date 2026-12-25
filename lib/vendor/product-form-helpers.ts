@@ -27,7 +27,7 @@ export function usesStockInventory(productType: string | null | undefined, requi
   return Boolean(productType) && productType !== 'digital' && !usesBookingCapacity(productType, requiresBooking);
 }
 
-export function buildProductFormDefaults(initialData?: Partial<ProductCreate> & { id?: string; inventoryConfigured?: boolean; inventorySetupSingleEntry?: boolean }) {
+export function buildProductFormDefaults(initialData?: Partial<ProductCreate> & { id?: string; inventoryConfigured?: boolean; inventorySetupSingleEntry?: boolean; reviewStatus?: string; listingStatus?: string; soldElsewhere?: boolean }) {
   if (!initialData) {
     return {
       requiresBooking: false,
@@ -43,7 +43,8 @@ export function buildProductFormDefaults(initialData?: Partial<ProductCreate> & 
 
   const productType = initialData.productType ?? 'product';
   const requiresBooking = canProductRequireBooking(productType) ? Boolean(initialData.requiresBooking) : false;
-  const { id: _id, outletId: _outletId, inventoryConfigured: _inventoryConfigured, inventorySetupSingleEntry: _singleStockEntry, ...editableFields } = initialData;
+  // The form schema refuses fields it does not know, so facts about the listing never become form values.
+  const { id: _id, outletId: _outletId, inventoryConfigured: _inventoryConfigured, inventorySetupSingleEntry: _singleStockEntry, reviewStatus: _reviewStatus, listingStatus: _listingStatus, soldElsewhere: _soldElsewhere, ...editableFields } = initialData;
   return {
     ...editableFields,
     ...(initialData.inventoryConfigured === false ? { availableStock: undefined, lowStockThreshold: undefined } : {}),
@@ -55,6 +56,16 @@ export function buildProductFormDefaults(initialData?: Partial<ProductCreate> & 
     tags: Array.isArray(initialData.tags) ? initialData.tags.join(', ') : '',
     submissionMode: 'review' as const,
   };
+}
+
+// These decide together how a customer gets in, so one change sends them all.
+const ADMISSION_FIELDS = ['productType', 'requiresBooking', 'ticketEntryPolicy', 'ticketEntryLimit', 'ticketValidityDays'];
+
+/** Keeps the submitted values of the fields the vendor touched, plus how the form is submitted. */
+export function pickChangedFields<T extends Record<string, unknown>>(values: T, dirtyFields: Record<string, unknown>): Partial<T> {
+  const changesAdmission = ADMISSION_FIELDS.some((field) => dirtyFields[field]);
+  return Object.fromEntries(Object.entries(values).filter(([field]) => field === 'submissionMode'
+    || (ADMISSION_FIELDS.includes(field) ? changesAdmission : Boolean(dirtyFields[field])))) as Partial<T>;
 }
 
 export function normalizeProductTags(value: unknown): string[] {
@@ -103,4 +114,27 @@ export function validateProductReviewReadiness(input: ProductReviewReadinessInpu
   }
 
   return errors;
+}
+
+const REVIEW_STATES = ['draft', 'pending_review', 'change_requested', 'rejected'];
+
+/** A listing that is off sale because of its review says so, instead of looking switched off. */
+export function listingDisplayStatus(listing: { status: string; review_status?: string | null }): string {
+  return listing.status === 'inactive' && listing.review_status && REVIEW_STATES.includes(listing.review_status)
+    ? listing.review_status
+    : listing.status;
+}
+
+/** Values typed before the listing type changed stay in the form; what the chosen type hides must not block saving. */
+export function dropHiddenProductFields<T extends Record<string, unknown>>(values: T): T {
+  const productType = values.productType as string | undefined;
+  const requiresBooking = canProductRequireBooking(productType) && Boolean(values.requiresBooking);
+  return {
+    ...values,
+    ...(usesStockInventory(productType, requiresBooking) ? {} : { availableStock: undefined, lowStockThreshold: undefined }),
+    ...(requiresBooking ? {} : { defaultCapacity: undefined }),
+    ...(requiresBooking && values.ticketEntryPolicy !== 'single_entry' ? {} : { ticketEntryLimit: 1 }),
+    ...(requiresBooking && values.ticketEntryPolicy === 'multi_entry' ? {} : { ticketValidityDays: undefined }),
+    ...(productType === 'digital' ? {} : { digitalAssetUrl: undefined, digitalAssetName: undefined, digitalAssetType: undefined, digitalAssetSize: undefined }),
+  };
 }

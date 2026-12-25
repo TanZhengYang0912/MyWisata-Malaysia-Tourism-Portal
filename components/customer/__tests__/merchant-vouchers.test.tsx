@@ -5,6 +5,9 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string, options?: Record<string, unknown>) => (options ? `${key} ${Object.values(options).join(" ")}` : key), i18n: { resolvedLanguage: "en" } }) }));
 vi.mock("@/components/providers/action-feedback", () => ({ useActionFeedback: () => ({ showFeedback: vi.fn() }) }));
 
+vi.mock("@/components/providers/auth", () => ({ useAuth: () => ({ currentUser: null }) }));
+vi.mock("@/components/customer/use-customer-capability-gate", () => ({ useCustomerCapabilityGate: () => ({ openGate: vi.fn(), dialog: null }) }));
+
 import { MerchantVouchers } from "@/components/customer/merchant-vouchers";
 
 const voucher = { id: "a", code: "A", name: "Welcome", voucher_type: "fixed", discount_value: 5, min_spend: 30, valid_until: "2027-01-31T15:59:00Z" };

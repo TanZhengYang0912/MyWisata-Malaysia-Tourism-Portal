@@ -3,6 +3,7 @@ import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
 import { authorizeVendor } from '@/lib/vendor-authorization';
 import { canVendorOwnerReviewVoucher, getVendorReviewUpdate } from '@/lib/vendor/voucher-review';
 import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
+import { notifyManagerOfVoucherDecision } from '@/lib/vendor-notifications/voucher-review';
 
 interface Props { params: Promise<{ vendorId: string; voucherId: string }> }
 
@@ -10,7 +11,7 @@ const reviewSchema = z.object({
   version: z.string().datetime({ offset: true }),
   action: z.enum(['approve', 'reject']),
   note: z.string().trim().max(500).optional(),
-}).strict();
+}).strict().refine((data) => data.action !== 'reject' || Boolean(data.note), { message: 'Give the outlet manager a reason for the rejection.', path: ['note'] });
 
 export async function PATCH(request: Request, { params }: Props) {
   const { vendorId, voucherId } = await params;
@@ -48,5 +49,7 @@ export async function PATCH(request: Request, { params }: Props) {
     return apiFail('AUDIT_UNAVAILABLE', 'Could not confirm the review. Refresh before retrying.', 503);
   }
   revalidatePublicCatalogue({ promotions: true });
+  await notifyManagerOfVoucherDecision(db, vendorId, data)
+    .catch((noticeError) => console.error('[vouchers/review] manager notice failed', noticeError));
   return apiOk(data);
 }

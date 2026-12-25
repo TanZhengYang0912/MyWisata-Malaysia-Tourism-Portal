@@ -210,6 +210,25 @@ describe('ruleBasedVendorRevenueActions', () => {
     expect(actions.some((a) => a.productId === 'p-wellbooked')).toBe(true);
   });
 
+  it('writes the sentences and weekdays in the reader\'s language', () => {
+    const underbooked = SIGNALS_WITH_DATA.occupancy.underbooked[0];
+    const weekday = (locale: string) => new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 0, 4 + underbooked.weekday)));
+
+    const chinese = ruleBasedVendorRevenueActions(SIGNALS_WITH_DATA, 'zh');
+    const malay = ruleBasedVendorRevenueActions(SIGNALS_WITH_DATA, 'bm');
+
+    expect(chinese[0].message).toContain('请为');
+    expect(chinese[1].message).toContain(weekday('zh-CN'));
+    expect(malay[1].message).toContain(weekday('ms-MY'));
+    for (const action of [...chinese, ...malay]) expect(action.message).not.toMatch(/\b(booked|orders|reviews|Add)\b/);
+  });
+
+  it('asks for booking slots, not for listing details, when only slots are missing', () => {
+    const signals: VendorRevenueSignals = { ...NO_DATA_SIGNALS, listingQuality: { totalListings: 1, flagged: [{ productId: 'p1', productName: 'Tour', issues: ['no_available_slots'] }] } };
+
+    expect(ruleBasedVendorRevenueActions(signals)[0].message).toBe('Add open booking slots to Tour so customers can book it.');
+  });
+
   it('returns an empty list when nothing was flagged', () => {
     expect(ruleBasedVendorRevenueActions(NO_DATA_SIGNALS)).toEqual([]);
   });

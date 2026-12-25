@@ -22,6 +22,7 @@ import { NAV_FORWARD, PAGE_TRANSITION } from "@/lib/customer/page-transitions";
 import { GuestAccountEmptyState } from "@/components/customer/guest-account-empty-state";
 import { postLoginPath } from "@/lib/auth/guest-mode";
 import { identitySchema, bioSchema } from "@/lib/validation/profile-schemas";
+import { bioErrorKey } from "@/lib/profile/bio-error-key";
 import { PROFILE_BIO_MIN_LENGTH, PROFILE_BIO_MAX_LENGTH, unicodeCharLength } from "@/lib/verification/eligibility";
 import type { ProfileSummary } from "@/backend/core/types";
 import { AVATAR_MAX_BYTES, formatAvatarFileSize } from "@/lib/profile/avatar-validation";
@@ -31,6 +32,8 @@ import { computeAgeYears } from "@/lib/kyc/dob";
 import { getMalaysiaDateInputValue } from "@/lib/datetime/date-input";
 import { EMPTY_PERSONAL_DETAILS, type PersonalTravelDetails } from "@/lib/profile/travel-details";
 import { personalTravelDetailsSchema } from "@/lib/validation/travel-details";
+import { requestErrorMessage } from "@/lib/request-error-message";
+import { CloseAccountSection } from "@/components/profile/close-account-section";
 
 export default function ProfilePage() {
   const { currentUser } = useAuth();
@@ -60,7 +63,8 @@ function ProfileWizard({ userId }: { userId: string | null }) {
   const [countryCode, setCountryCode]   = useState<string | null>(currentUser?.country === "Malaysia" ? "MY" : null);
   const [dateOfBirth, setDateOfBirth]   = useState("");
   const [personalDetails, setPersonalDetails] = useState<PersonalTravelDetails | null>(null);
-  const [identityError, setIdentityError] = useState<string | null>(null);
+  const [identityError, setIdentityErrorState] = useState<{ field: "fullName" | "city" | "country" | "dateOfBirth" | null; message: string } | null>(null);
+  const setIdentityError = (message: string | null, field: "fullName" | "city" | "country" | "dateOfBirth" | null = null) => setIdentityErrorState(message ? { field, message } : null);
   const [identityBusy,  setIdentityBusy]  = useState(false);
   const [signingOut,    setSigningOut]    = useState(false);
 
@@ -159,10 +163,16 @@ function ProfileWizard({ userId }: { userId: string | null }) {
   // ── Identity handler ───────────────────────────────────────────────────────
   async function submitIdentity() {
     const parsed = identitySchema.safeParse({ fullName, city, country, cityId, countryCode });
-    if (!parsed.success) { setIdentityError(tCustomer("ui.profileWizard.fullNameValidation")); return; }
+    if (!parsed.success) {
+      const field = parsed.error.issues[0]?.path[0];
+      if (field === "fullName") setIdentityError(tCustomer("ui.profileWizard.fullNameValidation"), "fullName");
+      else if (field === "country" || field === "countryCode") setIdentityError(tCustomer("ui.profileWizard.countryValidation"), "country");
+      else setIdentityError(tCustomer("ui.profileWizard.cityValidation"), "city");
+      return;
+    }
     const normalizedDob = dateOfBirth.trim();
     if (!normalizedDob || !personalTravelDetailsSchema.shape.dateOfBirth.safeParse(normalizedDob).success) {
-      setIdentityError(tCustomer("ui.profileWizard.dateOfBirthRequired"));
+      setIdentityError(tCustomer(normalizedDob ? "ui.profileWizard.dateOfBirthInvalid" : "ui.profileWizard.dateOfBirthRequired"), "dateOfBirth");
       return;
     }
     setIdentityError(null);
@@ -184,7 +194,7 @@ function ProfileWizard({ userId }: { userId: string | null }) {
           body: JSON.stringify(parsed.data),
         });
         if (!res.ok) {
-          throw new Error(tCustomer("ui.profileWizard.saveDetails"));
+          throw new Error(tCustomer("ui.profileWizard.saveDetailsFailed"));
         }
         identitySaved = true;
       }
@@ -203,7 +213,7 @@ function ProfileWizard({ userId }: { userId: string | null }) {
           throw new Error(
             identitySaved
               ? tCustomer("ui.profileWizard.identitySavedDobFailed")
-              : tCustomer("ui.profileWizard.saveDetails"),
+              : tCustomer("ui.profileWizard.saveDetailsFailed"),
           );
         }
         const dobBody = await dobRes.json() as { data?: PersonalTravelDetails };
@@ -213,12 +223,12 @@ function ProfileWizard({ userId }: { userId: string | null }) {
       setSelectedStep("identity");
       const [, savedProfile] = await Promise.all([refreshUser(), loadProfile()]);
       if (!mounted.current) return;
-      if (!savedProfile) throw new Error("Profile refresh failed");
+      if (!savedProfile) throw new Error(tCustomer("ui.profileWizard.saveDetailsFailed"));
       advanceTo("avatar", savedProfile);
-      showFeedback("success", tCustomer("ui.profileWizard.saveDetails"));
+      showFeedback("success", tCustomer("ui.profileWizard.detailsSaved"));
     } catch (cause) {
       if (mounted.current) {
-        setIdentityError(cause instanceof Error ? cause.message : tCustomer("ui.profileWizard.saveDetails"));
+        setIdentityError(requestErrorMessage(cause, tCustomer("ui.profileWizard.saveDetailsFailed")));
       }
     } finally {
       if (mounted.current) setIdentityBusy(false);
@@ -255,14 +265,14 @@ function ProfileWizard({ userId }: { userId: string | null }) {
       setSelectedStep("avatar");
       const [, savedProfile] = result.changed ? await Promise.all([refreshUser(), loadProfile()]) : [undefined, profile];
       if (!mounted.current) return;
-      if (!savedProfile) throw new Error("Profile refresh failed");
+      if (!savedProfile) throw new Error(tCustomer("ui.profileWizard.saveDetailsFailed"));
       if (avatarPreview) URL.revokeObjectURL(avatarPreview);
       setAvatarFile(null);
       setAvatarPreview(null);
       advanceTo("bio", savedProfile);
-      showFeedback("success", tCustomer("ui.profileWizard.savePhoto"));
+      showFeedback("success", tCustomer("ui.profileWizard.photoSaved"));
     } catch (cause) {
-      const code = cause instanceof Error ? cause.message : "";
+      const code = requestErrorMessage(cause, "");
       const message = code === "UNAUTHORIZED" ? tCustomer("ui.profileWizard.avatarSessionExpired")
         : code === "INVALID_TYPE" ? tCustomer("ui.profileWizard.photoTypeValidation")
           : code === "INVALID_IMAGE" ? (avatarFile.size > AVATAR_MAX_BYTES
@@ -296,17 +306,17 @@ function ProfileWizard({ userId }: { userId: string | null }) {
         const body = await res.json().catch(() => ({}));
         throw new Error(body.error?.code === "PERSONAL_DATA_REMOVE"
           ? tCustomer("ui.profileWizard.privacyBlocked")
-          : tCustomer("ui.profileWizard.saveDetails"));
+          : tCustomer(bioErrorKey(body.error?.code) ?? "ui.profileWizard.saveDetailsFailed"));
       }
       if (!mounted.current) return;
       setSelectedStep("bio");
       const [, savedProfile] = await Promise.all([refreshUser(), loadProfile()]);
       if (!mounted.current) return;
-      if (!savedProfile) throw new Error("Profile refresh failed");
+      if (!savedProfile) throw new Error(tCustomer("ui.profileWizard.saveDetailsFailed"));
       advanceTo("bio", savedProfile);
-      showFeedback("success", tCustomer("ui.profileWizard.saveDetails"));
+      showFeedback("success", tCustomer("ui.profileWizard.detailsSaved"));
     } catch (cause) {
-      setBioError(cause instanceof Error ? cause.message : tCustomer("ui.profileWizard.saveDetails"));
+      setBioError(requestErrorMessage(cause, tCustomer("ui.profileWizard.saveDetailsFailed")));
     } finally {
       setBioBusy(false);
     }
@@ -413,12 +423,12 @@ function ProfileWizard({ userId }: { userId: string | null }) {
               onChange={(e) => { setFullName(e.target.value); setIdentityError(null); }}
               placeholder={tCustomer("ui.profileWizard.fullNamePlaceholder")}
               className="w-full px-3 py-2.5 text-sm rounded-xl border bg-background text-foreground outline-none focus:ring-2 focus:ring-primary/30"
-              style={{ borderColor: identityError ? "var(--destructive)" : "var(--border)" }}
+              style={{ borderColor: identityError?.field === "fullName" ? "var(--destructive)" : "var(--border)" }}
             />
           </CustomerField>
           <ProfileLocationFields
             value={{ city, country, cityId, countryCode }}
-            error={Boolean(identityError)}
+            error={identityError?.field === "city" || identityError?.field === "country" ? identityError.field : undefined}
             disabled={identityBusy}
             onChange={(location) => {
               setCity(location.city);
@@ -442,7 +452,7 @@ function ProfileWizard({ userId }: { userId: string | null }) {
               aria-label={tCustomer("ui.travelDetails.dateOfBirth")}
               onChange={(e) => { setDateOfBirth(e.target.value); setIdentityError(null); }}
               className="w-full px-3 py-2.5 text-sm rounded-xl border bg-background text-foreground outline-none focus:ring-2 focus:ring-primary/30"
-              style={{ borderColor: identityError ? "var(--destructive)" : "var(--border)" }}
+              style={{ borderColor: identityError?.field === "dateOfBirth" ? "var(--destructive)" : "var(--border)" }}
             />
             {identityAge !== null && (
               <p className="text-xs text-muted-foreground">
@@ -450,7 +460,7 @@ function ProfileWizard({ userId }: { userId: string | null }) {
               </p>
             )}
           </CustomerField>
-          {identityError && <p className="text-xs text-destructive">{identityError}</p>}
+          {identityError && <p role="alert" className="text-xs text-destructive">{identityError.message}</p>}
           <Button onClick={submitIdentity} disabled={identityBusy} className="w-full">
             {identityBusy && <Loader2 size={14} className="animate-spin mr-1.5" />}
             {identityBusy ? tCustomer("ui.preferencesEditor.saving") : tCustomer("ui.profileWizard.continue")}
@@ -518,6 +528,7 @@ function ProfileWizard({ userId }: { userId: string | null }) {
       )}
       </ViewTransition>
 
+      <CloseAccountSection />
       </CustomerPageShell>
     </>
   );

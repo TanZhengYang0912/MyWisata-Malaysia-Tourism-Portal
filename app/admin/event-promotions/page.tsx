@@ -16,6 +16,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { EventPromotionReview } from "@/components/admin/event-promotion-review";
 
 import { useVisibleReviewRefresh } from "@/hooks/use-visible-review-refresh";
+import { ReviewRefreshStatus } from "@/components/admin/review-refresh-status";
 
 interface AdminEventPromotion {
   id: string;
@@ -125,7 +126,7 @@ export default function AdminEventPromotionsPage() {
 
   return (
     <AdminPageShell>
-      <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground"><Button type="button" size="sm" variant="outline" onClick={reviewRefresh.refresh}>{t("actions.refresh")}</Button><span role="status">{reviewRefresh.hasRefreshError ? t("reviewRefresh.stale") : t("dashboard.lastRefreshed")} · {reviewRefresh.lastSuccessAt ? new Date(reviewRefresh.lastSuccessAt).toLocaleTimeString() : "—"}</span></div>
+      <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground"><Button type="button" size="sm" variant="outline" onClick={reviewRefresh.refresh}>{t("actions.refresh")}</Button><ReviewRefreshStatus refresh={reviewRefresh} /></div>
       <AdminPageHeader
         eyebrow={<><Megaphone size={18} /> {t("eventPromotions.eyebrow")}</>}
         title={t("eventPromotions.title")}

@@ -4,6 +4,8 @@ import { apiFail, apiOk } from '@/lib/validation/schemas';
 import { countCurrentCycleApprovals, type WithdrawalReviewDetail } from '@/lib/wallet/withdrawal-review';
 import { deriveWithdrawalAvailableActions } from '@/lib/wallet/withdrawal-capabilities';
 
+const PAYOUT_PROVIDER_NAMES: Record<string, string> = { tng_direct_credit: "Touch 'n Go", stripe_connect: 'Stripe Connect' };
+
 export const dynamic = 'force-dynamic';
 
 const EMPTY_REVIEW_SOURCES: WithdrawalReviewDetail['reviewSources'] = {
@@ -102,7 +104,7 @@ export async function GET(
   // Mask Stripe Connect account ID — show only last 8 chars for receipt reference.
   const rawConnectId = u.stripe_connect_account_id as string | null;
   const destinationLabel = r.destination_masked_ref as string | null
-    ? `${String(r.destination_provider ?? 'payout')} ${String(r.destination_masked_ref)}`
+    ? `${PAYOUT_PROVIDER_NAMES[String(r.destination_provider)] ?? 'Payout account'} ${String(r.destination_masked_ref)}`
     : rawConnectId
     ? `Stripe Connect ···${rawConnectId.slice(-8)}`
     : (r.destination_label as string | null) ?? 'Unknown';

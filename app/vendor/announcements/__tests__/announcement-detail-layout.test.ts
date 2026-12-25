@@ -19,7 +19,9 @@ describe('vendor announcement detail layout', () => {
     for (const page of [source, list]) {
       expect(page).toContain('const canOpenEvents = isVendorOwner || isEventVendor;');
       const links = page.split('/vendor/events/${').length - 1;
-      expect(page.split('{canOpenEvents && ').length - 1).toBe(links);
+      expect(links).toBeGreaterThan(0);
+      // Every "View event" text, link or label, needs the same check.
+      expect(page.split('{canOpenEvents && ').length).toBe(page.split("t('ui.announcements.viewEvent')").length);
     }
   });
 });

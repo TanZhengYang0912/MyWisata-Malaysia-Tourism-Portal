@@ -18,7 +18,7 @@ import { CUSTOMER_CAPABILITY } from "@/lib/auth/customer-capabilities";
 import { LocalizedContent } from "@/components/customer/localized-content";
 import { PhotoRatingBadge } from "@/components/customer/photo-rating-badge";
 import { ProductSaveButton } from "@/components/customer/product-save-button";
-import { getVendorProductTypeLabel, type VendorProductCardData } from "@/lib/customer/vendor-page";
+import { getVendorProductTypeLabelKey, type VendorProductCardData } from "@/lib/customer/vendor-page";
 import { toVendorCatalogueCard, type ProductCatalogueCardData } from "@/lib/customer/product-catalogue";
 import { localizeMalaysiaLocation } from "@/lib/i18n/malaysia-states";
 
@@ -66,7 +66,7 @@ function CatalogueProductCard({ listing: product, returnTo, source, onSponsoredC
   const wishlist = useOptionalWishlist();
   const href = buildProductPath(product.id, returnTo, product.pinnedOutletId ?? product.singleOutlet?.id, source);
   const typeKey = getOptionalDiscoveryCategoryLabelKey(product.productType);
-  const typeLabel = typeKey ? t(typeKey) : getVendorProductTypeLabel(product.productType);
+  const typeLabel = t(typeKey ?? getVendorProductTypeLabelKey(product.productType));
   const locationCount = product.openNowSummary?.totalOutletCount ?? product.sales.outletCount;
   const location = product.pinnedOutletName
     ? <CardLocation icon={<Store size={13} aria-hidden="true" />}>{product.pinnedOutletId ? <LocalizedContent entityType="outlet" entityId={product.pinnedOutletId} field="name" sourceText={product.pinnedOutletName} pollPending>{({ text }) => text}</LocalizedContent> : product.pinnedOutletName}</CardLocation>

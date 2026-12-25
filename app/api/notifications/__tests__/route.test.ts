@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { STAFF_NOTIFICATION_FILTERS } from '@/lib/notifications/scope';
 
 const mocks = vi.hoisted(() => ({ getUser: vi.fn(), getClaims: vi.fn(), from: vi.fn(), staffAccess: vi.fn() }));
 
@@ -23,7 +24,7 @@ describe('GET /api/notifications', () => {
     vi.clearAllMocks();
     mocks.getUser.mockResolvedValue({ data: { user: { id: userId } }, error: null });
     mocks.getClaims.mockResolvedValue({ data: { claims: { sub: userId } }, error: null });
-    mocks.staffAccess.mockResolvedValue(null);
+    mocks.staffAccess.mockResolvedValue({ response: null, filter: STAFF_NOTIFICATION_FILTERS['admin.withdrawal.approve'] });
     const query = {
       select: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
@@ -99,7 +100,7 @@ describe('GET /api/notifications', () => {
   });
 
   it('does not query staff notifications when staff authorization fails', async () => {
-    mocks.staffAccess.mockResolvedValue(Response.json({ error: 'staff verification required' }, { status: 403 }));
+    mocks.staffAccess.mockResolvedValue({ response: Response.json({ error: 'staff verification required' }, { status: 403 }) });
     const response = await GET(request('?scope=staff'));
     expect(response.status).toBe(403);
     expect(mocks.from).not.toHaveBeenCalled();

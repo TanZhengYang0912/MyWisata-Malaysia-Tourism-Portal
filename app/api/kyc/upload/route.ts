@@ -1,3 +1,4 @@
+import { KYC_ATTEMPT_LOST_AFTER_MS } from '@/lib/kyc/submission-attempt';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { apiFail, apiOk } from '@/lib/validation/schemas';
@@ -159,7 +160,9 @@ export async function POST(request: Request) {
     }
   }
   const { data: activeCases, error: availabilityError } = await service.from('kyc_submissions')
-    .select('id').eq('user_id', user.id).in('status', ['draft', 'pending']).limit(1);
+    .select('id').eq('user_id', user.id)
+    // An interrupted attempt older than this is retired by begin_kyc_submission, so it must not lock the customer out.
+    .or(`status.eq.pending,and(status.eq.draft,created_at.gt.${new Date(Date.now() - KYC_ATTEMPT_LOST_AFTER_MS).toISOString()})`).limit(1);
   if (availabilityError || !Array.isArray(activeCases)) return apiFail('KYC_UNAVAILABLE', 'KYC submission is temporarily unavailable', 503);
   const activeIsSameOperation = activeCases.length === 1
     && existingOperation?.state === 'processing'

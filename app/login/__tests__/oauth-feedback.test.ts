@@ -7,6 +7,7 @@ describe("OAuth login feedback", () => {
     const page = readFileSync(resolve(process.cwd(), "app/login/page.tsx"), "utf8");
 
     expect(page).toContain('queryError === "oauth"');
-    expect(page).toContain("Google sign-in could not be completed");
+    expect(page).toContain('tAuth("signIn.oauthFailed")');
+    expect(page).toContain('tAuth("signIn.linkExpired")');
   });
 });

@@ -1,6 +1,7 @@
 import {
   getCachedComputedActivities,
   getCachedPublicPromotionCampaigns,
+  getCachedFeaturedEventPromotions,
   getCachedHomeEventCards,
   getCachedSponsoredPlacements,
 } from "@/lib/cache/catalogue-cache";
@@ -31,11 +32,12 @@ export default async function CustomerHomePage() {
     (rows) => ((rows ?? []) as HomeEventCardRow[]).map(homeCardFromRow),
     (error: unknown) => { log("warn", "[home] home event cards unavailable", { error: error instanceof Error ? error.message : String(error) }); return []; },
   );
-  const [activities, { campaigns: publicCampaigns, error: campaignUnavailable }, placementRows, homeCards] = await Promise.all([
+  const [activities, { campaigns: publicCampaigns, error: campaignUnavailable }, placementRows, homeCards, eventPromotions] = await Promise.all([
     activitiesPromise,
     campaignsPromise,
     getCachedSponsoredPlacements().catch(() => null),
     homeCardsPromise,
+    getCachedFeaturedEventPromotions().catch((error: unknown) => { log("warn", "[home] shop event promotions unavailable", { error: error instanceof Error ? error.message : String(error) }); return []; }),
   ]);
   const placements = ((placementRows ?? []) as Array<{
     id: string;
@@ -73,5 +75,5 @@ export default async function CustomerHomePage() {
 
   const stateEventCounts = countEventsByStateName(publicCampaigns, today);
 
-  return <CustomerHomeClient stateEventCounts={stateEventCounts} destinationStates={destinationStates} highlightItems={highlightItems} campaigns={heroEvents} campaignUnavailable={campaignUnavailable} />;
+  return <CustomerHomeClient stateEventCounts={stateEventCounts} destinationStates={destinationStates} highlightItems={highlightItems} eventPromotions={eventPromotions} campaigns={heroEvents} campaignUnavailable={campaignUnavailable} />;
 }

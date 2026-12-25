@@ -5,17 +5,19 @@ import { useState, useEffect, type ReactNode } from 'react';
 import { CloseIcon } from '@solar-icons/react/linear/close';
 import { StarsMinimalisticIcon } from '@solar-icons/react/linear/stars-minimalistic';
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { vendorFormResolver } from '@/lib/validation/form-messages';
 import { z } from 'zod';
 import { voucherCreateSchema } from '@/lib/validation/vendor-schemas';
 import { Button } from '@/components/ui/button';
 import { useActionFeedback } from '@/components/providers/action-feedback';
+import { fetchAllPages } from '@/lib/export-csv';
 import { localDateTimeToIso, optionalNumber, optionalSelect } from '@/lib/vendor/voucher-form-values';
 import ActionConfirmationDialog from '@/components/vendor/action-confirmation-dialog';
 import { useTranslation } from 'react-i18next';
 import { formatMYR, formatNumber } from '@/lib/i18n/format';
 import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
 import { getMalaysiaDateTimeRangeDefaults } from '@/lib/datetime/date-input';
+import { requestErrorMessage } from '@/lib/request-error-message';
 
 interface Props {
   vendorId: string;
@@ -81,7 +83,7 @@ export default function VoucherForm({
   const [confirming, setConfirming] = useState(false);
   const validityDefaults = getMalaysiaDateTimeRangeDefaults();
   const { register, handleSubmit, watch, setValue, setError, formState: { errors, isSubmitting } } = useForm<VoucherFormInput, unknown, VoucherFormData>({
-    resolver: zodResolver(voucherCreateSchema),
+    resolver: vendorFormResolver(voucherCreateSchema, t),
     defaultValues: {
       voucherType: 'fixed',
       minSpend: undefined,
@@ -105,19 +107,19 @@ export default function VoucherForm({
   useEffect(() => {
     Promise.all([
       fetch(`/api/vendors/${vendorId}/outlets?page=1&pageSize=100&sort=name`, { cache: 'no-store' }),
-      fetch(`/api/vendors/${vendorId}/products?page=1&pageSize=24&sort=name`, { cache: 'no-store' }),
-    ]).then(async ([outletResponse, productResponse]) => {
-      const [outletPayload, productPayload] = await Promise.all([outletResponse.json(), productResponse.json()]);
+      fetchAllPages<{ id: string; name: string }>(`/api/vendors/${vendorId}/products`, new URLSearchParams({ view: 'listing_metadata', status: 'active', sort: 'name' })),
+    ]).then(async ([outletResponse, activeProducts]) => {
+      const outletPayload = await outletResponse.json();
       if (!outletResponse.ok) throw new Error(outletPayload.error?.message || t('ui.vouchers.loadOutletsFailed'));
-      if (!productResponse.ok) throw new Error(productPayload.error?.message || t('ui.vouchers.loadProductsFailed'));
       setOutlets(outletPayload.data?.items ?? []);
-      setProducts(productPayload.data?.items ?? []);
-    }).catch((error) => setServerError(error instanceof Error ? error.message : t('ui.vouchers.loadOptionsFailed')));
+      setProducts(activeProducts);
+    }).catch((error) => setServerError(error instanceof Error && error.message !== 'export_failed' ? error.message : t('ui.vouchers.loadOptionsFailed')));
   }, [t, vendorId]);
 
   useEffect(() => {
-    if (isOutletManager && initialOutletId) setValue('outletId', initialOutletId, { shouldValidate: true });
-  }, [initialOutletId, isOutletManager, setValue]);
+    // The owner's select shows "All outlets" when its value is set before the outlet options exist.
+    if (initialOutletId && (isOutletManager || outlets.length)) setValue('outletId', initialOutletId, { shouldValidate: true });
+  }, [initialOutletId, isOutletManager, outlets, setValue]);
 
   async function generateCode() {
     setGeneratingCode(true);
@@ -128,7 +130,7 @@ export default function VoucherForm({
       setValue('code', payload.data.code, { shouldDirty: true, shouldValidate: true });
       showFeedback('success', t('voucher.form.codeGenerated'));
     } catch (error) {
-      const message = error instanceof Error ? error.message : t('voucher.form.generateCodeFailed');
+      const message = requestErrorMessage(error, t('voucher.form.generateCodeFailed'));
       setServerError(message);
       showFeedback('error', message);
     } finally {
@@ -160,14 +162,18 @@ export default function VoucherForm({
             setError(field as keyof VoucherFormInput, { type: 'server', message: messages[0] });
           }
         });
+        if (result.error?.code === 'CODE_TAKEN') setError('code', { type: 'server', message });
         setServerError(message);
         showFeedback('error', message);
+        // Close the confirmation so the message and the field it names are visible.
+        setPendingData(null);
         return;
       }
       showFeedback('success', t(isOutletManager ? 'ui.vouchers.awaitingVendorApproval' : 'voucher.form.created'));
       setPendingData(null);
       onSuccess?.();
     } catch {
+      setPendingData(null);
       setServerError(t('voucher.form.network'));
       showFeedback('error', t('voucher.form.saveRetry'));
     } finally {
@@ -184,6 +190,8 @@ export default function VoucherForm({
     showFeedback('error', t('voucher.form.fixFields'));
   }
 
+  // "Fix the highlighted fields" is out of date once nothing is highlighted any more.
+  const visibleError = serverError === t('voucher.form.fixFields') && Object.keys(errors).length === 0 ? null : serverError;
   // eslint-disable-next-line react-hooks/incompatible-library
   const voucherType = watch('voucherType');
   const discountValue = watch('discountValue');
@@ -264,9 +272,9 @@ export default function VoucherForm({
       )}
 
       <div className={embedded ? 'min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6' : 'space-y-6'}>
-        {serverError && (
+        {visibleError && (
           <div className="rounded-xl border border-destructive/25 bg-destructive/[0.06] px-4 py-3 text-sm text-destructive" role="alert">
-            {serverError}
+            {visibleError}
           </div>
         )}
 

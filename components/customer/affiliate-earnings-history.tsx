@@ -7,11 +7,12 @@ import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/shared/pagination";
 import { useActionFeedback } from "@/components/providers/action-feedback";
 import { SeeMoreLink } from "@/components/customer/see-more-link";
+import { useAuth } from "@/components/providers/auth";
 import { useCustomerCapabilityGate } from "@/components/customer/use-customer-capability-gate";
 import { rangeCutoffIso, type EarningsExportRange } from "@/lib/affiliate/earnings-range";
 import type { AffiliateCommission } from "@/lib/affiliate/stats";
 import type { AffiliateEarningsPage } from "@/lib/affiliate/earnings-history";
-import { formatMYR } from "@/lib/i18n/format";
+import { formatMYR, displayDateLocale } from "@/lib/i18n/format";
 
 /**
  * Affiliate earnings history with a period filter and CSV download. The period
@@ -30,7 +31,9 @@ export function AffiliateEarningsHistory({
   limit?: number;
   viewAllHref?: string;
 }) {
-  const { t: tCustomer } = useTranslation("customer");
+  const { t: tCustomer, i18n } = useTranslation("customer");
+  const { capabilities } = useAuth();
+  const canLoadHistory = capabilities["affiliate.earn_commission"].allowed;
   const gate = useCustomerCapabilityGate();
   const { showFeedback } = useActionFeedback();
   const [range, setRange] = useState<EarningsExportRange>("all");
@@ -43,6 +46,7 @@ export function AffiliateEarningsHistory({
   const snapshotCutoffRef = useRef<string | null>(null);
 
   useEffect(() => {
+    if (!canLoadHistory) return;
     let active = true;
     const params = new URLSearchParams({ range, pageSize: "10" });
     if (snapshotCutoffRef.current) params.set("snapshotCutoff", snapshotCutoffRef.current);
@@ -62,7 +66,7 @@ export function AffiliateEarningsHistory({
       .catch(() => { if (active) setHistoryUnavailable(true); })
       .finally(() => { if (active) setHistoryLoading(false); });
     return () => { active = false; };
-  }, [limit, range, cursor]);
+  }, [canLoadHistory, limit, range, cursor]);
 
   // `commissions` arrive newest first (lib/affiliate/stats.ts), so a slice is "the latest N".
   const cutoff = historyPage ? null : rangeCutoffIso(range);
@@ -165,7 +169,7 @@ export function AffiliateEarningsHistory({
         </p>
       ) : null}
       <div className="divide-y divide-slate-100 dark:divide-border">
-        {!historyPage && !historyUnavailable ? (
+        {canLoadHistory && !historyPage && !historyUnavailable ? (
           <p className="px-5 py-8 text-center text-sm text-muted-foreground">{tCustomer("ui.loading")}</p>
         ) : historyUnavailable ? (
           <p role="alert" className="px-5 py-8 text-center text-sm text-muted-foreground">{tCustomer("strictMigration.affiliate.earnings.exportFailed")}</p>
@@ -179,7 +183,7 @@ export function AffiliateEarningsHistory({
               <div className="min-w-0">
                 <p className="break-words whitespace-normal text-sm font-medium text-foreground">{c.productName ?? tCustomer("strictMigration.affiliate.earnings.referral")}</p>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  {new Date(c.createdAt).toLocaleDateString()}
+                  {new Date(c.createdAt).toLocaleDateString(displayDateLocale(i18n?.language))}
                   {c.orderAmount !== null && ` · ${tCustomer("strictMigration.affiliate.earnings.order", { amount: formatMYR(c.orderAmount) })}`} · {tCustomer("strictMigration.affiliate.rate", { percent: (c.rate * 100).toFixed(0) })}
                 </p>
                 <p className="mt-0.5 text-xs text-muted-foreground">

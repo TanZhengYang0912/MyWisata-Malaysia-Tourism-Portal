@@ -8,6 +8,7 @@ import { CloseIcon } from "@solar-icons/react/linear/close";
 import { GalleryAddIcon } from "@solar-icons/react/linear/gallery-add";
 import { RefreshIcon } from "@solar-icons/react/linear/refresh";
 import { CheckCircleIcon } from "@solar-icons/react/bold/check-circle";
+import { requestErrorMessage } from "@/lib/request-error-message";
 
 interface ShopMediaPickerModalProps {
   open: boolean;
@@ -84,7 +85,7 @@ export function ShopMediaPickerModal({
       onSelect({ url: payload.data.url });
       onClose();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Upload failed");
+      setError(requestErrorMessage(reason, "Upload failed"));
     } finally {
       setUploading(false);
     }

@@ -19,6 +19,7 @@
 // earned". Deliberately NOT "confirmed only": that would make this and the
 // admin view disagree about a number both already expose under the same name.
 
+import { readAllRows } from '@/lib/supabase/read-all';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { add } from '@/lib/money';
 
@@ -70,26 +71,33 @@ export interface UserRank {
   topPeers: LeaderboardPeer[];
 }
 
+type AttributionWithClick = {
+  click_id: string;
+  commission_amount: number;
+  status: string;
+  affiliate_clicks: { link_id: string } | { link_id: string }[] | null;
+};
+
 /** The user-facing "this month" rank — same rankByCommission() the admin leaderboard uses, scoped to the last 30 days. */
 export async function getUserRank(service: SupabaseClient, userId: string): Promise<UserRank> {
   const windowStart = new Date(Date.now() - RANK_WINDOW_DAYS * 86_400_000).toISOString();
 
-  const [{ data: linksData }, { data: clicksData }] = await Promise.all([
-    service.from('affiliate_links').select('id, user_id, affiliate_code'),
-    service.from('affiliate_clicks').select('id, link_id'),
+  // Only clicks that led to a commission matter, so they are read through the attribution, never all of them.
+  const [{ data: linksData }, { data: attributionsData }] = await Promise.all([
+    readAllRows<{ id: string; user_id: string; affiliate_code: string }>((from, to) => service
+      .from('affiliate_links').select('id, user_id, affiliate_code').order('id').range(from, to)),
+    readAllRows<AttributionWithClick>((from, to) => service
+      .from('affiliate_attributions')
+      .select('click_id, commission_amount, status, affiliate_clicks!inner(link_id)')
+      .gte('created_at', windowStart)
+      .order('id')
+      .range(from, to)),
   ]);
   const links = linksData ?? [];
-  const clicks = clicksData ?? [];
-  const clickToLink = new Map(clicks.map((c) => [c.id, c.link_id]));
-  const clickIds = clicks.map((c) => c.id);
-
-  const { data: attributionsData } = clickIds.length
-    ? await service
-        .from('affiliate_attributions')
-        .select('click_id, commission_amount, status')
-        .in('click_id', clickIds)
-        .gte('created_at', windowStart)
-    : { data: [] as { click_id: string; commission_amount: number; status: string }[] };
+  const clickToLink = new Map((attributionsData ?? []).flatMap((row) => {
+    const click = Array.isArray(row.affiliate_clicks) ? row.affiliate_clicks[0] : row.affiliate_clicks;
+    return click ? [[row.click_id, click.link_id] as const] : [];
+  }));
 
   const ranked = rankByCommission(links, attributionsData ?? [], clickToLink);
   const earners = ranked.filter((e) => e.commission > 0);

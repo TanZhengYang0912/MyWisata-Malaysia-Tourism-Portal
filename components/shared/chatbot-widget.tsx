@@ -47,11 +47,11 @@ import type { ChatListing, RefundProposal } from "@/lib/chatbot/agent";
 // CLAUDE-VOICE-INPUT.md Part 2. Friendly copy per error kind — never a raw
 // error/exception reaching this UI (the hook itself already guarantees
 // that; this is just the last-mile string).
-const SPEECH_ERROR_TEXT: Record<SpeechInputErrorKind, string> = {
-  "permission-denied": "Microphone access needed",
-  "no-speech": "Didn't catch that — try again",
-  network: "Voice input needs a connection",
-  unknown: "Voice input isn't available right now",
+const SPEECH_ERROR_KEY: Record<SpeechInputErrorKind, string> = {
+  "permission-denied": "ui.support.voice.errors.permissionDenied",
+  "no-speech": "ui.support.voice.errors.noSpeech",
+  network: "ui.support.voice.errors.network",
+  unknown: "ui.support.voice.errors.unknown",
 };
 
 // Display labels for the KB's own `category` values (the live set today:
@@ -441,7 +441,7 @@ function CustomerChatbotWidget({ hideLauncherOnMobile = false }: { hideLauncherO
             {selected?.kind === "vendor" && currentUser ? (
               <ChatWidgetVendorThread threadId={selected.threadId} currentUserId={currentUser.id} onBack={() => selectChat(null)} />
             ) : selected?.kind === "support" ? (
-              <div className="flex min-h-0 flex-1 flex-col">
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                 <button onClick={() => selectChat(null)} className="flex items-center gap-1.5 border-b border-border px-3 py-2 text-xs font-semibold text-muted-foreground transition hover:text-foreground sm:hidden">
                   <ChevronLeft size={14} /> {t("actions.back")}
                 </button>
@@ -649,7 +649,7 @@ function CustomerChatbotWidget({ hideLauncherOnMobile = false }: { hideLauncherO
                     </button>
                   </div>
                 )}
-                {speech.error && <p className="px-3 pt-1.5 text-[0.6875rem] text-destructive border-t border-border">{SPEECH_ERROR_TEXT[speech.error]}</p>}
+                {speech.error && <p className="px-3 pt-1.5 text-[0.6875rem] text-destructive border-t border-border">{tCustomer(SPEECH_ERROR_KEY[speech.error])}</p>}
                 <div className={`flex items-center gap-2 px-3 py-3 ${speech.error ? "" : "border-t border-border"}`}>
                   <input
                     ref={inputRef}

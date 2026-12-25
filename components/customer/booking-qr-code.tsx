@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { displayDateLocale } from "@/lib/i18n/format";
 import { CheckCircle2, Expand } from "lucide-react";
 import Image from "next/image";
 import QRCode from "qrcode";
@@ -37,7 +38,7 @@ export function BookingQrCode({
   refreshManagedByParent = false,
   className,
 }: BookingQrCodeProps) {
-  const { t } = useTranslation("customer");
+  const { t, i18n } = useTranslation("customer");
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [error, setError] = useState(false);
   const [refreshedPass, setRefreshedPass] = useState<{
@@ -213,7 +214,7 @@ export function BookingQrCode({
             </span>
             {policy === "multi_entry" && liveValidUntil && (
               <span className="text-[10px] text-muted-foreground">
-                {t("ui.booking.passExpires", { date: new Date(liveValidUntil).toLocaleDateString() })}
+                {t("ui.booking.passExpires", { date: new Date(liveValidUntil).toLocaleDateString(displayDateLocale(i18n?.language)) })}
               </span>
             )}
           </div>

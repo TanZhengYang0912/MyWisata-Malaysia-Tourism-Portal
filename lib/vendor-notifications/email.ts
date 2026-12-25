@@ -16,6 +16,7 @@ export type VendorEmailEnqueueInput = {
   occurredAt: string;
   actionPath?: VendorEmailActionPath | null;
   accountStatus?: VendorAccountEmailStatus | null;
+  amountRm?: number;
 };
 
 export async function enqueueVendorEmail(input: VendorEmailEnqueueInput): Promise<void> {

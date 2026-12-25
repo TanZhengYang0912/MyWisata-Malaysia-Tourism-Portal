@@ -49,6 +49,9 @@ function query(table: string, read: (filters: Record<string, unknown>) => unknow
     eq: (key: string, value: unknown) => { filters[key] = value; return chain; },
     or: () => chain,
     in: () => chain,
+    neq: () => chain,
+    not: () => chain,
+    is: () => chain,
     order: () => chain,
     insert: write('insert'),
     update: write('update'),
@@ -164,7 +167,7 @@ describe('owner listing content', () => {
 
   it('really clears a description, tags and cover', async () => {
     expect((await patch({ description: '', tags: [], coverUrl: '' })).status).toBe(200);
-    expect(writes.map((write) => write.values)).toEqual([{ description: '', tags: [], cover_url: null }]);
+    expect(writes.map((write) => write.values)).toEqual([{ description: null, tags: [], cover_url: null }]);
   });
 
   it('answers 409 and adds no photo when the listing changed meanwhile', async () => {

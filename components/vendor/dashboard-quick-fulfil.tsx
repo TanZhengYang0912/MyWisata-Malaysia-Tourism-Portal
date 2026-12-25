@@ -18,7 +18,7 @@ import type { DashboardPendingItem } from '@/lib/vendor-dashboard';
  * without leaving the dashboard. Every action goes through the existing fulfil API (server-side vendor,
  * outlet and state checks); a successful action refreshes the dashboard, so the list and counts update.
  */
-export default function DashboardQuickFulfil({ vendorId, items, className, children }: { vendorId: string; items: DashboardPendingItem[]; className?: string; children: ReactNode }) {
+export default function DashboardQuickFulfil({ vendorId, items, totalItems = items.length, className, children }: { vendorId: string; items: DashboardPendingItem[]; totalItems?: number; className?: string; children: ReactNode }) {
   const { t, i18n } = useTranslation('vendor');
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
   const [open, setOpen] = useState(false);
@@ -106,6 +106,11 @@ export default function DashboardQuickFulfil({ vendorId, items, className, child
           </div>
 
           <div className="shrink-0 border-t border-border/60 bg-card/95 px-6 py-4">
+            {totalItems > items.length && (
+              <p className="mb-3 text-center text-xs text-muted-foreground">
+                {t('ui.dashboard.home.oldestItemsShown', { shown: formatNumber(items.length, locale), total: formatNumber(totalItems, locale) })}
+              </p>
+            )}
             <Link
               href="/vendor/orders"
               onClick={() => handleOpenChange(false)}

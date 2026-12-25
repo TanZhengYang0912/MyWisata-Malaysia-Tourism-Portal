@@ -182,7 +182,8 @@ function makeDb(
   return {
     from(table: string) {
       const tableRows = table === "products" ? productRows : table === "outlets" ? outletRows : options.metrics ?? [];
-      let rows = [...tableRows];
+      // Listings belong to an approved vendor unless a test says otherwise.
+      let rows: unknown[] = table === "products" ? tableRows.map((row) => ({ vendors: { status: "approved" }, ...(row as object) })) : [...tableRows];
       let includesDetails = false;
       const builder: Record<string, unknown> = {
         select: (columns?: string) => {
@@ -198,7 +199,8 @@ function makeDb(
         },
         eq: (column: string, value: unknown) => {
           if (table === "products") {
-            rows = rows.filter((row) => (row as Record<string, unknown>)[column] === value);
+            // "vendors.status" filters on the embedded vendor, as PostgREST does.
+            rows = rows.filter((row) => column.split(".").reduce<unknown>((field, key) => (field as Record<string, unknown> | null)?.[key], row) === value);
           }
           return builder;
         },
@@ -231,6 +233,16 @@ function makeDb(
 }
 
 describe("searchActivities discovery filters", () => {
+  it("leaves out the listings of a suspended vendor", async () => {
+    const [first, ...others] = PRODUCTS;
+    const products = [{ ...first, vendors: { status: "suspended" } }, ...others];
+
+    const ids = (await searchActivities({}, makeDb(OUTLETS, products))).map((item) => item.id);
+
+    expect(ids).not.toContain(first.id);
+    expect(ids.length).toBeGreaterThan(0);
+  });
+
   it("keeps only free activities", async () => {
     expect((await searchActivities({ freeOnly: true }, makeDb())).map((item) => item.id)).toEqual(["free-bookable"]);
   });

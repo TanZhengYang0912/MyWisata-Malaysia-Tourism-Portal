@@ -101,4 +101,18 @@ describe('manual passport confirmation', () => {
       p_liveness_verified: true,
     }));
   });
+
+  it('refuses a different number or name at once, before the second reviewer is involved', async () => {
+    const applicant = { user_id: 'owner', document_type: 'passport', review_version: 7, ic_hash: 'a'.repeat(64), legal_name_snapshot: 'Li  Wei Ming' };
+    single.mockResolvedValue({ data: applicant, error: null });
+    expect((await POST(request({ ...payload, passport }))).status).toBe(200);
+    service.rpc.mockClear();
+    for (const change of [{ ic_hash: 'b'.repeat(64) }, { legal_name_snapshot: 'Someone Else' }]) {
+      single.mockResolvedValue({ data: { ...applicant, ...change }, error: null });
+      const response = await POST(request({ ...payload, passport }));
+      expect(response.status).toBe(422);
+      expect((await response.json()).error.code).toBe('IDENTITY_MISMATCH');
+    }
+    expect(service.rpc).not.toHaveBeenCalled();
+  });
 });

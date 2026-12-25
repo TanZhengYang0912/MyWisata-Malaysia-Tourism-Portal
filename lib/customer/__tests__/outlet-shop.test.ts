@@ -165,6 +165,17 @@ describe('outlet-scoped purchase data', () => {
     expect(getSelectedOutletStock(sharedProduct, 'outlet-b')).toBe(0);
     expect(getSelectedOutletStock(sharedProduct, 'outlet-a')).not.toBe(12);
   });
+
+  it('reports the chosen variant, so a sold-out size is not covered by another size', () => {
+    const product = {
+      outletId: 'outlet-a', availableStock: 7, requiresBooking: false,
+      stockByOutlet: { 'outlet-a': 7 },
+      stockByVariant: { 'outlet-a': { small: 7, large: 0 } },
+    };
+    expect(getSelectedOutletStock(product, 'outlet-a', 'large')).toBe(0);
+    expect(getSelectedOutletStock(product, 'outlet-a', 'small')).toBe(7);
+    expect(getSelectedOutletStock(product, 'outlet-a')).toBe(7);
+  });
 });
 
 describe('public outlet shop content', () => {

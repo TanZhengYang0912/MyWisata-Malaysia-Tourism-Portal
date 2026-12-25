@@ -8,6 +8,7 @@ import { moderateWalletAction } from '@/lib/wallet/moderation-guard';
 import { requestIp } from '@/lib/wallet/request-ip';
 import { walletReasonSchema } from '@/lib/validation/wallet-reason-schemas';
 import { apiFail, apiOk, parseBody, databaseUuidSchema } from '@/lib/validation/schemas';
+import { notifyApprovedVendorsForWithdrawal } from '@/lib/payouts/notify-vendor';
 
 export const dynamic = 'force-dynamic';
 
@@ -97,6 +98,11 @@ export async function POST(
     amountRm: result.amount_rm,
   });
   if (!execution.ok) return execution.response;
+  await notifyApprovedVendorsForWithdrawal({
+    userId: result.user_id, eventKeyPrefix: `vendor_payout_approved:${withdrawalId}`, type: 'vendor_payout_approved', status: 'approved',
+    title: 'Withdrawal approved — payout in progress', body: 'Your withdrawal has been approved and will be transferred to your selected payout destination shortly.',
+    reference: withdrawalId, amountRm: Number(result.amount_rm), logTag: 'withdrawal-approve', email: false,
+  });
   scheduleEmailDelivery();
   const { callbackJobId, callbackAvailableAt, ...publicResult } = execution.data;
   if (callbackJobId && callbackAvailableAt) {

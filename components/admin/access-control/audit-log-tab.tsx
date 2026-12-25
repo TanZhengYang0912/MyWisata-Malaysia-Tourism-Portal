@@ -19,8 +19,9 @@ import { buildAccessControlQuery, errorMessage, focusTargetForAuditEvent } from 
 import type { ApiEnvelope, AuditFocus, AuditRecord, EntityFocus, PageResult } from "@/components/admin/access-control/types";
 import { getMalaysiaDateRangeDefaults } from "@/lib/datetime/date-input";
 import { isInvalidMalaysiaDateRange, malaysiaCalendarDateToIso } from "@/lib/datetime/malaysia";
-import { formatDateTime } from "@/lib/i18n/format";
+import { adminDateTime } from "@/lib/admin/date";
 import { isAppLocale } from "@/lib/i18n/locale";
+import { DATABASE_UUID_REGEX } from "@/lib/validation/uuid";
 
 const PAGE_SIZE = 25;
 const CAPABILITIES = ["", "platform.browse", "commerce.booking", "commerce.purchase", "commerce.checkout", "ai.basic_recommendation", "recommendation.submit", "affiliate.limited", "affiliate.full", "affiliate.earn_commission", "wallet.request_withdrawal", "wallet.approve_withdrawal"];
@@ -64,7 +65,16 @@ export function AuditLogTab({ focus, onViewEntity }: { focus: AuditFocus | null;
     const requestSeq = ++requestSeqRef.current;
     if (invalidDateRange) {
       abortControllerRef.current = null;
-      setError(tRef.current("accessControl.errors.invalidAuditDateRange"));
+      // The date-range notice below already says this; do not repeat it here.
+      setError("");
+      setLoading(false);
+      return;
+    }
+    const actor = debouncedFilters.actorId.trim();
+    if (actor && !DATABASE_UUID_REGEX.test(actor)) {
+      abortControllerRef.current = null;
+      setResult({ items: [], page: 1, pageSize: PAGE_SIZE, total: 0, totalPages: 0 });
+      setError(tRef.current("accessControl.errors.invalidActorId"));
       setLoading(false);
       return;
     }
@@ -87,7 +97,7 @@ export function AuditLogTab({ focus, onViewEntity }: { focus: AuditFocus | null;
         setLoading(false);
       }
     }
-  }, [focusEventId, invalidDateRange, query]);
+  }, [debouncedFilters.actorId, focusEventId, invalidDateRange, query]);
   useEffect(() => {
     const timeoutId = setTimeout(() => { void load(); }, 0);
     return () => {
@@ -250,5 +260,5 @@ function auditValueLabel(t: (key: string) => string, value: AuditChangeValue | u
 }
 function AuditPayload({ title, value }: { title: string; value: Record<string, unknown> | null }) { return <div className="rounded-xl border border-border bg-card p-3"><h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</h4><pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap break-all text-xs text-foreground">{value ? JSON.stringify(value, null, 2) : "—"}</pre></div>; }
 function field(value: Record<string, unknown> | null, key: string) { return value && typeof value[key] === "string" ? value[key] as string : null; }
-function formatDate(value: string, locale: "en" | "ms" | "zh-CN") { const timestamp = Date.parse(value); return Number.isFinite(timestamp) ? `${formatDateTime(timestamp, locale, { timeZone: "Asia/Kuala_Lumpur" })} MYT` : value; }
+function formatDate(value: string, locale: "en" | "ms" | "zh-CN") { const timestamp = Date.parse(value); return Number.isFinite(timestamp) ? `${adminDateTime(timestamp, locale)} MYT` : value; }
 function State({ text }: { text: string }) { return <div className="px-5 py-12 text-center text-sm text-muted-foreground">{text}</div>; }

@@ -115,7 +115,7 @@ export async function settleSimulatorEvent(
       eventKey: `order:paid:${result.order_id}`,
       type: 'vendor_order_created',
       title: 'New order received',
-      body: `Order ${result.order_id} has been paid and is ready for fulfilment.`,
+      body: (orderReference) => `Order ${orderReference} has been paid and is ready for fulfilment.`,
       email: true,
     }).catch((notificationError) => {
       console.error('[payment-simulator] vendor order event failed', notificationError);

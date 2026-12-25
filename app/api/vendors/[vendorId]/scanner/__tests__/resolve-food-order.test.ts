@@ -37,14 +37,32 @@ function bookingQuery(data: Record<string, unknown>) {
   return builder;
 }
 
+function refundsQuery(rows: Array<{ order_id: string }>) {
+  const chain = { select: () => chain, in: () => chain, then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data: rows, error: null }).then(resolve) };
+  return chain;
+}
+
 describe("vendor scanner food order resolution", () => {
   let ticketPass: { id: string; policy: string; entry_limit: number; entries_used: number; status: string; valid_from: string | null; valid_until: string | null };
   let ticketSlotStartsAt: string | null;
+  let activeRefunds: Array<{ order_id: string }>;
+
+  function scanTicket() {
+    const bookingId = "55555555-5555-4555-8555-555555555555";
+    const passToken = signTicketPassToken({ passId: ticketPass.id, bookingId, outletId: ids.outlet, issuedAt: Date.now() });
+    return POST(new Request("http://localhost", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ outletId: ids.outlet, rawValue: "http://localhost/customer/bookings/" + bookingId + "?t=" + passToken }),
+    }), { params: Promise.resolve({ vendorId: ids.vendor }) });
+  }
+
   let ticketBookingStatus: string;
   let ticketProduct: { requires_booking: boolean; product_places?: { relation_type: string } | { relation_type: string }[] | null } | null;
   beforeEach(() => {
     vi.clearAllMocks();
     ticketSlotStartsAt = null;
+    activeRefunds = [];
     ticketBookingStatus = "confirmed";
     ticketProduct = { requires_booking: true };
     ticketPass = { id: "66666666-6666-4666-8666-666666666666", policy: "single_entry", entry_limit: 1, entries_used: 0, status: "active", valid_from: null, valid_until: null };
@@ -59,11 +77,15 @@ describe("vendor scanner food order resolution", () => {
       : table === "bookings"
       ? bookingQuery({
             id: "55555555-5555-4555-8555-555555555555",
-            status: ticketBookingStatus,
+            display_id: "BK-1006",
+        users: { full_name: "Aina Rahman" },
+        status: ticketBookingStatus,
         slot_id: ticketSlotStartsAt ? "slot-1" : null,
         order_items: { order_id: ids.order, vendor_id: ids.vendor, outlet_id: ids.outlet, quantity: 1, product_name: "Garden Entry", products: ticketProduct, outlets: { id: ids.outlet, name: "North Outlet", vendor_id: ids.vendor, vendors: { id: ids.vendor, name: "Vendor A" } } },
         ticket_passes: [ticketPass],
       })
+      : table === "refunds"
+      ? refundsQuery(activeRefunds)
       : table === "booking_slots"
       ? query(ticketSlotStartsAt ? { starts_at: ticketSlotStartsAt } : null)
       : query([{
@@ -176,6 +198,20 @@ describe("vendor scanner food order resolution", () => {
     expect((await response.json()).error.code).toBe("INVALID_TICKET");
   });
 
+  it("opens an hour before the booked time and names the booking, the guest and the session", async () => {
+    ticketSlotStartsAt = new Date(Date.now() + 30 * 60_000).toISOString();
+    const response = await scanTicket();
+    expect(response.status).toBe(200);
+    expect((await response.json()).data).toMatchObject({ bookingReference: "BK-1006", customerName: "Aina Rahman", startsAt: ticketSlotStartsAt });
+  });
+
+  it("tells staff about a refund request instead of offering the ticket", async () => {
+    activeRefunds = [{ order_id: ids.order }];
+    const response = await scanTicket();
+    expect(response.status).toBe(409);
+    expect((await response.json()).error.code).toBe("REFUND_ACTIVE");
+  });
+
   it("does not resolve a future-slot ticket as scannable before the booked time", async () => {
     ticketSlotStartsAt = "2099-01-01T00:00:00.000Z";
     const bookingId = "55555555-5555-4555-8555-555555555555";
@@ -259,6 +295,8 @@ describe("vendor scanner food order resolution", () => {
       ? query({ id: ids.vendor, status: "approved", kind: "standard" })
       : table === "orders"
       ? query({ id: ids.order, status: "paid" })
+      : table === "refunds"
+      ? refundsQuery([])
       : table === "bookings"
       ? query({
         id: "55555555-5555-4555-8555-555555555555",

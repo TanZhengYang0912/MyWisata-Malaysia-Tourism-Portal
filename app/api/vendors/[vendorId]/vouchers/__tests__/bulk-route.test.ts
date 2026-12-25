@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const fixtures = vi.hoisted(() => ({
   isOutletManager: true,
@@ -63,6 +63,9 @@ vi.mock('@/lib/vendor-authorization', () => ({
   })),
 }));
 
+const notices = vi.hoisted(() => ({ submitted: vi.fn(async () => undefined) }));
+vi.mock('@/lib/vendor-notifications/voucher-review', () => ({ notifyOwnerOfPendingVouchers: notices.submitted }));
+
 const OUTLET_ID = '11111111-1111-4111-8111-111111111111';
 
 import { POST } from '@/app/api/vendors/[vendorId]/vouchers/bulk/route';
@@ -80,10 +83,42 @@ function upload(csv: string) {
 
 describe('POST /api/vendors/[vendorId]/vouchers/bulk', () => {
   beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2026-12-20T00:00:00Z'), toFake: ['Date'] });
     fixtures.isOutletManager = true;
     fixtures.inserted = [];
     fixtures.existingCodes = [];
     fixtures.outletIds = [OUTLET_ID];
+    notices.submitted.mockClear();
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  it('refuses a day that does not exist and a voucher that already ended, and says which column', async () => {
+    const head = 'code,name,voucherType,discountValue,validFrom,validUntil\n';
+    const failed = async (row: string) => (await (await upload(head + row)).json()).error.details.failed;
+    expect(await failed('DAY20,Day offer,percent,10,2027-02-30,2027-03-31')).toEqual([{ row: 2, issues: [{ field: 'validFrom', key: 'voucher.csv.issues.dateFormat' }] }]);
+    expect(await failed('DAY21,Day offer,percent,10,2026-01-01,2026-01-31')).toEqual([{ row: 2, issues: [{ field: 'validUntil', key: 'voucher.csv.issues.datePast' }] }]);
+    expect(await failed('DAY22,Day offer,percent,abc,,')).toEqual([{ row: 2, issues: [{ field: 'discountValue', key: 'formErrors.number' }] }]);
+    expect(fixtures.inserted).toEqual([]);
+  });
+
+  it('reads dates without a time zone as Malaysia time and refuses ambiguous ones', async () => {
+    const head = 'code,name,voucherType,discountValue,validFrom,validUntil\n';
+    expect((await upload(`${head}DAY10,Day offer,percent,10,2026-12-25,2026-12-31`)).status).toBe(201);
+    expect(fixtures.inserted[0]).toMatchObject({ valid_from: '2026-12-24T16:00:00.000Z', valid_until: '2026-12-31T15:59:00.000Z' });
+    expect((await upload(`${head}DAY11,Day offer,percent,10,2026-12-25 10:00,2026-12-31T10:00:00.000Z`)).status).toBe(201);
+    expect(fixtures.inserted[0]).toMatchObject({ valid_from: '2026-12-25T02:00:00.000Z', valid_until: '2026-12-31T10:00:00.000Z' });
+    fixtures.inserted = [];
+    expect((await upload(`${head}DAY12,Day offer,percent,10,05/12/2026,2026-12-31`)).status).toBe(400);
+    expect(fixtures.inserted).toEqual([]);
+  });
+
+  it('tells the owner once about an import by a manager, never about their own', async () => {
+    await upload('code,name,voucherType,discountValue\nA100,First,fixed,5\nA200,Second,fixed,5');
+    expect(notices.submitted).toHaveBeenCalledOnce();
+    fixtures.isOutletManager = false;
+    await upload('code,name,voucherType,discountValue\nA300,Third,fixed,5');
+    expect(notices.submitted).toHaveBeenCalledOnce();
   });
 
   it.each(['fixed,-1,1,0', 'percent,101,1,0', 'fixed,0,1,0', 'fixed,5,-1,0', 'fixed,5,1,-1'])(
@@ -137,7 +172,7 @@ describe('POST /api/vendors/[vendorId]/vouchers/bulk', () => {
     expect(fixtures.inserted).toEqual([]);
     const payload = await response.json();
     expect(payload.error.details.failed).toEqual([
-      { row: 2, errors: ['code already exists'] },
+      { row: 2, issues: [{ field: 'code', key: 'voucher.csv.issues.codeTaken' }] },
     ]);
   });
 });

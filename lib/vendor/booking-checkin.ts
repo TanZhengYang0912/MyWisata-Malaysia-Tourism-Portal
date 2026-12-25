@@ -4,6 +4,7 @@ import { emitVendorNotification } from '@/lib/vendor-notifications/emit';
 import { getBookingOrderItem } from '@/lib/vendor/booking-scope';
 import { verifyTicketPassToken } from '@/lib/tickets/tokens';
 import { findOrdersWithActiveRefund } from '@/lib/orders/active-refund';
+import { isBeforeCheckInWindow } from '@/lib/tickets/check-in-window';
 
 export async function checkInBooking(request: Request, vendorId: string, bookingId: string, access: VendorAccess) {
   const supabase = access.serviceDb;
@@ -36,14 +37,14 @@ export async function checkInBooking(request: Request, vendorId: string, booking
     .single();
 
   if (!booking) return apiFail('NOT_FOUND', 'Booking not found', 404);
-  if (booking.status !== 'confirmed' && booking.status !== 'in_use') {
-    return apiFail('INVALID_STATE', `Booking is ${booking.status}, cannot check in`, 400);
-  }
 
   // Vendor-facing booking ownership comes from the order item.
   const { vendorId: bookingVendorId, outletId: bookingOutletId } = getBookingOrderItem(booking.order_items);
   if (bookingVendorId !== vendorId || !bookingOutletId || !outletIds.includes(bookingOutletId)) {
     return apiFail('FORBIDDEN', 'Booking is not at your outlet', 403);
+  }
+  if (booking.status !== 'confirmed' && booking.status !== 'in_use') {
+    return apiFail('INVALID_STATE', `Booking is ${booking.status}, cannot check in`, 400);
   }
   if (tokenClaims && tokenClaims.outletId !== bookingOutletId) return apiFail('TOKEN_MISMATCH', 'Ticket token does not match this outlet', 400);
 
@@ -72,8 +73,8 @@ export async function checkInBooking(request: Request, vendorId: string, booking
     if (!slot?.starts_at || !Number.isFinite(new Date(slot.starts_at).getTime())) {
       return apiFail('BOOKING_SLOT_UNAVAILABLE', 'The booked time is no longer available', 409);
     }
-    if (new Date(slot.starts_at).getTime() > Date.now()) {
-      return apiFail('TICKET_NOT_YET_VALID', 'This ticket is not valid until the booked time', 409);
+    if (isBeforeCheckInWindow(slot.starts_at)) {
+      return apiFail('TICKET_NOT_YET_VALID', 'Check-in opens 1 hour before the booked time', 409, { startsAt: slot.starts_at });
     }
   }
 
@@ -162,6 +163,7 @@ export async function checkInBooking(request: Request, vendorId: string, booking
   const isFullyRedeemed = result.pass_status === 'fully_redeemed';
 
   if (isFullyRedeemed) {
+    const bookingReference = booking.display_id ?? bookingId;
     void emitVendorNotification({
       eventKey: `booking:checkin:${bookingId}`,
       vendorId,
@@ -170,11 +172,11 @@ export async function checkInBooking(request: Request, vendorId: string, booking
       category: 'vendor_bookings',
       type: 'vendor_booking_checkin',
       title: 'Booking checked in',
-      body: `Booking ${bookingId} was fully checked in at your outlet.`,
+      body: `Booking ${bookingReference} was fully checked in at your outlet.`,
       link: `/vendor/bookings?bookingId=${bookingId}`,
       email: false,
-      reference: bookingId,
-      metadata: { status: 'checked_in', pass_status: result.pass_status ?? null },
+      reference: bookingReference,
+      metadata: { bookingReference, status: 'checked_in', pass_status: result.pass_status ?? null },
       serviceDb: supabase,
     }).catch((notificationError) => console.error('[vendor-notifications] check-in event failed', notificationError));
   }

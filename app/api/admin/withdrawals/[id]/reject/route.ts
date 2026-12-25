@@ -6,6 +6,7 @@ import { verifyWalletModerationCredential } from '@/lib/wallet/moderation-creden
 import { walletReasonSchema } from '@/lib/validation/wallet-reason-schemas';
 import { requestIp } from '@/lib/wallet/request-ip';
 import { apiFail, apiOk, databaseUuidSchema, parseBody } from '@/lib/validation/schemas';
+import { notifyApprovedVendorsForWithdrawal } from '@/lib/payouts/notify-vendor';
 
 const rejectSchema = z.object({
   reasonCategory: z.string().trim().min(1),
@@ -84,9 +85,15 @@ export async function POST(
       userId: result.user_id,
       eventType: 'withdrawal_rejected',
       amountRm: Number(result.amount_rm),
+      reason: validated.data.reason,
     });
   } catch (emailError) {
     console.error('[withdrawal-reject] email enqueue failed:', emailError);
   }
+  await notifyApprovedVendorsForWithdrawal({
+    userId: result.user_id, eventKeyPrefix: `vendor_payout_rejected:${id}`, type: 'vendor_payout_rejected', status: 'rejected',
+    title: 'Withdrawal request rejected', body: validated.data.reason,
+    reference: id, amountRm: Number(result.amount_rm), logTag: 'withdrawal-reject', email: false,
+  });
   return apiOk({ status: 'rejected' });
 }

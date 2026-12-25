@@ -14,13 +14,16 @@ import { POST } from "../route";
 
 describe("POST /api/admin/kyc/review/countersign", () => {
   const db = { rpc: vi.fn() };
-  const service = { rpc: vi.fn() };
+  const upsert = vi.fn();
+  const service = { rpc: vi.fn(), from: vi.fn(() => ({ upsert })) };
 
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.requireKycReviewer.mockResolvedValue({ db, user: { id: "reviewer-1" }, response: null });
     mocks.createServiceClient.mockReturnValue(service);
     mocks.issueTicket.mockResolvedValue({ ticketId: "ticket-1", reviewVersion: 7, evidenceRevision: "evidence-v7" });
+    service.from.mockReturnValue({ upsert });
+    upsert.mockResolvedValue({ error: null });
     service.rpc.mockResolvedValue({ data: "evidence-v7", error: null });
     db.rpc.mockResolvedValue({ data: null, error: null });
     vi.stubEnv("KYC_REVIEW_CONFIRMATION_TTL_SECONDS", "300");
@@ -54,5 +57,10 @@ describe("POST /api/admin/kyc/review/countersign", () => {
       p_expected_version: 7,
       p_evidence_revision: "evidence-v7",
     }));
+    expect(upsert).toHaveBeenCalledWith(expect.objectContaining({
+      user_id: "22222222-2222-4222-8222-222222222222",
+      link: "/admin/kyc/11111111-1111-4111-8111-111111111111",
+      body: "Open the case and confirm it within 5 minutes.",
+    }), { onConflict: "event_key", ignoreDuplicates: true });
   });
 });

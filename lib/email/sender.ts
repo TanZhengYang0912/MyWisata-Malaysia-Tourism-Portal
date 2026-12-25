@@ -113,7 +113,8 @@ export function sendCustomVendorEmail(input: SendCustomVendorEmailInput): Promis
   const html = `<!doctype html><html lang="${emailLocale(input.locale)}"><body style="font-family:Arial,sans-serif;color:#183b35;line-height:1.5">${input.body
     .split('\n')
     .filter((line) => line.trim().length > 0)
-    .map((line) => `<p>${escapeHtml(line)}</p>`)
+    // Mail apps do not all turn an address into a link, and a long one is wider than a phone.
+    .map((line) => `<p style="overflow-wrap:anywhere">${escapeHtml(line).replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)]/g, (url) => `<a href="${url}">${url}</a>`)}</p>`)
     .join('')}</body></html>`;
   return sendRenderedEmail(input.to, { subject: input.subject, html, text: input.body });
 }

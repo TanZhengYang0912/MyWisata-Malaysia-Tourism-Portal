@@ -58,6 +58,8 @@ describe("getOutlets", () => {
         const query = {
           select: () => query,
           eq: () => query,
+          order: () => query,
+          range: () => query,
           then: (resolve: (value: { data: typeof rows; error: null }) => unknown) => Promise.resolve({ data: rows, error: null }).then(resolve),
         };
         return query;
@@ -88,10 +90,14 @@ describe("getOutlets", () => {
         const query: {
           select: (columns: string) => typeof query;
           eq: () => typeof query;
+          order: () => typeof query;
+          range: () => typeof query;
           then: (resolve: (value: (typeof responses)[number]) => unknown) => Promise<unknown>;
         } = {
           select: (columns) => { selections.push(columns); return query; },
           eq: () => query,
+          order: () => query,
+          range: () => query,
           then: (resolve) => Promise.resolve(response).then(resolve),
         };
         return query;
@@ -124,10 +130,14 @@ describe("getOutlets", () => {
         const query: {
           select: (columns: string) => typeof query;
           eq: () => typeof query;
+          order: () => typeof query;
+          range: () => typeof query;
           then: (resolve: (value: (typeof responses)[number]) => unknown) => Promise<unknown>;
         } = {
           select: (columns) => { selections.push(columns); return query; },
           eq: () => query,
+          order: () => query,
+          range: () => query,
           then: (resolve) => Promise.resolve(response).then(resolve),
         };
         return query;

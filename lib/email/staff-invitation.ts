@@ -1,6 +1,6 @@
 import { escapeHtml, type RenderedEmail } from "@/lib/email/templates";
 import type { StaffInvitationEmailInput, StaffInvitationLocale } from "@/lib/staff-invitations/types";
-import type { StaffPermissionKey } from "@/lib/staff-permissions/types";
+import { staffPermissionLabel } from "@/lib/staff-permissions/labels";
 
 const COPY: Record<StaffInvitationLocale, {
   subject: string;
@@ -43,31 +43,6 @@ const COPY: Record<StaffInvitationLocale, {
     ignore: "如果您没有预期收到此邀请，请勿接受。您可以忽略此邮件，或通过 MYLawatan 官方渠道联系管理员确认。",
   },
 };
-
-const PERMISSION_LABELS: Record<StaffInvitationLocale, Record<StaffPermissionKey, string>> = {
-  en: {
-    "admin.kyc.review": "Review KYC applications",
-    "admin.withdrawal.approve": "Approve wallet withdrawal requests",
-    "admin.vendor.manage": "Manage vendors",
-    "admin.map_campaign.manage": "Manage sponsored map campaigns",
-  },
-  ms: {
-    "admin.kyc.review": "Semak permohonan KYC",
-    "admin.withdrawal.approve": "Luluskan permohonan pengeluaran dompet",
-    "admin.vendor.manage": "Urus peniaga",
-    "admin.map_campaign.manage": "Urus kempen peta tajaan",
-  },
-  "zh-CN": {
-    "admin.kyc.review": "审核 KYC 申请",
-    "admin.withdrawal.approve": "审批钱包提款申请",
-    "admin.vendor.manage": "管理商家",
-    "admin.map_campaign.manage": "管理赞助地图活动",
-  },
-};
-
-export function staffPermissionLabel(locale: StaffInvitationLocale, key: StaffPermissionKey): string {
-  return PERMISSION_LABELS[locale][key];
-}
 
 function formatExpiry(expiresAt: string, locale: StaffInvitationLocale): string {
   const localeName = locale === "zh-CN" ? "zh-CN" : locale === "ms" ? "ms-MY" : "en-MY";

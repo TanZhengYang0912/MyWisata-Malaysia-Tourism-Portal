@@ -24,6 +24,7 @@ import { RecommendationEarningsPanel } from "@/components/customer/recommendatio
 import { UnderlineTabs } from "@/components/vendor/vendor-primitives";
 
 import { Pagination } from "@/components/shared/pagination";
+import { requestErrorMessage } from "@/lib/request-error-message";
 
 type RecommendationResponse = {
   id: string;
@@ -270,7 +271,7 @@ function RecommendationsContent() {
         showFeedback("error", message);
         return;
       }
-      const message = err instanceof Error ? err.message : tCustomer("ui.recommendations.submitError");
+      const message = requestErrorMessage(err, tCustomer("ui.recommendations.submitError"));
       setError(message);
       showFeedback("error", message);
     } finally {

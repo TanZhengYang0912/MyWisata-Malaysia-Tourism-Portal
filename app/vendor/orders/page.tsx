@@ -11,7 +11,7 @@ import { EyeIcon } from "@solar-icons/react/linear/eye";
 import { QuestionCircleIcon } from "@solar-icons/react/linear/question-circle";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
-import { StatusBadge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/vendor/status-badge";
 import { localizeVendorFallback } from "@/lib/vendor/localize-fallback";
 import CompactThumbnail from "@/components/vendor/compact-thumbnail";
 import { Pagination as SharedPagination } from "@/components/shared/pagination";
@@ -19,11 +19,11 @@ import BatchActionBar from "@/components/vendor/batch-action-bar";
 import ActionConfirmationDialog from "@/components/vendor/action-confirmation-dialog";
 import { useActionFeedback } from "@/components/providers/action-feedback";
 import { useDebounce } from "@/hooks/use-debounce";
-import { exportToCsv, generateCsvContent, downloadCsvFile, type CsvColumn } from "@/lib/export-csv";
+import { exportToCsv, fetchAllPages, generateCsvContent, downloadCsvFile, type CsvColumn } from "@/lib/export-csv";
 import { productImageUrl } from "@/lib/storage/product-image";
 import { formatMYR } from "@/lib/i18n/format";
 import { formatDateTime } from "@/lib/i18n/format";
-import { getMalaysiaTodayDate } from "@/lib/datetime/malaysia";
+import { getMalaysiaTodayDate, malaysiaCsvDateTime } from "@/lib/datetime/malaysia";
 import { DEFAULT_LOCALE, isAppLocale } from "@/lib/i18n/locale";
 import type { StayBookingDetails } from "@/backend/core/types";
 import CenteredDetailModal from "@/components/ui/centered-detail-modal";
@@ -44,6 +44,9 @@ import {
   requiresQrScanBeforeFulfilment,
   type FulfilmentAction,
 } from "@/lib/vendor/order-actions";
+import { hasOpenBooking } from "@/lib/food/generic-fulfil-policy";
+import { formatStayRange } from "@/lib/customer/booking-view";
+import { requestErrorMessage } from "@/lib/request-error-message";
 
 interface OrderItemData {
   id: string;
@@ -60,6 +63,7 @@ interface OrderItemData {
   event_location_id?: string | null;
   event_listing_id?: string | null;
   stay_details?: StayBookingDetails | null;
+  bookings?: Array<{ status: string }> | { status: string } | null;
   nights?: number | null;
   created_at: string;
   outlets?: { id?: string; name?: string; city?: string; state?: string };
@@ -83,6 +87,8 @@ interface VendorOrderData {
   vendor_items: OrderItemData[];
   outlets_summary: string;
   vendor_fulfil_status: string;
+  /** A customer asked for a refund: nothing may be handed over until it is decided. */
+  refund_active?: boolean;
   product_summary: string;
 }
 interface Pagination {
@@ -169,6 +175,7 @@ function fulfilmentItemFor(item: OrderItemData) {
     retailQrScannedAt: item.retail_qr_scanned_at,
     productType: product?.product_type,
     requiresBooking: product?.requires_booking,
+    awaitsCheckIn: hasOpenBooking(item.bookings),
     eventLocationId: item.event_location_id,
     eventListingId: item.event_listing_id,
   };
@@ -517,8 +524,18 @@ export default function VendorOrdersPage() {
     useState<ConfirmationTarget | null>(null);
   const [confirmationBusy, setConfirmationBusy] = useState(false);
 
+  const [exporting, setExporting] = useState(false);
+
   const debouncedQ = useDebounce(filters.q, 300);
   const ordersAbortRef = useRef<AbortController | null>(null);
+
+  const listParams = useCallback(() => new URLSearchParams({
+    q: debouncedQ,
+    fulfil_status: filters.fulfilStatus,
+    order_status: filters.orderStatus,
+    from: filters.from,
+    to: filters.to,
+  }), [debouncedQ, filters.fulfilStatus, filters.orderStatus, filters.from, filters.to]);
 
   const loadOrders = useCallback(
     async (page = 1) => {
@@ -529,15 +546,9 @@ export default function VendorOrdersPage() {
       setLoading(true);
       setError("");
       try {
-        const params = new URLSearchParams({
-          page: String(page),
-          pageSize: "10",
-          q: debouncedQ,
-          fulfil_status: filters.fulfilStatus,
-          order_status: filters.orderStatus,
-          from: filters.from,
-          to: filters.to,
-        });
+        const params = listParams();
+        params.set("page", String(page));
+        params.set("pageSize", "10");
         if (linkedOrderId) params.set("orderId", linkedOrderId);
         const response = await fetch(
           `/api/vendors/${vendorId}/orders?${params}`,
@@ -563,24 +574,13 @@ export default function VendorOrdersPage() {
       } catch (requestError) {
         if (controller.signal.aborted) return;
         setError(
-          requestError instanceof Error
-            ? requestError.message
-            : t("ui.orders.loadFailed"),
+          requestErrorMessage(requestError, t("ui.orders.loadFailed")),
         );
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
     },
-    [
-      debouncedQ,
-      filters.fulfilStatus,
-      filters.orderStatus,
-      filters.from,
-      filters.to,
-      linkedOrderId,
-      t,
-      vendorId,
-    ],
+    [linkedOrderId, listParams, t, vendorId],
   );
 
   useEffect(() => {
@@ -657,11 +657,9 @@ export default function VendorOrdersPage() {
     : "xl:grid-cols-[32px_minmax(140px,1.2fr)_minmax(230px,1.8fr)_104px_112px_132px]";
 
   function secondaryOrderStatusLabel(order: VendorOrderData): string | null {
-    if (order.status === "pending_payment" || order.status === "refunded") {
-      return i18n.exists(`ui.status.${order.status}`) ? t(`ui.status.${order.status}`) : order.status;
-    }
-    if (order.status === "cancelled" && order.vendor_fulfil_status !== "cancelled") {
-      return i18n.exists("ui.status.cancelled") ? t("ui.status.cancelled") : "Cancelled";
+    if (order.refund_active) return t("ui.orders.refundReview");
+    if (order.status === "pending_payment" || order.status === "refunded" || (order.status === "cancelled" && order.vendor_fulfil_status !== "cancelled")) {
+      return t(`ui.status.${order.status}`);
     }
     return null;
   }
@@ -672,7 +670,7 @@ export default function VendorOrdersPage() {
   );
   const selectedEntries = useMemo(
     () =>
-      selectedOrders.flatMap((order) =>
+      selectedOrders.filter((order) => !order.refund_active).flatMap((order) =>
         order.vendor_items.map((item) => ({
           orderStatus: order.status,
           ...fulfilmentItemFor(item),
@@ -700,8 +698,19 @@ export default function VendorOrdersPage() {
     );
   }, [batchCounts.fulfilled, t]);
 
-  function handleExportOrders() {
-    if (!items.length) return;
+  async function exportAllOrders(save: (rows: VendorOrderData[]) => void) {
+    if (!vendorId || !items.length || exporting) return;
+    setExporting(true);
+    try {
+      save(await fetchAllPages<VendorOrderData>(`/api/vendors/${vendorId}/orders`, listParams()));
+    } catch {
+      showFeedback("error", t("actions.exportFailed"));
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  function handleExportOrders(rows: VendorOrderData[]) {
     const columns: CsvColumn<VendorOrderData>[] = [
       { header: "Order ID", accessor: (o) => o.display_id || o.id },
       {
@@ -719,18 +728,17 @@ export default function VendorOrdersPage() {
       { header: "Order Status", accessor: (o) => o.status },
       {
         header: "Date",
-        accessor: (o) => new Date(o.created_at).toLocaleString(),
+        accessor: (o) => malaysiaCsvDateTime(o.created_at),
       },
     ];
     exportToCsv(
       `orders-${getMalaysiaTodayDate()}`,
       columns,
-      items,
+      rows,
     );
   }
 
-  function handleExportReadableOrders() {
-    if (!items.length) return;
+  function handleExportReadableOrders(rows: VendorOrderData[]) {
     const columns: CsvColumn<VendorOrderData>[] = [
       { header: t("ui.orders.csv.orderId"), accessor: (o) => o.display_id || o.id },
       { header: t("ui.orders.csv.customer"), accessor: (o) => customerFor(o).full_name || t("ui.bookings.guest") },
@@ -738,11 +746,11 @@ export default function VendorOrdersPage() {
       { header: t("ui.orders.csv.products"), accessor: (o) => o.product_summary },
       { header: t("ui.orders.csv.outlets"), accessor: (o) => localizeVendorFallback(o.outlets_summary, t) },
       { header: t("ui.orders.csv.total"), accessor: (o) => formatMYR(Number(o.vendor_total)) },
-      { header: t("ui.orders.csv.fulfilmentStatus"), accessor: (o) => i18n.exists(`ui.status.${o.vendor_fulfil_status}`) ? t(`ui.status.${o.vendor_fulfil_status}`) : o.vendor_fulfil_status },
-      { header: t("ui.orders.csv.orderStatus"), accessor: (o) => i18n.exists(`ui.status.${o.status}`) ? t(`ui.status.${o.status}`) : o.status },
+      { header: t("ui.orders.csv.fulfilmentStatus"), accessor: (o) => i18n.exists(`ui.status.${o.vendor_fulfil_status}`, { ns: "vendor" }) ? t(`ui.status.${o.vendor_fulfil_status}`) : o.vendor_fulfil_status },
+      { header: t("ui.orders.csv.orderStatus"), accessor: (o) => i18n.exists(`ui.status.${o.status}`, { ns: "vendor" }) ? t(`ui.status.${o.status}`) : o.status },
       { header: t("ui.orders.csv.date"), accessor: (o) => formatDateTime(o.created_at, locale, { timeZone: "Asia/Kuala_Lumpur" }) },
     ];
-    downloadCsvFile(`orders-${getMalaysiaTodayDate()}-${locale}`, generateCsvContent(columns, items));
+    downloadCsvFile(`orders-${getMalaysiaTodayDate()}-${locale}`, generateCsvContent(columns, rows));
   }
 
   function eligibleItemsFor(order: VendorOrderData, action: FulfilmentAction) {
@@ -911,7 +919,7 @@ export default function VendorOrdersPage() {
     );
   }
 
-  const selectedOrderAction = selectedItem
+  const selectedOrderAction = selectedItem && !selectedItem.refund_active
     ? getOrderFulfilmentAction(
         selectedItem.status,
         selectedItem.vendor_items.map(fulfilmentItemFor),
@@ -944,17 +952,17 @@ export default function VendorOrdersPage() {
         actions={
           <VendorExportMenu
             label={t("actions.export")}
-            disabled={loading || items.length === 0}
+            disabled={loading || exporting || items.length === 0}
             options={[
               {
                 key: "readable",
                 label: t("actions.exportReadableCsv"),
-                onSelect: handleExportReadableOrders,
+                onSelect: () => void exportAllOrders(handleExportReadableOrders),
               },
               {
                 key: "raw",
                 label: t("actions.exportCsv"),
-                onSelect: handleExportOrders,
+                onSelect: () => void exportAllOrders(handleExportOrders),
               },
             ]}
           />
@@ -1126,7 +1134,7 @@ export default function VendorOrdersPage() {
                 const primaryItem = order.vendor_items[0];
                 const secondaryStatus = secondaryOrderStatusLabel(order);
                 const isSelected = selectedIds.includes(order.id);
-                const orderAction = getOrderFulfilmentAction(
+                const orderAction = order.refund_active ? null : getOrderFulfilmentAction(
                   order.status,
                   order.vendor_items.map(fulfilmentItemFor),
                 );
@@ -1162,7 +1170,7 @@ export default function VendorOrdersPage() {
                               checked={isSelected}
                               onChange={() => toggleSelected(order.id)}
                               aria-label={t("ui.orders.selectOrder", {
-                                id: order.id,
+                                id: order.display_id || order.id.slice(0, 8),
                               })}
                             />
                           </label>
@@ -1318,7 +1326,7 @@ export default function VendorOrdersPage() {
                     const displayOrderId = order.display_id || `#${order.id.slice(0, 8)}`;
                     const primaryItem = order.vendor_items[0];
                     const secondaryStatus = secondaryOrderStatusLabel(order);
-                    const orderAction = getOrderFulfilmentAction(
+                    const orderAction = order.refund_active ? null : getOrderFulfilmentAction(
                       order.status,
                       order.vendor_items.map(fulfilmentItemFor),
                     );
@@ -1340,7 +1348,7 @@ export default function VendorOrdersPage() {
                             checked={selectedIds.includes(order.id)}
                             onChange={() => toggleSelected(order.id)}
                             aria-label={t("ui.orders.selectOrder", {
-                              id: order.id,
+                              id: order.display_id || order.id.slice(0, 8),
                             })}
                           />
                         </div>
@@ -1583,8 +1591,8 @@ export default function VendorOrdersPage() {
                               })}
                             </p>
                           )}
-                          {requiresQrScanBeforeFulfilment(selectedItem.status, item.fulfil_status, fulfilmentItemFor(item)) && (
-                            <Link href="/vendor/scanner" className="mt-1 inline-block text-xs font-medium text-primary underline">{t("ui.orders.scanToFulfil")}</Link>
+                          {!selectedItem.refund_active && requiresQrScanBeforeFulfilment(selectedItem.status, item.fulfil_status, fulfilmentItemFor(item)) && (
+                            <Link href="/vendor/scanner" className="mt-1 inline-block text-xs font-medium text-primary underline">{hasOpenBooking(item.bookings) ? t("ui.orders.checkInToFulfil") : t("ui.orders.scanToFulfil")}</Link>
                           )}
                           {item.food_fulfilment_mode === "dine_in" && item.food_qr_scanned_at && (item.fulfil_status === "pending" || item.fulfil_status === "ready") && (
                             <p className="mt-1 text-xs font-semibold text-emerald-700 dark:text-emerald-200">{t("ui.orders.dineInArrivalConfirmed")}</p>
@@ -1593,9 +1601,12 @@ export default function VendorOrdersPage() {
                             <div className="mt-3 rounded-lg border border-border bg-secondary/30 p-3 text-xs text-foreground">
                               <p className="font-semibold">{t("ui.orders.stayDetails")}</p>
                               <dl className="mt-2 grid gap-x-4 gap-y-1 sm:grid-cols-2">
+                                {item.slot_starts_at && (
+                                  <div className="sm:col-span-2"><dt className="text-muted-foreground">{t("ui.orders.stayDates")}</dt><dd className="font-medium">{formatStayRange(item.slot_starts_at, item.nights ?? 1)} · {t("ui.orders.stayNights", { count: item.nights ?? 1 })}</dd></div>
+                                )}
                                 <div><dt className="text-muted-foreground">{t("ui.orders.primaryGuest")}</dt><dd className="font-medium">{item.stay_details.primaryGuestName}</dd></div>
                                 <div><dt className="text-muted-foreground">{t("ui.orders.adults")}</dt><dd className="font-medium">{item.stay_details.adults}</dd></div>
-                                <div><dt className="text-muted-foreground">{t("ui.orders.estimatedArrival")}</dt><dd className="font-medium">{t(`ui.orders.arrivalLabels.${item.stay_details.estimatedArrival}`)}</dd></div>
+                                <div><dt className="text-muted-foreground">{t("ui.orders.estimatedArrival")}</dt><dd className="font-medium">{t(`ui.orders.arrivalLabels.${item.stay_details.estimatedArrival}`, { nsSeparator: false })}</dd></div>
                                 {item.stay_details.additionalGuestNames?.length ? <div><dt className="text-muted-foreground">{t("ui.orders.additionalGuests")}</dt><dd className="font-medium">{item.stay_details.additionalGuestNames.join(", ")}</dd></div> : null}
                                 {item.stay_details.specialRequest ? <div className="sm:col-span-2"><dt className="text-muted-foreground">{t("ui.orders.specialRequest")}</dt><dd className="whitespace-pre-wrap font-medium">{item.stay_details.specialRequest}</dd></div> : null}
                               </dl>
@@ -1627,6 +1638,11 @@ export default function VendorOrdersPage() {
                 })}
               </div>
             </div>
+            {selectedItem.refund_active && (
+              <p role="status" className="mt-5 rounded-xl bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-xs font-semibold leading-5 text-amber-800 dark:text-amber-200">
+                {t("ui.orders.refundReviewHint")}
+              </p>
+            )}
             {selectedOrderAction === "review" && (
               <p className="mt-5 rounded-xl bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-xs font-semibold leading-5 text-amber-800 dark:text-amber-200">
                 {t("ui.orders.mixedOrderHint")}

@@ -34,7 +34,7 @@ export default function StaffHomePage() {
           <h1 className="mt-2 text-3xl font-black text-foreground">{t("staffHome.title", { name: currentUser.name })}</h1>
           <p className="mt-2 text-sm text-muted-foreground">{staffRoleNames.length ? staffRoleNames.join(" · ") : t("staffHome.noRole")}</p>
         </div>
-        {staffPermissionKeys.includes("admin.withdrawal.approve") && <NotificationBell scope="staff" allHref="/admin/notifications" />}
+        {(staffPermissionKeys.includes("admin.withdrawal.approve") || staffPermissionKeys.includes("admin.kyc.review")) && <NotificationBell scope="staff" allHref="/admin/notifications" />}
         <Button type="button" variant="outline" onClick={signOut} className="gap-2"><LogOut size={16} />{t("staffHome.signOut")}</Button>
       </header>
 

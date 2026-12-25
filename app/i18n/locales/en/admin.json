@@ -307,7 +307,8 @@
       "saveStaffRole": "Unable to save the staff role.",
       "assignStaffRole": "Unable to assign the staff role.",
       "loadAudit": "Unable to load the Audit Log.",
-      "invalidAuditDateRange": "Enter a valid date range. Audit dates use Malaysia Time (MYT)."
+      "invalidAuditDateRange": "Enter a valid date range. Audit dates use Malaysia Time (MYT).",
+      "invalidActorId": "Enter the full user ID, for example 3f2b1c9e-8a4d-4e21-9c3b-1a2b3c4d5e6f."
     },
     "feedback": {
       "capabilityUpdated": "Capability governance metadata updated.",
@@ -744,7 +745,62 @@
         "withdrawalResume": "Resumed a withdrawal",
         "withdrawalReviewed": "Reviewed a withdrawal",
         "withdrawalStripePayoutRecorded": "Recorded a Stripe payout",
-        "withdrawalSubmitted": "Submitted a withdrawal request"
+        "withdrawalSubmitted": "Submitted a withdrawal request",
+        "contentChangeRequested": "Requested changes to a listing",
+        "eventPickupFulfilled": "Handed over an event reservation",
+        "eventPickupScanned": "Scanned an event pickup code",
+        "eventPromotionPaid": "Paid for an event promotion",
+        "eventRefundReviewClaimed": "Started to review an event refund",
+        "eventReservationsCancelled": "Cancelled event reservations",
+        "eventStaffApproved": "Approved an event helper",
+        "eventStaffJoined": "An event helper joined",
+        "eventStaffLinkCreated": "Created an event helper link",
+        "eventStaffLinkRotated": "Replaced an event helper link",
+        "eventStaffRemoved": "Removed an event helper",
+        "eventStaffRestored": "Restored an event helper",
+        "foodOrderScanned": "Scanned a food order",
+        "retailPickupFulfilled": "Handed over a product order",
+        "kycLivenessVideoViewed": "Viewed a KYC video",
+        "kycLivenessVideoPurged": "Deleted an expired KYC video",
+        "orderRefunded": "Refunded an order",
+        "outletCoreDetailsUpdated": "Updated outlet details",
+        "promotionCampaignCreated": "Created an event",
+        "promotionCampaignDraftUpdated": "Updated an event draft",
+        "promotionCampaignLiveUpdated": "Updated a published event",
+        "promotionCampaignSubmit": "Sent an event for approval",
+        "promotionCampaignApprove": "Approved an event",
+        "promotionCampaignPause": "Paused an event",
+        "promotionCampaignResume": "Resumed an event",
+        "promotionCampaignArchive": "Archived an event",
+        "promotionCampaignLocationSave": "Saved an event location",
+        "promotionCampaignLocationDelete": "Deleted an event location",
+        "promotionCampaignLocationCancelled": "Cancelled an event location",
+        "promotionCampaignLocationArrangementsChanged": "Changed the arrangements of an event location",
+        "promotionCampaignVendorApproved": "Approved a stall application",
+        "promotionCampaignVendorRemoved": "Removed a stall from an event",
+        "promotionCampaignVendorStallChanged": "Changed the stall of an event vendor",
+        "promotionCampaignVendorWithdrawn": "An event vendor withdrew",
+        "staffJitRequested": "Asked for temporary access",
+        "staffJitApproved": "Approved temporary access",
+        "staffJitRejected": "Refused temporary access",
+        "staffJitActivated": "Started temporary access",
+        "staffJitEnded": "Ended temporary access",
+        "staffJitRevoked": "Revoked temporary access",
+        "staffJitConfigurationUpdated": "Updated temporary access settings",
+        "vendorEventInviteSent": "Sent an event vendor invitation",
+        "vendorEventInviteClaimed": "Accepted an event vendor invitation",
+        "vendorPlatformFeesUpdated": "Updated the platform fees of a vendor",
+        "vendorResubmitted": "A vendor sent the application again",
+        "voucherVendorApprove": "The owner approved a voucher",
+        "voucherVendorReject": "The owner rejected a voucher",
+        "walletAdjusted": "Adjusted a wallet balance",
+        "walletRefunded": "Refunded to a wallet",
+        "withdrawalRejected": "Rejected a withdrawal",
+        "withdrawalResumed": "Resumed a withdrawal",
+        "withdrawalEscalated": "Escalated a withdrawal",
+        "withdrawalPayoutReconciled": "Checked the payout with the bank service",
+        "withdrawalPaidTransferReversed": "A paid withdrawal was returned",
+        "withdrawalRiskOverridden": "Released a withdrawal after a risk check"
       },
       "fieldLabels": {
         "status": "Status",
@@ -836,7 +892,7 @@
     "pendingItems_one": "{{count}} item needing attention",
     "pendingItems_other": "{{count}} items needing attention",
     "unreadRecommendations": "{{count}} unread recommendations",
-    "unreadRecommendations_one": "{{count}} unread recommendations",
+    "unreadRecommendations_one": "{{count}} unread recommendation",
     "unreadRecommendations_other": "{{count}} unread recommendations"
   },
   "filters": {
@@ -919,7 +975,7 @@
       "selfReferrals": "Self-referrals blocked",
       "topFlagged": "Top flagged affiliates",
       "totalFlags": "Total flags",
-      "flagCount_one": "{{count}} flags",
+      "flagCount_one": "{{count}} flag",
       "flagCount_other": "{{count}} flags"
     },
     "clearing": {
@@ -1059,7 +1115,7 @@
       "flagDismissed": "Fraud flag dismissed.",
       "linkReactivated": "Affiliate link reactivated.",
       "tierSaved": "Affiliate tier saved.",
-      "batchFlags_one": "{{count}} fraud flags processed.",
+      "batchFlags_one": "{{count}} fraud flag processed.",
       "batchFlags_other": "{{count}} fraud flags processed.",
       "accepted": "Commission accepted.",
       "rejected": "Commission rejected.",
@@ -1091,7 +1147,7 @@
       "duplicatePayoutsPrevented_one": "Prevented duplicate payouts: {{count}}",
       "duplicatePayoutsPrevented_other": "Prevented duplicate payouts: {{count}}"
     },
-    "referralCount_one": "{{count}} referrals",
+    "referralCount_one": "{{count}} referral",
     "referralCount_other": "{{count}} referrals",
     "accept": "Accept",
     "reject": "Reject",
@@ -1262,7 +1318,7 @@
       "batchProcessed": "{{count}} catalogue items processed.",
       "change_requested": "{{entity}} returned for changes.",
       "reject": "{{entity}} rejected.",
-      "batchProcessed_one": "{{count}} catalogue items processed.",
+      "batchProcessed_one": "{{count}} catalogue item processed.",
       "batchProcessed_other": "{{count}} catalogue items processed."
     },
     "title": "Catalogue review",
@@ -1290,6 +1346,47 @@
         "checkOut": "Check-out time",
         "policies": "Policies",
         "photos": "Photos"
+      }
+    },
+    "submission": {
+      "loading": "Loading submitted content",
+      "failed": "Could not load the submitted content. Close and open this review again.",
+      "noPhotos": "No photos submitted.",
+      "noDescription": "No description submitted.",
+      "photo": "Photo {{number}}",
+      "closed": "Closed",
+      "capacity": "Booking, {{count}} per time slot",
+      "capacity_one": "Booking, {{count}} per time slot",
+      "capacity_other": "Booking, {{count}} per time slot",
+      "stock": "{{count}} in stock",
+      "stock_one": "{{count}} in stock",
+      "stock_other": "{{count}} in stock",
+      "bogo": "Buy {{buy}}, get {{free}} free",
+      "types": {
+        "product": "Physical product",
+        "activity": "Activity",
+        "experience": "Experience",
+        "food": "Food & beverage",
+        "digital": "Digital",
+        "service": "Service"
+      },
+      "fields": {
+        "price": "Price",
+        "variants": "Options",
+        "category": "Category",
+        "type": "Type",
+        "availability": "Availability",
+        "tags": "Tags",
+        "address": "Address",
+        "phone": "Phone",
+        "hours": "Opening hours",
+        "code": "Code",
+        "discount": "Discount",
+        "minimumSpend": "Minimum spend",
+        "validity": "Valid",
+        "usageLimit": "Total uses",
+        "perCustomer": "Uses per customer",
+        "listing": "Listing"
       }
     }
   },
@@ -1367,7 +1464,7 @@
       "created": "Knowledge document created.",
       "deactivated": "Knowledge document deactivated.",
       "updated": "Knowledge document updated.",
-      "batchStatus_one": "{{count}} knowledge documents updated.",
+      "batchStatus_one": "{{count}} knowledge document updated.",
       "batchStatus_other": "{{count}} knowledge documents updated."
     },
     "title": "Chatbot Oversight",
@@ -1497,7 +1594,7 @@
       "marked": "Report marked {{action}}.",
       "reporterBlocked": "Reporter blocked from reporting for {{days}} days.",
       "reporterUnblocked": "Reporter unblocked.",
-      "batchMarked_one": "{{count}} reports marked {{action}}.",
+      "batchMarked_one": "{{count}} report marked {{action}}.",
       "batchMarked_other": "{{count}} reports marked {{action}}."
     },
     "tabs": {
@@ -1510,9 +1607,9 @@
       "resolutionReason": "Resolution reason ({{reasons}}):",
       "resolutionNote": "Resolution note (optional):"
     },
-    "threadReportCount_one": "{{count}} reports on this thread",
+    "threadReportCount_one": "{{count}} report on this thread",
     "threadReportCount_other": "{{count}} reports on this thread",
-    "separateReports_one": "This conversation has {{count}} separate reports against it.",
+    "separateReports_one": "This conversation has {{count}} separate report against it.",
     "separateReports_other": "This conversation has {{count}} separate reports against it."
   },
   "common": {
@@ -1573,7 +1670,7 @@
       "reviewTarget": "Past the review target",
       "twoApprovers": "Waiting for two approvers",
       "withdrawalRequests": "{{count}} withdrawal requests",
-      "withdrawalRequests_one": "{{count}} withdrawal requests",
+      "withdrawalRequests_one": "{{count}} withdrawal request",
       "withdrawalRequests_other": "{{count}} withdrawal requests",
       "authorizedQueues": "Queues you can access"
     },
@@ -1592,9 +1689,9 @@
     "walletClear": "The withdrawal review queue is clear.",
     "walletPending": "{{count}} requests need a decision, with {{amount}} in review.",
     "walletShortcut": "Wallet Approval shortcut",
-    "openItems_one": "{{count}} open items",
+    "openItems_one": "{{count}} open item",
     "openItems_other": "{{count}} open items",
-    "walletPending_one": "{{count}} requests need a decision, with {{amount}} in review.",
+    "walletPending_one": "{{count}} request needs a decision, with {{amount}} in review.",
     "walletPending_other": "{{count}} requests need a decision, with {{amount}} in review.",
     "someSourcesUnavailable": "Some sources unavailable",
     "queueUnavailable": "Queue data temporarily unavailable",
@@ -1679,7 +1776,8 @@
       "infoTitle": "Send information request?",
       "reject": "Confirm rejection",
       "rejectDescription": "This will reject the submission and record the selected reason in the review history.",
-      "rejectTitle": "Reject KYC submission?"
+      "rejectTitle": "Reject KYC submission?",
+      "independentConfirm": "Confirm"
     },
     "detail": {
       "approve": "Approve KYC",
@@ -1744,7 +1842,21 @@
       "loadSubmissions": "Unable to load KYC submissions",
       "otherDetail": "Add at least 10 characters of detail for Other.",
       "reviewFailed": "Review failed.",
-      "selectReason": "Select a review reason."
+      "selectReason": "Select a review reason.",
+      "codes": {
+        "IDENTITY_MISMATCH": "The name or number does not match what the applicant entered. Check the document again. If it really differs, reject the case with \"Document details do not match\".",
+        "SECOND_REVIEW_REQUIRED": "The second reviewer has not confirmed this case yet.",
+        "EVIDENCE_CONFIRMATION_REQUIRED": "Your confirmation has expired. Confirm the document details again.",
+        "EVIDENCE_VIEW_REQUIRED": "Open every document page before confirming.",
+        "LIVENESS_EVIDENCE_REQUIRED": "Watch the verification video before confirming.",
+        "LIVENESS_VERIFICATION_REQUIRED": "Both reviewers must confirm the verification video first.",
+        "CONFLICT": "This case changed. The latest version is shown; check it and try again.",
+        "IDENTITY_CONFLICT": "This identity is already used by another verified account.",
+        "SELF_DEALING": "You cannot review your own application.",
+        "PASSPORT_EVIDENCE_REQUIRED": "Enter all passport fields and both MRZ lines exactly as shown.",
+        "PASSPORT_REASON_REQUIRED": "Choose a reason and explain any correction.",
+        "KYC_IDENTITY_ROLLOUT_PENDING": "Identity checks are not switched on yet. Contact the system administrator."
+      }
     },
     "eyebrow": "Verification operations",
     "fallback": {
@@ -1874,7 +1986,7 @@
       "batchProcessed": "{{count}} KYC submissions processed.",
       "infoRequested": "Information request sent.",
       "rejected": "KYC submission rejected.",
-      "batchProcessed_one": "{{count}} KYC submissions processed.",
+      "batchProcessed_one": "{{count}} KYC submission processed.",
       "batchProcessed_other": "{{count}} KYC submissions processed."
     },
     "title": "KYC Review",
@@ -1885,7 +1997,7 @@
       "description": "Accounts that currently hold the verified KYC tier.",
       "empty": "No verified users yet",
       "title": "Verified users",
-      "count_one": "{{count}} accounts",
+      "count_one": "{{count}} account",
       "count_other": "{{count}} accounts"
     },
     "mfa": {
@@ -1926,7 +2038,7 @@
         "none": "No run recorded"
       },
       "noEmailRecipients": "No eligible reviewer has a real email address. Configure a recipient before relying on email alerts.",
-      "pending_one": "{{count}} security alerts are waiting for an eligible recipient.",
+      "pending_one": "{{count}} security alert is waiting for an eligible recipient.",
       "pending_other": "{{count}} security alerts are waiting for an eligible recipient."
     },
     "resolution": {
@@ -2081,7 +2193,7 @@
         "onHold": "Earnings on hold",
         "withdrawalsInProgress": "Withdrawals being paid out",
         "customerTopUp": "Customer top-up balances",
-        "refundsPending": "Refunds approved but not yet paid",
+        "refundsPending": "Refunds not yet paid",
         "total": "Total owed"
       },
       "earnings": {
@@ -2310,7 +2422,7 @@
         "reasonError": "Batch reject/request changes requires a reason of at least 10 characters.",
         "rejectReasonPrompt": "Reason for rejecting all selected recommendations (at least 10 characters):",
         "reviewFailed": "One or more recommendation reviews failed.",
-        "processed_one": "{{count}} recommendations processed.",
+        "processed_one": "{{count}} recommendation processed.",
         "processed_other": "{{count}} recommendations processed."
       },
       "contributorLine": "Customer recommendation · {{category}} · {{state}} · by {{author}}",
@@ -2318,12 +2430,12 @@
       "member": "MYLawatan member",
       "noPending": "No pending recommendations",
       "pending": "Pending ({{count}})",
-      "pendingLabel": "pending recommendations",
+      "pendingLabel": "Pending recommendations",
       "pendingPagination": "Pending recommendation pagination",
       "range": "Showing {{first}}–{{last}} of {{total}} {{kind}}",
       "reviewed": "Reviewed ({{count}})",
       "reviewedContributorLine": "{{category}} · {{state}} · by {{author}}",
-      "reviewedLabel": "reviewed recommendations",
+      "reviewedLabel": "Reviewed recommendations",
       "reviewedPagination": "Reviewed recommendation pagination",
       "rewardClearing": {
         "ariaLabel": "Recommendation reward clearing",
@@ -2411,7 +2523,7 @@
       "unreadOnly": "Unread only",
       "minutes": "{{count}} min",
       "hours": "{{count}} hr",
-      "batchResolved_one": "{{count}} tickets marked resolved.",
+      "batchResolved_one": "{{count}} ticket marked resolved.",
       "batchResolved_other": "{{count}} tickets marked resolved.",
       "minutes_one": "{{count}} min",
       "minutes_other": "{{count}} min",
@@ -2448,9 +2560,9 @@
         "processed": "{{count}} user accounts processed.",
         "reasonError": "A reason of at least 10 characters is required.",
         "reasonPrompt": "Reason for this batch account action (at least 10 characters):",
-        "confirm_one": "{{action}} {{count}} selected user accounts?",
+        "confirm_one": "{{action}} {{count}} selected user account?",
         "confirm_other": "{{action}} {{count}} selected user accounts?",
-        "processed_one": "{{count}} user accounts processed.",
+        "processed_one": "{{count}} user account processed.",
         "processed_other": "{{count}} user accounts processed."
       },
       "bio": {
@@ -2542,9 +2654,9 @@
         "partial": "{{updated}} updated. {{failed}} could not be updated.",
         "reasonPrompt": "Enter one reason for this batch action:",
         "success": "{{count}} vendors updated successfully.",
-        "confirm_one": "{{action}} {{count}} selected vendors?",
+        "confirm_one": "{{action}} {{count}} selected vendor?",
         "confirm_other": "{{action}} {{count}} selected vendors?",
-        "success_one": "{{count}} vendors updated successfully.",
+        "success_one": "{{count}} vendor updated successfully.",
         "success_other": "{{count}} vendors updated successfully."
       },
       "confirm": {
@@ -2649,11 +2761,11 @@
       "summary": "Vendor summary",
       "title": "Vendor review workspace",
       "vendorIdCopied": "Vendor ID copied.",
-      "matching_one": "{{count}} matching vendors",
+      "matching_one": "{{count}} matching vendor",
       "matching_other": "{{count}} matching vendors",
-      "outlets_one": "{{count}} outlets",
+      "outlets_one": "{{count}} outlet",
       "outlets_other": "{{count}} outlets",
-      "listings_one": "{{count}} listings",
+      "listings_one": "{{count}} listing",
       "listings_other": "{{count}} listings",
       "reasonModal": {
         "draft": "Draft with AI",
@@ -2764,9 +2876,9 @@
       "batch": {
         "confirmRevoke": "Revoke wallet approval access for {{count}} selected approvers?",
         "revoked": "{{count}} wallet approvers revoked.",
-        "confirmRevoke_one": "Revoke wallet approval access for {{count}} selected approvers?",
+        "confirmRevoke_one": "Revoke wallet approval access for {{count}} selected approver?",
         "confirmRevoke_other": "Revoke wallet approval access for {{count}} selected approvers?",
-        "revoked_one": "{{count}} wallet approvers revoked.",
+        "revoked_one": "{{count}} wallet approver revoked.",
         "revoked_other": "{{count}} wallet approvers revoked."
       },
       "confirm": {
@@ -2793,9 +2905,9 @@
         "existingState": "Existing withdrawal requests keep their recorded state when policy settings change.",
         "hours": "{{count}} hours",
         "title": "Effective policy",
-        "days_one": "{{count}} days",
+        "days_one": "{{count}} day",
         "days_other": "{{count}} days",
-        "hours_one": "{{count}} hours",
+        "hours_one": "{{count}} hour",
         "hours_other": "{{count}} hours"
       },
       "emptyApprovers": {
@@ -3147,7 +3259,7 @@
       "duplicateMatches": "{{count}} exact normalized-name matches",
       "uniqueIssue_one": "{{count}} unique issue",
       "uniqueIssue_other": "{{count}} unique issue",
-      "uniqueIssues_one": "{{count}} unique issues",
+      "uniqueIssues_one": "{{count}} unique issue",
       "uniqueIssues_other": "{{count}} unique issues",
       "duplicateMatch_one": "{{count}} exact normalized-name match",
       "duplicateMatch_other": "{{count}} exact normalized-name match",
@@ -3554,7 +3666,7 @@
       "refreshAndAskSuperAdmin": "Refresh the page and try again; if it continues, ask a Super Admin to check the withdrawal record.",
       "refreshAndContactSuperAdmin": "Refresh the page and try again; if it continues, contact a Super Admin.",
       "riskOverrideRecorded": "Risk override recorded.",
-      "batchProcessed_one": "{{count}} withdrawals processed.",
+      "batchProcessed_one": "{{count}} withdrawal processed.",
       "batchProcessed_other": "{{count}} withdrawals processed."
     },
     "filters": {
@@ -3616,6 +3728,7 @@
     "settlementProof": {
       "title": "Settlement proof",
       "noFurtherAction": "Provider result received. No further payout approval is required.",
+      "notSubmitted": "Nothing has been sent to the payout provider for this request.",
       "awaitingProvider": "Waiting for the signed provider callback. No additional payout approval is required.",
       "provider": "Provider",
       "payoutReference": "Payout reference",
@@ -3834,7 +3947,19 @@
       "status": "Status"
     },
     "attempt_one": "Attempt {{count}}",
-    "attempt_other": "Attempt {{count}}"
+    "attempt_other": "Attempt {{count}}",
+    "confirm": {
+      "approve": "Refund {{amount}} for {{order}}? The money is returned at once and cannot be taken back.",
+      "reject": "Reject the refund of {{amount}} for {{order}}? The customer will be told."
+    },
+    "methods": {
+      "mock_card": "Demo card",
+      "stripe_card": "Card via Stripe",
+      "ewallet": "E-wallet",
+      "bank_transfer": "Bank transfer",
+      "wallet": "MYLawatan wallet",
+      "wallet_split": "Wallet and card"
+    }
   },
   "strictMigration": {
     "staffConduct": {
@@ -3847,6 +3972,45 @@
     "recommendationFindingMeta": "{{kindLabel}}: {{kind}} · {{severityLabel}}: {{severity}}",
     "recommendationEvidence": "{{label}}: {{evidence}}",
     "recommendationPhotoStatus": "{{photo}} · {{status}}"
+  },
+  "codes": {
+    "spend": "Purchase",
+    "refund": "Refund",
+    "adjustment_credit": "Balance added by MYLawatan",
+    "adjustment_debit": "Balance removed by MYLawatan",
+    "event_promotion_payment": "Event promotion fee",
+    "withdrawal_reserve": "Withdrawal reserve",
+    "withdrawal_cancel": "Withdrawal returned",
+    "debit": "Debit",
+    "credit": "Credit",
+    "tng_direct_credit": "Touch 'n Go",
+    "stripe_connect": "Stripe Connect",
+    "stripe_card": "Card via Stripe",
+    "wallet": "MYLawatan wallet",
+    "wallet_split": "Wallet and card",
+    "free_reservation": "Free reservation",
+    "toyyibpay": "Online banking (ToyyibPay)",
+    "mock_card": "Demo card",
+    "ewallet": "E-wallet",
+    "bank_transfer": "Bank transfer",
+    "pending": "Pending",
+    "pending_payment": "Pending payment",
+    "processing": "Processing",
+    "succeeded": "Succeeded",
+    "paid": "Paid",
+    "confirmed": "Confirmed",
+    "completed": "Completed",
+    "fulfilled": "Fulfilled",
+    "checked_in": "Checked in",
+    "no_show": "No-show",
+    "cancelled": "Cancelled",
+    "expired": "Expired",
+    "failed": "Failed",
+    "requires_action": "Action needed",
+    "approved": "Approved",
+    "rejected": "Rejected",
+    "processed": "Processed",
+    "refunded": "Refunded"
   },
   "orderOperations": {
     "eyebrow": "Order operations",
@@ -4551,7 +4715,7 @@
         "upcoming": "Not yet due",
         "undated": "No deadline"
       },
-      "matching_one": "{{count}} matching exceptions · Outstanding {{amount}}",
+      "matching_one": "{{count}} matching exception · Outstanding {{amount}}",
       "matching_other": "{{count}} matching exceptions · Outstanding {{amount}}"
     }
   },

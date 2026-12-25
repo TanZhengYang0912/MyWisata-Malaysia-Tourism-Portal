@@ -60,6 +60,8 @@ function contentSecurityPolicy() {
     'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
     'img-src': ["'self'", 'data:', 'blob:', 'https:', ...(localSupabaseImageOrigin ? [localSupabaseImageOrigin] : [])],
     'font-src': ["'self'", 'data:', 'https://fonts.gstatic.com'],
+    // Identity check: the recorded clip is played back from memory, for the customer and for the reviewer.
+    'media-src': ["'self'", 'blob:'],
     'connect-src': [
       "'self'",
       ...supabaseOrigins,

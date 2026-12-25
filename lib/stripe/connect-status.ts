@@ -41,6 +41,9 @@ export function normalizeConnectAccountStatus(account: Stripe.Account): StripeCo
 
   let payoutStatus: StripePayoutStatus;
   if (payoutsEnabled) payoutStatus = 'payouts_enabled';
+  // Stripe lists every unanswered question as past due from the first minute; until the form
+  // has been sent once this is simply an unfinished setup, not a restriction.
+  else if (account.details_submitted !== true && currentlyDue > 0) payoutStatus = 'currently_due';
   else if (pastDue > 0 || disabledReason === 'requirements.past_due') payoutStatus = 'past_due';
   else if (currentlyDue > 0) payoutStatus = 'currently_due';
   else if (pendingVerification > 0 || disabledReason === 'requirements.pending_verification' || disabledReason === 'under_review') {

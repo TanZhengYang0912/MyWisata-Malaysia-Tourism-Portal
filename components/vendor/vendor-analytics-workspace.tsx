@@ -28,7 +28,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { DASHBOARD_CARD, DASHBOARD_SECTION_TITLE } from '@/components/vendor/dashboard-styles';
 import { UnderlineTabs } from '@/components/vendor/vendor-primitives';
 
-const NAVY = '#0F1B4C';
+const NAVY = 'var(--primary)';
 const TEAL = '#0f766e';
 const GOLD = '#ffcc00';
 const MUTED = '#94a3b8';
@@ -65,7 +65,11 @@ export function VendorAnalyticsWorkspace({ data, generatedAt }: { data: VendorAn
       : point.label,
   }));
   const maxDemand = Math.max(1, ...data.demand.map((cell) => cell.orders));
-  const heatmapHours = Array.from({ length: 15 }, (_, index) => index + 8);
+  // 08:00–22:00 by default, wider when customers ordered earlier or later, so no order is left out.
+  const demandHours = data.demand.filter((cell) => cell.orders > 0).map((cell) => cell.hour);
+  const firstHour = Math.min(8, ...demandHours);
+  const heatmapHours = Array.from({ length: Math.max(22, ...demandHours) - firstHour + 1 }, (_, index) => index + firstHour);
+  const heatmapColumns = { gridTemplateColumns: `72px repeat(${heatmapHours.length}, minmax(28px, 1fr))` };
   const demandAt = (weekday: number, hour: number) => data.demand.find((cell) => cell.weekday === weekday && cell.hour === hour)?.orders || 0;
   const localizedProducts = data.products.map((product) => ({
     ...product,
@@ -327,21 +331,21 @@ export function VendorAnalyticsWorkspace({ data, generatedAt }: { data: VendorAn
       <Panel title={t('ui.analytics.demandHeatmap.title')}>
         <div className="overflow-x-auto pb-1">
           <div className="min-w-[680px]">
-            <div className="mb-2 grid grid-cols-[72px_repeat(15,minmax(28px,1fr))] gap-1 text-center text-[11px] font-medium text-muted-foreground">
+            <div className="mb-2 grid gap-1 text-center text-[11px] font-medium text-muted-foreground" style={heatmapColumns}>
               <span />
               {heatmapHours.map((hour) => <span key={hour} className="tabular-nums">{hour}</span>)}
             </div>
             {weekdayLabels.map((day, weekday) => (
-              <div key={day} className="mb-1 grid grid-cols-[72px_repeat(15,minmax(28px,1fr))] items-center gap-1">
+              <div key={day} className="mb-1 grid items-center gap-1" style={heatmapColumns}>
                 <span className="text-xs font-medium text-muted-foreground">{day}</span>
                 {heatmapHours.map((hour) => {
                   const value = demandAt(weekday, hour);
                   return (
                     <div
                       key={hour}
-                      title={`${day} ${hour}:00 · ${value} ${t('ui.analytics.demandHeatmap.orders')}`}
+                      title={`${day} ${hour}:00 · ${t('ui.analytics.demandHeatmap.orderCount', { count: value })}`}
                       className="h-7 rounded-md transition-transform duration-150 hover:scale-105"
-                      style={{ backgroundColor: value ? `color-mix(in srgb, ${NAVY} ${22 + Math.round((value / maxDemand) * 78)}%, white)` : 'var(--muted)' }}
+                      style={{ backgroundColor: value ? `color-mix(in srgb, ${NAVY} ${22 + Math.round((value / maxDemand) * 78)}%, var(--card))` : 'var(--muted)' }}
                     />
                   );
                 })}
@@ -417,7 +421,7 @@ export function VendorAnalyticsWorkspace({ data, generatedAt }: { data: VendorAn
                   <span className={`w-5 text-xs font-semibold tabular-nums ${index === 0 ? 'text-primary' : 'text-muted-foreground'}`}>0{index + 1}</span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold text-foreground">{product.name}</p>
-                    <p className="mt-0.5 truncate text-xs text-muted-foreground">{product.outletName} · {product.units} {t('ui.analytics.productPortfolio.units')}</p>
+                    <p className="mt-0.5 truncate text-xs text-muted-foreground">{product.outletName} · {t('ui.analytics.productPortfolio.unitCount', { count: product.units })}</p>
                   </div>
                   <span className="font-semibold tabular-nums text-foreground">{money(product.revenue)}</span>
                 </div>
@@ -433,7 +437,7 @@ export function VendorAnalyticsWorkspace({ data, generatedAt }: { data: VendorAn
                 <BarChart data={localizedOutlets.slice(0, 6)} layout="vertical" margin={{ top: 6, right: 20, left: 8, bottom: 0 }}>
                   <CartesianGrid stroke="var(--border)" strokeOpacity={0.65} strokeDasharray="3 5" horizontal={false} />
                   <XAxis type="number" axisLine={false} tickLine={false} tickMargin={6} tick={{ fill: MUTED, fontSize: 11 }} tickFormatter={(value) => formatAxisMYR(Number(value))} />
-                  <YAxis type="category" dataKey="name" width={94} axisLine={false} tickLine={false} tick={{ fill: '#475569', fontSize: 11 }} />
+                  <YAxis type="category" dataKey="name" width={94} axisLine={false} tickLine={false} tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }} />
                   <Tooltip formatter={(value) => [money(Number(value)), t('ui.analytics.metrics.revenue')]} contentStyle={TOOLTIP_STYLE} />
                   <Bar dataKey="revenue" fill={NAVY} radius={[0, 8, 8, 0]} barSize={18} />
                 </BarChart>
@@ -447,7 +451,7 @@ export function VendorAnalyticsWorkspace({ data, generatedAt }: { data: VendorAn
               {localizedOutlets.slice(0, 4).map((outlet) => (
                 <div key={outlet.id} className="vp-row-interactive -mx-2 flex items-center gap-3 rounded-xl px-2 py-2 text-xs">
                   <span className="min-w-0 flex-1 truncate font-semibold text-foreground">{outlet.name}</span>
-                  <span className="tabular-nums text-muted-foreground">{outlet.orders} {t('ui.analytics.outletPerformance.orders')}</span>
+                  <span className="tabular-nums text-muted-foreground">{t('ui.analytics.outletPerformance.orderCount', { count: outlet.orders })}</span>
                   <span className="w-12 text-right font-semibold tabular-nums text-primary">{outlet.revenueShare}%</span>
                 </div>
               ))}
@@ -506,13 +510,13 @@ export function VendorAnalyticsWorkspace({ data, generatedAt }: { data: VendorAn
                   headline = peakProduct?.name || insight.value;
                   if (peakProduct) {
                     metricPrimary = money(peakProduct.revenue);
-                    metricSecondary = `${data.metrics.topProductShare}% · ${formatNumber(peakProduct.units, locale)} ${t('ui.analytics.productPortfolio.units')}`;
+                    metricSecondary = `${data.metrics.topProductShare}% · ${t('ui.analytics.productPortfolio.unitCount', { count: peakProduct.units })}`;
                   }
                 } else if (insight.kind === 'peak_window') {
                   Icon = ClockCircleIcon;
                   iconTone = 'bg-muted text-foreground/75';
                   headline = peakCell ? `${weekdayLabels[peakCell.weekday]} ${peakCell.hour}:00` : insight.value;
-                  metricPrimary = `${formatNumber(data.metrics.peakWindowOrders, locale)} ${t('ui.analytics.demandHeatmap.orders')}`;
+                  metricPrimary = t('ui.analytics.demandHeatmap.orderCount', { count: data.metrics.peakWindowOrders });
                   metricSecondary = t('ui.analytics.metricNotes.peakWindowOrders');
                 } else {
                   Icon = Shop2Icon;
@@ -520,7 +524,7 @@ export function VendorAnalyticsWorkspace({ data, generatedAt }: { data: VendorAn
                   headline = peakOutlet?.name || insight.value;
                   metricPrimary = peakOutlet ? `${peakOutlet.revenueShare}%` : insight.value;
                   if (peakOutlet) {
-                    metricSecondary = `${formatNumber(peakOutlet.orders, locale)} ${t('ui.analytics.outletPerformance.orders')} · ${money(peakOutlet.revenue)}`;
+                    metricSecondary = `${t('ui.analytics.outletPerformance.orderCount', { count: peakOutlet.orders })} · ${money(peakOutlet.revenue)}`;
                   }
                 }
 
@@ -538,13 +542,13 @@ export function VendorAnalyticsWorkspace({ data, generatedAt }: { data: VendorAn
                       </span>
                       <div className="min-w-0">
                         <p className="text-xs font-medium text-muted-foreground">{t(insight.titleKey)}</p>
-                        <p className="mt-0.5 truncate text-[15px] font-semibold tracking-[-0.01em] text-foreground">
+                        <p className="mt-0.5 line-clamp-2 break-words text-[15px] font-semibold tracking-[-0.01em] text-foreground">
                           {headline}
                         </p>
                       </div>
                     </div>
                     {metricPrimary && (
-                      <div className="shrink-0 text-right tabular-nums">
+                      <div className="max-w-[48%] shrink-0 text-right tabular-nums">
                         <p className="text-[15px] font-semibold text-foreground">{metricPrimary}</p>
                         {metricSecondary && (
                           <p className="mt-0.5 text-xs text-muted-foreground">{metricSecondary}</p>
@@ -626,10 +630,10 @@ function MetricCard({
   return (
     <article
       title={note}
-      className={`vp-stage-tint vp-card-interactive relative flex flex-col items-start rounded-[20px] px-5 py-4 ${className}`}
+      className={`vp-stage-tint vp-card-interactive relative flex min-w-0 flex-col items-start rounded-[20px] px-4 py-4 sm:px-5 ${className}`}
     >
       <span className="text-[12px] font-medium text-muted-foreground">{label}</span>
-      <p className="mt-2 text-[1.625rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground sm:text-[1.875rem]">
+      <p className="mt-2 text-[clamp(1.0625rem,5.4vw,1.625rem)] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground sm:text-[clamp(1.25rem,2.3vw,1.875rem)]">
         {value}
       </p>
     </article>

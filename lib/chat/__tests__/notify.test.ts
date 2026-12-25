@@ -7,13 +7,14 @@ import { notifyNewChatMessage } from '../notify';
 
 type Upsert = { table: string; rows: unknown; opts: unknown };
 
-function fakeService(upserts: Upsert[], lookups: Record<string, unknown> = {}) {
+function fakeService(upserts: Upsert[], lookups: Record<string, unknown> = {}, muted: string[] = []) {
   return {
     from(table: string) {
       return {
         select() {
           return {
             eq() {
+              if (table === 'chat_thread_mutes') return Promise.resolve({ data: muted.map((user_id) => ({ user_id })), error: null });
               return { maybeSingle: async () => ({ data: lookups[table] ?? null }) };
             },
           };
@@ -69,6 +70,19 @@ describe('notifyNewChatMessage', () => {
     expect(row.link).toBe('/customer?chat=th-2');
     expect(row.event_key).toBe('chat:th-2:cust-2');
     expect(row.metadata).toMatchObject({ name: 'Beach Hut', attachment: true });
+  });
+
+  it('leaves out everyone who muted the conversation, on both sides', async () => {
+    resolveVendorRecipients.mockResolvedValue([
+      { userId: 'owner-1', role: 'vendor_owner', outletId: null },
+      { userId: 'mgr-1', role: 'outlet_manager', outletId: 'outlet-1' },
+    ]);
+    const upserts: Upsert[] = [];
+    const base = { threadId: 'th-6', customerId: 'cust-1', vendorId: 'v-1', outletId: 'outlet-1', preview: 'hi' };
+    await notifyNewChatMessage(fakeService(upserts, {}, ['mgr-1']), { ...base, senderId: 'cust-1', senderRole: 'customer' });
+    expect((upserts[0].rows as Array<{ user_id: string }>).map((r) => r.user_id)).toEqual(['owner-1']);
+    await notifyNewChatMessage(fakeService(upserts, {}, ['cust-1']), { ...base, senderId: 'owner-1', senderRole: 'vendor' });
+    expect(upserts).toHaveLength(1);
   });
 
   it('never notifies the sender back (vendor is also the customer edge)', async () => {

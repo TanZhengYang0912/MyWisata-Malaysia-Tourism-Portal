@@ -110,6 +110,12 @@ export async function hasDuplicateEventPromotion(
   return (data ?? []).length > 0;
 }
 
+/** A poster must be a picture this shop uploaded here; an outside address could change later or carry a script. */
+export function isOwnEventPoster(db: SupabaseClient, vendorId: string, posterUrl: string): boolean {
+  const folder = db.storage.from('event-posters').getPublicUrl(`${vendorId}/`).data.publicUrl;
+  return posterUrl.startsWith(folder) && /^[\w.-]+$/.test(posterUrl.slice(folder.length));
+}
+
 /**
  * Insert via the service client after authorizeVendor() has already scoped
  * the caller — same pattern as the vendor media upload route. The RLS insert
@@ -150,7 +156,7 @@ export async function resubmitEventPromotion(
   authDb: SupabaseClient,
   promotionId: string,
   input: EventPromotionResubmit,
-): Promise<{ ok: true } | { ok: false; code: 'not_found' | 'not_editable' | 'forbidden' | 'unknown' }> {
+): Promise<{ ok: true } | { ok: false; code: 'not_found' | 'not_editable' | 'forbidden' | 'dates_passed' | 'unknown' }> {
   const { error } = await authDb.rpc('resubmit_vendor_event_promotion', {
     p_promotion_id: promotionId,
     p_title: input.title,
@@ -161,6 +167,7 @@ export async function resubmitEventPromotion(
   });
   if (!error) return { ok: true };
   if (error.message.includes('not_found')) return { ok: false, code: 'not_found' };
+  if (error.message.includes('dates_passed')) return { ok: false, code: 'dates_passed' };
   if (error.message.includes('not_editable')) return { ok: false, code: 'not_editable' };
   if (error.message.includes('forbidden')) return { ok: false, code: 'forbidden' };
   return { ok: false, code: 'unknown' };
@@ -176,7 +183,7 @@ export async function payEventPromotionFromWallet(
   promotionId: string,
 ): Promise<
   | { ok: true; amountSen: number }
-  | { ok: false; code: 'not_found' | 'not_payable' | 'forbidden' | 'wallet_not_found' | 'insufficient_earnings' | 'unknown' }
+  | { ok: false; code: 'not_found' | 'not_payable' | 'forbidden' | 'wallet_not_found' | 'insufficient_earnings' | 'dates_passed' | 'unknown' }
 > {
   const { data, error } = await authDb.rpc('pay_vendor_event_promotion_from_wallet', {
     p_promotion_id: promotionId,
@@ -186,6 +193,7 @@ export async function payEventPromotionFromWallet(
   if (error.message.includes('not_payable')) return { ok: false, code: 'not_payable' };
   if (error.message.includes('forbidden')) return { ok: false, code: 'forbidden' };
   if (error.message.includes('wallet_not_found')) return { ok: false, code: 'wallet_not_found' };
+  if (error.message.includes('dates_passed')) return { ok: false, code: 'dates_passed' };
   if (error.message.includes('insufficient_earnings')) return { ok: false, code: 'insufficient_earnings' };
   return { ok: false, code: 'unknown' };
 }

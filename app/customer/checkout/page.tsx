@@ -61,6 +61,7 @@ export default function CheckoutPage() {
   const awaitingNavRef = useRef(false);
   const navTimerRef = useRef<number | null>(null);
   const [checkoutError, setCheckoutError] = useState<CheckoutErrorCode | null>(null);
+  const checkoutErrorRef = useRef<HTMLDivElement | null>(null);
   const [priceChangedNotice, setPriceChangedNotice] = useState<{
     previousTotalRm: number;
     authoritativeTotalRm: number;
@@ -145,6 +146,12 @@ export default function CheckoutPage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const stripeCancelled = params.get("stripe_cancelled") === "1";
+    let hadPendingAttempt = false;
+    try {
+      hadPendingAttempt = Boolean(window.sessionStorage.getItem(CHECKOUT_IDEMPOTENCY_STORAGE_KEY));
+    } catch {
+      hadPendingAttempt = false;
+    }
     if (stripeCancelled) {
       clearClientIdempotencyKey(CHECKOUT_IDEMPOTENCY_STORAGE_KEY);
     }
@@ -153,10 +160,10 @@ export default function CheckoutPage() {
     setVoucherCode(params.get("voucher"));
     setClaimId(params.get("claim"));
     setToyyibPayReturned(params.get("toyyibpay_return") === "1");
-    if (!stripeCancelled) return;
+    if (!stripeCancelled && !currentUser && !hadPendingAttempt) return;
     const timer = window.setTimeout(() => { void findActiveCheckoutOrder(); }, 0);
     return () => window.clearTimeout(timer);
-  }, [findActiveCheckoutOrder]);
+  }, [currentUser, findActiveCheckoutOrder]);
 
   useEffect(() => {
     if (!currentUser || !voucherCode) return;
@@ -203,6 +210,13 @@ export default function CheckoutPage() {
 
   useEffect(() => fetchWalletSummary(), [fetchWalletSummary]);
 
+  // The reason stands in the left column, often below the screen, while the pay button sits at the top right.
+  useEffect(() => {
+    if (!checkoutError || paying) return;
+    checkoutErrorRef.current?.scrollIntoView?.({ block: "center" });
+    checkoutErrorRef.current?.focus({ preventScroll: true });
+  }, [checkoutError, paying]);
+
   useEffect(() => {
     const releaseNavLock = () => {
       if (navTimerRef.current !== null) {
@@ -242,7 +256,7 @@ export default function CheckoutPage() {
   const slotPrices=new Map([...slotsById.values()].flatMap(slot=>slot.priceOverride === undefined ? [] : [[slot.id,slot.priceOverride]]));
   const pricingReady=activitiesReady && !activitiesFailed && bookingSlotsStatus === "loaded" && selectedItems.every(item=>{
     const activity=activities.find(candidate=>candidate.id === item.activityId);
-    return Boolean(activity && resolveCartLinePrice(activity,item,{now:new Date(),productIds:selectedItems.map(line=>line.activityId),slotPriceOverride:item.slotId ? slotPrices.get(item.slotId) : undefined}).available && getCartLineAvailability({slotId:item.slotId,slot:item.slotId ? slotsById.get(item.slotId) : undefined,slotLookupStatus:bookingSlotsStatus,quantity:item.qty,stockLimit:activity.requiresBooking ? undefined : getSelectedOutletStock(activity,item.outletId ?? activity.outletId)}).available);
+    return Boolean(activity && resolveCartLinePrice(activity,item,{now:new Date(),productIds:selectedItems.map(line=>line.activityId),slotPriceOverride:item.slotId ? slotPrices.get(item.slotId) : undefined}).available && getCartLineAvailability({slotId:item.slotId,slot:item.slotId ? slotsById.get(item.slotId) : undefined,slotLookupStatus:bookingSlotsStatus,quantity:item.qty,stockLimit:activity.requiresBooking ? undefined : getSelectedOutletStock(activity,item.outletId ?? activity.outletId,item.variantId)}).available);
   });
   const { subtotal, discount, total } = totals(currentUser ? voucher : undefined, slotPrices);
   const priceConfirmationSelectionKey = useMemo(
@@ -356,8 +370,22 @@ export default function CheckoutPage() {
 
   if (selectedItems.length === 0) {
     return (
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-16">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-16 space-y-6">
         <h1 className="sr-only">{tCustomer("ui.checkout.title")}</h1>
+        {activeOrderId && (
+          <div role="status" className="mx-auto max-w-xl rounded-2xl border border-amber-300/80 bg-amber-50/90 p-4 text-sm text-amber-950 dark:border-amber-500/40 dark:bg-amber-950/35 dark:text-amber-200">
+            <p className="font-semibold">{tCustomer("ui.checkout.activeHoldTitle")}</p>
+            <p className="mt-1 text-xs leading-relaxed opacity-90">{tCustomer("ui.checkout.activeHoldDescription")}</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button type="button" size="sm" onClick={() => router.push(`/customer/orders/${activeOrderId}`)}>
+                {tCustomer("ui.checkout.resumeHoldPayment")}
+              </Button>
+              <Button type="button" variant="outline" size="sm" disabled={cancellingHold} onClick={() => void handleReleaseActiveHold()}>
+                {tCustomer("ui.checkout.cancelHoldAndRetry")}
+              </Button>
+            </div>
+          </div>
+        )}
         <EmptyState
           title={tCustomer("ui.checkout.nothing")}
           description={tCustomer("ui.checkout.selectItems")}
@@ -405,6 +433,8 @@ export default function CheckoutPage() {
       setActiveOrderId(null);
       setCheckoutError(null);
       setHoldReleasedNotice(true);
+      setBookingSlotRetry((attempt) => attempt + 1);
+      void reloadActivities?.();
     } catch {
       setCheckoutError("CHECKOUT_CONNECTION_FAILED");
     } finally {
@@ -619,6 +649,50 @@ export default function CheckoutPage() {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
         {/* Left Column: Contact -> Food Mode -> Items -> Payment */}
         <div className="min-w-0 space-y-6">
+          {/* An unpaid earlier checkout comes first: filling in the form again would be for nothing. */}
+          {holdReleasedNotice && !activeOrderId && (
+            <div role="status" className="rounded-2xl border border-emerald-300/80 bg-emerald-50/80 px-4 py-3 text-xs font-medium text-emerald-900 dark:border-emerald-500/35 dark:bg-emerald-950/35 dark:text-emerald-200">
+              {tCustomer("ui.checkout.holdReleasedNotice")}
+            </div>
+          )}
+
+          {activeOrderId && !checkoutError && (
+            <div role="status" className="rounded-2xl border border-amber-300/80 bg-amber-50/90 p-4 text-sm text-amber-950 dark:border-amber-500/40 dark:bg-amber-950/35 dark:text-amber-200">
+              <p className="font-semibold">{tCustomer("ui.checkout.activeHoldTitle")}</p>
+              <p className="mt-1 text-xs leading-relaxed opacity-90">{tCustomer("ui.checkout.activeHoldDescription")}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button type="button" size="sm" onClick={() => router.push(`/customer/orders/${activeOrderId}`)}>
+                  {tCustomer("ui.checkout.resumeHoldPayment")}
+                </Button>
+                <Button type="button" variant="outline" size="sm" disabled={cancellingHold} onClick={() => void handleReleaseActiveHold()}>
+                  {tCustomer("ui.checkout.cancelHoldAndRetry")}
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {activePriceChange && (
+            <div ref={checkoutErrorRef} tabIndex={-1} role="alert" className="rounded-2xl border border-amber-300/80 bg-amber-50/90 p-4 text-sm text-amber-950 outline-none dark:border-amber-500/40 dark:bg-amber-950/35 dark:text-amber-200">
+              <p className="font-semibold">{tCustomer("ui.checkout.priceChangedTitle")}</p>
+              <p className="mt-1 text-xs leading-relaxed opacity-90">
+                {tCustomer("ui.checkout.priceChangedSummary", {
+                  previous: formatMYRFromSen(Math.round(activePriceChange.previousTotalRm * 100)),
+                  current: formatMYRFromSen(Math.round(activePriceChange.authoritativeTotalRm * 100)),
+                })}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button type="button" size="sm" disabled={paying} onClick={() => void handlePay()}>
+                  {tCustomer("ui.checkout.priceChangedConfirm", {
+                    total: formatMYRFromSen(Math.round(activePriceChange.authoritativeTotalRm * 100)),
+                  })}
+                </Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => router.push("/customer/cart")}>
+                  {tCustomer("strictMigration.checkout.returnToCart")}
+                </Button>
+              </div>
+            </div>
+          )}
+
           {/* 1. Contact Details (Desktop 2-col inputs, crisp hairline white fields) */}
           <section className="rounded-2xl border border-slate-200/80 bg-white p-4 dark:border-border dark:bg-card sm:p-6">
             <h2 className="text-sm font-semibold tracking-tight text-foreground">
@@ -1031,52 +1105,9 @@ export default function CheckoutPage() {
             )}
           </section>
 
-          {holdReleasedNotice && !activeOrderId && (
-            <div role="status" className="rounded-2xl border border-emerald-300/80 bg-emerald-50/80 px-4 py-3 text-xs font-medium text-emerald-900 dark:border-emerald-500/35 dark:bg-emerald-950/35 dark:text-emerald-200">
-              {tCustomer("ui.checkout.holdReleasedNotice")}
-            </div>
-          )}
-
-          {activeOrderId && !checkoutError && (
-            <div role="status" className="rounded-2xl border border-amber-300/80 bg-amber-50/90 p-4 text-sm text-amber-950 dark:border-amber-500/40 dark:bg-amber-950/35 dark:text-amber-200">
-              <p className="font-semibold">{tCustomer("ui.checkout.activeHoldTitle")}</p>
-              <p className="mt-1 text-xs leading-relaxed opacity-90">{tCustomer("ui.checkout.activeHoldDescription")}</p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Button type="button" size="sm" onClick={() => router.push(`/customer/orders/${activeOrderId}`)}>
-                  {tCustomer("ui.checkout.resumeHoldPayment")}
-                </Button>
-                <Button type="button" variant="outline" size="sm" disabled={cancellingHold} onClick={() => void handleReleaseActiveHold()}>
-                  {tCustomer("ui.checkout.cancelHoldAndRetry")}
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {activePriceChange && (
-            <div role="alert" className="rounded-2xl border border-amber-300/80 bg-amber-50/90 p-4 text-sm text-amber-950 dark:border-amber-500/40 dark:bg-amber-950/35 dark:text-amber-200">
-              <p className="font-semibold">{tCustomer("ui.checkout.priceChangedTitle")}</p>
-              <p className="mt-1 text-xs leading-relaxed opacity-90">
-                {tCustomer("ui.checkout.priceChangedSummary", {
-                  previous: formatMYRFromSen(Math.round(activePriceChange.previousTotalRm * 100)),
-                  current: formatMYRFromSen(Math.round(activePriceChange.authoritativeTotalRm * 100)),
-                })}
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Button type="button" size="sm" disabled={paying} onClick={() => void handlePay()}>
-                  {tCustomer("ui.checkout.priceChangedConfirm", {
-                    total: formatMYRFromSen(Math.round(activePriceChange.authoritativeTotalRm * 100)),
-                  })}
-                </Button>
-                <Button type="button" variant="outline" size="sm" onClick={() => router.push("/customer/cart")}>
-                  {tCustomer("strictMigration.checkout.returnToCart")}
-                </Button>
-              </div>
-            </div>
-          )}
-
           {/* 5. Error Banner (Stays in left column before primary Pay CTA) */}
           {checkoutError && !activePriceChange && !["email", "phone", "name"].includes(checkoutRecovery ?? "") && (
-            <div role="alert" className="rounded-2xl border border-destructive/25 bg-destructive/5 p-4 text-sm text-destructive">
+            <div ref={checkoutErrorRef} tabIndex={-1} role="alert" className="rounded-2xl border border-destructive/25 bg-destructive/5 p-4 text-sm text-destructive outline-none">
               <div className="flex items-start gap-2.5">
                 <AlertCircle size={16} className="mt-0.5 shrink-0" />
                 <span>{checkoutErrorText}</span>

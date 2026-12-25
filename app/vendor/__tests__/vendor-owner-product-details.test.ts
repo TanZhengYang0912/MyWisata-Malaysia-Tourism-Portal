@@ -24,7 +24,7 @@ describe("Vendor Owner product details", () => {
     const productsApi = read("app/api/vendors/[vendorId]/products/route.ts");
     const variants = read("components/vendor/variant-manager.tsx");
 
-    expect(productsApi).toContain("inventory(outlet_id,quantity,reserved,low_stock_threshold)");
+    expect(productsApi).toContain("inventory(outlet_id,quantity,reserved,low_stock_threshold,updated_at)");
     expect(variants).toContain("outlet_id?: string");
     expect(variants).toContain("selectedOutletId");
     expect(variants).toContain("find((inventory) => inventory.outlet_id === selectedOutletId)");

@@ -1,12 +1,15 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
+import { displayDateLocale } from '@/lib/i18n/format';
 import { DocumentTextIcon } from '@solar-icons/react/linear/document-text';
 import { RestartIcon } from '@solar-icons/react/linear/restart';
 import { SquareArrowRightUpIcon } from '@solar-icons/react/linear/square-arrow-right-up';
 import { UploadMinimalisticIcon } from '@solar-icons/react/linear/upload-minimalistic';
 import { Button } from '@/components/ui/button';
+import { requestErrorMessage } from '@/lib/request-error-message';
 
 export const ONBOARDING_DOCUMENT_ACCEPTED_TYPES = [
   'application/pdf',
@@ -45,7 +48,8 @@ interface Props {
 }
 
 export default function VendorOnboardingDocumentsPanel({ vendorId, readOnly = false }: Props) {
-  const { t } = useTranslation('vendor');
+  const { t, i18n } = useTranslation('vendor');
+  const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [documents, setDocuments] = useState<VendorOnboardingDocument[]>([]);
   const [loading, setLoading] = useState(true);
@@ -75,7 +79,7 @@ export default function VendorOnboardingDocumentsPanel({ vendorId, readOnly = fa
       })
       .catch((reason) => {
         if (!active) return;
-        setError(reason instanceof Error ? reason.message : t('registration.documents.loadFailed'));
+        setError(requestErrorMessage(reason, t('registration.documents.loadFailed')));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -127,10 +131,12 @@ export default function VendorOnboardingDocumentsPanel({ vendorId, readOnly = fa
       if (!response.ok) throw new Error(payload.error?.message || t('registration.documents.uploadFailed'));
       pendingUploadRef.current = null;
       setNotice(t('registration.documents.uploaded'));
+      // The upload sends the application back to review, so the status shown around this panel changes too.
+      router.refresh();
       const refreshed = await fetchDocuments();
       setDocuments(refreshed);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t('registration.documents.uploadFailed'));
+      setError(requestErrorMessage(reason, t('registration.documents.uploadFailed')));
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -197,7 +203,7 @@ export default function VendorOnboardingDocumentsPanel({ vendorId, readOnly = fa
                 <div className="min-w-0">
                   <p className="truncate font-semibold text-foreground">{doc.original_name}</p>
                   <p className="text-xs text-muted-foreground">
-                    {doc.document_type.replaceAll('_', ' ')} · {new Date(doc.created_at).toLocaleDateString()}
+                    {doc.document_type.replaceAll('_', ' ')} · {new Date(doc.created_at).toLocaleDateString(displayDateLocale(i18n?.language))}
                   </p>
                 </div>
               </div>

@@ -84,6 +84,7 @@
   "pagination": {
     "page": "Page {{current}} of {{total}}",
     "items": "{{count}} items",
+    "items_one": "{{count}} item",
     "showing": "Showing {{first}}–{{last}} of {{total}}",
     "range": "{{from}}–{{to}} of {{total}} results",
     "navLabel": "Pagination",
@@ -220,6 +221,14 @@
         "title": "Withdrawal payout failed",
         "body": "Your withdrawal payout failed. Your balance has been restored. Please contact support."
       },
+      "payoutAccountConnected": {
+        "title": "Payout account connected",
+        "body": "Your payout account is connected and eligible to receive approved withdrawals."
+      },
+      "payoutAccountDisconnected": {
+        "title": "Payout account needs attention",
+        "body": "Your payout account is no longer eligible to receive payouts. Please review your Stripe account status."
+      },
       "payoutAccountActionRequired": {
         "title": "Complete payout account setup",
         "body": "Your approved withdrawal of {{amount}} could not be transferred yet because your payout account setup is incomplete or disabled. Open your wallet page to finish setup."
@@ -240,7 +249,8 @@
         "title": "Withdrawal request rejected"
       },
       "withdrawalHold": {
-        "title": "Withdrawal needs additional review"
+        "title": "Withdrawal needs additional review",
+        "body": "Your withdrawal is on hold. Please provide the requested information through Support."
       },
       "walletAdjustment": {
         "title": "Wallet balance adjusted",
@@ -251,12 +261,24 @@
         "body": "Your full refund has been returned to the Wallet balance buckets used for the original payment."
       },
       "recommendationApproved": {
-        "title": "Your recommendation was approved",
-        "body": "Great find! We will reach out to the vendor soon."
+        "title": "Recommendation approved",
+        "body": "Great find! Your recommendation was approved."
       },
       "recommendationApprovedWithName": {
         "title": "Your recommendation \"{{vendorName}}\" was approved",
         "body": "Great find! We will reach out to the vendor soon."
+      },
+      "recommendationRewardPending": {
+        "title": "Your recommendation earned a pending reward",
+        "body": "{{amount}} will be available after the 7-day hold and KYC approval."
+      },
+      "recommendationRewardAvailable": {
+        "title": "Your recommendation reward is now available",
+        "body": "{{amount}} is now available in your wallet after the 7-day hold and KYC approval."
+      },
+      "recommendationRewardReversed": {
+        "title": "Your pending recommendation reward was reversed",
+        "body": "{{amount}} was reversed because the related order was cancelled or refunded."
       },
       "vendorLifecycle": {
         "approved": {
@@ -280,9 +302,11 @@
       "kycSecurity": {
         "title": "KYC security alert",
         "purge_failed": "KYC evidence cleanup failed or completed with failures ({{count}} failed items).",
+        "purge_failed_one": "KYC evidence cleanup failed or completed with failures ({{count}} failed item).",
         "purge_stalled": "KYC evidence cleanup has not completed within 15 minutes.",
         "purge_missed": "No successful KYC evidence cleanup was recorded for more than 26 hours.",
         "access_volume": "A reviewer requested documents for {{count}} distinct submissions within 10 minutes.",
+        "access_volume_one": "A reviewer requested documents for {{count}} distinct submission within 10 minutes.",
         "monitor_test": "Controlled KYC security alert delivery test. No identity documents are included.",
         "generic": "Review KYC security status in the protected admin area."
       },
@@ -297,15 +321,15 @@
         },
         "refund_pending": {
           "title": "Refund awaiting confirmation",
-          "body": "A refund is under review or awaiting the payment provider. It has not been confirmed complete. Contact Admin before further fulfilment. {{orderReference}} · {{items}}"
+          "body": "A refund is waiting for confirmation. Do not hand anything over until it is decided. {{orderReference}} · {{items}}"
         },
         "refund_attention": {
-          "title": "Refund needs Admin attention",
-          "body": "A refund needs Admin attention. Completion has not been confirmed. Contact Admin before further fulfilment. {{orderReference}} · {{items}}"
+          "title": "Refund needs attention",
+          "body": "A refund could not be completed yet. MYLawatan is looking into it. Do not hand anything over. {{orderReference}} · {{items}}"
         },
         "refunded": {
-          "title": "Refund completion verified",
-          "body": "The order refund has been confirmed complete. Review your order and settlement records. {{orderReference}} · {{items}}"
+          "title": "Refund completed",
+          "body": "The customer has been refunded for this reservation. {{orderReference}} · {{items}}"
         },
         "collected": {
           "title": "Pickup exception closed: collection verified",
@@ -315,6 +339,275 @@
           "title": "Pickup exception closed: non-collection verified",
           "body": "Admin has verified non-collection and closed this pickup exception without a refund. This does not mean goods were handed over or funds are immediately available. {{orderReference}} · {{items}}"
         }
+      },
+      "vendorFeed": {
+        "eventUpdate": {
+          "approvedTitle": "Your event participation is approved",
+          "changedTitle": "Your event arrangements changed",
+          "fields": {
+            "stallNumber": "Stall",
+            "name": "Venue name",
+            "address": "Address",
+            "mapPin": "Map pin",
+            "startsOn": "First date",
+            "endsOn": "Last date",
+            "opensAt": "Opening time",
+            "closesAt": "Closing time",
+            "applicationsOpen": "Applications open",
+            "applicationsCloseAt": "Applications close",
+            "approvalsCloseAt": "Approvals close",
+            "setupStartsAt": "Setup starts"
+          }
+        },
+        "stallChangesRequested": {
+          "title": "Your stall application needs changes",
+          "body": "{{eventTitle}} · {{locationName}}."
+        },
+        "promotionApproved": {
+          "title": "Your event promotion was approved",
+          "body": "{{promotionTitle}}. Pay the fee to make it go live."
+        },
+        "promotionRejected": {
+          "title": "Your event promotion was not approved",
+          "body": "{{promotionTitle}}."
+        },
+        "promotionChangesRequested": {
+          "title": "Your event promotion needs changes",
+          "body": "{{promotionTitle}}."
+        },
+        "stallRejected": {
+          "title": "Your stall application was not approved",
+          "body": "{{eventTitle}} · {{locationName}}."
+        },
+        "stallRemoved": {
+          "title": "Your stall was removed from an event",
+          "body": "{{eventTitle}} · {{locationName}}."
+        },
+        "stallEventPaused": {
+          "title": "The organiser paused an event",
+          "body": "{{eventTitle}} · {{locationName}}. New reservations are paused. Reservations already made stay valid."
+        },
+        "stallEventResumed": {
+          "title": "An event is taking reservations again",
+          "body": "{{eventTitle}} · {{locationName}}. Customers can make reservations again."
+        },
+        "stallCancelled": {
+          "title": "An event you applied for was cancelled",
+          "body": "{{eventTitle}} · {{locationName}}."
+        },
+        "voucherSubmitted": {
+          "title": "Voucher waiting for your approval",
+          "body": "{{entityName}} is waiting for your approval."
+        },
+        "vouchersSubmitted": {
+          "title": "Vouchers waiting for your approval",
+          "body": "{{count}} vouchers are waiting for your approval.",
+          "body_one": "{{count}} voucher is waiting for your approval."
+        },
+        "orderCreated": {
+          "title": "New order received",
+          "body": "Order {{orderReference}} is confirmed and ready to prepare."
+        },
+        "orderReady": {
+          "title": "Order marked ready",
+          "body": "Order {{orderReference}} is ready."
+        },
+        "orderFulfilled": {
+          "title": "Order completed",
+          "body": "Order {{orderReference}} was completed."
+        },
+        "orderCancelled": {
+          "title": "Order cancelled",
+          "body": "Order {{orderReference}} was cancelled."
+        },
+        "refundRequested": {
+          "title": "Refund requested",
+          "body": "A customer requested a refund for {{orderReference}}. Do not hand over anything until MYLawatan has decided."
+        },
+        "bookingCreated": {
+          "title": "New booking received",
+          "body": "Booking {{bookingReference}} was created for your outlet."
+        },
+        "bookingCheckedIn": {
+          "title": "Booking checked in",
+          "body": "Booking {{bookingReference}} was fully checked in."
+        },
+        "bookingRescheduled": {
+          "title": "Booking rescheduled",
+          "body": "The customer moved booking {{bookingReference}} to another time."
+        },
+        "listingApproved": {
+          "title": "Listing approved",
+          "body": "{{entityName}} was approved."
+        },
+        "listingRejected": {
+          "title": "Listing rejected",
+          "body": "{{entityName}} was rejected."
+        },
+        "listingChangeRequested": {
+          "title": "Listing changes requested",
+          "body": "{{entityName}} needs changes."
+        },
+        "managerAssigned": {
+          "title": "Outlet Manager assigned",
+          "body": "An Outlet Manager has been assigned to your outlet."
+        },
+        "managerAssignedTo": {
+          "title": "Outlet Manager assigned",
+          "body": "{{managerName}} is now an Outlet Manager of {{outletName}}."
+        },
+        "managerRemovedFrom": {
+          "title": "Outlet Manager access removed",
+          "body": "{{managerName}} is no longer an Outlet Manager of {{outletName}}."
+        },
+        "outletClosed": {
+          "title": "Outlet closed",
+          "body": "{{outletName}} was closed by the shop owner. Customers can no longer see it or order from it."
+        },
+        "outletReopened": {
+          "title": "Outlet open again",
+          "body": "{{outletName}} was opened again by the shop owner. Customers can see it and order from it."
+        },
+        "managerRemoved": {
+          "title": "Outlet Manager access removed",
+          "body": "Outlet Manager access for this outlet was removed."
+        },
+        "newMessage": {
+          "title": "New message",
+          "body": "A customer conversation has a new message."
+        },
+        "voucherApproved": {
+          "title": "Voucher approved",
+          "body": "{{entityName}} was approved."
+        },
+        "voucherRejected": {
+          "title": "Voucher rejected",
+          "body": "{{entityName}} was rejected."
+        },
+        "refundApproved": {
+          "title": "Refund approved",
+          "body": "The refund for {{orderReference}} was approved. Do not hand over this order."
+        },
+        "refundRejected": {
+          "title": "Refund not approved",
+          "body": "The refund for {{orderReference}} was not approved. The order continues as normal."
+        },
+        "promotionPaused": {
+          "title": "Your event promotion is paused",
+          "body": "{{promotionTitle}}. Customers cannot see it for now. Contact support if you have questions."
+        },
+        "promotionResumed": {
+          "title": "Your event promotion is visible again",
+          "body": "{{promotionTitle}}. Customers can see it again."
+        }
+      },
+      "orderRefund": {
+        "title": "Refund processed",
+        "body": "Your refund was returned using the original payment method.",
+        "bodyWithOrder": "Your refund for {{orderReference}} was returned using the original payment method."
+      },
+      "orderRefundRejected": {
+        "title": "Refund request not approved",
+        "body": "Your refund request was not approved. Contact support@mylawatan.my if you have questions.",
+        "bodyWithOrder": "Your refund request for {{orderReference}} was not approved. Contact support@mylawatan.my if you have questions."
+      },
+      "reservationCancelled": {
+        "title": "Your event reservation was cancelled",
+        "stall": "This stall can no longer take your reservation.",
+        "organiser": "The organiser cancelled this reservation.",
+        "refund": "Your refund is being processed."
+      },
+      "kycApproved": {
+        "title": "Identity verification approved",
+        "body": "Your identity verification is complete. You can now withdraw your earnings."
+      },
+      "kycRejected": {
+        "title": "Identity verification not approved",
+        "body": "See the reason and send a new application if needed."
+      },
+      "kycInfoRequested": {
+        "title": "More information needed for identity verification",
+        "body": "See what is missing and send it again."
+      },
+      "commissionEarned": {
+        "title": "Commission earned!",
+        "body": "You earned {{amount}} from a referral. It'll be available to withdraw after the standard clearing period."
+      },
+      "commissionCleared": {
+        "title": "Commission available to withdraw",
+        "body": "{{amount}} is now available to withdraw from your wallet."
+      },
+      "commissionRejected": {
+        "title": "Commission not approved",
+        "body": "A pending commission of {{amount}} was reviewed and was not approved."
+      },
+      "commissionRejectedWithReason": {
+        "title": "Commission not approved",
+        "body": "A pending commission of {{amount}} was reviewed and was not approved: {{reason}}"
+      },
+      "affiliateTierUp": {
+        "title": "You reached a higher affiliate tier!",
+        "body": "Your affiliate commission rate is now {{rate}}%."
+      },
+      "recommendationRejected": {
+        "title": "Recommendation not approved"
+      },
+      "recommendationChangesRequested": {
+        "title": "Changes requested for your recommendation"
+      },
+      "recommendationConverted": {
+        "title": "\"{{vendorName}}\" has joined MYLawatan!",
+        "body": "Your recommendation led to a new vendor. You will earn commission from their sales for 90 days."
+      },
+      "supportReply": {
+        "title": "Support replied to your ticket",
+        "body": "Sent an attachment"
+      },
+      "supportCustomerReply": {
+        "title": "New reply on ticket: {{subject}}",
+        "body": "Sent an attachment"
+      },
+      "supportResolved": {
+        "title": "Your support ticket was resolved"
+      },
+      "supportReopened": {
+        "title": "Ticket reopened: {{subject}}",
+        "body": "The customer reopened this ticket."
+      },
+      "eventStopReminder": {
+        "title": "{{eventTitle}} arrives at {{locationName}} tomorrow"
+      },
+      "walletApproverGranted": {
+        "title": "Wallet Approver access granted",
+        "body": "You can now review wallet withdrawals."
+      },
+      "walletApproverRevoked": {
+        "title": "Wallet Approver access revoked",
+        "body": "Your Wallet Approver access has been revoked."
+      },
+      "bioRestrictionCleared": {
+        "title": "Bio restriction cleared",
+        "body": "An administrator cleared your Bio restriction. Reason: {{reason}}"
+      },
+      "accountSuspended": {
+        "title": "Account suspended",
+        "body": "Your account has been suspended. Reason: {{reason}}"
+      },
+      "accountReinstated": {
+        "title": "Account reinstated",
+        "body": "Your account has been reinstated. Reason: {{reason}}"
+      },
+      "accountClosed": {
+        "title": "Account closed",
+        "body": "Your account was closed by an administrator. Personal travel details and avatar remain recoverable for 20 days. Reason: {{reason}}"
+      },
+      "accountRestored": {
+        "title": "Account restored",
+        "body": "Your account was restored and verification progress must be completed again. Reason: {{reason}}"
+      },
+      "kycSecondReview": {
+        "title": "A KYC case needs your second review",
+        "body": "Open the case and confirm it within {{minutes}} minutes."
       }
     }
   },
