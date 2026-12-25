@@ -1,5 +1,6 @@
 "use client";
 
+import { resolveAppLocale } from "@/lib/i18n/locale";
 import { FormEvent, Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Trans, useTranslation } from "react-i18next";
@@ -235,7 +236,7 @@ function LoginContent() {
     if (!captchaToken) { setError(tAuth("humanVerification.required")); return; }
     const next = requestedNext() ?? "/customer";
     setBusy(true);
-    const locale = i18n.language === "zh-CN" || i18n.language === "ms" ? i18n.language : "en";
+    const locale = resolveAppLocale({ accountLocale: i18n.resolvedLanguage });
     const response = await fetch("/api/auth/request-signup", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -306,7 +307,7 @@ function LoginContent() {
     const captchaToken = human.takeToken();
     if (!captchaToken) { setError(tAuth("humanVerification.required")); return; }
     setBusy(true);
-    const locale = i18n.language === "zh-CN" || i18n.language === "ms" ? i18n.language : "en";
+    const locale = resolveAppLocale({ accountLocale: i18n.resolvedLanguage });
     const response = await fetch("/api/auth/request-reset", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

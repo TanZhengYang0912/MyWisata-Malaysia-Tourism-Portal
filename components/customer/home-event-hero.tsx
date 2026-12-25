@@ -206,7 +206,9 @@ export function HomeEventHero({ campaigns }: { campaigns: FilledHomeEvent[] }) {
                   </span>
                   <span className="mt-2.5 line-clamp-2 font-[family-name:var(--font-display)] text-lg font-bold leading-tight">
                     {homeCardTitle(entry.card, locale) ?? (
-                      <LocalizedContent entityType="promotion_campaign" entityId={entry.campaign.id} field="title" sourceText={entry.campaign.title} />
+                      <LocalizedContent entityType="promotion_campaign" entityId={entry.campaign.id} field="title" sourceText={entry.campaign.title}>
+                        {({ text }) => text}
+                      </LocalizedContent>
                     )}
                   </span>
                   {tileStatus && <span className="mt-1 flex items-center gap-1.5 text-[13px] font-semibold">{statusLine(tileStatus, true)}</span>}
