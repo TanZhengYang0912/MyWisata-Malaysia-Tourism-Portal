@@ -134,3 +134,4 @@ Browse Deals 只展示已发布、在有效期内且可领取的平台券。My V
 - Buy X get Y counts paid and free pieces together (`quantity / (buy + free)`), in both `backend/core/helpers.ts` and the checkout quote in SQL. Change both together.
 - English dates are day-month-year on every screen (`displayDateLocale` in `lib/i18n/format.ts`, `adminDateLocale` in `lib/admin/date.ts`).
 - When the chat model cannot write an answer (error or daily quota) but the article search worked, the customer gets the closest help article plus the ticket offer, never "I couldn't answer that". Test: `lib/chatbot/__tests__/answer.test.ts`.
+- A 409 from a session refresh means another request is refreshing it, not that the session ended. Every cookie-holding Supabase client (browser, server, proxy) must use `createAuthAwareFetch` (`lib/supabase/auth-fetch.ts`), or parallel requests sign the user out. Test: `lib/supabase/__tests__/refresh-conflict.test.ts`.
