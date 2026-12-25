@@ -1,8 +1,9 @@
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { apiFail, apiOk } from '@/lib/validation/schemas';
-import { buildChatAttachmentPath, validateChatAttachment } from '@/lib/chat/attachment';
+import { buildChatAttachmentPath, isAttachmentPathFor, validateChatAttachment } from '@/lib/chat/attachment';
 import { maskChatBody } from '@/lib/chat/moderation';
+import { isSuperAdmin } from '@/lib/affiliate/admin-guard';
 import { accessibleChatThreadIds } from '@/lib/chat/authorization';
 import { notifyNewChatMessage } from '@/lib/chat/notify';
 
@@ -22,13 +23,33 @@ async function requireParticipant(threadId: string) {
     return { error: apiFail('FORBIDDEN', 'Not a participant in this conversation', 403) };
   }
 
-  return { user, thread };
+  return { user, thread, authClient };
+}
+
+/** Customers and super admins may always write; the vendor side only while the vendor is approved. */
+async function vendorSideRefusal(access: Exclude<Awaited<ReturnType<typeof requireParticipant>>, { error: Response }>) {
+  const { user, thread, authClient } = access;
+  if (user.id === thread.customer_id) return null;
+  // Read as the server: row security hides a suspended vendor from its managers.
+  const { data } = await createServiceClient()
+    .from('outlets')
+    .select('vendors!outlets_vendor_id_fkey(status)')
+    .eq('id', thread.outlet_id)
+    .maybeSingle();
+  const vendor = data?.vendors as { status: string } | { status: string }[] | null | undefined;
+  const status = (Array.isArray(vendor) ? vendor[0] : vendor)?.status;
+  if (status === 'approved' || await isSuperAdmin(authClient, user.id)) return null;
+  return status === 'suspended'
+    ? apiFail('VENDOR_SUSPENDED', 'This vendor account is suspended and cannot send messages.', 403)
+    : apiFail('INVALID_STATE', 'Vendor is not approved', 403);
 }
 
 export async function POST(request: Request, { params }: Props) {
   const { threadId } = await params;
   const access = await requireParticipant(threadId);
-  if ('error' in access) return access.error;
+  if (access.error) return access.error;
+  const refusal = await vendorSideRefusal(access);
+  if (refusal) return refusal;
 
   let formData: FormData;
   try { formData = await request.formData(); }
@@ -91,13 +112,12 @@ export async function POST(request: Request, { params }: Props) {
 export async function GET(request: Request, { params }: Props) {
   const { threadId } = await params;
   const access = await requireParticipant(threadId);
-  if ('error' in access) return access.error;
+  if (access.error) return access.error;
 
   const path = new URL(request.url).searchParams.get('path');
-  if (!path || !path.startsWith(`${threadId}/`)) return apiFail('NOT_FOUND', 'Attachment not found', 404);
+  if (!path || !isAttachmentPathFor(threadId, path)) return apiFail('NOT_FOUND', 'Attachment not found', 404);
 
-  const service = createServiceClient();
-  const { data: ownedMessage, error: lookupError } = await service
+  const { data: ownedMessage, error: lookupError } = await access.authClient
     .from('chat_messages')
     .select('id')
     .eq('thread_id', threadId)
@@ -105,7 +125,7 @@ export async function GET(request: Request, { params }: Props) {
     .maybeSingle();
   if (lookupError || !ownedMessage) return apiFail('NOT_FOUND', 'Attachment not found', 404);
 
-  const signed = await service.storage.from('chat-attachments').createSignedUrl(path, 300);
+  const signed = await access.authClient.storage.from('chat-attachments').createSignedUrl(path, 300);
   if (signed.error || !signed.data?.signedUrl) return apiFail('ATTACHMENT_UNAVAILABLE', 'Attachment is temporarily unavailable', 500);
 
   return apiOk({ signedUrl: signed.data.signedUrl, expiresIn: 300 });

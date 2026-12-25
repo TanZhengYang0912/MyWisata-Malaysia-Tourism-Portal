@@ -49,6 +49,7 @@ export async function POST(request: Request, { params }: Props) {
   if (error) {
     const message = error.message ?? '';
     if (message.includes('vendor_permission_required')) return apiFail('FORBIDDEN', 'Vendor management permission required', 403);
+    if (message.includes('self_dealing')) return apiFail('SELF_DEALING', 'You cannot change a vendor you own or manage.', 403);
     if (message.includes('vendor_not_found')) return apiFail('NOT_FOUND', 'Vendor not found', 404);
     if (message.includes('vendor_invalid_state')) return apiFail('INVALID_STATE', 'Vendor is not in a valid state for this action', 409);
     if (message.includes('vendor_suspension_action_invalid')) return apiFail('VALIDATION_FAILED', 'Vendor suspension action is invalid', 422);

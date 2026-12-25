@@ -31,3 +31,11 @@ export function extensionForMime(mimeType: string): string {
 export function buildChatAttachmentPath(threadId: string, token: string, mimeType: string): string {
   return `${threadId}/${token}.${extensionForMime(mimeType)}`;
 }
+
+const ATTACHMENT_FILE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.(?:jpg|png|webp|pdf)$/i;
+
+/** True only for a path the two builders could have made for this thread or ticket. */
+export function isAttachmentPathFor(ownerId: string, path: string): boolean {
+  const folder = `${ownerId}/`;
+  return path.startsWith(folder) && ATTACHMENT_FILE.test(path.slice(folder.length));
+}

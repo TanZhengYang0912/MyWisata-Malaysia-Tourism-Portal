@@ -81,4 +81,16 @@ describe('PATCH /api/admin/vendors/[id]/fee-tier', () => {
     );
     expect(response.status).toBe(404);
   });
+
+  it('answers 403 SELF_DEALING when the vendor belongs to the actor', async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { message: 'self_dealing' } });
+    const response = await PATCH(
+      patchRequest({ pinnedRank: 2 }),
+      { params: Promise.resolve({ id: VENDOR_ID }) },
+    );
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: 'SELF_DEALING', message: 'You cannot change a vendor you own or manage.' },
+    });
+  });
 });

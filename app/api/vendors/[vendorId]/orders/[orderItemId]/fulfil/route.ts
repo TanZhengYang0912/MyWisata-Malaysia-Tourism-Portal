@@ -13,7 +13,7 @@ interface Props { params: Promise<{ vendorId: string; orderItemId: string }> }
 
 export async function POST(request: Request, { params }: Props) {
   const { vendorId, orderItemId } = await params;
-  const access = await authorizeVendor(vendorId, undefined, { requireApproved: true });
+  const access = await authorizeVendor(vendorId, undefined, { requireApproved: true, allowSuspended: true });
   if (!access.ok) return access.response;
   const supabase = access.access.serviceDb;
   const outletIds = access.access.outletIds;

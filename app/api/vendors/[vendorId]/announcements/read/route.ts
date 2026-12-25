@@ -13,7 +13,7 @@ const announcementBatchSchema = z.object({
 
 export async function POST(request: Request, { params }: Props) {
   const { vendorId } = await params;
-  const access = await authorizeVendor(vendorId, undefined, { allowEventVendor: true });
+  const access = await authorizeVendor(vendorId, undefined, { allowEventVendor: true, allowSuspended: true });
   if (!access.ok) return access.response;
 
   const parsed = await parseBody(request, announcementBatchSchema);

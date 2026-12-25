@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  requireStaffPermission: vi.fn(),
+  requireSuperAdmin: vi.fn(),
   reviewRecommendation: vi.fn(),
   createServiceClient: vi.fn(),
   recordAudit: vi.fn(),
@@ -14,8 +14,8 @@ vi.mock('@/lib/audit', () => ({
 vi.mock('@/lib/supabase/service', () => ({
   createServiceClient: mocks.createServiceClient,
 }));
-vi.mock('@/lib/staff-permissions/server', () => ({
-  requireStaffPermission: mocks.requireStaffPermission,
+vi.mock('@/lib/entitlements/admin-guard', () => ({
+  requireAccessControlSuperAdmin: mocks.requireSuperAdmin,
 }));
 vi.mock('@/lib/admin-ai/moderation', () => ({
   reviewRecommendation: mocks.reviewRecommendation,
@@ -47,14 +47,14 @@ function validRequest() {
 describe('POST /api/admin-ai/moderation-review', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.requireStaffPermission.mockReset();
+    mocks.requireSuperAdmin.mockReset();
     mocks.reviewRecommendation.mockReset();
     mocks.createServiceClient.mockReset();
     mocks.recordAudit.mockReset();
   });
 
   it('does not create a service client for an unauthenticated request', async () => {
-    mocks.requireStaffPermission.mockResolvedValue({ db: {}, user: null, response: new Response(null, { status: 401 }) });
+    mocks.requireSuperAdmin.mockResolvedValue({ db: {}, user: null, response: new Response(null, { status: 401 }) });
 
     const response = await POST(validRequest());
 
@@ -62,8 +62,8 @@ describe('POST /api/admin-ai/moderation-review', () => {
     expect(mocks.createServiceClient).not.toHaveBeenCalled();
   });
 
-  it('does not create a service client for an unauthorized request', async () => {
-    mocks.requireStaffPermission.mockResolvedValue({ db: {}, user: { id: 'user-1' }, response: new Response(null, { status: 403 }) });
+  it('refuses a caller who is not a super admin before creating a service client', async () => {
+    mocks.requireSuperAdmin.mockResolvedValue({ db: {}, user: { id: 'user-1' }, response: new Response(null, { status: 403 }) });
 
     const response = await POST(validRequest());
 
@@ -71,9 +71,9 @@ describe('POST /api/admin-ai/moderation-review', () => {
     expect(mocks.createServiceClient).not.toHaveBeenCalled();
   });
 
-  it('creates service access only after permission authorization', async () => {
+  it('creates service access only after super admin authorization', async () => {
     const service = { marker: 'service' };
-    mocks.requireStaffPermission.mockImplementation(async () => {
+    mocks.requireSuperAdmin.mockImplementation(async () => {
       expect(mocks.createServiceClient).not.toHaveBeenCalled();
       return { db: {}, user: { id: 'admin-1' }, response: null };
     });
@@ -83,7 +83,6 @@ describe('POST /api/admin-ai/moderation-review', () => {
     const response = await POST(validRequest());
 
     expect(response.status).toBe(200);
-    expect(mocks.requireStaffPermission).toHaveBeenCalledWith('admin.ai_assistant.manage');
     expect(mocks.reviewRecommendation).toHaveBeenCalledWith(service, recommendationId);
     expect(mocks.recordAudit).toHaveBeenCalledWith({
       action: 'recommendation.ai_review',
@@ -112,7 +111,7 @@ describe('POST /api/admin-ai/moderation-review', () => {
         message: 'Description is present.',
       }],
     };
-    mocks.requireStaffPermission.mockResolvedValue({ db: {}, user: { id: 'admin-1' }, response: null });
+    mocks.requireSuperAdmin.mockResolvedValue({ db: {}, user: { id: 'admin-1' }, response: null });
     mocks.createServiceClient.mockReturnValue(service);
     mocks.reviewRecommendation.mockResolvedValue(degradedAssessment);
 
@@ -126,7 +125,7 @@ describe('POST /api/admin-ai/moderation-review', () => {
   });
 
   it('explains that photos were withheld and manual review can continue', async () => {
-    mocks.requireStaffPermission.mockResolvedValue({ db: {}, user: { id: 'admin-1' }, response: null });
+    mocks.requireSuperAdmin.mockResolvedValue({ db: {}, user: { id: 'admin-1' }, response: null });
     mocks.createServiceClient.mockReturnValue({ marker: 'service' });
     mocks.reviewRecommendation.mockRejectedValue(new Error('image_privacy_review_required'));
 

@@ -37,6 +37,7 @@ export async function POST(request: Request, { params }: Props) {
     p_refund: refundId, p_actor: user.id, p_version: parsed.data.evidenceVersion ?? null, p_note: parsed.data.note ?? null,
   });
   if (reviewError) {
+    if (reviewError.message?.includes('self_dealing')) return apiFail('SELF_DEALING', 'You cannot approve your own refund. Ask another authorised admin to process it.', 403);
     if (reviewError.message?.includes('super_admin_required')) return apiFail('FORBIDDEN', 'Super Admin access required', 403);
     return apiFail('REVIEW_CONFLICT', 'Pickup evidence changed or a review explanation is required. Refresh the request.', 409);
   }

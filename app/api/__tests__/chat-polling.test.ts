@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   rows: {} as Record<string, unknown>,
   rpc: vi.fn(),
   authorizeVendor: vi.fn(),
+  serviceFrom: vi.fn(),
 }));
 
 /** Chainable fake PostgREST client recording every filter; resolves from mocks.rows[table]. */
@@ -52,7 +53,8 @@ beforeEach(() => {
   mocks.rows = {};
   mocks.rpc.mockReset();
   mocks.authorizeVendor.mockReset();
-  mocks.authorizeVendor.mockResolvedValue({ ok: true, access: { userId: 'staff-1', outletIds: ['outlet-1'], serviceDb: fakeClient() } });
+  mocks.serviceFrom.mockReset();
+  mocks.authorizeVendor.mockResolvedValue({ ok: true, access: { userId: 'staff-1', outletIds: ['outlet-1'], authDb: fakeClient(), serviceDb: { rpc: mocks.rpc, from: mocks.serviceFrom } } });
 });
 
 describe('customer chat list', () => {
@@ -116,6 +118,7 @@ describe('vendor inbox', () => {
     const read = mocks.calls.find((c) => c.table === 'chat_messages')!;
     expect(read.ops).toContainEqual(['lt', 'created_at', '2026-11-06T01:00:00.000Z']);
     expect(read.ops).toContainEqual(['limit', 51]);
+    expect(mocks.serviceFrom).not.toHaveBeenCalled();
   });
 
   it('refuses a thread at an outlet the user may not see', async () => {
@@ -123,6 +126,22 @@ describe('vendor inbox', () => {
     const response = await getVendorThread(new Request('http://x'), { params: Promise.resolve({ vendorId: 'vendor-1', threadId: 'thread-x' }) });
     expect(response.status).toBe(404);
     expect(mocks.calls.some((c) => c.table === 'chat_messages')).toBe(false);
+  });
+
+  it('answers 404 for a thread the user cannot read, and an empty page for one without messages', async () => {
+    const params = { params: Promise.resolve({ vendorId: 'vendor-1', threadId: 'thread-1' }) };
+    mocks.rows.chat_threads = () => ({ data: null, error: null });
+    expect((await getVendorThread(new Request('http://x'), params)).status).toBe(404);
+    mocks.rows.chat_threads = { id: 'thread-1', outlet_id: 'outlet-1' };
+    const response = await getVendorThread(new Request('http://x'), params);
+    expect((await response.json()).data).toEqual({ messages: [], hasOlder: false });
+  });
+
+  it.each(['chat_threads', 'chat_messages'])('reports a failed %s read', async (table) => {
+    mocks.rows.chat_threads = { id: 'thread-1', outlet_id: 'outlet-1' };
+    mocks.rows[table] = () => ({ data: null, error: { message: 'unavailable' } });
+    const response = await getVendorThread(new Request('http://x'), { params: Promise.resolve({ vendorId: 'vendor-1', threadId: 'thread-1' }) });
+    expect(response.status).toBe(500);
   });
 });
 

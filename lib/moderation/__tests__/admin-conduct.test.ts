@@ -159,19 +159,24 @@ describe('getAdminConductFlags', () => {
 });
 
 describe('reviewAdminConductFlag', () => {
+  const neq = vi.fn();
   it('returns true when a row was updated', async () => {
     const maybeSingle = vi.fn().mockResolvedValue({ data: { id: 'flag-1' }, error: null });
+    neq.mockReturnValue({ select: () => ({ maybeSingle }) });
     const service = {
-      from: () => ({ update: () => ({ eq: () => ({ eq: () => ({ select: () => ({ maybeSingle }) }) }) }) }),
+      from: () => ({ update: () => ({ eq: () => ({ eq: () => ({ neq, select: () => ({ maybeSingle }) }) }) }) }),
     } as unknown as SupabaseClient;
 
     await expect(reviewAdminConductFlag(service, 'flag-1', 'admin-2')).resolves.toBe(true);
+    // A flag about the reviewer never matches, so the route answers not found.
+    expect(neq).toHaveBeenCalledWith('flagged_admin_id', 'admin-2');
   });
 
   it('returns false when no open row matched', async () => {
     const maybeSingle = vi.fn().mockResolvedValue({ data: null, error: null });
+    neq.mockReturnValue({ select: () => ({ maybeSingle }) });
     const service = {
-      from: () => ({ update: () => ({ eq: () => ({ eq: () => ({ select: () => ({ maybeSingle }) }) }) }) }),
+      from: () => ({ update: () => ({ eq: () => ({ eq: () => ({ neq, select: () => ({ maybeSingle }) }) }) }) }),
     } as unknown as SupabaseClient;
 
     await expect(reviewAdminConductFlag(service, 'flag-1', 'admin-2')).resolves.toBe(false);

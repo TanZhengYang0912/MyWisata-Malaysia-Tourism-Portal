@@ -111,4 +111,17 @@ describe("POST /api/admin/vendors/:id/suspend", () => {
     }));
     expect(await response.json()).toMatchObject({ data: { id: VENDOR_ID, status: "suspended" } });
   });
+
+  it("answers 403 SELF_DEALING without notifying when the vendor belongs to the actor", async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { message: "self_dealing" } });
+
+    const response = await POST(request(), context);
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "SELF_DEALING", message: "You cannot change a vendor you own or manage." },
+    });
+    expect(mocks.sendNotification).not.toHaveBeenCalled();
+    expect(mocks.revalidate).not.toHaveBeenCalled();
+  });
 });

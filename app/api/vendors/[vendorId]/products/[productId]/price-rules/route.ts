@@ -8,7 +8,7 @@ interface Props { params: Promise<{ vendorId: string; productId: string }> }
 
 export async function GET(_request: Request, { params }: Props) {
   const { vendorId, productId } = await params;
-  const access = await authorizeVendor(vendorId);
+  const access = await authorizeVendor(vendorId, undefined, { allowSuspended: true });
   if (!access.ok) return access.response;
   const { data: product } = await getScopedProduct<{ id: string }>(access.access.serviceDb, vendorId, productId, access.access.outletIds, 'id');
   if (!product) return apiFail('NOT_FOUND', 'Product not found', 404);

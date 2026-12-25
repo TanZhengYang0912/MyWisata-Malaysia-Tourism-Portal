@@ -13,7 +13,7 @@ type EventRow = { voucher_id: string; user_id: string | null; event_type: string
 
 export async function GET(request: Request, { params }: Props) {
   const { vendorId } = await params;
-  const access = await authorizeVendor(vendorId, ['vendor_owner']);
+  const access = await authorizeVendor(vendorId, ['vendor_owner'], { allowSuspended: true });
   if (!access.ok) return access.response;
   const url = new URL(request.url);
   const outletId = url.searchParams.get('outletId');

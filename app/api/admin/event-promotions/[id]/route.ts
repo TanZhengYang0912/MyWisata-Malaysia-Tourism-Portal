@@ -46,6 +46,7 @@ export async function PATCH(request: Request, { params }: Props) {
       if (result.code === 'promotion_ended') return apiFail('INVALID_STATE', 'This promotion\'s date range has already ended', 409);
       if (result.code === 'capacity_exceeded') return apiFail('CAPACITY_EXCEEDED', 'That day is already at the maximum number of concurrent promotions', 409);
       if (result.code === 'admin_required') return apiFail('FORBIDDEN', 'Admin role required', 403);
+      if (result.code === 'self_dealing') return apiFail('SELF_DEALING', 'You cannot review or change items from a vendor you own or manage.', 403);
       return apiFail('DB_ERROR', 'Failed to update this promotion\'s visibility', 500);
     }
     revalidatePublicCatalogue({ promotions: true, activities: true });
@@ -57,6 +58,7 @@ export async function PATCH(request: Request, { params }: Props) {
     if (result.code === 'not_found') return apiFail('NOT_FOUND', 'Event promotion not found', 404);
     if (result.code === 'not_pending') return apiFail('INVALID_STATE', 'Only a pending submission can be reviewed', 409);
     if (result.code === 'admin_required') return apiFail('FORBIDDEN', 'Admin role required', 403);
+    if (result.code === 'self_dealing') return apiFail('SELF_DEALING', 'You cannot review or change items from a vendor you own or manage.', 403);
     if (result.code === 'note_required') return apiFail('VALIDATION_FAILED', 'A note is required for this action', 422);
     return apiFail('DB_ERROR', 'Failed to record the review decision', 500);
   }

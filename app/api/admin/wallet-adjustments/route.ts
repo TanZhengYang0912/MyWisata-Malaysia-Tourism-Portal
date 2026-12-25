@@ -51,6 +51,7 @@ export async function POST(request: Request) {
   });
   if (error) {
     const rawMessage = error.message ?? '';
+    if (rawMessage.includes('self_dealing')) return apiFail('SELF_DEALING', 'You cannot adjust your own wallet. Ask another Super Admin to do it.', 403);
     if (rawMessage.includes('super_admin_required')) return apiFail('FORBIDDEN', 'Super Admin access required', 403);
     if (rawMessage.includes('wallet_adjustment_idempotency_conflict')) {
       return apiFail('IDEMPOTENCY_CONFLICT', 'This request ID was already used for a different Wallet adjustment.', 409);

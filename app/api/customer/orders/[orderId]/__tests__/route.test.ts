@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ authorizeOrder: vi.fn(), serviceFrom: vi.fn() }));
+const mocks = vi.hoisted(() => ({ authorizeOrder: vi.fn(), accessFrom: vi.fn(), createServiceClient: vi.fn() }));
 
 vi.mock("@/lib/checkout/order-access", () => ({ authorizeOrder: mocks.authorizeOrder }));
-vi.mock("@/lib/supabase/service", () => ({ createServiceClient: () => ({ from: mocks.serviceFrom }) }));
+vi.mock("@/lib/supabase/service", () => ({ createServiceClient: mocks.createServiceClient }));
 vi.mock("@/backend/domains/commerce", () => ({
   ORDER_SELECT: "safe-order-select",
   BOOKING_SELECT: "safe-booking-select",
@@ -36,8 +36,20 @@ function query(table: string, error: unknown = null) {
 describe("customer order detail refund projection", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.authorizeOrder.mockResolvedValue({ db: { from: mocks.serviceFrom }, userId: "user-1", guestSubjectId: null });
-    mocks.serviceFrom.mockImplementation((table: string) => query(table));
+    mocks.authorizeOrder.mockResolvedValue({ db: { from: mocks.accessFrom }, userId: "user-1", guestSubjectId: null });
+    mocks.accessFrom.mockImplementation((table: string) => query(table));
+    mocks.createServiceClient.mockImplementation(() => { throw new Error("The order reads must use the authorized client"); });
+  });
+
+  it("reports the refund as unavailable when its read fails", async () => {
+    mocks.accessFrom.mockImplementation((table: string) =>
+      table === "refunds" ? query(table, new Error("refund read failed")) : query(table),
+    );
+
+    const response = await GET(new Request("https://mylawatan.test"), { params: Promise.resolve({ orderId }) });
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).data.refundStatusUnavailable).toBe(true);
   });
 
   it("returns only the latest public refund state after exact order authorization", async () => {
@@ -54,7 +66,7 @@ describe("customer order detail refund projection", () => {
     });
     expect(JSON.stringify(body)).not.toContain("private reason");
     expect(JSON.stringify(body)).not.toContain("private-provider-reference");
-    const refundQuery = mocks.serviceFrom.mock.results.find((_result, index) => mocks.serviceFrom.mock.calls[index][0] === "refunds")?.value;
+    const refundQuery = mocks.accessFrom.mock.results.find((_result, index) => mocks.accessFrom.mock.calls[index][0] === "refunds")?.value;
     expect(refundQuery.select).toHaveBeenCalledWith("status,amount,created_at,processed_at");
     expect(refundQuery.eq).toHaveBeenCalledWith("order_id", orderId);
     expect(refundQuery.limit).toHaveBeenCalledWith(1);
@@ -62,14 +74,14 @@ describe("customer order detail refund projection", () => {
 
   it("starts the refund read alongside the order read", async () => {
     let releaseOrder: (value: unknown) => void = () => {};
-    mocks.serviceFrom.mockImplementation((table: string) => {
+    mocks.accessFrom.mockImplementation((table: string) => {
       const builder = query(table);
       if (table === "orders") builder.single = vi.fn(() => new Promise((resolve) => { releaseOrder = resolve; }));
       return builder;
     });
 
     const pending = GET(new Request("https://mylawatan.test"), { params: Promise.resolve({ orderId }) });
-    await vi.waitFor(() => expect(mocks.serviceFrom).toHaveBeenCalledWith("refunds"));
+    await vi.waitFor(() => expect(mocks.accessFrom).toHaveBeenCalledWith("refunds"));
     releaseOrder({ data: order, error: null });
     const response = await pending;
 
@@ -82,11 +94,11 @@ describe("customer order detail refund projection", () => {
     const response = await GET(new Request("https://mylawatan.test"), { params: Promise.resolve({ orderId }) });
 
     expect(response.status).toBe(404);
-    expect(mocks.serviceFrom).not.toHaveBeenCalled();
+    expect(mocks.accessFrom).not.toHaveBeenCalled();
   });
 
   it("keeps a readable order available when its optional booking projection fails", async () => {
-    mocks.serviceFrom.mockImplementation((table: string) =>
+    mocks.accessFrom.mockImplementation((table: string) =>
       table === "bookings" ? query(table, new Error("booking projection unavailable")) : query(table),
     );
 

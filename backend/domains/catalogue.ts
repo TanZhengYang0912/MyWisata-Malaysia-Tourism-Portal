@@ -582,7 +582,10 @@ function mapActivity(row: ProductRow, reviewMetrics: ReviewMetric = { rating: 0,
 }
 
 export async function getActivities(db: SupabaseClient = supabase): Promise<Activity[]> {
-  const { data, error } = await db.from("products").select(ACTIVITY_SELECT).eq("status", "active").eq("review_status", "approved");
+  const { data, error } = await db.from("products")
+    .select(`${ACTIVITY_SELECT},vendors!products_vendor_id_fkey!inner(status)`)
+    .eq("status", "active").eq("review_status", "approved")
+    .eq("vendors.status", "approved"); // checkout prices from this list, so an unapproved vendor cannot sell
   if (error) throw error;
   const rows = data as unknown as ProductRow[];
   if (rows.length === 0) return [];
@@ -787,25 +790,20 @@ export interface ProductReviewEligibility {
   orderItemId: string | null;
 }
 
-type ReviewEligibilityRow = {
-  id: string;
-  outlet_id: string;
-  reviews: { id: string } | { id: string }[] | null;
-};
-
-function firstRelation<T>(value: T | T[] | null): T | null {
-  return Array.isArray(value) ? value[0] ?? null : value;
-}
-
+/**
+ * `db` is the viewer's own client. `reviewsDb` must be the service client: members
+ * cannot see a hidden review, and its purchase would look reviewable again.
+ */
 export async function getProductReviewEligibility(
   productId: string,
   viewerId: string,
-  options: { outletId?: string } = {},
-  db: SupabaseClient = supabase,
+  options: { outletId?: string },
+  db: SupabaseClient,
+  reviewsDb: SupabaseClient,
 ): Promise<ProductReviewEligibility> {
   let query = db
     .from("order_items")
-    .select("id,outlet_id,reviews(id),orders!inner(user_id,status)")
+    .select("id,orders!inner(user_id,status)")
     .eq("product_id", productId)
     .eq("orders.user_id", viewerId)
     .in("orders.status", ["paid", "completed"])
@@ -815,15 +813,22 @@ export async function getProductReviewEligibility(
   const { data, error } = await query;
   if (error) throw error;
 
-  const rows = (data ?? []) as unknown as ReviewEligibilityRow[];
-  const eligible = rows.find((row) => !firstRelation(row.reviews));
-  if (eligible) {
-    return { state: "eligible", canReview: true, orderItemId: eligible.id };
+  const itemIds = ((data ?? []) as { id: string }[]).map((row) => row.id);
+  if (itemIds.length === 0) {
+    return { state: "not_purchased", canReview: false, orderItemId: null };
   }
-  if (rows.length > 0) {
-    return { state: "already_reviewed", canReview: false, orderItemId: null };
+  const { data: reviews, error: reviewsError } = await reviewsDb
+    .from("reviews")
+    .select("order_item_id")
+    .in("order_item_id", itemIds);
+  if (reviewsError) throw reviewsError;
+
+  const reviewed = new Set(((reviews ?? []) as { order_item_id: string }[]).map((review) => review.order_item_id));
+  const eligibleId = itemIds.find((id) => !reviewed.has(id));
+  if (eligibleId) {
+    return { state: "eligible", canReview: true, orderItemId: eligibleId };
   }
-  return { state: "not_purchased", canReview: false, orderItemId: null };
+  return { state: "already_reviewed", canReview: false, orderItemId: null };
 }
 
 export async function getPublicReviewAuthorNames(

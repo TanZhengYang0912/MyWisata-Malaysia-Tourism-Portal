@@ -89,4 +89,23 @@ describe("POST /api/admin/refunds/:refundId review authorization mapping", () =>
       error: { code: "FORBIDDEN" },
     });
   });
+
+  it("answers 403 SELF_DEALING when the refund belongs to the reviewer", async () => {
+    mocks.serviceRpc.mockResolvedValueOnce({ data: null, error: { message: "self_dealing" } });
+
+    const response = await POST(
+      new Request(`http://localhost/api/admin/refunds/${REFUND_ID}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "approve", note: "Checking review" }),
+      }),
+      { params: Promise.resolve({ refundId: REFUND_ID }) },
+    );
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "SELF_DEALING", message: "You cannot approve your own refund. Ask another authorised admin to process it." },
+    });
+    expect(mocks.serviceRpc).toHaveBeenCalledTimes(1);
+  });
 });

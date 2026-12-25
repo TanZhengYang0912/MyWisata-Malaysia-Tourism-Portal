@@ -208,6 +208,7 @@ describe('POST /api/vendor/claim', () => {
     ['owner_already_has_vendor', 'OWNER_ALREADY_HAS_VENDOR', 409],
     ['category_not_active', 'CATEGORY_NOT_ACTIVE', 409],
     ['phone_verification_required', 'PHONE_VERIFICATION_REQUIRED', 403],
+    ['self_referral', 'SELF_REFERRAL', 403],
   ])('maps %s to %s', async (dbCode, apiCode, status) => {
     mocks.rpc.mockResolvedValue({ data: null, error: { message: dbCode } });
 
@@ -215,5 +216,15 @@ describe('POST /api/vendor/claim', () => {
 
     expect(response.status).toBe(status);
     await expect(response.json()).resolves.toMatchObject({ error: { code: apiCode } });
+  });
+
+  it('tells a recommender to register the business as a new vendor', async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: 'self_referral' } });
+
+    const response = await POST(request(validBody));
+
+    await expect(response.json()).resolves.toMatchObject({
+      error: { message: 'You recommended this business, so you cannot claim it. Register it as a new vendor instead.' },
+    });
   });
 });

@@ -37,12 +37,11 @@ export async function POST(request: Request) {
   if (!parsed.ok) return parsed.response;
   const { orderId } = parsed.data;
 
-  const service = createServiceClient();
-
   // Ownership check: don't let user A attribute (or probe the existence of) user B's order.
-  const { data: order } = await service.from('orders').select('id,user_id').eq('id', orderId).maybeSingle();
+  const { data: order } = await authClient.from('orders').select('id,user_id').eq('id', orderId).maybeSingle();
   if (!order || order.user_id !== user.id) return apiFail('NOT_FOUND', 'Order not found', 404);
 
+  const service = createServiceClient();
   // Normally saved at checkout already; this only fills it in if it is still missing.
   await stampReferralFromCookie(orderId);
   await settleOrderVendorEarnings(service, orderId); // idempotent (order_settlements unique key); never throws

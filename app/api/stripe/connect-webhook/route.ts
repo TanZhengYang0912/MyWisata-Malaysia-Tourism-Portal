@@ -7,7 +7,7 @@ import { createServiceClient } from '@/lib/supabase/service';
 import { enqueueUserTransactionEmail, enqueueWithdrawalEmail } from '@/lib/email/events';
 import { emitVendorNotification } from '@/lib/vendor-notifications/emit';
 import { notifyApprovedVendorsForWithdrawal } from '@/lib/payouts/notify-vendor';
-import { reverseConnectTransferForFailedPayout } from '@/lib/payouts/connect-reversal';
+import { isPlatformTransferForWithdrawal, reverseConnectTransferForFailedPayout } from '@/lib/payouts/connect-reversal';
 import { normalizeProviderFailure } from '@/lib/payouts/failures';
 import { log } from '@/lib/log';
 import { getRequestId } from '@/lib/request-id';
@@ -71,8 +71,14 @@ async function resolveConnectWithdrawalForPayout(
       && !metaRow.stripe_payout_id
       && ['approved', 'processing'].includes(metaRow.status ?? '')
       && validateConnectPayoutMatch(event, payout, metaRow)
+      && await isPlatformTransferForWithdrawal({
+        withdrawalId: metaRow.id,
+        amountSen: Math.round(Number(metaRow.amount) * 100),
+        stripeAccountId: metaRow.destination_provider_reference ?? null,
+        stripeTransferId: metaRow.stripe_transfer_id ?? null,
+      })
     ) {
-      const { error: attachError } = await db.rpc('attach_missing_stripe_connect_payout_id', {
+      const { data: attached, error: attachError } = await db.rpc('attach_missing_stripe_connect_payout_id', {
         p_withdrawal_id: metaRow.id,
         p_payout_id: payout.id,
         p_transfer_id: null,
@@ -81,7 +87,8 @@ async function resolveConnectWithdrawalForPayout(
         log('error', '[connect-webhook] attach missing payout id failed', { requestId, withdrawalId: metaRow.id, payoutId: payout.id, error: attachError.message });
         return { status: 'error', response: NextResponse.json({ error: 'Failed to attach payout identifier', requestId }, { status: 500 }) };
       }
-      return { status: 'found', row: { ...metaRow, stripe_payout_id: payout.id } };
+      // False: another process stored a payout id first. Queue it instead of settling on a stale row.
+      if (attached) return { status: 'found', row: { ...metaRow, stripe_payout_id: payout.id } };
     }
   }
 

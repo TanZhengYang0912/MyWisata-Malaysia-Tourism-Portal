@@ -9,7 +9,7 @@ vi.mock('@/lib/auth/staff-assurance', async (importOriginal) => ({
   requireStaffAssurance: vi.fn(async () => null),
 }));
 
-const mocks = vi.hoisted(() => ({ getUser: vi.fn(), from: vi.fn(), rpc: vi.fn(), service: vi.fn(), serviceFrom: vi.fn(), storage: vi.fn() }));
+const mocks = vi.hoisted(() => ({ getUser: vi.fn(), from: vi.fn(), rpc: vi.fn(), service: vi.fn(), storage: vi.fn() }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ auth: { getUser: mocks.getUser, getClaims: async () => ({ data: { claims: { sub: 'actor', aal: 'aal2' } }, error: null }) }, from: mocks.from, rpc: mocks.rpc }) }));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: mocks.service }));
 const routes = import.meta.glob('../**/route.ts');
@@ -86,13 +86,14 @@ describe('chat API explicit participant boundary', () => {
   });
 
   it('does not translate or return a cached translation of an unrelated message', async () => {
-    mocks.service.mockReturnValue({ from: mocks.serviceFrom });
-    mocks.serviceFrom.mockImplementation((table: string) => {
-      if (table === 'chat_messages') return query({ id, thread_id: id, body: 'Private message' });
-      throw forbiddenBusinessAccess;
-    });
+    const readAsUser = mocks.from.getMockImplementation()!;
+    // Row security that shows too much must still stop at the participant check.
+    mocks.from.mockImplementation((table: string) => (table === 'chat_messages'
+      ? query({ id, thread_id: id, body: 'Private message' })
+      : readAsUser(table)));
     expect(await call('translate', 'POST', { messageId: id, targetLang: 'zh' })).toMatchObject({ status: 403 });
-    expect(mocks.serviceFrom.mock.calls).toEqual([['chat_messages']]);
+    expect(mocks.from.mock.calls.map(([table]) => table)).not.toContain('chat_message_translations');
+    expect(mocks.service).not.toHaveBeenCalled();
   });
 
   it('returns zero unread messages without querying unrelated message content', async () => {

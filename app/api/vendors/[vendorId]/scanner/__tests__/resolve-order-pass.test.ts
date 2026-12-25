@@ -15,6 +15,7 @@ import { POST } from "../resolve/route";
 const retailProduct = { requires_booking: false, product_type: "product", categories: { slug: "retail" } };
 const database = {
   orderStatus: "paid",
+  vendorStatus: "approved",
   orderItems: [
     { id: "a1111111-1111-4111-8111-111111111111", order_id: ORDER_ID, vendor_id: VENDOR_ID, outlet_id: OUTLET_A, product_name: "Heong Pneah", variant_name: null, quantity: 1, fulfil_status: "pending", retail_qr_scanned_at: null, event_location_id: null, event_listing_id: null, slot_starts_at: null, products: retailProduct },
     { id: "b1111111-1111-4111-8111-111111111111", order_id: ORDER_ID, vendor_id: VENDOR_ID, outlet_id: OUTLET_B, product_name: "Sesame Oil", variant_name: null, quantity: 1, fulfil_status: "pending", retail_qr_scanned_at: null, event_location_id: null, event_listing_id: null, slot_starts_at: null, products: retailProduct },
@@ -23,7 +24,7 @@ const database = {
 };
 
 function rows(table: string): Array<Record<string, unknown>> {
-  if (table === "vendors") return [{ id: VENDOR_ID, name: "Ghee Hiang", status: "approved", kind: "shop" }];
+  if (table === "vendors") return [{ id: VENDOR_ID, name: "Ghee Hiang", status: database.vendorStatus, kind: "shop" }];
   if (table === "order_pickup_codes") return [{ order_id: ORDER_ID, code: "OABCDEFGHJK" }];
   if (table === "orders") return [{ id: ORDER_ID, display_id: "ORD-56855", status: database.orderStatus, user_id: CUSTOMER_ID }];
   if (table === "users") return [{ id: CUSTOMER_ID, full_name: "Customer Alice" }];
@@ -63,6 +64,7 @@ function scan(body: Record<string, unknown>) {
 describe("scanner resolve: order QR (O- code)", () => {
   beforeEach(() => {
     database.orderStatus = "paid";
+    database.vendorStatus = "approved";
     vi.stubEnv("RETAIL_PICKUP_QR_SECRET", "retail-secret-for-tests-0123456789abcdef");
     mocks.authorizeVendor.mockResolvedValue({ ok: true, access: { userId: "operator", role: "vendor_owner", outletIds: [OUTLET_A, OUTLET_B], serviceDb: { from } } });
   });
@@ -93,5 +95,19 @@ describe("scanner resolve: order QR (O- code)", () => {
     const response = await scan({ rawValue: "OABCDEFGHJK", outletId: OUTLET_A });
     expect(response.status).toBe(409);
     expect((await response.json()).error.code).toBe("ORDER_NOT_PAID");
+  });
+
+  it("still resolves a paid order of a suspended vendor", async () => {
+    database.vendorStatus = "suspended";
+    const response = await scan({ rawValue: "O-ABCDE-FGHJK", outletId: OUTLET_A });
+    expect(response.status).toBe(200);
+    expect((await response.json()).data.items.map((item: { orderItemId: string }) => item.orderItemId)).toEqual(["a1111111-1111-4111-8111-111111111111"]);
+  });
+
+  it.each(["pending", "rejected"])("refuses a %s vendor", async (status) => {
+    database.vendorStatus = status;
+    const response = await scan({ rawValue: "O-ABCDE-FGHJK", outletId: OUTLET_A });
+    expect(response.status).toBe(403);
+    expect((await response.json()).error.code).toBe("FORBIDDEN");
   });
 });

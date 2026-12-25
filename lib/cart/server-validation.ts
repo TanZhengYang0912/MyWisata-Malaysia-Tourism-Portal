@@ -196,10 +196,11 @@ export async function validateAndPriceCartAdd(
 
   const { data: product, error: productError } = await db
     .from('products')
-    .select('id,outlet_id,requires_booking,base_price,categories(slug)')
+    .select('id,outlet_id,requires_booking,base_price,categories(slug),vendors!products_vendor_id_fkey!inner(status)')
     .eq('id', item.activityId)
     .eq('status', 'active')
     .eq('review_status', 'approved')
+    .eq('vendors.status', 'approved')
     .maybeSingle();
 
   if (productError) {

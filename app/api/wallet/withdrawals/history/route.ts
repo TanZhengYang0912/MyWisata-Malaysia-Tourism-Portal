@@ -1,5 +1,4 @@
 import { createClient } from '@/lib/supabase/server';
-import { createServiceClient } from '@/lib/supabase/service';
 import { getMyWithdrawalHistoryPage } from '@/backend/domains/commerce';
 import { apiFail, apiOk } from '@/lib/validation/schemas';
 
@@ -27,7 +26,7 @@ export async function GET(request: Request) {
     ? { createdAt: new Date(parsedDate).toISOString(), id: rawId }
     : null;
   try {
-    const page = await getMyWithdrawalHistoryPage(createServiceClient(), user.id, {
+    const page = await getMyWithdrawalHistoryPage(db, user.id, {
       pageSize: PAGE_SIZE,
       cursor,
     });

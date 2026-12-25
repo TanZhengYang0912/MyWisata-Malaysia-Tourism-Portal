@@ -13,8 +13,7 @@ export async function POST(request: Request) {
   if (!parsed.ok) return parsed.response;
   const { phone, code } = parsed.data;
 
-  const service = createServiceClient();
-  const { data: reservation, error: reservationError } = await service
+  const { data: reservation, error: reservationError } = await supabase
     .from('phone_verifications')
     .select('id')
     .eq('user_id', user.id)
@@ -39,6 +38,7 @@ export async function POST(request: Request) {
     return apiFail('VERIFICATION_UNAVAILABLE', 'Phone verification is temporarily unavailable.', 502);
   }
 
+  const service = createServiceClient();
   // Post-verify: advance tier + record verified phone (atomic, with advisory lock in RPC)
   const { error } = await service.rpc('promote_to_phone_verified', {
     p_user_id: user.id,

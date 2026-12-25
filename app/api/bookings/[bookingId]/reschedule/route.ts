@@ -1,6 +1,7 @@
 import { authorizeOrder } from '@/lib/checkout/order-access';
 import { apiFail, apiOk, parseBody, databaseUuidSchema } from '@/lib/validation/schemas';
 import { z } from 'zod';
+import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { emitVendorNotification } from '@/lib/vendor-notifications/emit';
 
@@ -12,7 +13,9 @@ export async function POST(request: Request, { params }: Props) {
   if (!parsed.ok) return parsed.response;
   const bookingId = (await params).bookingId;
   const service = createServiceClient();
-  const { data: parent } = await service.from('bookings').select('order_items!inner(order_id)').eq('id', bookingId).maybeSingle();
+  const account = await createClient();
+  const { data: { user } } = await account.auth.getUser();
+  const { data: parent } = await (user ? account : service).from('bookings').select('order_items!inner(order_id)').eq('id', bookingId).maybeSingle();
   const itemParent = Array.isArray(parent?.order_items) ? parent.order_items[0] : parent?.order_items;
   const access = itemParent?.order_id ? await authorizeOrder(request,itemParent.order_id) : null;
   if (!access) return apiFail('NOT_FOUND','Booking not found',404);
@@ -22,9 +25,9 @@ export async function POST(request: Request, { params }: Props) {
     if (/unavailable|reschedulable/.test(error.message)) return apiFail('INVALID_STATE', 'The selected slot is no longer available', 409);
     return apiFail('DB_ERROR', error.message, 500);
   }
-  const { data: booking } = await service.from('bookings').select('id,order_item_id').eq('id', bookingId).maybeSingle();
+  const { data: booking } = await access.db.from('bookings').select('id,order_item_id').eq('id', bookingId).maybeSingle();
   if (booking?.order_item_id) {
-    const { data: item } = await service.from('order_items').select('vendor_id,outlet_id').eq('id', booking.order_item_id).maybeSingle();
+    const { data: item } = await access.db.from('order_items').select('vendor_id,outlet_id').eq('id', booking.order_item_id).maybeSingle();
     if (item?.vendor_id) {
       void emitVendorNotification({
         eventKey: `booking:reschedule:${bookingId}`,

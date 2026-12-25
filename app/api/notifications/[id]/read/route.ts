@@ -19,7 +19,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   let queryDb=db;
   const vendorId=url.searchParams.get('vendorId');
   const access=scope === 'vendor' && vendorId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(vendorId)
-    ? await authorizeVendor(vendorId,undefined,{allowEventVendor:true}) : null;
+    ? await authorizeVendor(vendorId,undefined,{allowEventVendor:true,allowSuspended:true}) : null;
   if(scope === 'vendor') {
     if(!access) return apiFail('INVALID_VENDOR','A valid vendorId is required for vendor notifications',400);
     if(!access.ok) return access.response;

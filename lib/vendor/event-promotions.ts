@@ -150,7 +150,7 @@ export async function resubmitEventPromotion(
   authDb: SupabaseClient,
   promotionId: string,
   input: EventPromotionResubmit,
-): Promise<{ ok: true } | { ok: false; code: 'not_found' | 'not_editable' | 'forbidden' | 'unknown' }> {
+): Promise<{ ok: true } | { ok: false; code: 'not_found' | 'not_editable' | 'forbidden' | 'payment_in_progress' | 'unknown' }> {
   const { error } = await authDb.rpc('resubmit_vendor_event_promotion', {
     p_promotion_id: promotionId,
     p_title: input.title,
@@ -162,6 +162,7 @@ export async function resubmitEventPromotion(
   if (!error) return { ok: true };
   if (error.message.includes('not_found')) return { ok: false, code: 'not_found' };
   if (error.message.includes('not_editable')) return { ok: false, code: 'not_editable' };
+  if (error.message.includes('payment_in_progress')) return { ok: false, code: 'payment_in_progress' };
   if (error.message.includes('forbidden')) return { ok: false, code: 'forbidden' };
   return { ok: false, code: 'unknown' };
 }

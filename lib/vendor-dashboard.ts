@@ -158,10 +158,12 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
   const { data: { user } } = await authDb.auth.getUser();
   if (!user) return null;
 
+  // The owner may still view a suspended vendor, but only when no approved vendor is theirs to open.
   const { data: ownedVendors, error: vendorError } = await authDb
-    .from('vendors').select('id,name,status').eq('owner_id', user.id).eq('status', 'approved').limit(1);
+    .from('vendors').select('id,name,status').eq('owner_id', user.id).in('status', ['approved', 'suspended']).order('status').limit(1);
   if (vendorError) throw vendorError;
-  let vendor = ownedVendors?.[0];
+  const ownedVendor = ownedVendors?.[0];
+  let vendor = ownedVendor?.status === 'approved' ? ownedVendor : undefined;
   let role: 'vendor_owner' | 'outlet_manager' = 'vendor_owner';
   let scopedOutletIds: string[] | null = null;
 
@@ -188,6 +190,11 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
         return outlet?.vendor_id === managerVendorId && assignment.outlet_id;
       }).map((assignment: { outlet_id: string }) => assignment.outlet_id);
     }
+  }
+  if (!vendor && ownedVendor) {
+    vendor = ownedVendor;
+    role = 'vendor_owner';
+    scopedOutletIds = null;
   }
   if (!vendor) return null;
 

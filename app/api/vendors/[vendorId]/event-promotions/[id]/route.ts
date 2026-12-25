@@ -39,6 +39,10 @@ export async function PATCH(request: Request, { params }: Props) {
   if (!result.ok) {
     if (result.code === 'not_found') return apiFail('NOT_FOUND', 'Event promotion not found', 404);
     if (result.code === 'not_editable') return apiFail('INVALID_STATE', 'Only an entry with requested changes can be resubmitted', 409);
+    if (result.code === 'payment_in_progress') {
+      const failure = expireCheckoutFailure('completed');
+      return apiFail(failure.code, failure.message, failure.status);
+    }
     if (result.code === 'forbidden') return apiFail('FORBIDDEN', 'You do not have access to this event promotion', 403);
     return apiFail('DB_ERROR', 'Failed to resubmit event promotion', 500);
   }

@@ -158,7 +158,7 @@ describe("event pickup scanner preview", () => {
   it("opts the route in for event staff", async () => {
     setupRows([eventLine("Kuih", MORNING_SLOT_ID, MORNING_START)]);
     await resolve(codeFor(MORNING_SLOT_ID), LOCATION_ID, PICKUP_DATE);
-    expect(mocks.authorizeVendor).toHaveBeenCalledWith(VENDOR_ID, undefined, { allowEventVendor: true, allowEventStaff: true });
+    expect(mocks.authorizeVendor).toHaveBeenCalledWith(VENDOR_ID, undefined, { allowEventVendor: true, allowEventStaff: true, allowSuspended: true });
   });
 
   it("records who looked up a reservation", async () => {

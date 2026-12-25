@@ -7,7 +7,7 @@
 // chatbot_messages.pii_detected) — this route's inserts will fail with a
 // missing-column error until that migration has been run.
 
-import { requireStaffPermission } from '@/lib/staff-permissions/server';
+import { requireAccessControlSuperAdmin } from '@/lib/entitlements/admin-guard';
 import { createServiceClient } from '@/lib/supabase/service';
 import { apiOk, apiFail, parseBody } from '@/lib/validation/schemas';
 import { adminAiAskSchema } from '@/lib/validation/admin-ai-schemas';
@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   if (!parsed.ok) return parsed.response;
   const { sessionKey, question } = parsed.data;
 
-  const { user, response } = await requireStaffPermission('admin.ai_assistant.manage');
+  const { user, response } = await requireAccessControlSuperAdmin();
   if (response) return response;
   if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
   // Staff wording: "KYC" is a topic here, not a disclosure (lib/chatbot/pii.ts).
@@ -41,6 +41,7 @@ export async function POST(request: Request) {
       .eq('channel', 'admin')
       .maybeSingle();
     session = data ?? null;
+    if (session && session.user_id !== user.id) return apiFail('NOT_FOUND', 'Conversation not found', 404);
   }
   if (!session) {
     const { data: created, error: createErr } = await service

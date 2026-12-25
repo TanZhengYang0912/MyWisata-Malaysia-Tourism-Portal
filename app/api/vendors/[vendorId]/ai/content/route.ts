@@ -100,7 +100,7 @@ export async function POST(request: Request, { params }: Props) {
       currentSeoDescription: parsed.data.seoDescription || undefined,
     };
   } else {
-    const { data: thread, error: threadError } = await access.access.serviceDb
+    const { data: thread, error: threadError } = await access.access.authDb
       .from('chat_threads')
       .select('id,customer_id,outlet_id')
       .eq('id', parsed.data.threadId)
@@ -112,7 +112,7 @@ export async function POST(request: Request, { params }: Props) {
     }
     if (!thread) return apiFail('NOT_FOUND', 'Conversation not found in your assigned scope', 404);
 
-    const { data: messages, error: messagesError } = await access.access.serviceDb
+    const { data: messages, error: messagesError } = await access.access.authDb
       .from('chat_messages')
       .select('sender_id,body,created_at')
       .eq('thread_id', thread.id)

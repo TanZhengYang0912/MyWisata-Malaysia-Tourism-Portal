@@ -57,6 +57,7 @@ export async function PATCH(request: Request, { params }: Props) {
   });
   if (error || !data) {
     const message = error?.message ?? '';
+    if (message.includes('self_dealing')) return apiFail('SELF_DEALING', 'You cannot change a vendor you own or manage.', 403);
     if (message.includes('vendor_not_found')) return apiFail('NOT_FOUND', 'Vendor not found', 404);
     if (message.includes('fee_tier_changed')) {
       return apiFail('FEE_TIER_CHANGED', 'Vendor fee tier changed. Reload and try again.', 409);

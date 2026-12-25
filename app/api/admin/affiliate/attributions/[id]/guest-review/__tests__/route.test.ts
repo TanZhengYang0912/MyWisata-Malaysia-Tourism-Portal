@@ -12,6 +12,15 @@ vi.mock('@/lib/affiliate/clearing', () => ({ resolveGuestCommissionReview }));
 const { POST } = await import('../route');
 const ATTRIBUTION_ID = '11111111-1111-4111-8111-111111111111';
 
+function serviceWithAttribution(result: { data: unknown; error: unknown }) {
+  const chain = { select: () => chain, eq: () => chain, maybeSingle: async () => result };
+  return { from: vi.fn(() => chain) };
+}
+
+function ownedBy(userId: string) {
+  return { data: { id: ATTRIBUTION_ID, affiliate_clicks: { affiliate_links: { user_id: userId } } }, error: null };
+}
+
 function request(body: unknown = { action: 'release', version: 1 }) {
   return new Request(`http://localhost/api/admin/affiliate/attributions/${ATTRIBUTION_ID}/guest-review`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
@@ -26,7 +35,7 @@ describe('POST /api/admin/affiliate/attributions/[id]/guest-review', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     requireStaffPermission.mockResolvedValue({ db: {}, user: { id: 'admin-1' }, response: null });
-    createServiceClient.mockReturnValue({});
+    createServiceClient.mockReturnValue(serviceWithAttribution(ownedBy('affiliate-1')));
   });
 
   it('requires staff permission and validates a versioned decision', async () => {
@@ -41,7 +50,7 @@ describe('POST /api/admin/affiliate/attributions/[id]/guest-review', () => {
     resolveGuestCommissionReview.mockResolvedValue({ outcome: 'stale' });
     const response = await call({ action: 'release', version: 3 });
     expect(response.status).toBe(409);
-    expect(resolveGuestCommissionReview).toHaveBeenCalledWith({}, ATTRIBUTION_ID, 3, 'release', 'admin-1');
+    expect(resolveGuestCommissionReview).toHaveBeenCalledWith(expect.anything(), ATTRIBUTION_ID, 3, 'release', 'admin-1');
   });
 
   it('returns the committed review decision', async () => {
@@ -49,5 +58,37 @@ describe('POST /api/admin/affiliate/attributions/[id]/guest-review', () => {
     const response = await call({ action: 'reject', version: 1 });
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ data: { id: ATTRIBUTION_ID, status: 'reject', version: 2 } });
+  });
+
+  it.each(['release', 'reject'])('refuses staff who %s their own commission without recording a decision', async (action) => {
+    createServiceClient.mockReturnValue(serviceWithAttribution(ownedBy('admin-1')));
+
+    const response = await call({ action, version: 1 });
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: 'SELF_DEALING', message: 'You cannot review your own commission. Ask another authorised admin to do it.' },
+    });
+    expect(resolveGuestCommissionReview).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the lookup fails', { data: null, error: { message: 'timeout' } }],
+    ['the click is missing', { data: { id: ATTRIBUTION_ID, affiliate_clicks: null }, error: null }],
+    ['the link is missing', { data: { id: ATTRIBUTION_ID, affiliate_clicks: { affiliate_links: null } }, error: null }],
+  ])('records no decision when %s', async (_case, result) => {
+    createServiceClient.mockReturnValue(serviceWithAttribution(result));
+
+    const response = await call();
+
+    expect(response.status).toBe(500);
+    expect(resolveGuestCommissionReview).not.toHaveBeenCalled();
+  });
+
+  it('keeps the stale answer for an attribution that does not exist', async () => {
+    createServiceClient.mockReturnValue(serviceWithAttribution({ data: null, error: null }));
+    resolveGuestCommissionReview.mockResolvedValue({ outcome: 'stale' });
+
+    expect((await call()).status).toBe(409);
   });
 });

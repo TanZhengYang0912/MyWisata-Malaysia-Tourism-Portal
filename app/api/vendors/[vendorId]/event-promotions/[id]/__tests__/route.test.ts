@@ -123,4 +123,13 @@ describe('/api/vendors/[vendorId]/event-promotions/[id]', () => {
     expect(response.status).toBe(403);
     expect(rpc).not.toHaveBeenCalled();
   });
+
+  it('answers 409 PAYMENT_IN_PROGRESS when a payment opened after the checkout was closed', async () => {
+    rpc.mockResolvedValue({ error: { message: 'payment_in_progress' } });
+    const response = await PATCH(patchRequest(), params());
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: 'PAYMENT_IN_PROGRESS', message: 'A card payment for this promotion is being confirmed. Refresh in a moment.' },
+    });
+  });
 });

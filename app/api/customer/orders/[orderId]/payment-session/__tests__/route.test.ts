@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   getUser: vi.fn(),
   userFrom: vi.fn(),
   serviceFrom: vi.fn(),
+  tables: vi.fn(),
   retrieveStripeSession: vi.fn(),
   expireStripeSession: vi.fn(),
   finalizeCheckout: vi.fn(),
@@ -46,7 +47,13 @@ vi.mock('@/lib/payments/toyyibpay', () => ({
   },
 }));
 
+vi.mock('@/lib/checkout/order-access', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/lib/checkout/order-access')>();
+  return { ...original, authorizeOrder: vi.fn(original.authorizeOrder) };
+});
+
 import { GET, POST } from '../route';
+import { authorizeOrder } from '@/lib/checkout/order-access';
 
 let checkoutStatus = 'requires_action';
 let checkoutExpiresAt = '';
@@ -75,8 +82,15 @@ describe('GET /api/customer/orders/[orderId]/payment-session', () => {
     checkoutExpiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
     mocks.getUser.mockResolvedValue({ data: { user: { id: USER_ID } }, error: null });
     mocks.finalizeCheckout.mockResolvedValue({ data: { status: 'expired' }, error: null });
-    mocks.userFrom.mockReturnValue(query({ id: ORDER_ID, user_id: USER_ID, status: 'pending_payment' }));
+    mocks.userFrom.mockImplementation((table: string) => table === 'orders'
+      ? query({ id: ORDER_ID, user_id: USER_ID, status: 'pending_payment' })
+      : mocks.tables(table));
+    // The cancel guard still reads payments with the service client.
     mocks.serviceFrom.mockImplementation((table: string) => {
+      if (table === 'payments') return mocks.tables(table);
+      throw new Error(`Unexpected service table ${table}`);
+    });
+    mocks.tables.mockImplementation((table: string) => {
       if (table === 'checkout_sessions') return query({
         id: CHECKOUT_ID,
         user_id: USER_ID,
@@ -125,6 +139,47 @@ describe('GET /api/customer/orders/[orderId]/payment-session', () => {
     expect(mocks.retrieveStripeSession).toHaveBeenCalledWith(STRIPE_SESSION_ID);
   });
 
+  it.each(['GET', 'POST'] as const)('reads a member’s checkout and payment with their own client on %s', async (method) => {
+    expect((await request(method)).status).toBe(200);
+    expect(mocks.userFrom.mock.calls.map(([table]) => table)).toEqual(['orders', 'checkout_sessions', 'payments']);
+    expect(mocks.userFrom.mock.results[1].value.eq).toHaveBeenCalledWith('user_id', USER_ID);
+    expect(mocks.serviceFrom).not.toHaveBeenCalled();
+  });
+
+  it.each(['GET', 'POST'] as const)('keeps the service client and the guest filter for a guest on %s', async (method) => {
+    const guestSubjectId = '55555555-5555-4555-8555-555555555555';
+    mocks.serviceFrom.mockImplementation((table: string) => mocks.tables(table));
+    vi.mocked(authorizeOrder).mockResolvedValueOnce({
+      db: { from: mocks.serviceFrom }, order: { id: ORDER_ID, status: 'pending_payment' }, userId: null, guestSubjectId,
+    } as never);
+    mocks.retrieveStripeSession.mockResolvedValue({
+      id: STRIPE_SESSION_ID, mode: 'payment', status: 'open', payment_status: 'unpaid', amount_total: 960, currency: 'myr',
+      url: 'https://checkout.stripe.com/c/pay/cs_test_order123',
+      metadata: { guest_subject_id: guestSubjectId, order_id: ORDER_ID, checkout_session_id: CHECKOUT_ID },
+    });
+
+    const response = await request(method);
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).data).toMatchObject(method === 'GET' ? { canResume: true } : { reason: 'active' });
+    expect(mocks.serviceFrom.mock.results[0].value.eq).toHaveBeenCalledWith('guest_subject_id', guestSubjectId);
+    expect(mocks.userFrom).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['GET', 'checkout_sessions'], ['GET', 'payments'], ['POST', 'checkout_sessions'], ['POST', 'payments'],
+  ] as const)('answers 503 on %s when the %s read fails', async (method, failing) => {
+    const working = mocks.tables.getMockImplementation()!;
+    mocks.tables.mockImplementation((table: string) => {
+      const builder = working(table);
+      if (table === failing) builder.maybeSingle = vi.fn(async () => ({ data: null, error: { message: 'read failed' } }));
+      return builder;
+    });
+
+    expect((await request(method)).status).toBe(503);
+    expect(mocks.finalizeCheckout).not.toHaveBeenCalled();
+  });
+
   it('allows owner-authorized explicit cancellation through two-stage Stripe expiry and canonical finalizer', async () => {
     mocks.finalizeCheckout.mockResolvedValue({ data: { status: 'failed' }, error: null });
     const response = await POST(new Request(`http://localhost/api/customer/orders/${ORDER_ID}/payment-session?cancel=1`, {
@@ -138,7 +193,7 @@ describe('GET /api/customer/orders/[orderId]/payment-session', () => {
   });
 
   it('blocks explicit cancellation with 409 while Stripe session creation is actively in-flight', async () => {
-    mocks.serviceFrom.mockImplementation((table: string) => {
+    mocks.tables.mockImplementation((table: string) => {
       if (table === 'checkout_sessions') return query({
         id: CHECKOUT_ID,
         user_id: USER_ID,
@@ -186,7 +241,7 @@ describe('GET /api/customer/orders/[orderId]/payment-session', () => {
 
   it('supports a live-mode Stripe Checkout Session ID', async () => {
     const liveSessionId = 'cs_live_order123';
-    mocks.serviceFrom.mockImplementation((table: string) => {
+    mocks.tables.mockImplementation((table: string) => {
       if (table === 'checkout_sessions') return query({
         id: CHECKOUT_ID,
         user_id: USER_ID,
@@ -227,7 +282,7 @@ describe('GET /api/customer/orders/[orderId]/payment-session', () => {
   });
 
   it('does not query Stripe or return a URL when the internal checkout session has expired', async () => {
-    mocks.serviceFrom.mockImplementation((table: string) => {
+    mocks.tables.mockImplementation((table: string) => {
       if (table === 'checkout_sessions') return query(null);
       if (table === 'payments') return query({ provider: 'stripe', provider_payment_id: STRIPE_SESSION_ID, status: 'requires_action', amount: 9.6 });
       throw new Error(`Unexpected table ${table}`);
@@ -378,7 +433,7 @@ describe('GET /api/customer/orders/[orderId]/payment-session', () => {
       providerEventReference: 'TP123',
       externalReference: CHECKOUT_ID,
     });
-    mocks.serviceFrom.mockImplementation((table: string) => {
+    mocks.tables.mockImplementation((table: string) => {
       if (table === 'checkout_sessions') return query({
         id: CHECKOUT_ID,
         user_id: USER_ID,
@@ -413,7 +468,7 @@ describe('GET /api/customer/orders/[orderId]/payment-session', () => {
       providerEventReference: 'TP126',
       externalReference: CHECKOUT_ID,
     });
-    mocks.serviceFrom.mockImplementation((table: string) => {
+    mocks.tables.mockImplementation((table: string) => {
       if (table === 'checkout_sessions') return query({
         id: CHECKOUT_ID,
         user_id: USER_ID,
@@ -440,7 +495,7 @@ describe('GET /api/customer/orders/[orderId]/payment-session', () => {
   });
 
   it('fails closed with 503 on GET when ToyyibPay is unconfigured, throws, or evidence mismatches', async () => {
-    mocks.serviceFrom.mockImplementation((table: string) => {
+    mocks.tables.mockImplementation((table: string) => {
       if (table === 'checkout_sessions') return query({
         id: CHECKOUT_ID,
         user_id: USER_ID,
@@ -478,7 +533,7 @@ describe('GET /api/customer/orders/[orderId]/payment-session', () => {
   });
 
   it('does not expire an active or expired ToyyibPay hold on POST when bill status is pending or unconfigured', async () => {
-    mocks.serviceFrom.mockImplementation((table: string) => {
+    mocks.tables.mockImplementation((table: string) => {
       if (table === 'checkout_sessions') return query({
         id: CHECKOUT_ID,
         user_id: USER_ID,
@@ -521,7 +576,7 @@ describe('GET /api/customer/orders/[orderId]/payment-session', () => {
     mocks.toyyibpayConfigured.mockReturnValue(true);
     const context = { params: Promise.resolve({ orderId: ORDER_ID }) };
 
-    mocks.serviceFrom.mockImplementation((table: string) => {
+    mocks.tables.mockImplementation((table: string) => {
       if (table === 'checkout_sessions') return query({
         id: CHECKOUT_ID,
         user_id: USER_ID,
@@ -557,7 +612,7 @@ describe('GET /api/customer/orders/[orderId]/payment-session', () => {
       providerEventReference: 'TP124',
       externalReference: CHECKOUT_ID,
     });
-    mocks.serviceFrom.mockImplementation((table: string) => {
+    mocks.tables.mockImplementation((table: string) => {
       if (table === 'checkout_sessions') return query({
         id: CHECKOUT_ID,
         user_id: USER_ID,
@@ -617,7 +672,7 @@ describe('GET /api/customer/orders/[orderId]/payment-session', () => {
       providerEventReference: 'TP125',
       externalReference: CHECKOUT_ID,
     });
-    mocks.serviceFrom.mockImplementation((table: string) => {
+    mocks.tables.mockImplementation((table: string) => {
       if (table === 'checkout_sessions') return query({
         id: CHECKOUT_ID,
         user_id: USER_ID,
@@ -649,7 +704,7 @@ describe('GET /api/customer/orders/[orderId]/payment-session', () => {
     mocks.finalizeCheckout.mockClear();
     mocks.toyyibpayEvidence.mockResolvedValueOnce(null);
     mocks.toyyibpayDeactivate.mockResolvedValueOnce('unavailable');
-    mocks.serviceFrom.mockImplementation((table: string) => {
+    mocks.tables.mockImplementation((table: string) => {
       if (table === 'checkout_sessions') return query({
         id: CHECKOUT_ID,
         user_id: USER_ID,
@@ -687,7 +742,7 @@ describe('GET /api/customer/orders/[orderId]/payment-session', () => {
     });
     mocks.toyyibpayEvidence.mockResolvedValueOnce(null);
     mocks.toyyibpayDeactivate.mockResolvedValueOnce('deactivated');
-    mocks.serviceFrom.mockImplementation((table: string) => {
+    mocks.tables.mockImplementation((table: string) => {
       if (table === 'checkout_sessions') return query({
         id: CHECKOUT_ID,
         user_id: USER_ID,
@@ -711,7 +766,7 @@ describe('GET /api/customer/orders/[orderId]/payment-session', () => {
   });
 
   it('resumes a zero-external wallet_split checkout so the customer can complete wallet settlement directly', async () => {
-    mocks.serviceFrom.mockImplementation((table: string) => {
+    mocks.tables.mockImplementation((table: string) => {
       if (table === 'checkout_sessions') return query({
         id: CHECKOUT_ID,
         user_id: USER_ID,

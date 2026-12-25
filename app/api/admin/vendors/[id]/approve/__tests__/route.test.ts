@@ -458,4 +458,16 @@ describe('POST /api/admin/vendors/:id/approve', () => {
     expect(response.status).toBe(422);
     expect(payload.error.code).toBe('BUSINESS_DOCUMENT_REQUIRED');
   });
+
+  it('answers 403 SELF_DEALING without notifying when the reviewer is connected to the vendor', async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { message: 'self_dealing' } });
+
+    const response = await POST(request('approve'), context);
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: 'SELF_DEALING', message: 'You cannot review a vendor you own, manage or recommended.' },
+    });
+    expect(mocks.sendNotification).not.toHaveBeenCalled();
+  });
 });

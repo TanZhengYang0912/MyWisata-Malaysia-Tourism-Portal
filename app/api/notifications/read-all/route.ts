@@ -20,7 +20,7 @@ export async function POST(request: Request) {
   }
   const vendorId = url.searchParams.get('vendorId');
   const access = scope === 'vendor'
-    ? (vendorId && VENDOR_ID.test(vendorId) ? await authorizeVendor(vendorId, undefined, { allowEventVendor: true }) : null)
+    ? (vendorId && VENDOR_ID.test(vendorId) ? await authorizeVendor(vendorId, undefined, { allowEventVendor: true, allowSuspended: true }) : null)
     : null;
   if (scope === 'vendor') {
     if (!access) return apiFail('INVALID_VENDOR', 'A valid vendorId is required for vendor notifications', 400);

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { apiFail, apiOk, databaseUuidSchema } from '@/lib/validation/schemas';
 import { outletShortName } from '@/lib/outlet-display';
-import { authorizeVendor } from '@/lib/vendor-authorization';
+import { authorizeVendor, type VendorAuthorizationOptions } from '@/lib/vendor-authorization';
 import { maskChatBody } from '@/lib/chat/moderation';
 import { buildOrderContextSnapshot } from '@/lib/chat/context';
 import { notifyNewChatMessage } from '@/lib/chat/notify';
@@ -18,10 +18,10 @@ const inboxMessageSchema = z.object({
   contextOrderId: databaseUuidSchema.optional(),
 });
 
-async function authorize(vendorId: string) {
-  const access = await authorizeVendor(vendorId);
+async function authorize(vendorId: string, options?: VendorAuthorizationOptions) {
+  const access = await authorizeVendor(vendorId, undefined, options);
   if (!access.ok) return { error: access.response };
-  return { user: { id: access.access.userId }, service: access.access.serviceDb, outletIds: access.access.outletIds };
+  return { user: { id: access.access.userId }, db: access.access.authDb, service: access.access.serviceDb, outletIds: access.access.outletIds };
 }
 
 // Thread summaries only (latest message, unread count for this staff member,
@@ -30,7 +30,7 @@ async function authorize(vendorId: string) {
 // service-role only and is scoped to exactly those outlets.
 export async function GET(_request: Request, { params }: Props) {
   const { vendorId } = await params;
-  const access = await authorize(vendorId);
+  const access = await authorize(vendorId, { allowSuspended: true });
   if ('error' in access) return access.error;
   const outletIds = access.outletIds;
   if (!outletIds.length) return apiOk([]);
@@ -75,15 +75,15 @@ export async function POST(request: Request, { params }: Props) {
   // An order-context card is a valid message on its own; a plain message still needs text.
   if (!rawBody && !body.contextOrderId) return apiFail('INVALID_BODY', 'Message body is required', 400);
 
-  const { data: thread } = await access.service.from('chat_threads').select('id,outlet_id,customer_id').eq('id', body.threadId).maybeSingle();
+  const { data: thread } = await access.db.from('chat_threads').select('id,outlet_id,customer_id').eq('id', body.threadId).maybeSingle();
   if (!thread) return apiFail('NOT_FOUND', 'Conversation not found', 404);
-  const { data: outlet } = await access.service.from('outlets').select('id').eq('id', thread.outlet_id).eq('vendor_id', vendorId).in('id', access.outletIds).maybeSingle();
+  const { data: outlet } = await access.db.from('outlets').select('id').eq('id', thread.outlet_id).eq('vendor_id', vendorId).in('id', access.outletIds).maybeSingle();
   if (!outlet) return apiFail('FORBIDDEN', 'Conversation is outside this vendor', 403);
 
   // Prevent cross-thread message reference IDOR.
   let verifiedReplyToId: string | null = null;
   if (body.replyToId) {
-    const { data: replyTarget, error: replyLookupError } = await access.service
+    const { data: replyTarget, error: replyLookupError } = await access.db
       .from('chat_messages')
       .select('id')
       .eq('id', body.replyToId)

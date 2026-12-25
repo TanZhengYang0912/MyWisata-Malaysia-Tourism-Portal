@@ -2,7 +2,6 @@
 import { supabase } from "@/backend/supabase";
 import type { AdminKycSubmission, ChatMessage, ChatThread, PublicUser, Role, SupportTicket, User } from "@/backend/core/types";
 import { getCurrentUserId, setCurrentUserId, setCurrentUser, getStoredCurrentUser } from "@/backend/domains/current-user";
-import { maskChatBody } from "@/lib/chat/moderation";
 import { mapPublicProfile, type PublicProfileRow } from "@/lib/profile/public-profile";
 
 type UserRow = {
@@ -112,30 +111,6 @@ export async function getThreadsForOutlets(outletIds: string[]): Promise<ChatThr
   return (data ?? []).map(mapThread);
 }
 
-export async function getOrCreateThread(customerId: string, outletId: string): Promise<ChatThread> {
-  // Insert-or-noop on the (customer_id, outlet_id) unique constraint, then
-  // re-select — atomic, so two concurrent calls can't race into duplicate
-  // threads the way a find-then-insert would.
-  // The chat_threads_welcome trigger sends the vendor's welcome message —
-  // it runs SECURITY DEFINER so it isn't blocked by chat_messages'
-  // sender_id = auth.uid() insert policy the way a client-side insert would be.
-  // It only fires on the real insert, not on a no-op conflict.
-  const { error: upsertErr } = await supabase
-    .from("chat_threads")
-    .upsert({ customer_id: customerId, outlet_id: outletId }, { onConflict: "customer_id,outlet_id", ignoreDuplicates: true });
-  if (upsertErr) throw upsertErr;
-
-  const { data, error } = await supabase
-    .from("chat_threads")
-    .select("*")
-    .eq("customer_id", customerId)
-    .eq("outlet_id", outletId)
-    .single();
-  if (error) throw error;
-
-  return mapThread(data);
-}
-
 export async function getMessages(threadId: string): Promise<ChatMessage[]> {
   const { data: thread, error: threadErr } = await supabase
     .from("chat_threads")
@@ -198,22 +173,6 @@ export async function getOtherDeliveredMessageIds(myUserId: string, messageIds: 
     .neq("user_id", myUserId);
   if (error) throw error;
   return new Set((data ?? []).map((row) => row.message_id as string));
-}
-
-export async function sendMessage(threadId: string, senderId: string, senderRole: "customer" | "vendor", text: string, replyToId?: string, contextProductId?: string): Promise<ChatMessage> {
-  const { clean } = await maskChatBody(text, supabase);
-  const { data, error } = await supabase
-    .from("chat_messages")
-    .insert({ thread_id: threadId, sender_id: senderId, body: clean, reply_to_message_id: replyToId ?? null, context_product_id: contextProductId ?? null })
-    .select("*")
-    .single();
-  if (error) throw error;
-
-  await supabase.from("chat_threads").update({ last_message_at: data.created_at }).eq("id", threadId);
-  // Reopen an archived thread on new activity; never override a manually 'closed' one.
-  await supabase.from("chat_threads").update({ status: "open" }).eq("id", threadId).eq("status", "archived");
-
-  return { id: data.id, threadId: data.thread_id, senderId: data.sender_id, senderRole, text: data.body, sentAt: data.created_at, replyToId: data.reply_to_message_id ?? undefined, contextProductId: data.context_product_id ?? undefined, context: data.context_snapshot ?? undefined };
 }
 
 // ─── Support tickets ────────────────────────────────────────────────────────
@@ -308,23 +267,4 @@ export async function recordKycReview(userId: string, reviewedBy: string, approv
     })
     .eq("user_id", userId);
   if (error) throw error;
-}
-
-// ─── Verification tier (KYC review proxy) ──────────────────────────────────
-export async function setVerificationTier(userId: string, tier: User["verificationTier"]): Promise<void> {
-  const isDemo = DEMO_USERS.some((u) => u.id === userId);
-  if (!isDemo) {
-    const { error } = await supabase.from("users").update({ tier }).eq("id", userId);
-    if (error) throw error;
-  }
-  // Keep localStorage in sync so demo users and page-refreshes see the updated tier.
-  const current = await getCurrentUser();
-  if (current && current.id === userId) {
-    setCurrentUser({ ...current, verificationTier: tier });
-  }
-  // Auto-provision affiliate link when user reaches full KYC. SECURITY DEFINER
-  // RPC handles the idempotency — safe to call even if a link already exists.
-  if (tier === "kyc_verified") {
-    await supabase.rpc("gen_affiliate_code", { p_user_id: userId }).then(() => undefined);
-  }
 }

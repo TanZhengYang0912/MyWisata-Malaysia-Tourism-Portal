@@ -89,3 +89,67 @@ describe("event vendor API access contract", () => {
     expect(source).toMatch(/scopedVendor\?\.kind === 'event' && !options\.allowEventVendor/);
   });
 });
+
+// A suspended vendor's owner may view the account and complete orders that
+// customers already paid for. authorizeVendor refuses them on every handler
+// that does not opt in, so a new handler starts closed.
+const SUSPENDED_OWNER_ALLOWED = [
+  "PATCH notifications/[id]/read",
+  "POST notifications/read-all",
+  "GET notifications",
+  ...[
+    // View
+    "GET ",
+    "GET announcements",
+    "GET bookings",
+    "GET campaign-registrations",
+    "GET event-orders",
+    "GET event-promotions",
+    "GET event-promotions/availability",
+    "GET featured-products",
+    "GET inbox",
+    "GET inbox/[threadId]",
+    "GET inbox/orders",
+    "GET onboarding/documents",
+    "GET orders",
+    "GET outlet-managers",
+    "GET outlets",
+    "GET outlets/[outletId]",
+    "GET outlets/[outletId]/hotel-profile",
+    "GET outlets/[outletId]/page",
+    "GET products",
+    "GET products/[productId]",
+    "GET products/[productId]/price-rules",
+    "GET products/[productId]/variants",
+    "GET redemptions",
+    "GET slots",
+    "GET vouchers",
+    "GET vouchers/analytics",
+    "GET vouchers/drafts",
+    // Mark as read
+    "POST announcements/[id]/read",
+    "POST announcements/read",
+    // Paid orders, and leaving an event
+    "POST batch",
+    "POST bookings/[bookingId]/checkin",
+    "POST campaign-registrations/[id]/withdraw",
+    "POST orders/[orderItemId]/fulfil",
+    "POST scanner/fulfil-event-pickup",
+    "POST scanner/fulfil-food-order",
+    "POST scanner/fulfil-retail-pickup",
+    "POST scanner/resolve",
+  ].map((handler) => handler.replace(" ", " vendors/[vendorId]/").replace(/\/$/, "")),
+];
+
+describe("suspended vendor owner API access contract", () => {
+  it("opts in exactly the allowlisted handlers", () => {
+    const optedIn = apiRoutes.flatMap((file) => {
+      const [helpers, ...handlers] = read(file).split(/^export async function (?=(?:GET|POST|PUT|PATCH|DELETE)\b)/m);
+      expect(helpers, `${file}: opt in inside each handler, not in a shared helper`).not.toContain("allowSuspended");
+      return handlers
+        .filter((handler) => handler.includes("allowSuspended"))
+        .map((handler) => `${handler.match(/^[A-Z]+/)![0]} ${file.replace("app/api/", "").replace("/route.ts", "")}`);
+    });
+    expect(optedIn.sort()).toEqual([...SUSPENDED_OWNER_ALLOWED].sort());
+  });
+});

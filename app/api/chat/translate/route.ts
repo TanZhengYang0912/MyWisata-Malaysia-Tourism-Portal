@@ -5,11 +5,10 @@
 // into the cache, and a re-tap of the same message+language always hits the
 // same cache key regardless of who taps it.
 //
-// Permission check mirrors app/api/chat/[threadId]/read/route.ts exactly:
-// resolve the message's thread via the service client, then confirm the
-// caller can see that thread under RLS (chat_threads_participant) via the
-// cookie-aware client — the same "customer, vendor owner, outlet manager, or
-// admin" boundary every other chat sub-resource uses.
+// Permission check: the message, its thread and the cached translation are all
+// read under RLS with the cookie-aware client, the same "customer, vendor
+// owner, outlet manager, or admin" boundary every other chat sub-resource
+// uses. The service client only writes the translation cache.
 
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
@@ -34,9 +33,7 @@ export async function POST(request: Request) {
   if (!parsed.ok) return parsed.response;
   const { messageId, targetLang } = parsed.data;
 
-  const service = createServiceClient();
-
-  const { data: message, error: messageError } = await service
+  const { data: message, error: messageError } = await authClient
     .from('chat_messages')
     .select('id, thread_id, body')
     .eq('id', messageId)
@@ -45,8 +42,7 @@ export async function POST(request: Request) {
   if (!message || !message.body) return apiFail('NOT_FOUND', 'Message not found', 404);
 
   // chat_threads_participant RLS scopes this to threads the caller can
-  // actually see — a miss means not a participant (or the message/thread
-  // doesn't exist), same 403 either way, no extra information leaked.
+  // actually see. A message the caller cannot see already answered 404 above.
   const { data: thread, error: threadError } = await authClient
     .from('chat_threads')
     .select('id,customer_id,outlet_id')
@@ -60,7 +56,7 @@ export async function POST(request: Request) {
 
   // Cache first — a message's text is immutable once sent, so a
   // (messageId, targetLang) pair only ever needs the LLM call once.
-  const { data: cached, error: cacheError } = await service
+  const { data: cached, error: cacheError } = await authClient
     .from('chat_message_translations')
     .select('translated_text')
     .eq('message_id', messageId)
@@ -92,7 +88,7 @@ export async function POST(request: Request) {
   // (either side of the thread translating the same message at once).
   // A caching failure must not fail the translate action itself; the user
   // already has their translation.
-  const { error: insertError } = await service
+  const { error: insertError } = await createServiceClient()
     .from('chat_message_translations')
     .upsert({ message_id: messageId, target_lang: targetLang, translated_text: translatedText }, { onConflict: 'message_id,target_lang' });
   if (insertError) {

@@ -29,15 +29,11 @@ function request(phone = '+60123456789') {
 }
 
 describe('POST /api/phone/verify-otp', () => {
-  let serviceReadCount = 0;
-
   beforeEach(() => {
     vi.clearAllMocks();
-    serviceReadCount = 0;
     mocks.getUser.mockResolvedValue({ data: { user: { id: 'user-1' } }, error: null });
     mocks.from.mockImplementation(() => query({ id: 'reservation-1' }));
     mocks.serviceFrom.mockImplementation(() => {
-      serviceReadCount += 1;
       mocks.auditUpdate = query({ id: 'reservation-1' });
       return mocks.auditUpdate;
     });
@@ -46,12 +42,23 @@ describe('POST /api/phone/verify-otp', () => {
   });
 
   it('requires an unexpired OTP reservation owned by this user before verifying', async () => {
-    mocks.serviceFrom.mockImplementation(() => query(null));
+    const reservation = query(null);
+    mocks.from.mockImplementation(() => reservation);
     const response = await POST(request());
 
     expect(response.status).toBe(422);
+    expect(mocks.from).toHaveBeenCalledWith('phone_verifications');
+    expect(reservation.eq).toHaveBeenCalledWith('user_id', 'user-1');
+    expect(mocks.serviceFrom).not.toHaveBeenCalled();
     expect(mocks.verifyOtp).not.toHaveBeenCalled();
     expect(mocks.rpc).not.toHaveBeenCalledWith('promote_to_phone_verified', expect.anything());
+  });
+
+  it('answers 503 without contacting the provider when the reservation read fails', async () => {
+    mocks.from.mockImplementation(() => query(null, { message: 'read failed' }));
+
+    expect((await POST(request())).status).toBe(503);
+    expect(mocks.verifyOtp).not.toHaveBeenCalled();
   });
 
   it('promotes only after provider approval and records the exact reservation as verified', async () => {
@@ -65,10 +72,7 @@ describe('POST /api/phone/verify-otp', () => {
   });
 
   it('keeps identity promotion successful but reports when its audit row could not be marked', async () => {
-    mocks.serviceFrom.mockImplementation(() => {
-      serviceReadCount += 1;
-      return serviceReadCount === 1 ? query({ id: 'reservation-1' }) : query(null, { message: 'audit write failed' });
-    });
+    mocks.serviceFrom.mockImplementation(() => query(null, { message: 'audit write failed' }));
     const response = await POST(request());
 
     expect(response.status).toBe(200);

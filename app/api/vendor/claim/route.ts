@@ -34,6 +34,7 @@ function claimError(message: string) {
     owner_already_has_vendor: { code: 'OWNER_ALREADY_HAS_VENDOR', status: 409, text: 'This account already owns a vendor.' },
     category_not_active: { code: 'CATEGORY_NOT_ACTIVE', status: 409, text: 'The selected vendor category is no longer available.' },
     phone_verification_required: { code: 'PHONE_VERIFICATION_REQUIRED', status: 403, text: 'Phone verification is required before claiming a vendor' },
+    self_referral: { code: 'SELF_REFERRAL', status: 403, text: 'You recommended this business, so you cannot claim it. Register it as a new vendor instead.' },
     claim_details_invalid: { code: 'VALIDATION_FAILED', status: 422, text: 'Some business details are missing or too long.' },
   };
   const mapped = Object.entries(mappings).find(([key]) => message.includes(key))?.[1];

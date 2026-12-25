@@ -8,7 +8,7 @@ const schema = z.object({ retailToken: z.string().min(1).max(2048), outletId: da
 
 export async function POST(request: Request, { params }: Props) {
   const { vendorId } = await params;
-  const access = await authorizeVendor(vendorId);
+  const access = await authorizeVendor(vendorId, undefined, { allowSuspended: true });
   if (!access.ok) return access.response;
   const parsed = await parseBody(request, schema);
   if (!parsed.ok) return parsed.response;
@@ -18,17 +18,17 @@ export async function POST(request: Request, { params }: Props) {
   if (claims.vendorId !== vendorId || claims.outletId !== parsed.data.outletId || !access.access.outletIds.includes(claims.outletId)) {
     return apiFail("FORBIDDEN", "This code is outside your assigned merchant or outlet", 403);
   }
-  const service = access.access.serviceDb;
+  const db = access.access.authDb;
   const [{ data: vendor, error: vendorError }, { data: outlet, error: outletError }] = await Promise.all([
-    service.from("vendors").select("status").eq("id", vendorId).maybeSingle(),
-    service.from("outlets").select("status,vendor_id").eq("id", claims.outletId).maybeSingle(),
+    db.from("vendors").select("status").eq("id", vendorId).maybeSingle(),
+    db.from("outlets").select("status,vendor_id").eq("id", claims.outletId).maybeSingle(),
   ]);
   if (vendorError || outletError) return apiFail("DB_ERROR", "Unable to verify merchant access", 500);
-  if (vendor?.status !== "approved" || outlet?.status !== "active" || outlet.vendor_id !== vendorId) {
+  if (!vendor || !["approved", "suspended"].includes(vendor.status) || outlet?.status !== "active" || outlet.vendor_id !== vendorId) {
     return apiFail("FORBIDDEN", "This outlet is not available for collection", 403);
   }
 
-  const { data, error } = await service.rpc("fulfil_retail_pickup", {
+  const { data, error } = await access.access.serviceDb.rpc("fulfil_retail_pickup", {
     p_order_id: claims.orderId,
     p_order_item_id: claims.orderItemId,
     p_vendor_id: vendorId,

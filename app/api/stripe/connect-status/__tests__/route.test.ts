@@ -5,21 +5,21 @@ const mocks = vi.hoisted(() => ({
   select: vi.fn(),
   selectEq: vi.fn(),
   maybeSingle: vi.fn(),
-  update: vi.fn(),
-  updateEq: vi.fn(),
   rpc: vi.fn(),
+  userRpc: vi.fn(),
   retrieveConnectAccountStatus: vi.fn(),
 }));
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
     auth: { getUser: mocks.getUser },
-    rpc: mocks.rpc,
-    from: () => ({
-      select: mocks.select,
-      update: mocks.update,
-    }),
+    rpc: mocks.userRpc,
+    from: () => ({ select: mocks.select }),
   }),
+}));
+
+vi.mock('@/lib/supabase/service', () => ({
+  createServiceClient: () => ({ rpc: mocks.rpc }),
 }));
 
 vi.mock('@/lib/stripe/connect-status', () => ({
@@ -36,9 +36,8 @@ describe('GET /api/stripe/connect-status', () => {
     mocks.getUser.mockResolvedValue({ data: { user: { id: userId } }, error: null });
     mocks.select.mockReturnValue({ eq: mocks.selectEq });
     mocks.selectEq.mockReturnValue({ maybeSingle: mocks.maybeSingle });
-    mocks.update.mockReturnValue({ eq: mocks.updateEq });
-    mocks.updateEq.mockResolvedValue({ error: null });
     mocks.rpc.mockResolvedValue({ data: null, error: null });
+    mocks.userRpc.mockResolvedValue({ data: null, error: null });
   });
 
   it('syncs an enabled Stripe account to the user row', async () => {
@@ -68,6 +67,8 @@ describe('GET /api/stripe/connect-status', () => {
       p_connect_account_id: 'acct_enabled',
       p_payouts_enabled: true,
     });
+    expect(mocks.selectEq).toHaveBeenCalledWith('id', userId);
+    expect(mocks.userRpc).not.toHaveBeenCalled();
   });
 
   it('returns accurate currently-due guidance without raw requirement fields', async () => {

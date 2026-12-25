@@ -16,11 +16,10 @@ export async function GET(request: Request) {
   const db = await createClient();
   const { data: { user }, error: authError } = await db.auth.getUser();
   if (authError || !user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
-  const service = createServiceClient({ signal: request.signal });
-  const { data: image, error } = await service.from('recommendation_images').select('storage_path')
-    .eq('id', imageId).eq('owner_id', user.id).eq('is_staged', false).eq('upload_completed', true).is('removed_at', null).maybeSingle();
+  const { data: image, error } = await db.from('recommendation_images').select('storage_path')
+    .eq('id', imageId).eq('owner_id', user.id).eq('is_staged', false).eq('upload_completed', true).is('removed_at', null).abortSignal(request.signal).maybeSingle();
   if (error || !image) return apiFail('NOT_FOUND', 'Image not found', 404);
-  const { data, error: downloadError } = await service.storage.from('recommendation-images').download(image.storage_path);
+  const { data, error: downloadError } = await db.storage.from('recommendation-images').download(image.storage_path, {}, { signal: request.signal });
   if (downloadError || !data || data.size > 5 * 1024 * 1024 || !extensions[data.type]) return apiFail('IMAGE_UNAVAILABLE', 'Image unavailable', 503);
   return new Response(data, { headers: {
     'Content-Type': data.type, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
