@@ -1,11 +1,12 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import * as guestCart from "@/lib/customer/guest-cart";
 import * as commerce from "@/backend/domains/commerce";
 import { getActivitiesByIds } from "@/backend/domains/catalogue";
 import { canMergeCartItemLines, cartItemKey, cartTotals, type CartTotals } from "@/backend/core/helpers";
+import { mergeVoucherCodes, readVoucherCodes, removeAddressParam } from "@/lib/customer/cart-vouchers";
 import { useAuth } from "@/components/providers/auth";
 import type { Activity, CartItem, StayBookingDetails, Voucher } from "@/backend/core/types";
 
@@ -30,6 +31,9 @@ interface CartContextValue {
   setAllSelected: (selected: boolean, keys?: string[]) => void;
   setGroupSelected: (keys: string[], selected: boolean) => void;
   setSelectedKeys: (keys: string[]) => void;
+  /** The vouchers chosen for the ticked lines, newest first. Links need not carry them. A guest has none. */
+  voucherCodes: string[];
+  setVoucherCodes: (codes: string[]) => void;
   addItem: (item: CartItem, idempotencyKey?: string) => Promise<string>;
   /** Resolves when the cart holds this line with exactly `item.qty` and it is the only ticked one. */
   buyNow: (item: CartItem) => Promise<void>;
@@ -45,6 +49,18 @@ const CartContext = createContext<CartContextValue | null>(null);
 
 /** Ticks as they were before Buy now, kept until the customer opens the cart again. */
 const beforeBuyNowKey = (ownerKey: string) => `customer-cart-selection-before-buy-now-${ownerKey}`;
+
+const vouchersKey = (ownerKey: string) => `customer-cart-vouchers-${ownerKey}`;
+const vouchersBeforeBuyNowKey = (ownerKey: string) => `customer-cart-vouchers-before-buy-now-${ownerKey}`;
+const NO_CODES: string[] = [];
+
+function readSavedCodes(key: string): string[] {
+  try {
+    return JSON.parse(sessionStorage.getItem(key) ?? "[]") as string[];
+  } catch {
+    return [];
+  }
+}
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
@@ -65,6 +81,24 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const mutationEpochRef = useRef(0);
   const pendingLineOpsRef = useRef<Map<string, Promise<unknown>>>(new Map());
   useEffect(() => { activeOwner.current = ownerKey; }, [ownerKey]);
+  const [voucherChoice, setVoucherChoice] = useState({ owner: "", codes: NO_CODES });
+  // The latest choice, for work that finishes later. `aside` waits for the end of a Buy now; `arrived` came with the
+  // address since the cart was last read. Storage is a copy, so a blocked one costs nothing until the page reloads.
+  const vouchers = useRef({ owner: "", codes: NO_CODES, aside: NO_CODES, arrived: NO_CODES });
+  const voucherCodes = voucherChoice.owner === ownerKey ? voucherChoice.codes : NO_CODES;
+  const saveVouchers = useCallback((codes: string[], aside: string[]) => {
+    // The owner is always a signed-in customer; work left over from another one, or a guest, changes nothing.
+    if (vouchers.current.owner !== ownerKey) return;
+    vouchers.current = { ...vouchers.current, codes, aside };
+    setVoucherChoice({ owner: ownerKey, codes });
+    try {
+      sessionStorage.setItem(vouchersKey(ownerKey), JSON.stringify(codes));
+      sessionStorage.setItem(vouchersBeforeBuyNowKey(ownerKey), JSON.stringify(aside));
+    } catch {
+      // Best-effort, like the ticks; the choice still works in memory.
+    }
+  }, [ownerKey]);
+  const setVoucherCodes = useCallback((codes: string[]) => saveVouchers(codes, vouchers.current.aside), [saveVouchers]);
   const activityIdsKey = JSON.stringify([...new Set(items.map((item) => item.activityId))].sort());
   // Products already read for a longer cart still answer for a shorter one, so a removal does not blank the page.
   const activitiesReady = useMemo(() => {
@@ -101,10 +135,15 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             setItems(nextItems);
             try {
               const saved = sessionStorage.getItem(`customer-cart-selection-${userId}`);
-              setSelectedKeysState(saved ? new Set((JSON.parse(saved) as string[]).filter((key) => nextItems.some((item) => cartItemKey(item) === key))) : new Set(nextItems.map(cartItemKey)));
+              const ticked = saved ? JSON.parse(saved) as string[] : [];
+              const left = ticked.filter((key) => nextItems.some((item) => cartItemKey(item) === key));
+              setSelectedKeysState(new Set(saved ? left : nextItems.map(cartItemKey)));
+              // That purchase has ended. A voucher that came with this address is for the next one.
+              if (ticked.length > 0 && left.length === 0) setVoucherCodes(vouchers.current.codes.filter((code) => vouchers.current.arrived.includes(code)));
             } catch {
               setSelectedKeysState(new Set(nextItems.map(cartItemKey)));
             }
+            vouchers.current.arrived = NO_CODES;
           }
           setMounted(true);
           setItemsLoading(false);
@@ -136,7 +175,24 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       }).catch(() => { if (active) { setItemsLoadError(true); setMounted(true); setItemsLoading(false); cartHasLoaded.current = true; } });
     }
     return () => { active = false; };
-  }, [ownerKey, reloadVersion]);
+  }, [ownerKey, reloadVersion, setVoucherCodes]);
+
+  // A layout effect, so checkout never shows a full price that can be paid before the vouchers are known.
+  useLayoutEffect(() => {
+    if (ownerKey === "guest") return;
+    const isNewOwner = vouchers.current.owner !== ownerKey;
+    if (isNewOwner) {
+      vouchers.current = { owner: ownerKey, codes: readSavedCodes(vouchersKey(ownerKey)), aside: readSavedCodes(vouchersBeforeBuyNowKey(ownerKey)), arrived: NO_CODES };
+    }
+    const isVoucherPage = pathname === "/customer/cart" || pathname === "/customer/checkout";
+    const incoming = isVoucherPage ? readVoucherCodes(window.location.search) : NO_CODES;
+    if (!isNewOwner && incoming.length === 0) return;
+    const { codes, aside, arrived } = vouchers.current;
+    vouchers.current.arrived = mergeVoucherCodes(incoming, arrived);
+    saveVouchers(mergeVoucherCodes(incoming, codes), aside);
+    // One home only: left in the address, Back or a reload would bring back a voucher the customer has removed.
+    if (incoming.length > 0) removeAddressParam("voucher");
+  }, [ownerKey, pathname, saveVouchers]);
 
   useEffect(() => {
     const previous = previousPathname.current;
@@ -145,16 +201,17 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       (previous === "/customer/checkout" || previous.startsWith("/customer/checkout/"))
       && (pathname === "/customer/orders" || pathname.startsWith("/customer/orders/"));
     if (!mounted || !leftCheckoutForOrders) return;
+    const showItems = (nextItems: CartItem[]) => { if (activeOwner.current === ownerKey) setItems(nextItems); };
 
     // Checkout removes purchased lines on the server. Re-read the cart when the
     // paid order opens so the persistent customer header cannot keep showing
     // the pre-payment badge (and partial checkout keeps any unpurchased lines).
     if (currentUser) {
-      void commerce.getCart(currentUser.id).then(setItems).catch(() => undefined);
+      void commerce.getCart(currentUser.id).then(showItems).catch(() => undefined);
     } else {
-      void guestCart.getGuestCart().then(setItems).catch(() => undefined);
+      void guestCart.getGuestCart().then(showItems).catch(() => undefined);
     }
-  }, [currentUser, mounted, pathname]);
+  }, [currentUser, mounted, ownerKey, pathname]);
 
   useEffect(() => {
     const activityIds = JSON.parse(activityIdsKey) as string[];
@@ -196,11 +253,17 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       const next = new Set([...prev].filter((k) => validKeys.has(k)));
       return next.size === prev.size ? prev : next;
     });
+    // However it was paid, the purchase ends when its last ticked line leaves the cart, and the vouchers end with it.
+    if (cartHasLoaded.current && selectedKeys.size > 0 && ![...selectedKeys].some((key) => validKeys.has(key))) setVoucherCodes([]);
+    // Only for a change of the cart: ticks may name a line that this page has not read yet.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items]);
 
   useEffect(() => {
     // cartHasLoaded turns false as soon as the owner changes, before `mounted` does.
     if (pathname !== "/customer/cart" || !mounted || itemsLoading || itemsLoadError || !cartHasLoaded.current) return;
+    const { owner, codes, aside } = vouchers.current;
+    if (owner === ownerKey && aside.length > 0) saveVouchers(mergeVoucherCodes(codes, aside), []);
     try {
       const saved = sessionStorage.getItem(beforeBuyNowKey(ownerKey));
       if (!saved) return;
@@ -212,7 +275,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Best-effort, like the selection above.
     }
-  }, [items, itemsLoadError, itemsLoading, mounted, ownerKey, pathname]);
+  }, [items, itemsLoadError, itemsLoading, mounted, ownerKey, pathname, saveVouchers]);
 
   const toggleSelected = useCallback((key: string) => {
     setSelectedKeysState((prev) => {
@@ -320,11 +383,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // Selection persistence is best-effort; checkout still works in-memory.
       }
+      saveVouchers([], mergeVoucherCodes(vouchers.current.codes, vouchers.current.aside));
       setItems(lines);
       setItemsLoadError(false);
       setSelectedKeysState(new Set([key]));
     });
-  }, [currentUser, enqueueLineOp, items, itemsLoadError, itemsLoading, ownerKey, selectedKeys]);
+  }, [currentUser, enqueueLineOp, items, itemsLoadError, itemsLoading, ownerKey, saveVouchers, selectedKeys]);
 
   const updateQty = useCallback(async (index: number, qty: number) => {
     const item = items[index];
@@ -428,7 +492,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <CartContext.Provider
-      value={{ items, itemsLoading, itemsLoadError, reloadItems, count, activities, activitiesReady, activitiesFailed, reloadActivities, selectedKeys, selectedItems, toggleSelected, setAllSelected, setGroupSelected, setSelectedKeys: replaceSelectedKeys, addItem, buyNow, updateQty, removeItem, removeItems, updateStayDetails, clear, totals }}
+      value={{ items, itemsLoading, itemsLoadError, reloadItems, count, activities, activitiesReady, activitiesFailed, reloadActivities, selectedKeys, selectedItems, toggleSelected, setAllSelected, setGroupSelected, setSelectedKeys: replaceSelectedKeys, voucherCodes, setVoucherCodes, addItem, buyNow, updateQty, removeItem, removeItems, updateStayDetails, clear, totals }}
     >
       {children}
     </CartContext.Provider>

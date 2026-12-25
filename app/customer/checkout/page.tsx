@@ -19,7 +19,7 @@ import { InternationalPhoneInput } from "@/components/profile/international-phon
 import { Button } from "@/components/ui/button";
 import { getCheckoutErrorCode, getCheckoutErrorRecovery, getCheckoutErrorTranslationKey, type CheckoutErrorCode, type CheckoutErrorPayload } from "@/lib/checkout/errors";
 import { checkoutContactSchema } from "@/lib/checkout/contact";
-import { checkVoucher, readVoucherCodes, voucherHref, type VoucherCheck } from "@/lib/customer/cart-vouchers";
+import { checkVoucher, vouchersInUse, type VoucherCheck } from "@/lib/customer/cart-vouchers";
 import { attributeCheckout } from "@/lib/checkout/attribute-checkout";
 import type { BookingSlot, Voucher } from "@/backend/core/types";
 import { formatMYRFromSen } from "@/lib/i18n/format";
@@ -44,6 +44,8 @@ type WalletSummary = {
   earningsSen: number;
 };
 
+const NO_CODES: string[] = [];
+
 export default function CheckoutPage() {
   const { t: tCustomer } = useTranslation("customer");
   const { t: tCommon } = useTranslation("common");
@@ -51,13 +53,13 @@ export default function CheckoutPage() {
   const router = useRouter();
   const { currentUser, capabilities } = useAuth();
   const gate = useCustomerCapabilityGate();
-  const { selectedItems, selectedKeys, activities = [], activitiesReady = true, activitiesFailed = false, reloadActivities, totals, itemsLoading = false } = useCart();
-  const [search, setSearch] = useState("");
-  const voucherCodes = useMemo(() => readVoucherCodes(search), [search]);
+  const { selectedItems, selectedKeys, activities = [], activitiesReady = true, activitiesFailed = false, reloadActivities, totals, itemsLoading = false, voucherCodes = NO_CODES } = useCart();
   const [voucherLookup, setVoucherLookup] = useState<{ key: string; vouchers: Voucher[]; failed: boolean }>({ key: "", vouchers: [], failed: false });
   const [voucherRetry, setVoucherRetry] = useState(0);
-  const [refusedCodes, setRefusedCodes] = useState<ReadonlySet<string>>(new Set());
-  const cartHref = voucherHref("/customer/cart", voucherCodes);
+  // A refusal holds for one lookup only: the customer's own unpaid order can cause it, and releasing that order lifts it.
+  const [refusals, setRefusals] = useState<{ key: string; codes: string[] }>({ key: "", codes: [] });
+  const [choiceReadFor, setChoiceReadFor] = useState<string | null>(null);
+  const cartHref = "/customer/cart";
   const [methodId, setMethodId] = useState(() => defaultPaymentChoiceId(METHODS));
   const [paying, setPaying] = useState(false);
   const payingRef = useRef(false);
@@ -160,16 +162,17 @@ export default function CheckoutPage() {
     }
     // The query string initializes checkout state after the client can read the current URL.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSearch(window.location.search);
     setToyyibPayReturned(params.get("toyyibpay_return") === "1");
+    setChoiceReadFor(currentUser?.id ?? null);
     if (!stripeCancelled && !currentUser && !hadPendingAttempt) return;
     const timer = window.setTimeout(() => { void findActiveCheckoutOrder(); }, 0);
     return () => window.clearTimeout(timer);
   }, [currentUser, findActiveCheckoutOrder]);
 
   const voucherLookupKey = currentUser && voucherCodes.length > 0 ? `${voucherRetry}:${JSON.stringify(voucherCodes)}` : "";
-  // Until this is "ready" the total may miss a discount, so the customer cannot pay.
-  const voucherLookupStatus = !voucherLookupKey ? "ready" : voucherLookup.key !== voucherLookupKey ? "loading" : voucherLookup.failed ? "error" : "ready";
+  // Until this is "ready" the total may miss a discount, so the customer cannot pay. CartProvider reads the chosen codes
+  // in an effect, so in the first render for a customer "no codes" can still mean "not read yet".
+  const voucherLookupStatus = currentUser && choiceReadFor !== currentUser.id ? "loading" : !voucherLookupKey ? "ready" : voucherLookup.key !== voucherLookupKey ? "loading" : voucherLookup.failed ? "error" : "ready";
   useEffect(() => {
     if (!voucherLookupKey) return;
     let active = true;
@@ -256,12 +259,18 @@ export default function CheckoutPage() {
     return Boolean(activity && resolveCartLinePrice(activity,item,{now:new Date(),productIds:selectedItems.map(line=>line.activityId),slotPriceOverride:item.slotId ? slotPrices.get(item.slotId) : undefined}).available && getCartLineAvailability({slotId:item.slotId,slot:item.slotId ? slotsById.get(item.slotId) : undefined,slotLookupStatus:bookingSlotsStatus,quantity:item.qty,stockLimit:activity.requiresBooking ? undefined : getSelectedOutletStock(activity,item.outletId ?? activity.outletId,item.variantId)}).available);
   });
   const { subtotal, total, vouchers: pricedVouchers } = totals(
-    voucherLookupKey && voucherLookupStatus === "ready" ? voucherLookup.vouchers.filter((voucher) => !refusedCodes.has(voucher.code)) : [],
+    voucherLookupKey && voucherLookupStatus === "ready" ? vouchersInUse(voucherCodes, voucherLookup.vouchers).filter((voucher) => refusals.key !== voucherLookupKey || !refusals.codes.includes(voucher.code)) : [],
     slotPrices,
   );
   const usableVouchers = pricedVouchers.filter((entry) => !entry.problem);
   const usableCodes = usableVouchers.map(({ voucher }) => voucher.code);
-  const droppedCodes = voucherLookupKey && voucherLookupStatus === "ready" && pricingReady ? voucherCodes.filter((code) => !usableCodes.includes(code)) : [];
+  // The cart hands over every chosen voucher. One of a vendor with nothing in this order takes no discount away, so it is not named.
+  const orderVendorIds = new Set(selectedItems.map((item) => activities.find((candidate) => candidate.id === item.activityId)?.vendorId));
+  const isForThisOrder = (code: string) => {
+    const vendorId = voucherLookup.vouchers.find((voucher) => voucher.code === code)?.vendorId;
+    return !vendorId || orderVendorIds.has(vendorId);
+  };
+  const droppedCodes = voucherLookupKey && voucherLookupStatus === "ready" && pricingReady ? voucherCodes.filter((code) => !usableCodes.includes(code) && isForThisOrder(code)) : [];
   const priceConfirmationSelectionKey = useMemo(
     () => `${[...selectedKeys].sort().join(",")}|${voucherCodes.join(",")}|${selectedItems.map((i) => `${i.cartItemId ?? i.activityId}:${i.qty}:${i.nights ?? 1}`).join(";")}`,
     [selectedItems, selectedKeys, voucherCodes],
@@ -320,10 +329,12 @@ export default function CheckoutPage() {
     void mapWithConcurrencyTwo(JSON.parse(voucherChecks) as VoucherCheck[], async (check) => {
       // A server that cannot answer changes nothing here; the database decides when the customer pays.
       const result = await checkVoucher({ ...check, signal: controller.signal }).catch(() => null);
-      if (!controller.signal.aborted && result?.valid === false) setRefusedCodes((codes) => new Set(codes).add(check.code));
+      if (!controller.signal.aborted && result?.valid === false) {
+        setRefusals((current) => ({ key: voucherLookupKey, codes: [...(current.key === voucherLookupKey ? current.codes : []), check.code] }));
+      }
     });
     return () => controller.abort();
-  }, [voucherChecks]);
+  }, [voucherChecks, voucherLookupKey]);
 
   if (toyyibPayReturned) {
     return (
@@ -428,6 +439,7 @@ export default function CheckoutPage() {
       setCheckoutError(null);
       setHoldReleasedNotice(true);
       setBookingSlotRetry((attempt) => attempt + 1);
+      setVoucherRetry((count) => count + 1);
       void reloadActivities?.();
     } catch {
       setCheckoutError("CHECKOUT_CONNECTION_FAILED");

@@ -4,7 +4,7 @@ import { TestEvent, findElements, findOne, installTestDom, type TestDocument, ty
 import { cartItemKey, cartTotals } from "@/backend/core/helpers";
 import type { Activity, CartItem, Voucher } from "@/backend/core/types";
 
-const mocks = vi.hoisted(() => ({ confirm: vi.fn(), cart: { current: {} as Record<string, unknown> }, vouchers: [] as unknown[] }));
+const mocks = vi.hoisted(() => ({ confirm: vi.fn(), cart: { current: {} as Record<string, unknown> }, vouchers: [] as unknown[], byCodes: vi.fn() }));
 vi.mock("next/link", () => ({ default: ({ children, transitionTypes: _types, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { transitionTypes?: unknown }) => <a {...props}>{children}</a> }));
 vi.mock("react-i18next", () => {
   const t = (key: string, values?: Record<string, unknown>) => (values ? `${key}(${Object.values(values).join("|")})` : key);
@@ -17,7 +17,7 @@ vi.mock("@/components/shared/reference-price", () => ({ ReferencePrice: ({ amoun
 vi.mock("@/components/customer/stay-guest-details-dialog", () => ({ StayGuestDetailsDialog: () => null }));
 vi.mock("@/components/ui/dialog", () => ({ Dialog: () => null, DialogContent: () => null, DialogDescription: () => null, DialogFooter: () => null, DialogHeader: () => null, DialogTitle: () => null }));
 vi.mock("@/backend/domains/catalogue", () => ({
-  getBookingSlots: async () => [], getBookingSlotsByIds: async () => [{ id: "past", activityId: "room", outletId: "o3", startsAt: "2020-01-01T07:00:00Z", capacity: 5, booked: 0, status: "available" }], getVouchers: async () => mocks.vouchers, getVouchersByCodes: async () => mocks.vouchers,
+  getBookingSlots: async () => [], getBookingSlotsByIds: async () => [{ id: "past", activityId: "room", outletId: "o3", startsAt: "2020-01-01T07:00:00Z", capacity: 5, booked: 0, status: "available" }], getVouchers: async () => mocks.vouchers, getVouchersByCodes: mocks.byCodes,
   mapWithConcurrencyTwo: async <T, R>(list: T[], run: (item: T) => Promise<R>) => Promise.all(list.map(run)),
   // "closed" is not readable by customers, like any outlet that has closed.
   getDiscoveryOutletsByIds: async (ids: string[]) => ids.filter((id) => id !== "closed").map((id) => ({ id, name: `Outlet ${id}`, vendorId: id === "o3" ? "vendor-b" : "vendor-a", vendorName: id === "o3" ? "Vendor B" : "Vendor A" })),
@@ -43,10 +43,11 @@ const setCart = (items: CartItem[]) => {
   mocks.cart.current = {
     items, itemsLoading: false, itemsLoadError: false, reloadItems: vi.fn(), activities, activitiesReady: true, activitiesFailed: false, reloadActivities: vi.fn(),
     selectedKeys: new Set(buyable.map(cartItemKey)), selectedItems: buyable, toggleSelected: vi.fn(), setAllSelected: vi.fn(), setGroupSelected: vi.fn(),
-    updateQty, removeItem, removeItems: vi.fn(), updateStayDetails: vi.fn(),
+    updateQty, removeItem, removeItems: vi.fn(), updateStayDetails: vi.fn(), voucherCodes: [], setVoucherCodes: vi.fn(),
     totals: (vouchers?: Voucher[]) => cartTotals(buyable, activities, vouchers, new Date("2026-07-10T00:00:00Z")),
   };
 };
+const voucher = (code: string, rest: Partial<Voucher>): Voucher => ({ id: code, code, type: "fixed", value: 10, minSpend: 0, usageCap: 10, usageCount: 0, expiresAt: "2030-01-31", ...rest });
 const render = () => act(async () => { root.render(<CartPage />); await settle(); });
 const press = (element: TestElement) => act(async () => { element.dispatchEvent(new TestEvent("click", { bubbles: true })); await settle(); });
 const labelled = (label: string) => findOne(container, (element) => element.getAttribute("aria-label") === label);
@@ -56,6 +57,7 @@ beforeAll(async () => { document = installTestDom(); ({ createRoot } = await imp
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.vouchers = [];
+  mocks.byCodes.mockImplementation(async () => mocks.vouchers);
   Object.assign(window, { location: { search: "", pathname: "/customer/cart" }, history: { replaceState: vi.fn() } });
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: { valid: true } })));
   setCart([line("a", "o1"), line("c", "o3"), line("b", "o2")]);
@@ -161,13 +163,28 @@ describe("cart page", () => {
     expect(labelled("ui.cart.quantityOf(Product room)").getAttribute("disabled")).not.toBeNull();
   });
 
-  it("sends only usable vouchers to checkout", async () => {
-    const voucher = (code: string, rest: Partial<Voucher>): Voucher => ({ id: code, code, type: "fixed", value: 10, minSpend: 0, usageCap: 10, usageCount: 0, expiresAt: "2030-01-31", ...rest });
+  it("sends every chosen voucher to checkout and shows which one does not count", async () => {
     mocks.vouchers = [voucher("A10", { vendorId: "vendor-a" }), voucher("PLAT", { value: 20, platformCap: 20, minSpend: 500 })];
-    Object.assign(window, { location: { search: "?voucher=A10&voucher=PLAT", pathname: "/customer/cart" } });
+    mocks.cart.current.voucherCodes = ["A10", "PLAT"];
     await render();
-    expect(links()).toContain("/customer/checkout?voucher=A10");
+    expect(links()).toContain("/customer/checkout?voucher=A10&voucher=PLAT");
     expect(container.textContent).toContain("RM170.00");
     expect(container.textContent).toContain("ui.cart.voucherProblem.minSpend");
+    expect(mocks.cart.current.setVoucherCodes).not.toHaveBeenCalled();
+  });
+
+  it("Check Out carries the chosen vouchers before products or vouchers have loaded", async () => {
+    mocks.byCodes.mockImplementation(() => new Promise(() => undefined));
+    Object.assign(mocks.cart.current, { activities: [], activitiesReady: false, voucherCodes: ["A10", "PLAT"] });
+    await render();
+    expect(links()).toContain("/customer/checkout?voucher=A10&voucher=PLAT");
+  });
+
+  it("reports no voucher as unfitting when the products cannot be read", async () => {
+    mocks.vouchers = [voucher("A10", { vendorId: "vendor-a" })];
+    Object.assign(mocks.cart.current, { activities: [], activitiesFailed: true, voucherCodes: ["A10"] });
+    await render();
+    expect(container.textContent).not.toContain("ui.checkout.vouchersNotApplied");
+    expect(links()).toContain("/customer/checkout?voucher=A10");
   });
 });

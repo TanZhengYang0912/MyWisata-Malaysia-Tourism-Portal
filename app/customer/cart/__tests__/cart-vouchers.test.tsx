@@ -52,17 +52,22 @@ let answers: Record<string, string>;
 let respond: (code: string) => Promise<Response>;
 const fetcher = vi.fn();
 const replaceState = vi.fn();
+/** The choice as the cart provider holds it. */
+const onCodesChange = vi.fn();
+let codes: string[];
 const settle = async () => { for (let index = 0; index < 12; index += 1) await Promise.resolve(); };
 
-function Cart({ ticked, customerId, onState }: { ticked: string[]; customerId?: string; onState: (state: typeof result) => void }) {
+function Cart({ ticked, customerId, codes: startCodes, onState }: { ticked: string[]; customerId?: string; codes: string[]; onState: (state: typeof result) => void }) {
+  const [chosenCodes, setChosenCodes] = useState(startCodes);
   const lines = ticked.map((id) => ({ activityId: id, variantId: "", qty: 1 }));
   const vouchers = useCartVouchers({
-    customerId, vendorIds: ["vendor-a", "vendor-b"],
+    customerId, vendorIds: ["vendor-a", "vendor-b"], codes: chosenCodes,
+    onCodesChange: (next) => { onCodesChange(next); setChosenCodes(next); },
     items: lines.map((line) => ({ productId: line.activityId, outletId: `${line.activityId}-outlet`, quantity: 1, unitPrice: line.activityId === "a" ? 100 : 50 })),
     price: (list) => cartTotals(lines, activities, list, new Date("2026-07-10T00:00:00Z")),
   });
   const [slot, setSlot] = useState<string | null>(null);
-  React.useEffect(() => { onState(vouchers); });
+  React.useEffect(() => { onState(vouchers); codes = chosenCodes; });
   return <>
     {["vendor-a", "vendor-b", PLATFORM_SLOT].filter(vouchers.hasVouchers).map((id) => <CartVoucherRow key={id} slot={id} name={id} choices={vouchers.choices(id)}
       applied={vouchers.appliedIn(id)} hasItems={id === PLATFORM_SLOT ? ticked.length > 0 : ticked.includes(id.at(-1)!)} scopeLabel={() => "scope"}
@@ -72,10 +77,11 @@ function Cart({ ticked, customerId, onState }: { ticked: string[]; customerId?: 
       onApply={(choice) => vouchers.apply(slot!, choice)} onApplyCode={(code) => vouchers.applyCode(slot!, code)} />
   </>;
 }
-const render = (props: { ticked?: string[]; customerId?: string } = {}) => act(async () => {
-  root.render(<Cart ticked={props.ticked ?? ["a", "b"]} customerId={"customerId" in props ? props.customerId : "customer-1"} onState={(state) => { result = state; }} />);
+const render = (props: { ticked?: string[]; customerId?: string; codes?: string[] } = {}) => act(async () => {
+  root.render(<Cart ticked={props.ticked ?? ["a", "b"]} codes={props.codes ?? []} customerId={"customerId" in props ? props.customerId : "customer-1"} onState={(state) => { result = state; }} />);
   await settle();
 });
+const usable = () => result.totals.vouchers.filter((entry) => !entry.problem).map((entry) => entry.voucher.code);
 const button = (match: (element: TestElement) => boolean) => findOne(container, (element) => element.tagName === "BUTTON" && match(element));
 const row = (slot: string) => button((element) => element.getAttribute("data-slot") === `voucher-${slot}`);
 const option = (id: string) => button((element) => element.getAttribute("data-voucher") === id);
@@ -110,14 +116,15 @@ describe("cart vouchers", () => {
     for (const [slot, entry] of [["vendor-a", A10], ["vendor-b", B5], [PLATFORM_SLOT, PLAT], ["vendor-a", A15]] as const) {
       await act(async () => { expect(await result.apply(slot, entry)).toBeNull(); });
     }
-    expect(result.usableCodes.sort()).toEqual(["A15", "B5", "PLAT"]);
+    expect(usable().sort()).toEqual(["A15", "B5", "PLAT"]);
     expect(result.totals).toMatchObject({ subtotal: 150, discount: 40, total: 110 });
     expect(checks().at(-2)).toMatchObject({ code: "PLAT", intent: "apply", vendorDiscount: 15 });
-    expect(replaceState).toHaveBeenLastCalledWith(null, "", "/customer/cart?voucher=B5&voucher=PLAT&voucher=A15");
+    expect(onCodesChange).toHaveBeenLastCalledWith(["A15", "PLAT", "B5"]);
 
     await act(async () => { await result.apply("vendor-b", null); });
-    expect(result.usableCodes.sort()).toEqual(["A15", "PLAT"]);
-    expect(replaceState).toHaveBeenLastCalledWith(null, "", "/customer/cart?voucher=PLAT&voucher=A15");
+    expect(usable().sort()).toEqual(["A15", "PLAT"]);
+    expect(onCodesChange).toHaveBeenLastCalledWith(["A15", "PLAT"]);
+    expect(mocks.byCodes).not.toHaveBeenCalled();
   });
 
   it("loads vouchers once for the vendors in the cart", async () => {
@@ -153,7 +160,7 @@ describe("cart vouchers", () => {
     answers = { A15: "usedUp" };
     await press(row("vendor-a"));
     expect(result.totals.discount).toBe(0);
-    expect(result.usableCodes).toEqual([]);
+    expect(usable()).toEqual([]);
     expect(row("vendor-a").textContent).toContain("Fully redeemed");
   });
 
@@ -192,10 +199,10 @@ describe("cart vouchers", () => {
     await act(async () => { await result.apply(PLATFORM_SLOT, PLAT); });
     await render({ ticked: ["b"] });
     expect(row(PLATFORM_SLOT).textContent).toContain("Add RM50.00 more");
-    expect(result.usableCodes).toEqual([]);
+    expect(usable()).toEqual([]);
     expect(result.totals.total).toBe(50);
     await render();
-    expect(result.usableCodes).toEqual(["PLAT"]);
+    expect(usable()).toEqual(["PLAT"]);
   });
 
   it("disables a row while none of its items are ticked", async () => {
@@ -222,24 +229,72 @@ describe("cart vouchers", () => {
     await press(row("vendor-a"));
     await typeCode(" a10 ");
     expect(isOpen()).toBe(false);
-    expect(result.usableCodes).toEqual(["A10"]);
+    expect(usable()).toEqual(["A10"]);
   });
 
-  it("restores vouchers from the address", async () => {
-    Object.assign(window, { location: { search: "?voucher=A10&voucher=PLAT&voucher=GONE", pathname: "/customer/cart" } });
+  it("shows the vouchers chosen earlier", async () => {
     answers = { PLAT: "customerLimit" };
-    await render();
+    await render({ codes: ["A10", "PLAT", "GONE"] });
     expect(checks().map(({ code, intent }) => [code, intent])).toEqual([["A10", "view"], ["PLAT", "view"]]);
-    expect(result.usableCodes).toEqual(["A10"]);
+    expect(usable()).toEqual(["A10"]);
     expect(result.dropped).toEqual(["GONE"]);
     expect(row(PLATFORM_SLOT).textContent).toContain("You have used this voucher");
+    // Being refused, or unknown, is said; only the customer takes a voucher out.
+    expect(codes).toEqual(["A10", "PLAT", "GONE"]);
+    expect(onCodesChange).not.toHaveBeenCalled();
   });
 
-  it("counts a voucher opened from the voucher page as applied", async () => {
-    Object.assign(window, { location: { search: "?voucher=A10&claim=claim-1", pathname: "/customer/cart" } });
-    await render();
-    expect(checks()).toMatchObject([{ code: "A10", intent: "apply" }]);
-    expect(replaceState).toHaveBeenLastCalledWith(null, "", "/customer/cart?voucher=A10");
+  it("checks only the linked voucher as applied", async () => {
+    Object.assign(window, { location: { search: "?claim=claim-1&from=hub", pathname: "/customer/cart" } });
+    await render({ codes: ["A10", "PLAT"] });
+    expect(checks().map(({ code, intent }) => [code, intent])).toEqual([["A10", "apply"], ["PLAT", "view"]]);
+    expect(replaceState).toHaveBeenCalledExactlyOnceWith(null, "", "/customer/cart?from=hub");
+    expect(codes).toEqual(["A10", "PLAT"]);
+  });
+
+  it("keeps a voucher applied while the earlier ones are still loading", async () => {
+    let answer!: (vouchers: Voucher[]) => void;
+    mocks.byCodes.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    mocks.list.mockResolvedValue([A15]);
+    await render({ codes: ["A10", "PLAT"] });
+    await act(async () => { expect(await result.apply("vendor-a", A15)).toBeNull(); });
+    await act(async () => { answer([A10, PLAT]); await settle(); });
+    expect(usable()).toEqual(["A15", "PLAT"]);
+    // A10 gave its place to the newer choice, so it is not reported as missing either.
+    expect(codes).toEqual(["A15", "PLAT"]);
+    expect(result.dropped).toEqual([]);
+    expect(mocks.byCodes).toHaveBeenCalledExactlyOnceWith(["A10", "PLAT"]);
+  });
+
+  it("lets the newest of two vouchers for the same vendor win", async () => {
+    await render({ codes: ["A15", "A10", "B5"] });
+    expect(usable()).toEqual(["A15", "B5"]);
+    expect(codes).toEqual(["A15", "B5"]);
+  });
+
+  it("removes nothing when the lookup fails or products cannot be read", async () => {
+    mocks.byCodes.mockRejectedValue(new Error("offline"));
+    mocks.list.mockResolvedValue([A15, B5]);
+    await render({ codes: ["A10", "PLAT"] });
+    expect(result.dropped).toEqual(["A10", "PLAT"]);
+    await act(async () => { await result.apply("vendor-b", B5); });
+    expect(codes).toEqual(["B5", "A10", "PLAT"]);
+    await act(async () => root.unmount());
+
+    mocks.byCodes.mockResolvedValue([A10]);
+    onCodesChange.mockClear();
+    root = createRoot(container as unknown as Element);
+    await render({ codes: ["A10", "GONE"], ticked: [] });
+    expect(result.dropped).toEqual([]);
+    expect(onCodesChange).not.toHaveBeenCalled();
+  });
+
+  it("drops a code it has reported once the customer chooses again", async () => {
+    await render({ codes: ["GONE", "PLAT"] });
+    expect(result.dropped).toEqual(["GONE"]);
+    await act(async () => { await result.apply("vendor-a", A10); });
+    expect(codes).toEqual(["A10", "PLAT"]);
+    expect(result.dropped).toEqual([]);
   });
 
   it("ignores an answer that arrives after the list was closed", async () => {

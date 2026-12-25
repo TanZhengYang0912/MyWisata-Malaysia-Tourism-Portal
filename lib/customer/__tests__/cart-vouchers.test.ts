@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cartTotals } from "@/backend/core/helpers";
 import type { Activity, Voucher } from "@/backend/core/types";
-import { PLATFORM_SLOT, checkVoucher, readVoucherCodes, voucherChoices, voucherHref, voucherSlot } from "../cart-vouchers";
+import { PLATFORM_SLOT, checkVoucher, mergeVoucherCodes, readVoucherCodes, voucherChoices, voucherHref, voucherSlot, vouchersInUse } from "../cart-vouchers";
 
 const product = (id: string, vendorId: string, price: number) =>
   ({ id, vendorId, outletId: `${id}-outlet`, price, variants: [], name: id }) as unknown as Activity;
@@ -39,6 +39,26 @@ describe("voucherChoices", () => {
   it("measures platform vouchers after the vendor vouchers in use", () => {
     const choices = voucherChoices(PLATFORM_SLOT, [make("plat", { value: 20, platformCap: 20, minSpend: 100 })], [make("a60", { vendorId: "vendor-a", value: 60 })], price);
     expect(choices).toMatchObject([{ discount: 0, problem: { code: "minSpend", missingRm: 10 } }]);
+  });
+});
+
+describe("the chosen vouchers", () => {
+  it("puts new codes first, once, up to the limit of an order", () => {
+    expect(mergeVoucherCodes(["NEW", "B"], ["A", "B"])).toEqual(["NEW", "B", "A"]);
+    expect(mergeVoucherCodes([], ["A"])).toEqual(["A"]);
+    const many = Array.from({ length: 30 }, (_, index) => `C${index}`);
+    expect(mergeVoucherCodes(["NEW"], many)).toEqual(["NEW", ...many.slice(0, 29)]);
+  });
+
+  it("uses the first code of each slot, whatever order the vouchers were found in", () => {
+    const a10 = make("a10", { vendorId: "vendor-a" });
+    const a15 = make("a15", { vendorId: "vendor-a" });
+    const b5 = make("b5", { vendorId: "vendor-b" });
+    const plat = make("plat", {});
+    const found = [a10, plat, b5, a15, a15];
+    expect(vouchersInUse(["PLAT", "A15", "GONE", "A10"], found)).toEqual([plat, a15]);
+    expect(vouchersInUse(["A10", "A15", "B5"], found)).toEqual([a10, b5]);
+    expect(vouchersInUse(["A10"], [])).toEqual([]);
   });
 });
 

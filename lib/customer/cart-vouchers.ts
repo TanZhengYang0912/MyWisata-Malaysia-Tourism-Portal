@@ -16,6 +16,26 @@ export function readVoucherCodes(search: string): string[] {
   return [...new Set(codes)].slice(0, MAX_VOUCHERS);
 }
 
+/** Newest choice first: that one wins when two vouchers want the same slot. */
+export function mergeVoucherCodes(incoming: string[], current: string[]): string[] {
+  return [...new Set([...incoming, ...current])].slice(0, MAX_VOUCHERS);
+}
+
+/** One voucher per slot, in the order of the codes: the database answers in its own order. */
+export function vouchersInUse(codes: string[], found: Voucher[]): Voucher[] {
+  const vouchers = codes.flatMap((code) => found.find((voucher) => voucher.code === code) ?? []);
+  return vouchers.filter((voucher, index) => vouchers.findIndex((other) => voucherSlot(other) === voucherSlot(voucher)) === index);
+}
+
+/** Null keeps the history state Next.js needs: it adds its own only when it is given none. */
+export function removeAddressParam(name: string) {
+  const params = new URLSearchParams(window.location.search);
+  if (!params.has(name)) return;
+  params.delete(name);
+  const query = params.toString();
+  window.history.replaceState(null, "", query ? `${window.location.pathname}?${query}` : window.location.pathname);
+}
+
 export function voucherHref(path: "/customer/cart" | "/customer/checkout", codes: string[]): string {
   const query = codes.map((code) => `voucher=${encodeURIComponent(code)}`).join("&");
   return query ? `${path}?${query}` : path;

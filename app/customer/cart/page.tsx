@@ -39,7 +39,7 @@ const UNAVAILABLE_GROUP = "unavailable";
 
 export default function CartPage() {
   const { t: tCustomer } = useTranslation("customer");
-  const { items, itemsLoading, itemsLoadError, reloadItems, activities = [], activitiesReady, activitiesFailed, reloadActivities, selectedKeys, toggleSelected, setAllSelected, setGroupSelected, updateQty, removeItem, removeItems, updateStayDetails, totals } = useCart();
+  const { items, itemsLoading, itemsLoadError, reloadItems, activities = [], activitiesReady, activitiesFailed, reloadActivities, selectedKeys, toggleSelected, setAllSelected, setGroupSelected, updateQty, removeItem, removeItems, updateStayDetails, voucherCodes, setVoucherCodes, totals } = useCart();
   const { confirm } = useAppDialog();
   const { currentUser } = useAuth();
   const [cartActionError, setCartActionError] = useState(false);
@@ -180,7 +180,7 @@ export default function CartPage() {
   }, [activities, activitiesFailed, activitiesReady, isOutletClosed, items]);
 
   const voucherItems = useMemo(
-    () => !activitiesReady || bookingSlotsStatus !== "loaded" ? [] : items
+    () => !activitiesReady || activitiesFailed || bookingSlotsStatus !== "loaded" ? [] : items
       .filter((item) => selectedKeys.has(cartItemKey(item)))
       .map((item) => {
         const activity = activities.find((candidate) => candidate.id === item.activityId);
@@ -191,11 +191,13 @@ export default function CartPage() {
           unitPrice: activity ? linePriceFor(activity, item) : 0,
         };
       }),
-    [activities, activitiesReady, bookingSlotsStatus, items, selectedKeys, linePriceFor],
+    [activities, activitiesFailed, activitiesReady, bookingSlotsStatus, items, selectedKeys, linePriceFor],
   );
   const vouchers = useCartVouchers({
     customerId: currentUser?.id,
     vendorIds: cartGroups.map((group) => group.vendorId).filter((vendorId) => vendorId && vendorId !== UNAVAILABLE_GROUP),
+    codes: voucherCodes,
+    onCodesChange: setVoucherCodes,
     items: voucherItems,
     price: (list) => totals(list, slotPrices),
   });
@@ -498,7 +500,7 @@ export default function CartPage() {
           selectAll={selectAllBox("-ml-2.5 flex min-h-10 shrink-0 cursor-pointer items-center gap-2.5 px-2.5 text-sm text-foreground")}
           count={selectedKeys.size}
           totals={vouchers.totals}
-          checkoutHref={voucherHref("/customer/checkout", vouchers.usableCodes)}
+          checkoutHref={voucherHref("/customer/checkout", voucherCodes)}
         />
       </div>
 

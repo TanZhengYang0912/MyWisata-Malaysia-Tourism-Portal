@@ -1,4 +1,5 @@
 import { checkoutContactSchema } from "@/lib/checkout/contact";
+import { acceptPreviousCheckoutBody } from "@/lib/checkout/previous-request";
 // P-TMF (Trust & Money Flow) — Input validation schemas
 // EVERY API route in this domain MUST pass request body through .parse() or .safeParse()
 // before hitting the DB. Never trust `await request.json()` directly.
@@ -229,7 +230,9 @@ export const stayBookingDetailsSchema = z.object({
   }
 });
 
-export const checkoutPrepareSchema = z.object({
+// A page may stay open during a deploy, so when these fields change, accept the previous body for one release.
+// The next change can copy previous-request.test.ts from Git history.
+export const checkoutPrepareSchema = z.preprocess(acceptPreviousCheckoutBody, z.object({
   contact: checkoutContactSchema.optional(),
   selectedKeys: z.array(z.string().min(1).max(300)).min(1).max(100).optional(),
   expectedTotalRm: z.number().finite().min(0).max(1_000_000).optional(),
@@ -246,7 +249,7 @@ export const checkoutPrepareSchema = z.object({
     mode: z.enum(['dine_in', 'takeaway']),
   }).strict()).max(50).optional(),
   idempotencyKey: idempotencyHeaderSchema,
-}).strict();
+}).strict());
 
 export const checkoutFinalizeSchema = z.object({
   checkoutSessionId: uuid,
