@@ -13,6 +13,7 @@ import {
   staffIdleExpired,
 } from '@/lib/auth/staff-idle';
 import { createServiceClient } from '@/lib/supabase/service';
+import { createAuthAwareFetch } from '@/lib/supabase/auth-fetch';
 import { isStaffProtectedPath, staffMfaDestination, staffVerificationDestination } from '@/lib/auth/staff-route-boundaries';
 import { pickDemoRole } from '@/lib/auth/demo-user-role';
 import { roleHomePath } from '@/lib/auth/post-login-destination';
@@ -72,6 +73,7 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      global: { fetch: createAuthAwareFetch(process.env.NEXT_PUBLIC_SUPABASE_URL!) },
       cookies: {
         getAll() {
           return request.cookies.getAll();
