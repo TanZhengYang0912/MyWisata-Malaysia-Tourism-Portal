@@ -20,7 +20,6 @@ import {
   type RealCategorySlug,
 } from "@/lib/customer/discovery-categories";
 import { productImageUrl } from "@/lib/storage/product-image";
-import { vendorImageUrl } from "@/lib/storage/vendor-image";
 import { getMalaysiaDateKey, getMalaysiaTodayKey, getOperatingHoursOnDate, getOperatingHoursPeriods, isOperatingHoursAtAvailable, isOperatingHoursOpenNow, isOperatingHoursWindowAvailable } from "@/lib/customer/operating-hours";
 
 export { STATES_MY } from "@/lib/customer/malaysia-states";
@@ -132,24 +131,13 @@ type OutletRow = {
   outlet_pages: { hero_url: string | null } | { hero_url: string | null }[] | null;
   vendors: {
     name: string | null;
-    slug: string | null;
     status: string;
     products: { categories: { name: string; slug: string | null } | null }[] | null;
   } | null;
 };
 
-const VENDOR_LOGO_PATH_OVERRIDES: Record<string, string> = {
-  "ghee-hiang": "curated-v3/vendor/ghee-hiang/logo.png",
-};
-
-function getVendorLogoUrl(slug: string | null | undefined): string | null {
-  if (!slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return null;
-  const path = VENDOR_LOGO_PATH_OVERRIDES[slug] ?? `entities/vendor/${slug}/logo.png`;
-  return vendorImageUrl(path);
-}
-
 // Server reads skip row level security, so every public outlet read also asks for an approved vendor.
-const OUTLET_SELECT = "id,vendor_id,name,address,city,state,lat,lng,operating_hours,phone,status,wheelchair_accessible,pet_friendly,food_service_modes,badge_slugs,accommodation_type_slugs,outlet_pages(hero_url),vendors!outlets_vendor_id_fkey!inner(name,slug,status,products(categories(name,slug)))";
+const OUTLET_SELECT = "id,vendor_id,name,address,city,state,lat,lng,operating_hours,phone,status,wheelchair_accessible,pet_friendly,food_service_modes,badge_slugs,accommodation_type_slugs,outlet_pages(hero_url),vendors!outlets_vendor_id_fkey!inner(name,status,products(categories(name,slug)))";
 const OUTLET_SELECT_WITHOUT_TAXONOMY = OUTLET_SELECT.replace(",badge_slugs,accommodation_type_slugs", "");
 const LEGACY_OUTLET_SELECT = OUTLET_SELECT_WITHOUT_TAXONOMY.replace(",food_service_modes", "");
 const DISCOVERY_OUTLET_SELECT = "id,vendor_id,name,city,state,lat,lng,operating_hours,status,wheelchair_accessible,pet_friendly,food_service_modes,badge_slugs,accommodation_type_slugs,vendors!outlets_vendor_id_fkey!inner(name,slug,status)";
@@ -197,7 +185,6 @@ function mapOutlet(row: OutletRow): Outlet {
     id: row.id,
     vendorId: row.vendor_id,
     vendorName: row.vendors?.name ?? undefined,
-    vendorLogoUrl: getVendorLogoUrl(row.vendors?.slug),
     name: row.name,
     coverUrl: outletPage?.hero_url?.trim() || null,
     category: resolveVendorCategory(row.vendors?.products),

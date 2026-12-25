@@ -89,6 +89,7 @@ export function OutletShop({ document, outlet, products = [], published = false,
         logoUrl={outlet.logoUrl ?? null}
         name={<LocalizedContent entityType="outlet" entityId={outlet.id} field="name" sourceText={outlet.name} pollPending />}
         plainName={outlet.name}
+        vendorName={outlet.vendorName}
         meta={<>
           {vendorLink}
           {openNow !== null && (

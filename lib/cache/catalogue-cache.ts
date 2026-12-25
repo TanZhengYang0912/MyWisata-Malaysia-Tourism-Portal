@@ -157,7 +157,7 @@ export const getCachedDirectoryVendors = cachedPublicRead(
   'directory-vendors',
   (db) => db
     .from('vendors')
-    .select('id,name,logo_url,outlets!outlets_vendor_id_fkey(id,name,city,state,status,review_status)')
+    .select('id,name,logo_url,cover_url,outlets!outlets_vendor_id_fkey(id,name,city,state,status,review_status)')
     .eq('status', 'approved')
     .eq('kind', 'shop')
     .order('name'),

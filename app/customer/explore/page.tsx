@@ -43,6 +43,7 @@ type DirectoryVendorRow = {
   id: string;
   name: string;
   logo_url: string | null;
+  cover_url: string | null;
   outlets: Array<{ id: string; name: string; city: string | null; state: string | null; status: string | null; review_status: string | null }> | null;
 };
 
@@ -52,6 +53,7 @@ function toDirectoryVendor(row: DirectoryVendorRow): CustomerVendorCardVendor {
     id: row.id,
     name: row.name,
     logoUrl: row.logo_url,
+    coverUrl: row.cover_url,
     outlets: (row.outlets ?? [])
       .filter((outlet) => (!outlet.status || outlet.status === "active") && (!outlet.review_status || outlet.review_status === "approved"))
       .map(({ id, name, city, state }) => ({ id, name, city, state })),

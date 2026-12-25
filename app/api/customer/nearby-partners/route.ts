@@ -82,7 +82,7 @@ export async function POST(request: Request) {
           id: vendor.id,
           name: vendor.name,
           description: vendor.description,
-          logoUrl: vendor.logo_url ?? nearby.outlet.vendorLogoUrl ?? null,
+          logoUrl: vendor.logo_url,
           coverUrl: vendor.cover_url ?? nearby.outlet.coverUrl ?? null,
           outlets: [{
             id: nearby.outlet.id,

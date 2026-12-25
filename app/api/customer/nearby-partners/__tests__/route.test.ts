@@ -26,7 +26,6 @@ function outlet(id: string, vendorId: string, km: number) {
       vendorName: `Vendor ${vendorId}`,
       name: `Outlet ${id}`,
       coverUrl: `/outlets/${id}.jpg`,
-      vendorLogoUrl: `/vendors/${vendorId}.png`,
       city: "George Town",
       state: "Penang",
     },

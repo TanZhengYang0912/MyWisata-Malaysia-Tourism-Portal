@@ -105,6 +105,12 @@ describe("ShopHeader", () => {
 });
 
 describe("ShopCover", () => {
+  it("shows an outlet with its vendor's initials", () => {
+    const markup = renderToStaticMarkup(<ShopHeader {...base} plainName="Alibaba — Muar" vendorName="Alibaba" />);
+    expect(markup).toContain('<span aria-hidden="true">A</span>');
+    expect(markup).toContain('title="Alibaba — Muar"');
+  });
+
   it("takes its heading, line and actions as given, with the initials when there is no logo", () => {
     const markup = renderToStaticMarkup(<ShopCover coverUrl="/cover.jpg" logoUrl={null} plainName="Kopi Co" title={<h2>Kopi Co</h2>} meta="Ipoh" actions={<a href="/shop">View</a>} />);
     expect(markup).toContain('data-photo="/cover.jpg"');

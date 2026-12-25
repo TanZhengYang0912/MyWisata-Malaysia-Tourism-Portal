@@ -273,6 +273,7 @@ export function HotelPage({ document, outlet, rooms, previewProducts, additional
         logoUrl={outlet.logoUrl ?? null}
         name={<LocalizedContent entityType="outlet" entityId={outlet.id} field="name" sourceText={outlet.name} pollPending>{({ text }) => text}</LocalizedContent>}
         plainName={outlet.name}
+        vendorName={outlet.vendorName}
         meta={<>
           {vendorLink}
           {area && <span className="inline-flex items-center gap-1.5"><MapPin size={14} aria-hidden="true" className="shrink-0" />{area}</span>}
