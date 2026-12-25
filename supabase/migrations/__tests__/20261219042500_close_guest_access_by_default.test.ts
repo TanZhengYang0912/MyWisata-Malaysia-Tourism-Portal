@@ -69,7 +69,7 @@ describe("closed-by-default guest access migration", () => {
     const sql = migrationSql();
     const readable = anonReadable();
 
-    expect(readable).toHaveLength(25);
+    expect(readable).toHaveLength(26);
     for (const name of readable) expect(sql).not.toMatch(new RegExp(`REVOKE[^;]*public\\.${name}\\b`, "i"));
   });
 

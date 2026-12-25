@@ -12,10 +12,10 @@ SELECT set_config('request.jwt.claims',jsonb_build_object('sub',current_setting(
 SET LOCAL ROLE authenticated;
 INSERT INTO public.profile_personal_details(user_id,date_of_birth,nationality_code)
 VALUES (auth.uid(),'2000-01-01','CN');
--- The same upsert shape used by PostgREST must be permitted.
+-- The upsert the app sends must be permitted. It never rewrites user_id.
 INSERT INTO public.profile_personal_details(user_id,legal_name,date_of_birth,nationality_code)
 VALUES (auth.uid(),'Fixture Owner','2000-01-01','MY')
-ON CONFLICT(user_id) DO UPDATE SET user_id=excluded.user_id,legal_name=excluded.legal_name,date_of_birth=excluded.date_of_birth,nationality_code=excluded.nationality_code;
+ON CONFLICT(user_id) DO UPDATE SET legal_name=excluded.legal_name,date_of_birth=excluded.date_of_birth,nationality_code=excluded.nationality_code;
 INSERT INTO public.saved_travellers(user_id,legal_name,date_of_birth,nationality_code)
 VALUES (auth.uid(),'Fixture Child','2020-02-29','CN');
 SELECT set_config('travel_test.traveller',(SELECT id::text FROM public.saved_travellers WHERE user_id=auth.uid() LIMIT 1),true);
