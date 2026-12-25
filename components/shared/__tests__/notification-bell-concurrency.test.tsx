@@ -96,6 +96,15 @@ describe("NotificationBell concurrency safety", () => {
     document.body.removeChild(container);
   });
 
+  it("shows the unread number from the first request after the page loads", async () => {
+    mocks.fetch.mockResolvedValue({ ok: true, json: async () => ({ data: { items: [], total: 7 } }) });
+    await act(async () => {
+      root?.render(<NotificationBell scope="vendor" vendorId="v1" />);
+    });
+    await flush();
+    expect(findButtonByAriaLabel("accessibility.notifications").textContent).toContain("7");
+  });
+
   it("ignores duplicate concurrent markRead clicks so total and unread only decrement once", async () => {
     let resolvePatch: ((value: unknown) => void) | null = null;
     let patchCalls = 0;

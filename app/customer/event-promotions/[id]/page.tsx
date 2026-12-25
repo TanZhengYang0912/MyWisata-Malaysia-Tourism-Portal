@@ -6,6 +6,7 @@ import { getRequestLocale, getServerTranslation } from '@/lib/i18n/server';
 import { readCachedPublicTranslationsFromSources } from '@/lib/content-translations/server';
 import type { PublicTranslationResult } from '@/lib/content-translations/contract';
 import { getFeaturedEventPromotions } from '@/lib/customer/event-promotions';
+import { formatDate } from '@/lib/i18n/format';
 import { BRAND_NAME } from '@/lib/i18n/invariant-tokens';
 import { CustomerPageShell, CustomerPageTitle } from '@/components/customer/customer-page-shell';
 import { LocalizedContent } from '@/components/customer/localized-content';
@@ -68,7 +69,7 @@ export default async function EventPromotionDetailPage({ params }: Props) {
             <span className="inline-flex items-center gap-1.5 [&>svg]:-my-1"><Store size={15} aria-hidden="true" /> <span className="trim-text">{promotion.vendorName}</span></span>
             <span className="inline-flex items-center gap-1.5 [&>svg]:-my-1">
               <Calendar size={15} aria-hidden="true" />
-              <span className="trim-text">{promotion.startDate === promotion.endDate ? promotion.startDate : `${promotion.startDate} – ${promotion.endDate}`}</span>
+              <span className="trim-text">{promotion.startDate === promotion.endDate ? formatDate(promotion.startDate, locale) : `${formatDate(promotion.startDate, locale)} – ${formatDate(promotion.endDate, locale)}`}</span>
             </span>
           </span>
         )}

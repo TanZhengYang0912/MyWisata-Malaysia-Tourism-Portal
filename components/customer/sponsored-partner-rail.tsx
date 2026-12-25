@@ -27,7 +27,19 @@ type Slide =
   | { kind: "ad"; id: string; ad: DiscoveryResult }
   | { kind: "event"; id: string; event: FeaturedEventPromotion };
 
-export function SponsoredPartnerRail({ advertisements, eventPromotions = [] }: { advertisements: DiscoveryResult[]; eventPromotions?: FeaturedEventPromotion[] }) {
+export function SponsoredPartnerRail({
+  advertisements,
+  eventPromotions = [],
+  title,
+  sectionClassName = "border-b border-border bg-secondary/25",
+  wrapClassName = "mx-auto max-w-7xl px-4 pb-8 pt-6 sm:px-6 lg:px-8",
+}: {
+  advertisements: DiscoveryResult[];
+  eventPromotions?: FeaturedEventPromotion[];
+  title?: string;
+  sectionClassName?: string;
+  wrapClassName?: string;
+}) {
   const { t, i18n } = useTranslation("customer");
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
   const articleRef = useRef<HTMLElement | null>(null);
@@ -138,16 +150,16 @@ export function SponsoredPartnerRail({ advertisements, eventPromotions = [] }: {
 
   return (
     <section
-      className="border-b border-border bg-secondary/25"
+      className={sectionClassName}
       aria-labelledby="featured-partner-heading"
     >
-      <div className="mx-auto max-w-7xl px-4 pb-8 pt-6 sm:px-6 lg:px-8">
+      <div className={wrapClassName}>
         <FeaturedRecommendationsFrame
           headingId="featured-partner-heading"
           eyebrow={t("ui.labels.featured")}
-          title={t("ui.search.featuredRecommendations")}
+          title={title ?? t("ui.search.featuredRecommendations")}
           description={null}
-          carouselLabel={t("ui.search.featuredCarousel")}
+          carouselLabel={title ?? t("ui.search.featuredCarousel")}
           slideLabel={(page, total) => t("ui.accessibility.carouselSlide", { page, total })}
           carouselTestId="sponsored-partner-rail"
           activeSlideIndex={normalizedActiveIndex}

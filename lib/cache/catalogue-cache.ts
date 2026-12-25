@@ -2,7 +2,7 @@
  * Server-only cached wrappers for public catalogue data.
  *
  * Import these in Server Components and API routes instead of calling
- * getActivities() / getOutlets() directly, so that multiple requests
+ * the catalogue reads directly, so that multiple requests
  * within the same revalidation window share a single DB round-trip.
  *
  * Uses the service-role client (no cookies) so that unstable_cache can
@@ -19,7 +19,6 @@ import { createServiceClient } from '@/lib/supabase/service';
 import {
   applyDiscoveryReviewMetrics,
   computeDiscoveryActivities,
-  getActivities,
   getComputedActivity,
   getDiscoveryOutletIds,
   getDiscoveryOutletsByIds,
@@ -29,23 +28,11 @@ import {
   getOutlets,
   getProductReviews,
 } from '@/backend/domains/catalogue';
-import type { Activity, ComputedActivity, Outlet } from '@/backend/core/types';
+import { getFeaturedEventPromotions } from '@/lib/customer/event-promotions';
+import type { ComputedActivity, Outlet } from '@/backend/core/types';
 import type { DiscoveryActivityData } from '@/backend/domains/catalogue';
 import { getReviewRatingSummary, getScopeRatingSummaries, getScopedReviewPage, getVendorRatingSummaries } from '@/backend/domains/vendor-reviews';
 export { PUBLIC_CATALOGUE_TAGS, revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
-
-/**
- * Cached getActivities — revalidates every 60 seconds.
- * Returns raw Activity[] — suitable for catalogue maps (e.g. checkout prepare).
- */
-export const getCachedActivities: () => Promise<Activity[]> = unstable_cache(
-  async () => {
-    const db = createServiceClient();
-    return getActivities(db);
-  },
-  ['catalogue-activities'],
-  { revalidate: 60, tags: ['activities'] },
-);
 
 const getCachedDiscoveryProductActivities = unstable_cache(
   async () => {
@@ -140,6 +127,13 @@ export const getCachedSponsoredPlacements = cachedPublicRead(
   'home-sponsored-placements',
   (db) => db.rpc('list_active_sponsored_discovery_placements'),
   ['promotions'],
+);
+
+/** Paid shop events that have not ended; soonest first, at most eight. */
+export const getCachedFeaturedEventPromotions = unstable_cache(
+  () => getFeaturedEventPromotions(createServiceClient()),
+  ['home-event-promotions'],
+  { revalidate: 60, tags: ['promotions', 'vendors'] },
 );
 
 export const getCachedHomeVendors = cachedPublicRead(

@@ -1,4 +1,4 @@
-import { staffPermissionLabel } from "@/lib/email/staff-invitation";
+import { staffPermissionLabel } from "@/lib/staff-permissions/labels";
 import { hashStaffInvitationToken } from "@/lib/staff-invitations/server";
 import type { StaffInvitationLocale } from "@/lib/staff-invitations/types";
 import { isStaffPermissionKey } from "@/lib/staff-permissions/types";

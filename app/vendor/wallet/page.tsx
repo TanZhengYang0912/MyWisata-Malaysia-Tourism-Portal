@@ -26,7 +26,8 @@ import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Pagination } from "@/components/shared/pagination";
 import type { WalletTransaction, WithdrawalRequest } from "@/backend/core/types";
-import { filterTransactions, transactionTone, type TransactionFilter } from "@/lib/wallet/transaction-display";
+import { filterTransactions, signedTransactionAmount, transactionTone, type TransactionFilter } from "@/lib/wallet/transaction-display";
+import { walletSystemNoteKey } from "@/lib/wallet/system-note";
 import { getWithdrawalDisplayGroups } from "@/lib/wallet/withdrawal-display";
 import { isPayoutDestinationInCooldown, selectDefaultPayoutDestination } from "@/lib/payouts/destinations";
 import { formatMYR, formatMYRNumber } from "@/lib/i18n/format";
@@ -37,6 +38,8 @@ import { isSettlementPending, startSettlementPolling } from "@/lib/wallet/settle
 import { VendorSettlementPanel } from "@/components/vendor/vendor-settlement-panel";
 import { VendorPageHeader } from "@/components/vendor/vendor-page-header";
 import { UnderlineTabs, VendorSlideOver } from "@/components/vendor/vendor-primitives";
+import { parseCustomerCapabilityError } from "@/lib/auth/customer-capability-error";
+import { requestErrorMessage } from "@/lib/request-error-message";
 
 function readPendingVendorWithdrawal(userId: string) {
   if (typeof window === "undefined") return null;
@@ -138,10 +141,6 @@ function formatDate(value: string, locale: string) {
   return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" }).format(new Date(value));
 }
 
-function signedAmount(transaction: WalletTransaction) {
-  return formatMYR(Math.abs(transaction.amount));
-}
-
 function transactionIcon(transaction: WalletTransaction) {
   if (transaction.direction === "credit") return <CheckCircleIcon size={18} className="shrink-0 text-emerald-600 dark:text-emerald-300" />;
   if (transaction.type === "withdrawal_reserve") return <ClockCircleIcon size={18} className="shrink-0 text-amber-600 dark:text-amber-300" />;
@@ -152,8 +151,12 @@ export default function VendorWalletPage() {
   const { t, i18n } = useTranslation("vendor");
   const locale = i18n.resolvedLanguage || i18n.language;
   const transactionTypeLabel = (type: WalletTransaction["type"]) => t(`ui.wallet.transactionType.${type}`);
+  const noteLabel = (transaction: WalletTransaction) => {
+    const systemKey = walletSystemNoteKey(transaction.note);
+    return systemKey ? t(systemKey) : transaction.note || transactionTypeLabel(transaction.type);
+  };
   const referenceLabel = (transaction: WalletTransaction) => transaction.orderId
-    ? t('ui.wallet.orderReference', { id: transaction.orderId.slice(0, 8).toUpperCase() })
+    ? t('ui.wallet.orderReference', { id: transaction.orderReference ?? transaction.orderId.slice(0, 8).toUpperCase() })
     : transaction.withdrawalId
       ? t('ui.wallet.withdrawalReference', { id: transaction.withdrawalId.slice(0, 8).toUpperCase() })
       : t('ui.wallet.walletLedger');
@@ -464,9 +467,12 @@ export default function VendorWalletPage() {
         error?: string | { message?: string };
       };
       if (!response.ok) {
-        const message = typeof body.error === "string"
-          ? body.error
-          : body.error?.message ?? t("ui.wallet.startOnboardingError");
+        // Capability refusals come back in English only; the panel already names the missing step.
+        const message = parseCustomerCapabilityError(body)
+          ? t("ui.wallet.startOnboardingError")
+          : typeof body.error === "string"
+            ? body.error
+            : body.error?.message ?? t("ui.wallet.startOnboardingError");
         setOnboardError(message);
         return;
       }
@@ -516,7 +522,7 @@ export default function VendorWalletPage() {
       const summary = await fetchSummaryForDestination(saved.id).catch(() => null);
       if (summary) applySummary(summary);
     } catch (err) {
-      setTngDestinationError(err instanceof Error ? err.message : t("ui.wallet.verifyTngError"));
+      setTngDestinationError(requestErrorMessage(err, t("ui.wallet.verifyTngError")));
     } finally {
       setAddingTngDestination(false);
     }
@@ -548,7 +554,7 @@ export default function VendorWalletPage() {
       const summary = await fetchSummaryForDestination(saved.id).catch(() => null);
       if (summary) applySummary(summary);
     } catch (err) {
-      setDestinationActionError(err instanceof Error ? err.message : t("ui.wallet.destinationActionFailed"));
+      setDestinationActionError(requestErrorMessage(err, t("ui.wallet.destinationActionFailed")));
     } finally {
       setManagingDestinationId(null);
     }
@@ -580,7 +586,7 @@ export default function VendorWalletPage() {
       const summary = await fetchSummaryForDestination(updated.id).catch(() => null);
       if (summary) applySummary(summary);
     } catch (err) {
-      setDestinationActionError(err instanceof Error ? err.message : t("ui.wallet.destinationActionFailed"));
+      setDestinationActionError(requestErrorMessage(err, t("ui.wallet.destinationActionFailed")));
     } finally {
       setManagingDestinationId(null);
     }
@@ -610,7 +616,7 @@ export default function VendorWalletPage() {
       const summary = await fetchSummaryForDestination(nextDefaultId).catch(() => null);
       if (summary) applySummary(summary);
     } catch (err) {
-      setDestinationActionError(err instanceof Error ? err.message : t("ui.wallet.destinationActionFailed"));
+      setDestinationActionError(requestErrorMessage(err, t("ui.wallet.destinationActionFailed")));
     } finally {
       setManagingDestinationId(null);
     }
@@ -744,7 +750,7 @@ export default function VendorWalletPage() {
         </div>}
       />
 
-      {onboardingBanner === "complete" && (
+      {onboardingBanner === "complete" && (connectStatus === "pending_verification" || connectStatus === "payouts_enabled") && (
         <div role="status" className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-900 dark:text-emerald-200">
           {t("ui.wallet.onboardingComplete")}
         </div>
@@ -943,14 +949,14 @@ export default function VendorWalletPage() {
                               <div className="flex items-center gap-3">
                                 {transactionIcon(transaction)}
                                 <div className="min-w-0">
-                                  <p className="font-medium text-foreground">{transaction.note || transactionTypeLabel(transaction.type)}</p>
+                                  <p className="font-medium text-foreground">{noteLabel(transaction)}</p>
                                   <p className="mt-0.5 text-xs text-muted-foreground">{transaction.direction === "credit" ? t('ui.wallet.moneyAdded') : t('ui.wallet.moneyMovedOut')}</p>
                                 </div>
                               </div>
                             </td>
                             <td className="whitespace-nowrap px-2.5 py-4 text-xs tabular-nums text-muted-foreground">{referenceLabel(transaction)}</td>
                             <td className="px-2.5 py-4"><span className="inline-block rounded-2xl bg-secondary/80 px-2.5 py-1 text-xs font-medium text-foreground">{transactionTypeLabel(transaction.type)}</span></td>
-                            <td className={`whitespace-nowrap py-4 pl-2.5 text-right font-semibold tabular-nums ${transactionTone(transaction.direction) === "positive" ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300"}`}>{signedAmount(transaction)}</td>
+                            <td className={`whitespace-nowrap py-4 pl-2.5 text-right font-semibold tabular-nums ${transactionTone(transaction.direction) === "positive" ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300"}`}>{signedTransactionAmount(transaction)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -965,11 +971,11 @@ export default function VendorWalletPage() {
                             <div className="flex min-w-0 items-start gap-2.5">
                               {transactionIcon(transaction)}
                               <div className="min-w-0">
-                                <p className="break-words text-sm font-semibold leading-snug text-foreground">{transaction.note || transactionTypeLabel(transaction.type)}</p>
+                                <p className="break-words text-sm font-semibold leading-snug text-foreground">{noteLabel(transaction)}</p>
                                 <p className="mt-0.5 text-xs tabular-nums text-muted-foreground">{formatDate(transaction.createdAt, locale)}</p>
                               </div>
                             </div>
-                            <p className={`shrink-0 text-sm font-semibold tabular-nums ${transactionTone(transaction.direction) === "positive" ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300"}`}>{signedAmount(transaction)}</p>
+                            <p className={`shrink-0 text-sm font-semibold tabular-nums ${transactionTone(transaction.direction) === "positive" ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300"}`}>{signedTransactionAmount(transaction)}</p>
                           </div>
                         }
                         footer={

@@ -8,6 +8,7 @@ import { createClient } from '@/lib/supabase/client';
 import type { VendorInvitePreview } from '@/lib/recommendations/vendor-invite-preview';
 import { buildGoogleInvitationNext } from '@/components/vendor/vendor-invite-wizard-state';
 import { startGoogleSignIn } from '@/lib/auth/google-sign-in';
+import { requestErrorMessage } from '@/lib/request-error-message';
 
 type AccountStepView = 'choose' | 'email-code' | 'mismatch';
 type BusyAction = 'send' | 'verify' | 'google' | 'switch' | null;
@@ -64,7 +65,7 @@ export function VendorInviteAccountStep({ token, account, onContinue, onReload }
       startResend();
       if (wasResend) setNotice(t('invite.account.newCodeSent'));
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : t('invite.errors.sendCode'));
+      setError(requestErrorMessage(caught, t('invite.errors.sendCode')));
     } finally {
       setBusyAction(null);
     }
@@ -91,7 +92,7 @@ export function VendorInviteAccountStep({ token, account, onContinue, onReload }
       setCode('');
       setView('choose');
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : t('invite.errors.expiredCode'));
+      setError(requestErrorMessage(caught, t('invite.errors.expiredCode')));
     } finally {
       setBusyAction(null);
     }

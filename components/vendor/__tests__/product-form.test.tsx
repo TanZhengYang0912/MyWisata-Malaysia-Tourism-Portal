@@ -16,6 +16,9 @@ vi.mock('react-i18next', () => ({
 vi.mock('@/components/providers/action-feedback', () => ({
   useActionFeedback: () => ({ showFeedback: vi.fn() }),
 }));
+vi.mock('@/components/providers/app-dialog', () => ({
+  useAppDialog: () => ({ confirm: vi.fn(async () => true) }),
+}));
 vi.mock('@/components/vendor/product-media-uploader', () => ({
   default: () => <div data-testid="media-uploader" />,
 }));
@@ -39,6 +42,7 @@ vi.mock('@/lib/supabase/client', () => ({
   }),
 }));
 
+import { productUpdateBaseSchema } from '@/lib/validation/vendor-schemas';
 import ProductForm from '../product-form';
 
 describe('product-form booking and availability helpers', () => {
@@ -92,6 +96,15 @@ describe('product-form booking and availability helpers', () => {
     expect(defaults.ticketEntryPolicy).toBe('single_entry');
     expect(defaults.ticketEntryLimit).toBe(1);
     expect(defaults.ticketValidityDays).toBe(30);
+  });
+
+  it('keeps what only the page needs out of the form, or the strict check blocks every edit', () => {
+    const { tags: _tags, ...defaults } = buildProductFormDefaults({
+      id: '90cb5983-6de3-4b92-80d1-0e712d2167d3', outletId: '3d5a2eee-987f-4cb8-8802-827d3af64014', name: 'Workshop', productType: 'activity', requiresBooking: true,
+      basePrice: 88, defaultCapacity: 4, inventoryConfigured: false, inventorySetupSingleEntry: true, reviewStatus: 'approved', listingStatus: 'active',
+    });
+    const result = productUpdateBaseSchema.safeParse(defaults);
+    expect(result.error?.issues ?? []).toEqual([]);
   });
 
   it('checks booking capacity for bookable activities and stock for non-bookable activities', () => {

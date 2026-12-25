@@ -4,6 +4,7 @@ import { createServiceClient } from '@/lib/supabase/service';
 import { getCampaignRegistration, reviewCampaignRegistration } from '@/lib/admin/campaign-registrations';
 
 import { locationFailure } from '@/lib/admin/campaign-locations';
+import { loadOpenEventRegistrations, notifyEventRegistrationOutcome } from '@/lib/vendor-notifications/event-registration';
 import { processEmailOutbox } from '@/lib/email/outbox';
 import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
@@ -29,6 +30,9 @@ export async function PATCH(request: Request, { params }: Props) {
   const parsed = await parseBody(request, campaignRegistrationReviewSchema);
   if (!parsed.ok) return parsed.response;
 
+  // Approval is announced by the database; the other two decisions are announced below.
+  const service = createServiceClient();
+  const open = parsed.data.action === 'approve' ? [] : await loadOpenEventRegistrations(service, { registrationId: id }).catch(() => []);
   const result = await reviewCampaignRegistration(db, id, parsed.data.action, parsed.data.note, parsed.data.stallNumber, parsed.data.expectedUpdatedAt);
   if (!result.ok) {
     if (result.code === 'not_found') return apiFail('NOT_FOUND', 'Registration not found', 404);
@@ -39,7 +43,8 @@ export async function PATCH(request: Request, { params }: Props) {
   }
   // Only approval puts a stall on the public list; the other actions leave a pending one hidden.
   if (parsed.data.action === 'approve') revalidatePublicCatalogue({ promotions: true });
-  if (result.notificationQueued) {
+  await notifyEventRegistrationOutcome(service, open, parsed.data.action === 'reject' ? 'rejected' : 'changes_requested', parsed.data.note ?? '');
+  if (result.notificationQueued || open.length) {
     try { await processEmailOutbox(20); } catch { console.error('[event-notice] Delivery deferred to the outbox processor'); }
   }
   return apiOk({ ok: true, notificationQueued: result.notificationQueued });

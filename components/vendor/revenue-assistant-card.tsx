@@ -15,6 +15,7 @@ import { StarsMinimalisticIcon } from "@solar-icons/react/linear/stars-minimalis
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/components/providers/auth";
 import { DASHBOARD_CARD, DASHBOARD_SECTION_TITLE } from "@/components/vendor/dashboard-styles";
+import { getMalaysiaTodayDate } from "@/lib/datetime/malaysia";
 import { DEFAULT_LOCALE, isAppLocale, type AppLocale } from "@/lib/i18n/locale";
 
 type VendorRevenueMode = "llm" | "rule-based" | "no-data";
@@ -29,20 +30,23 @@ interface VendorRevenueAction {
 interface CachedResult {
   actions: VendorRevenueAction[];
   mode: VendorRevenueMode;
+  /** Malaysia calendar day; suggestions from an earlier day are fetched again. */
+  savedOn?: string;
 }
 
 // en/ms/zh-CN, matching the server's ChatLanguage enum used to phrase actions.
 const LOCALE_TO_LANG: Record<AppLocale, "en" | "bm" | "zh"> = { en: "en", ms: "bm", "zh-CN": "zh" };
 
-function storageKey(userId: string): string {
-  return `mw_vendor_revenue_assistant_v2_${userId}`;
+function storageKey(userId: string, lang: string): string {
+  return `mw_vendor_revenue_assistant_v3_${userId}_${lang}`;
 }
 
-function readCached(userId: string): CachedResult | null {
+function readCached(userId: string, lang: string): CachedResult | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = window.localStorage.getItem(storageKey(userId));
-    return raw ? (JSON.parse(raw) as CachedResult) : null;
+    const raw = window.localStorage.getItem(storageKey(userId, lang));
+    const saved = raw ? (JSON.parse(raw) as CachedResult) : null;
+    return saved?.savedOn === getMalaysiaTodayDate() ? saved : null;
   } catch {
     return null;
   }
@@ -60,11 +64,17 @@ function actionDestination(action: VendorRevenueAction): { href: string; labelKe
 
 export function VendorRevenueAssistantCard() {
   const { currentUser } = useAuth();
-  const { t, i18n } = useTranslation("vendor");
+  const { i18n } = useTranslation("vendor");
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
   const lang = LOCALE_TO_LANG[locale];
   const userId = currentUser?.id ?? "anon";
-  const [cached, setCached] = useState<CachedResult | null>(() => readCached(userId));
+  // Remounts when the account or language changes, so the saved text always matches both.
+  return <RevenueAssistantContent key={`${userId}:${lang}`} userId={userId} lang={lang} />;
+}
+
+function RevenueAssistantContent({ userId, lang }: { userId: string; lang: "en" | "bm" | "zh" }) {
+  const { t } = useTranslation("vendor");
+  const [cached, setCached] = useState<CachedResult | null>(() => readCached(userId, lang));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -79,9 +89,10 @@ export function VendorRevenueAssistantCard() {
         setError(body.error?.message ?? t("ui.revenueAssistant.generateFailed"));
         return;
       }
-      setCached(body.data);
+      const result = { ...body.data, savedOn: getMalaysiaTodayDate() };
+      setCached(result);
       if (typeof window !== "undefined") {
-        window.localStorage.setItem(storageKey(userId), JSON.stringify(body.data));
+        window.localStorage.setItem(storageKey(userId, lang), JSON.stringify(result));
       }
     } catch {
       setError(t("ui.revenueAssistant.generateFailed"));

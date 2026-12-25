@@ -1,10 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), emit: vi.fn(async () => {}) }));
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), emit: vi.fn(async () => ({ notificationIds: [], recipientIds: ["owner"] })), enqueueVendorEmail: vi.fn(async () => {}), upsert: vi.fn(async () => ({ error: null })) }));
 vi.mock("@/lib/vendor-notifications/emit", () => ({ emitVendorNotification: mocks.emit }));
+vi.mock("@/lib/vendor-notifications/email", () => ({ enqueueVendorEmail: mocks.enqueueVendorEmail }));
 vi.mock("@/lib/vendor-authorization", () => ({
   authorizeVendor: vi.fn(async () => ({
-    ok: true, access: { userId: "owner", serviceDb: { rpc: mocks.rpc } },
+    ok: true, access: { userId: "owner", serviceDb: { rpc: mocks.rpc, from: (table: string) => {
+      const chain = { select: () => chain, eq: () => chain, upsert: mocks.upsert, maybeSingle: async () => ({ data: table === "outlets" ? { name: "Kopi Setapak" } : table === "vendors" ? { name: "Kopi Shop" } : { full_name: "Mei Ling" }, error: null }) };
+      return chain;
+    } } },
   })),
 }));
 
@@ -26,8 +30,23 @@ describe("remove outlet manager", () => {
     expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("remove_existing_outlet_manager", {
       p_vendor_id: "v1", p_outlet_id: outletId, p_actor_id: "owner", p_user_id: manager,
     });
+    await vi.waitFor(() => expect(mocks.enqueueVendorEmail).toHaveBeenCalled());
     expect(mocks.emit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      recipientOverrides: [{ userId: manager, role: "outlet_manager", outletId }],
+      audience: "owner",
+      body: "Mei Ling is no longer an Outlet Manager of Kopi Setapak.",
+    }));
+    expect(mocks.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      user_id: manager,
+      vendor_id: null,
+      outlet_id: null,
+      audience_role: null,
+      category: "account_security",
+      link: "/customer",
+    }), expect.any(Object));
+    expect(mocks.enqueueVendorEmail).toHaveBeenCalledWith(expect.objectContaining({
+      userId: manager,
+      actionPath: null,
+      accountStatus: "manager_removed",
     }));
   });
 

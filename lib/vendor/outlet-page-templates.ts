@@ -7,6 +7,7 @@ import {
   type OutletPageSection,
   type OutletPageTheme,
 } from '@/lib/vendor/outlet-page-schema';
+import { AUTO_COVER_ASSET_ID } from '@/lib/vendor/outlet-cover';
 
 export type StudioTemplateId =
   | 'resort-editorial'
@@ -579,8 +580,9 @@ export function applyStudioTemplate(
     ? existing.gallery
     : (context.galleryUrls ?? []).filter(Boolean).map((url) => ({ url, alt: `${context.outletName} photo` }));
 
-  const heroImageUrl = (mode === 'remix' && existing?.hero.imageUrl)
-    ? existing.hero.imageUrl
+  const keepsCover = mode === 'remix' && Boolean(existing?.hero.imageUrl);
+  const heroImageUrl = keepsCover
+    ? existing?.hero.imageUrl
     : (context.coverPhotoUrl || gallery[0]?.url);
 
   return {
@@ -595,6 +597,7 @@ export function applyStudioTemplate(
         ? existing.hero.body
         : (context.about?.trim() || `Experience ${context.outletName} with curated local hospitality and direct booking.`),
       imageUrl: heroImageUrl || undefined,
+      assetId: keepsCover ? existing?.hero.assetId : AUTO_COVER_ASSET_ID,
       cta: existing?.hero.cta || 'Explore experiences',
       buttonLink: existing?.hero.buttonLink || '#featured-products',
       overlayOpacity: existing?.hero.overlayOpacity ?? 0.4,

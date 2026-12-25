@@ -4,6 +4,7 @@ import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { useAuth } from "@/components/providers/auth";
 import { useTranslation } from "react-i18next";
+import { requestErrorMessage } from "@/lib/request-error-message";
 
 export default function AccountSuspendedPage() {
   const { currentUser } = useAuth();
@@ -27,7 +28,7 @@ export default function AccountSuspendedPage() {
       if (!response.ok) throw new Error(result.error?.message ?? t("accountLifecycle.suspended.submitError"));
       setTicketId(result.data?.id ?? null);
       setBody("");
-    } catch (err) { setError(err instanceof Error ? err.message : t("accountLifecycle.suspended.submitError")); }
+    } catch (err) { setError(requestErrorMessage(err, t("accountLifecycle.suspended.submitError"))); }
     finally { setBusy(false); }
   }
 

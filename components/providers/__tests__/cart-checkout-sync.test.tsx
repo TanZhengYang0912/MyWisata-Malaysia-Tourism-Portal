@@ -87,6 +87,33 @@ describe("cart state after completed checkout", () => {
     await act(async()=>root.unmount());vi.unstubAllGlobals();
   });
 
+  it("keeps the saved selection of an account while a reload still shows the guest cart", async () => {
+    const saved = "customer-cart-selection-customer-1";
+    const values = new Map<string, string>([[saved, JSON.stringify(["product-1|variant-1||outlet-1"])]]);
+    vi.stubGlobal("sessionStorage", { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value), removeItem: (key: string) => values.delete(key) });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ data: { items: [] } }))));
+    const line = { activityId: "product-1", variantId: "variant-1", outletId: "outlet-1", qty: 1 };
+    let finish!: (items: unknown[]) => void;
+    state.getCart.mockReset().mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    const user = state.currentUser;
+    let cart!: ReturnType<typeof useCart>;
+    function Probe() { const value = useCart(); React.useLayoutEffect(() => { cart = value; }); return null; }
+    const container = document.createElement("div");
+    const root = createRoot(container as unknown as Element);
+    const renderApp = async () => act(async () => { root.render(<CartProvider><Probe /></CartProvider>); await new Promise((resolve) => setTimeout(resolve, 0)); });
+
+    // The account is known only after the first render, as after a full page load.
+    state.currentUser = null as unknown as typeof user;
+    await renderApp();
+    state.currentUser = user;
+    await renderApp();
+    expect(values.get(saved)).toBe(JSON.stringify(["product-1|variant-1||outlet-1"]));
+    await act(async () => { finish([line]); await settle(); });
+    expect(cart.selectedItems).toHaveLength(1);
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  });
+
   it("forwards a Trip Planner idempotency key through the cart provider", async () => {
     state.getCart.mockReset().mockResolvedValueOnce([]);
     const item = { activityId: "product-1", variantId: "variant-1", outletId: "outlet-1", qty: 1 };

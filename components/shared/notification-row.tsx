@@ -108,7 +108,7 @@ export function NotificationRow({
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-2.5">
           <span
-            className={`min-w-0 flex-1 truncate ${
+            className={`min-w-0 flex-1 line-clamp-2 break-words ${
               isPage ? "text-sm" : "text-[13px]"
             } leading-snug ${
               isUnread ? "font-semibold text-foreground" : "font-medium text-foreground/85"

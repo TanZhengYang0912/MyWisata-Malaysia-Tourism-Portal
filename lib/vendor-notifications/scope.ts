@@ -51,7 +51,11 @@ export async function resolveVendorRecipients(input: {
     add({ userId: vendorRow.owner_id, role: 'vendor_owner', outletId: null });
     return recipients;
   }
-  if (!input.outletId) return recipients;
+  if (!input.outletId) {
+    // Event stalls belong to the business, not to an outlet: the owner is the only recipient.
+    if (input.audience === 'owner_and_assigned_outlet') add({ userId: vendorRow.owner_id, role: 'vendor_owner', outletId: null });
+    return recipients;
+  }
 
   const { data: outlet, error: outletError } = await input.serviceDb
     .from('outlets')

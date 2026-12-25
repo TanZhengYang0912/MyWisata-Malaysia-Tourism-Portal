@@ -20,7 +20,7 @@ export interface RecentItem { id: string; product_name: string; quantity: number
 export interface RecentOrder { order_id: string; display_id?: string | null; created_at: string; product_name: string; productType?: string | null; coverUrl?: string | null; outlet_name: string; outlet_id?: string; outlet_location?: string; order_total: number; order_amount: number; quantity: number; item_count: number; fulfil_status: string; order_status: string; payment: DashboardPaymentSummary; items: RecentItem[] }
 
 function paymentStatusTranslationKey(status: string) {
-  if (['succeeded', 'pending', 'failed', 'processing', 'mixed', 'not_recorded'].includes(status)) return status;
+  if (['succeeded', 'pending', 'failed', 'processing', 'mixed', 'not_recorded', 'refunded', 'cancelled'].includes(status)) return status;
   return 'other';
 }
 
@@ -33,13 +33,35 @@ function paymentSourceLabel(t: TFunction<'vendor'>, payment: DashboardPaymentSum
 
 type OrderTab = 'all' | 'pending' | 'unverified' | 'fulfilled';
 
-function isPaid(order: RecentOrder) {
-  return order.payment.status === 'succeeded';
+type PaymentState = 'paid' | 'failed' | 'refunded' | 'cancelled' | 'unverified';
+
+/** Money given back or an order that was never paid is settled, not waiting to be verified. */
+function paymentState(order: RecentOrder): PaymentState {
+  if (order.order_status === 'refunded' || order.payment.status === 'refunded') return 'refunded';
+  if (order.payment.status === 'succeeded') return 'paid';
+  if (order.payment.status === 'failed') return 'failed';
+  if (order.payment.status === 'cancelled' || order.order_status === 'cancelled') return 'cancelled';
+  return 'unverified';
+}
+
+const PAYMENT_STATE_KEY: Record<PaymentState, string> = {
+  paid: 'ui.dashboard.home.orders.paid',
+  failed: 'transactions.paymentStatuses.failed',
+  refunded: 'ui.status.refunded',
+  cancelled: 'ui.status.cancelled',
+  unverified: 'ui.dashboard.home.orders.unverified',
+};
+
+function PaymentGlyph({ state, size }: { state: PaymentState; size: number }) {
+  if (state === 'failed') return <CloseCircleIcon size={size} className="shrink-0 text-red-600 dark:text-red-400" aria-hidden="true" />;
+  if (state === 'unverified') return <ShieldWarningIcon size={size} className="shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />;
+  if (state === 'cancelled') return <CloseCircleIcon size={size} className="shrink-0 text-muted-foreground" aria-hidden="true" />;
+  return <CheckCircleIcon size={size} className="shrink-0 text-muted-foreground" aria-hidden="true" />;
 }
 
 function matchesTab(order: RecentOrder, tab: OrderTab) {
   if (tab === 'pending') return order.fulfil_status === 'pending' || order.fulfil_status === 'ready';
-  if (tab === 'unverified') return !isPaid(order);
+  if (tab === 'unverified') return ['unverified', 'failed'].includes(paymentState(order));
   if (tab === 'fulfilled') return order.fulfil_status === 'fulfilled';
   return true;
 }
@@ -63,6 +85,9 @@ export default function RecentTransactions({ items, title }: { items: RecentOrde
   const [tab, setTab] = useState<OrderTab>('all');
   const tabs: OrderTab[] = ['all', 'pending', 'unverified', 'fulfilled'];
   const visible = items.filter((item) => matchesTab(item, tab));
+  const productSummary = (item: RecentOrder) => item.item_count > 1
+    ? t('transactions.productAndMore', { name: item.product_name, count: item.item_count - 1 })
+    : item.product_name;
   const reference = (item: RecentOrder) => item.display_id || `#${item.order_id.slice(0, 8)}`;
 
   return <>
@@ -93,13 +118,8 @@ export default function RecentTransactions({ items, title }: { items: RecentOrde
             <p className="col-span-full py-8 text-center text-sm text-muted-foreground">{t('ui.dashboard.home.orders.empty')}</p>
           ) : visible.map((item) => {
             const isSelected = selected?.order_id === item.order_id;
-            const paid = isPaid(item);
-            const failed = item.payment.status === 'failed';
-            const paymentLabel = paid
-              ? t('ui.dashboard.home.orders.paid')
-              : failed
-                ? t('transactions.paymentStatuses.failed')
-                : t('ui.dashboard.home.orders.unverified');
+            const payment = paymentState(item);
+            const paymentLabel = t(PAYMENT_STATE_KEY[payment]);
             const sourceLabel = paymentSourceLabel(t, item.payment);
             return (
               <VendorMobileRecordCard
@@ -114,11 +134,7 @@ export default function RecentTransactions({ items, title }: { items: RecentOrde
                     </div>
                     <div className="shrink-0 text-right">
                       <p className="inline-flex items-center gap-1 text-xs font-medium text-foreground">
-                        {paid
-                          ? <CheckCircleIcon size={13} className="shrink-0 text-muted-foreground" aria-hidden="true" />
-                          : failed
-                            ? <CloseCircleIcon size={13} className="shrink-0 text-red-600 dark:text-red-400" aria-hidden="true" />
-                            : <ShieldWarningIcon size={13} className="shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />}
+                        <PaymentGlyph state={payment} size={13} />
                         <span>{paymentLabel}</span>
                       </p>
                       {sourceLabel && sourceLabel !== paymentLabel && (
@@ -150,7 +166,7 @@ export default function RecentTransactions({ items, title }: { items: RecentOrde
                     size="sm"
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-foreground" title={item.product_name}>{item.product_name}</p>
+                    <p className="truncate text-sm font-medium text-foreground" title={productSummary(item)}>{productSummary(item)}</p>
                     <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
                       <span className="shrink-0">
                         {t('transactions.quantityAndLines', { quantity: formatNumber(item.quantity, locale), count: formatNumber(item.item_count, locale), lineLabel: t(item.item_count === 1 ? 'transactions.line' : 'transactions.lines') })}
@@ -181,13 +197,8 @@ export default function RecentTransactions({ items, title }: { items: RecentOrde
           <tbody className="divide-y divide-border/60">
             {visible.map((item) => {
               const isSelected = selected?.order_id === item.order_id;
-              const paid = isPaid(item);
-              const failed = item.payment.status === 'failed';
-              const paymentLabel = paid
-                ? t('ui.dashboard.home.orders.paid')
-                : failed
-                  ? t('transactions.paymentStatuses.failed')
-                  : t('ui.dashboard.home.orders.unverified');
+              const payment = paymentState(item);
+              const paymentLabel = t(PAYMENT_STATE_KEY[payment]);
               const sourceLabel = paymentSourceLabel(t, item.payment);
               return (
                 <tr
@@ -201,7 +212,7 @@ export default function RecentTransactions({ items, title }: { items: RecentOrde
                     <div className="flex min-w-0 items-center gap-3">
                       <CompactThumbnail src={item.coverUrl} alt={item.product_name} kind={item.productType === 'food' ? 'food' : ['activity', 'experience', 'service'].includes(item.productType ?? '') ? 'experience' : 'product'} size="sm" />
                       <div className="min-w-0">
-                        <p className="max-w-[16rem] truncate font-medium text-foreground" title={item.product_name}>{item.product_name}</p>
+                        <p className="max-w-[16rem] truncate font-medium text-foreground" title={productSummary(item)}>{productSummary(item)}</p>
                         <p className="mt-0.5 text-xs text-muted-foreground">{t('transactions.quantityAndLines', { quantity: formatNumber(item.quantity, locale), count: formatNumber(item.item_count, locale), lineLabel: t(item.item_count === 1 ? 'transactions.line' : 'transactions.lines') })}</p>
                       </div>
                     </div>
@@ -209,11 +220,7 @@ export default function RecentTransactions({ items, title }: { items: RecentOrde
                   <td className="px-3 py-3"><p className="max-w-[10rem] truncate text-foreground" title={item.outlet_name}>{item.outlet_name}</p></td>
                   <td className="px-3 py-3">
                     <p className="flex items-center gap-1.5 text-foreground">
-                      {paid
-                        ? <CheckCircleIcon size={14} className="shrink-0 text-muted-foreground" aria-hidden="true" />
-                        : failed
-                          ? <CloseCircleIcon size={14} className="shrink-0 text-red-600 dark:text-red-400" aria-hidden="true" />
-                          : <ShieldWarningIcon size={14} className="shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />}
+                      <PaymentGlyph state={payment} size={14} />
                       {paymentLabel}
                     </p>
                     {sourceLabel && sourceLabel !== paymentLabel && <p className="mt-0.5 text-xs text-muted-foreground">{sourceLabel}</p>}
@@ -286,7 +293,7 @@ export default function RecentTransactions({ items, title }: { items: RecentOrde
           <p className="text-xs font-medium text-muted-foreground">{t('transactions.vendorTotal')}</p>
           <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">{formatMYR(Number(selected.order_amount), locale, { minimumFractionDigits: 2 })}</p>
           <p className="mt-2 flex flex-wrap gap-x-1.5 text-xs tabular-nums text-muted-foreground"><span>{t('transactions.itemsSubtotal')}</span><span>{formatMYR(Number(selected.order_total), locale, { minimumFractionDigits: 2 })}</span></p>
-          <p className="mt-1.5 text-xs text-muted-foreground">{t('strictMigration.orderStatusValue', { status: selected.order_status })}</p>
+          <p className="mt-1.5 text-xs text-muted-foreground">{t('strictMigration.orderStatusValue', { status: i18n.exists(`ui.status.${selected.order_status}`, { ns: 'vendor' }) ? t(`ui.status.${selected.order_status}`) : selected.order_status })}</p>
         </div>
       </CenteredDetailModal>
     )}

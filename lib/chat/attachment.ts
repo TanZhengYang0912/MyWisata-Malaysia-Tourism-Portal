@@ -1,7 +1,7 @@
 import { validateMagicBytes } from '@/lib/kyc/magic-bytes';
 
-const ACCEPTED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
-const MAX_SIZE = 10 * 1024 * 1024;
+export const CHAT_ATTACHMENT_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
+export const CHAT_ATTACHMENT_MAX_SIZE = 10 * 1024 * 1024;
 
 type UploadFile = Pick<File, 'type' | 'size' | 'arrayBuffer'>;
 
@@ -10,8 +10,8 @@ export type ChatAttachmentValidation =
   | { ok: false; code: 'INVALID_FILE_TYPE' | 'FILE_TOO_LARGE' | 'INVALID_FILE_CONTENT' };
 
 export async function validateChatAttachment(file: UploadFile): Promise<ChatAttachmentValidation> {
-  if (!ACCEPTED_TYPES.has(file.type)) return { ok: false, code: 'INVALID_FILE_TYPE' };
-  if (file.size > MAX_SIZE) return { ok: false, code: 'FILE_TOO_LARGE' };
+  if (!CHAT_ATTACHMENT_TYPES.has(file.type)) return { ok: false, code: 'INVALID_FILE_TYPE' };
+  if (file.size > CHAT_ATTACHMENT_MAX_SIZE) return { ok: false, code: 'FILE_TOO_LARGE' };
 
   const buffer = await file.arrayBuffer();
   if (!await validateMagicBytes(buffer, file.type)) return { ok: false, code: 'INVALID_FILE_CONTENT' };

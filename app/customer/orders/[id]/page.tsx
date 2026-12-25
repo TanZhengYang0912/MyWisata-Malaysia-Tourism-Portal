@@ -515,7 +515,13 @@ export default function OrderDetailPage() {
   if (order === null) {
     return (
       <CustomerPageShell className="py-16 sm:py-16">
-        <EmptyState title={tCustomer("ui.states.noOrder")} />
+        <EmptyState
+          title={tCustomer("ui.states.noOrder")}
+          action={<div className="flex flex-wrap justify-center gap-3">
+            {!currentUser && <Button asChild><Link href={`/login?next=${encodeURIComponent(`/customer/orders/${params.id}`)}`}>{tCustomer("ui.guest.signIn")}</Link></Button>}
+            <Button asChild variant="outline"><Link href={currentUser ? "/customer/orders" : "/customer/orders/access"}>{tCustomer(currentUser ? "accountItems.orders.label" : "guestCheckout.accessTitle")}</Link></Button>
+          </div>}
+        />
       </CustomerPageShell>
     );
   }
@@ -637,7 +643,7 @@ export default function OrderDetailPage() {
                     {tCustomer("ui.orders.orderItems")}
                   </h2>
                   <span className="tabular-nums text-xs text-muted-foreground">
-                    {totalQty} {tCustomer("ui.labels.items")}
+                    {tCustomer("ui.orders.itemCount", { count: totalQty })}
                   </span>
                 </div>
 
@@ -766,7 +772,7 @@ export default function OrderDetailPage() {
                             </div>
                             <div>
                               <dt className="text-xs text-muted-foreground">{tCustomer("ui.property.estimatedArrival")}</dt>
-                              <dd className="mt-0.5 font-medium text-foreground">{tCustomer(`ui.property.arrivalLabels.${details.estimatedArrival}`)}</dd>
+                              <dd className="mt-0.5 font-medium text-foreground">{tCustomer(`ui.property.arrivalLabels.${details.estimatedArrival}`, { nsSeparator: false })}</dd>
                             </div>
                             {details.specialRequest && (
                               <div className="sm:col-span-2">
@@ -782,7 +788,12 @@ export default function OrderDetailPage() {
                 </section>
               )}
 
-              {isPaid && (
+              {isPaid && ["pending", "approved"].includes(refundStatus?.status ?? "") && (
+                <p role="status" className="rounded-2xl border border-slate-200/80 bg-white px-5 py-4 text-sm text-muted-foreground dark:border-border dark:bg-card">
+                  {tCustomer("ui.pickupPasses.refundPaused")}
+                </p>
+              )}
+              {isPaid && !["pending", "approved"].includes(refundStatus?.status ?? "") && (
                 <OrderPickupQrCodes
                   key={`${order.id}:${currentUser?.id ?? "guest-session"}`}
                   orderId={order.id}
@@ -959,14 +970,16 @@ export default function OrderDetailPage() {
 
                 {/* Unified Sculpted Pill Actions */}
                 <div className="mt-6 space-y-2.5 border-t border-slate-100 pt-5 dark:border-border/60">
-                  <button
-                    type="button"
-                    onClick={() => window.print()}
-                    className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-slate-200/90 bg-white px-4 text-sm font-medium text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition hover:border-slate-300 hover:bg-slate-50 active:scale-[0.985] dark:border-border dark:bg-secondary/60 dark:hover:bg-secondary"
-                  >
-                    <Printer size={15} aria-hidden="true" className="text-muted-foreground" />
-                    <span>{tCustomer("ui.actions.printReceipt")}</span>
-                  </button>
+                  {(isPaid || order.status === "REFUNDED") && (
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-slate-200/90 bg-white px-4 text-sm font-medium text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition hover:border-slate-300 hover:bg-slate-50 active:scale-[0.985] dark:border-border dark:bg-secondary/60 dark:hover:bg-secondary"
+                    >
+                      <Printer size={15} aria-hidden="true" className="text-muted-foreground" />
+                      <span>{tCustomer("ui.actions.printReceipt")}</span>
+                    </button>
+                  )}
 
                   {isPaid && order.total > 0 && !["pending", "approved", "processed"].includes(refundStatus?.status ?? "") && (
                     <button

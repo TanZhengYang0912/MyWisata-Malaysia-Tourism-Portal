@@ -13,11 +13,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-type ConfirmRequest = {
+type ConfirmLabels = { confirmLabel?: string; cancelLabel?: string };
+
+type ConfirmRequest = ConfirmLabels & {
   id: number;
   kind: "confirm";
   message: string;
-  confirmLabel?: string;
   resolve: (value: boolean) => void;
 };
 
@@ -40,7 +41,7 @@ type AlertRequest = {
 type DialogRequest = ConfirmRequest | PromptRequest | AlertRequest;
 
 type AppDialogContextValue = {
-  confirm: (message: string, options?: { confirmLabel?: string }) => Promise<boolean>;
+  confirm: (message: string, labels?: ConfirmLabels) => Promise<boolean>;
   prompt: (message: string, defaultValue?: string) => Promise<string | null>;
   alert: (message: string, options?: { actionAlignment?: "center" }) => Promise<void>;
 };
@@ -84,9 +85,9 @@ export function AppDialogProvider({ children }: { children: ReactNode }) {
   const [queue, setQueue] = useState<DialogRequest[]>([]);
   const current = queue[0];
 
-  const confirm = useCallback((message: string, options?: { confirmLabel?: string }) => new Promise<boolean>((resolve) => {
+  const confirm = useCallback((message: string, labels?: ConfirmLabels) => new Promise<boolean>((resolve) => {
     const id = nextId.current++;
-    setQueue((requests) => [...requests, { id, kind: "confirm", message, confirmLabel: options?.confirmLabel, resolve }]);
+    setQueue((requests) => [...requests, { id, kind: "confirm", message, ...labels, resolve }]);
   }), []);
 
   const prompt = useCallback((message: string, defaultValue = "") => new Promise<string | null>((resolve) => {
@@ -117,7 +118,7 @@ export function AppDialogProvider({ children }: { children: ReactNode }) {
         {current && (
           <DialogContent overlayClassName="z-[95]" className="z-[95] rounded-2xl border-border bg-card p-6 shadow-2xl sm:max-w-md">
             <DialogHeader>
-              <DialogTitle>{current.message}</DialogTitle>
+              <DialogTitle className="pr-8 leading-snug">{current.message}</DialogTitle>
               <DialogDescription className="sr-only">{t("actions.confirm")}</DialogDescription>
             </DialogHeader>
             {current.kind === "prompt" ? (
@@ -131,7 +132,7 @@ export function AppDialogProvider({ children }: { children: ReactNode }) {
               />
             ) : (
               <DialogFooter className={current.kind === "alert" && current.actionAlignment === "center" ? "mt-2 items-center sm:justify-center" : "mt-2"}>
-                {current.kind !== "alert" && <Button type="button" variant="outline" onClick={() => settleCurrent()}>{t("actions.cancel")}</Button>}
+                {current.kind !== "alert" && <Button type="button" variant="outline" onClick={() => settleCurrent()}>{current.cancelLabel ?? t("actions.cancel")}</Button>}
                 <Button type="button" onClick={() => settleCurrent(true)}>{current.kind === "alert" ? t("actions.close") : current.confirmLabel ?? t("actions.confirm")}</Button>
               </DialogFooter>
             )}

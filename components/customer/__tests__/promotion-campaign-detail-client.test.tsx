@@ -251,8 +251,13 @@ describe("PromotionCampaignDetailClient overview", () => {
   });
 
   it("shows the upcoming notice for an upcoming campaign", async () => {
-    await render({ ...fiesta, visibility: "upcoming", operationalStatus: "upcoming" });
+    await render({ ...fiesta, vendors: [], visibility: "upcoming", operationalStatus: "upcoming" });
     expect(container.textContent).toContain("ui.promotionCampaigns.upcomingNotice");
+  });
+
+  it("does not say that stalls are still to come when stalls are already listed", async () => {
+    await render({ ...fiesta, visibility: "upcoming", operationalStatus: "upcoming" });
+    expect(container.textContent).not.toContain("ui.promotionCampaigns.upcomingNotice");
   });
 
   it("turns motion off for reduced motion and has no string of lights", () => {

@@ -27,6 +27,8 @@ import { ApiErrorNotice } from "@/components/shared/api-error-notice";
 import { compareKycDraftValues, compareKycOcrField, type KycOcrPreviewValues } from "@/lib/kyc/draft-client";
 import { getRequiredKycDocumentSides, hasRequiredKycFramingConfirmation, isSupportedDocumentNumber } from "@/lib/kyc/document-policy";
 import { useImageCrop } from "@/components/shared/image-crop-dialog";
+import { isKycAttemptLost } from "@/lib/kyc/submission-attempt";
+import { requestErrorMessage } from "@/lib/request-error-message";
 
 const IC_PATTERNS: Record<string, { hintKey: string }> = {
   national_id:     { hintKey: "ui.kyc.myKadHint" },
@@ -51,6 +53,21 @@ function localizedKycFileError(file: File | null, t: TFunction<"customer">): str
   if (!file) return t("ui.kyc.uploadRequired");
   if (!KYC_ACCEPTED_TYPES.includes(file.type)) return t("ui.kyc.invalidFileType");
   return t("ui.kyc.fileTooLarge", { size: (file.size / 1024 / 1024).toFixed(1) });
+}
+
+/** Server answers a person can act on, by code. The server's own text is English only and stays out of the page. */
+const KYC_SERVER_ERRORS: Partial<Record<string, string>> = {
+  RATE_LIMITED: "rateLimited",
+  KYC_BUSY: "busy", DRAFT_BUSY: "busy", PREVIEW_BUSY: "busy",
+  ACTIVE_SUBMISSION_EXISTS: "alreadySubmitted",
+  DRAFT_CONFLICT: "draftChanged", CONFLICT: "draftChanged",
+  LIVENESS_EXPIRED: "videoExpired", LIVENESS_REQUIRED: "videoRequired", INVALID_LIVENESS_CHALLENGE: "videoExpired",
+  INVALID_EVIDENCE: "invalidPhoto", INVALID_FILE_CONTENT: "invalidPhoto", INVALID_DOCUMENT_EVIDENCE: "invalidPhoto",
+};
+
+function kycServerMessage(code: string | undefined, t: (key: string, options: { ns: "customer" }) => string): string | null {
+  const key = code ? KYC_SERVER_ERRORS[code] : undefined;
+  return key ? t(`ui.kyc.serverErrors.${key}`, { ns: "customer" }) : null;
 }
 
 export default function KycPage() {
@@ -187,6 +204,9 @@ function KycPageContent() {
             if (active && operationResponse.ok && operation?.state === "succeeded") {
               window.localStorage.removeItem(operationKey); submitOperationIdRef.current = null; setSubmitUncertain(false);
               if (!response.ok || !body.data?.submission) await refreshSubmissionStatus();
+            } else if (active && (operationResponse.ok || operationResponse.status === 404) && isKycAttemptLost(operation)) {
+              window.localStorage.removeItem(operationKey); submitOperationIdRef.current = null; setSubmitUncertain(false);
+              setSubmitError(tCustomer("ui.kyc.submissionNotReceived"));
             }
           }
         }
@@ -348,7 +368,7 @@ function KycPageContent() {
         if (["OPERATION_COMPLETED", "OPERATION_RECONCILIATION_REQUIRED"].includes(body.error?.code)) {
           throw new Error(tCustomer("ui.kyc.previewManualEntry"));
         }
-        throw new Error(body.error?.message ?? tCustomer("ui.kyc.previewUnavailable"));
+        throw new Error(kycServerMessage(body.error?.code, tCustomer) ?? tCustomer("ui.kyc.previewUnavailable"));
       }
       const saved = body.data?.draft;
       if (!saved?.id || typeof saved.version !== "number") throw new Error(tCustomer("ui.kyc.previewUnavailable"));
@@ -380,7 +400,7 @@ function KycPageContent() {
       }
       if (preview.status !== "extracted" || snapshot.documentType === "passport" && preview.visualComparisonStatus !== "consistent") setOcrNotice(tCustomer("ui.kyc.previewManualEntry"));
     } catch (error) {
-      setOcrNotice(error instanceof Error ? error.message : tCustomer("ui.kyc.previewUnavailable"));
+      setOcrNotice(requestErrorMessage(error, tCustomer("ui.kyc.previewUnavailable")));
     } finally {
       if (kycMutationRef.current === "preview") kycMutationRef.current = null;
       if (isMountedRef.current) { previewRequestRef.current = false; setPreviewing(false); }
@@ -418,14 +438,19 @@ function KycPageContent() {
       if (!isMountedRef.current) return null;
       if (snapshot.generation !== evidenceGenerationRef.current) return null;
       if (!response.ok) throw new Error(body.error?.code === "DUPLICATE_DOCUMENT_SIDES"
-        ? tCustomer("ui.kyc.duplicateDocumentSides") : body.error?.message ?? tCustomer("ui.kyc.draftSaveFailed"));
+        ? tCustomer("ui.kyc.duplicateDocumentSides") : kycServerMessage(body.error?.code, tCustomer) ?? tCustomer("ui.kyc.draftSaveFailed"));
       setDraftId(body.data.draft.id); setDraftVersion(body.data.draft.version);
       if (snapshot.generation !== evidenceGenerationRef.current) return null;
       setDraftNotice(tCustomer("ui.kyc.draftSaved"));
       setDraftBaseline({ documentType: snapshot.documentType, holderName: snapshot.holderName });
       if (snapshot.generation === evidenceGenerationRef.current) { setFrontChanged(false); setBackChanged(false); }
       return { id: body.data.draft.id as string, version: body.data.draft.version as number };
-    } catch (error) { setDraftNotice(error instanceof Error ? error.message : tCustomer("ui.kyc.draftSaveFailed")); return null; }
+    } catch (error) {
+      const message = requestErrorMessage(error, tCustomer("ui.kyc.draftSaveFailed"));
+      // A failed submission must look like an error, not like a quiet note about the draft.
+      if (fromSubmission) setSubmitError(message); else setDraftNotice(message);
+      return null;
+    }
     finally {
       if (ownsMutation && kycMutationRef.current === "draft") kycMutationRef.current = null;
       if (isMountedRef.current) setSavingDraft(false);
@@ -489,7 +514,7 @@ function KycPageContent() {
           setLivenessVerified(null);
         }
         throw new Error(submissionError.error?.code === "DUPLICATE_DOCUMENT_SIDES"
-          ? tCustomer("ui.kyc.duplicateDocumentSides") : submissionError.error?.message ?? tCustomer("ui.kyc.submissionFailed"));
+          ? tCustomer("ui.kyc.duplicateDocumentSides") : kycServerMessage(submissionError.error?.code, tCustomer) ?? tCustomer("ui.kyc.submissionFailed"));
       }
       const { data: resData } = await res.json() as { data: { submissionId: string; status: "pending"; manualReviewRequired?: boolean } };
       if (!isMountedRef.current) return;
@@ -527,7 +552,7 @@ function KycPageContent() {
       showFeedback("success", tCustomer("ui.kyc.submitted"));
     } catch (err) {
       if (!isMountedRef.current) return;
-      const message = err instanceof Error ? err.message : tCustomer("ui.kyc.submissionFailed");
+      const message = requestErrorMessage(err, tCustomer("ui.kyc.submissionFailed"));
       setSubmitError(message);
       if (submitOperationIdRef.current) setSubmitUncertain(true);
       showFeedback("error", message);
@@ -537,7 +562,8 @@ function KycPageContent() {
     }
   }
 
-  const canStartNewSubmission = !activeSubmission || ["rejected", "info_requested", "superseded", "withdrawn"].includes(activeSubmission.status);
+  // "draft" is an attempt that never arrived; without the form the customer would be stuck on an empty page.
+  const canStartNewSubmission = !activeSubmission || ["draft", "rejected", "info_requested", "superseded", "withdrawn"].includes(activeSubmission.status);
   const showForm = canSubmit && !isVerified && !loading && canStartNewSubmission;
   const framingConfirmed = hasRequiredKycFramingConfirmation(form.docType, frontFramingConfirmed, backFramingConfirmed);
   const duplicateDocumentSides = duplicateDocumentSidesResult?.generation === evidenceGeneration && duplicateDocumentSidesResult.isDuplicate;
@@ -590,12 +616,16 @@ function KycPageContent() {
     try {
       const response = await fetch(`/api/kyc/operation/${operationId}`, { cache: "no-store" });
       const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error("operation_unavailable");
+      if (!response.ok && response.status !== 404) throw new Error("operation_unavailable");
       if (body.data?.operation?.state === "succeeded") {
         window.localStorage.removeItem(`mylawatan:kyc-operation:${currentUser?.id}`);
         submitOperationIdRef.current = null; setSubmitUncertain(false); setSubmitError(null);
         await refreshSubmissionStatus();
-      }
+      } else if (isKycAttemptLost(body.data?.operation)) {
+        // Nothing was stored for this attempt: give the form back instead of asking the customer to wait.
+        window.localStorage.removeItem(`mylawatan:kyc-operation:${currentUser?.id}`);
+        submitOperationIdRef.current = null; setSubmitUncertain(false); setSubmitError(tCustomer("ui.kyc.submissionNotReceived"));
+      } else setSubmitError(tCustomer("ui.kyc.stillChecking"));
     } catch { setSubmitError(tCustomer("ui.kyc.statusCheckFailed")); }
     finally { setOperationChecking(false); }
   }
@@ -699,7 +729,7 @@ function KycPageContent() {
           )}
           {activeSubmission?.status === "info_requested" && (
             <div className="mt-0.5">
-              <p className="text-xs" style={{ color: "darkorange" }}>
+              <p className="text-xs text-amber-700 dark:text-amber-200">
                 {tCustomer(`ui.kyc.reviewReasons.${activeSubmission.reviewReasonCode ?? "default"}`)}
               </p>
               {activeSubmission.reviewReasonDetail && <p className="text-xs text-muted-foreground mt-1">{tCustomer("ui.kyc.reviewerNote", { note: activeSubmission.reviewReasonDetail })}</p>}
@@ -725,12 +755,12 @@ function KycPageContent() {
       {submitUncertain && <div className="mb-6 rounded-xl border border-amber-500/30 p-3 text-sm" role="status">
         <p>{tCustomer("ui.kyc.submissionChecking")}</p>
         {submitError && <div className="mt-1"><ApiErrorNotice message={submitError} requestId={submitRequestId ?? undefined} /></div>}
-        <Button variant="outline" size="sm" disabled={operationChecking} onClick={() => void refreshOperationStatus()} className="mt-2">{operationChecking ? tCustomer("ui.kyc.checkingStatus") : tCustomer("ui.kyc.checkStatus")}</Button>
+        <Button variant="outline" size="sm" disabled={operationChecking} onClick={() => void refreshOperationStatus()} className="mr-2 mt-2">{operationChecking ? tCustomer("ui.kyc.checkingStatus") : tCustomer("ui.kyc.checkStatus")}</Button>
         {!form.icNumber && <CustomerField className="mt-3"><label htmlFor="kyc-retry-ic-number" className="text-xs font-semibold text-muted-foreground">{tCustomer("ui.kyc.reenterNumberForRetry")}</label>
           <input id="kyc-retry-ic-number" value={form.icNumber} onChange={(event) => { numberEditRevisionRef.current += 1; setForm((value) => ({ ...value, icNumber: event.target.value })); }}
             className="w-full cursor-text rounded-xl border border-border bg-background px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-60" /></CustomerField>}
         {livenessRequired && !livenessVerified && (
-          <Button type="button" variant="outline" size="sm" onClick={() => setLivenessDialogOpen(true)} className="mt-2">
+          <Button type="button" variant="outline" size="sm" onClick={() => setLivenessDialogOpen(true)} className="mr-2 mt-2">
             {tCustomer("ui.kyc.liveness.recordButton")}
           </Button>
         )}
@@ -748,15 +778,6 @@ function KycPageContent() {
           <h2 className="font-bold text-foreground">
             {activeSubmission?.status === "info_requested" || activeSubmission?.status === "rejected" ? tCustomer("ui.kyc.newSubmission") : tCustomer("ui.kyc.submitDocuments")}
           </h2>
-
-          {(activeSubmission?.status === "info_requested" || activeSubmission?.status === "rejected") && (
-            <div className="flex items-start gap-2 p-3 rounded-xl border text-xs" style={{ backgroundColor: "color-mix(in srgb, orange 8%, transparent)", borderColor: "color-mix(in srgb, orange 30%, transparent)", color: "darkorange" }}>
-              <AlertTriangle size={13} className="shrink-0 mt-0.5" />
-              <span>
-                <><strong>{activeSubmission.status === "rejected" ? tCustomer("ui.kyc.previousRejected") : tCustomer("ui.kyc.moreInfo")}</strong> {tCustomer(`ui.kyc.reviewReasons.${activeSubmission.reviewReasonCode ?? "default"}`)}</>
-              </span>
-            </div>
-          )}
 
           <CustomerField>
             <label htmlFor="kyc-holder-name" className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{tCustomer(form.docType === "passport" ? "ui.kyc.passportLatinName" : "ui.kyc.holderName")}</label>

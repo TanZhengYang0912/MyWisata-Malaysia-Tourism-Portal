@@ -1,3 +1,4 @@
+vi.mock('@/backend/domains/catalogue', () => ({ getActivitiesByIds: mocks.getActivities }));
 vi.mock('@/lib/email/events', () => ({ scheduleReceiptDelivery: vi.fn() }));
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -49,8 +50,6 @@ vi.mock('@/lib/supabase/service', () => ({
   createServiceClient: vi.fn(() => ({ from: mocks.serviceFrom, rpc: mocks.rpc })),
 }));
 
-vi.mock('@/lib/cache/catalogue-cache', () => ({ getCachedActivities: mocks.getActivities }));
-vi.mock('@/backend/domains/catalogue', () => ({ getActivities: mocks.getActivities }));
 vi.mock('@/backend/core/helpers', () => ({
   cartTotals: mocks.cartTotals,
   unitPrice: mocks.unitPrice,

@@ -4,7 +4,7 @@ import { verifyTurnstileChallenge } from '@/lib/security/turnstile';
 import { createServiceClient } from '@/lib/supabase/service';
 import { parseBody, checkoutPrepareSchema } from '@/lib/validation/schemas';
 import { buildCheckoutRequestHash, normalizeCheckoutRequest } from '@/lib/checkout/idempotency';
-import { getCachedActivities } from '@/lib/cache/catalogue-cache';
+import { getActivitiesByIds } from '@/backend/domains/catalogue';
 import { cartItemKey, cartItemTupleKey, cartTotals, unitPrice } from '@/backend/core/helpers';
 import type { CartItem, StayBookingDetails, Voucher, VoucherProblemCode } from '@/backend/core/types';
 import { activeCheckoutOrderId, getCheckoutErrorCode, getCheckoutErrorMessage, type CheckoutErrorCode } from '@/lib/checkout/errors';
@@ -32,6 +32,7 @@ function relation<T>(value: Relation<T>): T | null {
 const VOUCHER_PROBLEM_ERRORS: Record<VoucherProblemCode, CheckoutErrorCode> = {
   minSpend: 'VOUCHER_MINIMUM_SPEND',
   noItems: 'VOUCHER_PRODUCT_NOT_APPLICABLE',
+  needMore: 'VOUCHER_PRODUCT_NOT_APPLICABLE',
   usedUp: 'VOUCHER_LIMIT_REACHED',
   customerLimit: 'VOUCHER_CUSTOMER_LIMIT_REACHED',
   expired: 'VOUCHER_EXPIRED',
@@ -73,13 +74,6 @@ export async function POST(request: Request) {
   if (rowsError) return privateCheckoutJson({ error: { code: 'CART_LOOKUP_FAILED', message: 'Unable to load cart items.' } }, { status: 500 });
   if ((rows ?? []).length > 100) return privateCheckoutJson({ error: { code: 'CART_LIMIT_EXCEEDED', message: 'Cart exceeds the 100-item limit. Remove items before checkout.' } }, { status: 400 });
 
-  let activities;
-  try {
-    activities = await getCachedActivities();
-  } catch {
-    return privateCheckoutJson({ error: { code: 'PRODUCT_LOOKUP_FAILED', message: 'Unable to load catalogue.' } }, { status: 503 });
-  }
-  const activityMap = new Map(activities.map((activity) => [activity.id, activity]));
   const typedRows = (rows ?? []) as unknown as CartRow[];
   const selectedRows = typedRows.filter((row) => {
     const variant = relation(row.product_variants);
@@ -93,6 +87,16 @@ export async function POST(request: Request) {
     return !body.selectedKeys?.length || body.selectedKeys.includes(savedKey) || body.selectedKeys.includes(legacyTupleKey);
   });
   if (!selectedRows.length) return privateCheckoutJson({ error: 'Select at least one cart item' }, { status: 400 });
+
+  // Prices are decided here, so only the chosen listings are read, live: the shared catalogue
+  // cache can be out of date, and one read of every listing stops at the database's row limit.
+  let activities;
+  try {
+    activities = await getActivitiesByIds(selectedRows.map((row) => relation(row.product_variants)?.product_id ?? relation(row.booking_slots)?.product_id ?? ''), createServiceClient());
+  } catch {
+    return privateCheckoutJson({ error: { code: 'PRODUCT_LOOKUP_FAILED', message: 'Unable to load catalogue.' } }, { status: 503 });
+  }
+  const activityMap = new Map(activities.map((activity) => [activity.id, activity]));
 
   const voucherCodes = normalized.voucherCodes;
   let vouchers: Voucher[] = [];
@@ -260,7 +264,7 @@ export async function POST(request: Request) {
       ? Number((stayNightly * (nights - overrides.length) + overrides.reduce((sum, value) => sum + value, 0)).toFixed(2))
       : slot?.price_override !== null && slot?.price_override !== undefined
       ? Number(slot.price_override)
-      : unitPrice({ ...activity, price: basePrice }, variant?.id ?? '', row.quantity, new Date(), productIds);
+      : unitPrice({ ...activity, outletId: row.outlet_id ?? activity.outletId, price: basePrice }, variant?.id ?? '', row.quantity, new Date(), productIds);
     if (!Number.isFinite(linePrice) || linePrice < 0) return null;
     return {
       cartItem: {

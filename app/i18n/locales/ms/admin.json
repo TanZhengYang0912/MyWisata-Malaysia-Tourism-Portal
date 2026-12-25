@@ -307,7 +307,8 @@
       "saveStaffRole": "Peranan kakitangan tidak dapat disimpan.",
       "assignStaffRole": "Peranan kakitangan tidak dapat diberikan.",
       "loadAudit": "Log Audit tidak dapat dimuatkan.",
-      "invalidAuditDateRange": "Masukkan julat tarikh yang sah. Tarikh audit menggunakan Waktu Malaysia (MYT)."
+      "invalidAuditDateRange": "Masukkan julat tarikh yang sah. Tarikh audit menggunakan Waktu Malaysia (MYT).",
+      "invalidActorId": "Masukkan ID pengguna penuh, contohnya 3f2b1c9e-8a4d-4e21-9c3b-1a2b3c4d5e6f."
     },
     "feedback": {
       "capabilityUpdated": "Metadata tadbir urus keupayaan telah dikemas kini.",
@@ -744,7 +745,62 @@
         "withdrawalResume": "Menyambung semula pengeluaran",
         "withdrawalReviewed": "Menyemak pengeluaran",
         "withdrawalStripePayoutRecorded": "Merekodkan pembayaran Stripe",
-        "withdrawalSubmitted": "Menghantar permohonan pengeluaran"
+        "withdrawalSubmitted": "Menghantar permohonan pengeluaran",
+        "contentChangeRequested": "Meminta perubahan pada penyenaraian",
+        "eventPickupFulfilled": "Menyerahkan tempahan acara",
+        "eventPickupScanned": "Mengimbas kod pengambilan acara",
+        "eventPromotionPaid": "Membayar promosi acara",
+        "eventRefundReviewClaimed": "Mula menyemak bayaran balik acara",
+        "eventReservationsCancelled": "Membatalkan tempahan acara",
+        "eventStaffApproved": "Meluluskan petugas acara",
+        "eventStaffJoined": "Petugas acara telah menyertai",
+        "eventStaffLinkCreated": "Mencipta pautan petugas acara",
+        "eventStaffLinkRotated": "Menukar pautan petugas acara",
+        "eventStaffRemoved": "Mengeluarkan petugas acara",
+        "eventStaffRestored": "Memulihkan petugas acara",
+        "foodOrderScanned": "Mengimbas pesanan makanan",
+        "retailPickupFulfilled": "Menyerahkan pesanan produk",
+        "kycLivenessVideoViewed": "Melihat video KYC",
+        "kycLivenessVideoPurged": "Memadam video KYC yang tamat tempoh",
+        "orderRefunded": "Memulangkan bayaran pesanan",
+        "outletCoreDetailsUpdated": "Mengemas kini butiran cawangan",
+        "promotionCampaignCreated": "Mencipta acara",
+        "promotionCampaignDraftUpdated": "Mengemas kini draf acara",
+        "promotionCampaignLiveUpdated": "Mengemas kini acara yang diterbitkan",
+        "promotionCampaignSubmit": "Menghantar acara untuk kelulusan",
+        "promotionCampaignApprove": "Meluluskan acara",
+        "promotionCampaignPause": "Menjeda acara",
+        "promotionCampaignResume": "Menyambung semula acara",
+        "promotionCampaignArchive": "Mengarkibkan acara",
+        "promotionCampaignLocationSave": "Menyimpan lokasi acara",
+        "promotionCampaignLocationDelete": "Memadam lokasi acara",
+        "promotionCampaignLocationCancelled": "Membatalkan lokasi acara",
+        "promotionCampaignLocationArrangementsChanged": "Mengubah aturan lokasi acara",
+        "promotionCampaignVendorApproved": "Meluluskan permohonan gerai",
+        "promotionCampaignVendorRemoved": "Mengeluarkan gerai daripada acara",
+        "promotionCampaignVendorStallChanged": "Mengubah gerai peniaga acara",
+        "promotionCampaignVendorWithdrawn": "Peniaga acara menarik diri",
+        "staffJitRequested": "Meminta akses sementara",
+        "staffJitApproved": "Meluluskan akses sementara",
+        "staffJitRejected": "Menolak akses sementara",
+        "staffJitActivated": "Memulakan akses sementara",
+        "staffJitEnded": "Menamatkan akses sementara",
+        "staffJitRevoked": "Membatalkan akses sementara",
+        "staffJitConfigurationUpdated": "Mengemas kini tetapan akses sementara",
+        "vendorEventInviteSent": "Menghantar jemputan peniaga acara",
+        "vendorEventInviteClaimed": "Menerima jemputan peniaga acara",
+        "vendorPlatformFeesUpdated": "Mengemas kini yuran platform peniaga",
+        "vendorResubmitted": "Peniaga menghantar semula permohonan",
+        "voucherVendorApprove": "Pemilik meluluskan baucar",
+        "voucherVendorReject": "Pemilik menolak baucar",
+        "walletAdjusted": "Melaraskan baki dompet",
+        "walletRefunded": "Memulangkan bayaran ke dompet",
+        "withdrawalRejected": "Menolak pengeluaran",
+        "withdrawalResumed": "Menyambung semula pengeluaran",
+        "withdrawalEscalated": "Mengeskalasi pengeluaran",
+        "withdrawalPayoutReconciled": "Menyemak bayaran dengan perkhidmatan bank",
+        "withdrawalPaidTransferReversed": "Pengeluaran yang dibayar telah dipulangkan",
+        "withdrawalRiskOverridden": "Melepaskan pengeluaran selepas semakan risiko"
       },
       "fieldLabels": {
         "status": "Status",
@@ -1291,6 +1347,47 @@
         "policies": "Polisi",
         "photos": "Foto"
       }
+    },
+    "submission": {
+      "loading": "Memuatkan kandungan yang dihantar",
+      "failed": "Kandungan tidak dapat dimuatkan. Tutup dan buka semula semakan ini.",
+      "noPhotos": "Tiada foto dihantar.",
+      "noDescription": "Tiada penerangan dihantar.",
+      "photo": "Foto {{number}}",
+      "closed": "Tutup",
+      "capacity": "Tempahan, {{count}} orang setiap slot",
+      "capacity_one": "Tempahan, {{count}} orang setiap slot",
+      "capacity_other": "Tempahan, {{count}} orang setiap slot",
+      "stock": "{{count}} dalam stok",
+      "stock_one": "{{count}} dalam stok",
+      "stock_other": "{{count}} dalam stok",
+      "bogo": "Beli {{buy}}, percuma {{free}}",
+      "types": {
+        "product": "Produk fizikal",
+        "activity": "Aktiviti",
+        "experience": "Pengalaman",
+        "food": "Makanan & minuman",
+        "digital": "Produk digital",
+        "service": "Perkhidmatan"
+      },
+      "fields": {
+        "price": "Harga",
+        "variants": "Pilihan",
+        "category": "Kategori",
+        "type": "Jenis",
+        "availability": "Ketersediaan",
+        "tags": "Tag",
+        "address": "Alamat",
+        "phone": "Telefon",
+        "hours": "Waktu operasi",
+        "code": "Kod",
+        "discount": "Diskaun",
+        "minimumSpend": "Belanja minimum",
+        "validity": "Tempoh sah",
+        "usageLimit": "Jumlah penggunaan",
+        "perCustomer": "Penggunaan setiap pelanggan",
+        "listing": "Senarai"
+      }
     }
   },
   "chatbot": {
@@ -1679,7 +1776,8 @@
       "infoTitle": "Hantar permintaan maklumat?",
       "reject": "Sahkan penolakan",
       "rejectDescription": "Ini akan menolak penyerahan dan merekodkan sebab yang dipilih dalam sejarah semakan.",
-      "rejectTitle": "Tolak penyerahan KYC?"
+      "rejectTitle": "Tolak penyerahan KYC?",
+      "independentConfirm": "Sahkan"
     },
     "detail": {
       "approve": "Luluskan KYC",
@@ -1744,7 +1842,21 @@
       "loadSubmissions": "Tidak dapat memuatkan penyerahan KYC",
       "otherDetail": "Tambah butiran sekurang-kurangnya 10 aksara untuk Lain-lain.",
       "reviewFailed": "Semakan gagal.",
-      "selectReason": "Pilih sebab semakan."
+      "selectReason": "Pilih sebab semakan.",
+      "codes": {
+        "IDENTITY_MISMATCH": "Nama atau nombor tidak sepadan dengan yang diisi pemohon. Semak dokumen sekali lagi. Jika memang berbeza, tolak kes ini dengan sebab \"Butiran dokumen tidak sepadan\".",
+        "SECOND_REVIEW_REQUIRED": "Penyemak kedua belum mengesahkan kes ini.",
+        "EVIDENCE_CONFIRMATION_REQUIRED": "Pengesahan anda telah tamat tempoh. Sahkan butiran dokumen sekali lagi.",
+        "EVIDENCE_VIEW_REQUIRED": "Buka semua halaman dokumen sebelum mengesahkan.",
+        "LIVENESS_EVIDENCE_REQUIRED": "Tonton video pengesahan sebelum mengesahkan.",
+        "LIVENESS_VERIFICATION_REQUIRED": "Kedua-dua penyemak mesti mengesahkan video pengesahan dahulu.",
+        "CONFLICT": "Kes ini telah berubah. Versi terkini dipaparkan; semak dan cuba lagi.",
+        "IDENTITY_CONFLICT": "Identiti ini telah digunakan oleh akaun lain yang disahkan.",
+        "SELF_DEALING": "Anda tidak boleh menyemak permohonan sendiri.",
+        "PASSPORT_EVIDENCE_REQUIRED": "Masukkan semua butiran pasport dan kedua-dua baris MRZ tepat seperti yang tertera.",
+        "PASSPORT_REASON_REQUIRED": "Pilih sebab dan terangkan sebarang pembetulan.",
+        "KYC_IDENTITY_ROLLOUT_PENDING": "Semakan identiti belum diaktifkan. Hubungi pentadbir sistem."
+      }
     },
     "eyebrow": "Operasi pengesahan",
     "fallback": {
@@ -2081,7 +2193,7 @@
         "onHold": "Pendapatan ditahan",
         "withdrawalsInProgress": "Pengeluaran sedang dibayar",
         "customerTopUp": "Baki tambah nilai pelanggan",
-        "refundsPending": "Bayaran balik diluluskan tetapi belum dibayar",
+        "refundsPending": "Bayaran balik belum dibayar",
         "total": "Jumlah terhutang"
       },
       "earnings": {
@@ -2318,12 +2430,12 @@
       "member": "Ahli MYLawatan",
       "noPending": "Tiada cadangan belum selesai",
       "pending": "Belum selesai ({{count}})",
-      "pendingLabel": "cadangan belum selesai",
+      "pendingLabel": "Cadangan belum selesai",
       "pendingPagination": "Penomboran halaman cadangan belum selesai",
       "range": "Menunjukkan {{first}}–{{last}} daripada {{total}} {{kind}}",
       "reviewed": "Disemak ({{count}})",
       "reviewedContributorLine": "{{category}} · {{state}} · oleh {{author}}",
-      "reviewedLabel": "cadangan yang disemak",
+      "reviewedLabel": "Cadangan yang disemak",
       "reviewedPagination": "Penomboran halaman cadangan yang disemak",
       "rewardClearing": {
         "ariaLabel": "Penyelesaian ganjaran cadangan",
@@ -2609,7 +2721,7 @@
       "notProvided": "Tidak diberikan",
       "notStarted": "Belum bermula",
       "outletLabel": "Outlet",
-      "outlets": "{{count}} outlet",
+      "outlets": "{{count}} cawangan",
       "ownerUnnamed": "Pemilik tanpa nama",
       "range": "Menunjukkan {{first}}–{{last}} daripada {{total}}",
       "reason": {
@@ -2651,8 +2763,8 @@
       "vendorIdCopied": "ID vendor disalin.",
       "matching_one": "{{count}} vendor sepadan",
       "matching_other": "{{count}} vendor sepadan",
-      "outlets_one": "{{count}} outlet",
-      "outlets_other": "{{count}} outlet",
+      "outlets_one": "{{count}} cawangan",
+      "outlets_other": "{{count}} cawangan",
       "listings_one": "{{count}} penyenaraian",
       "listings_other": "{{count}} penyenaraian",
       "reasonModal": {
@@ -3616,6 +3728,7 @@
     "settlementProof": {
       "title": "Bukti penyelesaian",
       "noFurtherAction": "Keputusan penyedia telah diterima. Tiada kelulusan pembayaran lanjut diperlukan.",
+      "notSubmitted": "Tiada apa-apa dihantar kepada penyedia pembayaran untuk permohonan ini.",
       "awaitingProvider": "Menunggu panggilan balik penyedia yang ditandatangani. Tiada kelulusan pembayaran tambahan diperlukan.",
       "provider": "Penyedia",
       "payoutReference": "Rujukan pembayaran",
@@ -3834,7 +3947,19 @@
       "status": "Status"
     },
     "attempt_one": "Percubaan {{count}}",
-    "attempt_other": "Percubaan {{count}}"
+    "attempt_other": "Percubaan {{count}}",
+    "confirm": {
+      "approve": "Bayar balik {{amount}} untuk {{order}}? Wang dipulangkan serta-merta dan tidak boleh ditarik balik.",
+      "reject": "Tolak bayaran balik {{amount}} untuk {{order}}? Pelanggan akan dimaklumkan."
+    },
+    "methods": {
+      "mock_card": "Kad demo",
+      "stripe_card": "Kad melalui Stripe",
+      "ewallet": "E-dompet",
+      "bank_transfer": "Pindahan bank",
+      "wallet": "Dompet MYLawatan",
+      "wallet_split": "Dompet dan kad"
+    }
   },
   "strictMigration": {
     "staffConduct": {
@@ -3847,6 +3972,45 @@
     "recommendationFindingMeta": "{{kindLabel}}: {{kind}} · {{severityLabel}}: {{severity}}",
     "recommendationEvidence": "{{label}}: {{evidence}}",
     "recommendationPhotoStatus": "{{photo}} · {{status}}"
+  },
+  "codes": {
+    "spend": "Pembelian",
+    "refund": "Bayaran balik",
+    "adjustment_credit": "Baki ditambah oleh MYLawatan",
+    "adjustment_debit": "Baki ditolak oleh MYLawatan",
+    "event_promotion_payment": "Yuran promosi acara",
+    "withdrawal_reserve": "Simpanan pengeluaran",
+    "withdrawal_cancel": "Pengeluaran dikembalikan",
+    "debit": "Debit",
+    "credit": "Kredit",
+    "tng_direct_credit": "Touch 'n Go",
+    "stripe_connect": "Stripe Connect",
+    "stripe_card": "Kad melalui Stripe",
+    "wallet": "Dompet MYLawatan",
+    "wallet_split": "Dompet dan kad",
+    "free_reservation": "Tempahan percuma",
+    "toyyibpay": "Perbankan dalam talian (ToyyibPay)",
+    "mock_card": "Kad demo",
+    "ewallet": "E-dompet",
+    "bank_transfer": "Pindahan bank",
+    "pending": "Belum selesai",
+    "pending_payment": "Menunggu bayaran",
+    "processing": "Sedang diproses",
+    "succeeded": "Berjaya",
+    "paid": "Dibayar",
+    "confirmed": "Disahkan",
+    "completed": "Selesai",
+    "fulfilled": "Diserahkan",
+    "checked_in": "Sudah daftar masuk",
+    "no_show": "Tidak hadir",
+    "cancelled": "Dibatalkan",
+    "expired": "Tamat tempoh",
+    "failed": "Gagal",
+    "requires_action": "Tindakan diperlukan",
+    "approved": "Diluluskan",
+    "rejected": "Ditolak",
+    "processed": "Diproses",
+    "refunded": "Dibayar balik"
   },
   "orderOperations": {
     "eyebrow": "Operasi pesanan",

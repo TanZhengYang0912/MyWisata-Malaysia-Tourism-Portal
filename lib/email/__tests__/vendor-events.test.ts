@@ -71,6 +71,26 @@ describe('vendor email events', () => {
     expect(rendered.html).not.toContain('pi_1234567890');
   });
 
+  it.each([
+    ['suspended', 'en', 'Your shop has been suspended', 'Customers cannot see your shop'],
+    ['suspended', 'zh-CN', '您的店铺已被暂停', '顾客目前看不到您的店铺'],
+    ['stall_changes_requested', 'ms', 'Permohonan gerai anda perlu diubah', 'Pasar Malam'],
+  ] as const)('says what happened to the account: %s in %s', (accountStatus, locale, subject, text) => {
+    const rendered = renderVendorEmail({
+      eventType: 'vendor_account_update',
+      vendorName: 'Kedai Amanah',
+      reason: 'Licence expired',
+      reference: 'Pasar Malam · Hall A',
+      occurredAt: '2026-07-15T10:00:00.000Z',
+      accountStatus,
+      locale,
+    });
+    expect(rendered.subject).toBe(subject);
+    expect(rendered.text).toContain(subject);
+    expect(rendered.text).toContain(text);
+    expect(rendered.text).toContain('Licence expired');
+  });
+
   it('redacts financial, identity, contact, and provider secret values everywhere', () => {
     const rendered = renderVendorEmail({
       eventType: 'vendor_account_update',

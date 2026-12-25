@@ -69,7 +69,8 @@ export async function POST(request: Request, { params }: Props) {
   });
 
   void emitVendorNotification({
-    eventKey: `vendor:${action}:${vendorId}`,
+    // A vendor can be suspended more than once, so every change needs its own key.
+    eventKey: `vendor:${action}:${vendorId}:${Date.now()}`,
     vendorId,
     audience: 'owner',
     category: 'vendor_account',

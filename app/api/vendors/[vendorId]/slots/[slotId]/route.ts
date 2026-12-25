@@ -23,7 +23,7 @@ export async function PATCH(request: Request, { params }: Props) {
 
   const { data: existing, error: lookupError } = await supabase
     .from('booking_slots')
-    .select('id, booked, capacity, status')
+    .select('id, booked, capacity, status, capacity_before_stop')
     .eq('id', slotId)
     .in('outlet_id', access.access.outletIds)
     .maybeSingle();
@@ -41,8 +41,36 @@ export async function PATCH(request: Request, { params }: Props) {
     return apiFail('HAS_BOOKINGS', `Cannot cancel: ${existing.booked} booking(s) exist`, 409);
   }
 
+  if (body.onSale !== undefined) {
+    const isStopped = existing.capacity_before_stop != null;
+    if (isStopped === !body.onSale) return apiOk(existing);
+    if (!['available', 'full'].includes(existing.status)) return apiFail('SLOT_CLOSED', 'This time slot is cancelled or over', 409);
+    const capacity = body.onSale ? Number(existing.capacity_before_stop) : Number(existing.booked);
+    const { data: changed, error: saleError } = await supabase
+      .from('booking_slots')
+      .update({
+        capacity: Math.max(capacity, Number(existing.booked)),
+        capacity_before_stop: body.onSale ? null : existing.capacity,
+        status: body.onSale && Number(existing.booked) < capacity ? 'available' : 'full',
+      })
+      .eq('id', slotId)
+      .in('outlet_id', access.access.outletIds)
+      // A guest who booked a moment ago changes these, and the shop has to look again.
+      .eq('booked', existing.booked).eq('capacity', existing.capacity).eq('status', existing.status)
+      .select().maybeSingle();
+    if (saleError) {
+      console.error('[slots] sale change failed:', saleError.message);
+      return apiFail('DB_ERROR', 'Unable to update booking slot', 500);
+    }
+    if (!changed) return apiFail('CONFLICT', 'Slot bookings changed concurrently. Refresh and try again.', 409);
+    return apiOk(changed);
+  }
+
   const updateData: Record<string, unknown> = {};
-  if (body.capacity !== undefined) updateData.capacity = body.capacity;
+  if (body.capacity !== undefined) {
+    updateData.capacity = body.capacity;
+    if (existing.capacity_before_stop != null) updateData.capacity_before_stop = null;
+  }
   if (body.priceOverride !== undefined) updateData.price_override = body.priceOverride;
   if (body.status !== undefined) updateData.status = body.status;
   if (Object.keys(updateData).length === 0) return apiOk(existing);

@@ -3,7 +3,7 @@
 import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
 import { variantCreateSchema } from '@/lib/validation/vendor-schemas';
 import { authorizeVendor, authorizeVendorProductWrite } from '@/lib/vendor-authorization';
-import { getScopedProduct, scopeVariantInventory } from '@/lib/vendor/product-scope';
+import { findListingsSoldElsewhere, getScopedProduct, scopeVariantInventory } from '@/lib/vendor/product-scope';
 import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ vendorId: string; productId: string }> }
@@ -49,6 +49,19 @@ export async function POST(request: Request, { params }: Props) {
   const parsed = await parseBody(request, variantCreateSchema);
   if (!parsed.ok) return parsed.response;
   const body = parsed.data;
+
+  try {
+    const soldElsewhere = await findListingsSoldElsewhere(supabase, [productId], access.access.outletIds);
+    if (soldElsewhere.has(productId)) return apiFail('SHARED_LISTING_CONTENT', 'This listing is also sold at other outlets, so its options cannot be changed here. You can still change the stock.', 409);
+  } catch {
+    return apiFail('DB_ERROR', 'Unable to verify the other outlets', 500);
+  }
+
+  const { data: existing, error: existingError } = await supabase.from('product_variants').select('name').eq('product_id', productId).eq('is_active', true);
+  if (existingError) return apiFail('DB_ERROR', 'Unable to load variants.', 500);
+  if ((existing ?? []).some((variant) => variant.name.trim().toLowerCase() === body.name.toLowerCase())) {
+    return apiFail('VARIANT_EXISTS', 'This listing already has a variant with that name', 409);
+  }
 
   const { data, error } = await supabase.rpc('write_vendor_variant_atomic', {
     p_vendor: vendorId, p_actor: access.access.userId, p_outlet: productOutlet.id,

@@ -16,12 +16,8 @@ vi.mock("@/lib/auth/customer-capabilities.server", () => ({
   customerCapabilityFailure: vi.fn(),
 }));
 
-vi.mock("@/lib/cache/catalogue-cache", () => ({
-  getCachedActivities: vi.fn(),
-}));
-
 vi.mock("@/backend/domains/catalogue", () => ({
-  getActivities: vi.fn(),
+  getActivitiesByIds: vi.fn(),
 }));
 
 vi.mock("@/lib/stripe", () => ({
@@ -37,8 +33,7 @@ vi.mock("@/lib/stripe", () => ({
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { resolveServerCustomerCapability, customerCapabilityFailure } from "@/lib/auth/customer-capabilities.server";
-import { getActivities } from "@/backend/domains/catalogue";
-import { getCachedActivities } from "@/lib/cache/catalogue-cache";
+import { getActivitiesByIds } from "@/backend/domains/catalogue";
 import { stripe } from "@/lib/stripe";
 
 describe("POST /api/checkout/prepare (Free Activity Reservations)", () => {
@@ -147,8 +142,8 @@ describe("POST /api/checkout/prepare (Free Activity Reservations)", () => {
         variants: [{ id: variantId, label: "Standard", priceDelta: 0 }],
       } satisfies Activity,
     ];
-    vi.mocked(getActivities).mockResolvedValue(activitiesData);
-    vi.mocked(getCachedActivities).mockResolvedValue(activitiesData);
+    vi.mocked(getActivitiesByIds).mockResolvedValue(activitiesData);
+    vi.mocked(getActivitiesByIds).mockResolvedValue(activitiesData);
 
     return { mockRpc };
   }

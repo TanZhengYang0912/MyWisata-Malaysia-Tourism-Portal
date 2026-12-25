@@ -12,7 +12,11 @@ export function eventPromotionFormErrors(
   if (fieldErrors.title?.length) out.title = 'ui.eventPromotions.validation.title';
   if (fieldErrors.details?.length) out.details = 'ui.eventPromotions.validation.details';
   if (fieldErrors.startDate?.length || fieldErrors.endDate?.length) {
-    out.dates = hasBothDates ? 'ui.eventPromotions.validation.datesOrder' : 'ui.eventPromotions.validation.datesRequired';
+    const messages = [...(fieldErrors.startDate ?? []), ...(fieldErrors.endDate ?? [])];
+    out.dates = !hasBothDates ? 'ui.eventPromotions.validation.datesRequired'
+      : messages.includes('start_in_past') ? 'ui.eventPromotions.validation.datesPassed'
+      : messages.includes('too_many_days') ? 'ui.eventPromotions.validation.datesTooLong'
+      : 'ui.eventPromotions.validation.datesOrder';
   }
   if (fieldErrors.posterUrl?.length) out.posterUrl = 'ui.eventPromotions.imageRequired';
   return out;

@@ -14,6 +14,7 @@ import { CustomerCardGrid, CustomerPageHeader, CustomerPageShell } from '@/compo
 import { groupRankedByProperty } from '@/lib/customer/discovery-ranking';
 import { useCustomerCapabilityGate } from '@/components/customer/use-customer-capability-gate';
 import { CUSTOMER_CAPABILITY } from '@/lib/auth/customer-capabilities';
+import { requestErrorMessage } from '@/lib/request-error-message';
 
 type Card = { activity: ComputedActivity & { property?: DiscoveryPropertySummary }; score?: number; whyItFits?: string; reasons?: PersonalizationReason[] };
 type Result = { mode: 'generic' | 'personalized'; locationSource: 'browser' | 'city' | 'none'; activities: Card[] };
@@ -35,7 +36,7 @@ export default function ForYouClient() {
       const body = await response.json() as { data?: Result; error?: { message?: string } };
       if (!response.ok || !Array.isArray(body.data?.activities)) throw new Error(body.error?.message ?? t('ui.forYou.loadError'));
       setResult(body.data);
-    } catch (err) { setError(err instanceof Error ? err.message : t('ui.forYou.loadError')); }
+    } catch (err) { setError(requestErrorMessage(err, t('ui.forYou.loadError'))); }
     finally { setLoading(false); }
   }, [gate, t]);
 

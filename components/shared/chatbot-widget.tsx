@@ -47,11 +47,11 @@ import type { ChatListing, RefundProposal } from "@/lib/chatbot/agent";
 // CLAUDE-VOICE-INPUT.md Part 2. Friendly copy per error kind — never a raw
 // error/exception reaching this UI (the hook itself already guarantees
 // that; this is just the last-mile string).
-const SPEECH_ERROR_TEXT: Record<SpeechInputErrorKind, string> = {
-  "permission-denied": "Microphone access needed",
-  "no-speech": "Didn't catch that — try again",
-  network: "Voice input needs a connection",
-  unknown: "Voice input isn't available right now",
+const SPEECH_ERROR_KEY: Record<SpeechInputErrorKind, string> = {
+  "permission-denied": "ui.support.voice.errors.permissionDenied",
+  "no-speech": "ui.support.voice.errors.noSpeech",
+  network: "ui.support.voice.errors.network",
+  unknown: "ui.support.voice.errors.unknown",
 };
 
 // Display labels for the KB's own `category` values (the live set today:
@@ -177,6 +177,16 @@ function CustomerChatbotWidget({ hideLauncherOnMobile = false }: { hideLauncherO
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  const [launcherPos, setLauncherPos] = useState<{ left: number; top: number } | null>(null);
+  const dragStateRef = useRef<{
+    dragging: boolean;
+    moved: boolean;
+    startX: number;
+    startY: number;
+    origLeft: number;
+    origTop: number;
+  }>({ dragging: false, moved: false, startX: 0, startY: 0, origLeft: 0, origTop: 0 });
+  const suppressClickRef = useRef(false);
   const [creatingTicketFor, setCreatingTicketFor] = useState<string | null>(null);
   // Full-screen toggle for the merged widget — resets to the normal
   // bottom-right panel whenever the widget is closed (its only setOpen(false)
@@ -382,7 +392,11 @@ function CustomerChatbotWidget({ hideLauncherOnMobile = false }: { hideLauncherO
   }
 
   return (
-    <div data-chat-widget={expanded ? undefined : ""} className={expanded ? "fixed inset-0 z-50 print:hidden" : "fixed bottom-4 right-4 z-50 print:hidden"}>
+    <div
+      data-chat-widget={expanded ? undefined : ""}
+      className={expanded ? "fixed inset-0 z-50 print:hidden" : "fixed bottom-4 right-4 z-50 print:hidden"}
+      style={!expanded && launcherPos ? { left: launcherPos.left, top: launcherPos.top, right: "auto", bottom: "auto" } : undefined}
+    >
       {open ? (
         <div
           className={
@@ -427,7 +441,7 @@ function CustomerChatbotWidget({ hideLauncherOnMobile = false }: { hideLauncherO
             {selected?.kind === "vendor" && currentUser ? (
               <ChatWidgetVendorThread threadId={selected.threadId} currentUserId={currentUser.id} onBack={() => selectChat(null)} />
             ) : selected?.kind === "support" ? (
-              <div className="flex min-h-0 flex-1 flex-col">
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                 <button onClick={() => selectChat(null)} className="flex items-center gap-1.5 border-b border-border px-3 py-2 text-xs font-semibold text-muted-foreground transition hover:text-foreground sm:hidden">
                   <ChevronLeft size={14} /> {t("actions.back")}
                 </button>
@@ -635,7 +649,7 @@ function CustomerChatbotWidget({ hideLauncherOnMobile = false }: { hideLauncherO
                     </button>
                   </div>
                 )}
-                {speech.error && <p className="px-3 pt-1.5 text-[0.6875rem] text-destructive border-t border-border">{SPEECH_ERROR_TEXT[speech.error]}</p>}
+                {speech.error && <p className="px-3 pt-1.5 text-[0.6875rem] text-destructive border-t border-border">{tCustomer(SPEECH_ERROR_KEY[speech.error])}</p>}
                 <div className={`flex items-center gap-2 px-3 py-3 ${speech.error ? "" : "border-t border-border"}`}>
                   <input
                     ref={inputRef}
@@ -695,7 +709,63 @@ function CustomerChatbotWidget({ hideLauncherOnMobile = false }: { hideLauncherO
           </div>
         </div>
       ) : (
-        <Button variant="icon" size="icon" className={`relative h-14 w-14 bg-card shadow-lg ${hideLauncherOnMobile ? "max-md:hidden" : ""}`} onClick={() => setOpen(true)} title={t("chatbot.openChat")} aria-label={t("accessibility.openChat")}>
+        <Button
+          variant="icon"
+          size="icon"
+          className={`relative h-14 w-14 cursor-grab touch-none select-none bg-card shadow-lg active:cursor-grabbing ${hideLauncherOnMobile ? "max-md:hidden" : ""}`}
+          onPointerDown={(event) => {
+            if (event.button !== 0) return;
+            const rect = event.currentTarget.getBoundingClientRect();
+            dragStateRef.current = {
+              dragging: true,
+              moved: false,
+              startX: event.clientX,
+              startY: event.clientY,
+              origLeft: rect.left,
+              origTop: rect.top,
+            };
+            suppressClickRef.current = false;
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerMove={(event) => {
+            const state = dragStateRef.current;
+            if (!state.dragging) return;
+            const dx = event.clientX - state.startX;
+            const dy = event.clientY - state.startY;
+            if (!state.moved && Math.hypot(dx, dy) > 5) {
+              state.moved = true;
+            }
+            if (!state.moved) return;
+            const margin = 12;
+            const rect = event.currentTarget.getBoundingClientRect();
+            const maxLeft = Math.max(margin, window.innerWidth - rect.width - margin);
+            const maxTop = Math.max(margin, window.innerHeight - rect.height - margin);
+            setLauncherPos({
+              left: Math.max(margin, Math.min(maxLeft, state.origLeft + dx)),
+              top: Math.max(margin, Math.min(maxTop, state.origTop + dy)),
+            });
+          }}
+          onPointerUp={(event) => {
+            const state = dragStateRef.current;
+            if (!state.dragging) return;
+            state.dragging = false;
+            if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+              event.currentTarget.releasePointerCapture(event.pointerId);
+            }
+            if (state.moved) {
+              suppressClickRef.current = true;
+            }
+          }}
+          onClick={() => {
+            if (suppressClickRef.current) {
+              suppressClickRef.current = false;
+              return;
+            }
+            setOpen(true);
+          }}
+          title={t("chatbot.openChat")}
+          aria-label={t("accessibility.openChat")}
+        >
           <MessageCircle size={22} />
           {unreadChatCount > 0 && (
             <span className="absolute -right-1 -top-1 min-w-5 rounded-full border border-primary/15 bg-white px-1.5 text-center text-[0.625rem] font-bold leading-4 text-primary shadow-sm dark:border-border dark:bg-card dark:text-foreground">

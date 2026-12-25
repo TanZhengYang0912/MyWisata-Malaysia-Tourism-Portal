@@ -41,6 +41,7 @@ const translations: Record<string, string> = {
   "kyc.fallback.notAvailable": "Not available",
 };
 
+vi.mock("@/components/providers/action-feedback", () => ({ useActionFeedback: () => ({ showFeedback: vi.fn() }) }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     i18n: { resolvedLanguage: "en", exists: (key: string) => key in translations },

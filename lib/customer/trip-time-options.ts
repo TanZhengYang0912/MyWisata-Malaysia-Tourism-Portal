@@ -1,6 +1,6 @@
 import type { BookingSlot, ComputedActivity, OperatingHours } from "@/backend/core/types";
 import { getBookingSlotAvailability, groupBookingSlotsByDate } from "@/lib/customer/booking-slot-presenter";
-import { getMalaysiaTodayKey, isOperatingHoursAtAvailable } from "@/lib/customer/operating-hours";
+import { getMalaysiaTodayKey, getOperatingHoursOnDate, isOperatingHoursAtAvailable } from "@/lib/customer/operating-hours";
 import type { TripItemTimeBounds } from "@/lib/customer/trip-planner";
 
 /**
@@ -98,10 +98,11 @@ export function getTripTimeChoices(input: {
 
   if (hours === undefined) return { kind: "loading" };
   const day = weekdayOf(date);
+  const dateHours = getOperatingHoursOnDate(hours, date);
   const options: TripTimeOption[] = [];
   for (let minute = 0; minute < 24 * 60; minute += STEP_MINUTES) {
     const value = `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
-    if (isOperatingHoursAtAvailable(value, hours, [day])) options.push({ value, available: true, disabled: outsideBounds(value, bounds) });
+    if (isOperatingHoursAtAvailable(value, dateHours, [day])) options.push({ value, available: true, disabled: outsideBounds(value, bounds) });
   }
   return { kind: "hours", options };
 }
@@ -120,7 +121,7 @@ export function getTripTimeProblem(choices: TripTimeChoices, time: string | null
     const option = choices.options.find(entry => entry.value === value);
     if (option?.available && option.disabled) return "orderConflict";
     // Typed times between steps must still respect the complete itinerary bounds.
-    if (!date || !isOperatingHoursAtAvailable(value, hours ?? null, [weekdayOf(date)])) return "outsideHours";
+    if (!date || !isOperatingHoursAtAvailable(value, getOperatingHoursOnDate(hours ?? null, date), [weekdayOf(date)])) return "outsideHours";
     return outsideBounds(value,bounds) ? "orderConflict" : null;
   }
   return null;

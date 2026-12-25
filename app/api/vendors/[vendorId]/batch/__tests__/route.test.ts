@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ authorizeVendor: vi.fn(), admit: vi.fn(), getOutletProductIds: vi.fn(), rows: {} as Record<string, Record<string, unknown>[]>, mutations: [] as string[] }));
+const shared = vi.hoisted(() => ({ soldElsewhere: vi.fn() }));
+vi.mock('@/lib/vendor/product-scope', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/vendor/product-scope')>()), findListingsSoldElsewhere: shared.soldElsewhere,
+}));
 vi.mock('@/lib/vendor-authorization', () => ({ authorizeVendor: mocks.authorizeVendor }));
 vi.mock('@/lib/vendor/booking-checkin', () => ({ checkInBooking: mocks.admit }));
 vi.mock('@/backend/domains/catalogue', () => ({ getOutletProductIds: mocks.getOutletProductIds }));
@@ -15,6 +19,7 @@ function db() {
     const query = {
       select: vi.fn().mockReturnThis(),
       eq(key: string, value: unknown) { filters.push(row => key.includes('.') ? (row[key.split('.')[0]] as Record<string, unknown>)?.[key.split('.')[1]] === value : row[key] === value); return query; },
+      neq(key: string, value: unknown) { filters.push(row => row[key] !== value); return query; },
       in(key: string, values: unknown[]) { filters.push(row => key.includes('.') ? values.includes((row[key.split('.')[0]] as Record<string, unknown>)?.[key.split('.')[1]]) : values.includes(row[key])); return query; },
       order: vi.fn().mockReturnThis(),
       range(from: number, to: number) {
@@ -72,12 +77,19 @@ it('batch updates a shared product offered by the assigned outlet', async () => 
   mocks.rows.products = [{ id: sharedProduct, vendor_id: 'vendor', outlet_id: null }];
   mocks.rows.outlet_offers = [{ product_id: sharedProduct, outlet_id: assigned, status: 'active' }];
   mocks.getOutletProductIds.mockResolvedValue(new Set([sharedProduct]));
+  shared.soldElsewhere.mockResolvedValue(new Set());
 
   const response = await request('products', 'archive', [sharedProduct]);
 
   expect(response.status).toBe(200);
   expect(mocks.mutations).toEqual([sharedProduct]);
   expect((await response.json()).data.updated).toBe(1);
+
+  // Another branch still sells it, so this manager cannot take it off sale for both.
+  mocks.mutations.length = 0;
+  shared.soldElsewhere.mockResolvedValue(new Set([sharedProduct]));
+  expect((await (await request('products', 'archive', [sharedProduct])).json()).data).toMatchObject({ updated: 0, skipped: 1 });
+  expect(mocks.mutations).toEqual([]);
 });
 
 it.each([
@@ -103,6 +115,18 @@ it.each([
   expect((await response.json()).data).toMatchObject({
     requested: 2, updated: 1, skipped: 1, skippedIds: [foreign],
   });
+});
+
+it('brings an archived listing that was never approved back off sale', async () => {
+  mocks.authorizeVendor.mockResolvedValue({ ok: true, access: {
+    userId: 'manager', isOwner: false, isOutletManager: true, outletIds: [assigned], serviceDb: db(),
+  } });
+  mocks.getOutletProductIds.mockResolvedValue(new Set([assigned]));
+  mocks.rows.products = [{ id: assigned, vendor_id: 'vendor', status: 'archived', review_status: 'draft' }];
+
+  const response = await request('products', 'restore', [assigned]);
+
+  expect((await response.json()).data).toMatchObject({ requested: 1, updated: 1, skipped: 0 });
 });
 
 it('skips voucher activation without owner approval even if Admin approved it', async () => {

@@ -44,5 +44,16 @@ export async function POST(request: Request) {
     if (message.includes('kyc_countersign_not_authorized') || message.includes('kyc_assignment_changed')) return apiFail('CONFLICT', 'The second reviewer could not be assigned to this case', 409);
     return apiFail('COUNTERSIGN_UNAVAILABLE', 'Second review could not be assigned', 500);
   }
+  // The confirmation expires after a few minutes, so the second reviewer has to hear about it at once.
+  const { error: noticeError } = await service.from('notifications').upsert({
+    user_id: parsed.data.secondaryReviewerId,
+    type: 'kyc_second_review_requested',
+    title: 'A KYC case needs your second review',
+    body: `Open the case and confirm it within ${Math.round(ttl / 60)} minutes.`,
+    link: `/admin/kyc/${parsed.data.submissionId}`,
+    category: 'account_security',
+    event_key: `kyc_second_review:${parsed.data.submissionId}:${revision}:${parsed.data.secondaryReviewerId}:${Math.floor(Date.now() / (ttl * 1000))}`,
+  }, { onConflict: 'event_key', ignoreDuplicates: true });
+  if (noticeError) console.error('[kyc] second review notice failed', noticeError.message);
   return apiOk({ authorized: true });
 }

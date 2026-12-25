@@ -21,6 +21,8 @@ export interface AuthUser {
   vendorLogoUrl?: string | null;
   activeOutletIds: string[];
   activeOutletName?: string | null;
+  activeVendorSuspended?: boolean;
+  activeOutletClosed?: boolean;
 }
 
 // ── Catalogue DTO (P2 → used by P3 discovery & P4 cart) ─────

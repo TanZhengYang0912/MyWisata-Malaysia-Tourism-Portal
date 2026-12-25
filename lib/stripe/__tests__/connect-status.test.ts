@@ -71,6 +71,25 @@ describe('retrieveConnectAccountStatus', () => {
     });
   });
 
+  it('treats a setup that was never submitted as unfinished, not restricted', async () => {
+    mocks.retrieve.mockResolvedValue({
+      id: 'acct_new',
+      type: 'standard',
+      details_submitted: false,
+      payouts_enabled: false,
+      charges_enabled: false,
+      controller: { stripe_dashboard: { type: 'full' } },
+      requirements: {
+        currently_due: ['external_account'],
+        past_due: ['external_account'],
+        pending_verification: [],
+        disabled_reason: 'requirements.past_due',
+      },
+    });
+
+    await expect(retrieveConnectAccountStatus('acct_new')).resolves.toMatchObject({ payoutStatus: 'currently_due' });
+  });
+
   it('reports pending verification without asking the customer for action', async () => {
     mocks.retrieve.mockResolvedValue({
       id: 'acct_pending',

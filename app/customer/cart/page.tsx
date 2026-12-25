@@ -62,6 +62,10 @@ export default function CartPage() {
   // The pressed button goes away with its line: once the list is shorter, focus the line that took its place, or what the empty cart offers.
   const removedPlace = useRef<number | null>(null);
   const shownCount = useRef(items.length);
+
+  // Prices and stock are kept while the visitor browses; opening the cart must show today's numbers.
+  useEffect(() => { reloadActivities?.(); }, [reloadActivities]);
+
   useEffect(() => {
     const isShorter = items.length < shownCount.current;
     shownCount.current = items.length;
@@ -124,13 +128,18 @@ export default function CartPage() {
     () => new Map([...slotsById.values()].flatMap((slot) => slot.priceOverride === undefined ? [] : [[slot.id, slot.priceOverride]])),
     [slotsById],
   );
+  // Customers can only read open outlets, so one that is missing after loading has closed.
+  const isOutletClosed = useCallback((activity: Activity, item: CartItem) => {
+    return outletsStatus === "loaded" && !outlets.has(item.outletId ?? activity.outletId);
+  }, [outlets, outletsStatus]);
   const selectableKeys = useMemo(
     () => items.flatMap((item) => {
       const activity = activities.find((candidate) => candidate.id === item.activityId);
       if (!activity) return [];
+      if (isOutletClosed(activity, item)) return [];
       if (activity.categorySlug === "accommodation" && !item.stayDetails) return [];
       if (!resolveCartLinePrice(activity, item, { now: new Date(), productIds: items.map(line => line.activityId) }).available) return [];
-      const stockLimit = !activity.requiresBooking ? getSelectedOutletStock(activity, item.outletId ?? activity.outletId) : undefined;
+      const stockLimit = !activity.requiresBooking ? getSelectedOutletStock(activity, item.outletId ?? activity.outletId, item.variantId) : undefined;
       const slot = item.slotId ? slotsById.get(item.slotId) : undefined;
       const availability = getCartLineAvailability({
         slotId: item.slotId,
@@ -141,7 +150,7 @@ export default function CartPage() {
       });
       return availability.available ? [cartItemKey(item)] : [];
     }),
-    [activities, bookingSlotsStatus, items, slotsById],
+    [activities, bookingSlotsStatus, isOutletClosed, items, slotsById],
   );
   const selectedSelectableCount = selectableKeys.filter((key) => selectedKeys.has(key)).length;
   const allSelected = selectableKeys.length > 0 && selectedSelectableCount === selectableKeys.length;
@@ -152,20 +161,23 @@ export default function CartPage() {
     items.forEach((item, index) => {
       const activity = activities.find((candidate) => candidate.id === item.activityId);
       const outlet = activity && outlets.get(item.outletId ?? activity.outletId);
-      const vendorId = activity ? activity.vendorId ?? outlet?.vendorId ?? "" : UNAVAILABLE_GROUP;
+      const vendorId = activity && !isOutletClosed(activity, item) ? activity.vendorId ?? outlet?.vendorId ?? "" : UNAVAILABLE_GROUP;
       const group = groups.get(vendorId) ?? { vendorId, rows: [] };
       group.vendorName ??= outlet?.vendorName;
       group.rows.push({ item, index, activity });
       groups.set(vendorId, group);
     });
     return [...groups.values()].sort((a, b) => Number(a.vendorId === UNAVAILABLE_GROUP) - Number(b.vendorId === UNAVAILABLE_GROUP));
-  }, [items, activities, outlets]);
+  }, [items, activities, isOutletClosed, outlets]);
 
   const unavailableKeys = useMemo(() => {
     if (!activitiesReady || activitiesFailed) return [];
-    const activeIds = new Set(activities.map((activity) => activity.id));
-    return items.filter((item) => !activeIds.has(item.activityId)).map(cartItemKey);
-  }, [activities, activitiesFailed, activitiesReady, items]);
+    const byId = new Map(activities.map((activity) => [activity.id, activity]));
+    return items.filter((item) => {
+      const activity = byId.get(item.activityId);
+      return !activity || isOutletClosed(activity, item);
+    }).map(cartItemKey);
+  }, [activities, activitiesFailed, activitiesReady, isOutletClosed, items]);
 
   const voucherItems = useMemo(
     () => !activitiesReady || bookingSlotsStatus !== "loaded" ? [] : items
@@ -190,12 +202,12 @@ export default function CartPage() {
   const scopeLabel = (voucher: Voucher) => resolveVoucherScopeLabel(voucher, outlets, activities, tCustomer);
 
   useEffect(() => {
-    if (!activitiesReady || bookingSlotsStatus === "loading") return;
+    if (!activitiesReady || bookingSlotsStatus === "loading" || outletsStatus === "loading") return;
     const selectableSet = new Set(selectableKeys);
     selectedKeys.forEach((key) => {
       if (!selectableSet.has(key)) toggleSelected(key);
     });
-  }, [activitiesReady, bookingSlotsStatus, selectableKeys, selectedKeys, toggleSelected]);
+  }, [activitiesReady, bookingSlotsStatus, outletsStatus, selectableKeys, selectedKeys, toggleSelected]);
 
   const stayInfoItem = stayInfoIndex === null ? null : items[stayInfoIndex] ?? null;
   const stayInfoActivity = stayInfoItem ? activities.find((activity) => activity.id === stayInfoItem.activityId) : undefined;
@@ -399,16 +411,16 @@ export default function CartPage() {
                       )}
                     </header>
                     <div className="divide-y divide-border">
-                      {group.rows.map(({ item, index }) => {
+                      {group.rows.map(({ item, index, activity }) => {
                         const key = cartItemKey(item);
                         return (
                           <div key={key} className="flex items-center justify-between gap-4 bg-muted px-3 py-4 lg:px-5">
                             <div className="min-w-0">
                               <p className="text-sm font-semibold text-foreground">
-                                {tCustomer(activitiesFailed ? "ui.cart.availabilityLoadError" : "ui.cart.unavailableProduct")}
+                                {activity?.name ?? tCustomer(activitiesFailed ? "ui.cart.availabilityLoadError" : "ui.cart.unavailableProduct")}
                               </p>
                               <p className="mt-0.5 text-xs text-muted-foreground">
-                                {tCustomer(activitiesFailed ? "ui.cart.availabilityLoadHelp" : "ui.cart.unavailableProductHelp")}
+                                {tCustomer(activity ? "ui.cart.outletClosed" : activitiesFailed ? "ui.cart.availabilityLoadHelp" : "ui.cart.unavailableProductHelp")}
                               </p>
                             </div>
                             {activitiesFailed ? (
@@ -518,7 +530,7 @@ export default function CartPage() {
               )}
               <div><dt className="text-xs text-muted-foreground">{tCustomer("ui.property.primaryGuestName")}</dt><dd className="mt-0.5 font-semibold text-foreground">{stayInfoDetails.primaryGuestName}</dd></div>
               <div><dt className="text-xs text-muted-foreground">{tCustomer("ui.property.adults")}</dt><dd className="mt-0.5 font-semibold text-foreground">{stayInfoDetails.adults}</dd></div>
-              <div><dt className="text-xs text-muted-foreground">{tCustomer("ui.property.estimatedArrival")}</dt><dd className="mt-0.5 font-semibold text-foreground">{tCustomer(`ui.property.arrivalLabels.${stayInfoDetails.estimatedArrival}`)}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">{tCustomer("ui.property.estimatedArrival")}</dt><dd className="mt-0.5 font-semibold text-foreground">{tCustomer(`ui.property.arrivalLabels.${stayInfoDetails.estimatedArrival}`, { nsSeparator: false })}</dd></div>
               {stayInfoDetails.additionalGuestNames?.length ? <div><dt className="text-xs text-muted-foreground">{tCustomer("ui.property.additionalGuests")}</dt><dd className="mt-0.5 font-semibold text-foreground">{stayInfoDetails.additionalGuestNames.join(", ")}</dd></div> : null}
               {stayInfoDetails.specialRequest && <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">{tCustomer("ui.property.specialRequest")}</dt><dd className="mt-0.5 whitespace-pre-wrap font-medium text-foreground">{stayInfoDetails.specialRequest}</dd></div>}
             </dl>

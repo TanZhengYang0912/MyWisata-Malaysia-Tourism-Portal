@@ -6,9 +6,12 @@
    class — this also activates every dark: class already written elsewhere
    in the app (e.g. components/ui/badge.tsx's status colors), which until
    now only ever responded to the OS scheme, never a manual toggle. */
-@variant dark (&:where(.dark, .dark *));
+/* .theme-light keeps its content light in dark mode: shops design their page for a light canvas. */
+@variant dark (&:where(.dark, .dark *):not(:where(.theme-light, .theme-light *)));
 
-:root {
+:root,
+.dark .theme-light {
+  color-scheme: light;
   /* Pages, cards and popovers share the very light blue (2026-11-16). No pure-white surfaces anywhere. */
   --background: #f7faff;
   --foreground: #0f172a;
@@ -1369,6 +1372,8 @@ body {
 /* Home (approved B2, D7): while the hero photo is behind the sticky customer header (HomeEventHero sets
    data-header-over), the header is clear with white content and the white logos; past the hero it is the usual header.
    Open menus and the preferences panel ([role="menu"], [role="dialog"]) keep their normal look. */
+.dark .customer-portal > [data-customer-header] [data-logo-tone="navy"] { opacity: 0; }
+.dark .customer-portal > [data-customer-header] [data-logo-tone="white"] { opacity: 1; }
 .customer-portal:has([data-home-reveal]) > [data-customer-header] {
   transition: background-color .25s ease, border-color .25s ease, backdrop-filter .25s ease;
 }
@@ -3615,5 +3620,12 @@ body:has([data-vp-material="solid"]) [data-vp-filter-sheet] .vp-filter-footer {
 
   body:has([data-buy-bar] :is([role="status"], [role="alert"])) [data-chat-widget] {
     bottom: calc(133px + env(safe-area-inset-bottom));
+  }
+}
+
+/* The cart's checkout bar stays fixed up to the desktop breakpoint, so the chat button moves above it on tablets too. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  body:has([data-buy-bar="wide"]) [data-chat-widget] {
+    bottom: calc(85px + env(safe-area-inset-bottom));
   }
 }

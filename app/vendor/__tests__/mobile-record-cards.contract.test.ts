@@ -59,7 +59,7 @@ describe('vendor mobile record lists and outlet cards', () => {
       expect(source.includes(marker), `${filePath} should contain ${marker}`).toBe(true);
       expect(source.includes('sm:grid-cols-2'), `${filePath} should use sm:grid-cols-2`).toBe(true);
       expect(source.includes('xl:hidden'), `${filePath} should hide cards at xl`).toBe(true);
-      expect(source.includes('xl:block'), `${filePath} should show desktop layout at xl`).toBe(true);
+      expect(/xl:(block|grid)\b/.test(source), `${filePath} should show desktop layout at xl`).toBe(true);
     }
   });
 

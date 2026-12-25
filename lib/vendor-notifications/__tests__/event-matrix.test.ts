@@ -24,16 +24,23 @@ describe('vendor notification event matrix', () => {
   it('requires producer routes to call the scoped emitter after a mutation', () => {
     const producers = [
       'app/api/dev/simulate-purchase/route.ts',
-      'app/api/orders/[orderId]/refund/route.ts',
+      'lib/vendor-notifications/order-refund.ts',
       'app/api/vendors/[vendorId]/orders/[orderItemId]/fulfil/route.ts',
       'app/api/admin/vendors/[id]/approve/route.ts',
       'app/api/admin/vendors/[id]/suspend/route.ts',
-      'app/api/vendors/[vendorId]/outlet-managers/route.ts',
-      'app/api/vendors/[vendorId]/outlet-managers/[outletId]/route.ts',
+      'lib/vendor-notifications/manager-assignment.ts',
+      'lib/vendor-notifications/outlet-status.ts',
       'app/api/stripe/connect-webhook/route.ts',
     ];
     for (const path of producers) {
       expect(read(path), path).toContain('emitVendorNotification');
+    }
+    for (const path of ['app/api/vendors/[vendorId]/outlet-managers/route.ts', 'app/api/outlet-manager-invitations/[token]/route.ts']) {
+      expect(read(path), path).toContain('notifyManagerAssigned(');
+    }
+    expect(read('app/api/vendors/[vendorId]/outlet-managers/[outletId]/route.ts')).toContain('notifyManagerRemoved(');
+    for (const path of ['app/api/orders/[orderId]/refund/route.ts', 'app/api/admin/refunds/[refundId]/route.ts']) {
+      expect(read(path), path).toContain('notifyOrderRefund(');
     }
     const catalogueReview = read('app/api/admin/catalogue/reviews/route.ts');
     expect(catalogueReview).toContain('review_catalogue_item');
@@ -58,8 +65,10 @@ describe('vendor notification event matrix', () => {
     expect(reschedule).toContain('emitVendorNotification');
     const revoke = read('app/api/vendors/[vendorId]/outlet-managers/[outletId]/route.ts');
     expect(revoke).toContain("db.rpc('remove_existing_outlet_manager'");
-    expect(revoke.indexOf("data.outcome !== 'removed'")).toBeLessThan(revoke.indexOf('void emitVendorNotification'));
-    expect(revoke).toContain('recipientOverrides');
+    expect(revoke.indexOf("data.outcome !== 'removed'")).toBeLessThan(revoke.indexOf('void notifyManagerRemoved'));
+    const managerNoticeSource = read('lib/vendor-notifications/manager-assignment.ts');
+    expect(managerNoticeSource).toContain('audience_role: null');
+    expect(managerNoticeSource).toContain('enqueueVendorEmail');
     expect(read('app/api/vendors/[vendorId]/batch/route.ts')).toContain('if (batchFailed(result)) return');
   });
 

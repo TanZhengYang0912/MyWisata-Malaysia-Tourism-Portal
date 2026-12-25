@@ -77,6 +77,8 @@ export async function POST(request: Request) {
         eventKey: `wallet_adjustment:${String(adjustment.transaction_id ?? parsed.data.userId)}`,
         reference: String(adjustment.transaction_id ?? 'wallet-adjustment'),
         amountRm: parsed.data.amountSen / 100,
+        amountSign: parsed.data.direction === 'debit' ? '-' : '+',
+        reason: validated.data.reason,
       });
     } catch (emailError) {
       console.error('[wallet-adjustment] email enqueue failed:', emailError);

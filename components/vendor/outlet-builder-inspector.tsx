@@ -2,12 +2,14 @@
 
 import NextImage from "next/image";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useStudioLabel } from "@/lib/vendor/studio-labels";
 import { GalleryAddIcon } from "@solar-icons/react/linear/gallery-add";
 import { StarIcon } from "@solar-icons/react/linear/star";
 import { TrashBinTrashIcon } from "@solar-icons/react/linear/trash-bin-trash";
 import { AddCircleIcon } from "@solar-icons/react/linear/add-circle";
+import { isBrokenOutletLink, normalizeOutletLink } from "@/lib/vendor/outlet-link";
 import type {
   BlockHeightMode,
   BlockPaddingSize,
@@ -316,6 +318,46 @@ const OVERRIDE_FIELDS: Partial<
   review_highlight: [{ key: "review", label: "Review quote" }],
 };
 
+function LinkField({
+  label,
+  value,
+  onChange,
+  onCommitEnd,
+  placeholder,
+}: {
+  label: string;
+  value?: string;
+  onChange: (value: string) => void;
+  onCommitEnd?: () => void;
+  placeholder: string;
+}) {
+  const { t } = useTranslation("vendor");
+  const errorId = useId();
+  const [editing, setEditing] = useState(false);
+  const isBroken = !editing && isBrokenOutletLink(value);
+  return (
+    <label className="block space-y-1 text-xs font-medium text-[#374151] dark:text-foreground">
+      <span>{label}</span>
+      <input
+        value={value || ""}
+        onChange={(event) => onChange(event.target.value)}
+        onFocus={() => setEditing(true)}
+        onBlur={() => {
+          setEditing(false);
+          const link = normalizeOutletLink(value);
+          if (link && link !== value) onChange(link);
+          onCommitEnd?.();
+        }}
+        placeholder={placeholder}
+        aria-invalid={isBroken || undefined}
+        aria-describedby={isBroken ? errorId : undefined}
+        className="studio-input"
+      />
+      {isBroken && <span id={errorId} role="alert" className="block text-destructive">{t("builder.inspector.linkInvalid")}</span>}
+    </label>
+  );
+}
+
 export default function OutletBuilderInspector({
   block,
   blocks,
@@ -342,6 +384,7 @@ export default function OutletBuilderInspector({
   outlet,
 }: Props) {
   const { t } = useTranslation(["vendor", "customer"]);
+  const label = useStudioLabel();
   const [inspectorTab, setInspectorTab] = useState<"content" | "style">("content");
 
   const productGroups = Array.from(
@@ -419,7 +462,7 @@ export default function OutletBuilderInspector({
                   className="flex h-8 w-full items-center justify-between rounded-lg px-2 text-left text-xs text-[#374151] dark:text-foreground hover:bg-[#F3F5F8] dark:hover:bg-secondary"
                 >
                   <span className="truncate">
-                    {item.title?.trim() || getBuilderBlockLabel(item.type)}
+                    {item.title?.trim() || label(getBuilderBlockLabel(item.type))}
                   </span>
                   <span className="shrink-0 font-mono text-[10px] tabular-nums text-[#9CA3AF]">
                     {item.colSpan ?? item.w}c
@@ -497,7 +540,7 @@ export default function OutletBuilderInspector({
                   inspectorTab === tab ? "text-[#0F1B4C]" : "text-[#6B7280] dark:text-muted-foreground hover:text-[#111827] dark:hover:text-foreground"
                 }`}
               >
-                {tab}
+                {label(tab)}
                 {inspectorTab === tab && (
                   <span className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[#0F1B4C]" />
                 )}
@@ -580,13 +623,13 @@ export default function OutletBuilderInspector({
                   className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-[#D1D5DB] dark:border-border bg-white dark:bg-card px-3 text-xs font-semibold text-[#0F1B4C] transition hover:border-[#0F1B4C] hover:bg-[#F3F5F8] dark:hover:bg-secondary"
                 >
                   <GalleryAddIcon size={15} aria-hidden="true" />
-                  {hero.imageUrl ? "Change photo (Shop library)" : "Choose from Shop library"}
+                  {label(hero.imageUrl ? "Change photo (Shop library)" : "Choose from Shop library")}
                 </button>
                 <label className="block space-y-1 text-[11px] font-medium text-[#6B7280] dark:text-muted-foreground">
                   <span>{t("builder.inspector.imageUrl")}</span>
                   <input
                     value={hero.imageUrl || ""}
-                    onChange={(event) => onUpdateHero({ imageUrl: event.target.value })}
+                    onChange={(event) => onUpdateHero({ imageUrl: event.target.value, assetId: undefined })}
                     onBlur={onCommitEnd}
                     placeholder={t("builder.inspector.imageUrlPlaceholder")}
                     className="studio-input"
@@ -605,16 +648,13 @@ export default function OutletBuilderInspector({
                     className="studio-input"
                   />
                 </label>
-                <label className="block space-y-1 text-xs font-medium text-[#374151] dark:text-foreground">
-                  <span>{t("builder.inspector.buttonLink")}</span>
-                  <input
-                    value={hero.buttonLink || ""}
-                    onChange={(event) => onUpdateHero({ buttonLink: event.target.value })}
-                    onBlur={onCommitEnd}
-                    placeholder={t("studio.inspector.featuredProductsAnchorPlaceholder")}
-                    className="studio-input"
-                  />
-                </label>
+                <LinkField
+                  label={t("builder.inspector.buttonLink")}
+                  value={hero.buttonLink}
+                  onChange={(buttonLink) => onUpdateHero({ buttonLink })}
+                  onCommitEnd={onCommitEnd}
+                  placeholder={t("studio.inspector.featuredProductsAnchorPlaceholder")}
+                />
               </div>
             </>
           ) : (
@@ -635,7 +675,7 @@ export default function OutletBuilderInspector({
                           : "text-[#6B7280] dark:text-muted-foreground"
                       }`}
                     >
-                      {align}
+                      {label(align)}
                     </button>
                   ))}
                 </div>
@@ -752,7 +792,7 @@ export default function OutletBuilderInspector({
           {t("studio.inspector.selectedBlock")}
         </p>
         <p className="mt-0.5 text-sm font-semibold text-[#111827] dark:text-foreground">
-          {getBuilderBlockLabel(block.type)}
+          {label(getBuilderBlockLabel(block.type))}
         </p>
         <div className="mt-2 grid grid-cols-2 gap-2">
           {(["content", "style"] as const).map((tab) => (
@@ -766,7 +806,7 @@ export default function OutletBuilderInspector({
                   : "text-[#6B7280] dark:text-muted-foreground hover:text-[#111827] dark:hover:text-foreground"
               }`}
             >
-              {tab}
+              {label(tab)}
               {inspectorTab === tab && (
                 <span className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[#0F1B4C]" />
               )}
@@ -865,9 +905,9 @@ export default function OutletBuilderInspector({
                   className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-[#D1D5DB] dark:border-border bg-white dark:bg-card px-3 text-xs font-semibold text-[#0F1B4C] transition hover:border-[#0F1B4C] hover:bg-[#F3F5F8] dark:hover:bg-secondary"
                 >
                   <GalleryAddIcon size={15} aria-hidden="true" />
-                  {block.imageUrl || block.image
+                  {label(block.imageUrl || block.image
                     ? "Change photo (Shop library)"
-                    : "Choose from Shop library"}
+                    : "Choose from Shop library")}
                 </button>
                 <label className="block space-y-1 text-[11px] font-medium text-[#6B7280] dark:text-muted-foreground">
                   <span>{t("builder.inspector.imageUrl")}</span>
@@ -889,16 +929,13 @@ export default function OutletBuilderInspector({
 
             {/* Short Video Embed */}
             {block.type === "video_embed" && (
-              <label className="block space-y-1 text-xs font-medium text-[#374151] dark:text-foreground">
-                <span>{t("studio.inspector.videoUrlLabel")}</span>
-                <input
-                  value={block.videoUrl || ""}
-                  onChange={(event) => update("videoUrl", event.target.value)}
-                  onBlur={onCommitEnd}
-                  placeholder="https://www.youtube.com/watch?v=..."
-                  className="studio-input"
-                />
-              </label>
+              <LinkField
+                label={t("studio.inspector.videoUrlLabel")}
+                value={block.videoUrl}
+                onChange={(videoUrl) => update("videoUrl", videoUrl)}
+                onCommitEnd={onCommitEnd}
+                placeholder="https://www.youtube.com/watch?v=..."
+              />
             )}
 
             {/* Voucher Banner Fields */}
@@ -942,16 +979,13 @@ export default function OutletBuilderInspector({
                     />
                   </label>
                 )}
-                <label className="block space-y-1 text-xs font-medium text-[#374151] dark:text-foreground">
-                  <span>{t("builder.inspector.buttonLink")}</span>
-                  <input
-                    value={block.buttonLink || ""}
-                    onChange={(event) => update("buttonLink", event.target.value)}
-                    onBlur={onCommitEnd}
-                    placeholder={t("studio.inspector.featuredProductsAnchorPlaceholder")}
-                    className="studio-input"
-                  />
-                </label>
+                <LinkField
+                  label={t("builder.inspector.buttonLink")}
+                  value={block.buttonLink}
+                  onChange={(buttonLink) => update("buttonLink", buttonLink)}
+                  onCommitEnd={onCommitEnd}
+                  placeholder={t("studio.inspector.featuredProductsAnchorPlaceholder")}
+                />
               </div>
             )}
 
@@ -1051,7 +1085,7 @@ export default function OutletBuilderInspector({
                             : "text-[#6B7280] dark:text-muted-foreground"
                         }`}
                       >
-                        {mode.label}
+                        {label(mode.label)}
                       </button>
                     ))}
                   </div>
@@ -1196,7 +1230,7 @@ export default function OutletBuilderInspector({
                               : "text-[#6B7280] dark:text-muted-foreground"
                           }`}
                         >
-                          {mode}
+                          {label(mode)}
                         </button>
                       ),
                     )}
@@ -1375,7 +1409,7 @@ export default function OutletBuilderInspector({
             )}
 
             {/* Live Data Copy Overrides */}
-            {OVERRIDE_FIELDS[block.type]?.map(({ key, label }) => {
+            {OVERRIDE_FIELDS[block.type]?.map(({ key, label: fieldName }) => {
               const live = resolveBlockContent({}, outlet, {
                 scheduleUnavailable: t("customer:ui.outlet.scheduleBeforeBooking"),
                 closed: t("customer:ui.outlet.closed"),
@@ -1387,7 +1421,7 @@ export default function OutletBuilderInspector({
               return (
                 <div key={key} className="space-y-1 border-t border-[#EEF0F4] dark:border-border pt-3.5">
                   <label className="block space-y-1 text-xs font-medium text-[#374151] dark:text-foreground">
-                    <span>{t("studio.inspector.customizeDisplayCopy")} {label}</span>
+                    <span>{t("studio.inspector.customizeDisplayCopy")} {label(fieldName)}</span>
                     <input
                       value={block.overrides?.[key] || ""}
                       placeholder={live || t("builder.inspector.notSetOnOutlet")}
@@ -1442,7 +1476,7 @@ export default function OutletBuilderInspector({
                 <div className="mb-1.5 flex items-center justify-between text-xs font-medium text-[#374151] dark:text-foreground">
                   <span>{t("studio.inspector.width")}</span>
                   <span className="font-mono text-[11px] tabular-nums text-[#6B7280] dark:text-muted-foreground">
-                    {effectiveColSpan} / 12 cols
+                    {effectiveColSpan} / {label("12 cols")}
                   </span>
                 </div>
                 <div className="grid grid-cols-5 gap-1 rounded-lg bg-[#F3F5F8] dark:bg-secondary p-1">
@@ -1465,7 +1499,7 @@ export default function OutletBuilderInspector({
                               : "text-[#4B5563] dark:text-muted-foreground hover:text-[#111827] dark:hover:text-foreground"
                         }`}
                       >
-                        {preset.shortLabel}
+                        {label(preset.shortLabel)}
                       </button>
                     );
                   })}
@@ -1491,7 +1525,7 @@ export default function OutletBuilderInspector({
                               : "text-[#4B5563] dark:text-muted-foreground"
                           }`}
                         >
-                          {ratio === "auto" ? "Auto" : ratio}
+                          {ratio === "auto" ? label("Auto") : ratio}
                         </button>
                       ))}
                     </div>
@@ -1537,7 +1571,7 @@ export default function OutletBuilderInspector({
                                 : "text-[#6B7280] dark:text-muted-foreground"
                             }`}
                           >
-                            {mode}
+                            {label(mode)}
                           </button>
                         ),
                       )}
@@ -1620,7 +1654,7 @@ export default function OutletBuilderInspector({
                         : "bg-[#F3F5F8] dark:bg-secondary text-[#374151] dark:text-foreground"
                     }`}
                   >
-                    {contrastSurface === "dark" ? "Dark surface · White text" : "Light surface"}
+                    {label(contrastSurface === "dark" ? "Dark surface · White text" : "Light surface")}
                   </span>
                 </div>
 
@@ -1638,7 +1672,7 @@ export default function OutletBuilderInspector({
                             : "text-[#6B7280] dark:text-muted-foreground"
                         }`}
                       >
-                        {mode}
+                        {label(mode)}
                       </button>
                     ),
                   )}
@@ -1691,7 +1725,7 @@ export default function OutletBuilderInspector({
                             }}
                           >
                             <span className="truncate rounded bg-white/80 px-1 text-[9px] font-semibold text-[#111827] dark:text-foreground">
-                              {preset.label}
+                              {label(preset.label)}
                             </span>
                           </button>
                         );
@@ -1771,9 +1805,9 @@ export default function OutletBuilderInspector({
                       className="flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-[#D1D5DB] dark:border-border bg-white dark:bg-card px-3 text-xs font-semibold text-[#0F1B4C] transition hover:border-[#0F1B4C]"
                     >
                       <GalleryAddIcon size={14} aria-hidden="true" />
-                      {surface.photoUrl
+                      {label(surface.photoUrl
                         ? "Change background photo"
-                        : "Choose background photo"}
+                        : "Choose background photo")}
                     </button>
 
                     <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#F3F5F8] dark:bg-secondary p-1">
@@ -1793,7 +1827,7 @@ export default function OutletBuilderInspector({
                               : "text-[#6B7280] dark:text-muted-foreground"
                           }`}
                         >
-                          {fit.label}
+                          {label(fit.label)}
                         </button>
                       ))}
                     </div>
@@ -1832,7 +1866,7 @@ export default function OutletBuilderInspector({
                                   : "text-[#6B7280] dark:text-muted-foreground"
                               }`}
                             >
-                              {overlay}
+                              {label(overlay)}
                             </button>
                           ),
                         )}
@@ -1886,7 +1920,7 @@ export default function OutletBuilderInspector({
                                 : "text-[#6B7280] dark:text-muted-foreground"
                             }`}
                           >
-                            {framing}
+                            {label(framing)}
                           </button>
                         ),
                       )}
@@ -1911,7 +1945,7 @@ export default function OutletBuilderInspector({
                                   : "text-[#6B7280] dark:text-muted-foreground"
                               }`}
                             >
-                              {style}
+                              {label(style)}
                             </button>
                           ),
                         )}
@@ -1951,7 +1985,7 @@ export default function OutletBuilderInspector({
                           : "text-[#6B7280] dark:text-muted-foreground"
                       }`}
                     >
-                      {opt.label}
+                      {label(opt.label)}
                     </button>
                   ))}
                 </div>

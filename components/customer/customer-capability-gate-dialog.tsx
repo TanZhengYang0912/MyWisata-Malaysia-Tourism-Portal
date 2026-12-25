@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -14,11 +14,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { guestLoginHref, postLoginPath } from "@/lib/auth/guest-mode";
-import type {
-  CustomerCapability,
-  CustomerCapabilityBlocker,
-  CustomerCapabilityDecision,
+import {
+  CUSTOMER_CAPABILITY,
+  signInRequired,
+  type CustomerCapability,
+  type CustomerCapabilityBlocker,
+  type CustomerCapabilityDecision,
 } from "@/lib/auth/customer-capabilities";
+import { onSessionEnded } from "@/lib/auth/session-ended";
 
 export type CustomerCapabilityGateRequest = {
   capability: CustomerCapability;
@@ -119,6 +122,11 @@ export function CustomerCapabilityGateProvider({ children }: { children: React.R
     setRequest(nextRequest);
   }, []);
   const value = useMemo(() => ({ showCapabilityGate }), [showCapabilityGate]);
+  useEffect(() => onSessionEnded(() => setRequest({
+    capability: CUSTOMER_CAPABILITY.ACCOUNT_MUTATION,
+    decision: signInRequired(),
+    nextPath: window.location.pathname + window.location.search,
+  })), []);
 
   const blockerCode = request?.decision.blockerCode;
   const copyKey = blockerCode ? capabilityGateCopyKey(blockerCode) : null;

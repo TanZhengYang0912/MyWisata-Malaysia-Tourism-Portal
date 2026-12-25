@@ -3,9 +3,10 @@
 // POST /api/vouchers/validate
 
 import { createClient } from '@/lib/supabase/server';
+import { createServiceClient } from '@/lib/supabase/service';
 import { parseBody, apiFail, apiOk } from '@/lib/validation/schemas';
 import { voucherValidateSchema } from '@/lib/validation/vendor-schemas';
-import { hasValidVoucherTerms } from '@/backend/core/helpers';
+import { bogoFreeQuantity, hasValidVoucherTerms } from '@/backend/core/helpers';
 import { applyPercent, roundRM } from '@/lib/money';
 import { formatMYR } from '@/lib/i18n/format';
 import type { VoucherProblemCode } from '@/backend/core/types';
@@ -33,6 +34,8 @@ export async function POST(request: Request) {
 
   async function recordEvent(eventType: 'viewed' | 'entered' | 'apply_success' | 'apply_failed', metadata: Record<string, unknown> = {}) {
     if (!user) return;
+    // Only the server may write these: they are the shop's voucher figures.
+    const events = createServiceClient().from('voucher_events');
     // The cart re-checks every candidate voucher whenever its total or
     // selection changes, so a "view" per check inflated vendor analytics.
     // Count one view per customer per voucher per Malaysian calendar day.
@@ -43,11 +46,11 @@ export async function POST(request: Request) {
       const MYT_OFFSET_MS = 8 * 60 * 60 * 1000; // Malaysia has no daylight saving.
       const DAY_MS = 24 * 60 * 60 * 1000;
       const since = new Date(Math.floor((Date.now() + MYT_OFFSET_MS) / DAY_MS) * DAY_MS - MYT_OFFSET_MS).toISOString();
-      const { data: seen } = await supabase.from('voucher_events').select('id')
+      const { data: seen } = await events.select('id')
         .eq('voucher_id', voucher.id).eq('user_id', user.id).eq('event_type', 'viewed').gte('created_at', since).limit(1);
       if (seen?.length) return;
     }
-    await supabase.from('voucher_events').insert({ voucher_id: voucher.id, user_id: user.id, event_type: eventType, metadata });
+    await events.insert({ voucher_id: voucher.id, user_id: user.id, event_type: eventType, metadata });
   }
 
   async function invalid(reason: string, reasonCode: VoucherProblemCode = 'unavailable') {
@@ -163,8 +166,9 @@ export async function POST(request: Request) {
       return invalid('Add the eligible product to your cart to use this voucher', 'noItems');
     }
     discountAmount = Math.min(eligibleSubtotal, verifiedItems.reduce((sum, eligible) => (
-      sum + Math.floor(eligible.quantity / buyQuantity) * freeQuantity * eligible.unitPrice
+      sum + bogoFreeQuantity(eligible.quantity, buyQuantity, freeQuantity) * eligible.unitPrice
     ), 0));
+    if (discountAmount <= 0 && eligibleSubtotal > 0) return invalid(`Add at least ${buyQuantity + freeQuantity} of the same item to use this voucher`, 'needMore');
   } else if (voucher.voucher_type === 'percent') {
     discountAmount = applyPercent(eligibleSubtotal, voucher.discount_value);
   } else {

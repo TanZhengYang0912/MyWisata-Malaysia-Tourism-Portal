@@ -371,6 +371,7 @@ export function ShareButton({ shareType, contentId, title, slug, compact = false
           onClick={handleShare}
           disabled={status === "working"}
           title={t("share.actions.share")}
+          aria-label={t("share.actions.shareTitle", { title })}
         >
           <Share2 size={18} />
         </Button>

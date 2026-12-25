@@ -47,8 +47,8 @@ export function CityAutocomplete({ value, cityId, countryCode, onChange, error =
         const body = await response.json() as { data?: CitySuggestion[] };
         if (generation !== requestGeneration.current) return;
         setSuggestions((body.data ?? []).slice(0, 5));
+        // Typing already opened the list; a value that was filled in beforehand must not pop it open.
         setActiveIndex(0);
-        setOpen(true);
         setSearchState("done");
       } catch {
         if (controller.signal.aborted || generation !== requestGeneration.current) return;

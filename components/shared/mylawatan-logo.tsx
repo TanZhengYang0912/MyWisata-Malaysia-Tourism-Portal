@@ -40,6 +40,7 @@ export function MyLawatanLogo({
 }: MyLawatanLogoProps) {
   // Two artworks, both cropped tight: the horizontal lockup (1880 x 271, ~6.94:1) from `sm` up, and the
   // stacked two-line lockup (1009 x 331, ~3.05:1) on phones, where the horizontal one would be unreadably small.
+  // Each has a white twin for dark mode; the hidden ones are lazy, so they are not downloaded.
   // `markSize` is the target height; each image only sets its width and scales down to fit a narrower slot.
   const renderedHeight = height ?? markSize;
   const wideWidth = width ?? Math.round(renderedHeight * (1880 / 271));
@@ -60,7 +61,18 @@ export function MyLawatanLogo({
         sizes={`${stackedWidth}px`}
         quality={90}
         priority={priority}
-        className="block h-auto max-w-full sm:hidden"
+        className="block h-auto max-w-full sm:hidden dark:hidden"
+        style={{ width: `${stackedWidth}px` }}
+      />
+      <Image
+        src="/branding/mylawatan-logo-stacked-white.png"
+        alt=""
+        aria-hidden="true"
+        width={1009}
+        height={331}
+        sizes={`${stackedWidth}px`}
+        quality={90}
+        className="hidden h-auto max-w-full dark:block dark:sm:hidden"
         style={{ width: `${stackedWidth}px` }}
       />
       <Image
@@ -71,7 +83,18 @@ export function MyLawatanLogo({
         sizes={`${wideWidth}px`}
         quality={90}
         priority={priority}
-        className="hidden h-auto max-w-full sm:block"
+        className="hidden h-auto max-w-full sm:block dark:sm:hidden"
+        style={{ width: `${wideWidth}px` }}
+      />
+      <Image
+        src="/branding/mylawatan-logo-transparent-white.png"
+        alt=""
+        aria-hidden="true"
+        width={1880}
+        height={271}
+        sizes={`${wideWidth}px`}
+        quality={90}
+        className="hidden h-auto max-w-full dark:sm:block"
         style={{ width: `${wideWidth}px` }}
       />
     </span>

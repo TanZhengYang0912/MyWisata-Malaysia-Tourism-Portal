@@ -10,12 +10,14 @@ describe("vendor food fulfilment entrypoints", () => {
     expect(source).toContain("products(product_type,requires_booking,categories(slug))");
     expect(source).toContain("canUseGenericFoodFulfilment");
     expect(source).toContain("FOOD_QR_REQUIRED");
+    expect(source).toContain("CHECK_IN_REQUIRED");
     expect(source).toContain(".in('fulfil_status', allowedCurrentStatuses)");
   });
 
   it("filters food items without scans out of generic batch fulfilment", () => {
     const source = read("app/api/vendors/[vendorId]/batch/route.ts");
-    expect(source).toContain("food_qr_scanned_at,retail_qr_scanned_at,event_location_id,event_listing_id,slot_starts_at,products(requires_booking,product_type,categories(slug)),orders!inner(status)");
+    expect(source).toContain("food_qr_scanned_at,retail_qr_scanned_at,event_location_id,event_listing_id,slot_starts_at,products(requires_booking,product_type,categories(slug)),bookings(status),orders!inner(status)");
+    expect(source).toContain("awaitsCheckIn: hasOpenBooking(item.bookings)");
     expect(source).toContain("canUseGenericFoodFulfilment");
     expect(source).toContain("allowedByFulfilmentPath");
   });

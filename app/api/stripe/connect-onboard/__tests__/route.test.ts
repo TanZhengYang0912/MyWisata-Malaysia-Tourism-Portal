@@ -109,7 +109,7 @@ describe('POST /api/stripe/connect-onboard', () => {
     mocks.accountLinksCreate.mockResolvedValue({ url: 'https://connect.stripe.test/onboarding' });
   });
 
-  it('creates a transfer-only payout account and never enables payouts locally', async () => {
+  it('requests the pair of capabilities Stripe requires in Malaysia and never enables payouts locally', async () => {
     const response = await POST(request());
 
     expect(response.status).toBe(200);
@@ -117,6 +117,7 @@ describe('POST /api/stripe/connect-onboard', () => {
     expect(mocks.accountsCreate).toHaveBeenCalledWith(expect.objectContaining({
       country: 'MY',
       capabilities: {
+        card_payments: { requested: true },
         transfers: { requested: true },
       },
       controller: {
@@ -125,7 +126,7 @@ describe('POST /api/stripe/connect-onboard', () => {
         requirement_collection: 'stripe',
         stripe_dashboard: { type: 'full' },
       },
-    }));
+    }), { idempotencyKey: expect.stringMatching(/^connect-account-[0-9a-f]{64}$/) });
     expect(mocks.update).toHaveBeenCalledWith({
       stripe_connect_account_id: 'acct_real_test123',
       stripe_payouts_enabled: false,
@@ -135,9 +136,6 @@ describe('POST /api/stripe/connect-onboard', () => {
     expect(mocks.update).not.toHaveBeenCalledWith(
       expect.objectContaining({ stripe_payouts_enabled: true }),
     );
-    expect(mocks.accountsCreate).not.toHaveBeenCalledWith(expect.objectContaining({
-      capabilities: expect.objectContaining({ card_payments: expect.anything() }),
-    }));
     expect(mocks.accountLinksCreate).toHaveBeenCalledWith(expect.objectContaining({
       collection_options: {
         fields: 'currently_due',

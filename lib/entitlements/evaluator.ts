@@ -1,5 +1,6 @@
 import {
   hasEligibleCustomerRole,
+  hasOwnWalletRole,
   hasWithdrawalApprovalRole,
   QUALIFICATION_PATH,
 } from "@/lib/entitlements/facts";
@@ -111,7 +112,10 @@ export function hardGuardDecision(
   }
 
   if (KYC_CAPABILITIES.has(capability)) {
-    if (!hasEligibleCustomerRole(facts)) {
+    const hasRole = capability === "wallet.request_withdrawal"
+      ? hasOwnWalletRole(facts)
+      : hasEligibleCustomerRole(facts);
+    if (!hasRole) {
       return denied(capability, "ENTITLEMENT_DENIED");
     }
     return kycBlocker(facts, capability);

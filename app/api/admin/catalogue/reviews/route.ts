@@ -1,9 +1,11 @@
 import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
 import { contentReviewSchema } from '@/lib/validation/vendor-schemas';
 import { createServiceClient } from '@/lib/supabase/service';
+import { notifyOutletManagersOfReview } from '@/lib/vendor-notifications/review-outcome';
 import { scheduleEmailDelivery } from '@/lib/email/events';
 import { scheduleProductTranslation } from '@/lib/content-translations/worker';
 import { requireStaffPermission } from '@/lib/staff-permissions/server';
+import { STAY_HORIZON_DAYS } from '@/lib/vendor/stay-nights';
 import { revalidateTag } from 'next/cache';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
@@ -88,9 +90,16 @@ export async function POST(request: Request) {
     catch { console.warn('[catalogue-review] committed decision requires outlet cache refresh'); }
   }
   // The review transaction already persisted the owner notification and email.
-  if (receipt.vendorId) scheduleEmailDelivery();
+  if (receipt.vendorId) {
+    try { await notifyOutletManagersOfReview(auth.serviceDb, receipt); }
+    catch (notificationError) { console.error('[catalogue-review] outlet manager notification failed', { reviewId: receipt.reviewId, notificationError }); }
+    scheduleEmailDelivery();
+  }
   if (entityType === 'product' && receipt.status === 'approved') {
     scheduleProductTranslation(entityId);
+    // A room can only be booked on nights that exist. Without this a newly approved room waits for the nightly job.
+    const { error: nightsError } = await auth.serviceDb.rpc('ensure_stay_nights', { p_days: STAY_HORIZON_DAYS });
+    if (nightsError) console.error('[catalogue-review] room nights not opened yet; the nightly job retries', { entityId, error: nightsError.message });
   }
 
   return apiOk({ ...receipt, id: entityId, review_status: receipt.status });

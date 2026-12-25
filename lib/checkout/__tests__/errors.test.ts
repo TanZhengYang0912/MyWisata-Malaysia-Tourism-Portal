@@ -58,9 +58,14 @@ describe("checkout error handling", () => {
     expect(getCheckoutErrorCode("new_orders_paused")).toBe("NEW_ORDERS_PAUSED");
     expect(getCheckoutErrorMessage("new_orders_paused")).toContain("temporarily unavailable");
   });
+  it("tells the customer when an item or outlet stopped selling during checkout", () => {
+    expect(getCheckoutErrorCode({ message: "product_not_purchasable_at_outlet" })).toBe("CART_ITEM_UNAVAILABLE");
+    expect(getCheckoutErrorCode({ message: "variant_not_purchasable" })).toBe("CART_ITEM_UNAVAILABLE");
+  });
+
   it("maps the atomic booking capacity error to an actionable message", () => {
     expect(getCheckoutErrorCode("booking_capacity_unavailable")).toBe("BOOKING_CAPACITY_UNAVAILABLE");
-    expect(getCheckoutErrorMessage("booking_capacity_unavailable")).toContain("choose another available slot");
+    expect(getCheckoutErrorMessage("booking_capacity_unavailable")).toContain("no longer available");
   });
 
   it("maps structured API errors as well as raw database messages", () => {

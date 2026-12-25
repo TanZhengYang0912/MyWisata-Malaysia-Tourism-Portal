@@ -11,7 +11,7 @@ import { RefreshIcon } from '@solar-icons/react/linear/refresh';
 import { useAuth } from '@/hooks/use-auth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { StatusBadge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/vendor/status-badge';
 import { VendorMobileRecordCard } from '@/components/vendor/mobile-record-card';
 import { VendorPageHeader } from '@/components/vendor/vendor-page-header';
 import { UnderlineTabs, VendorCopyButton, VendorCustomerAvatar, VendorSlideOver } from '@/components/vendor/vendor-primitives';
@@ -94,6 +94,8 @@ export default function VendorEventOrdersPage() {
   const [view, setView] = useState<ReservationTab>('all');
   const [items, setItems] = useState<Reservation[] | null>(null);
   const [error, setError] = useState(false);
+  /** Every location seen so far: choosing a day without reservations must not drop the chosen location. */
+  const [knownLocations, setKnownLocations] = useState<Record<string, string>>({});
   const [activeItem, setActiveItem] = useState<Reservation | null>(null);
 
   const load = useCallback(async () => {
@@ -107,7 +109,9 @@ export default function VendorEventOrdersPage() {
       const response = await fetch(`/api/vendors/${vendorId}/event-orders${query}`, { cache: 'no-store' });
       const body = await response.json() as { data?: { items?: Reservation[] } };
       if (!response.ok) throw new Error('load');
-      setItems(body.data?.items ?? []);
+      const loaded = body.data?.items ?? [];
+      setItems(loaded);
+      setKnownLocations((previous) => ({ ...previous, ...Object.fromEntries(loaded.map((item) => [item.locationId, item.locationName])) }));
     } catch {
       setItems([]);
       setError(true);
@@ -116,13 +120,7 @@ export default function VendorEventOrdersPage() {
 
   useEffect(() => { (async () => { await load(); })(); }, [load]);
 
-  const locationOptions = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const item of items ?? []) {
-      if (!map.has(item.locationId)) map.set(item.locationId, item.locationName);
-    }
-    return [...map.entries()].map(([id, name]) => ({ id, name }));
-  }, [items]);
+  const locationOptions = useMemo(() => Object.entries(knownLocations).map(([id, name]) => ({ id, name })), [knownLocations]);
 
   const activeLocationFilter = locationOptions.some((opt) => opt.id === selectedLocationId) ? selectedLocationId : '';
 
@@ -208,11 +206,11 @@ export default function VendorEventOrdersPage() {
 
       {/* Open-canvas table: single-baseline tabs + filters toolbar on top, grouped rows below */}
       <section className="min-w-0">
-        <div className="flex flex-col gap-3 border-b border-border lg:flex-row lg:items-end lg:justify-between">
+        <div className="flex flex-col gap-3 border-b border-border lg:flex-row lg:flex-wrap lg:items-end lg:justify-between">
           <UnderlineTabs<ReservationTab>
             ariaLabel={t('ui.eventOrders.viewFilter')}
             borderless
-            className="lg:min-w-0"
+            className="lg:shrink-0"
             options={[
               { value: 'all', label: t('ui.eventOrders.showAll'), count: filteredBaseItems.length },
               { value: 'to_collect', label: t('ui.eventOrders.toCollect'), count: toCollectCount },
@@ -363,7 +361,7 @@ export default function VendorEventOrdersPage() {
                           />
                         </div>
                         <span
-                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums ${
+                          className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums ${
                             allDone
                               ? 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/15 dark:bg-emerald-500/15 dark:text-emerald-300'
                               : 'bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-200 dark:bg-secondary dark:text-foreground dark:ring-border'

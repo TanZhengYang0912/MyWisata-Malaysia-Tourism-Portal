@@ -123,10 +123,12 @@ export async function getMessages(threadId: string): Promise<ChatMessage[]> {
     .from("chat_messages")
     .select("*")
     .eq("thread_id", threadId)
-    .order("created_at");
+    // The newest ones: a very long chat stops at the database's row limit.
+    .order("created_at", { ascending: false })
+    .limit(1000);
   if (error) throw error;
 
-  return (data ?? []).map((m) => ({
+  return (data ?? []).reverse().map((m) => ({
     id: m.id,
     threadId: m.thread_id,
     senderId: m.sender_id,

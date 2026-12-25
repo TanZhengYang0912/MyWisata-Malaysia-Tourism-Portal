@@ -187,6 +187,7 @@ export function PreferencesEditor({ onSaved, submitLabel, onBack, onBeforeSave, 
         </div>
         <button
           type="button"
+          aria-pressed={petFriendly}
           onClick={() => setPetFriendly((v) => !v)}
           className="mt-1.5 flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm transition-colors"
           style={{
@@ -231,13 +232,13 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 function Chip({ selected, onClick, children }: { selected: boolean; onClick: () => void; children: React.ReactNode }) {
-  return <button type="button" onClick={onClick} className="rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors" style={{ backgroundColor: selected ? "var(--primary)" : "transparent", borderColor: selected ? "var(--primary)" : "var(--border)", color: selected ? "white" : "var(--foreground)" }}>{children}</button>;
+  return <button type="button" aria-pressed={selected} onClick={onClick} className="rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors" style={{ backgroundColor: selected ? "var(--primary)" : "transparent", borderColor: selected ? "var(--primary)" : "var(--border)", color: selected ? "white" : "var(--foreground)" }}>{children}</button>;
 }
 
 function Option({ selected, onClick, children }: { selected: boolean; onClick: () => void; children: React.ReactNode }) {
-  return <button type="button" onClick={onClick} className="rounded-xl border px-3 py-2 text-left text-sm transition-colors" style={{ backgroundColor: selected ? "color-mix(in srgb, var(--primary) 12%, transparent)" : "transparent", borderColor: selected ? "var(--primary)" : "var(--border)", color: selected ? "var(--primary)" : "var(--foreground)", fontWeight: selected ? 600 : 400 }}>{children}</button>;
+  return <button type="button" aria-pressed={selected} onClick={onClick} className="rounded-xl border px-3 py-2 text-left text-sm transition-colors" style={{ backgroundColor: selected ? "color-mix(in srgb, var(--primary) 12%, transparent)" : "transparent", borderColor: selected ? "var(--primary)" : "var(--border)", color: selected ? "var(--primary)" : "var(--foreground)", fontWeight: selected ? 600 : 400 }}>{children}</button>;
 }
 
 function Row({ selected, onClick, children }: { selected: boolean; onClick: () => void; children: React.ReactNode }) {
-  return <button type="button" onClick={onClick} className="flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm transition-colors" style={{ backgroundColor: selected ? "color-mix(in srgb, var(--primary) 12%, transparent)" : "transparent", borderColor: selected ? "var(--primary)" : "var(--border)", color: selected ? "var(--primary)" : "var(--foreground)", fontWeight: selected ? 600 : 400 }}>{selected && <CheckCircle2 size={13} />}{children}</button>;
+  return <button type="button" aria-pressed={selected} onClick={onClick} className="flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm transition-colors" style={{ backgroundColor: selected ? "color-mix(in srgb, var(--primary) 12%, transparent)" : "transparent", borderColor: selected ? "var(--primary)" : "var(--border)", color: selected ? "var(--primary)" : "var(--foreground)", fontWeight: selected ? 600 : 400 }}>{selected && <CheckCircle2 size={13} />}{children}</button>;
 }

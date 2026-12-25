@@ -18,7 +18,7 @@ import { CloseIcon } from '@solar-icons/react/linear/close';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import { toRM } from '@/lib/money';
-import { StatusBadge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/vendor/status-badge';
 import ProductForm from '@/components/vendor/product-form';
 import ProductDetailsPage from '@/components/vendor/product-details-page';
 import { VendorListFilters } from '@/components/vendor/vendor-list-filters';
@@ -37,7 +37,8 @@ import { useActionFeedback } from '@/components/providers/action-feedback';
 import { useAppDialog } from '@/components/providers/app-dialog';
 import { ShareButton } from '@/components/shared/share-button';
 import { productImageUrl } from '@/lib/storage/product-image';
-import { exportToCsv, type CsvColumn } from '@/lib/export-csv';
+import { exportToCsv, fetchAllPages, type CsvColumn } from '@/lib/export-csv';
+import { listingDisplayStatus } from '@/lib/vendor/product-form-helpers';
 import { getMalaysiaTodayDate } from '@/lib/datetime/malaysia';
 
 interface ProductData {
@@ -50,6 +51,7 @@ interface ProductData {
   base_price: number;
   status: string;
   review_status?: string;
+  review_note?: string | null;
   category_id?: string | null;
   categories?: { name?: string | null; slug?: string | null } | null;
   type_slugs?: string[] | null;
@@ -68,6 +70,7 @@ interface ProductData {
   outlet?: { id?: string; name?: string; city?: string; state?: string };
   outlets?: Array<{ id: string; display_id?: string; name: string; short_name: string; city?: string | null; state?: string | null }>;
   outlets_count?: number;
+  sold_elsewhere?: boolean;
   rating?: number;
   reviews?: number;
   is_featured?: boolean;
@@ -417,25 +420,28 @@ export default function VendorProductsPage() {
     }
   }
 
+  const [exporting, setExporting] = useState(false);
   const productsAbortRef = useRef<AbortController | null>(null);
 
-  const loadProducts = useCallback(async (requestedPage = pagination.page) => {
+  const listParams = useCallback(() => new URLSearchParams({
+    q: filters.q,
+    product_type: filters.productType,
+    status: filters.status,
+    outlet_id: filters.outletId,
+    sort: filters.sort,
+    ...(filters.featured ? { featured: 'true' } : {}),
+  }), [filters]);
+
+  const loadProducts = useCallback(async (requestedPage = pagination.page): Promise<ProductData[] | undefined> => {
     if (!vendorId) return;
     productsAbortRef.current?.abort();
     const controller = new AbortController();
     productsAbortRef.current = controller;
     setLoading(true); setError('');
     try {
-      const params = new URLSearchParams({
-        page: String(requestedPage),
-        pageSize: '10',
-        q: filters.q,
-        product_type: filters.productType,
-        status: filters.status,
-        outlet_id: filters.outletId,
-        sort: filters.sort,
-        ...(filters.featured ? { featured: 'true' } : {}),
-      });
+      const params = listParams();
+      params.set('page', String(requestedPage));
+      params.set('pageSize', '10');
       const response = await fetch(`/api/vendors/${vendorId}/products?${params}`, { cache: 'no-store', signal: controller.signal });
       const payload = await response.json();
       if (controller.signal.aborted) return;
@@ -445,12 +451,19 @@ export default function VendorProductsPage() {
       if (typeof payload.data?.outletCount === 'number') setServerOutletCount(payload.data.outletCount);
       setPagination(payload.data?.pagination || { page: requestedPage, pageSize: 10, total: 0, totalPages: 1 });
       setLoading(false);
+      return payload.data?.items || [];
     } catch {
       if (controller.signal.aborted) return;
       setError(t('ui.products.loadFailed'));
       setLoading(false);
     }
-  }, [filters, pagination.page, t, vendorId]);
+  }, [listParams, pagination.page, t, vendorId]);
+
+  /** Keeps the listing open after a stock or option change; it closes only when it left this list page. */
+  async function refreshSelectedProduct(current: ProductData) {
+    const items = await loadProducts(pagination.page);
+    if (items) setSelectedProduct(items.find((item) => item.id === current.id) ?? null);
+  }
 
   useEffect(() => {
     if (!vendorId) return;
@@ -478,7 +491,7 @@ export default function VendorProductsPage() {
     if (!vendorId || !(await confirm(t('ui.products.archiveConfirm')))) return;
     try {
       const response = await fetch(`/api/vendors/${vendorId}/products/${productId}`, { method: 'DELETE' });
-      if (!response.ok) { const payload = await response.json(); const message = payload.error?.message || t('ui.products.archiveFailed'); setError(message); showFeedback('error', message); return; }
+      if (!response.ok) { const payload = await response.json(); const message = payload.error?.code === 'SHARED_LISTING' ? t('ui.products.sharedListing') : payload.error?.message || t('ui.products.archiveFailed'); setError(message); showFeedback('error', message); return; }
       showFeedback('success', t('ui.products.archived'));
       setSelectedProduct(null); loadProducts(pagination.page);
     } catch { setError(t('ui.products.archiveFailed')); showFeedback('error', t('ui.products.archiveTryAgain')); }
@@ -554,19 +567,28 @@ export default function VendorProductsPage() {
     };
   }, [serverStats, products, pagination.total, outletCount]);
 
-  function handleExportProducts() {
+  async function handleExportProducts() {
+    if (!vendorId || !products.length || exporting) return;
     const columns: CsvColumn<ProductData>[] = [
-      { header: 'Product ID', accessor: (p) => p.display_id || p.id },
-      { header: 'Name', accessor: (p) => p.name },
-      { header: 'Type', accessor: (p) => p.product_type },
-      { header: 'Outlet', accessor: (p) => p.outlet?.name || '' },
-      { header: 'Base Price (RM)', accessor: (p) => Number(p.base_price).toFixed(2) },
-      { header: 'Stock / Booking', accessor: (p) => p.requires_booking ? 'Booking' : p.inventoryConfigured === false ? t('ui.products.inventorySetupNeeded') : String(p.availableStock ?? 0) },
-      { header: 'Status', accessor: (p) => p.status },
+      { header: t('ui.products.csv.id'), accessor: (p) => p.display_id || p.id },
+      { header: t('ui.products.csv.name'), accessor: (p) => p.name },
+      { header: t('ui.products.csv.type'), accessor: (p) => typeLabel(p.product_type, t) },
+      { header: t('ui.products.csv.outlet'), accessor: (p) => p.outlet?.name || '' },
+      { header: t('ui.products.csv.price'), accessor: (p) => Number(p.base_price).toFixed(2) },
+      { header: t('ui.products.csv.stock'), accessor: (p) => p.requires_booking ? t('ui.products.csv.booking') : p.product_type === 'digital' ? t('ui.products.csv.digital') : p.inventoryConfigured === false ? t('ui.products.inventorySetupNeeded') : String(p.availableStock ?? 0) },
+      { header: t('ui.products.csv.status'), accessor: (p) => t(`ui.status.${listingDisplayStatus(p)}`) },
     ];
-    exportToCsv(`products-${getMalaysiaTodayDate()}`, columns, products);
+    setExporting(true);
+    try {
+      exportToCsv(`products-${getMalaysiaTodayDate()}`, columns, await fetchAllPages<ProductData>(`/api/vendors/${vendorId}/products`, listParams()));
+    } catch {
+      showFeedback('error', t('actions.exportFailed'));
+    } finally {
+      setExporting(false);
+    }
   }
 
+  const hasFilters = Boolean(filters.q || filters.productType || filters.status || filters.outletId || filters.featured);
   function clearFilters() { setFilters({ q: '', productType: '', status: '', outletId: '', sort: 'newest', featured: false }); }
 
   return (
@@ -583,12 +605,11 @@ export default function VendorProductsPage() {
         productImageKind={imageKind(selectedProduct.product_type)}
         outletFallback={scopedOutlet}
         outlets={selectedProduct.outlets}
-        productOptions={products.filter((product) => product.id !== selectedProduct.id && product.outlet_id === selectedProduct.outlet_id).map((product) => ({ id: product.id, name: product.name, base_price: Number(product.base_price) }))}
         copiedProductId={copiedProductId}
         onCopyProductId={copyProductId}
         onBack={() => setSelectedProduct(null)}
         onEdit={() => { setEditingProduct(selectedProduct); setShowForm(true); }}
-        onUpdate={() => { setSelectedProduct(null); loadProducts(pagination.page); }}
+        onUpdate={() => { void refreshSelectedProduct(selectedProduct); }}
       /></div> : <div className="vp-panel-enter space-y-7">
       <VendorPageHeader
         title={t('ui.products.title')}
@@ -602,7 +623,8 @@ export default function VendorProductsPage() {
         actions={<>
           <button
             type="button"
-            onClick={handleExportProducts}
+            onClick={() => void handleExportProducts()}
+            disabled={loading || exporting || !products.length}
             aria-label={t('ui.common.exportCsv')}
             title={t('ui.common.exportCsv')}
             className="vp-btn-secondary group inline-flex size-9 cursor-pointer items-center justify-center p-0 text-xs font-semibold outline-none sm:min-h-10 sm:w-auto sm:gap-2 sm:px-4 sm:py-2 sm:text-sm"
@@ -720,10 +742,12 @@ export default function VendorProductsPage() {
         ) : products.length === 0 ? (
           <div className="px-6 py-16 text-center text-muted-foreground">
             <BoxMinimalisticIcon className="mx-auto mb-3 opacity-30" size={34} />
-            <p className="text-sm">{t('ui.products.noMatches')}</p>
-            <button type="button" onClick={clearFilters} className="mt-3 text-sm font-semibold text-primary hover:underline">
-              {t('ui.common.clearFilters')}
-            </button>
+            <p className="text-sm">{hasFilters ? t('ui.products.noMatches') : t('ui.products.empty')}</p>
+            {hasFilters && (
+              <button type="button" onClick={clearFilters} className="mt-3 text-sm font-semibold text-primary hover:underline">
+                {t('ui.common.clearFilters')}
+              </button>
+            )}
           </div>
         ) : (
           <>
@@ -798,6 +822,9 @@ export default function VendorProductsPage() {
                               </span>
                             ) : null}
                           </div>
+                          {product.review_note && listingDisplayStatus(product) !== product.status && (
+                            <p className="mt-1 line-clamp-2 text-xs text-amber-800 dark:text-amber-300">{t('ui.products.reviewNote', { note: product.review_note })}</p>
+                          )}
                           {isFeatured && (
                             <div className="mt-1.5">
                               <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/[0.08] px-2 py-0.5 text-[10px] font-semibold text-amber-800/90 ring-1 ring-inset ring-amber-600/15 dark:bg-amber-400/10 dark:text-amber-200 dark:ring-amber-400/20">
@@ -811,7 +838,7 @@ export default function VendorProductsPage() {
                     }
                     footer={
                       <div className="flex items-center justify-between gap-2">
-                        <StatusBadge status={product.status} />
+                        <StatusBadge status={listingDisplayStatus(product)} />
                         <div className="-mr-1.5 flex items-center gap-0.5 [&_button]:inline-flex [&_button]:min-h-9 [&_button]:min-w-9 [&_button]:items-center [&_button]:justify-center">
                           {renderActionButtons(product)}
                         </div>
@@ -939,6 +966,9 @@ export default function VendorProductsPage() {
                             </span>
                           ) : null}
                         </div>
+                        {product.review_note && listingDisplayStatus(product) !== product.status && (
+                          <p className="mt-1 line-clamp-2 text-xs text-amber-800 dark:text-amber-300">{t('ui.products.reviewNote', { note: product.review_note })}</p>
+                        )}
                       </div>
                     </div>
 
@@ -989,7 +1019,7 @@ export default function VendorProductsPage() {
 
                     {/* STATUS column: StatusBadge */}
                     <div className="flex items-center justify-start">
-                      <StatusBadge status={product.status} />
+                      <StatusBadge status={listingDisplayStatus(product)} />
                     </div>
 
                     {/* ACTION column: Star toggle (featured on storefront), Share, Edit, Archive/Restore */}
@@ -1108,7 +1138,7 @@ export default function VendorProductsPage() {
           onClick={(event) => { if (event.target === event.currentTarget) { setShowForm(false); setEditingProduct(null); } }}
         >
           <div className="vp-drawer-right-in flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-[24px] border border-border bg-card shadow-[-12px_0_40px_-14px_rgba(15,23,42,0.18)] sm:h-dvh sm:max-h-dvh sm:rounded-none sm:rounded-l-[24px] dark:shadow-2xl">
-            <ProductForm vendorId={vendorId} contentOnly={isOwner} reviewStatus={editingProduct?.review_status} outletIds={isOwner ? undefined : user?.activeOutletIds} initialData={editingProduct ? { id: editingProduct.id, outletId: editingProduct.outlet_id, categoryId: editingProduct.category_id || undefined, typeSlugs: editingProduct.type_slugs ?? [], name: editingProduct.name, description: editingProduct.description || undefined, productType: editingProduct.product_type as 'product' | 'activity' | 'experience' | 'food' | 'digital' | 'service', basePrice: editingProduct.base_price, requiresBooking: editingProduct.requires_booking, ticketEntryPolicy: editingProduct.ticket_entry_policy ?? 'single_entry', ticketEntryLimit: editingProduct.ticket_entry_limit ?? 1, ticketValidityDays: editingProduct.ticket_validity_days ?? undefined, coverUrl: productImageUrl(editingProduct.cover_url) || undefined, tags: editingProduct.tags || undefined, submissionMode: 'review', gallery: editingProduct.media_assets?.map((media) => ({ url: media.url, alt: media.alt_text || undefined })), availableStock: editingProduct.inventoryConfigured && (editingProduct.outlets_count ?? 1) <= 1 && (editingProduct.variants ?? []).filter((variant) => variant.is_active !== false).length === 1 ? editingProduct.availableStock : undefined, lowStockThreshold: editingProduct.inventoryConfigured && (editingProduct.outlets_count ?? 1) <= 1 && (editingProduct.variants ?? []).filter((variant) => variant.is_active !== false).length === 1 ? editingProduct.lowStockThreshold : undefined, inventoryConfigured: editingProduct.inventoryConfigured, inventorySetupSingleEntry: (editingProduct.variants ?? []).filter((variant) => variant.is_active !== false).length <= 1 && (editingProduct.outlets_count ?? 1) <= 1, defaultCapacity: editingProduct.default_capacity || undefined, digitalAssetUrl: editingProduct.digital_asset_url || undefined, digitalAssetName: editingProduct.digital_asset_name || undefined, digitalAssetType: editingProduct.digital_asset_type || undefined, digitalAssetSize: editingProduct.digital_asset_size || undefined } : undefined} onSuccess={() => { setShowForm(false); setEditingProduct(null); setSelectedProduct(null); loadProducts(pagination.page); }} onClose={() => { setShowForm(false); setEditingProduct(null); }} />
+            <ProductForm vendorId={vendorId} contentOnly={isOwner} outletIds={isOwner ? undefined : user?.activeOutletIds} initialData={editingProduct ? { id: editingProduct.id, reviewStatus: editingProduct.review_status, listingStatus: editingProduct.status, soldElsewhere: editingProduct.sold_elsewhere, outletId: editingProduct.outlet_id, categoryId: editingProduct.category_id || undefined, name: editingProduct.name, description: editingProduct.description || undefined, productType: editingProduct.product_type as 'product' | 'activity' | 'experience' | 'food' | 'digital' | 'service', basePrice: editingProduct.base_price, requiresBooking: editingProduct.requires_booking, ticketEntryPolicy: editingProduct.ticket_entry_policy ?? 'single_entry', ticketEntryLimit: editingProduct.ticket_entry_limit ?? 1, ticketValidityDays: editingProduct.ticket_validity_days ?? undefined, coverUrl: productImageUrl(editingProduct.cover_url) || undefined, tags: editingProduct.tags || undefined, typeSlugs: editingProduct.type_slugs ?? [], submissionMode: 'review', gallery: editingProduct.media_assets?.map((media) => ({ url: media.url, alt: media.alt_text || undefined })), availableStock: editingProduct.inventoryConfigured && (editingProduct.outlets_count ?? 1) <= 1 && (editingProduct.variants ?? []).filter((variant) => variant.is_active !== false).length === 1 ? editingProduct.availableStock : undefined, lowStockThreshold: editingProduct.inventoryConfigured && (editingProduct.outlets_count ?? 1) <= 1 && (editingProduct.variants ?? []).filter((variant) => variant.is_active !== false).length === 1 ? editingProduct.lowStockThreshold : undefined, inventoryConfigured: editingProduct.inventoryConfigured, inventorySetupSingleEntry: (editingProduct.variants ?? []).filter((variant) => variant.is_active !== false).length <= 1 && (editingProduct.outlets_count ?? 1) <= 1, defaultCapacity: editingProduct.default_capacity || undefined, digitalAssetUrl: editingProduct.digital_asset_url || undefined, digitalAssetName: editingProduct.digital_asset_name || undefined, digitalAssetType: editingProduct.digital_asset_type || undefined, digitalAssetSize: editingProduct.digital_asset_size || undefined } : undefined} onSuccess={() => { setShowForm(false); setEditingProduct(null); setSelectedProduct(null); loadProducts(pagination.page); }} onClose={() => { setShowForm(false); setEditingProduct(null); }} />
           </div>
         </div>
       )}

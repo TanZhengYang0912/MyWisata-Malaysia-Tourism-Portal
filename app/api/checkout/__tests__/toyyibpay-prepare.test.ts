@@ -39,6 +39,7 @@ function queryResult(data: unknown, error: unknown = null) {
   return builder;
 }
 
+vi.mock('@/backend/domains/catalogue', () => ({ getActivitiesByIds: mocks.getActivities }));
 vi.mock('@/lib/entitlements/server', () => ({ resolveEffectiveCapability: mocks.resolveEffectiveCapability }));
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => ({
@@ -50,8 +51,6 @@ vi.mock('@/lib/supabase/server', () => ({
 vi.mock('@/lib/supabase/service', () => ({
   createServiceClient: vi.fn(() => ({ from: mocks.serviceFrom, rpc: mocks.serviceRpc })),
 }));
-vi.mock('@/lib/cache/catalogue-cache', () => ({ getCachedActivities: mocks.getActivities }));
-vi.mock('@/backend/domains/catalogue', () => ({ getActivities: mocks.getActivities }));
 vi.mock('@/backend/core/helpers', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/backend/core/helpers')>(),
   cartTotals: mocks.cartTotals,

@@ -3,6 +3,7 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { isUserAffiliatedWithVendorOrOutlet } from "@/lib/auth/vendor-self-interaction";
 import { getProductReviewEligibility, getProductReviewsPage } from "@/backend/domains/catalogue";
 import { getReviewRatingSummary, parseReviewSort } from "@/backend/domains/vendor-reviews";
+import { revalidatePublicCatalogue } from "@/lib/cache/revalidate-catalogue";
 import { cleanUserContent } from "@/lib/moderation/clean";
 import { apiFail, apiOk, parseBody, productReviewSubmitSchema } from "@/lib/validation/schemas";
 
@@ -69,7 +70,7 @@ export async function GET(request: Request, { params }: Props) {
         }
       }
     }
-    return apiOk({ ...data, ratingBuckets: ratingSummary.buckets, viewer });
+    return apiOk({ ...data, rating: ratingSummary.rating, ratingBuckets: ratingSummary.buckets, viewer });
   } catch (error) {
     return apiFail("DB_ERROR", error instanceof Error ? error.message : "Could not load reviews", 500);
   }
@@ -143,6 +144,8 @@ export async function POST(request: Request, { params }: Props) {
       if (error.code === "23505") return apiFail("ALREADY_REVIEWED", "This purchase has already been reviewed", 409);
       return apiFail("DB_ERROR", error.message, 500);
     }
+    // The listing, outlet and shop pages show the average rating from the public cache.
+    revalidatePublicCatalogue({ activities: true, outlets: true, vendors: true });
     return apiOk({ id: data.id }, { status: 201 });
   } catch (error) {
     return apiFail("DB_ERROR", error instanceof Error ? error.message : "Could not submit review", 500);

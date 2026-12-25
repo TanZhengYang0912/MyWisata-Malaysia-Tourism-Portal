@@ -64,6 +64,7 @@ export interface SelectedOutletStockInput {
   offers?: readonly { outletId: string }[];
   availableStock?: number;
   stockByOutlet?: Record<string, number>;
+  stockByVariant?: Record<string, Record<string, number>>;
   requiresBooking: boolean;
 }
 
@@ -133,8 +134,11 @@ export function getOutletVariantPrice(basePrice: number, priceOffset?: number | 
   return round2(basePrice + Number(priceOffset ?? 0));
 }
 
-export function getSelectedOutletStock(activity: SelectedOutletStockInput | null, outletId: string): number | undefined {
+/** Checkout reserves one variant's stock, so pass the chosen variant; without it the outlet total is returned. */
+export function getSelectedOutletStock(activity: SelectedOutletStockInput | null, outletId: string, variantId?: string | null): number | undefined {
   if (!activity || activity.requiresBooking) return undefined;
+  const variantStock = variantId ? activity.stockByVariant?.[outletId]?.[variantId] : undefined;
+  if (variantStock !== undefined) return variantStock;
   if (activity.stockByOutlet && Object.prototype.hasOwnProperty.call(activity.stockByOutlet, outletId)) {
     return activity.stockByOutlet[outletId];
   }

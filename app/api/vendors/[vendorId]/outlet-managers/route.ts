@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { apiFail, apiOk, parseBody, databaseUuidSchema } from '@/lib/validation/schemas';
 import { authorizeVendor } from '@/lib/vendor-authorization';
-import { emitVendorNotification } from '@/lib/vendor-notifications/emit';
+import { notifyManagerAssigned } from '@/lib/vendor-notifications/manager-assignment';
 
 interface Props { params: Promise<{ vendorId: string }> }
 
@@ -93,20 +93,7 @@ export async function POST(request: Request, { params }: Props) {
   if (data === 'CONFLICT') return apiFail('CONFLICT', 'An outlet manager assignment already exists', 409);
   if (data === 'unchanged') return apiOk({ outletId, userId });
   if (data !== 'assigned') return apiFail('DB_ERROR', 'Unable to assign outlet manager', 500);
-  void emitVendorNotification({
-    eventKey: `manager:grant:${vendorId}:${outletId}:${userId}`,
-    vendorId,
-    outletId,
-    audience: 'owner_and_assigned_outlet',
-    category: 'vendor_account',
-    type: 'vendor_manager_permission_granted',
-    title: 'Outlet Manager assigned',
-    body: 'An Outlet Manager has been assigned to your outlet.',
-    link: '/vendor/outlets',
-    email: true,
-    reference: outletId,
-    metadata: { action: 'grant' },
-    serviceDb: db,
-  }).catch((notificationError) => console.error('[vendor-notifications] manager grant event failed', notificationError));
+  void notifyManagerAssigned(db, { vendorId, outletId, userId })
+    .catch((notificationError) => console.error('[vendor-notifications] manager grant event failed', notificationError));
   return apiOk({ outletId, userId });
 }

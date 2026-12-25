@@ -17,6 +17,7 @@ import { VoucherRedeemDialog } from "@/components/customer/voucher-redeem-dialog
 import { Pagination } from "@/components/shared/pagination";
 import { buildVoucherUseHref, isClaimUsable, type CustomerVoucher, type CustomerVoucherTab } from "@/lib/customer/voucher-claims";
 import { outletShortName } from "@/lib/outlet-display";
+import { requestErrorMessage } from "@/lib/request-error-message";
 
 const DEAL_PAGE_SIZE = 12;
 const VOUCHER_PAGE_SIZE = 8;
@@ -91,7 +92,7 @@ function VoucherCard({
     ? tCustomer("ui.voucherHub.percentOff", { value: voucher.discountValue })
     : voucher.voucherType === "fixed"
       ? tCustomer("ui.voucherHub.fixedOff", { value: formatMYRNumber(voucher.discountValue) })
-      : tCustomer("ui.voucherHub.filters.bogo");
+      : voucher.buyQuantity && voucher.freeQuantity ? tCustomer("ui.voucherHub.buyGet", { buy: voucher.buyQuantity, free: voucher.freeQuantity }) : tCustomer("ui.voucherHub.filters.bogo");
   const expiryLabel = voucher.validUntil
     ? tCustomer("ui.voucherHub.ends", { date: new Date(voucher.validUntil).toLocaleDateString(i18n.resolvedLanguage ?? "en-MY", { timeZone: "Asia/Kuala_Lumpur", day: "numeric", month: "short", year: "numeric" }) })
     : tCustomer("ui.voucherHub.noExpiry");
@@ -349,7 +350,7 @@ export default function VoucherHubClient() {
       })
       .catch((requestError) => {
         if (controller.signal.aborted || !active || cached) return;
-        setError(requestError instanceof Error ? requestError.message : tCustomerRef.current("ui.voucherHub.loadFailed"));
+        setError(requestErrorMessage(requestError, tCustomerRef.current("ui.voucherHub.loadFailed")));
       })
       .finally(() => { if (active && !controller.signal.aborted) setLoading(false); });
     return () => {
@@ -364,15 +365,15 @@ export default function VoucherHubClient() {
     setClaimingId(voucher.id);
     try {
       const response = await fetch("/api/customer/vouchers/claim", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voucherId: voucher.id }) });
-      const payload = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
-      if (!response.ok) throw new Error(payload?.error?.message ?? tCustomer("ui.voucherHub.claimFailed"));
+      const payload = (await response.json().catch(() => null)) as { error?: { code?: string } } | null;
+      if (!response.ok) throw new Error(tCustomer([`ui.voucherHub.claimErrors.${payload?.error?.code}`, "ui.voucherHub.claimFailed"]));
       setVouchers((current) => current.filter((item) => item.id !== voucher.id || item.claim));
       showFeedback("success", tCustomer("ui.voucherHub.claimSuccess"));
       // Refresh only the visible tab through the same abortable load as tab changes.
       tabCacheRef.current = {};
       setClaimVersion((version) => version + 1);
     } catch (claimError) {
-      showFeedback("error", claimError instanceof Error ? claimError.message : tCustomer("ui.voucherHub.claimFailed"));
+      showFeedback("error", requestErrorMessage(claimError, tCustomer("ui.voucherHub.claimFailed")));
     } finally {
       claimingRef.current = null;
       setClaimingId(null);

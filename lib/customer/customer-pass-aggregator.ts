@@ -4,6 +4,7 @@ import { signEventPickupToken } from "@/lib/events/event-pickup-token";
 import { signFoodFulfilmentToken } from "@/lib/food/food-fulfilment-token";
 import { signRetailPickupToken } from "@/lib/orders/retail-pickup-token";
 import { isTicketEligibleProduct } from "@/lib/tickets/product-ticket-policy";
+import { isBeforeCheckInWindow } from "@/lib/tickets/check-in-window";
 import { signTicketPassToken } from "@/lib/tickets/tokens";
 import { signVoucherStoreToken } from "@/lib/vouchers/store-token";
 
@@ -62,6 +63,8 @@ export type ResolvedCustomerPassItem =
       status: string;
       productName: string;
       quantity: number;
+      /** Booked session time, so staff can spot a ticket for another day. */
+      startsAt: string | null;
       pass: {
         id: string;
         policy: "single_entry" | "multi_entry" | "group_entry";
@@ -783,10 +786,11 @@ export async function resolveCustomerPassAtStation(
       if (!orderItem || orderItem.vendor_id !== scope.vendorId || orderItem.outlet_id !== scope.outletId) continue;
       if (!isTicketEligibleProduct(orderItem.products)) continue;
       if (!pass?.id || pass.status !== "active" || pass.entries_used >= pass.entry_limit) continue;
+      if (refundPausedOrderIds.has(orderItem.order_id)) continue;
       if (isFutureTimestamp(pass.valid_from, nowMs) || isPastTimestamp(pass.valid_until, nowMs)) continue;
       if (booking.slot_id) {
         const startsAt = slotStartsAtById.get(booking.slot_id);
-        if (!isValidTimestamp(startsAt) || isFutureTimestamp(startsAt, nowMs)) continue;
+        if (!startsAt || !isValidTimestamp(startsAt) || isBeforeCheckInWindow(startsAt, nowMs)) continue;
       }
 
       const passToken = signTicketPassToken({
@@ -813,6 +817,7 @@ export async function resolveCustomerPassAtStation(
         status: booking.status,
         productName: orderItem.product_name || "Ticket",
         quantity: Number.isFinite(Number(orderItem.quantity)) ? Number(orderItem.quantity) : 1,
+        startsAt: booking.slot_id ? slotStartsAtById.get(booking.slot_id) ?? null : null,
         pass: {
           ...pass,
           remaining: Math.max(0, pass.entry_limit - pass.entries_used),

@@ -14,6 +14,8 @@ export function useAuth() {
     activeVendorKind,
     activeOutletIds,
     activeOutletName,
+    activeVendorSuspended,
+    activeOutletClosed,
     verificationFacts,
     loading,
     refreshUser,
@@ -35,6 +37,8 @@ export function useAuth() {
     vendorLogoUrl: currentUser.vendorLogoUrl ?? null,
     activeOutletIds: activeOutletIds ?? [],
     activeOutletName,
+    activeVendorSuspended,
+    activeOutletClosed,
   } : null;
 
   const isAdmin = user?.roles.includes('super_admin') ?? false;

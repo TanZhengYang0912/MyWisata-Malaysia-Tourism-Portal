@@ -296,7 +296,7 @@ export default function RegisterVendorForm({ onClose }: Props) {
           setPendingVendorId(createdVendorId);
           const uploaded = await uploadBusinessDocument(createdVendorId, businessDocument);
           if (!uploaded.ok) {
-            const message = t('registration.documents.partialUploadFailed');
+            const message = t('registration.documents.partialUploadFailed', { reason: uploaded.message });
             setServerError(message);
             showFeedback('error', message);
             return;

@@ -11,7 +11,8 @@ import CompactThumbnail from '@/components/vendor/compact-thumbnail';
 import { useHorizontalSlider } from '@/components/vendor/use-sliding-indicator';
 import VariantManager from '@/components/vendor/variant-manager';
 import PriceRuleManager from '@/components/vendor/price-rule-manager';
-import { StatusBadge } from '@/components/ui/badge';
+import { listingDisplayStatus } from '@/lib/vendor/product-form-helpers';
+import { StatusBadge } from '@/components/vendor/status-badge';
 import { Button } from '@/components/ui/button';
 import { ProductTypeSelector } from '@/components/vendor/product-type-selector';
 import { ShareButton } from '@/components/shared/share-button';
@@ -25,6 +26,7 @@ import { formatMYR, formatNumber } from '@/lib/i18n/format';
 import { CATEGORY_DETAILS } from '@/lib/customer/category-details';
 import { canonicalCategorySlug } from '@/lib/customer/discovery-categories';
 import { useActionFeedback } from '@/components/providers/action-feedback';
+import { requestErrorMessage } from '@/lib/request-error-message';
 
 interface ProductVariantData {
   id: string;
@@ -32,6 +34,7 @@ interface ProductVariantData {
   price_offset: number;
   is_default: boolean;
   sku: string | null;
+  is_active?: boolean;
   inventory: { outlet_id?: string; quantity: number; reserved: number }[];
 }
 
@@ -46,6 +49,7 @@ export interface ProductDetailsOutlet {
 }
 
 export interface ProductDetailsData {
+  sold_elsewhere?: boolean;
   id: string;
   display_id?: string;
   outlet_id: string;
@@ -56,6 +60,8 @@ export interface ProductDetailsData {
   categories?: { name?: string | null; slug?: string | null } | null;
   base_price: number;
   status: string;
+  review_status?: string | null;
+  review_note?: string | null;
   requires_booking: boolean;
   cover_url?: string | null;
   variants?: ProductVariantData[];
@@ -79,7 +85,6 @@ interface Props {
   outletFallback?: { id?: string; name?: string; city?: string | null; state?: string | null };
   /** Multi-outlet list — overrides product.outlets if provided from the parent. */
   outlets?: ProductDetailsOutlet[];
-  productOptions: { id: string; name: string; base_price: number }[];
   copiedProductId: string | null;
   onCopyProductId: (productId: string) => void;
   onBack: () => void;
@@ -111,7 +116,7 @@ function parseDetailSectionHash(hash: string): DetailSectionId | null {
     : null;
 }
 
-export default function ProductDetailsPage({ product, vendorId, canManageOutlet, canEditListing, canEditType = false, canViewDetails, productTypeLabel, productImageKind, outletFallback, outlets: outletsProp, productOptions, copiedProductId, onCopyProductId, onBack, onEdit, onUpdate }: Props) {
+export default function ProductDetailsPage({ product, vendorId, canManageOutlet, canEditListing, canEditType = false, canViewDetails, productTypeLabel, productImageKind, outletFallback, outlets: outletsProp, copiedProductId, onCopyProductId, onBack, onEdit, onUpdate }: Props) {
   const { t, i18n } = useTranslation('vendor');
   const { showFeedback } = useActionFeedback();
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : 'en';
@@ -206,7 +211,7 @@ export default function ProductDetailsPage({ product, vendorId, canManageOutlet,
       setSavedTypeSlugs(typeSlugs);
       showFeedback('success', t('productDetails.typeUpdated'));
     } catch (error) {
-      const message = error instanceof Error ? error.message : t('productDetails.typeSaveFailed');
+      const message = requestErrorMessage(error, t('productDetails.typeSaveFailed'));
       setTypeSaveError(message);
       showFeedback('error', message);
     } finally {
@@ -231,7 +236,7 @@ export default function ProductDetailsPage({ product, vendorId, canManageOutlet,
   const selectedOutlet = allOutlets.find((o) => o.id === selectedOutletId) ?? allOutlets[0];
   const isMultiOutlet = allOutlets.length > 1;
 
-  const selectedOutletStock = product.variants?.reduce((total, variant) => {
+  const selectedOutletStock = product.variants?.filter((variant) => variant.is_active !== false).reduce((total, variant) => {
     const inventory = selectedOutlet?.id
       ? variant.inventory?.find((item) => item.outlet_id === selectedOutlet.id) ?? variant.inventory?.find((item) => !item.outlet_id)
       : variant.inventory?.[0];
@@ -308,8 +313,11 @@ export default function ProductDetailsPage({ product, vendorId, canManageOutlet,
                 <span className="rounded-full bg-primary/[0.07] px-2.5 py-0.5 text-xs font-semibold text-primary dark:bg-white/[0.08] dark:text-foreground">
                   {productTypeLabel}
                 </span>
-                <StatusBadge status={product.status} />
+                <StatusBadge status={listingDisplayStatus(product)} />
               </div>
+              {product.review_note && listingDisplayStatus(product) !== product.status && (
+                <p className="mt-2 text-sm text-amber-800 dark:text-amber-300">{t('ui.products.reviewNote', { note: product.review_note })}</p>
+              )}
 
               <div className="mt-3.5 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
                 <h1
@@ -473,6 +481,7 @@ export default function ProductDetailsPage({ product, vendorId, canManageOutlet,
               selectedOutletId={selectedOutlet?.id}
               requiresBooking={product.requires_booking}
               readOnly={!canManageOutlet}
+              stockOnly={product.sold_elsewhere}
               asSectionHeader
               onUpdate={onUpdate}
             />
@@ -493,7 +502,6 @@ export default function ProductDetailsPage({ product, vendorId, canManageOutlet,
             <PriceRuleManager
               vendorId={vendorId}
               productId={product.id}
-              productOptions={productOptions}
               readOnly={!canManageOutlet}
               hideTitle
             />

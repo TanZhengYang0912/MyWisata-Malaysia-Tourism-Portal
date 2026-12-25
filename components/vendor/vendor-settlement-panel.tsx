@@ -58,7 +58,7 @@ export function VendorSettlementPanel() {
   return (
     <section className="vp-stage-tint overflow-hidden rounded-[22px] p-4 sm:p-6">
       <div className="flex items-center gap-2.5 pb-4">
-        <span className="flex size-8 items-center justify-center rounded-xl bg-primary/[0.08] text-primary dark:bg-primary/20 dark:text-secondary-foreground">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary/[0.08] text-primary dark:bg-primary/20 dark:text-secondary-foreground">
           <BillListIcon size={16} />
         </span>
         <div>

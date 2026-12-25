@@ -91,7 +91,9 @@ function LoginContent() {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setError(tAuth("signIn.staffAccount"));
     } else if (queryError === "oauth") {
-      setError("Google sign-in could not be completed. Try email/password or a demo account.");
+      setError(tAuth("signIn.oauthFailed"));
+    } else if (queryError === "link") {
+      setError(tAuth("signIn.linkExpired"));
     } else if (queryError) {
       setError(GENERIC_ERROR);
     }
@@ -307,13 +309,21 @@ function LoginContent() {
     const captchaToken = human.takeToken();
     if (!captchaToken) { setError(tAuth("humanVerification.required")); return; }
     setBusy(true);
-    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      captchaToken,
-      redirectTo: `${window.location.origin}/auth/callback?next=/reset-password`,
-    });
+    const locale = i18n.language === "zh-CN" || i18n.language === "ms" ? i18n.language : "en";
+    const response = await fetch("/api/auth/request-reset", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: email.trim(), captchaToken, locale }),
+    }).catch(() => null);
     setBusy(false);
-    if (resetError) {
-      setError(resetError.code === "captcha_failed" ? tAuth("humanVerification.invalid") : GENERIC_ERROR);
+    if (!response || !response.ok) {
+      const payload = await response?.json().catch(() => null) as { error?: { code?: string } } | null;
+      const code = payload?.error?.code;
+      setError(
+        code === "CAPTCHA_INVALID" || code === "captcha_failed"
+          ? tAuth("humanVerification.invalid")
+          : GENERIC_ERROR,
+      );
       return;
     }
     setMessage(tAuth("passwordReset.instructionsSent"));
@@ -407,10 +417,10 @@ function LoginContent() {
             : "max-w-4xl gap-0 border-0 bg-transparent shadow-none"}
         >
           <section
-            aria-hidden={human.hasVerifiedOnce && !human.needsRefresh ? true : undefined}
+            aria-hidden={human.hasVerifiedOnce && (mode === "recover" || (!human.needsRefresh && !human.isRechecking)) ? true : undefined}
             className={
               human.hasVerifiedOnce
-                ? human.needsRefresh
+                ? mode !== "recover" && (human.needsRefresh || human.isRechecking)
                   ? "order-2 mt-5 border-t border-border/70 pt-4"
                   : "order-2 pointer-events-none h-0 overflow-hidden opacity-0"
                 : "max-w-4xl"
@@ -605,9 +615,14 @@ function LoginContent() {
                     />
                   </div>
                   <button type="submit" disabled={busy} className={PRIMARY_PILL_CLASS}>
-                    {busy
-                      ? tCommon("states.processingEllipsis")
-                      : tAuth("passwordReset.sendInstructions")}
+                    {busy ? (
+                      <span className="inline-flex items-center justify-center gap-2">
+                        <Loader2 size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                        <span>{tCommon("states.processingEllipsis")}</span>
+                      </span>
+                    ) : (
+                      tAuth("passwordReset.sendInstructions")
+                    )}
                   </button>
                   <button
                     type="button"
@@ -712,7 +727,7 @@ function LoginContent() {
                           type="button"
                           onClick={() => setShowPassword(!showPassword)}
                           className="absolute inset-y-0 right-0 flex items-center pr-3 text-muted-foreground transition-all hover:text-foreground active:scale-90 focus:outline-none"
-                          aria-label={showPassword ? "Hide password" : "Show password"}
+                          aria-label={tAuth(showPassword ? "signIn.hidePassword" : "signIn.showPassword")}
                         >
                           {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                         </button>
@@ -750,7 +765,7 @@ function LoginContent() {
                             type="button"
                             onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                             className="absolute inset-y-0 right-0 flex items-center pr-3 text-muted-foreground transition-all hover:text-foreground active:scale-90 focus:outline-none"
-                            aria-label={showConfirmPassword ? "Hide password" : "Show password"}
+                            aria-label={tAuth(showConfirmPassword ? "signIn.hidePassword" : "signIn.showPassword")}
                           >
                             {showConfirmPassword ? (
                               <EyeOff className="h-4 w-4" />
@@ -829,6 +844,13 @@ function LoginContent() {
                     </svg>
                     <span>{tAuth("actions.continueWithGoogle")}</span>
                   </button>
+
+                  {/* Someone who bought without an account ends up here when looking for the order. */}
+                  {searchParams.get("next")?.startsWith("/customer/orders") && (
+                    <Link href="/customer/orders/access" className="block text-center text-sm font-medium text-primary underline-offset-4 hover:underline">
+                      {tCustomer("guestCheckout.accessTitle")}
+                    </Link>
+                  )}
 
                   <button
                     type="button"

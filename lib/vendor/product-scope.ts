@@ -10,6 +10,7 @@ export type ProductOutletCandidate = {
   outlet_offers?: Array<{
     outlet_id: string;
     status?: string | null;
+    price?: number | string | null;
     outlets?: OutletSummary | OutletSummary[] | null;
   }> | null;
 };
@@ -25,6 +26,15 @@ export function resolveProductOutlet(product: ProductOutletCandidate, outletIds:
 
   const offer = (product.outlet_offers || []).find((candidate) => allowed.has(candidate.outlet_id) && candidate.status !== 'inactive');
   return offer ? relation(offer.outlets) || { id: offer.outlet_id } : null;
+}
+
+/**
+ * A product shared between outlets (no outlet_id) is sold at each outlet's own offer price, which is
+ * what customers see and pay; products.base_price is only its catalogue default.
+ */
+export function outletSellingPrice(product: ProductOutletCandidate & { base_price?: unknown }, outletId: string): number {
+  const offer = product.outlet_id ? null : product.outlet_offers?.find((candidate) => candidate.outlet_id === outletId && candidate.price != null);
+  return Number(offer ? offer.price : product.base_price);
 }
 
 export function isVisibleActiveProduct(product: ProductOutletCandidate, outletIds: string[]) {
@@ -54,6 +64,19 @@ export function sanitizeOutletPageProductSelections(
   };
 }
 
+/** Listings shared with outlets the caller does not manage. Taking one off sale would close it for those outlets too. */
+export async function findListingsSoldElsewhere(serviceDb: SupabaseClient, productIds: string[], outletIds: string[]): Promise<Set<string>> {
+  if (!productIds.length || !outletIds.length) return new Set();
+  const { data, error } = await serviceDb.from('outlet_offers')
+    .select('product_id,products!inner(outlet_id)')
+    .in('product_id', productIds)
+    .neq('status', 'inactive')
+    .not('outlet_id', 'in', `(${outletIds.join(',')})`)
+    .is('products.outlet_id', null);
+  if (error) throw error;
+  return new Set((data ?? []).map((offer) => offer.product_id as string));
+}
+
 export async function getScopedProduct<T extends Record<string, unknown>>(
   serviceDb: SupabaseClient,
   vendorId: string,
@@ -63,7 +86,12 @@ export async function getScopedProduct<T extends Record<string, unknown>>(
 ): Promise<{ data: (T & ProductOutletCandidate) | null; outlet: OutletSummary | null; error: unknown }> {
   if (!outletIds.length) return { data: null, outlet: null, error: null };
 
-  const selection = `${select.trim()},outlet_offers(outlet_id,status,outlets(id,name,city,state))`;
+  // resolveProductOutlet() needs outlet_id; without it a product owned by the caller's outlet looks out of scope.
+  const fields = select.trim();
+  let ownColumns = fields;
+  while (/\([^()]*\)/.test(ownColumns)) ownColumns = ownColumns.replace(/\([^()]*\)/g, '');
+  const hasOutletId = ownColumns.split(',').some((column) => ['*', 'outlet_id'].includes(column.trim()));
+  const selection = `${fields}${hasOutletId ? '' : ',outlet_id'},outlet_offers(outlet_id,status,price,outlets(id,name,city,state))`;
   const { data, error } = await serviceDb
     .from('products')
     .select(selection)
@@ -77,6 +105,7 @@ export async function getScopedProduct<T extends Record<string, unknown>>(
   const outlet = resolveProductOutlet(product, outletIds);
   if (!outlet) return { data: null, outlet: null, error: null };
   const scoped = scopeProductOutletData(product, outletIds);
+  if ('base_price' in scoped) Object.assign(scoped, { base_price: outletSellingPrice(scoped, outlet.id) });
   return { data: scoped, outlet, error: null };
 }
 

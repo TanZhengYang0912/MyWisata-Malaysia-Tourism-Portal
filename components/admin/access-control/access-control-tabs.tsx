@@ -1,7 +1,7 @@
 "use client";
 
 import { CheckCircle2, SearchCheck } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
@@ -54,6 +54,9 @@ export function AccessControlTabs() {
     return null;
   });
 
+  // Staff and policy forms are long; the confirmation above them has to come into view.
+  const mutationRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (lastMutation?.message) mutationRef.current?.scrollIntoView?.({ block: "center" }); }, [lastMutation]);
   function recordMutation(receipt: MutationReceipt, message: string) {
     setLastMutation({ receipt, message });
     if (!receiptStorageKey || !receipt.committed || !receipt.entityId || !receipt.action) return;
@@ -84,7 +87,7 @@ export function AccessControlTabs() {
         ariaLabel="accessControl.accessibility.tabs"
         items={TAB_IDS.map((id) => ({ value: id, label: t(`accessControl.tabs.${id}`) }))}
       />
-      {lastMutation && <div role="status" aria-live="polite" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary/10 px-4 py-3 text-sm text-primary">
+      {lastMutation && <div ref={mutationRef} role="status" aria-live="polite" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary/10 px-4 py-3 text-sm text-primary">
         <span className="flex items-center gap-2"><CheckCircle2 aria-hidden="true" className="h-4 w-4" />{lastMutation.receipt.receiptAvailable === false ? t("accessControl.feedback.committedReceiptUnavailable") : lastMutation.message || t("accessControl.feedback.previousMutationReceipt")}</span>
         {(lastMutation.receipt.auditEventId || (lastMutation.receipt.entityId && lastMutation.receipt.action)) && <Button size="sm" variant="outline" onClick={() => {
           const { receipt } = lastMutation;

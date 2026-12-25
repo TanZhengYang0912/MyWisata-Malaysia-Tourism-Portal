@@ -21,6 +21,7 @@
 // touching that file's existing working logic risks a regression in code
 // this module doesn't own.
 
+import { readAllRows } from '@/lib/supabase/read-all';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
@@ -352,10 +353,14 @@ export interface VendorRefundRiskListing {
 export async function findVendorRefundRisk(scope: VendorScope, db: SupabaseClient): Promise<VendorRefundRiskListing[]> {
   if (scope.productIds.length === 0) return [];
 
-  const { data: items, error: itemsError } = await db
+  const { data: items, error: itemsError } = await readAllRows((from, to) => db
     .from('order_items')
-    .select('product_id,product_name,orders!inner(status)')
-    .in('product_id', scope.productIds);
+    .select('product_id,product_name,orders!inner(status,paid_at)')
+    .in('product_id', scope.productIds)
+    // A checkout that was given up before payment says nothing about the listing.
+    .not('orders.paid_at', 'is', null)
+    .order('id')
+    .range(from, to));
   if (itemsError) throw itemsError;
 
   const byProduct = new Map<string, { productName: string; reversed: number; settled: number }>();
@@ -514,45 +519,92 @@ function validateVendorActions(raw: z.infer<typeof vendorActionSchema>[], signal
   return validated.slice(0, MAX_VENDOR_ACTIONS);
 }
 
-const ISSUE_LABEL: Record<ListingQualityIssueKind, string> = {
-  missing_photo: 'a cover photo',
-  missing_description: 'a fuller description',
-  no_available_slots: 'open booking slots',
+interface RuleBasedCopy {
+  issues: Record<ListingQualityIssueKind, string>;
+  and: string;
+  incomplete: (issues: string, name: string) => string;
+  noSlots: (name: string) => string;
+  underbooked: (name: string, rate: number, weekday: string) => string;
+  wellBooked: (name: string, rate: number, weekday: string) => string;
+  lowRated: (name: string, rating: number, reviews: number) => string;
+  reversed: (name: string, reversed: number, settled: number) => string;
+}
+
+const RULE_BASED_COPY: Record<ChatLanguage, RuleBasedCopy> = {
+  en: {
+    issues: { missing_photo: 'a cover photo', missing_description: 'a fuller description', no_available_slots: 'open booking slots' },
+    and: ' and ',
+    incomplete: (issues, name) => `Add ${issues} to ${name} so shoppers know what they are buying.`,
+    noSlots: (name) => `Add open booking slots to ${name} so customers can book it.`,
+    underbooked: (name, rate, weekday) => `${name} is only ${rate}% booked on ${weekday}s — try a weekday offer or adjust those slots.`,
+    wellBooked: (name, rate, weekday) => `${name} hits ${rate}% capacity on ${weekday}s — consider opening more spots.`,
+    lowRated: (name, rating, reviews) => `${name} averages ${rating}★ across ${reviews} reviews — check recent guest feedback.`,
+    reversed: (name, reversed, settled) => `${name} had ${reversed} of ${settled} orders cancelled or refunded — verify the listing details match delivery.`,
+  },
+  bm: {
+    issues: { missing_photo: 'foto muka depan', missing_description: 'penerangan yang lebih lengkap', no_available_slots: 'slot tempahan yang dibuka' },
+    and: ' dan ',
+    incomplete: (issues, name) => `Tambah ${issues} pada ${name} supaya pelanggan tahu apa yang mereka beli.`,
+    noSlots: (name) => `Tambah slot tempahan yang dibuka pada ${name} supaya pelanggan boleh menempah.`,
+    underbooked: (name, rate, weekday) => `${name} hanya ${rate}% ditempah pada hari ${weekday} — cuba tawaran khas hari itu atau ubah slotnya.`,
+    wellBooked: (name, rate, weekday) => `${name} mencapai ${rate}% kapasiti pada hari ${weekday} — pertimbangkan untuk membuka lebih banyak tempat.`,
+    lowRated: (name, rating, reviews) => `Purata penilaian ${name} ialah ${rating}★ daripada ${reviews} ulasan — semak maklum balas terkini.`,
+    reversed: (name, reversed, settled) => `${reversed} daripada ${settled} pesanan ${name} dibatalkan atau dibayar balik — pastikan butiran produk sepadan dengan apa yang diberikan.`,
+  },
+  zh: {
+    issues: { missing_photo: '封面照片', missing_description: '更完整的介绍', no_available_slots: '可预订时段' },
+    and: '和',
+    incomplete: (issues, name) => `请为“${name}”补充${issues}，让顾客清楚自己买的是什么。`,
+    noSlots: (name) => `请为“${name}”添加可预订时段，顾客才能预订。`,
+    underbooked: (name, rate, weekday) => `“${name}”在${weekday}只订出 ${rate}%，可以推出当天优惠或调整时段。`,
+    wellBooked: (name, rate, weekday) => `“${name}”在${weekday}已订出 ${rate}%，可以考虑增加名额。`,
+    lowRated: (name, rating, reviews) => `“${name}”的 ${reviews} 条评价平均 ${rating}★，建议看看最近的顾客反馈。`,
+    reversed: (name, reversed, settled) => `“${name}”的 ${settled} 笔订单中有 ${reversed} 笔取消或退款，请检查商品资料与实际提供的是否一致。`,
+  },
 };
+
+const WEEKDAY_LOCALE: Record<ChatLanguage, string> = { en: 'en-MY', bm: 'ms-MY', zh: 'zh-CN' };
+
+function weekdayLabel(weekday: number, lang: ChatLanguage): string {
+  // 4 January 2026 is a Sunday, matching weekday 0.
+  return new Intl.DateTimeFormat(WEEKDAY_LOCALE[lang], { weekday: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 0, 4 + weekday)));
+}
 
 /**
  * Deterministic fallback — same discipline as the other two copilots: the
  * assistant must never be blank/broken just because Gemini is unavailable.
- * Always English (no translation without the LLM), up to MAX_VENDOR_ACTIONS
- * real, grounded actions straight from the signals.
+ * Written in the reader's language, up to MAX_VENDOR_ACTIONS real, grounded
+ * actions straight from the signals.
  */
-export function ruleBasedVendorRevenueActions(signals: VendorRevenueSignals): VendorRevenueAction[] {
+export function ruleBasedVendorRevenueActions(signals: VendorRevenueSignals, lang: ChatLanguage = 'en'): VendorRevenueAction[] {
+  const copy = RULE_BASED_COPY[lang];
   const actions: VendorRevenueAction[] = [];
 
   const topIncomplete = signals.listingQuality.flagged[0];
   if (topIncomplete) {
-    const issueText = topIncomplete.issues.map((issue) => ISSUE_LABEL[issue]).join(' and ');
-    actions.push({ kind: 'incomplete_listing', message: `Add ${issueText} to ${topIncomplete.productName} so shoppers know what they are buying.`, productId: topIncomplete.productId, productName: topIncomplete.productName });
+    const onlySlots = topIncomplete.issues.every((issue) => issue === 'no_available_slots');
+    const message = onlySlots
+      ? copy.noSlots(topIncomplete.productName)
+      : copy.incomplete(topIncomplete.issues.map((issue) => copy.issues[issue]).join(copy.and), topIncomplete.productName);
+    actions.push({ kind: 'incomplete_listing', message, productId: topIncomplete.productId, productName: topIncomplete.productName });
   }
 
   const topUnderbooked = signals.occupancy.underbooked[0];
-  if (topUnderbooked) {
-    actions.push({ kind: 'promo_timing', message: `${topUnderbooked.productName} is only ${Math.round(topUnderbooked.occupancyRate * 100)}% booked on ${topUnderbooked.weekdayName}s — try a weekday offer or adjust those slots.`, productId: topUnderbooked.productId, productName: topUnderbooked.productName });
-  } else {
-    const topWellBooked = signals.occupancy.wellBooked[0];
-    if (topWellBooked) {
-      actions.push({ kind: 'promo_timing', message: `${topWellBooked.productName} hits ${Math.round(topWellBooked.occupancyRate * 100)}% capacity on ${topWellBooked.weekdayName}s — consider opening more spots.`, productId: topWellBooked.productId, productName: topWellBooked.productName });
-    }
+  const topWellBooked = signals.occupancy.wellBooked[0];
+  const occupancy = topUnderbooked ?? topWellBooked;
+  if (occupancy) {
+    const phrase = topUnderbooked ? copy.underbooked : copy.wellBooked;
+    actions.push({ kind: 'promo_timing', message: phrase(occupancy.productName, Math.round(occupancy.occupancyRate * 100), weekdayLabel(occupancy.weekday, lang)), productId: occupancy.productId, productName: occupancy.productName });
   }
 
   const topLowRated = signals.ratings.lowRated[0];
   if (topLowRated) {
-    actions.push({ kind: 'quality_attention', message: `${topLowRated.productName} averages ${topLowRated.rating}★ across ${topLowRated.reviewCount} reviews — check recent guest feedback.`, productId: topLowRated.productId, productName: topLowRated.productName });
+    actions.push({ kind: 'quality_attention', message: copy.lowRated(topLowRated.productName, topLowRated.rating, topLowRated.reviewCount), productId: topLowRated.productId, productName: topLowRated.productName });
   }
 
   const topRefundRisk = signals.refundRisk[0];
   if (topRefundRisk && actions.length < MAX_VENDOR_ACTIONS) {
-    actions.push({ kind: 'quality_attention', message: `${topRefundRisk.productName} had ${topRefundRisk.reversedCount} of ${topRefundRisk.settledCount} orders cancelled or refunded — verify the listing details match delivery.`, productId: topRefundRisk.productId, productName: topRefundRisk.productName });
+    actions.push({ kind: 'quality_attention', message: copy.reversed(topRefundRisk.productName, topRefundRisk.reversedCount, topRefundRisk.settledCount), productId: topRefundRisk.productId, productName: topRefundRisk.productName });
   }
 
   return actions.slice(0, MAX_VENDOR_ACTIONS);
@@ -563,7 +615,7 @@ export async function generateVendorRevenueActions(signals: VendorRevenueSignals
   if (!hasAnyVendorSignal(signals)) {
     return { actions: [], mode: 'no-data' };
   }
-  if (!useAi) return { actions: ruleBasedVendorRevenueActions(signals), mode: 'rule-based' };
+  if (!useAi) return { actions: ruleBasedVendorRevenueActions(signals, lang), mode: 'rule-based' };
 
   try {
     const raw = await callGemini(buildVendorRevenueSystemPrompt(lang), JSON.stringify(signals), { temperature: 0.5, maxOutputTokens: 500 });
@@ -573,6 +625,6 @@ export async function generateVendorRevenueActions(signals: VendorRevenueSignals
     return { actions, mode: 'llm' };
   } catch (error) {
     console.error('[vendor-revenue] action generation failed, using rule-based fallback', error instanceof Error ? error.message : error);
-    return { actions: ruleBasedVendorRevenueActions(signals), mode: 'rule-based' };
+    return { actions: ruleBasedVendorRevenueActions(signals, lang), mode: 'rule-based' };
   }
 }

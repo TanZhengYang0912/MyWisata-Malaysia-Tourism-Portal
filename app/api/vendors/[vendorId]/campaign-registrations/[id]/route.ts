@@ -18,6 +18,7 @@ export async function PATCH(request: Request, { params }: Props) {
     if (result.code === 'not_found') return apiFail('NOT_FOUND', 'Registration not found', 404);
     if (result.code === 'not_editable') return apiFail('INVALID_STATE', 'This registration cannot be edited right now', 409);
     if (result.code === 'forbidden') return apiFail('FORBIDDEN', 'You do not have access to this registration', 403);
+    if (result.code === 'product_not_on_sale') return apiFail('PRODUCT_NOT_ON_SALE', 'One of the products is no longer on sale. Remove it and try again.', 409);
     if (result.code === 'invalid') return apiFail('VALIDATION_FAILED', 'The registration details are invalid', 422);
     return apiFail('DB_ERROR', 'Failed to update the registration', 500);
   }

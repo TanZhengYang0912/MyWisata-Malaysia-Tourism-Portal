@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ authorizeVendor: vi.fn(), expirePendingPromotionCheckout: vi.fn() }));
 vi.mock('@/lib/vendor-authorization', () => ({ authorizeVendor: mocks.authorizeVendor }));
@@ -36,8 +36,11 @@ describe('/api/vendors/[vendorId]/event-promotions/[id]', () => {
   let neq: ReturnType<typeof vi.fn>;
   let limit: ReturnType<typeof vi.fn>;
 
+  afterEach(() => vi.useRealTimers());
+
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.useFakeTimers({ now: new Date('2027-01-10T04:00:00Z'), toFake: ['Date'] });
     rpc = vi.fn().mockResolvedValue({ error: null });
     neq = vi.fn().mockReturnThis();
     limit = vi.fn().mockResolvedValue({ data: [], error: null });
@@ -50,12 +53,25 @@ describe('/api/vendors/[vendorId]/event-promotions/[id]', () => {
       gte: vi.fn().mockReturnThis(),
       neq,
       limit,
+      maybeSingle: vi.fn().mockResolvedValue({ data: { poster_url: 'https://old.example/poster.jpg' }, error: null }),
     };
     mocks.authorizeVendor.mockResolvedValue({
       ok: true,
-      access: { userId: 'user-1', vendorId, authDb: { rpc }, serviceDb: { from: vi.fn(() => duplicateQuery) } },
+      access: { userId: 'user-1', vendorId, authDb: { rpc }, serviceDb: { from: vi.fn(() => duplicateQuery), storage: { from: (bucket: string) => ({ getPublicUrl: (path: string) => ({ data: { publicUrl: `https://storage.example/${bucket}/${path}` } }) }) } } },
     });
     mocks.expirePendingPromotionCheckout.mockResolvedValue({ ok: true });
+  });
+
+  it('accepts the poster the promotion already has, but no other outside picture', async () => {
+    expect((await PATCH(patchRequest({ ...resubmission, posterUrl: 'https://old.example/poster.jpg' }), params())).status).toBe(200);
+    expect((await PATCH(patchRequest({ ...resubmission, posterUrl: 'https://example.com/x.jpg' }), params())).status).toBe(422);
+  });
+
+  it('says that the dates have passed', async () => {
+    rpc.mockResolvedValue({ error: { message: 'dates_passed' } });
+    const response = await PATCH(patchRequest(), params());
+    expect(response.status).toBe(409);
+    expect((await response.json()).error.code).toBe('PROMOTION_DATES_PASSED');
   });
 
   it('closes an open Checkout before resubmitting, so the old price cannot be paid', async () => {

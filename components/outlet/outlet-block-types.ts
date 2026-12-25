@@ -10,6 +10,8 @@ export interface OutletRendererVoucher {
   name: string;
   voucher_type?: string | null;
   discount_value?: number | null;
+  buy_quantity?: number | null;
+  free_quantity?: number | null;
   min_spend?: number | null;
   valid_until?: string | null;
   status?: string | null;

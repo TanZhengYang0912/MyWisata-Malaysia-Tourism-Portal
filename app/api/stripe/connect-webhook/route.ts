@@ -116,7 +116,11 @@ async function resolveConnectWithdrawalForPayout(
 
 async function approvedVendorIds(db: ReturnType<typeof createServiceClient>, ownerId: string, requestId: string): Promise<string[]> {
   try {
-    const { data } = await db.from('vendors').select('id').eq('owner_id', ownerId).eq('status', 'approved');
+    const { data, error } = await db.from('vendors').select('id').eq('owner_id', ownerId).eq('status', 'approved');
+    if (error) {
+      log('error', '[connect-webhook] vendor lookup failed', { requestId, error: error.message });
+      return [];
+    }
     return (data ?? []).map((vendor: { id: string }) => vendor.id);
   } catch (error) {
     log('error', '[connect-webhook] vendor lookup failed', { requestId, error: error instanceof Error ? error.message : String(error) });
@@ -204,17 +208,7 @@ export async function POST(req: Request) {
       });
       return NextResponse.json({ error: 'Failed to record payout settlement proof', requestId }, { status: 500 });
     }
-    try {
-      await enqueueWithdrawalEmail({
-        withdrawalId: row.id,
-        userId: row.user_id,
-        eventType: 'withdrawal_paid',
-        amountRm: Number(row.amount),
-      });
-    } catch (emailError) {
-      log('error', '[connect-webhook] paid email enqueue failed', { requestId, error: emailError instanceof Error ? emailError.message : String(emailError) });
-    }
-    await notifyApprovedVendorsForWithdrawal({
+    const notifiedVendors = await notifyApprovedVendorsForWithdrawal({
       db,
       userId: row.user_id,
       eventKeyPrefix: `vendor:payout:paid:${payout.id}`,
@@ -226,6 +220,18 @@ export async function POST(req: Request) {
       status: 'paid',
       logTag: 'connect-webhook',
     });
+    if (notifiedVendors === 0) {
+      try {
+        await enqueueWithdrawalEmail({
+          withdrawalId: row.id,
+          userId: row.user_id,
+          eventType: 'withdrawal_paid',
+          amountRm: Number(row.amount),
+        });
+      } catch (emailError) {
+        log('error', '[connect-webhook] paid email enqueue failed', { requestId, error: emailError instanceof Error ? emailError.message : String(emailError) });
+      }
+    }
   }
 
   if (event.type === 'payout.failed' || event.type === 'payout.canceled') {
@@ -294,17 +300,7 @@ export async function POST(req: Request) {
       });
       return NextResponse.json({ error: 'Failed to record payout settlement proof', requestId }, { status: 500 });
     }
-    try {
-      await enqueueWithdrawalEmail({
-        withdrawalId: row.id,
-        userId: row.user_id,
-        eventType: 'withdrawal_failed',
-        amountRm: Number(row.amount),
-      });
-    } catch (emailError) {
-      log('error', '[connect-webhook] failed email enqueue failed', { requestId, error: emailError instanceof Error ? emailError.message : String(emailError) });
-    }
-    await notifyApprovedVendorsForWithdrawal({
+    const notifiedVendors = await notifyApprovedVendorsForWithdrawal({
       db,
       userId: row.user_id,
       eventKeyPrefix: `vendor:payout:failed:${payout.id}`,
@@ -316,6 +312,18 @@ export async function POST(req: Request) {
       status: 'failed',
       logTag: 'connect-webhook',
     });
+    if (notifiedVendors === 0) {
+      try {
+        await enqueueWithdrawalEmail({
+          withdrawalId: row.id,
+          userId: row.user_id,
+          eventType: 'withdrawal_failed',
+          amountRm: Number(row.amount),
+        });
+      } catch (emailError) {
+        log('error', '[connect-webhook] failed email enqueue failed', { requestId, error: emailError instanceof Error ? emailError.message : String(emailError) });
+      }
+    }
   }
 
   if (event.type === 'transfer.reversed') {
@@ -382,7 +390,7 @@ export async function POST(req: Request) {
       const bodyText = payoutsEnabled
         ? 'Your payout account is connected and eligible to receive approved withdrawals.'
         : 'Your payout account is no longer eligible to receive payouts. Please review your Stripe account status.';
-      await db.from('notifications').upsert({
+      const { error: noticeError } = await db.from('notifications').upsert({
         user_id: userRow.id,
         type: eventType,
         title,
@@ -392,17 +400,8 @@ export async function POST(req: Request) {
         category: 'wallet',
         metadata: { payout_account_status: payoutsEnabled ? 'connected' : 'disconnected' },
       }, { onConflict: 'event_key' });
-      try {
-        await enqueueUserTransactionEmail({
-          userId: userRow.id,
-          eventType,
-          eventKey: `payout-account-email:${account.id}:${event.id}`,
-          reference: 'Payout account status',
-          amountRm: 0,
-          occurredAt: new Date(event.created * 1000).toISOString(),
-        });
-      } catch (emailError) {
-        log('error', '[connect-webhook] payout account email enqueue failed', { requestId, error: emailError instanceof Error ? emailError.message : String(emailError) });
+      if (noticeError) {
+        log('error', '[connect-webhook] payout account notification failed', { requestId, error: noticeError.message });
       }
       const vendorIds = await approvedVendorIds(db, userRow.id, requestId);
       const vendorResults = await Promise.allSettled(vendorIds.map((vendorId) => emitVendorNotification({
@@ -415,16 +414,33 @@ export async function POST(req: Request) {
         body: bodyText,
         link: '/vendor/wallet',
         email: true,
-        reference: 'Payout account status',
+        reference: null,
         metadata: { status: payoutsEnabled ? 'connected' : 'disconnected' },
         serviceDb: db,
       })));
+      let vendorNotified = 0;
       for (const outcome of vendorResults) {
-        if (outcome.status === 'rejected') {
+        if (outcome.status === 'fulfilled') {
+          vendorNotified += 1;
+        } else {
           log('error', '[vendor-notifications] payout account event failed', {
             requestId,
             error: outcome.reason instanceof Error ? outcome.reason.message : String(outcome.reason),
           });
+        }
+      }
+      if (vendorNotified === 0) {
+        try {
+          await enqueueUserTransactionEmail({
+            userId: userRow.id,
+            eventType,
+            eventKey: `payout-account-email:${account.id}:${event.id}`,
+            reference: 'Payout account status',
+            amountRm: 0,
+            occurredAt: new Date(event.created * 1000).toISOString(),
+          });
+        } catch (emailError) {
+          log('error', '[connect-webhook] payout account email enqueue failed', { requestId, error: emailError instanceof Error ? emailError.message : String(emailError) });
         }
       }
     }

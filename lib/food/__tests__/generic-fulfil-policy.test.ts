@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canUseGenericFoodFulfilment } from "@/lib/food/generic-fulfil-policy";
+import { canUseGenericFoodFulfilment, hasOpenBooking } from "@/lib/food/generic-fulfil-policy";
 
 describe("generic vendor fulfilment policy", () => {
   it("keeps food items on the signed outlet QR path until the scanner records arrival", () => {
@@ -10,6 +10,14 @@ describe("generic vendor fulfilment policy", () => {
   it("does not change generic fulfilment for non-food items", () => {
     expect(canUseGenericFoodFulfilment({ categorySlug: "ticket", scannedAt: null })).toBe(true);
     expect(canUseGenericFoodFulfilment({ categorySlug: null, scannedAt: null })).toBe(true);
+  });
+
+  it("completes a booked visit only by checking the guest in", () => {
+    expect(canUseGenericFoodFulfilment({ categorySlug: "accommodation", scannedAt: null, awaitsCheckIn: hasOpenBooking([{ status: "confirmed" }]) })).toBe(false);
+    expect(canUseGenericFoodFulfilment({ categorySlug: "activity", scannedAt: null, awaitsCheckIn: hasOpenBooking({ status: "in_use" }) })).toBe(false);
+    expect(hasOpenBooking([{ status: "checked_in" }])).toBe(false);
+    expect(hasOpenBooking([{ status: "cancelled" }])).toBe(false);
+    expect(hasOpenBooking(null)).toBe(false);
   });
 
   it("requires the separate signed retail pickup proof for retail goods", () => {

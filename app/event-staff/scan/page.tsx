@@ -24,7 +24,7 @@ export default function EventStaffScanPage() {
   }, [router]);
 
   return (
-    <div className="min-h-screen bg-slate-50/80 dark:bg-background">
+    <div className="vendor-portal min-h-screen bg-slate-50/80 dark:bg-background">
       <main className="mx-auto w-full max-w-7xl space-y-4 px-4 py-5 sm:px-6 sm:py-6">
         <Link
           href="/event-staff"
@@ -32,7 +32,7 @@ export default function EventStaffScanPage() {
         >
           <ArrowLeft size={14} aria-hidden="true" /> {t('ui.eventStaff.scan.back')}
         </Link>
-        {vendorId && <RedemptionScanner vendorId={vendorId} outlets={[]} />}
+        {vendorId && <RedemptionScanner vendorId={vendorId} outlets={[]} showHistory={false} />}
       </main>
     </div>
   );

@@ -3,6 +3,7 @@ import { createServiceClient } from '@/lib/supabase/service';
 import { readAllRows } from '@/lib/supabase/read-all';
 import { isRatingEligibleProduct, isVisibleActiveProduct } from '@/lib/vendor/product-scope';
 import { allocateDashboardRevenue, classifyDashboardSale, matchesDashboardSalesMode, type DashboardPayment, type DashboardSaleClass, type DashboardSalesMode, type OrderSettlementAmount } from '@/lib/vendor/dashboard-metrics';
+import { malaysiaTwelveMonthStart } from '@/lib/datetime/malaysia';
 
 export type AnalyticsFilter = '7d' | '30d' | '12m';
 
@@ -164,8 +165,8 @@ function rangeDuration(start: string, end: string) {
   return new Date(end).getTime() - new Date(start).getTime();
 }
 
-function trendBucket(item: AnalyticsItem, input: AnalyticsInput) {
-  const local = localParts(item.created_at);
+function trendBucket(time: string | Date, input: AnalyticsInput) {
+  const local = localParts(time);
   const duration = rangeDuration(input.range.start, input.range.end);
   if (duration > 45 * 86400000) return `${local.year}-${String(local.month).padStart(2, '0')}`;
   const date = new Date(Date.UTC(local.year, local.month - 1, local.day));
@@ -223,11 +224,18 @@ export function buildAnalyticsSnapshot(
 
   const trendMap = new Map<string, { revenue: number; orders: Set<string> }>();
   for (const item of scopedItems) {
-    const key = trendBucket(item, input);
+    const key = trendBucket(item.created_at, input);
     const bucket = trendMap.get(key) || { revenue: 0, orders: new Set<string>() };
     bucket.revenue += number(item.line_total);
     bucket.orders.add(item.order_id);
     trendMap.set(key, bucket);
+  }
+  // Weeks or months without sales are points of zero, otherwise the line looks like steady sales.
+  if (trendMap.size > 0) {
+    for (let time = new Date(input.range.start).getTime(); time <= new Date(input.range.end).getTime(); time += 86400000) {
+      const key = trendBucket(new Date(time), input);
+      if (!trendMap.has(key)) trendMap.set(key, { revenue: 0, orders: new Set() });
+    }
   }
   const trend = [...trendMap.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, bucket]) => ({
     label: trendLabel(key, input),
@@ -348,10 +356,7 @@ function analyticsRange(filter: AnalyticsFilter) {
   let start = today;
   if (filter === '7d') start = new Date(today.getTime() - 6 * 86400000);
   if (filter === '30d') start = new Date(today.getTime() - 29 * 86400000);
-  if (filter === '12m') {
-    const local = localParts(end);
-    start = new Date(Date.UTC(local.year, local.month - 11, 1) - 8 * 60 * 60 * 1000);
-  }
+  if (filter === '12m') start = malaysiaTwelveMonthStart(end);
   return { start: start.toISOString(), end: end.toISOString() };
 }
 
@@ -401,13 +406,18 @@ export async function getVendorAnalyticsData(filterValue: AnalyticsFilter = '30d
   const range = analyticsRange(filter);
   const selectedOutletId = outletId && outletIds.includes(outletId) ? outletId : null;
   const queryOutletIds = selectedOutletId ? [selectedOutletId] : outletIds;
+  const isOutletScoped = Boolean(selectedOutletId || scopedOutletIds);
 
   const [itemsResult, productsResult, reviewsResult] = await Promise.all([
     queryOutletIds.length
       ? readAllRows((from, to) => db.from('order_items').select('id,order_id,outlet_id,product_id,product_name,quantity,line_total,created_at,slot_starts_at,orders!inner(status,subtotal,total_amount,payments(status,provider,is_live),order_settlements(*))').in('outlet_id', queryOutletIds).gte('created_at', range.start).lte('created_at', range.end).order('created_at', { ascending: false }).order('id').range(from, to))
       : Promise.resolve({ data: [], error: null }),
     readAllRows((from, to) => db.from('products').select('id,name,base_price,status,outlet_id,outlet_offers(outlet_id,status)').eq('vendor_id', vendor.id).order('id').range(from, to)),
-    readAllRows((from, to) => db.from('reviews').select('product_id,rating,created_at').eq('vendor_id', vendor.id).eq('is_visible', true).gte('created_at', range.start).lte('created_at', range.end).order('created_at').order('id').range(from, to)),
+    readAllRows((from, to) => {
+      const query = db.from('reviews').select('product_id,rating,created_at').eq('vendor_id', vendor.id).eq('is_visible', true).gte('created_at', range.start).lte('created_at', range.end);
+      // A manager, or an owner looking at one outlet, only sees that outlet's reviews (same rule as the Dashboard).
+      return (isOutletScoped ? query.in('outlet_id', queryOutletIds) : query).order('created_at').order('id').range(from, to);
+    }),
   ]);
   if (itemsResult.error) throw itemsResult.error;
   if (productsResult.error) throw productsResult.error;

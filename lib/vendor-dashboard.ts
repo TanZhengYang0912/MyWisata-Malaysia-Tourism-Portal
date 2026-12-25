@@ -7,8 +7,12 @@ import { productImageUrl } from '@/lib/storage/product-image';
 import { readAllRows } from '@/lib/supabase/read-all';
 import { isOperatingHoursOpenNow } from '@/lib/customer/operating-hours';
 import type { OperatingHours } from '@/backend/core/types';
+import { hasOpenBooking } from '@/lib/food/generic-fulfil-policy';
+import { findOrdersWithActiveRefund } from '@/lib/orders/active-refund';
 import { effectiveFulfilStatus, summarizeFulfilStatus } from '@/lib/orders/fulfilment-status';
 import { allocateDashboardRevenue, classifyDashboardSale, matchesDashboardSalesMode, summarizeDashboardPayments, type DashboardPayment, type DashboardSaleClass, type DashboardSalesMode } from '@/lib/vendor/dashboard-metrics';
+import type { AppLocale } from '@/lib/i18n/locale';
+import { malaysiaTwelveMonthStart } from '@/lib/datetime/malaysia';
 
 export type DashboardFilter = 'today' | '7d' | '30d' | '12m' | 'custom';
 export type DashboardCustomRange = { from?: string; to?: string };
@@ -62,7 +66,7 @@ export type InventorySetupItem = { productId: string; productName: string; outle
 export type DashboardProductRow = { productId: string | null; name: string; coverUrl: string | null; quantity: number; revenue: number; rating: number | null; reviews: number; stock: number | null; isLowStock: boolean };
 export type DashboardOutletRow = { id: string; name: string; location: string; revenue: number; orders: number; share: number; isOpen: boolean | null; isActive: boolean };
 /** One order line waiting for the vendor, for the dashboard's quick-fulfil panel (oldest first). */
-export type DashboardPendingItem = { id: string; orderId: string; orderReference: string; productName: string; quantity: number; fulfilStatus: string; orderStatus: string; categorySlug?: string; foodQrScannedAt?: string | null; retailQrScannedAt?: string | null; productType?: string | null; requiresBooking?: boolean | null; isEventPickup?: boolean; outletName: string; createdAt: string };
+export type DashboardPendingItem = { id: string; orderId: string; orderReference: string; productName: string; quantity: number; fulfilStatus: string; orderStatus: string; categorySlug?: string; foodQrScannedAt?: string | null; retailQrScannedAt?: string | null; productType?: string | null; requiresBooking?: boolean | null; isEventPickup?: boolean; awaitsCheckIn?: boolean; outletName: string; createdAt: string };
 export type DashboardReview = { id: string; productName: string; rating: number; body: string; createdAt: string };
 
 const TIME_ZONE = 'Asia/Kuala_Lumpur';
@@ -87,6 +91,9 @@ function malaysiaMidnight(date: Date) {
   return new Date(Date.UTC(Number(local.year), Number(local.month) - 1, Number(local.day)) - 8 * 60 * 60 * 1000);
 }
 
+/** Longer custom ranges keep only the days with sales. */
+const MAX_FILLED_CHART_DAYS = 370;
+
 function rangeFor(filter: DashboardFilter, customRange?: DashboardCustomRange) {
   const now = new Date();
   const today = malaysiaMidnight(now);
@@ -102,10 +109,7 @@ function rangeFor(filter: DashboardFilter, customRange?: DashboardCustomRange) {
   }
   if (filter === '7d') start = new Date(today.getTime() - 6 * 86400000);
   if (filter === '30d') start = new Date(today.getTime() - 29 * 86400000);
-  if (filter === '12m') {
-    const local = parts(now);
-    start = new Date(Date.UTC(Number(local.year), Number(local.month) - 11, 1) - 8 * 60 * 60 * 1000);
-  }
+  if (filter === '12m') start = malaysiaTwelveMonthStart(now);
   const duration = Math.max(1, end.getTime() - start.getTime());
   if (filter === 'today') {
     const previousStart = new Date(start.getTime() - 86400000);
@@ -121,13 +125,13 @@ function bucketKey(date: Date, filter: DashboardFilter) {
   return `${local.year}-${local.month}-${local.day}`;
 }
 
-function bucketLabel(key: string, filter: DashboardFilter) {
+function bucketLabel(key: string, filter: DashboardFilter, locale: AppLocale) {
   const date = filter === 'today'
     ? new Date(`${key.slice(0, 10)}T${key.slice(11)}:00:00+08:00`)
     : filter === '12m'
       ? new Date(`${key}-01T00:00:00+08:00`)
       : new Date(`${key}T00:00:00+08:00`);
-  return new Intl.DateTimeFormat('en-MY', filter === 'today'
+  return new Intl.DateTimeFormat(locale === 'en' ? 'en-MY' : locale, filter === 'today'
     ? { timeZone: TIME_ZONE, hour: 'numeric' }
     : filter === '12m'
       ? { timeZone: TIME_ZONE, month: 'short', year: '2-digit' }
@@ -153,7 +157,7 @@ function percentChange(current: number, previous: number): number | null {
   return Math.round(((current - previous) / previous) * 1000) / 10;
 }
 
-export async function getVendorDashboardData(filter: DashboardFilter = '7d', customRange?: DashboardCustomRange, salesMode: DashboardSalesMode = 'live') {
+export async function getVendorDashboardData(filter: DashboardFilter = '7d', customRange?: DashboardCustomRange, salesMode: DashboardSalesMode = 'live', locale: AppLocale = 'en') {
   const authDb = await createClient();
   const { data: { user } } = await authDb.auth.getUser();
   if (!user) return null;
@@ -219,7 +223,7 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
       ? readAllRows<DashboardProduct>((from, to) => db.from('products').select('id,name,base_price,product_type,requires_booking,status,outlet_id,cover_url,outlet_offers(outlet_id,status),product_variants(id,is_active,inventory(outlet_id))').eq('vendor_id', vendor.id).or(`outlet_id.in.(${outletIds.join(',')}),outlet_id.is.null`).order('id').range(from, to))
       : Promise.resolve({ data: [], error: null }),
     outletIds.length
-      ? readAllRows((from, to) => db.from('order_items').select('id,order_id,product_name,quantity,fulfil_status,outlet_id,created_at,food_fulfilment_mode,food_qr_scanned_at,retail_qr_scanned_at,event_location_id,event_listing_id,slot_starts_at,products(product_type,requires_booking,categories(slug)),orders!inner(display_id,status)').in('outlet_id', outletIds).in('fulfil_status', ['pending', 'ready']).eq('orders.status', 'paid').order('created_at', { ascending: true }).order('id').range(from, to))
+      ? readAllRows((from, to) => db.from('order_items').select('id,order_id,product_name,quantity,fulfil_status,outlet_id,created_at,food_fulfilment_mode,food_qr_scanned_at,retail_qr_scanned_at,event_location_id,event_listing_id,slot_starts_at,products(product_type,requires_booking,categories(slug)),bookings(status),orders!inner(display_id,status)').in('outlet_id', outletIds).in('fulfil_status', ['pending', 'ready']).eq('orders.status', 'paid').order('created_at', { ascending: true }).order('id').range(from, to))
       : Promise.resolve({ data: [], error: null }),
     // Scoped in the database: the service client must never scan every vendor's stock rows.
     outletIds.length
@@ -253,8 +257,12 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
   const currentItems = allItems.filter((item) => new Date(item.created_at) >= start);
   const previousItems = allItems.filter((item) => new Date(item.created_at) >= previousStart && new Date(item.created_at) < previousEnd);
   const currentOrderIds = new Set(currentItems.map((item) => item.order_id));
-  type PendingRow = { food_fulfilment_mode: string | null; food_qr_scanned_at: string | null; retail_qr_scanned_at: string | null; event_location_id: string | null; event_listing_id: string | null; slot_starts_at: string | null; products: { product_type?: string | null; requires_booking?: boolean | null; categories: { slug: string } | Array<{ slug: string }> | null } | Array<{ product_type?: string | null; requires_booking?: boolean | null; categories: { slug: string } | Array<{ slug: string }> | null }> | null; id: string; order_id: string; product_name: string; quantity: number | string; fulfil_status: string; outlet_id: string; created_at: string; orders: { display_id?: string | null; status?: string | null } | Array<{ display_id?: string | null; status?: string | null }> | null };
-  const pendingRows = (pendingResult.data || []) as unknown as PendingRow[];
+  type PendingRow = { food_fulfilment_mode: string | null; food_qr_scanned_at: string | null; retail_qr_scanned_at: string | null; event_location_id: string | null; event_listing_id: string | null; slot_starts_at: string | null; bookings?: unknown; products: { product_type?: string | null; requires_booking?: boolean | null; categories: { slug: string } | Array<{ slug: string }> | null } | Array<{ product_type?: string | null; requires_booking?: boolean | null; categories: { slug: string } | Array<{ slug: string }> | null }> | null; id: string; order_id: string; product_name: string; quantity: number | string; fulfil_status: string; outlet_id: string; created_at: string; orders: { display_id?: string | null; status?: string | null } | Array<{ display_id?: string | null; status?: string | null }> | null };
+  const waitingRows = (pendingResult.data || []) as unknown as PendingRow[];
+  // An order with a refund request cannot be handed over, so it is not work waiting for the shop.
+  const refunds = await findOrdersWithActiveRefund(db, waitingRows.map((item) => item.order_id));
+  if (refunds.error) throw refunds.error;
+  const pendingRows = waitingRows.filter((item) => !refunds.orderIds.has(item.order_id));
   const pendingOrdersCount = new Set(pendingRows.map((item) => item.order_id)).size;
   const previousOrderIds = new Set(previousItems.map((item) => item.order_id));
   const products = (productsResult.data || []) as unknown as DashboardProduct[];
@@ -347,8 +355,16 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
     point.orders.add(item.order_id);
     chartMap.set(key, point);
   }
+  // Hours, days or months without sales are points of zero, otherwise the line looks like steady sales.
+  if (chartMap.size > 0 && now.getTime() - start.getTime() <= MAX_FILLED_CHART_DAYS * 86400000) {
+    const step = filter === 'today' ? 3600000 : 86400000;
+    for (let time = start.getTime(); time <= now.getTime(); time += step) {
+      const key = bucketKey(new Date(time), filter);
+      if (!chartMap.has(key)) chartMap.set(key, { revenue: 0, orders: new Set() });
+    }
+  }
   const chart = [...chartMap.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, point]) => ({
-    label: bucketLabel(key, filter), revenue: Math.round(point.revenue * 100) / 100, orders: point.orders.size,
+    label: bucketLabel(key, filter, locale), revenue: Math.round(point.revenue * 100) / 100, orders: point.orders.size,
   }));
 
   const outletMap = new Map<string, number>();
@@ -426,7 +442,6 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
     .slice(0, 8)
     .map((order) => ({
       ...order,
-      product_name: order.item_count > 1 ? order.product_name + ' + ' + (order.item_count - 1) + ' more' : order.product_name,
       fulfil_status: summarizeFulfilStatus(order.order_status, order.fulfil_statuses),
     }));
   const totalRevenue = sumRevenue(currentItems, salesMode);
@@ -497,6 +512,7 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
       productType: product?.product_type ?? null,
       requiresBooking: product?.requires_booking ?? null,
       isEventPickup: Boolean(row.event_location_id || row.event_listing_id || row.slot_starts_at),
+      awaitsCheckIn: hasOpenBooking(row.bookings),
       outletName: outletShortNames[row.outlet_id] || outletNames[row.outlet_id] || 'Unknown outlet',
       createdAt: row.created_at,
     };
@@ -549,6 +565,7 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
     },
     outlets: outletSummaries,
     pendingItems,
+    pendingItemsTotal: pendingRows.length,
     latestReviews,
     topRatedProducts,
     chart,

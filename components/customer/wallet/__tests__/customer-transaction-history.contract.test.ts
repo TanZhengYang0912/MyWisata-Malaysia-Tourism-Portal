@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 const componentUrl = new URL("../customer-transaction-history.tsx", import.meta.url);
 const source = existsSync(componentUrl) ? readFileSync(componentUrl, "utf8") : "";
 const globalsSource = readFileSync(new URL("../../../../app/globals.css", import.meta.url), "utf8");
-const rootTheme = globalsSource.match(/:root\s*{([\s\S]*?)}/)?.[1] ?? "";
+const rootTheme = globalsSource.match(/:root(?:,\s*\.dark \.theme-light)?\s*{([\s\S]*?)}/)?.[1] ?? "";
 const darkTheme = globalsSource.match(/\.dark\s*{([\s\S]*?)}/)?.[1] ?? "";
 
 describe("customer wallet transaction history display contract", () => {

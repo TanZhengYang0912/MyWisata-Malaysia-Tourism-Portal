@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { formatMYR } from "@/lib/i18n/format";
+import { formatMYR, displayDateLocale } from "@/lib/i18n/format";
 import type { RecommendationEarnings } from "@/lib/recommendations/earnings";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/shared/pagination";
@@ -22,7 +22,7 @@ interface Props {
 }
 
 export function RecommendationEarningsPanel({ recommendationId, showEmpty = false }: Props) {
-  const { t } = useTranslation("customer");
+  const { t, i18n } = useTranslation("customer");
   const [dataState, setDataState] = useState<{ recommendationId?: string; data: RecommendationEarnings | null | undefined }>(() => ({ recommendationId, data: undefined }));
   const [cursorState, setCursorState] = useState<{ recommendationId?: string; history: Array<{ createdAt: string; id: string } | null> }>(() => ({ recommendationId, history: [null] }));
   const [loadError, setLoadError] = useState(false);
@@ -141,7 +141,7 @@ export function RecommendationEarningsPanel({ recommendationId, showEmpty = fals
                   {label}
                   {c.type === "ongoing" && c.rate !== null && ` · ${(c.rate * 100).toFixed(0)}%`}
                   {" · "}
-                  {new Date(c.createdAt).toLocaleDateString()}
+                  {new Date(c.createdAt).toLocaleDateString(displayDateLocale(i18n?.language))}
                 </p>
                 <p className="mt-0.5 text-xs text-muted-foreground">{statusLine}</p>
               </div>

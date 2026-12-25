@@ -15,7 +15,7 @@ import VendorOnboardingDocumentsPanel from '@/components/vendor/vendor-onboardin
 import AiWritingAssistant from '@/components/vendor/ai-writing-assistant';
 import { Checkbox } from '@/components/ui/checkbox';
 import { BUSINESS_TYPE_OPTIONS } from '@/lib/vendor/profile-ui';
-import { MAX_VENDOR_BUSINESS_TYPES, normalizeVendorBusinessTypes, type VendorBusinessType } from '@/lib/validation/vendor-schemas';
+import { MAX_VENDOR_BUSINESS_TYPES, normalizeVendorBusinessTypes, vendorUpdateSchema, type VendorBusinessType } from '@/lib/validation/vendor-schemas';
 import { vendorImageUrl } from '@/lib/storage/vendor-image';
 import { VendorPageHeader } from '@/components/vendor/vendor-page-header';
 import {
@@ -24,6 +24,7 @@ import {
   UnderlineSectionTabsList,
   VendorDirtyBar,
 } from '@/components/vendor/vendor-primitives';
+import { requestErrorMessage } from '@/lib/request-error-message';
 
 type VendorProfile = {
   name: string;
@@ -116,7 +117,7 @@ export default function VendorProfilePage() {
       setForm(nextForm);
       setSavedForm(nextForm);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t('ui.profile.loadFailed'));
+      setError(requestErrorMessage(reason, t('ui.profile.loadFailed')));
     } finally {
       setLoading(false);
     }
@@ -137,7 +138,7 @@ export default function VendorProfilePage() {
         setSavedForm(nextForm);
       })
       .catch((reason: unknown) => {
-        if (active) setError(reason instanceof Error ? reason.message : t('ui.profile.loadFailed'));
+        if (active) setError(requestErrorMessage(reason, t('ui.profile.loadFailed')));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -180,7 +181,7 @@ export default function VendorProfilePage() {
       if (!response.ok) throw new Error(payload.error?.message || t('ui.profile.aiUnavailable'));
       setAiDraft(payload.data?.draft || null);
     } catch (reason) {
-      setAiError(reason instanceof Error ? reason.message : t('ui.profile.aiUnavailable'));
+      setAiError(requestErrorMessage(reason, t('ui.profile.aiUnavailable')));
     } finally { setAiBusy(false); }
   }
 
@@ -197,19 +198,28 @@ export default function VendorProfilePage() {
       setBusinessTypesError(t('ui.profile.businessTypesTooMany', { max: MAX_VENDOR_BUSINESS_TYPES }));
       return;
     }
+    // Only what was edited: a shop imported with an older cover address must still be able to change its text.
+    const changes = {
+      ...(form.name !== savedForm.name ? { name: form.name } : {}),
+      ...(form.slug !== savedForm.slug ? { slug: form.slug } : {}),
+      ...(form.description !== savedForm.description ? { description: form.description } : {}),
+      ...(form.businessTypes.join() !== savedForm.businessTypes.join() ? { businessTypes: form.businessTypes, businessType: form.businessTypes[0] || '' } : {}),
+      ...(form.logoUrl !== savedForm.logoUrl ? { logoUrl: form.logoUrl } : {}),
+      ...(form.coverUrl !== savedForm.coverUrl ? { coverUrl: form.coverUrl } : {}),
+    };
+    const issue = vendorUpdateSchema.safeParse(changes).error?.issues[0];
+    if (issue) {
+      setMessage(null);
+      setError(issue.path[0] === 'slug' ? t('ui.profile.slugInvalid') : t(issue.message));
+      return;
+    }
     setSaving(true); setError(null); setMessage(null); setBusinessTypesError(null);
     try {
       const response = await fetch(`/api/vendors/${vendorId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          name: form.name,
-          slug: form.slug,
-          description: form.description,
-          businessTypes: form.businessTypes,
-          businessType: form.businessTypes[0] || '',
-          logoUrl: form.logoUrl,
-          coverUrl: form.coverUrl,
+          ...changes,
           expectedUpdatedAt: profile?.updated_at ?? undefined,
         }),
       });
@@ -227,7 +237,7 @@ export default function VendorProfilePage() {
       setSavedForm(nextForm);
       setMessage(t('ui.profile.saved'));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t('ui.profile.saveFailed'));
+      setError(requestErrorMessage(reason, t('ui.profile.saveFailed')));
     } finally { setSaving(false); }
   }
 

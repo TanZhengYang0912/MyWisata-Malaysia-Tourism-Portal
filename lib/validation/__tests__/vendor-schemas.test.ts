@@ -5,6 +5,7 @@ import {
   contentReviewSchema,
   normalizeVendorBusinessTypes,
   pickupSlotSchema,
+  priceRuleCreateSchema,
   productCreateSchema,
   productTaxonomyUpdateSchema,
   productUpdateSchema,
@@ -341,5 +342,24 @@ describe('normalizeVendorBusinessTypes', () => {
     expect(normalizeVendorBusinessTypes({ businessTypes: ['food', 'activity', 'shopping'] })).toEqual(['restaurant', 'tour_operator', 'retail']);
     expect(normalizeVendorBusinessTypes({ businessTypes: ['cultural', 'stay', 'shopping'] })).toEqual(['tour_operator', 'accommodation', 'retail']);
     expect(normalizeVendorBusinessTypes({ businessTypes: ['nature', 'nightlife', 'family'] })).toEqual(['tour_operator']);
+  });
+});
+
+describe('priceRuleCreateSchema', () => {
+  const rule = { label: 'Raya', multiplier: 1.5 };
+  const dates = { validFrom: '2027-03-01', validUntil: '2027-03-10' };
+
+  it.each(['date_range', 'peak', 'off_peak'])('refuses a %s rule without dates, because checkout would apply it every day', (ruleType) => {
+    expect(priceRuleCreateSchema.safeParse({ ...rule, ruleType }).success).toBe(false);
+    expect(priceRuleCreateSchema.safeParse({ ...rule, ruleType, ...dates }).success).toBe(true);
+    expect(priceRuleCreateSchema.safeParse({ ...rule, ruleType, validFrom: dates.validUntil, validUntil: dates.validFrom }).success).toBe(false);
+  });
+
+  it('refuses a rule that changes nothing, sells for free or starts at one item', () => {
+    expect(priceRuleCreateSchema.safeParse({ ruleType: 'weekend', label: 'Weekend' }).success).toBe(false);
+    expect(priceRuleCreateSchema.safeParse({ ruleType: 'weekend', label: 'Weekend', fixedAmount: 0 }).success).toBe(false);
+    expect(priceRuleCreateSchema.safeParse({ ...rule, ruleType: 'group_size', minQuantity: 1 }).success).toBe(false);
+    expect(priceRuleCreateSchema.safeParse({ ...rule, ruleType: 'group_size', minQuantity: 5 }).success).toBe(true);
+    expect(priceRuleCreateSchema.safeParse({ ...rule, ruleType: 'bundle', bundleProductIds: [] }).success).toBe(false);
   });
 });

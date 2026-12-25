@@ -10,6 +10,7 @@ export type FulfilmentContext = {
   productType?: string | null;
   requiresBooking?: boolean | null;
   isEventPickup?: boolean | null;
+  awaitsCheckIn?: boolean | null;
 };
 type FulfilmentItem = FulfilmentContext & { fulfilStatus: string };
 
@@ -23,6 +24,7 @@ function canFulfilDirectly(context?: FulfilmentContext): boolean {
     productType: context?.productType,
     requiresBooking: context?.requiresBooking,
     isEventPickup: context?.isEventPickup,
+    awaitsCheckIn: context?.awaitsCheckIn,
   });
 }
 
@@ -30,11 +32,12 @@ export function requiresQrScanBeforeFulfilment(
   orderStatus: string,
   fulfilStatus: string,
   context?: FulfilmentContext,
-): 'food' | 'retail' | null {
+): 'food' | 'retail' | 'booking' | null {
   if (!PAYABLE_ORDER_STATES.has(orderStatus)) return null;
   if (!['pending', 'ready'].includes(fulfilStatus)) return null;
   if (canFulfilDirectly(context)) return null;
   if (context?.categorySlug === 'food') return 'food';
+  if (context?.awaitsCheckIn) return 'booking';
   if (context?.categorySlug === 'retail') {
     return 'retail';
   }

@@ -8,6 +8,7 @@ import { authorizeVendor } from '@/lib/vendor-authorization';
 import { postgrestSearchTerm } from '@/lib/validation/postgrest-filter';
 import { malaysiaCalendarDateToIso } from '@/lib/datetime/malaysia';
 import { readAllRows } from '@/lib/supabase/read-all';
+import { findOrdersWithActiveRefund } from '@/lib/orders/active-refund';
 import { CLOSED_ORDER_STATUSES, effectiveFulfilStatus, summarizeFulfilStatus } from '@/lib/orders/fulfilment-status';
 import { orderSalesTotal, type DashboardRevenueLine } from '@/lib/vendor/dashboard-metrics';
 import type { StayBookingDetails } from '@/backend/core/types';
@@ -82,7 +83,8 @@ export async function GET(request: Request, { params }: Props) {
       order_items!inner(
         id, order_id, product_name, variant_name, slot_starts_at, nights, quantity, line_total, fulfil_status, food_fulfilment_mode, food_qr_scanned_at, retail_qr_scanned_at, event_location_id, event_listing_id, created_at, vendor_id, stay_details,
         outlets(id, name, city, state),
-        products(cover_url, product_type, requires_booking, categories(slug))
+        products(cover_url, product_type, requires_booking, categories(slug)),
+        bookings(status)
       )
     `, { count: 'exact' })
     .eq('order_items.vendor_id', vendorId)
@@ -197,6 +199,12 @@ export async function GET(request: Request, { params }: Props) {
   const { data, error, count } = await query.range((page - 1) * pageSize, page * pageSize - 1);
   if (error) return apiFail('DB_ERROR', 'Failed to load orders', 500);
 
+  // Handing over goods is blocked while a refund is open, so the list has to say why.
+  const refunds = await findOrdersWithActiveRefund(supabase, (data ?? [])
+    .filter((order: { status?: string }) => EARNING_ORDER_STATUSES.includes(order.status ?? ''))
+    .map((order: { id: string }) => order.id));
+  if (refunds.error) return apiFail('DB_ERROR', 'Failed to load orders', 500);
+
   const items = (data ?? []).map(({ subtotal, total_amount, order_settlements, ...order }: OrderMoney & { id: string; status?: string; order_items: Array<{ id: string; vendor_id: string; fulfil_status: string; line_total: number | string | null; outlets: { id?: string; name: string; } | { id?: string; name: string; }[] | null; quantity: number; product_name: string; stay_details?: StayBookingDetails | null; products?: { categories?: { slug: string } | { slug: string }[] | null } | { categories?: { slug: string } | { slug: string }[] | null }[] | null }>; [key: string]: unknown; }) => {
     // Defense in depth: never return another vendor's item or an outlet outside this user's scope.
     const vendorItems = (order.order_items || []).filter((item) => {
@@ -227,6 +235,7 @@ export async function GET(request: Request, { params }: Props) {
       vendor_items: vendorItems,
       outlets_summary: uniqueOutlets.length > 1 ? 'Multiple outlets' : (uniqueOutlets[0] || 'Unknown outlet'),
       vendor_fulfil_status: fulfil_status,
+      refund_active: refunds.orderIds.has(order.id),
       // Provide a product summary string
       product_summary: vendorItems.map((i: { quantity: number; product_name: string }) => `${i.quantity}x ${i.product_name}`).join(', ')
     };

@@ -104,6 +104,7 @@ describe('POST /api/vendors/[vendorId]/event-promotions/[id]/pay', () => {
     ['not_payable', 409],
     ['forbidden', 403],
     ['wallet_not_found', 404],
+    ['dates_passed', 409],
   ] as const)('maps wallet error %s to %i without falling back to Stripe', async (code, status) => {
     mocks.payEventPromotionFromWallet.mockResolvedValue({ ok: false, code });
     const response = await POST(payRequest(), params());

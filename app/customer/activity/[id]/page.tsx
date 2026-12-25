@@ -13,7 +13,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getOutletShopHref } from "@/lib/customer/shop-navigation";
-import { getBookingSlots, getOutletActivities, getVendorActivities } from "@/backend/domains/catalogue";
+import { getBookingSlots, getLiveStock, getOutletActivities, getVendorActivities } from "@/backend/domains/catalogue";
 import { buildActivityMetadata } from "@/lib/affiliate/activity-metadata";
 import { getCachedDiscoveryActivityData, getCachedPublicProductPage } from "@/lib/cache/catalogue-cache";
 import { getRequestLocale } from "@/lib/i18n/server";
@@ -41,6 +41,9 @@ export default async function ActivityDetailPage({ params, searchParams }: Props
   // Booking slots are live availability, so they are read per request, alongside the cached public page data.
   // Read speculatively by product id: a product that takes no bookings just has no slots.
   const slotsPromise = getBookingSlots(id, db).catch(() => null);
+  // Same for stock: the first visitor after a quiet spell gets the old cached page, which could still show
+  // sold-out items. When this read fails the cached numbers stay, and checkout checks stock again anyway.
+  const liveStockPromise = getLiveStock(id, db).catch(() => null);
   // The product, its outlet choices and its first reviews come from the shared 60 s public cache. The
   // outlet-specific entry is used only for one of the product's own outlets, which keeps entries bounded.
   const defaultPage = await getCachedPublicProductPage(id, undefined);
@@ -48,7 +51,12 @@ export default async function ActivityDetailPage({ params, searchParams }: Props
   const publicPage = defaultPage && requestedOutletId && requestedOutletId !== defaultPage.activity.outletId && productOutletIds.includes(requestedOutletId)
     ? await getCachedPublicProductPage(id, requestedOutletId)
     : defaultPage;
-  const activity = publicPage?.activity ?? null;
+  const cachedActivity = publicPage?.activity ?? null;
+  const liveStock = cachedActivity && !cachedActivity.requiresBooking ? await liveStockPromise : null;
+  const stock = liveStock && cachedActivity ? liveStock(Object.keys(cachedActivity.stockByOutlet ?? { [cachedActivity.outletId]: 0 })) : null;
+  const activity = cachedActivity && stock
+    ? { ...cachedActivity, ...stock, availableStock: stock.stockByOutlet[cachedActivity.outletId] ?? cachedActivity.availableStock }
+    : cachedActivity;
   // Rooms are booked only from their hotel page; old links to a room land there instead.
   if (activity?.categorySlug === "accommodation") redirect(getOutletShopHref(requestedOutletId ?? activity.outletId));
   // The client pre-selects activity.outletId (the outlet toComputed() picked), and the cached reviews are scoped

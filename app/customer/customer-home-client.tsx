@@ -21,6 +21,8 @@ import { CustomerSectionHeader } from "@/components/customer/customer-page-shell
 import { CardCarousel } from "@/components/customer/card-carousel";
 import { PhotoLabel } from "@/components/customer/photo-rating-badge";
 import { HOME_HIGHLIGHT_LIMIT } from "@/lib/customer/discovery-ranking";
+import { SponsoredPartnerRail } from "@/components/customer/sponsored-partner-rail";
+import type { FeaturedEventPromotion } from "@/lib/customer/event-promotions";
 import { HomeOrderAhead } from "./home-order-ahead";
 import { HomeVendorBand } from "./home-vendor-band";
 import { useHomeReveal } from "./use-home-reveal";
@@ -76,12 +78,16 @@ const SECTION_CLASS = "py-[72px] min-[961px]:py-36";
 const WRAP_CLASS = "mx-auto max-w-7xl px-4 sm:px-6 lg:px-8";
 const SECTION_HEADER_CLASS = "[&_:is(h1,h2)]:text-[32px] [&_:is(h1,h2)]:leading-[1.05] [&_:is(h1,h2)]:tracking-[-0.02em] min-[961px]:[&_:is(h1,h2)]:text-[48px]";
 
+// Paid products already show among the highlights below, so this row carries shop events only.
+const NO_ADVERTISEMENTS: DiscoveryResult[] = [];
+
 export function CustomerHomeClient({
   highlightItems,
   campaigns,
   campaignUnavailable = false,
   destinationStates,
   stateEventCounts,
+  eventPromotions = [],
 }: {
   highlightItems: (DiscoveryResult & { property?: DiscoveryPropertySummary })[];
   /** The Home hero's events, slots already filled (admin picks first, then today's order). */
@@ -91,6 +97,8 @@ export function CustomerHomeClient({
   destinationStates?: string[];
   /** Current events per English state name; left out, no state shows a count. */
   stateEventCounts?: Record<string, number>;
+  /** Events shops paid to promote. */
+  eventPromotions?: FeaturedEventPromotion[];
 }) {
   const { t } = useTranslation("customer");
   const revealRef = useHomeReveal();
@@ -165,6 +173,8 @@ export function CustomerHomeClient({
           </CardCarousel>
         </div>
       </section>
+
+      {eventPromotions.length > 0 && <SponsoredPartnerRail advertisements={NO_ADVERTISEMENTS} eventPromotions={eventPromotions} title={t("ui.eventPromotions.rail.title")} sectionClassName={SECTION_CLASS} wrapClassName={`${WRAP_CLASS} ${SECTION_HEADER_CLASS}`} />}
 
       <HomeOrderAhead />
 

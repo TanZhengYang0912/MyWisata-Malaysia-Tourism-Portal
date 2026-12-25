@@ -14,10 +14,11 @@ import { ToggleRightIcon } from '@solar-icons/react/linear/toggle-right';
 import { UploadMinimalisticIcon } from '@solar-icons/react/linear/upload-minimalistic';
 import { useAuth } from '@/hooks/use-auth';
 import VoucherForm from '@/components/vendor/voucher-form';
-import { StatusBadge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/vendor/status-badge';
 import { Pagination as SharedPagination } from '@/components/shared/pagination';
 import BatchActionBar from '@/components/vendor/batch-action-bar';
 import { useActionFeedback } from '@/components/providers/action-feedback';
+import { useAppDialog } from '@/components/providers/app-dialog';
 import ActionConfirmationDialog from '@/components/vendor/action-confirmation-dialog';
 import type { VoucherCsvDraftRecord } from '@/components/vendor/voucher-csv-builder';
 
@@ -38,7 +39,7 @@ import { buildVoucherCsv } from '@/lib/vendor/voucher-csv-builder';
 import { parseVoucherCsv } from '@/lib/vendor/voucher-csv';
 import type { VoucherCsvDraftDocument } from '@/lib/vendor/voucher-csv-draft';
 import { DEMO_VOUCHER_PREFIX } from "@/lib/i18n/invariant-tokens";
-import { formatMYR, formatMYRNumber } from "@/lib/i18n/format";
+import { formatMYR, formatMYRNumber, displayDateLocale } from "@/lib/i18n/format";
 import { getMalaysiaDateRangeDefaults } from "@/lib/datetime/date-input";
 import { getMalaysiaTodayDate, shiftMalaysiaDate } from "@/lib/datetime/malaysia";
 import { Button } from '@/components/ui/button';
@@ -55,15 +56,19 @@ import {
 import { MobileFilterToggle } from '@/components/vendor/compact-filter-bar';
 import { VendorListFilters } from '@/components/vendor/vendor-list-filters';
 import { VendorMobileRecordCard } from '@/components/vendor/mobile-record-card';
+import { requestErrorMessage } from '@/lib/request-error-message';
+import { voucherRowIssueText, type VoucherRowIssue } from '@/lib/vendor/voucher-row-issues';
 
-interface VoucherData { id: string; updated_at: string; code: string; name: string; voucher_type: string; discount_value: number; min_spend: number; max_uses: number | null; uses_count: number; valid_from: string | null; valid_until: string | null; is_active: boolean; status: string; vendor_review_status?: string | null; buy_quantity?: number | null; free_quantity?: number | null; product_id?: string | null; outlets?: { id?: string; name?: string; city?: string; state?: string } | null }
+type FailedVoucherRow = { row: number; issues: VoucherRowIssue[] };
+
+interface VoucherData { id: string; updated_at: string; code: string; name: string; voucher_type: string; discount_value: number; min_spend: number; max_uses: number | null; uses_count: number; valid_from: string | null; valid_until: string | null; is_active: boolean; status: string; vendor_review_status?: string | null; vendor_review_note?: string | null; buy_quantity?: number | null; free_quantity?: number | null; product_id?: string | null; outlets?: { id?: string; name?: string; city?: string; state?: string } | null }
 interface VoucherAnalytics { voucherId: string; code: string; name: string; outletName: string; views: number; entries: number; applies: number; redemptions: number; uniqueCustomers: number; redemptionRate: number | null; discount: number; revenue: number; revenueImpact: number }
 interface OutletOption { id: string; name: string; coverUrl?: string | null }
 interface ProductOption { id: string; name: string }
 interface Pagination { page: number; pageSize: number; total: number; totalPages: number }
 const statuses = ['all', 'pending_review', 'active', 'scheduled', 'inactive', 'expired'] as const;
 
-function dateLabel(value: string | null, locale: string, fallback: string) { return value ? new Date(value).toLocaleDateString(locale, { day: '2-digit', month: 'short', year: 'numeric' }) : fallback; }
+function dateLabel(value: string | null, locale: string, fallback: string) { return value ? new Date(value).toLocaleDateString(displayDateLocale(locale), { day: '2-digit', month: 'short', year: 'numeric' }) : fallback; }
 
 type PendingAction =
   | { kind: 'toggle'; voucher: VoucherData; nextActive: boolean }
@@ -109,6 +114,7 @@ export default function VendorVouchersPage() {
   const [performanceFiltersOpen, setPerformanceFiltersOpen] = useState(false);
   const performanceFilterCount = Number(analyticsRange !== '30d') + Number(Boolean(analyticsOutlet)) + Number(analyticsRange === 'custom' && Boolean(analyticsFrom)) + Number(analyticsRange === 'custom' && Boolean(analyticsTo));
   const [bulkMessage, setBulkMessage] = useState('');
+  const [bulkFailedRows, setBulkFailedRows] = useState<string[]>([]);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [csvBuilderOpen, setCsvBuilderOpen] = useState(false);
   const [csvDrafts, setCsvDrafts] = useState<VoucherCsvDraftRecord[]>([]);
@@ -122,6 +128,8 @@ export default function VendorVouchersPage() {
   const [uploadBusy, setUploadBusy] = useState(false);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<PendingAction>(null);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const { prompt } = useAppDialog();
   const [actionBusy, setActionBusy] = useState(false);
 
   function primeAnalyticsDateRange() {
@@ -157,7 +165,7 @@ export default function VendorVouchersPage() {
       setVouchers(payload.data?.items || []); setPagination(payload.data?.pagination || { page, pageSize: 10, total: 0, totalPages: 1 }); setStats(payload.data?.stats || {});
     } catch (requestError) {
       if (controller.signal.aborted) return;
-      setError(requestError instanceof Error ? requestError.message : t('ui.vouchers.loadFailed'));
+      setError(requestErrorMessage(requestError, t('ui.vouchers.loadFailed')));
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
@@ -180,7 +188,7 @@ export default function VendorVouchersPage() {
         setOutlets((outletPayload.data?.items || []).map((outlet: OutletOption) => ({ id: outlet.id, name: outlet.name, coverUrl: outlet.coverUrl ?? null })));
         setProducts((productPayload.data?.items || []).map((product: ProductOption) => ({ id: product.id, name: product.name })));
       })
-      .catch((requestError) => setError(requestError instanceof Error ? requestError.message : t('ui.vouchers.loadOptionsFailed')));
+      .catch((requestError) => setError(requestErrorMessage(requestError, t('ui.vouchers.loadOptionsFailed'))));
   }, [t, vendorId]);
   const loadAnalytics = useCallback(async () => {
     if (!vendorId || !isVendorOwner) return;
@@ -199,7 +207,7 @@ export default function VendorVouchersPage() {
       if (!response.ok) throw new Error(payload.error?.message || t('ui.vouchers.loadAnalyticsFailed'));
       setAnalytics(payload.data || []);
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : t('ui.vouchers.loadAnalyticsFailed'));
+      setError(requestErrorMessage(requestError, t('ui.vouchers.loadAnalyticsFailed')));
     }
   }, [analyticsFrom, analyticsOutlet, analyticsRange, analyticsTo, isVendorOwner, t, vendorId]);
   // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -232,17 +240,41 @@ export default function VendorVouchersPage() {
   }
 
   async function reviewVoucher(voucher: VoucherData, action: 'approve' | 'reject') {
-    if (!vendorId) return;
+    if (!vendorId || reviewBusy) return;
+    let note: string | undefined;
+    if (action === 'reject') {
+      const reason = await prompt(t('ui.vouchers.rejectReason'));
+      if (reason === null) return;
+      note = reason.trim().slice(0, 500);
+      if (!note) {
+        showFeedback('error', t('ui.vouchers.rejectReasonRequired'));
+        return;
+      }
+    }
+    setReviewBusy(true);
     try {
-      const response = await fetch(`/api/vendors/${vendorId}/vouchers/${voucher.id}/review`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, version: voucher.updated_at }) });
+      const response = await fetch(`/api/vendors/${vendorId}/vouchers/${voucher.id}/review`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, version: voucher.updated_at, note }) });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error?.message || t('ui.vouchers.reviewFailed'));
+      setSelectedVoucher(null);
       await loadVouchers(pagination.page);
-      showFeedback('success', t(action === 'approve' ? 'ui.vouchers.approved' : 'ui.vouchers.rejected'));
+      showFeedback('success', t(action === 'reject' ? 'ui.vouchers.rejected' : payload.data?.is_active ? 'ui.vouchers.approvedLive' : 'ui.vouchers.approved'));
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : t('ui.vouchers.reviewFailed'));
-      showFeedback('error', t('ui.vouchers.reviewFailed'));
+      const message = requestErrorMessage(requestError, t('ui.vouchers.reviewFailed'));
+      setError(message);
+      showFeedback('error', message);
+    } finally {
+      setReviewBusy(false);
     }
+  }
+
+  // Only the owner can switch a voucher on or off, and only once it has been approved.
+  function canToggle(voucher: VoucherData) {
+    return isVendorOwner && voucher.status !== 'pending_review' && voucher.status !== 'rejected' && voucher.status !== 'change_requested';
+  }
+
+  function canReview(voucher: VoucherData) {
+    return isVendorOwner && voucher.status === 'pending_review' && voucher.vendor_review_status === 'pending';
   }
 
   function requestToggle(voucher: VoucherData) {
@@ -279,7 +311,7 @@ export default function VendorVouchersPage() {
     setGeneratedCsv(null);
     setCsvDraft(null);
     setImportDraftId(undefined);
-    setBulkMessage('');
+    clearBulkResult();
     setUploadOpen(true);
   }
 
@@ -313,6 +345,7 @@ export default function VendorVouchersPage() {
 
   function useBuiltCsv(document: VoucherCsvDraftDocument, draftId?: string) {
     setGeneratedCsv(buildVoucherCsv(document.rows));
+    clearBulkResult();
     setUploadFile(null);
     setCodePrefix(document.codePrefix);
     setAutoGenerate(document.autoGenerate);
@@ -329,7 +362,7 @@ export default function VendorVouchersPage() {
       if (!response.ok) throw new Error(payload.error?.message || t('ui.vouchers.draftsLoadFailed'));
       setCsvDrafts(payload.data || []);
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : t('ui.vouchers.draftsLoadFailed'));
+      setError(requestErrorMessage(requestError, t('ui.vouchers.draftsLoadFailed')));
     }
   }
 
@@ -367,10 +400,29 @@ export default function VendorVouchersPage() {
     return true;
   }
 
+  function failedRowLines(failed: FailedVoucherRow[] | undefined) {
+    return (failed || []).map((item) => t('ui.vouchers.failedRow', {
+      row: item.row,
+      issues: item.issues.map((issue) => voucherRowIssueText(issue, t)).join(' '),
+    }));
+  }
+
+  const failedRowList = bulkFailedRows.length > 0 ? (
+    <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto text-xs leading-5">
+      {bulkFailedRows.map((line) => <li key={line}>{line}</li>)}
+    </ul>
+  ) : null;
+
+  function clearBulkResult() {
+    setBulkMessage('');
+    setBulkFailedRows([]);
+  }
+
   async function uploadCsv() {
     if (!vendorId || (!uploadFile && !generatedCsv)) return false;
     const prefix = codePrefix.trim().toUpperCase();
     setUploadBusy(true);
+    clearBulkResult();
     try {
       const csv = generatedCsv || (uploadFile ? await uploadFile.text() : '');
       const rows = parseVoucherCsv(csv.trim());
@@ -385,17 +437,18 @@ export default function VendorVouchersPage() {
       const response = await fetch(`/api/vendors/${vendorId}/vouchers/bulk`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ csv, codePrefix }) });
       const payload = await response.json();
       if (!response.ok) {
-        const failed = payload.error?.details?.failed as { row: number; errors: string[] }[] | undefined;
-        const failedRows = failed?.length ? t('ui.vouchers.failedRows', { details: failed.map((item) => `#${item.row} ${item.errors.join(', ')}`).join(' · ') }) : '';
-        const message = [payload.error?.message || t('ui.vouchers.uploadFailed'), failedRows].filter(Boolean).join(' ');
-        setBulkMessage(message);
-        showFeedback('error', payload.error?.message || t('ui.vouchers.uploadFailed'));
+        const failed = payload.error?.details?.failed as FailedVoucherRow[] | undefined;
+        const failedRows = failedRowLines(failed);
+        const reason = failedRows.length ? t('ui.vouchers.noValidRows') : payload.error?.message || t('ui.vouchers.uploadFailed');
+        setBulkMessage(reason);
+        setBulkFailedRows(failedRows);
+        showFeedback('error', reason);
         return false;
       }
-      const failed = payload.data?.failed as { row: number; errors: string[] }[] | undefined;
+      const failed = payload.data?.failed as FailedVoucherRow[] | undefined;
       const generated = payload.data?.generated ? t('ui.vouchers.generatedCodes', { count: payload.data.generated, prefix: codePrefix }) : '';
-      const failedRows = failed?.length ? t('ui.vouchers.failedRows', { details: failed.map((item) => `#${item.row} ${item.errors.join(', ')}`).join(' · ') }) : '';
-      setBulkMessage([t(isOutletManager ? 'ui.vouchers.uploadedForReview' : 'ui.vouchers.uploaded', { count: payload.data?.inserted || 0 }), generated, failedRows].filter(Boolean).join(' '));
+      setBulkMessage([t(isOutletManager ? 'ui.vouchers.uploadedForReview' : 'ui.vouchers.uploaded', { count: payload.data?.inserted || 0 }), generated].filter(Boolean).join(' '));
+      setBulkFailedRows(failedRowLines(failed));
       showFeedback('success', t('ui.vouchers.uploaded', { count: payload.data?.inserted || 0 }));
       setUploadOpen(false);
       setUploadFile(null);
@@ -506,7 +559,7 @@ export default function VendorVouchersPage() {
           </>
         )}
       />
-      {bulkMessage && <div className="rounded-2xl border border-primary/10 bg-secondary/70 px-4 py-3 text-sm text-primary">{bulkMessage} <span className="ml-1 text-xs">{t('ui.vouchers.csvColumns')}</span></div>}
+      {bulkMessage && !uploadOpen && <div className="rounded-2xl border border-primary/10 bg-secondary/70 px-4 py-3 text-sm text-primary">{bulkMessage} <span className="ml-1 text-xs">{t('ui.vouchers.csvColumns')}</span>{failedRowList}</div>}
 
       <div data-voucher-workspace="summary">
         <VendorMetricStrip ariaLabel={t('ui.vouchers.title')} items={summaryStripItems} className="gap-x-6 gap-y-2 sm:gap-x-10" />
@@ -620,7 +673,10 @@ export default function VendorVouchersPage() {
                     footer={
                       <div className="flex items-center justify-between gap-2">
                         <StatusBadge status={voucher.status} />
-                        <button
+                        {canReview(voucher) && (
+                          <Button type="button" variant="outline" size="sm" onClick={() => setSelectedVoucher(voucher)} aria-label={t('ui.vouchers.reviewVoucher', { code: voucher.code })}>{t('ui.vouchers.review')}</Button>
+                        )}
+                        {canToggle(voucher) && <button
                           type="button"
                           title={voucher.is_active ? t('ui.vouchers.deactivate') : t('ui.vouchers.activate')}
                           aria-label={`${voucher.is_active ? t('ui.vouchers.deactivate') : t('ui.vouchers.activate')} ${voucher.code}`}
@@ -636,7 +692,7 @@ export default function VendorVouchersPage() {
                         >
                           {voucher.is_active ? <ToggleRightIcon size={16} aria-hidden="true" /> : <ToggleLeftIcon size={16} aria-hidden="true" />}
                           <span>{voucher.is_active ? t('ui.vouchers.deactivate') : t('ui.vouchers.activate')}</span>
-                        </button>
+                        </button>}
                       </div>
                     }
                   >
@@ -664,7 +720,7 @@ export default function VendorVouchersPage() {
                           )}
                         </div>
                         <span className="shrink-0 text-xs font-medium tabular-nums text-muted-foreground">
-                          {voucher.uses_count} {voucher.max_uses ? `/ ${voucher.max_uses}` : t('ui.vouchers.uses')}
+                          {voucher.max_uses ? `${voucher.uses_count} / ${voucher.max_uses}` : t('ui.vouchers.usesCount', { count: voucher.uses_count })}
                         </span>
                       </div>
                       {voucher.max_uses ? (
@@ -750,7 +806,7 @@ export default function VendorVouchersPage() {
                         </div>
 
                         <div className="min-w-0 text-xs tabular-nums text-muted-foreground">
-                          {voucher.uses_count} {voucher.max_uses ? `/ ${voucher.max_uses}` : t('ui.vouchers.uses')}
+                          {voucher.max_uses ? `${voucher.uses_count} / ${voucher.max_uses}` : t('ui.vouchers.usesCount', { count: voucher.uses_count })}
                           {voucher.max_uses ? (
                             <div className="vp-progress-rail mt-1.5 max-w-24">
                               <div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${Math.min(100, Math.round((voucher.uses_count / voucher.max_uses) * 100))}%` }} />
@@ -766,7 +822,10 @@ export default function VendorVouchersPage() {
                         </div>
 
                         <div className="flex justify-end" onClick={(event) => event.stopPropagation()}>
-                          <Button
+                          {canReview(voucher) && (
+                            <Button type="button" variant="outline" size="sm" onClick={() => setSelectedVoucher(voucher)} aria-label={t('ui.vouchers.reviewVoucher', { code: voucher.code })}>{t('ui.vouchers.review')}</Button>
+                          )}
+                          {canToggle(voucher) && <Button
                             type="button"
                             variant="ghost"
                             size="icon"
@@ -776,7 +835,7 @@ export default function VendorVouchersPage() {
                             className={voucher.is_active ? 'text-rose-600 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-500/10' : 'text-primary hover:bg-secondary'}
                           >
                             {voucher.is_active ? <ToggleRightIcon size={18} /> : <ToggleLeftIcon size={18} />}
-                          </Button>
+                          </Button>}
                         </div>
                       </article>
                     );
@@ -946,7 +1005,7 @@ export default function VendorVouchersPage() {
       </VendorSlideOver>
       {selectedVoucher && <CenteredDetailModal eyebrow={t('ui.vouchers.voucherDetails')} title={selectedVoucher.name} subtitle={selectedVoucher.outlets?.name || t('ui.vouchers.allOutlets')} closeLabel={t('ui.vouchers.closeDetails')} onClose={() => setSelectedVoucher(null)} size="xl">
         <div className="mt-6">
-          <VoucherTicket offer={{ brandName: selectedVoucher.outlets?.name || t('ui.vouchers.allOutlets'), name: selectedVoucher.name, code: selectedVoucher.code, codeLabel: t('ui.vouchers.code'), codeCopyLabels: { copy: t('ui.vouchers.copyCode'), copied: t('ui.vouchers.copied') }, discountLabel: discountLabel(selectedVoucher), minSpendLabel: Number(selectedVoucher.min_spend) > 0 ? t('ui.vouchers.minimumSpend', { amount: formatMYRNumber(Number(selectedVoucher.min_spend)) }) : '', expiryLabel: t('ui.vouchers.validRange', { from: dateLabel(selectedVoucher.valid_from, locale, t('ui.vouchers.noEndDate')), until: dateLabel(selectedVoucher.valid_until, locale, t('ui.vouchers.noEndDate')) }), availabilityLabel: `${selectedVoucher.uses_count} ${selectedVoucher.max_uses ? `/ ${selectedVoucher.max_uses}` : t('ui.vouchers.uses')}`, scopeLabel: t('ui.vouchers.outletValue', { outlet: selectedVoucher.outlets?.name || t('ui.vouchers.allOutlets') }), identityLabel: t('ui.vouchers.campaignControl'), status: <StatusBadge status={selectedVoucher.status} />, images: selectedVoucherOutletImages, fallback: null }}>
+          <VoucherTicket offer={{ brandName: selectedVoucher.outlets?.name || t('ui.vouchers.allOutlets'), name: selectedVoucher.name, code: selectedVoucher.code, codeLabel: t('ui.vouchers.code'), codeCopyLabels: { copy: t('ui.vouchers.copyCode'), copied: t('ui.vouchers.copied') }, discountLabel: discountLabel(selectedVoucher), minSpendLabel: Number(selectedVoucher.min_spend) > 0 ? t('ui.vouchers.minimumSpend', { amount: formatMYRNumber(Number(selectedVoucher.min_spend)) }) : '', expiryLabel: t('ui.vouchers.validRange', { from: dateLabel(selectedVoucher.valid_from, locale, t('ui.vouchers.noEndDate')), until: dateLabel(selectedVoucher.valid_until, locale, t('ui.vouchers.noEndDate')) }), availabilityLabel: selectedVoucher.max_uses ? `${selectedVoucher.uses_count} / ${selectedVoucher.max_uses}` : t('ui.vouchers.usesCount', { count: selectedVoucher.uses_count }), scopeLabel: t('ui.vouchers.outletValue', { outlet: selectedVoucher.outlets?.name || t('ui.vouchers.allOutlets') }), identityLabel: t('ui.vouchers.campaignControl'), status: <StatusBadge status={selectedVoucher.status} />, images: selectedVoucherOutletImages, fallback: null }}>
             {null}
           </VoucherTicket>
         </div>
@@ -954,14 +1013,15 @@ export default function VendorVouchersPage() {
           <p className="font-semibold">{t('ui.vouchers.status')}</p>
           <p className="mt-1 text-xs leading-5 text-amber-800 dark:text-amber-200">{selectedVoucher.vendor_review_status === 'pending' ? t('ui.vouchers.awaitingVendorApproval') : t('ui.vouchers.awaitingSuperAdminReview')}</p>
         </div>}
+        {selectedVoucher.status === 'rejected' && selectedVoucher.vendor_review_note && <p className="mt-5 rounded-xl border border-destructive/25 bg-destructive/5 px-4 py-3 text-sm text-foreground">{t('ui.vouchers.rejectedBecause', { reason: selectedVoucher.vendor_review_note })}</p>}
         <div className="mt-6 flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row">
           <Button type="button" onClick={() => void copyCode(selectedVoucher.code)} className="flex-1 px-4 py-2.5 font-semibold">
             {copiedCode === selectedVoucher.code ? <CheckIcon size={15} /> : <CopyIcon size={15} />}
             {copiedCode === selectedVoucher.code ? t('ui.vouchers.copied') : t('ui.vouchers.copyCode')}
           </Button>
-          <Button type="button" variant="outline" data-tone={selectedVoucher.is_active ? 'destructive' : undefined} onClick={() => requestToggle(selectedVoucher)} className="px-4 py-2.5 font-semibold">
+          {canToggle(selectedVoucher) && <Button type="button" variant="outline" data-tone={selectedVoucher.is_active ? 'destructive' : undefined} onClick={() => requestToggle(selectedVoucher)} className="px-4 py-2.5 font-semibold">
             {selectedVoucher.is_active ? t('ui.vouchers.deactivate') : t('ui.vouchers.activate')}
-          </Button>
+          </Button>}
         </div>
       </CenteredDetailModal>}
       {uploadOpen && (
@@ -1022,6 +1082,7 @@ export default function VendorVouchersPage() {
                   onChange={(event) => {
                     setGeneratedCsv(null);
                     setUploadFile(event.target.files?.[0] || null);
+                    clearBulkResult();
                     setIsDraggingCsv(false);
                   }}
                   className="sr-only"
@@ -1039,7 +1100,7 @@ export default function VendorVouchersPage() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => { setUploadFile(null); setGeneratedCsv(null); }}
+                      onClick={() => { setUploadFile(null); setGeneratedCsv(null); clearBulkResult(); }}
                       className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
                       aria-label={t('ui.vouchers.removeCsvFile')}
                       title={t('ui.vouchers.removeCsvFile')}
@@ -1059,6 +1120,7 @@ export default function VendorVouchersPage() {
                       if (dropped) {
                         setGeneratedCsv(null);
                         setUploadFile(dropped);
+                        clearBulkResult();
                       }
                     }}
                     className={`mt-2 flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed px-4 py-6 text-center transition-colors focus-within:ring-2 focus-within:ring-ring ${isDraggingCsv ? 'border-primary bg-primary/[0.05]' : 'border-[#CBD5E1] bg-[#FAFBFD] hover:border-primary/40 hover:bg-[#F3F6FD] dark:border-border dark:bg-muted/30 dark:hover:border-primary/50'}`}
@@ -1106,6 +1168,13 @@ export default function VendorVouchersPage() {
               <p className="text-xs leading-5 text-muted-foreground">{t('ui.vouchers.csvFormatHelp')}</p>
             </div>
 
+            {bulkMessage && !uploadBusy && (
+              <div role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200">
+                <p className="font-semibold">{bulkMessage}</p>
+                {failedRowList}
+              </div>
+            )}
+
             <div className="mt-6 flex items-center justify-end gap-2.5 border-t border-[#F1F3F7] pt-4 dark:border-border">
               <Button
                 type="button"
@@ -1130,7 +1199,7 @@ export default function VendorVouchersPage() {
       )}
       {vendorId && csvBuilderOpen && <VoucherCsvBuilder key={`open:${csvDraft?.id || 'new'}`} open={csvBuilderOpen} outlets={outlets} products={products} isOutletManager={isOutletManager} assignedOutletId={isOutletManager ? user?.activeOutletIds?.[0] : undefined} drafts={csvDrafts} initialDraft={csvDraft} onLoadDraft={loadCsvDraft} onSaveDraft={saveCsvDraft} onDeleteDraft={deleteCsvDraft} onBack={returnToUpload} onUseCsv={useBuiltCsv} />}
       <ActionConfirmationDialog open={Boolean(pendingAction)} title={confirmationCopy?.title || ''} description={confirmationCopy?.description || ''} confirmLabel={confirmationCopy?.confirmLabel || t('ui.vouchers.confirm')} tone={confirmationCopy?.tone} busy={actionBusy} onCancel={() => { if (!actionBusy) setPendingAction(null); }} onConfirm={() => void confirmPendingAction()} />
-      {selectedVoucher && isVendorOwner && selectedVoucher.status === 'pending_review' && selectedVoucher.vendor_review_status === 'pending' && <div className="vp-sheet-up-in fixed inset-x-0 bottom-5 z-[70] mx-auto flex max-w-md gap-2 rounded-full border border-border bg-card p-2.5 shadow-[0_18px_42px_-12px_rgba(15,23,42,0.22)]"><button type="button" onClick={() => { void reviewVoucher(selectedVoucher, 'approve'); setSelectedVoucher(null); }} className="inline-flex flex-1 cursor-pointer items-center justify-center rounded-full bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-emerald-50 transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-emerald-700 active:scale-[0.97] motion-reduce:transform-none">{t('ui.vouchers.approve')}</button><button type="button" onClick={() => { void reviewVoucher(selectedVoucher, 'reject'); setSelectedVoucher(null); }} className="inline-flex flex-1 cursor-pointer items-center justify-center rounded-full bg-destructive/10 px-4 py-2.5 text-sm font-semibold text-destructive transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-destructive/15 active:scale-[0.97] motion-reduce:transform-none">{t('ui.vouchers.reject')}</button></div>}
+      {selectedVoucher && canReview(selectedVoucher) && <div className="vp-sheet-up-in fixed inset-x-0 bottom-5 z-[70] mx-auto flex max-w-md gap-2 rounded-full border border-border bg-card p-2.5 shadow-[0_18px_42px_-12px_rgba(15,23,42,0.22)]"><button type="button" disabled={reviewBusy} onClick={() => void reviewVoucher(selectedVoucher, 'approve')} className="inline-flex flex-1 cursor-pointer items-center justify-center rounded-full bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-emerald-50 transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-emerald-700 active:scale-[0.97] motion-reduce:transform-none">{t('ui.vouchers.approve')}</button><button type="button" disabled={reviewBusy} onClick={() => void reviewVoucher(selectedVoucher, 'reject')} className="inline-flex flex-1 cursor-pointer items-center justify-center rounded-full bg-destructive/10 px-4 py-2.5 text-sm font-semibold text-destructive transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-destructive/15 active:scale-[0.97] motion-reduce:transform-none">{t('ui.vouchers.reject')}</button></div>}
     </div>
   );
 }

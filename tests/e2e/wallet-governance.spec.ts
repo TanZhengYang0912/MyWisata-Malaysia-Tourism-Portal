@@ -240,7 +240,7 @@ test.describe('Wallet governance browser flows', () => {
     await page.goto('/customer/wallet');
     await page.getByRole('button', { name: 'Notifications' }).click();
     await expect(page.getByText('Withdrawal needs additional review')).toBeVisible();
-    await page.getByRole('button', { name: /Withdrawal needs additional review/ }).click();
+    await page.getByRole('link', { name: /Withdrawal needs additional review/ }).click();
     expect(readIds).toEqual(['notification-1']);
   });
 });

@@ -15,6 +15,7 @@
 // affiliate_clicks.source (only populated going forward, migration 035) and
 // this feature doesn't attempt it, so there's nothing to fabricate.
 
+import { readAllRows } from '@/lib/supabase/read-all';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
 import { resolveProductNames } from './product-names';
@@ -72,7 +73,7 @@ export async function resolveVendorForUser(userId: string): Promise<VendorContex
   return { vendorId: managerVendors[0].id, role: 'outlet_manager' };
 }
 
-export type ListingType = 'product' | 'outlet';
+export type ListingType = 'product' | 'outlet' | 'vendor';
 
 export interface PlatformCount {
   platform: string;
@@ -105,13 +106,31 @@ function topPlatformOf(breakdown: PlatformCount[]): string | null {
   return breakdown.reduce((top, p) => (p.count > top.count ? p : top), breakdown[0]).platform;
 }
 
+type ShareRow = { content_id: string; platform: string | null };
+type ClickRow = { id: string; target_id: string; source: string | null };
+
+/** Every row for a list of ids: ids go in short batches (request address length) and rows in pages (row limit). */
+async function readForIds<T>(
+  ids: string[],
+  page: (batch: string[], from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>,
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (let offset = 0; offset < ids.length; offset += 100) {
+    const batch = ids.slice(offset, offset + 100);
+    const { data } = await readAllRows<T>((from, to) => page(batch, from, to));
+    rows.push(...(data ?? []));
+  }
+  return rows;
+}
+
 /**
  * `service` must already be scoped by a verified vendorId (the caller proved
  * ownership via resolveVendorForUser or an admin check) — this function
  * itself does no permission check, it only reads.
  */
 export async function getVendorShareStats(service: SupabaseClient, vendorId: string): Promise<VendorShareStats> {
-  const [{ data: outlets }, { data: products }] = await Promise.all([
+  const [{ data: vendor }, { data: outlets }, { data: products }] = await Promise.all([
+    service.from('vendors').select('name').eq('id', vendorId).maybeSingle(),
     service.from('outlets').select('id, name').eq('vendor_id', vendorId),
     service.from('products').select('id').eq('vendor_id', vendorId),
   ]);
@@ -120,36 +139,30 @@ export async function getVendorShareStats(service: SupabaseClient, vendorId: str
   const productIds = (products ?? []).map((p) => p.id);
   const outletNames = new Map(outletRows.map((o) => [o.id, o.name as string]));
 
-  if (!outletIds.length && !productIds.length) {
-    return { vendorId, totals: { shares: 0, clicks: 0, orders: 0 }, listings: [], sourceTrackingActive: false };
-  }
-
-  const [{ data: productShares }, { data: outletShares }, { data: productClicks }, { data: outletClicks }] = await Promise.all([
-    productIds.length
-      ? service.from('share_events').select('content_id, platform').eq('content_type', 'product').in('content_id', productIds)
-      : Promise.resolve({ data: [] as { content_id: string; platform: string | null }[] }),
-    outletIds.length
-      ? service.from('share_events').select('content_id, platform').in('content_type', ['outlet', 'vendor']).in('content_id', outletIds)
-      : Promise.resolve({ data: [] as { content_id: string; platform: string | null }[] }),
-    productIds.length
-      ? service.from('affiliate_clicks').select('id, target_id, source').eq('target_type', 'product').in('target_id', productIds)
-      : Promise.resolve({ data: [] as { id: string; target_id: string; source: string | null }[] }),
-    outletIds.length
-      ? service.from('affiliate_clicks').select('id, target_id, source').eq('target_type', 'outlet').in('target_id', outletIds)
-      : Promise.resolve({ data: [] as { id: string; target_id: string; source: string | null }[] }),
+  const [productShares, outletShares, vendorShares, productClicks, outletClicks, vendorClicks] = await Promise.all([
+    readForIds<ShareRow>(productIds, (batch, from, to) => service.from('share_events')
+      .select('content_id, platform').eq('content_type', 'product').in('content_id', batch).order('id').range(from, to)),
+    readForIds<ShareRow>(outletIds, (batch, from, to) => service.from('share_events')
+      .select('content_id, platform').in('content_type', ['outlet', 'vendor']).in('content_id', batch).order('id').range(from, to)),
+    readForIds<ShareRow>([vendorId], (batch, from, to) => service.from('share_events')
+      .select('content_id, platform').eq('content_type', 'vendor').in('content_id', batch).order('id').range(from, to)),
+    readForIds<ClickRow>(productIds, (batch, from, to) => service.from('affiliate_clicks')
+      .select('id, target_id, source').eq('target_type', 'product').in('target_id', batch).order('id').range(from, to)),
+    readForIds<ClickRow>(outletIds, (batch, from, to) => service.from('affiliate_clicks')
+      .select('id, target_id, source').eq('target_type', 'outlet').in('target_id', batch).order('id').range(from, to)),
+    readForIds<ClickRow>([vendorId], (batch, from, to) => service.from('affiliate_clicks')
+      .select('id, target_id, source').eq('target_type', 'vendor').in('target_id', batch).order('id').range(from, to)),
   ]);
 
-  const allClicks = [...(productClicks ?? []), ...(outletClicks ?? [])];
-  const clickIds = allClicks.map((c) => c.id);
-  const { data: attributions } = clickIds.length
-    ? await service.from('affiliate_attributions').select('click_id, status').in('click_id', clickIds).neq('status', 'reversed')
-    : { data: [] as { click_id: string; status: string }[] };
+  const allClicks = [...productClicks, ...outletClicks, ...vendorClicks];
+  const attributions = await readForIds<{ click_id: string; status: string }>(allClicks.map((c) => c.id), (batch, from, to) => service
+    .from('affiliate_attributions').select('click_id, status').in('click_id', batch).neq('status', 'reversed').order('id').range(from, to));
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const clickTarget = new Map(allClicks.map((c) => [c.id, c.target_id]));
 
   function buildStat(listingType: ListingType, id: string, name: string): ListingShareStat {
-    const shareRows = (listingType === 'product' ? productShares : outletShares) ?? [];
+    const shareRows = { product: productShares, outlet: outletShares, vendor: vendorShares }[listingType];
     const listingShares = shareRows.filter((s) => s.content_id === id);
     const platformCounts = new Map<string, number>();
     for (const s of listingShares) {
@@ -160,7 +173,7 @@ export async function getVendorShareStats(service: SupabaseClient, vendorId: str
       .map(([platform, count]) => ({ platform, count }))
       .sort((a, b) => b.count - a.count);
 
-    const clickRows = (listingType === 'product' ? productClicks : outletClicks) ?? [];
+    const clickRows = { product: productClicks, outlet: outletClicks, vendor: vendorClicks }[listingType];
     const listingClickIds = clickRows.filter((c) => c.target_id === id).map((c) => c.id);
     const orders = (attributions ?? []).filter((a) => listingClickIds.includes(a.click_id)).length;
 
@@ -179,6 +192,7 @@ export async function getVendorShareStats(service: SupabaseClient, vendorId: str
   const productNames = await resolveProductNames(productIds);
 
   const listings: ListingShareStat[] = [
+    buildStat('vendor', vendorId, (vendor?.name as string | undefined) ?? ''),
     ...productIds.map((id) => buildStat('product', id, productNames.get(id) ?? 'Deleted listing')),
     ...outletIds.map((id) => buildStat('outlet', id, outletNames.get(id) ?? 'Deleted outlet')),
   ]

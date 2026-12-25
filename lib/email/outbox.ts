@@ -1,4 +1,6 @@
-import { emailCopy, emailLocale, type EventEmailReasonCode } from './copy';
+import { paidWith } from '@/lib/payments/paid-with';
+import type { AppLocale } from '@/lib/i18n/locale';
+import { emailCopy, emailDate, emailLocale, emailTime, type EventEmailReasonCode } from './copy';
 import {
   isAllowedVendorEmailActionPath,
   resolveAllowedVendorEmailActionUrl,
@@ -60,9 +62,11 @@ type OutboxRow = {
     reasonDetails?: string;
     recipientName?: string | null;
     amountRm?: number;
+    amountSign?: '+' | '-';
     vendorName?: string;
     reference?: string;
     guestAccessToken?: string;
+    orderId?: string;
     receiptOrderId?: string;
     reason?: string;
     occurredAt?: string;
@@ -90,6 +94,7 @@ export async function enqueueEmail(input: EmailOutboxInput, db = createServiceCl
     occurredAt: input.occurredAt,
   };
   if ('amountRm' in input) payload.amountRm = input.amountRm;
+  if ('amountSign' in input && input.amountSign) payload.amountSign = input.amountSign;
   if ('vendorName' in input) payload.vendorName = input.vendorName;
   if ('reference' in input) payload.reference = input.reference ?? undefined;
   if ('reason' in input) payload.reason = input.reason;
@@ -121,6 +126,16 @@ export async function enqueueEmail(input: EmailOutboxInput, db = createServiceCl
 
   if (error) throw error;
   return { inserted: Boolean(data), id: data?.id as string | undefined };
+}
+
+type ReceiptItemRow = { slot_starts_at: string | null; pickup_date: string | null; stay_details: unknown; outlets: { name: string } | { name: string }[] | null };
+
+/** The customer needs to know where to go and, for a booking or event collection, when. */
+function orderItemDetails(item: ReceiptItemRow, locale: AppLocale): string | undefined {
+  const outlet = Array.isArray(item.outlets) ? item.outlets[0] : item.outlets;
+  const dayOnly = item.stay_details ? item.slot_starts_at : item.slot_starts_at ? null : item.pickup_date;
+  const when = dayOnly ? emailDate(dayOnly, locale) : item.slot_starts_at ? emailTime(item.slot_starts_at, locale) : null;
+  return [when, outlet?.name].filter(Boolean).join(' · ') || undefined;
 }
 
 export async function processEmailOutbox(limit = 2): Promise<{ sent: number; failed: number; reviewRequired: number }> {
@@ -178,7 +193,7 @@ export async function processEmailOutbox(limit = 2): Promise<{ sent: number; fai
         const isGuest = Boolean(row.payload.guestAccessToken);
         if (!isGuest && !row.user_id) throw new Error('receipt_owner_unavailable');
         let orderQuery = db.from('orders')
-          .select('id,display_id,user_id,guest_subject_id,status,contact_email,contact_name,created_at,payment_method,subtotal,discount_amount,total_amount,voucher_code,order_items(product_name,variant_name,unit_price,quantity)')
+          .select('id,display_id,user_id,guest_subject_id,status,contact_email,contact_name,created_at,payment_method,payments(amount),subtotal,discount_amount,total_amount,voucher_code,order_items(product_name,variant_name,unit_price,quantity,slot_starts_at,pickup_date,nights,stay_details,outlets(name))')
           .eq('id', row.payload.receiptOrderId ?? row.payload.reference);
         orderQuery = isGuest ? orderQuery.is('user_id', null) : orderQuery.eq('user_id', row.user_id!);
         const { data: order, error } = await orderQuery.single();
@@ -194,11 +209,12 @@ export async function processEmailOutbox(limit = 2): Promise<{ sent: number; fai
         const orderUrl = new URL(`/customer/orders/${encodeURIComponent(order.id)}`, resolvePaymentAppUrl());
         accepted = await sendOrderReceiptEmail({
           delivery, locale,
-          recipientEmail:row.to_email,recipientName:order.contact_name ?? copy.guest,orderId:order.id,orderReference:order.display_id ?? order.id,createdAt:order.created_at,paymentMethod:order.payment_method ?? 'free_reservation',
-          items:(order.order_items ?? []).map(item=>({activityName:item.product_name,variantLabel:item.variant_name ?? copy.standard,unitPrice:Number(item.unit_price),qty:item.quantity})),
+          recipientEmail:row.to_email,recipientName:order.contact_name ?? copy.guest,orderId:order.id,orderReference:order.display_id ?? order.id,createdAt:order.created_at,paymentMethod:paidWith(order.payment_method, order.payments) ?? 'free_reservation',
+          items:(order.order_items ?? []).map(item=>({activityName:item.product_name,variantLabel:item.variant_name ?? copy.standard,unitPrice:Number(item.unit_price),qty:item.quantity,details:orderItemDetails(item, locale)})),
           subtotal:Number(order.subtotal),discount:Number(order.discount_amount),total:Number(order.total_amount),
           accessUrl: isGuest ? `${resolvePaymentAppUrl()}/customer/orders/access#token=${row.payload.guestAccessToken}` : orderUrl.toString(),
           voucherCode: order.voucher_code ?? undefined,
+          isPrivateLink: isGuest,
         });
       } else if (row.event_type === 'kyc_security_alert') {
         accepted = await sendKycSecurityEmail({
@@ -241,6 +257,7 @@ export async function processEmailOutbox(limit = 2): Promise<{ sent: number; fai
           actionPath,
           actionUrl,
           accountStatus: row.payload?.accountStatus ?? null,
+          amountRm: typeof row.payload?.amountRm === 'number' ? row.payload.amountRm : undefined,
           to: row.to_email,
         });
       } else if (row.event_type.startsWith('account_') || row.event_type === 'staff_withdrawal_approval') {
@@ -265,16 +282,27 @@ export async function processEmailOutbox(limit = 2): Promise<{ sent: number; fai
           }
           reference = order.display_id ?? order.id;
         }
+        const isWalletTransactionMail = [
+          'topup_succeeded', 'topup_failed', 'topup_refunded',
+          'withdrawal_submitted', 'withdrawal_approved', 'withdrawal_hold', 'withdrawal_resumed',
+          'withdrawal_paid', 'withdrawal_failed', 'withdrawal_rejected',
+          'wallet_adjustment',
+          'payout_account_connected', 'payout_account_disconnected', 'payout_account_action_required',
+          'recommendation_reward_pending', 'recommendation_reward_available', 'recommendation_reward_reversed',
+        ].includes(row.event_type);
         const transactionAccessUrl = row.payload?.guestAccessToken
           ? `${resolvePaymentAppUrl()}/customer/orders/access#token=${row.payload.guestAccessToken}`
-          : row.event_type === 'payout_account_action_required'
+          : isWalletTransactionMail
           ? `${resolvePaymentAppUrl()}${row.payload?.actionPath === '/vendor/wallet' ? '/vendor/wallet' : '/customer/wallet'}`
+          : row.user_id && row.payload?.orderId
+          ? `${resolvePaymentAppUrl()}/customer/orders/${encodeURIComponent(row.payload.orderId)}`
           : undefined;
         accepted = await sendTransactionEmail({
           delivery, locale,
           eventType: row.event_type as TransactionEmailType,
           recipientName: row.payload?.recipientName ?? null,
           amountRm: Number(row.payload?.amountRm ?? 0),
+          amountSign: row.payload?.amountSign,
           reference,
           occurredAt: String(row.payload?.occurredAt ?? new Date().toISOString()),
           reason: row.payload?.reason,

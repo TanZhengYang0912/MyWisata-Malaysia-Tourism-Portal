@@ -32,6 +32,7 @@ const mocks = vi.hoisted(() => ({
   resolveEffectiveCapability: vi.fn(),
 }));
 
+vi.mock('@/backend/domains/catalogue', () => ({ getActivitiesByIds: mocks.getActivities }));
 vi.mock('@/lib/entitlements/server', () => ({ resolveEffectiveCapability: mocks.resolveEffectiveCapability }));
 
 function queryResult(data: unknown, error: unknown = null) {
@@ -58,8 +59,6 @@ vi.mock('@/lib/supabase/service', () => ({
   createServiceClient: vi.fn(() => ({ from: mocks.serviceFrom, rpc: mocks.rpc })),
 }));
 
-vi.mock('@/lib/cache/catalogue-cache', () => ({ getCachedActivities: mocks.getActivities }));
-vi.mock('@/backend/domains/catalogue', () => ({ getActivities: mocks.getActivities }));
 vi.mock('@/backend/core/helpers', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/backend/core/helpers')>()),
   cartTotals: mocks.cartTotals,
@@ -179,7 +178,7 @@ describe('POST /api/checkout/prepare simulator provider', () => {
       if (table === 'vouchers') return queryResult(voucherRows);
       throw new Error(`unexpected table ${table}`);
     });
-    mocks.serviceFrom.mockImplementation(() => queryResult({ id: CHECKOUT_ID }, serviceWriteError));
+    mocks.serviceFrom.mockImplementation((table: string) => queryResult({ id: CHECKOUT_ID }, table === 'orders' ? null : serviceWriteError));
   });
 
   afterEach(() => {

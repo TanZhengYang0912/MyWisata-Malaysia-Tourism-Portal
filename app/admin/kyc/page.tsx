@@ -18,6 +18,7 @@ import { AdminMetricGrid, AdminPageHeader, AdminPageShell } from "@/components/a
 import { EmptyState } from "@/components/shared/empty-state";
 import { DEFAULT_LOCALE, isAppLocale, type AppLocale } from "@/lib/i18n/locale";
 import { useVisibleReviewRefresh } from "@/hooks/use-visible-review-refresh";
+import { ReviewRefreshStatus } from "@/components/admin/review-refresh-status";
 
 function dateLabel(value: string | null | undefined, locale: AppLocale) {
   return value ? new Date(value).toLocaleDateString(locale, { day: "2-digit", month: "short", year: "numeric" }) : "—";
@@ -118,7 +119,7 @@ export default function AdminKycPage() {
       <AdminPageHeader
         eyebrow={<><ShieldCheck size={18} /> {t("kyc.eyebrow")}</>}
         title={t("kyc.title")}
-        actions={<div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground"><span role="status">{reviewRefresh.hasRefreshError ? t("reviewRefresh.stale") : t("dashboard.lastRefreshed")} · {reviewRefresh.lastSuccessAt ? new Date(reviewRefresh.lastSuccessAt).toLocaleTimeString() : "—"}</span><Button type="button" size="sm" variant="outline" onClick={() => { reviewRefresh.refresh(); setRefresh((value) => value + 1); }}>{t("actions.refresh")}</Button></div>}
+        actions={<div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground"><ReviewRefreshStatus refresh={reviewRefresh} /><Button type="button" size="sm" variant="outline" onClick={() => { reviewRefresh.refresh(); setRefresh((value) => value + 1); }}>{t("actions.refresh")}</Button></div>}
       />
       {error && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
 

@@ -33,12 +33,13 @@ export function summarizeVoucherCsvDraft(document: VoucherCsvDraftDocument): Vou
   };
 }
 
+/** Returns the vendor translation key of the first thing that stops the preview. */
 export function getVoucherCsvDraftBlockingError(document: VoucherCsvDraftDocument) {
   const rowErrors = validateVoucherCsvDrafts(document.rows);
-  if (Object.keys(rowErrors).length) return 'Fix the highlighted rows before previewing this batch.';
+  if (Object.keys(rowErrors).length) return 'voucher.csv.fixRows';
   const blankCodes = document.rows.some((row) => !row.code.trim());
-  if (blankCodes && !document.autoGenerate) return 'Add a code or enable automatic code generation.';
-  if (blankCodes && !/^[A-Z0-9]{2,20}$/.test(document.codePrefix)) return 'Add a 2–20 character prefix before generating blank codes.';
+  if (blankCodes && !document.autoGenerate) return 'voucher.csv.codeNeeded';
+  if (blankCodes && !/^[A-Z0-9]{2,20}$/.test(document.codePrefix)) return 'voucher.csv.prefixNeeded';
   return null;
 }
 

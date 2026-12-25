@@ -119,6 +119,8 @@ export function getCheckoutErrorCode(payload: CheckoutErrorPayload): CheckoutErr
   if (text.includes("stay_night_unavailable")) return "STAY_NIGHT_UNAVAILABLE";
   if (text.includes("booking_slot_invalid")) return "BOOKING_SLOT_INVALID";
   if (text.includes("cart_item_unavailable")) return "CART_ITEM_UNAVAILABLE";
+  // The database refuses a listing, option or outlet that stopped selling after the cart was loaded.
+  if (text.includes("not_purchasable")) return "CART_ITEM_UNAVAILABLE";
   if (text.includes("inventory_unavailable")) return "INVENTORY_UNAVAILABLE";
   if (text.includes("wallet_insufficient")) return "WALLET_INSUFFICIENT";
   if (text.includes("voucher_not_available")) return "VOUCHER_NOT_AVAILABLE";
@@ -171,7 +173,7 @@ export function getCheckoutErrorMessage(payload: CheckoutErrorPayload): string {
     case "CHECKOUT_COMMITMENT_UNAVAILABLE":
       return "Your checkout expired or purchase eligibility changed. Review your order before paying again.";
     case "BOOKING_CAPACITY_UNAVAILABLE":
-      return "This time slot was just booked by another customer. Please choose another available slot.";
+      return "This time slot is no longer available. Please choose another one.";
     case "BOOKING_SLOT_INVALID":
       return "This time slot is no longer valid. Please return to your cart and choose another slot.";
     case "STAY_NIGHT_UNAVAILABLE":

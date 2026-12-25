@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { eventPromotionSubmitSchema } from '@/lib/validation/vendor-schemas';
 import { eventPromotionFormErrors } from '../event-promotion-form-errors';
 
@@ -10,6 +10,15 @@ function errorsFor(input: Record<string, string>) {
 }
 
 describe('event promotion form errors', () => {
+  beforeAll(() => { vi.useFakeTimers({ now: new Date('2026-11-30T17:00:00Z'), toFake: ['Date'] }); });
+  afterAll(() => { vi.useRealTimers(); });
+
+  it('names dates that have passed (Malaysian calendar) or a promotion that is too long', () => {
+    expect(errorsFor({ ...valid, startDate: '2026-11-30' })).toEqual({ dates: 'ui.eventPromotions.validation.datesPassed' });
+    expect(errorsFor({ ...valid, endDate: '2027-02-28' })).toEqual({});
+    expect(errorsFor({ ...valid, endDate: '2027-03-01' })).toEqual({ dates: 'ui.eventPromotions.validation.datesTooLong' });
+  });
+
   it('accepts a complete submission', () => {
     expect(errorsFor(valid)).toEqual({});
   });

@@ -12,7 +12,8 @@ export async function GET(_request: Request, { params }: Props) {
   if (!access.ok) return access.response;
   const { data: product } = await getScopedProduct<{ id: string }>(access.access.serviceDb, vendorId, productId, access.access.outletIds, 'id');
   if (!product) return apiFail('NOT_FOUND', 'Product not found', 404);
-  const { data, error } = await access.access.serviceDb.from('price_rules').select('*').eq('product_id', productId).order('created_at', { ascending: false });
+  const { data, error } = await access.access.serviceDb.from('price_rules').select('*,outlets(name)').eq('product_id', productId)
+    .or(`outlet_id.is.null,outlet_id.in.(${access.access.outletIds.join(',')})`).order('created_at', { ascending: false });
   if (error) {
     console.error('[price-rules] list failed:', error.message);
     return apiFail('DB_ERROR', 'Unable to load pricing rules.', 500);
@@ -26,11 +27,13 @@ export async function POST(request: Request, { params }: Props) {
   if (!access.ok) return access.response;
   const parsed = await parseBody(request, priceRuleCreateSchema);
   if (!parsed.ok) return parsed.response;
-  const { data: product } = await getScopedProduct<{ id: string }>(access.access.serviceDb, vendorId, productId, access.access.outletIds, 'id');
-  if (!product) return apiFail('NOT_FOUND', 'Product not found', 404);
+  const { data: product, outlet } = await getScopedProduct<{ id: string }>(access.access.serviceDb, vendorId, productId, access.access.outletIds, 'id');
+  if (!product || !outlet) return apiFail('NOT_FOUND', 'Product not found', 404);
   const body = parsed.data;
   const { data, error } = await access.access.serviceDb.from('price_rules').insert({
     product_id: productId,
+    // The listing may also be sold at outlets run by other managers, who set their own prices.
+    outlet_id: outlet.id,
     rule_type: body.ruleType,
     label: body.label,
     multiplier: body.multiplier ?? null,

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ authorizeVendor: vi.fn() }));
 vi.mock('@/lib/vendor-authorization', () => ({ authorizeVendor: mocks.authorizeVendor }));
@@ -34,8 +34,11 @@ describe('/api/vendors/[vendorId]/event-promotions', () => {
   let ilike: ReturnType<typeof vi.fn>;
   let limit: ReturnType<typeof vi.fn>;
 
+  afterEach(() => vi.useRealTimers());
+
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.useFakeTimers({ now: new Date('2027-01-10T04:00:00Z'), toFake: ['Date'] });
     maybeSingle = vi.fn().mockResolvedValue({ data: { status: 'approved' }, error: null });
     order = vi.fn().mockResolvedValue({ data: [], error: null });
     insertSingle = vi.fn().mockResolvedValue({
@@ -67,7 +70,7 @@ describe('/api/vendors/[vendorId]/event-promotions', () => {
     from = vi.fn(() => query);
     mocks.authorizeVendor.mockResolvedValue({
       ok: true,
-      access: { userId: 'user-1', vendorId, serviceDb: { from } },
+      access: { userId: 'user-1', vendorId, serviceDb: { from, storage: { from: (bucket: string) => ({ getPublicUrl: (path: string) => ({ data: { publicUrl: `https://storage.example/${bucket}/${path}` } }) }) } } },
     });
   });
 
@@ -88,6 +91,18 @@ describe('/api/vendors/[vendorId]/event-promotions', () => {
   });
 
   describe('POST', () => {
+    it.each([
+      ['a first day that has passed', { startDate: '2027-01-09' }],
+      ['more than 90 days', { startDate: '2027-01-10', endDate: '2027-04-10' }],
+      ['a poster from another site', { posterUrl: 'https://example.com/x.jpg' }],
+      ['a poster of another shop', { posterUrl: 'https://storage.example/event-posters/vendor-2/poster.png' }],
+      ['a script as poster', { posterUrl: 'javascript:alert(1)' }],
+    ])('refuses %s', async (_name, change) => {
+      const response = await POST(jsonRequest({ ...validSubmission, ...change }), params());
+      expect(response.status).toBe(422);
+      expect(insertSingle).not.toHaveBeenCalled();
+    });
+
     it('submits a new event promotion for an approved vendor', async () => {
       const response = await POST(jsonRequest(validSubmission), params());
       const body = await response.json();

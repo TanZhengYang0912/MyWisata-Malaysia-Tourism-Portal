@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/hooks/use-auth';
 import { canAccessCustomerPortal, getRoleHomePath, isInternalStaff as hasInternalStaffRole } from '@/lib/auth/role-helpers';
 import type { Role } from '@/backend/core/types';
@@ -63,6 +65,7 @@ function redirectDestinationForDenied(
 export default function VendorAccessGate({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { t } = useTranslation('vendor');
   const { loading, user, isVendor, isVendorOwner, isOutletManager, isEventVendor, isInternalStaff, revalidateUser } = useAuth();
   const mountedRef = useRef(true);
   const revalidatingRef = useRef(false);
@@ -131,5 +134,26 @@ export default function VendorAccessGate({ children }: { children: React.ReactNo
   }, [allowed, isInternalStaff, isVendor, loading, pathname, revalidateUser, router, user]);
 
   if (loading || revalidating || !user || !allowed) return null;
-  return children;
+  if (user.activeVendorSuspended) {
+    return (
+      <section role="alert" className="mx-auto mt-10 max-w-xl rounded-[20px] border border-amber-200 bg-amber-50 p-6 text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100 sm:p-8">
+        <h1 className="text-xl font-semibold tracking-[-0.02em]">{t('shell.suspended.title')}</h1>
+        <p className="mt-2 text-sm leading-6">{t(isVendorOwner || isEventVendor ? 'shell.suspended.owner' : 'shell.suspended.manager')}</p>
+        {(isVendorOwner || isEventVendor) && (
+          <Link href="/customer/support" className="vp-btn-primary mt-5 inline-flex min-h-10 items-center rounded-full px-5 text-sm font-semibold">
+            {t('shell.suspended.support')}
+          </Link>
+        )}
+      </section>
+    );
+  }
+  if (!isOutletManager || isVendorOwner || !user.activeOutletClosed || pathname.startsWith('/vendor/outlets/studio')) return children;
+  return (
+    <>
+      <p role="status" className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+        {t('shell.outletClosed')}
+      </p>
+      {children}
+    </>
+  );
 }

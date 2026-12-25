@@ -37,15 +37,7 @@ export async function GET(_request: Request, { params }: Props) {
     return apiOk({ items: [], pagination: { page, pageSize, total: 0, totalPages: 1 } });
   }
 
-  let query = supabase
-    .from('booking_slots')
-    .select('id,product_id,outlet_id,starts_at,ends_at,capacity,booked,price_override,status,products(name,base_price,cover_url),outlets(id,name,city,state)', { count: 'exact' })
-    .in('outlet_id', outletIds);
-  if (outletId && outletIds.includes(outletId)) query = query.eq('outlet_id', outletId);
-  if (productId) query = query.eq('product_id', productId);
-  if (status && status !== 'all') query = query.eq('status', status);
-  if (parsedFrom.iso) query = query.gte('starts_at', parsedFrom.iso);
-  if (parsedTo.iso) query = query.lte('starts_at', parsedTo.iso);
+  let searchFilter: string | null = null;
   if (q) {
     const [{ data: productMatches }, { data: outletMatches }] = await Promise.all([
       supabase.from('products').select('id').eq('vendor_id', vendorId).or(`name.ilike.%${q}%,slug.ilike.%${q}%`).limit(100),
@@ -56,22 +48,68 @@ export async function GET(_request: Request, { params }: Props) {
       ...((outletMatches || []).map((item: { id: string }) => `outlet_id.eq.${item.id}`)),
     ];
     if (!conditions.length) return apiOk({ items: [], pagination: { page, pageSize, total: 0, totalPages: 1 } });
-    query = query.or(conditions.join(','));
+    searchFilter = conditions.join(',');
   }
-  const { data, error, count } = await query.order('starts_at').range((page - 1) * pageSize, page * pageSize - 1);
+  const slotQuery = (options?: { head: boolean }) => {
+    let query = supabase
+      .from('booking_slots')
+      .select(options?.head ? 'id' : 'id,product_id,outlet_id,starts_at,ends_at,capacity,capacity_before_stop,booked,price_override,status,products(name,base_price,cover_url),outlets(id,name,city,state)', { count: 'exact', head: options?.head ?? false })
+      .in('outlet_id', outletIds);
+    if (outletId && outletIds.includes(outletId)) query = query.eq('outlet_id', outletId);
+    if (productId) query = query.eq('product_id', productId);
+    if (status && status !== 'all') query = query.eq('status', status);
+    if (parsedFrom.iso) query = query.gte('starts_at', parsedFrom.iso);
+    if (parsedTo.iso) query = query.lte('starts_at', parsedTo.iso);
+    if (searchFilter) query = query.or(searchFilter);
+    return query;
+  };
+
+  const offset = (page - 1) * pageSize;
+  let data: Array<Record<string, unknown>> = [];
+  let count = 0;
+  let error: { message: string } | null = null;
+  if (parsedFrom.iso || parsedTo.iso) {
+    const result = await slotQuery().order('starts_at').order('id').range(offset, offset + pageSize - 1);
+    data = (result.data ?? []) as unknown as Array<Record<string, unknown>>;
+    count = result.count ?? 0;
+    error = result.error;
+  } else {
+    // Without dates the shop is looking for what comes next: upcoming slots first, then the past, newest first.
+    const now = new Date().toISOString();
+    const [upcoming, past] = await Promise.all([
+      slotQuery({ head: true }).gt('ends_at', now),
+      slotQuery({ head: true }).lte('ends_at', now),
+    ]);
+    error = upcoming.error ?? past.error;
+    const upcomingCount = upcoming.count ?? 0;
+    const pastCount = past.count ?? 0;
+    count = upcomingCount + pastCount;
+    if (!error && offset < upcomingCount) {
+      const result = await slotQuery().gt('ends_at', now).order('starts_at').order('id').range(offset, offset + pageSize - 1);
+      data = (result.data ?? []) as unknown as Array<Record<string, unknown>>;
+      error = result.error;
+    }
+    const pastFrom = Math.max(0, offset - upcomingCount);
+    const pastTo = offset + pageSize - 1 - upcomingCount;
+    if (!error && pastTo >= 0 && pastFrom < pastCount) {
+      const result = await slotQuery().lte('ends_at', now).order('starts_at', { ascending: false }).order('id').range(pastFrom, pastTo);
+      data = [...data, ...((result.data ?? []) as unknown as Array<Record<string, unknown>>)];
+      error = result.error;
+    }
+  }
 
   if (error) {
     console.error('[slots] list failed:', error.message);
     return apiFail('DB_ERROR', 'Unable to load booking slots', 500);
   }
-  const items = (data ?? []).map((slot: { outlets?: { name: string } | { name: string }[] | null; [key: string]: unknown }) => {
+  const items = (data as Array<{ outlets?: { name: string } | { name: string }[] | null; [key: string]: unknown }>).map((slot: { outlets?: { name: string } | { name: string }[] | null; [key: string]: unknown }) => {
     const outletRow = Array.isArray(slot.outlets) ? slot.outlets[0] : slot.outlets;
     return {
       ...slot,
       outlets: outletRow ? { ...outletRow, full_name: outletRow.name, name: outletShortName(outletRow.name) } : slot.outlets,
     };
   });
-  return apiOk({ items, pagination: { page, pageSize, total: count || 0, totalPages: Math.max(1, Math.ceil((count || 0) / pageSize)) } });
+  return apiOk({ items, pagination: { page, pageSize, total: count, totalPages: Math.max(1, Math.ceil(count / pageSize)) } });
 }
 
 export async function POST(request: Request, { params }: Props) {
@@ -143,6 +181,20 @@ export async function POST(request: Request, { params }: Props) {
     status: 'available',
   }).select().single();
 
+  if (error?.code === '23505') {
+    // One start time per listing and outlet. A cancelled slot keeps its row, so opening that time again reuses it.
+    const { data: reopened, error: reopenError } = await supabase.from('booking_slots')
+      .update({ ends_at: body.endsAt, capacity: body.capacity, price_override: body.priceOverride ?? null, status: 'available', capacity_before_stop: null })
+      .eq('product_id', body.productId)
+      .eq('outlet_id', body.outletId)
+      .eq('starts_at', body.startsAt)
+      .eq('status', 'cancelled')
+      .eq('booked', 0)
+      .select().maybeSingle();
+    if (reopenError) return apiFail('DB_ERROR', 'Unable to create booking slot', 500);
+    if (reopened) return apiOk(reopened, { status: 201 });
+    return apiFail('SLOT_EXISTS', 'This activity already has a slot at that start time', 409);
+  }
   if (error) {
     console.error('[slots] create failed:', error.message);
     return apiFail('DB_ERROR', 'Unable to create booking slot', 400);

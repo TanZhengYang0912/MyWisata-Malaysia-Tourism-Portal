@@ -179,13 +179,15 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, [activityIdsKey, activityReloadVersion]);
 
   useEffect(() => {
-    if (!mounted) return;
+    // Right after sign-in is resolved the page still holds the empty guest cart; saving that would wipe the
+    // selection this account had before the reload.
+    if (!mounted || itemsLoadError || !cartHasLoaded.current || loadedOwner.current !== ownerKey) return;
     try {
       sessionStorage.setItem(`customer-cart-selection-${currentUser?.id ?? "guest"}`, JSON.stringify([...selectedKeys]));
     } catch {
       // Selection persistence is best-effort; checkout still works in-memory.
     }
-  }, [currentUser?.id, mounted, selectedKeys]);
+  }, [currentUser?.id, itemsLoadError, mounted, ownerKey, selectedKeys]);
 
   useEffect(() => {
     const validKeys = new Set(items.map(cartItemKey));

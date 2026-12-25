@@ -10,6 +10,7 @@ import { DEFAULT_LOCALE, isAppLocale } from "@/lib/i18n/locale";
 import { LocalizedContent } from "@/components/customer/localized-content";
 import { FeedbackCollection, FIRST_REVIEW_VIEW, ReviewsPanel, type FeedbackReviewItem, type ReviewView } from "@/components/customer/feedback/feedback-collection";
 import type { ReviewRatingBucket } from "@/backend/domains/vendor-reviews";
+import { requestErrorMessage } from "@/lib/request-error-message";
 
 interface Props {
   productId: string;
@@ -76,6 +77,7 @@ export function ActivityReviews({ productId, outletId, rating, totalReviews, ini
         if (!cancelled) {
           setPreview(payload.data.items);
           setSummaryTotal(payload.data.total);
+          setSummaryRating(payload.data.rating);
           setRatingBuckets(payload.data.ratingBuckets ?? []);
         }
       })
@@ -104,7 +106,7 @@ export function ActivityReviews({ productId, outletId, rating, totalReviews, ini
       setLoadedTotal(payload.data.total);
       setRatingBuckets(payload.data.ratingBuckets ?? []);
     } catch (reason) {
-      if (request === latestRequest.current) setError(reason instanceof Error ? reason.message : t("ui.reviews.loadError"));
+      if (request === latestRequest.current) setError(requestErrorMessage(reason, t("ui.reviews.loadError")));
     } finally {
       if (request === latestRequest.current) setLoading(false);
     }

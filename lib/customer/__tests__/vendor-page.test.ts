@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   buildVendorLocationRows,
-  getVendorProductTypeLabel,
+  getVendorProductTypeLabelKey,
   selectFeaturedVendorProducts,
   summarizeVendorReviews,
   vendorProductDetailHref,
@@ -64,9 +64,9 @@ describe('vendor storefront presentation', () => {
   });
 
   it('uses customer-friendly product type labels', () => {
-    expect(getVendorProductTypeLabel('experience')).toBe('Experience');
-    expect(getVendorProductTypeLabel('food')).toBe('Food & drink');
-    expect(getVendorProductTypeLabel('unknown')).toBe('Local favourite');
+    expect(getVendorProductTypeLabelKey('experience')).toBe('ui.vendor.productTypes.experience');
+    expect(getVendorProductTypeLabelKey('retail')).toBe('ui.vendor.productTypes.product');
+    expect(getVendorProductTypeLabelKey('unknown')).toBe('ui.vendor.productTypes.other');
   });
 
   it('prioritises vendor-owner selected products when provided', () => {

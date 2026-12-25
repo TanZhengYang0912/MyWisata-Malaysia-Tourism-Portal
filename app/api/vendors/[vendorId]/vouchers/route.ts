@@ -8,6 +8,7 @@ import { authorizeVendor } from '@/lib/vendor-authorization';
 import { isProductEligibleForVoucherOutlet } from '@/lib/vendor/voucher-scope';
 import { postgrestSearchTerm } from '@/lib/validation/postgrest-filter';
 import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
+import { notifyOwnerOfPendingVouchers } from '@/lib/vendor-notifications/voucher-review';
 
 interface Props { params: Promise<{ vendorId: string }> }
 
@@ -118,5 +119,10 @@ export async function POST(request: Request, { params }: Props) {
     return apiFail('DB_ERROR', 'Failed to create voucher', 400);
   }
   revalidatePublicCatalogue({ promotions: true });
+  if (data.vendor_review_status === 'pending') {
+    // The voucher is saved; a missed notice must not make the manager create it again.
+    await notifyOwnerOfPendingVouchers(supabase, vendorId, data.outlet_id, [data])
+      .catch((noticeError) => console.error('[vouchers] owner notice failed', noticeError));
+  }
   return apiOk(data, { status: 201 });
 }

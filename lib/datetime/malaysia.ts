@@ -173,3 +173,16 @@ export function isInvalidDateTimeRange(startsAt: string, endsAt: string) {
     return true;
   }
 }
+
+/** Start of a rolling year in whole Malaysian months: the current month plus the 11 before it. */
+export function malaysiaTwelveMonthStart(now: Date): Date {
+  const local = new Date(now.getTime() + 8 * 60 * 60 * 1000);
+  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth() - 11, 1) - 8 * 60 * 60 * 1000);
+}
+
+/** "2026-12-28 22:30" in Malaysia time: sortable in a spreadsheet and the same whatever the shop computer is set to. */
+export function malaysiaCsvDateTime(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return `${getMalaysiaTodayDate(date)} ${date.toLocaleTimeString('en-GB', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit' })}`;
+}

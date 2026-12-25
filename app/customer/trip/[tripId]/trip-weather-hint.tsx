@@ -19,6 +19,8 @@ import {
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/components/utils";
+import { formatDate, formatDateTime } from "@/lib/i18n/format";
+import { DEFAULT_LOCALE, matchAcceptedLocale } from "@/lib/i18n/locale";
 import { weatherConditionForCode, type WeatherCondition } from "@/lib/weather/conditions";
 import type { WeatherTargetResult } from "@/lib/weather/types";
 
@@ -106,7 +108,8 @@ export function TripWeatherHint({ date, anchorLabel, result, loading, onSelectRi
   onSelectRiskHour?: (hour: number) => void;
   simulationLabel?: string;
 }) {
-  const { t } = useTranslation("customer");
+  const { t, i18n } = useTranslation("customer");
+  const locale = matchAcceptedLocale(i18n?.resolvedLanguage || i18n?.language) ?? DEFAULT_LOCALE;
   const key = "strictMigration.tripPlanner.weather";
 
   if (loading) {
@@ -164,7 +167,7 @@ export function TripWeatherHint({ date, anchorLabel, result, loading, onSelectRi
       <div className="mt-2 space-y-1.5 rounded-xl border border-border bg-background p-2.5 text-muted-foreground">
         <p className="font-semibold text-foreground">{simulationLabel ?? t(`${key}.basedOnForecast`)}</p>
         <p className="flex items-center gap-1"><MapPin size={11} aria-hidden="true" /> {t(`${key}.location`, { location: anchorLabel })}</p>
-        <p className="flex items-center gap-1"><Clock size={11} aria-hidden="true" /> {date}</p>
+        <p className="flex items-center gap-1"><Clock size={11} aria-hidden="true" /> {formatDate(date, locale, { timeZone: "UTC" })}</p>
         {riskWindow && <p className="font-semibold text-primary">{t(`${key}.viewOnMap`)} <span aria-hidden="true">·</span> {startTime}–{endTime}</p>}
         {result.risk.reasons.map((reason) => (
           <p key={reason} className="flex items-center gap-1 font-medium text-foreground">
@@ -177,7 +180,7 @@ export function TripWeatherHint({ date, anchorLabel, result, loading, onSelectRi
         <p className="flex items-center gap-1"><Wind size={11} aria-hidden="true" /> {t(`${key}.metrics.windGust`, { speed: metric(evidence.windGustMaxKmh, " km/h") })}</p>
         <p className="flex items-center gap-1"><Sun size={11} aria-hidden="true" /> {t(`${key}.metrics.uvIndex`, { value: metric(evidence.uvIndexMax, "") })}</p>
         {result.forecast.stale && <p className="font-medium text-amber-700 dark:text-amber-300">{t(`${key}.stale`)}</p>}
-        {!simulationLabel && <p>{t(`${key}.lastRetrieved`, { date: result.forecast.fetchedAt })}</p>}
+        {!simulationLabel && <p>{t(`${key}.lastRetrieved`, { date: formatDateTime(result.forecast.fetchedAt, locale, { timeZone: "Asia/Kuala_Lumpur" }) })}</p>}
         <p>{t(`${key}.planningAdvice`)}</p>
         {!simulationLabel && (
           <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer" className="font-semibold text-primary underline-offset-2 hover:underline">
@@ -223,7 +226,7 @@ export function TripWeatherItemMarker({ result, hourlyForecast, forecastHour }: 
 }) {
   const { t } = useTranslation("customer");
   const hour = hourlyForecast?.availability === "forecast"
-    ? hourlyForecast.hours.find((entry) => entry.hour === forecastHour)
+    ? hourlyForecast.hours?.find((entry) => entry.hour === forecastHour)
     : undefined;
   const key = "strictMigration.tripPlanner.weather";
   let hourlyDetails: string | null = null;

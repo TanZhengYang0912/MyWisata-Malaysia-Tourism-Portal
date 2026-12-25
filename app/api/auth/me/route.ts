@@ -23,7 +23,7 @@ type RoleRow = {
 
 type ManagerAssignmentRow = {
   outlet_id: string;
-  outlets?: { vendor_id: string | null; name?: string | null } | { vendor_id: string | null; name?: string | null }[] | null;
+  outlets?: { vendor_id: string | null; name?: string | null; status?: string | null } | { vendor_id: string | null; name?: string | null; status?: string | null }[] | null;
 };
 
 type ProfileRow = {
@@ -52,7 +52,7 @@ export async function GET() {
   const [{ data: profile, error: profileError }, { data: roleRows, error: rolesError }, { data: managerRows, error: managerError }] = await Promise.all([
     supabase.from('users').select('id,email,full_name,avatar_url,bio,kyc_status,tier,email_verified_at,phone_verified_at,profile_completed_at,city,country,preferred_locale,phone,status').eq('id', authUser.id).maybeSingle(),
     supabase.from('user_roles').select('vendor_id,outlet_id,roles(name),outlets(vendor_id,name)').eq('user_id', authUser.id),
-    supabase.from('outlet_managers').select('outlet_id,outlets(vendor_id,name)').eq('user_id', authUser.id),
+    supabase.from('outlet_managers').select('outlet_id,outlets(vendor_id,name,status)').eq('user_id', authUser.id),
   ]);
   if (profileError || rolesError || managerError) {
     console.error('[auth/me] account bootstrap query failed', {
@@ -117,11 +117,12 @@ export async function GET() {
   const activeVendorId = vendorIds[0] || null;
   let activeVendorName: string | null = null;
   let activeVendorKind: 'shop' | 'event' | null = null;
+  let activeVendorSuspended = false;
   let activeVendorLogoUrl: string | null = null;
   if (activeVendorId) {
     const { data: activeVendor, error: activeVendorError } = await supabase
       .from('vendors')
-      .select('name, kind, logo_url')
+      .select('name, kind, logo_url, status')
       .eq('id', activeVendorId)
       .maybeSingle();
     if (activeVendorError) {
@@ -131,6 +132,8 @@ export async function GET() {
     if (roles.some((role) => role === 'vendor_owner' || role === 'event_vendor')) {
       activeVendorName = activeVendor?.name || null;
     }
+    // Outlet managers can only read an approved vendor, so no row means the same to them.
+    activeVendorSuspended = activeVendor?.status !== 'approved';
     activeVendorKind = activeVendor?.kind === 'event' ? 'event' : activeVendor?.kind === 'shop' ? 'shop' : null;
     const rawLogoUrl = activeVendor?.logo_url?.trim() || null;
     activeVendorLogoUrl = rawLogoUrl ? vendorImageUrl(rawLogoUrl) : null;
@@ -179,9 +182,11 @@ export async function GET() {
       activeVendorId,
       activeVendorName,
       activeVendorKind,
+      activeVendorSuspended,
       activeVendorLogoUrl,
       activeOutletIds: outletIds,
       activeOutletName: assignedOutletRelation?.name || null,
+      activeOutletClosed: assignedOutletRelation?.status === 'closed',
       city: profileRow?.city || null,
       country: profileRow?.country || null,
       preferredLocale: profileRow?.preferred_locale || null,

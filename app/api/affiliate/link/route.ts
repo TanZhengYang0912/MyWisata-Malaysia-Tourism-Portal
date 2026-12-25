@@ -4,6 +4,7 @@
 //                             (profile-complete limited; KYC-approved full)
 
 import { createClient } from '@/lib/supabase/server';
+import { resolvePublicSiteOrigin } from '@/lib/auth/site-address';
 import { createServiceClient } from '@/lib/supabase/service';
 import { apiOk, apiFail } from '@/lib/validation/schemas';
 import { affiliateUrl, getAffiliateLink, getOrCreateAffiliateLink } from '@/lib/affiliate/links';
@@ -29,7 +30,7 @@ export async function GET(request: Request) {
     : await resolveServerCustomerCapability(user.id, CUSTOMER_CAPABILITY.AFFILIATE_LIMITED);
   if (!fullDecision.allowed && !limitedDecision?.allowed) return apiOk(null);
 
-  const origin = new URL(request.url).origin;
+  const origin = resolvePublicSiteOrigin(new URL(request.url));
   const full = fullDecision.allowed;
   // Reads the same platform_settings value lib/affiliate/redirect.ts enforces
   // (getMonthlyClickCap) — was hardcoded 50 here while the redirect enforced
@@ -73,7 +74,7 @@ export async function POST(request: Request) {
     return apiFail('DB_ERROR', error instanceof Error ? error.message : 'Unable to create affiliate link', 500);
   }
 
-  const origin = new URL(request.url).origin;
+  const origin = resolvePublicSiteOrigin(new URL(request.url));
   const { link, created } = result;
   const full = fullDecision.allowed;
   const clicksPerMonth = full ? null : await getMonthlyClickCap(createServiceClient());

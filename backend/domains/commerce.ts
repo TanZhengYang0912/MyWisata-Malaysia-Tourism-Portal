@@ -1,3 +1,4 @@
+import { paidWith } from "@/lib/payments/paid-with";
 import { WITHDRAWAL_IN_PROGRESS_STATUSES } from "@/lib/wallet/withdrawal-display";
 import type { SupabaseClient } from "@supabase/supabase-js";
 // Owner: Member 2/4 (Cart/Order/Booking/Wallet)
@@ -88,9 +89,13 @@ async function getCartRows(userId: string): Promise<CartItemRow[]> {
   );
 }
 
+/**
+ * Only a stay keeps its saved price (a quote for its dates). Other lines are priced from the current
+ * listing: a saved price would hide a later price change or a bundle completed by another line.
+ */
 export function mapCartItem(row: CartItemRow): CartItem {
   const productId = relation(row.product_variants)?.product_id ?? relation(row.booking_slots)?.product_id;
-  return { cartItemId: row.id, activityId: productId ?? "", variantId: row.variant_id ?? "", slotId: row.slot_id ?? undefined, outletId: row.outlet_id ?? undefined, qty: row.quantity, nights: row.nights ?? 1, priceOverride: row.unit_price > 0 ? Number(row.unit_price) : undefined, stayDetails: row.stay_details ?? null };
+  return { cartItemId: row.id, activityId: productId ?? "", variantId: row.variant_id ?? "", slotId: row.slot_id ?? undefined, outletId: row.outlet_id ?? undefined, qty: row.quantity, nights: row.nights ?? 1, priceOverride: row.stay_details && row.unit_price > 0 ? Number(row.unit_price) : undefined, stayDetails: row.stay_details ?? null };
 }
 
 export async function getCart(userId: string): Promise<CartItem[]> {
@@ -261,13 +266,14 @@ type OrderRow = {
   discount_amount: number;
   total_amount: number;
   payment_method: string | null;
+  payments?: unknown;
   voucher_code: string | null;
   created_at: string;
   order_items: OrderItemRow[];
 };
 
 export const ORDER_SELECT =
-  "id,display_id,user_id,contact_email,contact_name,contact_phone,stay_details,status,subtotal,discount_amount,total_amount,payment_method,voucher_code,created_at,order_items(product_id,product_name,image_url,variant_name,slot_starts_at,nights,stay_details,unit_price,quantity,outlet_id,products(cover_url,categories(slug)))";
+  "id,display_id,user_id,contact_email,contact_name,contact_phone,stay_details,status,subtotal,discount_amount,total_amount,payment_method,payments(amount),voucher_code,created_at,order_items(product_id,product_name,image_url,variant_name,slot_starts_at,nights,stay_details,unit_price,quantity,outlet_id,products(cover_url,categories(slug)))";
 
 export function mapOrder(row: OrderRow): Order {
   return {
@@ -283,7 +289,7 @@ export function mapOrder(row: OrderRow): Order {
     voucherCode: row.voucher_code ?? undefined,
     status: row.status.toUpperCase() as Order["status"],
     createdAt: row.created_at,
-    paymentMethod: row.payment_method ?? undefined,
+    paymentMethod: paidWith(row.payment_method, row.payments),
   };
 }
 
@@ -558,6 +564,7 @@ type WalletTransactionRow = {
   direction: WalletTransaction["direction"];
   note: string | null;
   created_at: string;
+  orders?: { display_id: string | null } | null;
 };
 
 type ExternalPurchaseRow = {
@@ -584,7 +591,7 @@ type ExternalRefundRow = {
   created_at: string;
 };
 
-const WALLET_TRANSACTION_SELECT = "id,user_id,wallet_id,order_id,withdrawal_id,type,amount_sen,bucket,direction,note,created_at";
+const WALLET_TRANSACTION_SELECT = "id,user_id,wallet_id,order_id,withdrawal_id,type,amount_sen,bucket,direction,note,created_at,orders(display_id)";
 
 function mapWalletTransaction(row: WalletTransactionRow): WalletTransaction {
   return {
@@ -592,6 +599,7 @@ function mapWalletTransaction(row: WalletTransactionRow): WalletTransaction {
     userId: row.user_id,
     walletId: row.wallet_id,
     orderId: row.order_id,
+    orderReference: row.orders?.display_id ?? null,
     withdrawalId: row.withdrawal_id,
     type: row.type,
     amount: Number(row.amount_sen) / 100,

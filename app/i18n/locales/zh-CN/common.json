@@ -84,6 +84,7 @@
   "pagination": {
     "page": "第 {{current}} 页，共 {{total}} 页",
     "items": "{{count}} 项",
+    "items_one": "{{count}} 项",
     "showing": "显示第 {{first}}–{{last}} 项，共 {{total}} 项",
     "range": "第 {{from}}–{{to}} 条，共 {{total}} 条结果",
     "navLabel": "分页",
@@ -220,6 +221,14 @@
         "title": "提现付款失败",
         "body": "提现付款失败，余额已恢复。如有疑问，请联系客服。"
       },
+      "payoutAccountConnected": {
+        "title": "收款账户已连接",
+        "body": "您的收款账户已连接，可以接收已批准的提现款项。"
+      },
+      "payoutAccountDisconnected": {
+        "title": "收款账户需要处理",
+        "body": "您的收款账户目前无法接收款项，请检查 Stripe 账户状态。"
+      },
       "payoutAccountActionRequired": {
         "title": "请完善收款账户以完成打款",
         "body": "您获批的 {{amount}} 提现暂未完成打款，因为您的收款账户设置尚未完善或未启用。请前往钱包页面完善收款设置。"
@@ -240,7 +249,8 @@
         "title": "提现申请已拒绝"
       },
       "withdrawalHold": {
-        "title": "提现需要进一步审核"
+        "title": "提现需要进一步审核",
+        "body": "您的提现已暂缓处理，请通过客服中心提供所需补充资料。"
       },
       "walletAdjustment": {
         "title": "钱包余额已调整",
@@ -251,12 +261,24 @@
         "body": "您的全额退款已退回原付款使用的钱包余额。"
       },
       "recommendationApproved": {
-        "title": "您的推荐已获批准",
-        "body": "感谢您的推荐！我们很快会联系该商家。"
+        "title": "推荐已获批准",
+        "body": "感谢您的推荐！它已获批准。"
       },
       "recommendationApprovedWithName": {
         "title": "您的推荐“{{vendorName}}”已获批准",
         "body": "感谢您的推荐！我们很快会联系该商家。"
+      },
+      "recommendationRewardPending": {
+        "title": "您的推荐获得待确认奖励",
+        "body": "{{amount}} 将在完成 7 天等待期并通过身份验证（KYC）后变为可用。"
+      },
+      "recommendationRewardAvailable": {
+        "title": "您的推荐奖励已可使用",
+        "body": "完成 7 天等待期并通过身份验证后，{{amount}} 现已在钱包中可用。"
+      },
+      "recommendationRewardReversed": {
+        "title": "您的待确认推荐奖励已撤回",
+        "body": "由于相关订单已取消或退款，{{amount}} 奖励已撤回。"
       },
       "vendorLifecycle": {
         "approved": {
@@ -280,9 +302,11 @@
       "kycSecurity": {
         "title": "KYC 安全告警",
         "purge_failed": "KYC 证件删除任务失败或部分失败（{{count}} 项删除失败）。",
+        "purge_failed_one": "KYC 证件删除任务失败或部分失败（{{count}} 项删除失败）。",
         "purge_stalled": "KYC 证件删除任务超过 15 分钟仍未完成。",
         "purge_missed": "超过 26 小时没有成功的 KYC 证件删除运行记录。",
         "access_volume": "同一审核人员在 10 分钟内请求查看了 {{count}} 份不同提交的证件。",
+        "access_volume_one": "同一审核人员在 10 分钟内请求查看了 {{count}} 份不同提交的证件。",
         "monitor_test": "KYC 安全告警发送测试，不包含任何身份证件。",
         "generic": "请在受保护的后台查看 KYC 安全状态。"
       },
@@ -296,16 +320,16 @@
           "body": "取货日期已过，领取结果尚未确认。请核实自己的商品是否已交付，并向 Admin 提供实际情况。 {{orderReference}} · {{items}}"
         },
         "refund_pending": {
-          "title": "退款尚待确认",
-          "body": "退款正在审核或等待支付平台结果，尚未确认完成。继续履约前请联系 Admin。 {{orderReference}} · {{items}}"
+          "title": "退款待确认",
+          "body": "有一笔退款等待确认。决定之前请不要交付任何东西。 {{orderReference}} · {{items}}"
         },
         "refund_attention": {
-          "title": "退款需要 Admin 跟进",
-          "body": "退款需要 Admin 跟进，尚未确认完成。继续履约前请联系 Admin。 {{orderReference}} · {{items}}"
+          "title": "退款需要跟进",
+          "body": "有一笔退款暂时未能完成，MYLawatan 正在跟进。请不要交付任何东西。 {{orderReference}} · {{items}}"
         },
         "refunded": {
-          "title": "退款完成已核实",
-          "body": "订单退款已确认完成，请查看自己的订单和结算记录。 {{orderReference}} · {{items}}"
+          "title": "退款已完成",
+          "body": "这个预订的款项已退还给顾客。 {{orderReference}} · {{items}}"
         },
         "collected": {
           "title": "取货异常已关闭：已确认领取",
@@ -315,6 +339,275 @@
           "title": "取货异常已关闭：已确认未领取",
           "body": "Admin 已核实顾客未领取，并以不退款的处理结果关闭此异常。这不代表商品已交付，也不代表款项立即可用。 {{orderReference}} · {{items}}"
         }
+      },
+      "vendorFeed": {
+        "eventUpdate": {
+          "approvedTitle": "您的活动参与申请已获批准",
+          "changedTitle": "您的活动安排有变动",
+          "fields": {
+            "stallNumber": "摊位",
+            "name": "地点名称",
+            "address": "地址",
+            "mapPin": "地图位置",
+            "startsOn": "开始日期",
+            "endsOn": "结束日期",
+            "opensAt": "营业开始时间",
+            "closesAt": "营业结束时间",
+            "applicationsOpen": "报名开放",
+            "applicationsCloseAt": "报名截止",
+            "approvalsCloseAt": "审批截止",
+            "setupStartsAt": "布展开始"
+          }
+        },
+        "stallChangesRequested": {
+          "title": "您的摊位申请需要修改",
+          "body": "{{eventTitle}} · {{locationName}}。"
+        },
+        "promotionApproved": {
+          "title": "您的活动推广已获批准",
+          "body": "{{promotionTitle}}。付款后即可上线。"
+        },
+        "promotionRejected": {
+          "title": "您的活动推广未获批准",
+          "body": "{{promotionTitle}}。"
+        },
+        "promotionChangesRequested": {
+          "title": "您的活动推广需要修改",
+          "body": "{{promotionTitle}}。"
+        },
+        "stallRejected": {
+          "title": "您的摊位申请未获批准",
+          "body": "{{eventTitle}} · {{locationName}}。"
+        },
+        "stallRemoved": {
+          "title": "您的摊位已从活动中移除",
+          "body": "{{eventTitle}} · {{locationName}}。"
+        },
+        "stallEventPaused": {
+          "title": "主办方已暂停活动",
+          "body": "{{eventTitle}} · {{locationName}}。新预订已暂停，已有的预订仍然有效。"
+        },
+        "stallEventResumed": {
+          "title": "活动已重新开放预订",
+          "body": "{{eventTitle}} · {{locationName}}。顾客可以再次预订。"
+        },
+        "stallCancelled": {
+          "title": "您申请的活动已取消",
+          "body": "{{eventTitle}} · {{locationName}}。"
+        },
+        "voucherSubmitted": {
+          "title": "优惠券等待您批准",
+          "body": "{{entityName}} 正在等待您批准。"
+        },
+        "vouchersSubmitted": {
+          "title": "优惠券等待您批准",
+          "body": "{{count}} 张优惠券正在等待您批准。",
+          "body_one": "{{count}} 张优惠券正在等待您批准。"
+        },
+        "orderCreated": {
+          "title": "收到新订单",
+          "body": "订单 {{orderReference}} 已确认，可以开始准备。"
+        },
+        "orderReady": {
+          "title": "订单已备好",
+          "body": "订单 {{orderReference}} 已备好。"
+        },
+        "orderFulfilled": {
+          "title": "订单已完成",
+          "body": "订单 {{orderReference}} 已完成。"
+        },
+        "orderCancelled": {
+          "title": "订单已取消",
+          "body": "订单 {{orderReference}} 已取消。"
+        },
+        "refundRequested": {
+          "title": "顾客申请退款",
+          "body": "顾客申请了订单 {{orderReference}} 的退款。MYLawatan 决定之前，请不要交付任何东西。"
+        },
+        "bookingCreated": {
+          "title": "收到新预订",
+          "body": "您的门店有新预订 {{bookingReference}}。"
+        },
+        "bookingCheckedIn": {
+          "title": "预订已签到",
+          "body": "预订 {{bookingReference}} 已全部签到。"
+        },
+        "bookingRescheduled": {
+          "title": "预订已改期",
+          "body": "顾客把预订 {{bookingReference}} 改到了其他时间。"
+        },
+        "listingApproved": {
+          "title": "审核已通过",
+          "body": "{{entityName}} 已获批准。"
+        },
+        "listingRejected": {
+          "title": "审核未通过",
+          "body": "{{entityName}} 已被拒绝。"
+        },
+        "listingChangeRequested": {
+          "title": "需要修改",
+          "body": "{{entityName}} 需要修改。"
+        },
+        "managerAssigned": {
+          "title": "已分配门店经理",
+          "body": "您的门店已分配一位门店经理。"
+        },
+        "managerAssignedTo": {
+          "title": "已分配门店经理",
+          "body": "{{managerName}} 现在是 {{outletName}} 的门店经理。"
+        },
+        "managerRemovedFrom": {
+          "title": "门店经理权限已移除",
+          "body": "{{managerName}} 不再是 {{outletName}} 的门店经理。"
+        },
+        "outletClosed": {
+          "title": "门店已关闭",
+          "body": "店主已关闭 {{outletName}}。顾客现在看不到这家门店，也不能下单。"
+        },
+        "outletReopened": {
+          "title": "门店已重新开放",
+          "body": "店主已重新开放 {{outletName}}。顾客现在可以看到并下单。"
+        },
+        "managerRemoved": {
+          "title": "门店经理权限已移除",
+          "body": "此门店的经理访问权限已被移除。"
+        },
+        "newMessage": {
+          "title": "新消息",
+          "body": "顾客对话有新消息。"
+        },
+        "voucherApproved": {
+          "title": "优惠券已批准",
+          "body": "{{entityName}} 已获批准。"
+        },
+        "voucherRejected": {
+          "title": "优惠券未通过",
+          "body": "{{entityName}} 已被拒绝。"
+        },
+        "refundApproved": {
+          "title": "退款已批准",
+          "body": "订单 {{orderReference}} 的退款已批准，请不要交付这个订单。"
+        },
+        "refundRejected": {
+          "title": "退款未获批准",
+          "body": "订单 {{orderReference}} 的退款未获批准，订单照常进行。"
+        },
+        "promotionPaused": {
+          "title": "您的活动推广已暂停",
+          "body": "{{promotionTitle}}。顾客暂时看不到它。如有疑问，请联系客服。"
+        },
+        "promotionResumed": {
+          "title": "您的活动推广已重新显示",
+          "body": "{{promotionTitle}}。顾客可以再次看到它。"
+        }
+      },
+      "orderRefund": {
+        "title": "退款已完成",
+        "body": "您的退款已按原付款方式退回。",
+        "bodyWithOrder": "订单 {{orderReference}} 的退款已按原付款方式退回。"
+      },
+      "orderRefundRejected": {
+        "title": "退款申请未获批准",
+        "body": "您的退款申请未获批准。如有疑问，请联系 support@mylawatan.my。",
+        "bodyWithOrder": "订单 {{orderReference}} 的退款申请未获批准。如有疑问，请联系 support@mylawatan.my。"
+      },
+      "reservationCancelled": {
+        "title": "您的活动预订已取消",
+        "stall": "这个摊位无法再接受您的预订。",
+        "organiser": "主办方已取消此预订。",
+        "refund": "退款正在处理中。"
+      },
+      "kycApproved": {
+        "title": "身份验证已通过",
+        "body": "您的身份验证已完成，现在可以提现。"
+      },
+      "kycRejected": {
+        "title": "身份验证未通过",
+        "body": "请查看原因，需要时可重新提交。"
+      },
+      "kycInfoRequested": {
+        "title": "身份验证需要补充资料",
+        "body": "请查看缺少的内容并重新提交。"
+      },
+      "commissionEarned": {
+        "title": "获得推广佣金！",
+        "body": "您从一笔推荐订单获得 {{amount}}，结算期过后即可提现。"
+      },
+      "commissionCleared": {
+        "title": "佣金可以提现了",
+        "body": "{{amount}} 现在可以从您的钱包提现。"
+      },
+      "commissionRejected": {
+        "title": "佣金未获批准",
+        "body": "一笔 {{amount}} 的待结算佣金经审核后未获批准。"
+      },
+      "commissionRejectedWithReason": {
+        "title": "佣金未获批准",
+        "body": "一笔 {{amount}} 的待结算佣金经审核后未获批准：{{reason}}"
+      },
+      "affiliateTierUp": {
+        "title": "您的推广等级提升了！",
+        "body": "您的推广佣金比例现在是 {{rate}}%。"
+      },
+      "recommendationRejected": {
+        "title": "推荐未获批准"
+      },
+      "recommendationChangesRequested": {
+        "title": "您的推荐需要修改"
+      },
+      "recommendationConverted": {
+        "title": "“{{vendorName}}”已加入 MYLawatan！",
+        "body": "您推荐的商家已经加入。未来 90 天内，您可从其销售额获得佣金。"
+      },
+      "supportReply": {
+        "title": "客服回复了您的工单",
+        "body": "发送了一个附件"
+      },
+      "supportCustomerReply": {
+        "title": "工单有新回复：{{subject}}",
+        "body": "发送了一个附件"
+      },
+      "supportResolved": {
+        "title": "您的客服工单已解决"
+      },
+      "supportReopened": {
+        "title": "工单已重新打开：{{subject}}",
+        "body": "客户重新打开了这个工单。"
+      },
+      "eventStopReminder": {
+        "title": "{{eventTitle}} 明天到达 {{locationName}}"
+      },
+      "walletApproverGranted": {
+        "title": "已获得钱包审批权限",
+        "body": "您现在可以审核钱包提现。"
+      },
+      "walletApproverRevoked": {
+        "title": "钱包审批权限已撤销",
+        "body": "您的钱包审批权限已被撤销。"
+      },
+      "bioRestrictionCleared": {
+        "title": "个人简介限制已解除",
+        "body": "管理员解除了您的个人简介限制。原因：{{reason}}"
+      },
+      "accountSuspended": {
+        "title": "账号已暂停",
+        "body": "您的账号已被暂停。原因：{{reason}}"
+      },
+      "accountReinstated": {
+        "title": "账号已恢复",
+        "body": "您的账号已恢复使用。原因：{{reason}}"
+      },
+      "accountClosed": {
+        "title": "账号已关闭",
+        "body": "管理员已关闭您的账号。个人旅行资料和头像可在 20 天内恢复。原因：{{reason}}"
+      },
+      "accountRestored": {
+        "title": "账号已还原",
+        "body": "您的账号已还原，验证步骤需要重新完成。原因：{{reason}}"
+      },
+      "kycSecondReview": {
+        "title": "有一宗身份验证需要您复核",
+        "body": "请打开申请，并在 {{minutes}} 分钟内确认。"
       }
     }
   },

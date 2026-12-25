@@ -51,7 +51,7 @@ describe('admin navigation shell', () => {
 
   it('exposes the same personal notification inbox to every signed-in Admin staff role', () => {
     expect(layoutSource).toContain('pathname !== "/admin/notifications"');
-    expect(layoutSource).toContain('staffPermissionKeys.includes("admin.withdrawal.approve") && <NotificationBell scope="staff" allHref="/admin/notifications" />');
+    expect(layoutSource).toContain('(staffPermissionKeys.includes("admin.withdrawal.approve") || staffPermissionKeys.includes("admin.kyc.review")) && <NotificationBell scope="staff" allHref="/admin/notifications" />');
     expect(readFileSync(resolve(process.cwd(), 'app/admin/notifications/page.tsx'), 'utf8')).toContain('<NotificationCenter scope="staff"');
   });
 
@@ -99,7 +99,7 @@ describe('admin navigation shell', () => {
     expect(layoutSource).toContain('lg:hidden');
     expect(layoutSource).toContain('vp-action-group hidden items-center gap-1.5 lg:flex');
     expect(layoutSource).toContain('aria-label={tCommon("command.openPalette")}');
-    expect(layoutSource).toContain('staffPermissionKeys.includes("admin.withdrawal.approve") && <NotificationBell scope="staff" allHref="/admin/notifications" />');
+    expect(layoutSource).toContain('(staffPermissionKeys.includes("admin.withdrawal.approve") || staffPermissionKeys.includes("admin.kyc.review")) && <NotificationBell scope="staff" allHref="/admin/notifications" />');
   });
 
   it('keeps the responsive breakpoint and no passkey device link', () => {

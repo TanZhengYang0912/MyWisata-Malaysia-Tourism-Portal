@@ -265,6 +265,11 @@
           "title": "无法使用推广功能",
           "description": "商家拥有者及门店管理员不能用同一个账户参与顾客推广收益。",
           "cta": "关闭"
+        },
+        "ENTITLEMENT_DENIED": {
+          "title": "当前账户无法使用此功能",
+          "description": "您的账户目前暂不可使用此功能。如有需要，请联系 support@mylawatan.my。",
+          "cta": "关闭"
         }
       }
     },
@@ -429,7 +434,7 @@
         "after-21:00": "晚上 9:00 后"
       },
       "secondGuestName": "第二位入住人姓名（选填）",
-      "specialRequest": "特别要求（选填）",
+      "specialRequest": "特别要求",
       "continueToPayment": "继续付款",
       "editDetails": "修改资料",
       "nameOnId": "全名（与身份证或护照一致）",
@@ -438,7 +443,9 @@
       "checkInFrom": "{{time}} 起",
       "checkOutBy": "{{time}} 前",
       "roomsCount_one": "{{count}} 间",
-      "roomsCount_other": "{{count}} 间"
+      "roomsCount_other": "{{count}} 间",
+      "roomsLeft_one": "剩 {{count}} 间",
+      "roomsLeft_other": "剩 {{count}} 间"
     },
     "labels": {
       "all": "全部",
@@ -757,8 +764,11 @@
       "noDistrictDirectMukim": "无县区 — 州属直接划分至巫金",
       "southChinaSeaScale": "南中国海 · 非按比例绘制",
       "openStateListings": "打开 {{name}}，{{count}} 个项目",
+      "openStateListings_one": "打开 {{name}}，{{count}} 个项目",
       "listingCount": "{{count}} 个项目",
+      "listingCount_one": "{{count}} 个项目",
       "districtListings": "{{name}}，{{count}} 个项目",
+      "districtListings_one": "{{name}}，{{count}} 个项目",
       "outlet": "门店",
       "placesHere": "此处有 {{count}} 个地点",
       "hasListings": "有项目",
@@ -918,12 +928,15 @@
       "vendorApplicationDescription": "申请上架旅游、餐饮、住宿或本地体验。所有内容须经管理员批准后才会向旅客显示。",
       "openVendorDashboard": "打开商家后台",
       "vendorStatus": {
+        "needs_information": "请上传管理员要求的资料，以继续审核。",
         "pending": "你的申请正在等待管理员审核。",
         "approved": "你的商家账户已获批准。",
         "rejected": "你的申请未获批准。",
         "suspended": "你的商家账户目前已暂停。"
       },
+      "vendorReviewNote": "审核人员留言",
       "vendorStatusLabel": {
+        "needs_information": "需要补充资料",
         "pending": "待审核",
         "approved": "已批准",
         "rejected": "已拒绝",
@@ -1037,7 +1050,8 @@
         "showOriginal": "显示原文",
         "working": "翻译中…",
         "failed": "无法翻译",
-        "privacyBlocked": "这条消息没有发送给 AI，因为可能包含个人资料。请移除电话、邮箱、证件、银行资料或私人地址后重试；也可以直接阅读原文，不使用翻译。"
+        "privacyBlocked": "这条消息没有发送给 AI，因为可能包含个人资料。请移除电话、邮箱、证件、银行资料或私人地址后重试；也可以直接阅读原文，不使用翻译。",
+        "retry": "重试"
       },
       "moreActions": "更多聊天操作",
       "attachOrder": "附加订单",
@@ -1094,6 +1108,7 @@
       "paxCount": "{{count}} 人",
       "bookingCount": "{{count}} 个预订",
       "itemsOnDay": "当天有 {{count}} 个行程项目",
+      "itemsOnDay_one": "当天有 {{count}} 个行程项目",
       "guestsAcrossBookings": "{{guests}} 位旅客，共 {{bookings}} 个预订",
       "itineraryItems_one": "{{count}} 个行程项目",
       "itineraryItems_other": "{{count}} 个行程项目",
@@ -1177,7 +1192,10 @@
       "amenitiesSyncedHint": "保存店铺基本信息后，设施将自动同步至此。",
       "amenitiesAutoHint": "店铺基本信息中配置的设施将自动显示在此处。",
       "reviewsCount_one": "({{count}} 条评价)",
-      "reviewsCount_other": "({{count}} 条评价)"
+      "reviewsCount_other": "({{count}} 条评价)",
+      "changeCover": "更换封面",
+      "addCoverPhoto": "添加封面照片",
+      "addShopPhotos": "从店铺图库添加照片"
     },
     "feedback": {
       "openReview": "查看 {{author}} 的完整评价",
@@ -1199,6 +1217,7 @@
       "showLess": "收起部分评价",
       "allRatings": "全部评分",
       "stars": "{{count}} 星",
+      "stars_one": "{{count}} 星",
       "noReviewsForRating": "未找到此评分筛选下的评价。",
       "loading": "正在加载评价…",
       "guestReviews": "访客评价",
@@ -1214,7 +1233,7 @@
       "allReviews_other": "全部 {{count}} 条评价",
       "writeReview": "写评价",
       "shareExperience": "分享您的体验",
-      "rateActivity": "您会给这项活动打几分？",
+      "rateActivity": "您会打几分？",
       "selectRating": "选择 {{rating}} / 5 星",
       "reviewTitle": "评价标题",
       "reviewTitlePlaceholder": "为评价写一个简短标题（可选）",
@@ -1224,7 +1243,7 @@
       "submit": "提交评价",
       "submitting": "提交中…",
       "submitted": "谢谢 — 您的评价已提交。",
-      "notPurchased": "完成购买后，您就可以评价这项活动。",
+      "notPurchased": "购买后即可写评价。",
       "alreadyReviewed": "您已经评价过这笔购买记录。",
       "reviewStatusLoading": "我们正在检查您的购买记录，请稍后再试。",
       "reviewRequired": "提交前请选择星级评分。",
@@ -1287,6 +1306,7 @@
       "personalizedDescription": "根据符合您旅行偏好的体验挑选合作伙伴。",
       "directory": "商家目录",
       "approvedVendors": "{{count}} 家已批准商家",
+      "approvedVendors_one": "{{count}} 家已批准商家",
       "noVendors": "没有符合这些筛选条件的已批准商家。",
       "tryFilters": "请尝试其他类别、州或搜索词。",
       "vendorPages": "商家目录分页",
@@ -1328,6 +1348,7 @@
       "slotExpired": "时段已过期",
       "slotUnavailable": "预订时段不可用",
       "unavailable": "不可用",
+      "outletClosed": "该门店已关闭，目前不接受下单。",
       "unavailableItem": "{{item}} 当前不可用",
       "selectItem": "选择 {{item}}",
       "checkingAvailability": "正在检查预订情况…",
@@ -1377,6 +1398,7 @@
       "voucherProblem": {
         "minSpend": "再买 RM{{amount}} 可用",
         "noItems": "未选择适用商品",
+        "needMore": "同一商品数量不够",
         "usedUp": "已用完",
         "customerLimit": "您已用过此券",
         "expired": "已过期",
@@ -1385,7 +1407,7 @@
       },
       "voucherCheckFailed": "无法检查此优惠券，请重试。",
       "searchVouchers": "搜索优惠券名称或代码",
-      "buyOneGetOne": "买一送一",
+      "buyOneGetOne": "买赠优惠",
       "discount": "折扣",
       "total": "总计",
       "proceedCheckout": "前往结账",
@@ -1498,8 +1520,6 @@
       "completeProfile": "完成个人资料",
       "newSubmission": "开始新的 KYC 提交",
       "submitDocuments": "提交 KYC 文件",
-      "previousRejected": "之前的提交已被拒绝。",
-      "moreInfo": "需要更多信息。",
       "holderName": "证件上的姓名",
       "passportLatinName": "护照资料页上的完整拉丁字母姓名",
       "cameraGuide": "请将整张证件页放入取景框，并确保文字和两行机读区完整可见。",
@@ -1590,6 +1610,17 @@
         "other": "我们需要更多资料才能完成验证，请查看下方审核备注。",
         "default": "我们无法通过此次提交完成验证，请检查证件并重新提交。"
       },
+      "submissionNotReceived": "我们没有收到您的申请，请检查资料后重新提交。",
+      "stillChecking": "仍在检查中，请稍后再试。",
+      "serverErrors": {
+        "rateLimited": "尝试次数过多，请等几分钟后再试。",
+        "busy": "证件处理繁忙，您的照片仍在，请稍后再试。",
+        "alreadySubmitted": "您已有一份申请正在审核中。",
+        "draftChanged": "您保存的草稿已在其他地方更改。请刷新页面，检查后再提交。",
+        "videoExpired": "验证视频已过期，请重新录制。",
+        "videoRequired": "提交前请先录制验证视频。",
+        "invalidPhoto": "无法读取证件照片。请使用 5 MB 以内的清晰 JPG、PNG 或 WebP 照片。"
+      },
       "liveness": {
         "sectionTitle": "活体视频验证",
         "clickRecord": "点击录制活体验证视频",
@@ -1624,7 +1655,10 @@
           "recording_failed": "视频录制失败，请重试。",
           "too_short": "视频时长过短，请至少录制 2 秒。",
           "too_large": "视频超过 4 MB 限制，请录制 4–5 秒的短视频。",
-          "upload_failed": "活体视频上传失败，请重试。"
+          "upload_failed": "活体视频上传失败，请重试。",
+          "rate_limited": "尝试次数过多，请等几分钟后再试。",
+          "challenge_expired": "动作提示已过期，请按照新的提示重新录制。",
+          "already_submitted": "您已有一份申请正在审核中。"
         }
       },
       "previewAlt": "已选择的{{side}}照片",
@@ -1807,6 +1841,7 @@
       "countryPlaceholder": "例如：马来西亚",
       "bioPlaceholder": "例如：喜欢美食、文化与周末短途旅行。",
       "dateOfBirthRequired": "请选择您的出生日期。",
+      "dateOfBirthInvalid": "请输入正确的出生日期，不能是将来的日期。",
       "ageYears": "年龄：{{age}} 岁",
       "steps": {
         "phone": "电话",
@@ -1826,7 +1861,15 @@
       "vendorPortalPrompt": "管理您的业务",
       "vendorPortalDescription": "进入商家门户，管理门店、商品与订单",
       "eventVendorPortalPrompt": "管理您的活动参展",
-      "eventVendorPortalDescription": "进入活动商家门户，管理摊位与活动预订"
+      "eventVendorPortalDescription": "进入活动商家门户，管理摊位与活动预订",
+      "saveDetailsFailed": "无法保存您的资料，请重试。",
+      "bioReviewUnavailable": "目前无法审核您的文字，请几分钟后再试。您的其他资料已保存。",
+      "bioRejected": "这段文字违反社区准则，请换一段。",
+      "bioCooldown": "被拒绝的次数过多，请稍后再试。",
+      "bioLocked": "这里已无法修改您的简介，请联系客服。",
+      "bioRateLimited": "尝试次数过多，请几分钟后再试。",
+      "detailsSaved": "资料已保存。",
+      "photoSaved": "照片已保存。"
     },
     "profileLocation": {
       "countrySearchPlaceholder": "搜索国家或地区",
@@ -1848,6 +1891,9 @@
       "outOfStock": "这家门店目前缺货。",
       "chooseOtherOutlet": "请选择其他门店继续。",
       "quantityExceedsStock": "请先将数量减至当前库存范围内，再加入购物车。",
+      "alreadyInCart": "购物车里已有 {{count}} 件，目前只剩 {{left}} 件。",
+      "alreadyInCart_one": "购物车里已有 {{count}} 件，目前只剩 {{left}} 件。",
+      "alreadyInCart_other": "购物车里已有 {{count}} 件，目前只剩 {{left}} 件。",
       "stockAvailable": "这家门店还可购买 {{count}} 件。",
       "stockAvailable_one": "这家门店还可购买 {{count}} 件。",
       "stockAvailable_other": "这家门店还可购买 {{count}} 件。",
@@ -1896,7 +1942,8 @@
         "food": "餐饮",
         "digital": "数字指南",
         "product": "本地商品",
-        "service": "服务"
+        "service": "服务",
+        "other": "本地推荐"
       },
       "photoComingSoon": "体验照片即将上线",
       "from": "起价",
@@ -2065,7 +2112,8 @@
         "earnings_reverse": "待结算收益已冲销",
         "refund": "退款",
         "adjustment_credit": "余额调整",
-        "adjustment_debit": "余额调整"
+        "adjustment_debit": "余额调整",
+        "event_promotion_payment": "活动推广费"
       },
       "noTransactions": "暂无交易。",
       "noCompletedTransactions": "暂无已完成交易。",
@@ -2108,6 +2156,8 @@
       "setupAfterKyc": "通过 MYLawatan KYC 后即可设置 Stripe 收款。",
       "checkingStripeStatus": "正在通过 Stripe 安全检查最新状态。",
       "setupWhenWithdrawing": "仅在需要提取奖励收益时进行此设置。",
+      "saveBankTitle": "还差一步：保存银行账户",
+      "saveBankDescription": "Stripe 已批准您的账户。请打开提款表单，点击“保存 Stripe 银行账户”。",
       "stripePrivacy": "Stripe 会安全收集你的收款银行资料和验证文件；MYLawatan 不会存储这些由 Stripe 托管的资料。",
       "setupWithdrawals": "设置提现",
       "updateDetails": "更新资料",
@@ -2169,7 +2219,11 @@
       "setDefaultDestination": "设为默认",
       "removeDestination": "移除",
       "saveConnectedBank": "保存 Stripe 银行账户",
-      "destinationActionFailed": "无法更新收款方式。"
+      "destinationActionFailed": "无法更新收款方式。",
+      "outsideWallet": {
+        "paid": "用银行卡或银行付款",
+        "returned": "已退回银行卡或银行账户"
+      }
     },
     "profileSecurity": {
       "title": "账户安全",
@@ -2292,6 +2346,8 @@
       "moreItems": "，另有 {{count}} 项",
       "marketplace": "MYLawatan 市集",
       "itemCount": "{{count}} 件商品",
+      "itemCount_other": "{{count}} 件商品",
+      "itemCount_one": "{{count}} 件商品",
       "paginationLabel": "订单记录分页",
       "showing": "显示第 {{from}}–{{to}} 个，共 {{total}} 个订单",
       "previous": "上一页",
@@ -2320,7 +2376,7 @@
       "refundDetailsRequired": "选择“其他原因”时，请至少填写 5 个字，方便我们审核。",
       "refundPolicyNotice": "退款申请针对整笔订单，审核期间将暂停该订单下待核销的票券与自提码；平台将在 1-3 个工作日内按商家政策完成审核。",
       "submitRefund": "提交退款申请",
-      "taxInvoice": "税务发票与官方收据",
+      "taxInvoice": "订单收据",
       "issuedTo": "账单抬头",
       "merchant": "商家 / 分店",
       "receiptNo": "收据编号",
@@ -2570,6 +2626,7 @@
       "sortRatingDesc": "评分最高",
       "maximumPrice": "最高价格（令吉）",
       "showMore": "再显示 {{count}} 个体验",
+      "showMore_one": "再显示 {{count}} 个体验",
       "timeFrom": "可用开始时间",
       "timeTo": "可用结束时间",
       "timeRangeHelp": "只显示整个时间段都营业的分店。",
@@ -3282,7 +3339,7 @@
         "all": "全部",
         "percent": "百分比折扣",
         "fixed": "固定金额",
-        "bogo": "买一送一"
+        "bogo": "买赠优惠"
       },
       "searchLabel": "搜索优惠券",
       "searchPlaceholder": "搜索平台优惠券",
@@ -3293,6 +3350,15 @@
       "emptyDealsDescription": "请尝试其他类型或搜索词。",
       "loadFailed": "无法加载优惠券。",
       "claimFailed": "无法领取此优惠券。",
+      "claimErrors": {
+        "ALREADY_CLAIMED": "您已领取过此优惠券。",
+        "VOUCHER_CLAIM_CLOSED": "此优惠券已停止领取。",
+        "VOUCHER_CLAIM_NOT_STARTED": "此优惠券还未开始领取。",
+        "VOUCHER_LIMIT_REACHED": "此优惠券已被领完。",
+        "VOUCHER_EXPIRED": "此优惠券已过期。",
+        "VOUCHER_NOT_CLAIMABLE": "此优惠券目前不可领取。",
+        "RATE_LIMITED": "操作太频繁，请稍等一分钟。"
+      },
       "claimSuccess": "优惠券已保存到你的账户。",
       "outletImageAlt": "{{name}} 门店",
       "vendorLogoAlt": "{{name}} 标志",
@@ -3378,7 +3444,8 @@
       "viewMine": "查看我的优惠券",
       "title": "优惠券",
       "searchMine": "搜索优惠券或商家",
-      "resetSearch": "清除搜索和筛选条件"
+      "resetSearch": "清除搜索和筛选条件",
+      "buyGet": "买 {{buy}} 送 {{free}}"
     },
     "promotionCampaigns": {
       "locationVendorSummary": "{{locations}} · {{vendors}}",
@@ -3425,7 +3492,7 @@
       "notFound": "该活动已不可用",
       "notFoundDescription": "活动可能已经结束或尚未发布。你可以浏览其他正在进行或即将开始的活动。",
       "tryAgainDescription": "请检查网络连接后重试。",
-      "upcomingNotice": "这是活动预览。活动开始后才能查看摊位。",
+      "upcomingNotice": "摊位确认后会显示在这里。",
       "noVendors": "此活动尚未有获批的商家。",
       "vendorPages": "活动商家列表",
       "stallNumber": "摊位 {{number}}",
@@ -3567,7 +3634,8 @@
       "rail": {
         "eyebrow": "精选",
         "badge": "精选",
-        "backToHome": "返回首页"
+        "backToHome": "返回首页",
+        "title": "商家活动"
       }
     },
     "eventPartners": {
@@ -3590,6 +3658,9 @@
       "full": "已满",
       "left_one": "剩余 {{count}}",
       "left_other": "剩余 {{count}}",
+      "maxQuantity": "这个取货时间最多可预订 {{count}} 份。",
+      "maxQuantity_one": "这个取货时间最多可预订 {{count}} 份。",
+      "maxQuantity_other": "这个取货时间最多可预订 {{count}} 份。",
       "soldOutDay": "此日期已售罄。",
       "quantity": "数量",
       "free": "免费",
@@ -3615,7 +3686,7 @@
       "qrAlt": "{{date}} 的领取码",
       "validOn": "仅在 {{date}} 有效",
       "status": {
-        "pending": "待领取",
+        "pending": "尚未领取",
         "collected": "已领取"
       }
     },
@@ -3644,7 +3715,8 @@
         "legacy_completed": "订单已完成",
         "refund_paused": "因退款状态暂停领取，请查看退款详情。",
         "unavailable": "暂不可领取"
-      }
+      },
+      "refundPaused": "退款审核期间，取货码和门票暂停使用。"
     },
     "hotel": {
       "yourStay": "您的住宿",
@@ -3941,7 +4013,8 @@
       "unreadCount_other": "{{count}} 个未读",
       "replyNeededCount_one": "{{count}} 个等待您的回复",
       "replyNeededCount_other": "{{count}} 个等待您的回复",
-      "yourLastMessage": "您的最后一条消息"
+      "yourLastMessage": "您的最后一条消息",
+      "attachmentRefused": "无法发送这个文件。请使用不超过 10 MB 的 JPG、PNG、WEBP 或 PDF。"
     },
     "bookingDay": {
       "itineraryCount": "当天有 {{count}} 个行程项目",
@@ -4054,7 +4127,9 @@
         "suggestions": "旅程推荐",
         "addToDay": "添加到当前日期",
         "batchAdded": "已将 {{count}} 个地点加入 {{date}}：{{names}}。排序依据：{{order}}。",
+        "batchAdded_one": "已将 {{count}} 个地点加入 {{date}}：{{names}}。排序依据：{{order}}。",
         "batchAddedPartial": "已将目前可用的 {{count}} 个地点加入 {{date}}：{{names}}。排序依据：{{order}}。",
+        "batchAddedPartial_one": "已将目前可用的 {{count}} 个地点加入 {{date}}：{{names}}。排序依据：{{order}}。",
         "batchAddedByCategory_one": "已将 {{count}} 个地点加入 {{date}}：{{names}}。类别数量：{{categories}}。排序依据：{{order}}。",
         "batchAddedByCategory_other": "已将 {{count}} 个地点加入 {{date}}：{{names}}。类别数量：{{categories}}。排序依据：{{order}}。",
         "batchAddedPartialByCategory_one": "已将目前找到的 {{count}} 个地点加入 {{date}}：{{names}}。类别数量：{{categories}}。排序依据：{{order}}。",
@@ -4131,6 +4206,7 @@
         "locationRequired": "请先设置行程出发地点，才能使用距离筛选。",
         "moreFilters": "更多筛选",
         "activeCount": "已启用 {{count}} 个筛选条件",
+        "activeCount_one": "已启用 {{count}} 个筛选条件",
         "promoted": "推广",
         "priceBands": {
           "all": "全部价格",
@@ -4484,6 +4560,7 @@
         "requested": "已提交提现并预留资金",
         "submitted": "已将获批的提现款项提交给服务商",
         "callbackVerified": "已收到服务商 callback 并验证签名",
+        "statusConfirmed": "已向服务商查询确认打款结果",
         "ledgerSettled": "钱包账本已结算"
       },
       "proof": {
@@ -4761,6 +4838,7 @@
     "phone": "付款联系电话（无需短信认证）",
     "unavailable": "游客结账暂时无法使用。",
     "accessTitle": "查看游客订单",
+    "linkFailed": "无法打开这个链接，它可能已经过期。请在下面重新获取。",
     "recoveryHint": "请输入结账时使用的邮箱；如果知道订单编号也可填写。资料匹配后，我们会发送私人订单链接。",
     "orderNumber": "订单编号（选填）",
     "emailLink": "发送订单链接到邮箱",
@@ -4814,7 +4892,7 @@
     "CHECKOUT_HOLD_ACTIVE": "此商品正在被未付款订单保留，请先完成或取消该订单后再修改购物车。",
     "CHECKOUT_PRICE_CHANGED": "结账核价时商品价格已更新，请确认最新总价后再继续付款。",
     "CHECKOUT_COMMITMENT_UNAVAILABLE": "此次结账已过期，或购买资格已变更。请先查看订单，再尝试付款。",
-    "BOOKING_CAPACITY_UNAVAILABLE": "这个时段的名额已不足，请选择其他可用时段。",
+    "BOOKING_CAPACITY_UNAVAILABLE": "这个时段已经不能预订了，请选择其他时段。",
     "BOOKING_SLOT_INVALID": "这个预订时段已不可用，请返回购物车重新选择。",
     "STAY_NIGHT_UNAVAILABLE": "住宿日期中有部分晚数已不可用，请返回购物车更新入住日期。",
     "CART_ITEM_UNAVAILABLE": "部分商品或门店目前无法接受这笔订单，请返回购物车检查所选商品。",

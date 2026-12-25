@@ -3,13 +3,14 @@
 
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { vendorFormResolver } from '@/lib/validation/form-messages';
 import { CheckIcon } from '@solar-icons/react/linear/check';
 import { outletCreateSchema, type OutletCreate } from '@/lib/validation/vendor-schemas';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
-import AddressAutocomplete, { type AddressSelection } from '@/components/vendor/address-autocomplete';
+import AddressAutocomplete from '@/components/vendor/address-autocomplete';
+import type { GeoHit } from '@/lib/routing';
 import { useActionFeedback } from '@/components/providers/action-feedback';
 import { useTranslation } from 'react-i18next';
 import { SAMPLE_MY_PHONE } from '@/lib/i18n/invariant-tokens';
@@ -29,7 +30,7 @@ interface Props {
 const sectionTitleClass = 'text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground';
 const fieldLabelClass = 'mb-1.5 block text-[13px] font-medium text-foreground/90';
 const fieldSurfaceClass =
-  'h-10 w-full rounded-xl border border-input bg-background px-3.5 text-sm text-foreground shadow-[0_1px_2px_rgba(17,24,39,0.03)] transition-[border-color,box-shadow,background-color] placeholder:text-muted-foreground/75 hover:border-foreground/25 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/15 dark:bg-muted/35 dark:shadow-none';
+  'scroll-my-24 h-10 w-full rounded-xl border border-input bg-background px-3.5 text-sm text-foreground shadow-[0_1px_2px_rgba(17,24,39,0.03)] transition-[border-color,box-shadow,background-color] placeholder:text-muted-foreground/75 hover:border-foreground/25 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/15 dark:bg-muted/35 dark:shadow-none';
 const pillBaseClass =
   'inline-flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-2 text-[13px] font-medium transition-[border-color,background-color,color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30';
 const pillSelectedClass =
@@ -37,15 +38,29 @@ const pillSelectedClass =
 const pillIdleClass =
   'border-border bg-muted/35 text-foreground/80 hover:border-foreground/20 hover:bg-muted/70 hover:text-foreground';
 
+/** An empty coordinate is "not given"; valueAsNumber would turn it into NaN and block saving. */
+export const optionalNumber = (value: unknown) => (value === '' || value === null || value === undefined ? undefined : Number(value));
+
+/** The select gives text once touched, but the saved boolean until then; both must keep their meaning. */
+export const optionalBoolean = (value: unknown) => (value === '' || value === null || value === undefined ? null : value === true || value === 'true');
+
+/** The id only selects the update URL. The strict schema refuses unknown keys, so it must stay out of the form values. */
+export function outletFormDefaults(initialData: Props['initialData']) {
+  const { id: _id, ...values } = initialData ?? {};
+  void _id;
+  return { country: 'Malaysia', welcomeEnabled: true, ...values };
+}
+
 export default function OutletForm({ vendorId, initialData, showAccommodationTypes = false, onSuccess, onClose, onDirtyChange }: Props) {
   const { t } = useTranslation('vendor');
   const { t: tCommon } = useTranslation('common');
   const { showFeedback } = useActionFeedback();
   const [serverError, setServerError] = useState<string | null>(null);
 
+  const outletId = initialData?.id;
   const { register, handleSubmit, setValue, watch, formState: { errors, isSubmitting, isDirty, dirtyFields } } = useForm<z.input<typeof outletCreateSchema>, unknown, OutletCreate>({
-    resolver: zodResolver(outletCreateSchema),
-    defaultValues: { country: 'Malaysia', welcomeEnabled: true, ...initialData },
+    resolver: vendorFormResolver(outletCreateSchema, t),
+    defaultValues: outletFormDefaults(initialData),
   });
   useEffect(() => { onDirtyChange?.(isDirty); }, [isDirty, onDirtyChange]);
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -55,20 +70,20 @@ export default function OutletForm({ vendorId, initialData, showAccommodationTyp
   const accommodationTypeSlugs = watch('accommodationTypeSlugs') ?? [];
   const welcomeEnabled = watch('welcomeEnabled') ?? true;
 
-  function applyAddress(selection: AddressSelection) {
-    setValue('address', selection.address || selection.label, { shouldDirty: true });
-    setValue('city', selection.city, { shouldDirty: true });
-    setValue('state', selection.state, { shouldDirty: true });
-    setValue('postcode', selection.postcode, { shouldDirty: true });
-    setValue('country', selection.country || 'Malaysia', { shouldDirty: true });
-    if (selection.lat !== null) setValue('lat', selection.lat, { shouldDirty: true });
-    if (selection.lng !== null) setValue('lng', selection.lng, { shouldDirty: true });
+  function applyAddress(hit: GeoHit) {
+    setValue('address', hit.label, { shouldDirty: true });
+    // A place without a city or postcode must not wipe what the vendor already entered.
+    if (hit.city) setValue('city', hit.city, { shouldDirty: true });
+    if (hit.state) setValue('state', hit.state, { shouldDirty: true });
+    if (hit.postcode) setValue('postcode', hit.postcode, { shouldDirty: true });
+    setValue('lat', hit.lat, { shouldDirty: true });
+    setValue('lng', hit.lng, { shouldDirty: true });
   }
 
   async function onSubmit(data: OutletCreate) {
     setServerError(null);
     try {
-      const isEdit = !!initialData?.id;
+      const isEdit = !!outletId;
       // An unchanged owner save would still re-send every field and take a
       // non-hotel outlet offline for review, so nothing is sent.
       if (isEdit && Object.keys(dirtyFields).length === 0) {
@@ -77,7 +92,7 @@ export default function OutletForm({ vendorId, initialData, showAccommodationTyp
         return;
       }
       const url = isEdit
-        ? `/api/vendors/${vendorId}/outlets/${initialData.id}`
+        ? `/api/vendors/${vendorId}/outlets/${outletId}`
         : `/api/vendors/${vendorId}/outlets`;
       const taxonomyFields = ['badgeSlugs', 'accommodationTypeSlugs'] as const;
       const changedFields = Object.keys(dirtyFields);
@@ -99,7 +114,7 @@ export default function OutletForm({ vendorId, initialData, showAccommodationTyp
         return;
       }
       const wentOfflineForReview = res.status === 200 && isEdit && result.data?.review_status === 'pending_review' && result.data?.status === 'inactive';
-      showFeedback('success', res.status === 202 ? t('outletForm.hotelPendingReview') : wentOfflineForReview ? t('outletForm.savedPendingReview') : initialData?.id ? t('outletForm.updated') : t('outletForm.created'));
+      showFeedback('success', res.status === 202 ? t('outletForm.hotelPendingReview') : wentOfflineForReview ? t('outletForm.savedPendingReview') : outletId ? t('outletForm.updated') : t('outletForm.created'));
       onSuccess?.();
     } catch {
       setServerError(tCommon('errors.network'));
@@ -107,10 +122,19 @@ export default function OutletForm({ vendorId, initialData, showAccommodationTyp
     }
   }
 
+  // Saving must never fail silently: anything the schema refuses is reported here.
+  function onInvalid() {
+    setServerError(t('outletForm.checkFields'));
+    showFeedback('error', t('outletForm.checkFields'));
+  }
+
+  const fieldError = (name: 'address' | 'city' | 'state' | 'postcode' | 'country' | 'phone' | 'email' | 'lat' | 'lng') =>
+    errors[name] && <p className="mt-1.5 text-xs text-destructive">{errors[name]?.message}</p>;
+
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col">
+    <form onSubmit={handleSubmit(onSubmit, onInvalid)} className="flex min-h-0 flex-1 flex-col">
       <div data-outlet-form-scroll-region className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6 sm:py-6">
-        {initialData?.id && showAccommodationTypes && (
+        {outletId && showAccommodationTypes && (
           <p className="rounded-xl border border-border bg-muted/50 px-3.5 py-2.5 text-xs leading-5 text-muted-foreground">{t('outletForm.reviewNotice')}</p>
         )}
         {serverError && (
@@ -136,23 +160,28 @@ export default function OutletForm({ vendorId, initialData, showAccommodationTyp
                 placeholder={t('outletForm.addressPlaceholder')}
                 inputClassName={fieldSurfaceClass}
               />
+              {fieldError('address')}
               <p className="mt-1.5 text-xs text-muted-foreground">{t('outletForm.addressHint')}</p>
             </div>
             <div>
               <label htmlFor="outlet-city" className={fieldLabelClass}>{t('outletForm.city')}</label>
               <Input id="outlet-city" {...register('city')} placeholder={t('outletForm.cityPlaceholder')} className={fieldSurfaceClass} />
+              {fieldError('city')}
             </div>
             <div>
               <label htmlFor="outlet-state" className={fieldLabelClass}>{t('outletForm.state')}</label>
               <Input id="outlet-state" {...register('state')} placeholder={t('outletForm.statePlaceholder')} className={fieldSurfaceClass} />
+              {fieldError('state')}
             </div>
             <div>
               <label htmlFor="outlet-postcode" className={fieldLabelClass}>{t('outletForm.postcode')}</label>
               <Input id="outlet-postcode" {...register('postcode')} placeholder="50450" className={`${fieldSurfaceClass} tabular-nums`} />
+              {fieldError('postcode')}
             </div>
             <div>
               <label htmlFor="outlet-country" className={fieldLabelClass}>{t('outletForm.country')}</label>
               <Input id="outlet-country" {...register('country')} placeholder={t('outletForm.countryPlaceholder')} className={fieldSurfaceClass} />
+              {fieldError('country')}
             </div>
           </div>
         </section>
@@ -163,18 +192,22 @@ export default function OutletForm({ vendorId, initialData, showAccommodationTyp
             <div>
               <label htmlFor="outlet-phone" className={fieldLabelClass}>{t('outletForm.phone')}</label>
               <Input id="outlet-phone" {...register('phone')} placeholder={SAMPLE_MY_PHONE} className={`${fieldSurfaceClass} tabular-nums`} />
+              {fieldError('phone')}
             </div>
             <div>
               <label htmlFor="outlet-email" className={fieldLabelClass}>{t('outletForm.email')}</label>
               <Input id="outlet-email" {...register('email')} type="email" placeholder={t('outletForm.emailPlaceholder')} className={fieldSurfaceClass} />
+              {fieldError('email')}
             </div>
             <div>
               <label htmlFor="outlet-lat" className={fieldLabelClass}>{t('outletForm.latitude')}</label>
-              <Input id="outlet-lat" {...register('lat', { valueAsNumber: true })} type="number" step="any" placeholder="3.1577" className={`${fieldSurfaceClass} tabular-nums`} />
+              <Input id="outlet-lat" {...register('lat', { setValueAs: optionalNumber })} type="number" step="any" placeholder="3.1577" className={`${fieldSurfaceClass} tabular-nums`} />
+              {fieldError('lat')}
             </div>
             <div>
               <label htmlFor="outlet-lng" className={fieldLabelClass}>{t('outletForm.longitude')}</label>
-              <Input id="outlet-lng" {...register('lng', { valueAsNumber: true })} type="number" step="any" placeholder="101.7118" className={`${fieldSurfaceClass} tabular-nums`} />
+              <Input id="outlet-lng" {...register('lng', { setValueAs: optionalNumber })} type="number" step="any" placeholder="101.7118" className={`${fieldSurfaceClass} tabular-nums`} />
+              {fieldError('lng')}
             </div>
           </div>
         </section>
@@ -186,7 +219,7 @@ export default function OutletForm({ vendorId, initialData, showAccommodationTyp
               <label htmlFor="outlet-wheelchair" className={fieldLabelClass}>{t('outletForm.wheelchair')}</label>
               <select
                 id="outlet-wheelchair"
-                {...register('wheelchairAccessible', { setValueAs: (v) => (v === '' ? null : v === 'true') })}
+                {...register('wheelchairAccessible', { setValueAs: optionalBoolean })}
                 className={`${fieldSurfaceClass} cursor-pointer`}
               >
                 <option value="">{t('outletForm.notSpecified')}</option>
@@ -198,7 +231,7 @@ export default function OutletForm({ vendorId, initialData, showAccommodationTyp
               <label htmlFor="outlet-pet-friendly" className={fieldLabelClass}>{t('outletForm.petFriendly')}</label>
               <select
                 id="outlet-pet-friendly"
-                {...register('petFriendly', { setValueAs: (v) => (v === '' ? null : v === 'true') })}
+                {...register('petFriendly', { setValueAs: optionalBoolean })}
                 className={`${fieldSurfaceClass} cursor-pointer`}
               >
                 <option value="">{t('outletForm.notSpecified')}</option>

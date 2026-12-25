@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ permission: vi.fn(), rpc: vi.fn(), mail: vi.fn(), revalidate: vi.fn() }));
+const mocks = vi.hoisted(() => ({ permission: vi.fn(), rpc: vi.fn(), mail: vi.fn(), revalidate: vi.fn(), load: vi.fn(), notify: vi.fn() }));
 vi.mock('@/lib/staff-permissions/server', () => ({ requireStaffPermission: mocks.permission }));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: vi.fn() }));
 vi.mock('@/lib/email/outbox', () => ({ processEmailOutbox: mocks.mail }));
 vi.mock('@/lib/cache/revalidate-catalogue', () => ({ revalidatePublicCatalogue: mocks.revalidate }));
+vi.mock('@/lib/vendor-notifications/event-registration', () => ({ loadOpenEventRegistrations: mocks.load, notifyEventRegistrationOutcome: mocks.notify }));
 import { PATCH } from '../route';
 const id = '11111111-1111-4111-8111-111111111111';
 const expectedUpdatedAt = '2026-10-08T00:00:00Z';
@@ -14,6 +15,13 @@ describe('confirmed event booth approval', () => {
     vi.clearAllMocks();
     mocks.permission.mockResolvedValue({ user: { id: 'admin' }, db: { rpc: mocks.rpc }, response: null });
     mocks.rpc.mockResolvedValue({ data: { notificationQueued: true }, error: null });
+    mocks.load.mockResolvedValue([{ id }]);
+  });
+  it.each([['reject', 'rejected'], ['request_changes', 'changes_requested']])('tells the vendor why on %s', async (action, outcome) => {
+    mocks.rpc.mockResolvedValue({ data: { notificationQueued: false }, error: null });
+    expect((await PATCH(request({ action, note: 'Please send a clearer photo', expectedUpdatedAt }), context)).status).toBe(200);
+    expect(mocks.notify).toHaveBeenCalledWith(undefined, [{ id }], outcome, 'Please send a clearer photo');
+    expect(mocks.mail).toHaveBeenCalledWith(20);
   });
   it('passes the explicit confirmed booth and version to the protected RPC', async () => {
     expect((await PATCH(request({ action: 'approve', stallNumber: ' A12 ', expectedUpdatedAt }), context)).status).toBe(200);

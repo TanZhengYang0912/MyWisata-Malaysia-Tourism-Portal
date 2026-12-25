@@ -459,7 +459,7 @@ export function PromotionCampaignDetailClient({
                 {isStopListOpen && isStopListFolded && stopFold(t("ui.promotionCampaigns.showLess"))}
               </ol>
             )}
-            {campaign.visibility === "upcoming" && <p className={styles.upcomingNotice}>{t("ui.promotionCampaigns.upcomingNotice")}</p>}
+            {campaign.visibility === "upcoming" && stallsByLocation.size === 0 && <p className={styles.upcomingNotice}>{t("ui.promotionCampaigns.upcomingNotice")}</p>}
             {campaign.description.trim() && (
               <LocalizedContent
                 entityType="promotion_campaign"

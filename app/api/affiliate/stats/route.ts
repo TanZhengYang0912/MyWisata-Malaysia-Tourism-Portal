@@ -3,6 +3,7 @@
 // See CLAUDE.md Step 6.
 
 import { createClient } from '@/lib/supabase/server';
+import { resolvePublicSiteOrigin } from '@/lib/auth/site-address';
 import { apiOk, apiFail } from '@/lib/validation/schemas';
 import { getAffiliateStats } from '@/lib/affiliate/stats';
 import { affiliateUrl } from '@/lib/affiliate/links';
@@ -33,7 +34,7 @@ export async function GET(request: Request) {
   } catch {
     return apiFail('AFFILIATE_STATS_UNAVAILABLE', 'Affiliate statistics are temporarily unavailable', 503);
   }
-  const origin = new URL(request.url).origin;
+  const origin = resolvePublicSiteOrigin(new URL(request.url));
 
   return apiOk({
     ...stats,

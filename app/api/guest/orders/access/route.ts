@@ -2,7 +2,9 @@ import { createServiceClient } from '@/lib/supabase/service';
 import { guestPrivateResponse, hashGuestCredential, isSameOriginMutation, newGuestCredential, readGuestCookie, readGuestJson, setGuestCookie, reserveGuestRateLimit, guestAddressRateKey } from '@/lib/checkout/guest-session';
 export async function POST(request: Request) {
   if (!isSameOriginMutation(request)) return guestPrivateResponse(null,403);
-  if (!await reserveGuestRateLimit(`access:${guestAddressRateKey(request)}`,30,900)) return guestPrivateResponse(null,429);
+  // Shared by all visitors when the address is not trusted (see app/api/guest/session).
+  const address = guestAddressRateKey(request);
+  if (!await reserveGuestRateLimit(`access:${address}`,address.endsWith(':unavailable')?300:30,900)) return guestPrivateResponse(null,429);
   const body = await readGuestJson(request) as { token?: unknown } | null;
   if (typeof body?.token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(body.token)) return guestPrivateResponse(null,404);
   const existingSession = readGuestCookie(request, true);

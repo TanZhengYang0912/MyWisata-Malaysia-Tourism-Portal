@@ -45,7 +45,7 @@ describe("staff invitation acceptance page", () => {
   it("lets invitees reveal or hide the password while creating their staff account", () => {
     expect(source).toContain('import { CheckCircle2, Eye, EyeOff, Globe, LockKeyhole, Mail, ShieldCheck } from "lucide-react"');
     expect(source).toContain('type={showPassword ? "text" : "password"}');
-    expect(source).toContain('aria-label={showPassword ? "Hide password" : "Show password"}');
+    expect(source).toContain('aria-label={t(showPassword ? "signIn.hidePassword" : "signIn.showPassword")}');
   });
 
   it("prevents the token-bearing document URL from being sent as a referrer or indexed", () => {

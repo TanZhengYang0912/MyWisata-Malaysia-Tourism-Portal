@@ -31,14 +31,14 @@ describe("cart voucher outlet validation", () => {
 
   it("keeps saved selections until cart activity availability has finished loading", () => {
     expect(source).toContain("activitiesReady");
-    expect(source).toMatch(/if \(!activitiesReady \|\| bookingSlotsStatus === "loading"\) return;[\s\S]*selectedKeys\.forEach/);
+    expect(source).toMatch(/if \(!activitiesReady \|\| bookingSlotsStatus === "loading" \|\| outletsStatus === "loading"\) return;[\s\S]*selectedKeys\.forEach/);
   });
 
   it("uses one resolved slot availability decision for cart rows and bulk selection", () => {
     expect(source).toContain("getCartLineAvailability");
     expect(source).toContain("resolveBookingSlotLookupStatus");
     expect(source).toMatch(/const bookingActivityRequestToken = useMemo\(\(\) => Symbol\(bookingActivityKey\)/);
-    expect(source).toMatch(/if \(!activitiesReady \|\| bookingSlotsStatus === "loading"\) return;/);
+    expect(source).toMatch(/if \(!activitiesReady \|\| bookingSlotsStatus === "loading" \|\| outletsStatus === "loading"\) return;/);
     localeSources.forEach((localeSource) => {
       expect(localeSource).toContain('"checkingAvailability"');
       expect(localeSource).toContain('"availabilityCheckFailed"');
@@ -58,6 +58,14 @@ describe("cart voucher outlet validation", () => {
 
   it("keeps the approved cart free of the controls that were taken out", () => {
     expect(source).not.toMatch(/MessageCircle|Wallet|Trash2|findSimilar/);
+  });
+
+  it("does not let a customer select an item from a closed outlet", () => {
+    expect(source).toContain('return outletsStatus === "loaded" && !outlets.has(item.outletId ?? activity.outletId);');
+    expect(source).toContain("if (isOutletClosed(activity, item)) return [];");
+    expect(source).toContain("activity && !isOutletClosed(activity, item) ? activity.vendorId");
+    expect(source).toContain("return !activity || isOutletClosed(activity, item);");
+    localeSources.forEach((localeSource) => expect(localeSource).toContain('"outletClosed"'));
   });
 
   it("waits for activitiesReady before rendering cart groups and offers bulk removal only when lookup succeeded", () => {

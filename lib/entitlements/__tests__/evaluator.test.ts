@@ -154,6 +154,16 @@ describe("independent entitlement evaluator", () => {
     )).toMatchObject({ allowed: false, blockerCode: "ENTITLEMENT_DENIED", source: "hard_guard" });
   });
 
+  it("lets verified shop owners withdraw their own earnings but keeps them out of the affiliate programme", () => {
+    const owner = facts({ phoneVerified: true, profileComplete: true, kycStatus: "approved", roles: ["customer", "vendor_owner"] });
+    expect(evaluateEntitlementDecision(owner, "wallet.request_withdrawal", allowPolicy)).toMatchObject({ allowed: true });
+    expect(evaluateEntitlementDecision(owner, "affiliate.full", allowPolicy)).toMatchObject({ allowed: false, blockerCode: "ENTITLEMENT_DENIED" });
+    expect(evaluateEntitlementDecision({ ...owner, kycStatus: "unverified" }, "wallet.request_withdrawal", allowPolicy))
+      .toMatchObject({ allowed: false, blockerCode: "KYC_REQUIRED" });
+    expect(evaluateEntitlementDecision({ ...owner, roles: ["staff"] }, "wallet.request_withdrawal", allowPolicy))
+      .toMatchObject({ allowed: false, blockerCode: "ENTITLEMENT_DENIED" });
+  });
+
   it("applies explicit deny, then allow, then default deny after hard guards", () => {
     const complete = facts({ phoneVerified: true, profileComplete: true, kycStatus: "approved" });
 

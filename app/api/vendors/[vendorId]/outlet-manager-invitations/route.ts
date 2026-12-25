@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { resolvePublicSiteOrigin } from "@/lib/auth/site-address";
+import { recipientEmailLocale } from "@/lib/email/locale";
 import { sendOutletManagerInvitationEmail } from "@/lib/email/sender";
 import { authorizeVendor } from "@/lib/vendor-authorization";
 import { apiFail, apiOk, parseBody, databaseUuidSchema } from "@/lib/validation/schemas";
@@ -37,6 +38,12 @@ export async function POST(request: Request, { params }: Props) {
 
   const email = normalizeInvitationEmail(parsed.data.email);
   const db = access.access.serviceDb;
+  // Accepting it would show the owner the Outlet Manager view and hide the owner menus.
+  const { data: owner, error: ownerError } = await db.from("users").select("email").eq("id", access.access.userId).maybeSingle();
+  if (ownerError) return apiFail("DB_ERROR", "Unable to create invitation", 500);
+  if (owner?.email && normalizeInvitationEmail(owner.email) === email) {
+    return apiFail("OWNER_EMAIL", "Use another email. You already manage this outlet as the owner.", 409);
+  }
   const rawToken = randomBytes(32).toString("hex");
   const tokenHash = hashInvitationToken(rawToken);
   const { data, error } = await db.rpc("issue_outlet_manager_invitation", {
@@ -71,7 +78,8 @@ export async function POST(request: Request, { params }: Props) {
   const inviteUrl = buildOutletManagerInvitationLink(origin, rawToken);
   let sent = false;
   try {
-    await sendOutletManagerInvitationEmail({ to: email, outletName: data.outlet.name, inviteUrl, expiresAt: data.expiresAt });
+    const locale = await recipientEmailLocale(db, email);
+    await sendOutletManagerInvitationEmail({ to: email, locale, outletName: data.outlet.name, inviteUrl, expiresAt: data.expiresAt });
     sent = true;
   } catch {
     // The SMTP server may have accepted the message. Preserve the link for manual sharing.

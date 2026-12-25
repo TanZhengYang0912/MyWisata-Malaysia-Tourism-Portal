@@ -430,7 +430,7 @@ export default function OrdersPage() {
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:flex-col sm:items-end sm:gap-0.5">
                         <OrderStatusDot status={order.status} refundedLabel={tCustomer("ui.orders.refunded")} />
                         <span className="tabular-nums text-xs text-muted-foreground">
-                          {dateLabel(order.createdAt, i18n.resolvedLanguage || i18n.language)} · {itemQtyCount} {tCustomer("ui.labels.items")}
+                          {dateLabel(order.createdAt, i18n.resolvedLanguage || i18n.language)} · {tCustomer("ui.orders.itemCount", { count: itemQtyCount })}
                         </span>
                       </div>
 

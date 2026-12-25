@@ -103,8 +103,8 @@ export function resolveTripCheckoutLines(
       needsSelection.push({itemId:item.id,label:item.label});
       continue;
     }
-    const variantId = activity.variants[0]?.id ?? "";
     const outletId = tripItemOutletId(item, activity);
+    const variantId = (activity.variants.find((variant) => getSelectedOutletStock(activity, outletId, variant.id) !== 0) ?? activity.variants[0])?.id ?? "";
     if (activity.offers && activity.offers.length > 0 && !activity.offers.some((offer) => offer.outletId === outletId && offer.status === 'active')) {
       unavailable.push({ itemId: item.id, label: item.label });
       continue;
@@ -126,7 +126,7 @@ export function resolveTripCheckoutLines(
     // No booking slot to fall back on here — a variant is the only possible
     // backing record, so a variant-less non-booking product really is
     // uncartable (matches activity-detail-client.tsx's "cartUnavailable" state).
-    if (!variantId || getSelectedOutletStock(activity, outletId) === 0) {
+    if (!variantId || getSelectedOutletStock(activity, outletId, variantId) === 0) {
       unavailable.push({ itemId: item.id, label: item.label });
       continue;
     }

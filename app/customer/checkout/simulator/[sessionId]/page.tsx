@@ -13,6 +13,7 @@ import { formatMYRFromSen } from "@/lib/i18n/format";
 import { clearAllCheckoutIdempotencyKeys } from "@/lib/checkout/client-idempotency";
 import { attributeCheckout } from "@/lib/checkout/attribute-checkout";
 import { NAV_FORWARD } from "@/lib/customer/page-transitions";
+import { requestErrorMessage } from "@/lib/request-error-message";
 
 type SimulatorProvider = "tng_ewallet_simulator" | "grabpay_simulator" | "bank_transfer_simulator";
 type SimulatorSession = {
@@ -55,7 +56,7 @@ export default function PaymentSimulatorPage() {
         if (!cancelled) setSession(data);
       })
       .catch((loadError) => {
-        if (!cancelled) setError(loadError instanceof Error ? loadError.message : tCustomer("ui.states.loadingError"));
+        if (!cancelled) setError(requestErrorMessage(loadError, tCustomer("ui.states.loadingError")));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -84,7 +85,7 @@ export default function PaymentSimulatorPage() {
       }
       setSession((current) => current ? { ...current, status: result.status } : current);
     } catch (actionError) {
-      setError(actionError instanceof Error ? actionError.message : tCustomer("ui.states.loadingError"));
+      setError(requestErrorMessage(actionError, tCustomer("ui.states.loadingError")));
     } finally {
       setProcessing(false);
     }

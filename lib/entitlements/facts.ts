@@ -13,6 +13,11 @@ export function hasEligibleCustomerRole(facts: VerificationFacts): boolean {
     && !facts.roles.includes("outlet_manager");
 }
 
+/** Shop earnings land in the owner's own wallet, so owners withdraw like any other wallet holder. */
+export function hasOwnWalletRole(facts: VerificationFacts): boolean {
+  return facts.roles.includes("customer") || facts.roles.includes("vendor_owner");
+}
+
 export function hasWithdrawalApprovalRole(facts: VerificationFacts): boolean {
   return facts.roles.includes("super_admin") || facts.roles.includes("approver");
 }

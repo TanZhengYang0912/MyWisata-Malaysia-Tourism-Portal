@@ -15,6 +15,7 @@ import {
 } from "@dnd-kit/core";
 import { arrayMove } from "@dnd-kit/sortable";
 import { useTranslation } from "react-i18next";
+import { useStudioLabel } from "@/lib/vendor/studio-labels";
 import { ArrowLeftIcon } from "@solar-icons/react/linear/arrow-left";
 import { MonitorIcon } from "@solar-icons/react/linear/monitor";
 import { SmartphoneIcon } from "@solar-icons/react/linear/smartphone";
@@ -66,6 +67,9 @@ import {
   type StudioTemplateId,
 } from "@/lib/vendor/outlet-page-templates";
 import type { AspectRatioPreset } from "@/lib/vendor/outlet-grid";
+import { requestErrorMessage } from "@/lib/request-error-message";
+import { AUTO_COVER_ASSET_ID } from "@/lib/vendor/outlet-cover";
+import { hasBrokenOutletLink } from "@/lib/vendor/outlet-link";
 import { sanitizeOutletPageProductSelections } from "@/lib/vendor/product-scope";
 import {
   createHistory,
@@ -87,6 +91,7 @@ import type {
 } from "@/components/outlet/outlet-block-types";
 import { useActionFeedback } from "@/components/providers/action-feedback";
 import { useAppDialog } from "@/components/providers/app-dialog";
+import { fetchAllPages } from "@/lib/export-csv";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 /**
@@ -150,6 +155,8 @@ interface Product {
     | null;
   category?: string | null;
   category_slug?: string | null;
+  status?: string | null;
+  review_status?: string | null;
 }
 
 type MediaPickerTarget =
@@ -245,6 +252,7 @@ export default function OutletPageBuilder({
   onClose,
 }: Props) {
   const { t, i18n } = useTranslation("vendor");
+  const studioLabel = useStudioLabel();
   const { t: tCommon } = useTranslation("common");
 
   const historyRef = useRef<History<OutletPageDocument> | null>(null);
@@ -259,6 +267,11 @@ export default function OutletPageBuilder({
     createDefaultOutletPageDocument(outletName),
   );
   const [products, setProducts] = useState<Product[]>([]);
+  // Customers only see approved, active listings, so the canvas and the picker offer the same ones.
+  const liveProducts = useMemo(
+    () => products.filter((product) => product.status === "active" && product.review_status === "approved"),
+    [products],
+  );
   const [vouchers, setVouchers] = useState<OutletRendererVoucher[]>([]);
   const [shopPhotos, setShopPhotos] = useState<string[]>([]);
   const [shopAbout, setShopAbout] = useState<string>("");
@@ -379,17 +392,12 @@ export default function OutletPageBuilder({
           throw new Error(payload.error?.message || t("builder.loadFailed"));
         return payload.data;
       }),
-      fetch(
-        `/api/vendors/${vendorId}/products?outlet_id=${outletId}&page=1&pageSize=24`,
-        { cache: "no-store" },
-      )
-        .then((response) => response.json())
-        .catch(() => ({ data: { items: [] } })),
-      fetch(
-        `/api/vendors/${vendorId}/vouchers?page=1&pageSize=20&status=active`,
-        { cache: "no-store" },
-      )
-        .then((response) => (response.ok ? response.json() : { data: { items: [] } }))
+      fetchAllPages<Product>(`/api/vendors/${vendorId}/products`, new URLSearchParams({ outlet_id: outletId }))
+        .then((items) => ({ data: { items }, error: false }))
+        // The error keeps the saved product picks: an incomplete list must not remove them from the page.
+        .catch(() => ({ data: { items: [] as Product[] }, error: true })),
+      fetchAllPages<{ id: string }>(`/api/vendors/${vendorId}/vouchers`, new URLSearchParams({ status: "active" }))
+        .then((items) => ({ data: { items } }))
         .catch(() => ({ data: { items: [] } })),
       fetch(`/api/vendors/${vendorId}/outlets/${outletId}/hotel-profile`, {
         cache: "no-store",
@@ -551,7 +559,7 @@ export default function OutletPageBuilder({
           if (!initialDoc.hero.imageUrl && loadedPhotos[0]) {
             initialDoc = {
               ...initialDoc,
-              hero: { ...initialDoc.hero, imageUrl: loadedPhotos[0] },
+              hero: { ...initialDoc.hero, imageUrl: loadedPhotos[0], assetId: AUTO_COVER_ASSET_ID },
             };
           }
         } else {
@@ -567,7 +575,9 @@ export default function OutletPageBuilder({
               address: outletAddress || undefined,
               city: outletCity || undefined,
               state: outletState || undefined,
-              productIds: loadedProducts.map((p) => p.id),
+              productIds: loadedProducts
+                .filter((p) => p.status === "active" && p.review_status === "approved")
+                .map((p) => p.id),
             },
             null,
             "replace",
@@ -606,7 +616,7 @@ export default function OutletPageBuilder({
       .catch((reason) => {
         if (active) {
           setError(
-            reason instanceof Error ? reason.message : t("builder.loadFailed"),
+            requestErrorMessage(reason, t("builder.loadFailed")),
           );
         }
       })
@@ -1075,7 +1085,7 @@ export default function OutletPageBuilder({
       } catch (reason) {
         showFeedback(
           "error",
-          reason instanceof Error ? reason.message : t("studio.builder.imageUploadFailed"),
+          requestErrorMessage(reason, t("studio.builder.imageUploadFailed")),
         );
       }
     },
@@ -1113,7 +1123,7 @@ export default function OutletPageBuilder({
             address: outletAddress || undefined,
             city: outletCity || undefined,
             state: outletState || undefined,
-            productIds: products.map((p) => p.id),
+            productIds: liveProducts.map((p) => p.id),
           },
           current,
           mode,
@@ -1127,7 +1137,7 @@ export default function OutletPageBuilder({
       outletName,
       outletPhone,
       outletState,
-      products,
+      liveProducts,
       shopAbout,
       shopPhotos,
       updateDocument,
@@ -1373,7 +1383,7 @@ export default function OutletPageBuilder({
         return savedVersion;
       } catch (reason) {
         setError(
-          reason instanceof Error ? reason.message : t("builder.saveFailed"),
+          requestErrorMessage(reason, t("builder.saveFailed")),
         );
         return null;
       } finally {
@@ -1503,6 +1513,10 @@ export default function OutletPageBuilder({
 
   async function publish() {
     if (readOnly) return;
+    if (hasBrokenOutletLink(latestDocumentRef.current)) {
+      setError(t("builder.linkInvalidPublish"));
+      return;
+    }
     setPublishing(true);
     setError("");
     try {
@@ -1539,7 +1553,7 @@ export default function OutletPageBuilder({
       );
     } catch (reason) {
       const publishError =
-        reason instanceof Error ? reason.message : t("builder.publishFailed");
+        requestErrorMessage(reason, t("builder.publishFailed"));
       setError(publishError);
       showFeedback("error", publishError);
     } finally {
@@ -1580,7 +1594,7 @@ export default function OutletPageBuilder({
       showFeedback("success", t("builder.discarded"));
     } catch (reason) {
       setError(
-        reason instanceof Error ? reason.message : t("builder.discardFailed"),
+        requestErrorMessage(reason, t("builder.discardFailed")),
       );
     } finally {
       setDiscarding(false);
@@ -1616,7 +1630,7 @@ export default function OutletPageBuilder({
       setHeroAiDraft(payload.data?.draft || null);
     } catch (reason) {
       setHeroAiError(
-        reason instanceof Error ? reason.message : t("assistant.unavailable"),
+        requestErrorMessage(reason, t("assistant.unavailable")),
       );
     } finally {
       setHeroAiBusy(false);
@@ -2065,7 +2079,7 @@ export default function OutletPageBuilder({
                       published
                       document={document}
                       outlet={outletContext}
-                      products={products}
+                      products={liveProducts}
                       vouchers={vouchers}
                       mode="public"
                     />
@@ -2075,7 +2089,7 @@ export default function OutletPageBuilder({
                 <OutletBuilderCanvas
                 document={document}
                 outlet={outletContext}
-                products={products}
+                products={liveProducts}
                 vouchers={vouchers}
                 shopPhotos={shopPhotos}
                 view={view}
@@ -2178,7 +2192,7 @@ export default function OutletPageBuilder({
                 }
                 coverUrl={document.hero.imageUrl}
                 gallery={document.gallery}
-                products={products}
+                products={liveProducts}
                 mediaUrls={getOutletBuilderMediaUrls(document)}
                 theme={document.theme ?? DEFAULT_OUTLET_THEME}
                 onSelectBlock={(id) => setSelectedBlockId(id)}
@@ -2229,7 +2243,7 @@ export default function OutletPageBuilder({
           {activeDragLabel ? (
             <div className="pointer-events-none inline-flex w-max max-w-[260px] items-center gap-2 rounded-xl border border-white/15 bg-[#0F1B4C] px-3.5 py-2 text-xs font-semibold text-white shadow-[0_14px_34px_-8px_rgba(15,27,76,0.55)]">
               <span className="size-1.5 shrink-0 rounded-full bg-white/75" aria-hidden="true" />
-              <span className="truncate">{activeDragLabel}</span>
+              <span className="truncate">{studioLabel(activeDragLabel)}</span>
             </div>
           ) : null}
         </DragOverlay>
@@ -2241,7 +2255,7 @@ export default function OutletPageBuilder({
           role="status"
           className="fixed bottom-5 left-1/2 z-[95] flex -translate-x-1/2 items-center gap-3 rounded-xl bg-[#0F1B4C] px-4 py-2.5 text-xs font-medium text-white shadow-xl"
         >
-          <span>{t("studio.builder.removed")} {deleteToast.label}</span>
+          <span>{t("studio.builder.removed")} {studioLabel(deleteToast.label)}</span>
           <button
             type="button"
             onClick={() => {
@@ -2413,7 +2427,7 @@ export default function OutletPageBuilder({
                   previewMode === "draft" ? document : publishedDocument!
                 }
                 outlet={outletContext}
-                products={products}
+                products={liveProducts}
                 vouchers={vouchers}
                 mode="public"
               />

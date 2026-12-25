@@ -1,9 +1,9 @@
 'use client';
 // P2 — Member 2: Booking slot creation/edit form (B3)
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { vendorFormResolver } from '@/lib/validation/form-messages';
 import { slotFormSchema, type SlotCreate, type SlotFormInput } from '@/lib/validation/vendor-schemas';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -13,20 +13,27 @@ import { useTranslation } from 'react-i18next';
 interface Props {
   vendorId: string;
   outlets: { id: string; name: string }[];
-  products: { id: string; name: string; outlet_id: string; requires_booking: boolean; status: string }[];
+  products: { id: string; name: string; outlet_id: string; requires_booking: boolean; status: string; default_capacity?: number | null }[];
+  /** Listing the person came from, so it does not have to be chosen again. */
+  initialProductId?: string;
+  /** Only owners may give one time slot its own price; the API refuses it for outlet managers. */
+  canSetPrice?: boolean;
   onSuccess?: () => void;
   onClose?: () => void;
 }
 
-export default function SlotForm({ vendorId, outlets, products, onSuccess, onClose }: Props) {
+const DEFAULT_CAPACITY = 10;
+const SERVER_MESSAGE_KEYS: Record<string, string> = { SLOT_EXISTS: 'slotForm.alreadyExists', SLOT_IN_PAST: 'slotForm.inPast' };
+
+export default function SlotForm({ vendorId, outlets, products, initialProductId, canSetPrice = false, onSuccess, onClose }: Props) {
   const { t } = useTranslation('vendor');
   const { t: tCommon } = useTranslation('common');
   const { showFeedback } = useActionFeedback();
   const [serverError, setServerError] = useState<string | null>(null);
 
-  const { register, handleSubmit, formState: { errors, isSubmitting }, watch } = useForm<SlotFormInput, unknown, SlotCreate>({
-    resolver: zodResolver(slotFormSchema),
-    defaultValues: { capacity: 10 },
+  const { register, handleSubmit, formState: { errors, isSubmitting }, watch, getValues, setValue } = useForm<SlotFormInput, unknown, SlotCreate>({
+    resolver: vendorFormResolver(slotFormSchema, t),
+    defaultValues: { capacity: DEFAULT_CAPACITY },
   });
 
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -36,6 +43,29 @@ export default function SlotForm({ vendorId, outlets, products, onSuccess, onClo
   const selectableProducts = products.filter((product) =>
     product.outlet_id === selectedOutletId && product.requires_booking && product.status === 'active',
   );
+
+  const selectedProductId = watch('productId');
+  const selectedCapacity = products.find((product) => product.id === selectedProductId)?.default_capacity;
+
+  const initialProduct = products.find((product) => product.id === initialProductId && product.requires_booking && product.status === 'active');
+
+  // Outlets and listings arrive after the form opens.
+  useEffect(() => {
+    const outletId = initialProduct?.outlet_id ?? (outlets.length === 1 ? outlets[0].id : undefined);
+    if (outletId && !getValues('outletId')) setValue('outletId', outletId);
+  }, [outlets, initialProduct?.outlet_id, getValues, setValue]);
+
+  // The listing can only be shown as chosen once its outlet's options are on the page.
+  useEffect(() => {
+    if (initialProduct && selectedOutletId === initialProduct.outlet_id && !getValues('productId')) setValue('productId', initialProduct.id);
+  }, [initialProduct, selectedOutletId, getValues, setValue]);
+
+  // The listing already says how many people fit; a fixed number here would let a shop oversell.
+  // A ref, not dirtyFields: typing the default number on the way to another one (10 -> 100) clears "dirty".
+  const capacityEdited = useRef(false);
+  useEffect(() => {
+    if (!capacityEdited.current) setValue('capacity', selectedCapacity ?? DEFAULT_CAPACITY);
+  }, [selectedCapacity, setValue]);
 
   async function onSubmit(data: SlotCreate) {
     setServerError(null);
@@ -48,8 +78,10 @@ export default function SlotForm({ vendorId, outlets, products, onSuccess, onClo
       
       const result = await res.json();
       if (!res.ok) {
-        setServerError(result.error?.message ?? t('slotForm.saveFailed'));
-        showFeedback('error', result.error?.message ?? t('slotForm.saveFailed'));
+        const messageKey = SERVER_MESSAGE_KEYS[result.error?.code];
+        const message = messageKey ? t(messageKey) : result.error?.message ?? t('slotForm.saveFailed');
+        setServerError(message);
+        showFeedback('error', message);
         return;
       }
       showFeedback('success', t('slotForm.created'));
@@ -61,7 +93,7 @@ export default function SlotForm({ vendorId, outlets, products, onSuccess, onClo
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+    <form onSubmit={handleSubmit(onSubmit, () => setServerError(null))} className="space-y-4">
       <div className="flex justify-between items-center mb-4">
         <h2 className="text-xl font-semibold">{t('slotForm.title')}</h2>
         {onClose && (
@@ -84,8 +116,8 @@ export default function SlotForm({ vendorId, outlets, products, onSuccess, onClo
 
       <div className="space-y-4">
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-foreground mb-1">{t('slotForm.outletRequired')}</label>
-          <select {...register('outletId')} className="w-full border border-gray-300 dark:border-border rounded-lg px-3 py-2 text-sm">
+          <label htmlFor="slot-outletId" className="block text-sm font-medium text-gray-700 dark:text-foreground mb-1">{t('slotForm.outletRequired')}</label>
+          <select id="slot-outletId" {...register('outletId')} className="w-full border border-gray-300 dark:border-border rounded-lg px-3 py-2 text-sm">
             <option value="">{t('slotForm.selectOutlet')}</option>
             {outlets.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
           </select>
@@ -93,44 +125,48 @@ export default function SlotForm({ vendorId, outlets, products, onSuccess, onClo
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-foreground mb-1">{t('slotForm.productRequired')}</label>
-          <select {...register('productId')} className="w-full border border-gray-300 dark:border-border rounded-lg px-3 py-2 text-sm" disabled={!selectedOutletId}>
+          <label htmlFor="slot-productId" className="block text-sm font-medium text-gray-700 dark:text-foreground mb-1">{t('slotForm.productRequired')}</label>
+          <select id="slot-productId" {...register('productId')} className="w-full border border-gray-300 dark:border-border rounded-lg px-3 py-2 text-sm" disabled={!selectedOutletId}>
             <option value="">{t('slotForm.selectProduct')}</option>
             {selectableProducts.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
           {errors.productId && <p className="text-red-500 text-xs mt-1">{errors.productId.message}</p>}
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-foreground mb-1">{t('slotForm.startsAt')}</label>
-            <Input {...register('startsAt')} type="datetime-local" />
+            <label htmlFor="slot-startsAt" className="block text-sm font-medium text-gray-700 dark:text-foreground mb-1">{t('slotForm.startsAt')}</label>
+            <Input id="slot-startsAt" {...register('startsAt')} type="datetime-local" />
             {errors.startsAt && <p className="text-red-500 text-xs mt-1">{errors.startsAt.message}</p>}
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-foreground mb-1">{t('slotForm.endsAt')}</label>
-            <Input {...register('endsAt')} type="datetime-local" min={selectedStartsAt || undefined} />
+            <label htmlFor="slot-endsAt" className="block text-sm font-medium text-gray-700 dark:text-foreground mb-1">{t('slotForm.endsAt')}</label>
+            <Input id="slot-endsAt" {...register('endsAt')} type="datetime-local" min={selectedStartsAt || undefined} />
             {errors.endsAt && <p className="text-red-500 text-xs mt-1">{errors.endsAt.message}</p>}
           </div>
         </div>
 
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-foreground mb-1">{t('slotForm.capacity')}</label>
-            <Input {...register('capacity', { valueAsNumber: true })} type="number" min="1" />
+            <label htmlFor="slot-capacity" className="block text-sm font-medium text-gray-700 dark:text-foreground mb-1">{t('slotForm.capacity')}</label>
+            <Input id="slot-capacity" {...register('capacity', { valueAsNumber: true, onChange: () => { capacityEdited.current = true; } })} type="number" min="1" />
             {errors.capacity && <p className="text-red-500 text-xs mt-1">{errors.capacity.message}</p>}
           </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-foreground mb-1">{t('slotForm.priceOverride')}</label>
-            <Input
-              {...register('priceOverride', {
-                setValueAs: (value: string | number | undefined) => (value === '' || value === undefined ? undefined : Number(value)),
-              })}
-              type="number"
-              step="0.01"
-              placeholder={t('slotForm.optional')}
-            />
-          </div>
+          {canSetPrice && (
+            <div>
+              <label htmlFor="slot-priceOverride" className="block text-sm font-medium text-gray-700 dark:text-foreground mb-1">{t('slotForm.priceOverride')}</label>
+              <Input
+                id="slot-priceOverride"
+                {...register('priceOverride', {
+                  setValueAs: (value: string | number | undefined) => (value === '' || value === undefined ? undefined : Number(value)),
+                })}
+                type="number"
+                step="0.01"
+                placeholder={t('slotForm.optional')}
+              />
+              {errors.priceOverride && <p className="text-red-500 text-xs mt-1">{errors.priceOverride.message}</p>}
+            </div>
+          )}
         </div>
       </div>
 

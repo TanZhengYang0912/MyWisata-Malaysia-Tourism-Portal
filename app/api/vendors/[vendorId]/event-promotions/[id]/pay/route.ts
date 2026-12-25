@@ -44,6 +44,7 @@ export async function POST(request: Request, { params }: Props) {
 
   if (walletResult.code === 'not_found') return apiFail('NOT_FOUND', 'Event promotion not found', 404);
   if (walletResult.code === 'not_payable') return apiFail('INVALID_STATE', 'This promotion is not awaiting payment', 409);
+  if (walletResult.code === 'dates_passed') return apiFail('PROMOTION_DATES_PASSED', 'The start date of this promotion has passed', 409);
   if (walletResult.code === 'forbidden') return apiFail('FORBIDDEN', 'You do not have access to this event promotion', 403);
   if (walletResult.code === 'wallet_not_found') return apiFail('WALLET_NOT_FOUND', 'No wallet found for your account', 404);
   if (walletResult.code !== 'insufficient_earnings') return apiFail('DB_ERROR', 'Failed to process payment', 500);

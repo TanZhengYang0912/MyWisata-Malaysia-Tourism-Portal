@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
-const mocks = vi.hoisted(() => ({ createServerClient: vi.fn(), signOut: vi.fn(), serviceRpc: vi.fn() }));
+const mocks = vi.hoisted(() => ({ createServerClient: vi.fn(), signOut: vi.fn(), serviceRpc: vi.fn(), verified: true }));
 vi.mock('server-only', () => ({}));
 vi.mock('@supabase/ssr', () => ({ createServerClient: mocks.createServerClient }));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: () => ({ rpc: mocks.serviceRpc }) }));
-vi.mock('@/lib/auth/staff-assurance', () => ({ staffAssurance: async () => ({ required: true, verified: true }) }));
+vi.mock('@/lib/auth/staff-assurance', () => ({ staffAssurance: async () => ({ required: true, verified: mocks.verified }) }));
 
 import { updateSession } from '../proxy';
 import { issueStaffActiveValue, parseStaffActiveCookie, parseStaffActiveTimestamp, STAFF_IDLE_MS } from '@/lib/auth/staff-idle';
@@ -21,6 +21,7 @@ const activeCookie = (response: Response) => response.headers.getSetCookie().fin
 describe('staff idle sign-out in the proxy', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.verified = true;
     process.env.STAFF_LOGIN_PRIME_SECRET = 'z'.repeat(40);
     mocks.signOut.mockResolvedValue({ error: null });
     mocks.serviceRpc.mockResolvedValue({ data: null, error: null });
@@ -110,5 +111,14 @@ describe('staff idle sign-out in the proxy', () => {
     mocks.serviceRpc.mockResolvedValueOnce({ data: null, error: { message: 'db failed' } });
     const failedPing = await updateSession(request('/api/admin/activity', { activeAt: now - 10_000, method: 'POST', dest: 'empty' }));
     expect(failedPing.status).toBe(503);
+  });
+
+  it('gives the idle reason when the database record expires just before the cookie', async () => {
+    mocks.verified = false;
+    // The database is touched at most once a minute, so it can be up to a minute older than the cookie.
+    const nearlyIdle = await updateSession(request('/admin/orders', { activeAt: Date.now() - STAFF_IDLE_MS + 30_000 }));
+    expect(nearlyIdle.headers.get('location')).toBe('https://mylawatan.example/staff-login?next=%2Fadmin%2Forders&reason=idle');
+    const recentlyActive = await updateSession(request('/admin/orders', { activeAt: Date.now() - 60_000 }));
+    expect(recentlyActive.headers.get('location')).toBe('https://mylawatan.example/staff-login?next=%2Fadmin%2Forders');
   });
 });

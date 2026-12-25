@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { formatCsvCell, generateCsvContent, type CsvColumn } from '../export-csv';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fetchAllPages, formatCsvCell, generateCsvContent, type CsvColumn } from '../export-csv';
 
 describe('export-csv', () => {
   describe('formatCsvCell', () => {
@@ -12,6 +12,33 @@ describe('export-csv', () => {
 
     it('escapes internal double quotes by doubling them', () => {
       expect(formatCsvCell('John "The Boss" Doe')).toBe('"John ""The Boss"" Doe"');
+    });
+  });
+
+  it('keeps a customer-chosen name from running as a spreadsheet formula', () => {
+    expect(formatCsvCell('=HYPERLINK("https://evil.example")')).toBe(`"'=HYPERLINK(""https://evil.example"")"`);
+    expect(formatCsvCell('@SUM(A1)')).toBe(`"'@SUM(A1)"`);
+    expect(formatCsvCell('-5.00')).toBe('"-5.00"');
+  });
+
+  describe('fetchAllPages', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('reads every page once with the current filters', async () => {
+      const pages = [[{ id: 'a' }, { id: 'b' }], [{ id: 'b' }, { id: 'c' }]];
+      const fetchMock = vi.fn(async (url: string) => {
+        const page = Number(new URL(url, 'http://x').searchParams.get('page'));
+        return Response.json({ data: { items: pages[page - 1], pagination: { totalPages: 2 } } });
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      expect(await fetchAllPages('/api/list', new URLSearchParams({ q: 'x' }))).toEqual([{ id: 'a' }, { id: 'b' }, { id: 'c' }]);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(String(fetchMock.mock.calls[1][0])).toContain('q=x');
+    });
+
+    it('fails instead of saving a partial file', async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: { message: 'no' } }, { status: 500 })));
+      await expect(fetchAllPages('/api/list', new URLSearchParams())).rejects.toThrow('no');
     });
   });
 

@@ -22,6 +22,7 @@ import {
   type OutletPageDocument,
 } from "@/lib/vendor/outlet-page-schema";
 import type { HotelProfile } from "@/lib/validation/vendor-schemas";
+import { requestErrorMessage } from "@/lib/request-error-message";
 
 interface HotelAmenityOption {
   code: string;
@@ -81,6 +82,7 @@ interface Props {
     wheelchair_accessible?: boolean | null;
     pet_friendly?: boolean | null;
     isAccommodationOutlet?: boolean;
+    isClosed?: boolean;
   };
   onEdit: () => void;
 }
@@ -205,7 +207,7 @@ export default function OutletShopPreview({ vendorId, outlet, onEdit }: Props) {
       })
       .catch((reason) => {
         if (!active) return;
-        setError(reason instanceof Error ? reason.message : t("shopPreview.loadPageFailed"));
+        setError(requestErrorMessage(reason, t("shopPreview.loadPageFailed")));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -234,6 +236,8 @@ export default function OutletShopPreview({ vendorId, outlet, onEdit }: Props) {
   if (!preview) return null;
 
   const hotelProfile = preview.hotelProfile;
+  // A closed outlet is not shown to customers, whatever the page itself says.
+  const isLive = preview.isPublished && !outlet.isClosed;
   const hotel = hotelProfile?.profile;
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kuala_Lumpur" });
   const staySearch = resolveStaySearch({}, today);
@@ -278,10 +282,10 @@ export default function OutletShopPreview({ vendorId, outlet, onEdit }: Props) {
           <div className="mt-2.5 flex flex-wrap items-center gap-3 text-xs text-[#6B7280]">
             <span className="inline-flex items-center gap-1.5 font-medium text-[#111827]">
               <span
-                className={`size-1.5 rounded-full ${preview.isPublished ? "bg-[#10B981]" : "bg-[#D97706]"}`}
+                className={`size-1.5 rounded-full ${isLive ? "bg-[#10B981]" : "bg-[#D97706]"}`}
                 aria-hidden="true"
               />
-              {preview.isPublished ? t("shopPreview.published") : t("shopPreview.previewOnly")}
+              {outlet.isClosed ? t("shopPreview.closed") : preview.isPublished ? t("shopPreview.published") : t("shopPreview.previewOnly")}
             </span>
             {hotelProfile && (
               <span className="inline-flex items-center gap-1.5 font-medium text-[#4B5563]">
@@ -352,11 +356,11 @@ export default function OutletShopPreview({ vendorId, outlet, onEdit }: Props) {
             {t("shopPreview.customerPreview")}
           </p>
           <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6B7280]">
-            <span className={`size-1.5 rounded-full ${preview.isPublished ? "bg-[#10B981]" : "bg-[#D97706]"}`} aria-hidden="true" />
-            {preview.isPublished ? t("shopPreview.liveVersion") : t("shopPreview.draftVersion")}
+            <span className={`size-1.5 rounded-full ${isLive ? "bg-[#10B981]" : "bg-[#D97706]"}`} aria-hidden="true" />
+            {outlet.isClosed ? t("shopPreview.closed") : preview.isPublished ? t("shopPreview.liveVersion") : t("shopPreview.draftVersion")}
           </span>
         </div>
-        <div className="w-full bg-[#FFFFFF]">
+        <div className="theme-light w-full bg-[#FFFFFF] text-foreground">
           <OutletPageRenderer
             document={preview.document}
             outlet={rendererOutlet}

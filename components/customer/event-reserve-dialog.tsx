@@ -24,6 +24,7 @@ import { getMalaysiaDateInputValue } from "@/lib/datetime/date-input";
 import { formatMYR, formatMYRFromSen } from "@/lib/i18n/format";
 import { DEFAULT_LOCALE, isAppLocale } from "@/lib/i18n/locale";
 import { formatEventHours } from "@/lib/promotion-campaigns/locations";
+import { requestErrorMessage } from "@/lib/request-error-message";
 
 type Props = {
   registrationId: string;
@@ -332,7 +333,7 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
       armNavigationLock();
       router.push(`/customer/orders/${body.data.order_id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("ui.reserve.errors.generic"));
+      setError(requestErrorMessage(err, t("ui.reserve.errors.generic")));
     } finally {
       if (!redirecting) {
         submittingRef.current = false;
@@ -371,7 +372,7 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
                           <input type="radio" name="pickup-slot" value={entry.id} checked={slotId === entry.id} disabled={entry.remaining === 0} onChange={() => { setSlotId(entry.id); setQuantity(1); }} />
                           {formatEventHours(entry.startsAt, entry.endsAt, locale)}
                         </span>
-                        <span className="text-xs text-muted-foreground">{entry.remaining === 0 ? t("ui.reserve.full") : t("ui.reserve.left", { count: entry.remaining })}</span>
+                        <span className="text-xs text-muted-foreground">{entry.remaining === 0 ? t("ui.reserve.full") : t("ui.reserve.left", { count: Math.min(entry.remaining, availability.itemRemaining || entry.remaining) })}</span>
                       </label>
                     ))}
                   </div>
@@ -387,6 +388,7 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
                 </label>
                 <p className="pb-2 text-base font-bold text-foreground">{isFree ? t("ui.reserve.free") : formatMYR(price * quantity)}</p>
               </div>
+              {slot && maxQuantity > 0 && quantity > maxQuantity && <p role="alert" className="text-destructive">{t("ui.reserve.maxQuantity", { count: maxQuantity })}</p>}
 
               {!isFree && (
                 <fieldset className="space-y-2">

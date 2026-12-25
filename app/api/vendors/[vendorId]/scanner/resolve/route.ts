@@ -4,6 +4,8 @@ import { authorizeVendor } from "@/lib/vendor-authorization";
 import { getBookingOrderItem } from "@/lib/vendor/booking-scope";
 import { signTicketPassToken, verifyTicketPassToken } from "@/lib/tickets/tokens";
 import { isTicketEligibleProduct } from "@/lib/tickets/product-ticket-policy";
+import { isBeforeCheckInWindow } from "@/lib/tickets/check-in-window";
+import { findOrdersWithActiveRefund } from "@/lib/orders/active-refund";
 import { verifyVoucherStoreToken } from "@/lib/vouchers/store-token";
 import { signFoodFulfilmentToken, verifyFoodFulfilmentToken } from "@/lib/food/food-fulfilment-token";
 import { signEventPickupToken, verifyEventPickupToken } from "@/lib/events/event-pickup-token";
@@ -240,6 +242,9 @@ export async function POST(request: Request, { params }: Props) {
         orderId: order.id,
       });
       if (resolved.items.length === 0) {
+        const refunds = await findOrdersWithActiveRefund(access.access.serviceDb, [order.id]);
+        if (refunds.error) return apiFail("DB_ERROR", "Unable to verify the refund status", 500);
+        if (refunds.orderIds.has(order.id)) return apiFail("REFUND_ACTIVE", "This order has a refund request, so nothing can be handed over", 409);
         // Same code as My Pass so the scanner treats "all collected" as done, not an error.
         return apiFail("CUSTOMER_PASS_EMPTY", "Nothing in this order is ready to collect at this outlet", 404);
       }
@@ -301,7 +306,7 @@ export async function POST(request: Request, { params }: Props) {
     }
     if (claims.pickupDate > getMalaysiaDateInputValue()) return apiFail("EVENT_PICKUP_NOT_YET", `This pickup is for ${claims.pickupDate}`, 409);
 
-    const { data: order, error: orderError } = await access.access.serviceDb.from("orders").select("status").eq("id", claims.orderId).maybeSingle();
+    const { data: order, error: orderError } = await access.access.serviceDb.from("orders").select("status,display_id").eq("id", claims.orderId).maybeSingle();
     if (orderError) return apiFail("DB_ERROR", "Unable to resolve order code.", 500);
     if (!order || !["paid", "completed"].includes(String(order.status).toLowerCase())) return apiFail("ORDER_NOT_PAID", "This reservation has not been paid", 409);
 
@@ -341,6 +346,7 @@ export async function POST(request: Request, { params }: Props) {
     return apiOk({
       kind: "event_pickup",
       orderId: claims.orderId,
+      orderReference: order.display_id ?? null,
       eventToken: eventPickup.eventToken,
       vendorName: vendor?.name ?? "",
       pickupDate: claims.pickupDate,
@@ -393,7 +399,7 @@ export async function POST(request: Request, { params }: Props) {
     if (claims.vendorId !== vendorId || claims.outletId !== outlet.outletId) return apiFail("FORBIDDEN", "This code is not valid at the selected outlet", 403);
     const [{ data: item, error: itemError }, { data: outletRow, error: outletError }] = await Promise.all([
       access.access.serviceDb.from("order_items")
-        .select("id,order_id,vendor_id,outlet_id,product_name,variant_name,quantity,fulfil_status,retail_qr_scanned_at,event_location_id,event_listing_id,slot_starts_at,products(requires_booking,product_type,categories(slug)),orders!inner(status)")
+        .select("id,order_id,vendor_id,outlet_id,product_name,variant_name,quantity,fulfil_status,retail_qr_scanned_at,event_location_id,event_listing_id,slot_starts_at,products(requires_booking,product_type,categories(slug)),orders!inner(status,display_id)")
         .eq("id", claims.orderItemId).eq("order_id", claims.orderId).eq("vendor_id", vendorId).eq("outlet_id", outlet.outletId).maybeSingle(),
       access.access.serviceDb.from("outlets").select("id,name,status,vendor_id").eq("id", outlet.outletId).eq("vendor_id", vendorId).maybeSingle(),
     ]);
@@ -424,7 +430,7 @@ export async function POST(request: Request, { params }: Props) {
       return apiFail("MERCHANT_IDENTITY_UNAVAILABLE", "Collection merchant details are unavailable", 409);
     }
     return apiOk({
-      kind: "retail_pickup", orderId: claims.orderId, orderItemId: item.id, retailToken: retailPickup.retailToken,
+      kind: "retail_pickup", orderId: claims.orderId, orderReference: order.display_id ?? null, orderItemId: item.id, retailToken: retailPickup.retailToken,
       vendorId, outletId: outlet.outletId, vendorName: vendorRow.name, outletName: relationOutlet.name,
       status: item.fulfil_status, name: item.product_name, variant: item.variant_name, quantity: item.quantity,
     });
@@ -469,7 +475,7 @@ export async function POST(request: Request, { params }: Props) {
 
     const { data: booking, error } = await access.access.serviceDb
       .from("bookings")
-      .select("id,slot_id,status,order_items(order_id,vendor_id,outlet_id,quantity,product_name,products(requires_booking,product_places(relation_type)),outlets(id,name,vendor_id,vendors!outlets_vendor_id_fkey(id,name))),ticket_passes(id,policy,entry_limit,entries_used,status,valid_from,valid_until)")
+      .select("id,display_id,slot_id,status,users(full_name),order_items(order_id,vendor_id,outlet_id,quantity,product_name,products(requires_booking,product_places(relation_type)),outlets(id,name,vendor_id,vendors!outlets_vendor_id_fkey(id,name))),ticket_passes(id,policy,entry_limit,entries_used,status,valid_from,valid_until)")
       .eq("id", ticket.bookingId)
       .maybeSingle();
     if (error) return apiFail("DB_ERROR", "Failed to verify voucher code", 500);
@@ -487,7 +493,11 @@ export async function POST(request: Request, { params }: Props) {
     const { data: order, error: orderError } = await access.access.serviceDb.from("orders").select("status").eq("id", rawOrderItem.order_id).maybeSingle();
     if (orderError) return apiFail("DB_ERROR", "Unable to resolve order code.", 500);
     if (!order || !["paid", "completed"].includes(String(order.status).toLowerCase())) return apiFail("ORDER_NOT_PAID", "This ticket is not active because its order is unpaid", 409);
+    const refunds = await findOrdersWithActiveRefund(access.access.serviceDb, [rawOrderItem.order_id]);
+    if (refunds.error) return apiFail("DB_ERROR", "Unable to verify the refund status", 500);
+    if (refunds.orderIds.has(rawOrderItem.order_id)) return apiFail("REFUND_ACTIVE", "This order has a refund request, so its ticket cannot be admitted", 409);
     const slotId = booking.slot_id;
+    let startsAt: string | null = null;
     if (typeof slotId === "string" && slotId) {
       const { data: slot, error: slotError } = await access.access.serviceDb
         .from("booking_slots")
@@ -498,9 +508,10 @@ export async function POST(request: Request, { params }: Props) {
       if (!slot?.starts_at || !Number.isFinite(new Date(slot.starts_at).getTime())) {
         return apiFail("BOOKING_SLOT_UNAVAILABLE", "The booked time is no longer available", 409);
       }
-      if (new Date(slot.starts_at).getTime() > Date.now()) {
-        return apiFail("TICKET_NOT_YET_VALID", "This ticket is not valid until the booked time", 409);
+      if (isBeforeCheckInWindow(slot.starts_at)) {
+        return apiFail("TICKET_NOT_YET_VALID", "Check-in opens 1 hour before the booked time", 409, { startsAt: slot.starts_at });
       }
+      startsAt = slot.starts_at;
     }
     if (!pass?.id || verification.claims?.passId !== pass.id || verification.claims?.outletId !== outlet.outletId) return apiFail("INVALID_TICKET", "This code does not match the ticket pass or outlet", 400);
     if (pass.status === "fully_redeemed" || pass.entries_used >= pass.entry_limit) return apiFail("TICKET_FULLY_REDEEMED", "This ticket has no entries remaining", 409);
@@ -515,7 +526,8 @@ export async function POST(request: Request, { params }: Props) {
       ? (Array.isArray(ticketOutlet.vendors) ? ticketOutlet.vendors[0] : ticketOutlet.vendors)
       : null;
     if (!ticketOutlet?.name || !ticketVendor?.name || ticketOutlet.id !== outlet.outletId || ticketOutlet.vendor_id !== vendorId || ticketVendor.id !== vendorId) return apiFail("MERCHANT_IDENTITY_UNAVAILABLE", "Ticket merchant identity is unavailable", 409);
-    return apiOk({ kind: "ticket", bookingId: ticket.bookingId, passToken: ticket.passToken, outletId: outlet.outletId, outletName: ticketOutlet.name, vendorName: ticketVendor.name, status: booking.status, productName, quantity, pass: { ...pass, remaining: Math.max(0, pass.entry_limit - pass.entries_used) } });
+    const customer = Array.isArray(booking.users) ? booking.users[0] : booking.users;
+    return apiOk({ kind: "ticket", bookingId: ticket.bookingId, bookingReference: booking.display_id ?? null, customerName: customer?.full_name ?? null, startsAt, passToken: ticket.passToken, outletId: outlet.outletId, outletName: ticketOutlet.name, vendorName: ticketVendor.name, status: booking.status, productName, quantity, pass: { ...pass, remaining: Math.max(0, pass.entry_limit - pass.entries_used) } });
   }
 
   let foodOrder = parseFoodOrderPayload(parsed.data.rawValue);
@@ -541,7 +553,7 @@ export async function POST(request: Request, { params }: Props) {
       return apiFail("INVALID_FOOD_ORDER", "This food order code is invalid for the selected outlet", 400);
     }
     const { data: order, error: orderError } = await access.access.serviceDb.from("orders")
-      .select("id,status")
+      .select("id,status,display_id")
       .eq("id", foodOrder.orderId)
       .maybeSingle();
     if (orderError) return apiFail("DB_ERROR", "Unable to resolve order code.", 500);
@@ -570,6 +582,7 @@ export async function POST(request: Request, { params }: Props) {
     return apiOk({
       kind: "food_order",
       orderId: foodOrder.orderId,
+      orderReference: order.display_id ?? null,
       foodToken: foodOrder.foodToken,
       outletId: outlet.outletId,
       outletName: foodOutlet.name,
@@ -580,6 +593,11 @@ export async function POST(request: Request, { params }: Props) {
   }
 
   const voucherToken = verifyVoucherStoreToken(parsed.data.rawValue);
+  if (!voucherToken.valid || !voucherToken.payload) {
+    // The short code is the same for every customer; only the QR says who is redeeming it.
+    const { data: namedVoucher } = await access.access.serviceDb.from("vouchers").select("id").eq("vendor_id", vendorId).eq("code", parsed.data.rawValue.trim().toUpperCase()).limit(1).maybeSingle();
+    if (namedVoucher) return apiFail("VOUCHER_QR_REQUIRED", "Ask the customer to open this voucher and show its QR code", 409);
+  }
   if (!voucherToken.valid || !voucherToken.payload) return apiFail("INVALID_CODE", "This code is not a valid MYLawatan voucher or ticket", 400);
   if (authorizedVendor.status !== "approved") return apiFail("FORBIDDEN", "This merchant is not available for redemptions", 403);
   const claims = voucherToken.payload;

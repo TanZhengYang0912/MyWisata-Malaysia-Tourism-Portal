@@ -22,6 +22,7 @@ import { DEFAULT_LOCALE, isAppLocale } from "@/lib/i18n/locale";
 import { formatMYR } from "@/lib/i18n/format";
 
 import { useVisibleReviewRefresh } from "@/hooks/use-visible-review-refresh";
+import { adminDateLocale } from '@/lib/admin/date';
 
 type RefundRow = {
   id: string;
@@ -78,6 +79,14 @@ function providerLabel(
   return provider ?? t("refunds.providers.unknown", { ns: "admin" });
 }
 
+const METHOD_KEYS = new Set(["mock_card", "stripe_card", "ewallet", "bank_transfer", "wallet", "wallet_split"]);
+
+function methodLabel(refund: Pick<RefundRow, "method" | "externalAmountSen" | "fundingSnapshotted">, t: (key: string, options?: { ns: "admin" }) => string) {
+  // Orders paid fully from the wallet are stored as wallet_split without outside money.
+  const method = refund.method === "wallet_split" && refund.externalAmountSen <= 0 && refund.fundingSnapshotted !== false ? "wallet" : refund.method;
+  return method ? (METHOD_KEYS.has(method) ? t(`refunds.methods.${method}`, { ns: "admin" }) : method) : "—";
+}
+
 function requiresManualRefundReference(
   refund: Pick<RefundRow, "method" | "provider" | "externalAmountSen" | "fundingSnapshotted">,
 ): boolean {
@@ -90,7 +99,7 @@ function requiresManualRefundReference(
 
 export default function AdminRefundsPage() {
   const { t, i18n } = useTranslation("admin");
-  const { prompt } = useAppDialog();
+  const { confirm, prompt } = useAppDialog();
   const locale = isAppLocale(i18n.resolvedLanguage)
     ? i18n.resolvedLanguage
     : DEFAULT_LOCALE;
@@ -196,6 +205,12 @@ export default function AdminRefundsPage() {
 
   async function review(refund: RefundRow, action: "approve" | "reject") {
     let note: string | undefined;
+    const order = refund.orderNumber ?? refund.orderId;
+    const isConfirmed = await confirm(
+      t(action === "approve" ? "refunds.confirm.approve" : "refunds.confirm.reject", { amount: formatMYR(refund.amountRm, locale), order }),
+      { confirmLabel: t(`refunds.actions.${action}`) },
+    );
+    if (!isConfirmed) return;
     if (action === 'approve' && refund.evidence?.items.some((item) => item.status === 'fulfilled')) {
       const rawNote = await prompt(t('eventOperations.collectedRefundNote'));
       if (rawNote === null) return;
@@ -381,12 +396,12 @@ export default function AdminRefundsPage() {
               return <AdminMobileRecordCard key={refund.id} header={<div className="min-w-0"><p className="break-all font-semibold text-foreground">{refund.orderNumber ?? refund.orderId}</p><p className="mt-1 text-sm text-muted-foreground">{refund.reason ?? t("refunds.detail.noReason")}</p></div>} footer={<div className="flex flex-wrap gap-2"><StatusBadge status={statusLabel(refund.status)} />{refund.status === "pending" && <><Button size="sm" variant="danger" disabled={busy} onClick={() => void review(refund, "reject")}>{t("refunds.actions.reject")}</Button><Button size="sm" disabled={busy} onClick={() => void review(refund, "approve")}>{t("refunds.actions.approve")}</Button></>}{refund.status === "approved" && simulated && <><Button size="sm" variant="outline" disabled={busy} onClick={() => void simulate(refund.id, "failed")}>{t("refunds.actions.simulateRetryableFailure")}</Button><Button size="sm" disabled={busy} onClick={() => void simulate(refund.id, "succeeded")}>{t("refunds.actions.simulateSuccess")}</Button></>}{refund.failureMessage && <XCircle size={15} aria-label={refund.failureMessage} className="text-destructive" />}{refund.status === "processed" && <CheckCircle2 size={15} className="text-emerald-600 dark:text-emerald-300" />}{refund.status === "approved" && !simulated && <Clock3 size={15} className="text-amber-600 dark:text-amber-300" />}</div>}>
                 {refund.evidence?.items.map((item, index) => <div key={index} className="text-xs text-muted-foreground"><p>{item.quantity} × {item.name} · {item.vendor}</p><p>{item.venue} · {item.pickupDate} · {item.pickupWindow}</p><p>{item.status === "fulfilled" ? t("eventOperations.collected") : t("eventOperations.uncollected")}{item.collectedAt && ` · ${new Intl.DateTimeFormat(locale, { timeZone: "Asia/Kuala_Lumpur", dateStyle: "short", timeStyle: "short" }).format(new Date(item.collectedAt))}`}{item.scannedBy && ` · ${item.scannedBy}`}</p></div>)}
                 {refund.failureCode && <p className="break-all font-mono text-xs font-semibold text-destructive">{refund.failureCode}</p>}{refund.failureMessage && <p className="break-words text-xs text-destructive">{refund.failureMessage}</p>}
-                <div className="grid grid-cols-2 gap-3 text-sm"><div><p className="text-xs text-muted-foreground">{t("refunds.table.amount")}</p><p className="font-mono font-bold">{formatMYR(refund.amountRm, locale)}</p><p className="text-xs text-muted-foreground">{refund.method ?? "—"}</p></div><div><p className="text-xs text-muted-foreground">{t("refunds.table.provider")}</p><p className="break-words">{providerLabel(refund.provider, t)}</p>{simulated && <span className="text-xs font-semibold text-amber-800 dark:text-amber-200">{t("refunds.status.simulated")}</span>}</div></div>
+                <div className="grid grid-cols-2 gap-3 text-sm"><div><p className="text-xs text-muted-foreground">{t("refunds.table.amount")}</p><p className="font-mono font-bold">{formatMYR(refund.amountRm, locale)}</p><p className="text-xs text-muted-foreground">{methodLabel(refund, t)}</p></div><div><p className="text-xs text-muted-foreground">{t("refunds.table.provider")}</p><p className="break-words">{providerLabel(refund.provider, t)}</p>{simulated && <span className="text-xs font-semibold text-amber-800 dark:text-amber-200">{t("refunds.status.simulated")}</span>}</div></div>
                 {refund.fundingSnapshotted !== false && (
                   <p className="text-xs text-muted-foreground">{t("refunds.fundingSummary", { walletTopup: formatMYR(refund.walletTopupSen / 100, locale), walletEarnings: formatMYR(refund.walletEarningsSen / 100, locale), provider: formatMYR(refund.externalAmountSen / 100, locale) })}</p>
                 )}
                 {refund.manualReference && <p className="break-all text-xs text-muted-foreground">{t("common:format.label", { text: t("refunds.manualReferenceLabel") })} {refund.manualReference}</p>}
-                <div className="flex flex-wrap justify-between gap-2 text-sm"><span><span className="text-xs text-muted-foreground">{t("refunds.table.attempts")}</span><br />{t("refunds.attempt", { count: refund.attemptCount })}</span><span className="text-right"><span className="text-xs text-muted-foreground">{t("refunds.table.age")}</span><br />{formatAge(refund.createdAt)} · {new Date(refund.createdAt).toLocaleDateString(locale)}</span></div>
+                <div className="flex flex-wrap justify-between gap-2 text-sm"><span><span className="text-xs text-muted-foreground">{t("refunds.table.attempts")}</span><br />{refund.attemptCount ? t("refunds.attempt", { count: refund.attemptCount }) : "—"}</span><span className="text-right"><span className="text-xs text-muted-foreground">{t("refunds.table.age")}</span><br />{formatAge(refund.createdAt)} · {new Date(refund.createdAt).toLocaleDateString(adminDateLocale(locale))}</span></div>
               </AdminMobileRecordCard>;
             })}
           </div>
@@ -462,7 +477,7 @@ export default function AdminRefundsPage() {
                             {formatMYR(refund.amountRm, locale)}
                           </p>
                           <p className="mt-1 text-[11px] text-muted-foreground">
-                            {refund.method ?? "—"}
+                            {methodLabel(refund, t)}
                           </p>
                           {refund.fundingSnapshotted !== false && (
                             <p className="mt-1 text-[10px] text-muted-foreground">
@@ -490,7 +505,7 @@ export default function AdminRefundsPage() {
                           )}
                         </div>
                         <div className="text-sm text-muted-foreground">
-                          {t("refunds.attempt", { count: refund.attemptCount })}
+                          {refund.attemptCount ? t("refunds.attempt", { count: refund.attemptCount }) : "—"}
                         </div>
                         <div>
                           <p className="text-sm font-semibold text-foreground">
@@ -498,7 +513,7 @@ export default function AdminRefundsPage() {
                           </p>
                           <p className="mt-1 text-[11px] text-muted-foreground">
                             {new Date(refund.createdAt).toLocaleDateString(
-                              locale,
+                              adminDateLocale(locale),
                             )}
                           </p>
                         </div>

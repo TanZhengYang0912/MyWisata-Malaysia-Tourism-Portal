@@ -37,6 +37,12 @@ export async function GET(request: Request) {
   const service = createServiceClient();
   const { data: queue, error: queueError } = await readReviewQueue(service, 'refunds', filters.data);
   if (queueError) return apiFail('DB_ERROR', 'Unable to load refund requests', 500);
+  // The cards count the work waiting, so a search or status filter must not change them.
+  if (filters.data.status || filters.data.search?.trim()) {
+    const { data: whole, error: wholeError } = await readReviewQueue(service, 'refunds', { page: 1, pageSize: 15, search: '' });
+    if (wholeError) return apiFail('DB_ERROR', 'Unable to load refund requests', 500);
+    queue.summary = whole.summary;
+  }
   const ids = (queue?.items ?? []).map((item: { id: string }) => item.id);
   if (ids.length === 0) return apiOk({ ...queue, refunds: [] });
   const [{ data, error }, { data: evidenceById, error: evidenceError }] = await Promise.all([

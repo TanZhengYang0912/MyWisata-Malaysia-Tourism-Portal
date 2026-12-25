@@ -156,7 +156,7 @@ function compatibilityDecision(decision: EntitlementDecision): CustomerCapabilit
   };
 }
 
-function signInRequired(capability: CapabilityKey): CustomerCapabilityDecision {
+export function signInRequired(capability?: CapabilityKey): CustomerCapabilityDecision {
   return {
     capability,
     allowed: false,

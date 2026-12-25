@@ -10,6 +10,7 @@ import { LocalizedContent } from "@/components/customer/localized-content";
 import { formatDate } from "@/lib/i18n/format";
 import { DEFAULT_LOCALE, isAppLocale, type AppLocale } from "@/lib/i18n/locale";
 import type { PublicTranslationResult } from "@/lib/content-translations/contract";
+import { requestErrorMessage } from "@/lib/request-error-message";
 
 export type VendorReviewItem = ScopedReviewItem;
 
@@ -72,7 +73,7 @@ export function VendorReviewsList({
       setView({ ...next, page: payload.data.page ?? next.page });
       setTotalPages(payload.data.totalPages ?? 1);
     } catch (reason) {
-      if (request === latestRequest.current) setError(reason instanceof Error ? reason.message : t("ui.reviews.loadError"));
+      if (request === latestRequest.current) setError(requestErrorMessage(reason, t("ui.reviews.loadError")));
     } finally {
       if (request === latestRequest.current) setLoading(false);
     }

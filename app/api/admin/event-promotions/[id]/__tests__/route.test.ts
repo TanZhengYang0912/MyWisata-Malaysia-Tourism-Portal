@@ -5,6 +5,8 @@ vi.mock('@/lib/staff-permissions/server', () => ({ requireStaffPermission }));
 
 const maybeSingle = vi.fn();
 const from = vi.fn();
+const { notifyEventPromotionReview } = vi.hoisted(() => ({ notifyEventPromotionReview: vi.fn() }));
+vi.mock('@/lib/vendor-notifications/event-promotion', () => ({ notifyEventPromotionReview }));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: () => ({ from }) }));
 
 const { GET, PATCH } = await import('../route');
@@ -77,6 +79,7 @@ describe('/api/admin/event-promotions/[id]', () => {
       expect(rpc).toHaveBeenCalledWith('review_vendor_event_promotion', {
         p_promotion_id: promotionId, p_action: 'approve', p_note: null,
       });
+      expect(notifyEventPromotionReview).toHaveBeenCalledWith(expect.anything(), promotionId);
     });
 
     it('rejects a reject/request_changes action with no note before calling the RPC', async () => {
@@ -97,6 +100,18 @@ describe('/api/admin/event-promotions/[id]', () => {
       rpc.mockResolvedValue({ error: { message: 'not_pending' } });
       const response = await PATCH(reviewRequest({ action: 'approve' }), params());
       expect(response.status).toBe(409);
+    });
+
+    it.each([
+      ['dates_passed', 'INVALID_STATE'],
+      ['capacity_exceeded', 'CAPACITY_EXCEEDED'],
+    ])('explains why it cannot be approved: %s', async (message, code) => {
+      notifyEventPromotionReview.mockClear();
+      rpc.mockResolvedValue({ error: { message } });
+      const response = await PATCH(reviewRequest({ action: 'approve' }), params());
+      expect(response.status).toBe(409);
+      expect((await response.json()).error.code).toBe(code);
+      expect(notifyEventPromotionReview).not.toHaveBeenCalled();
     });
 
     it('maps a not_found RPC error to 404', async () => {

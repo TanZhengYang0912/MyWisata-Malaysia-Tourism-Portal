@@ -23,25 +23,27 @@ export async function POST(request: Request, { params }: Props) {
   if (error) {
     if (/not_owned|auth_required/.test(error.message)) return apiFail('FORBIDDEN', 'Booking access denied', 403);
     if (/unavailable|reschedulable/.test(error.message)) return apiFail('INVALID_STATE', 'The selected slot is no longer available', 409);
-    return apiFail('DB_ERROR', error.message, 500);
+    if (/same_slot/.test(error.message)) return apiFail('SAME_SLOT', 'This booking is already at that time', 409);
+    return apiFail('DB_ERROR', 'Unable to move the booking', 500);
   }
-  const { data: booking } = await access.db.from('bookings').select('id,order_item_id').eq('id', bookingId).maybeSingle();
+  const { data: booking } = await access.db.from('bookings').select('id,display_id,order_item_id').eq('id', bookingId).maybeSingle();
   if (booking?.order_item_id) {
     const { data: item } = await access.db.from('order_items').select('vendor_id,outlet_id').eq('id', booking.order_item_id).maybeSingle();
     if (item?.vendor_id) {
       void emitVendorNotification({
-        eventKey: `booking:reschedule:${bookingId}`,
+        // A booking can move more than once, so every move needs its own key.
+        eventKey: `booking:reschedule:${bookingId}:${Date.now()}`,
         vendorId: item.vendor_id,
         outletId: item.outlet_id,
         audience: 'owner_and_assigned_outlet',
         category: 'vendor_bookings',
         type: 'vendor_booking_rescheduled',
         title: 'Booking rescheduled',
-        body: `Booking ${bookingId} was rescheduled by the customer.`,
+        body: `Booking ${booking.display_id ?? bookingId} was rescheduled by the customer.`,
         link: `/vendor/bookings?bookingId=${encodeURIComponent(bookingId)}`,
         email: false,
         reference: bookingId,
-        metadata: { status: 'rescheduled' },
+        metadata: { status: 'rescheduled', bookingReference: booking.display_id ?? bookingId },
         serviceDb: service,
       }).catch((notificationError) => console.error('[vendor-notifications] reschedule event failed', notificationError));
     }

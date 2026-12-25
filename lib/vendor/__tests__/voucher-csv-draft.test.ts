@@ -53,6 +53,6 @@ describe('voucher CSV draft contract', () => {
 
   it('blocks preview when blank codes have no generation strategy', () => {
     expect(getVoucherCsvDraftBlockingError({ ...documentWith([{ ...emptyVoucherCsvDraft(), name: 'Welcome', discountValue: '10' }]), autoGenerate: false }))
-      .toBe('Add a code or enable automatic code generation.');
+      .toBe('voucher.csv.codeNeeded');
   });
 });

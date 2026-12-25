@@ -1,6 +1,6 @@
 import { apiFail, apiOk, databaseUuidSchema } from '@/lib/validation/schemas';
 import { authorizeVendor } from '@/lib/vendor-authorization';
-import { emitVendorNotification } from '@/lib/vendor-notifications/emit';
+import { notifyManagerRemoved } from '@/lib/vendor-notifications/manager-assignment';
 
 interface Props { params: Promise<{ vendorId: string; outletId: string }> }
 
@@ -27,23 +27,7 @@ export async function DELETE(request: Request, { params }: Props) {
     return apiFail('DB_ERROR', 'Unable to remove outlet manager', 500);
   }
   const userId = data.userId;
-  // Emit only after both mutations succeed. The explicit override preserves
-  // the affected manager as a recipient after the assignment row is gone.
-  void emitVendorNotification({
-    eventKey: `manager:revoke:${vendorId}:${outletId}:${userId}`,
-    vendorId,
-    outletId,
-    audience: 'owner_and_assigned_outlet',
-    category: 'vendor_account',
-    type: 'vendor_manager_permission_revoked',
-    title: 'Outlet Manager access removed',
-    body: 'Your Outlet Manager access for this outlet was removed.',
-    link: '/vendor/outlets',
-    email: true,
-    reference: outletId,
-    metadata: { action: 'revoke' },
-    recipientOverrides: [{ userId: userId, role: 'outlet_manager', outletId }],
-    serviceDb: db,
-  }).catch((notificationError) => console.error('[vendor-notifications] manager revoke event failed', notificationError));
+  void notifyManagerRemoved(db, { vendorId, outletId, userId })
+    .catch((notificationError) => console.error('[vendor-notifications] manager revoke event failed', notificationError));
   return apiOk({ outletId, userId });
 }

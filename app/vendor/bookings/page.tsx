@@ -18,7 +18,7 @@ import { UsersGroupRoundedIcon as UsersGroupRoundedBoldIcon } from "@solar-icons
 import { UsersGroupRoundedIcon } from "@solar-icons/react/linear/users-group-rounded";
 import Link from "next/link";
 import { useAuth } from "@/hooks/use-auth";
-import { StatusBadge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/vendor/status-badge";
 import SlotForm from "@/components/vendor/slot-form";
 import { Pagination as SharedPagination } from "@/components/shared/pagination";
 import BatchActionBar from "@/components/vendor/batch-action-bar";
@@ -32,7 +32,7 @@ import { useActionFeedback } from "@/components/providers/action-feedback";
 import { useAppDialog } from "@/components/providers/app-dialog";
 import { selectBookingOutlet } from "@/lib/vendor/booking-scope";
 import { useDebounce } from "@/hooks/use-debounce";
-import { downloadCsvFile, exportToCsv, generateCsvContent, type CsvColumn } from "@/lib/export-csv";
+import { downloadCsvFile, exportToCsv, fetchAllPages, generateCsvContent, type CsvColumn } from "@/lib/export-csv";
 import { productImageUrl } from "@/lib/storage/product-image";
 import { formatDate, formatDateTime, formatMYR } from "@/lib/i18n/format";
 import { DEFAULT_LOCALE, isAppLocale } from "@/lib/i18n/locale";
@@ -59,7 +59,9 @@ import {
   getMalaysiaDateShortcutDates,
   type MalaysiaDateShortcut,
 } from "@/lib/datetime/date-input";
-import { getMalaysiaTodayDate } from "@/lib/datetime/malaysia";
+import { getMalaysiaTodayDate, malaysiaCsvDateTime } from "@/lib/datetime/malaysia";
+import { requestErrorMessage } from "@/lib/request-error-message";
+import { scanErrorText } from "@/lib/vendor/scan-error";
 
 type Tab = "reservations" | "operating-hours";
 type DayKey = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
@@ -97,6 +99,7 @@ interface Product {
   outlet_id: string;
   status: string;
   requires_booking: boolean;
+  default_capacity?: number | null;
   cover_url?: string | null;
 }
 interface Booking {
@@ -110,7 +113,8 @@ interface Booking {
     product_name?: string;
     quantity?: number;
     nights?: number;
-    products?: { categories?: { slug?: string } | null } | null;
+    slot_starts_at?: string | null;
+    products?: { cover_url?: string | null; categories?: { slug?: string } | null } | null;
     line_total?: number;
     outlets?: { id?: string; name?: string; city?: string; state?: string };
   };
@@ -134,6 +138,8 @@ interface Slot {
   starts_at: string;
   ends_at: string;
   capacity: number;
+  /** Set while the shop has stopped selling: the capacity to return to. */
+  capacity_before_stop?: number | null;
   booked: number;
   price_override: number | null;
   status: string;
@@ -279,7 +285,7 @@ async function loadScopedItems<T>(
       { cache: "no-store" },
     );
     const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error?.message || errorMessage);
+    if (!response.ok) throw new Error(errorMessage);
     const pageItems = (payload.data?.items || []) as T[];
     items.push(...pageItems);
     if (page >= Number(payload.data?.pagination?.totalPages || 1)) return items;
@@ -327,6 +333,7 @@ export default function VendorBookingsPage() {
   const [metadataLoading, setMetadataLoading] = useState(true);
   const [savingSchedule, setSavingSchedule] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
+  const [closedDayWarning, setClosedDayWarning] = useState("");
   const [error, setError] = useState("");
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
   const [showSlotForm, setShowSlotForm] = useState(false);
@@ -385,9 +392,7 @@ export default function VendorBookingsPage() {
       })
       .catch((requestError) =>
         setError(
-          requestError instanceof Error
-            ? requestError.message
-            : t("ui.bookings.loadSetupFailed"),
+          requestErrorMessage(requestError, t("ui.bookings.loadSetupFailed")),
         ),
       )
       .finally(() => setMetadataLoading(false));
@@ -398,7 +403,20 @@ export default function VendorBookingsPage() {
     setExceptions(exceptionEntries(selectedScheduleOutlet));
   }, [selectedScheduleOutlet]);
 
+  const [exporting, setExporting] = useState(false);
   const debouncedQ = useDebounce(filters.q, 300);
+
+  const listParams = useCallback(() => {
+    const params = new URLSearchParams({
+      q: debouncedQ,
+      status: filters.status,
+      from: filters.from,
+      to: filters.to,
+    });
+    if (filters.outletId) params.set("outletId", filters.outletId);
+    if (filters.productId) params.set("productId", filters.productId);
+    return params;
+  }, [debouncedQ, filters.status, filters.from, filters.to, filters.outletId, filters.productId]);
 
   const loadData = useCallback(
     async (requestedPage = 1) => {
@@ -408,16 +426,9 @@ export default function VendorBookingsPage() {
       listRequest.current = request;
       setLoading(true);
       setError("");
-      const params = new URLSearchParams({
-        page: String(requestedPage),
-        pageSize: "10",
-        q: debouncedQ,
-        status: filters.status,
-        from: filters.from,
-        to: filters.to,
-      });
-      if (filters.outletId) params.set("outletId", filters.outletId);
-      if (filters.productId) params.set("productId", filters.productId);
+      const params = listParams();
+      params.set("page", String(requestedPage));
+      params.set("pageSize", "10");
       if (tab === "reservations" && linkedBookingId) params.set("bookingId", linkedBookingId);
       const endpoint = tab === "reservations" ? "bookings" : "slots";
       try {
@@ -428,7 +439,7 @@ export default function VendorBookingsPage() {
         const payload = await response.json();
         if (!response.ok)
           throw new Error(
-            payload.error?.message || t("ui.bookings.loadFailed"),
+            t("ui.bookings.loadFailed"),
           );
         if (request.signal.aborted) return;
         setPagination(payload.data?.pagination || emptyPagination);
@@ -439,26 +450,13 @@ export default function VendorBookingsPage() {
       } catch (requestError) {
         if (request.signal.aborted) return;
         setError(
-          requestError instanceof Error
-            ? requestError.message
-            : t("ui.bookings.loadFailed"),
+          requestErrorMessage(requestError, t("ui.bookings.loadFailed")),
         );
       } finally {
         if (!request.signal.aborted) setLoading(false);
       }
     },
-    [
-      debouncedQ,
-      filters.status,
-      filters.from,
-      filters.to,
-      filters.outletId,
-      filters.productId,
-      linkedBookingId,
-      tab,
-      t,
-      vendorId,
-    ],
+    [linkedBookingId, listParams, tab, t, vendorId],
   );
 
   useEffect(() => {
@@ -487,8 +485,19 @@ export default function VendorBookingsPage() {
     router.replace(nextQuery ? `${pathname}?${nextQuery}` : pathname, { scroll: false });
   }, [bookings, linkedBookingId, loading, pathname, router, searchParams, tab]);
 
-  function handleExportBookings() {
-    if (!bookings.length) return;
+  async function exportAllBookings(save: (rows: Booking[]) => void) {
+    if (!vendorId || !bookings.length || exporting) return;
+    setExporting(true);
+    try {
+      save(await fetchAllPages<Booking>(`/api/vendors/${vendorId}/bookings`, listParams()));
+    } catch {
+      showFeedback("error", t("actions.exportFailed"));
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  function handleExportBookings(rows: Booking[]) {
     const columns: CsvColumn<Booking>[] = [
       { header: "Reference", accessor: (b) => b.display_id || b.id },
       { header: "Customer", accessor: (b) => b.customer?.full_name || "Guest" },
@@ -501,36 +510,35 @@ export default function VendorBookingsPage() {
       {
         header: "Date & Time",
         accessor: (b) =>
-          b.slot?.starts_at ? new Date(b.slot.starts_at).toLocaleString() : "",
+          b.slot?.starts_at ? malaysiaCsvDateTime(b.slot.starts_at) : "",
       },
       { header: "Quantity", accessor: (b) => b.orderItem?.quantity ?? 1 },
       { header: "Status", accessor: (b) => b.status },
       {
         header: "Check In Time",
         accessor: (b) =>
-          b.check_in_at ? new Date(b.check_in_at).toLocaleString() : "",
+          b.check_in_at ? malaysiaCsvDateTime(b.check_in_at) : "",
       },
     ];
     exportToCsv(
       `bookings-${getMalaysiaTodayDate()}`,
       columns,
-      bookings,
+      rows,
     );
   }
 
-  function handleExportReadableBookings() {
-    if (!bookings.length) return;
+  function handleExportReadableBookings(rows: Booking[]) {
     const columns: CsvColumn<Booking>[] = [
       { header: t("ui.bookings.csv.reference"), accessor: (b) => b.display_id || b.id },
       { header: t("ui.bookings.csv.customer"), accessor: (b) => b.customer?.full_name || t("ui.bookings.guest") },
       { header: t("ui.bookings.csv.email"), accessor: (b) => b.customer?.email || "" },
       { header: t("ui.bookings.csv.experience"), accessor: (b) => b.slot?.products?.name || b.orderItem?.product_name || "" },
-      { header: t("ui.bookings.csv.dateTime"), accessor: (b) => b.slot?.starts_at ? formatDateTime(b.slot.starts_at, locale, { timeZone: "Asia/Kuala_Lumpur" }) : "" },
+      { header: t("ui.bookings.csv.dateTime"), accessor: (b) => { const startsAt = b.slot?.starts_at ?? b.orderItem?.slot_starts_at; return startsAt ? formatDateTime(startsAt, locale, { timeZone: "Asia/Kuala_Lumpur" }) : t("ui.bookings.noDate"); } },
       { header: t("ui.bookings.csv.quantity"), accessor: (b) => b.orderItem?.quantity ?? 1 },
-      { header: t("ui.bookings.csv.status"), accessor: (b) => i18n.exists(`ui.status.${b.status}`) ? t(`ui.status.${b.status}`) : b.status },
+      { header: t("ui.bookings.csv.status"), accessor: (b) => i18n.exists(`ui.status.${b.status}`, { ns: "vendor" }) ? t(`ui.status.${b.status}`) : b.status },
       { header: t("ui.bookings.csv.checkInTime"), accessor: (b) => b.check_in_at ? formatDateTime(b.check_in_at, locale, { timeZone: "Asia/Kuala_Lumpur" }) : "" },
     ];
-    downloadCsvFile(`bookings-${getMalaysiaTodayDate()}-${locale}`, generateCsvContent(columns, bookings));
+    downloadCsvFile(`bookings-${getMalaysiaTodayDate()}-${locale}`, generateCsvContent(columns, rows));
   }
 
   async function checkIn(bookingId: string) {
@@ -544,8 +552,7 @@ export default function VendorBookingsPage() {
       );
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
-        const message =
-          payload.error?.message || t("ui.bookings.checkInFailed");
+        const message = scanErrorText(payload.error, t("ui.bookings.checkInFailed"), t, locale);
         setError(message);
         showFeedback("error", message);
         return;
@@ -572,16 +579,18 @@ export default function VendorBookingsPage() {
     }
   }
   async function cancelSlot(slotId: string) {
-    if (!vendorId || !(await confirm(t("ui.bookings.cancelSlotConfirm"))))
+    if (!vendorId || !(await confirm(t("ui.bookings.cancelSlotConfirm"), {
+      confirmLabel: t("ui.bookings.cancelSlotAction"),
+      cancelLabel: t("ui.bookings.keepSlotAction"),
+    })))
       return;
     try {
       const response = await fetch(`/api/vendors/${vendorId}/slots/${slotId}`, {
         method: "DELETE",
       });
       if (!response.ok) {
-        const payload = await response.json();
-        const message =
-          payload.error?.message || t("ui.bookings.cancelSlotFailed");
+        const payload = await response.json().catch(() => null);
+        const message = t(payload?.error?.code === "HAS_BOOKINGS" ? "ui.bookings.cancelSlotHasBookings" : "ui.bookings.cancelSlotTryAgain");
         setError(message);
         showFeedback("error", message);
         return;
@@ -593,10 +602,48 @@ export default function VendorBookingsPage() {
       showFeedback("error", t("ui.bookings.cancelSlotTryAgain"));
     }
   }
+  const [sellingSlotId, setSellingSlotId] = useState<string | null>(null);
+  /** Guests who already booked keep their places; the remaining places are taken off sale. */
+  async function changeSelling(slot: Slot) {
+    const onSale = slot.capacity_before_stop != null;
+    const failedKey = onSale ? "ui.bookings.resumeSellingFailed" : "ui.bookings.stopSellingFailed";
+    if (!vendorId || (!onSale && !(await confirm(t("ui.bookings.stopSellingConfirm", { count: slot.booked }), {
+      confirmLabel: t("ui.bookings.stopSelling"),
+    }))))
+      return;
+    setSellingSlotId(slot.id);
+    try {
+      const response = await fetch(`/api/vendors/${vendorId}/slots/${slot.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ onSale }),
+      });
+      // A guest who booked a moment ago changes the count, so the shop has to look again.
+      showFeedback(response.ok ? "success" : "error", t(!response.ok ? failedKey : onSale ? "ui.bookings.sellingResumed" : "ui.bookings.sellingStopped"));
+      loadData(pagination.page);
+    } catch {
+      showFeedback("error", t(failedKey));
+    } finally {
+      setSellingSlotId(null);
+    }
+  }
   async function saveSchedule() {
     if (!isOutletManager || !vendorId || !selectedScheduleOutlet) return;
+    const exceptionDates = exceptions.map((exception) => exception.date);
+    const dateProblem = exceptionDates.some((date) => !date)
+      ? t("ui.bookings.exceptionDateMissing")
+      : new Set(exceptionDates).size !== exceptionDates.length
+        ? t("ui.bookings.exceptionDateTwice")
+        : "";
+    const problem = dateProblem || ([...Object.values(scheduleDraft), ...exceptions].some(hasNoLength) ? t("ui.bookings.sameOpenClose") : "");
+    if (problem) {
+      setError(problem);
+      showFeedback("error", problem);
+      return;
+    }
     setSavingSchedule(true);
     setSaveMessage("");
+    setClosedDayWarning("");
     setError("");
     const operatingHours: OperatingHours = { ...scheduleDraft };
     exceptions
@@ -619,14 +666,18 @@ export default function VendorBookingsPage() {
         },
       );
       const payload = await response.json();
-      if (!response.ok)
-        throw new Error(
-          payload.error?.message || t("ui.bookings.saveHoursFailed"),
-        );
+      if (!response.ok) {
+        setError(t("ui.bookings.saveHoursFailed"));
+        showFeedback("error", t("ui.bookings.saveHoursFailed"));
+        return;
+      }
       const persistedOperatingHours = payload.data?.operating_hours as
         OperatingHours | undefined;
-      if (!persistedOperatingHours)
-        throw new Error(t("ui.bookings.savedHoursMissing"));
+      if (!persistedOperatingHours) {
+        setError(t("ui.bookings.savedHoursMissing"));
+        showFeedback("error", t("ui.bookings.savedHoursMissing"));
+        return;
+      }
       setOutlets((current) =>
         current.map((outlet) =>
           outlet.id === selectedScheduleOutlet.id
@@ -636,13 +687,17 @@ export default function VendorBookingsPage() {
       );
       setSaveMessage(t("ui.bookings.hoursSaved"));
       showFeedback("success", t("ui.bookings.hoursSaved"));
-    } catch (requestError) {
-      const message =
-        requestError instanceof Error
-          ? requestError.message
-          : t("ui.bookings.saveHoursFailed");
-      setError(message);
-      showFeedback("error", message);
+      const openSlots = payload.data?.slotsOnClosedDays as { count: number; dates: string[] } | undefined;
+      setClosedDayWarning(openSlots?.count
+        ? t("ui.bookings.slotsOnClosedDays", {
+          count: openSlots.count,
+          dates: openSlots.dates.map((date) => formatDate(`${date}T12:00:00+08:00`, locale, { timeZone: "Asia/Kuala_Lumpur" })).join(", "),
+        })
+        : "");
+    } catch {
+      // The browser's own wording ("Failed to fetch") says nothing useful to a shop.
+      setError(t("ui.bookings.saveHoursFailed"));
+      showFeedback("error", t("ui.bookings.saveHoursFailed"));
     } finally {
       setSavingSchedule(false);
     }
@@ -669,6 +724,10 @@ export default function VendorBookingsPage() {
   }
   async function applyBatch(action: string) {
     if (!vendorId || batchBusy || checkingIn || loading || filters.q !== debouncedQ) return;
+    if (action === "cancel" && !(await confirm(t("ui.bookings.cancelSlotsConfirm", { count: allFilteredSelected ? pagination.total : selectedIds.length }), {
+      confirmLabel: t("ui.bookings.cancelSelectedSlots"),
+      cancelLabel: t("ui.bookings.keepSlotAction"),
+    }))) return;
     const activeList = listRequest.current;
     setBatchBusy(true);
     setBatchMessage("");
@@ -687,21 +746,23 @@ export default function VendorBookingsPage() {
       });
       const payload = await response.json();
       if (!response.ok) {
-        setError(payload.error?.message || t("ui.common.batchFailed"));
+        setError(t("ui.common.batchFailed"));
         return;
       }
       if (activeList !== listRequest.current) return;
-      setBatchMessage(
+      const summary = (
         payload.data?.skipped
-          ? t("ui.bookings.batchSummarySkipped", {
+          ? t(action === "cancel" ? "ui.bookings.slotsCancelledSkipped" : "ui.bookings.batchSummarySkipped", {
               updated: payload.data.updated,
               skipped: payload.data.skipped,
             })
           : t("ui.bookings.batchSummary", {
               count: payload.data?.updated || 0,
               entity: t(`ui.bookings.entities.${entity}`),
-            }),
+            })
       );
+      setBatchMessage(summary);
+      showFeedback(payload.data?.updated ? "success" : "info", summary);
       setSelectedIds([]);
       setAllFilteredSelected(false);
       await loadData(1);
@@ -729,6 +790,7 @@ export default function VendorBookingsPage() {
     if (tab === "operating-hours" && outletId) setScheduleOutletId(outletId);
   }
 
+  const hasFilters = Object.values(filters).some(Boolean);
   const showOutletColumn = outlets.length > 1;
   const reservationGridClass = showOutletColumn
     ? "xl:grid-cols-[28px_minmax(145px,1.1fr)_minmax(170px,1.5fr)_minmax(105px,0.9fr)_108px_108px_120px]"
@@ -755,17 +817,17 @@ export default function VendorBookingsPage() {
           {tab === "reservations" && (
             <VendorExportMenu
               label={t("actions.export")}
-              disabled={loading || bookings.length === 0}
+              disabled={loading || exporting || bookings.length === 0}
               options={[
                 {
                   key: "readable",
                   label: t("actions.exportReadableCsv"),
-                  onSelect: handleExportReadableBookings,
+                  onSelect: () => void exportAllBookings(handleExportReadableBookings),
                 },
                 {
                   key: "raw",
                   label: t("actions.exportCsv"),
-                  onSelect: handleExportBookings,
+                  onSelect: () => void exportAllBookings(handleExportBookings),
                 },
               ]}
             />
@@ -861,6 +923,7 @@ export default function VendorBookingsPage() {
               options: [
                 { value: "", label: t("ui.bookings.allBookings"), count: (stats.confirmed || 0) + (stats.in_use || 0) + (stats.checked_in || 0) + (stats.cancelled || 0) },
                 { value: "confirmed", label: t("ui.status.confirmed"), count: stats.confirmed || 0 },
+                { value: "in_use", label: t("ui.status.in_use"), count: stats.in_use || 0 },
                 { value: "checked_in", label: t("ui.status.checked_in"), count: stats.checked_in || 0 },
                 { value: "cancelled", label: t("ui.status.cancelled"), count: stats.cancelled || 0 },
               ],
@@ -886,6 +949,7 @@ export default function VendorBookingsPage() {
                 options={[
                   { value: "", label: t("ui.bookings.allBookings") },
                   { value: "confirmed", label: t("ui.status.confirmed") },
+                  { value: "in_use", label: t("ui.status.in_use") },
                   { value: "checked_in", label: t("ui.status.checked_in") },
                   { value: "cancelled", label: t("ui.status.cancelled") },
                 ]}
@@ -945,14 +1009,14 @@ export default function VendorBookingsPage() {
             </div>
           ) : bookings.length === 0 ? (
             <div className="px-6 py-16 text-center text-sm text-muted-foreground">
-              <p>{t("ui.bookings.noMatches")}</p>
-              <button
+              <p>{t(hasFilters ? "ui.bookings.noMatches" : "ui.bookings.noReservationsYet")}</p>
+              {hasFilters && <button
                 type="button"
                 onClick={clearFilters}
                 className="mt-2 text-xs font-semibold text-primary hover:underline"
               >
                 {t("ui.common.clearFilters")}
-              </button>
+              </button>}
             </div>
           ) : (() => {
             const pageIds = bookings.map((booking) => booking.id);
@@ -984,8 +1048,8 @@ export default function VendorBookingsPage() {
                     booking.slot?.outlets,
                   );
                   const quantity = booking.orderItem?.quantity || 1;
-                  const guests = quantity === 1 ? t("ui.bookings.guest") : t("ui.bookings.guests");
-                  const startsAt = booking.slot?.starts_at;
+                  const guests = t(quantity === 1 ? "ui.bookings.oneGuest" : "ui.bookings.guestCount", { count: quantity });
+                  const startsAt = booking.slot?.starts_at ?? booking.orderItem?.slot_starts_at ?? undefined;
                   const stay = startsAt && booking.orderItem?.products?.categories?.slug === "accommodation"
                     ? formatStayRange(startsAt, booking.orderItem?.nights ?? 1)
                     : null;
@@ -1087,7 +1151,7 @@ export default function VendorBookingsPage() {
                     >
                       <div className="flex items-center gap-2.5 rounded-xl bg-[var(--vp-soft,#f3f4f6)] p-2.5 dark:bg-white/[0.04]">
                         <CompactThumbnail
-                          src={productImageUrl(booking.slot?.products?.cover_url)}
+                          src={productImageUrl(booking.slot?.products?.cover_url ?? booking.orderItem?.products?.cover_url)}
                           alt={productTitle}
                           kind="experience"
                           size="sm"
@@ -1095,7 +1159,7 @@ export default function VendorBookingsPage() {
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-medium text-foreground">{productTitle}</p>
                           <p className="mt-0.5 text-xs tabular-nums text-muted-foreground">
-                            {stay || dateLabel(startsAt, locale, t("ui.bookings.noTime"))} · {quantity} {guests.toLowerCase()}
+                            {stay || dateLabel(startsAt, locale, t("ui.bookings.noTime"))} · {guests}
                           </p>
                           {showOutletColumn && bookingOutlet?.name && (
                             <p className="mt-0.5 truncate text-xs text-muted-foreground">
@@ -1135,8 +1199,8 @@ export default function VendorBookingsPage() {
                       booking.slot?.outlets,
                     );
                     const quantity = booking.orderItem?.quantity || 1;
-                    const guests = quantity === 1 ? t("ui.bookings.guest") : t("ui.bookings.guests");
-                    const startsAt = booking.slot?.starts_at;
+                    const guests = t(quantity === 1 ? "ui.bookings.oneGuest" : "ui.bookings.guestCount", { count: quantity });
+                    const startsAt = booking.slot?.starts_at ?? booking.orderItem?.slot_starts_at ?? undefined;
                     const stay = startsAt && booking.orderItem?.products?.categories?.slug === "accommodation"
                       ? formatStayRange(startsAt, booking.orderItem?.nights ?? 1)
                       : null;
@@ -1197,7 +1261,7 @@ export default function VendorBookingsPage() {
                         <div className="flex min-w-0 items-center gap-3">
                           <CompactThumbnail
                             src={productImageUrl(
-                              booking.slot?.products?.cover_url,
+                              booking.slot?.products?.cover_url ?? booking.orderItem?.products?.cover_url,
                             )}
                             alt={
                               booking.slot?.products?.name ||
@@ -1216,7 +1280,7 @@ export default function VendorBookingsPage() {
                               {stay || dateLabel(startsAt, locale, t("ui.bookings.noTime"))}
                             </p>
                             <p className="mt-1 hidden text-xs text-muted-foreground xl:block">
-                              {quantity} {guests.toLowerCase()}
+                              {guests}
                             </p>
                           </div>
                         </div>
@@ -1249,7 +1313,7 @@ export default function VendorBookingsPage() {
                               : t("ui.bookings.freeToExplore")}
                           </p>
                           <p className="mt-0.5 text-xs text-muted-foreground xl:hidden">
-                            {quantity} {guests.toLowerCase()}
+                            {guests}
                           </p>
                         </div>
                         <div>
@@ -1323,6 +1387,7 @@ export default function VendorBookingsPage() {
           saveSchedule={saveSchedule}
           savingSchedule={savingSchedule}
           saveMessage={saveMessage}
+          closedDayWarning={closedDayWarning}
           setScheduleOutletId={(id) => {
             setScheduleOutletId(id);
             setFilters((current) => ({
@@ -1337,6 +1402,8 @@ export default function VendorBookingsPage() {
           setSelectedIds={setSelectedIds}
           toggleSelected={toggleSelected}
           cancelSlot={cancelSlot}
+          changeSelling={changeSelling}
+          sellingSlotId={sellingSlotId}
           pagination={pagination}
           loadData={loadData}
         />
@@ -1351,6 +1418,8 @@ export default function VendorBookingsPage() {
               vendorId={vendorId}
               outlets={outlets}
               products={products}
+              initialProductId={filters.productId || undefined}
+              canSetPrice={isVendorOwner && !isOutletManager}
               onSuccess={() => {
                 setShowSlotForm(false);
                 if (tab === "operating-hours") void loadData(1);
@@ -1411,7 +1480,7 @@ export default function VendorBookingsPage() {
           <div className="space-y-4 text-sm">
             <div className="flex items-center gap-4 border-b border-border pb-5">
               <CompactThumbnail
-                src={productImageUrl(selectedBooking.slot?.products?.cover_url)}
+                src={productImageUrl(selectedBooking.slot?.products?.cover_url ?? selectedBooking.orderItem?.products?.cover_url)}
                 alt={
                   selectedBooking.slot?.products?.name ||
                   selectedBooking.orderItem?.product_name ||
@@ -1426,9 +1495,9 @@ export default function VendorBookingsPage() {
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {selectedBooking.slot?.starts_at && selectedBooking.orderItem?.products?.categories?.slug === "accommodation" ? formatStayRange(selectedBooking.slot.starts_at, selectedBooking.orderItem?.nights ?? 1) : <>
-                    {dateLabel(selectedBooking.slot?.starts_at, locale, t("ui.bookings.noDate"))}{" "}–{" "}
+                    {dateLabel(selectedBooking.slot?.starts_at ?? selectedBooking.orderItem?.slot_starts_at ?? undefined, locale, t("ui.bookings.noDate"))}
                     {selectedBooking.slot?.ends_at
-                      ? new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(new Date(selectedBooking.slot.ends_at))
+                      ? ` – ${new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(new Date(selectedBooking.slot.ends_at))}`
                       : ""}
                   </>}
                 </p>
@@ -1494,6 +1563,7 @@ interface OperatingHoursPanelProps {
   saveSchedule: () => void;
   savingSchedule: boolean;
   saveMessage: string;
+  closedDayWarning: string;
   setScheduleOutletId: (id: string) => void;
   slots: Slot[];
   loading: boolean;
@@ -1501,6 +1571,8 @@ interface OperatingHoursPanelProps {
   setSelectedIds: React.Dispatch<React.SetStateAction<string[]>>;
   toggleSelected: (id: string) => void;
   cancelSlot: (id: string) => void;
+  changeSelling: (slot: Slot) => void;
+  sellingSlotId: string | null;
   pagination: Pagination;
   loadData: (page?: number) => void;
 }
@@ -1515,8 +1587,24 @@ interface WeeklyOperatingHoursRowProps {
     closed: string;
     opensAt: string;
     closesAt: string;
+    nextDay: string;
   };
   onChange: (patch: Partial<DaySchedule>) => void;
+}
+
+/** Closing at or before the opening time means the outlet stays open past midnight. */
+function closesNextDay(value: DaySchedule) {
+  return (value.close || "18:00") <= (value.open || "09:00");
+}
+
+function isFullDay(value: DaySchedule) {
+  return value.open === "00:00" && value.close === "00:00";
+}
+
+/** 00:00 to 00:00 is a full day; any other equal pair is a typing mistake. */
+function hasNoLength(value: DaySchedule) {
+  const open = value.open || "09:00";
+  return !value.closed && open === (value.close || "18:00") && open !== "00:00";
 }
 
 function WeeklyOperatingHoursRow({
@@ -1571,7 +1659,7 @@ function WeeklyOperatingHoursRow({
           –
         </span>
         <label
-          className={`min-w-0 flex-1 rounded-xl border px-2 ${isOpen ? "border-input bg-card dark:border-border dark:bg-background" : "border-border/60 bg-muted/40"}`}
+          className={`flex min-w-0 flex-1 items-center rounded-xl border px-2 ${isOpen ? "border-input bg-card dark:border-border dark:bg-background" : "border-border/60 bg-muted/40"}`}
         >
           <span className="sr-only">{labels.closesAt}</span>
           <input
@@ -1581,6 +1669,7 @@ function WeeklyOperatingHoursRow({
             onChange={(event) => onChange({ close: event.target.value })}
             className="h-9 min-w-0 w-full bg-transparent px-1 text-sm font-semibold tabular-nums text-foreground outline-none disabled:cursor-not-allowed disabled:text-muted-foreground"
           />
+          {isOpen && closesNextDay(value) && <span className="shrink-0 whitespace-nowrap text-[11px] font-semibold text-amber-700 dark:text-amber-300">{labels.nextDay}</span>}
         </label>
       </div>
     </div>
@@ -1601,6 +1690,7 @@ function OperatingHoursPanel({
   saveSchedule,
   savingSchedule,
   saveMessage,
+  closedDayWarning,
   setScheduleOutletId,
   slots,
   loading,
@@ -1608,6 +1698,8 @@ function OperatingHoursPanel({
   setSelectedIds,
   toggleSelected,
   cancelSlot,
+  changeSelling,
+  sellingSlotId,
   pagination,
   loadData,
 }: OperatingHoursPanelProps) {
@@ -1657,7 +1749,7 @@ function OperatingHoursPanel({
     });
   }
   const slotGridClass = outlets.length > 1
-    ? "xl:grid-cols-[32px_minmax(220px,1.5fr)_minmax(130px,0.8fr)_144px_112px_90px]"
+    ? "xl:grid-cols-[32px_minmax(180px,1.5fr)_minmax(110px,0.8fr)_124px_104px_90px]"
     : "xl:grid-cols-[32px_minmax(240px,1.8fr)_144px_112px_90px]";
 
   return (
@@ -1827,7 +1919,9 @@ function OperatingHoursPanel({
                     >
                       {group.value.closed
                         ? t("ui.bookings.closed")
-                        : `${group.value.open || "09:00"} – ${group.value.close || "18:00"}`}
+                        : isFullDay(group.value)
+                          ? t("ui.bookings.openAllDay")
+                          : `${group.value.open || "09:00"} – ${group.value.close || "18:00"}`}
                     </span>
                   </div>
                 ))}
@@ -1864,6 +1958,7 @@ function OperatingHoursPanel({
                       closed: t("ui.bookings.closed"),
                       opensAt: t("ui.bookings.opensAt"),
                       closesAt: t("ui.bookings.closesAt"),
+                      nextDay: t(isFullDay(value) ? "ui.bookings.openAllDay" : "ui.bookings.closesNextDay"),
                     }}
                     onChange={(patch) =>
                       setScheduleDraft((current) => ({
@@ -1879,6 +1974,11 @@ function OperatingHoursPanel({
           {saveMessage && (
             <p className="mt-3 text-xs font-semibold text-primary">
               {saveMessage}
+            </p>
+          )}
+          {closedDayWarning && (
+            <p role="alert" className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-xs font-semibold leading-5 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+              {closedDayWarning}
             </p>
           )}
         </section>
@@ -2055,6 +2155,7 @@ function OperatingHoursPanel({
                       </label>
                       <label className="text-xs font-semibold text-muted-foreground">
                         {t("ui.bookings.closesAt")}
+                        {closesNextDay(exception) && <span className="ml-1.5 text-amber-700 dark:text-amber-300">{t(isFullDay(exception) ? "ui.bookings.openAllDay" : "ui.bookings.closesNextDay")}</span>}
                         <input
                           type="time"
                           disabled={!canEdit}
@@ -2155,7 +2256,9 @@ function OperatingHoursPanel({
                 <div data-mobile-slot-list className="grid gap-3 py-3 sm:grid-cols-2 xl:hidden">
                   {slots.map((slot) => {
                     const displayStatus = getSlotDisplayStatus(slot);
-                    const canCancel = slot.booked === 0 && displayStatus === "available";
+                    const canCancel = slot.booked === 0 && (displayStatus === "available" || (slot.capacity_before_stop != null && displayStatus === "full"));
+                    const isStopped = slot.capacity_before_stop != null && displayStatus === "full";
+                      const canStopSelling = isStopped || (slot.booked > 0 && displayStatus === "available");
                     const isSelected = selectedIds.includes(slot.id);
                     return (
                       <VendorMobileRecordCard
@@ -2183,7 +2286,7 @@ function OperatingHoursPanel({
                                 </p>
                               )}
                             </div>
-                            <StatusBadge status={displayStatus} />
+                            <StatusBadge status={isStopped ? "sales_stopped" : displayStatus} />
                           </div>
                         }
                         footer={
@@ -2191,9 +2294,19 @@ function OperatingHoursPanel({
                             <div className="text-xs text-muted-foreground">
                               <span>{t("ui.bookings.bookedCapacity")}</span>{" "}
                               <span className="font-semibold tabular-nums text-foreground">
-                                {slot.booked}/{slot.capacity}
+                                {slot.booked}/{slot.capacity_before_stop ?? slot.capacity}
                               </span>
                             </div>
+                            {canStopSelling && (
+                              <button
+                                type="button"
+                                onClick={() => changeSelling(slot)}
+                                disabled={sellingSlotId === slot.id}
+                                className="cursor-pointer whitespace-nowrap text-xs font-semibold text-primary hover:underline disabled:cursor-wait disabled:opacity-50"
+                              >
+                                {t(isStopped ? "ui.bookings.resumeSelling" : "ui.bookings.stopSelling")}
+                              </button>
+                            )}
                             {canCancel && (
                               <button
                                 type="button"
@@ -2235,8 +2348,9 @@ function OperatingHoursPanel({
                   <div className="divide-y divide-border">
                     {slots.map((slot) => {
                       const displayStatus = getSlotDisplayStatus(slot);
-                      const canCancel =
-                        slot.booked === 0 && displayStatus === "available";
+                      const canCancel = slot.booked === 0 && (displayStatus === "available" || (slot.capacity_before_stop != null && displayStatus === "full"));
+                      const isStopped = slot.capacity_before_stop != null && displayStatus === "full";
+                      const canStopSelling = isStopped || (slot.booked > 0 && displayStatus === "available");
                       return (
                         <article
                           key={slot.id}
@@ -2254,7 +2368,7 @@ function OperatingHoursPanel({
                             <p className="truncate font-semibold text-foreground">
                               {slot.products?.name || t("ui.bookings.experience")}
                             </p>
-                            <p className="mt-1 whitespace-nowrap text-xs text-muted-foreground">
+                            <p className="mt-1 break-words text-xs text-muted-foreground">
                               {t("strictMigration.bookingReference", {
                                 date: dateLabel(
                                   slot.starts_at,
@@ -2277,13 +2391,23 @@ function OperatingHoursPanel({
                           )}
                           <div>
                             <p className="text-sm font-semibold tabular-nums text-foreground">
-                              {slot.booked}/{slot.capacity}
+                              {slot.booked}/{slot.capacity_before_stop ?? slot.capacity}
                             </p>
                           </div>
                           <div>
-                            <StatusBadge status={displayStatus} />
+                            <StatusBadge status={isStopped ? "sales_stopped" : displayStatus} />
                           </div>
-                          <div className="flex justify-end">
+                          <div className="flex justify-end gap-3">
+                            {canStopSelling && (
+                              <button
+                                type="button"
+                                onClick={() => changeSelling(slot)}
+                                disabled={sellingSlotId === slot.id}
+                                className="cursor-pointer whitespace-nowrap text-xs font-semibold text-primary hover:underline disabled:cursor-wait disabled:opacity-50"
+                              >
+                                {t(isStopped ? "ui.bookings.resumeSelling" : "ui.bookings.stopSelling")}
+                              </button>
+                            )}
                             {canCancel && (
                               <button
                                 type="button"

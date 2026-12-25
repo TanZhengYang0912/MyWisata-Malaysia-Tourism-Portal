@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { resolveCartLinePrice, canMergeCartItemLines, canTransition, cartItemKey, cartTotals, haversineKm, validateVoucher, voucherDiscount } from "../helpers";
-import type { Activity, Voucher } from "../types";
+import { resolveCartLinePrice, canMergeCartItemLines, canTransition, cartItemKey, cartTotals, haversineKm, unitPrice, validateVoucher, voucherDiscount, bogoFreeQuantity } from "../helpers";
+import type { Activity, PriceRule, Voucher } from "../types";
 
 const activity: Activity = {
   id: "a1", outletId: "o1", name: "Test Activity", category: "Food & Dining",
@@ -27,6 +27,12 @@ describe("validateVoucher", () => {
     expect(voucherDiscount({ ...base, type: "fixed", value: -5 }, 20)).toBe(0);
     expect(validateVoucher({ ...base, type: "bogo", buyQuantity: -1, freeQuantity: 1 }, 20, now).ok).toBe(false);
   });
+
+  it.each([[1, 1, 1, 0], [1, 1, 2, 1], [1, 1, 3, 1], [2, 1, 2, 0], [2, 1, 3, 1], [2, 1, 6, 2], [3, 2, 9, 2], [3, 2, 10, 4]])(
+    "buy %i get %i with %i in the cart gives %i free", (buy, free, quantity, expected) => {
+      expect(bogoFreeQuantity(quantity, buy, free)).toBe(expected);
+    },
+  );
 
   it("accepts a valid voucher", () => {
     expect(validateVoucher(base, 100, now)).toEqual({ ok: true });
@@ -303,5 +309,34 @@ describe("cart line merging", () => {
     const ordinary = { activityId: "food", variantId: "v", slotId: undefined, outletId: "shop", qty: 1 };
     expect(canMergeCartItemLines(ordinary, { ...ordinary, qty: 2 })).toBe(true);
     expect(canMergeCartItemLines(ordinary, { ...ordinary, stayDetails: stay.stayDetails })).toBe(false);
+  });
+});
+
+describe("price rules agree with checkout", () => {
+  const rule = (id: string, values: Partial<PriceRule>): PriceRule => ({ id, productId: "a1", ruleType: "tiered", priority: 0, isActive: true, ...values });
+
+  it("rounds half a sen up on the unit before the quantity", () => {
+    const priced = { ...activity, price: 12.55, priceRules: [rule("r", { multiplier: 1.1 })] };
+    expect(unitPrice(priced, "none", 3)).toBe(13.81);
+    // 8.35 x 1.1 = 9.185, which binary floating point holds as slightly less.
+    expect(unitPrice({ ...priced, price: 8.35 }, "none", 1)).toBe(9.19);
+  });
+
+  it("prefers the larger group, then the newest rule, when priorities are equal", () => {
+    const five = rule("five", { minQuantity: 5, fixedAmount: 10 });
+    const ten = rule("ten", { minQuantity: 10, fixedAmount: 8 });
+    expect(unitPrice({ ...activity, priceRules: [five, ten] }, "none", 12)).toBe(8);
+    expect(unitPrice({ ...activity, priceRules: [ten, five] }, "none", 12)).toBe(8);
+    expect(unitPrice({ ...activity, priceRules: [five, ten] }, "none", 6)).toBe(10);
+    const older = rule("older", { fixedAmount: 3, createdAt: "2026-01-01T00:00:00+00:00" });
+    const newer = rule("newer", { fixedAmount: 4, createdAt: "2026-02-01T00:00:00+00:00" });
+    expect(unitPrice({ ...activity, priceRules: [older, newer] }, "none", 1)).toBe(4);
+  });
+
+  it("uses a rule only at the outlet that set it", () => {
+    const half = rule("half", { multiplier: 0.5, outletId: "macalister" });
+    const shared = { ...activity, price: 15.5, priceRules: [half] };
+    expect(unitPrice({ ...shared, outletId: "macalister" }, "none", 2)).toBe(7.75);
+    expect(unitPrice({ ...shared, outletId: "burma" }, "none", 2)).toBe(15.5);
   });
 });

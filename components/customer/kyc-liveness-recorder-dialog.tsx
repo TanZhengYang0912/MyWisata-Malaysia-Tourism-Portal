@@ -51,7 +51,21 @@ type RecorderError =
   | "recording_failed"
   | "too_short"
   | "too_large"
-  | "upload_failed";
+  | "upload_failed"
+  | "rate_limited"
+  | "challenge_expired"
+  | "already_submitted";
+
+/** Server answers a person can act on; everything else keeps the general message. */
+const SERVER_ERRORS: Partial<Record<string, RecorderError>> = {
+  RATE_LIMITED: "rate_limited",
+  ACTIVE_SUBMISSION_EXISTS: "already_submitted",
+  LIVENESS_CHALLENGE_EXPIRED: "challenge_expired",
+  LIVENESS_CHALLENGE_USED: "challenge_expired",
+  LIVENESS_CHALLENGE_NOT_FOUND: "challenge_expired",
+  VIDEO_TOO_LARGE: "too_large",
+  INVALID_VIDEO_DURATION: "too_short",
+};
 
 export function KycLivenessRecorderDialog({
   open,
@@ -86,7 +100,6 @@ export function KycLivenessRecorderDialog({
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<RecorderError | null>(null);
-  const [serverError, setServerError] = useState<string | null>(null);
 
   const clearTimers = useCallback(() => {
     if (autoStopTimerRef.current !== null) {
@@ -125,7 +138,6 @@ export function KycLivenessRecorderDialog({
     setChallengeLoading(true);
     if (!options?.preserveError) {
       setError(null);
-      setServerError(null);
     }
     try {
       const response = await fetch("/api/kyc/liveness/challenge", {
@@ -136,8 +148,7 @@ export function KycLivenessRecorderDialog({
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok || !body.data?.challengeId || !Array.isArray(body.data?.promptSteps)) {
-        setServerError(body.error?.message ?? null);
-        setError("challenge_failed");
+        setError(SERVER_ERRORS[body.error?.code] ?? "challenge_failed");
         setChallenge(null);
         return;
       }
@@ -226,7 +237,6 @@ export function KycLivenessRecorderDialog({
     const stream = streamRef.current;
     if (!stream || !challenge || recording) return;
     setError(null);
-    setServerError(null);
     clearPreview();
     chunksRef.current = [];
     const chosenMime = pickSupportedRecorderMimeType(
@@ -303,7 +313,6 @@ export function KycLivenessRecorderDialog({
     if (!challenge || !recordedBlob || uploading) return;
     setUploading(true);
     setError(null);
-    setServerError(null);
     try {
       const extension = recordedBlob.mimeType === "video/mp4" ? "mp4" : "webm";
       const file = new File([recordedBlob.blob], `liveness.${extension}`, { type: recordedBlob.mimeType });
@@ -318,9 +327,9 @@ export function KycLivenessRecorderDialog({
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok || !body.data?.challengeId) {
-        setServerError(body.error?.message ?? null);
-        setError("upload_failed");
-        if (body.error?.code === "LIVENESS_CHALLENGE_EXPIRED" || body.error?.code === "LIVENESS_CHALLENGE_USED") {
+        const reason = SERVER_ERRORS[body.error?.code] ?? "upload_failed";
+        setError(reason);
+        if (reason === "challenge_expired") {
           clearPreview();
           void loadChallenge(true, { preserveError: true });
         }
@@ -348,7 +357,6 @@ export function KycLivenessRecorderDialog({
   function retake() {
     clearPreview();
     setError(null);
-    setServerError(null);
     void liveVideoRef.current?.play().catch(() => undefined);
   }
 
@@ -443,7 +451,7 @@ export function KycLivenessRecorderDialog({
 
         {error && !["unsupported", "permission_denied", "not_found", "startup_failed"].includes(error) && (
           <p role="alert" className="text-xs text-destructive">
-            {serverError ?? t(`ui.kyc.liveness.errors.${error}`)}
+            {t(`ui.kyc.liveness.errors.${error}`)}
           </p>
         )}
 

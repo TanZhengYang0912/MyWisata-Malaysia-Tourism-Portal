@@ -5,7 +5,7 @@ vi.mock('@/lib/vendor-authorization', () => ({ authorizeVendor: mocks.authorizeV
 
 import { PATCH } from '../route';
 
-type Slot = { id: string; booked: number; capacity: number; status: string };
+type Slot = { id: string; booked: number; capacity: number; status: string; capacity_before_stop?: number | null };
 
 function setup(existing: Slot, written: unknown = { id: existing.id }) {
   const read = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(), maybeSingle: vi.fn().mockResolvedValue({ data: existing, error: null }) };
@@ -29,6 +29,24 @@ describe('PATCH vendor slot', () => {
     const write = setup({ id: 'slot', ...existing });
     expect((await patch(body)).status).toBe(200);
     expect(write.update).toHaveBeenCalledWith(expected);
+  });
+
+  it.each([
+    ['stops selling and remembers the capacity', { booked: 2, capacity: 8, status: 'available', capacity_before_stop: null }, false, { capacity: 2, capacity_before_stop: 8, status: 'full' }],
+    ['sells the free places again', { booked: 2, capacity: 2, status: 'full', capacity_before_stop: 8 }, true, { capacity: 8, capacity_before_stop: null, status: 'available' }],
+    ['stays full when every place is taken', { booked: 8, capacity: 8, status: 'full', capacity_before_stop: 8 }, true, { capacity: 8, capacity_before_stop: null, status: 'full' }],
+  ])('%s', async (_name, existing, onSale, expected) => {
+    const write = setup({ id: 'slot', ...existing });
+    expect((await patch({ onSale })).status).toBe(200);
+    expect(write.update).toHaveBeenCalledWith(expected);
+    expect(write.eq).toHaveBeenCalledWith('booked', existing.booked);
+  });
+
+  it('changes nothing when selling is already in the asked state, and refuses mixed changes', async () => {
+    const write = setup({ id: 'slot', booked: 2, capacity: 8, status: 'available', capacity_before_stop: null });
+    expect((await patch({ onSale: true })).status).toBe(200);
+    expect(write.update).not.toHaveBeenCalled();
+    expect((await patch({ onSale: false, capacity: 4 })).status).toBe(422);
   });
 
   it('refuses to settle the status when a booking lands in between', async () => {

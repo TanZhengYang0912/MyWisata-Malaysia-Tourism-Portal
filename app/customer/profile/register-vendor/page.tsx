@@ -36,13 +36,20 @@ export default async function RegisterVendorPage() {
         ? t('ui.profile.singleAccountPendingNote')
         : null;
 
+    // RLS lets the owner read only their own review record.
+    const { data: review } = vendor.status === 'pending' || vendor.status === 'rejected'
+      ? await supabase.from('vendor_onboarding_profiles').select('status,review_note').eq('vendor_id', vendor.id).maybeSingle()
+      : { data: null };
+    const needsInformation = vendor.status === 'pending' && review?.status === 'needs_information';
+    const reviewNote = needsInformation || vendor.status === 'rejected' ? review?.review_note?.trim() : null;
+
     return (
       <>
         {vendor.status === 'approved' && <ApprovedVendorRoleSync />}
         <CustomerPageTitle
           eyebrow={t('ui.profile.vendorApplication')}
           title={vendor.name}
-          description={t(`ui.profile.vendorStatus.${vendor.status}`)}
+          description={t(`ui.profile.vendorStatus.${needsInformation && !isEventVendor ? 'needs_information' : vendor.status}`)}
           icon={<Store size={14} />}
         />
         <CustomerPageShell wide className="pt-0 sm:pt-0">
@@ -52,7 +59,7 @@ export default async function RegisterVendorPage() {
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/15 bg-primary/[0.06] px-3 py-1 text-xs font-semibold text-primary">
                     <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
-                    {t(`ui.profile.vendorStatusLabel.${vendor.status}`)}
+                    {t(`ui.profile.vendorStatusLabel.${needsInformation ? 'needs_information' : vendor.status}`)}
                   </span>
                 </div>
                 {vendor.status === 'approved' && (
@@ -64,6 +71,12 @@ export default async function RegisterVendorPage() {
                   </Link>
                 )}
               </div>
+              {reviewNote && (
+                <div role="status" className="mt-4 rounded-xl bg-amber-50/90 px-4 py-3 text-sm leading-relaxed text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
+                  <p className="font-semibold">{t('ui.profile.vendorReviewNote')}</p>
+                  <p className="mt-1 whitespace-pre-line break-words">{reviewNote}</p>
+                </div>
+              )}
               {accountNote && (
                 <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
                   {accountNote}

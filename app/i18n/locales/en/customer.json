@@ -265,6 +265,11 @@
           "title": "Affiliate features are unavailable",
           "description": "Vendor owners and outlet managers cannot participate in customer affiliate earnings on the same account.",
           "cta": "Close"
+        },
+        "ENTITLEMENT_DENIED": {
+          "title": "Action unavailable on this account",
+          "description": "Your account cannot use this feature at the moment. Contact support@mylawatan.my if you need help.",
+          "cta": "Close"
         }
       }
     },
@@ -429,7 +434,7 @@
         "after-21:00": "After 9:00 PM"
       },
       "secondGuestName": "Second guest's name (optional)",
-      "specialRequest": "Special requests (optional)",
+      "specialRequest": "Special requests",
       "continueToPayment": "Continue to Payment",
       "editDetails": "Edit Details",
       "nameOnId": "Full name (as on IC or passport)",
@@ -438,7 +443,9 @@
       "checkInFrom": "From {{time}}",
       "checkOutBy": "By {{time}}",
       "roomsCount_one": "{{count}} room",
-      "roomsCount_other": "{{count}} rooms"
+      "roomsCount_other": "{{count}} rooms",
+      "roomsLeft_one": "{{count}} room left",
+      "roomsLeft_other": "{{count}} rooms left"
     },
     "labels": {
       "all": "All",
@@ -757,8 +764,11 @@
       "noDistrictDirectMukim": "No district — state goes straight to mukim",
       "southChinaSeaScale": "SOUTH CHINA SEA · NOT TO SCALE",
       "openStateListings": "Open {{name}}, {{count}} listings",
+      "openStateListings_one": "Open {{name}}, {{count}} listing",
       "listingCount": "{{count}} listings",
+      "listingCount_one": "{{count}} listing",
       "districtListings": "{{name}}, {{count}} listings",
+      "districtListings_one": "{{name}}, {{count}} listing",
       "outlet": "Outlet",
       "placesHere": "{{count}} places here",
       "hasListings": "Has listings",
@@ -900,7 +910,7 @@
       "previewHint": "Hover for a quick preview · click for details",
       "activeFilters_one": "{{count}} active",
       "activeFilters_other": "{{count}} active",
-      "placesHere_one": "{{count}} places here",
+      "placesHere_one": "{{count}} place here",
       "placesHere_other": "{{count}} places here"
     },
     "guest": {
@@ -918,12 +928,15 @@
       "vendorApplicationDescription": "Apply to list your tours, food, stays, or local experiences. Admin approval is required before anything is visible to travellers.",
       "openVendorDashboard": "Open vendor dashboard",
       "vendorStatus": {
+        "needs_information": "Upload what the admin asked for to continue the review.",
         "pending": "Your application is awaiting admin review.",
         "approved": "Your vendor account has been approved.",
         "rejected": "Your application was not approved.",
         "suspended": "Your vendor account is currently suspended."
       },
+      "vendorReviewNote": "Message from the reviewer",
       "vendorStatusLabel": {
+        "needs_information": "More information needed",
         "pending": "Pending",
         "approved": "Approved",
         "rejected": "Rejected",
@@ -951,7 +964,7 @@
       "savedOn": "Saved {{date}}",
       "removePlace": "Remove {{name}} from saved places",
       "removePlaceShort": "Remove saved place",
-      "placeCount_one": "{{count}} places",
+      "placeCount_one": "{{count}} place",
       "placeCount_other": "{{count}} places",
       "experienceCount_one": "{{count}} item",
       "experienceCount_other": "{{count}} items",
@@ -1037,7 +1050,8 @@
         "showOriginal": "Show original",
         "working": "Translating…",
         "failed": "Couldn't translate",
-        "privacyBlocked": "This message was not sent to AI because it may contain personal information. Remove phone, email, ID, bank, or private-address details, then try again. You can also read the original message without translation."
+        "privacyBlocked": "This message was not sent to AI because it may contain personal information. Remove phone, email, ID, bank, or private-address details, then try again. You can also read the original message without translation.",
+        "retry": "Try again"
       },
       "moreActions": "More chat actions",
       "attachOrder": "Attach an order",
@@ -1094,16 +1108,17 @@
       "paxCount": "{{count}} pax",
       "bookingCount": "{{count}} bookings",
       "itemsOnDay": "{{count}} itinerary items on this day",
+      "itemsOnDay_one": "{{count}} itinerary item on this day",
       "guestsAcrossBookings": "{{guests}} guests across {{bookings}} bookings",
-      "itineraryItems_one": "{{count}} itinerary items",
+      "itineraryItems_one": "{{count}} itinerary item",
       "itineraryItems_other": "{{count}} itinerary items",
       "paxCount_one": "{{count}} pax",
       "paxCount_other": "{{count}} pax",
-      "showMore_one": "Show {{count}} more itinerary items for {{date}}",
+      "showMore_one": "Show {{count}} more itinerary item for {{date}}",
       "showMore_other": "Show {{count}} more itinerary items for {{date}}",
       "more_one": "+{{count}} more",
       "more_other": "+{{count}} more",
-      "bookingCount_one": "{{count}} bookings",
+      "bookingCount_one": "{{count}} booking",
       "bookingCount_other": "{{count}} bookings",
       "scopeEyebrows": {
         "upcoming": "Your itinerary",
@@ -1177,7 +1192,10 @@
       "amenitiesSyncedHint": "Synced from Shop basic info once amenities are saved.",
       "amenitiesAutoHint": "Amenities configured in Shop basic info appear here automatically.",
       "reviewsCount_one": "({{count}} review)",
-      "reviewsCount_other": "({{count}} reviews)"
+      "reviewsCount_other": "({{count}} reviews)",
+      "changeCover": "Change cover",
+      "addCoverPhoto": "Add cover photo",
+      "addShopPhotos": "Add photos from your Shop library"
     },
     "feedback": {
       "openReview": "Read full review by {{author}}",
@@ -1194,11 +1212,12 @@
       "summary": "Recent feedback from verified visitors",
       "count": "{{count}} reviews",
       "showAll": "Show all {{count}} reviews",
-      "showAll_one": "Show all {{count}} reviews",
+      "showAll_one": "Show {{count}} review",
       "showAll_other": "Show all {{count}} reviews",
       "showLess": "Show fewer reviews",
       "allRatings": "All ratings",
       "stars": "{{count}} stars",
+      "stars_one": "{{count}} star",
       "noReviewsForRating": "No reviews found for this rating filter.",
       "loading": "Loading reviews…",
       "guestReviews": "Guest reviews",
@@ -1208,13 +1227,13 @@
       "pages": "Review pages",
       "pageOf": "Page {{page}} of {{total}}",
       "paginationSummary": "{{pageLabel}} · {{reviewCountLabel}}",
-      "count_one": "{{count}} reviews",
+      "count_one": "{{count}} review",
       "count_other": "{{count}} reviews",
-      "allReviews_one": "All {{count}} reviews",
+      "allReviews_one": "All {{count}} review",
       "allReviews_other": "All {{count}} reviews",
       "writeReview": "Write a review",
       "shareExperience": "Share your experience",
-      "rateActivity": "How would you rate this activity?",
+      "rateActivity": "How would you rate it?",
       "selectRating": "Select {{rating}} out of 5 stars",
       "reviewTitle": "Review title",
       "reviewTitlePlaceholder": "Give your review a short title (optional)",
@@ -1224,7 +1243,7 @@
       "submit": "Submit review",
       "submitting": "Submitting…",
       "submitted": "Thanks — your review has been submitted.",
-      "notPurchased": "You can review this activity after completing a purchase.",
+      "notPurchased": "You can write a review after you buy this.",
       "alreadyReviewed": "You have already reviewed this purchase.",
       "reviewStatusLoading": "We are checking your purchase history. Please try again shortly.",
       "reviewRequired": "Choose a star rating before submitting.",
@@ -1287,6 +1306,7 @@
       "personalizedDescription": "Partners selected from experiences that match your travel preferences.",
       "directory": "Vendor directory",
       "approvedVendors": "{{count}} approved vendors",
+      "approvedVendors_one": "{{count}} approved vendor",
       "noVendors": "No approved vendors match these filters.",
       "tryFilters": "Try another category, state or search term.",
       "vendorPages": "Vendor directory pages",
@@ -1328,6 +1348,7 @@
       "slotExpired": "Slot expired",
       "slotUnavailable": "Booking slot unavailable",
       "unavailable": "Unavailable",
+      "outletClosed": "This outlet is closed and is not taking orders right now.",
       "unavailableItem": "{{item}} is unavailable",
       "selectItem": "Select {{item}}",
       "checkingAvailability": "Checking booking availability…",
@@ -1377,6 +1398,7 @@
       "voucherProblem": {
         "minSpend": "Add RM{{amount}} more",
         "noItems": "No matching items selected",
+        "needMore": "Add more of the same item",
         "usedUp": "Fully redeemed",
         "customerLimit": "You have used this voucher",
         "expired": "Expired",
@@ -1385,7 +1407,7 @@
       },
       "voucherCheckFailed": "We couldn't check this voucher. Try again.",
       "searchVouchers": "Search voucher name or code",
-      "buyOneGetOne": "Buy one, get one",
+      "buyOneGetOne": "Buy and get free",
       "discount": "Discount",
       "total": "Total",
       "proceedCheckout": "Proceed to checkout",
@@ -1397,7 +1419,7 @@
       "inStock_other": "{{count}} in stock",
       "selectAll_one": "Select all available ({{count}})",
       "selectAll_other": "Select all available ({{count}})",
-      "seatsLeft_one": "{{count}} seats left",
+      "seatsLeft_one": "{{count}} seat left",
       "seatsLeft_other": "{{count}} seats left"
     },
     "tripBudget": {
@@ -1498,8 +1520,6 @@
       "completeProfile": "Complete profile",
       "newSubmission": "Start new KYC submission",
       "submitDocuments": "Submit KYC documents",
-      "previousRejected": "Previous submission rejected.",
-      "moreInfo": "More information needed.",
       "holderName": "Name on document",
       "passportLatinName": "Passport data-page full name (Latin letters)",
       "cameraGuide": "Align the complete document page inside the guide. Keep all text and the two MRZ lines visible.",
@@ -1590,6 +1610,17 @@
         "other": "We need more information to complete verification. Please review the reviewer note below.",
         "default": "We could not complete verification with this submission. Please review your documents and submit a new one."
       },
+      "submissionNotReceived": "Your application was not received. Please check your details and send it again.",
+      "stillChecking": "We are still checking. Try again in a moment.",
+      "serverErrors": {
+        "rateLimited": "Too many attempts. Please wait a few minutes and try again.",
+        "busy": "Document processing is busy. Your photos are still here. Try again in a moment.",
+        "alreadySubmitted": "You already have an application under review.",
+        "draftChanged": "Your saved draft was changed somewhere else. Reload the page and check it before you submit.",
+        "videoExpired": "Your verification video has expired. Please record it again.",
+        "videoRequired": "Record the verification video before you submit.",
+        "invalidPhoto": "A document photo could not be read. Use a clear JPG, PNG or WebP photo under 5 MB."
+      },
       "liveness": {
         "sectionTitle": "Live video verification",
         "clickRecord": "Click to record live verification video",
@@ -1624,7 +1655,10 @@
           "recording_failed": "Video recording failed. Please try again.",
           "too_short": "Video was too short. Record for at least 2 seconds.",
           "too_large": "Video exceeded the 4 MB limit. Record a shorter 4–5 second clip.",
-          "upload_failed": "Could not upload the verification video. Please try again."
+          "upload_failed": "Could not upload the verification video. Please try again.",
+          "rate_limited": "Too many attempts. Please wait a few minutes and try again.",
+          "challenge_expired": "These prompts have expired. Follow the new ones and record again.",
+          "already_submitted": "You already have an application under review."
         }
       },
       "previewAlt": "Selected {{side}} photo",
@@ -1807,6 +1841,7 @@
       "countryPlaceholder": "e.g. Malaysia",
       "bioPlaceholder": "e.g. I enjoy food and culture.",
       "dateOfBirthRequired": "Choose your date of birth.",
+      "dateOfBirthInvalid": "Enter a real date of birth that is not in the future.",
       "ageYears": "Age: {{age}}",
       "steps": {
         "phone": "Phone",
@@ -1826,7 +1861,15 @@
       "vendorPortalPrompt": "Manage your business",
       "vendorPortalDescription": "Open the Vendor Portal to manage outlets, listings, and orders",
       "eventVendorPortalPrompt": "Manage your event participation",
-      "eventVendorPortalDescription": "Open the Event Vendor Portal to manage stalls and event bookings"
+      "eventVendorPortalDescription": "Open the Event Vendor Portal to manage stalls and event bookings",
+      "saveDetailsFailed": "Could not save your details. Please try again.",
+      "bioReviewUnavailable": "Your text cannot be checked right now. Please try again in a few minutes. Your other details are saved.",
+      "bioRejected": "This text breaks our community guidelines. Write something else.",
+      "bioCooldown": "Too many refused texts. Try again later.",
+      "bioLocked": "Your text can no longer be changed here. Please contact support.",
+      "bioRateLimited": "Too many attempts. Try again in a few minutes.",
+      "detailsSaved": "Details saved.",
+      "photoSaved": "Photo saved."
     },
     "profileLocation": {
       "countrySearchPlaceholder": "Search for a country or region",
@@ -1848,6 +1891,9 @@
       "outOfStock": "This outlet is currently out of stock.",
       "chooseOtherOutlet": "Choose another outlet to continue.",
       "quantityExceedsStock": "Reduce the quantity to the available stock before adding this item.",
+      "alreadyInCart": "You already have {{count}} in your cart and only {{left}} are available.",
+      "alreadyInCart_one": "You already have {{count}} in your cart and only {{left}} are available.",
+      "alreadyInCart_other": "You already have {{count}} in your cart and only {{left}} are available.",
       "stockAvailable": "{{count}} available at this outlet.",
       "stockAvailable_one": "{{count}} available at this outlet.",
       "stockAvailable_other": "{{count}} available at this outlet.",
@@ -1896,7 +1942,8 @@
         "food": "Food & drink",
         "digital": "Digital guide",
         "product": "Local product",
-        "service": "Service"
+        "service": "Service",
+        "other": "Local favourite"
       },
       "photoComingSoon": "Experience photo coming soon",
       "from": "From",
@@ -1954,17 +2001,17 @@
       "locationCount_other": "{{count}} locations",
       "openNowCount_one": "{{count}} open now",
       "openNowCount_other": "{{count}} open now",
-      "publishedExperienceCount_one": "{{count}} published experiences",
+      "publishedExperienceCount_one": "{{count}} published experience",
       "publishedExperienceCount_other": "{{count}} published experiences",
-      "listingCount_one": "{{count}} listings",
+      "listingCount_one": "{{count}} listing",
       "listingCount_other": "{{count}} listings",
-      "travellerReviewCount_one": "{{count}} traveller reviews",
+      "travellerReviewCount_one": "{{count}} traveller review",
       "travellerReviewCount_other": "{{count}} traveller reviews",
-      "publishedListingCount_one": "{{count}} published listings",
+      "publishedListingCount_one": "{{count}} published listing",
       "publishedListingCount_other": "{{count}} published listings",
-      "activeOutletCount_one": "{{count}} active outlets",
+      "activeOutletCount_one": "{{count}} active outlet",
       "activeOutletCount_other": "{{count}} active outlets",
-      "reviewCount_one": "{{count}} reviews",
+      "reviewCount_one": "{{count}} review",
       "reviewCount_other": "{{count}} reviews",
       "eventItems": {
         "eventPartner": "Event vendor",
@@ -2065,7 +2112,8 @@
         "earnings_reverse": "Pending earnings reversed",
         "refund": "Refund",
         "adjustment_credit": "Balance adjustment",
-        "adjustment_debit": "Balance adjustment"
+        "adjustment_debit": "Balance adjustment",
+        "event_promotion_payment": "Event promotion fee"
       },
       "noTransactions": "No transactions yet.",
       "noCompletedTransactions": "No completed transactions yet.",
@@ -2107,7 +2155,9 @@
       "retryStatus": "Please retry the status check.",
       "setupAfterKyc": "Stripe payout setup becomes available after MYLawatan KYC approval.",
       "checkingStripeStatus": "Checking the latest status securely with Stripe.",
-      "setupWhenWithdrawing": "Set this up only when you want to withdraw reward earnings.",
+      "setupWhenWithdrawing": "Set this up only when you want to withdraw your earnings.",
+      "saveBankTitle": "One step left: save your bank account",
+      "saveBankDescription": "Stripe approved your account. Open the withdrawal form and press \"Save Stripe bank account\".",
       "stripePrivacy": "Stripe securely collects your payout bank details and Stripe verification files. MYLawatan does not store those Stripe-hosted details.",
       "setupWithdrawals": "Set up withdrawals",
       "updateDetails": "Update details",
@@ -2169,7 +2219,11 @@
       "setDefaultDestination": "Set as default",
       "removeDestination": "Remove",
       "saveConnectedBank": "Save Stripe bank account",
-      "destinationActionFailed": "Could not update payout destination."
+      "destinationActionFailed": "Could not update payout destination.",
+      "outsideWallet": {
+        "paid": "Paid by card or bank",
+        "returned": "Returned to your card or bank"
+      }
     },
     "profileSecurity": {
       "title": "Account security",
@@ -2292,6 +2346,8 @@
       "moreItems": " +{{count}} more",
       "marketplace": "MYLawatan marketplace",
       "itemCount": "{{count}} items",
+      "itemCount_other": "{{count}} items",
+      "itemCount_one": "{{count}} item",
       "paginationLabel": "Order history pagination",
       "showing": "Showing {{from}}–{{to}} of {{total}} orders",
       "previous": "Previous",
@@ -2320,7 +2376,7 @@
       "refundDetailsRequired": "For “Other”, add at least 5 characters so the team can review your request.",
       "refundPolicyNotice": "Refund requests cover the full order and pause active passes while reviewed by the MYLawatan team within 1-3 business days (subject to vendor policy).",
       "submitRefund": "Submit Refund Request",
-      "taxInvoice": "Tax Invoice & Official Receipt",
+      "taxInvoice": "Order Receipt",
       "issuedTo": "Billed to",
       "merchant": "Merchant / Outlet",
       "receiptNo": "Receipt No.",
@@ -2331,7 +2387,7 @@
       "unitPriceColumn": "Unit Price",
       "amountColumn": "Amount",
       "printNotice": "Computer-generated receipt. No signature is required. For inquiries, contact support@mylawatan.my",
-      "found_one": "{{count}} orders found",
+      "found_one": "{{count}} order found",
       "found_other": "{{count}} orders found",
       "moreItems_one": " +{{count}} more",
       "moreItems_other": " +{{count}} more",
@@ -2353,7 +2409,7 @@
       "emptyTitle": "The menu is being prepared",
       "emptyDescription": "This outlet has not published a sellable item yet. Check back soon for local favourites.",
       "price": "RM{{price}}",
-      "listingCount_one": "{{count}} listings",
+      "listingCount_one": "{{count}} listing",
       "listingCount_other": "{{count}} listings"
     },
     "home": {
@@ -2439,7 +2495,7 @@
       "viewAllDestinations": "View all destinations",
       "destinationCarouselControls": "Destination carousel controls",
       "explorationPrompt": "Choose a destination to start exploring",
-      "swipeDestinations_one": "Swipe to explore all {{count}} states.",
+      "swipeDestinations_one": "Swipe to explore {{count}} state.",
       "swipeDestinations_other": "Swipe to explore all {{count}} states.",
       "eventHero": {
         "openToday": "Open today · {{hours}}",
@@ -2522,7 +2578,7 @@
       "addToTrip": "+ Add to Trip",
       "total": "Total",
       "noPaymentUntilConfirmed": "No payment charged until booking is confirmed.",
-      "reviewCount_one": "{{count}} reviews",
+      "reviewCount_one": "{{count}} review",
       "reviewCount_other": "{{count}} reviews",
       "slotsLeft_one": "{{count}} left",
       "slotsLeft_other": "{{count}} left"
@@ -2570,11 +2626,12 @@
       "sortRatingDesc": "Top Rated",
       "maximumPrice": "Maximum price (MYR)",
       "showMore": "Show {{count}} more experiences",
+      "showMore_one": "Show {{count}} more experience",
       "timeFrom": "Available from",
       "timeTo": "Available until",
       "timeRangeHelp": "Matches outlets open for the full time range.",
       "emptyExperienceFilters": "Try a different combination or clear your filters.",
-      "results_one": "{{count}} results",
+      "results_one": "{{count}} result",
       "results_other": "{{count}} results",
       "moreAroundMalaysia": "More around Malaysia",
       "noEvents": "No events right now.",
@@ -2814,7 +2871,7 @@
       "filterDistance": "Filter nearby businesses by distance",
       "within": "Within",
       "emptyHint": "Try a wider radius or clear the category filter.",
-      "summary_one": "{{count}} businesses within {{radius}} km",
+      "summary_one": "{{count}} business within {{radius}} km",
       "summary_other": "{{count}} businesses within {{radius}} km"
     },
     "malaysiaStates": {
@@ -3224,7 +3281,7 @@
       "browseMap": "Browse the map",
       "buildRoute": "Build a route",
       "savedPlaces": "Saved places",
-      "approvedVendors_one": "{{count}} approved vendors",
+      "approvedVendors_one": "{{count}} approved vendor",
       "approvedVendors_other": "{{count}} approved vendors"
     },
     "myPass": {
@@ -3282,7 +3339,7 @@
         "all": "All",
         "percent": "Percentage",
         "fixed": "Fixed amount",
-        "bogo": "Buy one, get one"
+        "bogo": "Buy and get free"
       },
       "searchLabel": "Search vouchers",
       "searchPlaceholder": "Search platform vouchers",
@@ -3293,6 +3350,15 @@
       "emptyDealsDescription": "Try another type or search term.",
       "loadFailed": "Unable to load vouchers.",
       "claimFailed": "Unable to claim this voucher.",
+      "claimErrors": {
+        "ALREADY_CLAIMED": "You have already claimed this voucher.",
+        "VOUCHER_CLAIM_CLOSED": "This voucher can no longer be claimed.",
+        "VOUCHER_CLAIM_NOT_STARTED": "This voucher cannot be claimed yet.",
+        "VOUCHER_LIMIT_REACHED": "This voucher has been fully claimed.",
+        "VOUCHER_EXPIRED": "This voucher has expired.",
+        "VOUCHER_NOT_CLAIMABLE": "This voucher is not available.",
+        "RATE_LIMITED": "Too many tries. Please wait a minute."
+      },
       "claimSuccess": "Voucher saved to your account.",
       "outletImageAlt": "{{name}} outlet",
       "vendorLogoAlt": "{{name}} logo",
@@ -3351,7 +3417,7 @@
       },
       "remaining_one": "{{count}} redemption left",
       "remaining_other": "{{count}} redemptions left",
-      "productsAvailable_one": "{{count}} products available",
+      "productsAvailable_one": "{{count}} product available",
       "productsAvailable_other": "{{count}} products available",
       "moreProducts_one": "+{{count}} more",
       "moreProducts_other": "+{{count}} more",
@@ -3378,7 +3444,8 @@
       "viewMine": "View my vouchers",
       "title": "Vouchers",
       "searchMine": "Search vouchers or merchants",
-      "resetSearch": "Clear search and filters"
+      "resetSearch": "Clear search and filters",
+      "buyGet": "Buy {{buy}}, get {{free}} free"
     },
     "promotionCampaigns": {
       "locationVendorSummary": "{{locations}} · {{vendors}}",
@@ -3425,7 +3492,7 @@
       "notFound": "This event is no longer available",
       "notFoundDescription": "It may have ended or the campaign is not published. Browse other current and upcoming events.",
       "tryAgainDescription": "Please check your connection and try again.",
-      "upcomingNotice": "This is a preview. Stalls will be visible when the event starts.",
+      "upcomingNotice": "Stalls will be listed here once they are confirmed.",
       "noVendors": "No vendors have been approved for this event yet.",
       "vendorPages": "Event vendor pages",
       "stallNumber": "Stall {{number}}",
@@ -3567,7 +3634,8 @@
       "rail": {
         "eyebrow": "Featured",
         "badge": "Featured",
-        "backToHome": "Back to home"
+        "backToHome": "Back to home",
+        "title": "Shop events"
       }
     },
     "eventPartners": {
@@ -3590,6 +3658,9 @@
       "full": "Full",
       "left_one": "{{count}} left",
       "left_other": "{{count}} left",
+      "maxQuantity": "You can reserve up to {{count}} for this pickup time.",
+      "maxQuantity_one": "You can reserve up to {{count}} for this pickup time.",
+      "maxQuantity_other": "You can reserve up to {{count}} for this pickup time.",
       "soldOutDay": "Sold out on this date.",
       "quantity": "Quantity",
       "free": "Free",
@@ -3615,7 +3686,7 @@
       "qrAlt": "Pickup code for {{date}}",
       "validOn": "Valid only on {{date}}",
       "status": {
-        "pending": "Ready to collect",
+        "pending": "Not collected yet",
         "collected": "Collected"
       }
     },
@@ -3644,7 +3715,8 @@
         "legacy_completed": "Already completed",
         "refund_paused": "Collection paused due to refund status. Check refund details.",
         "unavailable": "Collection is unavailable"
-      }
+      },
+      "refundPaused": "Your codes and tickets are paused while the refund is reviewed."
     },
     "hotel": {
       "yourStay": "Your stay",
@@ -3935,16 +4007,17 @@
       "sendFailedRetry": "We couldn't send that message. Please try again.",
       "attachmentFailed": "We couldn't send that attachment. Please try again.",
       "reportFailed": "We couldn't submit that report. Please try again.",
-      "conversationCount_one": "{{count}} conversations",
+      "conversationCount_one": "{{count}} conversation",
       "conversationCount_other": "{{count}} conversations",
       "unreadCount_one": "{{count}} unread",
       "unreadCount_other": "{{count}} unread",
       "replyNeededCount_one": "{{count}} need your reply",
       "replyNeededCount_other": "{{count}} need your reply",
-      "yourLastMessage": "Your last message"
+      "yourLastMessage": "Your last message",
+      "attachmentRefused": "This file can't be sent. Use a JPG, PNG, WEBP or PDF up to 10 MB."
     },
     "bookingDay": {
-      "itineraryCount": "{{count}} itinerary item on this day",
+      "itineraryCount": "{{count}} itinerary items on this day",
       "itineraryCount_other": "{{count}} itinerary items on this day",
       "guestBookingCount": "{{guests}} guests across {{bookings}} bookings",
       "itineraryCount_one": "{{count}} itinerary item on this day"
@@ -4054,7 +4127,9 @@
         "suggestions": "Ideas for your trip",
         "addToDay": "Add to selected day",
         "batchAdded": "Added {{count}} places to {{date}}: {{names}}. Order uses {{order}}.",
+        "batchAdded_one": "Added {{count}} place to {{date}}: {{names}}. Order uses {{order}}.",
         "batchAddedPartial": "Added {{count}} available places to {{date}}: {{names}}. Order uses {{order}}.",
+        "batchAddedPartial_one": "Added {{count}} available place to {{date}}: {{names}}. Order uses {{order}}.",
         "batchAddedByCategory_one": "Added {{count}} place to {{date}}: {{names}}. By category: {{categories}}. Order uses {{order}}.",
         "batchAddedByCategory_other": "Added {{count}} places to {{date}}: {{names}}. By category: {{categories}}. Order uses {{order}}.",
         "batchAddedPartialByCategory_one": "Added {{count}} available place to {{date}}: {{names}}. By category: {{categories}}. Order uses {{order}}.",
@@ -4103,7 +4178,7 @@
       "addPlacesHint": "Add places from the right panel to start planning.",
       "unscheduled": "Unscheduled",
       "allAssigned": "All your places are assigned to a day.",
-      "placesReady_one": "{{count}} places ready to add",
+      "placesReady_one": "{{count}} place ready to add",
       "placesReady_other": "{{count}} places ready to add",
       "searchNewLocation": "Search a new location…",
       "addFailed": "We couldn't add that place. Please try again.",
@@ -4117,7 +4192,7 @@
       "filters": {
         "title": "Filter places",
         "results": "{{count}} places match",
-        "results_one": "{{count}} place matches",
+        "results_one": "{{count}} place matche",
         "results_other": "{{count}} places match",
         "clearAll": "Clear all",
         "done": "Done",
@@ -4131,6 +4206,7 @@
         "locationRequired": "Set a trip starting point to use distance filters.",
         "moreFilters": "More filters",
         "activeCount": "{{count}} active filters",
+        "activeCount_one": "{{count}} active filter",
         "promoted": "Promoted",
         "priceBands": {
           "all": "All prices",
@@ -4315,9 +4391,9 @@
       "viewOutlet": "View outlet · {{name}}",
       "availableAtChoose": "Available at {{count}} outlet — choose one",
       "availableAtChoose_other": "Available at {{count}} outlets — choose one",
-      "availableAtOutlets_one": "Available at {{count}} outlets",
+      "availableAtOutlets_one": "Available at {{count}} outlet",
       "availableAtOutlets_other": "Available at {{count}} outlets",
-      "reviewCount_one": "({{count}} reviews)",
+      "reviewCount_one": "({{count}} review)",
       "reviewCount_other": "({{count}} reviews)",
       "availableAtChoose_one": "Available at {{count}} outlet — choose one",
       "readyToBook": "Ready to book",
@@ -4484,6 +4560,7 @@
         "requested": "Withdrawal requested and funds reserved",
         "submitted": "Approved payout submitted to provider",
         "callbackVerified": "Provider callback received and signature verified",
+        "statusConfirmed": "Payout result checked with the provider",
         "ledgerSettled": "Wallet ledger settled"
       },
       "proof": {
@@ -4568,7 +4645,7 @@
     },
     "bookingPanel": {
       "availableTimesCount": "{{count}} available times.",
-      "availableTimesCount_one": "{{count}} available times.",
+      "availableTimesCount_one": "{{count}} available time.",
       "availableTimesCount_other": "{{count}} available times."
     },
     "outletNavigation": {
@@ -4761,6 +4838,7 @@
     "phone": "Contact phone for payment (no SMS verification)",
     "unavailable": "Guest checkout is temporarily unavailable.",
     "accessTitle": "Access your guest order",
+    "linkFailed": "We could not open this link. It may have expired. Request a new one below.",
     "recoveryHint": "Enter your checkout email. Add the order number if you have it; we will email a private link if the details match.",
     "orderNumber": "Order number (optional)",
     "emailLink": "Email me an order link",
@@ -4814,7 +4892,7 @@
     "CHECKOUT_HOLD_ACTIVE": "This item is held by an unpaid checkout. Complete or cancel that order before editing your cart.",
     "CHECKOUT_PRICE_CHANGED": "Item prices updated while preparing checkout. Review and confirm the new total before paying.",
     "CHECKOUT_COMMITMENT_UNAVAILABLE": "Your checkout expired or purchase eligibility changed. Review your order before paying again.",
-    "BOOKING_CAPACITY_UNAVAILABLE": "This time slot was just booked by another customer. Please choose another available slot.",
+    "BOOKING_CAPACITY_UNAVAILABLE": "This time slot is no longer available. Please choose another one.",
     "BOOKING_SLOT_INVALID": "This time slot is no longer valid. Please return to your cart and choose another slot.",
     "STAY_NIGHT_UNAVAILABLE": "One or more nights in your stay are no longer available. Return to your cart and update your dates.",
     "CART_ITEM_UNAVAILABLE": "One or more items or outlets can no longer accept this order. Return to your cart to review your selection.",

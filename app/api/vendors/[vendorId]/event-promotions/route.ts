@@ -1,7 +1,7 @@
 import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
 import { eventPromotionSubmitSchema } from '@/lib/validation/vendor-schemas';
 import { authorizeVendor } from '@/lib/vendor-authorization';
-import { getMyEventPromotions, hasDuplicateEventPromotion, submitEventPromotion } from '@/lib/vendor/event-promotions';
+import { getMyEventPromotions, hasDuplicateEventPromotion, isOwnEventPoster, submitEventPromotion } from '@/lib/vendor/event-promotions';
 
 interface Props { params: Promise<{ vendorId: string }> }
 
@@ -34,6 +34,9 @@ export async function POST(request: Request, { params }: Props) {
 
   const parsed = await parseBody(request, eventPromotionSubmitSchema);
   if (!parsed.ok) return parsed.response;
+  if (!isOwnEventPoster(access.access.serviceDb, vendorId, parsed.data.posterUrl)) {
+    return apiFail('INVALID_POSTER', 'Upload the poster on this page', 422);
+  }
 
   try {
     if (await hasDuplicateEventPromotion(access.access.serviceDb, vendorId, parsed.data)) {

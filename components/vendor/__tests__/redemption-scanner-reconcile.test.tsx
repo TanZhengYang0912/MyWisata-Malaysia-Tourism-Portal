@@ -51,6 +51,7 @@ vi.mock("@/components/ui/tabs", async () => {
 });
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
+    i18n: { resolvedLanguage: "en" },
     t: (key: string, opts?: Record<string, unknown> | string) => {
       if (typeof opts === "string") return key;
       if (opts && "count" in opts) return `${key}:${opts.count}`;

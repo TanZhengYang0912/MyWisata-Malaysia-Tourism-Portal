@@ -2,10 +2,9 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { STAFF_ACTIVITY_PATH, STAFF_IDLE_MS } from "@/lib/auth/staff-idle-config";
+import { STAFF_ACTIVITY_PATH, STAFF_IDLE_MS, STAFF_LAST_INPUT_KEY } from "@/lib/auth/staff-idle-config";
 import { createClient } from "@/lib/supabase/client";
 
-const LAST_INPUT_KEY = "staff-last-input";
 const PING_MS = 60_000;
 const INPUT_EVENTS = ["pointerdown", "keydown", "wheel", "touchstart", "scroll"] as const;
 
@@ -20,8 +19,8 @@ export function StaffIdleGuard() {
     let lastPing = 0;
     let signingOut = false;
     // Shared across tabs, so an idle tab doesn't sign out a tab still in use.
-    const lastInput = () => Number(window.localStorage.getItem(LAST_INPUT_KEY)) || 0;
-    window.localStorage.setItem(LAST_INPUT_KEY, String(Math.max(lastInput(), Date.now())));
+    const lastInput = () => Number(window.localStorage.getItem(STAFF_LAST_INPUT_KEY)) || 0;
+    window.localStorage.setItem(STAFF_LAST_INPUT_KEY, String(Math.max(lastInput(), Date.now())));
 
     const signOut = async () => {
       if (signingOut) return;
@@ -36,7 +35,7 @@ export function StaffIdleGuard() {
     const onInput = () => {
       const now = Date.now();
       if (now - lastInput() > STAFF_IDLE_MS) { void signOut(); return; }
-      window.localStorage.setItem(LAST_INPUT_KEY, String(now));
+      window.localStorage.setItem(STAFF_LAST_INPUT_KEY, String(now));
       if (now - lastPing < PING_MS) return;
       lastPing = now;
       fetch(STAFF_ACTIVITY_PATH, { method: "POST" })

@@ -67,8 +67,9 @@ export async function buildOrderContextSnapshot(
     .from('order_items')
     .select('product_name, quantity, outlet_id')
     .eq('order_id', orderId);
-  const rows = items ?? [];
-  if (!rows.some((i) => vendorOutletIds.includes(i.outlet_id))) return null; // not this vendor's order
+  // Only this shop's own pieces: the order may also hold items from other vendors.
+  const rows = (items ?? []).filter((i) => vendorOutletIds.includes(i.outlet_id));
+  if (!rows.length) return null; // not this vendor's order
 
   const count = rows.reduce((sum, i) => sum + Number(i.quantity ?? 1), 0);
   return {
@@ -78,5 +79,6 @@ export async function buildOrderContextSnapshot(
     subtitle: `${count} item${count === 1 ? '' : 's'} · ${formatMYR(Number(order.total_amount))} · ${order.status}`,
     imageUrl: null,
     href: `/vendor/orders?order=${order.id}`,
+    order: { items: count, total: Number(order.total_amount), status: order.status },
   };
 }

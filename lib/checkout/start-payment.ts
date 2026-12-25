@@ -1,4 +1,5 @@
 import { scheduleReceiptDelivery } from '@/lib/email/events';
+import { emitOrderVendorEvent } from '@/lib/vendor-notifications/order-events';
 import { privateCheckoutJson } from '@/lib/checkout/guest-session';
 import type { CheckoutBuyer } from './subject';
 import { NextResponse } from 'next/server';
@@ -352,6 +353,16 @@ export async function startCheckoutPayment({ db, user, prepared, total, plan }: 
     const orderId = String(prepared.order_id);
     const service = createServiceClient();
 
+    // The order number customers see everywhere else. A retry must send Stripe exactly the same text, so a
+    // failed lookup stops here instead of falling back to another name.
+    const { data: orderRow, error: orderRowError } = await service.from('orders').select('display_id').eq('id', orderId).maybeSingle();
+    if (orderRowError) {
+      return privateCheckoutJson({
+        data: null,
+        error: { code: 'STRIPE_PREPARE_FAILED', message: 'The payment session could not be prepared. Please try again.' },
+      }, { status: 503 });
+    }
+
     const { data: beginData, error: beginError } = await service.rpc('begin_stripe_checkout', {
       p_checkout_session_id: checkoutSessionId,
     });
@@ -441,7 +452,7 @@ export async function startCheckoutPayment({ db, user, prepared, total, plan }: 
           price_data: {
             currency: 'myr',
             unit_amount: amountSen,
-            product_data: { name: `MYLawatan order ${orderId.slice(0, 8)}` },
+            product_data: { name: `MYLawatan order ${orderRow?.display_id ?? orderId.slice(0, 8)}` },
           },
           quantity: 1,
         }],
@@ -483,6 +494,18 @@ export async function startCheckoutPayment({ db, user, prepared, total, plan }: 
 
     return privateCheckoutJson({ data: { ...response, stripeUrl: stripeSession.url }, error: null });
   }
-  if (prepared.status === 'paid') scheduleReceiptDelivery();
+  if (prepared.status === 'paid') {
+    scheduleReceiptDelivery();
+    // Nothing left to pay (free item or fully covered), so no later payment step will tell the shop.
+    // The event key is the same as in those steps: a repeated request adds no second notice.
+    await emitOrderVendorEvent({
+      serviceDb: createServiceClient(),
+      orderId: prepared.order_id,
+      eventKey: `order:paid:${prepared.order_id}`,
+      type: 'vendor_order_created',
+      title: 'New order received',
+      body: (orderReference) => `Order ${orderReference} has been paid and is ready for fulfilment.`,
+    }).catch((notificationError) => console.error('[vendor-notifications] confirmed order event failed', notificationError));
+  }
   return privateCheckoutJson({ data: response, error: null });
 }

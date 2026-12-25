@@ -130,7 +130,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   async function signOut() {
     await supabase.auth.signOut();
-    router.replace("/login");
+    router.replace("/staff-login");
     router.refresh();
   }
 
@@ -372,7 +372,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <span className="hidden truncate md:inline">{tCommon("command.searchAdminPlaceholder")}</span>
             <kbd className="ml-auto hidden shrink-0 items-center rounded bg-background/90 px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-muted-foreground shadow-[0_1px_1px_rgba(15,23,42,0.05)] dark:bg-card/80 sm:inline-flex">{commandShortcutLabel}</kbd>
           </button>}
-          {staffPermissionKeys.includes("admin.withdrawal.approve") && <NotificationBell scope="staff" allHref="/admin/notifications" />}
+          {(staffPermissionKeys.includes("admin.withdrawal.approve") || staffPermissionKeys.includes("admin.kyc.review")) && <NotificationBell scope="staff" allHref="/admin/notifications" />}
           <div className="vp-action-group hidden items-center gap-1.5 lg:flex">
             {aiAssistantModule && (() => {
               const aiActive = pathname === aiAssistantModule.href || pathname.startsWith(`${aiAssistantModule.href}/`);

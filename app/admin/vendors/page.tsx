@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { format } from 'date-fns';
+import { formatCsvCell } from '@/lib/export-csv';
 import {
   Archive,
   Check,
@@ -40,6 +41,7 @@ import { feeLabel, type FeeTier } from '@/lib/vendor/fee-tiers';
 import { CreateEventVendorModal } from './create-event-vendor-modal';
 import { Button } from '@/components/ui/button';
 import { useVisibleReviewRefresh } from '@/hooks/use-visible-review-refresh';
+import { ReviewRefreshStatus } from '@/components/admin/review-refresh-status';
 
 type VendorStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
 // 'welcomed' is UI-only — not a real vendors.status value. It's a narrower
@@ -96,7 +98,7 @@ const STATUS_FILTERS: { value: FilterStatus; label: string; tone: string }[] = [
 ];
 
 const STATES = [
-  'Johor', 'Kedah', 'Kelantan', 'Kuala Lumpur', 'Labuan', 'Malacca',
+  'Johor', 'Kedah', 'Kelantan', 'Kuala Lumpur', 'Labuan', 'Melaka',
   'Negeri Sembilan', 'Pahang', 'Penang', 'Perak', 'Perlis', 'Putrajaya',
   'Sabah', 'Sarawak', 'Selangor', 'Terengganu',
 ];
@@ -349,7 +351,7 @@ export default function AdminVendorsPage() {
       const owner = ownerOf(vendor);
       return [vendor.id, vendor.name, owner.full_name ?? '', owner.email ?? '', vendor.status, countOf(vendor.outlets), countOf(vendor.products), vendor.created_at];
     });
-    const csv = [header, ...rows].map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(',')).join('\n');
+    const csv = '\uFEFF' + [header, ...rows].map((row) => row.map((cell) => formatCsvCell(cell)).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url;
@@ -400,7 +402,7 @@ export default function AdminVendorsPage() {
 
   return (
     <AdminPageShell className="text-foreground">
-      <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground"><Button type="button" size="sm" variant="outline" onClick={reviewRefresh.refresh}>{t("actions.refresh")}</Button><span role="status">{reviewRefresh.hasRefreshError ? t("reviewRefresh.stale") : t("dashboard.lastRefreshed")} · {reviewRefresh.lastSuccessAt ? new Date(reviewRefresh.lastSuccessAt).toLocaleTimeString() : "—"}</span></div>
+      <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground"><Button type="button" size="sm" variant="outline" onClick={reviewRefresh.refresh}>{t("actions.refresh")}</Button><ReviewRefreshStatus refresh={reviewRefresh} /></div>
         <AdminPageHeader
           eyebrow={<><Store size={16} /> {t('ui.vendors.eyebrow')}</>}
           title={t('ui.vendors.title')}
