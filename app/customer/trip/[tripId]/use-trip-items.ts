@@ -139,7 +139,7 @@ export function useTripItems(tripId: string, initialItems: TripItem[], initialVe
     },
     setLocation:(stop:Omit<TripStop,"id" | "source">,date:string | null = null)=>run(async()=>{
       const existing=date ? current.current.find(item=>item.is_day_origin && item.scheduled_date === date) : resolveTripOrigin(current.current,null);
-      const row=stored(existing ? await updateTripItemLocationAction(tripId,existing.id,stop,version.current) : await addTripItemAction({...input({...stop,source:"location"},date),...(date ? {is_day_origin:true} : {})},version.current));
+      const row=stored(existing ? await updateTripItemLocationAction(tripId,existing.id,{label:stop.label,lat:stop.lat,lng:stop.lng},version.current) : await addTripItemAction({...input({...stop,source:"location"},date),...(date ? {is_day_origin:true} : {})},version.current));
       if (existing) reconcile(row);
       else if (date) {
         const ordered = [...current.current].sort((a,b)=>a.sequence-b.sequence);

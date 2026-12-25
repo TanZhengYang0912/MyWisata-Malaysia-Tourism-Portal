@@ -26,7 +26,7 @@ test('explicit outlet and specification choices retain quantity and price throug
   await page.request.post('/api/locale',{data:{locale:'en'}});
   await page.goto(`/customer/activity/${productId}?outletId=${initial.outlet_id}`);
   const shortOutlet=chosen!.outlets.name.split('—').at(-1)!.trim();
-  const outletButton=page.getByRole('button').filter({hasText:shortOutlet});
+  const outletButton=page.locator('button[aria-pressed]').filter({hasText:shortOutlet});
   await outletButton.click();
   await page.waitForURL(url=>url.searchParams.get('outletId')===chosen!.outlet_id);
   await expect(outletButton).toHaveAttribute('aria-pressed','true');

@@ -307,13 +307,21 @@ function LoginContent() {
     const captchaToken = human.takeToken();
     if (!captchaToken) { setError(tAuth("humanVerification.required")); return; }
     setBusy(true);
-    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      captchaToken,
-      redirectTo: `${window.location.origin}/auth/callback?next=/reset-password`,
-    });
+    const locale = i18n.language === "zh-CN" || i18n.language === "ms" ? i18n.language : "en";
+    const response = await fetch("/api/auth/request-reset", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: email.trim(), captchaToken, locale }),
+    }).catch(() => null);
     setBusy(false);
-    if (resetError) {
-      setError(resetError.code === "captcha_failed" ? tAuth("humanVerification.invalid") : GENERIC_ERROR);
+    if (!response || !response.ok) {
+      const payload = await response?.json().catch(() => null) as { error?: { code?: string } } | null;
+      const code = payload?.error?.code;
+      setError(
+        code === "CAPTCHA_INVALID" || code === "captcha_failed"
+          ? tAuth("humanVerification.invalid")
+          : GENERIC_ERROR,
+      );
       return;
     }
     setMessage(tAuth("passwordReset.instructionsSent"));
@@ -407,10 +415,10 @@ function LoginContent() {
             : "max-w-4xl gap-0 border-0 bg-transparent shadow-none"}
         >
           <section
-            aria-hidden={human.hasVerifiedOnce && !human.needsRefresh ? true : undefined}
+            aria-hidden={human.hasVerifiedOnce && (mode === "recover" || (!human.needsRefresh && !human.isRechecking)) ? true : undefined}
             className={
               human.hasVerifiedOnce
-                ? human.needsRefresh
+                ? mode !== "recover" && (human.needsRefresh || human.isRechecking)
                   ? "order-2 mt-5 border-t border-border/70 pt-4"
                   : "order-2 pointer-events-none h-0 overflow-hidden opacity-0"
                 : "max-w-4xl"
@@ -605,9 +613,14 @@ function LoginContent() {
                     />
                   </div>
                   <button type="submit" disabled={busy} className={PRIMARY_PILL_CLASS}>
-                    {busy
-                      ? tCommon("states.processingEllipsis")
-                      : tAuth("passwordReset.sendInstructions")}
+                    {busy ? (
+                      <span className="inline-flex items-center justify-center gap-2">
+                        <Loader2 size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                        <span>{tCommon("states.processingEllipsis")}</span>
+                      </span>
+                    ) : (
+                      tAuth("passwordReset.sendInstructions")
+                    )}
                   </button>
                   <button
                     type="button"

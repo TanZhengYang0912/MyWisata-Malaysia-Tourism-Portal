@@ -1,7 +1,299 @@
 {{ if eq .Data.preferred_locale "zh-CN" }}
-<!doctype html><html lang="zh-CN"><body style="font-family:Arial,sans-serif;line-height:1.6;color:#183b35"><h2>重设密码</h2><p>请使用下方验证码或安全链接重设密码。如果您没有提出此请求，请忽略此邮件。</p><p style="font-size:24px;letter-spacing:4px">{{ .Token }}</p><p><a href="{{ .ConfirmationURL }}">安全继续</a></p><p>请勿回复密码或身份证明文件。</p></body></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MYLawatan — 重设密码</title>
+</head>
+<body style="margin:0;padding:0;background-color:#eef2f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif;color:#0f172a;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#eef2f7;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;background-color:#ffffff;border-radius:16px;border:1px solid #dbe2ec;overflow:hidden;">
+          <tr>
+            <td style="background-color:#0b1957;padding:22px 32px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td style="font-size:20px;font-weight:800;letter-spacing:-0.02em;color:#ffffff;">
+                    <img src="https://mylawatan.my/branding/mylawatan-logo-transparent-white.png" alt="MYLawatan" height="30" style="display:block;height:30px;width:auto;border:0;" />
+                    <div style="font-size:10px;font-weight:600;letter-spacing:0.1em;color:#cbd5e1;text-transform:uppercase;margin-top:6px;">Powered by MES EVENT MANAGEMENT</div>
+                  </td>
+                  <td align="right" style="vertical-align:middle;">
+                    <span style="display:inline-block;padding:4px 10px;border-radius:999px;border:1px solid rgba(255,255,255,0.25);font-size:10px;font-weight:700;color:#f4b900;letter-spacing:0.06em;">安全通知</span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px 32px 18px;">
+              <h1 style="margin:0 0 10px;font-size:22px;font-weight:800;color:#0f172a;">重设密码</h1>
+              <p style="margin:0;font-size:15px;line-height:1.6;color:#334155;">我们收到了您重设 MYLawatan 账号密码的请求。您可以选择以下任一方式安全继续：</p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:0 32px 16px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f8fafc;border:1px solid #cbd5e1;border-radius:14px;">
+                <tr>
+                  <td align="center" style="padding:20px;">
+                    <div style="font-family:'SFMono-Regular',Consolas,Menlo,monospace;font-size:32px;font-weight:800;letter-spacing:0.28em;color:#0b1957;padding-left:0.28em;">{{ .Token }}</div>
+                    <div style="font-size:12px;color:#64748b;margin-top:10px;">请勿将验证码分享给任何人</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="padding:0 32px 26px;">
+              <a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:13px 30px;background-color:#0b1957;color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;border-radius:10px;">安全继续 &rarr;</a>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:0 32px 22px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:16px 18px;">
+                <tr>
+                  <td>
+                    <div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">请求详情（When and where this happened）</div>
+                    <div style="font-size:13px;line-height:1.65;color:#475569;">
+                      <strong>账号：</strong>{{ .Email }}<br />
+                      <strong>来源：</strong>MYLawatan Password Reset
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:0 32px 22px;font-size:13px;line-height:1.6;color:#475569;">
+              <strong style="color:#0f172a;">不是您本人的操作？</strong><br />
+              如果这不是您发起的请求，请立即<a href="{{ .SiteURL }}/login?mode=recover" style="color:#0b1957;font-weight:700;text-decoration:underline;">修改密码</a>以保护账号安全。请勿回复密码、验证码或身份证明文件。
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:0 32px 28px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#fffbeb;border:1px solid #fde68a;border-radius:12px;">
+                <tr>
+                  <td style="padding:16px 18px;">
+                    <div style="font-size:13px;font-weight:700;color:#92400e;margin-bottom:4px;">需要客服团队协助？</div>
+                    <div style="font-size:13px;color:#78350f;line-height:1.55;">
+                      请联系 <a href="mailto:mywisatamalaysia@gmail.com" style="color:#0b1957;font-weight:700;text-decoration:none;">mywisatamalaysia@gmail.com</a> 或访问 <a href="https://mylawatan.my/help" style="color:#0b1957;font-weight:700;text-decoration:none;">帮助中心 &rarr;</a>
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;margin-top:16px;">
+          <tr>
+            <td align="center" style="font-size:11px;line-height:1.6;color:#94a3b8;">
+              &copy; 2026 MYLawatan &middot; Powered by MES EVENT MANAGEMENT<br />此邮件由系统自动发送，请勿直接回复。
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
 {{ else if eq .Data.preferred_locale "ms" }}
-<!doctype html><html lang="ms"><body style="font-family:Arial,sans-serif;line-height:1.6;color:#183b35"><h2>Tetapkan semula kata laluan</h2><p>Gunakan kod atau pautan selamat di bawah untuk menetapkan semula kata laluan. Jika anda tidak memintanya, abaikan e-mel ini.</p><p style="font-size:24px;letter-spacing:4px">{{ .Token }}</p><p><a href="{{ .ConfirmationURL }}">Teruskan dengan selamat</a></p><p>Jangan balas dengan kata laluan atau dokumen pengenalan.</p></body></html>
+<!doctype html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MYLawatan — Tetapkan semula kata laluan</title>
+</head>
+<body style="margin:0;padding:0;background-color:#eef2f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#eef2f7;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;background-color:#ffffff;border-radius:16px;border:1px solid #dbe2ec;overflow:hidden;">
+          <tr>
+            <td style="background-color:#0b1957;padding:22px 32px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td style="font-size:20px;font-weight:800;letter-spacing:-0.02em;color:#ffffff;">
+                    <img src="https://mylawatan.my/branding/mylawatan-logo-transparent-white.png" alt="MYLawatan" height="30" style="display:block;height:30px;width:auto;border:0;" />
+                    <div style="font-size:10px;font-weight:600;letter-spacing:0.1em;color:#cbd5e1;text-transform:uppercase;margin-top:6px;">Powered by MES EVENT MANAGEMENT</div>
+                  </td>
+                  <td align="right" style="vertical-align:middle;">
+                    <span style="display:inline-block;padding:4px 10px;border-radius:999px;border:1px solid rgba(255,255,255,0.25);font-size:10px;font-weight:700;color:#f4b900;letter-spacing:0.06em;text-transform:uppercase;">Keselamatan</span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px 32px 18px;">
+              <h1 style="margin:0 0 10px;font-size:22px;font-weight:800;color:#0f172a;">Tetapkan semula kata laluan</h1>
+              <p style="margin:0;font-size:15px;line-height:1.6;color:#334155;">Kami menerima permintaan untuk menetapkan semula kata laluan akaun MYLawatan anda. Pilih salah satu pilihan di bawah:</p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:0 32px 16px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f8fafc;border:1px solid #cbd5e1;border-radius:14px;">
+                <tr>
+                  <td align="center" style="padding:20px;">
+                    <div style="font-family:'SFMono-Regular',Consolas,Menlo,monospace;font-size:32px;font-weight:800;letter-spacing:0.28em;color:#0b1957;padding-left:0.28em;">{{ .Token }}</div>
+                    <div style="font-size:12px;color:#64748b;margin-top:10px;">Jangan kongsi kod ini dengan sesiapa</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="padding:0 32px 26px;">
+              <a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:13px 30px;background-color:#0b1957;color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;border-radius:10px;">Teruskan dengan selamat &rarr;</a>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:0 32px 22px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:16px 18px;">
+                <tr>
+                  <td>
+                    <div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">Butiran permintaan</div>
+                    <div style="font-size:13px;line-height:1.65;color:#475569;">
+                      <strong>Akaun:</strong> {{ .Email }}<br />
+                      <strong>Sumber:</strong> MYLawatan Password Reset
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:0 32px 22px;font-size:13px;line-height:1.6;color:#475569;">
+              <strong style="color:#0f172a;">Tidak meminta ini?</strong><br />
+              Jika bukan anda yang meminta ini, sila <a href="{{ .SiteURL }}/login?mode=recover" style="color:#0b1957;font-weight:700;text-decoration:underline;">tukar kata laluan anda</a> dengan segera. Jangan balas dengan kata laluan, kod pengesahan, atau dokumen pengenalan.
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:0 32px 28px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#fffbeb;border:1px solid #fde68a;border-radius:12px;">
+                <tr>
+                  <td style="padding:16px 18px;">
+                    <div style="font-size:13px;font-weight:700;color:#92400e;margin-bottom:4px;">Perlukan bantuan pasukan sokongan?</div>
+                    <div style="font-size:13px;color:#78350f;line-height:1.55;">
+                      Hubungi <a href="mailto:mywisatamalaysia@gmail.com" style="color:#0b1957;font-weight:700;text-decoration:none;">mywisatamalaysia@gmail.com</a> atau layari <a href="https://mylawatan.my/help" style="color:#0b1957;font-weight:700;text-decoration:none;">Pusat Bantuan &rarr;</a>
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;margin-top:16px;">
+          <tr>
+            <td align="center" style="font-size:11px;line-height:1.6;color:#94a3b8;">
+              &copy; 2026 MYLawatan &middot; Powered by MES EVENT MANAGEMENT
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
 {{ else }}
-<!doctype html><html lang="en"><body style="font-family:Arial,sans-serif;line-height:1.6;color:#183b35"><h2>Reset your password</h2><p>Use the code or secure link below to reset your password. If you did not request this, you can ignore this email.</p><p style="font-size:24px;letter-spacing:4px">{{ .Token }}</p><p><a href="{{ .ConfirmationURL }}">Continue securely</a></p><p>Never reply with passwords or identity documents.</p></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MYLawatan — Reset your password</title>
+</head>
+<body style="margin:0;padding:0;background-color:#eef2f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#eef2f7;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;background-color:#ffffff;border-radius:16px;border:1px solid #dbe2ec;overflow:hidden;">
+          <tr>
+            <td style="background-color:#0b1957;padding:22px 32px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td style="font-size:20px;font-weight:800;letter-spacing:-0.02em;color:#ffffff;">
+                    <img src="https://mylawatan.my/branding/mylawatan-logo-transparent-white.png" alt="MYLawatan" height="30" style="display:block;height:30px;width:auto;border:0;" />
+                    <div style="font-size:10px;font-weight:600;letter-spacing:0.1em;color:#cbd5e1;text-transform:uppercase;margin-top:6px;">Powered by MES EVENT MANAGEMENT</div>
+                  </td>
+                  <td align="right" style="vertical-align:middle;">
+                    <span style="display:inline-block;padding:4px 10px;border-radius:999px;border:1px solid rgba(255,255,255,0.25);font-size:10px;font-weight:700;color:#f4b900;letter-spacing:0.06em;text-transform:uppercase;">Security</span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px 32px 18px;">
+              <h1 style="margin:0 0 10px;font-size:22px;font-weight:800;color:#0f172a;">Reset your password</h1>
+              <p style="margin:0;font-size:15px;line-height:1.6;color:#334155;">We received a request to reset the password for your MYLawatan account. Choose either option below to continue securely:</p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:0 32px 16px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f8fafc;border:1px solid #cbd5e1;border-radius:14px;">
+                <tr>
+                  <td align="center" style="padding:20px;">
+                    <div style="font-family:'SFMono-Regular',Consolas,Menlo,monospace;font-size:32px;font-weight:800;letter-spacing:0.28em;color:#0b1957;padding-left:0.28em;">{{ .Token }}</div>
+                    <div style="font-size:12px;color:#64748b;margin-top:10px;">Do not share this code with anyone</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="padding:0 32px 26px;">
+              <a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:13px 30px;background-color:#0b1957;color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;border-radius:10px;">Continue securely &rarr;</a>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:0 32px 22px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:16px 18px;">
+                <tr>
+                  <td>
+                    <div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">When and where this happened</div>
+                    <div style="font-size:13px;line-height:1.65;color:#475569;">
+                      <strong>Account:</strong> {{ .Email }}<br />
+                      <strong>Source:</strong> MYLawatan Password Reset
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:0 32px 22px;font-size:13px;line-height:1.6;color:#475569;">
+              <strong style="color:#0f172a;">Didn&rsquo;t do this?</strong><br />
+              If you did not make this request, be sure to <a href="{{ .SiteURL }}/login?mode=recover" style="color:#0b1957;font-weight:700;text-decoration:underline;">change your password</a> right away. Never reply with passwords, verification codes, or identity documents.
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:0 32px 28px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#fffbeb;border:1px solid #fde68a;border-radius:12px;">
+                <tr>
+                  <td style="padding:16px 18px;">
+                    <div style="font-size:13px;font-weight:700;color:#92400e;margin-bottom:4px;">Need help from our Support Team?</div>
+                    <div style="font-size:13px;color:#78350f;line-height:1.55;">
+                      Contact <a href="mailto:mywisatamalaysia@gmail.com" style="color:#0b1957;font-weight:700;text-decoration:none;">mywisatamalaysia@gmail.com</a> or visit our <a href="https://mylawatan.my/help" style="color:#0b1957;font-weight:700;text-decoration:none;">Help Center &rarr;</a>
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;margin-top:16px;">
+          <tr>
+            <td align="center" style="font-size:11px;line-height:1.6;color:#94a3b8;">
+              &copy; 2026 MYLawatan &middot; Powered by MES EVENT MANAGEMENT<br />
+              Please do not reply directly to this automated security notification.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
 {{ end }}
