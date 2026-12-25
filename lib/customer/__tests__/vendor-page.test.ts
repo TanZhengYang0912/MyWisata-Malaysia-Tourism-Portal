@@ -82,7 +82,7 @@ describe('vendor storefront presentation', () => {
   });
 
   it('keeps the vendor page as a fixed storefront information architecture', () => {
-    for (const id of ['outlets', 'locations', 'gallery', 'reviews']) expect(pageSource).toContain(`id="${id}"`);
+    for (const id of ['outlets', 'locations', 'reviews']) expect(pageSource).toContain(`id="${id}"`);
     expect(pageSource).toContain('selectFeaturedVendorProducts(catalogue, catalogue.length, explicitFeaturedIds)');
     expect(pageSource).not.toContain("t('ui.vendor.policiesSupport')");
   });

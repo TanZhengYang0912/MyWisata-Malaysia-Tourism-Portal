@@ -382,9 +382,7 @@
       "totalFor": "{{count}} night(s) × {{rooms}} room(s): RM {{price}}",
       "soldOut": "Not available",
       "book": "Book",
-      "sections": "Hotel sections",
       "rooms": "Rooms",
-      "policies": "Hotel policies",
       "checkIn": "Check-in",
       "checkOut": "Check-out",
       "roomCount": "Rooms",
@@ -392,7 +390,6 @@
       "search": "Search",
       "nightsSummary_one": "{{count}} night",
       "nightsSummary_other": "{{count}} nights",
-      "times": "Check-in from {{checkIn}} · Check-out by {{checkOut}}",
       "stepRoom": "Your room",
       "stepDetails": "Guest details and payment",
       "changeRoom": "Change room",
@@ -1147,10 +1144,6 @@
       "editBlockTitle": "Edit {{label}} title",
       "editBlockCopy": "Edit {{label}} supporting copy",
       "galleryAlt": "{{outlet}} gallery",
-      "galleryLabel": "{{outlet}} photo gallery",
-      "previousGallery": "Previous gallery image",
-      "nextGallery": "Next gallery image",
-      "gallerySlide": "Gallery image",
       "photosComingSoon": "Photos coming soon",
       "galleryPreparing": "The outlet team is preparing a closer look at this place.",
       "blockLabels": {
@@ -1241,7 +1234,8 @@
         "newest": "Newest",
         "highest": "Highest rated",
         "lowest": "Lowest rated"
-      }
+      },
+      "noWrittenReviews": "No written reviews yet."
     },
     "search": {
       "showing": "Showing {{start}}–{{end}} of {{total}} {{items}}",
@@ -1858,10 +1852,7 @@
       "stockAvailable_one": "{{count}} available at this outlet.",
       "stockAvailable_other": "{{count}} available at this outlet.",
       "addBooking": "Add booking",
-      "addCart": "Add to cart",
-      "priceUnits": {
-        "perNight": "per night"
-      }
+      "addCart": "Add to cart"
     },
     "vendor": {
       "hours": {
@@ -1922,7 +1913,6 @@
       "activeOutlet": "Active outlet",
       "coverAlt": "{{vendor}} cover",
       "logoAlt": "{{vendor}} logo",
-      "galleryLabel": "{{vendor}} photo gallery",
       "previousGallery": "Previous vendor image",
       "nextGallery": "Next vendor image",
       "gallerySlide": "Vendor gallery image",
@@ -3444,9 +3434,6 @@
       "stallCount_other": "{{count}} stalls",
       "alsoAt": "Also at",
       "stallProducts": "What this stall sells",
-      "productCount": "{{count}} item",
-      "productCount_one": "{{count}} item",
-      "productCount_other": "{{count}} items",
       "previous": "Previous event",
       "next": "Next event",
       "locationCount": "{{count}} location",
@@ -3487,8 +3474,6 @@
       "reserveAhead": "Reserve ahead",
       "howToReserve": "Pay ahead to reserve · show your QR code to collect",
       "howToEnded": "This location has ended. These were its stalls.",
-      "reservableCount_one": "{{count}} item to reserve",
-      "reservableCount_other": "{{count}} items to reserve",
       "viewAllItems_one": "View {{count}} item",
       "viewAllItems_other": "View all {{count}} items",
       "remindAll": "Remind me before each new location",
@@ -3663,9 +3648,6 @@
     },
     "hotel": {
       "yourStay": "Your stay",
-      "property": "Property",
-      "roomsAndGuests": "Rooms and guests",
-      "adults": "Adults",
       "checkAvailability": "Check Availability",
       "invalidDateRange": "Check-out must be after check-in.",
       "stayExceedsNightLimit": "A stay can be up to {{maxNights}} nights. Choose an earlier check-out date.",
@@ -3682,11 +3664,6 @@
       "moreRooms": "Add one room",
       "fewerAdults": "Remove one adult",
       "moreAdults": "Add one adult",
-      "from": "From",
-      "selectRoom": "Select a room",
-      "overview": "Overview",
-      "reviews": "Reviews",
-      "noWrittenReviews": "No written reviews yet.",
       "about": "About this hotel",
       "amenities": "Amenities",
       "location": "Location",
@@ -3704,8 +3681,8 @@
       "photoAlt": "{{room}} photo {{index}}",
       "totalFor_one": "Total for {{count}} night · {{rooms}} room(s):",
       "totalFor_other": "Total for {{count}} nights · {{rooms}} room(s):",
-      "reviewCount_one": "({{count}} review)",
-      "reviewCount_other": "({{count}} reviews)"
+      "policies": "Policies",
+      "roomTypes": "Room types"
     },
     "travelDetails": {
       "personalTitle": "Additional personal details",
@@ -3767,11 +3744,9 @@
       }
     },
     "shop": {
-      "popular": "Popular",
       "products": "Products",
       "searchShop": "Search products in this shop",
       "searchOutlet": "Search products in this outlet",
-      "search": "Search",
       "noProducts": "No products found",
       "showAll": "Show All Products",
       "empty": "No products yet",
@@ -3809,10 +3784,13 @@
       },
       "reviewCount_one": "{{rating}} ({{count}} review)",
       "reviewCount_other": "{{rating}} ({{count}} reviews)",
-      "noReviews": "No reviews yet"
+      "noReviews": "No reviews yet",
+      "top": "Top {{rank}}",
+      "enlargePhoto": "Enlarge photo {{number}}",
+      "previousPhotos": "Previous photos",
+      "nextPhotos": "Next photos"
     },
     "product": {
-      "description": "Description",
       "specifications": "Specifications",
       "category": "Category",
       "type": "Type",
@@ -3833,7 +3811,41 @@
       "photo": "Photo {{number}}",
       "left_one": "{{count}} left",
       "left_other": "{{count}} left",
-      "outOfStock": "Out of stock"
+      "outOfStock": "Out of stock",
+      "about": "About"
+    },
+    "outletFaq": {
+      "orderQuestion": "How do I order?",
+      "orderAnswer": "Choose what you want, tap {{buyNow}} or {{addToCart}}, then pay in MYLawatan.",
+      "pickupQuestion": "How do I pick up my order?",
+      "pickupAnswer": "Show your QR at the outlet. The team scans it and hands you your order.",
+      "bookingQuestion": "Do I need to book?",
+      "bookingAnswer": {
+        "none": "No. Nothing on this page needs a booking.",
+        "some": "Some items need a date. You choose it on the item's page.",
+        "all": "Yes. Choose a date on the item's page."
+      },
+      "hoursQuestion": "When is this outlet open?",
+      "everyDay": "Every day, {{hours}}",
+      "addressQuestion": "Where is this outlet?",
+      "contactQuestion": "How do I contact this outlet?",
+      "contactChat": "Tap {{chat}} at the top of this page.",
+      "contactChatPhone": "Tap {{chat}} at the top of this page, or call {{phone}}.",
+      "contactPhone": "Call {{phone}}.",
+      "bookRoomQuestion": "How do I book a room?",
+      "bookRoomAnswer": "Choose your dates and guests, tap {{book}} on a room, then pay in MYLawatan.",
+      "timesQuestion": "What time can I check in and check out?",
+      "timesAnswer": "Check in from {{in}} and check out by {{out}}.",
+      "checkInAnswer": "Check in from {{in}}.",
+      "checkOutAnswer": "Check out by {{out}}.",
+      "breakfastQuestion": "Can I have breakfast at the hotel?",
+      "breakfastAnswer": "Yes. Breakfast is available.",
+      "parkingQuestion": "Is there parking?",
+      "parkingAnswer": "Yes. The hotel has parking.",
+      "accessQuestion": "Is the hotel wheelchair accessible?",
+      "yes": "Yes.",
+      "no": "No.",
+      "contactHotelQuestion": "How do I contact the hotel?"
     }
   },
   "strictMigration": {

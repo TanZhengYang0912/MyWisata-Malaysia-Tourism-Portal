@@ -15,6 +15,13 @@ describe("SortSelect", () => {
     expect(markup()).not.toContain("max-sm:size-11");
   });
 
+  it("passes a test id and extra classes to the button", () => {
+    const button = renderToStaticMarkup(<SortSelect value="new" onChange={() => {}} options={options} label="Sort by" data-testid="shop-sort" className="data-[size=default]:h-11" />).match(/<button [^>]*>/)?.[0] ?? "";
+    expect(button).toContain('data-testid="shop-sort"');
+    expect(button).toContain("data-[size=default]:h-11");
+    expect(button).not.toContain("data-[size=default]:h-10");
+  });
+
   it("already shows the current choice in the server HTML, so the button does not change width", () => {
     expect(markup()).toContain("Newest");
   });

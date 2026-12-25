@@ -7,19 +7,10 @@ const source = readFileSync(
   "utf8",
 );
 
-describe("activity review submission UI", () => {
-  it("provides a Google-style rating and review entry point", () => {
-    expect(source).toContain('t("ui.reviews.writeReview")');
-    expect(source).toContain("aria-label");
-    expect(source).toContain("rating");
-    expect(source).toContain("textarea");
-    expect(source).toContain("/reviews");
-  });
-
-  it("handles review eligibility and refreshes the list after submission", () => {
-    expect(source).toContain("canReview");
-    expect(source).toContain("orderItemId");
-    expect(source).toContain('t("ui.reviews.submitted")');
-    expect(source).toContain("loadPage");
+// What it shows and requests is covered by vendor-reviews-list.test.tsx.
+describe("product reviews", () => {
+  it("only reads reviews: nothing on the product page posts one", () => {
+    expect(source).toContain("/reviews?");
+    expect(source).not.toMatch(/method: "POST"|<form|writeReview|canWrite/);
   });
 });

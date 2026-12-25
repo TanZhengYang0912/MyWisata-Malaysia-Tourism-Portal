@@ -6,7 +6,7 @@ import type { PromotionCampaignPublic } from "@/lib/promotion-campaigns/types";
 
 vi.mock("next/link", () => ({ default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => <a href={href} {...props}>{children}</a> }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string, options?: Record<string, unknown>) => options ? `${key}:${JSON.stringify(options)}` : key, i18n: { resolvedLanguage: "en" } }) }));
-vi.mock("@/components/customer/event-card", () => ({ EventCard: ({ campaign, meta }: { campaign: { slug: string }; meta?: React.ReactNode }) => <article data-event={campaign.slug}>{meta}</article> }));
+vi.mock("@/components/customer/event-card", () => ({ EventCard: ({ campaign, location, meta, showHours }: { campaign: { slug: string }; location: { id: string }; meta?: React.ReactNode; showHours?: boolean }) => <article data-event={campaign.slug} data-stop={location.id} data-hours={String(showHours)}>{meta}</article> }));
 vi.mock("@/components/shared/pagination", async (original) => ({
   ...(await original<typeof import("@/components/shared/pagination")>()),
   Pagination: ({ totalItems, pageSize }: { totalItems: number; pageSize: number }) => <nav data-pagination={`${totalItems}/${pageSize}`} />,
@@ -31,9 +31,10 @@ describe("PlaceEventsSection", () => {
 
   it("lays the cards out two per row and labels distance or the place link", () => {
     const markup = render([entry(1), entry(2, { atPlace: true, distanceKm: null })]);
-    expect(markup).toContain("grid gap-4 grid-cols-1 items-start lg:grid-cols-2");
+    expect(markup).toContain("grid gap-4 grid-cols-1 items-start gap-x-4 gap-y-6 lg:gap-x-6 lg:grid-cols-2");
     expect(markup).toContain('ui.place.eventDistance:{"distance":"0.6","place":"Jalan Alor"}');
     expect(markup).toContain('ui.place.eventAtPlace:{"place":"Jalan Alor"}');
+    expect(markup).toContain('data-event="event-1" data-stop="l1" data-hours="true"');
   });
 
   it("pages only above six events, six at a time", () => {

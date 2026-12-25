@@ -39,14 +39,14 @@ vi.mock("react-i18next", () => ({
     } as Record<string, string>)[key] ?? key,
   }),
 }));
-vi.mock("@/backend/domains/catalogue", () => ({
-  CATEGORIES: [
-    { id: "activity", labelKey: "categories.activity" },
-    { id: "food", labelKey: "categories.food" },
-    { id: "accommodation", labelKey: "categories.accommodation" },
-    { id: "retail", labelKey: "categories.retail" },
+vi.mock("@/lib/customer/discovery-categories", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/customer/discovery-categories")>(),
+  DISCOVERY_CATEGORIES: [
+    { slug: "activity", labelKey: "categories.activity" },
+    { slug: "food", labelKey: "categories.food" },
+    { slug: "accommodation", labelKey: "categories.accommodation" },
+    { slug: "retail", labelKey: "categories.retail" },
   ],
-  STATES_MY: ["All Malaysia", "Sabah"],
 }));
 vi.mock("@/components/customer/category-icon", () => ({ CategoryIcon: () => <span aria-hidden="true">•</span> }));
 vi.mock("@/components/ui/checkbox", () => ({

@@ -20,9 +20,9 @@ describe("customer activity image handling", () => {
     expect(cardSource).toContain('t("ui.activity.imageUnavailable", { name: cardName })');
   });
 
-  it("shows the canonical category on generic activity cards without implying outlet badges are product-wide", () => {
+  it("prices hotels per night by canonical category and implies no outlet badge is product-wide", () => {
     expect(cardSource).toContain("canonicalCategorySlug(activity.categorySlug)");
-    expect(cardSource).toContain("getDiscoveryCategoryLabelKey(categorySlug)");
+    expect(cardSource).not.toContain("getDiscoveryCategoryLabelKey");
     expect(cardSource).not.toContain("activity.isHiddenGem");
     expect(cardSource).not.toContain('t("categories.hiddenGem")');
   });

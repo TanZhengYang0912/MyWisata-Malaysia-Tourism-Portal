@@ -2176,6 +2176,7 @@ export default function OutletPageBuilder({
                 hero={
                   selectedBlockId === document.hero.id ? document.hero : null
                 }
+                coverUrl={document.hero.imageUrl}
                 gallery={document.gallery}
                 products={products}
                 mediaUrls={getOutletBuilderMediaUrls(document)}

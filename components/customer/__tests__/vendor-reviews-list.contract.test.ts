@@ -28,7 +28,7 @@ describe("vendor reviews list and contract", () => {
   });
 
   it("reads from the given reviews address and returns to the given page", () => {
-    expect(listSource).toContain("fetch(`${reviewsUrl}?${params}`");
+    expect(listSource).toContain("fetch(`${reviewsUrl}");
     expect(listSource).toContain("returnTo=${encodeURIComponent(returnTo)}");
     expect(pageSource).toContain("reviewsUrl={`/api/vendors/${vendor.id}/reviews`}");
   });

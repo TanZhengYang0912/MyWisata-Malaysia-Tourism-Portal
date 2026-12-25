@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { BackLink } from "@/components/shared/back-link";
@@ -14,7 +13,6 @@ import { CustomerPageHeader, CustomerPageShell } from "@/components/customer/cus
 import { LocalizedContent } from "@/components/customer/localized-content";
 import { Pagination } from "@/components/shared/pagination";
 import { formatMYR } from "@/lib/i18n/format";
-import { getVendorVisual } from "@/lib/customer/vendor-visual";
 import { getMalaysiaDateInputValue, addMalaysiaCalendarDays } from "@/lib/datetime/date-input";
 import { DEFAULT_LOCALE, isAppLocale, type AppLocale } from "@/lib/i18n/locale";
 import { getState } from "@/lib/demo-map/data";
@@ -33,7 +31,6 @@ import {
   PHASE_LABEL_KEY,
   type LocationDayState,
 } from "@/lib/promotion-campaigns/locations";
-import { isOptimizableImageUrl, storageImageLoader } from "@/lib/storage/optimizable-image";
 import type { PromotionCampaignPublic, PromotionCampaignPublicLocation, PromotionCampaignPublicStall, PromotionCampaignPublicVendor } from "@/lib/promotion-campaigns/types";
 import type { PublicTranslationResult } from "@/lib/content-translations/contract";
 import { EventDateStrip } from "./event-date-strip";
@@ -74,10 +71,9 @@ function StallBooth({
   const { t } = useTranslation("customer");
   const { vendor, stall } = entry;
   const href = `/customer/events/${encodeURIComponent(campaignSlug)}/${encodeURIComponent(vendor.vendorId)}?stop=${encodeURIComponent(stall.locationId)}`;
-  const visual = getVendorVisual({ name: vendor.vendorName, coverUrl: stall.stallPosterUrl, logoUrl: vendor.vendorLogoUrl });
   return (
     <li className={styles.stall} data-ended={isEnded || undefined}>
-      {/* The same card as a vendor card (VendorCard); a stall links to its stall page and shows its menu instead of outlets. */}
+      {/* A stall links to its stall page and lists its first items with their prices. */}
       <CardFrame
         href={href}
         imageUrl={stall.stallPosterUrl}
@@ -88,18 +84,13 @@ function StallBooth({
             <Sparkles size={11} aria-hidden="true" /> {t("ui.eventPartners.badge")}
           </span>
         )}
-        brandMark={visual.logoUrl
-          ? <Image src={visual.logoUrl} alt="" fill sizes="38px" unoptimized={!isOptimizableImageUrl(visual.logoUrl)} loader={storageImageLoader(visual.logoUrl)} className="h-full w-full bg-card object-cover" />
-          : visual.initials}
-        meta={t(isEnded ? "ui.promotionCampaigns.productCount" : "ui.promotionCampaigns.reservableCount", { count: stall.products.length })}
         title={vendor.vendorName}
-        // The menu preview is the card's last row, so every card's hairline lines up whether or not it has "View all".
         footer={stall.products.length > 0 && (
-          <div className="flex flex-col gap-1.5 text-[13px] text-muted-foreground max-sm:text-[11px]">
-            <ul className="flex flex-col gap-1.5">
+          <div className="flex w-full flex-col gap-0.5 text-[13px] leading-[22px] text-muted-foreground">
+            <ul>
               {stall.products.slice(0, MENU_PREVIEW_LINES).map((product) => (
                 <li key={product.id} className="flex items-baseline justify-between gap-3">
-                  <span className="min-w-0">
+                  <span className="min-w-0 [overflow-wrap:anywhere]">
                     <LocalizedContent
                       entityType="product"
                       entityId={product.id}
@@ -179,7 +170,7 @@ function Stalls({
   if (!stalls.length) return <p className={styles.empty}>{t("ui.promotionCampaigns.noStallsAtStop")}</p>;
   return (
     <div ref={gridRef} className={styles.stalls}>
-      <ul data-slot="event-stalls" className={styles.grid}>
+      <ul data-slot="event-stalls" className="grid grid-cols-2 gap-x-3.5 gap-y-6 lg:grid-cols-4 lg:gap-x-6 lg:gap-y-7">
         {visible.map((entry) => (
           <StallBooth
             key={entry.stall.registrationId}
@@ -425,7 +416,7 @@ export function PromotionCampaignDetailClient({
           <div className={styles.bandHead}>
             <Breadcrumbs className={styles.crumbs} label={t("ui.place.breadcrumb")} items={[
               { label: t("navigation.home"), href: "/customer" },
-              { label: t("navigation.events"), href: "/customer/events" },
+              { label: t("navigation.explore"), href: "/customer/explore?tab=experiences" },
               { label: title },
             ]} />
             <p className={styles.eyebrow}>{t("ui.promotionCampaigns.detailEyebrow")}</p>

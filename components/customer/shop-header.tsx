@@ -12,6 +12,8 @@ import { isOptimizableImageUrl, storageImageLoader } from "@/lib/storage/optimiz
 /** `icon` is an element, because a server page cannot pass a component to a client one. */
 export type ShopFact = { icon: ReactNode; label: string; value: ReactNode };
 
+export const SHOP_COVER_TITLE_CLASS = "line-clamp-3 break-words font-[family-name:var(--font-display)] text-xl font-bold leading-[1.2] sm:line-clamp-2 sm:text-[28px] sm:leading-[1.2]";
+
 /**
  * Header of the vendor and outlet pages: cover with logo, name and actions, About, facts and the tab row.
  * Facts fill row by row. It returns the panel and the tab row as siblings: a sticky row stops at its parent's edge,
@@ -32,26 +34,20 @@ export function ShopHeader({ coverUrl, logoUrl, name, plainName, meta, about, fa
   phoneFacts?: 1 | 2;
 }) {
   const { t } = useTranslation("customer");
-  const [failedLogo, setFailedLogo] = useState<string | null>(null);
   const hasTabs = tabs.length > 1;
 
   return (
     <>
-      <div className={cn("border border-border bg-card", hasTabs ? "rounded-t-2xl border-b-0" : "mb-6 rounded-2xl")}>
-        {/* Dark mode's primary is a light blue, too light for the white text and buttons. */}
-        <div className={cn("relative isolate flex min-h-32 flex-wrap items-center gap-3 overflow-hidden rounded-t-[15px] bg-primary p-4 text-white dark:bg-secondary sm:min-h-[168px] sm:flex-nowrap sm:gap-5 sm:p-6", !about && !facts.length && !hasTabs && "rounded-b-[15px]")}>
-          {coverUrl && <Image src={coverUrl} alt="" fill sizes="(min-width: 1280px) 1232px, 100vw" unoptimized={!isOptimizableImageUrl(coverUrl)} loader={storageImageLoader(coverUrl)} className="-z-10 object-cover opacity-30" />}
-          <div className="relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-full border-2 border-card bg-secondary text-[22px] font-bold text-primary sm:size-20 sm:border-[3px] sm:text-[28px]">
-            {logoUrl && logoUrl !== failedLogo
-              ? <Image src={logoUrl} alt="" fill sizes="80px" unoptimized={!isOptimizableImageUrl(logoUrl)} loader={storageImageLoader(logoUrl)} onError={() => setFailedLogo(logoUrl)} className="object-cover" />
-              : <span aria-hidden="true">{getVendorVisual({ name: plainName, coverUrl: null, logoUrl: null }).initials}</span>}
-          </div>
-          <div className="min-w-0 flex-1">
-            <h1 title={plainName} className="line-clamp-3 break-words font-[family-name:var(--font-display)] text-xl font-bold leading-[1.2] sm:line-clamp-2 sm:text-[28px] sm:leading-[1.2]">{name}</h1>
-            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px] empty:hidden sm:mt-2.5 sm:text-sm">{meta}</div>
-          </div>
-          {actions && <div className="grid w-full shrink-0 gap-2 empty:hidden sm:w-[148px]">{actions}</div>}
-        </div>
+      <div className={cn("border border-border bg-card", hasTabs ? "rounded-t-2xl border-b-0" : "mb-12 rounded-2xl")}>
+        <ShopCover
+          coverUrl={coverUrl}
+          logoUrl={logoUrl}
+          plainName={plainName}
+          title={<h1 title={plainName} className={SHOP_COVER_TITLE_CLASS}>{name}</h1>}
+          meta={meta}
+          actions={actions}
+          className={cn("rounded-t-[15px]", !about && !facts.length && !hasTabs && "rounded-b-[15px]")}
+        />
         {about && <ShopAbout readMore={t("ui.shop.readMore")} readLess={t("ui.shop.readLess")}>{about}</ShopAbout>}
         {facts.length > 0 && (
           <dl className={cn("grid gap-x-3 gap-y-3.5 p-4 text-sm sm:px-6 sm:py-5 lg:grid-cols-2 lg:gap-x-10 lg:text-[15px]", phoneFacts === 2 && "grid-cols-[minmax(0,5fr)_minmax(0,7fr)]")}>
@@ -69,6 +65,36 @@ export function ShopHeader({ coverUrl, logoUrl, name, plainName, meta, about, fa
       </div>
       <VendorSectionNav items={tabs} />
     </>
+  );
+}
+
+/** Navy panel with the cover photo, logo, name, a line under it and the buttons. `title` is a heading with SHOP_COVER_TITLE_CLASS. */
+export function ShopCover({ coverUrl, logoUrl, plainName, title, meta, actions, className }: {
+  coverUrl: string | null;
+  logoUrl: string | null;
+  plainName: string;
+  title: ReactNode;
+  meta: ReactNode;
+  actions?: ReactNode;
+  className?: string;
+}) {
+  const [failedLogo, setFailedLogo] = useState<string | null>(null);
+
+  return (
+    // Dark mode's primary is a light blue, too light for the white text and buttons.
+    <div className={cn("relative isolate flex min-h-32 flex-wrap items-center gap-3 overflow-hidden bg-primary p-4 text-white dark:bg-secondary sm:min-h-[168px] sm:flex-nowrap sm:gap-5 sm:p-6", className)}>
+      {coverUrl && <Image src={coverUrl} alt="" fill sizes="(min-width: 1280px) 1232px, 100vw" unoptimized={!isOptimizableImageUrl(coverUrl)} loader={storageImageLoader(coverUrl)} className="-z-10 object-cover opacity-30" />}
+      <div className="relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-full border-2 border-card bg-secondary text-[22px] font-bold text-primary sm:size-20 sm:border-[3px] sm:text-[28px]">
+        {logoUrl && logoUrl !== failedLogo
+          ? <Image src={logoUrl} alt="" fill sizes="80px" unoptimized={!isOptimizableImageUrl(logoUrl)} loader={storageImageLoader(logoUrl)} onError={() => setFailedLogo(logoUrl)} className="object-cover" />
+          : <span aria-hidden="true">{getVendorVisual({ name: plainName, coverUrl: null, logoUrl: null }).initials}</span>}
+      </div>
+      <div className="min-w-0 flex-1">
+        {title}
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px] empty:hidden sm:mt-2.5 sm:text-sm">{meta}</div>
+      </div>
+      {actions && <div className="grid w-full shrink-0 gap-2 empty:hidden sm:w-[148px]">{actions}</div>}
+    </div>
   );
 }
 

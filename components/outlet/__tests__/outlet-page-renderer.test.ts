@@ -25,14 +25,13 @@ describe("public outlet page template", () => {
     expect(rendererSource).toContain("additionalProducts={additionalProducts}");
   });
 
-  it("keeps the hotel hero, visit summary, and actions sized for phone and tablet layouts", () => {
+  it("keeps the editor's hero, visit summary, and actions sized for phone and tablet layouts", () => {
     const blocks = readFileSync(resolve(process.cwd(), "components/outlet/outlet-block-renderer.tsx"), "utf8");
 
     expect(blocks).toContain("min-h-[240px] sm:min-h-[320px] lg:min-h-[360px]");
     expect(blocks).toContain("text-3xl font-black leading-tight");
     expect(rendererSource).toContain("grid gap-4 text-sm text-muted-foreground sm:grid-cols-2");
     expect(rendererSource).toContain("w-full items-center justify-center gap-2 rounded-full");
-    expect(rendererSource).toContain("sm:-mt-8 sm:mb-8");
   });
 
   it("expands remaining public bento blocks to fill 12 columns when gallery or product_grid siblings are stripped", async () => {

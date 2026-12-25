@@ -83,7 +83,7 @@ export interface OutletRendererProduct {
   };
 }
 
-/** What only the public page of a non-hotel outlet shows; vendor portal previews leave it out. */
+/** What only the public page of an outlet or hotel shows; vendor portal previews leave it out. */
 export interface OutletShopExtras {
   claimableVouchers: OutletRendererVoucher[];
   actions?: ReactNode;
@@ -99,11 +99,7 @@ export interface OutletPageRendererProps {
   outlet: OutletRendererOutlet;
   products?: OutletRendererProduct[];
   vouchers?: OutletRendererVoucher[];
-  reviews?: ScopedReviewItem[];
-  reviewRatingBuckets?: ReviewRatingBucket[];
-  reviewTotal?: number;
   mode?: 'edit' | 'editor' | 'public';
-  previewOnly?: boolean;
   /** True when `document` is the manager's own page; the default blocks of an unpublished page stay hidden. */
   published?: boolean;
   shop?: OutletShopExtras;

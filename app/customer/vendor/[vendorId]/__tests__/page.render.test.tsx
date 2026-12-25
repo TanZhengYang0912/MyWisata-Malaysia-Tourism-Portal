@@ -38,14 +38,13 @@ import VendorBrandPage from "../page";
 
 const outlet = (id: string) => ({ id, name: `Outlet ${id}`, city: "Ipoh", state: "Perak", address: null, lat: null, lng: null, operating_hours: null, outlet_pages: null });
 const product = (id: string, name: string, patch = {}) => ({ id, name, product_type: "food", requires_booking: false, base_price: 5, cover_url: null, outlet_id: "a", tags: [], outlet_offers: [], ...patch });
-const photo = (name: string) => ({ url: `https://e.test/${name}.jpg`, alt_text: null, media_type: "gallery", sort_order: 1 });
 
 function setPage(patch: Record<string, unknown> = {}, vendor: Record<string, unknown> = {}) {
   state.page = {
     vendor: { id: "v1", name: "Kopi Co", slug: "kopi", description: "Since 1907.", logo_url: null, cover_url: null, business_type: "restaurant", created_at: "2026-07-31T17:00:00Z", featured_product_ids: ["p2"], kind: "shop", ...vendor },
     outlets: [outlet("a"), outlet("b")],
     products: [product("p1", "Apam"), product("p2", "Cendol"), product("p3", "Hidden", { outlet_id: null })],
-    managedPlaces: [], vendorMedia: [photo("1"), photo("2"), photo("3")], outletMedia: [], metricRows: [],
+    managedPlaces: [], outletMedia: [], metricRows: [],
     reviewPage: { items: [] }, reviewSummary: { total: 7, rating: 4.4, buckets: [] },
     ...patch,
   };
@@ -62,9 +61,13 @@ describe("customer vendor page", () => {
     expect(markup).toContain('data-tabs="events,products,outlets,reviews"');
     expect(markup).toContain('data-outlets="a,b"');
     expect(markup).toContain('id="locations"');
-    expect(markup.match(/<img /g)).toHaveLength(3);
-    expect(markup.indexOf('id="gallery"')).toBeGreaterThan(markup.indexOf('data-part="outlets"'));
-    expect(markup.indexOf('id="gallery"')).toBeLessThan(markup.indexOf('id="reviews"'));
+    expect(markup).not.toContain('id="gallery"');
+  });
+
+  it("has the trail Home, Explore, vendor", async () => {
+    const nav = /<nav[\s\S]*?<\/nav>/.exec(await render())![0];
+    expect([...nav.matchAll(/href="([^"]+)"/g)].map((match) => match[1])).toEqual(["/customer", "/customer/explore?tab=experiences"]);
+    expect(nav).toMatch(/aria-current="page"[^>]*>Kopi Co</);
   });
 
   it("puts featured products first and leaves out a product no public outlet sells", async () => {
@@ -87,14 +90,13 @@ describe("customer vendor page", () => {
     expect(markup).toContain('data-tabs="events,products,reviews"');
   });
 
-  it("leaves out events, gallery and reviews when there are none", async () => {
+  it("leaves out events and reviews when there are none", async () => {
     state.events = [];
-    setPage({ vendorMedia: [], reviewSummary: { total: 0, rating: 0, buckets: [] } });
+    setPage({ reviewSummary: { total: 0, rating: 0, buckets: [] } });
     const markup = await render();
     expect(markup).toContain('data-tabs="products,outlets"');
     expect(parts(markup)).not.toContain("events");
     expect(parts(markup)).not.toContain("reviews");
-    expect(markup).not.toContain('id="gallery"');
     expect(markup).toContain("ui.shop.facts.rating=ui.shop.noReviews");
   });
 

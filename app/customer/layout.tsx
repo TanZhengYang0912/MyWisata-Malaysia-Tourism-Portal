@@ -333,6 +333,7 @@ function CustomerLayoutInner({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 ref={accountTriggerRef}
+                data-account-trigger=""
                 onClick={() => setAccountMenuOpen((open) => !open)}
                 aria-expanded={accountMenuOpen}
                 aria-haspopup="menu"

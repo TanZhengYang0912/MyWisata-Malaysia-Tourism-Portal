@@ -10,30 +10,21 @@ import { HotelPage } from '@/components/outlet/hotel-page';
 import { readingOrder, resolveMobileColSpan, resolvePublicBentoSpans, resolveTabletColSpan } from '@/lib/vendor/outlet-grid';
 import { DEFAULT_OUTLET_THEME, type OutletPageBlock, type OutletPageSection } from '@/lib/vendor/outlet-page-schema';
 import { resolveBodyFontCss } from '@/lib/vendor/outlet-surface';
-import { MediaGallery } from '@/components/customer/media-gallery';
+import { buildOutletFaq, getPublishedFaqItems } from '@/lib/customer/outlet-faq';
 import { getOutletTaxonomyLabels } from '@/lib/customer/category-details';
 import { Badge } from '@/components/ui/badge';
 import { canonicalCategorySlug } from '@/lib/customer/discovery-categories';
 import { localizeMalaysiaLocation } from '@/lib/i18n/malaysia-states';
 
-/** Blocks the shop page already covers with its own header and sections. */
+/** Blocks the shop and hotel pages already cover with its own header and sections. */
 const SHOP_PAGE_BLOCK_TYPES = new Set<OutletPageBlock['type']>(['faq', 'hours', 'contact', 'review_highlight']);
 
 function outletAddress(outlet: OutletPageRendererProps['outlet'], localize: (key: string) => string) {
   return outlet.address || localizeMalaysiaLocation(outlet.city, outlet.state, localize);
 }
 
-function VisitSummary({
-  outlet,
-  mode = 'public',
-  showOperatingHours = true,
-  primaryHref = '#full-menu',
-}: {
-  outlet: OutletPageRendererProps['outlet'];
-  mode?: 'edit' | 'editor' | 'public';
-  showOperatingHours?: boolean;
-  primaryHref?: string | null;
-}) {
+/** Only the editor shows it; the customer pages have their own header. */
+function VisitSummary({ outlet }: { outlet: OutletPageRendererProps['outlet'] }) {
   const { t } = useTranslation('customer');
   const address = outletAddress(outlet, t) || t('ui.labels.malaysia');
   const taxonomyLabels = getOutletTaxonomyLabels(outlet, t);
@@ -41,12 +32,10 @@ function VisitSummary({
 
   return (
     <section
-      className={`relative z-10 rounded-3xl border border-border bg-card p-4 shadow-lg sm:p-6 ${
-        mode === 'public' ? '-mt-6 mb-6 sm:-mt-8 sm:mb-8' : 'mb-6'
-      }`}
+      className="relative z-10 mb-6 rounded-3xl border border-border bg-card p-4 shadow-lg sm:p-6"
       aria-label={t('ui.outlet.planVisit')}
     >
-      <div className={`grid gap-4 text-sm text-muted-foreground sm:grid-cols-2 sm:gap-5 ${showOperatingHours ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}>
+      <div className="grid gap-4 text-sm text-muted-foreground sm:grid-cols-2 sm:gap-5 xl:grid-cols-4">
         <div className="flex min-w-0 items-start gap-3">
           <MapPin size={18} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
           <div className="min-w-0">
@@ -54,21 +43,19 @@ function VisitSummary({
             <p className="mt-1 break-words font-semibold text-foreground">{address}</p>
           </div>
         </div>
-        {showOperatingHours && (
-          <div className="flex min-w-0 items-start gap-3">
-            <Clock3 size={18} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
-            <div className="min-w-0">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">{t('ui.labels.operatingHours')}</p>
-              <p className="mt-1 break-words leading-5">
-                {formatHours(outlet.operating_hours, {
-                  scheduleUnavailable: t('ui.outlet.scheduleBeforeBooking'),
-                  closed: t('ui.outlet.closed'),
-                  day: (day) => t(`ui.labels.days.${day.slice(0, 3).toLowerCase()}`),
-                })}
-              </p>
-            </div>
+        <div className="flex min-w-0 items-start gap-3">
+          <Clock3 size={18} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
+          <div className="min-w-0">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">{t('ui.labels.operatingHours')}</p>
+            <p className="mt-1 break-words leading-5">
+              {formatHours(outlet.operating_hours, {
+                scheduleUnavailable: t('ui.outlet.scheduleBeforeBooking'),
+                closed: t('ui.outlet.closed'),
+                day: (day) => t(`ui.labels.days.${day.slice(0, 3).toLowerCase()}`),
+              })}
+            </p>
           </div>
-        )}
+        </div>
         <div className="flex min-w-0 items-start gap-3">
           <Phone size={18} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
           <div className="min-w-0">
@@ -107,11 +94,9 @@ function VisitSummary({
         </div>
       )}
       <div className="mt-4 flex flex-col gap-2 border-t border-border pt-4 sm:flex-row">
-        {primaryHref && (
-          <a href={primaryHref} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-primary/90 sm:w-auto">
-            {t('ui.actions.viewExperiences')} <ArrowUpRight size={15} aria-hidden="true" />
-          </a>
-        )}
+        <a href="#full-menu" className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-primary/90 sm:w-auto">
+          {t('ui.actions.viewExperiences')} <ArrowUpRight size={15} aria-hidden="true" />
+        </a>
         <a href={mapHref} target="_blank" rel="noreferrer" className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-primary/20 px-4 py-2.5 text-sm font-semibold text-primary transition hover:bg-secondary sm:w-auto">
           <Navigation size={15} aria-hidden="true" />
           {t('ui.actions.getDirections')} <ArrowUpRight size={15} aria-hidden="true" />
@@ -215,27 +200,26 @@ function PublicOutletTemplate({
   outlet,
   products = [],
   vouchers = [],
-  reviews = [],
-  reviewRatingBuckets = [],
-  reviewTotal,
-  previewOnly = false,
   published = false,
   shop,
-}: Pick<
-  OutletPageRendererProps,
-  'document' | 'outlet' | 'products' | 'vouchers' | 'reviews' | 'reviewRatingBuckets' | 'reviewTotal' | 'previewOnly' | 'published' | 'shop'
->) {
+}: Pick<OutletPageRendererProps, 'document' | 'outlet' | 'products' | 'vouchers' | 'published' | 'shop'>) {
   const { t } = useTranslation('customer');
   const theme = document.theme ?? DEFAULT_OUTLET_THEME;
   const heroImage = document.hero.imageUrl || document.gallery[0]?.url || outlet.stay?.photos?.[0]?.url;
   const hero = heroImage ? { ...document.hero, imageUrl: heroImage } : document.hero;
   const orderedBlocks = readingOrder(document.blocks);
-  const hasDedicatedHoursBlock = orderedBlocks.some((block) => block.type === 'hours');
   const publicBlocks = orderedBlocks.filter(
     (block) =>
       block.type !== 'product_grid'
       && block.type !== 'gallery'
       && !(block.type === 'text' && !block.body?.trim()),
+  );
+
+  const extraBlocks = published ? publicBlocks.filter((block) => !SHOP_PAGE_BLOCK_TYPES.has(block.type)) : [];
+  const managerBlocks = extraBlocks.some((block) => block.type !== 'spacer' && block.type !== 'divider') && (
+    <div className="outlet-public-content" style={{ fontFamily: resolveBodyFontCss(document.fontFamily, theme.fontPairing) }}>
+      <PublicBentoSections document={document} blocks={extraBlocks} outlet={outlet} products={products} vouchers={vouchers} />
+    </div>
   );
 
   if (outlet.stay) {
@@ -250,68 +234,37 @@ function PublicOutletTemplate({
     const previewRoomProducts = products.filter(isAccommodation);
     const additionalProducts = products.filter((product) => !isAccommodation(product));
 
+    const publishedFaq = getPublishedFaqItems(document.blocks, published);
+    const faqItems = publishedFaq.length ? publishedFaq : buildOutletFaq({
+      kind: 'hotel',
+      phone: outlet.phone,
+      // A preview answers as the customer page will.
+      canChat: !shop || Boolean(shop.actions),
+      checkInTime: outlet.stay.checkInTime,
+      checkOutTime: outlet.stay.checkOutTime,
+      amenityCodes: outlet.stay.amenities.map((amenity) => amenity.code),
+      wheelchairAccessible: outlet.wheelchair_accessible,
+    }, t);
+
     return (
-      <div style={{ fontFamily: resolveBodyFontCss(document.fontFamily, theme.fontPairing), backgroundColor: theme.canvasBackground }}>
-        <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6">
-          <div className="overflow-hidden rounded-[1.5rem] border border-border bg-primary shadow-lg sm:rounded-[1.75rem]">
-            <OutletHeroRenderer hero={hero} brandColour={document.brandColour} theme={theme} outlet={outlet} mode="public" />
-          </div>
-        </div>
-        <div className="outlet-public-content mx-auto max-w-7xl px-4 pb-12 sm:px-6">
-          <VisitSummary
-            outlet={outlet}
-            mode="public"
-            showOperatingHours={!hasDedicatedHoursBlock}
-            primaryHref={additionalProducts.length ? '#full-menu' : previewRoomProducts.length || roomProducts.length ? '#rooms' : null}
-          />
-          {gallery.length > 0 && (
-            <div className="mb-6 sm:mb-8">
-              <MediaGallery
-                items={gallery}
-                label={t('ui.outlet.galleryLabel', { outlet: outlet.name })}
-                previousLabel={t('ui.outlet.previousGallery')}
-                nextLabel={t('ui.outlet.nextGallery')}
-                slideLabel={t('ui.outlet.gallerySlide')}
-                roleDescription={t('ui.accessibility.carousel')}
-              />
-            </div>
-          )}
-          {publicBlocks.length > 0 && (
-            <PublicBentoSections
-              document={document}
-              blocks={publicBlocks}
-              outlet={outlet}
-              products={products}
-              vouchers={vouchers}
-            />
-          )}
-          <div className="mt-5 sm:mt-6">
-            <HotelPage
-              outlet={outlet}
-              rooms={roomProducts}
-              previewProducts={previewRoomProducts}
-              additionalProducts={additionalProducts}
-              embeddedInShop
-              previewOnly={previewOnly}
-              gallery={[]}
-              reviews={reviews}
-              reviewRatingBuckets={reviewRatingBuckets}
-              reviewTotal={reviewTotal}
-            />
-          </div>
-        </div>
-      </div>
+      <HotelPage
+        document={{ ...document, hero }}
+        outlet={outlet}
+        rooms={roomProducts}
+        previewProducts={previewRoomProducts}
+        additionalProducts={additionalProducts}
+        gallery={gallery}
+        faqItems={faqItems}
+        shop={shop}
+      >
+        {managerBlocks}
+      </HotelPage>
     );
   }
 
-  const extraBlocks = published ? publicBlocks.filter((block) => !SHOP_PAGE_BLOCK_TYPES.has(block.type)) : [];
   return (
     <OutletShop document={document} outlet={outlet} products={products} published={published} shop={shop}>
-      {extraBlocks.some((block) => block.type !== 'spacer' && block.type !== 'divider') && (
-        <div className="outlet-public-content" style={{ fontFamily: resolveBodyFontCss(document.fontFamily, theme.fontPairing) }}>
-          <PublicBentoSections document={document} blocks={extraBlocks} outlet={outlet} products={products} vouchers={vouchers} />
-        </div>
-      )}
+      {managerBlocks}
     </OutletShop>
   );
 }
@@ -321,11 +274,7 @@ export function OutletPageRenderer({
   outlet,
   products = [],
   vouchers = [],
-  reviews = [],
-  reviewRatingBuckets = [],
-  reviewTotal,
   mode = 'public',
-  previewOnly = false,
   published = false,
   shop,
   selectedBlockId,
@@ -339,10 +288,6 @@ export function OutletPageRenderer({
         outlet={outlet}
         products={products}
         vouchers={vouchers}
-        reviews={reviews}
-        reviewRatingBuckets={reviewRatingBuckets}
-        reviewTotal={reviewTotal}
-        previewOnly={previewOnly}
         published={published}
         shop={shop}
       />
@@ -361,7 +306,7 @@ export function OutletPageRenderer({
         onSelect={onSelect}
       />
       <div className="mx-auto max-w-7xl px-6 py-10">
-        <VisitSummary outlet={outlet} mode={mode} />
+        <VisitSummary outlet={outlet} />
         <div className="outlet-grid">
           {readingOrder(document.blocks).map((block) => (
             <div

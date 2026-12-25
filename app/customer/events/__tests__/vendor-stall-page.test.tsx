@@ -97,6 +97,7 @@ describe("customer event vendor stall page", () => {
     expect(card).toContain('data-stall-product="open"');
     expect(card).toContain("Strawberry Preserve Jar");
     expect(card).toContain("RM22.00");
+    expect(markup).toContain('data-card-frame="tile"');
     expect(card).toContain('aria-haspopup="dialog"');
     // The underline grows on an inline span so a wrapped title is underlined line by line, as on CardFrame links.
     const button = card.slice(card.indexOf("<button"), card.indexOf("</button>"));
@@ -116,6 +117,11 @@ describe("customer event vendor stall page", () => {
     expect(markup).toContain(`href="/customer/events/penang-food-week?stop=${CENTRAL}"`);
     expect(markup).toContain(`href="/customer/vendors/${vendorId}"`);
     expect(markup).toContain("ui.actions.visitVendor");
+    // Home, Explore, event, stall's vendor.
+    const trail = markup.slice(markup.indexOf('aria-label="ui.place.breadcrumb"'), markup.indexOf("</nav>"));
+    expect([...trail.matchAll(/href="([^"]+)"/g)].map((match) => match[1])).toEqual(["/customer", "/customer/explore?tab=experiences", `/customer/events/penang-food-week?stop=${CENTRAL}`]);
+    expect(trail).toContain("navigation.explore");
+    expect(trail).not.toContain("navigation.events");
   });
 
   it("shows Ended instead of the price at an ended stop, with nothing to tap", async () => {

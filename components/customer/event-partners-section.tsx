@@ -1,10 +1,9 @@
 "use client";
 
-import { CalendarDays, Megaphone, Sparkles } from "lucide-react";
+import { Megaphone, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { DEFAULT_LOCALE, isAppLocale, type AppLocale } from "@/lib/i18n/locale";
 import { formatEventDateRange } from "@/lib/promotion-campaigns/locations";
-import { CardLocation } from "@/components/customer/card-frame";
 import { VendorCard } from "@/components/customer/vendor-card";
 import { SeeMoreLink } from "@/components/customer/see-more-link";
 import { CardCarousel } from "@/components/customer/card-carousel";
@@ -36,7 +35,7 @@ export function EventPartnersSection({ partners, featured = false }: { partners:
       >
         <p className="text-sm text-muted-foreground">{t("ui.eventPartners.description")}</p>
       </CustomerSectionHeader>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-x-3.5 gap-y-6 lg:grid-cols-4 lg:gap-x-6 lg:gap-y-7">
         {partners.map((partner) => <EventPartnerCard key={partner.id} partner={partner} locale={locale} />)}
       </div>
     </section>
@@ -64,7 +63,7 @@ function FeaturedEventPartnersSection({ partners }: { partners: EventPartner[] }
   );
 }
 
-/** One event partner on the shared VendorCard: the event badge on the photo and the next event in place of the locations row. */
+/** One event partner on the shared VendorCard: the event badge on the photo and the next event in place of the open status. */
 function EventPartnerCard({ partner, locale, featured = false }: { partner: EventPartner; locale: AppLocale; featured?: boolean }) {
   const { t } = useTranslation("customer");
   const eventSchedule = partner.next
@@ -83,7 +82,7 @@ function EventPartnerCard({ partner, locale, featured = false }: { partner: Even
           <Sparkles size={11} aria-hidden="true" /> {featured ? t("ui.home.eventFeaturedPartnerBadge") : t("ui.eventPartners.badge")}
         </span>
       }
-      info={<CardLocation icon={<CalendarDays size={13} className="text-primary" aria-hidden="true" />}>{eventSchedule}</CardLocation>}
+      info={<span className="max-w-full truncate text-[13px] text-muted-foreground">{eventSchedule}</span>}
     />
   );
 }

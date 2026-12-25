@@ -382,9 +382,7 @@
       "totalFor": "{{count}} malam × {{rooms}} bilik: RM {{price}}",
       "soldOut": "Tidak tersedia",
       "book": "Tempah",
-      "sections": "Bahagian hotel",
       "rooms": "Bilik",
-      "policies": "Polisi hotel",
       "checkIn": "Daftar masuk",
       "checkOut": "Daftar keluar",
       "roomCount": "Bilik",
@@ -392,7 +390,6 @@
       "search": "Cari",
       "nightsSummary_one": "{{count}} malam",
       "nightsSummary_other": "{{count}} malam",
-      "times": "Daftar masuk dari {{checkIn}} · Daftar keluar sebelum {{checkOut}}",
       "stepRoom": "Bilik anda",
       "stepDetails": "Butiran tetamu dan bayaran",
       "changeRoom": "Tukar bilik",
@@ -1147,10 +1144,6 @@
       "editBlockTitle": "Edit tajuk {{label}}",
       "editBlockCopy": "Edit teks sokongan {{label}}",
       "galleryAlt": "Galeri {{outlet}}",
-      "galleryLabel": "Galeri foto {{outlet}}",
-      "previousGallery": "Imej galeri sebelumnya",
-      "nextGallery": "Imej galeri seterusnya",
-      "gallerySlide": "Imej galeri",
       "photosComingSoon": "Foto akan datang",
       "galleryPreparing": "Pasukan cawangan sedang menyediakan pandangan lebih dekat tentang tempat ini.",
       "blockLabels": {
@@ -1241,7 +1234,8 @@
         "newest": "Terbaharu",
         "highest": "Penilaian tertinggi",
         "lowest": "Penilaian terendah"
-      }
+      },
+      "noWrittenReviews": "Belum ada ulasan bertulis."
     },
     "search": {
       "showing": "Menunjukkan {{start}}–{{end}} daripada {{total}} {{items}}",
@@ -1858,10 +1852,7 @@
       "stockAvailable_one": "{{count}} tersedia di cawangan ini.",
       "stockAvailable_other": "{{count}} tersedia di cawangan ini.",
       "addBooking": "Tambah tempahan",
-      "addCart": "Tambah ke troli",
-      "priceUnits": {
-        "perNight": "setiap malam"
-      }
+      "addCart": "Tambah ke troli"
     },
     "vendor": {
       "hours": {
@@ -1922,7 +1913,6 @@
       "activeOutlet": "Cawangan aktif",
       "coverAlt": "Muka depan {{vendor}}",
       "logoAlt": "Logo {{vendor}}",
-      "galleryLabel": "Galeri foto {{vendor}}",
       "previousGallery": "Imej vendor sebelumnya",
       "nextGallery": "Imej vendor seterusnya",
       "gallerySlide": "Imej galeri vendor",
@@ -3444,9 +3434,6 @@
       "stallCount_other": "{{count}} gerai",
       "alsoAt": "Juga di",
       "stallProducts": "Apa yang dijual gerai ini",
-      "productCount": "{{count}} item",
-      "productCount_one": "{{count}} item",
-      "productCount_other": "{{count}} item",
       "previous": "Acara sebelumnya",
       "next": "Acara seterusnya",
       "locationCount": "{{count}} lokasi",
@@ -3487,8 +3474,6 @@
       "reserveAhead": "Tempah awal",
       "howToReserve": "Bayar awal untuk menempah · tunjukkan kod QR untuk mengambil",
       "howToEnded": "Lokasi ini telah tamat. Ini gerai-gerainya.",
-      "reservableCount_one": "{{count}} item boleh ditempah",
-      "reservableCount_other": "{{count}} item boleh ditempah",
       "viewAllItems_one": "Lihat semua {{count}} item",
       "viewAllItems_other": "Lihat semua {{count}} item",
       "remindAll": "Ingatkan saya sebelum setiap lokasi baharu",
@@ -3663,9 +3648,6 @@
     },
     "hotel": {
       "yourStay": "Penginapan anda",
-      "property": "Penginapan",
-      "roomsAndGuests": "Bilik dan tetamu",
-      "adults": "Dewasa",
       "checkAvailability": "Semak Ketersediaan Bilik",
       "invalidDateRange": "Tarikh daftar keluar mesti selepas tarikh daftar masuk.",
       "stayExceedsNightLimit": "Tempoh penginapan maksimum ialah {{maxNights}} malam. Pilih tarikh daftar keluar yang lebih awal.",
@@ -3682,11 +3664,6 @@
       "moreRooms": "Tambah satu bilik",
       "fewerAdults": "Kurangkan seorang dewasa",
       "moreAdults": "Tambah seorang dewasa",
-      "from": "Dari",
-      "selectRoom": "Pilih bilik",
-      "overview": "Gambaran keseluruhan",
-      "reviews": "Ulasan",
-      "noWrittenReviews": "Belum ada ulasan bertulis.",
       "about": "Tentang hotel ini",
       "amenities": "Kemudahan",
       "location": "Lokasi",
@@ -3704,8 +3681,8 @@
       "photoAlt": "Foto {{room}} {{index}}",
       "totalFor_one": "Jumlah untuk {{count}} malam · {{rooms}} bilik:",
       "totalFor_other": "Jumlah untuk {{count}} malam · {{rooms}} bilik:",
-      "reviewCount_one": "({{count}} ulasan)",
-      "reviewCount_other": "({{count}} ulasan)"
+      "policies": "Polisi",
+      "roomTypes": "Jenis bilik"
     },
     "travelDetails": {
       "personalTitle": "Maklumat peribadi tambahan",
@@ -3767,11 +3744,9 @@
       }
     },
     "shop": {
-      "popular": "Popular",
       "products": "Produk",
       "searchShop": "Cari produk di kedai ini",
       "searchOutlet": "Cari produk di cawangan ini",
-      "search": "Cari",
       "noProducts": "Tiada produk ditemui",
       "showAll": "Tunjukkan Semua Produk",
       "empty": "Belum ada produk",
@@ -3809,10 +3784,13 @@
       },
       "reviewCount_one": "{{rating}} ({{count}} ulasan)",
       "reviewCount_other": "{{rating}} ({{count}} ulasan)",
-      "noReviews": "Belum ada ulasan"
+      "noReviews": "Belum ada ulasan",
+      "top": "Teratas {{rank}}",
+      "enlargePhoto": "Besarkan foto {{number}}",
+      "previousPhotos": "Foto-foto sebelumnya",
+      "nextPhotos": "Foto-foto seterusnya"
     },
     "product": {
-      "description": "Penerangan",
       "specifications": "Spesifikasi",
       "category": "Kategori",
       "type": "Jenis",
@@ -3833,7 +3811,41 @@
       "photo": "Foto {{number}}",
       "left_one": "{{count}} lagi",
       "left_other": "{{count}} lagi",
-      "outOfStock": "Kehabisan stok"
+      "outOfStock": "Kehabisan stok",
+      "about": "Tentang"
+    },
+    "outletFaq": {
+      "orderQuestion": "Bagaimana cara membuat pesanan?",
+      "orderAnswer": "Pilih apa yang anda mahu, ketik {{buyNow}} atau {{addToCart}}, kemudian bayar di MYLawatan.",
+      "pickupQuestion": "Bagaimana cara mengambil pesanan saya?",
+      "pickupAnswer": "Tunjukkan QR anda di cawangan. Petugas akan mengimbasnya dan menyerahkan pesanan anda.",
+      "bookingQuestion": "Perlukah saya membuat tempahan?",
+      "bookingAnswer": {
+        "none": "Tidak. Tiada apa-apa di halaman ini yang memerlukan tempahan.",
+        "some": "Sesetengah item memerlukan tarikh. Anda memilihnya di halaman item itu.",
+        "all": "Ya. Pilih tarikh di halaman item itu."
+      },
+      "hoursQuestion": "Bilakah cawangan ini dibuka?",
+      "everyDay": "Setiap hari, {{hours}}",
+      "addressQuestion": "Di manakah cawangan ini?",
+      "contactQuestion": "Bagaimana cara menghubungi cawangan ini?",
+      "contactChat": "Ketik {{chat}} di bahagian atas halaman ini.",
+      "contactChatPhone": "Ketik {{chat}} di bahagian atas halaman ini, atau hubungi {{phone}}.",
+      "contactPhone": "Hubungi {{phone}}.",
+      "bookRoomQuestion": "Bagaimana cara menempah bilik?",
+      "bookRoomAnswer": "Pilih tarikh dan bilangan tetamu, ketik {{book}} pada bilik, kemudian bayar di MYLawatan.",
+      "timesQuestion": "Pukul berapa saya boleh daftar masuk dan daftar keluar?",
+      "timesAnswer": "Daftar masuk dari {{in}} dan daftar keluar sebelum {{out}}.",
+      "checkInAnswer": "Daftar masuk dari {{in}}.",
+      "checkOutAnswer": "Daftar keluar sebelum {{out}}.",
+      "breakfastQuestion": "Bolehkah saya bersarapan di hotel?",
+      "breakfastAnswer": "Ya. Sarapan disediakan.",
+      "parkingQuestion": "Adakah tempat letak kereta disediakan?",
+      "parkingAnswer": "Ya. Hotel ini mempunyai tempat letak kereta.",
+      "accessQuestion": "Adakah hotel ini mesra kerusi roda?",
+      "yes": "Ya.",
+      "no": "Tidak.",
+      "contactHotelQuestion": "Bagaimana cara menghubungi hotel?"
     }
   },
   "strictMigration": {

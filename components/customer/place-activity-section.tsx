@@ -8,7 +8,7 @@ import type { PlaceProduct } from "@/backend/core/types";
 import { PlaceActivityCard } from "@/components/customer/place-activity-card";
 import { CustomerCardGrid, CustomerSectionHeader } from "@/components/customer/customer-page-shell";
 import { ProductSaveButton } from "@/components/customer/product-save-button";
-import { PhotoRatingBadge } from "@/components/customer/photo-rating-badge";
+import { CardRating } from "@/components/customer/card-frame";
 import { ShareButton } from "@/components/shared/share-button";
 import { Pagination, getPageRange } from "@/components/shared/pagination";
 import { canonicalCategorySlug, getDiscoveryCategoryLabelKey } from "@/lib/customer/discovery-categories";
@@ -81,7 +81,7 @@ export function PlaceActivitySection({ products, returnTo }: { products: PlacePr
           </button>
         </div>
       ) : (
-        <CustomerCardGrid className="items-start lg:grid-cols-2">
+        <CustomerCardGrid className="items-start gap-x-4 gap-y-6 lg:gap-x-6 lg:grid-cols-2">
           {filtered.slice(from - 1, to).map(({ product, vendor }) => {
             const activityHref = buildActivityPath(product.id, returnTo);
             return (
@@ -95,14 +95,14 @@ export function PlaceActivitySection({ products, returnTo }: { products: PlacePr
                   <ProductSaveButton productId={product.id} productName={product.name} compact />
                   <ShareButton compact shareType="product" contentId={product.id} title={product.name} />
                 </>}
-                rating={<PhotoRatingBadge rating={product.rating} reviews={product.reviews} />}
-                meta={[t(getDiscoveryCategoryLabelKey(canonicalCategorySlug(product.categorySlug) ?? "activity")), vendor.name].join(" · ")}
+                line={[t(getDiscoveryCategoryLabelKey(canonicalCategorySlug(product.categorySlug) ?? "activity")), vendor.name].join(" · ")}
                 title={product.name}
                 description={product.description}
                 translation={{ entityType: "product", entityId: product.id, titleField: "name" }}
-                footer={product.price === 0
-                  ? <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">{t("ui.placeActivity.free")}</span>
-                  : <CardPrice amount={product.price} from={(product.offers?.length ?? 0) > 1} />}
+                footer={<>
+                  <CardPrice amount={product.price} from={(product.offers?.length ?? 0) > 1} />
+                  {product.reviews > 0 && <CardRating rating={product.rating} reviews={product.reviews} />}
+                </>}
               />
             );
           })}

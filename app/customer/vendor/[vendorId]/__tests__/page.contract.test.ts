@@ -63,9 +63,9 @@ describe("customer vendor commerce boundary", () => {
     expect(rowsSource).toContain("href: `/customer/outlets/${outlet.id}`");
   });
 
-  it("keeps the vendor gallery distinct from the cover hero", () => {
-    expect(pageSource).toContain("const visibleVendorGallery = vendorGallery.filter((item) => item.url !== vendorVisual.coverUrl);");
-    expect(pageSource).toContain("visibleVendorGallery.length > 0");
+  it("has no vendor gallery and does not read its photos", () => {
+    expect(pageSource).not.toMatch(/gallery/i);
+    expect(cacheSource).not.toContain("vendorMedia");
   });
 });
 

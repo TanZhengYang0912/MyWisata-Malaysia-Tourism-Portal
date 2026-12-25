@@ -144,6 +144,7 @@ export default async function ActivityDetailPage({ params, searchParams }: Props
       relatedScope={relatedScope}
       photos={publicPage?.photos}
       vendorLogoUrl={publicPage?.vendorLogoUrl}
+      vendorCoverUrl={publicPage?.vendorCoverUrl}
       outletContacts={publicPage?.outletContacts}
       initialContentLocale={locale}
       initialProductTranslations={initialProductTranslations}

@@ -423,7 +423,9 @@ describe("PromotionCampaignDetailClient stall booths", () => {
     expect(menuLines).toHaveLength(2);
     expect(menuLines[0].textContent).toContain("ui.reserve.free");
     expect(menuLines[1].textContent).toContain("RM12.00");
-    expect(nasiLemak.textContent).toContain("ui.promotionCampaigns.reservableCount 3");
+    // The items speak for themselves: no count line and no logo or initials badge on the photo.
+    expect(nasiLemak.textContent).not.toContain("ui.promotionCampaigns.reservableCount");
+    expect(findElements(nasiLemak, (element) => (element.getAttribute("class") ?? "").includes("border-background"))).toHaveLength(0);
     expect(nasiLemak.textContent).toContain("ui.promotionCampaigns.viewAllItems 3");
     expect(nasiLemak.textContent).not.toContain("ui.eventPartners.badge");
     expect(crew.textContent).toContain("ui.eventPartners.badge");

@@ -79,6 +79,12 @@ describe("PlaceCard on the shared place card", () => {
     expect(html).not.toContain('src=""');
   });
 
+  it("puts the state above the name", () => {
+    const html = render({});
+    expect(html.indexOf(">Melaka Tengah, Melaka<")).toBeGreaterThan(-1);
+    expect(html.indexOf(">Melaka Tengah, Melaka<")).toBeLessThan(html.indexOf("<h3"));
+  });
+
   it("falls back to its initial when there is no image", () => {
     const html = render({ imageUrl: null });
     expect(html).not.toContain("<img");

@@ -3,8 +3,8 @@
 import type { ReactNode } from "react";
 import { ImageOff } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { CardFrame } from "@/components/customer/card-frame";
-import { CARD_PRICE_CLASS, CardPrice } from "@/components/customer/product-card";
+import { CardFrame, CardStatus } from "@/components/customer/card-frame";
+import { CardPrice } from "@/components/customer/product-card";
 import { EventReserveButton } from "@/components/customer/event-reserve-dialog";
 import type { PromotionCampaignPublicLocation, PromotionCampaignPublicProduct } from "@/lib/promotion-campaigns/types";
 
@@ -17,7 +17,7 @@ type Props = {
 
 // Same stretched-link look as CardFrame's title link, on a button: the whole card opens the reserve dialog.
 // A button is a block box, so the underline sits on an inline span to follow every line of a wrapped title.
-const CARD_BUTTON_CLASS = "group/title cursor-pointer text-left after:absolute after:inset-0 after:z-[1] after:rounded-[6px] after:content-[''] focus-visible:outline-none";
+const CARD_BUTTON_CLASS = "group/title cursor-pointer text-left after:absolute after:inset-0 after:z-[1] after:rounded-[8px] after:content-[''] focus-visible:outline-none";
 const CARD_UNDERLINE_CLASS = "bg-[linear-gradient(currentColor,currentColor)] bg-[length:0_2px] bg-[position:0_100%] bg-no-repeat transition-[background-size] duration-[250ms] group-hover/title:bg-[length:100%_2px] group-focus-visible/title:bg-[length:100%_2px] motion-reduce:transition-none";
 // CardFrame zooms the photo only for link cards; the reserve card asks for the same zoom.
 const CARD_ZOOM_CLASS = "[&_img]:transition-transform [&_img]:duration-[450ms] [&_img]:ease-out motion-reduce:[&_img]:transition-none [@media(hover:hover)_and_(pointer:fine)]:group-hover/card:[&_img]:scale-[1.04] motion-reduce:group-hover/card:[&_img]:scale-100";
@@ -36,11 +36,7 @@ export function StallProductCard({ product, registrationId, location, isEnded }:
         </div>
       }
       title={title}
-      footer={isEnded
-        ? <p className={`text-right ${CARD_PRICE_CLASS} !text-muted-foreground`}>{t("ui.reserve.ended")}</p>
-        : product.price === 0
-          ? <p className={`text-right ${CARD_PRICE_CLASS}`}>{t("ui.reserve.free")}</p>
-          : <CardPrice amount={product.price} />}
+      footer={isEnded ? <CardStatus>{t("ui.reserve.ended")}</CardStatus> : <CardPrice amount={product.price} />}
       className={className}
       data-stall-product={isEnded ? "ended" : "open"}
     />

@@ -99,6 +99,9 @@ describe("customer promotion campaign detail", () => {
     expect(markup).not.toContain("ui.promotionCampaigns.locationsSection");
     expect(markup.match(/ui.promotionCampaigns.howTo/g)).toHaveLength(1);
     expect(markup).not.toContain("Between opening sessions");
+    const trail = markup.slice(markup.indexOf('aria-label="ui.place.breadcrumb"'), markup.indexOf("</nav>"));
+    expect([...trail.matchAll(/href="([^"]+)"/g)].map((match) => match[1])).toEqual(["/customer", "/customer/explore?tab=experiences"]);
+    expect(trail).toContain("navigation.explore");
   });
 
   it("links to the full menu only when a stall has more than the two preview items", async () => {

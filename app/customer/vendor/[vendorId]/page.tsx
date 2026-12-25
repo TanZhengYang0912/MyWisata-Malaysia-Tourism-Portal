@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import type { TFunction } from 'i18next';
-import Image from 'next/image';
 import Link from 'next/link';
 import { cache } from 'react';
 import { notFound } from 'next/navigation';
@@ -14,14 +13,14 @@ import { MerchantVouchers } from "@/components/customer/merchant-vouchers";
 import { OutletChatButton } from "@/components/customer/outlet-chat-button";
 import { ShopHeader, type ShopFact } from "@/components/customer/shop-header";
 import { ShopProducts, ShopSearch } from "@/components/customer/shop-products";
-import { CUSTOMER_ROW_CLASS, CustomerCardGrid, CustomerSectionHeader, CustomerStack } from "@/components/customer/customer-page-shell";
+import { CUSTOMER_ROW_CLASS, CustomerSectionHeader, CustomerStack } from "@/components/customer/customer-page-shell";
 import { VendorEvents } from "@/components/customer/vendor-events";
 import { VendorLocationList } from "@/components/customer/vendor-location-list";
+import { shopTrail } from '@/lib/customer/breadcrumbs';
 import { buildVendorLocationRows, selectFeaturedVendorProducts } from '@/lib/customer/vendor-page';
 import { toVendorCatalogueCard } from '@/lib/customer/product-catalogue';
 import { getVendorVisual } from '@/lib/customer/vendor-visual';
 import { productImageUrl } from '@/lib/storage/product-image';
-import { isOptimizableImageUrl } from '@/lib/storage/optimizable-image';
 import { formatDate } from '@/lib/i18n/format';
 import { getRequestLocale, getServerTranslation } from '@/lib/i18n/server';
 import { createServiceClient } from '@/lib/supabase/service';
@@ -30,7 +29,6 @@ import type { PublicTranslationResult } from '@/lib/content-translations/contrac
 import { VendorReviewsList } from '@/components/customer/vendor-reviews-list';
 import { LocalizedContent } from '@/components/customer/localized-content';
 import { BRAND_NAME } from '@/lib/i18n/invariant-tokens';
-import { selectEntityGallery } from '@/lib/customer/entity-media';
 import { getMalaysiaDateInputValue } from '@/lib/datetime/date-input';
 import { getCachedPublicPromotionCampaignsResult } from '@/lib/promotion-campaigns/public-cached';
 import { vendorEvents } from '@/lib/promotion-campaigns/vendor-events';
@@ -63,10 +61,9 @@ function formatBusinessType(value: string | null, t: TFunction) {
 const getVendor = cache(async (vendorId: string) => {
   const rows = await getCachedPublicVendorPage(vendorId);
   if (!rows) return null;
-  const { vendor, outlets, products, managedPlaces, vendorMedia, outletMedia, metricRows, reviewPage, reviewSummary } = rows;
+  const { vendor, outlets, products, managedPlaces, outletMedia, metricRows, reviewPage, reviewSummary } = rows;
 
   const vendorVisual = getVendorVisual({ name: vendor.name, coverUrl: vendor.cover_url, logoUrl: vendor.logo_url });
-  const vendorGallery = selectEntityGallery(vendorMedia.map((row) => ({ url: row.url, altText: row.alt_text, mediaType: row.media_type, sortOrder: row.sort_order })), 3);
   const outletNames = new Map(outlets.map((outlet) => [outlet.id, outlet.name]));
   const productRows = products;
   const reviewMetrics = new Map((metricRows as { product_id: string; rating: number | string; reviews: number | string }[]).map((row) => [row.product_id, { rating: Number(row.rating), reviews: Number(row.reviews) }]));
@@ -118,7 +115,6 @@ const getVendor = cache(async (vendorId: string) => {
   return {
     vendor,
     vendorVisual,
-    vendorGallery,
     locations,
     listing: [...featured, ...catalogue.filter((product) => !featuredIds.has(product.id)).sort((left, right) => left.name.localeCompare(right.name))],
     reviewSummary: { rating: reviewSummary.total ? reviewSummary.rating : null, reviews: reviewSummary.total },
@@ -151,7 +147,7 @@ export default async function VendorBrandPage({ params }: { params: Promise<{ ve
     getServerTranslation('customer'),
     getRequestLocale().catch(() => 'en' as const),
   ]);
-  const { vendor, vendorVisual, vendorGallery, locations, listing, reviewSummary, reviews, reviewRatingBuckets } = result;
+  const { vendor, vendorVisual, locations, listing, reviewSummary, reviews, reviewRatingBuckets } = result;
   const windowFilters = voucherWindowFilters();
   const offers = await createServiceClient().from("vouchers")
     .select("id,code,name,voucher_type,discount_value,min_spend,valid_until,max_uses,uses_count,reserved_uses")
@@ -215,7 +211,6 @@ export default async function VendorBrandPage({ params }: { params: Promise<{ ve
   }
   const vendorNameTranslation = initialVendorTranslations?.[`vendor:${vendor.id}:name`];
   const vendorDescriptionTranslation = initialVendorTranslations?.[`vendor:${vendor.id}:description`];
-  const visibleVendorGallery = vendorGallery.filter((item) => item.url !== vendorVisual.coverUrl);
   const isEventVendor = vendor.kind === 'event';
   const events = vendorEvents(publicEvents.campaigns, vendor.id, getMalaysiaDateInputValue());
   const showEvents = isEventVendor || events.length > 0;
@@ -258,11 +253,11 @@ export default async function VendorBrandPage({ params }: { params: Promise<{ ve
 
   return <main className="min-h-screen bg-background text-foreground">
     <div className={`${CUSTOMER_ROW_CLASS} flex items-center justify-between gap-4`}>
-      <Breadcrumbs className="min-w-0" label={t('ui.place.breadcrumb')} items={[
-        { label: t('navigation.home'), href: '/customer' },
-        { label: t('navigation.search'), href: '/customer/vendors' },
-        { label: <LocalizedContent entityType="vendor" entityId={vendor.id} field="name" sourceText={vendor.name} initialLocale={locale} initialResult={vendorNameTranslation} pollPending /> },
-      ]} />
+      <Breadcrumbs className="min-w-0" label={t('ui.place.breadcrumb')} items={shopTrail({
+        home: t('navigation.home'),
+        explore: t('navigation.explore'),
+        vendor: { id: vendor.id, name: vendor.name, label: <LocalizedContent entityType="vendor" entityId={vendor.id} field="name" sourceText={vendor.name} initialLocale={locale} initialResult={vendorNameTranslation} pollPending /> },
+      })} />
       <div className="-my-5 flex shrink-0"><ShareButton layout="menu" shareType="vendor" contentId={vendor.id} title={vendor.name} /></div>
     </div>
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
@@ -296,18 +291,6 @@ export default async function VendorBrandPage({ params }: { params: Promise<{ ve
             <span id="locations" aria-hidden="true" className={`block ${sectionScroll}`} />
             <CustomerSectionHeader id="outlets-heading" title={<>{t('ui.shop.outlets')}<span className="ml-2 font-sans text-[15px] font-medium text-muted-foreground">{locations.length}</span></>} />
             <VendorLocationList locations={locations} />
-          </section>
-        )}
-        {visibleVendorGallery.length > 0 && (
-          <section id="gallery" aria-labelledby="gallery-heading" className={sectionScroll}>
-            <CustomerSectionHeader id="gallery-heading" title={t('ui.shop.gallery')} />
-            <CustomerCardGrid className="grid-cols-2 lg:grid-cols-4">
-              {visibleVendorGallery.map((item) => (
-                <div key={item.url} className="relative aspect-[4/3] overflow-hidden rounded-[8px] bg-secondary">
-                  <Image src={item.url} alt={item.alt || t('ui.vendor.galleryLabel', { vendor: vendor.name })} fill sizes="(min-width: 1280px) 300px, 50vw" unoptimized={!isOptimizableImageUrl(item.url)} className="object-cover" />
-                </div>
-              ))}
-            </CustomerCardGrid>
           </section>
         )}
         {showReviews && (

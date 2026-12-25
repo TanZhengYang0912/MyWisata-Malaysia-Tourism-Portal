@@ -40,8 +40,8 @@ vi.mock("@/components/shared/share-button", () => ({ ShareButton: ({ trailing, e
 vi.mock("@/components/customer/product-save-button", () => ({ ProductSaveButton: () => <button type="button" data-save="" /> }));
 vi.mock("@/components/customer/product-chat-button", () => ({ ProductChatButton: ({ outletId, children }: { outletId: string; children: React.ReactNode }) => <button type="button" data-chat={outletId}>{children}</button> }));
 vi.mock("@/components/shared/reference-price", () => ({ ReferencePrice: ({ amountMYR }: { amountMYR: number }) => <span>RM{amountMYR.toFixed(2)}</span> }));
-vi.mock("@/components/customer/activity-reviews", () => ({ ActivityReviews: ({ outletId, canWrite }: { outletId: string; canWrite?: boolean }) => <div data-reviews={outletId} data-can-write={String(canWrite)} /> }));
-vi.mock("@/components/customer/product-card", () => ({ ProductCard: ({ listing, tile }: { listing: { id: string }; tile?: boolean }) => <div data-card={listing.id} data-tile={String(tile)} /> }));
+vi.mock("@/components/customer/activity-reviews", () => ({ ActivityReviews: ({ outletId }: { outletId: string }) => <div data-reviews={outletId} /> }));
+vi.mock("@/components/customer/product-card", () => ({ ProductCard: ({ listing, showSeller }: { listing: { id: string }; showSeller?: boolean }) => <div data-card={listing.id} data-seller={String(showSeller)} /> }));
 vi.mock("@/components/customer/localized-content", () => ({
   LocalizedContent: ({ sourceText, children }: { sourceText: string; children?: (value: { text: string }) => React.ReactNode }) => (children ? children({ text: sourceText }) : <span>{sourceText}</span>),
 }));
@@ -99,6 +99,9 @@ const button = (label: string) => findOne(container, (el) => el.tagName === "BUT
 const hasButton = (label: string) => all((el) => el.tagName === "BUTTON" && el.textContent.trim() === label).length > 0;
 const click = (element: TestElement) => act(async () => element.click());
 const hrefs = () => all((el) => el.tagName === "A").map((el) => el.getAttribute("href"));
+const trail = () => findElements(findOne(container, (el) => el.tagName === "NAV"), (el) => el.tagName === "A" || el.getAttribute("aria-current") === "page").map((el) => [el.textContent, el.getAttribute("href")]);
+const vendorPanel = () => findOne(container, (el) => el.getAttribute("aria-labelledby") === "product-vendor");
+const viewShop = () => all((el) => el.tagName === "A" && el.textContent.includes("View shop"))[0].getAttribute("href");
 const row = (term: string) => { const dt = all((el) => el.tagName === "DT" && el.textContent === term)[0]; return dt && (dt.parentNode as TestElement).children[1].textContent; };
 
 beforeAll(async () => {
@@ -155,10 +158,28 @@ describe("ProductGallery", () => {
 });
 
 describe("product page", () => {
-  it("has the trail Home, category, type, name", async () => {
-    await render();
-    expect(hrefs().slice(0, 3)).toEqual(["/customer", "/customer/explore?tab=experiences&category=retail", "/customer/explore?tab=experiences&category=retail&type=home-decor"]);
-    expect(all((el) => el.getAttribute("aria-current") === "page")[0].textContent).toBe("Brass Lamp");
+  it("has the trail Home, Explore, vendor, outlet, name, also when it was opened with returnTo", async () => {
+    for (const query of ["", "source=vendor&returnTo=%2Fcustomer%2Fvendors%2Fv1"]) {
+      mocks.query = query;
+      await render();
+      expect(trail()).toEqual([["Home", "/customer"], ["Explore", "/customer/explore?tab=experiences"], ["Vendor One", "/customer/vendors/v1"], ["Bangsar", "/customer/outlets/Bangsar"], ["Brass Lamp", null]]);
+    }
+  });
+
+  it("names an outlet called like its vendor once, in the trail and in the vendor panel", async () => {
+    await render(product({ outlet: { ...product().outlet, name: "Vendor One" } }));
+    expect(trail().slice(2)).toEqual([["Vendor One", "/customer/outlets/Bangsar"], ["Brass Lamp", null]]);
+    expect(vendorPanel().textContent.match(/Vendor One/g)).toHaveLength(1);
+  });
+
+  it("changes the trail, View shop, the panel's outlet and the specifications together", async () => {
+    mocks.query = "outletId=Ipoh";
+    await render(product(), { outletChoices: [outlet("Bangsar"), outlet("Ipoh")] });
+    expect(trail()[3]).toEqual(["Ipoh", "/customer/outlets/Ipoh"]);
+    expect(viewShop()).toBe("/customer/outlets/Ipoh");
+    expect(vendorPanel().textContent).toContain("Ipoh");
+    expect(row("Outlet")).toBe("Ipoh");
+    expect(hrefs()).not.toContain("/customer/outlets/Bangsar");
   });
 
   it("shows the only outlet as text with its own address and hours", async () => {
@@ -224,9 +245,9 @@ describe("product page", () => {
     expect(text()).toContain("Location");
     expect(text()).toContain("18 Jalan Telawi");
     for (const absent of ["Quantity", "Add to Cart", "Buy Now", "View shop", "Vendor One", "Pickup"]) expect(text(), absent).not.toContain(absent);
+    expect(trail()).toEqual([["Home", "/customer"], ["Explore", "/customer/explore?tab=experiences"], ["Melaka", "/customer/explore?tab=experiences&state=Melaka"], ["Brass Lamp", null]]);
     for (const term of ["Sold by", "Outlet", "Phone"]) expect(row(term), term).toBeUndefined();
     expect(all((el) => el.hasAttribute("data-buy-bar") || el.hasAttribute("data-card") || el.hasAttribute("data-chat"))).toHaveLength(0);
-    expect(all((el) => el.hasAttribute("data-reviews"))[0].getAttribute("data-can-write")).toBe("false");
   });
 
   it("disables both buttons when out of stock", async () => {
@@ -320,16 +341,28 @@ describe("product page", () => {
     expect(mocks.addItem).not.toHaveBeenCalled();
   });
 
-  it("shows at most four tile cards of the same vendor", async () => {
+  it("shows at most four cards of the same vendor, without naming the seller again", async () => {
     await render(product(), { relatedScope: "vendor", relatedProducts: ["a", "b", "c", "d", "e"].map((id) => product({ id })) });
-    expect(all((el) => el.hasAttribute("data-card")).map((el) => [el.getAttribute("data-card"), el.getAttribute("data-tile")])).toEqual([["a", "true"], ["b", "true"], ["c", "true"], ["d", "true"]]);
+    expect(all((el) => el.hasAttribute("data-card")).map((el) => [el.getAttribute("data-card"), el.getAttribute("data-seller")])).toEqual([["a", "false"], ["b", "false"], ["c", "false"], ["d", "false"]]);
     expect(text()).toContain("From the Same Vendor");
   });
 
-  it("shows the vendor's initials without a logo, and Chat and View shop", async () => {
-    await render();
-    expect(text()).toContain("VO");
+  it("shows the vendor's initials without a logo, the outlet with its open status, Chat, and View shop to the outlet", async () => {
+    const everyDay = Object.fromEntries(["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map((day) => [day, [{ open: "00:00", close: "23:59" }]]));
+    await render(product({ outlet: { ...product().outlet, operatingHours: everyDay } as unknown as ComputedActivity["outlet"] }));
+    expect(vendorPanel().textContent).toContain("VO");
+    expect(findOne(vendorPanel(), (el) => el.tagName === "H2").textContent).toBe("Vendor One");
+    expect(vendorPanel().textContent).toContain("Bangsar");
+    expect(vendorPanel().textContent).toMatch(/Open now|Closed now/);
     expect(hasButton("Chat")).toBe(true);
+    expect(viewShop()).toBe("/customer/outlets/Bangsar");
+    expect(row("Sold by")).toBe("Vendor One");
     expect(hrefs()).toContain("/customer/vendors/v1");
+  });
+
+  it("puts the vendor's cover behind the panel and heads the text with About", async () => {
+    await render(product(), { vendorCoverUrl: "vendor-images/cover.jpg" });
+    expect(findElements(vendorPanel(), (el) => (el.getAttribute("data-src") ?? "").includes("vendor-images/cover.jpg"))).toHaveLength(1);
+    expect(findOne(container, (el) => el.getAttribute("id") === "product-description").textContent).toBe("About");
   });
 });

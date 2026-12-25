@@ -78,14 +78,14 @@ describe("place page discovery controls", () => {
     expect(listSource).not.toContain('className="mt-14"');
     expect(pageSource).toContain('<CustomerStack gap="section"');
     expect(listSource).toContain("mt-6 rounded-2xl");
-    expect(listSource).toContain("mt-6 grid grid-cols-1 items-start gap-4 lg:grid-cols-2");
+    expect(listSource).toContain("mt-6 grid grid-cols-1 items-start gap-x-4 gap-y-6 lg:gap-x-6 lg:grid-cols-2");
     // A POI is one whole-card link on the shared place card: no View Details / Choose Options buttons.
     expect(cardSource).toContain("<PlaceActivityCard");
     expect(cardSource).toContain("href={`/customer/place/${place.slug}`}");
     expect(cardSource).not.toContain('t("ui.outletMenu.chooseOptions"');
     expect(cardSource).not.toContain('t("ui.actions.viewDetails")');
     expect(cardSource).not.toContain("productCount === 0");
-    expect(pageSource).toContain('<CustomerSectionHeader title={t("ui.place.placesToVisit", { count: bookableChildren.length })} />\n          <CustomerCardGrid className="grid-cols-1 items-start lg:grid-cols-2">');
+    expect(pageSource).toContain('<CustomerSectionHeader title={t("ui.place.placesToVisit", { count: bookableChildren.length })} />\n          <CustomerCardGrid className="grid-cols-1 items-start gap-x-4 gap-y-6 lg:gap-x-6 lg:grid-cols-2">');
   });
 
   it("lists places with a bookable product or an event on state and region pages, with an empty line otherwise", () => {

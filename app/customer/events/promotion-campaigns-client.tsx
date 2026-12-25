@@ -10,6 +10,7 @@ import { EventCard } from "@/components/customer/event-card";
 import { Pagination } from "@/components/shared/pagination";
 import { EventsDateFilter, headingFor } from "./events-date-header";
 import { EventsMap } from "./events-map";
+import { listEventStops } from "@/lib/customer/explore-events";
 import { getMalaysiaDateInputValue } from "@/lib/datetime/date-input";
 import { DEFAULT_LOCALE, isAppLocale } from "@/lib/i18n/locale";
 import { EVENT_MAP_REGION_IDS, eventMapRegionIds, eventMapStateIds, type EventMapRegionId } from "@/lib/promotion-campaigns/event-state-counts";
@@ -98,9 +99,12 @@ export function PromotionCampaignsClient({ initialCampaigns, initialError, initi
   }, [view, listed, today, date]);
   const shown = view === "map" && region ? listed.filter((campaign) => regionMap.regionIds.get(campaign.id)?.has(region)) : listed;
   const regionTitle = region ? t(`ui.promotionCampaigns.map.regions.${region}.title`) : null;
-  const totalPages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
+  // One card per location, in the events' order; a region keeps only its own locations.
+  const stops = shown.flatMap((campaign) => listEventStops([campaign], { today, range: date ? { from: date, to: date } : null }))
+    .filter(({ campaign, location }) => !region || view !== "map" || eventMapRegionIds(eventMapStateIds({ ...campaign, locations: [location] }, today, date)).has(region));
+  const totalPages = Math.max(1, Math.ceil(stops.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
-  const visible = shown.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const visible = stops.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
   const browsing = !loading && !error && upcomingCampaigns.length > 0;
 
   const selectDate = (value: string | null) => {
@@ -185,9 +189,9 @@ export function PromotionCampaignsClient({ initialCampaigns, initialError, initi
           {shown.length > 0 ? (
             <>
               <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
-                {visible.map((campaign) => <EventCard key={campaign.id} campaign={campaign} day={date} now={now} />)}
+                {visible.map(({ campaign, location }) => <EventCard key={location.id} campaign={campaign} location={location} now={now} showHours={date !== null} />)}
               </div>
-              {totalPages > 1 && <Pagination ariaLabel={t("ui.promotionCampaigns.pageTitle")} currentPage={safePage} onPageChange={setPage} pageSize={PAGE_SIZE} totalItems={shown.length} totalPages={totalPages} />}
+              {totalPages > 1 && <Pagination ariaLabel={t("ui.promotionCampaigns.pageTitle")} currentPage={safePage} onPageChange={setPage} pageSize={PAGE_SIZE} totalItems={stops.length} totalPages={totalPages} />}
             </>
           ) : (
             <div className="rounded-2xl border border-dashed border-border p-10 text-center">

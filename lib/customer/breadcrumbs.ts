@@ -1,3 +1,9 @@
+import type { ReactNode } from "react";
+import type { BreadcrumbItem } from "@/components/shared/breadcrumbs";
+import { getVendorHref } from "@/lib/customer/navigation-context";
+import { getOutletShopHref } from "@/lib/customer/shop-navigation";
+import { outletRepeatsVendor } from "@/lib/outlet-display";
+
 export type CustomerBreadcrumbToken = { labelKey: string; href?: string };
 /** `back` is for pages people reach from several places, where one fixed parent would be wrong. */
 export type CustomerBreadcrumbModel =
@@ -49,4 +55,25 @@ export function getCustomerBreadcrumbModel(pathname: string): CustomerBreadcrumb
   const match = /^\/customer\/([^/]+)$/.exec(pathname);
   const labelKey = match && topLevel[match[1]];
   return labelKey ? { mode: "automatic", items: [home, { labelKey }] } : hidden;
+}
+
+type ShopTrailLevel = { id: string; name: string; label: ReactNode };
+
+/** Home › Explore › vendor › outlet › product. The deepest level given is the page itself, so it has no link. */
+export function shopTrail({ home: homeLabel, explore, vendor, outlet, product }: {
+  home: ReactNode;
+  explore: ReactNode;
+  vendor?: ShopTrailLevel | null;
+  outlet?: ShopTrailLevel | null;
+  product?: ReactNode;
+}): BreadcrumbItem[] {
+  const items: BreadcrumbItem[] = [
+    { label: homeLabel, href: "/customer" },
+    { label: explore, href: "/customer/explore?tab=experiences" },
+  ];
+  // An outlet named like its vendor is one level, and the outlet is the page that sells.
+  if (vendor && !(outlet && outletRepeatsVendor(outlet.name, vendor.name))) items.push({ label: vendor.label, href: getVendorHref(vendor.id) });
+  if (vendor && outlet) items.push({ label: outlet.label, href: getOutletShopHref(outlet.id) });
+  if (product) items.push({ label: product });
+  return items.map((item, index) => (index === items.length - 1 ? { label: item.label } : item));
 }

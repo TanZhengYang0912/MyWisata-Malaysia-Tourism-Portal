@@ -47,6 +47,9 @@ describe("customer header reference contract", () => {
     const hover = css.split("\n").find((line) => line.includes('[data-header-over="true"]') && line.includes(":is(a, button)") && line.includes(":hover"));
     expect(hover).toContain("background-color: transparent");
     expect(hover).toContain("color: var(--accent)");
+    const avatarHover = css.split("\n").find((line) => line.includes('[data-header-over="true"]') && line.includes("[data-account-trigger]:is(:hover, :active)"));
+    expect(avatarHover).toContain("border-color: var(--accent)");
+    expect(css).toMatch(/\[data-account-trigger\]:is\(:hover, :active\) \[data-slot="avatar-fallback"\] \{ color: var\(--accent\); \}/);
   });
 
   it("keeps the logo as one shared, non-shifting lockup", () => {

@@ -256,7 +256,7 @@ export default function RegisterVendorForm({ onClose }: Props) {
       });
       if (logoFile) formData.append('logoFile', logoFile);
       if (coverFile) formData.append('coverFile', coverFile);
-      galleryFiles.forEach((file) => formData.append('galleryFiles', file));
+      if (data.vendorKind === 'shop') galleryFiles.forEach((file) => formData.append('galleryFiles', file));
 
       const res = await fetch('/api/vendors', {
         method: 'POST',
@@ -814,7 +814,7 @@ export default function RegisterVendorForm({ onClose }: Props) {
               {t('registration.sections.brandAssets')}
             </h2>
             <SectionHelp label={t('registration.sections.brandAssetsHelpLabel')}>
-              {t('registration.sections.brandAssetsDescription')}
+              {isShopVendor ? t('registration.sections.brandAssetsDescription') : t('registration.sections.brandAssetsEventDescription')}
             </SectionHelp>
           </div>
         </div>
@@ -853,21 +853,23 @@ export default function RegisterVendorForm({ onClose }: Props) {
                 onError={setCoverFileError}
               />
             </div>
-            <div className="sm:col-span-2">
-              <p className={labelClass}>
-                <span>{t('registration.fields.gallery')}</span>
-                <span className={optionalClass}>{t('registration.optional')}</span>
-              </p>
-              <VendorRegistrationGalleryField
-                id="vendor-gallery-files"
-                label={t('registration.fields.gallery')}
-                files={galleryFiles}
-                disabled={busy || formLockedForRetry}
-                error={galleryFilesError}
-                onFilesChange={setGalleryFiles}
-                onError={setGalleryFilesError}
-              />
-            </div>
+            {isShopVendor && (
+              <div className="sm:col-span-2">
+                <p className={labelClass}>
+                  <span>{t('registration.fields.gallery')}</span>
+                  <span className={optionalClass}>{t('registration.optional')}</span>
+                </p>
+                <VendorRegistrationGalleryField
+                  id="vendor-gallery-files"
+                  label={t('registration.fields.gallery')}
+                  files={galleryFiles}
+                  disabled={busy || formLockedForRetry}
+                  error={galleryFilesError}
+                  onFilesChange={setGalleryFiles}
+                  onError={setGalleryFilesError}
+                />
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -883,7 +885,7 @@ export default function RegisterVendorForm({ onClose }: Props) {
           {pendingVendorId
             ? (retryingDocumentUpload ? t('registration.documents.uploading') : t('registration.documents.retryUpload'))
             : isSubmitting
-              ? logoFile || coverFile || galleryFiles.length || businessDocument ? t('registration.uploadAndSubmitting') : t('registration.submitting')
+              ? logoFile || coverFile || (isShopVendor && galleryFiles.length) || businessDocument ? t('registration.uploadAndSubmitting') : t('registration.submitting')
               : t('registration.submit')}
           {!busy ? <ArrowRightIcon aria-hidden="true" /> : null}
         </Button>

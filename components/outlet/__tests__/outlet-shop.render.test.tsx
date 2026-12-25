@@ -13,6 +13,7 @@ vi.mock("next/link", () => ({ default: ({ href, children, ...props }: React.Anch
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/lib/content-translations/client-batcher", () => ({ requestContentTranslation: () => new Promise(() => {}) }));
 // Loading these modules creates a Supabase client; no provider is mounted here.
+vi.mock("@/backend/domains/catalogue", () => ({}));
 vi.mock("@/components/providers/auth", () => ({ useAuth: () => { throw new Error("no customer provider in a preview"); } }));
 vi.mock("@/components/providers/cart", () => ({ useCart: () => { throw new Error("no customer provider in a preview"); } }));
 vi.mock("@/components/customer/merchant-vouchers", () => ({ MerchantVouchers: ({ vouchers }: { vouchers: { name: string }[] }) => <div data-claim="">{vouchers.map((voucher) => voucher.name)}</div> }));
@@ -49,16 +50,46 @@ describe("outlet shop page", () => {
     expect(markup).not.toContain("No answer");
     expect(markup).toContain("ui.shop.gallery");
     expect(markup).toContain('alt="Counter"');
-    expect(markup).toContain("lg:grid-cols-[7fr_5fr]");
+    expect(markup).toContain("gap-y-12 lg:grid-cols-2");
   });
 
-  it("gives the full width to one panel and leaves both out when empty", () => {
-    for (const document of [doc({ gallery: photos }), doc({ blocks: [faq] })]) {
-      expect(html({ published: true, document })).not.toContain("lg:grid-cols-[7fr_5fr]");
-    }
-    const markup = html({ published: true });
+  it("gives the FAQ the full width when there are no photos", () => {
+    const markup = html({ shop });
     expect(markup).not.toContain("ui.shop.gallery");
-    expect(markup).not.toContain("ui.shop.faq");
+    expect(markup).toContain("ui.shop.faq");
+    expect(markup).not.toContain("gap-y-12 lg:grid-cols-2");
+  });
+
+  it("answers from the outlet's data until the manager publishes a FAQ", () => {
+    const document = doc({ blocks: [faq], gallery: photos });
+    const automatic = html({ shop, document });
+    expect(automatic).toContain("ui.outletFaq.orderQuestion");
+    expect(automatic).toContain("ui.outletFaq.bookingAnswer.none");
+    expect(automatic).not.toContain("Do I book?");
+    const published = html({ shop, document, published: true });
+    expect(published).toContain("Do I book?");
+    expect(published).not.toContain("ui.outletFaq.");
+  });
+
+  it("answers booking and opening hours only from what the outlet has", () => {
+    const booked = { ...product, id: "p2", requires_booking: true };
+    expect(html({ shop, products: [product, booked] })).toContain("ui.outletFaq.bookingAnswer.some");
+    expect(html({ shop, products: [booked] })).toContain("ui.outletFaq.bookingAnswer.all");
+    expect(html({ shop, products: [] })).not.toContain("ui.outletFaq.bookingQuestion");
+    expect(html({ shop, products: [{ ...product, product_type: "digital" }] })).not.toContain("ui.outletFaq.pickupQuestion");
+    expect(html({ shop })).not.toContain("ui.outletFaq.hoursQuestion");
+    expect(html({ shop, outlet: { ...outlet, operating_hours: {} } })).not.toContain("ui.outletFaq.hoursQuestion");
+    const answer = (operating_hours: unknown) => /ui\.outletFaq\.hoursQuestion[\s\S]*?<p[^>]*>([^<]*)<\/p>/.exec(html({ shop, outlet: { ...outlet, operating_hours } }))?.[1];
+    expect(answer({ ...hours, sun: day })).toBe("ui.outletFaq.everyDay");
+    expect(answer(hours)?.split("\n")).toHaveLength(7);
+    expect(answer(hours)).toContain("ui.labels.days.sun: ui.operatingHours.closed");
+  });
+
+  it("previews photos without anything to press", () => {
+    const markup = html({ document: doc({ gallery: photos }) });
+    expect(markup).toContain('alt="Counter"');
+    expect(markup).not.toContain("<button");
+    expect(html({ shop, document: doc({ gallery: photos }) })).toContain("ui.shop.enlargePhoto");
   });
 
   it("shows the manager's other blocks only when the page is published", () => {
@@ -93,7 +124,8 @@ describe("outlet shop page", () => {
     const markup = html({ outlet: { ...outlet, operating_hours: hours, address: "1 Jalan Maharani" }, products: Array.from({ length: 9 }, (_, index) => ({ ...product, id: `p${index}`, name: `Tea ${index}` })) });
     expect(markup).toContain("Tea 7");
     expect(markup).not.toContain("Tea 8");
-    for (const text of ["<button", "<details", "data-reviews", "data-claim", 'id="outlets"', 'type="search"']) expect(markup).not.toContain(text);
+    expect(markup.slice(0, markup.indexOf("ui.shop.faq"))).not.toContain("<details");
+    for (const text of ["<button", "data-reviews", "data-claim", 'id="outlets"', 'type="search"']) expect(markup).not.toContain(text);
   });
 
   it("adds chat, rating, vouchers, reviews and other outlets on the public page", () => {
@@ -128,5 +160,28 @@ describe("outlet hours", () => {
     expect(container.textContent.split(status)).toHaveLength(3);
     for (const key of ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]) expect(container.textContent).toContain(`ui.labels.days.${key}`);
     await act(async () => root.unmount());
+  });
+});
+
+describe("hotels through the renderer", () => {
+  const hotel: OutletRendererOutlet = { ...outlet, wheelchair_accessible: false, stay: { checkIn: "2026-12-26", checkOut: "2026-12-27", nights: 1, rooms: 1, adults: 1, checkInTime: "15:00", checkOutTime: null, policies: null, about: null, amenities: [{ code: "breakfast", label: "Breakfast", icon: "coffee" }], rating: 0, reviews: 0 } };
+  const intro = block("intro", { title: "Our story", body: "Hello" });
+  const page = (props: Partial<Props>) => html({ outlet: hotel, products: [{ ...product, category_slug: "accommodation" }], ...props });
+
+  it("shows managers' blocks only when published, without those the page already covers", () => {
+    const document = doc({ blocks: [intro, block("contact", { title: "Find us here" }), block("hours", { title: "Our hours" }), faq] });
+    expect(page({ document })).not.toContain("Our story");
+    const published = page({ document, published: true });
+    expect(published).toContain("Our story");
+    for (const text of ["Find us here", "Our hours"]) expect(published).not.toContain(text);
+  });
+
+  it("answers from the hotel's data until the manager publishes a FAQ", () => {
+    const automatic = page({ document: doc({ blocks: [faq] }) });
+    for (const key of ["bookRoomQuestion", "checkInAnswer", "breakfastQuestion", "ui.outletFaq.no"]) expect(automatic).toContain(key);
+    expect(automatic).not.toContain("parkingQuestion");
+    const published = page({ document: doc({ blocks: [faq] }), published: true });
+    expect(published).toContain("Do I book?");
+    expect(published).not.toContain("ui.outletFaq.");
   });
 });

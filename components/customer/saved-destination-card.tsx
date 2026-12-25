@@ -36,8 +36,8 @@ export function SavedDestinationCard({ destination }: { destination: MalaysiaDes
           className="flex h-8 w-8 items-center justify-center"
         />
       }
-      meta={localized.zone}
       title={localized.state}
+      line={localized.zone}
     />
   );
 }

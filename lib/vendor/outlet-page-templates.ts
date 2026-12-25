@@ -1,4 +1,5 @@
 import {
+  DEFAULT_FAQ_ITEMS,
   DEFAULT_OUTLET_THEME,
   reflowBlocksTo12Grid,
   type OutletPageBlock,
@@ -327,10 +328,7 @@ function buildTemplateBlocks(
         type: 'faq',
         sectionId: 'section-trust',
         title: 'Before you visit',
-        faqItems: [
-          { id: 'faq-1', question: 'How do I redeem my booking?', answer: 'Show your MYLawatan booking confirmation at reception upon arrival.' },
-          { id: 'faq-2', question: 'Can I reschedule my visit?', answer: 'Contact our team via chat or WhatsApp at least 24 hours ahead.' },
-        ],
+        faqItems: DEFAULT_FAQ_ITEMS.map((item) => ({ ...item })),
         showEyebrow: false,
         colSpan: 6,
         heightMode: 'auto',

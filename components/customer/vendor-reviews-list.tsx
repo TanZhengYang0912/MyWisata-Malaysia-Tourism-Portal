@@ -19,10 +19,12 @@ interface VendorReviewsListProps {
   totalReviews: number;
   /** Average of every review; null when there are none. */
   rating: number | null;
-  /** The vendor's or outlet's reviews API path. */
+  /** The vendor's or outlet's reviews API path; it may carry a query. */
   reviewsUrl: string;
   /** The page a product opened from a review goes back to. */
   returnTo: string;
+  /** Hotels: a room opens on the hotel page itself, so its reviews name the room only. */
+  hideProductLink?: boolean;
   initialContentLocale?: AppLocale;
   initialTranslations?: Record<string, PublicTranslationResult>;
 }
@@ -36,6 +38,7 @@ export function VendorReviewsList({
   rating,
   reviewsUrl,
   returnTo,
+  hideProductLink = false,
   initialContentLocale,
   initialTranslations,
 }: VendorReviewsListProps) {
@@ -58,7 +61,7 @@ export function VendorReviewsList({
     const params = new URLSearchParams({ page: String(next.page), pageSize: String(PAGE_SIZE), sort: next.sort });
     if (next.rating !== null) params.set("rating", String(next.rating));
     try {
-      const response = await fetch(`${reviewsUrl}?${params}`, { cache: "no-store" });
+      const response = await fetch(`${reviewsUrl}${reviewsUrl.includes("?") ? "&" : "?"}${params}`, { cache: "no-store" });
       const payload = await response.json() as { data?: { items?: VendorReviewItem[]; page?: number; total?: number; totalPages?: number; ratingBuckets?: ReviewRatingBucket[] }; error?: { message?: string } };
       if (!response.ok || !payload.data) throw new Error(payload.error?.message || t("ui.reviews.loadError"));
       // A newer choice was made while this one was loading.
@@ -97,7 +100,8 @@ export function VendorReviewsList({
     const body = review.body
       ? <LocalizedContent entityType="review" entityId={review.id} field="body" sourceText={review.body} initialLocale={initialContentLocale} initialResult={bodyTranslation} pollPending />
       : null;
-    const productHref = review.productId
+    const outletName = hideProductLink ? null : review.outletName;
+    const productHref = review.productId && !hideProductLink
       ? `/customer/products/${review.productId}?source=vendor${review.outletId ? `&outletId=${encodeURIComponent(review.outletId)}` : ""}&returnTo=${encodeURIComponent(returnTo)}`
       : null;
 
@@ -112,7 +116,7 @@ export function VendorReviewsList({
       rating: review.rating,
       ratingLabel: t("ui.reviews.ratingOutOfFive", { rating: review.rating.toFixed(1) }),
       verifiedLabel: t("ui.reviews.verifiedPurchase"),
-      metadata: (review.productName || review.outletName) ? (
+      metadata: (review.productName || outletName) ? (
         <>
           {review.productName && (
             <span className="rounded-md bg-secondary px-2 py-1 text-[11px] font-semibold text-primary">
@@ -130,20 +134,20 @@ export function VendorReviewsList({
               ) : review.productName}
             </span>
           )}
-          {review.outletName && (
+          {outletName && (
             <span className="text-[11px] text-muted-foreground">
               {review.outletId ? (
                 <LocalizedContent
                   entityType="outlet"
                   entityId={review.outletId}
                   field="name"
-                  sourceText={review.outletName}
+                  sourceText={outletName}
                   initialLocale={initialContentLocale}
                   initialResult={outletTranslation}
                 >
                   {({ text }) => text}
                 </LocalizedContent>
-              ) : review.outletName}
+              ) : outletName}
             </span>
           )}
         </>
@@ -163,8 +167,8 @@ export function VendorReviewsList({
       error={error}
       onRetry={() => void load(view)}
     >
-      <FeedbackCollection mode="reviews" items={reviews.map(reviewPresentation)} emptyState={<p className="rounded-xl border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">{t("ui.reviews.noReviewsForRating")}</p>} />
-      <Pagination ariaLabel={t("ui.reviews.pages")} currentPage={view.page} totalPages={totalPages} totalItems={total} pageSize={PAGE_SIZE} onPageChange={(page) => void load({ ...view, page })} />
+      <FeedbackCollection mode="reviews" items={reviews.map(reviewPresentation)} emptyState={<p className="rounded-xl border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">{t(view.rating === null ? "ui.reviews.noWrittenReviews" : "ui.reviews.noReviewsForRating")}</p>} />
+      {reviews.length > 0 && <Pagination ariaLabel={t("ui.reviews.pages")} currentPage={view.page} totalPages={totalPages} totalItems={total} pageSize={PAGE_SIZE} onPageChange={(page) => void load({ ...view, page })} />}
     </ReviewsPanel>
   );
 }

@@ -83,7 +83,7 @@ export const FIRST_REVIEW_VIEW: ReviewView = { page: 1, rating: null, sort: "new
 const PAGER = "[&>nav]:mt-4 max-sm:[&>nav]:gap-4 [&>nav>p]:trim-text [&>nav>div]:-my-[10.3px] sm:[&>nav>div]:-my-[6.3px]";
 
 /** The frame of the vendor, outlet and product review lists: title, rating filters, sort and the list states. */
-export function ReviewsPanel({ rating, total, buckets, view, onViewChange, loading, error, onRetry, action, notice, children }: {
+export function ReviewsPanel({ rating, total, buckets, view, onViewChange, loading, error, onRetry, children }: {
   rating: number | null;
   /** Reviews of every rating, not of the chosen one. */
   total: number;
@@ -93,15 +93,12 @@ export function ReviewsPanel({ rating, total, buckets, view, onViewChange, loadi
   loading: boolean;
   error: string | null;
   onRetry: () => void;
-  action?: ReactNode;
-  /** Shown between the title and the filters, such as the review form. */
-  notice?: ReactNode;
   children: ReactNode;
 }) {
   const { t } = useTranslation("customer");
-  const ratingOptions = [
+  const ratingOptions: Array<{ value: number | null; label: string; count?: number }> = [
     { value: null, label: t("common:format.total", { text: t("ui.reviews.allRatings"), total }) },
-    ...buckets.map((bucket) => ({ value: bucket.rating, label: t("ui.reviews.ratingBucketLabel", { rating: bucket.rating, reviewCount: bucket.count }) })),
+    ...buckets.map((bucket) => ({ value: bucket.rating, count: bucket.count, label: t("ui.reviews.ratingBucketLabel", { rating: bucket.rating, reviewCount: bucket.count }) })),
   ];
   const changeView = (next: Pick<ReviewView, "rating" | "sort">) => {
     if (next.rating !== view.rating || next.sort !== view.sort) onViewChange({ ...next, page: 1 });
@@ -111,8 +108,6 @@ export function ReviewsPanel({ rating, total, buckets, view, onViewChange, loadi
     <section aria-labelledby="reviews-heading" className={`rounded-2xl border border-border bg-card p-4 sm:p-6 ${PAGER}`}>
       <CustomerSectionHeader
         id="reviews-heading"
-        // The button (40px, 44px on phones) is taller than the title, so the line moves up to stay 24px under the title.
-        className={action ? "flex-nowrap items-center pb-3 max-sm:pb-2.5" : undefined}
         title={<>
           {t("ui.reviews.title")}
           {total > 0 && rating !== null && (
@@ -122,9 +117,7 @@ export function ReviewsPanel({ rating, total, buckets, view, onViewChange, loadi
             </span>
           )}
         </>}
-        action={action}
       />
-      {notice}
       {total > 1 && (
         <div className="mb-4 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           {(buckets.length > 1 || view.rating !== null) && (
@@ -134,11 +127,16 @@ export function ReviewsPanel({ rating, total, buckets, view, onViewChange, loadi
                   key={option.value ?? "all"}
                   type="button"
                   variant={view.rating === option.value ? "default" : "outline"}
+                  aria-label={option.label}
                   aria-pressed={view.rating === option.value}
-                  className={view.rating === option.value ? "h-10" : "h-10 border-border text-foreground hover:border-primary"}
+                  className={view.rating === option.value ? "h-10 gap-1" : "h-10 gap-1 border-border text-foreground hover:border-primary"}
                   onClick={() => changeView({ rating: option.value, sort: view.sort })}
                 >
-                  {option.label}
+                  {option.value === null ? option.label : <>
+                    {option.value}
+                    <Star aria-hidden="true" className="size-3.5 fill-accent text-accent" />
+                    {t("common:format.aside", { text: option.count })}
+                  </>}
                 </Button>
               ))}
             </div>

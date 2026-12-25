@@ -203,7 +203,7 @@ export default async function PlacePage({ params }: Props) {
       {place.level === "region" && bookableChildren.length > 0 && (
         <section>
           <CustomerSectionHeader title={t("ui.place.placesToVisit", { count: bookableChildren.length })} />
-          <CustomerCardGrid className="grid-cols-1 items-start lg:grid-cols-2">
+          <CustomerCardGrid className="grid-cols-1 items-start gap-x-4 gap-y-6 lg:gap-x-6 lg:grid-cols-2">
             {bookableChildren.map((child) => (
               <PlaceCard key={child.id} place={child} productCount={productCounts.get(child.id) ?? 0} events={eventsByPoi[child.id]} />
             ))}

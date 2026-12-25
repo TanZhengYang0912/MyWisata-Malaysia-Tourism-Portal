@@ -514,6 +514,14 @@ function stableDefaultBlock(
   };
 }
 
+/** Starter questions for managers to edit. There is no outlet data here, so each answer has to be true for every outlet. */
+export const DEFAULT_FAQ_ITEMS: readonly OutletBlockFaqItem[] = [
+  { id: 'faq-1', question: 'How do I order?', answer: 'Choose what you want on this page, then pay in MYLawatan.' },
+  { id: 'faq-2', question: 'How do I pick up my order?', answer: 'Show your QR at the outlet. The team scans it and hands you your order.' },
+  { id: 'faq-3', question: 'Do I need to book?', answer: "If an item needs a date, you choose it on the item's page." },
+  { id: 'faq-4', question: 'How do I contact this outlet?', answer: 'Tap Chat at the top of this page.' },
+];
+
 let blockCounter = 0;
 
 export function createOutletPageBlock(type: OutletPageBlockType, seed?: number): OutletPageBlock {
@@ -572,10 +580,7 @@ export function createOutletPageBlock(type: OutletPageBlockType, seed?: number):
     base.galleryLayout = 'collage';
   }
   if (type === 'faq') {
-    base.faqItems = [
-      { id: 'faq-1', question: 'Do I need to book in advance?', answer: 'Walk-ins are welcome, and online booking guarantees your preferred slot.' },
-      { id: 'faq-2', question: 'Is parking available nearby?', answer: 'Guest parking is available near the main entrance.' },
-    ];
+    base.faqItems = DEFAULT_FAQ_ITEMS.map((item) => ({ ...item }));
   }
   return base;
 }

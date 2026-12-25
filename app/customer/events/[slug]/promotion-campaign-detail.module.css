@@ -883,21 +883,12 @@
   scroll-margin-top: calc(var(--customer-header-h, 4.25rem) + 16px);
 }
 
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  gap: 26px 18px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
 .stall {
   display: flex;
   min-width: 0;
 }
 
-/* The card fills the row so every card's last-row hairline lines up. */
+/* The card fills the row so the cards in a row line up. */
 .stall > * {
   flex: 1;
 }
@@ -1020,13 +1011,6 @@
 
   .venueName {
     font-size: 18px;
-  }
-}
-
-@media (max-width: 520px) {
-  .grid {
-    grid-template-columns: 1fr 1fr;
-    gap: 18px 10px;
   }
 }
 

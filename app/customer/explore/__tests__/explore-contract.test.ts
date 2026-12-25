@@ -143,10 +143,9 @@ describe("customer discovery filter contract", () => {
     expect(exploreSource).toContain("<ExplorePostcardBoard activities={displayActivities}");
   });
 
-  it("starts the search row 24px under the line without shrinking its 48px fields", () => {
-    expect(filterSource).toContain('"md:flex-row md:items-end md:gap-8 md:*:-mt-3.5"');
-    expect(filterSource).toContain('"sm:flex-row sm:items-end sm:gap-8 sm:*:-mt-3.5"');
-    expect(filterSource).toContain("flex flex-col gap-1 [&>*:first-child]:-mt-3.5 ${layout}");
-    expect(filterSource).toContain("flex min-h-12 min-w-0 flex-1 items-center");
+  it("puts search, Filters and sort in one row of boxes 8px apart, stacked on phones", () => {
+    expect(filterSource).toContain("flex flex-col gap-2 sm:flex-row ${className}");
+    expect(filterSource).toContain('<div className="flex shrink-0 gap-2">');
+    expect(filterSource).not.toContain("-mt-3.5");
   });
 });

@@ -63,7 +63,6 @@ export function VendorLocationList({ locations }: { locations: VendorLocationRow
         {locations.slice(pageStart, pageStart + PAGE_SIZE).map((location) => (
           <OutletCard
             key={location.id}
-            tile
             href={location.href}
             outlet={{
               id: location.id, name: location.name, vendorName: location.vendorName, city: location.city, state: location.state,

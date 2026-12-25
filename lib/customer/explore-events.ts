@@ -2,7 +2,7 @@ import type { CustomerVendorCardVendor } from "@/components/customer/vendor-card
 import { getState } from "@/lib/demo-map/data";
 import { resolveEventLocationState } from "@/lib/promotion-campaigns/event-state-counts";
 import { campaignRunsBetween } from "@/lib/promotion-campaigns/locations";
-import type { PromotionCampaignPublic } from "@/lib/promotion-campaigns/types";
+import type { PromotionCampaignPublic, PromotionCampaignPublicLocation } from "@/lib/promotion-campaigns/types";
 
 /** Inclusive Malaysia calendar dates (YYYY-MM-DD); one day has `from === to`. */
 export type DateRange = { from: string; to: string };
@@ -30,13 +30,20 @@ export function nextDateRange(range: DateRange | null, day: string): DateRange |
   return days(day) - days(from) <= days(to) - days(day) ? { from: day, to } : { from, to: day };
 }
 
+/** An event at one of its locations. */
+export type EventStop = { campaign: PromotionCampaignPublic; location: PromotionCampaignPublicLocation };
+
+function stopStateName(location: PromotionCampaignPublicLocation): string | undefined {
+  const stateId = resolveEventLocationState(location);
+  return stateId ? getState(stateId)?.name : undefined;
+}
+
 /** States (by name) of the stops that have not ended. */
 export function campaignStateNames(campaign: PromotionCampaignPublic, today: string): Set<string> {
   const names = new Set<string>();
   for (const location of campaign.locations) {
     if (location.endsOn < today) continue;
-    const stateId = resolveEventLocationState(location);
-    const name = stateId ? getState(stateId)?.name : undefined;
+    const name = stopStateName(location);
     if (name) names.add(name);
   }
   return names;
@@ -60,6 +67,22 @@ export function filterExploreEvents(
     .filter((campaign) => !state || state === ALL_STATES || campaignStateNames(campaign, today).has(state))
     .filter((campaign) => !range || campaignRunsBetween(campaign, range.from, range.to))
     .sort((a, b) => firstStart(a).localeCompare(firstStart(b)) || a.title.localeCompare(b.title));
+}
+
+/**
+ * Every location that has not ended, narrowed by its own state and dates. Ordered by start date, which puts the running
+ * ones first, then by title.
+ */
+export function listEventStops(
+  campaigns: PromotionCampaignPublic[],
+  { today, state, range }: { today: string; state?: string | null; range?: DateRange | null },
+): EventStop[] {
+  return campaigns
+    .flatMap((campaign) => campaign.locations.map((location) => ({ campaign, location })))
+    .filter(({ location }) => location.endsOn >= today
+      && (!range || campaignRunsBetween({ locations: [location] }, range.from, range.to))
+      && (!state || state === ALL_STATES || stopStateName(location) === state))
+    .sort((a, b) => a.location.startsOn.localeCompare(b.location.startsOn) || a.campaign.title.localeCompare(b.campaign.title));
 }
 
 /**

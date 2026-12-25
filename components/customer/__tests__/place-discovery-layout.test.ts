@@ -17,7 +17,7 @@ describe("place discovery section layout", () => {
     expect(source).toContain("AreaPicker");
     expect(source).toContain('searchParams.getAll("area")');
     // One POI per row on phones, two on desktop; each card's own height (no stretched blank space).
-    expect(source).toContain("grid grid-cols-1 items-start gap-4 lg:grid-cols-2");
+    expect(source).toContain("grid grid-cols-1 items-start gap-x-4 gap-y-6 lg:gap-x-6 lg:grid-cols-2");
     expect(card).toContain("<PlaceActivityCard");
     expect(card).not.toContain('t("ui.place.cardFallback")');
   });

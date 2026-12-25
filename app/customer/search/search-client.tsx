@@ -252,7 +252,7 @@ export function SearchClient({ initialQuery, initialVendors, recommendedVendors,
         <section className="mx-auto max-w-7xl px-4 pb-10 sm:px-6 [.border-b+&]:pt-10">
           <h2 className="sr-only">{partnerView === "featured" ? t("ui.search.searchResults") : t("ui.search.allPartners")}</h2>
           {visibleVendors.length ? (
-            <div className="grid grid-cols-2 items-stretch gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
+            <div className="grid items-stretch grid-cols-2 gap-x-3.5 gap-y-6 lg:grid-cols-4 lg:gap-x-6 lg:gap-y-7">
               {visibleVendors.map((vendor, index) => (
                 <VendorCard
                   key={vendor.id}

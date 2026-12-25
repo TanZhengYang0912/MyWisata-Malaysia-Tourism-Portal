@@ -1,15 +1,21 @@
 "use client";
 
-import { ArrowUpDown, ChevronDown, Clock3, Search as SearchIcon, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, Clock3, Search as SearchIcon, SlidersHorizontal } from "lucide-react";
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { CATEGORIES, STATES_MY } from "@/backend/domains/catalogue";
 import { localizeMalaysiaState } from "@/lib/i18n/malaysia-states";
 import { CategoryIcon } from "@/components/customer/category-icon";
+import { SortSelect } from "@/components/customer/sort-select";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DialogTrigger } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { CATEGORY_DETAILS } from "@/lib/customer/category-details";
+import { DISCOVERY_CATEGORIES } from "@/lib/customer/discovery-categories";
 import { PRICE_MAX, type DiscoveryQuery } from "@/lib/customer/discovery-query";
+import { STATES_MY } from "@/lib/customer/malaysia-states";
+
+const CATEGORIES = DISCOVERY_CATEGORIES.map(({ slug, labelKey }) => ({ id: slug, labelKey }));
 
 const OPENING_TIME_SEGMENTS = [
   { key: "morning", from: "08:00", to: "11:00" },
@@ -36,73 +42,36 @@ export function DiscoverySearchField({ value, onChange, placeholder, ariaLabel, 
   const { t } = useTranslation(ariaLabel !== undefined && placeholder !== undefined ? NO_TRANSLATION_NAMESPACES : "customer");
   const searchLabel = ariaLabel ?? t("ui.discovery.searchLabel", { ns: "customer" });
   return (
-    <label data-active={value.trim() ? "true" : undefined} className="flex min-h-12 min-w-0 flex-1 items-center gap-2.5 border-b-2 border-primary/15 px-1 transition-colors hover:border-primary/40 focus-within:border-primary data-[active=true]:border-primary">
-      <SearchIcon size={18} className="shrink-0 text-primary" aria-hidden="true" />
+    <label className="relative block min-w-0 flex-1">
+      <SearchIcon size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
       <span className="sr-only">{searchLabel}</span>
-      <input
+      <Input
         value={value}
         onChange={(event) => onChange(event.target.value)}
         autoFocus={autoFocus}
         maxLength={maxLength}
         placeholder={placeholder ?? t("ui.discovery.searchPlaceholder", { ns: "customer" })}
         aria-label={searchLabel}
-        className="min-w-0 flex-1 bg-transparent text-[15px] text-foreground outline-none placeholder:text-muted-foreground"
+        className="h-11 rounded-[8px] border-border bg-card pl-9 dark:bg-card"
       />
     </label>
   );
 }
 
-const editorialLine = (active: boolean) => (active ? "border-primary" : "border-primary/15 hover:border-primary/40");
-
-/** Editorial Filters trigger beside DiscoverySearchField. Count = applied filters. */
-function DiscoveryFilterButton({ count = 0, active = count > 0, label, className = "", ...props }: ComponentProps<"button"> & { count?: number; active?: boolean; label?: string }) {
+/** The Filters trigger beside DiscoverySearchField. Count = applied filters; the light fill stands in when the page gives no count. */
+function DiscoveryFilterButton({ count = 0, active = count > 0, label, ...props }: ComponentProps<"button"> & { count?: number; active?: boolean; label?: string }) {
   const { t } = useTranslation(label !== undefined ? NO_TRANSLATION_NAMESPACES : "customer");
   return (
-    <button
-      type="button"
-      {...props}
-      className={`inline-flex min-h-12 items-center gap-2.5 border-b-2 px-1 text-[15px] font-bold text-primary transition-colors focus-visible:border-primary focus-visible:outline-none ${editorialLine(active)} ${className}`}
-    >
-      <SlidersHorizontal size={18} aria-hidden="true" />
+    <Button type="button" variant="outline" {...props} className={`h-11 flex-1 max-sm:has-[>svg]:px-2.5 sm:flex-none ${active && count === 0 ? "bg-secondary" : ""}`}>
+      <SlidersHorizontal size={16} aria-hidden="true" />
       {label ?? t("ui.explore.filters", { ns: "customer" })}
-      {count > 0 && (
-        <span className="inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-full border-[1.5px] border-primary/30 px-1.5 text-xs font-extrabold text-primary">
-          {count}
-        </span>
-      )}
-    </button>
-  );
-}
-
-/** Editorial sort select beside DiscoverySearchField; the line turns solid when the value is not the default. */
-function DiscoverySortSelect<T extends string>({
-  value,
-  defaultValue,
-  options,
-  onChange,
-  label,
-  className = "",
-  ...props
-}: Omit<ComponentProps<"label">, "onChange"> & { value: T; defaultValue: T; options: { value: T; label: string }[]; onChange: (value: T) => void; label?: string }) {
-  const { t } = useTranslation(label !== undefined ? NO_TRANSLATION_NAMESPACES : "customer");
-  return (
-    <label {...props} className={`relative inline-flex min-h-12 min-w-0 flex-1 items-center gap-2.5 border-b-2 px-1 text-primary transition-colors focus-within:border-primary sm:w-[220px] sm:flex-none ${editorialLine(value !== defaultValue)} ${className}`}>
-      <ArrowUpDown size={18} aria-hidden="true" className="shrink-0" />
-      <select
-        aria-label={label ?? t("ui.explore.sortBy", { ns: "customer" })}
-        value={value}
-        onChange={(event) => onChange(event.target.value as T)}
-        className="min-w-0 flex-1 cursor-pointer appearance-none bg-transparent pr-6 text-[15px] font-bold text-primary outline-none"
-      >
-        {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-      </select>
-      <ChevronDown size={14} aria-hidden="true" className="pointer-events-none absolute right-1" />
-    </label>
+      {count > 0 && <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-bold tabular-nums text-primary-foreground">{count}</span>}
+    </Button>
   );
 }
 
 /**
- * The discovery toolbar (Explore, Vendors): search, Filters and Sort in one editorial row. A UI shell only —
+ * The discovery toolbar (Explore, Vendors): search, Filters and Sort in one row of 44px boxes. A UI shell only:
  * the page passes its own sort options and owns the filter drawer; render it inside that drawer's <Dialog>.
  */
 export function DiscoveryToolbar<T extends string>({
@@ -126,26 +95,22 @@ export function DiscoveryToolbar<T extends string>({
   testIds?: { bar?: string; filters?: string; sort?: string };
   className?: string;
 }) {
-  // The 48px fields have 14px of blank space above their icons. It is cancelled on the children, because a page
-  // shell cancels margins on this row itself.
-  const layout = trailing ? "md:flex-row md:items-end md:gap-8 md:*:-mt-3.5" : "sm:flex-row sm:items-end sm:gap-8 sm:*:-mt-3.5";
-  const controlsLayout = trailing
-    ? "grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-end gap-x-5 md:flex md:shrink-0 md:gap-8"
-    : `flex shrink-0 items-end gap-5 sm:gap-8${sortOptions?.length ? "" : " sm:ml-auto"}`;
+  const sortBy = labels?.sortBy;
+  const { t } = useTranslation(sortOptions && sortBy === undefined ? "customer" : NO_TRANSLATION_NAMESPACES);
 
   return (
-    <div data-testid={testIds.bar} className={`flex flex-col gap-1 [&>*:first-child]:-mt-3.5 ${layout} ${className}`}>
+    <div data-testid={testIds.bar} className={`flex flex-col gap-2 sm:flex-row ${className}`}>
       {searchLabel === undefined
         ? <DiscoverySearchField value={query} onChange={onQueryChange} placeholder={placeholder} maxLength={maxLength} />
         : <DiscoverySearchField value={query} onChange={onQueryChange} placeholder={placeholder} ariaLabel={searchLabel} maxLength={maxLength} />}
-      <div className={controlsLayout}>
+      <div className="flex shrink-0 gap-2">
         <DialogTrigger asChild>
           <DiscoveryFilterButton data-testid={testIds.filters} count={filterCount} active={filtersActive ?? filterCount > 0} label={labels?.filters} />
         </DialogTrigger>
         {sortOptions && sortOptions.length > 0 && sort !== undefined && defaultSort !== undefined && onSortChange && (
-          <DiscoverySortSelect data-testid={testIds.sort} value={sort} defaultValue={defaultSort} options={sortOptions} onChange={onSortChange} label={labels?.sortBy} />
+          <SortSelect data-testid={testIds.sort} value={sort} options={sortOptions} onChange={onSortChange} label={sortBy ?? t("ui.explore.sortBy", { ns: "customer" })} className="min-w-0 flex-1 data-[size=default]:h-11 max-sm:gap-1 max-sm:has-[>svg]:px-2.5 sm:flex-none" />
         )}
-        {trailing && <div className="col-span-full">{trailing}</div>}
+        {trailing}
       </div>
     </div>
   );

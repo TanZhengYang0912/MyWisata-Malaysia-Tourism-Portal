@@ -61,7 +61,9 @@ describe("product outlet context", () => {
   it("shows one trail that ends with the product, with the default outlet chosen, for a direct Home entry", () => {
     const markup = render("", [outlet("cheap", 5), outlet("dear", 9)]);
     expect(crumbs(markup)).toHaveLength(1);
-    expect(crumbs(markup)[0][0]).toContain('href="/customer/explore?tab=experiences&amp;category=activity"');
+    expect(crumbs(markup)[0][0]).toContain('href="/customer/explore?tab=experiences"');
+    expect(crumbs(markup)[0][0]).toContain('href="/customer/vendors/v1"');
+    expect(crumbs(markup)[0][0]).toContain('href="/customer/outlets/cheap"');
     expect(crumbs(markup)[0][0]).toMatch(/aria-current="page"[^>]*>Boat ride</);
     expect(chosenOutlet(markup)).toBe("cheap");
     expect(markup).toContain('href="/customer/outlets/cheap"');
