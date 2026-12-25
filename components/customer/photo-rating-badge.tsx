@@ -23,6 +23,9 @@ export function ratingColor(rating: number): string {
 /** Dark glass shared by every pill that sits on a card photo. */
 const PHOTO_GLASS = "bg-[rgba(15,15,30,.6)] text-white backdrop-blur-[8px]";
 
+/** Save and share on a card photo. The white line melts into a light photo and outlines the button on a dark one. */
+export const PHOTO_ACTION_CLASS = `${PHOTO_GLASS} border border-white transition-colors hover:bg-accent hover:text-accent-foreground active:bg-accent active:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-primary`;
+
 const STAR = "M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7-6.2-3.8-6.2 3.8 1.6-7L2 9.2l7.1-.6z";
 
 /** Rating pill for a card photo; the caller positions it with `className`. */

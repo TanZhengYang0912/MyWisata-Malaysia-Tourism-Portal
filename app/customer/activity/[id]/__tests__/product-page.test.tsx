@@ -101,7 +101,7 @@ const click = (element: TestElement) => act(async () => element.click());
 const hrefs = () => all((el) => el.tagName === "A").map((el) => el.getAttribute("href"));
 const trail = () => findElements(findOne(container, (el) => el.tagName === "NAV"), (el) => el.tagName === "A" || el.getAttribute("aria-current") === "page").map((el) => [el.textContent, el.getAttribute("href")]);
 const vendorPanel = () => findOne(container, (el) => el.getAttribute("aria-labelledby") === "product-vendor");
-const viewShop = () => all((el) => el.tagName === "A" && el.textContent.includes("View shop"))[0].getAttribute("href");
+const visitOutlet = () => all((el) => el.tagName === "A" && el.textContent.includes("Visit outlet"))[0].getAttribute("href");
 const row = (term: string) => { const dt = all((el) => el.tagName === "DT" && el.textContent === term)[0]; return dt && (dt.parentNode as TestElement).children[1].textContent; };
 
 beforeAll(async () => {
@@ -172,11 +172,11 @@ describe("product page", () => {
     expect(vendorPanel().textContent.match(/Vendor One/g)).toHaveLength(1);
   });
 
-  it("changes the trail, View shop, the panel's outlet and the specifications together", async () => {
+  it("changes the trail, Visit outlet, the panel's outlet and the specifications together", async () => {
     mocks.query = "outletId=Ipoh";
     await render(product(), { outletChoices: [outlet("Bangsar"), outlet("Ipoh")] });
     expect(trail()[3]).toEqual(["Ipoh", "/customer/outlets/Ipoh"]);
-    expect(viewShop()).toBe("/customer/outlets/Ipoh");
+    expect(visitOutlet()).toBe("/customer/outlets/Ipoh");
     expect(vendorPanel().textContent).toContain("Ipoh");
     expect(row("Outlet")).toBe("Ipoh");
     expect(hrefs()).not.toContain("/customer/outlets/Bangsar");
@@ -244,7 +244,7 @@ describe("product page", () => {
     expect(text()).toContain("Free entry");
     expect(text()).toContain("Location");
     expect(text()).toContain("18 Jalan Telawi");
-    for (const absent of ["Quantity", "Add to Cart", "Buy Now", "View shop", "Vendor One", "Pickup"]) expect(text(), absent).not.toContain(absent);
+    for (const absent of ["Quantity", "Add to Cart", "Buy Now", "Visit outlet", "Vendor One", "Pickup"]) expect(text(), absent).not.toContain(absent);
     expect(trail()).toEqual([["Home", "/customer"], ["Explore", "/customer/explore?tab=experiences"], ["Melaka", "/customer/explore?tab=experiences&state=Melaka"], ["Brass Lamp", null]]);
     for (const term of ["Sold by", "Outlet", "Phone"]) expect(row(term), term).toBeUndefined();
     expect(all((el) => el.hasAttribute("data-buy-bar") || el.hasAttribute("data-card") || el.hasAttribute("data-chat"))).toHaveLength(0);
@@ -347,7 +347,7 @@ describe("product page", () => {
     expect(text()).toContain("From the Same Vendor");
   });
 
-  it("shows the vendor's initials without a logo, the outlet with its open status, Chat, and View shop to the outlet", async () => {
+  it("shows the vendor's initials without a logo, the outlet with its open status, Chat, and Visit outlet to the outlet", async () => {
     const everyDay = Object.fromEntries(["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map((day) => [day, [{ open: "00:00", close: "23:59" }]]));
     await render(product({ outlet: { ...product().outlet, operatingHours: everyDay } as unknown as ComputedActivity["outlet"] }));
     expect(vendorPanel().textContent).toContain("VO");
@@ -355,7 +355,7 @@ describe("product page", () => {
     expect(vendorPanel().textContent).toContain("Bangsar");
     expect(vendorPanel().textContent).toMatch(/Open now|Closed now/);
     expect(hasButton("Chat")).toBe(true);
-    expect(viewShop()).toBe("/customer/outlets/Bangsar");
+    expect(visitOutlet()).toBe("/customer/outlets/Bangsar");
     expect(row("Sold by")).toBe("Vendor One");
     expect(hrefs()).toContain("/customer/vendors/v1");
   });

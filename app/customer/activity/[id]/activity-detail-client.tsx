@@ -318,7 +318,7 @@ export function ActivityDetailClient({
                     <MessageCircle aria-hidden="true" /> {t("ui.product.chat")}
                   </ProductChatButton>
                 )}
-                <Link href={outletHref} className={buttonVariants({ variant: "onDark", size: "lg" })}><Store aria-hidden="true" /> {t("ui.product.viewShop")}</Link>
+                <Link href={outletHref} className={buttonVariants({ variant: "onDark", size: "lg" })}><Store aria-hidden="true" /> {t("ui.actions.visitOutlet")}</Link>
               </>}
             />
           </section>

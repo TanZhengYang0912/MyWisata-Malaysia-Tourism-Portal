@@ -92,8 +92,8 @@ export function PlaceActivitySection({ products, returnTo }: { products: PlacePr
                 imageAlt={product.name}
                 imageFallback={<Compass size={24} className="text-primary/30" />}
                 actions={<>
-                  <ProductSaveButton productId={product.id} productName={product.name} compact />
-                  <ShareButton compact shareType="product" contentId={product.id} title={product.name} />
+                  <ProductSaveButton productId={product.id} productName={product.name} compact appearance="photo" />
+                  <ShareButton compact variant="photo" shareType="product" contentId={product.id} title={product.name} />
                 </>}
                 line={[t(getDiscoveryCategoryLabelKey(canonicalCategorySlug(product.categorySlug) ?? "activity")), vendor.name].join(" · ")}
                 title={product.name}

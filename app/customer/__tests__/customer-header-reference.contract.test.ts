@@ -49,7 +49,9 @@ describe("customer header reference contract", () => {
     expect(hover).toContain("color: var(--accent)");
     const avatarHover = css.split("\n").find((line) => line.includes('[data-header-over="true"]') && line.includes("[data-account-trigger]:is(:hover, :active)"));
     expect(avatarHover).toContain("border-color: var(--accent)");
-    expect(css).toMatch(/\[data-account-trigger\]:is\(:hover, :active\) \[data-slot="avatar-fallback"\] \{ color: var\(--accent\); \}/);
+    // Only the ring turns yellow, never the initials.
+    expect(css).not.toMatch(/\[data-account-trigger\]:is\(:hover, :active\) \[data-slot="avatar-fallback"\]/);
+    expect(customerLayoutSource).toContain("border border-primary/45 p-1 transition-colors hover:border-accent active:border-accent");
   });
 
   it("keeps the logo as one shared, non-shifting lockup", () => {

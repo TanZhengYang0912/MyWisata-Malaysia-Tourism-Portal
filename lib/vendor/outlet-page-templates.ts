@@ -116,8 +116,8 @@ function buildTemplateBlocks(
   context: StudioTemplateContext,
 ): { sections: OutletPageSection[]; blocks: OutletPageBlock[] } {
   const area = [context.city, context.state].filter(Boolean).join(', ') || 'Malaysia';
-  const storyBody = context.about?.trim()
-    || `Welcome to ${context.outletName} in ${area}. Enjoy curated local hospitality, signature experiences, and warm service.`;
+  // Empty until the vendor writes one: customers never see an empty text block.
+  const storyBody = context.about?.trim() ?? '';
   const photo0 = context.coverPhotoUrl || context.galleryUrls?.[0];
   const photo1 = context.galleryUrls?.[1] || photo0;
 

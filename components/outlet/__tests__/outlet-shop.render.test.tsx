@@ -42,7 +42,7 @@ const faq = block("faq", { faqItems: [
 const photos = [{ url: "/a.jpg", alt: "Counter" }, { url: "/b.jpg" }];
 
 describe("outlet shop page", () => {
-  it("shows complete FAQ items only, beside the gallery", () => {
+  it("shows complete FAQ items only, under the gallery", () => {
     const markup = html({ published: true, document: doc({ blocks: [faq], gallery: photos }) });
     expect(markup.match(/<details/g)).toHaveLength(2);
     expect(markup).toContain("Yes, online.");
@@ -50,14 +50,14 @@ describe("outlet shop page", () => {
     expect(markup).not.toContain("No answer");
     expect(markup).toContain("ui.shop.gallery");
     expect(markup).toContain('alt="Counter"');
-    expect(markup).toContain("gap-y-12 lg:grid-cols-2");
+    expect(markup.indexOf('id="gallery"')).toBeLessThan(markup.indexOf('id="faq"'));
   });
 
-  it("gives the FAQ the full width when there are no photos", () => {
+  it("leaves out the gallery and its tab when there are no photos", () => {
     const markup = html({ shop });
     expect(markup).not.toContain("ui.shop.gallery");
     expect(markup).toContain("ui.shop.faq");
-    expect(markup).not.toContain("gap-y-12 lg:grid-cols-2");
+    expect(markup).not.toContain('href="#gallery"');
   });
 
   it("answers from the outlet's data until the manager publishes a FAQ", () => {
@@ -128,17 +128,22 @@ describe("outlet shop page", () => {
     for (const text of ["<button", "data-reviews", "data-claim", 'id="outlets"', 'type="search"']) expect(markup).not.toContain(text);
   });
 
+  it("orders the tabs Products, Gallery, FAQ, Reviews and keeps other outlets out of them", () => {
+    const markup = html({ shop: { ...shop, otherOutlets: [row("o2")] }, document: doc({ gallery: photos }) });
+    expect([...markup.matchAll(/href="#([^"]+)"/g)].map((match) => match[1])).toEqual(["products", "gallery", "faq", "reviews"]);
+    for (const id of ["products", "gallery", "faq", "reviews", "outlets"]) expect(markup).toContain(`id="${id}"`);
+  });
+
   it("adds chat, rating, vouchers, reviews and other outlets on the public page", () => {
     const markup = html({ shop: {
       ...shop, actions: <span>Chat here</span>, rating: { value: 4.4, count: 5 }, otherOutlets: [row("o2")],
       claimableVouchers: [{ id: "c1", code: "C", name: "Claim me" }],
     }, vouchers: [{ id: "x", code: "X", name: "Only for blocks" }] });
-    for (const text of ["Chat here", "ui.shop.reviewCount", "Claim me", 'data-reviews="/api/outlets/o1/reviews"', 'data-return="/customer/outlets/o1"', 'data-total="5"', 'id="outlets"', 'href="#outlets"', 'href="#reviews"']) expect(markup).toContain(text);
+    for (const text of ["Chat here", "ui.shop.reviewCount", "Claim me", 'data-reviews="/api/outlets/o1/reviews"', 'data-return="/customer/outlets/o1"', 'data-total="5"', 'id="outlets"', 'href="#reviews"']) expect(markup).toContain(text);
     expect(markup).not.toContain("Only for blocks");
     const single = html({ shop });
     expect(single).toContain("ui.shop.noReviews");
     expect(single).not.toContain('id="outlets"');
-    expect(single).not.toContain('href="#outlets"');
   });
 });
 

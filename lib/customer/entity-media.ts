@@ -29,14 +29,6 @@ export function selectEntityGallery(rows: readonly EntityMediaRow[], minimum = 0
   return gallery.length >= minimum ? gallery : [];
 }
 
-export function selectEntityLogo(rows: readonly EntityMediaRow[]): string | null {
-  return [...rows]
-    .filter((row) => (row.mediaType === "logo" || (row.mediaType === "image" && row.sortOrder === -1)) && row.url.trim())
-    .sort((left, right) => (left.sortOrder ?? 0) - (right.sortOrder ?? 0))
-    .map((row) => vendorImageUrl(row.url.trim()) || row.url.trim())
-    .find(Boolean) ?? null;
-}
-
 /** A shop's published page replaces its sample photos as a whole. An approved hotel profile writes the sample rows, so those always win there. */
 export function selectOutletPhotos({ isHotel, isPublished, managerPhotos, samplePhotos }: {
   isHotel: boolean;

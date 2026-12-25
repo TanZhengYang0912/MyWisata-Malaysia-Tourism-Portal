@@ -16,6 +16,7 @@ import { buildActivityPath, buildProductPath } from "@/lib/customer/navigation-c
 import { useCustomerCapabilityGate } from "@/components/customer/use-customer-capability-gate";
 import { CUSTOMER_CAPABILITY } from "@/lib/auth/customer-capabilities";
 import { LocalizedContent } from "@/components/customer/localized-content";
+import { PhotoLabel } from "@/components/customer/photo-rating-badge";
 import { ProductSaveButton } from "@/components/customer/product-save-button";
 import type { VendorProductCardData } from "@/lib/customer/vendor-page";
 import { toVendorCatalogueCard, type ProductCatalogueCardData } from "@/lib/customer/product-catalogue";
@@ -82,11 +83,11 @@ function CatalogueProductCard({ listing: product, returnTo, source, onSponsoredC
           imageUrl={product.imageUrl}
           imageAlt={product.name}
           fallback={<div className="flex h-full items-center justify-center bg-secondary text-xs font-semibold text-primary">{t("ui.vendor.photoComingSoon")}</div>}
-          topLeft={rank && <span className="block rounded-full bg-primary px-3 py-1 text-xs font-bold text-primary-foreground">{t("ui.shop.top", { rank })}</span>}
+          topLeft={rank && <PhotoLabel>{t("ui.shop.top", { rank })}</PhotoLabel>}
           actions={showSeller ? <>
-            <ProductSaveButton productId={product.id} productName={product.name} compact />
-            {wishlist && <ShareButton compact shareType="product" contentId={product.id} title={product.name} />}
-          </> : <ProductSaveButton productId={product.id} productName={product.name} className="bg-card! hover:bg-accent! hover:text-accent-foreground" />}
+            <ProductSaveButton productId={product.id} productName={product.name} compact appearance="photo" />
+            {wishlist && <ShareButton compact variant="photo" shareType="product" contentId={product.id} title={product.name} />}
+          </> : <ProductSaveButton productId={product.id} productName={product.name} appearance="photo" />}
           title={text}
           titleControl={control}
           line={showSeller && (product.vendorName || place) && <>
@@ -146,7 +147,7 @@ function DiscoveryActivityCard({ activity, returnTo, outletId, source, onSponsor
       }
       actions={<>
         <SaveToggleButton
-          appearance="icon"
+          appearance="photo"
           onClick={handleSave}
           disabled={saving}
           saved={saved}
@@ -154,7 +155,7 @@ function DiscoveryActivityCard({ activity, returnTo, outletId, source, onSponsor
           title={saved ? t("ui.activity.removeSavedShort") : t("ui.activity.saveShort")}
           className="flex h-8 w-8 items-center justify-center disabled:cursor-wait disabled:opacity-70"
         />
-        <ShareButton compact shareType={isProperty ? "outlet" : "product"} contentId={isProperty ? activity.outlet.id : activity.id} title={cardName} />
+        <ShareButton compact variant="photo" shareType={isProperty ? "outlet" : "product"} contentId={isProperty ? activity.outlet.id : activity.id} title={cardName} />
       </>}
       title={title}
       titleControl={titleControl}

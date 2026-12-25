@@ -19,6 +19,9 @@ const ENTITY_VENDOR_IMAGE_PATH = /^entities\/(?:vendor|outlet)\/[^/]+\/(?:logo|g
 const ENTITY_VENDOR_IMAGE_PUBLIC_URL = /\/storage\/v1\/object\/public\/vendor-images\/entities\/(?:vendor|outlet)\/[^/]+\/(?:logo|gallery-\d+)\.(?:avif|gif|jpe?g|png|svg|webp)(?:[?#].*)?$/i;
 const VERIFIED_PENANG_VENDOR_IMAGE_PATH = /^(?:\/assets\/customer\/)?penang\/(?:cheong-fatt-tze-mansion|eastern-oriental-hotel|kek-lok-si-temple|khoo-kongsi|penang-hill|pinang-peranakan-mansion)\.webp$/;
 
+// Most vendors' logos are Wikimedia files. Only a logo may come from there: covers stay limited to our own Storage.
+const WIKIMEDIA_LOGO_URL = /^https:\/\/(?:upload|thumb)\.wikimedia\.org\//;
+
 function trustedVendorMedia(url?: string | null) {
   const normalized = url?.trim() || null;
   return normalized && (
@@ -43,7 +46,7 @@ export function getVendorVisual({ name, coverUrl, logoUrl }: VendorVisualInput):
 
   return {
     coverUrl: vendorImageUrl(trustedVendorMedia(coverUrl)),
-    logoUrl: vendorImageUrl(trustedVendorMedia(logoUrl)),
+    logoUrl: vendorImageUrl(WIKIMEDIA_LOGO_URL.test(logoUrl?.trim() ?? "") ? logoUrl?.trim() : trustedVendorMedia(logoUrl)),
     initials: initials || "MW",
   };
 }

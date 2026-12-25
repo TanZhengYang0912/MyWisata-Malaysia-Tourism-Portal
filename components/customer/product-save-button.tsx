@@ -13,6 +13,8 @@ type ProductSaveButtonProps = {
   className?: string;
   /** 32px, to match the compact ShareButton stacked under it. */
   compact?: boolean;
+  /** photo: on a card photo. */
+  appearance?: "icon" | "photo";
 };
 
 export function ProductSaveButton(props: ProductSaveButtonProps) {
@@ -22,7 +24,7 @@ export function ProductSaveButton(props: ProductSaveButtonProps) {
   return <CustomerProductSaveButton {...props} />;
 }
 
-function CustomerProductSaveButton({ productId, productName, className, compact }: ProductSaveButtonProps) {
+function CustomerProductSaveButton({ productId, productName, className, compact, appearance = "icon" }: ProductSaveButtonProps) {
   const { t } = useTranslation("customer");
   const { savedIds, toggleSaved } = useWishlist();
   const gate = useCustomerCapabilityGate();
@@ -44,7 +46,7 @@ function CustomerProductSaveButton({ productId, productName, className, compact 
 
   return (
     <SaveToggleButton
-      appearance="icon"
+      appearance={appearance}
       saved={saved}
       disabled={saving}
       aria-label={t(saved ? "ui.activity.removeSaved" : "ui.activity.save", { name: productName })}

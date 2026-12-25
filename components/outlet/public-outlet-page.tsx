@@ -19,7 +19,7 @@ import { productImageUrl } from "@/lib/storage/product-image";
 import { BRAND_NAME } from "@/lib/i18n/invariant-tokens";
 import { shopTrail } from "@/lib/customer/breadcrumbs";
 import { OutletShortName } from "@/components/outlet/outlet-header";
-import { selectEntityGallery, selectEntityLogo, selectOutletCover, selectOutletPhotos, type EntityMediaRow } from "@/lib/customer/entity-media";
+import { selectEntityGallery, selectOutletCover, selectOutletPhotos, type EntityMediaRow } from "@/lib/customer/entity-media";
 import { serializeJsonLd } from "@/lib/seo/json-ld";
 import { isHotelOutlet } from "@/lib/customer/hotel-outlet";
 import { readRoomDetails } from "@/lib/customer/room-details";
@@ -119,7 +119,7 @@ async function getPublicOutletPage(outletId: string, vendorId?: string) {
   ]);
   const entityRows = ((media || []) as Array<{ url: string; alt_text: string | null; media_type: string | null; sort_order: number | null }>).map((row): EntityMediaRow => ({ url: row.url, altText: row.alt_text, mediaType: row.media_type, sortOrder: row.sort_order }));
   const gallery = selectEntityGallery(entityRows, 3);
-  return { outlet, page, outlets: outlets || [], gallery: gallery.length ? gallery : selectEntityGallery(entityRows), logoUrl: selectEntityLogo(entityRows) };
+  return { outlet, page, outlets: outlets || [], gallery: gallery.length ? gallery : selectEntityGallery(entityRows) };
 }
 
 export async function buildPublicOutletMetadata({ params }: PublicOutletRouteProps): Promise<Metadata> {
@@ -157,7 +157,7 @@ export async function buildPublicOutletMetadata({ params }: PublicOutletRoutePro
 export async function renderPublicOutletPage({ params, searchParams }: PublicOutletRouteProps) {
   const { outletId, vendorId: expectedVendorId } = await params;
   const search = (await searchParams) ?? {};
-  const { outlet, page, outlets, gallery, logoUrl } = await getPublicOutletPage(outletId, expectedVendorId);
+  const { outlet, page, outlets, gallery } = await getPublicOutletPage(outletId, expectedVendorId);
   if (!outlet) notFound();
   const vendorId = outlet.vendor_id;
   const { t, locale } = await getServerTranslation("customer");
@@ -191,7 +191,8 @@ export async function renderPublicOutletPage({ params, searchParams }: PublicOut
     operating_hours: profile.operatingHours,
     badgeSlugs: outlet.badge_slugs ?? [],
     accommodationTypeSlugs: outlet.accommodation_type_slugs ?? [],
-    logoUrl: logoUrl || vendor?.logo_url || null,
+    // The vendor's logo, so its product, vendor and outlet pages all show the same one.
+    logoUrl: getVendorVisual({ name: vendor?.name ?? outlet.name, logoUrl: vendor?.logo_url }).logoUrl,
   };
   const availableGallery = gallery.length ? gallery : document.gallery;
   const publicDocument = {

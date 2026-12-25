@@ -28,12 +28,20 @@
   --night: #0d1446;
 }
 
+/* The same width and side space as the customer header (max-w-7xl px-4 sm:px-6). */
 .wrap {
   width: 100%;
-  max-width: 1120px;
+  max-width: 80rem;
   margin: 0 auto;
-  padding-left: clamp(16px, 4vw, 40px);
-  padding-right: clamp(16px, 4vw, 40px);
+  padding-left: 16px;
+  padding-right: 16px;
+}
+
+@media (min-width: 640px) {
+  .wrap {
+    padding-left: 24px;
+    padding-right: 24px;
+  }
 }
 
 .band {

@@ -101,8 +101,9 @@ export function OutletShop({ document, outlet, products = [], published = false,
         actions={shop?.actions}
         tabs={shop ? [
           { id: "products", label: t("ui.shop.products") },
+          ...(photos.length > 0 ? [{ id: "gallery", label: t("ui.shop.gallery") }] : []),
+          ...(faqItems.length > 0 ? [{ id: "faq", label: t("ui.shop.faq") }] : []),
           { id: "reviews", label: t("ui.shop.reviews") },
-          ...(hasOtherOutlets ? [{ id: "outlets", label: t("ui.shop.outlets") }] : []),
         ] : []}
       />
       <CustomerStack gap="section">
@@ -111,12 +112,8 @@ export function OutletShop({ document, outlet, products = [], published = false,
           <ShopProducts listings={products.map((product) => toListing(outlet, product))} returnTo={outletPath} readOnly={!shop} />
         </div>
         {shop && shop.claimableVouchers.length > 0 && <MerchantVouchers vouchers={shop.claimableVouchers} className="" />}
-        {(photos.length > 0 || faqItems.length > 0) && (
-          <div className={cn("grid items-start gap-x-6 gap-y-12", photos.length > 0 && faqItems.length > 0 && "lg:grid-cols-2")}>
-            <PhotoGallery photos={photos} alt={t("ui.outlet.galleryAlt", { outlet: outlet.name })} titleId="outlet-gallery-title" readOnly={!shop} />
-            <OutletFaq items={faqItems} />
-          </div>
-        )}
+        {photos.length > 0 && <div id="gallery" className={SECTION_SCROLL_CLASS}><PhotoGallery photos={photos} alt={t("ui.outlet.galleryAlt", { outlet: outlet.name })} titleId="outlet-gallery-title" readOnly={!shop} /></div>}
+        {faqItems.length > 0 && <div id="faq" className={SECTION_SCROLL_CLASS}><OutletFaq items={faqItems} /></div>}
         {children}
         {shop && (
           <section id="reviews" className={SECTION_SCROLL_CLASS}>

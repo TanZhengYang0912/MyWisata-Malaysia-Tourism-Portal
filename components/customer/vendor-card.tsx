@@ -78,7 +78,7 @@ export function VendorCard({ vendor, categories = [], destinationHref, index = 0
             </div>
           }
           topLeft={badge}
-          actions={<ShareButton compact shareType="vendor" contentId={vendor.id} title={vendor.name} />}
+          actions={<ShareButton compact variant="photo" shareType="vendor" contentId={vendor.id} title={vendor.name} />}
           title={text}
           titleControl={control}
           line={<>

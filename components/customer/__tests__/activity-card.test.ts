@@ -61,7 +61,7 @@ describe("customer activity image handling", () => {
   it("uses the saved-places navy bookmark style across customer save controls", () => {
     expect(saveToggleSource).toContain('appearance?: "icon" | "pill"');
     expect(saveToggleSource).toMatch(/bg-white(?: dark:bg-card)? text-primary/);
-    expect(cardSource).toContain('appearance="icon"');
+    expect(cardSource).toContain('appearance="photo"');
     expect(storyMapSource).toContain('appearance="icon"');
     expect(designDemoSource).toContain('appearance="pill"');
     expect(destinationPreviewSource).toContain('appearance="pill"');

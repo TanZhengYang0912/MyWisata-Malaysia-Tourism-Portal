@@ -36,7 +36,7 @@ export function OutletCard({ outlet, href, showVendor = false }: { outlet: Outle
           imageUrl={outlet.imageUrl}
           imageAlt={outlet.name}
           fallback={<div className="flex h-full w-full items-center justify-center bg-secondary text-primary"><Store size={28} strokeWidth={1.5} aria-hidden="true" /></div>}
-          actions={showVendor && <ShareButton compact shareType="outlet" contentId={outlet.id} title={outlet.name} />}
+          actions={showVendor && <ShareButton compact variant="photo" shareType="outlet" contentId={outlet.id} title={outlet.name} />}
           title={outletShortName(text, outlet.vendorName)}
           fullTitle={text}
           titleControl={control}

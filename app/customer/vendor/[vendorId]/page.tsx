@@ -5,7 +5,6 @@ import { cache } from 'react';
 import { notFound } from 'next/navigation';
 import { CalendarDays, Package, ShieldCheck, Star, Store } from 'lucide-react';
 import { getCachedOutletRatings, getCachedPublicVendorPage } from '@/lib/cache/catalogue-cache';
-import { Badge } from '@/components/ui/badge';
 import { ShareButton } from '@/components/shared/share-button';
 import { Breadcrumbs } from "@/components/shared/breadcrumbs";
 import { voucherWindowFilters } from "@/lib/validation/postgrest-filter";
@@ -271,7 +270,7 @@ export default async function VendorBrandPage({ params }: { params: Promise<{ ve
         plainName={vendor.name}
         name={<LocalizedContent entityType="vendor" entityId={vendor.id} field="name" sourceText={vendor.name} initialLocale={locale} initialResult={vendorNameTranslation} pollPending />}
         meta={<>
-          <Badge className="rounded-full bg-card px-2.5 text-primary"><ShieldCheck aria-hidden="true" />{t(isEventVendor ? 'ui.vendor.eventItems.eventPartner' : 'ui.labels.verifiedVendor')}</Badge>
+          <span className="inline-flex items-center gap-1.5"><ShieldCheck size={14} aria-hidden="true" className="shrink-0" />{t(isEventVendor ? 'ui.vendor.eventItems.eventPartner' : 'ui.labels.verifiedVendor')}</span>
           {!isEventVendor && <span>{formatBusinessType(vendor.business_type, t)}</span>}
         </>}
         about={vendor.description && <LocalizedContent entityType="vendor" entityId={vendor.id} field="description" sourceText={vendor.description} initialLocale={locale} initialResult={vendorDescriptionTranslation} pollPending />}
