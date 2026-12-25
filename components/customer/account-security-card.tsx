@@ -88,9 +88,9 @@ export function AccountSecurityCard({ currentEmail }: { currentEmail: string }) 
   return (
     <div className="mt-8 space-y-5">
       <section className="rounded-2xl border border-border bg-card p-6">
-        <h2 className="text-base font-bold text-foreground">Email address</h2>
+        <h2 className="text-base font-bold text-foreground">{t("accountSecurity.emailTitle")}</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Update your sign-in email. We will send a confirmation link to your new address.
+          {t("accountSecurity.emailDescription")}
         </p>
         <form onSubmit={submitEmail} className="mt-4 space-y-4">
           {emailError && (
@@ -105,7 +105,7 @@ export function AccountSecurityCard({ currentEmail }: { currentEmail: string }) 
           )}
           <div>
             <label htmlFor="profile-current-email" className="mb-1.5 block text-xs font-medium text-foreground/80">
-              Current email
+              {t("accountSecurity.currentEmail")}
             </label>
             <input
               id="profile-current-email"
@@ -117,7 +117,7 @@ export function AccountSecurityCard({ currentEmail }: { currentEmail: string }) 
           </div>
           <div>
             <label htmlFor="profile-new-email" className="mb-1.5 block text-xs font-medium text-foreground/80">
-              New email address
+              {t("accountSecurity.newEmail")}
             </label>
             <input
               id="profile-new-email"
@@ -127,21 +127,21 @@ export function AccountSecurityCard({ currentEmail }: { currentEmail: string }) 
                 setNewEmail(event.target.value);
                 setEmailError(null);
               }}
-              placeholder="name@example.com"
+              placeholder={t("accountSecurity.emailPlaceholder")}
               className="h-11 w-full rounded-lg border border-border bg-background px-3 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
             />
           </div>
           <Button type="submit" disabled={emailBusy}>
             {emailBusy && <Loader2 size={14} className="mr-1.5 animate-spin" aria-hidden="true" />}
-            Send confirmation
+            {t("accountSecurity.sendConfirmation")}
           </Button>
         </form>
       </section>
 
       <section className="rounded-2xl border border-border bg-card p-6">
-        <h2 className="text-base font-bold text-foreground">Change password</h2>
+        <h2 className="text-base font-bold text-foreground">{t("accountSecurity.passwordTitle")}</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          A strong password is pre-filled for you. Click Update password to use it, or type your own.
+          {t("accountSecurity.passwordDescription")}
         </p>
         <form onSubmit={submitPassword} className="mt-4 space-y-4">
           {pwError && (
