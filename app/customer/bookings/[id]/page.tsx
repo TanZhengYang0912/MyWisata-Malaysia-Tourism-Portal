@@ -156,17 +156,16 @@ export default function CustomerBookingDetailsPage() {
           </dl>
         </section>
 
-        <section className="mt-5 overflow-hidden rounded-3xl border border-border bg-card shadow-[0_12px_32px_rgba(1,0,102,0.06)]" aria-label={tCustomer("ui.booking.entryPass")}>
+        <section className="mt-5 overflow-hidden rounded-3xl border border-border bg-card shadow-[0_12px_32px_rgba(1,0,102,0.06)] dark:shadow-none" aria-label={tCustomer("ui.booking.entryPass")}>
           <CustomerQrPassCard
             title={tCustomer("ui.booking.entryPass")}
-            mobileStacked
             merchantLabel={bookingOutlet?.vendorName
               ? tCustomer("ui.labels.providedBy", { vendor: bookingOutlet.vendorName })
               : undefined}
             outletLabel={`${tCustomer("ui.labels.outlet")}: ${outletName}`}
             qr={
               <BookingQrCode
-                className="w-full"
+                className="w-full sm:w-auto"
                 bookingId={booking.id}
                 orderId={booking.orderId}
                 size={144}
@@ -175,11 +174,11 @@ export default function CustomerBookingDetailsPage() {
                 entryLimit={booking.entryLimit}
                 entriesUsed={booking.entriesUsed}
                 validUntil={booking.validUntil}
+                passLabel={booking.activityName}
               />
             }
           >
-            <p className="text-sm leading-relaxed text-muted-foreground">{tCustomer("ui.booking.scanAtOutlet")}</p>
-            <p className="mt-3 inline-flex max-w-full items-center rounded-lg bg-secondary/70 px-2.5 py-1 font-mono text-xs font-medium text-primary break-all">
+            <p className="inline-flex max-w-full items-center rounded-xl bg-secondary/80 px-3 py-1.5 font-mono text-xs font-medium text-secondary-foreground break-all">
               {tCustomer("strictMigration.bookingReceipt.reference", { reference: booking.id })}
             </p>
           </CustomerQrPassCard>

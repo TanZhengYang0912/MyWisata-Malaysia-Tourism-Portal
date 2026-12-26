@@ -644,9 +644,9 @@
       "dineInScanHint": "上餐时请出示二维码。",
       "foodOrderQrAlt": "{{outlet}} 餐食订单二维码",
       "foodOrderStatus": {
-        "pending": "等待门店处理订单",
+        "pending": "尚未领取",
         "checked_in": "已到店 · 等待上餐",
-        "fulfilled": "订单已交付"
+        "fulfilled": "已领取"
       },
       "chooseDate": "选择日期",
       "chooseTime": "选择时间",
@@ -3711,6 +3711,11 @@
       "orderTitle": "订单取货二维码",
       "orderHint": "在每家店出示",
       "orderQrAlt": "订单取货二维码",
+      "showQr": "显示二维码",
+      "pickupTitle": "订单取货",
+      "orderQrTitle": "订单二维码",
+      "showPickupQr": "显示取货码",
+      "showEntryQr": "显示入场码",
       "useOrderQr": "请使用上方的订单二维码",
       "quantity_one": "数量：{{count}} 件",
       "quantity_other": "数量：{{count}} 件",

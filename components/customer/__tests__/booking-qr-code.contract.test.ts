@@ -26,7 +26,8 @@ describe("customer booking QR enlarge interaction", () => {
 
   it("offers an accessible button and shared dialog with a crisp enlarged QR", () => {
     expect(componentSource).toContain("DialogContent");
-    expect(componentSource).toContain('aria-label={t("ui.booking.qrEnlargeAction")}');
+    expect(componentSource).toContain("aria-label={`${showQrLabel}: ${buttonTargetLabel}`}");
+    expect(componentSource).toContain('className="hidden print:block max-w-full rounded-xl bg-white shadow-sm"');
     expect(componentSource).toContain("QRCode.toDataURL");
     expect(componentSource).toContain("getCustomerPassQrOptions(320)");
     expect(componentSource).toContain("buildTicketPassQrPayload({");

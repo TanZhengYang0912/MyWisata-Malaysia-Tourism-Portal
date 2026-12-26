@@ -209,7 +209,7 @@ export async function POST(request: Request, { params }: Props) {
     }
   }
 
-  // Order QR (O- code): this outlet's open retail and food pickups from one order.
+  // Order QR (O- code): what this outlet hands over or admits from one order.
   // The customer chooses the order by showing its QR; other vendors' items never appear.
   const orderCode = normalizePickupCode(parsed.data.rawValue, "order");
   if (orderCode) {
@@ -251,7 +251,7 @@ export async function POST(request: Request, { params }: Props) {
       }
       return apiOk({ ...resolved, orderDisplayId: order.display_id ?? null });
     } catch (error) {
-      if (error instanceof CustomerPassAggregatorError) return apiFail(error.code, error.message, error.status);
+      if (error instanceof CustomerPassAggregatorError) return apiFail(error.code, error.message, error.status, error.details);
       log("error", "scanner_order_pass_unexpected_error", {
         vendorId,
         errorName: error instanceof Error ? error.name : "UnknownError",

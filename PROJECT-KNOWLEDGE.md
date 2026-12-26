@@ -76,7 +76,9 @@ Browse Deals 只展示已发布、在有效期内且可领取的平台券。My V
 
 零售与活动取货要核对码的用途。实际解码 PNG 并比对短码，接口拒绝取货时检查可重试状态和旧码是否消失。
 
-核对 `app/customer/orders/[id]/__tests__/order-pickup-qr-codes.test.tsx`
+一个订单只有一个订单码（`O-`），覆盖餐食、商品和门票，各门店只看到自己那份。例外：同一门店既要交这个订单的餐食或商品、又有它的门票时，门票保留自己的 `T-` 码，不让店员替顾客选；门店停用或商家不可扫订单码时，门票也保留 `T-` 码（它仍能进场）。订单页和扫码端的商品判断必须用同一个函数（`lib/checkout/order-code-coverage.ts`）。订单码扫门票时，退款判断与核销接口相同（退款被拒后仍可进场），进不了场时返回与单独扫票相同的原因，不能返回“没东西可领”。订单码扫门票的放行条件和核销接口与单独扫 `T-` 码一致；活动取货仍用 `E-` 码。回归：不同门店、同一门店、停用门店、未到时间、票未生效、时段已删除、过期、用完、退款中、退款被拒、游客订单。
+
+核对 `app/customer/orders/[id]/__tests__/order-pickup-qr-codes.test.tsx`、`app/api/vendors/[vendorId]/scanner/__tests__/resolve-order-pass.test.ts`
 
 历史来源 `2026-09-24-2305-order-data-system-testing.md`、`2026-11-08-0053-retail-pickup-short-code.md`、`2026-11-08-1131-event-pickup-short-code-unification.md`
 

@@ -57,18 +57,15 @@ describe("customer booking details", () => {
     expect(pageSource).not.toContain('tCustomer("ui.booking.confirmedInfo")');
   });
 
-  it("uses the shared pass card with a stacked mobile QR and desktop side column", () => {
-    const sharedCard = readFileSync(
-      resolve(process.cwd(), "components/customer/customer-qr-pass-card.tsx"),
+  it("uses the shared pass card and keeps the QR behind a button", () => {
+    const ticketQr = readFileSync(
+      resolve(process.cwd(), "components/customer/booking-qr-code.tsx"),
       "utf8",
     );
     expect(pageSource).toContain("CustomerQrPassCard");
-    expect(pageSource).toContain("mobileStacked");
-    expect(sharedCard).toContain('mobileStacked ? "grid-cols-1 p-4 sm:grid-cols-[minmax(0,1fr)_11rem]"');
-    expect(sharedCard).toContain("sm:grid-cols-[minmax(0,1fr)_11rem]");
-    expect(sharedCard).toContain("max-w-60");
-    expect(sharedCard).toContain("sm:justify-self-end");
-    expect(sharedCard).not.toContain("h-32 w-32");
+    expect(pageSource).toContain("passLabel={booking.activityName}");
+    expect(ticketQr).toContain('aria-haspopup="dialog"');
+    expect(ticketQr).toContain('t("ui.pickupPasses.showQr")');
   });
 
   it("guards refund requests for zero-total bookings", () => {

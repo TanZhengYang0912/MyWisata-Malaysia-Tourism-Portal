@@ -101,7 +101,9 @@ describe("GET customer order QR passes", () => {
 
     it("still issues the paid ticket with the outlet and vendor names", async () => {
       const outlets = query([{ id: "outlet-1", name: "North Outlet", vendor_id: "vendor-a", vendors: { id: "vendor-a", name: "Vendor A" } }]);
-      mocks.serviceFrom.mockImplementation((table: string) => table === "outlets" ? outlets : query(table === "ticket_pickup_codes" ? [{ ticket_pass_id: "pass-1", code: "TABCDEFGHJK" }] : []));
+      mocks.serviceFrom.mockImplementation((table: string) => table === "outlets" ? outlets
+        : table === "order_pickup_codes" ? query({ code: "OABCDEFGHJK" })
+        : query(table === "ticket_pickup_codes" ? [{ ticket_pass_id: "pass-1", code: "TABCDEFGHJK" }] : []));
       const response = await load();
       expect(response.status).toBe(200);
       expect((await response.json()).data.tickets[0]).toMatchObject({ bookingId: "booking-1", vendorName: "Vendor A", outletName: "North Outlet", ticketCode: "T-ABCDE-FGHJK" });
@@ -137,6 +139,7 @@ describe("GET customer order QR passes", () => {
         ticket_passes: { id: "pass-walk-in", policy: "group_entry", entry_limit: 39, entries_used: 0, status: "active", valid_from: null, valid_until: null },
       }]);
       if (table === "ticket_pickup_codes") return query([{ ticket_pass_id: "pass-walk-in", code: "TABCDEFGHJK" }]);
+      if (table === "order_pickup_codes") return query({ code: "OABCDEFGHJK" });
       return query([]);
     });
 
@@ -145,6 +148,9 @@ describe("GET customer order QR passes", () => {
 
     expect(response.status).toBe(200);
     expect(json.data.tickets[0]).toMatchObject({ bookingId: "booking-walk-in", ticketCode: "T-ABCDE-FGHJK", entryLimit: 39 });
+    // A ticket-only order is collected with the order QR too.
+    expect(json.data.tickets[0]).toMatchObject({ orderPickup: true });
+    expect(json.data.orderCode).toBe("O-ABCDE-FGHJK");
     expect(mocks.from.mock.calls.map(([table]) => table)).not.toContain("booking_slots");
   });
 
@@ -165,6 +171,7 @@ describe("GET customer order QR passes", () => {
         ticket_passes: { id: "pass-future", policy: "single_entry", entry_limit: 1, entries_used: 0, status: "active", valid_from: "2099-01-01T00:00:00.000Z", valid_until: null },
       }]);
       if (table === "ticket_pickup_codes") return query([{ ticket_pass_id: "pass-future", code: "TABCDEFGHJK" }]);
+      if (table === "order_pickup_codes") return query({ code: "OABCDEFGHJK" });
       return query([]);
     });
 
@@ -195,6 +202,85 @@ describe("GET customer order QR passes", () => {
     expect(json.data.tickets[0]).toMatchObject({ vendorName: "Vendor A", outletName: "Outlet A", entriesUsed: 2 });
   });
 
+  describe("which QR a ticket is admitted with", () => {
+    const orderId = "1d4057cf-c821-4b05-a454-61dbdc42d32c";
+    const vendor = { id: "aaaaaaaa-0000-4000-8000-000000000001", name: "Museum" };
+    const outlet = { id: "aaaaaaaa-0000-4000-8000-000000000002", name: "Museum Desk", vendor_id: "aaaaaaaa-0000-4000-8000-000000000001", vendors: vendor };
+    const booking = (used: number) => ({
+      id: "booking-m", status: used ? "checked_in" : "confirmed",
+      order_items: { outlet_id: "aaaaaaaa-0000-4000-8000-000000000002", vendor_id: "aaaaaaaa-0000-4000-8000-000000000001", products: { requires_booking: true }, outlets: outlet },
+      ticket_passes: { id: "pass-m", policy: "single_entry", entry_limit: 1, entries_used: used, status: used ? "fully_redeemed" : "active", valid_from: null, valid_until: null },
+    });
+    const goods = (outletId: string, slug: "food" | "retail") => ({
+      id: "aaaaaaaa-0000-4000-8000-000000000004", outlet_id: outletId, vendor_id: "aaaaaaaa-0000-4000-8000-000000000001", product_name: "Goods", variant_name: null, quantity: 1,
+      food_fulfilment_mode: slug === "food" ? "takeaway" : null, food_qr_scanned_at: null, retail_qr_scanned_at: null, fulfil_status: "pending",
+      event_location_id: null, event_listing_id: null, slot_starts_at: null,
+      products: { requires_booking: false, product_type: "product", categories: { slug } },
+      outlets: { id: outletId, name: "Counter", status: "active", vendor_id: "aaaaaaaa-0000-4000-8000-000000000001", vendors: { ...vendor, status: "approved" } },
+    });
+    beforeEach(() => { vi.stubEnv("RETAIL_PICKUP_QR_SECRET", "retail-secret-for-tests-0123456789abcdef"); });
+    afterEach(() => { vi.unstubAllEnvs(); });
+    async function load(items: unknown[], used = 0) {
+      mocks.from.mockImplementation((table: string) => {
+        if (table === "orders") return query({ id: orderId, status: "paid", user_id: "customer-1" });
+        if (table === "bookings") return query([booking(used)]);
+        if (table === "ticket_pickup_codes") return query([{ ticket_pass_id: "pass-m", code: "TABCDEFGHJK" }]);
+        if (table === "order_pickup_codes") return query({ code: "OABCDEFGHJK" });
+        if (table === "order_items") return query(items);
+        return query([]);
+      });
+      const response = await GET(new Request("http://localhost"), { params: Promise.resolve({ orderId }) });
+      const body = await response.json();
+      expect(body.error).toBeFalsy();
+      return body.data;
+    }
+
+    it.each(["food", "retail"] as const)("uses the order QR when the %s is handed over elsewhere", async (slug) => {
+      const data = await load([goods("aaaaaaaa-0000-4000-8000-000000000003", slug)]);
+      expect(data.tickets[0].orderPickup).toBe(true);
+      expect(data.orderCode).toBe("O-ABCDE-FGHJK");
+    });
+
+    it.each(["food", "retail"] as const)("keeps the ticket on its own code when the same outlet hands over %s", async (slug) => {
+      const data = await load([goods("aaaaaaaa-0000-4000-8000-000000000002", slug)]);
+      expect(data.tickets[0]).toMatchObject({ orderPickup: false, ticketCode: "T-ABCDE-FGHJK" });
+      expect(data.orderCode).toBe("O-ABCDE-FGHJK");
+    });
+
+    // The ticket's own order line, as the database returns it.
+    const admission = (outletStatus: string, vendorStatus: string) => ({
+      ...goods("aaaaaaaa-0000-4000-8000-000000000002", "food"),
+      food_fulfilment_mode: null, products: { requires_booking: true, product_type: "service", categories: { slug: "attraction" } },
+      outlets: { id: "aaaaaaaa-0000-4000-8000-000000000002", name: "Museum Desk", status: outletStatus, vendor_id: "aaaaaaaa-0000-4000-8000-000000000001", vendors: { ...vendor, status: vendorStatus } },
+    });
+
+    it.each([["active", "approved"], ["active", "suspended"]])("covers a ticket at an %s outlet of an %s merchant", async (outletStatus, vendorStatus) => {
+      const data = await load([admission(outletStatus, vendorStatus)]);
+      expect(data.tickets[0].orderPickup).toBe(true);
+      expect(data.orderCode).toBe("O-ABCDE-FGHJK");
+    });
+
+    it.each([["inactive", "approved"], ["active", "rejected"]])("keeps the ticket code when the outlet is %s and the merchant %s", async (outletStatus, vendorStatus) => {
+      const data = await load([admission(outletStatus, vendorStatus)]);
+      expect(data.tickets[0]).toMatchObject({ orderPickup: false, ticketCode: "T-ABCDE-FGHJK" });
+      expect(data.orderCode).toBeNull();
+    });
+
+    it("issues no order code once the only ticket is used up", async () => {
+      const data = await load([], 1);
+      expect(data.orderCode).toBeNull();
+      expect(data.tickets[0]).toMatchObject({ orderPickup: true, ticketCode: null });
+      expect(mocks.from.mock.calls.map(([table]) => table)).not.toContain("order_pickup_codes");
+    });
+
+    it("does not leak internal identifiers into the response", async () => {
+      const data = await load([goods("aaaaaaaa-0000-4000-8000-000000000003", "food")]);
+      expect(data).not.toHaveProperty("ownCodeOutletIds");
+      expect(data.tickets[0]).not.toHaveProperty("outletId");
+      expect(data.tickets[0]).not.toHaveProperty("ticketPassId");
+    });
+  });
+
   it.each(["food_fulfilment_mode", "food_qr_scanned_at"])("still returns booking passes when optional food column %s is not migrated", async (column) => {
     let orderItemReads = 0;
     mocks.from.mockImplementation((table: string) => {
@@ -216,6 +302,7 @@ describe("GET customer order QR passes", () => {
 
     expect(response.status).toBe(200);
     expect(json.data.tickets).toHaveLength(1);
+    expect(json.data.tickets[0].orderPickup).toBe(false);
     expect(verifyTicketPassToken(json.data.tickets[0].passToken).claims).toMatchObject({
       bookingId: "booking-1", passId: "pass-1", outletId: "outlet-1",
     });
