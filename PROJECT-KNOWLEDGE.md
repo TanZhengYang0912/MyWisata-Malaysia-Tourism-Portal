@@ -96,6 +96,8 @@ Browse Deals 只展示已发布、在有效期内且可领取的平台券。My V
 
 退款处于待审、已批准或已处理时，签到、交付与批量操作全部暂停，只有被拒绝的退款会解除暂停。核对 `lib/orders/active-refund.ts`、`app/api/vendors/[vendorId]/orders/[orderItemId]/fulfil/__tests__/route.test.ts`
 
+顾客取货后仍可申请退款。Admin 退款页面须列出已取走或已使用的项目（`fulfil_status='fulfilled'` 或 booking 有 `check_in_at`），批准时服务器要求至少 5 个字的原因，否则返回 `COLLECTED_REFUND_NOTE_REQUIRED`；活动项目仍由 `claim_event_refund_review` 处理。回归：已取货订单不带原因批准返回 422，钱不动。核对 `lib/admin/__tests__/refund-collection.test.ts`、`app/api/admin/refunds/[refundId]/__tests__/wallet-route.test.ts`
+
 历史来源 `2026-10-08-0128-refund-webhook-cron-tests.md`、`2026-11-14-1530-event-promotion-checkout-refund-safety.md`
 
 ## 仪表盘

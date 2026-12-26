@@ -3,6 +3,7 @@ import { apiFail, apiOk, databaseUuidSchema } from '@/lib/validation/schemas';
 import { z } from 'zod';
 import { notifyOrderRefund } from '@/lib/vendor-notifications/order-refund';
 import { processRefund } from '@/lib/refunds/process-refund';
+import { findCollectedLines } from '@/lib/admin/refund-collection';
 import { requireStaffPermission } from '@/lib/staff-permissions/server';
 
 const schema = z.object({
@@ -39,6 +40,13 @@ export async function POST(request: Request, { params }: Props) {
     }
     await tellShops('rejected');
     return apiOk({ refundId, status: 'rejected' });
+  }
+  // Goods already handed over are refunded only with a recorded reason. A pending
+  // request blocks collection, so this cannot change after the check.
+  const collected = await findCollectedLines(service, [refund.order_id]);
+  if (collected.error) return apiFail('DB_ERROR', 'Unable to load collection records', 500);
+  if (collected.lines.size > 0 && (parsed.data.note ?? '').length < 5) {
+    return apiFail('COLLECTED_REFUND_NOTE_REQUIRED', 'Explain why collected goods should be refunded.', 422);
   }
   const { error: reviewError } = await service.rpc('claim_event_refund_review', {
     p_refund: refundId, p_actor: user.id, p_version: parsed.data.evidenceVersion ?? null, p_note: parsed.data.note ?? null,
