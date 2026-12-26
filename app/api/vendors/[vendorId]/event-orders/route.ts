@@ -31,7 +31,7 @@ type Row = {
  */
 export async function GET(request: Request, { params }: Props) {
   const { vendorId } = await params;
-  const access = await authorizeVendor(vendorId, undefined, { allowEventVendor: true, allowSuspended: true });
+  const access = await authorizeVendor(vendorId, ['vendor_owner'], { allowEventVendor: true, allowSuspended: true });
   if (!access.ok) return access.response;
 
   const searchParams = new URL(request.url).searchParams;
@@ -47,6 +47,8 @@ export async function GET(request: Request, { params }: Props) {
     .eq('vendor_id', vendorId)
     .not('event_location_id', 'is', null)
     .in('orders.status', ['paid', 'completed'])
+    // A cancelled line stays on a paid order until its refund is done; it is not waiting for anyone.
+    .in('fulfil_status', ['pending', 'ready', 'fulfilled'])
     .order('pickup_date', { ascending: true })
     .order('slot_starts_at', { ascending: true })
     .limit(500);

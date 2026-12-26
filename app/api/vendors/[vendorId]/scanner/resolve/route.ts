@@ -14,6 +14,7 @@ import { signRetailPickupToken } from "@/lib/orders/retail-pickup-token";
 import { normalizeRetailPickupCode } from "@/lib/orders/retail-pickup-code";
 import { normalizePickupCode } from "@/lib/pickup-code";
 import { getMalaysiaDateInputValue } from "@/lib/datetime/date-input";
+import { refuseEventPickup } from "@/lib/events/event-pickup-access";
 import { log } from "@/lib/log";
 import { CustomerPassSigningConfigError, isCustomerPassToken, verifyCustomerPassToken } from "@/lib/customer/my-pass-token";
 import { CustomerPassAggregatorError, resolveCustomerPassAtStation } from "@/lib/customer/customer-pass-aggregator";
@@ -304,6 +305,8 @@ export async function POST(request: Request, { params }: Props) {
     if (claims.locationId !== parsed.data.eventLocationId || claims.pickupDate !== parsed.data.pickupDate) {
       return apiFail("EVENT_CONTEXT_MISMATCH", "This pickup code belongs to a different event location or date", 409);
     }
+    const refusal = await refuseEventPickup(access.access, vendorId, claims.locationId);
+    if (refusal) return refusal;
     if (claims.pickupDate > getMalaysiaDateInputValue()) return apiFail("EVENT_PICKUP_NOT_YET", `This pickup is for ${claims.pickupDate}`, 409);
 
     const { data: order, error: orderError } = await access.access.serviceDb.from("orders").select("status,display_id").eq("id", claims.orderId).maybeSingle();

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { apiFail, apiOk, parseBody, databaseUuidSchema } from "@/lib/validation/schemas";
 import { authorizeVendor } from "@/lib/vendor-authorization";
 import { verifyEventPickupToken } from "@/lib/events/event-pickup-token";
+import { refuseEventPickup } from "@/lib/events/event-pickup-access";
 
 interface Props { params: Promise<{ vendorId: string }> }
 
@@ -27,12 +28,9 @@ export async function POST(request: Request, { params }: Props) {
   if (claims.locationId !== parsed.data.eventLocationId || claims.pickupDate !== parsed.data.pickupDate) {
     return apiFail("EVENT_CONTEXT_MISMATCH", "This pickup code belongs to a different event location or date", 409);
   }
-  if (access.access.role === "event_staff") {
-    // Staff collect only at the stalls they joined (the signed location is checked directly).
-    if (!access.access.eventLocationIds.includes(claims.locationId)) {
-      return apiFail("FORBIDDEN", "This location is outside your stall", 403);
-    }
-  }
+  // Checked against the signed location, not the one the caller sent.
+  const refusal = await refuseEventPickup(access.access, vendorId, claims.locationId);
+  if (refusal) return refusal;
 
   const { data, error } = await access.access.serviceDb.rpc("fulfil_event_pickup", {
     p_order_id: claims.orderId,

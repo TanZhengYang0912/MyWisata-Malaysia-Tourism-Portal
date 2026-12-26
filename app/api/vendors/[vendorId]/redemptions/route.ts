@@ -52,6 +52,7 @@ export async function GET(request: Request, { params }: Props) {
   const kind = allowedKinds.has(requestedKind) ? requestedKind : 'all';
   const query = (searchParams.get('q') || '').trim().slice(0, 100);
   const outletIds = access.access.outletIds;
+  const isManager = access.access.role === 'outlet_manager';
 
   if (outletId && !outletIds.includes(outletId)) {
     return apiFail('FORBIDDEN', 'This outlet is outside your assigned scope', 403);
@@ -60,7 +61,8 @@ export async function GET(request: Request, { params }: Props) {
   const { data, error } = await access.access.serviceDb.rpc('list_vendor_redemption_history', {
     p_vendor_id: vendorId,
     p_scope_outlet_ids: outletIds,
-    p_outlet_id: outletId,
+    // Event collections have no outlet, so naming the outlet leaves them out of a manager's history.
+    p_outlet_id: outletId ?? (isManager && outletIds.length === 1 ? outletIds[0] : null),
     p_kind: kind,
     p_query: query,
     p_page: page,
@@ -71,7 +73,13 @@ export async function GET(request: Request, { params }: Props) {
     return apiFail('DB_ERROR', 'Redemption history response is unavailable', 500);
   }
 
-  const payload = data as { items?: RedemptionRecord[]; [key: string]: unknown };
+  const payload = data as { items?: RedemptionRecord[]; stats?: Record<string, unknown>; [key: string]: unknown };
+  if (isManager && Array.isArray(payload.items)) {
+    // ponytail: a manager of several outlets viewing them together is filtered after paging, so a
+    // page can come up short; excluding them in list_vendor_redemption_history needs a migration.
+    payload.items = payload.items.filter((item) => item.kind !== 'event_pickup');
+    payload.stats = { ...payload.stats, eventPickupCount: 0 };
+  }
   if (Array.isArray(payload.items) && payload.items.length > 0 && typeof access.access.serviceDb.from === 'function') {
     const emails = [...new Set(
       payload.items

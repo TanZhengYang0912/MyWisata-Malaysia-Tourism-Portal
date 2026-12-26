@@ -363,6 +363,7 @@ const ADDED: Record<string, string> = {
   "app/api/auth/request-signup/route.ts": "creates a signup confirmation link after the human check; never says whether the email exists",
   "app/api/stripe/connect-onboard/route.ts": "writes payout status",
   "app/api/stripe/connect-status/route.ts": "writes payout status",
+  "lib/events/event-pickup-access.ts": "reads the caller's own stall memberships through the client authorizeVendor already scoped",
   "app/api/vouchers/validate/route.ts": "only the server may write voucher_events",
   "lib/vendor-notifications/event-promotion.ts": "notifies the shop after an admin decision; the route passes its client",
   "lib/vendor-notifications/event-registration.ts": "notifies the shop after an admin decision; the route passes its client",
