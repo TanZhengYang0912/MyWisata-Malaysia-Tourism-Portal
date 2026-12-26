@@ -1,4 +1,5 @@
 import { escapeHtml } from '@/lib/email/templates';
+import { renderEmailDetailRows, renderEmailLayout, renderEmailParagraph } from '@/lib/email/layout';
 import nodemailer from 'nodemailer';
 import { getEmailConfig } from '@/lib/email/config';
 import { classifyEmailDeliveryError, emailTransportTimeouts, type EmailDelivery } from '@/lib/email/delivery';
@@ -23,41 +24,62 @@ export async function sendOrderReceiptEmail(payload: OrderReceiptPayload): Promi
   const orderRef = payload.orderReference ?? payload.orderId;
   const subject = `${copy.receiptSubject} – ${orderRef}`;
 
-  const html = `
-<!DOCTYPE html>
-<html lang="${emailLocale(payload.locale)}">
-<body style="font-family:Arial,sans-serif;color:#333;max-width:600px;margin:0 auto;padding:20px">
-  <h2 style="color:#1a7f5a">${copy.confirmed}</h2>
-  <p>${copy.greeting} ${escapeHtml(payload.recipientName)},</p>
-  <p>${copy.receiptIntro}</p>
-  <table style="width:100%;border-collapse:collapse;margin:16px 0">
-    <tr style="background:#f5f5f5">
-      <th style="text-align:left;padding:8px;border:1px solid #ddd">${copy.activity}</th>
-      <th style="text-align:right;padding:8px;border:1px solid #ddd">${copy.quantity}</th>
-      <th style="text-align:right;padding:8px;border:1px solid #ddd">${copy.amount}</th>
-    </tr>
-    ${payload.items.map(item => `
-    <tr>
-      <td style="padding:8px;border:1px solid #ddd">${escapeHtml(item.activityName)}<br><span style="color:#777;font-size:12px">${[item.variantLabel, item.details].filter(Boolean).map((line) => escapeHtml(line!)).join('<br>')}</span></td>
-      <td style="text-align:right;padding:8px;border:1px solid #ddd">${item.qty}</td>
-      <td style="text-align:right;padding:8px;border:1px solid #ddd">${formatMYR(item.unitPrice * item.qty)}</td>
-    </tr>`).join('')}
-    ${payload.discount > 0 ? `
-    <tr>
-      <td colspan="2" style="padding:8px;border:1px solid #ddd;text-align:right">${copy.discount}${payload.voucherCode ? ` (${escapeHtml(payload.voucherCode)})` : ''}:</td>
-      <td style="text-align:right;padding:8px;border:1px solid #ddd;color:#c0392b">−${formatMYR(payload.discount)}</td>
-    </tr>` : ''}
-    <tr style="font-weight:bold;background:#f5f5f5">
-      <td colspan="2" style="padding:8px;border:1px solid #ddd;text-align:right">${copy.total}:</td>
-      <td style="text-align:right;padding:8px;border:1px solid #ddd">${formatMYR(payload.total)}</td>
-    </tr>
-  </table>
-  ${payload.accessUrl ? `<p><a href="${escapeHtml(payload.accessUrl)}">${copy.viewOrder}</a>${payload.isPrivateLink ? ` — ${copy.privateLink}` : ''}</p>` : ""}
-  <p style="color:#777;font-size:13px">${copy.orderId}: ${escapeHtml(orderRef)}</p>
-  <p style="color:#777;font-size:13px">${copy.questions}</p>
-  <p>${copy.seeYou}</p>
-</body>
-</html>`;
+  const itemRowsHtml = payload.items.map((item) => {
+    const subLines = [item.variantLabel, item.details]
+      .filter((line): line is string => Boolean(line))
+      .map((line) => escapeHtml(line))
+      .join('<br />');
+    return `<tr>
+      <td valign="top" style="padding:12px 10px 12px 0;border-bottom:1px solid #eef2f7;font-size:14px;line-height:1.45;color:#0f172a;font-weight:600;overflow-wrap:anywhere;word-break:break-word;">${escapeHtml(item.activityName)}${subLines ? `<div style="margin-top:3px;font-size:12px;line-height:1.45;font-weight:400;color:#5f6e85;">${subLines}</div>` : ''}</td>
+      <td valign="top" align="right" style="padding:12px 10px;border-bottom:1px solid #eef2f7;font-size:14px;line-height:1.45;color:#334155;white-space:nowrap;">${escapeHtml(String(item.qty))}</td>
+      <td valign="top" align="right" style="padding:12px 0 12px 10px;border-bottom:1px solid #eef2f7;font-size:14px;line-height:1.45;color:#0f172a;font-weight:500;white-space:nowrap;">${escapeHtml(formatMYR(item.unitPrice * item.qty))}</td>
+    </tr>`;
+  }).join('');
+
+  const discountRowHtml = payload.discount > 0
+    ? `<tr>
+      <td colspan="2" align="right" style="padding:10px 10px 6px 0;font-size:13px;line-height:1.45;color:#5f6e85;">${escapeHtml(copy.discount)}${payload.voucherCode ? ` (${escapeHtml(payload.voucherCode)})` : ''}</td>
+      <td align="right" style="padding:10px 0 6px 10px;font-size:13px;line-height:1.45;color:#334155;white-space:nowrap;">&minus;${escapeHtml(formatMYR(payload.discount))}</td>
+    </tr>`
+    : '';
+
+  const receiptBodyHtml = [
+    renderEmailParagraph(`${copy.greeting} ${payload.recipientName},`, { tone: 'lead' }),
+    renderEmailParagraph(copy.receiptIntro, { tone: 'default' }),
+    renderEmailDetailRows([{ label: copy.orderId, value: orderRef }]),
+    `<table width="100%" cellpadding="0" cellspacing="0" border="0" role="presentation" style="width:100%;border-collapse:collapse;margin:18px 0 4px 0;">
+      <tr>
+        <th align="left" style="padding:0 10px 10px 0;border-bottom:1px solid #cbd5e1;font-size:12px;font-weight:600;color:#5f6e85;">${escapeHtml(copy.activity)}</th>
+        <th align="right" style="padding:0 10px 10px 10px;border-bottom:1px solid #cbd5e1;font-size:12px;font-weight:600;color:#5f6e85;white-space:nowrap;">${escapeHtml(copy.quantity)}</th>
+        <th align="right" style="padding:0 0 10px 10px;border-bottom:1px solid #cbd5e1;font-size:12px;font-weight:600;color:#5f6e85;white-space:nowrap;">${escapeHtml(copy.amount)}</th>
+      </tr>
+      ${itemRowsHtml}
+      ${discountRowHtml}
+      <tr>
+        <td colspan="2" align="right" style="padding:14px 10px 0 0;border-top:1px solid #cbd5e1;font-size:15px;font-weight:700;color:#0f172a;">${escapeHtml(copy.total)}</td>
+        <td align="right" style="padding:14px 0 0 10px;border-top:1px solid #cbd5e1;font-size:16px;font-weight:700;color:#010066;white-space:nowrap;">${escapeHtml(formatMYR(payload.total))}</td>
+      </tr>
+    </table>`,
+  ].join('');
+
+  const closingHtml = [
+    renderEmailParagraph(copy.questions, { tone: 'muted', spacing: 'tight' }),
+    renderEmailParagraph(copy.seeYou, { tone: 'muted', spacing: 'none' }),
+  ].join('');
+
+  const html = renderEmailLayout({
+    lang: emailLocale(payload.locale),
+    title: copy.confirmed,
+    bodyHtml: receiptBodyHtml,
+    action: payload.accessUrl
+      ? {
+          label: copy.viewOrder,
+          url: payload.accessUrl,
+          note: payload.isPrivateLink ? copy.privateLink : undefined,
+        }
+      : undefined,
+    closingHtml,
+  });
 
   const text = [
     `${copy.confirmed} – ${copy.orderId} ${orderRef}`,
