@@ -57,11 +57,7 @@ export async function enqueueRecommendationApprovalEmail(input: {
     occurredAt: input.occurredAt ?? new Date().toISOString(),
   });
 
-  try {
-    await processEmailOutbox(10);
-  } catch {
-    console.error('[email-outbox] email_processing_unavailable');
-  }
+  await dispatchQueuedEmail();
 }
 
 export async function enqueueVendorEmail(input: VendorEmailEventInput): Promise<void> {
@@ -93,11 +89,7 @@ export async function enqueueVendorEmail(input: VendorEmailEventInput): Promise<
     ...(typeof input.amountRm === 'number' ? { amountRm: input.amountRm } : {}),
   });
 
-  try {
-    await processEmailOutbox(10);
-  } catch {
-    console.error('[email-outbox] email_processing_unavailable');
-  }
+  await dispatchQueuedEmail();
 }
 
 export async function enqueueUserAccountEmail(input: {
@@ -129,11 +121,7 @@ export async function enqueueUserAccountEmail(input: {
     occurredAt: input.occurredAt ?? new Date().toISOString(),
   });
 
-  try {
-    await processEmailOutbox(10);
-  } catch {
-    console.error('[email-outbox] email_processing_unavailable');
-  }
+  await dispatchQueuedEmail();
 }
 
 export async function enqueueWithdrawalEmail(input: {
@@ -156,12 +144,24 @@ export async function enqueueWithdrawalEmail(input: {
   });
 }
 
+async function sendQueuedEmail(): Promise<void> {
+  try { await processEmailOutbox(10); }
+  catch { console.error('[email-outbox] email_processing_unavailable'); }
+}
+
 /** Dispatch is an accelerator; the business transaction and Cron retain the intent. */
 export function scheduleEmailDelivery(): void {
-  after(async () => {
-    try { await processEmailOutbox(10); }
-    catch { console.error('[email-outbox] email_processing_unavailable'); }
-  });
+  after(sendQueuedEmail);
+}
+
+/**
+ * Each SMTP send takes seconds, so a customer must not wait for it: mail that is
+ * already queued goes out after the response. Outside a request (`after` throws
+ * there) it is sent straight away.
+ */
+async function dispatchQueuedEmail(): Promise<void> {
+  try { scheduleEmailDelivery(); }
+  catch { await sendQueuedEmail(); }
 }
 
 /** Backwards-compatible name for order receipt callers. */
@@ -174,8 +174,7 @@ export async function enqueueUserTransactionEmail(input: UserEmailEventInput): P
   if (input.eventType === 'checkout_succeeded' && input.orderId) {
     const { data, error } = await db.rpc('queue_order_receipt', { p_order_id: input.orderId });
     if (error || data !== true) throw new Error('receipt_queue_unavailable');
-    try { await processEmailOutbox(10); }
-    catch { console.error('[email-outbox] email_processing_unavailable'); }
+    await dispatchQueuedEmail();
     return;
   }
   const { data: user, error } = await db
@@ -211,9 +210,5 @@ export async function enqueueUserTransactionEmail(input: UserEmailEventInput): P
   if (input.deferDelivery) return;
 
   // Payment/status routes should deliver promptly, while failures remain in the outbox.
-  try {
-    await processEmailOutbox(10);
-  } catch {
-    console.error('[email-outbox] email_processing_unavailable');
-  }
+  await dispatchQueuedEmail();
 }
