@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { selectPublicDocument } from "@/lib/vendor/outlet-page-persistence";
 import { getOutletProductIds } from "@/backend/domains/catalogue";
-import { addDays, buildPublicOutletProfile, resolveStaySearch, stayNightStartsAt, getActiveDefaultOutletVariant, getOutletAvailableStock, getOutletVariantPrice, relationOne, selectFullOutletMenu } from "@/lib/customer/outlet-shop";
+import { addDays, buildPublicOutletProfile, resolveStaySearch, stayNightStartsAt, firstStayDay, getActiveDefaultOutletVariant, getOutletAvailableStock, getOutletVariantPrice, relationOne, selectFullOutletMenu } from "@/lib/customer/outlet-shop";
 import { OutletPageRenderer } from "@/components/outlet/outlet-page-renderer";
 import { voucherWindowFilters, voucherOutletFilter } from "@/lib/validation/postgrest-filter";
 import type { OutletRendererVoucher } from "@/components/outlet/outlet-block-types";
@@ -308,8 +308,7 @@ export async function renderPublicOutletPage({ params, searchParams }: PublicOut
   const claimable = new Set((voucherQuery.data ?? []).filter((row) => row.is_claimable
     && (!row.claim_from || Date.parse(row.claim_from) <= nowMs) && (!row.claim_until || Date.parse(row.claim_until) > nowMs)).map((row) => row.id));
   const claimableVouchers = eligibleVouchers.filter((row) => claimable.has(row.id)).slice(0, 6);
-  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kuala_Lumpur" });
-  const stay = resolveStaySearch(search, today);
+  const stay = resolveStaySearch(search, firstStayDay(nowMs));
   const nightDays = Array.from({ length: stay.nights }, (_, k) => addDays(stay.checkIn, k));
   const nightSlots = stayIds.length
     ? (await db.from("booking_slots").select("id,product_id,starts_at,capacity,booked,status,price_override").in("product_id", stayIds).eq("outlet_id", outletId).in("starts_at", nightDays.map(stayNightStartsAt))).data || []

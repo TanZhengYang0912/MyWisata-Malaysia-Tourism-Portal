@@ -12,7 +12,7 @@ import type {
   OutletRendererVoucher,
 } from "@/components/outlet/outlet-block-types";
 import { getOutletShopHref } from "@/lib/customer/shop-navigation";
-import { relationOne, resolveStaySearch, selectPublicOutletPreviewProducts } from "@/lib/customer/outlet-shop";
+import { relationOne, resolveStaySearch, firstStayDay, selectPublicOutletPreviewProducts } from "@/lib/customer/outlet-shop";
 import { loadOutletPreviewProductPages } from "@/lib/vendor/outlet-preview-products";
 import { useTranslation } from "react-i18next";
 import { isAppLocale } from "@/lib/i18n/locale";
@@ -239,8 +239,7 @@ export default function OutletShopPreview({ vendorId, outlet, onEdit }: Props) {
   // A closed outlet is not shown to customers, whatever the page itself says.
   const isLive = preview.isPublished && !outlet.isClosed;
   const hotel = hotelProfile?.profile;
-  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kuala_Lumpur" });
-  const staySearch = resolveStaySearch({}, today);
+  const staySearch = resolveStaySearch({}, firstStayDay(new Date().getTime()));
   const rendererOutlet: OutletRendererOutlet = hotelProfile && hotel ? {
     ...outlet,
     address: hotel.address ?? outlet.address,
