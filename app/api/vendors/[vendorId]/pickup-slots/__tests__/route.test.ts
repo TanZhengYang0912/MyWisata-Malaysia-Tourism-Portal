@@ -32,7 +32,7 @@ describe("POST vendor event pickup slots", () => {
     const response = await POST(request(body), params);
 
     expect(response.status).toBe(200);
-    expect(mocks.authorizeVendor).toHaveBeenCalledWith(VENDOR_ID, undefined, { allowEventVendor: true });
+    expect(mocks.authorizeVendor).toHaveBeenCalledWith(VENDOR_ID, ["vendor_owner"], { allowEventVendor: true });
     expect(mocks.rpc).toHaveBeenCalledWith("save_event_pickup_slot", {
       p_registration_id: REGISTRATION_ID,
       p_slot_id: SLOT_ID,

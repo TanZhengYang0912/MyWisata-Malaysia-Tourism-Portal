@@ -8,7 +8,7 @@ interface Props { params: Promise<{ vendorId: string }> }
 /** POST: add or edit a pickup time for one of this vendor's event stalls. */
 export async function POST(request: Request, { params }: Props) {
   const { vendorId } = await params;
-  const access = await authorizeVendor(vendorId, undefined, { allowEventVendor: true });
+  const access = await authorizeVendor(vendorId, ['vendor_owner'], { allowEventVendor: true });
   if (!access.ok) return access.response;
 
   const parsed = await parseBody(request, pickupSlotSchema);

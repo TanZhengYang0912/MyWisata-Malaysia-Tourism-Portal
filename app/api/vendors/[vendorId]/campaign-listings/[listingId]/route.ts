@@ -8,7 +8,7 @@ interface Props { params: Promise<{ vendorId: string; listingId: string }> }
 
 export async function PATCH(request: Request, { params }: Props) {
   const { vendorId, listingId } = await params;
-  const access = await authorizeVendor(vendorId, undefined, { allowEventVendor: true });
+  const access = await authorizeVendor(vendorId, ['vendor_owner'], { allowEventVendor: true });
   if (!access.ok) return access.response;
   if (!databaseUuidSchema.safeParse(listingId).success) return apiFail('INVALID_ID', 'Listing id is invalid', 422);
 
