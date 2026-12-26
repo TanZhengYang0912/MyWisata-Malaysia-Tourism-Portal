@@ -13,7 +13,7 @@ import { useTranslation } from 'react-i18next';
 interface Props {
   vendorId: string;
   outlets: { id: string; name: string }[];
-  products: { id: string; name: string; outlet_id: string; requires_booking: boolean; status: string; default_capacity?: number | null }[];
+  products: { id: string; name: string; outlet_id: string; outlet_ids?: string[]; requires_booking: boolean; status: string; default_capacity?: number | null }[];
   /** Listing the person came from, so it does not have to be chosen again. */
   initialProductId?: string;
   /** Only owners may give one time slot its own price; the API refuses it for outlet managers. */
@@ -41,7 +41,7 @@ export default function SlotForm({ vendorId, outlets, products, initialProductId
   const selectedStartsAt = watch('startsAt');
 
   const selectableProducts = products.filter((product) =>
-    product.outlet_id === selectedOutletId && product.requires_booking && product.status === 'active',
+    (product.outlet_ids?.includes(selectedOutletId) ?? product.outlet_id === selectedOutletId) && product.requires_booking && product.status === 'active',
   );
 
   const selectedProductId = watch('productId');
@@ -57,7 +57,7 @@ export default function SlotForm({ vendorId, outlets, products, initialProductId
 
   // The listing can only be shown as chosen once its outlet's options are on the page.
   useEffect(() => {
-    if (initialProduct && selectedOutletId === initialProduct.outlet_id && !getValues('productId')) setValue('productId', initialProduct.id);
+    if (initialProduct && (initialProduct.outlet_ids?.includes(selectedOutletId) ?? selectedOutletId === initialProduct.outlet_id) && !getValues('productId')) setValue('productId', initialProduct.id);
   }, [initialProduct, selectedOutletId, getValues, setValue]);
 
   // The listing already says how many people fit; a fixed number here would let a shop oversell.

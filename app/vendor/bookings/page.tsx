@@ -94,6 +94,7 @@ interface Outlet {
   operating_hours?: OperatingHours | null;
 }
 interface Product {
+  outlet_ids?: string[];
   id: string;
   name: string;
   outlet_id: string;
@@ -162,6 +163,7 @@ function dateLabel(
         year: "numeric",
         hour: "2-digit",
         minute: "2-digit",
+        timeZone: "Asia/Kuala_Lumpur",
       }).format(new Date(value))
     : fallback;
 }
@@ -216,9 +218,13 @@ function formatScheduleDayGroup(
     .join(", ");
 }
 
+/** A shared listing carries every outlet that sells it. */
+const soldAt = (product: { outlet_id?: string | null; outlet_ids?: string[] }, outletId: string) =>
+  product.outlet_ids?.includes(outletId) ?? product.outlet_id === outletId;
+
 function slotReference(slot: Slot): string {
   const datePart = /^\d{4}-\d{2}-\d{2}/.test(slot.starts_at)
-    ? slot.starts_at.slice(0, 10).replaceAll("-", "")
+    ? getMalaysiaTodayDate(new Date(slot.starts_at)).replaceAll("-", "")
     : "UNDATED";
   const suffix = slot.id.replaceAll("-", "").slice(-4).toUpperCase();
   return `SLT-${datePart}-${suffix}`;
@@ -359,14 +365,14 @@ export default function VendorBookingsPage() {
     outlets.find((outlet) => outlet.id === scheduleOutletId) || outlets[0];
   const selectedOutletProducts = products.filter(
     (product) =>
-      product.outlet_id === (selectedScheduleOutlet?.id || "") &&
+      soldAt(product, selectedScheduleOutlet?.id || "") &&
       product.requires_booking &&
       product.status === "active",
   );
   const filteredProducts = filters.outletId
     ? products.filter(
         (product) =>
-          product.outlet_id === filters.outletId && product.requires_booking,
+          soldAt(product, filters.outletId) && product.requires_booking,
       )
     : products.filter((product) => product.requires_booking);
 
@@ -1115,6 +1121,7 @@ export default function VendorBookingsPage() {
                                 {new Intl.DateTimeFormat(locale, {
                                   hour: "2-digit",
                                   minute: "2-digit",
+                                  timeZone: "Asia/Kuala_Lumpur",
                                 }).format(new Date(booking.check_in_at))}
                               </span>
                             )}
@@ -1323,6 +1330,7 @@ export default function VendorBookingsPage() {
                               {new Intl.DateTimeFormat(locale, {
                                 hour: "2-digit",
                                 minute: "2-digit",
+                                timeZone: "Asia/Kuala_Lumpur",
                               }).format(new Date(booking.check_in_at))}
                             </span>
                           )}

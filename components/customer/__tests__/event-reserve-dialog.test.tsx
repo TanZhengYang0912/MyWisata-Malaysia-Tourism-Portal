@@ -323,3 +323,48 @@ describe('EventReserveButton parity with Checkout UX', () => {
     expect(container.textContent).toContain(enCustomer.ui.checkout.holdReleasedNotice);
   });
 });
+
+describe('EventReserveButton pickup date', () => {
+  // The test DOM has no value tracking, so call the handler React attached.
+  async function pickDate(value: string) {
+    const input = findElements(container, (el) => el.tagName === 'INPUT' && (el.getAttribute('type') === 'date' || (el as unknown as { type?: string }).type === 'date'))[0];
+    const props = Object.entries(input).find(([key]) => key.startsWith('__reactProps'))![1] as { onChange: (event: unknown) => void };
+    await act(async () => {
+      props.onChange({ target: { value } });
+      await settle();
+    });
+  }
+  const slots = (startsAt: string) => new Response(JSON.stringify({ data: {
+    slots: [{ id: `slot-${startsAt}`, startsAt, endsAt: '20:00', remaining: 5 }], items: [{ id: 'listing-1', remaining: 5 }],
+  } }), { status: 200 });
+
+  it('drops the slots when the date leaves the event dates', async () => {
+    setupDefaultFetch();
+    await openReserveDialog();
+    expect(container.textContent).toContain(enCustomer.ui.reserve.time);
+    expect(container.textContent).not.toContain(enCustomer.ui.reserve.noSlots);
+
+    await pickDate('2030-01-01');
+
+    expect(container.textContent).toContain(enCustomer.ui.reserve.noSlots);
+  });
+
+  it('ignores a slower answer for a date that is no longer chosen', async () => {
+    let answerFirst: (response: Response) => void = () => {};
+    mocks.fetch.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('date=2027-03-01')) return new Promise<Response>((resolve) => { answerFirst = resolve; });
+      if (url.includes('date=2027-03-02')) return slots('16:00');
+      if (url.includes('availability')) return slots('09:00');
+      return new Response('{}', { status: 404 });
+    });
+    await openReserveDialog();
+
+    await pickDate('2027-03-01');
+    await pickDate('2027-03-02');
+    await act(async () => { answerFirst(slots('11:00')); await settle(); });
+
+    expect(container.textContent).toContain('4:00');
+    expect(container.textContent).not.toContain('11:00');
+  });
+});

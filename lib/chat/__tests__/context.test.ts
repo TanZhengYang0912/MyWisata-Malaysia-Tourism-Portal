@@ -68,15 +68,18 @@ describe('buildOrderContextSnapshot', () => {
     const snap = await buildOrderContextSnapshot(
       orderService({
         order: { id: 'ord1', display_id: 'ORD-9', status: 'paid', total_amount: 250, user_id: 'cust1' },
-        items: [{ product_name: 'A', quantity: 1, outlet_id: 'o1' }, { product_name: 'B', quantity: 2, outlet_id: 'o1' }],
+        items: [{ product_name: 'A', quantity: 1, outlet_id: 'o1', line_total: 20 }, { product_name: 'B', quantity: 2, outlet_id: 'o1', line_total: 40 }, { product_name: 'Other shop', quantity: 1, outlet_id: 'o9', line_total: 190 }],
       }),
       'ord1',
       'cust1',
       ['o1', 'o2'],
     );
-    expect(snap).toMatchObject({ type: 'order', id: 'ord1', title: 'ORD-9', href: '/vendor/orders?order=ord1' });
+    expect(snap).toMatchObject({ type: 'order', id: 'ord1', title: 'ORD-9', href: '/vendor/orders?orderId=ord1' });
     expect(snap?.subtitle).toContain('3 items');
-    expect(snap?.subtitle).toContain('250');
+    expect(snap?.subtitle).toContain('60');
+    // The whole cart total would show this shop what the customer spent elsewhere.
+    expect(snap?.subtitle).not.toContain('250');
+    expect(snap).toMatchObject({ order: { total: 60 } });
     expect(snap?.subtitle).toContain('paid');
   });
 

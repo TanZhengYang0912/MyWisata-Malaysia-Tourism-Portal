@@ -64,6 +64,7 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
   const [methodId, setMethodId] = useState(PAYMENT_CHOICES[0]?.id ?? "");
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
+  const availabilityRequest = useRef(0);
   const awaitingNavRef = useRef(false);
   const navTimerRef = useRef<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -145,6 +146,7 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
   }, [currentUser, isFree]);
 
   async function loadAvailability(pickupDate: string) {
+    const request = ++availabilityRequest.current;
     setLoading(true);
     setError(null);
     setSlotId(null);
@@ -153,15 +155,17 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
       const response = await fetch(`/api/customer/event-reservations/availability?registrationId=${registrationId}&date=${pickupDate}`, { cache: "no-store" });
       const body = await response.json() as { data?: { slots?: Slot[]; items?: { id: string; remaining: number }[] } };
       if (!response.ok || !body.data) throw new Error("availability");
+      if (request !== availabilityRequest.current) return;
       setAvailability({
         slots: body.data.slots ?? [],
         itemRemaining: body.data.items?.find((item) => item.id === listingId)?.remaining ?? 0,
       });
     } catch {
+      if (request !== availabilityRequest.current) return;
       setAvailability(null);
       setError(t("ui.reserve.errors.load"));
     } finally {
-      setLoading(false);
+      if (request === availabilityRequest.current) setLoading(false);
     }
   }
 
@@ -179,7 +183,11 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
 
   function changeDate(value: string) {
     setDate(value);
-    if (value >= firstDate && value <= endsOn) void loadAvailability(value);
+    if (value >= firstDate && value <= endsOn) { void loadAvailability(value); return; }
+    availabilityRequest.current += 1;
+    setAvailability(null);
+    setSlotId(null);
+    setLoading(false);
   }
 
   async function handleReleaseActiveHold() {

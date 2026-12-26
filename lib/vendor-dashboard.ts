@@ -576,6 +576,7 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
       lowStockCount: allStockAlerts.length,
     },
     outlets: outletSummaries,
+    outletCount: outletRows.length,
     pendingItems,
     pendingItemsTotal: pendingRows.length,
     latestReviews,

@@ -106,6 +106,8 @@ Browse Deals 只展示已发布、在有效期内且可领取的平台券。My V
 
 商家没有整张订单行的读取权限：`orders` 只给下单者和有 `admin.orders.read` 的员工读。商家端需要订单号等字段时，先校验归属，再用 server client 只取需要的字段。取消活动预订时，若锁到订单后已没有待取项目（刚被扫码取走），不得退款或发取消通知。回归：扫码和取消并发，已取货订单不产生退款。核对 `supabase/migrations/20261226000600_seller_order_reads_and_cancel_race.sql`、`app/api/vendor/settlements/__tests__/route.test.ts`。
 
+“全选符合筛选条件的项目”必须跟页面列表用同一套筛选：预订和优惠券直接分页调用列表函数（`vendor_booking_page`、`vendor_voucher_page`），不另写一套过滤。共享体验（`products.outlet_id` 为空）在有 offer 的每个分店都能开时段。回归：筛选单一分店后批量签到，不得动到其他分店；核对 `app/api/vendors/[vendorId]/batch/__tests__/route.test.ts`。
+
 历史来源 `2026-11-05-2122-vendor-dashboard-all-data.md`、`2026-11-14-1107-narrow-realtime-subscriptions.md`
 
 订单页的 Completed 只列出该商家全部未取消商品都已交付的订单，列表、数量和销售额用同一口径。回归：同一订单交付一件、另一件待处理时，只出现在 Needs attention。核对 `app/api/vendors/[vendorId]/orders/__tests__/route.test.ts`

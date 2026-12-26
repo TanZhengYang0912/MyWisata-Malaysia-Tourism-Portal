@@ -349,7 +349,7 @@ export default function CheckoutPage() {
               <p className="mt-2 text-sm text-muted-foreground">
                 {tCustomer("ui.checkout.toyyibpayAwaitingDescription")}
               </p>
-              <Link href="/customer/orders" className="mt-4 inline-flex font-semibold text-primary hover:underline">
+              <Link href={currentUser ? "/customer/orders" : "/customer/orders/access"} className="mt-4 inline-flex font-semibold text-primary hover:underline">
                 {tCustomer("ui.checkout.viewOrders")}
               </Link>
             </div>
@@ -980,7 +980,7 @@ export default function CheckoutPage() {
                           <span>
                             {(item.nights ?? 1) > 1 || activity?.categorySlug === "accommodation"
                               ? `${formatStayRange(slot.startsAt, item.nights ?? 1)} · ${tCustomer("ui.property.nightsSummary", { count: item.nights ?? 1 })}`
-                              : new Date(slot.startsAt).toLocaleString("en-MY", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                              : new Date(slot.startsAt).toLocaleString("en-MY", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kuala_Lumpur" })}
                           </span>
                         </p>
                       )}
