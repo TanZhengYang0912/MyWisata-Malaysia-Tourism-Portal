@@ -541,9 +541,17 @@ export default function VendorProductsPage() {
   async function applyBatch(action: string) {
     if (!vendorId) return;
     setBatchBusy(true); setBatchMessage('');
-    const response = await fetch(`/api/vendors/${vendorId}/batch`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ entity: 'products', action, ids: selectedIds, selectAllFiltered: allFilteredSelected, filters: { q: filters.q, productType: filters.productType, status: filters.status, outletId: filters.outletId } }) });
-    const payload = await response.json();
-    setBatchBusy(false);
+    let response: Response;
+    let payload;
+    try {
+      response = await fetch(`/api/vendors/${vendorId}/batch`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ entity: 'products', action, ids: selectedIds, selectAllFiltered: allFilteredSelected, filters: { q: filters.q, productType: filters.productType, status: filters.status, outletId: filters.outletId } }) });
+      payload = await response.json();
+    } catch {
+      setError(t('ui.common.batchFailed'));
+      return;
+    } finally {
+      setBatchBusy(false);
+    }
     if (!response.ok) { setError(payload.error?.message || t('ui.common.batchFailed')); return; }
     setBatchMessage(payload.data?.skipped
       ? t('ui.products.batchSummarySkipped', { updated: payload.data.updated, skipped: payload.data.skipped })
