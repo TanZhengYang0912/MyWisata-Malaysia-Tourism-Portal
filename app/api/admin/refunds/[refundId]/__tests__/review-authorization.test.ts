@@ -24,6 +24,8 @@ vi.mock("@/lib/supabase/service", () => ({
   })),
 }));
 
+vi.mock('@/lib/admin/refund-collection', () => ({ findCollectedLines: vi.fn(async () => ({ lines: new Map(), error: null })) }));
+
 import { POST } from "../route";
 
 function pendingRefundLookup() {

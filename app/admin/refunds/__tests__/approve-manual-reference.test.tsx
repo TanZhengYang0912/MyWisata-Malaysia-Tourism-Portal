@@ -202,4 +202,27 @@ describe('AdminRefundsPage manual reference rules', () => {
       manualReference: 'FPX-REF-12345',
     });
   });
+
+  it('shows collected goods and will not approve them without a reason', async () => {
+    mocks.prompt.mockResolvedValueOnce('no').mockResolvedValueOnce('Food was spoiled');
+    mocks.fetch.mockImplementation(async (_input: RequestInfo | URL, init?: RequestInit) => new Response(JSON.stringify(
+      init?.method === 'POST' ? { data: { status: 'processed' } }
+        : refundPayload({ collected: [{ name: 'Kaya Toast', quantity: 2, vendor: 'Flow', collectedAt: '2026-12-26T01:00:00Z' }] }),
+    ), { status: 200 }));
+    container = document.createElement('div');
+    root = createRoot(container as unknown as Element);
+    await act(async () => { root.render(<AdminRefundsPage />); await settle(); });
+    expect(container.textContent).toContain('2 × Kaya Toast · Flow');
+    expect(container.textContent).toContain(enAdmin.eventOperations.collected);
+    const approve = async () => {
+      const button = findElements(container, (el) => el.tagName === 'BUTTON' && el.textContent.trim() === enAdmin.refunds.actions.approve)[0];
+      await act(async () => { button.dispatchEvent(new TestEvent('click', { bubbles: true })); await settle(); });
+    };
+    const posts = () => mocks.fetch.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'POST');
+    await approve();
+    expect(mocks.prompt).toHaveBeenCalledWith(enAdmin.eventOperations.collectedRefundNote);
+    expect(posts()).toHaveLength(0);
+    await approve();
+    expect(JSON.parse(String((posts()[0][1] as RequestInit).body))).toEqual({ action: 'approve', evidenceVersion: 'v1', note: 'Food was spoiled' });
+  });
 });

@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   reviewQueueQuery: vi.fn(),
   serviceFrom: vi.fn(),
   serviceRpc: vi.fn(),
+  findCollectedLines: vi.fn(),
 }));
 
 vi.mock('@/lib/staff-permissions/server', () => ({
@@ -21,6 +22,8 @@ vi.mock('@/lib/supabase/service', () => ({
     rpc: mocks.serviceRpc,
   })),
 }));
+
+vi.mock('@/lib/admin/refund-collection', () => ({ findCollectedLines: mocks.findCollectedLines }));
 
 import { GET } from '../route';
 
@@ -42,6 +45,7 @@ describe('GET /api/admin/refunds external amount calculation', () => {
       error: null,
     });
     mocks.serviceRpc.mockResolvedValue({ data: {}, error: null });
+    mocks.findCollectedLines.mockResolvedValue({ lines: new Map([['o-2', [{ name: 'Item', quantity: 1, vendor: 'Shop', collectedAt: null }]]]), error: null });
   });
 
   it('uses total amount for un-snapshotted external refunds and preserves 0 for snapshotted wallet splits', async () => {
@@ -97,6 +101,8 @@ describe('GET /api/admin/refunds external amount calculation', () => {
       expect.objectContaining({ id: 'r-unsnap', externalAmountSen: 12000, fundingSnapshotted: false }),
       expect.objectContaining({ id: 'r-snap', externalAmountSen: 0, fundingSnapshotted: true }),
     ]);
+    expect(json.data.refunds.map((refund: { collected: unknown[] }) => refund.collected.length)).toEqual([0, 1]);
+    expect(mocks.findCollectedLines).toHaveBeenCalledWith(expect.anything(), ['o-1', 'o-2']);
   });
 
   it('keeps the summary cards on the whole queue while the list is filtered', async () => {

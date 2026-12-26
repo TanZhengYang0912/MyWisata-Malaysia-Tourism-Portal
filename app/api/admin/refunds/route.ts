@@ -1,5 +1,6 @@
 import { apiFail, apiOk } from '@/lib/validation/schemas';
 import { createServiceClient } from '@/lib/supabase/service';
+import { findCollectedLines } from '@/lib/admin/refund-collection';
 import { readReviewQueue, reviewQueueQuery } from '@/lib/admin/review-queue';
 import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import type { Json } from '@/types/database';
@@ -57,6 +58,8 @@ export async function GET(request: Request) {
   if (error) return apiFail('DB_ERROR', 'Unable to load refund requests', 500);
   if (evidenceError) return apiFail('DB_ERROR', 'Unable to load refund evidence', 500);
   const evidenceMap = (evidenceById ?? {}) as Record<string, Json>;
+  const collected = await findCollectedLines(service, ((data ?? []) as unknown as RefundQueryRow[]).map((refund) => refund.order_id));
+  if (collected.error) return apiFail('DB_ERROR', 'Unable to load collection records', 500);
 
   const refunds = ((data ?? []) as unknown as RefundQueryRow[]).map((refund) => {
     const payment = Array.isArray(refund.payments) ? refund.payments[0] : refund.payments;
@@ -69,6 +72,7 @@ export async function GET(request: Request) {
       reason: refund.reason ?? null,
       reasonCode: refund.reason_code ?? null,
       evidence: (evidenceMap[refund.id] ?? { items: [], version: null }) as Json,
+      collected: collected.lines.get(refund.order_id) ?? [],
       status: refund.status,
       provider: payment?.provider ?? null,
       method: payment?.method ?? null,

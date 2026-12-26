@@ -32,6 +32,7 @@ type RefundRow = {
   reason: string | null;
   reasonCode: string | null;
   evidence: { version: string; items: { name: string; quantity: number; status: string; collectedAt: string | null; venue: string | null; pickupDate: string | null; pickupWindow: string | null; vendor: string | null; scannedBy: string | null }[] };
+  collected?: { name: string; quantity: number; vendor: string | null; collectedAt: string | null }[];
   status: string;
   provider: string | null;
   method: string | null;
@@ -211,7 +212,7 @@ export default function AdminRefundsPage() {
       { confirmLabel: t(`refunds.actions.${action}`) },
     );
     if (!isConfirmed) return;
-    if (action === 'approve' && refund.evidence?.items.some((item) => item.status === 'fulfilled')) {
+    if (action === 'approve' && (refund.collected?.length || refund.evidence?.items.some((item) => item.status === 'fulfilled'))) {
       const rawNote = await prompt(t('eventOperations.collectedRefundNote'));
       if (rawNote === null) return;
       note = rawNote.trim();
@@ -290,6 +291,15 @@ export default function AdminRefundsPage() {
       setBusyId(null);
     }
   }
+
+  // Shop orders, tickets and stays; event lines are listed from their own evidence.
+  const collectedLines = (refund: RefundRow, className: string) => refund.collected?.map((item, index) => (
+    <div key={index} className={className}>
+      <p>{item.quantity} × {item.name} · {item.vendor}</p>
+      <p className="font-semibold text-amber-800 dark:text-amber-200">{t('eventOperations.collected')}
+        {item.collectedAt && ` · ${new Intl.DateTimeFormat(locale, { timeZone: 'Asia/Kuala_Lumpur', dateStyle: 'short', timeStyle: 'short' }).format(new Date(item.collectedAt))}`}</p>
+    </div>
+  ));
 
   return (
     <AdminPageShell>
@@ -395,6 +405,7 @@ export default function AdminRefundsPage() {
               const busy = busyId === refund.id;
               return <AdminMobileRecordCard key={refund.id} header={<div className="min-w-0"><p className="break-all font-semibold text-foreground">{refund.orderNumber ?? refund.orderId}</p><p className="mt-1 text-sm text-muted-foreground">{refund.reason ?? t("refunds.detail.noReason")}</p></div>} footer={<div className="flex flex-wrap gap-2"><StatusBadge status={statusLabel(refund.status)} />{refund.status === "pending" && <><Button size="sm" variant="danger" disabled={busy} onClick={() => void review(refund, "reject")}>{t("refunds.actions.reject")}</Button><Button size="sm" disabled={busy} onClick={() => void review(refund, "approve")}>{t("refunds.actions.approve")}</Button></>}{refund.status === "approved" && simulated && <><Button size="sm" variant="outline" disabled={busy} onClick={() => void simulate(refund.id, "failed")}>{t("refunds.actions.simulateRetryableFailure")}</Button><Button size="sm" disabled={busy} onClick={() => void simulate(refund.id, "succeeded")}>{t("refunds.actions.simulateSuccess")}</Button></>}{refund.failureMessage && <XCircle size={15} aria-label={refund.failureMessage} className="text-destructive" />}{refund.status === "processed" && <CheckCircle2 size={15} className="text-emerald-600 dark:text-emerald-300" />}{refund.status === "approved" && !simulated && <Clock3 size={15} className="text-amber-600 dark:text-amber-300" />}</div>}>
                 {refund.evidence?.items.map((item, index) => <div key={index} className="text-xs text-muted-foreground"><p>{item.quantity} × {item.name} · {item.vendor}</p><p>{item.venue} · {item.pickupDate} · {item.pickupWindow}</p><p>{item.status === "fulfilled" ? t("eventOperations.collected") : t("eventOperations.uncollected")}{item.collectedAt && ` · ${new Intl.DateTimeFormat(locale, { timeZone: "Asia/Kuala_Lumpur", dateStyle: "short", timeStyle: "short" }).format(new Date(item.collectedAt))}`}{item.scannedBy && ` · ${item.scannedBy}`}</p></div>)}
+                {collectedLines(refund, "text-xs text-muted-foreground")}
                 {refund.failureCode && <p className="break-all font-mono text-xs font-semibold text-destructive">{refund.failureCode}</p>}{refund.failureMessage && <p className="break-words text-xs text-destructive">{refund.failureMessage}</p>}
                 <div className="grid grid-cols-2 gap-3 text-sm"><div><p className="text-xs text-muted-foreground">{t("refunds.table.amount")}</p><p className="font-mono font-bold">{formatMYR(refund.amountRm, locale)}</p><p className="text-xs text-muted-foreground">{methodLabel(refund, t)}</p></div><div><p className="text-xs text-muted-foreground">{t("refunds.table.provider")}</p><p className="break-words">{providerLabel(refund.provider, t)}</p>{simulated && <span className="text-xs font-semibold text-amber-800 dark:text-amber-200">{t("refunds.status.simulated")}</span>}</div></div>
                 {refund.fundingSnapshotted !== false && (
@@ -460,6 +471,7 @@ export default function AdminRefundsPage() {
                                   {item.scannedBy && ` · ${item.scannedBy}`}</p>
                               </div>
                             ))}
+                            {collectedLines(refund, "mt-2 text-xs text-muted-foreground")}
                             {refund.failureCode && (
                               <p className="mt-1 truncate font-[family-name:var(--font-mono)] text-[11px] font-semibold text-destructive">
                                 {refund.failureCode}
