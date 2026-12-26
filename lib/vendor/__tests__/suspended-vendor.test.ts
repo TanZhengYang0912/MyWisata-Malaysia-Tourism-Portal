@@ -38,6 +38,8 @@ function client(tables: Record<string, Row[]>, reads: string[] = []) {
         eq: (field: string, value: unknown) => keep(field, (actual) => actual === value),
         neq: (field: string, value: unknown) => keep(field, (actual) => actual !== value),
         in: (field: string, values: unknown[]) => keep(field, (actual) => values.includes(actual)),
+        is: (field: string, value: unknown) => keep(field, (actual) => (actual ?? null) === value),
+        not: (field: string, _operator: string, value: unknown) => keep(field, (actual) => (actual ?? null) !== value),
         order: (field: string, options?: { ascending?: boolean }) => {
           rows = [...rows].sort((a, b) => String(read(a, field)).localeCompare(String(read(b, field))) * (options?.ascending === false ? -1 : 1));
           return builder;

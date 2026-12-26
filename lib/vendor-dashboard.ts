@@ -1,3 +1,4 @@
+import { EVENT_SALES_ID, EVENT_SALES_LABEL } from '@/lib/vendor/event-sales';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import type { RecentOrder } from '@/components/vendor/recent-transactions';
@@ -66,6 +67,8 @@ export type InventorySetupItem = { productId: string; productName: string; outle
 export type DashboardProductRow = { productId: string | null; name: string; coverUrl: string | null; quantity: number; revenue: number; rating: number | null; reviews: number; stock: number | null; isLowStock: boolean };
 export type DashboardOutletRow = { id: string; name: string; location: string; revenue: number; orders: number; share: number; isOpen: boolean | null; isActive: boolean };
 /** One order line waiting for the vendor, for the dashboard's quick-fulfil panel (oldest first). */
+const SALES_COLUMNS = 'id,order_id,outlet_id,product_id,product_name,quantity,line_total,fulfil_status,slot_id,slot_starts_at,created_at,orders!inner(display_id,user_id,status,subtotal,total_amount,created_at,paid_at,completed_at,payments(status,provider,is_live),order_settlements(*))';
+
 export type DashboardPendingItem = { id: string; orderId: string; orderReference: string; productName: string; quantity: number; fulfilStatus: string; orderStatus: string; categorySlug?: string; foodQrScannedAt?: string | null; retailQrScannedAt?: string | null; productType?: string | null; requiresBooking?: boolean | null; isEventPickup?: boolean; awaitsCheckIn?: boolean; outletName: string; createdAt: string };
 export type DashboardReview = { id: string; productName: string; rating: number; body: string; createdAt: string };
 
@@ -215,9 +218,9 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
   const outletIds = outletRows.map((outlet) => outlet.id);
   const { now, start, previousStart, previousEnd } = rangeFor(filter, customRange);
 
-  const [itemsResult, productsResult, pendingResult, inventoryResult] = await Promise.all([
+  const [itemsResult, productsResult, pendingResult, inventoryResult, eventItemsResult] = await Promise.all([
     outletIds.length
-      ? readAllRows<DashboardRow>((from, to) => db.from('order_items').select('id,order_id,outlet_id,product_id,product_name,quantity,line_total,fulfil_status,slot_id,slot_starts_at,created_at,orders!inner(display_id,user_id,status,subtotal,total_amount,created_at,paid_at,completed_at,payments(status,provider,is_live),order_settlements(*))').in('outlet_id', outletIds).gte('created_at', previousStart.toISOString()).lte('created_at', now.toISOString()).order('created_at', { ascending: false }).order('id').range(from, to))
+      ? readAllRows<DashboardRow>((from, to) => db.from('order_items').select(SALES_COLUMNS).in('outlet_id', outletIds).gte('created_at', previousStart.toISOString()).lte('created_at', now.toISOString()).order('created_at', { ascending: false }).order('id').range(from, to))
       : Promise.resolve({ data: [], error: null }),
     outletIds.length
       ? readAllRows<DashboardProduct>((from, to) => db.from('products').select('id,name,base_price,product_type,requires_booking,status,outlet_id,cover_url,outlet_offers(outlet_id,status),product_variants(id,is_active,inventory(outlet_id))').eq('vendor_id', vendor.id).or(`outlet_id.in.(${outletIds.join(',')}),outlet_id.is.null`).order('id').range(from, to))
@@ -229,8 +232,12 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
     outletIds.length
       ? readAllRows((from, to) => db.from('inventory').select('variant_id,outlet_id,quantity,reserved,low_stock_threshold,updated_at,product_variants!inner(id,name,product_id,is_active,products!inner(id,name,status,outlet_id,cover_url,outlet_offers(outlet_id,status)))').in('outlet_id', outletIds).order('id').range(from, to))
       : Promise.resolve({ data: [], error: null }),
+    scopedOutletIds
+      ? Promise.resolve({ data: [], error: null })
+      : readAllRows<DashboardRow>((from, to) => db.from('order_items').select(SALES_COLUMNS).eq('vendor_id', vendor.id).is('outlet_id', null).not('event_location_id', 'is', null).gte('created_at', previousStart.toISOString()).lte('created_at', now.toISOString()).order('created_at', { ascending: false }).order('id').range(from, to)),
   ]);
   if (itemsResult.error) throw itemsResult.error;
+  if (eventItemsResult.error) throw eventItemsResult.error;
   if (productsResult.error) throw productsResult.error;
   if (pendingResult.error) throw pendingResult.error;
   if (inventoryResult.error) throw inventoryResult.error;
@@ -253,7 +260,10 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
   ]);
   if (latestReviewsResult.error) throw latestReviewsResult.error;
 
-  const allItems = (itemsResult.data || []) as DashboardRow[];
+  const allItems = [
+    ...((itemsResult.data || []) as DashboardRow[]),
+    ...((eventItemsResult.data || []) as DashboardRow[]).map((item) => ({ ...item, outlet_id: EVENT_SALES_ID })),
+  ];
   const currentItems = allItems.filter((item) => new Date(item.created_at) >= start);
   const previousItems = allItems.filter((item) => new Date(item.created_at) >= previousStart && new Date(item.created_at) < previousEnd);
   const currentOrderIds = new Set(currentItems.map((item) => item.order_id));
@@ -291,7 +301,8 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
     }
     return rows;
   }))).flat();
-  const outletNames = Object.fromEntries(outletRows.map((outlet) => [outlet.id, outlet.name]));
+  const outletNames: Record<string, string | undefined> = Object.fromEntries(outletRows.map((outlet) => [outlet.id, outlet.name]));
+  outletNames[EVENT_SALES_ID] = EVENT_SALES_LABEL;
   // Strip the vendor brand prefix from each outlet name to get a unique location label.
   // e.g. "Rasa Malaysia — Ipoh Old Town" → "Ipoh Old Town"
   // Falls back to city or the full name if no dash separator is found.
@@ -422,10 +433,11 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
 
   const recentOrderMap = new Map<string, RecentOrderDraft>();
   for (const item of currentItems) {
-    const itemWithNames = { ...item, outlet_name: outletShortNames[item.outlet_id] || outletNames[item.outlet_id] || 'Unknown outlet', outlet_location: outletLocations[item.outlet_id] || 'Malaysia', order_status: item.orders?.status || 'unknown' };
+    const isEventSale = item.outlet_id === EVENT_SALES_ID;
+    const itemWithNames = { ...item, outlet_name: outletShortNames[item.outlet_id] || outletNames[item.outlet_id] || 'Unknown outlet', outlet_location: isEventSale ? undefined : outletLocations[item.outlet_id] || 'Malaysia', order_status: item.orders?.status || 'unknown' };
     if (!recentOrderMap.has(item.order_id)) {
       const product = item.product_id ? productById[item.product_id] : null;
-      recentOrderMap.set(item.order_id, { order_id: item.order_id, display_id: item.orders?.display_id, created_at: item.created_at, order_status: itemWithNames.order_status, order_total: 0, order_amount: 0, payment: summarizeDashboardPayments(item.orders?.payments), quantity: 0, item_count: 0, product_name: item.product_name, productType: product?.product_type, coverUrl: productImageUrl(product?.cover_url), outlet_name: itemWithNames.outlet_name, outlet_id: item.outlet_id, outlet_location: itemWithNames.outlet_location, fulfil_status: 'pending', fulfil_statuses: [], items: [] });
+      recentOrderMap.set(item.order_id, { order_id: item.order_id, display_id: item.orders?.display_id, created_at: item.created_at, order_status: itemWithNames.order_status, order_total: 0, order_amount: 0, payment: summarizeDashboardPayments(item.orders?.payments), quantity: 0, item_count: 0, product_name: item.product_name, productType: product?.product_type, coverUrl: productImageUrl(product?.cover_url), outlet_name: itemWithNames.outlet_name, outlet_id: isEventSale ? undefined : item.outlet_id, outlet_location: itemWithNames.outlet_location, fulfil_status: 'pending', fulfil_statuses: [], items: [] });
     }
     const order = recentOrderMap.get(item.order_id)!;
     order.created_at = new Date(item.created_at) > new Date(order.created_at) ? item.created_at : order.created_at;
@@ -435,7 +447,7 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
     order.item_count += 1;
     const fulfilStatus = effectiveFulfilStatus(item.orders?.status, item.fulfil_status);
     order.fulfil_statuses.push(fulfilStatus);
-    order.items.push({ id: item.id, product_name: item.product_name, quantity: item.quantity, line_total: item.line_total, fulfil_status: fulfilStatus, outlet_name: itemWithNames.outlet_name, outlet_id: item.outlet_id, outlet_location: itemWithNames.outlet_location });
+    order.items.push({ id: item.id, product_name: item.product_name, quantity: item.quantity, line_total: item.line_total, fulfil_status: fulfilStatus, outlet_name: itemWithNames.outlet_name, outlet_id: isEventSale ? undefined : item.outlet_id, outlet_location: itemWithNames.outlet_location });
   }
   const recentTransactions = [...recentOrderMap.values()]
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())

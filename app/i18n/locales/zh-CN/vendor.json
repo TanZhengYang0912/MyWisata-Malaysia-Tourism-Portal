@@ -2581,7 +2581,8 @@
       "unassignedOutlet": "未分配门店",
       "multipleOutlets": "多个门店",
       "unnamedExperience": "未命名商品",
-      "noPriorPeriodData": "暂无上期数据"
+      "noPriorPeriodData": "暂无上期数据",
+      "eventSales": "活动销售"
     }
   },
   "address": {

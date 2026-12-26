@@ -41,6 +41,17 @@ describe('vendor analytics aggregation', () => {
     expect(withUnverified.metrics.orders).toBe(verified.metrics.orders - 1);
   });
 
+  it('counts event sales in revenue but keeps them out of the per-outlet figures', () => {
+    const snapshot = buildAnalyticsSnapshot({
+      ...input,
+      items: [...input.items, { ...input.items[0], order_id: 'order-event', outlet_id: 'events', line_total: 1000 }],
+    });
+    expect(snapshot.metrics.revenue).toBe(1360);
+    expect(snapshot.metrics.revenuePerOutlet).toBe(180);
+    expect(snapshot.outlets[0]).toMatchObject({ id: 'events', name: 'Event sales', revenue: 1000 });
+    expect(snapshot.insights.find((insight) => insight.kind === 'outlet_concentration')?.value).toBe(`${Math.round((240 / 1360) * 1000) / 10}%`);
+  });
+
   it('labels a product with the outlet that sold it, not the listing home outlet', () => {
     const sold = (outletIds: string[]) => buildAnalyticsSnapshot({
       ...input,

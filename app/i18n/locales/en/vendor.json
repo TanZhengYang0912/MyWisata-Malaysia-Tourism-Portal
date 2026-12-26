@@ -2581,7 +2581,8 @@
       "unassignedOutlet": "Unassigned outlet",
       "multipleOutlets": "Multiple outlets",
       "unnamedExperience": "Unnamed experience",
-      "noPriorPeriodData": "No prior period data"
+      "noPriorPeriodData": "No prior period data",
+      "eventSales": "Event sales"
     }
   },
   "address": {

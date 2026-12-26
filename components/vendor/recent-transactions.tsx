@@ -8,6 +8,7 @@ import { CloseCircleIcon } from '@solar-icons/react/linear/close-circle';
 import { ShieldWarningIcon } from '@solar-icons/react/linear/shield-warning';
 import { UnderlineTabs } from '@/components/vendor/vendor-primitives';
 import { useTranslation } from 'react-i18next';
+import { localizeVendorFallback } from '@/lib/vendor/localize-fallback';
 import { formatDate, formatMYR, formatNumber } from '@/lib/i18n/format';
 import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
 import CenteredDetailModal from '@/components/ui/centered-detail-modal';
@@ -78,8 +79,9 @@ function fulfilmentLabelKey(status: string) {
   return 'ui.dashboard.home.orders.pending';
 }
 
-export default function RecentTransactions({ items, title }: { items: RecentOrder[]; title?: ReactNode }) {
+export default function RecentTransactions({ items: rawItems, title }: { items: RecentOrder[]; title?: ReactNode }) {
   const { t, i18n } = useTranslation('vendor');
+  const items = rawItems.map((order) => ({ ...order, outlet_name: localizeVendorFallback(order.outlet_name, t), items: order.items.map((line) => ({ ...line, outlet_name: localizeVendorFallback(line.outlet_name, t) })) }));
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
   const [selected, setSelected] = useState<RecentOrder | null>(null);
   const [tab, setTab] = useState<OrderTab>('all');
@@ -276,7 +278,7 @@ export default function RecentTransactions({ items, title }: { items: RecentOrde
                 <div className="min-w-0">
                   <p className="font-semibold text-foreground">{formatNumber(item.quantity, locale)}× {item.product_name}</p>
                   <p className="mt-1 text-xs text-muted-foreground">{item.outlet_name}</p>
-                  <p className="mt-1 font-mono text-xs text-muted-foreground">{t('strictMigration.outletMeta', { location: item.outlet_location, id: item.outlet_id?.slice(0, 8).toUpperCase() })}</p>
+                  {item.outlet_id && <p className="mt-1 font-mono text-xs text-muted-foreground">{t('strictMigration.outletMeta', { location: item.outlet_location, id: item.outlet_id.slice(0, 8).toUpperCase() })}</p>}
                 </div>
                 <p className="shrink-0 font-semibold tabular-nums text-foreground">{formatMYR(Number(item.line_total), locale, { minimumFractionDigits: 2 })}</p>
               </div>

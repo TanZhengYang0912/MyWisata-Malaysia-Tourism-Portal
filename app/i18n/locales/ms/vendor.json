@@ -2581,7 +2581,8 @@
       "unassignedOutlet": "Cawangan belum ditetapkan",
       "multipleOutlets": "Beberapa cawangan",
       "unnamedExperience": "Pengalaman tanpa nama",
-      "noPriorPeriodData": "Tiada data tempoh sebelumnya"
+      "noPriorPeriodData": "Tiada data tempoh sebelumnya",
+      "eventSales": "Jualan acara"
     }
   },
   "address": {
