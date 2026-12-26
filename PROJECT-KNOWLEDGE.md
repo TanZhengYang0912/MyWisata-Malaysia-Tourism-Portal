@@ -104,6 +104,8 @@ Browse Deals 只展示已发布、在有效期内且可领取的平台券。My V
 
 商家销售额取折扣后的结算额，平台券由平台补贴的部分仍算商家收入。商家自己的券只由该商家承担，按券的门店和商品范围扣到商品行，不影响同一订单的其他商家。每行结算额存在 `order_settlements.line_gross_sen`。仪表盘、数据分析与订单页共用 `lib/vendor/dashboard-metrics.ts`，订单页另列商品原价小计，且不返回整张订单的金额。回归：原价 RM10、结算 RM9 的跨商家订单，三处都应显示 RM9。读取可能超过 1000 行的数据用 `lib/supabase/read-all.ts` 分页。核对 `app/api/vendors/[vendorId]/orders/__tests__/route.test.ts`、`lib/vendor/__tests__/dashboard-metrics.test.ts`
 
+商家没有整张订单行的读取权限：`orders` 只给下单者和有 `admin.orders.read` 的员工读。商家端需要订单号等字段时，先校验归属，再用 server client 只取需要的字段。取消活动预订时，若锁到订单后已没有待取项目（刚被扫码取走），不得退款或发取消通知。回归：扫码和取消并发，已取货订单不产生退款。核对 `supabase/migrations/20261226000600_seller_order_reads_and_cancel_race.sql`、`app/api/vendor/settlements/__tests__/route.test.ts`。
+
 历史来源 `2026-11-05-2122-vendor-dashboard-all-data.md`、`2026-11-14-1107-narrow-realtime-subscriptions.md`
 
 订单页的 Completed 只列出该商家全部未取消商品都已交付的订单，列表、数量和销售额用同一口径。回归：同一订单交付一件、另一件待处理时，只出现在 Needs attention。核对 `app/api/vendors/[vendorId]/orders/__tests__/route.test.ts`
