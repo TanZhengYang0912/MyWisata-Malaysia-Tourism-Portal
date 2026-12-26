@@ -4705,7 +4705,7 @@
     },
     "privacy": {
       "title": "Dasar Privasi",
-      "intro": "Dasar ini menerangkan maklumat peribadi yang dikumpul oleh MYLawatan, sebab kami mengumpulnya, dan pilihan yang anda ada. MYLawatan ialah projek pelajar tahun akhir, jadi anggap ia sebagai prototaip dan bukan perkhidmatan komersial.",
+      "intro": "Dasar ini menerangkan maklumat peribadi yang dikumpul oleh MYLawatan, sebab kami mengumpulnya, dan pilihan yang anda ada.",
       "collect": {
         "heading": "Apa yang kami kumpul",
         "body": "Butiran akaun yang anda berikan: e-mel, nama, nombor telefon, dan secara pilihan nama paparan, bio ringkas, foto profil, serta bandar dan negara anda. Jika anda memilih untuk disahkan, kami turut mengumpul dokumen pengenalan seperti yang diterangkan dalam halaman Data & KYC. Kami merekod aktiviti yang diperlukan untuk menjalankan perkhidmatan, seperti pesanan, tempahan, transaksi dompet, mesej sembang, ulasan, serta klik dan perkongsian afiliasi."
@@ -4732,16 +4732,12 @@
       },
       "contact": {
         "heading": "Hubungi",
-        "body": "Untuk sebarang soalan privasi, gunakan sembang sokongan dalam aplikasi atau buka tiket sokongan daripada Pusat Bantuan. Kerana ini projek pelajar, kami membalas atas dasar usaha terbaik."
+        "body": "Untuk sebarang soalan privasi, gunakan sembang sokongan dalam aplikasi atau buka tiket sokongan daripada Pusat Bantuan."
       }
     },
     "terms": {
       "title": "Terma Perkhidmatan",
-      "intro": "Terma ini menerangkan peraturan menggunakan MYLawatan. Dengan menggunakan platform ini anda bersetuju dengannya. Sila baca notis prototaip dahulu.",
-      "prototype": {
-        "heading": "Notis prototaip",
-        "body": "MYLawatan ialah projek akademik tahun akhir, bukan produk komersial. Sesetengah ciri disimulasikan untuk tujuan demonstrasi dan tiada barangan, perkhidmatan atau bayaran sebenar dijamin. Jangan bergantung padanya untuk tempahan perjalanan sebenar."
-      },
+      "intro": "Terma ini menerangkan peraturan menggunakan MYLawatan. Dengan menggunakan platform ini anda bersetuju dengannya.",
       "accounts": {
         "heading": "Akaun dan kelayakan",
         "body": "Anda bertanggungjawab atas ketepatan maklumat yang anda berikan dan menjaga keselamatan log masuk anda. Melayari terbuka kepada semua orang. Tetamu boleh menempah dan membeli item yang layak tanpa log masuk atau mengesahkan nombor telefon. Pengeluaran pendapatan memerlukan pengesahan identiti."
@@ -4752,11 +4748,11 @@
       },
       "payments": {
         "heading": "Pembayaran",
-        "body": "Pembayaran kad dikendalikan oleh Stripe dan pembayaran bank/FPX oleh ToyyibPay. Pilihan Touch 'n Go dan GrabPay yang ditunjukkan semasa pembayaran ialah simulator untuk demonstrasi sahaja dan tidak melibatkan wang sebenar. Harga ditunjukkan dalam Ringgit Malaysia (RM); sebarang mata wang lain yang ditunjukkan hanyalah rujukan anggaran."
+        "body": "Pembayaran kad dikendalikan oleh Stripe dan pembayaran bank/FPX oleh ToyyibPay. Pilihan Touch 'n Go dan GrabPay yang ditunjukkan semasa pembayaran ialah pilihan ujian dan tidak melibatkan wang sebenar. Harga ditunjukkan dalam Ringgit Malaysia (RM); sebarang mata wang lain yang ditunjukkan hanyalah rujukan anggaran."
       },
       "earnings": {
         "heading": "Dompet, baucar dan afiliasi",
-        "body": "Baki dompet, baucar, komisen afiliasi dan ganjaran wujud untuk mempamerkan platform. Kadar komisen dan peraturan ganjaran boleh berubah, dan baki atau atribusi yang dicipta untuk ujian mungkin diselaraskan. Rujukan sendiri dan manipulasi lain tidak layak untuk komisen."
+        "body": "Kadar komisen dan peraturan ganjaran boleh berubah. Rujukan sendiri dan manipulasi lain tidak layak untuk komisen, dan baki atau atribusi yang melanggar peraturan ini mungkin diselaraskan."
       },
       "content": {
         "heading": "Kandungan dan ulasan",
@@ -4764,11 +4760,11 @@
       },
       "liability": {
         "heading": "Liabiliti",
-        "body": "Platform ini disediakan \"sebagaimana adanya\" tanpa jaminan. Sebagai prototaip akademik, ia mungkin mengandungi ralat atau gangguan, dan setakat yang dibenarkan undang-undang, kami tidak bertanggungjawab atas kerugian akibat penggunaannya."
+        "body": "Platform ini disediakan \"sebagaimana adanya\" tanpa jaminan. Platform ini mungkin mengandungi ralat atau gangguan, dan setakat yang dibenarkan undang-undang, kami tidak bertanggungjawab atas kerugian akibat penggunaannya."
       },
       "changes": {
         "heading": "Perubahan terma",
-        "body": "Kami mungkin mengemas kini terma ini apabila projek berkembang. Tarikh di atas menunjukkan bila ia terakhir diubah, dan penggunaan berterusan selepas perubahan bermakna anda menerima terma yang dikemas kini."
+        "body": "Kami mungkin mengemas kini terma ini dari semasa ke semasa. Tarikh di atas menunjukkan bila ia terakhir diubah, dan penggunaan berterusan selepas perubahan bermakna anda menerima terma yang dikemas kini."
       }
     },
     "data": {

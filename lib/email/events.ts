@@ -144,9 +144,18 @@ export async function enqueueWithdrawalEmail(input: {
   });
 }
 
+/**
+ * The database lets only two sends run at once, and a checkout queues more mail
+ * than that, so one claim can leave some behind. Keep claiming until none is
+ * left; the cap leaves a long backlog to Cron.
+ */
 async function sendQueuedEmail(): Promise<void> {
-  try { await processEmailOutbox(10); }
-  catch { console.error('[email-outbox] email_processing_unavailable'); }
+  try {
+    for (let batch = 0; batch < 5; batch += 1) {
+      const { sent, failed } = await processEmailOutbox(10);
+      if (!sent && !failed) return;
+    }
+  } catch { console.error('[email-outbox] email_processing_unavailable'); }
 }
 
 /** Dispatch is an accelerator; the business transaction and Cron retain the intent. */

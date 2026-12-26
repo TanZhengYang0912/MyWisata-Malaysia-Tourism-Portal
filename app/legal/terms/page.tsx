@@ -21,7 +21,6 @@ export default async function TermsPage() {
       intro={t('legal.terms.intro')}
       updated={t('legal.updated', { date: LEGAL_LAST_UPDATED })}
       sections={[
-        { heading: t('legal.terms.prototype.heading'), body: t('legal.terms.prototype.body') },
         { heading: t('legal.terms.accounts.heading'), body: t('legal.terms.accounts.body') },
         { heading: t('legal.terms.acceptableUse.heading'), body: t('legal.terms.acceptableUse.body') },
         { heading: t('legal.terms.payments.heading'), body: t('legal.terms.payments.body') },

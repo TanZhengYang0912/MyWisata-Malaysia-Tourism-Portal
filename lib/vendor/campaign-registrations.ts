@@ -2,6 +2,7 @@
 // See Docs/plans/2026-09-28-1732-vendor-fair-event-participation.md.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { productImageUrl } from '@/lib/storage/product-image';
 import { apiFail } from '@/lib/validation/schemas';
 import type { PromotionCampaignPublic } from '@/lib/promotion-campaigns/types';
 import type { CampaignListingUpdate, CampaignRegistrationResubmit, CampaignRegistrationSubmit, PickupSlotInput } from '@/lib/validation/vendor-schemas';
@@ -95,7 +96,8 @@ function toProduct(row: ProductRow): VendorCampaignProduct {
     id: row.id,
     name: product?.name ?? row.name ?? '',
     price: Number(row.price ?? product?.base_price ?? 0),
-    imageUrl: product?.cover_url ?? row.image_url,
+    // Catalogue covers are stored as bucket paths or the old /assets prefix; neither is a URL.
+    imageUrl: productImageUrl(product?.cover_url ?? row.image_url),
     productId: row.product_id,
     itemKind: row.item_kind,
     dailyQuantity: row.daily_quantity,

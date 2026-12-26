@@ -97,7 +97,7 @@ export async function GET(request: Request, { params }: Props) {
       .eq('vendor_id', vendorId)
       .range(range.from, range.to);
 
-    if (ids) return query.in('id', ids).order('created_at', { ascending: false });
+    if (ids) return query.in('id', ids).order('created_at', { ascending: false }).order('id');
 
     if (outletProductIds) {
       query = query.in('id', [...outletProductIds]);
@@ -116,9 +116,10 @@ export async function GET(request: Request, { params }: Props) {
       // We now have a true database display_id, so we can natively search it!
       query = query.or(`display_id.ilike.%${safeQ}%,name.ilike.%${safeQ}%,slug.ilike.%${safeQ}%`);
     }
-    if (orderBy) return query.order(orderBy);
-    if (sort === 'name') return query.order('name', { ascending: true });
-    return query.order('created_at', { ascending: false });
+    // Many listings share a name or creation time; without a last key the order shifts after any update.
+    if (orderBy) return query.order(orderBy).order('id');
+    if (sort === 'name') return query.order('name', { ascending: true }).order('id');
+    return query.order('created_at', { ascending: false }).order('id');
   };
 
   // These orders depend on figures kept outside the products table, so the whole (light) list is ranked before it is cut into pages.
