@@ -34,7 +34,7 @@ export default function VendorScannerPage() {
       .map((id) => ({ id, name: user?.activeOutletName ?? id }));
     setOutletsLoading(true);
     setOutletsError(false);
-    fetch(`/api/vendors/${vendorId}/outlets?view=booking_metadata&sort=name&includeCapabilities=1`, { cache: "no-store" })
+    fetch(`/api/vendors/${vendorId}/outlets?view=booking_metadata&pageSize=200&sort=name&includeCapabilities=1`, { cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) throw new Error("outlet_load_failed");
         return response.json() as Promise<{ data?: { items?: Outlet[]; scannerCapabilities?: ScannerCapabilities } }>;

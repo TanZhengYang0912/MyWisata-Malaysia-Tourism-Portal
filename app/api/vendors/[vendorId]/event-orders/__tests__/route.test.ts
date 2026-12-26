@@ -52,6 +52,16 @@ describe("GET event reservations", () => {
     await expect(response.json()).resolves.toMatchObject({ data: { items: [{ displayId: "ORD-1", locationName: "Hall A", status: "pending" }] } });
   });
 
+  it("is for the shop owner: an outlet manager has no reservations page", async () => {
+    await get();
+    expect(mocks.authorizeVendor).toHaveBeenCalledWith(VENDOR_ID, ["vendor_owner"], { allowEventVendor: true, allowSuspended: true });
+  });
+
+  it("leaves cancelled reservations out of the collection list", async () => {
+    await get();
+    expect(mocks.calls).toContainEqual(["in", ["fulfil_status", ["pending", "ready", "fulfilled"]]]);
+  });
+
   it("rejects a malformed event id before querying", async () => {
     const response = await get("?campaignId=not-a-uuid");
     expect(response.status).toBe(422);

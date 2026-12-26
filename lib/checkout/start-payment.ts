@@ -123,7 +123,8 @@ export async function startCheckoutPayment({ db, user, prepared, total, plan }: 
     });
   };
   let response: Record<string, unknown> = { ...(prepared as Record<string, unknown>), total: total };
-  if (walletReservation) {
+  // A retry of a paid checkout has nothing left to reserve, and the database refuses to try.
+  if (walletReservation && prepared.status !== 'paid') {
     const { data: split, error: splitError } = await db.rpc('reserve_wallet_split_checkout', {
       p_checkout_session_id: prepared.checkout_session_id,
     });
@@ -133,17 +134,14 @@ export async function startCheckoutPayment({ db, user, prepared, total, plan }: 
     }
     const walletAmountSen = Number(split.wallet_amount_sen);
     const reservedExternalAmountSen = Number(split.external_amount_sen);
-    const expectedReservationState = prepared.status === 'paid' ? 'committed' : 'reserved';
     const reservationIsValid = Number.isSafeInteger(walletAmountSen)
       && Number.isSafeInteger(reservedExternalAmountSen)
       && walletAmountSen >= 0
       && reservedExternalAmountSen >= 0
       && walletAmountSen + reservedExternalAmountSen === Math.round(total * 100)
-      && split.status === expectedReservationState;
+      && split.status === 'reserved';
     if (!reservationIsValid) {
-      if (prepared.status !== 'paid') {
-        await releasePreparedCheckout(prepared.checkout_session_id);
-      }
+      await releasePreparedCheckout(prepared.checkout_session_id);
       return privateCheckoutJson({ error: { code: 'WALLET_RESERVATION_INVALID', message: 'The wallet reservation could not be verified. Please refresh checkout.' } }, { status: 409 });
     }
     if (!walletSplit && reservedExternalAmountSen !== 0) {

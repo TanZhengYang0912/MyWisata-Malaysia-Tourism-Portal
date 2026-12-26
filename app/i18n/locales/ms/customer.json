@@ -1931,6 +1931,11 @@
       "metadataDescription": "Terokai cawangan dan pengalaman {{vendor}}.",
       "localExperiencePartner": "Peniaga pengalaman tempatan",
       "businessTypes": {
+        "tour_operator": "Pengendali pelancongan",
+        "accommodation": "Penginapan",
+        "wellness": "Kesejahteraan",
+        "adventure": "Pengembaraan & aktiviti",
+        "other": "Lain-lain",
         "restaurant": "Restoran",
         "food_and_tourism": "Makanan & pelancongan",
         "tourism_experience": "Pengalaman pelancongan",

@@ -447,6 +447,8 @@ export default function VendorProductsPage() {
       if (controller.signal.aborted) return;
       if (!response.ok) { setError(payload.error?.message || t('ui.products.loadFailed')); setLoading(false); return; }
       setProducts(payload.data?.items || []);
+      // Also refresh the open listing: a realtime reload can replace the request that was meant to.
+      setSelectedProduct((open) => open && ((payload.data?.items as ProductData[] | undefined)?.find((item) => item.id === open.id) ?? open));
       setServerStats(payload.data?.stats || null);
       if (typeof payload.data?.outletCount === 'number') setServerOutletCount(payload.data.outletCount);
       setPagination(payload.data?.pagination || { page: requestedPage, pageSize: 10, total: 0, totalPages: 1 });
@@ -539,9 +541,17 @@ export default function VendorProductsPage() {
   async function applyBatch(action: string) {
     if (!vendorId) return;
     setBatchBusy(true); setBatchMessage('');
-    const response = await fetch(`/api/vendors/${vendorId}/batch`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ entity: 'products', action, ids: selectedIds, selectAllFiltered: allFilteredSelected, filters: { q: filters.q, productType: filters.productType, status: filters.status, outletId: filters.outletId } }) });
-    const payload = await response.json();
-    setBatchBusy(false);
+    let response: Response;
+    let payload;
+    try {
+      response = await fetch(`/api/vendors/${vendorId}/batch`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ entity: 'products', action, ids: selectedIds, selectAllFiltered: allFilteredSelected, filters: { q: filters.q, productType: filters.productType, status: filters.status, outletId: filters.outletId } }) });
+      payload = await response.json();
+    } catch {
+      setError(t('ui.common.batchFailed'));
+      return;
+    } finally {
+      setBatchBusy(false);
+    }
     if (!response.ok) { setError(payload.error?.message || t('ui.common.batchFailed')); return; }
     setBatchMessage(payload.data?.skipped
       ? t('ui.products.batchSummarySkipped', { updated: payload.data.updated, skipped: payload.data.skipped })

@@ -221,3 +221,53 @@ describe('a suspended vendor owner', () => {
     expect(mocks.mutations).toEqual([]);
   });
 });
+
+describe('select all filtered matches the list on screen', () => {
+  const selectAll = (entity: string, action: string, filters: Record<string, string>) => POST(new Request('http://localhost/batch', { method: 'POST', body: JSON.stringify({
+    entity, action, ids: [], selectAllFiltered: true, filters,
+  }) }), { params: Promise.resolve({ vendorId: 'vendor' }) });
+  const rpc = vi.fn();
+  beforeEach(() => {
+    rpc.mockReset();
+    mocks.authorizeVendor.mockResolvedValue({ ok: true, access: { userId: 'owner', isOwner: true, isOutletManager: false, outletIds: [assigned, foreign], serviceDb: { ...db(), rpc } } });
+  });
+
+  it('checks in only the bookings of the filtered outlet and experience, across pages', async () => {
+    const ids = Array.from({ length: 51 }, (_, index) => `00000000-0000-4000-8000-${String(index + 100).padStart(12, '0')}`);
+    rpc.mockImplementation(async (_name: string, args: { p_page: number }) => ({ data: { total: 51, ids: args.p_page === 1 ? ids.slice(0, 50) : ids.slice(50) }, error: null }));
+    mocks.rows.bookings = ids.map((id) => ({ id, status: 'confirmed', order_items: { vendor_id: 'vendor', outlet_id: assigned } }));
+
+    const response = await selectAll('bookings', 'check_in', { outletId: assigned, productId: booking, q: '#BK-1', status: 'confirmed', from: '2026-12-26', to: '2026-12-26' });
+
+    expect((await response.json()).data.updated).toBe(51);
+    expect(rpc).toHaveBeenCalledWith('vendor_booking_page', expect.objectContaining({
+      p_outlets: [assigned], p_product: booking, p_query: 'BK-1', p_status: 'confirmed',
+      p_from: '2026-12-25T16:00:00.000Z', p_to: '2026-12-26T15:59:59.999Z',
+    }));
+  });
+
+  it('selects nothing for an outlet outside the caller scope', async () => {
+    const response = await selectAll('bookings', 'check_in', { outletId: '00000000-0000-4000-8000-000000000009' });
+    expect((await response.json()).data.requested).toBe(0);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('activates vouchers from the All tab', async () => {
+    rpc.mockResolvedValue({ data: { total: 1, items: [{ id: assigned }] }, error: null });
+    mocks.rows.vouchers = [{ id: assigned, vendor_id: 'vendor', review_status: 'approved', vendor_review_status: 'approved' }];
+    const response = await selectAll('vouchers', 'activate', { status: 'all', q: '' });
+    expect((await response.json()).data.updated).toBe(1);
+    expect(rpc).toHaveBeenCalledWith('vendor_voucher_page', expect.objectContaining({ p_status: 'all', p_outlets: null }));
+  });
+
+  it('finds orders by the order number shown on the page', async () => {
+    mocks.rows.order_items = [{
+      id: booking, order_id: 'order', vendor_id: 'vendor', outlet_id: assigned, fulfil_status: 'pending', food_fulfilment_mode: null,
+      retail_qr_scanned_at: '2026-12-20T01:00:00Z', products: { requires_booking: false, product_type: 'product', categories: { slug: 'retail' } },
+      orders: { status: 'paid', display_id: 'ORD-25473', contact_name: 'Guest Buyer', contact_email: 'guest@example.test' },
+    }];
+    for (const q of ['#ORD-25473', 'guest buyer']) {
+      expect((await (await selectAll('orders', 'fulfilled', { q })).json()).data.updated).toBe(1);
+    }
+  });
+});

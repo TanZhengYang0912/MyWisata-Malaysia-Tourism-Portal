@@ -75,7 +75,7 @@ function clearsInDays(holdUntil: string | null): number | null {
 }
 
 /**
- * `service` may be the cookie-aware client — order_settlements has an own-vendor SELECT policy.
+ * The caller verifies vendor ownership first: the embedded order number needs the server client.
  * Throws when the rows cannot be read: a failed read must never look like RM0 owed.
  */
 export async function getVendorSettlements(

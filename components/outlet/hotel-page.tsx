@@ -26,7 +26,7 @@ import { useOptionalWishlist } from "@/components/providers/wishlist";
 import { useAppDialog } from "@/components/providers/app-dialog";
 import { useCustomerCapabilityGate } from "@/components/customer/use-customer-capability-gate";
 import { CUSTOMER_CAPABILITY } from "@/lib/auth/customer-capabilities";
-import { addDays, getMinimumRoomCount, getStayNightCount, MAX_STAY_NIGHTS } from "@/lib/customer/outlet-shop";
+import { addDays, firstStayDay, getMinimumRoomCount, getStayNightCount, MAX_STAY_NIGHTS } from "@/lib/customer/outlet-shop";
 import type { OutletBlockFaqItem } from "@/lib/vendor/outlet-page-schema";
 
 const FIELD_CLASS = "grid min-w-0 gap-2";
@@ -186,6 +186,7 @@ export function HotelPage({ document, outlet, rooms, previewProducts, additional
   const serverSearchKey = JSON.stringify([outlet.id, stay.checkIn, stay.checkOut, stay.rooms, stay.adults]);
   const serverSearch = { serverSearchKey, checkIn: stay.checkIn, checkOut: stay.checkOut, roomCount: stay.rooms, adultCount: stay.adults };
   const [searchValues, setSearchValues] = useState(serverSearch);
+  const [earliestCheckIn] = useState(() => firstStayDay(Date.now()));
   const activeSearch = searchValues.serverSearchKey === serverSearchKey ? searchValues : serverSearch;
   const { checkIn, checkOut, roomCount, adultCount } = activeSearch;
   const nightCount = getStayNightCount(checkIn, checkOut);
@@ -304,7 +305,7 @@ export function HotelPage({ document, outlet, rooms, previewProducts, additional
             ) : (
               <div className="grid gap-4">
                 <form method="get" onSubmit={handleSearchSubmit} aria-label={t("ui.hotel.yourStay")} className="grid grid-cols-2 items-end gap-4 rounded-2xl border border-border bg-card p-4 sm:p-6 lg:grid-cols-[repeat(4,minmax(0,1fr))_168px]">
-                  <label className={FIELD_CLASS}><span className={FIELD_LABEL_CLASS}>{t("ui.property.checkIn")}</span><Input type="date" name="checkin" value={checkIn} onChange={(event) => updateSearchValues({ checkIn: event.target.value })} required className={cn(FIELD_BOX_CLASS, "block")} /></label>
+                  <label className={FIELD_CLASS}><span className={FIELD_LABEL_CLASS}>{t("ui.property.checkIn")}</span><Input type="date" name="checkin" min={earliestCheckIn} value={checkIn} onChange={(event) => updateSearchValues({ checkIn: event.target.value })} required className={cn(FIELD_BOX_CLASS, "block")} /></label>
                   <label className={FIELD_CLASS}><span className={FIELD_LABEL_CLASS}>{t("ui.property.checkOut")}</span><Input type="date" name="checkout" min={minimumCheckOut} max={maximumCheckOut} value={checkOut} onChange={(event) => updateSearchValues({ checkOut: event.target.value })} required className={cn(FIELD_BOX_CLASS, "block")} /></label>
                   <CountField label={t("ui.property.rooms")} name="rooms" value={roomCount} text={t("ui.property.roomsCount", { count: roomCount })} fewerLabel={t("ui.hotel.fewerRooms")} moreLabel={t("ui.hotel.moreRooms")} min={1} max={10} onChange={changeRoomCount} />
                   <CountField label={t("ui.property.adults")} name="adults" value={adultCount} text={t("ui.hotel.adultsCount", { count: adultCount })} fewerLabel={t("ui.hotel.fewerAdults")} moreLabel={t("ui.hotel.moreAdults")} min={roomCount} max={20} onChange={changeAdultCount} />

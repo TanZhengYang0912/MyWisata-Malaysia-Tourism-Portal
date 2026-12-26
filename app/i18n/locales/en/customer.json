@@ -1931,6 +1931,11 @@
       "metadataDescription": "Explore {{vendor}} outlets and experiences.",
       "localExperiencePartner": "Local experience vendor",
       "businessTypes": {
+        "tour_operator": "Tour Operator",
+        "accommodation": "Accommodation",
+        "wellness": "Wellness",
+        "adventure": "Adventure & Activities",
+        "other": "Other",
         "restaurant": "Restaurant",
         "food_and_tourism": "Food & tourism",
         "tourism_experience": "Tourism experience",

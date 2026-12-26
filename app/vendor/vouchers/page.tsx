@@ -68,7 +68,7 @@ interface ProductOption { id: string; name: string }
 interface Pagination { page: number; pageSize: number; total: number; totalPages: number }
 const statuses = ['all', 'pending_review', 'active', 'scheduled', 'inactive', 'expired'] as const;
 
-function dateLabel(value: string | null, locale: string, fallback: string) { return value ? new Date(value).toLocaleDateString(displayDateLocale(locale), { day: '2-digit', month: 'short', year: 'numeric' }) : fallback; }
+function dateLabel(value: string | null, locale: string, fallback: string) { return value ? new Date(value).toLocaleDateString(displayDateLocale(locale), { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kuala_Lumpur' }) : fallback; }
 
 type PendingAction =
   | { kind: 'toggle'; voucher: VoucherData; nextActive: boolean }

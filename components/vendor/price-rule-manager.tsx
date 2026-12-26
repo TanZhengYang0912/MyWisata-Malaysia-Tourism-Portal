@@ -12,7 +12,7 @@ import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
 import { outletShortName } from '@/lib/outlet-display';
 import { getProductDetailsLayoutClasses } from '@/lib/vendor/product-details-layout';
 
-type PriceRule = { id: string; rule_type: string; label: string; multiplier: number | null; fixed_amount: number | null; min_quantity: number | null; valid_from: string | null; valid_until: string | null; priority: number; is_active: boolean; bundle_product_ids?: string[] | null; outlets?: { name: string } | null };
+type PriceRule = { id: string; rule_type: string; label: string; multiplier: number | null; fixed_amount: number | null; min_quantity: number | null; valid_from: string | null; valid_until: string | null; priority: number; is_active: boolean; outlet_id?: string | null; bundle_product_ids?: string[] | null; outlets?: { name: string } | null };
 const FIELD_LABEL_KEYS: Record<string, string> = {
   label: 'pricing.labelPlaceholder', multiplier: 'pricing.multiplier', fixedAmount: 'pricing.fixedAmount', validFrom: 'pricing.validFrom',
   validUntil: 'pricing.validUntil', minQuantity: 'pricing.minimumQuantity', priority: 'pricing.priority',
@@ -103,11 +103,13 @@ export default function PriceRuleManager({
   }
 
   async function disableRule(ruleId: string) {
+    setBusy(true);
     try {
       const response = await fetch(`/api/vendors/${vendorId}/products/${productId}/price-rules/${ruleId}`, { method: 'DELETE' });
       if (!response.ok) { const payload = await response.json(); const errorMessage = payload.error?.message || t('pricing.disableFailed'); setMessage(errorMessage); showFeedback('error', errorMessage); return; }
       setMessage(t('pricing.disabled')); showFeedback('success', t('pricing.disabled')); void load();
     } catch { setMessage(t('pricing.disableFailed')); showFeedback('error', t('pricing.disableTryAgain')); }
+    finally { setBusy(false); }
   }
 
   return (
@@ -193,7 +195,7 @@ export default function PriceRuleManager({
                 {readOnly && rule.outlets?.name && <span className="ml-2 text-foreground">{outletShortName(rule.outlets.name)}</span>}
                 <span className="ml-2 text-muted-foreground">{RULE_TYPE_KEYS[rule.rule_type] ? t(RULE_TYPE_KEYS[rule.rule_type]) : rule.rule_type} <span aria-hidden="true">·</span> {t('pricing.priorityValue', { value: rule.priority ?? 0 })} <span aria-hidden="true">·</span> {rule.fixed_amount ? formatMYR(rule.fixed_amount) : rule.multiplier ? `×${rule.multiplier}` : t('pricing.configured')}{rule.valid_from || rule.valid_until ? ` · ${[rule.valid_from, rule.valid_until].map((date) => date ? formatDate(`${date}T00:00:00+08:00`, locale) : '…').join(' – ')}` : ''}{rule.min_quantity ? ` · ≥ ${rule.min_quantity}` : ''}{rule.rule_type === 'bundle' && rule.bundle_product_ids?.length ? ` · ${t('pricing.bundleItems', { count: rule.bundle_product_ids.length })}` : ''}</span>
               </div>
-              {!readOnly && <button type="button" onClick={() => disableRule(rule.id)} className="inline-flex w-fit cursor-pointer items-center rounded-full px-2.5 py-1 font-semibold text-rose-600 transition-[background-color,scale] duration-150 hover:bg-rose-50 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/20 motion-reduce:active:scale-100 dark:text-rose-400 dark:hover:bg-rose-500/15">{t('pricing.disable')}</button>}
+              {!readOnly && rule.outlet_id !== null && <button type="button" disabled={busy} onClick={() => disableRule(rule.id)} className="inline-flex w-fit cursor-pointer items-center rounded-full px-2.5 py-1 font-semibold text-rose-600 transition-[background-color,scale] duration-150 hover:bg-rose-50 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/20 motion-reduce:active:scale-100 dark:text-rose-400 dark:hover:bg-rose-500/15">{t('pricing.disable')}</button>}
             </li>
           ))}
         </ul>

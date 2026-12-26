@@ -361,7 +361,7 @@ export default function CartPage() {
               : tCustomer("ui.cart.actionError")}
           </span>
           {cartActionErrorCode === "CHECKOUT_HOLD_ACTIVE" ? (
-            <Link href="/customer/orders" className="text-xs font-semibold text-primary underline underline-offset-2">
+            <Link href={currentUser ? "/customer/orders" : "/customer/orders/access"} className="text-xs font-semibold text-primary underline underline-offset-2">
               {tCustomer("checkoutErrors.reviewOrder")}
             </Link>
           ) : (

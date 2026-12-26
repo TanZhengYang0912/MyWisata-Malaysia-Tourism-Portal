@@ -47,16 +47,16 @@ function relation<T>(value: T | T[] | null | undefined): T | null | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-function voucherStatus(voucher: Record<string, unknown>) {
-  const v = voucher as { valid_from?: string; valid_until?: string; is_active?: boolean; max_uses?: number; uses_count?: number };
-  const now = Date.now();
-  const validFrom = v.valid_from ? new Date(v.valid_from).getTime() : null;
-  const validUntil = v.valid_until ? new Date(v.valid_until).getTime() : null;
-  if (!v.is_active) return 'inactive';
-  if (validFrom && validFrom > now) return 'scheduled';
-  if (validUntil && validUntil < now) return 'expired';
-  if (v.max_uses && v.uses_count !== undefined && v.uses_count >= v.max_uses) return 'expired';
-  return 'active';
+/** Reads every page of a list function, so "select all" means exactly the rows the list shows. */
+async function readAllPages(db: SupabaseClient, fn: string, args: Record<string, unknown>, key: 'ids' | 'items'): Promise<string[]> {
+  const ids: string[] = [];
+  for (let page = 1; ; page += 1) {
+    const { data, error } = await db.rpc(fn, { ...args, p_page: page, p_size: 50 });
+    if (error) throw error;
+    const rows = (data?.[key] ?? []) as (string | { id: string })[];
+    ids.push(...rows.map((row) => (typeof row === 'string' ? row : row.id)));
+    if (!rows.length || ids.length >= Number(data?.total ?? 0)) return ids;
+  }
 }
 
 async function findFilteredIds(db: SupabaseClient, vendorId: string, input: VendorBatch, scopedOutletIds?: string[], scopedProductIds?: string[]) {
@@ -90,12 +90,9 @@ async function findFilteredIds(db: SupabaseClient, vendorId: string, input: Vend
   }
 
   if (input.entity === 'vouchers') {
-    let query = db.from('vouchers').select('id,code,name,is_active,valid_from,valid_until,max_uses,uses_count').eq('vendor_id', vendorId);
-    if (q) query = query.or('code.ilike.%' + q + '%,name.ilike.%' + q + '%');
-    const ordered = query.order('id');
-    const { data, error } = await readAllRows<{ id: string; status?: string; [key: string]: unknown }>((from, to) => ordered.range(from, to));
-    if (error) throw error;
-    return (data || []).filter((item: { id: string; status?: string; [key: string]: unknown }) => !filters.status || voucherStatus(item) === filters.status).map((item: { id: string }) => item.id);
+    return readAllPages(db, 'vendor_voucher_page', {
+      p_vendor: vendorId, p_outlets: null, p_query: q, p_status: filters.status || 'all',
+    }, 'items');
   }
 
   if (input.entity === 'slots') {
@@ -114,16 +111,16 @@ async function findFilteredIds(db: SupabaseClient, vendorId: string, input: Vend
   }
 
   if (input.entity === 'orders') {
-    let orderQuery = db.from('order_items').select('id,order_id,product_name,variant_name,fulfil_status,created_at,outlet_id,orders!inner(status,users(full_name,email))').eq('vendor_id', vendorId);
+    let orderQuery = db.from('order_items').select('id,order_id,product_name,variant_name,fulfil_status,created_at,outlet_id,orders!inner(status,display_id,contact_name,contact_email,users(full_name,email))').eq('vendor_id', vendorId);
     if (scopedOutletIds) orderQuery = orderQuery.in('outlet_id', scopedOutletIds.length ? scopedOutletIds : ['none']);
     const ordered = orderQuery.order('id');
     const { data, error } = await readAllRows<{ id: string; order_id: string; product_name: string; variant_name: string; fulfil_status: string; created_at: string; outlet_id: string; orders: unknown }>((from, to) => ordered.range(from, to));
     if (error) throw error;
     const searchTerm = ((filters.q as string) || '').toLowerCase().replace(/^#/, '');
     return (data || []).filter((item: { id: string; order_id: string; product_name: string; variant_name: string; fulfil_status: string; created_at: string; outlet_id: string; orders: unknown }) => {
-      const order = relation(item.orders) as { status: string; users: unknown } | null;
+      const order = relation(item.orders) as { status: string; display_id?: string; contact_name?: string; contact_email?: string; users: unknown } | null;
       const customer = relation(order?.users) as { full_name: string; email: string } | null;
-      const matchesQ = !searchTerm || [item.id, item.order_id, item.product_name, item.variant_name, customer?.full_name, customer?.email].some((value) => String(value || '').toLowerCase().includes(searchTerm));
+      const matchesQ = !searchTerm || [item.id, item.order_id, item.product_name, item.variant_name, order?.display_id, order?.contact_name, order?.contact_email, customer?.full_name, customer?.email].some((value) => String(value || '').toLowerCase().includes(searchTerm));
       // The orders page groups pending and ready items under one filter.
       const matchesFulfil = !filters.fulfilStatus
         || (['attention', 'pending'].includes(String(filters.fulfilStatus)) ? ['pending', 'ready'].includes(item.fulfil_status) : item.fulfil_status === filters.fulfilStatus);
@@ -135,25 +132,18 @@ async function findFilteredIds(db: SupabaseClient, vendorId: string, input: Vend
     }).map((item: { id: string }) => item.id);
   }
 
-  const outletIds = scopedOutletIds ?? [];
+  const outletIds = (scopedOutletIds ?? []).filter((id) => !filters.outletId || id === filters.outletId);
   if (!outletIds.length) return [];
-  let query = db.from('bookings').select('id,status,customer_id,users(full_name,email),order_items!inner(product_name,vendor_id,outlet_id),booking_slots(starts_at)')
-    .eq('order_items.vendor_id', vendorId).in('order_items.outlet_id', outletIds);
-  if (filters.status) query = query.eq('status', filters.status);
-  const ordered = query.order('id');
-  const { data, error } = await readAllRows<{ id: string; users: unknown; order_items: unknown; booking_slots: unknown }>((from, to) => ordered.range(from, to));
-  if (error) throw error;
-  const searchTerm = ((filters.q as string) || '').toLowerCase().replace(/^#/, '');
-  const from = filters.from ? new Date(malaysiaDateStartIso(String(filters.from))).getTime() : null;
-  const to = filters.to ? new Date(malaysiaDateEndIso(String(filters.to))).getTime() : null;
-  return (data || []).filter((item: { id: string; users: unknown; order_items: unknown; booking_slots: unknown }) => {
-    const customer = relation(item.users) as { full_name: string; email: string } | null;
-    const orderItem = relation(item.order_items) as { product_name: string } | null;
-    const slot = relation(item.booking_slots) as { starts_at: string } | null;
-    const starts = slot?.starts_at ? new Date(slot.starts_at).getTime() : 0;
-    const matchesQ = !searchTerm || [item.id, customer?.full_name, customer?.email, orderItem?.product_name].some((value) => String(value || '').toLowerCase().includes(searchTerm));
-    return matchesQ && (!from || starts >= from) && (!to || starts <= to);
-  }).map((item: { id: string }) => item.id);
+  return readAllPages(db, 'vendor_booking_page', {
+    p_vendor: vendorId,
+    p_outlets: outletIds,
+    p_query: postgrestSearchTerm(String(filters.q ?? '').trim().replace(/^#/, '')),
+    p_status: filters.status || 'all',
+    p_from: filters.from ? malaysiaDateStartIso(String(filters.from)) : null,
+    p_to: filters.to ? malaysiaDateEndIso(String(filters.to)) : null,
+    p_product: filters.productId || null,
+    p_booking: null,
+  }, 'ids');
 }
 
 export async function POST(request: Request, { params }: Props) {

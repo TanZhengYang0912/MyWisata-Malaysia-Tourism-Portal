@@ -19,10 +19,17 @@ export async function GET(request: Request) {
     if (error.message.includes('not_found')) return apiFail('NOT_FOUND', 'This stall is not taking reservations', 404);
     return apiFail('DB_ERROR', 'Availability could not be loaded', 500);
   }
-  const response = apiOk(data);
-  const items = Array.isArray((data as { items?: Array<{ remaining?: number }> } | null)?.items)
-    ? (data as { items: Array<{ remaining?: number }> }).items
-    : [];
+  type Item = { id: string; remaining?: number };
+  let items = Array.isArray((data as { items?: Item[] } | null)?.items) ? (data as { items: Item[] }).items : [];
+  if (items.length > 0) {
+    // Checkout refuses an item closed for the day, so it must not look available here.
+    const { data: closed, error: closedError } = await db.from('event_listing_closed_dates')
+      .select('listing_id').eq('pickup_date', date).in('listing_id', items.map((item) => item.id));
+    if (closedError) return apiFail('DB_ERROR', 'Availability could not be loaded', 500);
+    const closedIds = new Set((closed ?? []).map((row: { listing_id: string }) => row.listing_id));
+    items = items.map((item) => (closedIds.has(item.id) ? { ...item, remaining: 0 } : item));
+  }
+  const response = apiOk({ ...(data as object), items });
   const allSoldOut = items.length > 0 && items.every((item) => Number(item.remaining ?? 0) <= 0);
   response.headers.set(
     'Cache-Control',

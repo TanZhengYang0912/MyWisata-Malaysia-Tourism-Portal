@@ -50,8 +50,8 @@ describe('GET /api/vendor/settlements', () => {
     mocks.resolveVendorForUser.mockResolvedValue({ vendorId: 'v1', role: 'vendor_owner' });
     const res = await GET(req());
     expect(res.status).toBe(200);
-    expect(mocks.getVendorSettlements).toHaveBeenCalledWith(expect.objectContaining({ client: 'user' }), 'v1');
-    // Members cannot read the fee columns, so only that read uses the service client.
+    expect(mocks.getVendorSettlements).toHaveBeenCalledWith({ client: 'service' }, 'v1');
+    // Ownership is checked above; fee columns and order numbers are not readable by members.
     expect(mocks.getVendorFee).toHaveBeenCalledWith({ client: 'service' }, 'v1');
   });
 
@@ -59,7 +59,7 @@ describe('GET /api/vendor/settlements', () => {
     mocks.getUser.mockResolvedValue({ data: { user: { id: 'admin' } } });
     mocks.isSuperAdmin.mockResolvedValue(true);
     await GET(req('http://localhost/api/vendor/settlements?vendorId=v9'));
-    expect(mocks.getVendorSettlements).toHaveBeenCalledWith(expect.objectContaining({ client: 'user' }), 'v9');
+    expect(mocks.getVendorSettlements).toHaveBeenCalledWith({ client: 'service' }, 'v9');
     expect(mocks.resolveVendorForUser).not.toHaveBeenCalled();
   });
 

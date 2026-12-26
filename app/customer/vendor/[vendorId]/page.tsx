@@ -53,7 +53,7 @@ function formatBusinessType(value: string | null, t: TFunction) {
   if (!value) return t('ui.vendor.localExperiencePartner');
   const key = `ui.vendor.businessTypes.${value.replace(/-/g, '_')}`;
   const translated = t(key);
-  return translated === key ? value.split(/[_-]/).map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(' & ') : translated;
+  return translated === key ? value.split(/[_-]/).map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(' ') : translated;
 }
 
 // One read per request: generateMetadata and the page share it. The rows come from the 60 s public cache.

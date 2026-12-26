@@ -746,7 +746,7 @@ export default function VendorWalletPage() {
           <Button onClick={openWithdrawModal} disabled={!canRequestWithdrawal || loading} className="h-9 items-center justify-center gap-1.5 rounded-full px-3.5 text-xs font-semibold sm:min-h-10 sm:gap-2 sm:px-4 sm:text-sm">
             <RoundArrowDownIcon size={15} className="vp-ico-down" /> {t('ui.wallet.withdrawFunds')}
           </Button>
-          <p className="hidden text-right text-xs text-muted-foreground sm:block">{withdrawalHelp}</p>
+          {!loading && <p className="hidden text-right text-xs text-muted-foreground sm:block">{withdrawalHelp}</p>}
         </div>}
       />
 
@@ -796,7 +796,7 @@ export default function VendorWalletPage() {
               <WalletMoneyIcon size={15} />
             </span>
           </div>
-          <p className="relative z-10 mt-4 break-words text-[1.75rem] font-semibold leading-none tracking-[-0.03em] tabular-nums sm:text-[2rem]">{formatMYR(available)}</p>
+          <p className="relative z-10 mt-4 break-words text-[1.75rem] font-semibold leading-none tracking-[-0.03em] tabular-nums sm:text-[2rem]">{loading ? "—" : formatMYR(available)}</p>
         </div>
         <div
           title={t('ui.wallet.pendingDescription')}
@@ -806,14 +806,14 @@ export default function VendorWalletPage() {
             <span className="vp-live-dot" data-tone="amber" aria-hidden="true" />
             {t('ui.wallet.pendingEarnings')}
           </p>
-          <p className="mt-4 break-words text-[1.75rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground sm:text-[2rem]">{formatMYR(wallet.pendingEarnings)}</p>
+          <p className="mt-4 break-words text-[1.75rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground sm:text-[2rem]">{loading ? "—" : formatMYR(wallet.pendingEarnings)}</p>
         </div>
         <div
           title={t('ui.wallet.totalDescription')}
           className="vp-stage-tint vp-card-interactive flex min-w-0 flex-col justify-between rounded-[22px] px-6 py-5"
         >
           <p className="text-xs font-medium text-muted-foreground">{t('ui.wallet.totalEarnings')}</p>
-          <p className="mt-4 break-words text-[1.75rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-primary sm:text-[2rem]">{formatMYR(totalEarnings)}</p>
+          <p className="mt-4 break-words text-[1.75rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-primary sm:text-[2rem]">{loading ? "—" : formatMYR(totalEarnings)}</p>
         </div>
       </section>
 

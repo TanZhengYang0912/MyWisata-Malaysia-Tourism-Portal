@@ -251,7 +251,7 @@ export default async function VendorDashboard({ searchParams }: Props) {
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex min-w-0 items-baseline gap-2.5">
               <h2 id="dashboard-outlets-title" className={DASHBOARD_SECTION_TITLE}>{t('ui.dashboard.home.outlets.title')}</h2>
-              <span className="shrink-0 text-xs font-medium tabular-nums text-muted-foreground">{t('ui.dashboard.home.outlets.locations', { count: data.outlets.length })}</span>
+              <span className="shrink-0 text-xs font-medium tabular-nums text-muted-foreground">{t('ui.dashboard.home.outlets.locations', { count: data.outletCount ?? data.outlets.length })}</span>
             </div>
             <Link href="/vendor/outlets" className={`${DASHBOARD_TEXT_LINK} shrink-0`}>
               {t('ui.dashboard.home.links.outlets')}

@@ -312,3 +312,9 @@ export function resolveStaySearch(p: { checkin?: string; checkout?: string; room
 export function stayNightStartsAt(day: string) {
   return new Date(`${day}T15:00:00+08:00`).toISOString();
 }
+
+/** First check-in date still on sale: checkout refuses a night whose 15:00 slot has started. */
+export function firstStayDay(now: number) {
+  const today = new Date(now).toLocaleDateString("en-CA", { timeZone: "Asia/Kuala_Lumpur" });
+  return now >= Date.parse(stayNightStartsAt(today)) ? addDays(today, 1) : today;
+}

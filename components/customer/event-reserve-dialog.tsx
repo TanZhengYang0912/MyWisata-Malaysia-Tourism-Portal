@@ -57,8 +57,11 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
 
   const [open, setOpen] = useState(false);
   const [date, setDate] = useState(firstDate);
-  const [availability, setAvailability] = useState<Availability | null>(null);
-  const [loading, setLoading] = useState(false);
+  // Kept per date, so a slow answer for one date can never show under another.
+  const [byDate, setByDate] = useState<Record<string, Availability | "loading" | "failed">>({});
+  const loaded = byDate[date];
+  const availability = typeof loaded === "object" ? loaded : null;
+  const loading = loaded === "loading";
   const [slotId, setSlotId] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [methodId, setMethodId] = useState(PAYMENT_CHOICES[0]?.id ?? "");
@@ -145,7 +148,8 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
   }, [currentUser, isFree]);
 
   async function loadAvailability(pickupDate: string) {
-    setLoading(true);
+    const keep = (value: Availability | "loading" | "failed") => setByDate((previous) => ({ ...previous, [pickupDate]: value }));
+    keep("loading");
     setError(null);
     setSlotId(null);
     setQuantity(1);
@@ -153,15 +157,12 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
       const response = await fetch(`/api/customer/event-reservations/availability?registrationId=${registrationId}&date=${pickupDate}`, { cache: "no-store" });
       const body = await response.json() as { data?: { slots?: Slot[]; items?: { id: string; remaining: number }[] } };
       if (!response.ok || !body.data) throw new Error("availability");
-      setAvailability({
+      keep({
         slots: body.data.slots ?? [],
         itemRemaining: body.data.items?.find((item) => item.id === listingId)?.remaining ?? 0,
       });
     } catch {
-      setAvailability(null);
-      setError(t("ui.reserve.errors.load"));
-    } finally {
-      setLoading(false);
+      keep("failed");
     }
   }
 
@@ -179,7 +180,8 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
 
   function changeDate(value: string) {
     setDate(value);
-    if (value >= firstDate && value <= endsOn) void loadAvailability(value);
+    if (value >= firstDate && value <= endsOn) { void loadAvailability(value); return; }
+    setSlotId(null);
   }
 
   async function handleReleaseActiveHold() {
@@ -476,7 +478,7 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
                   {t("ui.checkout.holdReleasedNotice")}
                 </p>
               )}
-              {error && <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-destructive">{error}</p>}
+              {(error || loaded === "failed") && <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-destructive">{error ?? t("ui.reserve.errors.load")}</p>}
               {activeOrderId && (
                 <div className="flex flex-wrap gap-2">
                   <Button type="button" variant="outline" onClick={() => router.push(`/customer/orders/${activeOrderId}`)}>

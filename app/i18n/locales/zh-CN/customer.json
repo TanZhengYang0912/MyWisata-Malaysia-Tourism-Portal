@@ -1931,6 +1931,11 @@
       "metadataDescription": "探索 {{vendor}} 的门店和体验。",
       "localExperiencePartner": "本地体验商家",
       "businessTypes": {
+        "tour_operator": "旅行社与导览",
+        "accommodation": "住宿",
+        "wellness": "健康养生",
+        "adventure": "探险与活动",
+        "other": "其他",
         "restaurant": "餐厅",
         "food_and_tourism": "餐饮与旅游",
         "tourism_experience": "旅游体验",

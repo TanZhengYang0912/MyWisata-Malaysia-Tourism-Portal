@@ -7,7 +7,7 @@ interface Props { params: Promise<{ vendorId: string; slotId: string }> }
 /** DELETE: remove a pickup time nobody has reserved. */
 export async function DELETE(_request: Request, { params }: Props) {
   const { vendorId, slotId } = await params;
-  const access = await authorizeVendor(vendorId, undefined, { allowEventVendor: true });
+  const access = await authorizeVendor(vendorId, ['vendor_owner'], { allowEventVendor: true });
   if (!access.ok) return access.response;
   if (!databaseUuidSchema.safeParse(slotId).success) return apiFail('INVALID_ID', 'Pickup time id is invalid', 422);
 

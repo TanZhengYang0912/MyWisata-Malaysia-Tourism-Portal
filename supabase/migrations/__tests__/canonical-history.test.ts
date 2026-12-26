@@ -116,6 +116,8 @@ const approvedForwardMigrations = [
   "20261226000300_enforce_self_dealing_and_ownership_rules.sql",
   "20261226000400_close_unused_member_functions.sql",
   "20261226000500_suspended_vendor_paid_order_fulfilment.sql",
+  "20261226000600_seller_order_reads_and_cancel_race.sql",
+  "20261226000700_event_stalls_owner_only.sql",
 ];
 
 function migrationFiles() {

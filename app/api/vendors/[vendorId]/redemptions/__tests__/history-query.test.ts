@@ -46,6 +46,22 @@ describe("Vendor redemption history query", () => {
     }));
   });
 
+  it("keeps event collections out of a single-outlet manager's history", async () => {
+    mocks.authorizeVendor.mockResolvedValue({ ok: true, access: { role: "outlet_manager", vendorId: VENDOR_ID, outletIds: [OUTLET_ID], serviceDb: { rpc: mocks.rpc } } });
+    await GET(new Request(`http://localhost/api/vendors/${VENDOR_ID}/redemptions`), { params: Promise.resolve({ vendorId: VENDOR_ID }) });
+    expect(mocks.rpc).toHaveBeenCalledWith("list_vendor_redemption_history", expect.objectContaining({ p_outlet_id: OUTLET_ID }));
+  });
+
+  it("drops event customers from a manager's list when several outlets are shown together", async () => {
+    mocks.authorizeVendor.mockResolvedValue({ ok: true, access: { role: "outlet_manager", vendorId: VENDOR_ID, outletIds: [OUTLET_ID, "44444444-4444-4444-8444-444444444444"], serviceDb: { rpc: mocks.rpc } } });
+    mocks.rpc.mockResolvedValue({
+      data: { items: [{ id: "a", kind: "event_pickup", customer: { email: "" } }, { id: "b", kind: "food_order", customer: { email: "" } }], pagination: { page: 1, pageSize: 15, total: 2, totalPages: 1 }, stats: { totalCount: 2, eventPickupCount: 1 } },
+      error: null,
+    });
+    const response = await GET(new Request(`http://localhost/api/vendors/${VENDOR_ID}/redemptions`), { params: Promise.resolve({ vendorId: VENDOR_ID }) });
+    await expect(response.json()).resolves.toMatchObject({ data: { items: [{ id: "b" }], stats: { eventPickupCount: 0 } } });
+  });
+
   it("rejects an outlet outside the authorized vendor scope", async () => {
     const response = await GET(new Request(`http://localhost/api/vendors/${VENDOR_ID}/redemptions?outletId=88888888-8888-4888-8888-888888888888`), { params: Promise.resolve({ vendorId: VENDOR_ID }) });
     expect(response.status).toBe(403);

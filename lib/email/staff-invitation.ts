@@ -1,4 +1,5 @@
 import { escapeHtml, type RenderedEmail } from "@/lib/email/templates";
+import { renderEmailDetailRows, renderEmailLayout, renderEmailParagraph } from "@/lib/email/layout";
 import type { StaffInvitationEmailInput, StaffInvitationLocale } from "@/lib/staff-invitations/types";
 import { staffPermissionLabel } from "@/lib/staff-permissions/labels";
 
@@ -69,8 +70,33 @@ export function renderStaffInvitationEmail(input: StaffInvitationEmailInput): Re
     copy.ignore,
   ].join("\n");
 
-  const safeUrl = escapeHtml(input.invitationUrl);
-  const html = `<!doctype html><html lang="${escapeHtml(input.locale)}"><body style="font-family:Arial,sans-serif;color:#172033;line-height:1.5"><h1>${escapeHtml(copy.heading)}</h1><p>${escapeHtml(copy.introduction)}</p><p><strong>${escapeHtml(copy.role)}:</strong> ${escapeHtml(roleName)}</p><p><strong>${escapeHtml(copy.permissions)}:</strong></p><ul>${permissionLabels.map((label) => `<li>${escapeHtml(label)}</li>`).join("")}</ul><p><strong>${escapeHtml(copy.expires)}:</strong> ${escapeHtml(expiry)}</p><p><a href="${safeUrl}" rel="noreferrer" style="display:inline-block;padding:12px 18px;border-radius:8px;background:#2436c7;color:#fff;text-decoration:none">${escapeHtml(copy.action)}</a></p><p>${escapeHtml(copy.ignore)}</p></body></html>`;
+  const permissionRowsHtml = permissionLabels
+    .map((label, index) => {
+      const borderTop = index === 0 ? "" : "border-top:1px solid #eef2f7;";
+      return `<tr><td width="16" valign="top" style="padding:8px 0 8px 14px;${borderTop}font-size:14px;line-height:1.5;color:#010066;">&bull;</td><td valign="top" style="padding:8px 14px 8px 6px;${borderTop}font-size:14px;line-height:1.5;color:#0f172a;overflow-wrap:anywhere;word-break:break-word;">${escapeHtml(label)}</td></tr>`;
+    })
+    .join("");
+
+  const permissionsBlockHtml = permissionLabels.length > 0
+    ? `<p style="margin:18px 0 8px 0;font-size:13px;font-weight:600;line-height:1.45;color:#5f6e85;">${escapeHtml(copy.permissions)}</p><table width="100%" cellpadding="0" cellspacing="0" border="0" role="presentation" style="width:100%;border-collapse:separate;border-spacing:0;background-color:#ffffff;border:1px solid #e2e8f0;border-radius:10px;">${permissionRowsHtml}</table>`
+    : "";
+
+  const bodyHtml = [
+    renderEmailParagraph(copy.introduction, { tone: "default" }),
+    renderEmailDetailRows([
+      { label: copy.role, value: roleName },
+      { label: copy.expires, value: expiry },
+    ]),
+    permissionsBlockHtml,
+  ].join("");
+
+  const html = renderEmailLayout({
+    lang: input.locale,
+    title: copy.heading,
+    bodyHtml,
+    action: { label: copy.action, url: input.invitationUrl },
+    closingHtml: renderEmailParagraph(copy.ignore, { tone: "muted", spacing: "none" }),
+  });
 
   return { subject: copy.subject, html, text };
 }

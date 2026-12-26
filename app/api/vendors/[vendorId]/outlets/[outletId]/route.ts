@@ -96,7 +96,8 @@ export async function PATCH(request: Request, { params }: Props) {
     // The outlet form re-sends every field filled from the live outlet, so only values that differ from
     // live are changes; anything else keeps whatever is already pending.
     const live = await loadLiveHotelProfile(supabase, outletId);
-    const base = (await getPendingHotelProfile(supabase, outletId))?.payload ?? live;
+    const pending = await getPendingHotelProfile(supabase, outletId);
+    const base = pending?.payload ?? live;
     const amenityCodes = new Set(base.amenityCodes);
     const liveHas = (code: string) => live.amenityCodes.includes(code);
     if (typeof body.wheelchairAccessible === 'boolean' && body.wheelchairAccessible !== liveHas('accessible')) amenityCodes[body.wheelchairAccessible ? 'add' : 'delete']('accessible');
@@ -109,7 +110,10 @@ export async function PATCH(request: Request, { params }: Props) {
     });
     if (!merged.success) return apiFail('VALIDATION_FAILED', 'Hotel details failed validation', 422, merged.error.flatten());
     const profile = merged.data;
-    await upsertPendingHotelProfile(supabase, { outletId, vendorId, userId: access.access.userId, profile });
+    // Saving the form untouched must not queue a review of the page customers already see.
+    const current = hotelProfileSchema.safeParse(base);
+    const profileChanged = !current.success || valuesDiffer(current.data, profile);
+    if (profileChanged) await upsertPendingHotelProfile(supabase, { outletId, vendorId, userId: access.access.userId, profile });
     const directUpdate: Record<string, unknown> = {};
     if (body.welcomeMessage !== undefined) directUpdate.welcome_message = body.welcomeMessage || null;
     if (body.welcomeEnabled !== undefined) directUpdate.welcome_enabled = body.welcomeEnabled;
@@ -118,7 +122,8 @@ export async function PATCH(request: Request, { params }: Props) {
       if (error) return apiFail('DB_ERROR', 'Failed to update outlet details', 500);
       revalidatePublicCatalogue({ outlets: true, vendors: true, activities: true });
     }
-    return apiOk({ pendingReview: true }, { status: 202 });
+    const pendingReview = profileChanged || Boolean(pending);
+    return apiOk({ pendingReview }, { status: pendingReview ? 202 : 200 });
   }
 
   const { data: existingOutlet, error: existingError } = await supabase

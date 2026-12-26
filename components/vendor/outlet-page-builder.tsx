@@ -1328,8 +1328,8 @@ export default function OutletPageBuilder({
   }
 
   // Save / Publish / Discard / Reset
-  const saveDraft = useCallback(
-    async (mode: "manual" | "auto" = "manual"): Promise<number | null> => {
+  const sendDraft = useCallback(
+    async (mode: "manual" | "auto", expectedDraftVersion: number): Promise<number | null> => {
       if (readOnly) return null;
       setSaving(true);
       setError("");
@@ -1343,7 +1343,7 @@ export default function OutletPageBuilder({
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               document: docToSave,
-              expectedDraftVersion: draftVersion,
+              expectedDraftVersion,
             }),
           },
         );
@@ -1354,7 +1354,7 @@ export default function OutletPageBuilder({
           ? migrateOutletLayout(payload.data.draft)
           : docToSave;
         const savedVersion = Number(
-          payload.data?.draftVersion || draftVersion + 1,
+          payload.data?.draftVersion || expectedDraftVersion + 1,
         );
         const unchangedWhileSaving =
           JSON.stringify(migrateOutletLayout(latestDocumentRef.current)) ===
@@ -1392,7 +1392,6 @@ export default function OutletPageBuilder({
     },
     [
       draftStorageKey,
-      draftVersion,
       outletId,
       publishedAt,
       readOnly,
@@ -1400,6 +1399,19 @@ export default function OutletPageBuilder({
       t,
       vendorId,
     ],
+  );
+
+  // Saves go one after another: two sent together carry the same version, and the second is refused.
+  const saveInFlight = useRef<Promise<number | null> | null>(null);
+  const saveDraft = useCallback(
+    (mode: "manual" | "auto" = "manual"): Promise<number | null> => {
+      const earlier = saveInFlight.current;
+      const run = (async () => sendDraft(mode, (earlier ? await earlier : null) ?? draftVersion))();
+      saveInFlight.current = run;
+      void run.finally(() => { if (saveInFlight.current === run) saveInFlight.current = null; });
+      return run;
+    },
+    [draftVersion, sendDraft],
   );
 
   // Debounced autosave

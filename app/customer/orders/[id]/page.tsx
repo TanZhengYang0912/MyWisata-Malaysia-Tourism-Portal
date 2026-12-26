@@ -1,5 +1,6 @@
 "use client";
 
+import { getMalaysiaTodayDate } from "@/lib/datetime/malaysia";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -530,7 +531,7 @@ export default function OrderDetailPage() {
   const isPaid = order.status === "PAID" || order.status === "COMPLETED";
   const paymentResumeState = paymentResume.orderId === order.id ? paymentResume.state : "checking";
   const primaryOutlet = order.items.length > 0 ? outletMap.get(order.items[0].outletId) : undefined;
-  const receiptNumber = `REC-${order.id.slice(0, 8).toUpperCase()}-${new Date(order.createdAt).toISOString().slice(0, 10).replace(/-/g, "")}`;
+  const receiptNumber = `REC-${order.id.slice(0, 8).toUpperCase()}-${getMalaysiaTodayDate(new Date(order.createdAt)).replace(/-/g, "")}`;
   const totalQty = order.items.reduce((sum, item) => sum + item.qty, 0);
 
   return (
@@ -997,10 +998,10 @@ export default function OrderDetailPage() {
                   )}
 
                   <Link
-                    href="/customer/activity"
+                    href={currentUser ? "/customer/activity" : "/customer/orders/access"}
                     className="block pt-1 text-center text-xs font-medium text-muted-foreground transition-colors hover:text-primary"
                   >
-                    {tCustomer("navigation.activity")}
+                    {tCustomer(currentUser ? "navigation.activity" : "guestCheckout.accessTitle")}
                   </Link>
                 </div>
               </section>

@@ -171,7 +171,6 @@ export default function VendorEventOrdersPage() {
     return [...groupsByContext.values()];
   }, [visibleItems]);
 
-  const primaryScanHref = buildScanHref(reservationGroups.length === 1 ? reservationGroups[0] : null);
   const hasFiltersActive = Boolean(activeLocationFilter || searchQuery.trim() || date);
 
   return (
@@ -179,12 +178,15 @@ export default function VendorEventOrdersPage() {
       <VendorPageHeader
         title={t('ui.eventOrders.title')}
         actions={
-          <Button asChild size="sm" className="h-9 gap-1.5 rounded-full px-3 text-xs sm:h-10 sm:px-4 sm:text-sm">
-            <Link href={primaryScanHref}>
-              <QrCodeIcon size={16} className="vp-ico-scan" aria-hidden="true" />
-              <span>{t('ui.eventOrders.scan')}</span>
-            </Link>
-          </Button>
+          // Scanning needs one location and date; with several groups, each card has its own button.
+          reservationGroups.length === 1 ? (
+            <Button asChild size="sm" className="h-9 gap-1.5 rounded-full px-3 text-xs sm:h-10 sm:px-4 sm:text-sm">
+              <Link href={buildScanHref(reservationGroups[0])}>
+                <QrCodeIcon size={16} className="vp-ico-scan" aria-hidden="true" />
+                <span>{t('ui.eventOrders.scan')}</span>
+              </Link>
+            </Button>
+          ) : undefined
         }
       />
 

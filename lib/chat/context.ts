@@ -57,7 +57,7 @@ export async function buildOrderContextSnapshot(
 ): Promise<ChatMessageContext | null> {
   const { data: order } = await service
     .from('orders')
-    .select('id, display_id, status, total_amount, user_id')
+    .select('id, display_id, status, user_id')
     .eq('id', orderId)
     .eq('user_id', customerId)
     .maybeSingle();
@@ -65,20 +65,21 @@ export async function buildOrderContextSnapshot(
 
   const { data: items } = await service
     .from('order_items')
-    .select('product_name, quantity, outlet_id')
+    .select('product_name, quantity, outlet_id, line_total')
     .eq('order_id', orderId);
   // Only this shop's own pieces: the order may also hold items from other vendors.
   const rows = (items ?? []).filter((i) => vendorOutletIds.includes(i.outlet_id));
   if (!rows.length) return null; // not this vendor's order
 
   const count = rows.reduce((sum, i) => sum + Number(i.quantity ?? 1), 0);
+  const total = rows.reduce((sum, i) => sum + Number(i.line_total ?? 0), 0);
   return {
     type: 'order',
     id: order.id,
     title: order.display_id ?? `#${order.id.slice(0, 8)}`,
-    subtitle: `${count} item${count === 1 ? '' : 's'} · ${formatMYR(Number(order.total_amount))} · ${order.status}`,
+    subtitle: `${count} item${count === 1 ? '' : 's'} · ${formatMYR(total)} · ${order.status}`,
     imageUrl: null,
-    href: `/vendor/orders?order=${order.id}`,
-    order: { items: count, total: Number(order.total_amount), status: order.status },
+    href: `/vendor/orders?orderId=${order.id}`,
+    order: { items: count, total, status: order.status },
   };
 }

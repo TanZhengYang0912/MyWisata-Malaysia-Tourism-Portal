@@ -30,7 +30,8 @@ export function buildTranslationPrompt(input: {
     : '';
   const isMerchantName = (input.entityType === 'vendor' || input.entityType === 'outlet') && input.field === 'name';
   const domainGuidance = isMerchantName
-    ? `Translate Malaysian business and outlet names into natural ${targetLanguage} (use established local Malaysian names when widely known, e.g. Ghee Hiang -> 义香, Lebuh Pantai -> 土库街, Jalan Burma -> 车水路, Jalan Macalister -> 中路, Sunshine Central -> 阳光广场; preserve any " — " brand-branch separator when present so both the brand and branch/street name are translated rather than leaving English or Malay untouched).`
+    // Chinese examples in an English or Malay request make the model answer in Chinese.
+    ? `Translate Malaysian business and outlet names into natural ${targetLanguage} (use established local Malaysian names when widely known${input.locale === 'zh-CN' ? ', e.g. Ghee Hiang -> 义香, Lebuh Pantai -> 土库街, Jalan Burma -> 车水路, Jalan Macalister -> 中路, Sunshine Central -> 阳光广场' : ''}; preserve any " — " brand-branch separator when present so both the brand and branch/street name are translated).`
     : 'Translate public tourism business copy accurately. Preserve registered and brand names unless a natural local display form is unambiguous.';
   return {
     system: `${domainGuidance} Return only the translated plain text, without commentary or markup.${markerInstruction}`,
@@ -55,7 +56,7 @@ export function buildBatchTranslationPrompt(input: {
   const includesMerchantName = (input.entityType === 'vendor' || input.entityType === 'outlet')
     && input.items.some((item) => item.field === 'name');
   const domainGuidance = includesMerchantName
-    ? `Translate Malaysian business/outlet names and descriptions naturally into ${targetLanguage} (using established Malaysian local names where widely known, e.g. Ghee Hiang -> 义香, Lebuh Pantai -> 土库街, Jalan Burma -> 车水路, Jalan Macalister -> 中路, Sunshine Central -> 阳光广场; preserve any " — " brand-branch separator when present).`
+    ? `Translate Malaysian business/outlet names and descriptions naturally into ${targetLanguage} (using established Malaysian local names where widely known${input.locale === 'zh-CN' ? ', e.g. Ghee Hiang -> 义香, Lebuh Pantai -> 土库街, Jalan Burma -> 车水路, Jalan Macalister -> 中路, Sunshine Central -> 阳光广场' : ''}; preserve any " — " brand-branch separator when present).`
     : `Translate public tourism business copy fields into ${targetLanguage}. Preserve registered and brand names unless a natural local display form is unambiguous.`;
   return {
     system: `${domainGuidance} Return strictly a valid JSON object mapping each exact field key to its plain-text translation without HTML tags or commentary.`,

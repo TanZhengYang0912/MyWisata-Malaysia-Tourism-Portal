@@ -200,6 +200,9 @@ export async function GET(request: Request, { params }: Props) {
         id: product.id,
         name: product.name,
         outlet_id: resolvedOutlet.id,
+        outlet_ids: product.outlet_id
+          ? [resolvedOutlet.id]
+          : scopedOffers.filter((offer: { status?: string }) => offer.status !== 'inactive').map((offer: { outlet_id: string }) => offer.outlet_id),
         status: product.status,
         requires_booking: product.requires_booking,
         default_capacity: product.default_capacity ?? null,

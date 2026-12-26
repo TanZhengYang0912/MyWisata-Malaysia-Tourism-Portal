@@ -233,6 +233,14 @@ describe("hotel edits from the full outlet form", () => {
     expect(state.upserts[0].profile).toMatchObject({ name: "Pending Name", phone: "+60 4-955 1001", amenityCodes: ["wifi", "accessible"] });
   });
 
+  it("queues no review when the form is saved untouched", async () => {
+    state.pending = null;
+    const response = await patch({ name: "Old Name", welcomeMessage: "Welcome!" });
+    expect(response.status).toBe(200);
+    expect((await response.json()).data.pendingReview).toBe(false);
+    expect(state.upserts).toHaveLength(0);
+  });
+
   it("accepts the same field lengths as the outlet form", async () => {
     const { hotelProfileSchema } = await import("@/lib/validation/vendor-schemas");
     const base = { about: "", amenityCodes: [], checkInTime: "15:00", checkOutTime: "12:00", policies: "", photos: [] };

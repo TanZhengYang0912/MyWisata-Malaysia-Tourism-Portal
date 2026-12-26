@@ -1,5 +1,6 @@
 import type { AppLocale } from '@/lib/i18n/locale';
 import { accountEventLine, emailCopy, emailLocale, emailReason, emailSubject, emailTime, eventFieldLabel, eventReasonSubject, guestOrderNotice, securityDescription, transactionEventLine, vendorStatusLine, vendorStatusLines, type EventEmailReasonCode } from './copy';
+import { escapeHtml, renderEmailLayout, renderEmailLines } from './layout';
 import {
   isAllowedVendorEmailActionPath,
   resolveAllowedVendorEmailActionUrl,
@@ -164,15 +165,7 @@ function isReadableTransactionReference(value: string): boolean {
   return true;
 }
 
-export function escapeHtml(value: string): string {
-  return value.replace(/[&<>'"]/g, (character) => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    "'": '&#39;',
-    '"': '&quot;',
-  })[character] ?? character);
-}
+export { escapeHtml };
 
 // Notification reasons and references may be assembled from provider metadata.
 // Keep provider object IDs and key/value secrets out of email content while
@@ -214,10 +207,17 @@ function sanitizeVendorText(value: string): string {
 
 /** Escape data only at the HTML boundary; the plain-text alternative stays readable. */
 export function renderSystemEmail(locale: AppLocale | undefined, subject: string, lines: string[], action?: { label: string; url: string; note?: string }): RenderedEmail {
+  const { bodyHtml, closingHtml } = renderEmailLines(lines, { splitTrailingAfterDetails: Boolean(action) });
   return {
     subject,
     text: [subject, ...lines, ...(action ? [`${action.label}: ${action.url}`, action.note ?? ''] : [])].filter(Boolean).join('\n'),
-    html: `<!doctype html><html lang="${emailLocale(locale)}"><body style="font-family:Arial,sans-serif;color:#183b35;line-height:1.5;overflow-wrap:anywhere;word-break:break-word"><h2>${escapeHtml(subject)}</h2>${lines.filter(Boolean).map(line => `<p>${escapeHtml(line)}</p>`).join('')}${action ? `<p><a href="${escapeHtml(action.url)}">${escapeHtml(action.label)}</a>${action.note ? ` — ${escapeHtml(action.note)}` : ''}</p>` : ''}</body></html>`,
+    html: renderEmailLayout({
+      lang: emailLocale(locale),
+      title: subject,
+      bodyHtml,
+      action,
+      closingHtml: closingHtml || undefined,
+    }),
   };
 }
 

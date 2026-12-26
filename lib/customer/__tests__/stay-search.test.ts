@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getMinimumRoomCount, getStayNightCount, resolveStaySearch, stayNightStartsAt } from "@/lib/customer/outlet-shop";
+import { getMinimumRoomCount, getStayNightCount, resolveStaySearch, stayNightStartsAt, firstStayDay } from "@/lib/customer/outlet-shop";
 
 describe("stay search calculations", () => {
   it("counts valid nights across month boundaries", () => {
@@ -44,5 +44,16 @@ import { formatStayRange } from "@/lib/customer/booking-view";
 describe("formatStayRange", () => {
   it("spans check-in to check-out in Malaysia time", () => {
     expect(formatStayRange("2026-10-24T07:00:00.000Z", 3)).toMatch(/24 Oct.*27 Oct/);
+  });
+});
+
+describe("firstStayDay", () => {
+  it("still sells tonight before the 15:00 Malaysia check-in", () => {
+    expect(firstStayDay(Date.parse("2026-12-26T14:59:59+08:00"))).toBe("2026-12-26");
+  });
+
+  it("starts at tomorrow from 15:00 on, because tonight's slot has started", () => {
+    expect(firstStayDay(Date.parse("2026-12-26T15:00:00+08:00"))).toBe("2026-12-27");
+    expect(firstStayDay(Date.parse("2026-12-31T23:59:00+08:00"))).toBe("2027-01-01");
   });
 });

@@ -253,6 +253,20 @@ describe("Concurrency hardening unit suites", () => {
       expect(mocks.stripeCreate).not.toHaveBeenCalled();
     });
 
+    it("answers a retried, already-paid wallet checkout without touching the wallet again", async () => {
+      const rpc = vi.fn().mockResolvedValue({ data: null, error: { message: "checkout_terminal_conflict" } });
+      const res = await startCheckoutPayment({
+        ...baseArgs(),
+        db: { rpc } as unknown as Parameters<typeof startCheckoutPayment>[0]["db"],
+        prepared: { checkout_session_id: CHECKOUT_ID, order_id: ORDER_ID, status: "paid" },
+        plan: { paymentMethod: "wallet", walletSplit: false, walletReservation: true, isToyyibPay: false, simulatorProvider: null },
+      });
+      expect(res.status).toBe(200);
+      await expect(res.json()).resolves.toMatchObject({ data: { order_id: ORDER_ID, status: "paid" } });
+      expect(rpc).not.toHaveBeenCalled();
+      expect(mocks.serviceRpc).not.toHaveBeenCalledWith("finalize_checkout", expect.anything());
+    });
+
     it("passes DB-persisted provider_expires_at to Stripe and expires orphan session on checkout_terminal_conflict", async () => {
       vi.stubEnv("APP_URL", "http://localhost:3000");
       const persistedExpiry = Math.floor(Date.now() / 1000) + 35 * 60;
