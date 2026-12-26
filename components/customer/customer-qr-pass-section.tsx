@@ -7,7 +7,7 @@ interface CustomerQrPassSectionProps {
   title: string;
   action?: ReactNode;
   children: ReactNode;
-  /** Semantic category tone to make Food Order, Retail Collection, Entry Pass and Event Pickup instantly distinguishable. */
+  /** Semantic category tone for pickup pass sections. */
   tone?: CustomerQrPassTone;
   /** Optional category icon rendered in a tinted badge beside the heading. */
   icon?: ReactNode;
@@ -17,56 +17,21 @@ interface CustomerQrPassSectionProps {
   embedded?: boolean;
 }
 
-const SHARED_TONE_STYLE = {
-  header: "bg-slate-50/75 dark:bg-secondary/30",
-  iconBox:
-    "bg-primary/[0.07] text-primary ring-1 ring-inset ring-primary/12 dark:bg-primary/20 dark:text-foreground dark:ring-white/10",
-  title: "text-foreground",
-  count:
-    "bg-slate-200/75 text-slate-700 dark:bg-secondary dark:text-foreground",
-} as const;
-
-const TONE_STYLES: Record<
-  CustomerQrPassTone,
-  {
-    header: string;
-    iconBox: string;
-    title: string;
-    count: string;
-  }
-> = {
-  food: SHARED_TONE_STYLE,
-  retail: SHARED_TONE_STYLE,
-  ticket: SHARED_TONE_STYLE,
-  event: SHARED_TONE_STYLE,
-};
-
 export function CustomerQrPassSection({
   headingId,
   title,
   action,
   children,
-  tone,
   icon,
   count,
   embedded = false,
 }: CustomerQrPassSectionProps) {
-  const palette = tone ? TONE_STYLES[tone] : null;
-
   const header = (
-    <header
-      className={`flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/75 px-5 py-3.5 dark:border-border/70 sm:px-6 ${
-        palette ? palette.header : "bg-slate-50/60 dark:bg-muted/20"
-      }`}
-    >
+    <header className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border/70 bg-muted/40 px-4 py-3 sm:px-5">
       <div className="flex min-w-0 items-center gap-2.5">
         {icon && (
           <span
-            className={`flex size-8 shrink-0 items-center justify-center rounded-xl ${
-              palette
-                ? palette.iconBox
-                : "bg-primary/10 text-primary ring-1 ring-inset ring-primary/15"
-            }`}
+            className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/[0.08] text-primary dark:bg-primary/20 dark:text-secondary-foreground"
             aria-hidden="true"
           >
             {icon}
@@ -74,20 +39,12 @@ export function CustomerQrPassSection({
         )}
         <h2
           id={headingId}
-          className={`text-[15px] font-bold tracking-tight sm:text-base ${
-            palette ? palette.title : "text-foreground"
-          }`}
+          className="text-sm font-semibold tracking-tight text-foreground sm:text-[15px]"
         >
           {title}
         </h2>
         {typeof count === "number" && count > 0 && (
-          <span
-            className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold tabular-nums ${
-              palette
-                ? palette.count
-                : "bg-slate-200/80 text-foreground dark:bg-muted"
-            }`}
-          >
+          <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-secondary px-1.5 text-[11px] font-semibold tabular-nums text-secondary-foreground">
             {count}
           </span>
         )}
@@ -107,7 +64,7 @@ export function CustomerQrPassSection({
 
   return (
     <section
-      className="overflow-hidden rounded-2xl border border-slate-200/85 bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.05)] dark:border-border dark:bg-card"
+      className="overflow-hidden rounded-2xl border border-border bg-card shadow-[0_2px_10px_-4px_rgba(1,0,102,0.05)] dark:shadow-none"
       aria-labelledby={headingId}
     >
       {header}

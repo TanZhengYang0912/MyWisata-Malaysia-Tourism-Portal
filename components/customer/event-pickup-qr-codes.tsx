@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { CalendarDays, CheckCircle2, Clock3, RefreshCw, Store } from "lucide-react";
+import { CalendarIcon } from "@solar-icons/react/linear/calendar";
+import { RefreshIcon } from "@solar-icons/react/linear/refresh";
+import { Shop2Icon } from "@solar-icons/react/linear/shop-2";
 import QRCode from "qrcode";
 import { useTranslation } from "react-i18next";
 import { CustomerQrPassCard } from "@/components/customer/customer-qr-pass-card";
@@ -78,17 +80,22 @@ export function EventPickupQrCodes({
       headingId="event-pickup-qr-heading"
       title={t("ui.eventPickup.title")}
       tone="event"
-      icon={<Store size={16} aria-hidden="true" />}
+      icon={<Shop2Icon size={15} aria-hidden="true" />}
       count={visiblePasses.length}
       embedded={embedded}
       action={hideAction ? undefined : (
         <button
           type="button"
+          aria-label={`${t("ui.pickupPasses.refresh")} ${t("ui.eventPickup.title")}`}
           onClick={() => onRefresh ? onRefresh() : void refresh()}
           disabled={isBusy}
-          className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-slate-200/90 bg-white px-3 text-xs font-medium text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50 dark:border-border dark:bg-secondary/60 dark:hover:bg-secondary"
+          className="group inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full bg-muted/80 px-3.5 text-xs font-medium text-muted-foreground transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:bg-secondary hover:text-foreground active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:opacity-50 motion-reduce:transform-none sm:min-h-8 sm:px-3 dark:bg-secondary/70 dark:hover:bg-secondary"
         >
-          <RefreshCw size={13} aria-hidden="true" className={isBusy ? "animate-spin" : ""} />
+          <RefreshIcon
+            size={13}
+            aria-hidden="true"
+            className={isBusy ? "animate-spin motion-reduce:animate-none" : "transition-transform duration-200 group-hover:rotate-45 motion-reduce:transform-none"}
+          />
           <span>{t("ui.pickupPasses.refresh")}</span>
         </button>
       )}
@@ -97,36 +104,45 @@ export function EventPickupQrCodes({
         const collected = pass.status === "collected";
         const collectible = pass.status === "pending" && Boolean(pass.eventCode);
         const date = formatEventDate(pass.pickupDate, locale);
+        const locationTitle = pass.pickupLabels.join(", ");
+        const passLabel = locationTitle ? `${locationTitle} · ${date}` : t("ui.eventPickup.qrAlt", { date });
         return (
           <CustomerQrPassCard
             key={pass.eventToken}
-            title={pass.pickupLabels.join(", ")}
-            mobileStacked
+            title={locationTitle}
             qr={
               collectible && pass.qr
-                ? <EnlargeableQrCode src={pass.qr} alt={t("ui.eventPickup.qrAlt", { date })} />
-                : <div className="flex w-full flex-col items-center justify-center gap-1.5 py-6 text-center text-xs text-muted-foreground">
-                    {collected
-                      ? <CheckCircle2 size={18} aria-hidden="true" className="text-emerald-600 dark:text-emerald-400" />
-                      : <Clock3 size={18} aria-hidden="true" className="text-muted-foreground" />}
-                    <span className="max-w-[12ch] leading-snug">{t("ui.pickupPasses.noActiveQr")}</span>
-                  </div>
+                ? <EnlargeableQrCode src={pass.qr} alt={t("ui.eventPickup.qrAlt", { date })} passLabel={passLabel} />
+                : null
             }
           >
-            <p className="flex items-center gap-1.5 text-xs font-medium text-primary"><CalendarDays size={13} aria-hidden="true" />{date}</p>
-            <ul className="mt-2.5 space-y-1 text-sm text-foreground">
-              {pass.items.map((item, index) => <li key={item.name + index}>{item.quantity} × {item.name}</li>)}
-            </ul>
-            {collectible && pass.eventCode && <PickupCodeCopy code={pass.eventCode} />}
-            <div
-              role="status"
-              className={`mt-4 inline-flex max-w-full items-center gap-2 rounded-full px-3 py-1 text-xs font-medium ${collected
-                ? "bg-emerald-50/90 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
-                : "bg-amber-50/90 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"}`}
-            >
-              <span className={`size-1.5 shrink-0 rounded-full ${collected ? "bg-emerald-500" : "bg-amber-500"}`} aria-hidden="true" />
-              <span>{t(`ui.eventPickup.status.${pass.status}`)}</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-primary">
+                <CalendarIcon size={13} aria-hidden="true" className="shrink-0" />
+                <span>{date}</span>
+              </span>
+              <span
+                role="status"
+                className={`inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${collected
+                  ? "bg-emerald-500/12 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                  : "bg-amber-500/12 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"}`}
+              >
+                <span className={`size-1.5 shrink-0 rounded-full ${collected ? "bg-emerald-500 dark:bg-emerald-400" : "bg-amber-500 dark:bg-amber-400"}`} aria-hidden="true" />
+                <span>{t(`ui.eventPickup.status.${pass.status}`)}</span>
+              </span>
             </div>
+            <ul className="mt-2 space-y-0.5 text-sm text-foreground">
+              {pass.items.map((item, index) => (
+                <li key={item.name + index} className="leading-snug">
+                  <span className="font-medium tabular-nums">{item.quantity} ×</span> {item.name}
+                </li>
+              ))}
+            </ul>
+            {collectible && pass.eventCode && (
+              <div className="[&>div]:mt-2.5">
+                <PickupCodeCopy code={pass.eventCode} />
+              </div>
+            )}
           </CustomerQrPassCard>
         );
       })}

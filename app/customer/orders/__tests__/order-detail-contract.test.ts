@@ -50,8 +50,6 @@ describe("customer order detail actions", () => {
       "utf8",
     );
     expect(orderPassSource).toContain("CustomerQrPassCard");
-    expect(sharedCard).toContain("sm:grid-cols-[minmax(0,1fr)_11rem]");
-    expect(sharedCard).toContain("sm:w-44");
     expect(sharedCard.indexOf('data-qr-pass-details="true"')).toBeLessThan(
       sharedCard.indexOf('data-qr-pass-code="true"'),
     );

@@ -4,6 +4,7 @@ import { signFoodFulfilmentToken } from "@/lib/food/food-fulfilment-token";
 import { signRetailPickupToken } from "@/lib/orders/retail-pickup-token";
 import { createRetailPickupCode } from "@/lib/orders/retail-pickup-code";
 import { createPickupCode } from "@/lib/pickup-code";
+import { isCounterPickupItem, type CounterPickupCandidate } from "@/lib/checkout/order-code-coverage";
 
 type FoodOrderPass = {
   outletId: string;
@@ -333,13 +334,13 @@ async function loadEventPickups(db: SupabaseClient, orderId: string): Promise<Ev
   }));
 }
 
-export async function loadOrderPickupPasses(db: SupabaseClient, orderId: string): Promise<{ foodOrders: FoodOrderPass[]; eventPickups: EventPickupPass[]; retailPickups: RetailPickupPass[] }> {
+export async function loadOrderPickupPasses(db: SupabaseClient, orderId: string): Promise<{ foodOrders: FoodOrderPass[]; eventPickups: EventPickupPass[]; retailPickups: RetailPickupPass[]; ownCodeOutletIds: string[] | null }> {
   const { data: orderItems, error } = await db
     .from("order_items")
     .select("id,vendor_id,outlet_id,product_name,variant_name,quantity,food_fulfilment_mode,food_qr_scanned_at,retail_qr_scanned_at,fulfil_status,event_location_id,event_listing_id,slot_starts_at,products(requires_booking,product_type,categories(slug)),outlets(id,name,status,vendor_id,vendors!outlets_vendor_id_fkey(id,name,status))")
     .eq("order_id", orderId);
   if (isMissingFoodFulfilmentColumn(error)) {
-    return { foodOrders: [], eventPickups: await loadEventPickups(db, orderId), retailPickups: [] };
+    return { foodOrders: [], eventPickups: await loadEventPickups(db, orderId), retailPickups: [], ownCodeOutletIds: null };
   }
   if (error) throw new OrderPickupPassError("DB_ERROR", error.message);
 
@@ -447,5 +448,17 @@ export async function loadOrderPickupPasses(db: SupabaseClient, orderId: string)
     ...pass,
     retailCode: null,
   }));
-  return { foodOrders, eventPickups: await loadEventPickups(db, orderId), retailPickups };
+  // Tickets here keep their own code: the outlet also hands over goods, or it
+  // or its merchant is closed to order scans while the ticket stays admissible.
+  type OwnCodeRow = CounterPickupCandidate & {
+    outlet_id: string | null;
+    outlets: { status: string; vendors: { status: string } | { status: string }[] | null } | { status: string; vendors: { status: string } | { status: string }[] | null }[] | null;
+  };
+  const ownCodeOutletIds = [...new Set(((orderItems ?? []) as unknown as OwnCodeRow[]).flatMap((row) => {
+    const outlet = Array.isArray(row.outlets) ? row.outlets[0] : row.outlets;
+    const vendor = Array.isArray(outlet?.vendors) ? outlet.vendors[0] : outlet?.vendors;
+    const open = outlet?.status === "active" && Boolean(vendor && ["approved", "suspended"].includes(vendor.status));
+    return row.outlet_id && (isCounterPickupItem(row) || !open) ? [row.outlet_id] : [];
+  }))];
+  return { foodOrders, eventPickups: await loadEventPickups(db, orderId), retailPickups, ownCodeOutletIds };
 }

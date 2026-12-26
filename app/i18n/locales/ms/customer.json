@@ -644,9 +644,9 @@
       "dineInScanHint": "Tunjukkan kod QR semasa makanan dihidangkan.",
       "foodOrderQrAlt": "QR pesanan makanan untuk {{outlet}}",
       "foodOrderStatus": {
-        "pending": "Menunggu outlet melengkapkan pesanan",
+        "pending": "Belum diambil",
         "checked_in": "Tiba di outlet · menunggu hidangan",
-        "fulfilled": "Pesanan telah diserahkan"
+        "fulfilled": "Sudah diambil"
       },
       "chooseDate": "Pilih tarikh",
       "chooseTime": "Pilih masa",
@@ -3711,6 +3711,11 @@
       "orderTitle": "QR ambil pesanan",
       "orderHint": "Tunjukkan di setiap kedai",
       "orderQrAlt": "Kod QR ambil pesanan",
+      "showQr": "Tunjuk QR",
+      "pickupTitle": "Ambil pesanan",
+      "orderQrTitle": "QR pesanan",
+      "showPickupQr": "Tunjuk QR ambil",
+      "showEntryQr": "Tunjuk QR masuk",
       "useOrderQr": "Guna QR pesanan di atas",
       "quantity_one": "Kuantiti: {{count}} item",
       "quantity_other": "Kuantiti: {{count}} item",

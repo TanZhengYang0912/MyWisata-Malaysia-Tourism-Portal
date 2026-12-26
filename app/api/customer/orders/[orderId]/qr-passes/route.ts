@@ -110,6 +110,7 @@ export async function GET(request: Request, { params }: Props) {
       bookingId: booking.id,
       bookingStatus: booking.status,
       ticketPassId: pass.id,
+      outletId: item.outlet_id,
       outletName: outlet.name,
       vendorName: vendor.name,
       passToken,
@@ -127,7 +128,9 @@ export async function GET(request: Request, { params }: Props) {
   try {
     // Order ownership was established above. Use the server client for the
     // exact order-scoped join and refund gate; never expose this client.
-    const passes = await loadOrderPickupPasses(service, orderId);
+    const { ownCodeOutletIds, ...passes } = await loadOrderPickupPasses(service, orderId);
+    // Null means the order lines could not be read in full: every ticket keeps its own code.
+    const isOnOrderCode = (outletId: string) => ownCodeOutletIds !== null && !ownCodeOutletIds.includes(outletId);
     const now = Date.now();
     const activeTicketPassIds = tickets
       .filter((ticket) => ["confirmed", "in_use"].includes(ticket.bookingStatus)
@@ -144,16 +147,20 @@ export async function GET(request: Request, { params }: Props) {
     const pendingRetailItemIds = passes.retailPickups
       .filter((pass) => pass.status === "pending")
       .map((pass) => pass.orderItemId);
-    // Retail and food pickups share one order code (O-); the scanner shows each
-    // outlet only its own items. Older P-/F- codes stay valid at the scanner.
-    const hasOrderPickups = pendingFoodOutletIds.length > 0 || pendingRetailItemIds.length > 0;
+    // Retail, food and tickets share one order code (O-); the scanner shows each
+    // outlet only its own items. Tickets the order code cannot admit keep their own
+    // code (see loadOrderPickupPasses). Older codes stay valid.
+    const activeTickets = new Set(activeTicketPassIds);
+    const hasOrderPickups = pendingFoodOutletIds.length > 0 || pendingRetailItemIds.length > 0
+      || tickets.some((ticket) => activeTickets.has(ticket.ticketPassId) && isOnOrderCode(ticket.outletId));
     const [ticketCodesByPassId, eventCodesByGroupKey, orderCode] = await Promise.all([
       loadOrCreateTicketPickupCodes(service, activeTicketPassIds),
       loadOrCreateEventPickupCodes(service, pendingEventGroups),
       hasOrderPickups ? loadOrCreateOrderPickupCode(service, orderId) : Promise.resolve(null),
     ]);
-    const issuedTickets = tickets.map(({ bookingStatus, ticketPassId, ...ticket }) => ({
+    const issuedTickets = tickets.map(({ bookingStatus, ticketPassId, outletId, ...ticket }) => ({
       ...ticket,
+      orderPickup: isOnOrderCode(outletId),
       ticketCode: ["confirmed", "in_use"].includes(bookingStatus)
         && ticket.status === "active"
         && ticket.entriesUsed < ticket.entryLimit

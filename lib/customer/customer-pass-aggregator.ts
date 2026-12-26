@@ -4,6 +4,8 @@ import { signEventPickupToken } from "@/lib/events/event-pickup-token";
 import { signFoodFulfilmentToken } from "@/lib/food/food-fulfilment-token";
 import { signRetailPickupToken } from "@/lib/orders/retail-pickup-token";
 import { isTicketEligibleProduct } from "@/lib/tickets/product-ticket-policy";
+import { findOrdersWithActiveRefund } from "@/lib/orders/active-refund";
+import { isCounterPickupItem } from "@/lib/checkout/order-code-coverage";
 import { isBeforeCheckInWindow } from "@/lib/tickets/check-in-window";
 import { signTicketPassToken } from "@/lib/tickets/tokens";
 import { signVoucherStoreToken } from "@/lib/vouchers/store-token";
@@ -129,8 +131,9 @@ export type ResolvedCustomerPassItem =
     };
 
 export type StationPassScope =
-  // orderId: an order QR (O- code). Only that order's retail and food pickups
-  // at this outlet; no tickets or vouchers, and no customer-wide lookup.
+  // orderId: an order QR (O- code). Only that order's retail and food pickups at
+  // this outlet, or its tickets when the outlet has no such pickups; never vouchers
+  // and never a customer-wide lookup.
   | { mode: "outlet"; vendorId: string; outletId: string; orderId?: string }
   | { mode: "event"; vendorId: string; eventLocationId: string; pickupDate: string };
 
@@ -150,10 +153,13 @@ export class CustomerPassAggregatorError extends Error {
   code: string;
   status: number;
 
-  constructor(code: string, message: string, status = 500) {
+  details?: Record<string, string>;
+
+  constructor(code: string, message: string, status = 500, details?: Record<string, string>) {
     super(message);
     this.code = code;
     this.status = status;
+    this.details = details;
   }
 }
 
@@ -746,16 +752,15 @@ export async function resolveCustomerPassAtStation(
       .eq("vendor_id", scope.vendorId)
       .eq("outlet_id", scope.outletId)
       .neq("fulfil_status", "cancelled"),
-    orderScope || !userId
-      ? Promise.resolve({ data: [], error: null })
-      : serviceDb
+    serviceDb
       .from("bookings")
       .select("id,slot_id,status,order_items!inner(id,order_id,vendor_id,outlet_id,quantity,product_name,orders!inner(id,status,user_id),products(requires_booking,product_places(relation_type)),outlets(id,name,status,vendor_id,vendors!outlets_vendor_id_fkey(id,name,status))),ticket_passes(id,policy,entry_limit,entries_used,status,valid_from,valid_until)")
-      .eq("order_items.orders.user_id", userId)
+      .eq(orderScope ? "order_items.order_id" : "order_items.orders.user_id", orderScope ?? userId)
       .in("order_items.orders.status", [...PAID_ORDER_STATES])
       .eq("order_items.vendor_id", scope.vendorId)
       .eq("order_items.outlet_id", scope.outletId)
-      .in("status", ["confirmed", "in_use"]),
+      // A used-up booking is "checked_in"; an order scan reads it to say why.
+      .in("status", orderScope ? ["confirmed", "in_use", "checked_in"] : ["confirmed", "in_use"]),
   ]);
 
   if (outletError || claimsError) {
@@ -771,27 +776,43 @@ export async function resolveCustomerPassAtStation(
   const orderItems = (itemRows ?? []) as unknown as OrderItemRow[];
   const bookings = (bookingRows ?? []) as unknown as BookingRow[];
   const resolvedItems: ResolvedCustomerPassItem[] = [];
+  // Same rule as the customer's order page: where this order has goods to hand
+  // over, its tickets are scanned from their own code.
+  const listTickets = !orderScope || !orderItems.some(isCounterPickupItem);
+  // Why an order scan listed no ticket, so staff get the same answer as a ticket scan.
+  let usedUp = false;
+  let expired = false;
+  let unavailable = false;
+  let slotMissing = false;
+  let notYetValid = false;
+  let opensAt: string | null = null;
 
   if (orderItems.length > 0 || bookings.length > 0) {
     const slotIds = bookings.map((b) => b.slot_id).filter((id): id is string => Boolean(id));
-    const [refundPausedOrderIds, slotStartsAtById] = await Promise.all([
+    const [refundPausedOrderIds, slotStartsAtById, ticketRefunds] = await Promise.all([
       loadRefundPausedOrderIds(serviceDb, orderItems.map((item) => item.order_id)),
       loadBookingSlotStartsAtMap(serviceDb, slotIds),
+      orderScope ? findOrdersWithActiveRefund(serviceDb, [orderScope]) : Promise.resolve(null),
     ]);
+    if (ticketRefunds?.error) throw new CustomerPassAggregatorError("DB_ERROR", "Unable to verify order refund status", 500);
+    // An order code must admit exactly what the ticket's own code admits.
+    const ticketRefundOrderIds = ticketRefunds?.orderIds ?? refundPausedOrderIds;
 
     // 1. Eligible Tickets at this outlet
-    for (const booking of bookings) {
+    for (const booking of listTickets ? bookings : []) {
       const orderItem = relation(booking.order_items);
       const pass = relation(booking.ticket_passes);
       if (!orderItem || orderItem.vendor_id !== scope.vendorId || orderItem.outlet_id !== scope.outletId) continue;
       if (!isTicketEligibleProduct(orderItem.products)) continue;
-      if (!pass?.id || pass.status !== "active" || pass.entries_used >= pass.entry_limit) continue;
-      if (refundPausedOrderIds.has(orderItem.order_id)) continue;
-      if (isFutureTimestamp(pass.valid_from, nowMs) || isPastTimestamp(pass.valid_until, nowMs)) continue;
-      if (booking.slot_id) {
-        const startsAt = slotStartsAtById.get(booking.slot_id);
-        if (!startsAt || !isValidTimestamp(startsAt) || isBeforeCheckInWindow(startsAt, nowMs)) continue;
-      }
+      if (orderScope && orderItem.order_id !== orderScope) continue;
+      if (!pass?.id || ticketRefundOrderIds.has(orderItem.order_id)) continue;
+      if (pass.status === "fully_redeemed" || pass.entries_used >= pass.entry_limit) { usedUp = true; continue; }
+      if (pass.status === "expired" || isPastTimestamp(pass.valid_until, nowMs)) { expired = true; continue; }
+      if (pass.status !== "active" || !["confirmed", "in_use"].includes(booking.status)) { unavailable = true; continue; }
+      const startsAt = booking.slot_id ? slotStartsAtById.get(booking.slot_id) ?? null : null;
+      if (booking.slot_id && (!startsAt || !isValidTimestamp(startsAt))) { slotMissing = true; continue; }
+      if (startsAt && isBeforeCheckInWindow(startsAt, nowMs)) { if (!opensAt || new Date(startsAt).getTime() < new Date(opensAt).getTime()) opensAt = startsAt; continue; }
+      if (isFutureTimestamp(pass.valid_from, nowMs)) { notYetValid = true; continue; }
 
       const passToken = signTicketPassToken({
         passId: pass.id,
@@ -817,7 +838,7 @@ export async function resolveCustomerPassAtStation(
         status: booking.status,
         productName: orderItem.product_name || "Ticket",
         quantity: Number.isFinite(Number(orderItem.quantity)) ? Number(orderItem.quantity) : 1,
-        startsAt: booking.slot_id ? slotStartsAtById.get(booking.slot_id) ?? null : null,
+        startsAt,
         pass: {
           ...pass,
           remaining: Math.max(0, pass.entry_limit - pass.entries_used),
@@ -950,6 +971,15 @@ export async function resolveCustomerPassAtStation(
       vendorName: vendorRow.name,
       outletName: outletRow.name,
     });
+  }
+
+  if (orderScope && resolvedItems.length === 0) {
+    if (opensAt) throw new CustomerPassAggregatorError("TICKET_NOT_YET_VALID", "Check-in opens 1 hour before the booked time", 409, { startsAt: opensAt });
+    if (notYetValid) throw new CustomerPassAggregatorError("TICKET_NOT_YET_VALID", "This ticket is not valid yet", 409);
+    if (slotMissing) throw new CustomerPassAggregatorError("BOOKING_SLOT_UNAVAILABLE", "The booked time is no longer available", 409);
+    if (unavailable) throw new CustomerPassAggregatorError("TICKET_UNAVAILABLE", "This ticket pass is not active", 409);
+    if (expired) throw new CustomerPassAggregatorError("TICKET_EXPIRED", "This ticket has expired", 409);
+    if (usedUp) throw new CustomerPassAggregatorError("TICKET_FULLY_REDEEMED", "This ticket has no entries remaining", 409);
   }
 
   return {
