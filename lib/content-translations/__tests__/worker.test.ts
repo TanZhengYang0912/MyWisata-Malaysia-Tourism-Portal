@@ -101,6 +101,21 @@ describe('processClaimedTranslationJob', () => {
     expect(deps.releaseForBudget).toHaveBeenCalledOnce();
   });
 
+  it('never caches Chinese as the English or Malay version of a Latin name', async () => {
+    const englishJob: TranslationJob = { ...job, entity_type: 'outlet', field: 'name', locale: 'en', source_hash: sourceHash('Hilton Kuching') };
+    const deps = dependencies({
+      loadSource: vi.fn().mockResolvedValue({ entityType: 'outlet', entityId: 'review-1', field: 'name', sourceText: 'Hilton Kuching' }),
+      generate: vi.fn().mockResolvedValue({ available: true, provider: 'gemini', model: 'test', content: `古晋希尔顿酒店\n${completionMarker}` }),
+    });
+
+    await processClaimedTranslationJob(englishJob, deps);
+
+    expect(deps.complete).not.toHaveBeenCalled();
+    expect(deps.defer).toHaveBeenCalledWith(englishJob, 'invalid_translation_output');
+    const prompt = vi.mocked(deps.generate).mock.calls[0][0].prompt;
+    expect(prompt.system).not.toMatch(/\p{Script=Han}/u);
+  });
+
   it('keeps long source descriptions complete across bounded chunks', async () => {
     const sourceText = `${'A family-friendly nature activity with local guides. '.repeat(40)}Final restrictions apply through the last day.`;
     const longJob = { ...job, source_hash: sourceHash(sourceText) };

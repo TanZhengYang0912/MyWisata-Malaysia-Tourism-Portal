@@ -67,6 +67,12 @@ function sanitizeJsonTranslationObject(content: string): Record<string, unknown>
   }
 }
 
+/** An English or Malay reader must never get Chinese for a text that had none. */
+function isWrongScript(sourceText: string, output: string, locale: SupportedTranslationLocale) {
+  const han = /\p{Script=Han}/u;
+  return locale !== 'zh-CN' && han.test(output) && !han.test(sourceText);
+}
+
 function safeTranslationOutput(sourceText: string, output: string) {
   const trimmed = output.trim();
   if (!trimmed || trimmed.length > MAX_TRANSLATION_OUTPUT_LENGTH || /<[^>]+>/.test(trimmed) || redactPII(trimmed).found) return null;
@@ -204,7 +210,7 @@ export async function processClaimedTranslationJob(job: TranslationJob, deps: Tr
   }
 
   const translated = safeTranslationOutput(sourceForTranslation, translatedChunks.join(job.locale === 'zh-CN' ? '' : ' '));
-  if (!translated) {
+  if (!translated || isWrongScript(sourceForTranslation, translated, job.locale)) {
     await deps.defer(job, 'invalid_translation_output');
     return 'deferred' as const;
   }
@@ -382,7 +388,7 @@ export async function processEntityTranslationBatch(
     const safeText = typeof rawValue === 'string'
       ? safeTranslationOutput(entry.sourceForTranslation, rawValue)
       : null;
-    if (!safeText) {
+    if (!safeText || isWrongScript(entry.sourceForTranslation, safeText, entry.job.locale)) {
       outcomes.set(entry.job.id, await processClaimedTranslationJob(entry.job, deps));
       continue;
     }

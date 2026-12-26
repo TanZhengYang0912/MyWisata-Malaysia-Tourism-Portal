@@ -447,6 +447,8 @@ export default function VendorProductsPage() {
       if (controller.signal.aborted) return;
       if (!response.ok) { setError(payload.error?.message || t('ui.products.loadFailed')); setLoading(false); return; }
       setProducts(payload.data?.items || []);
+      // Also refresh the open listing: a realtime reload can replace the request that was meant to.
+      setSelectedProduct((open) => open && ((payload.data?.items as ProductData[] | undefined)?.find((item) => item.id === open.id) ?? open));
       setServerStats(payload.data?.stats || null);
       if (typeof payload.data?.outletCount === 'number') setServerOutletCount(payload.data.outletCount);
       setPagination(payload.data?.pagination || { page: requestedPage, pageSize: 10, total: 0, totalPages: 1 });
