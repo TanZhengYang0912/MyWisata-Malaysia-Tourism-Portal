@@ -6,6 +6,7 @@ const FALLBACK_KEY_BY_LABEL: Record<string, string> = {
   'multiple outlets': 'ui.fallbacks.multipleOutlets',
   'unnamed experience': 'ui.fallbacks.unnamedExperience',
   'no prior period data': 'ui.fallbacks.noPriorPeriodData',
+  'event sales': 'ui.fallbacks.eventSales',
 };
 
 /**

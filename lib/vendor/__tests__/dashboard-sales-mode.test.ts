@@ -24,6 +24,8 @@ function query(rows: Row[], calls: Array<[string, string, unknown]>) {
     lte: (field: string, value: string) => { selected = selected.filter(row => String(nested(row, field)) <= value); return builder; },
     order: (_field: string, _options?: unknown) => builder,
     or: (_filter: string) => builder,
+    is: (field: string, value: null) => { calls.push(['is', field, value]); selected = selected.filter(row => (nested(row, field) ?? null) === value); return builder; },
+    not: (field: string, _operator: string, _value: null) => { selected = selected.filter(row => (nested(row, field) ?? null) !== null); return builder; },
     limit: (count: number) => { selected = selected.slice(0, count); return builder; },
     // PostgREST answers at most 1000 rows, whatever range is asked for.
     range: (from: number, to: number) => { selected = selected.slice(from, Math.min(to + 1, from + 1000)); return builder; },
@@ -86,7 +88,8 @@ describe('dashboard sales selection through the existing scoped aggregation', ()
     expect(simulated?.stats.totalOrders).toBe(actual?.stats.totalOrders);
     expect(simulated?.stats.pendingOrders).toBe(actual?.stats.pendingOrders);
     expect(reads).toHaveLength(liveReadCount);
-    expect(reads.filter(read => read.table === 'order_items').every(read => read.calls.some(([op, field, values]) => op === 'in' && field === 'outlet_id' && JSON.stringify(values) === '["outlet-a"]'))).toBe(true);
+    // Every read is bounded: outlet lines by the owner's outlets, event lines by the shop.
+    expect(reads.filter(read => read.table === 'order_items').every(read => read.calls.some(([op, field, values]) => (op === 'in' && field === 'outlet_id' && JSON.stringify(values) === '["outlet-a"]') || (op === 'eq' && field === 'vendor_id' && values === 'vendor-a')))).toBe(true);
   });
 
   it('keeps outlet managers restricted to assigned outlets in demo mode', async () => {
@@ -98,6 +101,23 @@ describe('dashboard sales selection through the existing scoped aggregation', ()
     expect(result?.stats.totalRevenue).toBe(42);
     expect(result?.topSelling.some(row => row.name === 'unassigned')).toBe(false);
     expect(reads.filter(read => read.table === 'order_items').every(read => read.calls.some(([op, field, values]) => op === 'in' && field === 'outlet_id' && JSON.stringify(values) === '["outlet-a"]'))).toBe(true);
+  });
+
+  it('counts event sales, which have no outlet, for the owner but not for an outlet manager', async () => {
+    const event = { ...line('event-cake', 'event-order', 30, demo, 'paid', '2026-10-30T04:00:00Z'), outlet_id: null, vendor_id: 'vendor-a', event_location_id: 'location-a' };
+    const before = (await getVendorDashboardData('30d', undefined, 'demo'))!.stats.totalOrders;
+    rows.push(event, { ...event, id: 'other-shop', order_id: 'other-shop', vendor_id: 'vendor-b', line_total: 500 });
+
+    const owner = await getVendorDashboardData('30d', undefined, 'demo');
+    expect(owner?.stats.totalRevenue).toBe(72);
+    expect(owner?.stats.totalOrders).toBe(before + 1);
+    expect(owner?.recentTransactions.find(order => order.order_id === 'event-order')).toMatchObject({ outlet_name: 'Event sales', outlet_id: undefined });
+    // The one outlet keeps only its own sales.
+    expect(owner?.outlets[0]).toMatchObject({ id: 'outlet-a', revenue: 42 });
+
+    manager = true;
+    const assigned = await getVendorDashboardData('30d', undefined, 'demo');
+    expect(assigned?.stats.totalRevenue).toBe(42);
   });
 
   it('respects custom dates and excludes orders outside the selected period', async () => {
