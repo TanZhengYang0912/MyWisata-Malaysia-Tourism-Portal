@@ -4705,7 +4705,7 @@
     },
     "privacy": {
       "title": "Privacy Policy",
-      "intro": "This policy explains what personal information MYLawatan collects, why we collect it, and the choices you have. MYLawatan is a final-year student project, so treat it as a prototype rather than a commercial service.",
+      "intro": "This policy explains what personal information MYLawatan collects, why we collect it, and the choices you have.",
       "collect": {
         "heading": "What we collect",
         "body": "Account details you provide: your email, name, phone number, and optionally a display name, short bio, profile photo, and your city and country. If you choose to get verified, we also collect the identity documents described on the Data & KYC page. We record activity needed to run the service, such as orders, bookings, wallet transactions, chat messages, reviews, and affiliate clicks and shares."
@@ -4732,16 +4732,12 @@
       },
       "contact": {
         "heading": "Contact",
-        "body": "For any privacy question, use the in-app support chat or open a support ticket from the Help Center. Because this is a student project, we respond on a best-effort basis."
+        "body": "For any privacy question, use the in-app support chat or open a support ticket from the Help Center."
       }
     },
     "terms": {
       "title": "Terms of Service",
-      "intro": "These terms explain the rules for using MYLawatan. By using the platform you agree to them. Please read the prototype notice first.",
-      "prototype": {
-        "heading": "Prototype notice",
-        "body": "MYLawatan is a final-year academic project, not a commercial product. Some features are simulated for demonstration and no real goods, services, or payouts are guaranteed. Do not rely on it for real travel bookings."
-      },
+      "intro": "These terms explain the rules for using MYLawatan. By using the platform you agree to them.",
       "accounts": {
         "heading": "Accounts and eligibility",
         "body": "You are responsible for the accuracy of the information you provide and for keeping your login secure. Browsing is open to everyone. Guests can book and buy eligible items without signing in or verifying a phone number. Withdrawing earnings requires identity verification."
@@ -4752,11 +4748,11 @@
       },
       "payments": {
         "heading": "Payments",
-        "body": "Card payments are handled by Stripe and bank/FPX payments by ToyyibPay. The Touch 'n Go and GrabPay options shown in checkout are simulators for demonstration only and move no real money. Prices are shown in Ringgit Malaysia (RM); any other currency shown is an approximate reference only."
+        "body": "Card payments are handled by Stripe and bank/FPX payments by ToyyibPay. The Touch 'n Go and GrabPay options shown in checkout are test options and move no real money. Prices are shown in Ringgit Malaysia (RM); any other currency shown is an approximate reference only."
       },
       "earnings": {
         "heading": "Wallet, vouchers and affiliate",
-        "body": "Wallet balances, vouchers, affiliate commissions and rewards exist to demonstrate the platform. Commission rates and reward rules can change, and balances or attributions created for testing may be adjusted. Self-referral and other manipulation are not eligible for commission."
+        "body": "Commission rates and reward rules can change. Self-referral and other manipulation are not eligible for commission, and balances or attributions that break these rules may be adjusted."
       },
       "content": {
         "heading": "Content and reviews",
@@ -4764,11 +4760,11 @@
       },
       "liability": {
         "heading": "Liability",
-        "body": "The platform is provided \"as is\" without warranties. As an academic prototype it may contain errors or downtime, and to the extent permitted by law we are not liable for losses arising from its use."
+        "body": "The platform is provided \"as is\" without warranties. It may contain errors or downtime, and to the extent permitted by law we are not liable for losses arising from its use."
       },
       "changes": {
         "heading": "Changes to these terms",
-        "body": "We may update these terms as the project develops. The date at the top shows when they were last changed, and continued use after a change means you accept the updated terms."
+        "body": "We may update these terms from time to time. The date at the top shows when they were last changed, and continued use after a change means you accept the updated terms."
       }
     },
     "data": {

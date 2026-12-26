@@ -2,7 +2,7 @@ import type { TFunction } from 'i18next';
 
 // Single source of truth for the "last updated" date shown on every legal page.
 // Locale-neutral ISO format so it reads correctly in all three languages.
-export const LEGAL_LAST_UPDATED = '2026-09-27';
+export const LEGAL_LAST_UPDATED = '2026-12-26';
 
 // About us is hidden for now (2026-12-13): /legal/about answers "page not found" and
 // nothing links to it. Set to true to bring the page, footer link and sitemap entry back.
