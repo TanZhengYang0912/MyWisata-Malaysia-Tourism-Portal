@@ -24,16 +24,16 @@ function productsQuery(result: unknown) {
     ilike: vi.fn(),
     in: vi.fn(),
     or: vi.fn(),
-    order: vi.fn().mockResolvedValue(result),
+    order: vi.fn(),
     range: vi.fn(),
     select: vi.fn(),
   };
 
-  for (const method of ['contains', 'eq', 'ilike', 'in', 'or', 'range', 'select'] as const) {
+  for (const method of ['contains', 'eq', 'ilike', 'in', 'or', 'order', 'range', 'select'] as const) {
     query[method].mockReturnValue(query);
   }
 
-  return query;
+  return Object.assign(query, { then: (resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve) });
 }
 
 describe('GET /api/vendors/:vendorId/products ticket-policy schema fallback', () => {

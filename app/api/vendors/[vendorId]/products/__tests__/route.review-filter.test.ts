@@ -20,8 +20,9 @@ function chainQuery(result: unknown) {
   for (const method of ['contains', 'eq', 'in', 'or', 'range', 'select'] as const) {
     query[method].mockReturnValue(query);
   }
-  query.order.mockResolvedValue(result);
-  return query;
+  // Like a PostgREST builder, a query can be ordered again and resolves when awaited.
+  query.order.mockReturnValue(query);
+  return Object.assign(query, { then: (resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve) });
 }
 
 describe('GET /api/vendors/:vendorId/products review-state filter', () => {
