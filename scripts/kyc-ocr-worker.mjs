@@ -15,10 +15,8 @@
  *   KYC_OCR_WORKER_LEASE_SECONDS (default: 60)
  */
 import { createClient } from '@supabase/supabase-js';
-import { createRequire } from 'node:module';
 import path from 'node:path';
 
-const require = createRequire(import.meta.url);
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const bucket = process.env.KYC_STORAGE_BUCKET || 'kyc-documents';
