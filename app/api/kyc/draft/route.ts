@@ -11,6 +11,7 @@ import { guestAddressRateKey, reserveGuestRateLimit } from '@/lib/checkout/guest
 import { getRequiredKycDocumentSides, type KycDocumentType } from '@/lib/kyc/document-policy';
 import { createKycEvidenceRevision } from '@/lib/kyc/submission';
 import { extractKycPreviewFields } from '@/lib/kyc/ocr';
+import { enqueueKycOcrJob, isKycOcrQueueEnabled } from '@/lib/kyc/ocr-queue';
 import { hashICWithHmac } from '@/lib/kyc/hash';
 import { buildKycOcrSourceRevision } from '@/lib/kyc/ocr-observation';
 import { resolvePostOcrBirthPreview } from '@/lib/kyc/dob';
@@ -281,6 +282,20 @@ export async function POST(request:Request) {
   if(!row||typeof row.draft_id!=='string'){await removeOrQueue(newlyUploaded);await failOperation('draft_save_failed');return privateResponse(apiFail('DRAFT_SAVE_FAILED','Draft could not be confirmed as saved',503));}
   const draft={id:row.draft_id,version:row.version,documentType,holderName:holderName.trim(),hasFront:true,hasBack:requiredSides.includes('back'),expiresAt:row.expires_at,evidenceRevision:revision,changed:row.changed===true};
   if(intent!=='save_and_recognize'||!operationId||!leaseToken||!operationFingerprint)return privateResponse(apiOk({draft}));
+  if(isKycOcrQueueEnabled()){
+    const queued=await enqueueKycOcrJob({
+      userId:user.id,
+      draftId,
+      documentType:documentType as KycDocumentType,
+      frontPath:front.path,
+      backPath:requiredSides.includes('back')?back.path:null,
+    });
+    if('error' in queued){
+      await failOperation('ocr_enqueue_failed');
+      return privateResponse(apiFail('PREVIEW_UNAVAILABLE','Could not queue document recognition',503,{draft}));
+    }
+    return privateResponse(apiOk({draft,jobId:queued.id,status:queued.status}));
+  }
   try{
     operationSignal.throwIfAborted();
     if(!front.clean||!front.cleanSha256||!front.mimeType||requiredSides.includes('back')&&(!back.clean||!back.cleanSha256||!back.mimeType)){

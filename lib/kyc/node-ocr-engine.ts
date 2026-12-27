@@ -18,6 +18,49 @@ export type NodeKycOcrOutcome = { ok: true; fields: ExtractedKycFields; metrics:
   { ok: false; failureCode: 'configuration' | 'service_unavailable' | 'timeout' | 'invalid_response' | 'evidence_invalid'; retryable: boolean; failureStage?: NodeOcrFailureStage; failureReason?: NodeOcrFailureReason };
 let busy = false;
 let workerThreadStuck = false;
+const DEFAULT_MAX_WAIT_MS = 10000;
+const waiters: Array<() => void> = [];
+
+function resolveMaxWaiters(): number {
+  const value = Number(process.env.KYC_NODE_OCR_MAX_QUEUE_WAITERS);
+  return Number.isSafeInteger(value) && value >= 1 && value <= 10 ? value : 0;
+}
+
+function acquireSlot(): Promise<boolean> {
+  if (!busy) {
+    busy = true;
+    return Promise.resolve(true);
+  }
+  const maxWaiters = resolveMaxWaiters();
+  if (maxWaiters === 0 || waiters.length >= maxWaiters) return Promise.resolve(false);
+  return new Promise<boolean>((resolve) => {
+    let settled = false;
+    const wake = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(waitTimer);
+      resolve(true);
+    };
+    const waitTimer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      const idx = waiters.indexOf(wake);
+      if (idx !== -1) waiters.splice(idx, 1);
+      resolve(false);
+    }, DEFAULT_MAX_WAIT_MS);
+    waiters.push(wake);
+  });
+}
+
+function releaseSlot() {
+  const next = waiters.shift();
+  if (next) {
+    // Keep `busy = true` so the next queued waiter owns the slot directly.
+    next();
+    return;
+  }
+  busy = false;
+}
 const failureStages = new Set<NodeOcrFailureStage>(['message_validation', 'runtime_load', 'image_decode', 'model_manifest', 'worker_initialize',
   'worker_core_load', 'worker_wasm_initialize', 'worker_language_load', 'worker_api_initialize', 'worker_set_parameters', 'worker_error_callback',
   'recognition_front', 'recognition_back', 'passport_recovery', 'unexpected_child_error', 'child_bootstrap', 'child_no_response',
@@ -107,8 +150,12 @@ export async function extractKycFieldsInNode(input: Pick<KycOcrInput, 'documentT
     console.warn('kyc_node_ocr_failed', { failureCode: 'configuration', failureStage: 'runtime_setup' });
     return failure('configuration');
   }
-  if (busy || (executionMode === 'worker-thread' && workerThreadStuck)) return failure('service_unavailable', true);
-  busy = true;
+  if (executionMode === 'worker-thread' && workerThreadStuck) return failure('service_unavailable', true);
+  if (busy) {
+    if (!(await acquireSlot())) return failure('service_unavailable', true);
+  } else {
+    busy = true;
+  }
   let timer: ReturnType<typeof setTimeout> | undefined;
   let killTimer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -234,6 +281,6 @@ export async function extractKycFieldsInNode(input: Pick<KycOcrInput, 'documentT
   finally {
     clearTimeout(timer);
     clearTimeout(killTimer);
-    busy = false;
+    releaseSlot();
   }
 }
