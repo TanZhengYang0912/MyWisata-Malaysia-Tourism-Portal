@@ -124,8 +124,8 @@ export default function AdminKycPage() {
       {error && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
 
       <AdminMetricGrid items={[
-        { label: t("kyc.metrics.pending"), value: pendingCount ?? "—" },
-        { label: t("kyc.metrics.infoRequested"), value: infoCount ?? "—" },
+        { label: t("kyc.metrics.pending"), value: pendingCount ?? "—", active: statusFilter === "pending", onClick: () => { setStatusFilter("pending"); setPage(1); } },
+        { label: t("kyc.metrics.infoRequested"), value: infoCount ?? "—", active: statusFilter === "info_requested", onClick: () => { setStatusFilter("info_requested"); setPage(1); } },
         { label: t("kyc.metrics.verified"), value: queue?.verifiedCount ?? "—" },
         { label: t("kyc.metrics.oldest"), value: oldestPendingAt ? dateLabel(oldestPendingAt, locale) : "—" },
       ]} />

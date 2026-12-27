@@ -168,11 +168,11 @@ export default function AdminEventPromotionsPage() {
       </section>
 
       <AdminMetricGrid items={[
-        { label: t("eventPromotions.metrics.pending"), value: metric("pending") },
-        { label: t("eventPromotions.metrics.changesRequested"), value: metric("changes_requested") },
-        { label: t("eventPromotions.metrics.approved"), value: metric("approved") },
-        { label: t("eventPromotions.metrics.paid"), value: metric("paid") },
-        { label: t("eventPromotions.metrics.total"), value: metric("all") },
+        { label: t("eventPromotions.metrics.pending"), value: metric("pending"), active: statusFilter === "pending", onClick: () => { setStatusFilter("pending"); setPage(1); } },
+        { label: t("eventPromotions.metrics.changesRequested"), value: metric("changes_requested"), active: statusFilter === "changes_requested", onClick: () => { setStatusFilter("changes_requested"); setPage(1); } },
+        { label: t("eventPromotions.metrics.approved"), value: metric("approved"), active: statusFilter === "approved", onClick: () => { setStatusFilter("approved"); setPage(1); } },
+        { label: t("eventPromotions.metrics.paid"), value: metric("paid"), active: statusFilter === "paid", onClick: () => { setStatusFilter("paid"); setPage(1); } },
+        { label: t("eventPromotions.metrics.total"), value: metric("all"), active: statusFilter === "all", onClick: () => { setStatusFilter("all"); setPage(1); } },
       ]} />
 
       <AdminFilterBar>

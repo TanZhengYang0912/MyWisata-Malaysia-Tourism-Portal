@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Lock } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -153,11 +153,46 @@ export function StaffModulesPanel({ modules, permissions, groups, onSaved, onReq
     || !/^\/admin(?:\/.*)?$/.test(form.href.trim()) || form.reason.trim().length < 10
     || (!form.id && !/^[a-z][a-z0-9_]*$/.test(form.key.trim()));
 
-  return <section className="rounded-2xl border border-border bg-card p-5">
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><h2 className="font-semibold">{t("accessControl.staffModules.title")}</h2><p className="mt-1 text-sm text-muted-foreground">{t("accessControl.staffModules.help")}</p></div>
-      {form.id && <Button size="sm" variant="outline" onClick={() => { setConfirmOpen(false); setForm(EMPTY_FORM); }}>{t("accessControl.actions.cancel")}</Button>}
-    </div>
+  const sectionRef = useRef<HTMLElement>(null);
+  const [expanded, setExpanded] = useState(false);
+
+  useEffect(() => {
+    if (!form.id) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setConfirmOpen(false);
+        setForm(EMPTY_FORM);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [form.id]);
+
+  return <section ref={sectionRef} className="scroll-mt-24 rounded-2xl border border-border bg-card p-5">
+    <button
+      type="button"
+      aria-expanded={expanded}
+      onClick={() => setExpanded((open) => !open)}
+      className="flex w-full items-center justify-between gap-3 text-left"
+    >
+      <div>
+        <h2 className="font-semibold">{t("accessControl.staffModules.title")} ({modules.length})</h2>
+        <p className="mt-0.5 text-xs text-muted-foreground">{t("accessControl.staffModules.help")}</p>
+      </div>
+      <span className="shrink-0 rounded-full border border-border px-3 py-1 text-xs font-medium text-muted-foreground">
+        {t(expanded ? "accessControl.staffModules.collapse" : "accessControl.staffModules.expand")}
+      </span>
+    </button>
+    {expanded && <>
+    {form.id && (
+      <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={form.label || t("accessControl.staffModules.title")}>
+        <button type="button" aria-label={t("accessControl.actions.cancel")} onClick={() => { setConfirmOpen(false); setForm(EMPTY_FORM); }} className="fixed inset-0 bg-black/55" />
+        <aside className="relative z-10 flex h-full w-full max-w-2xl flex-col border-l border-border bg-card shadow-2xl">
+          <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
+            <h3 className="truncate font-semibold">{form.label || t("accessControl.staffModules.title")}</h3>
+            <button type="button" aria-label={t("accessControl.actions.cancel")} onClick={() => { setConfirmOpen(false); setForm(EMPTY_FORM); }} className="relative z-20 inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border text-sm text-muted-foreground transition hover:bg-muted hover:text-foreground">✕</button>
+          </div>
+          <div className="flex-1 overflow-y-auto p-5">
     {editingSystem && (
       <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200">
         <Lock size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
@@ -205,6 +240,10 @@ export function StaffModulesPanel({ modules, permissions, groups, onSaved, onReq
     )}
     <Field label={t("accessControl.forms.reason")}><textarea name="module-reason" value={form.reason} onChange={(event) => setForm({ ...form, reason: event.target.value })} className="min-h-20 w-full rounded-xl border border-border bg-background p-3 text-sm" /></Field>
     <div className="mt-4 flex justify-end"><Button disabled={saveDisabled || saving} onClick={requestSave}>{t(form.id ? "accessControl.staffModules.update" : "accessControl.staffModules.create")}</Button></div>
+          </div>
+        </aside>
+      </div>
+    )}
     <div className="mt-5 grid gap-2 md:grid-cols-2">
       {modules.map((staffModule) => (
         <article key={staffModule.id} className="rounded-xl border border-border p-3">
@@ -223,6 +262,7 @@ export function StaffModulesPanel({ modules, permissions, groups, onSaved, onReq
         </article>
       ))}
     </div>
+    </>}
     <AdminConfirmDialog
       open={confirmOpen && editingSystem}
       align="center"

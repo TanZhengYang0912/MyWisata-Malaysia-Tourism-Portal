@@ -22,13 +22,15 @@ export type VerifyOtpResult =
   | { ok: true }
   | { ok: false; code: 'otp_invalid' | 'rate_limited' | 'verification_unavailable' };
 
-export async function sendOtp(phone: string): Promise<TwilioResult> {
+export type OtpChannel = 'sms' | 'call';
+
+export async function sendOtp(phone: string, channel: OtpChannel = 'sms'): Promise<TwilioResult> {
   const { url, auth } = twilioBase();
 
   const res = await fetch(`${url}/Verifications`, {
     method: 'POST',
     headers: { Authorization: auth, 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ To: phone, Channel: 'sms' }),
+    body: new URLSearchParams({ To: phone, Channel: channel }),
   });
 
   if (res.ok) return { ok: true };

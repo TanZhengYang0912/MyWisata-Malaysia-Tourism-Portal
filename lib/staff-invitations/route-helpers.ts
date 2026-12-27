@@ -20,7 +20,7 @@ export type PreparedStaffInvitation = {
 
 export function invitationFailure(message: string) {
   if (message.includes("staff_invitation_identity_has_role") || message.includes("staff_invitation_identity_exists")) {
-    return apiFail("IDENTITY_ALREADY_IN_USE", "This email already belongs to an existing account or role", 409);
+    return apiFail("IDENTITY_ALREADY_IN_USE", "This email is already registered to an existing customer or account. Please use a separate unused email for staff.", 409);
   }
   if (message.includes("staff_invitation_pending_exists")) {
     return apiFail("INVITATION_ALREADY_PENDING", "A pending invitation already exists for this email", 409);

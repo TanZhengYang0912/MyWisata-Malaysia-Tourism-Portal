@@ -6,7 +6,12 @@ import type { WithdrawalListItem } from '@/lib/wallet/withdrawal-review';
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
+const TERMINAL_WITHDRAWAL_STATUSES = new Set(['paid', 'rejected', 'failed', 'cancelled', 'approved']);
+
 function getReviewPriority(item: WithdrawalListItem) {
+  if (TERMINAL_WITHDRAWAL_STATUSES.has(item.status)) {
+    return { labelKey: `withdrawals.status.${item.status}`, className: 'border-border bg-muted/60 text-muted-foreground', icon: Clock3 };
+  }
   if (item.status === 'overdue') return { labelKey: 'withdrawals.priority.overdue', className: 'border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-200', icon: TimerReset };
   if (item.requiresDualApproval && item.approvalCount < 2) return { labelKey: 'withdrawals.priority.waitingForSecondApprover', className: 'border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-200', icon: UsersRound };
   if (item.riskLevel === 'high') return { labelKey: 'withdrawals.priority.highRisk', className: 'border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-200', icon: AlertTriangle };

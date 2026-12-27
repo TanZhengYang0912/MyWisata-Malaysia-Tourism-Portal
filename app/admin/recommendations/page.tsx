@@ -119,10 +119,10 @@ export default function AdminRecommendationsPage() {
       />
 
       <AdminMetricGrid items={[
-        { label: t("ui.recommendations.pendingLabel"), value: data.counts.pending },
-        { label: t("ui.recommendations.reviewedLabel"), value: data.counts.reviewed },
-        { label: t("filters.approved"), value: data.counts.approved },
-        { label: t("filters.rejected"), value: data.counts.rejected },
+        { label: t("ui.recommendations.pendingLabel"), value: data.counts.pending, active: status === "pending", onClick: () => { setStatus("pending"); setPage(1); } },
+        { label: t("ui.recommendations.reviewedLabel"), value: data.counts.reviewed, active: status === "reviewed", onClick: () => { setStatus("reviewed"); setPage(1); } },
+        { label: t("filters.approved"), value: data.counts.approved, active: status === "approved", onClick: () => { setStatus("approved"); setPage(1); } },
+        { label: t("filters.rejected"), value: data.counts.rejected, active: status === "rejected", onClick: () => { setStatus("rejected"); setPage(1); } },
       ]} />
 
       {error && <div role="alert" className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div>}
@@ -132,7 +132,7 @@ export default function AdminRecommendationsPage() {
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder={t("ui.recommendations.searchPlaceholder")} className={`${adminFilterControlClassName} w-full pl-9`} />
         </label>
-        <select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }} className={adminFilterControlClassName}>
+        <select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }} aria-label={t("ui.recommendations.allStatuses")} className={adminFilterControlClassName}>
           <option value="pending">{t("ui.recommendations.pendingLabel")}</option>
           <option value="approved">{t("filters.approved")}</option>
           <option value="rejected">{t("filters.rejected")}</option>
@@ -145,11 +145,11 @@ export default function AdminRecommendationsPage() {
             <option key={reviewer.id} value={reviewer.id}>{reviewer.email ? `${reviewer.name} (${reviewer.email})` : reviewer.name}</option>
           ))}
         </select>
-        <select value={categoryId} onChange={(event) => { setCategoryId(event.target.value); setPage(1); }} className={adminFilterControlClassName}>
+        <select value={categoryId} onChange={(event) => { setCategoryId(event.target.value); setPage(1); }} aria-label={t("ui.recommendations.allCategories")} className={adminFilterControlClassName}>
           <option value="">{t("ui.recommendations.allCategories")}</option>
           {data.facets.categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
         </select>
-        <select value={state} onChange={(event) => { setState(event.target.value); setPage(1); }} className={adminFilterControlClassName}>
+        <select value={state} onChange={(event) => { setState(event.target.value); setPage(1); }} aria-label={t("ui.recommendations.allStates")} className={adminFilterControlClassName}>
           <option value="">{t("ui.recommendations.allStates")}</option>
           {data.facets.states.map((stateName) => <option key={stateName} value={stateName}>{stateName}</option>)}
         </select>
@@ -174,9 +174,9 @@ export default function AdminRecommendationsPage() {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-semibold text-foreground">{r.name}</p><StatusBadge status={r.status} />
-                    {r.slaState !== "within_sla" && <span className="rounded-full border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-200">{t(`ui.recommendations.sla.${r.slaState}`, { hours: r.ageHours })}</span>}
+                    {r.status === "pending" && r.slaState !== "within_sla" && <span className="rounded-full border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-200">{t(`ui.recommendations.sla.${r.slaState}`, { hours: r.ageHours })}</span>}
                   </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span>{t("ui.recommendations.contributorLine", { category: r.category, state: r.state, author: r.author.name })}</span><VerifiedContributorBadge verified={r.author.isVerifiedContributor} /></div>
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span>{t("ui.recommendations.contributorLine", { category: r.category, state: r.state || "—", author: r.author.name })}</span><VerifiedContributorBadge verified={r.author.isVerifiedContributor} /></div>
                   {r.reviewer ? (
                     <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
                       <span className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-medium ${r.status === "approved" ? "border-primary/30 bg-primary/10 text-primary" : r.status === "rejected" ? "border-destructive/30 bg-destructive/10 text-destructive" : "border-border bg-muted text-muted-foreground"}`}>

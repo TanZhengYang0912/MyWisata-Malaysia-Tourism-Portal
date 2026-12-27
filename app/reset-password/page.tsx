@@ -48,13 +48,17 @@ export default function ResetPasswordPage() {
     const { error: updateError } = await supabase.auth.updateUser({ password });
     if (updateError) {
       setBusy(false);
-      setError(t("passwordReset.updateError"));
+      const samePassword = updateError.code === "same_password" || /different from the old password/i.test(updateError.message);
+      setError(samePassword
+        ? t("passwordReset.samePasswordError")
+        : t("passwordReset.updateError"));
       return;
     }
     await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
     setBusy(false);
     setMessage(t("passwordReset.updated"));
-    timerRef.current = window.setTimeout(() => router.replace("/login"), 900);
+    const returnTo = new URLSearchParams(window.location.search).get("from") === "staff" ? "/staff-login" : "/login";
+    timerRef.current = window.setTimeout(() => router.replace(returnTo), 900);
   }
 
   return (

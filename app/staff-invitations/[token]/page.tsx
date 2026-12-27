@@ -3,18 +3,19 @@
 import { resolveAppLocale } from "@/lib/i18n/locale";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { CheckCircle2, Eye, EyeOff, Globe, LockKeyhole, Mail, ShieldCheck } from "lucide-react";
+import { CheckCircle2, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { useAuth } from "@/components/providers/auth";
 import { AppearanceControl } from "@/components/shared/appearance-control";
+import { MyLawatanLogo } from "@/components/shared/mylawatan-logo";
+import { useResendCooldown } from "@/hooks/use-resend-cooldown";
 import { LanguageSwitcher } from "@/components/shared/language-switcher";
 import { HumanVerification, useHumanVerification } from "@/components/shared/human-verification";
 import { PasswordStrengthMeter } from "@/components/shared/password-strength-meter";
 import { Button } from "@/components/ui/button";
 import { startGoogleSignIn } from "@/lib/auth/google-sign-in";
-import { validatePassword } from "@/lib/auth/password-policy";
-import { BRAND_NAME } from "@/lib/i18n/invariant-tokens";
+import { generateStrongPassword, validatePassword } from "@/lib/auth/password-policy";
 import { createClient } from "@/lib/supabase/client";
 import { requestErrorMessage } from "@/lib/request-error-message";
 
@@ -36,7 +37,10 @@ export default function StaffInvitationPage() {
   const [sessionEmail, setSessionEmail] = useState("");
   const [mode, setMode] = useState<"sign_in" | "register">("register");
   const [fullName, setFullName] = useState("");
-  const [password, setPassword] = useState("");
+  const [password, setPassword] = useState(() => generateStrongPassword());
+  const [verificationCode, setVerificationCode] = useState("");
+  const [showOtpBox, setShowOtpBox] = useState(false);
+  const resendCooldown = useResendCooldown(60);
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const human = useHumanVerification("invitation_auth");
@@ -96,6 +100,8 @@ export default function StaffInvitationPage() {
     setBusy(false);
     if (result.error) { setError(result.error.code === "captcha_failed" ? t("humanVerification.invalid") : result.error.message); return; }
     if (!result.data.session || !result.data.user?.email_confirmed_at) {
+      setShowOtpBox(true);
+      resendCooldown.start();
       setMessage(t("staffInvitation.verificationSent"));
       return;
     }
@@ -104,7 +110,33 @@ export default function StaffInvitationPage() {
     if (mode === "sign_in") router.refresh();
   }
 
-  async function continueWithGoogle() {
+  async function verifyEmailCode(event: FormEvent) {
+    event.preventDefault();
+    if (!invitation || busy) return;
+    const code = verificationCode.trim();
+    if (!/^\d{6}$/.test(code)) {
+      setError(t("passwordReset.invalidCode"));
+      return;
+    }
+    setBusy(true); setError(""); setMessage("");
+    const { data, error: verifyError } = await supabase.auth.verifyOtp({
+      email: invitation.email,
+      token: code,
+      type: "signup",
+    });
+    setBusy(false);
+    if (verifyError) {
+      setError(verifyError.message);
+      return;
+    }
+    setShowOtpBox(false);
+    setVerificationCode("");
+    setSessionEmail(data.user?.email?.trim().toLowerCase() ?? invitation.email.toLowerCase());
+    setMessage(t("staffInvitation.signedInReview"));
+    router.refresh();
+  }
+
+  async function _continueWithGoogle() {
     const captchaToken = human.takeToken();
     if (!captchaToken) { setError(t("humanVerification.required")); return; }
     setBusy(true); setError("");
@@ -113,7 +145,7 @@ export default function StaffInvitationPage() {
   }
 
   async function resendVerification() {
-    if (!invitation || busy) return;
+    if (!invitation || busy || resendCooldown.isCoolingDown) return;
     const captchaToken = human.takeToken();
     if (!captchaToken) { setError(t("humanVerification.required")); return; }
     setBusy(true); setError("");
@@ -124,7 +156,10 @@ export default function StaffInvitationPage() {
     });
     setBusy(false);
     if (resendError) setError(resendError.code === "captcha_failed" ? t("humanVerification.invalid") : resendError.message);
-    else setMessage(t("staffInvitation.verificationResent"));
+    else {
+      resendCooldown.start();
+      setMessage(t("staffInvitation.verificationResent"));
+    }
   }
 
   async function switchAccount() {
@@ -164,7 +199,7 @@ export default function StaffInvitationPage() {
     <main className="flex min-h-screen items-center justify-center bg-background px-4 py-10">
       <section className="w-full max-w-xl overflow-hidden rounded-3xl border border-border bg-card shadow-xl">
         <header className="bg-primary px-6 py-8 text-primary-foreground sm:px-9">
-          <div className="flex items-center gap-2 text-sm font-bold"><span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/15"><Globe size={16} /></span>{BRAND_NAME}</div>
+          <MyLawatanLogo />
           <p className="mt-8 text-xs font-bold uppercase tracking-[0.2em] text-amber-300">{t("staffInvitation.eyebrow")}</p>
           <h1 className="mt-2 text-3xl font-black">{t("staffInvitation.title")}</h1>
           <p className="mt-3 text-sm leading-6 text-white/75">{t("staffInvitation.description")}</p>
@@ -200,9 +235,28 @@ export default function StaffInvitationPage() {
                 {mode === "register" && <PasswordStrengthMeter password={password} labels={{ label: t("passwordStrength.label"), empty: t("passwordStrength.empty"), weak: t("passwordStrength.weak"), medium: t("passwordStrength.medium"), strong: t("passwordStrength.strong") }} />}
                 <Button type="submit" disabled={busy} className="w-full">{busy ? t("staffInvitation.waiting") : mode === "register" ? t("staffInvitation.register") : t("staffInvitation.signIn")}</Button>
               </form>
-              <div className="flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border" />{t("actions.or")}<span className="h-px flex-1 bg-border" /></div>
-              <Button type="button" variant="outline" className="w-full" disabled={busy} onClick={continueWithGoogle}>{t("actions.continueWithGoogle")}</Button>
-              <button type="button" onClick={resendVerification} disabled={busy} className="w-full text-sm font-semibold text-primary">{t("staffInvitation.resendVerification")}</button>
+              {showOtpBox && (
+                <form onSubmit={verifyEmailCode} className="space-y-3 rounded-2xl border border-primary/30 bg-primary/5 p-4">
+                  <label className="block text-sm font-medium text-foreground">{t("fields.verificationCode")}</label>
+                  <input
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={verificationCode}
+                    onChange={(event) => setVerificationCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                    placeholder="123456"
+                    className="h-11 w-full rounded-xl border border-border bg-background px-3 text-center font-mono text-lg tracking-[0.35em]"
+                  />
+                  <Button type="submit" disabled={busy || verificationCode.length !== 6} className="w-full">{t("passwordReset.verifyCode")}</Button>
+                </form>
+              )}
+              <div className="flex items-center justify-center gap-4 text-sm">
+                <button type="button" onClick={() => setShowOtpBox((open) => !open)} className="font-semibold text-primary hover:underline">
+                  {t(showOtpBox ? "actions.backToSignIn" : "passwordReset.verifyCode")}
+                </button>
+                <button type="button" onClick={resendVerification} disabled={busy || resendCooldown.isCoolingDown} className="font-semibold text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-50">
+                  {resendCooldown.isCoolingDown ? t("staffInvitation.resendIn", { time: resendCooldown.formatted }) : t("staffInvitation.resendVerification")}
+                </button>
+              </div>
             </div>}
         </div>
       </section>

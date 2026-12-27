@@ -86,10 +86,10 @@ export default function EventRegistrationsPage() {
       {error && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
 
       <AdminMetricGrid items={[
-        { label: t("eventRegistrations.metrics.pending"), value: counts.pending ?? 0 },
-        { label: t("eventRegistrations.metrics.changesRequested"), value: counts.changes_requested ?? 0 },
-        { label: t("eventRegistrations.metrics.approved"), value: counts.approved ?? 0 },
-        { label: t("eventRegistrations.metrics.total"), value: counts.all ?? 0 },
+        { label: t("eventRegistrations.metrics.pending"), value: counts.pending ?? 0, active: statusFilter === "pending", onClick: () => { setStatusFilter("pending"); setPage(1); } },
+        { label: t("eventRegistrations.metrics.changesRequested"), value: counts.changes_requested ?? 0, active: statusFilter === "changes_requested", onClick: () => { setStatusFilter("changes_requested"); setPage(1); } },
+        { label: t("eventRegistrations.metrics.approved"), value: counts.approved ?? 0, active: statusFilter === "approved", onClick: () => { setStatusFilter("approved"); setPage(1); } },
+        { label: t("eventRegistrations.metrics.total"), value: counts.all ?? 0, active: statusFilter === "all", onClick: () => { setStatusFilter("all"); setPage(1); } },
       ]} />
 
       <AdminFilterBar>

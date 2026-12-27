@@ -62,8 +62,15 @@ function LoginContent() {
   const demoRequestGeneration = useRef(0);
   const [demoDrawerOpen, setDemoDrawerOpen] = useState(false);
   const [roleFilter, setRoleFilter] = useState<Role | null>(null);
+  const isStaffReset = searchParams.get("from") === "staff";
   const [mode, setMode] = useState<AuthMode>(() =>
-    searchParams.get("mode") === "signup" ? "signup" : "signin",
+    searchParams.get("mode") === "signup"
+      ? "signup"
+      : searchParams.get("mode") === "forgot"
+        ? "forgot"
+        : searchParams.get("mode") === "recover"
+          ? "recover"
+          : "signin",
   );
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -347,7 +354,7 @@ function LoginContent() {
       setError(tAuth("passwordReset.invalidCode"));
       return;
     }
-    router.push("/reset-password");
+    router.push(isStaffReset ? "/reset-password?from=staff" : "/reset-password");
     router.refresh();
   }
 

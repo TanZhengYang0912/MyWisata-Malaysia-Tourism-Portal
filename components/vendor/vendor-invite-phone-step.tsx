@@ -36,7 +36,7 @@ export function VendorInviteOtpDigits({ digits, disabled, onChange }: VendorInvi
   }
 
   return (
-    <div className="flex gap-2" aria-label={t('invite.phone.codeLabel')}>
+    <div className="grid grid-cols-6 gap-2.5" aria-label={t('invite.phone.codeLabel')}>
       {Array.from({ length: 6 }, (_, index) => (
         <input
           key={index}
@@ -49,7 +49,7 @@ export function VendorInviteOtpDigits({ digits, disabled, onChange }: VendorInvi
           autoComplete={index === 0 ? 'one-time-code' : 'off'}
           maxLength={1}
           aria-label={t('invite.phone.otpDigit', { index: index + 1 })}
-          className="h-12 w-11 rounded-xl border border-border bg-background text-center text-lg font-semibold text-foreground outline-none focus:border-primary focus:ring-4 focus:ring-primary/10 disabled:opacity-60"
+          className="h-12 w-full rounded-xl border border-border bg-background text-center text-lg font-semibold text-foreground outline-none focus:border-primary focus:ring-4 focus:ring-primary/10 disabled:opacity-60"
         />
       ))}
     </div>
@@ -130,14 +130,14 @@ export function VendorInvitePhoneStep({
     if (useForOutlet) onUpdateContactPhone(resolveOutletContactPhone(true, value, previousOutletContactRef.current));
   }
 
-  async function sendOtp() {
+  async function sendOtp(channel: 'sms' | 'call' = 'sms') {
     if (mobileVerified || phoneBusy || resendSeconds > 0) return;
     const captchaToken = human.takeToken();
     if (!captchaToken) { setPhoneError(tAuth('humanVerification.required')); return; }
     setPhoneBusy(true);
     setPhoneError(null);
     try {
-      const result = await requestPhoneOtp(fetch, personalMobile, captchaToken);
+      const result = await requestPhoneOtp(fetch, personalMobile, captchaToken, channel);
       if (!result.ok) {
         setPhoneError(phoneOtpError(t, 'send', result.code, result.status));
         return;
@@ -218,7 +218,8 @@ export function VendorInvitePhoneStep({
             />
             <div className="flex flex-wrap items-center gap-4">
               <button type="button" onClick={() => void verifyOtp()} disabled={phoneBusy || otpDigits.some((digit) => !digit)} className="cursor-pointer rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50">{t('invite.phone.verifyOtp')}</button>
-              <button type="button" onClick={() => void sendOtp()} disabled={phoneBusy || resendSeconds > 0} className="cursor-pointer text-sm font-semibold text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-50">{resendLabel()}</button>
+              <button type="button" onClick={() => void sendOtp('sms')} disabled={phoneBusy || resendSeconds > 0} className="cursor-pointer text-sm font-semibold text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-50">{resendLabel()}</button>
+              <button type="button" onClick={() => void sendOtp('call')} disabled={phoneBusy || resendSeconds > 0} className="cursor-pointer text-sm font-semibold text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-50">{t('invite.phone.getCall')}</button>
             </div>
           </div>
         )}

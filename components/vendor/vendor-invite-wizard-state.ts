@@ -7,6 +7,7 @@ export type VendorInviteStep = 'account' | 'details' | 'verify';
 export type VendorInviteDraft = {
   businessName: string;
   legalBusinessName: string;
+  ownerFullName?: string;
   description: string;
   categoryId: string;
   outletName: string;
@@ -37,6 +38,7 @@ export function draftFromVendorInvitePreview(preview: VendorInvitePreview): Vend
   return {
     businessName: preview.prefill.businessName,
     legalBusinessName: preview.prefill.legalBusinessName,
+    ownerFullName: '',
     description: preview.prefill.description,
     categoryId: preview.prefill.categoryId,
     outletName: preview.prefill.outletName,

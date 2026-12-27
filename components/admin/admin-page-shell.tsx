@@ -19,6 +19,8 @@ export type AdminMetric = {
   value: ReactNode;
   detail?: ReactNode;
   tone?: string;
+  onClick?: () => void;
+  active?: boolean;
 };
 
 type AdminMetricGridProps = {
@@ -51,13 +53,34 @@ export function AdminMetricGrid({ items }: AdminMetricGridProps) {
 
   return (
     <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-      {items.map((item, index) => (
-        <div key={`${String(item.label)}-${index}`} className="min-w-0 rounded-2xl border border-border bg-card px-3 py-3.5 sm:px-4">
-          <p className="break-words text-xs font-semibold text-muted-foreground">{item.label}</p>
-          <p className={`mt-1.5 break-words text-2xl font-bold tracking-[-0.04em] ${item.tone ?? "text-foreground"}`}>{item.value}</p>
-          {item.detail && <p className="mt-0.5 break-words text-xs font-medium text-muted-foreground">{item.detail}</p>}
-        </div>
-      ))}
+      {items.map((item, index) => {
+        const key = `${String(item.label)}-${index}`;
+        const content = (
+          <>
+            <p className="break-words text-xs font-semibold text-muted-foreground">{item.label}</p>
+            <p className={`mt-1.5 break-words text-2xl font-bold tracking-[-0.04em] ${item.tone ?? "text-foreground"}`}>{item.value}</p>
+            {item.detail && <p className="mt-0.5 break-words text-xs font-medium text-muted-foreground">{item.detail}</p>}
+          </>
+        );
+        if (item.onClick) {
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={item.onClick}
+              aria-pressed={item.active}
+              className={`min-w-0 cursor-pointer rounded-2xl border px-3 py-3.5 text-left transition sm:px-4 ${item.active ? "border-primary bg-primary/5 ring-1 ring-primary/30" : "border-border bg-card hover:border-primary/40 hover:bg-muted/30"}`}
+            >
+              {content}
+            </button>
+          );
+        }
+        return (
+          <div key={key} className="min-w-0 rounded-2xl border border-border bg-card px-3 py-3.5 sm:px-4">
+            {content}
+          </div>
+        );
+      })}
     </section>
   );
 }

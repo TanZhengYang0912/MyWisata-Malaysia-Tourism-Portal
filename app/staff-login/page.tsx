@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Suspense, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
@@ -66,6 +67,9 @@ function StaffLogin() {
       <button type="button" onClick={() => switchMode(setup ? "sign_in" : "setup")} className="mt-4 w-full text-center text-sm font-semibold text-primary hover:underline">
         {t(setup ? "staffLogin.backToSignIn" : "staffLogin.setupLink")}
       </button>
+      <Link href="/login?mode=forgot&from=staff" className="mt-2 block w-full text-center text-sm font-medium text-muted-foreground hover:text-primary hover:underline">
+        {t("passwordReset.forgotPassword")}
+      </Link>
     </AuthPageShell>
   );
 }

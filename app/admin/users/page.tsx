@@ -115,10 +115,10 @@ export default function AdminUsersPage() {
     />
 
     <AdminMetricGrid items={[
-      { label: t("ui.users.stats.total"), value: result.total },
-      { label: t("ui.users.stats.pendingKyc"), value: pageStats.pendingKyc },
+      { label: t("ui.users.stats.total"), value: result.total, active: !filters.kycStatus && !filters.status, onClick: resetFilters },
+      { label: t("ui.users.stats.pendingKyc"), value: pageStats.pendingKyc, active: filters.kycStatus === "pending", onClick: () => changeFilter("kycStatus", filters.kycStatus === "pending" ? null : "pending") },
       { label: t("ui.users.stats.incomplete"), value: pageStats.incomplete },
-      { label: t("ui.users.stats.attention"), value: pageStats.restricted },
+      { label: t("ui.users.stats.attention"), value: pageStats.restricted, active: filters.status === "suspended", onClick: () => changeFilter("status", filters.status === "suspended" ? null : "suspended") },
     ]} />
 
     <AdminFilterBar>
