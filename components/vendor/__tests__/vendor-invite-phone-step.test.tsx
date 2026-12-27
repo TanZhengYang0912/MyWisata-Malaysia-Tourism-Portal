@@ -157,7 +157,7 @@ describe('vendor invite phone and claim executable state', () => {
     expect(fetcher).toHaveBeenCalledWith('/api/phone/send-otp', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone: '+60123456789', captchaToken: 'valid-proof' }),
+      body: JSON.stringify({ phone: '+60123456789', captchaToken: 'valid-proof', channel: 'sms' }),
     });
   });
 
