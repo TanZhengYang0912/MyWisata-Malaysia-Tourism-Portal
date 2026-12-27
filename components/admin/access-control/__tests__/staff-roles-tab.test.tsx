@@ -28,6 +28,9 @@ vi.mock("lucide-react", () => ({
 vi.mock("@/components/ui/button", () => ({
   Button: (props: React.ComponentProps<"button">) => <button {...props} />,
 }));
+vi.mock("@/components/providers/action-feedback", () => ({
+  useActionFeedback: () => ({ showFeedback: vi.fn() }),
+}));
 vi.mock("@/components/providers/app-dialog", () => ({
   useAppDialog: () => ({
     prompt: vi.fn().mockResolvedValue(null),
