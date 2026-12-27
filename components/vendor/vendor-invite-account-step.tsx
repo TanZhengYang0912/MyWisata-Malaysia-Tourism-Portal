@@ -98,7 +98,7 @@ export function VendorInviteAccountStep({ token, account, onContinue, onReload }
     }
   }
 
-  async function continueWithGoogle() {
+  async function _continueWithGoogle() {
     if (busy) return;
     const captchaToken = human.takeToken();
     if (!captchaToken) { setError(tAuth('humanVerification.required')); return; }
@@ -187,8 +187,6 @@ export function VendorInviteAccountStep({ token, account, onContinue, onReload }
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <HumanVerification {...human} />
       <button type="button" onClick={() => void sendCode()} disabled={busy || resendSeconds > 0} className="w-full cursor-pointer rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50">{busyAction === 'send' ? t('invite.account.sending') : resendSeconds > 0 ? resendLabel() : t('invite.account.sendCode')}</button>
-      <div className="flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border" />{t('invite.account.or')}<span className="h-px flex-1 bg-border" /></div>
-      <button type="button" onClick={() => void continueWithGoogle()} disabled={busy} className="w-full cursor-pointer rounded-xl border border-border bg-background px-4 py-3 text-sm font-semibold text-foreground transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50">{t('invite.actions.continueWithGoogle')}</button>
     </section>
   );
 }

@@ -300,8 +300,8 @@ export default function AdminChatReportsPage() {
       <AdminHubTabs />
 
       <AdminMetricGrid items={[
-        { label: t("chatReports.tabs.pending"), value: openCount },
-        { label: t("chatReports.tabs.resolved"), value: closedCount },
+        { label: t("chatReports.tabs.pending"), value: openCount, active: statusTab === "open", onClick: () => setStatusTab("open") },
+        { label: t("chatReports.tabs.resolved"), value: closedCount, active: statusTab === "closed", onClick: () => setStatusTab("closed") },
       ]} />
 
       {archiveDays !== null && (

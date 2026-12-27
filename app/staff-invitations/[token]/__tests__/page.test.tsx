@@ -43,7 +43,7 @@ describe("staff invitation acceptance page", () => {
   });
 
   it("lets invitees reveal or hide the password while creating their staff account", () => {
-    expect(source).toContain('import { CheckCircle2, Eye, EyeOff, Globe, LockKeyhole, Mail, ShieldCheck } from "lucide-react"');
+    expect(source).toContain('import { CheckCircle2, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck } from "lucide-react"');
     expect(source).toContain('type={showPassword ? "text" : "password"}');
     expect(source).toContain('aria-label={t(showPassword ? "signIn.hidePassword" : "signIn.showPassword")}');
   });

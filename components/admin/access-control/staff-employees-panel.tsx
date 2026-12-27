@@ -23,6 +23,7 @@ export function StaffEmployeesPanel({ generation, permissions, onMutation, onCha
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [access, setAccess] = useState<StaffEmployeeAccess | null>(null);
+  const [permQuery, setPermQuery] = useState("");
   const [pending, setPending] = useState<PendingRevoke | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -106,13 +107,38 @@ export function StaffEmployeesPanel({ generation, permissions, onMutation, onCha
     } finally { setBusy(false); }
   }
   const permissionLabel = (key: string) => permissions.find((permission) => permission.key === key)?.description ?? key;
-  function sources(value: StaffEmployeeAccess) {
+  function sources(value: StaffEmployeeAccess, filterQuery = "") {
     const grouped = new Map<string, string[]>();
     for (const source of value.sources) {
-      const name = source.sourceType === "assignment" ? source.sourceName : `${t("accessControl.staffEmployees.legacySource")}: ${t(`roles.${source.sourceName}`)}`;
-      grouped.set(source.permissionKey, [...(grouped.get(source.permissionKey) ?? []), name]);
+      if (source.sourceType === "assignment") {
+        grouped.set(source.permissionKey, [...(grouped.get(source.permissionKey) ?? []), source.sourceName]);
+      } else if (!grouped.has(source.permissionKey)) {
+        grouped.set(source.permissionKey, []);
+      }
     }
-    return grouped.size === 0 ? <p>{t("accessControl.staffEmployees.noPermissions")}</p> : <ul className="space-y-2">{[...grouped].map(([key, names]) => <li key={key}><span className="font-medium">{permissionLabel(key)}</span><ul className="mt-1 space-y-1 text-xs text-muted-foreground">{names.map((name, index) => <li key={`${key}-${index}`}>{name}</li>)}</ul></li>)}</ul>;
+    const q = filterQuery.trim().toLowerCase();
+    const entries = [...grouped].filter(([key, names]) => {
+      if (!q) return true;
+      return permissionLabel(key).toLowerCase().includes(q) || names.some((n) => n.toLowerCase().includes(q));
+    });
+    return entries.length === 0
+      ? <p className="text-sm text-muted-foreground">{t("accessControl.staffEmployees.noPermissions")}</p>
+      : (
+        <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+          {entries.map(([key, names]) => (
+            <li key={key} className="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-muted/30">
+              <span className="min-w-0 text-foreground">{permissionLabel(key)}</span>
+              {names.length > 0 && (
+                <span className="flex shrink-0 flex-wrap justify-end gap-1">
+                  {names.map((name, index) => (
+                    <span key={`${key}-${index}`} className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">{name}</span>
+                  ))}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      );
   }
 
   return <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
@@ -128,7 +154,35 @@ export function StaffEmployeesPanel({ generation, permissions, onMutation, onCha
     <ul className="divide-y divide-border">{result.items.map((employee) => <li key={employee.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><p className="font-medium">{employee.name}</p><p className="text-xs text-muted-foreground">{employee.email}</p><p className="text-xs text-muted-foreground">{t(`accessControl.staffEmployees.statuses.${employee.status}`)}</p></div><Button size="sm" variant="outline" disabled={busy} onClick={() => void viewEmployee(employee.id)}>{t("accessControl.staffEmployees.viewAccess")}</Button></li>)}</ul>
     {!loading && result.items.length === 0 && <p className="text-sm text-muted-foreground">{t("accessControl.staffEmployees.empty")}</p>}
     <Pagination currentPage={result.page} totalPages={result.totalPages} totalItems={result.total} pageSize={result.pageSize} onPageChange={setPage} disabled={loading} className="mt-0" />
-    {access && <div className="space-y-3 rounded-xl border border-border p-4"><div><h3 className="font-semibold">{access.name}</h3><p className="text-sm font-medium">{t("accessControl.staffEmployees.currentAccess")}</p></div><div className="space-y-1 text-xs text-muted-foreground"><p>{access.email}</p><div className="flex flex-wrap gap-x-3 gap-y-1">{access.coarseRoles.map((role) => <span key={role}>{t(`roles.${role}`)}</span>)}</div></div>{sources(access)}<h4 className="font-medium">{t("accessControl.staffEmployees.assignments")}</h4><ul className="space-y-2">{access.assignments.map((assignment) => <li key={assignment.id} className="flex items-center justify-between gap-3 rounded-lg bg-muted/30 p-3 text-sm"><span>{assignment.roleName}{!assignment.isActive && <span className="ml-2 text-muted-foreground">{t("accessControl.staffEmployees.inactiveRole")}</span>}</span><Button size="sm" variant="danger" disabled={busy || assignment.isSystem} onClick={() => void previewRevoke(assignment)}><UserMinus />{t("accessControl.staffEmployees.revoke")}</Button></li>)}</ul><p className="text-xs text-muted-foreground">{t("accessControl.staffEmployees.legacyHelp")}</p></div>}
+    {access && (
+      <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={access.name}>
+        <button type="button" aria-label={t("accessControl.actions.cancel")} onClick={() => setAccess(null)} className="fixed inset-0 bg-black/55" />
+        <aside className="relative z-10 flex h-full w-full max-w-md flex-col border-l border-border bg-card shadow-2xl">
+          <div className="flex items-start justify-between gap-3 border-b border-border p-5">
+            <div className="min-w-0">
+              <h3 className="truncate text-base font-semibold text-foreground">{access.name}</h3>
+              <p className="mt-0.5 truncate text-xs text-muted-foreground">{access.email}</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {access.coarseRoles.map((role) => (
+                  <span key={role} className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary">{t(`roles.${role}`)}</span>
+                ))}
+              </div>
+            </div>
+            <button type="button" aria-label={t("accessControl.actions.cancel")} onClick={() => { setAccess(null); setPermQuery(""); }} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border text-sm text-muted-foreground transition hover:bg-muted hover:text-foreground">✕</button>
+          </div>
+          <div className="border-b border-border px-5 py-3">
+            <input value={permQuery} onChange={(event) => setPermQuery(event.target.value)} placeholder={t("accessControl.staffEmployees.search")} className={`${adminFilterControlClassName} h-9 w-full text-xs`} />
+          </div>
+          <div className="flex-1 space-y-4 overflow-y-auto p-5">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("accessControl.staffEmployees.currentAccess")}</p>
+            {sources(access, permQuery)}
+            <h4 className="pt-2 text-sm font-medium">{t("accessControl.staffEmployees.assignments")}</h4>
+            <ul className="space-y-2">{access.assignments.map((assignment) => <li key={assignment.id} className="flex items-center justify-between gap-3 rounded-lg bg-muted/30 p-3 text-sm"><span>{assignment.roleName}{!assignment.isActive && <span className="ml-2 text-muted-foreground">{t("accessControl.staffEmployees.inactiveRole")}</span>}</span><Button size="sm" variant="danger" disabled={busy || assignment.isSystem} onClick={() => void previewRevoke(assignment)}><UserMinus />{t("accessControl.staffEmployees.revoke")}</Button></li>)}</ul>
+            <p className="text-xs text-muted-foreground">{t("accessControl.staffEmployees.legacyHelp")}</p>
+          </div>
+        </aside>
+      </div>
+    )}
     {pending && <div className="space-y-3 rounded-xl border border-destructive/30 p-4"><div><h3 className="font-semibold">{pending.employeeName}</h3><p className="text-sm">{pending.assignment.roleName}</p></div><p className="text-sm">{t("accessControl.staffEmployees.remainingAccess")}</p>{sources(pending.remaining)}<p className="text-xs text-muted-foreground">{t("accessControl.staffEmployees.preserveHistory")}</p><label className="block text-sm">{t("accessControl.forms.reason")}<textarea aria-label={t("accessControl.staffEmployees.revokeReason")} value={pending.reason} maxLength={500} onChange={(event) => setPending({ ...pending, reason: event.target.value })} className="mt-2 min-h-20 w-full rounded-xl border border-border bg-background p-3" /></label><div className="flex justify-end gap-2"><Button variant="outline" disabled={busy} onClick={() => { setPending(null); setConfirmOpen(false); }}>{t("accessControl.actions.cancel")}</Button><Button disabled={busy || pending.reason.trim().length < 10} onClick={() => setConfirmOpen(true)}>{t("accessControl.actions.reviewChange")}</Button></div></div>}
     <AdminConfirmDialog open={confirmOpen && Boolean(pending)} title={t("accessControl.staffEmployees.confirmTitle")} titleIsTranslated confirmLabel="accessControl.staffEmployees.revoke" confirmVariant="destructive" confirmationPhrase="CONFIRM" confirmationResetKey={JSON.stringify(pending)} busy={busy} onCancel={() => setConfirmOpen(false)} onConfirm={() => void revoke()} description={pending ? <div className="space-y-3"><p>{pending.employeeName}</p><p>{pending.assignment.roleName}</p><p>{pending.reason.trim()}</p><p>{t("accessControl.staffEmployees.remainingAccess")}</p>{sources(pending.remaining)}<p>{t("accessControl.staffEmployees.preserveHistory")}</p></div> : ""} />
   </section>;

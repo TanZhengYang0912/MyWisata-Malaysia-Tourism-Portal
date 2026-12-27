@@ -67,8 +67,12 @@ export function VendorInviteDetailsStep({ preview, draft, update, onContinue }: 
             <textarea required value={draft.businessAddress} onChange={(event) => update('businessAddress', event.target.value)} rows={3} className={inputClass} />
           </label>
           <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block text-sm font-semibold text-foreground">{t('invite.fields.ownerFullName')}
+              <input required value={draft.ownerFullName ?? ''} onChange={(event) => update('ownerFullName', event.target.value)} placeholder={t('invite.fields.ownerFullNamePlaceholder')} className={inputClass} />
+            </label>
             <label className="block text-sm font-semibold text-foreground">{t('invite.fields.contactEmail')}
               <input required type="email" value={draft.contactEmail} onChange={(event) => update('contactEmail', event.target.value)} className={inputClass} />
+              <span className="mt-1 block text-xs font-normal text-muted-foreground">{t('invite.fields.contactEmailHint')}</span>
             </label>
             <label className="block text-sm font-semibold text-foreground">{t('invite.fields.businessPhoneOptional')}
               <input value={draft.contactPhone} onChange={(event) => update('contactPhone', event.target.value)} className={inputClass} />

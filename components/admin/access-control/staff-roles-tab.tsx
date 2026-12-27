@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { AdminConfirmDialog } from "@/components/admin/confirm-dialog";
 import { useAppDialog } from "@/components/providers/app-dialog";
+import { useActionFeedback } from "@/components/providers/action-feedback";
 import { adminFilterControlClassName } from "@/components/admin/filter-bar";
 import type {
   ApiEnvelope,
@@ -70,6 +71,7 @@ export function StaffRolesTab({ onMutation = () => undefined }: { onViewAudit?: 
   const { requestStepUp, stepUpDialog } = useStaffStepUp();
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : "en";
   const { prompt } = useAppDialog();
+  const { showFeedback } = useActionFeedback();
   const [roles, setRoles] = useState<StaffRoleRecord[]>([]);
   const [assignments, setAssignments] = useState<StaffRoleAssignmentRecord[]>([]);
   const [employeeGeneration, setEmployeeGeneration] = useState(0);
@@ -94,6 +96,10 @@ export function StaffRolesTab({ onMutation = () => undefined }: { onViewAudit?: 
   const [invitationRoleId, setInvitationRoleId] = useState("");
   const [invitationReason, setInvitationReason] = useState("");
   const [inviteConfirmOpen, setInviteConfirmOpen] = useState(false);
+  const [subView, setSubView] = useState<"roles" | "employees" | "invites">("roles");
+  const [roleSearch, setRoleSearch] = useState("");
+  const [roleKind, setRoleKind] = useState<"all" | "custom" | "system">("all");
+  const [rolePage, setRolePage] = useState(1);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [assignmentConfirmOpen, setAssignmentConfirmOpen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -286,10 +292,12 @@ export function StaffRolesTab({ onMutation = () => undefined }: { onViewAudit?: 
       if (!response.ok || !body.data) {
         throw new Error(errorMessage(body, t("accessControl.errors.assignStaffRole")));
       }
-      onMutation(body.data, t("accessControl.feedback.staffRoleGranted", {
+      const successMessage = t("accessControl.feedback.staffRoleGranted", {
         employee: grantedStaff.name,
         role: grantedRole.name,
-      }));
+      });
+      onMutation(body.data, successMessage);
+      showFeedback("success", successMessage);
       setStaffSearch("");
       setStaffCandidates([]);
       setStaffSearchAttempted(false);
@@ -389,6 +397,39 @@ export function StaffRolesTab({ onMutation = () => undefined }: { onViewAudit?: 
     }
   }
 
+  useEffect(() => {
+    const search = staffSearch.trim();
+    if (!search || selectedStaff) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setSearchingStaff(true);
+      setStaffSearchAttempted(false);
+      try {
+        const query = new URLSearchParams({ search });
+        const response = await fetch(`/api/admin/access-control/staff-candidates?${query.toString()}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const body = await response.json() as ApiEnvelope<CandidatesPayload>;
+        if (!response.ok || !body.data) {
+          throw new Error(errorMessage(body, t("accessControl.errors.loadStaffCandidates")));
+        }
+        setStaffCandidates(body.data.candidates);
+        setStaffSearchAttempted(true);
+      } catch (caught) {
+        if (caught instanceof DOMException && caught.name === "AbortError") return;
+        setStaffCandidates([]);
+        setStaffSearchAttempted(true);
+      } finally {
+        if (!controller.signal.aborted) setSearchingStaff(false);
+      }
+    }, 300);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [staffSearch, selectedStaff, t]);
+
   const roleSaveDisabled = !form.name.trim() || form.reason.trim().length < 10;
   const invitationReviewDisabled = !selectedInvitationRole || !/^\S+@\S+\.\S+$/.test(invitationEmail.trim()) || invitationReason.trim().length < 10 || saving;
   const assignmentReviewDisabled = selectedStaffChecked !== selectedStaff?.id || !selectedAssignmentRole
@@ -400,8 +441,28 @@ export function StaffRolesTab({ onMutation = () => undefined }: { onViewAudit?: 
   return <div className="space-y-5">
     {error && <div ref={errorRef} tabIndex={-1} role="alert" className="scroll-mt-24 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div>}
 
-    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(360px,0.8fr)]">
-      <section className="rounded-2xl border border-border bg-card p-5">
+    <div role="tablist" className="inline-flex flex-wrap gap-1 rounded-full border border-slate-300 bg-card p-1 dark:border-border">
+      {([
+        ["roles", t("accessControl.staffRoles.rolesTitle")],
+        ["employees", t("accessControl.staffRoles.assignmentTitle")],
+        ["invites", t("accessControl.staffRoles.inviteTitle")],
+      ] as const).map(([id, label]) => (
+        <button
+          key={id}
+          type="button"
+          role="tab"
+          aria-selected={subView === id}
+          onClick={() => setSubView(id)}
+          className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${subView === id ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+
+    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(360px,0.8fr)]">
+      <div className="space-y-5">
+      <section hidden={subView !== "roles"} className="rounded-2xl border border-border bg-card p-5">
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 className="font-semibold">{t(form.id ? "accessControl.staffRoles.editTitle" : "accessControl.staffRoles.createTitle")}</h2>
@@ -416,9 +477,9 @@ export function StaffRolesTab({ onMutation = () => undefined }: { onViewAudit?: 
         {form.id && <label className="mt-3 flex items-center gap-2 text-sm font-medium" htmlFor="role-active"><input id="role-active" type="checkbox" checked={form.active} onChange={(event) => setForm({ ...form, active: event.target.checked })} /><span>{t("accessControl.staffRoles.active")}</span></label>}
         <fieldset className="mt-4 space-y-4">
           <legend className="text-sm font-semibold">{t("accessControl.staffRoles.modules")}</legend>
-          {modulesBySection.map(([section, sectionModules]) => <div key={section} className="rounded-xl border border-border p-4">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{section}</h3>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">{sectionModules.map((module) => <label key={module.key} className="flex items-start gap-3 rounded-lg bg-muted/30 p-3 text-sm">
+          {modulesBySection.map(([section, sectionModules]) => <div key={section} className="rounded-xl border border-slate-300 bg-slate-50 p-4 dark:border-border dark:bg-muted/10">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-muted-foreground">{section}</h3>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">{sectionModules.map((module) => <label key={module.key} className={`flex items-start gap-3 rounded-lg border p-3 text-sm transition ${form.moduleKeys.includes(module.key) ? "border-primary/50 bg-primary/5 font-medium dark:border-primary/40 dark:bg-primary/10" : "border-slate-300 bg-white hover:border-slate-400 dark:border-border dark:bg-muted/30"}`}>
               <input type="checkbox" disabled={!canDelegateStaffModule(module) && !form.moduleKeys.includes(module.key)} checked={form.moduleKeys.includes(module.key)} onChange={(event) => toggleModule(module, event.target.checked)} />
               <span>
                 <span className="block font-medium">{module.label}</span>
@@ -439,52 +500,7 @@ export function StaffRolesTab({ onMutation = () => undefined }: { onViewAudit?: 
         <div className="mt-4 flex justify-end gap-2">{form.id && <Button variant="outline" onClick={() => setForm(EMPTY_FORM)}>{t("accessControl.actions.cancel")}</Button>}<Button disabled={roleSaveDisabled || saving} onClick={() => setConfirmOpen(true)}><ShieldCheck />{t("accessControl.staffRoles.reviewSave")}</Button></div>
       </section>
 
-      <div className="space-y-5">
-        <section className="rounded-2xl border border-border bg-card p-5">
-          <h2 className="font-semibold">{t("accessControl.staffRoles.rolesTitle")}</h2>
-          <div className="mt-3 space-y-3">{roles.map((role) => <article key={role.id} className="min-w-0 rounded-xl border border-border p-3">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <span className="flex flex-wrap items-center gap-2 font-medium">{role.name}<span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase text-muted-foreground">{t(role.isSystem ? "accessControl.staffRoles.systemPreset" : "accessControl.staffRoles.customRole")}</span></span>
-                {role.description && <p className="mt-1 text-xs text-muted-foreground">{role.description}</p>}
-              </div>
-              <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${role.isActive ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"}`}>{t(role.isActive ? "accessControl.status.active" : "accessControl.status.inactive")}</span>
-            </div>
-            <ul className="mt-3 space-y-1.5">{role.moduleKeys.map((key) => <li key={key} className="rounded-lg bg-muted/30 px-3 py-2">
-              <span className="block text-xs font-medium">{modules.find((module) => module.key === key)?.label ?? key.replace(/[._]/g, " ")}</span>
-            </li>)}</ul>
-            <ul className="mt-2 space-y-1">{role.permissionKeys.map((key) => <li key={key} className="break-words text-xs text-muted-foreground">{permissionLabel(key)}</li>)}</ul>
-            {(role.jitPermissionKeys ?? []).length > 0 && <ul className="mt-2 space-y-1">{(role.jitPermissionKeys ?? []).map((key) => <li key={key} className="text-xs text-primary">{t("accessControl.staffRoles.jitLabel", { permission: permissionLabel(key) })}</li>)}</ul>}
-            <div className="mt-3 flex flex-wrap justify-end gap-2">
-              {!role.isSystem && <Button size="sm" variant="outline" onClick={() => editRole(role)}>{t("accessControl.staffRoles.editRole")}</Button>}
-              <Button size="sm" variant="outline" disabled={!role.isActive} onClick={() => copyRoleTemplate(role)}>{t("accessControl.staffRoles.useTemplate")}</Button>
-              {!role.isSystem && <Button size="sm" variant="outline" disabled={!role.isActive} onClick={() => { setInvitationRoleId(role.id); selectRoleForAssignment(role.id); }}>{t("accessControl.staffRoles.useRole")}</Button>}
-            </div>
-          </article>)}</div>
-          {!loading && roles.length === 0 && <p className="mt-4 text-sm text-muted-foreground">{t("accessControl.states.noStaffRoles")}</p>}
-        </section>
-
-        <section className="rounded-2xl border border-border bg-card p-5">
-          <div className="flex items-center gap-2"><UserPlus className="h-4 w-4 text-primary" /><h2 className="font-semibold">{t("accessControl.staffRoles.inviteTitle")}</h2></div>
-          <p className="mt-1 text-sm text-muted-foreground">{t("accessControl.staffRoles.inviteHelp")}</p>
-          <Field htmlFor="invitation-role" label={t("accessControl.staffRoles.inviteRole")}><select id="invitation-role" value={invitationRoleId} onChange={(event) => setInvitationRoleId(event.target.value)} className={`${adminFilterControlClassName} w-full`}><option value="">{t("accessControl.staffRoles.selectCustomRole")}</option>{roles.filter((role) => role.isActive && !role.isSystem).map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}</select></Field>
-          <Field htmlFor="invitation-email" label={t("accessControl.staffRoles.inviteEmail")}><input id="invitation-email" type="email" value={invitationEmail} onChange={(event) => setInvitationEmail(event.target.value)} placeholder={t("accessControl.staffRoles.inviteEmailPlaceholder")} className={`${adminFilterControlClassName} w-full`} /></Field>
-          <Field htmlFor="invitation-reason" label={t("accessControl.staffRoles.inviteReason")}><textarea id="invitation-reason" value={invitationReason} onChange={(event) => setInvitationReason(event.target.value)} maxLength={500} className="min-h-20 w-full rounded-xl border border-border bg-background p-3 text-sm" placeholder={t("accessControl.staffRoles.inviteReasonPlaceholder")} /></Field>
-          {selectedInvitationRole && <div className="mt-3 rounded-xl border border-primary/20 bg-primary/5 p-3"><p className="text-sm font-semibold">{selectedInvitationRole.name}</p><ul className="mt-2 space-y-1">{selectedInvitationRole.permissionKeys.map((key) => <li key={key} className="text-xs text-muted-foreground">{permissionLabel(key)}</li>)}</ul></div>}
-          <Button className="mt-4 w-full" disabled={invitationReviewDisabled} onClick={() => setInviteConfirmOpen(true)}>{t("accessControl.staffRoles.reviewInvitation")}</Button>
-          <div className="mt-5 space-y-3 border-t border-border pt-4">
-            <h3 className="text-sm font-semibold">{t("accessControl.staffRoles.pendingInvitations")}</h3>
-            <div className="flex flex-wrap gap-2">
-              <select aria-label={t("accessControl.staffEmployees.invitationStatus")} value={invitationStatus} onChange={(event) => { setInvitationStatus(event.target.value); setInvitationPage(1); }} className={adminFilterControlClassName}>{["pending", "expired", "accepted", "revoked", "all"].map((value) => <option key={value} value={value}>{t(`accessControl.staffEmployees.invitationStatuses.${value}`)}</option>)}</select>
-              <select aria-label={t("accessControl.staffEmployees.pageSize")} value={invitationPageSize} onChange={(event) => { setInvitationPageSize(Number(event.target.value)); setInvitationPage(1); }} className={adminFilterControlClassName}>{[25, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}</select>
-            </div>
-            <p className="text-xs text-muted-foreground">{t("accessControl.staffEmployees.total", { count: invitationTotal })}</p>
-            {invitations.length === 0 ? <p className="text-xs text-muted-foreground">{t("accessControl.staffRoles.noPendingInvitations")}</p> : <ul className="space-y-2">{invitations.map((item) => <li key={item.id} className="rounded-xl border border-border p-3 text-xs"><p className="font-semibold">{item.invitedEmail}</p><p>{t("accessControl.staffRoles.invitationListEntry", { roleName: item.roleName, status: t(`accessControl.staffEmployees.invitationStatuses.${item.status}`), delivery: t(`accessControl.staffRoles.delivery.${item.deliveryStatus}`) })}</p><p className="mt-1 text-muted-foreground">{t("accessControl.staffRoles.expiresAt", { value: `${adminDateTime(item.expiresAt, locale)} MYT` })}</p>{["pending", "expired"].includes(item.status) && <div className="mt-2 flex gap-2"><Button size="sm" variant="outline" disabled={saving} onClick={() => void resendInvitation(item.id)}>{t("accessControl.staffRoles.resendInvitation")}</Button><Button size="sm" variant="danger" disabled={saving} onClick={() => void revokeInvitation(item.id)}>{t("accessControl.staffRoles.revokeInvitation")}</Button></div>}</li>)}</ul>}
-            <div className="flex items-center justify-between text-xs"><span>{t("accessControl.pagination.pageOf", { page: invitationPage, total: Math.max(invitationTotalPages, 1) })}</span><div className="flex gap-2"><Button size="sm" variant="outline" disabled={loading || invitationPage <= 1} onClick={() => setInvitationPage((value) => value - 1)}>{t("accessControl.accessibility.previousPage")}</Button><Button size="sm" variant="outline" disabled={loading || invitationPage >= invitationTotalPages} onClick={() => setInvitationPage((value) => value + 1)}>{t("accessControl.accessibility.nextPage")}</Button></div></div>
-          </div>
-        </section>
-
-        <section className="rounded-2xl border border-border bg-card p-5">
+      <section hidden={subView !== "employees"} className="rounded-2xl border border-border bg-card p-5">
           <div className="flex items-center gap-2"><UserPlus className="h-4 w-4 text-primary" /><h2 className="font-semibold">{t("accessControl.staffRoles.assignmentTitle")}</h2></div>
           <ol className="mt-4 space-y-4">
             <li className="rounded-xl border border-border p-4">
@@ -521,14 +537,116 @@ export function StaffRolesTab({ onMutation = () => undefined }: { onViewAudit?: 
               <label htmlFor="assignment-reason" className="text-sm font-semibold">{t("accessControl.staffRoles.stepReason")}</label>
               <p className="mt-1 text-xs text-muted-foreground">{t("accessControl.staffRoles.assignmentReasonHelp")}</p>
               <textarea id="assignment-reason" name="assignment-reason" value={assignmentReason} onChange={(event) => { setAssignmentReason(event.target.value); setAssignmentConfirmOpen(false); }} maxLength={500} className="mt-3 min-h-20 w-full rounded-xl border border-border bg-background p-3 text-sm" placeholder={t("accessControl.staffRoles.assignmentReasonPlaceholder")} />
+              <div className="mt-1.5 flex items-center justify-between text-xs">
+                {assignmentReason.trim().length > 0 && assignmentReason.trim().length < 10
+                  ? <span className="text-amber-700 dark:text-amber-300">{t("accessControl.staffRoles.reasonMinHint", { count: 10 - assignmentReason.trim().length })}</span>
+                  : <span />}
+                <span className="text-muted-foreground">{assignmentReason.trim().length}/500</span>
+              </div>
             </li>
           </ol>
-          <div className="mt-4 flex items-center justify-between gap-3 text-xs text-muted-foreground"><span>{t("accessControl.staffRoles.assignmentCount", { count: assignments.filter((item) => !item.revokedAt).length })}</span><Button size="sm" disabled={assignmentReviewDisabled} onClick={() => setAssignmentConfirmOpen(true)}>{t("accessControl.staffRoles.reviewGrant", { count: selectedAssignmentPermissions.length })}</Button></div>
+          <div className="mt-4 flex items-center justify-between gap-3 text-xs text-muted-foreground"><span>{t("accessControl.staffRoles.assignmentCount", { count: assignments.filter((item) => !item.revokedAt).length })}</span><Button size="sm" disabled={assignmentReviewDisabled} className="disabled:pointer-events-auto disabled:cursor-not-allowed" onClick={() => setAssignmentConfirmOpen(true)}>{t("accessControl.staffRoles.reviewGrant", { count: selectedAssignmentPermissions.length })}</Button></div>
+        </section>
+      </div>
 
+      <div className="space-y-5">
+        <section hidden={subView !== "roles"} className="rounded-2xl border border-border bg-card p-5">
+          {(() => {
+            const q = roleSearch.trim().toLowerCase();
+            const filteredRoles = roles.filter((role) => {
+              if (roleKind === "custom" && role.isSystem) return false;
+              if (roleKind === "system" && !role.isSystem) return false;
+              if (!q) return true;
+              const modLabels = role.moduleKeys.map((key) => modules.find((m) => m.key === key)?.label ?? key).join(" ");
+              return role.name.toLowerCase().includes(q) || (role.description ?? "").toLowerCase().includes(q) || modLabels.toLowerCase().includes(q);
+            });
+            const rolePageSize = 6;
+            const roleTotalPages = Math.max(1, Math.ceil(filteredRoles.length / rolePageSize));
+            const safeRolePage = Math.min(rolePage, roleTotalPages);
+            const pagedRoles = filteredRoles.slice((safeRolePage - 1) * rolePageSize, safeRolePage * rolePageSize);
+            return <>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-semibold">{t("accessControl.staffRoles.rolesTitle")} ({filteredRoles.length})</h2>
+              </div>
+              <div className="mt-3 space-y-2">
+                <input
+                  value={roleSearch}
+                  onChange={(event) => { setRoleSearch(event.target.value); setRolePage(1); }}
+                  placeholder={t("accessControl.staffRoles.searchRoles")}
+                  className={`${adminFilterControlClassName} h-9 w-full text-xs`}
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  {([
+                    ["all", t("accessControl.filters.all")],
+                    ["custom", t("accessControl.staffRoles.customRole")],
+                    ["system", t("accessControl.staffRoles.systemPreset")],
+                  ] as const).map(([kind, label]) => (
+                    <button
+                      key={kind}
+                      type="button"
+                      onClick={() => { setRoleKind(kind); setRolePage(1); }}
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition ${roleKind === kind ? "border-primary bg-primary text-primary-foreground" : "border-slate-300 bg-slate-50 text-slate-600 hover:text-foreground dark:border-border dark:bg-muted/30 dark:text-muted-foreground"}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="mt-3 space-y-3">{pagedRoles.length === 0 ? <p className="py-6 text-center text-xs text-muted-foreground">{t("accessControl.staffEmployees.empty")}</p> : pagedRoles.map((role) => <article key={role.id} className="min-w-0 rounded-xl border border-slate-300 bg-card p-3 dark:border-border">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="flex flex-wrap items-center gap-2 font-medium">{role.name}<span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase text-muted-foreground">{t(role.isSystem ? "accessControl.staffRoles.systemPreset" : "accessControl.staffRoles.customRole")}</span></span>
+                {role.description && <p className="mt-1 text-xs text-muted-foreground">{role.description}</p>}
+              </div>
+              <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${role.isActive ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"}`}>{t(role.isActive ? "accessControl.status.active" : "accessControl.status.inactive")}</span>
+            </div>
+            <ul className="mt-3 flex flex-wrap gap-1.5">{role.moduleKeys.map((key) => <li key={key} className="rounded-full border border-slate-300 bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-800 dark:border-border dark:bg-muted/40 dark:text-foreground">
+              {modules.find((module) => module.key === key)?.label ?? key.replace(/[._]/g, " ")}
+            </li>)}</ul>
+            <ul className="mt-2 space-y-1">{role.permissionKeys.map((key) => <li key={key} className="break-words text-xs text-muted-foreground">{permissionLabel(key)}</li>)}</ul>
+            {(role.jitPermissionKeys ?? []).length > 0 && <ul className="mt-2 space-y-1">{(role.jitPermissionKeys ?? []).map((key) => <li key={key} className="text-xs text-primary">{t("accessControl.staffRoles.jitLabel", { permission: permissionLabel(key) })}</li>)}</ul>}
+            <div className="mt-3 flex flex-wrap justify-end gap-2">
+              {!role.isSystem && <Button size="sm" variant="outline" onClick={() => editRole(role)}>{t("accessControl.staffRoles.editRole")}</Button>}
+              <Button size="sm" variant="outline" disabled={!role.isActive} onClick={() => copyRoleTemplate(role)}>{t("accessControl.staffRoles.useTemplate")}</Button>
+              {!role.isSystem && <Button size="sm" variant="outline" disabled={!role.isActive} onClick={() => { setInvitationRoleId(role.id); selectRoleForAssignment(role.id); }}>{t("accessControl.staffRoles.useRole")}</Button>}
+            </div>
+          </article>)}</div>
+          {!loading && roles.length === 0 && <p className="mt-4 text-sm text-muted-foreground">{t("accessControl.states.noStaffRoles")}</p>}
+              {filteredRoles.length > rolePageSize && (
+                <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
+                  <span>{t("accessControl.pagination.pageOf", { page: safeRolePage, total: roleTotalPages })}</span>
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="outline" disabled={safeRolePage <= 1} onClick={() => setRolePage((p) => Math.max(1, p - 1))}>{t("accessControl.accessibility.previousPage")}</Button>
+                    <Button size="sm" variant="outline" disabled={safeRolePage >= roleTotalPages} onClick={() => setRolePage((p) => Math.min(roleTotalPages, p + 1))}>{t("accessControl.accessibility.nextPage")}</Button>
+                  </div>
+                </div>
+              )}
+            </>;
+          })()}
+        </section>
+
+        <section hidden={subView !== "invites"} className="rounded-2xl border border-border bg-card p-5">
+          <div className="flex items-center gap-2"><UserPlus className="h-4 w-4 text-primary" /><h2 className="font-semibold">{t("accessControl.staffRoles.inviteTitle")}</h2></div>
+          <p className="mt-1 text-sm text-muted-foreground">{t("accessControl.staffRoles.inviteHelp")}</p>
+          <Field htmlFor="invitation-role" label={t("accessControl.staffRoles.inviteRole")}><select id="invitation-role" value={invitationRoleId} onChange={(event) => setInvitationRoleId(event.target.value)} className={`${adminFilterControlClassName} w-full`}><option value="">{t("accessControl.staffRoles.selectCustomRole")}</option>{roles.filter((role) => role.isActive && !role.isSystem).map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}</select></Field>
+          <Field htmlFor="invitation-email" label={t("accessControl.staffRoles.inviteEmail")}><input id="invitation-email" type="email" value={invitationEmail} onChange={(event) => setInvitationEmail(event.target.value)} placeholder={t("accessControl.staffRoles.inviteEmailPlaceholder")} className={`${adminFilterControlClassName} w-full`} /></Field>
+          <Field htmlFor="invitation-reason" label={t("accessControl.staffRoles.inviteReason")}><textarea id="invitation-reason" value={invitationReason} onChange={(event) => setInvitationReason(event.target.value)} maxLength={500} className="min-h-20 w-full rounded-xl border border-border bg-background p-3 text-sm" placeholder={t("accessControl.staffRoles.inviteReasonPlaceholder")} /></Field>
+          {selectedInvitationRole && <div className="mt-3 rounded-xl border border-primary/20 bg-primary/5 p-3"><p className="text-sm font-semibold">{selectedInvitationRole.name}</p><ul className="mt-2 space-y-1">{selectedInvitationRole.permissionKeys.map((key) => <li key={key} className="text-xs text-muted-foreground">{permissionLabel(key)}</li>)}</ul></div>}
+          <Button className="mt-4 w-full" disabled={invitationReviewDisabled} onClick={() => setInviteConfirmOpen(true)}>{t("accessControl.staffRoles.reviewInvitation")}</Button>
+          <div className="mt-5 space-y-3 border-t border-border pt-4">
+            <h3 className="text-sm font-semibold">{t("accessControl.staffRoles.pendingInvitations")}</h3>
+            <div className="flex flex-wrap gap-2">
+              <select aria-label={t("accessControl.staffEmployees.invitationStatus")} value={invitationStatus} onChange={(event) => { setInvitationStatus(event.target.value); setInvitationPage(1); }} className={adminFilterControlClassName}>{["pending", "expired", "accepted", "revoked", "all"].map((value) => <option key={value} value={value}>{t(`accessControl.staffEmployees.invitationStatuses.${value}`)}</option>)}</select>
+              <select aria-label={t("accessControl.staffEmployees.pageSize")} value={invitationPageSize} onChange={(event) => { setInvitationPageSize(Number(event.target.value)); setInvitationPage(1); }} className={adminFilterControlClassName}>{[25, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}</select>
+            </div>
+            <p className="text-xs text-muted-foreground">{t("accessControl.staffEmployees.total", { count: invitationTotal })}</p>
+            {invitations.length === 0 ? <p className="text-xs text-muted-foreground">{t("accessControl.staffRoles.noPendingInvitations")}</p> : <ul className="space-y-2">{invitations.map((item) => <li key={item.id} className="rounded-xl border border-border p-3 text-xs"><p className="font-semibold">{item.invitedEmail}</p><p>{t("accessControl.staffRoles.invitationListEntry", { roleName: item.roleName, status: t(`accessControl.staffEmployees.invitationStatuses.${item.status}`), delivery: t(`accessControl.staffRoles.delivery.${item.deliveryStatus}`) })}</p><p className="mt-1 text-muted-foreground">{t("accessControl.staffRoles.expiresAt", { value: `${adminDateTime(item.expiresAt, locale)} MYT` })}</p>{["pending", "expired"].includes(item.status) && <div className="mt-2 flex gap-2"><Button size="sm" variant="outline" disabled={saving} onClick={() => void resendInvitation(item.id)}>{t("accessControl.staffRoles.resendInvitation")}</Button><Button size="sm" variant="danger" disabled={saving} onClick={() => void revokeInvitation(item.id)}>{t("accessControl.staffRoles.revokeInvitation")}</Button></div>}</li>)}</ul>}
+            <div className="flex items-center justify-between text-xs"><span>{t("accessControl.pagination.pageOf", { page: invitationPage, total: Math.max(invitationTotalPages, 1) })}</span><div className="flex gap-2"><Button size="sm" variant="outline" disabled={loading || invitationPage <= 1} onClick={() => setInvitationPage((value) => value - 1)}>{t("accessControl.accessibility.previousPage")}</Button><Button size="sm" variant="outline" disabled={loading || invitationPage >= invitationTotalPages} onClick={() => setInvitationPage((value) => value + 1)}>{t("accessControl.accessibility.nextPage")}</Button></div></div>
+          </div>
         </section>
       </div>
     </div>
-    <StaffEmployeesPanel generation={employeeGeneration} onMutation={onMutation} permissions={permissions} onChanged={load} onRequestStepUp={() => requestStepUp({ operation: "manage" }).then(Boolean)} />
+    <div hidden={subView !== "employees"}><StaffEmployeesPanel generation={employeeGeneration} onMutation={onMutation} permissions={permissions} onChanged={load} onRequestStepUp={() => requestStepUp({ operation: "manage" }).then(Boolean)} /></div>
     <StaffModulesPanel modules={modules} permissions={permissions} groups={moduleGroups} onSaved={load} onRequestStepUp={() => requestStepUp({ operation: "manage" }).then(Boolean)} />
     <AdminConfirmDialog open={confirmOpen} title={t("accessControl.staffRoles.confirmTitle")} description={t("accessControl.staffRoles.confirmDescription")} confirmLabel="accessControl.staffRoles.confirmSave" confirmationPhrase="CONFIRM" confirmationResetKey={JSON.stringify(form)} busy={saving} onCancel={() => setConfirmOpen(false)} onConfirm={() => void saveRole()} />
     <AdminConfirmDialog open={inviteConfirmOpen} title={t("accessControl.staffRoles.confirmInvitationTitle")} description={selectedInvitationRole ? <div className="space-y-2 text-sm"><p>{invitationEmail.trim()}</p><p className="font-semibold">{selectedInvitationRole.name}</p><ul>{selectedInvitationRole.permissionKeys.map((key) => <li key={key}>{permissionLabel(key)}</li>)}</ul><p>{invitationReason.trim()}</p></div> : t("accessControl.staffRoles.inviteHelp")} confirmLabel="accessControl.staffRoles.sendInvitation" confirmationPhrase="CONFIRM" confirmationResetKey={`${invitationEmail}|${selectedInvitationRole?.id ?? ""}|${invitationReason}`} busy={saving} onCancel={() => setInviteConfirmOpen(false)} onConfirm={() => void sendInvitation()} />

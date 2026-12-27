@@ -183,7 +183,7 @@ function renderRecoveryEmail(input: {
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f8fafc;border:1px solid #cbd5e1;border-radius:14px;">
                 <tr>
                   <td align="center" style="padding:20px;">
-                    <div style="font-family:'SFMono-Regular',Consolas,Menlo,monospace;font-size:32px;font-weight:800;letter-spacing:0.28em;color:#0b1957;padding-left:0.28em;">${safeToken}</div>
+                    <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-variant-numeric:tabular-nums;font-size:32px;font-weight:800;letter-spacing:0.28em;color:#0b1957;padding-left:0.28em;">${safeToken}</div>
                     <div style="font-size:12px;color:#64748b;margin-top:10px;">${escapeHtml(copy.codeHint)}</div>
                   </td>
                 </tr>

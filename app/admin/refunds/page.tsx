@@ -317,6 +317,8 @@ export default function AdminRefundsPage() {
             {
               label: t("refunds.metrics.needsAction"),
               value: summary.pendingCount,
+              active: status === "pending",
+              onClick: () => { setStatus("pending"); setPage(1); },
             },
             {
               label: t("refunds.metrics.pendingRefundValue"),
@@ -325,6 +327,8 @@ export default function AdminRefundsPage() {
             {
               label: t("refunds.metrics.processed"),
               value: processedCount,
+              active: status === "processed",
+              onClick: () => { setStatus("processed"); setPage(1); },
             },
             {
               label: t("refunds.metrics.failed"),

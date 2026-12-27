@@ -55,7 +55,7 @@ describe('POST /api/phone/send-otp', () => {
       p_user_id: 'user-1',
       p_phone: '+60123456789',
     });
-    expect(mocks.sendOtp).toHaveBeenCalledWith('+60123456789');
+    expect(mocks.sendOtp).toHaveBeenCalledWith('+60123456789', 'sms');
   });
 
   it('does not send when the atomic quota is exhausted', async () => {

@@ -157,11 +157,12 @@ export function VendorInviteWizard({ token, preview, onReload }: VendorInviteWiz
         setInactive(true);
       } else if (recovery.target === 'account' || recovery.target === 'details' || recovery.target === 'verify') {
         setStep(recovery.target);
+        setClaimError(recoveryMessage);
         if (recovery.target === 'verify') {
           dispatchPhoneRecovery({ type: 'claim-phone-required' });
-          setClaimError(recoveryMessage);
+        } else {
+          setRouteError(recoveryMessage);
         }
-        else setRouteError(recoveryMessage);
         if (recoveryRequiresPreviewReload(recovery.target)) await onReload();
       } else {
         setClaimError(recoveryMessage);

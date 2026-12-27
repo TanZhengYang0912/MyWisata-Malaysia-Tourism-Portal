@@ -12,7 +12,7 @@ export async function POST(request: Request) {
 
   const parsed = await parseBody(request, sendOtpSchema);
   if (!parsed.ok) return parsed.response;
-  const { phone } = parsed.data;
+  const { phone, channel } = parsed.data;
   const challenge = await verifyHumanChallenge(parsed.data.captchaToken, 'phone_send');
   if (!challenge.ok) return apiFail(challenge.code, 'Human verification is required. Please try again.', challenge.status);
 
@@ -52,7 +52,7 @@ export async function POST(request: Request) {
   // Issue OTP via Twilio Verify
   let result;
   try {
-    result = await sendOtp(phone);
+    result = await sendOtp(phone, channel);
   } catch {
     return apiFail('OTP_PROVIDER_UNAVAILABLE', 'Phone verification is temporarily unavailable.', 502);
   }
@@ -61,5 +61,5 @@ export async function POST(request: Request) {
       result.code === 'rate_limited' ? 429 : result.code === 'invalid_phone' ? 422 : 502);
   }
 
-  return apiOk({ sent: true, phone });
+  return apiOk({ sent: true, phone, channel });
 }

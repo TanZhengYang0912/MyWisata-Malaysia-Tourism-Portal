@@ -34,6 +34,7 @@ import { AdminFilterBar, adminFilterControlClassName } from '@/components/admin/
 import { AdminMetricGrid, AdminPageHeader, AdminPageShell } from '@/components/admin/admin-page-shell';
 import { AdminMobileRecordCard } from '@/components/admin/admin-mobile-record-card';
 import { useAppDialog } from '@/components/providers/app-dialog';
+import { useActionFeedback } from '@/components/providers/action-feedback';
 import { useTranslation } from 'react-i18next';
 import Link from 'next/link';
 import { formatMYRFromSen } from '@/lib/i18n/format';
@@ -142,6 +143,7 @@ export default function AdminVendorsPage() {
   const { t } = useTranslation('admin');
   const searchParams = useSearchParams();
   const { confirm, prompt } = useAppDialog();
+  const { showFeedback } = useActionFeedback();
   const [vendors, setVendors] = useState<VendorData[]>([]);
   const [counts, setCounts] = useState<Record<FilterStatus, number>>({ all: 0, pending: 0, approved: 0, welcomed: 0, rejected: 0, suspended: 0 });
   const [loading, setLoading] = useState(true);
@@ -267,6 +269,7 @@ export default function AdminVendorsPage() {
             : (failure?.message ?? (typeof result.error === 'string' ? result.error : undefined) ?? result.message ?? t('ui.vendors.errors.action'));
       throw Object.assign(new Error(errMessage), { code: failure?.code });
     }
+    showFeedback('success', result.message ?? t('ui.actions.' + action));
   }
 
   async function runAction(

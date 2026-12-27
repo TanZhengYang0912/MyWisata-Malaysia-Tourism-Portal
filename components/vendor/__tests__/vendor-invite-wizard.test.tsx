@@ -7,16 +7,15 @@ const detailsSource = () => readFileSync(new URL('../vendor-invite-details-step.
 const stateSource = () => readFileSync(new URL('../vendor-invite-wizard-state.ts', import.meta.url), 'utf8');
 
 describe('VendorInviteWizard contract', () => {
-  it('starts with an account step offering only invitation-bound email OTP and Google', () => {
+  it('starts with an account step offering only invitation-bound email OTP', () => {
     const source = `${wizardSource()}\n${accountSource()}\n${stateSource()}`;
 
     expect(source).toContain("'account' | 'details' | 'verify'");
     expect(source).toContain("t('invite.step'");
     expect(source).toContain("t('invite.account.sendCode')");
-    expect(source).toContain("t('invite.actions.continueWithGoogle')");
+    expect(source).not.toContain("t('invite.actions.continueWithGoogle')");
     expect(source).toContain('/api/vendor-invite/auth/email/send');
     expect(source).toContain('/api/vendor-invite/auth/email/verify');
-    expect(source).toContain("startGoogleSignIn({ captchaToken, action: 'invite_email_send', next: buildGoogleInvitationNext(token) })");
     expect(source).not.toContain('type="password"');
   });
 

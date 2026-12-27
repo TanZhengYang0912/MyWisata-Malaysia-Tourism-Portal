@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 export const adminFilterControlClassName =
-  'h-10 max-w-full shrink-0 rounded-xl border border-border bg-card px-3 text-sm text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15';
+  'h-10 max-w-full shrink-0 rounded-xl border border-border bg-card px-3 text-sm text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15 appearance-none';
 
 type Props = {
   children: ReactNode;

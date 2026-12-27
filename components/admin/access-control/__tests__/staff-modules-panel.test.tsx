@@ -101,6 +101,10 @@ describe("StaffModulesPanel is_system lock and centered confirmation", () => {
     await act(async () => {
       root.render(<StaffModulesPanel modules={[systemModule, customModule]} permissions={permissions} groups={[]} onSaved={mocks.onSaved} />);
     });
+    const expandButton1 = findOne(container, (el) => el.tagName === "BUTTON" && (el.textContent?.includes("staffModules.title") ?? false));
+    await act(async () => {
+      expandButton1.dispatchEvent(new TestEvent("click", { bubbles: true }));
+    });
 
     const editButtons = findElements(container, (el) => el.tagName === "BUTTON" && el.textContent === "admin:accessControl.staffModules.edit");
     await act(async () => {
@@ -174,6 +178,10 @@ describe("StaffModulesPanel is_system lock and centered confirmation", () => {
     await act(async () => {
       root.render(<StaffModulesPanel modules={[systemModule, customModule]} permissions={permissions} groups={[]} onSaved={mocks.onSaved} />);
     });
+    const expandButton2 = findOne(container, (el) => el.tagName === "BUTTON" && (el.textContent?.includes("staffModules.title") ?? false));
+    await act(async () => {
+      expandButton2.dispatchEvent(new TestEvent("click", { bubbles: true }));
+    });
 
     const editButtons = findElements(container, (el) => el.tagName === "BUTTON" && el.textContent === "admin:accessControl.staffModules.edit");
     await act(async () => {
@@ -193,6 +201,10 @@ describe("StaffModulesPanel is_system lock and centered confirmation", () => {
     const denyStepUp = vi.fn().mockResolvedValue(false);
     await act(async () => {
       root.render(<StaffModulesPanel modules={[systemModule, customModule]} permissions={permissions} groups={[]} onSaved={mocks.onSaved} onRequestStepUp={denyStepUp} />);
+    });
+    const expandButton3 = findOne(container, (el) => el.tagName === "BUTTON" && (el.textContent?.includes("staffModules.title") ?? false));
+    await act(async () => {
+      expandButton3.dispatchEvent(new TestEvent("click", { bubbles: true }));
     });
     const editButtons = findElements(container, (el) => el.tagName === "BUTTON" && el.textContent === "admin:accessControl.staffModules.edit");
     await act(async () => {
