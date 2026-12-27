@@ -324,6 +324,7 @@ const EXISTING: string[] = [
   "lib/events/cancellations.ts",
   "lib/integrations/outbox-worker.ts",
   "lib/integrations/reconciliation-poller.ts",
+  "lib/kyc/ocr-queue.ts",
   "lib/kyc/prescreening.ts",
   "lib/kyc/security-monitor.ts",
   "lib/operations/queue-health.ts",
