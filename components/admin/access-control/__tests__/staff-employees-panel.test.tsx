@@ -44,7 +44,7 @@ describe("individual employee role revocation", () => {
   it("shows the selected employee, role and remaining legacy source; cancellation never writes", async () => {
     await openPreview();
     const dialog = findOne(container, (element) => element.getAttribute("data-confirm") === "true");
-    expect(dialog.textContent).toContain("Chen"); expect(dialog.textContent).toContain("Wallet team"); expect(dialog.textContent).toContain("roles.approver");
+    expect(dialog.textContent).toContain("Chen"); expect(dialog.textContent).toContain("Wallet team"); expect(dialog.textContent).toContain("Approve withdrawals");
     await click(button("cancel-revoke"));
     expect(mocks.fetch.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false);
   });
