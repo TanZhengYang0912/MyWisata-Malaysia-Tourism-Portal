@@ -3130,6 +3130,7 @@
     "capacity": "Capacity *",
     "created": "Booking slot created successfully.",
     "endsAt": "Ends At *",
+    "noBookableProducts": "No bookable products at this outlet.",
     "optional": "Optional",
     "outletRequired": "Outlet *",
     "priceOverride": "Price Override (RM)",

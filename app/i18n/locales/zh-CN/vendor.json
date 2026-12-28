@@ -3130,6 +3130,7 @@
     "capacity": "容量 *",
     "created": "预订时间段创建成功。",
     "endsAt": "结束时间 *",
+    "noBookableProducts": "这个门店没有可预约的产品。",
     "optional": "可选",
     "outletRequired": "门店 *",
     "priceOverride": "价格覆盖（RM）",

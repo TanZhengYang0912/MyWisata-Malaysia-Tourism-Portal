@@ -41,6 +41,7 @@ export default function SlotForm({ vendorId, outlets, products, initialProductId
   const selectableProducts = products.filter((product) =>
     (product.outlet_ids?.includes(selectedOutletId) ?? product.outlet_id === selectedOutletId) && product.requires_booking && product.status === 'active',
   );
+  const hasNoBookableProducts = Boolean(selectedOutletId) && selectableProducts.length === 0;
 
   const selectedProductId = watch('productId');
   const selectedCapacity = products.find((product) => product.id === selectedProductId)?.default_capacity;
@@ -128,6 +129,7 @@ export default function SlotForm({ vendorId, outlets, products, initialProductId
             <option value="">{t('slotForm.selectProduct')}</option>
             {selectableProducts.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
+          {hasNoBookableProducts && <p role="status" className="text-muted-foreground text-xs mt-1">{t('slotForm.noBookableProducts')}</p>}
           {errors.productId && <p className="text-red-500 text-xs mt-1">{errors.productId.message}</p>}
         </div>
 
@@ -170,7 +172,7 @@ export default function SlotForm({ vendorId, outlets, products, initialProductId
         {onClose && (
           <Button type="button" variant="outline" onClick={onClose}>{tCommon('actions.cancel')}</Button>
         )}
-        <Button type="submit" disabled={isSubmitting}>
+        <Button type="submit" disabled={isSubmitting || hasNoBookableProducts}>
           {isSubmitting ? t('slotForm.saving') : t('slotForm.add')}
         </Button>
       </div>
