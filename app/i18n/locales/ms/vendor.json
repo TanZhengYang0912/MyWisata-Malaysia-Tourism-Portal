@@ -3125,6 +3125,19 @@
     "openOutletStudio": "Buka Studio Cawangan",
     "closed": "Ditutup"
   },
+  "slotPrice": {
+    "title": "Harga sesi",
+    "normal": "Harga biasa",
+    "special": "Harga khas",
+    "edit": "Tukar harga",
+    "editLabel": "Tukar harga {{name}}, {{time}}",
+    "column": "Harga",
+    "help": "Biarkan kosong untuk menggunakan harga biasa. Tetamu yang sudah menempah mengekalkan harga yang mereka bayar.",
+    "save": "Simpan harga",
+    "saved": "Harga sesi disimpan.",
+    "cleared": "Sesi ini menggunakan harga biasa semula.",
+    "saveFailed": "Harga tidak dapat disimpan. Muat semula halaman dan cuba lagi."
+  },
   "slotForm": {
     "add": "Tambah Slot",
     "capacity": "Kapasiti *",
