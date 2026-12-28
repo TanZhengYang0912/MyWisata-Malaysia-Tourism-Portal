@@ -3125,6 +3125,19 @@
     "openOutletStudio": "Open Outlet Studio",
     "closed": "Closed"
   },
+  "slotPrice": {
+    "title": "Session price",
+    "normal": "Normal price",
+    "special": "Special price",
+    "edit": "Change price",
+    "editLabel": "Change the price of {{name}}, {{time}}",
+    "column": "Price",
+    "help": "Leave empty to use the normal price. Guests who already booked keep the price they paid.",
+    "save": "Save price",
+    "saved": "Session price saved.",
+    "cleared": "This session uses the normal price again.",
+    "saveFailed": "Could not save the price. Refresh the page and try again."
+  },
   "slotForm": {
     "add": "Add Slot",
     "capacity": "Capacity *",

@@ -3125,6 +3125,19 @@
     "openOutletStudio": "打开门店工作台",
     "closed": "已关闭"
   },
+  "slotPrice": {
+    "title": "场次价格",
+    "normal": "平时价格",
+    "special": "特价",
+    "edit": "改价格",
+    "editLabel": "修改 {{name}}（{{time}}）的价格",
+    "column": "价格",
+    "help": "留空就使用平时价格。已经预订的客人仍按原价。",
+    "save": "保存价格",
+    "saved": "场次价格已保存。",
+    "cleared": "这个场次已恢复平时价格。",
+    "saveFailed": "价格没有保存成功。请刷新页面再试。"
+  },
   "slotForm": {
     "add": "添加时间段",
     "capacity": "容量 *",

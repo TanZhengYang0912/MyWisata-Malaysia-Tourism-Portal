@@ -68,6 +68,7 @@ export const VENDOR_I18N_FILES = [
   'components/vendor/revenue-assistant-card.tsx',
   'components/vendor/sales-chart.tsx',
   'components/vendor/slot-form.tsx',
+  'components/vendor/slot-price-dialog.tsx',
   'components/vendor/status-badge.tsx',
   'components/vendor/variant-manager.tsx',
   'components/vendor/vendor-list-filters.tsx',

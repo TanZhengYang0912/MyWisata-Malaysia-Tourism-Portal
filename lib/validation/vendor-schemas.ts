@@ -503,6 +503,9 @@ export const slotUpdateSchema = z.object({
   message: 'Change sales separately from capacity or status', path: ['onSale'],
 });
 
+/** Empty means the session goes back to the normal price. */
+export const slotPriceFormSchema = z.object({ priceOverride: rmMoney.nullable() }).strict();
+
 // ── Voucher ────────────────────────────────────────────────
 
 export const voucherCreateSchema = z.object({
@@ -734,6 +737,7 @@ export type VariantUpdate = z.infer<typeof variantUpdateSchema>;
 export type SlotCreate = z.infer<typeof slotCreateSchema>;
 export type SlotFormInput = z.input<typeof slotFormSchema>;
 export type SlotUpdate = z.infer<typeof slotUpdateSchema>;
+export type SlotPriceForm = z.infer<typeof slotPriceFormSchema>;
 export type VoucherCreate = z.infer<typeof voucherCreateSchema>;
 export type VoucherUpdate = z.infer<typeof voucherUpdateSchema>;
 export type PriceRuleCreate = z.infer<typeof priceRuleCreateSchema>;

@@ -20,6 +20,7 @@ import Link from "next/link";
 import { useAuth } from "@/hooks/use-auth";
 import { StatusBadge } from "@/components/vendor/status-badge";
 import SlotForm from "@/components/vendor/slot-form";
+import SlotPriceDialog from "@/components/vendor/slot-price-dialog";
 import { Pagination as SharedPagination } from "@/components/shared/pagination";
 import BatchActionBar from "@/components/vendor/batch-action-bar";
 import CompactThumbnail from "@/components/vendor/compact-thumbnail";
@@ -343,6 +344,7 @@ export default function VendorBookingsPage() {
   const [error, setError] = useState("");
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
   const [showSlotForm, setShowSlotForm] = useState(false);
+  const [pricedSlot, setPricedSlot] = useState<Slot | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [allFilteredSelected, setAllFilteredSelected] = useState(false);
   const listRequest = useRef<AbortController | null>(null);
@@ -1411,6 +1413,7 @@ export default function VendorBookingsPage() {
           toggleSelected={toggleSelected}
           cancelSlot={cancelSlot}
           changeSelling={changeSelling}
+          changePrice={setPricedSlot}
           sellingSlotId={sellingSlotId}
           pagination={pagination}
           loadData={loadData}
@@ -1436,6 +1439,22 @@ export default function VendorBookingsPage() {
             />
           </DialogContent>
         </Dialog>
+      )}
+      {pricedSlot && vendorId && (
+        <SlotPriceDialog
+          vendorId={vendorId}
+          slot={pricedSlot}
+          title={pricedSlot.products?.name || t("ui.bookings.experience")}
+          time={[
+            dateLabel(pricedSlot.starts_at, locale, t("ui.bookings.noDate")),
+            outlets.length > 1 ? pricedSlot.outlets?.name : null,
+          ].filter(Boolean).join(" · ")}
+          onSaved={() => {
+            setPricedSlot(null);
+            void loadData(pagination.page);
+          }}
+          onClose={() => setPricedSlot(null)}
+        />
       )}
       <VendorSlideOver
         inspector
@@ -1579,9 +1598,43 @@ interface OperatingHoursPanelProps {
   toggleSelected: (id: string) => void;
   cancelSlot: (id: string) => void;
   changeSelling: (slot: Slot) => void;
+  changePrice: (slot: Slot) => void;
   sellingSlotId: string | null;
   pagination: Pagination;
   loadData: (page?: number) => void;
+}
+
+/** A session shows its own price when it has one; otherwise it sells at the listing's normal price. */
+function SlotPrice({ slot, locale, canEdit, onEdit, compact = false }: {
+  slot: Slot;
+  locale: string;
+  canEdit: boolean;
+  onEdit: (slot: Slot) => void;
+  compact?: boolean;
+}) {
+  const { t } = useTranslation("vendor");
+  const hasOwnPrice = slot.price_override !== null;
+  return (
+    <div className={compact ? "mt-2 flex min-h-11 items-center justify-between gap-3" : "min-w-0"}>
+      <p className={hasOwnPrice ? "whitespace-nowrap text-sm font-semibold tabular-nums text-foreground" : "text-xs text-muted-foreground"}>
+        {hasOwnPrice ? formatMYR(Number(slot.price_override), isAppLocale(locale) ? locale : DEFAULT_LOCALE) : t("slotPrice.normal")}
+        {hasOwnPrice && <span className="ml-1.5 text-xs font-normal text-muted-foreground">{t("slotPrice.special")}</span>}
+      </p>
+      {canEdit && (
+        <button
+          type="button"
+          onClick={() => onEdit(slot)}
+          aria-label={t("slotPrice.editLabel", {
+            name: slot.products?.name || t("ui.bookings.experience"),
+            time: dateLabel(slot.starts_at, locale, t("ui.bookings.noDate")),
+          })}
+          className={`cursor-pointer whitespace-nowrap text-xs font-semibold text-primary hover:underline ${compact ? "min-h-11 px-1" : "mt-0.5"}`}
+        >
+          {t("slotPrice.edit")}
+        </button>
+      )}
+    </div>
+  );
 }
 
 interface WeeklyOperatingHoursRowProps {
@@ -1706,6 +1759,7 @@ function OperatingHoursPanel({
   toggleSelected,
   cancelSlot,
   changeSelling,
+  changePrice,
   sellingSlotId,
   pagination,
   loadData,
@@ -1756,8 +1810,8 @@ function OperatingHoursPanel({
     });
   }
   const slotGridClass = outlets.length > 1
-    ? "xl:grid-cols-[32px_minmax(180px,1.5fr)_minmax(110px,0.8fr)_124px_104px_90px]"
-    : "xl:grid-cols-[32px_minmax(240px,1.8fr)_144px_112px_90px]";
+    ? "xl:grid-cols-[32px_minmax(170px,1.5fr)_minmax(110px,0.8fr)_124px_148px_96px_90px]"
+    : "xl:grid-cols-[32px_minmax(240px,1.8fr)_144px_152px_112px_90px]";
 
   return (
     <div
@@ -2332,6 +2386,7 @@ function OperatingHoursPanel({
                             reference: slotReference(slot),
                           })}
                         </div>
+                        <SlotPrice slot={slot} locale={locale} canEdit={displayStatus === "available" || displayStatus === "full"} onEdit={changePrice} compact />
                       </VendorMobileRecordCard>
                     );
                   })}
@@ -2349,6 +2404,7 @@ function OperatingHoursPanel({
                     <span>{t("ui.bookings.slotTime")}</span>
                     {outlets.length > 1 && <span>{t("ui.bookings.outlet")}</span>}
                     <span className="whitespace-nowrap">{t("ui.bookings.bookedCapacity")}</span>
+                    <span>{t("slotPrice.column")}</span>
                     <span>{t("ui.bookings.slotStatus")}</span>
                     <span className="text-right">{t("ui.orders.actionColumn")}</span>
                   </div>
@@ -2401,6 +2457,7 @@ function OperatingHoursPanel({
                               {slot.booked}/{slot.capacity_before_stop ?? slot.capacity}
                             </p>
                           </div>
+                          <SlotPrice slot={slot} locale={locale} canEdit={displayStatus === "available" || displayStatus === "full"} onEdit={changePrice} />
                           <div>
                             <StatusBadge status={isStopped ? "sales_stopped" : displayStatus} />
                           </div>
